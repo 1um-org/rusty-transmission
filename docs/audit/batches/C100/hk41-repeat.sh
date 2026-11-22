@@ -1,7 +1,10 @@
 #!/bin/bash
-# HK-41 part a repeat (C104-H41a): copy of hk42-repeat.sh with SPECS for the HK-41 coalesce test
+# HK-41 repeat (part a C104-H41a, part b C108-H41b): copy of hk42-repeat.sh with SPECS for the HK-41 coalesce test
 # ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations; hk41_alone: the test alone, --exact; hk41_module: the
-# whole ev_loop_unit module, parallel test threads. Every run appends the test's result line to hk41-lines.txt and every
+# whole ev_loop_unit module, parallel test threads. Part b: hk41b_set = the five tests changed by part b (L6, T6, T7, T8, T9;
+# libtest name filters, parallel threads, TR_TEST_DEADLINE_SCALE unset so the calibration is the one tested), hk41b_all = the
+# whole rw31f lib set (100+ tests in parallel threads: the load). Every run appends the `rw31f k=<k>` line it printed to
+# hk41-k.txt and the result line of each changed test to hk41b-lines.txt; the summary ends with counts per test and per k. Every run appends the test's result line to hk41-lines.txt and every
 # "HK-41: wakes never coalesced" panic line to hk41-nocoalesce.txt; the summary ends with ok/FAILED/no-coalesce counts.
 # RW-31f hang loops, reduced stack form (D-10302 under D-19029 (4), D-19052 (c); design RW-31f sec. 5).
 # Runs INSIDE the Linux dev container. No ptrace, no SYS_PTRACE, no gdb. A run that exceeds its timeout is a hang:
@@ -42,6 +45,8 @@ CUR=/tmp/hl-run.$$.log
 SPECS=(
   "hk41_alone|libtransmission|tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations --exact|--lib|200|"
   "hk41_module|libtransmission|rw31f_golden::ev_loop_unit|--lib|100|"
+  "hk41b_set|libtransmission|l6_loopexit_from_another t6_timer_started t7_watch_added t8_repeating t9_queue_from_another|--lib|300|"
+  "hk41b_all|libtransmission|rw31f|--lib|40|"
 )
 
 resolve_bin() { # crate selector -> path of the test executable of the NAMED target (cargo reuses the existing build)
@@ -122,6 +127,8 @@ run_one() { # n -> sets RC (0 ok, >0 fail rc, 'hang')
   fi
   wait "$pid"; RC=$?
   grep -E '^test .*ev_loop_waker_coalesces_cross_thread_activations \.\.\. ' "$CUR" | sed "s/^/$ID run=$n /" >> "$OUT/hk41-lines.txt"
+  grep -o 'rw31f k=[0-9]* (env [0-9]*, overshoot [0-9]* ms)' "$CUR" | sed "s/^/$ID run=$n /" >> "$OUT/hk41-k.txt"
+  grep -E '^test .*(l6_loopexit_from_another|t6_timer_started|t7_watch_added|t8_repeating|t9_queue_from_another)[a-z0-9_]* \.\.\. ' "$CUR" | sed "s/^/$ID run=$n /" >> "$OUT/hk41b-lines.txt"
   grep 'HK-41: wakes never coalesced' "$CUR" | sed "s/^/$ID run=$n /" >> "$OUT/hk41-nocoalesce.txt"
   el=$(( $(date +%s) - t0 ))
   echo "$ID run=$n rc=$RC elapsed=$el [$(grep 'test result' "$CUR" | tr '\n' ' ')]" >> "$RUNSLOG"
@@ -159,9 +166,15 @@ for spec in "${SPECS[@]}"; do
   [ $((fail + hang)) -ne 0 ] && overall=1
 done
 
-touch "$OUT/hk41-lines.txt" "$OUT/hk41-nocoalesce.txt"
+touch "$OUT/hk41-lines.txt" "$OUT/hk41-nocoalesce.txt" "$OUT/hk41-k.txt" "$OUT/hk41b-lines.txt"
 t=ev_loop_waker_coalesces_cross_thread_activations
 echo "HK-41 test $t: ok $(grep -c "::$t \.\.\. ok" "$OUT/hk41-lines.txt"), FAILED $(grep -c "::$t \.\.\. FAILED" "$OUT/hk41-lines.txt"), no-coalesce panics $(grep -c . "$OUT/hk41-nocoalesce.txt")" >> "$SUMMARY"
+for tn in l6_loopexit_from_another t6_timer_started t7_watch_added t8_repeating t9_queue_from_another; do
+  echo "HK-41b test $tn: ok $(grep -c "$tn[a-z0-9_]* \.\.\. ok" "$OUT/hk41b-lines.txt"), FAILED $(grep -c "$tn[a-z0-9_]* \.\.\. FAILED" "$OUT/hk41b-lines.txt")" >> "$SUMMARY"
+done
+echo "k seen per run (spec, k, overshoot-line count):" >> "$SUMMARY"
+sed 's/ run=[0-9]* / /; s/ (env.*//' "$OUT/hk41-k.txt" | sort | uniq -c >> "$SUMMARY"
+echo "worst overshoot seen: $(sed 's/.*overshoot \([0-9]*\) ms.*/\1/' "$OUT/hk41-k.txt" | sort -n | tail -1) ms" >> "$SUMMARY"
 cat "$SUMMARY.flags" >> "$SUMMARY"; rm -f "$SUMMARY.flags"
 echo "hang-loop end $(date -u +%FT%TZ) overall_rc=$overall uptime: $(uptime)" >> "$SUMMARY"
 cat "$SUMMARY"

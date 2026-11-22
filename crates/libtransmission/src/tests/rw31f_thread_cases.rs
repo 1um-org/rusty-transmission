@@ -2,9 +2,11 @@
 // thread (session_thread.rs: queue, run, the two loops of session_thread_func, Drop's loopexit / Deadline / second
 // loopexit / join) and the timer_ev bridge on its base (EvTimerMaker timers and FdWatch watches started from other
 // threads). Written and passing on the old driver first; the Rust loop must pass them unmodified. This file never
-// changes (no libevent name is used here). Each case runs on its own thread under `watchdog`; deadlines are scaled by
+// changes (no libevent name is used here). 2026-11-22: T6-T9 and T11 changed once by OWNER ruling HK-41 part b (test
+// tolerance, not loop behaviour), see docs/audit/batches/C100/HK-41-note.md. Each case runs on its own thread under `watchdog`; deadlines are scaled by
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 use super::loop_cases::{deadline_ms, drain, k, pair, wait_until, watchdog};
+use crate::ev_loop::test_hooks;
 use crate::session_thread::tr_session_thread;
 use crate::shim::time::milliseconds;
 use crate::shim::SendPtr;
@@ -228,6 +230,9 @@ fn t6_timer_started_from_another_thread_wakes_a_sleeping_loop() {
         let mut far = maker.create().expect("EvTimerMaker::create");
         far.set_callback(Box::new(|| {}));
         far.start_single_shot(milliseconds(30_000));
+        // HK-41 part b: this sleep stays. The polling hook is true already while the loop is still in the poll that
+        // `far`'s own wake interrupts, and a wake that is then pending covers the next arm: waiting on the hook let N-T6
+        // pass this test (the mutation was then killed by T11 only). No hook shows "back in the poll with a 30 s sleep".
         std::thread::sleep(Duration::from_millis(100)); // the loop sleeps on the 30 s timer
         let fired: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
         let mut t = maker.create().expect("EvTimerMaker::create");
@@ -237,16 +242,22 @@ fn t6_timer_started_from_another_thread_wakes_a_sleeping_loop() {
         }));
         let start = Instant::now();
         t.start_single_shot(milliseconds(50));
+        // HK-41 part b: the upper bound counts from after start_single_shot returned (a thread descheduled inside the
+        // call is not the loop's lateness); the lower bound (never early) counts from before the call
+        let after_start = Instant::now();
         wait_until(deadline_ms(2_000), || fired.lock().unwrap().is_some());
-        let at = fired.lock().unwrap().map(|at| at.duration_since(start));
+        let fired_at = *fired.lock().unwrap();
+        let at = fired_at.map(|at| at.saturating_duration_since(start));
+        let at_after = fired_at.map(|at| at.saturating_duration_since(after_start));
         drop(t);
         drop(far);
         drop(st);
         let at = at.expect("the 50 ms timer did not fire");
+        let at_after = at_after.expect("the 50 ms timer did not fire");
         assert!(at >= Duration::from_millis(49), "fired after {at:?}");
         assert!(
-            at <= Duration::from_millis(50) + deadline_ms(200),
-            "fired after {at:?}"
+            at_after <= Duration::from_millis(50) + deadline_ms(200),
+            "fired {at_after:?} after start_single_shot returned"
         );
     });
 }
@@ -257,12 +268,17 @@ fn t6_timer_started_from_another_thread_wakes_a_sleeping_loop() {
 fn t7_watch_added_from_another_thread_serves_a_readable_fd() {
     watchdog("T7", deadline_ms(20_000), || {
         let mut st = new_session_thread();
-        std::thread::sleep(Duration::from_millis(100)); // the loop is blocked with no event
+        let base = st.event_base();
+        // the loop is blocked with no event (HK-41 part b: was a 100 ms sleep)
+        assert!(
+            wait_until(deadline_ms(5_000), || test_hooks::polling(base)),
+            "the loop did not reach its poll"
+        );
         let (a, b) = pair();
         let served: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
         let (a2, served2) = (Arc::clone(&a), Arc::clone(&served));
         let watch = FdWatch::new(
-            st.event_base(),
+            base,
             a.as_raw_fd(),
             Box::new(move |_| {
                 drain(&a2);
@@ -277,7 +293,8 @@ fn t7_watch_added_from_another_thread_serves_a_readable_fd() {
         drop(watch);
         drop(st);
         let at = at.expect("the readable fd was not served");
-        assert!(at <= deadline_ms(200), "served after {at:?}");
+        // HK-41 part b: 200 ms x k -> 1 s x k (a late wake on a loaded host is not a lost wake)
+        assert!(at <= deadline_ms(1_000), "served after {at:?}");
     });
 }
 
@@ -309,32 +326,49 @@ fn t8_repeating_timer_does_not_drift() {
         }));
         let start = Instant::now();
         t.start_repeating(milliseconds(50));
-        wait_until(deadline_ms(3_000), || fires.lock().unwrap().len() >= 20);
+        wait_until(deadline_ms(5_000), || fires.lock().unwrap().len() >= 40);
         t.stop();
         drop(t);
         drop(busy);
         drop(st);
         let fires = fires.lock().unwrap().clone();
-        assert!(fires.len() >= 20, "{} fires", fires.len());
+        assert!(fires.len() >= 40, "{} fires", fires.len());
         let at = fires[19].duration_since(start);
-        eprintln!("T8: 20th fire after {at:?} (k={})", k());
+        let at40 = fires[39].duration_since(start);
+        let mut gaps: Vec<Duration> = fires[..20].windows(2).map(|w| w[1] - w[0]).collect();
+        gaps.sort();
+        let median = gaps[9];
+        eprintln!(
+            "T8: 20th fire after {at:?}, 40th after {at40:?}, median of 19 intervals {median:?} (k={})",
+            k()
+        );
         assert!(at >= Duration::from_millis(998), "20th fire after {at:?}");
-        // a lateness of 20 ms or more at each of 19 reschedules would show as at least 380 ms of drift
+        // HK-41 part b: both bounds below are FIXED (not x k). The median of the first 19 intervals is at most 60 ms: with
+        // drift each round starts its 50 ms from the time it began and the median is 54-70 ms, without drift it is 43-51
+        // ms whatever the load (a late fire shortens the next interval). The median alone does not tell the two apart in
+        // every run (mutation N-T8 passed it in 3 of 8 runs), so the 40th fire is bounded too: without drift it is at
+        // 2000 ms plus one lateness; with drift (10-17 ms per round, measured) it is at least 350 ms later.
         assert!(
-            at <= Duration::from_millis(1_000) + deadline_ms(150),
-            "20th fire after {at:?}"
+            median <= Duration::from_millis(60),
+            "median interval {median:?} (20th fire after {at:?})"
+        );
+        assert!(
+            at40 <= Duration::from_millis(2_200),
+            "40th fire after {at40:?} (20th after {at:?})"
         );
     });
 }
 
-// T9: 200 rounds: a closure queued from another thread to the idle loop runs within 50 ms x k each time (the
-// event_active from another thread wakes the loop)
+// T9: 200 rounds: a closure queued from another thread to the idle loop runs, each time within 1 s x k and with a
+// median round time of at most 50 ms x k (the event_active from another thread wakes the loop; HK-41 part b: was 50 ms
+// x k for every round)
 #[test]
 fn t9_queue_from_another_thread_wakes_the_idle_loop() {
     watchdog("T9", deadline_ms(20_000), || {
         let mut st = new_session_thread();
         let (tx, rx) = mpsc::channel::<Instant>();
         let mut worst = Duration::ZERO;
+        let mut latencies = Vec::with_capacity(200);
         for round in 0..200 {
             std::thread::sleep(Duration::from_millis(2)); // the loop is idle again
             let tx = tx.clone();
@@ -347,13 +381,20 @@ fn t9_queue_from_another_thread_wakes_the_idle_loop() {
                 .unwrap_or_else(|_| panic!("round {round}: did not run"));
             let latency = ran.duration_since(start);
             assert!(
-                latency <= deadline_ms(50),
+                latency <= deadline_ms(1_000),
                 "round {round}: ran after {latency:?}"
             );
+            latencies.push(latency);
             worst = worst.max(latency);
         }
         drop(st);
-        eprintln!("T9: worst latency {worst:?} (k={})", k());
+        latencies.sort();
+        let median = latencies[100];
+        eprintln!("T9: median latency {median:?}, worst {worst:?} (k={})", k());
+        assert!(
+            median <= deadline_ms(50),
+            "median round time {median:?}, worst {worst:?}"
+        );
     });
 }
 
@@ -372,6 +413,9 @@ fn t11_cross_thread_arms_each_wake_the_sleeping_loop() {
         let mut far = maker.create().expect("EvTimerMaker::create");
         far.set_callback(Box::new(|| {}));
         far.start_single_shot(milliseconds(30_000));
+        // HK-41 part b: this sleep stays. The polling hook is true already while the loop is still in the poll that
+        // `far`'s own wake interrupts, and a wake that is then pending covers the next arm: waiting on the hook let N-T6
+        // pass this test (the mutation was then killed by T11 only). No hook shows "back in the poll with a 30 s sleep".
         std::thread::sleep(Duration::from_millis(100)); // the loop sleeps on the 30 s timer
         let (tx, rx) = mpsc::channel::<Instant>();
         let mut t = maker.create().expect("EvTimerMaker::create");

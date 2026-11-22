@@ -10,7 +10,10 @@
 // docs/audit/batches/C100/HK-42-note.md.
 // 2026-11-22: the harness k() (not a case) calibrated once per binary by OWNER ruling HK-41 part a, see
 // docs/audit/batches/C100/HK-41-note.md.
+// 2026-11-22: L6 (its "loop is now blocked" wait: the 100 ms sleep became a wait on the polling test hook) and the
+// harness k() (ceil -> floor) changed again by OWNER ruling HK-41 part b, see docs/audit/batches/C100/HK-41-note.md.
 use super::ev::*;
+use crate::ev_loop::test_hooks;
 use crate::shim::time::milliseconds;
 use crate::tests::test_fixtures::test_deadline_scale;
 use crate::timer::{Timer, TimerMaker};
@@ -24,8 +27,9 @@ use std::time::{Duration, Instant};
 
 // ---- harness (shared with rw31f_thread_cases.rs) ----
 
-// TR_TEST_DEADLINE_SCALE, raised once per test binary by a calibration (HK-41 part a, OWNER ruling option 1): the
-// worst overshoot o (whole ms) of 20 sleeps of 10 ms; k = max(env, clamp(1 + ceil(o / 50 ms), 1, 4)), logged once
+// TR_TEST_DEADLINE_SCALE, raised once per test binary by a calibration (HK-41 part a, OWNER ruling option 1; part b: floor
+// instead of ceil): the worst overshoot o (whole ms) of 20 sleeps of 10 ms; k = max(env, clamp(1 + floor(o / 50 ms), 1, 4)),
+// so k is 1 unless the worst overshoot reaches 50 ms; logged once
 pub(crate) fn k() -> u32 {
     static K: OnceLock<u32> = OnceLock::new();
     *K.get_or_init(|| {
@@ -38,7 +42,7 @@ pub(crate) fn k() -> u32 {
             worst = worst.max(t.elapsed().saturating_sub(tick));
         }
         let o = u32::try_from(worst.as_millis()).unwrap_or(u32::MAX);
-        let calibrated = 1u32.saturating_add(o.div_ceil(50)).clamp(1, 4);
+        let calibrated = 1u32.saturating_add(o / 50).clamp(1, 4);
         let k = env.max(calibrated);
         // straight to stderr (not eprintln!, which the test harness captures), so every run shows it
         let _ = writeln!(
@@ -384,7 +388,11 @@ fn l6_loopexit_from_another_thread_ends_a_blocked_loop() {
             let _ = done_tx.send(ret);
         });
         started_rx.recv().unwrap();
-        std::thread::sleep(Duration::from_millis(100)); // the loop is now blocked in its dispatch
+        // the loop is now blocked in its dispatch (HK-41 part b: was a 100 ms sleep)
+        assert!(
+            wait_until(deadline_ms(5_000), || test_hooks::polling(base)),
+            "the loop did not reach its poll"
+        );
         assert_eq!(loopexit(base), 0);
         // on failure the loop thread and the base are left behind
         let ret = done_rx
