@@ -28,7 +28,11 @@ use std::time::{Duration, Instant};
 fn silent_server() -> (TcpListener, Vec<u8>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
-    let url = format!("http://127.0.0.1:{}/", listener.local_addr().unwrap().port()).into_bytes();
+    let url = format!(
+        "http://127.0.0.1:{}/",
+        listener.local_addr().unwrap().port()
+    )
+    .into_bytes();
     (listener, url)
 }
 // the accepted stream is kept open by the caller until after the close (no EOF for curl: the deadline exit)
@@ -55,7 +59,10 @@ struct Probe {
 #[cfg(target_os = "linux")]
 impl Drop for Probe {
     fn drop(&mut self) {
-        let _ = self.tx.send((std::thread::current().id(), self.seq.fetch_add(1, Ordering::SeqCst)));
+        let _ = self.tx.send((
+            std::thread::current().id(),
+            self.seq.fetch_add(1, Ordering::SeqCst),
+        ));
     }
 }
 
@@ -131,19 +138,30 @@ TEST_F!(
                     // maker moves into the wrapper whole (its heap object keeps its address)
                     unsafe {
                         let inner = (*sp.get()).timer_maker_.take().expect("timer_maker_");
-                        (*sp.get()).timer_maker_ = Some(Box::new(DropSignalTimerMaker { inner, tx: td_tx }));
+                        (*sp.get()).timer_maker_ =
+                            Some(Box::new(DropSignalTimerMaker { inner, tx: td_tx }));
                     }
                     let _ = ack_tx.send(std::thread::current().id());
                 },
                 (),
             )
         };
-        let sid = ack_rx.recv_timeout(Duration::from_secs(10)).expect("session thread did not run the closure");
+        let sid = ack_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("session thread did not run the closure");
 
         // the late fetch: C queues W
         let (listener, url) = silent_server();
         let r2 = rec.clone();
-        let mut w_parts = Some((Probe { seq: seq.clone(), tx: probe_tx }, hk_rx, td_rx, rec.clone()));
+        let mut w_parts = Some((
+            Probe {
+                seq: seq.clone(),
+                tx: probe_tx,
+            },
+            hk_rx,
+            td_rx,
+            rec.clone(),
+        ));
         let done = move |r: &tr_web__FetchResponse| {
             r2.calls.fetch_add(1, Ordering::SeqCst);
             *r2.thread.lock().unwrap() = Some(std::thread::current().id());
@@ -202,14 +220,36 @@ TEST_F!(
             !rec.during_drops.load(Ordering::SeqCst),
             "work queued by a late done function ran while tr_sessionClose dropped the members"
         );
-        assert_eq!(rec.calls.load(Ordering::SeqCst), 1, "done did not run exactly once");
-        assert_eq!(*rec.thread.lock().unwrap(), Some(sid), "done did not run on the session thread");
-        assert!(rec.did_timeout.load(Ordering::SeqCst), "done did not see the deadline timeout");
-        let (pt, pseq) = probe_rx.recv_timeout(Duration::from_secs(10)).expect("the queued work was never dropped");
-        assert!(probe_rx.try_recv().is_err(), "the queued work was dropped twice");
-        assert_eq!(pt, sid, "the refused work was not dropped on the session thread");
+        assert_eq!(
+            rec.calls.load(Ordering::SeqCst),
+            1,
+            "done did not run exactly once"
+        );
+        assert_eq!(
+            *rec.thread.lock().unwrap(),
+            Some(sid),
+            "done did not run on the session thread"
+        );
+        assert!(
+            rec.did_timeout.load(Ordering::SeqCst),
+            "done did not see the deadline timeout"
+        );
+        let (pt, pseq) = probe_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the queued work was never dropped");
+        assert!(
+            probe_rx.try_recv().is_err(),
+            "the queued work was dropped twice"
+        );
+        assert_eq!(
+            pt, sid,
+            "the refused work was not dropped on the session thread"
+        );
         let h1 = rec.h1_at.lock().unwrap().expect("H1 did not run");
-        assert!(pseq < h1, "the refused work was dropped after the close promise (probe {pseq}, H1 {h1})");
+        assert!(
+            pseq < h1,
+            "the refused work was dropped after the close promise (probe {pseq}, H1 {h1})"
+        );
     }
 );
 
@@ -224,7 +264,12 @@ struct T7Probe {
 }
 impl Drop for T7Probe {
     fn drop(&mut self) {
-        let _ = self.tx.send((self.name, self.ran, std::thread::current().id(), self.seq.fetch_add(1, Ordering::SeqCst)));
+        let _ = self.tx.send((
+            self.name,
+            self.ran,
+            std::thread::current().id(),
+            self.seq.fetch_add(1, Ordering::SeqCst),
+        ));
     }
 }
 fn t7_closure(mut p: T7Probe) -> tr_session_thread_impl__callback {
@@ -245,9 +290,17 @@ fn bug102b_post_final_refuses_later_posts() {
     let main_id = std::thread::current().id();
     let seq = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = mpsc::channel();
-    let probe = |name: &'static str| T7Probe { name, ran: false, seq: seq.clone(), tx: tx.clone() };
+    let probe = |name: &'static str| T7Probe {
+        name,
+        ran: false,
+        seq: seq.clone(),
+        tx: tx.clone(),
+    };
 
-    assert!(SessionLoops::post(addr, t7_closure(probe("A"))), "post A before the final post was refused");
+    assert!(
+        SessionLoops::post(addr, t7_closure(probe("A"))),
+        "post A before the final post was refused"
+    );
     // F: the final post; inside it (on the loop thread, after the close) run is inline and post is refused
     let (ftx, frx) = mpsc::channel::<(bool, bool)>();
     let (mut pf, pin, ppost) = (probe("F"), probe("F-run"), probe("F-post"));
@@ -258,33 +311,87 @@ fn bug102b_post_final_refuses_later_posts() {
         let _ = ftx.send((inline, posted));
         drop(pf);
     });
-    assert!(SessionLoops::post_final(addr, f), "the final post was refused");
-    assert!(!SessionLoops::post(addr, t7_closure(probe("B"))), "a post after the final post was accepted");
+    assert!(
+        SessionLoops::post_final(addr, f),
+        "the final post was refused"
+    );
+    assert!(
+        !SessionLoops::post(addr, t7_closure(probe("B"))),
+        "a post after the final post was accepted"
+    );
     let pb2 = probe("B2");
-    let (b2_ok, b2_id) = std::thread::spawn(move || (SessionLoops::run(addr, t7_closure(pb2)), std::thread::current().id()))
-        .join()
-        .unwrap();
-    assert!(!b2_ok, "a run from another thread after the final post was accepted");
-    assert!(!SessionLoops::post_final(addr, t7_closure(probe("G"))), "a second final post was accepted");
-    assert_eq!(frx.recv_timeout(WAIT).unwrap(), (true, false), "on the loop thread after the close: (run inline, post refused)");
+    let (b2_ok, b2_id) = std::thread::spawn(move || {
+        (
+            SessionLoops::run(addr, t7_closure(pb2)),
+            std::thread::current().id(),
+        )
+    })
+    .join()
+    .unwrap();
+    assert!(
+        !b2_ok,
+        "a run from another thread after the final post was accepted"
+    );
+    assert!(
+        !SessionLoops::post_final(addr, t7_closure(probe("G"))),
+        "a second final post was accepted"
+    );
+    assert_eq!(
+        frx.recv_timeout(WAIT).unwrap(),
+        (true, false),
+        "on the loop thread after the close: (run inline, post refused)"
+    );
 
     let mut got = std::collections::HashMap::new();
     for _ in 0..7 {
         let (name, ran, id, n) = rx.recv_timeout(WAIT).expect("a probe was never dropped");
-        assert!(got.insert(name, (ran, id, n)).is_none(), "probe {name} dropped twice");
+        assert!(
+            got.insert(name, (ran, id, n)).is_none(),
+            "probe {name} dropped twice"
+        );
     }
     let loop_id = got["A"].1;
     assert_ne!(loop_id, main_id);
     assert!(got["A"].0, "A did not run");
-    assert_eq!((got["F"].0, got["F"].1), (true, loop_id), "F did not run on the loop thread");
-    assert!(got["A"].2 < got["F"].2, "A did not run before the final post");
-    assert_eq!((got["F-run"].0, got["F-run"].1), (true, loop_id), "run on the loop thread was not inline");
-    assert_eq!((got["F-post"].0, got["F-post"].1), (false, loop_id), "a refused post on the loop thread");
-    assert_eq!((got["B"].0, got["B"].1), (false, main_id), "B was not dropped unrun on the posting thread");
-    assert_eq!((got["B2"].0, got["B2"].1), (false, b2_id), "B2 was not dropped unrun on its thread");
-    assert_eq!((got["G"].0, got["G"].1), (false, main_id), "G was not dropped unrun on the posting thread");
+    assert_eq!(
+        (got["F"].0, got["F"].1),
+        (true, loop_id),
+        "F did not run on the loop thread"
+    );
+    assert!(
+        got["A"].2 < got["F"].2,
+        "A did not run before the final post"
+    );
+    assert_eq!(
+        (got["F-run"].0, got["F-run"].1),
+        (true, loop_id),
+        "run on the loop thread was not inline"
+    );
+    assert_eq!(
+        (got["F-post"].0, got["F-post"].1),
+        (false, loop_id),
+        "a refused post on the loop thread"
+    );
+    assert_eq!(
+        (got["B"].0, got["B"].1),
+        (false, main_id),
+        "B was not dropped unrun on the posting thread"
+    );
+    assert_eq!(
+        (got["B2"].0, got["B2"].1),
+        (false, b2_id),
+        "B2 was not dropped unrun on its thread"
+    );
+    assert_eq!(
+        (got["G"].0, got["G"].1),
+        (false, main_id),
+        "G was not dropped unrun on the posting thread"
+    );
     drop(st);
-    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err(), "an extra probe");
+    assert!(
+        rx.recv_timeout(Duration::from_millis(100)).is_err(),
+        "an extra probe"
+    );
     drop(fake);
 }
 
@@ -294,7 +401,8 @@ fn bug102b_post_final_refuses_later_posts() {
 // the session stays live meanwhile (H1 runs before the first member drop).
 // A minimal valid metainfo: one 1-byte file, one piece.
 #[cfg(target_os = "linux")]
-const T8_TORRENT: &[u8] = b"d4:infod6:lengthi1e4:name1:b12:piece lengthi16384e6:pieces20:BBBBBBBBBBBBBBBBBBBBee";
+const T8_TORRENT: &[u8] =
+    b"d4:infod6:lengthi1e4:name1:b12:piece lengthi16384e6:pieces20:BBBBBBBBBBBBBBBBBBBBee";
 
 TEST_F!(
     #[cfg(target_os = "linux")]
