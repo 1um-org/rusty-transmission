@@ -115,14 +115,14 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Source: OWNER ruling to COORD 107; D-line follows (2026-11-22).
 - Medium · G0, asan, GL, GS (signature changes reach callers) · BUG-104 (A106) · n · sonnet · L
 - Evidence: docs/audit/batches/A106/BUG-104-class-scan.md (section 2a); ci-logs/A106-X104-lint.log and ci-logs/A106-X104-lint-control.log on branch A106-X104 (commit 96419231).
-- Status: open; for the cell after A106 (not in A106's gate).
+- Status: open; next cell (the cell after A106, not in A106's gate).
 
 ### RS-19 Raw back-pointer pattern (`(*self.session_)` and kin; judged per struct)
 - 105 production candidates from the scan's grep (BUG-104 class scan 2b), mostly `(*self.session_)`. Judged per struct, not per function: the invariant (who guarantees the pointer, and for how long) is stated at the field and at the constructor. Where a path lets the child outlive the owner, that is a finding with a number. Otherwise the work is comment-only.
 - Source: OWNER ruling to COORD 107; D-line follows (2026-11-22).
 - Medium (findings possible) · G0, asan · BUG-104 (A106) · y (one struct per worker) · opus · L
 - Evidence: docs/audit/batches/A106/BUG-104-class-scan.md (section 2b); ci-logs/A106-X104-lint.log on branch A106-X104 (commit 96419231).
-- Status: open; for the cell after A106 (not in A106's gate).
+- Status: open; next cell (the cell after A106, not in A106's gate).
 
 ## Portability (D-5080; 32-bit is not a built target; PORT.md)
 
