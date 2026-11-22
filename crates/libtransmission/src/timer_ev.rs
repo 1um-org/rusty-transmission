@@ -338,20 +338,20 @@ impl EvTimer {
     // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call).
     unsafe fn handleTimer(this: *mut Self) {
 //|         is_running_ = is_repeating_;
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access; both derefs are of the same live timer.
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; both derefs are of the same live timer.
         unsafe { (*this).is_running_ = (*this).is_repeating_ };
         // re-entrant fire while this timer's callback runs: skipped (BUG-83)
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access.
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access.
         if !unsafe { (*this).running_alive_ }.is_null() {
             return;
         }
 //|
 //|         TR_ASSERT(callback_);
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access.
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access.
         TR_ASSERT!(unsafe { (*this).callback_.is_some() });
 //|         callback_();
         // [deviation: timer_ev.006] BUG-83 (Rust-only): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access; the callback has not been called yet, so the timer cannot have been dropped.
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; the callback has not been called yet, so the timer cannot have been dropped.
         let Some(mut callback) = (unsafe { (*this).callback_.take() }) else {
             return;
         };

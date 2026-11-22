@@ -5142,7 +5142,7 @@ impl tr_session {
 //|     }
         if force || new_settings.cache_size_mbytes != old_settings.cache_size_mbytes {
             rw18_trace!(rw18_tag, "cache_mb={}", new_settings.cache_size_mbytes);
-            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream)
+            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream); no reference into it is live
             unsafe { tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes) };
         }
 //|
@@ -5252,7 +5252,7 @@ impl tr_session {
 //|     }
         if force || new_settings.port_forwarding_enabled != old_settings.port_forwarding_enabled {
             rw18_trace!(rw18_tag, "pf_enabled={}", new_settings.port_forwarding_enabled);
-            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream)
+            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream); no reference into it is live
             unsafe { tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled) };
         }
 //|
@@ -5674,7 +5674,7 @@ pub unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
     // SAFETY: session is the live session passed by the caller (as upstream)
     let p = unsafe { (*session).randomPort() };
 //|     tr_sessionSetPeerPort(session, p.host());
-    // SAFETY: `session` is the live session passed by the caller (`# Safety` contract above); same thread requirement as upstream
+    // SAFETY: `session` is the live session passed by the caller (`# Safety` contract above); same thread requirement as upstream; no reference into it is live
     unsafe { tr_sessionSetPeerPort(session, p.host()) };
 //|     return p.host();
     p.host()
@@ -6329,6 +6329,8 @@ pub fn tr_sessionGetRawSpeed_KBps(session: Option<&tr_session>, dir: tr_directio
 //| }
 //|
 impl tr_session {
+/// # Safety
+/// `this` points at the live session, on the session thread, with no reference to it live across the call; `closed_promise` is non-null and live for the call (D-111(a)).
 // Raw receiver: runs from the session thread and from timers that re-enter the session (D-111(a)).
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
@@ -6372,9 +6374,9 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
     let mut torrents = unsafe { (*this).torrents_.get_all() };
     torrents.sort_by(|a, b| {
-        // SAFETY: `a` is a live torrent pointer held in the session's torrent list (`# Safety` contract of closeImplPart1); read-only access (as upstream)
+        // SAFETY: `a` is a live torrent pointer held in the session's torrent list (torrent liveness is a session invariant: the pointer comes from the session's torrent list); read-only access (as upstream)
         let a_cur = unsafe { (**a).bytes_downloaded_.ever() };
-        // SAFETY: `b` is a live torrent pointer held in the session's torrent list (`# Safety` contract of closeImplPart1); read-only access (as upstream)
+        // SAFETY: `b` is a live torrent pointer held in the session's torrent list (torrent liveness is a session invariant: the pointer comes from the session's torrent list); read-only access (as upstream)
         let b_cur = unsafe { (**b).bytes_downloaded_.ever() };
         b_cur.cmp(&a_cur) // larger xfers go first
     });
@@ -6443,6 +6445,8 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
 //| }
 //|
 impl tr_session {
+/// # Safety
+/// `this` points at the live session, on the session thread, with no reference to it live across the call; `closed_promise` is non-null and live for the call (D-111(a)).
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
     // try to keep web_ and the UDP announcer alive long enough to send out
