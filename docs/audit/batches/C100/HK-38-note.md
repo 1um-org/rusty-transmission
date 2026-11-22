@@ -45,3 +45,20 @@ run 117 `ev_loop_waker_coalesces_cross_thread_activations` (:359, 100 wakes for 
 `ev_loop_socket_wake_does_not_fire_timer_early` (:904, "the socket callback ran": writer thread sleeps 25 ms against
 a 50 ms timer that exits the loop). Logs: ci-logs/C104-H38-natural.log (+ .rc, .load), ci-logs/C104-H38-natural/.
 These two are new findings for the COORD/OWNER (not fixed here).
+
+## Group repeat (C104-R2)
+Head b9e0b162, whole rw31f group per run (libtransmission lib filter `rw31f`, 100 tests, + daemon lib filter `rw31f`,
+3 tests), 300 group runs = 4 parallel workers x 75 in ONE container (swc-c104-r2), script
+docs/audit/batches/C100/group-repeat.sh. 51 runs with at least one failure, 0 hangs, every run a non-zero passed count.
+Loads: macOS host 28.03 at start (above 20; waited about 8 min on the build, no permitted wait tool), 38.97 at end;
+inside the container VM 14.50 at start, 10.30 at end; disk 26 GiB free at start (during run), 38 GiB at end.
+| test | failures/runs | panic line(s) |
+|---|---|---|
+| tr_dht ... rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns | 43/300 | tr_dht.rs:1513:9 queue lacks the expected message, queue `[]` |
+| rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift | 3/300 | rw31f_thread_cases.rs:323:9 20th fire after 1.16-1.20 s |
+| rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early | 3/300 | rw31f_loop_cases.rs:617:45 "the socket was not served" |
+| rw31f_migrated::regress::test_loopexit_multiple | 2/300 | rw31f_migrated.rs:82:9 356 ms vs 300 +- 50; 322 ms vs 200 +- 50 |
+| rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop | 2/300 | rw31f_thread_cases.rs:349:13 round 5 ran after 138 ms; round 143 after 53 ms |
+| rw31f_migrated::regress::test_loopexit | 1/300 | rw31f_migrated.rs:82:9 264 ms vs 200 +- 50 |
+All other tests: 0 failures. The HK-38 test (ev_loop_ev_timer_and_event_timer_share_one_heap) did not fail. Logs:
+ci-logs/C104-R2-group/ (runs.log, summary.txt, fail-*.log), ci-logs/C104-R2-group.load.
