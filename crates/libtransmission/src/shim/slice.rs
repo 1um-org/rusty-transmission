@@ -31,7 +31,7 @@ pub unsafe fn slice_from_raw_parts_mut<'a, T>(ptr: *mut T, len: usize) -> &'a mu
     if len == 0 {
         return &mut [];
     }
-    // SAFETY: len > 0 here and the caller upholds `from_raw_parts_mut`' contract, per this fn's # Safety.
+    // SAFETY: len > 0 here and the caller upholds `from_raw_parts_mut`'s contract, per this fn's # Safety.
     unsafe { std::slice::from_raw_parts_mut(ptr, len) }
 }
 

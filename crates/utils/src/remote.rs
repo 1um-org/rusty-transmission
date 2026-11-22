@@ -552,7 +552,7 @@ fn set_opt_mode(opt: c_int) -> Option<c_int> {
     SET_OPTS.iter().find(|r| r.opt == opt).map(|r| r.mode)
 }
 #[allow(clippy::too_many_arguments)] // mirrors the upstream signature
-// Apply one session-set/torrent-set option: pick the map by mode (as the five blocks it replaces did), then the table row.
+// one helper for the five upstream set-option blocks; the args are their shared state
 fn apply_set_opt(c: c_int, mode: c_int, optarg: Option<&[u8]>, sset: &mut tr_variant, tset: &mut tr_variant, tadd: &mut tr_variant, config: &RemoteConfig, status: &mut i32) {
     let side = if mode & MODE_TORRENT_ADD != 0 && tadd.has_value() {
         Side::Add

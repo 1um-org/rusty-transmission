@@ -6877,7 +6877,7 @@ let mediator: *mut dyn tr_handshake__Mediator = mgr.handshake_mediator_.as_media
 // SAFETY: the session outlives the manager, as upstream.
 let encryption_mode = unsafe { (*session).encryptionMode() };
 let mgr: *mut tr_peerMgr = mgr.root_.as_ptr();
-// SAFETY: mgr is the live manager root and outlives the handshake, as on_handshake_done requires, per the caller contract of this `unsafe fn`
+// SAFETY: mgr is the live manager root and outlives the handshake, as on_handshake_done requires
 start_handshake!(peer_info, mediator, peer_io, encryption_mode, Box::new(move |result: &tr_handshake__Result| -> bool { unsafe { handshake_helpers::on_handshake_done(mgr, result) } }));
 //|     }
     }
