@@ -1,0 +1,25 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.32s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread ... FAILED
+
+failures:
+
+---- session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread stdout ----
+
+thread '<unnamed>' (284) panicked at crates/libtransmission/src/session_thread.rs:472:9:
+assertion failed: std::sync::Arc::get_mut(&mut self.shared_).is_some()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread' (282) panicked at crates/libtransmission/src/session_thread.rs:1062:41:
+T10: the destructor panicked: Any { .. }
+
+
+failures:
+    session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2124 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

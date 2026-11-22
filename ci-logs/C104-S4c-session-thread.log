@@ -1,0 +1,43 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 36 tests
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_registry_hits_and_misses_without_a_session ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread ... ok
+test tests::bug15a_regress::SessionTest_bug15aSetterOffThreadIsAppliedOnSessionThread ... ok
+test tests::bug72_regress::SessionTest_bug94WebseedPieceDataIsPublishedOnTheSessionThread ... ok
+test tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig ... ok
+test tests::bug80b_regress::SessionTest_bug80bOnSessionThreadPathDoesNotAssert ... ok
+test tests::bug80b_regress::SessionTest_bug80bUpgradeOffSessionThreadAsserts ... ok
+test tests::bug80b_regress::SessionTest_bug80bWeakCloneOffSessionThreadAsserts ... ok
+test tests::bug84_regress::SessionThreadTest_bug84DropDoesNotDeadlockPastDeadline ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread ... ok
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8PendingStopHoldsBackIo ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8RpcSequentialErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SequentialErrorStopsBeforeFlag ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_session_thread_test::SessionTest_s8InitDrainReadsNoTorrentWithoutWishlist ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+test tests::session_test::rw17::SessionTest_rw17_togglesApplyOnSessionThread ... ok
+test tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread ... ok
+test tests::uns07b_regress::SessionTest_uns07b_rename_callback_once_with_values_on_session_thread ... ok
+test webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 2089 filtered out; finished in 33.49s
+

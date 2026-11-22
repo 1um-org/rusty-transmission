@@ -1,0 +1,25 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.15s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession ... FAILED
+
+failures:
+
+---- session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession stdout ----
+
+thread '<unnamed>' (286) panicked at crates/libtransmission/src/session.rs:1946:57:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession' (282) panicked at crates/libtransmission/src/session_thread.rs:1130:9:
+R1: the curl-like thread failed to queue by the session pointer
+
+
+failures:
+    session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2124 filtered out; finished in 0.85s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
