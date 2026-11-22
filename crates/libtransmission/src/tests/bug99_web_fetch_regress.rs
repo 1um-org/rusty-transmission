@@ -43,7 +43,7 @@ fn bug99_fetch_after_deadline_reads_no_mediator_value() {
         reads: reads.clone(),
     };
     let mut web = tr_web::create(&mut mediator);
-    web.startShutdown(seconds(10));
+    web.startShutdown(milliseconds(10000));
     armed.store(true, Ordering::SeqCst);
     let done = Arc::new(AtomicBool::new(false));
     let d2 = done.clone();

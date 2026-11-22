@@ -3,6 +3,7 @@
 // thread while the session thread can still run the in-flight query's done closure (`Weak::upgrade`).
 use super::test_fixtures::*;
 use crate::ip_cache::*;
+use crate::net::*;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::timer::*;
@@ -197,7 +198,8 @@ TEST_F!(SessionTest, bug99_source_address_after_take_is_none, |this| {
         let s = unsafe { &*s };
         (s.source_address(TR_AF_INET), s.source_address(TR_AF_INET6))
     });
-    assert_eq!(r.expect("source_address panicked"), (None, None));
+    let (a4, a6) = r.expect("source_address panicked");
+    assert!(a4.is_none() && a6.is_none());
 });
 
 // ip-cache.cc:201-205: a valid configured address of the right family, else any(type)
@@ -217,8 +219,8 @@ TEST_F!(SessionTest, bug99_bind_address_after_take_follows_settings, |this| {
         (any4, set4, wrong4, v6)
     });
     let (any4, set4, wrong4, v6) = r.expect("bind_address panicked");
-    assert_eq!(any4, tr_address::any(TR_AF_INET));
-    assert_eq!(set4, tr_address::from_string(b"127.0.0.1").unwrap());
-    assert_eq!(wrong4, tr_address::any(TR_AF_INET));
+    assert!(any4 == tr_address::any(TR_AF_INET));
+    assert!(set4 == tr_address::from_string(b"127.0.0.1").unwrap());
+    assert!(wrong4 == tr_address::any(TR_AF_INET));
     assert_eq!(v6.r#type, TR_AF_INET6);
 });
