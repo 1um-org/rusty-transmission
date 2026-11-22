@@ -109,9 +109,10 @@ impl SessionRef {
         // SAFETY: the session is live; the returned NUL-terminated directory is owned by it and copied before the call returns.
         unsafe { std::ffi::CStr::from_ptr(tr_sessionGetConfigDir(self.0)) }.to_bytes().to_vec()
     }
+    // [deviation: daemon.261] BUG-107: configDirIsContended is a `&self` method, so the call forms a protected `&tr_session`; it runs on the session thread (S is already running here). Err = refused.
     pub fn config_dir_is_contended(&self) -> Result<bool, SessionThreadRefused> {
-        // SAFETY: the session is live (see as_ref).
-        Ok(unsafe { tr_sessionConfigDirIsContended(self.0) })
+        // SAFETY: `p` is the live session; this runs on the session thread.
+        call_on_session_thread(self.0, |p| unsafe { tr_sessionConfigDirIsContended(p) })
     }
     // [deviation: daemon.261] BUG-107 G2 (and the groups read): upstream session.cc:529 reads settings_ and bandwidth_groups_ on the caller's thread, no lock; here the whole save runs on the session thread. The config dir bytes are copied; `settings` is read through an inert pointer while this call waits. false = refused.
     pub fn save_settings(&self, config_dir: &[u8], settings: &tr_variant) -> bool {
@@ -901,13 +902,19 @@ impl DaemonRt {
         bug89_test_gap();
         // [deviation: daemon.203]
         tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
-        if session.config_dir_is_contended() == Ok(true) {
+        let contended = session.config_dir_is_contended();
+        if contended != Ok(false) {
             // [deviation: daemon.204]
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(&self.config_dir))]);
-            self.log(TR_LOG_ERROR, &errmsg);
-            // SAFETY: the session was just created and is closed only here (a contended session is never saved).
+            // [deviation: daemon.261] a refused post (Err) is its own error and exit, StartError::Init; the close below is the same for both
+            if contended.is_err() {
+                self.log(TR_LOG_ERROR, b"Couldn't check the config dir lock: the session thread did not answer");
+            } else {
+                self.log(TR_LOG_ERROR, &errmsg);
+            }
+            // SAFETY: the session was just created and is closed only here (a contended or unanswering session is never saved).
             unsafe { tr_sessionClose(session.0, 1) };
-            return Err(StartError::ConfigDirContended);
+            return Err(if contended.is_err() { StartError::Init } else { StartError::ConfigDirContended });
         }
         if !session.save_settings(&self.config_dir, &self.settings) {
             // [deviation: daemon.261]
