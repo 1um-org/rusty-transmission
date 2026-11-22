@@ -404,6 +404,7 @@ pub mod bug90_regress;
 pub mod bug91_regress;
 pub mod bug95_regress;
 pub mod bug97_regress;
+pub mod bug98_regress;
 pub mod bug99_regress;
 pub mod bug99_web_fetch_regress;
 pub mod c30_ses_regress;

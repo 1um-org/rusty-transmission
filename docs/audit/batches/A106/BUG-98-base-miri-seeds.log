@@ -1,0 +1,72 @@
+=== sb seed=1 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) retag write on thread `rw31f-R98a` and (2) non-atomic read on thread `unnamed-3` at alloc1117568+0x10
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=1 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) retag write on thread `rw31f-R98b` and (2) non-atomic read on thread `unnamed-3` at alloc1116843+0x10
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=1 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149503+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=2 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: not granting access to tag <wildcard> because that would remove [Unique for <4732687>] which is strongly protected (i.e. it is in use as a function argument)
+    |                                        ^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+=== sb seed=2 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) retag write on thread `rw31f-R98b` and (2) non-atomic read on thread `unnamed-3` at alloc1116862+0x10
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=2 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149253+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=3 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: not granting access to tag <wildcard> because that would remove [Unique for <4708861>] which is strongly protected (i.e. it is in use as a function argument)
+    |                                        ^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+=== sb seed=3 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) retag write on thread `rw31f-R98b` and (2) non-atomic read on thread `unnamed-3` at alloc1116937+0x10
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== sb seed=3 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149329+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=1 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98a` and (2) non-atomic write on thread `unnamed-3` at alloc1117659+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=1 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98b` and (2) non-atomic write on thread `unnamed-3` at alloc1116831+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=1 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149491+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=2 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: write access through <wildcard> at alloc1117478[0x11] is forbidden
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+=== tb seed=2 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98b` and (2) non-atomic write on thread `unnamed-3` at alloc1116897+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=2 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149241+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=3 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98a` and (2) non-atomic write on thread `unnamed-3` at alloc1117593+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=3 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98b` and (2) non-atomic write on thread `unnamed-3` at alloc1116925+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb seed=3 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc1149317+0x11
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior

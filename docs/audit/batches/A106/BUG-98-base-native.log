@@ -1,0 +1,21 @@
+running 4 tests
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... ok
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... ok
+test tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start ... FAILED
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... ok
+
+failures:
+
+---- tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start stdout ----
+
+thread 'rw31f-R98c' (289) panicked at crates/libtransmission/src/tests/bug98_regress.rs:180:9:
+a fired single shot is marked running
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 2159 filtered out; finished in 1.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

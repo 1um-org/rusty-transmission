@@ -1,0 +1,10 @@
+=== miri.sh 2026-11-22T15:03:39Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2162
+=== summary
+      4 UB
+FAIL: tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback [UB: Data race detected between (1) non-atomic write on thread `rw31f-R98d` and (2) non-atomic write on thread `unnamed-3` at alloc66645+0x11 @ crates/libtransmission/src/timer_ev.rs:347:18]
+FAIL: tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start [UB: write access through <wildcard> at alloc66664[0x11] is forbidden @ crates/libtransmission/src/timer_ev.rs:347:18]
+FAIL: tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires [UB: Data race detected between (1) non-atomic write on thread `rw31f-R98b` and (2) non-atomic write on thread `unnamed-3` at alloc66644+0x11 @ crates/libtransmission/src/timer_ev.rs:347:18]
+FAIL: tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires [UB: write access through <wildcard> at alloc66427[0x11] is forbidden @ crates/libtransmission/src/timer_ev.rs:347:18]
+=== miri run: failing rows=4 known=0 xargs_rc=0

@@ -211,6 +211,9 @@ impl EvTimer {
         let repeat = if self.is_repeating_ { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64)) } else { None };
         // [deviation: timer.002] BUG-95: arm reads the id and the root pointer from the timer itself
         bridge.arm(self, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
+        // BUG-98 R98c test hook: holds this start between the arm and the is_running_ store when a test asked for it (this timer's id only)
+        #[cfg(test)]
+        bridge.start_test_hook(self.id_);
 //|
 //|         is_running_ = true;
         // X3 (cross-thread-drop-S2): on a base freed after `new_raw` the arm above is refused (no entry, no closure) and this still sets is_running_, so isRunning() then reports a timer that never fires; no production path starts a timer after its base is freed (the session base is freed last), and the dead-core case is stated in the timer_ev deviation row (S2-record sec. 7)
@@ -447,6 +450,17 @@ impl EvTimerHandle {
         unsafe { f(&mut *self.root) }
     }
 }
+impl EvTimerHandle {
+    // test hooks (BUG-98): this timer's id in its bridge (R98c keys its start hold by it) and its is_running_ flag
+    #[cfg(test)]
+    pub(crate) fn id_for_test(&self) -> u64 {
+        self.with(|t| t.id_)
+    }
+    #[cfg(test)]
+    pub(crate) fn is_running_for_test(&self) -> bool {
+        self.with(|t| t.isRunning())
+    }
+}
 impl Timer for EvTimerHandle {
     fn stop(&mut self) {
         self.with(|t| t.stop())
@@ -579,6 +593,15 @@ impl Bridge {
     #[cfg(test)]
     pub(crate) fn set_io_hold_for_test(&self, hold: Option<(std::sync::mpsc::Sender<()>, IoGate)>) {
         self.core.set_io_hold(hold)
+    }
+    // test hook (BUG-98 R98c): see `LoopCore::set_start_hold`
+    #[cfg(test)]
+    pub(crate) fn set_start_hold_for_test(&self, hold: Option<(u64, std::sync::mpsc::Sender<()>, IoGate)>) {
+        self.core.set_start_hold(hold)
+    }
+    #[cfg(test)]
+    pub(crate) fn start_test_hook(&self, id: u64) {
+        self.core.start_test_hook(id)
     }
     // test hook: entries in the deadline queue (live and stale)
     #[cfg(test)]

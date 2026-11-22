@@ -311,6 +311,10 @@ pub(crate) struct LoopCore {
     io_pause: Mutex<Option<(Duration, std::sync::mpsc::Sender<()>)>>,
     #[cfg(test)]
     io_hold: Mutex<Option<(std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>>,
+    // BUG-98 R98c test hook, per core and per timer id (never a process-wide static, so timers of other tests are not held):
+    // `EvTimer::start` runs it right after its arm
+    #[cfg(test)]
+    start_hold: Mutex<Option<(u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>>,
 }
 
 // One turn (r4, H6): what the loop calls, made in the one critical section that checked the event (or popped the once).
@@ -371,6 +375,8 @@ impl LoopCore {
             io_pause: Mutex::new(None),
             #[cfg(test)]
             io_hold: Mutex::new(None),
+            #[cfg(test)]
+            start_hold: Mutex::new(None),
         }))
     }
     fn wake(&self) {
@@ -1224,6 +1230,24 @@ impl LoopCore {
     #[cfg(test)]
     pub(crate) fn set_io_hold(&self, hold: Option<(std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>) {
         *lk(&self.io_hold) = hold;
+    }
+    /// test hook (BUG-98 R98c): with Some((id, tx, gate)), `start` of the timer `id` sends on tx right after its arm and
+    /// holds until the gate is open (30 s safety bound); other timers of this core are not touched
+    #[cfg(test)]
+    pub(crate) fn set_start_hold(&self, hold: Option<(u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>) {
+        *lk(&self.start_hold) = hold;
+    }
+    /// the hold of `set_start_hold` (called by `EvTimer::start` after the arm)
+    #[cfg(test)]
+    pub(crate) fn start_test_hook(&self, id: u64) {
+        let hold = lk(&self.start_hold).clone();
+        if let Some((hid, tx, gate)) = hold {
+            if hid == id {
+                let _ = tx.send(());
+                let (m, cv) = &*gate;
+                let (_open, _) = cv.wait_timeout_while(lk(m), Duration::from_secs(30), |open| !*open).unwrap_or_else(|e| e.into_inner());
+            }
+        }
     }
     /// A clone of the registry (the native bridge's unused `registry` field: one more descriptor of the same epoll
     /// instance, review M12).
