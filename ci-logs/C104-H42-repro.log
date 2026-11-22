@@ -1,0 +1,105 @@
+== H42 repro start 2026-11-22T15:02:58Z uptime: 12:02  up 81 days, 22:48, 3 users, load averages: 46.28 49.55 45.79
+== scratch diff:
+diff --git a/crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs b/crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs
+index 70189050..77eae719 100644
+--- a/crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs
++++ b/crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs
+@@ -893,14 +893,14 @@ fn ev_loop_socket_wake_does_not_fire_timer_early() {
+         let armed = Instant::now();
+         // SAFETY: tv is a live timeval for the call.
+         assert_eq!(unsafe { event_add(evt, &tv) }, 0);
+-        let writer = std::thread::spawn(move || {
+-            std::thread::sleep(Duration::from_millis(25));
++        let fw = fired_at.clone(); let writer = std::thread::spawn(move || { // H42 SCRATCH
++            wait_until(Duration::from_secs(5), || fw.lock().unwrap().is_some()); // H42 SCRATCH: write after the timer fired
+             (&b).write_all(b"x").unwrap();
+             b
+         });
+         // SAFETY: loop-thread contract: the test's callbacks may run here; no other thread runs the base.
+         assert_eq!(unsafe { event_base_dispatch(base) }, 0);
+-        let _b = writer.join().unwrap();
++        let _b = writer.join().unwrap(); if std::env::var("H42_SECOND").is_ok() { eprintln!("H42 after first dispatch: read_at={:?} fired_at={:?}", read_at.lock().unwrap().map(|t| t - armed), fired_at.lock().unwrap().map(|t| t - armed)); assert_eq!(run(base, EVLOOP_ONCE), 0); eprintln!("H42 after second dispatch (EVLOOP_ONCE): read_at={:?}", read_at.lock().unwrap().map(|t| t - armed)); }
+         let read = read_at.lock().unwrap().expect("the socket callback ran");
+         let fired = fired_at.lock().unwrap().expect("the timer ran");
+         assert!(read < fired, "the socket wake came first");
+diff --git a/crates/libtransmission/src/tests/rw31f_loop_cases.rs b/crates/libtransmission/src/tests/rw31f_loop_cases.rs
+index aec6aaf1..2738697e 100644
+--- a/crates/libtransmission/src/tests/rw31f_loop_cases.rs
++++ b/crates/libtransmission/src/tests/rw31f_loop_cases.rs
+@@ -604,12 +604,12 @@ fn l12_socket_wake_does_not_fire_a_timer_early() {
+         }));
+         let start = Instant::now();
+         t.start_single_shot(milliseconds(50));
+-        let writer = std::thread::spawn(move || {
+-            std::thread::sleep(Duration::from_millis(25));
++        let fw = Arc::clone(&fired); let writer = std::thread::spawn(move || { // H42 SCRATCH
++            wait_until(Duration::from_secs(5), || fw.lock().unwrap().is_some()); // H42 SCRATCH: write after the timer fired
+             let _ = (&*b).write_all(b"x");
+             b
+         });
+-        assert_eq!(run(base, 0), 0, "ended by the timer's loopexit");
++        assert_eq!(run(base, 0), 0, "ended by the timer's loopexit"); if std::env::var("H42_SECOND").is_ok() { eprintln!("H42 L12 after first dispatch: served={:?} fired={:?}", served.lock().unwrap().map(|t| t - start), fired.lock().unwrap().map(|t| t - start)); assert_eq!(run(base, EVLOOP_ONCE), 0); eprintln!("H42 L12 after second dispatch (EVLOOP_ONCE): served={:?}", served.lock().unwrap().map(|t| t - start)); }
+         drop(t);
+         drop(watch);
+         drop(writer.join().unwrap());
+== run 1 (a) and (b), writer waits until the timer fired, no second dispatch
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7m 28s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 2 tests
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... FAILED
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early stdout ----
+
+thread 'rw31f-unit-fire-gate' (1982) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:904:44:
+the socket callback ran
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early stdout ----
+
+thread 'rw31f-L12' (1985) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:617:45:
+the socket was not served
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early
+    tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 0.25s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+run1 rc=
+(run1 rc: 101 per the cargo error line above; zsh PIPESTATUS printed empty)
+== run 2: same scratch, H42_SECOND=1: after the failing pass, a second dispatch run(base, EVLOOP_ONCE) 2026-11-22T15:10:46Z uptime: 12:10  up 81 days, 22:56, 3 users, load averages: 30.27 36.56 40.84
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 2 tests
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... H42 after first dispatch: read_at=None fired_at=Some(105.015284ms)
+H42 after second dispatch (EVLOOP_ONCE): read_at=Some(120.62136ms)
+
+thread 'rw31f-unit-fire-gate' (18) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:906:9:
+the socket wake came first
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... H42 L12 after first dispatch: served=None fired=Some(52.383536ms)
+H42 L12 after second dispatch (EVLOOP_ONCE): served=Some(55.970198ms)
+
+thread 'rw31f-L12' (21) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:620:9:
+socket served after 55.970198ms, timer fired after 52.383536ms
+FAILED
+
+failures:
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early
+    tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 0.40s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+run2 rc=101
+== end 2026-11-22T15:10:55Z uptime: 12:10  up 81 days, 22:56, 3 users, load averages: 30.72 36.46 40.75
