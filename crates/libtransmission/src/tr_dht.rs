@@ -889,7 +889,7 @@ impl tr_dht_impl {
         let dht_hash = info_hash.as_ptr();
 //|         auto const rc = mediator_.api().search(dht_hash, port.host(), af, callback, this);
         // SAFETY: dht_hash points to the 20-byte info hash; this is the object that callback receives, as upstream
-        let rc = unsafe { (*self.mediator_).api().search(dht_hash, port.host() as i32, af, Some(Self::callback), self.self_ as *mut c_void) };
+        let rc = unsafe { (*self.mediator_).api().search(dht_hash, port.host() as i32, af, Some(Self::callback), self as *mut Self as *mut c_void) };
 //|         auto const announce_again_in_n_secs = rc < 0 ? 5s + std::chrono::seconds{ tr_rand_int(5U) } :
 //|                                                        25min + std::chrono::seconds{ tr_rand_int(3U * 60U) };
         let announce_again_in_n_secs: seconds = if rc < 0 { seconds(5) + seconds(tr_rand_int(5u32) as i64) } else { seconds::from(minutes(25)) + seconds(tr_rand_int(3u32 * 60u32) as i64) };
@@ -993,7 +993,7 @@ impl tr_dht_impl {
         let mut call_again_in_n_secs: i64 = 0;
 //|         mediator_.api().periodic(msg, msglen, from, static_cast<int>(fromlen), &call_again_in_n_secs, callback, this);
         // SAFETY: the mediator outlives the DHT object, and call_again_in_n_secs is a live local, as upstream
-        unsafe { (*self.mediator_).api().periodic(msg as *const c_void, msglen, from, fromlen as i32, &mut call_again_in_n_secs, Some(Self::callback), self.self_ as *mut c_void) };
+        unsafe { (*self.mediator_).api().periodic(msg as *const c_void, msglen, from, fromlen as i32, &mut call_again_in_n_secs, Some(Self::callback), self as *mut Self as *mut c_void) };
 //|         return std::chrono::seconds{ call_again_in_n_secs };
         return seconds(call_again_in_n_secs);
 //|     }

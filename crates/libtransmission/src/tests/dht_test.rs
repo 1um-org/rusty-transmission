@@ -1536,3 +1536,157 @@ EXPECT_TRUE!(mock_dht_.borrow().n_periodic_calls_ > baseline + 2);
 });
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+// [no-equivalent: Rust-only regression tests for BUG-96] The mock API never calls libdht's callback, so these tests use their own API that does,
+// synchronously and with the closure it was given, as libdht does (dht.c: dht_periodic and dht_search call the callback before they return).
+// Only Miri Stacked Borrows distinguishes passing the Box root (self.self_) from passing `self` as the closure. The fixture (libevent) does not
+// run under Miri, so these are plain tests with fake timers that keep their callbacks: no libevent, and the announce timer is fired by the test.
+struct DhtTest__Bug96Timer {
+    callbacks_: std::rc::Rc<std::cell::RefCell<Vec<Box<dyn FnMut()>>>>,
+    interval_: milliseconds,
+    repeating_: bool,
+}
+impl Timer for DhtTest__Bug96Timer {
+    fn stop(&mut self) {}
+    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+        self.callbacks_.borrow_mut().push(callback);
+    }
+    fn set_repeating(&mut self, repeating: bool) {
+        self.repeating_ = repeating;
+    }
+    fn set_interval(&mut self, interval: milliseconds) {
+        self.interval_ = interval;
+    }
+    fn start(&mut self) {}
+    fn interval(&self) -> milliseconds {
+        self.interval_
+    }
+    fn is_repeating(&self) -> bool {
+        self.repeating_
+    }
+}
+struct DhtTest__Bug96TimerMaker {
+    callbacks_: std::rc::Rc<std::cell::RefCell<Vec<Box<dyn FnMut()>>>>,
+}
+impl TimerMaker for DhtTest__Bug96TimerMaker {
+    fn create(&self) -> Option<Box<dyn Timer>> {
+        Some(Box::new(DhtTest__Bug96Timer { callbacks_: self.callbacks_.clone(), interval_: milliseconds(0), repeating_: false }))
+    }
+}
+struct DhtTest__Bug96Counts {
+    periodic_callbacks_: std::cell::Cell<usize>,
+    search_callbacks_: std::cell::Cell<usize>,
+    add_pex_: std::cell::Cell<usize>,
+}
+struct DhtTest__Bug96Api {
+    counts_: std::rc::Rc<DhtTest__Bug96Counts>,
+}
+impl DhtTest__Bug96Api {
+    // SAFETY: the caller passes the closure the dht object gave to periodic or search, which is what the callback expects
+    unsafe fn call_back(callback: dht_callback_t, closure: *mut c_void) {
+        let info_hash = [7u8; 20];
+        let peer = [10u8, 1, 2, 3, 0x1a, 0xe1];
+        // SAFETY: closure is the pointer given to periodic or search; info_hash and peer are live for the call
+        callback.unwrap()(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len());
+    }
+}
+impl tr_dht__API for DhtTest__Bug96Api {
+    fn get_nodes(&mut self, _sin: &mut [tr_dht_sys::sockaddr_in], max: &mut i32, _sin6: &mut [tr_dht_sys::sockaddr_in6], max6: &mut i32) -> i32 {
+        *max = 0;
+        *max6 = 0;
+        0
+    }
+    fn nodes(&mut self, _af: i32) -> tr_dht__NodeCounts {
+        tr_dht__NodeCounts { good: 50, incoming: 10, ..Default::default() }
+    }
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
+    unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+        self.counts_.periodic_callbacks_.set(self.counts_.periodic_callbacks_.get() + 1);
+        Self::call_back(callback, closure);
+        // SAFETY: tosleep is the live local the dht object passed
+        *tosleep = 1;
+        0
+    }
+    fn ping_node(&mut self, _sa: tr_dht__PingAddr) -> i32 {
+        0
+    }
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
+    unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+        self.counts_.search_callbacks_.set(self.counts_.search_callbacks_.get() + 1);
+        Self::call_back(callback, closure);
+        0
+    }
+    // SAFETY: the caller upholds the trait's `# Safety` contract; this API touches no library state
+    unsafe fn init(&mut self, _s: i32, _s6: i32, _id: &[u8; 20], _v: Option<&[u8; 4]>) -> i32 {
+        0
+    }
+    // SAFETY: the caller upholds the trait's `# Safety` contract; this API touches no library state
+    unsafe fn uninit(&mut self) -> i32 {
+        0
+    }
+}
+struct DhtTest__Bug96Mediator {
+    base_: tr_dht__Mediator,
+    // boxed on purpose: the API is borrowed (&mut) while the callback re-enters the mediator, so it must not be inline in the mediator's own bytes
+    api_: Box<DhtTest__Bug96Api>,
+    counts_: std::rc::Rc<DhtTest__Bug96Counts>,
+    timer_maker_: DhtTest__Bug96TimerMaker,
+}
+impl tr_dht__Mediator__virtual for DhtTest__Bug96Mediator {
+    fn base(&self) -> &tr_dht__Mediator {
+        &self.base_
+    }
+    fn base_mut(&mut self) -> &mut tr_dht__Mediator {
+        &mut self.base_
+    }
+    fn torrents_allowing_dht(&self) -> Vec<tr_torrent_id_t> {
+        vec![1]
+    }
+    fn torrent_info_hash(&self, _id: tr_torrent_id_t) -> tr_sha1_digest_t {
+        [9u8; 20]
+    }
+    fn config_dir(&self) -> &[u8] {
+        b"/nonexistent-bug96-dht-config-dir"
+    }
+    fn may_write_config_dir(&self) -> bool {
+        false
+    }
+    fn timer_maker(&self) -> &dyn TimerMaker {
+        &self.timer_maker_
+    }
+    fn api(&mut self) -> &mut dyn tr_dht__API {
+        &mut *self.api_
+    }
+    fn add_pex(&mut self, _info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
+        assert_eq!(1, pex.len());
+        self.counts_.add_pex_.set(self.counts_.add_pex_.get() + 1);
+    }
+}
+fn dht_test__bug96_make() -> (Option<Box<dyn crate::tr_dht::tr_dht>>, std::rc::Rc<DhtTest__Bug96Counts>, std::rc::Rc<std::cell::RefCell<Vec<Box<dyn FnMut()>>>>) {
+    let counts = std::rc::Rc::new(DhtTest__Bug96Counts { periodic_callbacks_: std::cell::Cell::new(0), search_callbacks_: std::cell::Cell::new(0), add_pex_: std::cell::Cell::new(0) });
+    let callbacks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mediator = DhtTest__Bug96Mediator { base_: tr_dht__Mediator::new(), api_: Box::new(DhtTest__Bug96Api { counts_: counts.clone() }), counts_: counts.clone(), timer_maker_: DhtTest__Bug96TimerMaker { callbacks_: callbacks.clone() } };
+    tr_timeUpdate(shim::time_now());
+    let dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), tr_port::from_host(999), DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+    (dht, counts, callbacks)
+}
+// BUG-96 path (a): periodic() runs the callback synchronously inside dht.periodic; the callback reads the mediator through its closure.
+#[test]
+fn DhtTest_BUG96_callbackInsidePeriodic() {
+    let (mut dht, counts, _callbacks) = dht_test__bug96_make();
+    let addr = tr_address::from_string(b"10.10.10.1");
+    let (from, fromlen) = tr_socket_address::to_sockaddr(addr.as_ref().unwrap(), tr_port::from_host(6881));
+    // creation itself runs periodic and the announce, so count from here
+    let (periodic_before, pex_before) = (counts.periodic_callbacks_.get(), counts.add_pex_.get());
+    dht.as_mut().unwrap().handle_message(b"d1:ad2:id20:aaaaaaaaaaaaaaaaaaaaee\0", &from, fromlen);
+    assert_eq!(periodic_before + 1, counts.periodic_callbacks_.get());
+    assert_eq!(pex_before + 1, counts.add_pex_.get());
+}
+// BUG-96 path (b): announce_torrent() runs the callback synchronously inside dht.search. Creating the object announces the torrent at once
+// (the fake API reports a healthy swarm), so the search and its callback run inside create().
+#[test]
+fn DhtTest_BUG96_callbackInsideSearch() {
+    let (dht, counts, _callbacks) = dht_test__bug96_make();
+    assert!(dht.is_some());
+    assert_eq!(2, counts.search_callbacks_.get()); // one torrent, IPv4 and IPv6
+    assert_eq!(counts.search_callbacks_.get() + counts.periodic_callbacks_.get(), counts.add_pex_.get());
+}
