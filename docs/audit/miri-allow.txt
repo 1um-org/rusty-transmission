@@ -14,3 +14,5 @@ T-01	tests::variant_test::VariantTest_variantFromBufFuzz	timeout
 F-09	tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp	UB
 # D-5011 (COORD 44): makemeta_test tests hit the 600 s Miri timeout (SB and TB); not UB.
 T-02	makemeta_test	timeout
+# C108-M2 (RW-31f C100): Miri's own time shim panics ("Invalid timestamp") on localtime_r(i64::MAX / i64::MIN); the test passes exactly those values on purpose (BUG-16c). Miri limit, not UB, no port source defect.
+M-03	tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false	other

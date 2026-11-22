@@ -1058,7 +1058,11 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__
 //|     auto const n_expected_nodes = std::size(state_file.ipv4_nodes_) + std::size(state_file.ipv6_nodes_);
 let n_expected_nodes = state_file.ipv4_nodes_.len() + state_file.ipv6_nodes_.len();
 //|     waitFor(event_base_, [&pinged, n_expected_nodes]() { return std::size(pinged) >= n_expected_nodes; });
+#[cfg(not(miri))]
 waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
+// [deviation: dht_test.015] Miri only: the wait ends when all nodes are pinged; 5 s of wall clock fit too few 40 ms mock ticks under Miri, so the deadline is long.
+#[cfg(miri)]
+waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(1800)));
 //|     auto actual_nodes_str = std::string{};
 let mut actual_nodes_str = Vec::<u8>::new();
 //|     for (auto const& [addrport, timestamp] : pinged)
@@ -1111,7 +1115,11 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__
 //|     auto const n_expected_nodes = std::size(state_file.ipv4_nodes_) + std::size(state_file.ipv6_nodes_);
 let n_expected_nodes = state_file.ipv4_nodes_.len() + state_file.ipv6_nodes_.len();
 //|     waitFor(event_base_, [&pinged, n_expected_nodes]() { return std::size(pinged) >= n_expected_nodes; });
+#[cfg(not(miri))]
 waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
+// [deviation: dht_test.016] Miri only: the wait ends when all nodes are pinged; 5 s of wall clock fit too few 40 ms mock ticks under Miri, so the deadline is long.
+#[cfg(miri)]
+waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(1800)));
 //|     auto actual_nodes_str = std::string{};
 let mut actual_nodes_str = Vec::<u8>::new();
 //|     for (auto const& [addrport, timestamp] : pinged)
@@ -1468,6 +1476,8 @@ EXPECT_EQ!(libc::AF_INET6, mock_dht_.borrow().searched_[1].af);
 //|
 //| TEST_F(DhtTest, callsPeriodicPeriodically)
 //| {
+// [deviation: dht_test.017] Miri only: skipped. The test measures how many 40 ms mock ticks the Rust loop delivers in 400 ms of wall clock; Miri runs far too slowly to fit them (1 tick, expected 10 +- 5), so the result says nothing about the code.
+#[cfg_attr(miri, ignore = "wall-clock tick count (10 x 40 ms): Miri is too slow to deliver the ticks")]
 TEST_F!(DhtTest, callsPeriodicPeriodically, |this| {
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
@@ -1529,9 +1539,22 @@ let baseline = mock_dht_.borrow().n_periodic_calls_;
 let addr = tr_address::from_string(b"10.10.10.1");
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(128));
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(129));
+#[cfg(not(miri))]
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
+// [deviation: dht_test.018] Miri only: the waits are on the call counter (3 more periodic calls each) with a long deadline instead of 3 x 40 ms of wall clock, which Miri cannot fit.
+#[cfg(miri)]
+{
+    let want = baseline + 3;
+    waitFor__3(this.event_base_, &mut || mock_dht_.borrow().n_periodic_calls_ >= want, milliseconds::from(seconds(1800)));
+}
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(130));
+#[cfg(not(miri))]
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
+#[cfg(miri)]
+{
+    let want = mock_dht_.borrow().n_periodic_calls_ + 3;
+    waitFor__3(this.event_base_, &mut || mock_dht_.borrow().n_periodic_calls_ >= want, milliseconds::from(seconds(1800)));
+}
 EXPECT_TRUE!(mock_dht_.borrow().n_periodic_calls_ > baseline + 2);
 });
 //| } // namespace libtransmission::test
