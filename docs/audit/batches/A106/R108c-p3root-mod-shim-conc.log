@@ -1,0 +1,21 @@
+load: 18:47  up 82 days,  5:33, 3 users, load averages: 26.29 36.02 34.56
+test shim::conc::tests::async_drop_ignores_task_panic ... ok
+test shim::conc::tests::async_drop_joins_unjoined_task ... ok
+test shim::conc::tests::async_get_rethrows_task_panic - should panic ... ok
+test shim::conc::tests::async_get_returns_value ... ok
+test shim::conc::tests::async_get_waits_for_task ... ok
+test shim::conc::tests::broken_promise - should panic ... ok
+test shim::conc::tests::condvar_any_with_shim_mutex ... ok
+test shim::conc::tests::condvar_wait_and_wait_for ... ok
+test shim::conc::tests::future_get_rethrows_task_panic_payload ... ok
+test shim::conc::tests::lock_all_no_deadlock ... ok
+test shim::conc::tests::mutex_excludes_and_unlocks ... ok
+test shim::conc::tests::packaged_task_delivers_value ... ok
+test shim::conc::tests::packaged_task_panic_breaks_promise - should panic ... ok
+test shim::conc::tests::poison_is_ignored ... ok
+test shim::conc::tests::promise_future ... ok
+test shim::conc::tests::raw_lock_unlock_across_calls ... ok
+test shim::conc::tests::recursive_mutex ... ok
+test shim::conc::tests::shared_mutex ... ok
+test shim::conc::tests::sleep_for_sleeps ... ok
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 2180 filtered out; finished in 0.14s

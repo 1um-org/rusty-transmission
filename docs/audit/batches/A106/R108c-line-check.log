@@ -1,0 +1,10 @@
+load 18:52  up 82 days,  5:37, 3 users, load averages: 15.06 24.00 29.53
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.37s
+     Running `target/linux/debug/line-check --upstream upstream tools/line-check/samples/good.rs`
+OK tools/line-check/samples/good.rs (2 sections, 90 lines)
+
+0
+0
+0
+0

@@ -1,0 +1,10 @@
+R108c p3 base ref (conc.rs from 60924a3a) 0..64 rate 0.02 SB+TB; patches BUG-95, S4, HK-46; load start: 18:45  up 82 days,  5:31, 3 users, load averages: 31.61 39.81 35.39
+=== p3b flags [] seeds 0..64 rate 0.02 tests: tests::bug108_mutex_regress::bug108_mutex_freed_after_release
+rc=1
+FAILING SEED: 0
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... error: Undefined Behavior: not granting access to tag <331267> because that would remove [SharedReadOnly for <336251>] which is strongly protected (i.e. it is in use as a function argument)
+=== p3b flags [-Zmiri-tree-borrows] seeds 0..64 rate 0.02 tests: tests::bug108_mutex_regress::bug108_mutex_freed_after_release
+rc=1
+FAILING SEED: 0
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... test tests::bug108_mutex_regress::bug108_mutex_
+load end: 18:46  up 82 days,  5:31, 3 users, load averages: 41.36 40.98 36.00

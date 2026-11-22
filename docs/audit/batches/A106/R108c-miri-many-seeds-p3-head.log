@@ -1,0 +1,6 @@
+R108c p3 head 0..64 rate 0.02 SB+TB; patches BUG-95, S4, HK-46; load start: 18:28  up 82 days,  5:14, 3 users, load averages: 16.71 17.29 20.60
+=== p3h flags [] seeds 0..64 rate 0.02 tests: tests::bug108_mutex_regress::bug108_mutex_freed_after_release tests::bug108_condvar_regress::bug108_condvar_freed_after_wait tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any
+rc=0
+=== p3h flags [-Zmiri-tree-borrows] seeds 0..64 rate 0.02 tests: tests::bug108_mutex_regress::bug108_mutex_freed_after_release tests::bug108_condvar_regress::bug108_condvar_freed_after_wait tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any
+rc=0
+load end: 18:45  up 82 days,  5:30, 3 users, load averages: 34.67 40.67 35.63
