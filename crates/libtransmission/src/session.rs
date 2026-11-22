@@ -4671,6 +4671,7 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     // [deviation: session.619] BUG-101: the constructor returns its own raw pointer (the one its timers hold), no Box round trip
     let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
     // [deviation: session.639] BUG-101 (H1): upstream's `bandwidthGroupRead(session, config_dir);` call (session.cc:608) moved into the session-thread closure below, before initImpl's head (see there)
+//|     bandwidthGroupRead(session, config_dir);
 //|
 //|     // run initImpl() in the libtransmission thread
 //|     auto data = tr_session::init_data{ message_queueing_enabled, config_dir, settings };
@@ -4703,7 +4704,6 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
             // the head's `&mut` ends with its statement, the blocklist load borrows only the `blocklists_` field
             // (`blocklist_dir_` shared), setSettings takes the raw root, and tr_utp_init only stores the root's address, as upstream
             unsafe {
-//|     bandwidthGroupRead(session, config_dir);
                 let groups_lock = tr_session::unique_lock(session);
                 bandwidth_group_helpers::bandwidthGroupRead(session, &data.config_dir);
                 drop(groups_lock);
