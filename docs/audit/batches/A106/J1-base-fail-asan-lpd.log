@@ -1,0 +1,827 @@
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1593:25
+     |
+1593 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1588:5
+     |
+1588 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+    --> crates/libtransmission/src/lib.rs:21:9
+     |
+  21 | #![warn(unsafe_op_in_unsafe_fn)]
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:9
+     |
+1610 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1608:5
+     |
+1608 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1612:9
+     |
+1612 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1621:9
+     |
+1621 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1619:5
+     |
+1619 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:110:14
+    |
+110 |     let c = &*(arg as *const Ctx);
+    |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:109:1
+    |
+109 | unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:430:5
+    |
+430 |     *(arg as *mut c_int) += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:429:1
+    |
+429 | unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14
+   |
+87 |     let c = &*(arg as *const Ctx);
+   |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+   |
+   = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:86:1
+   |
+86 | unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:767:14
+    |
+767 |     let r = &*(arg as *const Race);
+    |              ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:766:1
+    |
+766 | unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1043:14
+     |
+1043 |     let b = &*(arg as *const Block);
+     |              ^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1042:1
+     |
+1042 | unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:139:24
+    |
+139 |         let arg = &mut *(data as *mut BasicCbArgs);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:137:5
+    |
+137 |     unsafe extern "C" fn basic_read_cb(fd: c_int, _event: c_short, data: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:167:9
+    |
+167 |         event_base_loopexit(arg.eb, null());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:266:9
+    |
+266 |         *(arg as *mut Option<Instant>) = Some(Instant::now());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:265:5
+    |
+265 |     unsafe extern "C" fn timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:430:23
+    |
+430 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:429:5
+    |
+429 |     unsafe extern "C" fn read_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:439:23
+    |
+439 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:438:5
+    |
+438 |     unsafe extern "C" fn timeout_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:448:23
+    |
+448 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:447:5
+    |
+447 |     unsafe extern "C" fn immediate_called_twice_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:679:23
+    |
+679 |         let st = &mut *(arg as *mut WantOnce);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:678:5
+    |
+678 |     unsafe extern "C" fn read_once_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:774:28
+    |
+774 |         let test_ok = &mut *(arg as *mut i32);
+    |                            ^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:773:5
+    |
+773 |     unsafe extern "C" fn test_multiple_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:861:23
+    |
+861 |         let st = &mut *(arg as *mut CalledOk);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:860:5
+    |
+860 |     unsafe extern "C" fn simpleread_multiple_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:984:18
+    |
+984 |         let a = &*(arg as *const ReaddArg);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:982:5
+    |
+982 |     unsafe extern "C" fn re_add_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:985:23
+    |
+985 |         let st = &mut *a.st;
+    |                       ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:996:13
+    |
+996 |             event_add(ev_other, null());
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23
+     |
+1119 |         let st = &mut *(ptr as *mut Reentrant);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1118:5
+     |
+1118 |     unsafe extern "C" fn bad_reentrant_run_loop_cb(_fd: c_int, _what: c_short, ptr: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17
+     |
+1122 |         let r = event_base_loop(st.base, 0);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23
+     |
+1295 |         let st = &mut *(arg as *mut Periodic);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1294:5
+     |
+1294 |     unsafe extern "C" fn periodic_timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13
+     |
+1301 |             event_base_loopexit(st.global_base, null());
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18
+     |
+1529 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1528:5
+     |
+1528 |     unsafe extern "C" fn multiple_write_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23
+     |
+1530 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13
+     |
+1550 |             libc::shutdown(fd, libc::SHUT_WR);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut *mut tr_libutp_sys::struct_utp_context`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut bool`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut net::tr_port`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut session::tr_session, bool, bool, *mut libc::c_void), *mut libc::c_void)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977.long-type-11371771533363179971.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6830 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977.long-type-8617251846903659582.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:236:17
+    |
+236 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+236 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+236 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:280:17
+    |
+280 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+280 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+280 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 44 warnings (4 duplicates) (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977)
+
+running 1 test
+test tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add ... =================================================================
+==16==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2fb6048b68 at pc 0xaaaabbb6cbfc bp 0xfbffb34cc090 sp 0xfbffb34cc088
+READ of size 8 at 0xfc2fb6048b68 thread T2
+    #0 0xaaaabbb6cbf8 in <libtransmission::session::tr_session__LpdMediator>::torrents /w/crates/libtransmission/src/session.rs:4008:14
+    #1 0xaaaabaec88b4 in libtransmission::tests::bug106_regress::walk_lpd /w/crates/libtransmission/src/tests/bug106_regress.rs:132:53
+    #2 0xaaaabb20fe58 in libtransmission::tests::bug106_regress::b106_walk_run::{closure#1} /w/crates/libtransmission/src/tests/bug106_regress.rs:150:17
+    #3 0xaaaab93fabb4 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::tests::bug106_regress::b106_walk_run::{closure#1}>>::apply /w/crates/libtransmission/src/session_thread.rs:127:9
+    #4 0xaaaabab1077c in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#1}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1660:82
+    #5 0xaaaab9c43298 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::tests::bug106_regress::b106_walk_run::{closure#1}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #6 0xaaaabb6c249c in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+    #7 0xaaaab94097dc in <libtransmission::session_thread::tr_session_thread_impl>::on_work_available /w/crates/libtransmission/src/session_thread.rs:657:13
+    #8 0xaaaab93dba34 in <libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0} /w/crates/libtransmission/src/session_thread.rs:389:21
+    #9 0xaaaabb6c44bc in <alloc::boxed::Box<dyn core::ops::function::FnMut<(), Output = ()> + core::marker::Send> as core::ops::function::FnMut<()>>::call_mut /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9
+    #10 0xaaaabbb28c9c in <libtransmission::ev_loop::ActiveEvent>::new::{closure#0} /w/crates/libtransmission/src/ev_loop.rs:1354:71
+    #11 0xaaaabb6c40c4 in <alloc::boxed::Box<dyn core::ops::function::FnMut<(i32, i16), Output = ()> + core::marker::Send> as core::ops::function::FnMut<(i32, i16)>>::call_mut /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9
+    #12 0xaaaaba9898d8 in <libtransmission::ev_loop::LoopCore>::call /w/crates/libtransmission/src/ev_loop.rs:551:17
+    #13 0xaaaaba97fc18 in <libtransmission::ev_loop::LoopCore>::run_active /w/crates/libtransmission/src/ev_loop.rs:751:18
+    #14 0xaaaaba98e86c in <libtransmission::ev_loop::LoopCore>::run_loop /w/crates/libtransmission/src/ev_loop.rs:669:30
+    #15 0xaaaaba2a07a0 in libtransmission::ev_loop::evcompat::event_base_loop /w/crates/libtransmission/src/ev_loop.rs:1501:41
+    #16 0xaaaab940934c in <libtransmission::session_thread::tr_session_thread_impl>::session_thread_func /w/crates/libtransmission/src/session_thread.rs:612:18
+    #17 0xaaaab93dbcb4 in <libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1} /w/crates/libtransmission/src/session_thread.rs:401:13
+    #18 0xaaaab9698a68 in std::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #19 0xaaaabc17cfa0 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1}::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13
+    #20 0xaaaaba913b48 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #21 0xaaaab91d6410 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #22 0xaaaabc1b81bc in __rust_try ekvs0pnsc56or1pkzsm88bnmk
+    #23 0xaaaabc106e28 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1}::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #24 0xaaaabc106e28 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #25 0xaaaabc106e28 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26
+    #26 0xaaaab9c44fe8 in <std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #27 0xaaaabc4683b8 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #28 0xaaaabc4683b8 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #29 0xaaaab8fb8a14 in asan_thread_start(void*) asan_interceptors.cpp
+    #30 0xffffb7d461d4  (/lib/aarch64-linux-gnu/libc.so.6+0x861d4) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #31 0xffffb7dadee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+0xfc2fb6048b68 is located 8 bytes inside of 32-byte region [0xfc2fb6048b60,0xfc2fb6048b80)
+freed by thread T6 here:
+    #0 0xaaaab8fbb91c in realloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x60b91c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #1 0xaaaab9b6df18 in std::sys::alloc::unix::realloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:71:18
+    #2 0xaaaab9b6df18 in <std::alloc::System>::grow_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:202:31
+    #3 0xaaaab9b74868 in <std::alloc::System as core::alloc::Allocator>::grow /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:256:23
+    #4 0xaaaaba2bac54 in <std::alloc::System as core::alloc::global::GlobalAlloc>::realloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:406:22
+    #5 0xaaaabaef4b84 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::realloc /w/crates/libtransmission/src/torrent.rs:8498:120
+    #6 0xaaaabaee54c8 in __rustc::__rust_realloc /w/crates/libtransmission/src/torrent.rs:8501:19
+    #7 0xaaaab8f29244 in <alloc::raw_vec::RawVecInner>::finish_grow (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x579244) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #8 0xaaaabc472c6c in <alloc::raw_vec::RawVecInner>::grow_amortized (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x3ac2c6c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #9 0xaaaab90c7c50 in <alloc::raw_vec::RawVecInner>::grow_one /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:514:41
+    #10 0xaaaab90c7c50 in <alloc::raw_vec::RawVec<*mut libtransmission::torrent::tr_torrent>>::grow_one /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:198:29
+    #11 0xaaaab9733d6c in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent>>::insert_mut /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:2272:22
+    #12 0xaaaab97341c4 in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent>>::insert /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:2226:22
+    #13 0xaaaaba80afd4 in <libtransmission::torrents::tr_torrents>::add /w/crates/libtransmission/src/torrents.rs:425:23
+    #14 0xaaaabbb8590c in <libtransmission::session::tr_session>::addTorrent /w/crates/libtransmission/src/session.rs:8571:36
+    #15 0xaaaabaf37ed0 in <libtransmission::torrent::tr_torrent>::init /w/crates/libtransmission/src/torrent.rs:5241:13
+    #16 0xaaaabaf50614 in libtransmission::torrent::tr_torrentNew /w/crates/libtransmission/src/torrent.rs:5385:21
+    #17 0xaaaabaec832c in libtransmission::tests::bug106_regress::b106_add /w/crates/libtransmission/src/tests/bug106_regress.rs:119:15
+    #18 0xaaaabb20f064 in libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}::{closure#0} /w/crates/libtransmission/src/tests/bug106_regress.rs:167:38
+    #19 0xaaaab9df7748 in core::iter::traits::iterator::Iterator::all::check::<u8, libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}::{closure#0}>::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2851:20
+    #20 0xaaaab9acd73c in <core::ops::range::Range<u8> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::all::check<u8, libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}::{closure#0}>::{closure#0}, core::ops::control_flow::ControlFlow<()>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2504:21
+    #21 0xaaaab9acc900 in <core::ops::range::Range<u8> as core::iter::traits::iterator::Iterator>::all::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}::{closure#0}> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2854:14
+    #22 0xaaaabb20fc6c in libtransmission::tests::bug106_regress::b106_walk_run::{closure#3} /w/crates/libtransmission/src/tests/bug106_regress.rs:167:29
+    #23 0xaaaab9698da0 in std::sys::backtrace::__rust_begin_short_backtrace::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #24 0xaaaabc188d38 in std::thread::lifecycle::spawn_unchecked::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1}::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13
+    #25 0xaaaaba916cf8 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #26 0xaaaab91d991c in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1}::{closure#0}>, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #27 0xaaaabc1b81bc in __rust_try ekvs0pnsc56or1pkzsm88bnmk
+    #28 0xaaaabc114c44 in std::panicking::catch_unwind::<bool, core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1}::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #29 0xaaaabc114c44 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1}::{closure#0}>, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #30 0xaaaabc114c44 in std::thread::lifecycle::spawn_unchecked::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26
+    #31 0xaaaab9c45314 in <std::thread::lifecycle::spawn_unchecked<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #32 0xaaaabc4683b8 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #33 0xaaaabc4683b8 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #34 0xaaaab8fb8a14 in asan_thread_start(void*) asan_interceptors.cpp
+
+previously allocated by thread T1 here:
+    #0 0xaaaab8fbb558 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x60b558) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #1 0xaaaaba3b8fe4 in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaab9b6dc9c in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaab9b74b24 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaaba2baaa0 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaabaef4958 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8486:96
+    #6 0xaaaabaee5430 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8501:19
+    #7 0xaaaab8f2926c in <alloc::raw_vec::RawVecInner>::finish_grow (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x57926c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #8 0xaaaabc472c6c in <alloc::raw_vec::RawVecInner>::grow_amortized (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x3ac2c6c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #9 0xaaaab90c7c50 in <alloc::raw_vec::RawVecInner>::grow_one /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:514:41
+    #10 0xaaaab90c7c50 in <alloc::raw_vec::RawVec<*mut libtransmission::torrent::tr_torrent>>::grow_one /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:198:29
+    #11 0xaaaab9733d6c in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent>>::insert_mut /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:2272:22
+    #12 0xaaaab97341c4 in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent>>::insert /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:2226:22
+    #13 0xaaaaba80afd4 in <libtransmission::torrents::tr_torrents>::add /w/crates/libtransmission/src/torrents.rs:425:23
+    #14 0xaaaabbb8590c in <libtransmission::session::tr_session>::addTorrent /w/crates/libtransmission/src/session.rs:8571:36
+    #15 0xaaaabaf37ed0 in <libtransmission::torrent::tr_torrent>::init /w/crates/libtransmission/src/torrent.rs:5241:13
+    #16 0xaaaabaf50614 in libtransmission::torrent::tr_torrentNew /w/crates/libtransmission/src/torrent.rs:5385:21
+    #17 0xaaaabaec832c in libtransmission::tests::bug106_regress::b106_add /w/crates/libtransmission/src/tests/bug106_regress.rs:119:15
+    #18 0xaaaabaec6c1c in libtransmission::tests::bug106_regress::b106_walk_run /w/crates/libtransmission/src/tests/bug106_regress.rs:141:18
+    #19 0xaaaabb2101a0 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} /w/crates/libtransmission/src/tests/bug106_regress.rs:213:5
+    #20 0xaaaabba1fe38 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3} /w/crates/libtransmission/src/shim/gtest.rs:740:46
+    #21 0xaaaaba8c3ccc in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #22 0xaaaab9146e38 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #23 0xaaaabbe00f50 in __rust_try dsplzht8szdwty31ahqwkjxx7
+    #24 0xaaaabbc5700c in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #25 0xaaaabbc5700c in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #26 0xaaaabb97828c in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}> /w/crates/libtransmission/src/shim/gtest.rs:626:5
+    #27 0xaaaabb80e8f4 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:740:37
+    #28 0xaaaabb76c7bc in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #29 0xaaaabaec9050 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #30 0xaaaabb20fee4 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #31 0xaaaab9dc6460 in <libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+
+Thread T2 created by T1 here:
+    #0 0xaaaab8f9da4c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x5eda4c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #1 0xaaaabc44cf80 in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaabc0713b4 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaabc200028 in <std::thread::builder::Builder>::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaab9ffdf28 in <std::thread::builder::Builder>::spawn::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaab9ffdf28 in std::thread::functions::spawn::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#1}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/functions.rs:131:20
+    #6 0xaaaab9407688 in <libtransmission::session_thread::tr_session_thread_impl>::new /w/crates/libtransmission/src/session_thread.rs:399:29
+    #7 0xaaaab9409c84 in <dyn libtransmission::session_thread::tr_session_thread>::create /w/crates/libtransmission/src/session_thread.rs:761:14
+    #8 0xaaaabbb81aa0 in <libtransmission::session::tr_session>::new_with_rpc_func /w/crates/libtransmission/src/session.rs:8391:30
+    #9 0xaaaabbb9739c in libtransmission::session::tr_sessionInitWithRPCCallback /w/crates/libtransmission/src/session.rs:4661:19
+    #10 0xaaaabbb8aee4 in libtransmission::session::tr_sessionInit /w/crates/libtransmission/src/session.rs:4613:5
+    #11 0xaaaababfdc8c in <libtransmission::tests::test_fixtures::SessionTest>::sessionInit /w/crates/libtransmission/src/tests/test_fixtures.rs:696:16
+    #12 0xaaaabac04f38 in <libtransmission::tests::test_fixtures::SessionTest>::SetUp /w/crates/libtransmission/src/tests/test_fixtures.rs:1112:25
+    #13 0xaaaabac0ae3c in <libtransmission::tests::test_fixtures::SessionTest as libtransmission::shim::gtest::Fixture>::SetUp /w/crates/libtransmission/src/tests/test_fixtures.rs:1159:27
+    #14 0xaaaabba1fe24 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2} /w/crates/libtransmission/src/shim/gtest.rs:734:41
+    #15 0xaaaaba8c3cb0 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #16 0xaaaab9146de8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #17 0xaaaabbe00f50 in __rust_try dsplzht8szdwty31ahqwkjxx7
+    #18 0xaaaabbc56e4c in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #19 0xaaaabbc56e4c in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #20 0xaaaabb978278 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#2}> /w/crates/libtransmission/src/shim/gtest.rs:626:5
+    #21 0xaaaabb80e7f8 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:734:29
+    #22 0xaaaabb76c7bc in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #23 0xaaaabaec9050 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #24 0xaaaabb20fee4 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #25 0xaaaab9dc6460 in <libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #26 0xaaaabc33b528 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #27 0xaaaabc33b528 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #28 0xaaaabc3462c8 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #29 0xaaaabc3462c8 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #30 0xaaaabc3462c8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #31 0xaaaabc3462c8 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #32 0xaaaabc3462c8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #33 0xaaaabc3462c8 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #34 0xaaaabc3462c8 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #35 0xaaaabc340ff8 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #36 0xaaaabc340ff8 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #37 0xaaaabc3486b8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #38 0xaaaabc3486b8 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #39 0xaaaabc3486b8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #40 0xaaaabc3486b8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #41 0xaaaabc3486b8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #42 0xaaaabc3486b8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #43 0xaaaabc3486b8 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #44 0xaaaabc4683b8 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #45 0xaaaabc4683b8 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #46 0xaaaab8fb8a14 in asan_thread_start(void*) asan_interceptors.cpp
+    #47 0xffffb7dadee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Thread T1 created by T0 here:
+    #0 0xaaaab8f9da4c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x5eda4c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #1 0xaaaabc44cf80 in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaabc34b8a4 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaabc34b8a4 in <std::thread::builder::Builder>::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaabc34b8a4 in <std::thread::builder::Builder>::spawn::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaabc34b8a4 in test::run_test /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:27
+    #6 0xaaaabc3599dc in test::run_tests::<test::console::run_tests_console::{closure#2}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:412:31
+    #7 0xaaaabc3599dc in test::console::run_tests_console /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/console.rs:332:5
+    #8 0xaaaabc349b3c in test::test_main_inner /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:152:19
+    #9 0xaaaabc34a438 in test::test_main_env_args /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:179:5
+    #10 0xaaaabaa4b110 in libtransmission::main /w/crates/libtransmission/src/lib.rs
+    #11 0xaaaab9d26ae0 in <fn() -> std::process::ExitCode as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #12 0xaaaab9695618 in std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #13 0xaaaab950346c in std::rt::lang_start::<std::process::ExitCode>::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:206:18
+    #14 0xaaaabc45ed4c in <&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:287:21
+    #15 0xaaaabc45ed4c in std::panicking::catch_unwind::do_call::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #16 0xaaaabc45ed4c in std::panicking::catch_unwind::<i32, &dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #17 0xaaaabc45ed4c in std::panic::catch_unwind::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #18 0xaaaabc45ed4c in std::rt::lang_start_internal::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:175:24
+    #19 0xaaaabc45ed4c in std::panicking::catch_unwind::do_call::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #20 0xaaaabc45ed4c in std::panicking::catch_unwind::<isize, std::rt::lang_start_internal::{closure#0}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #21 0xaaaabc45ed4c in std::panic::catch_unwind::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #22 0xaaaabc45ed4c in std::rt::lang_start_internal /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:171:5
+    #23 0xaaaab950226c in std::rt::lang_start::<std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:205:5
+    #24 0xaaaabaa4cd0c in main (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x209cd0c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #25 0xffffb7ce2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #26 0xffffb7ce2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #27 0xaaaab8f29fac in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x579fac) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+
+Thread T6 created by T1 here:
+    #0 0xaaaab8f9da4c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977+0x5eda4c) (BuildId: 4a71cf82a7e72b235faa2711cfb719a6ec85dcd5)
+    #1 0xaaaabc44cf80 in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaabc086334 in std::thread::lifecycle::spawn_unchecked::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaabc207e38 in <std::thread::builder::Builder>::spawn_unchecked::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaaba002f00 in <std::thread::builder::Builder>::spawn::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaaba002f00 in std::thread::functions::spawn::<libtransmission::tests::bug106_regress::b106_walk_run::{closure#3}, bool> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/functions.rs:131:20
+    #6 0xaaaabaec7098 in libtransmission::tests::bug106_regress::b106_walk_run /w/crates/libtransmission/src/tests/bug106_regress.rs:166:17
+    #7 0xaaaabb2101a0 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} /w/crates/libtransmission/src/tests/bug106_regress.rs:213:5
+    #8 0xaaaabba1fe38 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3} /w/crates/libtransmission/src/shim/gtest.rs:740:46
+    #9 0xaaaaba8c3ccc in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #10 0xaaaab9146e38 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #11 0xaaaabbe00f50 in __rust_try dsplzht8szdwty31ahqwkjxx7
+    #12 0xaaaabbc5700c in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #13 0xaaaabbc5700c in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #14 0xaaaabb97828c in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#3}> /w/crates/libtransmission/src/shim/gtest.rs:626:5
+    #15 0xaaaabb80e8f4 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}>::{closure#0}, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:740:37
+    #16 0xaaaabb76c7bc in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #17 0xaaaabaec9050 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #18 0xaaaabb20fee4 in libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #19 0xaaaab9dc6460 in <libtransmission::tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #20 0xaaaabc33b528 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #21 0xaaaabc33b528 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #22 0xaaaabc3462c8 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #23 0xaaaabc3462c8 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #24 0xaaaabc3462c8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #25 0xaaaabc3462c8 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #26 0xaaaabc3462c8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #27 0xaaaabc3462c8 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #28 0xaaaabc3462c8 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #29 0xaaaabc340ff8 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #30 0xaaaabc340ff8 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #31 0xaaaabc3486b8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #32 0xaaaabc3486b8 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #33 0xaaaabc3486b8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #34 0xaaaabc3486b8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #35 0xaaaabc3486b8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #36 0xaaaabc3486b8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #37 0xaaaabc3486b8 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #38 0xaaaabc4683b8 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #39 0xaaaabc4683b8 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #40 0xaaaab8fb8a14 in asan_thread_start(void*) asan_interceptors.cpp
+    #41 0xffffb7dadee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/session.rs:4008:14 in <libtransmission::session::tr_session__LpdMediator>::torrents
+Shadow bytes around the buggy address:
+  0xfc2fb6048880: fa fa fd fd fd fd fa fa fd fd fd fa fa fa fd fd
+  0xfc2fb6048900: fd fd fa fa fd fd fd fd fa fa fd fd fd fd fa fa
+  0xfc2fb6048980: fd fd fd fa fa fa 00 00 04 fa fa fa fd fd fd fd
+  0xfc2fb6048a00: fa fa 00 00 05 fa fa fa 00 00 00 fa fa fa 00 00
+  0xfc2fb6048a80: 05 fa fa fa fd fd fd fd fa fa 00 00 00 00 fa fa
+=>0xfc2fb6048b00: fd fd fd fd fa fa fd fd fd fd fa fa fd[fd]fd fd
+  0xfc2fb6048b80: fa fa fd fd fd fd fa fa fd fd fd fd fa fa 00 00
+  0xfc2fb6048c00: 00 00 fa fa 00 00 00 00 fa fa fd fd fd fd fa fa
+  0xfc2fb6048c80: fd fd fd fd fa fa 00 00 04 fa fa fa fd fd fd fa
+  0xfc2fb6048d00: fa fa fd fd fd fd fa fa fd fd fd fa fa fa fd fd
+  0xfc2fb6048d80: fd fd fa fa fd fd fd fd fa fa fd fd fd fd fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==16==ABORTING
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977 --exact 'tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

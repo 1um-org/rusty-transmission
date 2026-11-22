@@ -5355,6 +5355,8 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //|     // is it a duplicate?
 //|     if (auto* const duplicate_of = session->torrents().get(metainfo.info_hash()); duplicate_of != nullptr)
 //|     {
+        #[cfg(test)]
+        crate::session::bug106_hook("dup_check", session as usize);
         // SAFETY: session is the live session that owns the torrents, as upstream
         let duplicate_of = unsafe { (*session).torrents_.get__2(metainfo.base.info_hash()) };
         if !duplicate_of.is_null() {

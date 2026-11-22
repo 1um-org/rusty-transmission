@@ -3871,6 +3871,8 @@ impl tr_session__DhtMediator {
         ids.reserve(torrents.size());
 //|     for (auto const* const tor : torrents)
         for &tor in torrents.iter() {
+            #[cfg(test)]
+            bug106_hook("dht_walk", self.session_ as usize);
 //|     {
 //|         if (tor->is_running() && tor->allows_dht())
             // SAFETY: tor is a live torrent of this session (as upstream)
@@ -4004,6 +4006,8 @@ impl tr_session__LpdMediator {
         ret.reserve(torrents.size());
 //|     for (auto const* const tor : session_.torrents())
         for &tor in torrents.iter() {
+            #[cfg(test)]
+            bug106_hook("lpd_walk", self.session_ as usize);
 //|     {
 //|         auto info = tr_lpd::Mediator::TorrentInfo{};
             let mut info = tr_lpd__Mediator__TorrentInfo {
@@ -5768,6 +5772,19 @@ pub(crate) fn bug103_hook(site: &'static str, table: usize) {
         h(site, table);
     }
 }
+// BUG-106 test hook (test only, tests/bug106_regress.rs): called on the session thread inside the unlocked walks of
+// `torrents_` (B1 the port-change snapshot, B2 the DHT walk, B6 the LPD walk; once per walked element), in addTorrent (the
+// writer, "add") and at tr_torrentNew's duplicate check ("dup_check"), with the session's address, so a test acts only
+// on its own session.
+#[cfg(test)]
+pub(crate) static BUG106_HOOK: std::sync::Mutex<Option<fn(&'static str, usize)>> = std::sync::Mutex::new(None);
+#[cfg(test)]
+pub(crate) fn bug106_hook(site: &'static str, session: usize) {
+    let hook = *BUG106_HOOK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(h) = hook {
+        h(site, session);
+    }
+}
 //|
 //| bool tr_sessionIsIncompleteDirEnabled(tr_session const* session)
 //| {
@@ -5912,7 +5929,12 @@ impl tr_session {
 //|     }
         // [deviation: session.551] the range-for runs over a snapshot of the torrent pointers (as session.404), so the loop body does not borrow the container.
         // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot, so no borrow is live across tr_torrentChangeMyPort (re-entry path)
-        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents_.iter().copied().collect() };
+        let torrents: Vec<*mut tr_torrent> = unsafe {
+            let walk = (*this).torrents_.iter().copied();
+            #[cfg(test)]
+            let walk = walk.inspect(|_| bug106_hook("port_walk", this as usize));
+            walk.collect()
+        };
         for tor in torrents {
             tr_torrentChangeMyPort(torrent_from_ptr_mut(tor));
         }
@@ -8542,6 +8564,8 @@ pub unsafe fn addIncoming(this: *mut tr_session, socket: tr_peer_socket) {
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2). The caller is on the session thread and holds the session lock (`tr_torrent::init` does, as upstream); the table write relies on it (BUG-91: off-thread readers take that lock).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
+    #[cfg(test)]
+    bug106_hook("add", this as usize);
     // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` is a place borrow of the field (RW-19b A3) and ends with its statement
     unsafe {
         let id = (*this).torrents_.add(tor);

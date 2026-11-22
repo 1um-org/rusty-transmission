@@ -920,6 +920,39 @@ impl SessionLoops {
     }
 }
 
+// BUG-106 test hooks (test only, tests/bug106_regress.rs): the two ways a closure posted by a waiting caller ends unrun.
+// `set_closed_for_test` sets or clears the entry's BUG-102 closed flag (a refused post); `queued_for_test` and
+// `drop_queued_for_test` read the length of, and drop unrun on the calling thread, the closures still queued for the loop
+// (the queue torn down with them, as the drain after the join does).
+#[cfg(test)]
+impl SessionLoops {
+    pub(crate) fn set_closed_for_test(addr: usize, closed: bool) -> bool {
+        let mut loops = session_loops();
+        match loops.iter_mut().find(|(a, _)| *a == addr) {
+            Some((_, p)) => {
+                p.closed = closed;
+                true
+            }
+            None => false,
+        }
+    }
+    pub(crate) fn queued_for_test(addr: usize) -> usize {
+        match session_loops().iter().find(|(a, _)| *a == addr) {
+            Some((_, p)) => p.shared.work_queue_.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            None => 0,
+        }
+    }
+    pub(crate) fn drop_queued_for_test(addr: usize) -> usize {
+        let taken = match session_loops().iter().find(|(a, _)| *a == addr) {
+            Some((_, p)) => std::mem::take(&mut *p.shared.work_queue_.lock().unwrap_or_else(|e| e.into_inner())),
+            None => std::collections::VecDeque::new(),
+        };
+        let n = taken.len();
+        drop(taken);
+        n
+    }
+}
+
 // Phase 6 (U14): functional tests of the session thread object (no upstream counterpart).
 #[cfg(test)]
 mod p6_session_thread_tests {
