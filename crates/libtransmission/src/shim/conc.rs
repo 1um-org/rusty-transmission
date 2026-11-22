@@ -284,9 +284,9 @@ impl RecursiveMutex {
     }
 }
 
-#[cfg(test)]
 impl RecursiveMutex {
-    /// RW-19d H1 (test only): whether the calling thread owns this mutex.
+    /// RW-19d H1; BUG-106: whether the calling thread owns this mutex (tr_torrentNew's inline test, DEV torrent.596).
+    /// Race-free for that question: only the calling thread sets the owner to itself or clears it.
     pub(crate) fn held_by_current_thread(&self) -> bool {
         unpoison(self.st.lock()).thread == Some(thread::current().id())
     }

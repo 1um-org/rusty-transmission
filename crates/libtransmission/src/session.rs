@@ -8561,7 +8561,7 @@ pub unsafe fn addIncoming(this: *mut tr_session, socket: tr_peer_socket) {
 //| }
 // [deviation: session.607] raw receiver: no `&mut tr_session` is live across tr_peerMgrAddTorrent
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2). The caller is on the session thread and holds the session lock (`tr_torrent::init` does, as upstream); the table write relies on it (BUG-91: off-thread readers take that lock).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live, as upstream requires (BUG-55a, SESSION-B2). The caller holds the session lock (`tr_torrent::init` does, as upstream; BUG-91: off-thread readers take that lock) and, in steady state, is on the session thread: tr_torrentNew runs an add from another thread on the session thread (BUG-106 form B, DEV torrent.596), so the unlocked session-thread readers of the table are serialized with this write. Exceptions, run inline on the calling thread: a caller off the session thread that already holds the session lock (no production caller does) and a call with no registered session loop (construction or teardown windows: BUG-101, BUG-100/BUG-102).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
     #[cfg(test)]
@@ -8569,7 +8569,7 @@ pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
     // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` is a place borrow of the field (RW-19b A3) and ends with its statement
     unsafe {
         let id = (*this).torrents_.add(tor);
-        (*this).torrents_.set_bandwidth_share(id, (*tor).bandwidth__2().share()); // [deviation: torrents.003] SAFETY (A91 R3): the `&tr_torrent` of bandwidth__2 is shared, on the session thread under the session lock (# Safety above), with no `&mut` to tor live (# Safety), and ends with this statement; the table borrow is a place borrow as `add`'s
+        (*this).torrents_.set_bandwidth_share(id, (*tor).bandwidth__2().share()); // [deviation: torrents.003] SAFETY (A91 R3): the `&tr_torrent` of bandwidth__2 is shared, under the session lock and, in steady state, on the session thread (# Safety above; the daemon's add reaches here on the session thread since BUG-106 form B), with no `&mut` to tor live (# Safety), and ends with this statement; the table borrow is a place borrow as `add`'s
         (*tor).init_id(id);
     }
     // SAFETY: as above; the queue is the session field reached through the place `(*this).torrent_queue_`

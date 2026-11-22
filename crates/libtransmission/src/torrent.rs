@@ -5318,10 +5318,47 @@ impl tr_torrent {
         }
     }
 }
+// [deviation: torrent.596] BUG-106 (form B): a call off the session thread runs the add on the session thread and waits
+// for its result, so in steady state no thread but the session thread writes `torrents_`, the queue, the swarms or the
+// groups (BUG-103 Part B, BUG-106). Inline: on the session thread (RPC add, tr_sessionLoadTorrents), on a registry miss
+// (no loop registered: construction or teardown), and when the caller holds the session lock (waiting there could
+// deadlock with a queued session-thread closure that takes the lock; no production caller is off the session thread
+// with the lock held). A refused post (closed entry, BUG-102) returns null at once; a queued closure dropped unrun ends
+// the wait through the channel's disconnect, also null (the existing "could not add" result). The callbacks fired
+// inside init (completeness, queue start, verify done) then run on the session thread.
+pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut *mut tr_torrent>) -> *mut tr_torrent {
+    let Some(ctor) = ctor else {
+        return tr_torrentNew_here_(None, setme_duplicate_of);
+    };
+    let session = ctor.session() as usize;
+    let off_session_thread = crate::session_thread::SessionLoops::am_in_session_thread(session) == Some(false);
+    if !off_session_thread || crate::session_thread::SessionLoops::session_mutex(session).is_some_and(|m| m.held_by_current_thread()) {
+        return tr_torrentNew_here_(Some(ctor), setme_duplicate_of);
+    }
+    let ctor_p = shim::SendPtr::new(ctor as *mut tr_ctor);
+    let dup_p = shim::SendPtr::new(setme_duplicate_of.map_or(std::ptr::null_mut(), |r| r as *mut *mut tr_torrent));
+    let (tx, rx) = std::sync::mpsc::sync_channel::<shim::SendPtr<tr_torrent>>(1);
+    let queued = crate::session_thread::SessionLoops::run(
+        session,
+        Box::new(move || {
+            // SAFETY: the caller of tr_torrentNew holds `&mut tr_ctor` and the duplicate slot (null or a live `&mut`) and
+            // blocks on `rx` until this closure has run or been dropped, so both are live and unused by it meanwhile.
+            // The ctor's non-Send contents (verify_done_callback_) move to this thread only while that caller is
+            // blocked; the callback is stolen into the torrent here and invoked on the session thread anyway.
+            let (ctor, dup) = unsafe { (&mut *ctor_p.get(), dup_p.get().as_mut()) };
+            let _ = tx.send(shim::SendPtr::new(tr_torrentNew_here_(Some(ctor), dup)));
+        }),
+    );
+    if !queued {
+        return std::ptr::null_mut();
+    }
+    rx.recv().map_or(std::ptr::null_mut(), |p| p.get())
+}
 //|
 //| tr_torrent* tr_torrentNew(tr_ctor* ctor, tr_torrent** setme_duplicate_of)
 //| {
-pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut *mut tr_torrent>) -> *mut tr_torrent {
+// [deviation: torrent.596] the upstream body, called by the wrapper above on the session thread (or inline)
+fn tr_torrentNew_here_(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut *mut tr_torrent>) -> *mut tr_torrent {
 //|     TR_ASSERT(ctor != nullptr);
         TR_ASSERT!(ctor.is_some());
         let ctor = ctor.unwrap();
