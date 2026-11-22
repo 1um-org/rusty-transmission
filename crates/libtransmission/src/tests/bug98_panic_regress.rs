@@ -3,7 +3,7 @@
 // `run_loop` catches and re-raises), so it unwinds out of handleTimer and kills the session thread L, whose panic is
 // propagated by the session thread's destructor. The timer is owned by the case thread M and is dropped afterwards.
 // handleTimer must leave `running_alive_` null on that unwind: EvTimer::drop reads it, and a pointer to the dead stack
-// flag is a read of freed stack (Miri: SB and MIRI_TREE=1; natively it passes on the base).
+// flag is a dangling reference plus a write through it into the dead frame (Miri: SB and MIRI_TREE=1; natively it passes on the base).
 use super::rw31f_golden::loop_cases::{deadline_ms, watchdog};
 use crate::session_thread::tr_session_thread;
 use crate::shim::time::milliseconds;
@@ -57,7 +57,8 @@ fn p98a_drop_of_a_timer_whose_callback_panicked() {
     });
 }
 
-// P98b: the same with the handle type directly
+// P98b: the same with the handle type directly. It repeats P98a's path, not a second mechanism: `EvTimerMaker::create` returns a boxed
+// `EvTimerHandle` (timer_ev.rs `create`), so both tests drop the same type after the same panic (V98 S5); kept as a second witness.
 #[test]
 fn p98b_handle_drop_after_a_panicking_callback() {
     watchdog("P98b", deadline_ms(120_000 * SLOW), || {
