@@ -1,0 +1,37 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.71s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 15 tests
+test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... FAILED
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+failures:
+
+---- tests::rw31f_migrated::regress::test_multiple_events_for_same_fd stdout ----
+
+thread 'tests::rw31f_migrated::regress::test_multiple_events_for_same_fd' (3505) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+RW-31f watchdog: R7 did not end within 40s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_migrated::regress::test_multiple_events_for_same_fd
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 42.92s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

@@ -1,0 +1,157 @@
+hk41b-mutations start 2026-11-22T16:41:45Z k=4 uptime:  16:41:45 up 4 days, 12:57,  0 users,  load average: 1.77, 2.67, 2.93
+== N-T6 filter tests::rw31f_golden::thread_cases k=4 rc=101 KILLED wall 38 s
+   load start:  16:41:45 up 4 days, 12:57,  0 users,  load average: 1.77, 2.67, 2.93
+   load end:    16:42:23 up 4 days, 12:58,  0 users,  load average: 1.77, 2.58, 2.89
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... FAILED
+   thread 'rw31f-T11' (298) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:457:9:
+   thread 'rw31f-T6' (320) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:255:21:
+   test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 20.19s
+== N-T7 filter tests::rw31f_golden::thread_cases k=4 rc=101 KILLED wall 57 s
+   load start:  16:42:23 up 4 days, 12:58,  0 users,  load average: 1.77, 2.58, 2.89
+   load end:    16:43:20 up 4 days, 12:59,  0 users,  load average: 2.70, 2.74, 2.93
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 2 ms)
+   test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... FAILED
+   thread 'rw31f-T7' (650) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:295:21:
+   test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 36.01s
+== N-T8 filter tests::rw31f_golden::thread_cases k=4 rc=101 KILLED wall 51 s
+   load start:  16:43:20 up 4 days, 12:59,  0 users,  load average: 2.70, 2.74, 2.93
+   load end:    16:44:11 up 4 days, 13:00,  0 users,  load average: 2.41, 2.66, 2.89
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... FAILED
+   thread 'rw31f-T8' (980) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:351:9:
+   test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 28.47s
+== K10b filter tests::rw31f_golden::thread_cases k=4 rc=101 KILLED wall 356 s
+   load start:  16:44:11 up 4 days, 13:00,  0 users,  load average: 2.41, 2.66, 2.89
+   load end:    16:50:07 up 4 days, 13:06,  0 users,  load average: 1.21, 2.10, 2.63
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... FAILED
+   test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... FAILED
+   test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... FAILED
+   test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... FAILED
+   test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... FAILED
+   thread 'rw31f-T11' (1279) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:457:9:
+   thread 'tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread' (1281) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline' (1297) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'rw31f-T6' (1301) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:255:21:
+   thread 'tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift' (1306) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'rw31f-T9' (1310) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:381:37:
+   thread 'tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop' (1309) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   test result: FAILED. 4 passed; 6 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 337.49s
+== K10a filter tests::rw31f_golden::thread_cases::t11 k=4 rc=101 KILLED wall 26 s
+   load start:  16:50:07 up 4 days, 13:06,  0 users,  load average: 1.21, 2.10, 2.63
+   load end:    16:50:33 up 4 days, 13:06,  0 users,  load average: 2.41, 2.31, 2.69
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 5 ms)
+   thread 'rw31f-T11' (1606) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:457:9:
+   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 4.43s
+== N-T5 filter tests::rw31f_golden::thread_cases::t5 k=4 rc=101 KILLED wall 56 s
+   load start:  16:50:33 up 4 days, 13:06,  0 users,  load average: 2.41, 2.31, 2.69
+   load end:    16:51:29 up 4 days, 13:07,  0 users,  load average: 2.54, 2.39, 2.69
+   test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... rw31f k=4 (env 4, overshoot 4 ms)
+   thread 'tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline' (1901) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 37.25s
+== N-R2 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 74 s
+   load start:  16:51:29 up 4 days, 13:07,  0 users,  load average: 2.54, 2.39, 2.69
+   load end:    16:52:43 up 4 days, 13:08,  0 users,  load average: 2.33, 2.39, 2.67
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_migrated::regress::test_event_once_never ... FAILED
+   test tests::rw31f_migrated::regress::test_loopexit ... FAILED
+   test tests::rw31f_migrated::regress::test_loopexit_multiple ... FAILED
+   test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... FAILED
+   thread 'rw31f-R5' (2204) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:616:17:
+   thread 'tests::rw31f_migrated::regress::test_loopexit' (2205) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'rw31f-R3' (2208) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:387:17:
+   thread 'rw31f-R14' (2220) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:1413:17:
+   test result: FAILED. 11 passed; 4 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 57.14s
+== N-R3 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 18 s
+   load start:  16:52:43 up 4 days, 13:08,  0 users,  load average: 2.33, 2.39, 2.67
+   load end:    16:53:01 up 4 days, 13:08,  0 users,  load average: 2.23, 2.36, 2.65
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_migrated::regress::test_loopexit_multiple ... FAILED
+   thread 'rw31f-R3' (2531) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:387:17:
+   test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 2.42s
+== N-R12 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 18 s
+   load start:  16:53:01 up 4 days, 13:08,  0 users,  load average: 2.23, 2.36, 2.65
+   load end:    16:53:19 up 4 days, 13:09,  0 users,  load average: 2.35, 2.39, 2.66
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 5 ms)
+   test tests::rw31f_migrated::regress::test_loopexit ... FAILED
+   test tests::rw31f_migrated::regress::test_loopexit_multiple ... FAILED
+   test tests::rw31f_migrated::regress::test_simpletimeout ... FAILED
+   thread 'rw31f-R2' (2852) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:78:9:
+   thread 'rw31f-R3' (2854) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:78:9:
+   thread 'rw31f-R12' (2870) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:78:9:
+   test result: FAILED. 12 passed; 3 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 1.48s
+== N-R14 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 21 s
+   load start:  16:53:19 up 4 days, 13:09,  0 users,  load average: 2.35, 2.39, 2.66
+   load end:    16:53:40 up 4 days, 13:09,  0 users,  load average: 2.73, 2.47, 2.68
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... FAILED
+   thread 'rw31f-R14' (3189) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:1413:17:
+   test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 2.92s
+== N-R7 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 67 s
+   load start:  16:53:40 up 4 days, 13:09,  0 users,  load average: 2.73, 2.47, 2.68
+   load end:    16:54:47 up 4 days, 13:10,  0 users,  load average: 2.49, 2.50, 2.68
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... FAILED
+   thread 'tests::rw31f_migrated::regress::test_multiple_events_for_same_fd' (3505) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 42.92s
+== N-R8 filter tests::rw31f_migrated::regress k=4 rc=101 KILLED wall 61 s
+   load start:  16:54:47 up 4 days, 13:10,  0 users,  load average: 2.49, 2.50, 2.68
+   load end:    16:55:48 up 4 days, 13:11,  0 users,  load average: 2.32, 2.49, 2.66
+   test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_migrated::regress::test_simpleread_multiple ... FAILED
+   thread 'tests::rw31f_migrated::regress::test_simpleread_multiple' (3836) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2138 filtered out; finished in 42.91s
+== N-L6 filter tests::rw31f_golden::loop_cases k=4 rc=101 KILLED wall 24 s
+   load start:  16:55:48 up 4 days, 13:11,  0 users,  load average: 2.32, 2.49, 2.66
+   load end:    16:56:12 up 4 days, 13:12,  0 users,  load average: 2.49, 2.52, 2.67
+   test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 5 ms)
+   test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... FAILED
+   thread 'rw31f-L6' (4177) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:400:14:
+   test result: FAILED. 22 passed; 1 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 4.77s
+== W23 filter tests::rw31f_golden::loop_cases k=4 rc=101 KILLED wall 19 s
+   load start:  16:56:12 up 4 days, 13:12,  0 users,  load average: 2.49, 2.52, 2.67
+   load end:    16:56:31 up 4 days, 13:12,  0 users,  load average: 2.62, 2.55, 2.68
+   test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... FAILED
+   thread 'rw31f-L6' (4519) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:400:14:
+   test result: FAILED. 22 passed; 1 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 4.76s
+== N-L8 filter tests::rw31f_golden::loop_cases k=4 rc=101 KILLED wall 115 s
+   load start:  16:56:31 up 4 days, 13:12,  0 users,  load average: 2.62, 2.55, 2.68
+   load end:    16:58:26 up 4 days, 13:14,  0 users,  load average: 1.83, 2.32, 2.58
+   test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending ... FAILED
+   test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... FAILED
+   test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... FAILED
+   test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... FAILED
+   test tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass ... FAILED
+   test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... FAILED
+   test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... FAILED
+   thread 'rw31f-F1g' (4834) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:952:9:
+   thread 'tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback' (4837) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'rw31f-L1' (4849) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:234:9:
+   thread 'rw31f-L6' (4861) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:392:9:
+   thread 'rw31f-L7' (4864) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:421:9:
+   thread 'tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer' (4865) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+   thread 'tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once' (4867) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:486:9:
+   test result: FAILED. 16 passed; 7 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 100.44s
+== N-F1c filter tests::rw31f_golden::loop_cases k=4 rc=101 KILLED wall 26 s
+   load start:  16:58:26 up 4 days, 13:14,  0 users,  load average: 1.83, 2.32, 2.58
+   load end:    16:58:52 up 4 days, 13:14,  0 users,  load average: 1.74, 2.26, 2.55
+   test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::loop_cases::f1c_del_of_one_event_keeps_the_other_on_the_fd ... FAILED
+   test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... FAILED
+   test tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass ... FAILED
+   thread 'rw31f-F1c' (5166) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:784:9:
+   thread 'rw31f-F1d' (5168) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:841:9:
+   thread 'rw31f-F1h' (5178) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:1004:9:
+   test result: FAILED. 20 passed; 3 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 8.77s
+== N-F1d filter tests::rw31f_golden::loop_cases k=4 rc=101 KILLED wall 19 s
+   load start:  16:58:52 up 4 days, 13:14,  0 users,  load average: 1.74, 2.26, 2.55
+   load end:    16:59:11 up 4 days, 13:15,  0 users,  load average: 1.81, 2.25, 2.54
+   test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 4 ms)
+   test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... FAILED
+   thread 'rw31f-F1d' (5510) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:823:9:
+   test result: FAILED. 22 passed; 1 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 4.77s
+files restored identical: yes
+hk41b-mutations end 2026-11-22T16:59:11Z uptime:  16:59:11 up 4 days, 13:15,  0 users,  load average: 1.81, 2.25, 2.54

@@ -1,0 +1,24 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.72s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=4 (env 4, overshoot 5 ms)
+FAILED
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop stdout ----
+T11: worst lateness 3.073818ms, 0 rounds over 50 ms x k (k=4)
+
+thread 'rw31f-T11' (1606) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:457:9:
+round 27: the 0ns timer did not fire within 1 s x k
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 4.43s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

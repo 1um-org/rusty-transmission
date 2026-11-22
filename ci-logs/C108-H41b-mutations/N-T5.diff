@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/session_thread.rs b/crates/libtransmission/src/session_thread.rs
+index 320bddb7..6391fc35 100644
+--- a/crates/libtransmission/src/session_thread.rs
++++ b/crates/libtransmission/src/session_thread.rs
+@@ -438,7 +438,7 @@ impl Drop for tr_session_thread_impl {
+         // Upstream keeps the lock to the end of the destructor, so the session thread's final toggle_looping blocks on it while thread_.join() waits (BUG-84); release it before the second loopexit and the join.
+         drop(lock);
+ //|         event_base_loopexit(event_base(), nullptr);
+-        self.evbase_.loopexit();
++        // MUT N-T5: second loopexit removed
+ //|         thread_.join();
+         self.thread_.take().unwrap().join().unwrap();
+ //|     }

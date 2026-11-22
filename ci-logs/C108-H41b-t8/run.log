@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... rw31f k=1 (env 1, overshoot 4 ms)
+T8: 20th fire after 1.300345901s, 40th after 2.532153791s, median of 19 intervals 65.065617ms (k=1)
+
+thread 'rw31f-T8' (2009) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:353:9:
+median interval 65.065617ms (20th fire after 1.300345901s)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 2.82s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

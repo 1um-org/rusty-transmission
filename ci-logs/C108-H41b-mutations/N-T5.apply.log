@@ -1,0 +1,2 @@
+patching file crates/libtransmission/src/session_thread.rs
+Hunk #1 succeeded at 451 with fuzz 2 (offset 13 lines).

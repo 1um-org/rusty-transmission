@@ -1,0 +1,23 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.31s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... rw31f k=4 (env 4, overshoot 4 ms)
+FAILED
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline stdout ----
+
+thread 'tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline' (1901) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+RW-31f watchdog: T5 did not end within 37s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 37.25s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

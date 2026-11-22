@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..b18f9e67 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -855,7 +855,7 @@ impl LoopCore {
+                 match st.armed[&id].repeat {
+                     // a persistent timeout runs at an interval after the time it was scheduled for, after now if it fell behind
+                     Some(every) => {
+-                        let mut next = deadline + every;
++                        let mut next = now + every; // MUT N-T8: deadline + every -> now + every
+                         if next < now {
+                             next = now + every;
+                         }

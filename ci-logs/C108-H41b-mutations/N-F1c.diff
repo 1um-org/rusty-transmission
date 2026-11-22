@@ -1,0 +1,14 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..b7c1c325 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -475,6 +475,9 @@ impl LoopCore {
+     // inserted
+     fn remove_fd(&self, st: &mut CoreState, id: u64) -> bool {
+         let Some(fd) = Self::detach_fd(st, id) else { return false };
++        if let Some(e) = st.fds.get_mut(&fd) {
++            e.sources.clear(); // MUT N-F1c: remove_fd DELs although sources remain
++        }
+         let _ = self.sync_fd(st, fd, false);
+         true
+     }

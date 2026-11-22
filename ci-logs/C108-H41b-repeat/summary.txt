@@ -1,0 +1,16 @@
+hang-loop start 2026-11-22T16:59:22Z uptime:  16:59:22 up 4 days, 13:15,  0 users,  load average: 2.00, 2.27, 2.55
+reduced stack form (D-10302): no ptrace; proc files per thread where readable
+per-run timeout 300s; id | runs | pass | fail | hang | rc(s) of failures
+hk41b_set | 300 | 300 | 0 | 0 | none
+hk41b_all | 40 | 39 | 1 | 0 | rc101#7
+HK-41 test ev_loop_waker_coalesces_cross_thread_activations: ok 40, FAILED 0, no-coalesce panics 0
+HK-41b test l6_loopexit_from_another: ok 340, FAILED 0
+HK-41b test t6_timer_started: ok 340, FAILED 0
+HK-41b test t7_watch_added: ok 340, FAILED 0
+HK-41b test t8_repeating: ok 340, FAILED 0
+HK-41b test t9_queue_from_another: ok 340, FAILED 0
+k seen per run (spec, k, overshoot-line count):
+     40 hk41b_all rw31f k=1
+    300 hk41b_set rw31f k=1
+worst overshoot seen: 30 ms
+hang-loop end 2026-11-22T17:28:18Z overall_rc=1 uptime:  17:28:18 up 4 days, 13:44,  0 users,  load average: 1.20, 2.00, 2.78

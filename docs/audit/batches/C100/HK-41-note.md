@@ -1,7 +1,7 @@
 # HK-41: rw31f timing tests under load (C104-H41a, test-only)
 
 OWNER ruling HK-41, part a (test side only), two items: A the coalesce unit test, B the calibrated k of the rw31f
-harness. Part b: pending. Fix commit 3602a1ae on branch C100-H38 (base ea461e09).
+harness. Part b (C108-H41b): done, see "Part b" at the end. Part a fix commit 3602a1ae on branch C100-H38 (base ea461e09).
 
 ## Part a
 
@@ -135,5 +135,87 @@ Checks: `scripts/dev.sh cargo fmt --all -- --check` rc 0 (ci-logs/C104-H41a-fmt.
 libtransmission --lib --tests -- -D warnings` rc 0 (ci-logs/C104-H41a-clippy.log); rw31f lib tests 100 passed
 (ci-logs/C104-H41a-fixed.log); devcheck rc 0 (ci-logs/C104-H41a-devcheck.log).
 
-## Part b
-Pending.
+## Part b (C108-H41b, test-only, OWNER rulings 1-7)
+Branch C100-H38, base 0d5afd5c. No production file changed (`git diff` of ev_loop.rs, session_thread.rs, timer_ev.rs empty after
+every mutation run; each runner compares the three files with copies and prints "restored identical: yes"). Changed files:
+rw31f_loop_cases.rs (k(), L6, header), rw31f_thread_cases.rs (T6-T9, header), RW-31f-design.md (sec. 3.2, bound text and a
+dated HK-41 paragraph). rw31f_ev_loop_unit.rs and rw31f_migrated.rs not touched. Runners (committed, in-container):
+hk41b-mutations.sh, hk41b-t8.sh, hk41b-coalesce.sh, hk41-repeat.sh (extended). Dated "never change" lines (2026-11-22) in the
+headers of rw31f_loop_cases.rs (L6, k()) and rw31f_thread_cases.rs (T6-T9) point to this note. Old failure reproduction: none of
+these failures is deterministic (late wakes and late fires on a loaded host; HK-38 / C104-R2 group repeat), so there is no
+same-panic reproduction to record; the named mutation of each is re-run and killed instead (below).
+
+### 1. k calibration (ruling 1)
+k = max(env TR_TEST_DEADLINE_SCALE, clamp(1 + floor(o / 50 ms), 1, 4)); o = worst overshoot in whole ms of 20 sleeps of 10 ms. k is
+1 unless the worst overshoot reaches 50 ms. Part a text above said "ceil" and "any overshoot of 1 ms or more gives k >= 2": superseded
+(that gave k=2 at every observed overshoot of 3-5 ms). Observed with the env unset: k=1 (overshoot 4 ms, ci-logs/C108-H41b-fixed.log).
+
+### 2. Coalesce mutants -> tests (ruling 2) ci-logs/C108-H41b-coalesce.log, C108-H41b-coalesce/ (hk41b-coalesce.sh, 6 runs per cell)
+| mutant (ev_loop.rs, both producers :895 and :918) | `ev_loop_waker_coalescing_rule` | `ev_loop_waker_coalesces_cross_thread_activations` |
+|---|---|---|
+| none (control) | 6 of 6 pass | 6 of 6 pass |
+| M1 ruled: `st.sched.wake_needed(true, None) \|\| st.sched.polling` (wake whenever polling, ignoring wake_pending) | 6 of 6 PASS: mutant NOT killed | 2 of 6 fail: killed in 2 of 6 only |
+| M2: wake on every activation (`{ let _ = ..; true }`) | 6 of 6 pass: not killed | 6 of 6 fail: killed |
+RESULT: the rule test does NOT kill the ruled mutant (0 of 6, not 6 of 6). Reason: it calls `LoopSched::wake_needed` directly; M1 changes
+the two callers (`activate`, `push_activation`), which the rule test never reaches. Per the ruling this item stops here: no test
+changed. "Wake on every activation" -> cross-thread coalesce test (6 of 6). Ruled mutant M1 -> the cross-thread test in 2 of 6
+runs only, as in part a (5 of 6 survived there); a deterministic kill needs a hook counting poll returns or a test of the
+producers (`activate` / `push_activation`) on a `LoopCore` without a loop thread: both are product-side, outside this task. For the OWNER.
+
+### 3. T8 (ruling 3) ci-logs/C108-H41b-t8.log, C108-H41b-t8/ (hk41b-t8.sh, 10 runs per cell, unmutated and N-T8, k = 1, 2, 4 forced and the calibration)
+Measured median of the 19 intervals: unmutated 42-52 ms in all 40 runs; N-T8 52-71 ms. The ruled rule alone (median <= 60 ms) does NOT
+kill N-T8 in every run: first measurement (8 runs per k, 20 fires; log overwritten by the second measurement) it passed in 3 of 8 at k=1,
+3 of 8 at k=2, 2 of 8 at k=4 (medians 53-57 ms); second measurement (10 per k, 40 fires, ci-logs/C108-H41b-t8.log): median <= 60 ms in 4 of
+10 at k=1, 4 of 10 at k=2, 2 of 10 at k=4, 1 of 10 calibrated (medians 52.6-59.5 ms; mutated rounds are quantised by the 20 ms callback, 3
+passes = 63 ms, sometimes fewer). So the bound is FIXED (not x k), and the median alone is not enough: T8 now collects 40 fires and also
+bounds the 40th fire at 2200 ms after T0. Measured 40th fire: unmutated 2.022-2.050 s (40 of 40), N-T8 2.395-2.652 s (40 of 40, drift 10-17 ms
+per round, so at least 350 ms late). Result: N-T8 killed in 40 of 40 runs (k = 1, 2, 4, calibrated; 10 each; unmutated 40 of 40 pass).
+| | old | new |
+|---|---|---|
+| fires collected | 20 (`>= 20`, within 3 s x k) | 40 (`>= 40`, within 5 s x k) |
+| lower bound | `fires[19] >= 998 ms` | unchanged |
+| upper bound | `fires[19] <= 1000 ms + 150 ms x k` | median of the first 19 intervals `<= 60 ms` (fixed) and `fires[39] <= 2200 ms` (fixed) |
+The old upper bound is withdrawn (it let N-T8 survive at k = 2 and 4).
+
+### 4. T9, T6, T7, sleeps (ruling 4)
+| test | old | new |
+|---|---|---|
+| T9 (`t9_queue_from_another_thread_wakes_the_idle_loop`) | every round `latency <= 50 ms x k` | every round `latency <= 1 s x k` (recv_timeout 1 s x k as before) and the median of the 200 round times `<= 50 ms x k` |
+| T6 upper bound | `fired - start <= 50 ms + 200 ms x k`, `start` before `start_single_shot` | `fired - after_start <= 50 ms + 200 ms x k`, `after_start` taken after the call returned; the lower bound `fired - start >= 49 ms` still counts from before the call (never early) |
+| T7 | `served <= 200 ms x k` | `served <= 1 s x k` |
+| L6 sleep | `sleep(100 ms)`, "loop is now blocked" | `wait_until(5 s x k, test_hooks::polling(base))` |
+| T7 sleep | `sleep(100 ms)` | `wait_until(5 s x k, test_hooks::polling(base))` |
+| T6, T11 sleep | `sleep(100 ms)` after arming the 30 s timer | KEPT (reported, no new hook). Tried first: waiting on `polling` there. The hook is already true while the loop is still in the poll that the 30 s arm's own wake interrupts, and that pending wake covers the next arm: with it N-T6 passed T6 (killed by T11 only). No existing hook shows "back in the poll with a 30 s sleep" |
+All hook waits use the existing `test_hooks::polling` (no production change). T6 lines changed also: `at`/`at_after` computed with `saturating_duration_since`.
+
+### 5. Design text (ruling 5)
+RW-31f-design.md sec. 3.2: line 728 (k text), rows T6, T7, T8, T9, T11, and a dated HK-41 paragraph after the T table: product promise
+(at most one wake per poll return; a timer never fires early; a repeating timer is rescheduled from its deadline, drift as libevent) versus test
+tolerance (lateness bounds, T8 bounds, waits). The "T8 assumes k <= 4" sentence is gone.
+
+### 6. Mutations re-run at k = 4 (ruling 6) ci-logs/C108-H41b-mutations.log, C108-H41b-mutations/ (hk41b-mutations.sh, TR_TEST_DEADLINE_SCALE=4; diffs from
+ci-logs/C100-S2m-mut-<id>.log and C100-S1b-mut-<id>.log applied alone with patch, `git diff` of the product files empty after)
+All 17 KILLED, final head, load 2-4 in the container VM: N-T6 (T6 "the 50 ms timer did not fire", T11), N-T7 (T7 "the readable fd was not served"),
+N-T8 (T8 median interval 62.2 ms; "40th fire" bound shown in section 3), K10b (T9 "round 1: did not run", T11, T1/T5 watchdogs), K10a (T11), N-T5, N-R2,
+N-R3, N-R12, N-R14, N-R7, N-R8, N-L6 (L6 "did not end within 1 s x k of loopexit"), W23 (L6), N-L8, N-F1c, N-F1d. No survivor. (An earlier run of
+the same 17 on a version of T6/T11 that waited on the polling hook showed N-T6 surviving T6: that is why T6 and T11 keep their sleep, section 4.)
+
+### 7. Checks and repeat (ruling 7)
+- fmt: `scripts/dev.sh cargo fmt --all -- --check` rc 0 (ci-logs/C108-H41b-fmt.log); clippy `-p libtransmission --lib --tests -- -D warnings` rc 0
+  (ci-logs/C108-H41b-clippy.log); devcheck rc 0 (ci-logs/C108-H41b-devcheck.log); all rw31f lib tests once on the final head: 100 passed, k=1
+  (overshoot 5 ms, env unset; ci-logs/C108-H41b-fixed.log).
+- Repeat (hk41-repeat.sh, specs hk41b_set and hk41b_all; ci-logs/C108-H41b-repeat.log, .load, C108-H41b-repeat/; head = the fix commit, env
+  TR_TEST_DEADLINE_SCALE unset so the calibration is tested; one container swc-h41b-rep, per-run timeout 300 s):
+| spec | runs | pass | fail | hang |
+|---|---|---|---|---|
+| hk41b_set (L6, T6, T7, T8, T9 together, parallel threads) | 300 | 300 | 0 | 0 |
+| hk41b_all (all 100 rw31f lib tests, parallel threads) | 40 | 39 | 1 | 0 |
+  Changed tests over the 340 runs: L6, T6, T7, T8, T9 each ok 340, FAILED 0. Coalesce test in the 40 full runs: ok 40.
+  k seen by the 340 runs (hk41-k.txt): k=1 in all 340; worst overshoot seen 30 ms (so the calibration never reached 2).
+  Loads: macOS host 14.92 (1-minute) at start, 4.34 at end (ci-logs/C108-H41b-repeat.load); container VM 2.00 at start, 1.20 at end (summary).
+  The one failure (hk41b_all run 7, ci-logs/C108-H41b-repeat/fail-hk41b_all-7.log): `tr_dht::rw31f_s4d_dht_tests::
+  rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns`, panic at tr_dht.rs:1513:9, expected `[]` (13 s into a run of 100 parallel
+  tests); not a test of this unit and not touched by it; 39 of 40 other full runs passed it. FINDING for the COORD / OWNER, needs a home
+  (not reproduced here; likely an assertion on a log or DNS-failure result shared with parallel tests).
+- Load note: the load at the repeat was 15 on the host at start (tests ran in the container VM at 1-2), lower than the part a repeat
+  (host 21.5); the calibration measured at most 30 ms of overshoot, so it chose k=1 throughout.

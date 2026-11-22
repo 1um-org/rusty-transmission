@@ -1,0 +1,9 @@
+hk41b-mutations start 2026-11-22T16:14:01Z k=1 uptime:  16:14:01 up 4 days, 12:29,  0 users,  load average: 1.59, 2.61, 3.87
+== N-T8 filter tests::rw31f_golden::thread_cases k=1 rc=101 KILLED wall 41 s
+   load start:  16:14:01 up 4 days, 12:29,  0 users,  load average: 1.59, 2.61, 3.87
+   load end:    16:14:42 up 4 days, 12:30,  0 users,  load average: 1.62, 2.50, 3.78
+   test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... rw31f k=1 (env 1, overshoot 4 ms)
+   thread 'rw31f-T8' (326) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:350:9:
+   test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 27.22s
+files restored identical: yes
+hk41b-mutations end 2026-11-22T16:14:42Z uptime:  16:14:42 up 4 days, 12:30,  0 users,  load average: 1.62, 2.50, 3.78
