@@ -1,0 +1,533 @@
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1593:25
+     |
+1593 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1588:5
+     |
+1588 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+    --> crates/libtransmission/src/lib.rs:21:9
+     |
+  21 | #![warn(unsafe_op_in_unsafe_fn)]
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:9
+     |
+1610 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1608:5
+     |
+1608 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1612:9
+     |
+1612 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1621:9
+     |
+1621 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1619:5
+     |
+1619 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:110:14
+    |
+110 |     let c = &*(arg as *const Ctx);
+    |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:109:1
+    |
+109 | unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:430:5
+    |
+430 |     *(arg as *mut c_int) += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:429:1
+    |
+429 | unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14
+   |
+87 |     let c = &*(arg as *const Ctx);
+   |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+   |
+   = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:86:1
+   |
+86 | unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:767:14
+    |
+767 |     let r = &*(arg as *const Race);
+    |              ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:766:1
+    |
+766 | unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1043:14
+     |
+1043 |     let b = &*(arg as *const Block);
+     |              ^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1042:1
+     |
+1042 | unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:139:24
+    |
+139 |         let arg = &mut *(data as *mut BasicCbArgs);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:137:5
+    |
+137 |     unsafe extern "C" fn basic_read_cb(fd: c_int, _event: c_short, data: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:167:9
+    |
+167 |         event_base_loopexit(arg.eb, null());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:266:9
+    |
+266 |         *(arg as *mut Option<Instant>) = Some(Instant::now());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:265:5
+    |
+265 |     unsafe extern "C" fn timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:430:23
+    |
+430 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:429:5
+    |
+429 |     unsafe extern "C" fn read_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:439:23
+    |
+439 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:438:5
+    |
+438 |     unsafe extern "C" fn timeout_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:448:23
+    |
+448 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:447:5
+    |
+447 |     unsafe extern "C" fn immediate_called_twice_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:679:23
+    |
+679 |         let st = &mut *(arg as *mut WantOnce);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:678:5
+    |
+678 |     unsafe extern "C" fn read_once_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:774:28
+    |
+774 |         let test_ok = &mut *(arg as *mut i32);
+    |                            ^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:773:5
+    |
+773 |     unsafe extern "C" fn test_multiple_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:861:23
+    |
+861 |         let st = &mut *(arg as *mut CalledOk);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:860:5
+    |
+860 |     unsafe extern "C" fn simpleread_multiple_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:984:18
+    |
+984 |         let a = &*(arg as *const ReaddArg);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:982:5
+    |
+982 |     unsafe extern "C" fn re_add_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:985:23
+    |
+985 |         let st = &mut *a.st;
+    |                       ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:996:13
+    |
+996 |             event_add(ev_other, null());
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23
+     |
+1119 |         let st = &mut *(ptr as *mut Reentrant);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1118:5
+     |
+1118 |     unsafe extern "C" fn bad_reentrant_run_loop_cb(_fd: c_int, _what: c_short, ptr: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17
+     |
+1122 |         let r = event_base_loop(st.base, 0);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23
+     |
+1295 |         let st = &mut *(arg as *mut Periodic);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1294:5
+     |
+1294 |     unsafe extern "C" fn periodic_timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13
+     |
+1301 |             event_base_loopexit(st.global_base, null());
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18
+     |
+1529 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1528:5
+     |
+1528 |     unsafe extern "C" fn multiple_write_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23
+     |
+1530 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13
+     |
+1550 |             libc::shutdown(fd, libc::SHUT_WR);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 32 warnings (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 124 tests
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rs06_tests::rs06_address_type_round_trip ... ok
+test rpc_server::rs06_tests::rs06_http_status_codes_and_phrases ... ok
+test rpc_server::rs06_tests::rs06_http_status_unauthorized_and_forbidden ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_in_a_thread_local_destructor_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_on_another_thread_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_server_is_none_off_the_home_thread ... ok
+test rpcimpl::uns01_tests::handler_tables_keep_keys_and_side_effect_flags ... ok
+test rpcimpl::uns01_tests::tables_are_shared_across_threads ... ok
+test tests::announcer_test::SessionTest_rw20_tracker_view_fields_for_rpc ... ok
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenBatch ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenSessionSetGet ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenTorrentSetGet ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rs06_rpcimpl_golden::Rs06RpcimplTest_GoldenHandlers ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw19c_wave2_regress::SessionTest_rw19c_w2_rpc_recently_active_reports_removed_id ... ok
+test tests::rw19c_wave2_regress::SessionTest_rw19c_w2_rpc_torrent_ids_by_id_hash_and_all ... ok
+test tests::rw31d_access::a22_ip_whitelist_refuses_rpc_without_sid ... ok
+test tests::rw31d_access::a23_ip_whitelist_refuses_rpc_with_sid ... ok
+test tests::rw31d_codec::rw31d_codec_uri_check_rpc_targets ... ok
+test tests::rw31d_rpc_http::h01_post_without_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h02_post_with_bad_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h03_post_with_good_session_id_is_200 ... ok
+test tests::rw31d_rpc_http::h04_get_rpc_without_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h05_get_rpc_with_session_id_is_405 ... ok
+test tests::rw31d_rpc_http::h06_head_rpc_is_501_without_body ... ok
+test tests::rw31d_rpc_http::h07_options_rpc_is_200_ok_page ... ok
+test tests::rw31d_rpc_http::h08_put_rpc_is_501 ... ok
+test tests::rw31d_rpc_http::h09_delete_rpc_is_501 ... ok
+test tests::rw31d_rpc_http::h10_post_rpc_trailing_slash_is_200 ... ok
+test tests::rw31d_rpc_http::h11_post_rpc_with_query_is_200 ... ok
+test tests::rw31d_rpc_http::h12_post_rpc_uppercase_is_404 ... ok
+test tests::rw31d_rpc_http::h13_post_transmission_root_redirects ... ok
+test tests::rw31d_rpc_http::h14_post_wrong_prefix_redirects ... ok
+test tests::rw31d_rpc_http::h15_get_root_redirects ... ok
+test tests::rw31d_rpc_http::h16_get_transmission_redirects ... ok
+test tests::rw31d_rpc_http::h17_get_transmission_slash_redirects ... ok
+test tests::rw31d_rpc_http::h18_get_web_redirects ... ok
+test tests::rw31d_rpc_http::h19_get_transmission_foo_is_404 ... ok
+test tests::rw31d_rpc_http::h20_get_nonexistent_redirects ... ok
+test tests::rw31d_rpc_http::h21_get_favicon_redirects ... ok
+test tests::rw31d_rpc_http::h22_get_upload_is_404 ... ok
+test tests::rw31d_rpc_http::h23_post_upload_is_404 ... ok
+test tests::rw31d_rpc_http::h24_post_gzip_accepted_is_compressed ... ok
+test tests::rw31d_rpc_http::h25_post_deflate_accepted_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h26_post_identity_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h27_post_gzip_session_get_is_compressed ... ok
+test tests::rw31d_rpc_http::h28_post_content_type_text_is_200 ... ok
+test tests::rw31d_rpc_http::h29_post_content_type_form_is_200 ... ok
+test tests::rw31d_rpc_http::h30_post_empty_body_is_parse_error ... ok
+test tests::rw31d_rpc_http::h31_post_origin_header_is_200 ... ok
+test tests::rw31d_rpc_http::h32_post_x_requested_with_is_200 ... ok
+test tests::rw31d_rpc_http::h33_post_host_ip_is_200 ... ok
+test tests::rw31d_rpc_http::h34_post_host_evil_is_200 ... ok
+test tests::rw31d_rpc_http::h35_post_host_localhost_is_200 ... ok
+test tests::rw31d_rpc_http::h36_post_host_ipv6_is_200 ... ok
+test tests::rw31d_rpc_http::h37_lowercase_session_id_header_with_wrong_id_is_409 ... ok
+test tests::rw31d_rpc_http::h38_post_expect_100_continue_ends_in_200 ... ok
+test tests::rw31d_rpc_http::h39_post_method_override_header_is_ignored ... ok
+test tests::rw31d_rpc_http::h40_get_rpc_with_query_is_405 ... ok
+test tests::rw31d_rpc_http::h41_get_rpc_slash_is_405 ... ok
+test tests::rw31d_rpc_http::h42_standard_headers_on_every_dispatcher_reply ... ok
+test tests::rw31d_rpc_http::h43_notification_gets_204_without_body ... ok
+test tests::rw31d_rpc_http::h44_rpc_prefix_match_is_handled_as_rpc ... ok
+test tests::rw31d_rpc_http::h45_404_body_escapes_the_uri ... ok
+test tests::rw31d_rpc_http::h46_409_body_and_rpc_version_header_are_exact ... ok
+test tests::rw31d_rpc_http::h47_accept_encoding_x_gzip_compresses ... ok
+test tests::rw31d_rpc_http::h48_reply_that_does_not_shrink_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h49_custom_rpc_url_moves_the_dispatcher ... ok
+test tests::rw31d_rpc_http::h50_batch_request_gets_one_array_reply ... ok
+test tests::rw31d_web_listener::w20_disabling_rpc_closes_keep_alive_connections_and_the_port ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_rpc_and_alt_speed_settings_roundtrip ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+
+test result: ok. 122 passed; 0 failed; 2 ignored; 0 measured; 2049 filtered out; finished in 84.57s
+
+[2026-11-22T16:58:19.317+0000] rpc_server.rs:932: Unix socket path must be fewer than 112 characters (including 'unix:' prefix)
+rc=0

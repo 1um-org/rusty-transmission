@@ -12,6 +12,6 @@ for mode in sb tb; do
     echo "=== $mode $t"
     MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat $tb" \
       timeout 600 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --ignored --exact "tests::rw19d_model::$t" 2>&1 \
-      | grep -E '^test |test result|Undefined Behavior|^ *--> |^error' | head -8
+      | grep -E '^test |test result|Undefined Behavior|--> crates/libtransmission/src/tests/rw19d_model.rs' | head -12
   done
 done
