@@ -1,5 +1,8 @@
 # C97 gate part 1 (COORD 97, worker 97-G1)
 
+**CORRECTION (COORD 97):** the G0 row below is wrong. ci-logs/ci-C97g.log.rc is 1 and the log has no "CI PASSED": step [e] line-check failed with 4 errors in rpc_http.rs and steps [f]-[h] did not run. Only step [d] (2219/0/12) completed. The runner wrote rc 0 without reading the .rc file. Fixed comment-only in d7419826; G0 re-run: GATE-G0-rerun.md (ci-C97h.log, rc 0, CI PASSED, 2219/0/12).
+
+
 Gated head: d88ae31f (branch C97g, worktree target/wt/C97-gate, heavy slot heavyC1) over base A95-gate 79a13d46 (G0 2153/0/13, ASan 204 groups). Load = `uptime` 1-minute figure; load lines in ci-logs/C97g-load-g0.txt and ci-logs/C97g-load-asan.txt (each file: start uptime, df, then end uptime).
 
 | Check | Command | Result | Log | Load start/end | df free |
