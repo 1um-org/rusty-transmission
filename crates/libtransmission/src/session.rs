@@ -664,8 +664,10 @@ impl tr_web__Mediator for tr_session__WebMediator {
 // web_mediator_ by reference, session.h:1459-1460); built only in the session constructor, with the same session pointer as the field.
 struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // SAFETY: the wrapper holds only the session address. It is built only in the session constructor and moved into the session's
-// tr_web, which drops it on the thread that drops web_ after joining the curl thread (Drop for tr_web; web_ is declared before
-// torrents_, session_mutex_ and session_thread_, so the join precedes their drop and the removal of the registry entry). The curl
+// tr_web, which drops it on the thread that drops web_ after joining the curl thread (Drop for tr_web). On the close path that is
+// the session thread in closeImplPart2's `web_.take()` drop, before any member drop (session.621); for a session dropped without
+// a close, web_ is declared before torrents_, session_mutex_ and session_thread_, so the join precedes their drop and the removal
+// of the registry entry. The curl
 // thread calls only now (no session access), clamp (takes the session lock through the registry, then reads only the torrents_
 // table by field place; the table's writers hold the same lock) and run (posts through SessionLoops by address, no session memory).
 // cookieFile and userAgent run in tr_web::create on the constructing thread; proxyUrl and bind_address_* run in tr_web::fetch on the
