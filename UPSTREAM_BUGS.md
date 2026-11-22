@@ -597,6 +597,15 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - translated-as: faithful behaviour
 - status: open
 
+## UB-ip_cache-002
+- upstream: libtransmission/ip-cache.cc:351-353 (retry over the family's URL list), libtransmission/ip-cache.cc:39-40 (one URL per family), libtransmission/session.h:1455 (ip_cache_mediator_)
+- rust: crates/libtransmission/src/session.rs (closeImplPart2 take, DEV session.617; no code anchor: the case is not reachable in the port)
+- kind: latent use-after-destroy
+- what: upstream's `~tr_session` resets `ip_cache_` on the caller thread after `web_` is destroyed; a late ip-query done closure can then win `weak.lock()` on the still-running session thread and run `on_response_ip_query`. Its retry (`++ix_service < size(IPQueryServices[type])`) calls `update_global_addr` -> `mediator_.fetch` -> `session_.fetch` on the destroyed `web_`, through `ip_cache_mediator_`, which the caller destroys right after `ip_cache_`.
+- why-bug: the retry is reachable only if a family has more than one IPQueryServices URL; 4.1.4 has one URL per family (ip-cache.cc:39-40), so the retry never runs; the residue is in the code if that list grows.
+- translated-as: not reachable in the port: the cache is taken and dropped on the session thread before the deadline exit's done closures run (BUG-99, DEV session.617)
+- status: latent upstream (not reachable in 4.1.4); not reachable in the port
+
 ## UB-bandwidth-001
 - upstream: libtransmission/bandwidth.cc:40 (get_speed)
 - rust: crates/libtransmission/src/bandwidth.rs   (anchor: `// [upstream-bug: UB-bandwidth-001]`)

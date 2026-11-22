@@ -636,6 +636,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Fix: a `Send` bound on `Timer::set_callback` / `TimerMaker::create` (the timer.h mirror changes); each caller that cannot meet it is restructured (a `Send` handle, or created on the loop thread through `run_in_session_thread`) or wrapped with a stated SAFETY reason (`AssertSend` with the create/use/drop threads named), as ip_cache does today by order. Candidate alternative: a creation-thread check in `EvTimer::start`. Narrowing of `Bridge::arm` (take the pointer from `&EvTimer`, S1 record M7) goes with it.
 - Medium (API change across 6 files; soundness only, no behaviour change expected) · full suite, ASan, timer_test, rw31c/rw31d, session_thread tests, Miri on the session-less parts · RW-31f (landed) · y (timer.rs, peer_io.rs, ip_cache.rs, rpc_server.rs, peer_msgs.rs) · opus · M
 - Home: first step of A94 (RS-05) after RW-31f lands (D-10604, D-10605). No UPSTREAM_BUGS row: no concrete upstream misuse.
+- Dependency: BUG-95 row 5 (ip_cache) depends on BUG-99 (lands first).
 - Status: open.
 
 ### BUG-114 single-shot fd read/write that assumes a full transfer (C100 DHT Miri finding, D-11800)
@@ -653,3 +654,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Tests: base fails (panic at peer_io.rs:1374:88, `docs/audit/batches/A106/BUG-97-base-fail.log`); after passes (`docs/audit/batches/A106/BUG-97-after.log`).
 - Low · bug97_regress (base fail, after pass) · n · haiku · S
 - Status: fixed on A106, not landed.
+
+### BUG-99 deadline close dropped `ip_cache_` (an Rc) on the closer thread while the session thread upgraded a weak (A106 C99, RD99 review, D-19062)
+- What: on the close deadline exit, the `tr_sessionClose` caller thread dropped the session's members, including `ip_cache_` (`Rc<tr_ip_cache>`); an in-flight ip-query done closure on the session thread upgraded its `Weak` at the same time, so Rc and Weak counts changed on two threads.
+- Where: `crates/libtransmission/src/session.rs` closeImplPart2 (the take at 6510, DEV session.617); readers after the take: `docs/audit/batches/A106/BUG-99-ip-cache-readers.md`; `crates/libtransmission/src/web.rs` 742-749 (`deadline_exists()` early return, DEV web.611).
+- Upstream: the cache is reset on the caller thread (`~tr_session`, session.cc:1533); the retry residue is latent and not reachable (UPSTREAM_BUGS UB-ip_cache-002).
+- Fix: the take runs on the session thread at the end of closeImplPart2, so every Rc/Weak count change stays on that thread. Readers after the take: `has_ip_protocol`, `source_address` and `bind_address` return upstream's no-data values (DEV session.617); setSettings tolerates no ip cache after close (`if let Some`); `tr_web::fetch` returns at `deadline_exists()` before any mediator read (DEV web.611).
+- Tests: `crates/libtransmission/src/tests/bug99_regress.rs`: `bug99_has_ip_protocol_after_take_is_true`, `bug99_source_address_after_take_is_none`, `bug99_bind_address_after_take_follows_settings`, `bug99_deadline_close_drops_ip_cache_on_session_thread` (the close test fails on the base, deterministically: it waits for the cache drop before the done closure runs); `crates/libtransmission/src/tests/bug99_web_fetch_regress.rs`: `bug99_fetch_after_deadline_reads_no_mediator_value`.
+- Evidence: `docs/audit/batches/A106/BUG-99-*-r2.log` (head-bug99-r2, asan-r2, repeat-r2, mod-*-r2, fmt-r2, line-check-r2, count-unsafe-r2); ASan r2: `bug99_web_fetch_regress` clean, `bug99_regress` 4 passed with LEAK(harness) at exit (accepted class in `scripts/asan.sh`, script rc 0). Hang-loop row: `docs/audit/batches/A106/BUG-99-hang-row.txt`.
+- Dependency: BUG-95 row 5 (ip_cache) depends on BUG-99 (lands first).
+- Status: fixed on A106 (branch A106-C99, head 3cab0cdb), not landed.
