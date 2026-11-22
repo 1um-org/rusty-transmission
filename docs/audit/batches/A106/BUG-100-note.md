@@ -36,9 +36,16 @@ close guard. What is left is the retag itself, and the session thread, which liv
   the remaining fields are dropped (blocklist_dir_, torrent_dir_, resume_dir_, config_dir_lock_ releases the lock
   file, config_dir_), the memory is freed, the panic continues out of tr_sessionClose. Same as the glue (T1 pins the
   glue's behaviour; T2 shows it for the session).
-- A second panicking field: caught and discarded (only the first is re-raised). The glue aborted the process here (a
-  panic while unwinding). This is a behaviour change, stated in DEV session.618 (review S5); T3 shows it (the base
-  aborts).
+- A second panicking field: the process aborts (`std::process::abort()`, SIGABRT), as the glue does (a panic while
+  unwinding: "panic in a destructor during cleanup"; OWNER ruling after review RC100 M2: today's behaviour is kept, the
+  earlier catch-and-discard is removed). T3 asserts the abort in a child process; T1b shows the same case on a plain Box.
+  Argument that both cases equal the Box drop: the glue drops fields in order, and a panic in a field drop continues the
+  unwind through the remaining drops; a panic in one of those is a panic in a destructor during cleanup, which aborts.
+  The macro runs each drop under `catch_unwind`, so the first panic is stopped at its field, the later fields are
+  dropped (and freed) normally, and the payload is re-raised after the dealloc: remaining fields dropped, memory
+  freed, panic continues. A drop that panics while `first_panic` is already set is the "panic while unwinding" case, and
+  the macro calls `abort()` for it: the same observable result (SIGABRT, no unwind). T1 (first panic) and T1b (second
+  panic, child process, SIGABRT) pin the glue; T2 and T3 show the session's behaviour for the same two cases.
 - panic=abort profiles: unchanged (no unwinding at all).
 
 ## F-100a: removed by RW-19c S4, no fallback commit
@@ -72,19 +79,24 @@ reaches session_thread_'s drop: deterministic. That drop joins the panicked thre
   and `tr_configDirIsContended(sandbox)` is false after the close (true before it). Passes on the base (the glue keeps
   dropping). Kills mutation C100-M1 (per-field drops without catch_unwind): the panic stops the drops before
   config_dir_lock_, the lock stays held, the session leaks (LSan).
-- T3 `bug100_second_panicking_field_is_caught_not_aborted`: timer_maker_ (field 48) is wrapped so its drop frees the
-  maker and panics; the session thread panics as in T2 (field 49). Head: Err("bug100-T3-maker"), lock released. Base:
-  the glue drops session_thread_ while unwinding from timer_maker_'s panic: abort (container only).
+- T3 `bug100_second_panicking_field_aborts`: timer_maker_ (field 48) is wrapped so its drop frees the maker and
+  panics; the session thread panics as in T2 (field 49). The test re-runs itself in a child process (`--exact`, env
+  BUG100_ABORT_CHILD, Linux only) and asserts that the child died of signal 6 (SIGABRT); a filter that matches no test
+  exits 0 and fails the assertion. Head: pass (C100b-head-bug100.log). With the abort removed (catch and discard) it
+  fails: the child exits with status 101 (C100b-mutation-discard.log). Before this commit the test was
+  `bug100_second_panicking_field_is_caught_not_aborted` and asserted the catch (head pass in C100e-head.log; the base
+  glue aborted, C100e-base-T3.log, signal not named in that log).
 - "Memory freed" is shown by LeakSanitizer in the container ASan run (a leaked session is a rust-project leak).
 
 ## Tests (crates/libtransmission/src/tests/bug100_regress.rs, one `pub mod` line each in tests/mod.rs)
 
-| test | where | base (0fe29f28) | head |
+| test | where | base (0fe29f28), log | head, log |
 |---|---|---|---|
-| T0 `bug100_field_list_is_the_struct_declaration_order` | portable | fails (no list) | pass |
-| T1 `bug100_box_drop_keeps_dropping_after_a_panicking_field` | portable (a caught panic) | pass (pins the glue) | pass |
-| T2 `bug100_close_with_panicking_session_thread_releases_config_dir_lock` | linux (container) | pass | pass; M1 fails |
-| T3 `bug100_second_panicking_field_is_caught_not_aborted` | linux (container) | abort | pass |
+| T0 `bug100_field_list_is_the_struct_declaration_order` | portable | fails, list empty (C100e-base.log) | pass (C100e-head.log, C100b-head-bug100.log) |
+| T1 `bug100_box_drop_keeps_dropping_after_a_panicking_field` | portable (a caught panic) | pass (C100e-base.log) | pass (same) |
+| T1b `bug100_box_drop_aborts_on_a_second_panicking_field` | linux (child process) | not run on the base (new in C100b; it tests a plain Box, no session code) | pass (C100b-head-bug100.log) |
+| T2 `bug100_close_with_panicking_session_thread_releases_config_dir_lock` | linux (container) | pass (C100e-base.log) | pass (same); mutation C100-M1 fails it at bug100_regress.rs:247 (C100e-M1.log) |
+| T3 `bug100_second_panicking_field_aborts` | linux (container, child process) | the earlier catch version aborted the process on the base (C100e-base-T3.log); this version not run on the base | pass (C100b-head-bug100.log); fails with the abort removed (C100b-mutation-discard.log) |
 
 ## Miri model (tests::bug100_miri_model)
 

@@ -3460,12 +3460,15 @@ macro_rules! tr_session_field_guard {
 }
 with_tr_session_fields! { tr_session_field_guard!() }
 // tr_sessionClose's drops: each field through its own place (no whole-object Box or `&mut`), each under catch_unwind; the
-// first panic payload is kept in `$first`, later ones are discarded. The caller's unsafe block covers the expansion.
+// first panic payload is kept in `$first` and re-raised after the last drop. A second panicking field aborts the process,
+// as the Box drop glue does (a panic while unwinding). The caller's unsafe block covers the expansion.
 macro_rules! tr_session_drop_fields {
     (($s:ident, $first:ident) $($f:ident)*) => {$(
         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
             if $first.is_none() {
                 $first = Some(p);
+            } else {
+                std::process::abort();
             }
         }
     )*};
@@ -6780,8 +6783,8 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     // [deviation: session.357] `delete session` (upstream) frees the boxed session field by field (session.618)
     // [deviation: session.618] BUG-100: the members are dropped one by one through their field places, in declaration
     // order (~tr_session's order), each under catch_unwind; after the last one the allocation is freed and the first
-    // panic, if any, is re-raised (the drop glue's behaviour; a second panicking member is caught and discarded, where
-    // the glue aborted). No whole-session Box or `&mut` is formed, so no retag of the whole object while the session
+    // panic, if any, is re-raised (the drop glue's behaviour; a second panicking member aborts the process, as the glue
+    // does). No whole-session Box or `&mut` is formed, so no retag of the whole object while the session
     // thread still runs (it is joined by session_thread_'s drop, field 49)
     let mut first_panic: Option<Box<dyn std::any::Any + Send>> = None;
     // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw of a Box::new, BUG-101);

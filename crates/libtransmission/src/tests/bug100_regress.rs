@@ -6,8 +6,9 @@
 // - T0: the one field list (with_tr_session_fields!) names every field of tr_session in declaration order.
 // - T2: a panicking session-thread join (the session_thread_ field) still releases config_dir_lock_ and frees the
 //   session; the panic comes back from tr_sessionClose.
-// - T3: a second panicking field is caught (the glue aborts the process: a panic while unwinding).
-// T2 and T3 are Linux only (container: a panic on the session thread; T3 aborts the process on the base).
+// - T3: a second panicking field aborts the process, as the glue does (a panic while unwinding); run in a child process.
+// - T1b: the same two-panic case on a plain Box (the glue), in a child process: the behaviour T3 must equal.
+// T2, T3 and T1b are Linux only (container: a panic on the session thread; T3 and T1b abort a child process).
 #![cfg_attr(not(target_os = "linux"), allow(unused_imports, dead_code))]
 use super::test_fixtures::*;
 use crate::config_dir_lock::*;
@@ -102,6 +103,66 @@ fn bug100_field_list_is_the_struct_declaration_order() {
         listed_fields(src),
         declared,
         "with_tr_session_fields! is missing or does not list tr_session's fields in declaration order"
+    );
+}
+
+// Child-process helper for T1b and T3 (Linux only: the child aborts, and a host abort would open a crash report on the
+// macOS screen). The parent re-runs this test binary with the one test selected (`--exact`) and BUG100_ABORT_CHILD set;
+// the child runs the case, and the parent asserts that the child died of SIGABRT (not an unwinding exit: a filter that
+// matches no test exits 0 and fails the assertion).
+#[cfg(target_os = "linux")]
+fn is_abort_child() -> bool {
+    std::env::var_os("BUG100_ABORT_CHILD").is_some()
+}
+
+#[cfg(target_os = "linux")]
+fn child_dies_of_sigabrt(test: &str) {
+    use std::os::unix::process::ExitStatusExt;
+    let status = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+        .args([test, "--exact", "--test-threads=1"])
+        .env("BUG100_ABORT_CHILD", "1")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .expect("child process");
+    assert_eq!(
+        status.signal(),
+        Some(6),
+        "the child did not die of SIGABRT: {status:?}"
+    );
+}
+
+// T1b (passes on the base and after; Linux): a Box whose second field drop panics while the first panic unwinds aborts
+// the process (SIGABRT): "panic in a destructor during cleanup". T3 asserts that tr_sessionClose does the same.
+#[cfg(target_os = "linux")]
+struct TwoPanics;
+#[cfg(target_os = "linux")]
+impl Drop for TwoPanics {
+    fn drop(&mut self) {
+        panic!("bug100-T1b");
+    }
+}
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+struct PanickingPair {
+    a: TwoPanics,
+    b: TwoPanics,
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn bug100_box_drop_aborts_on_a_second_panicking_field() {
+    if is_abort_child() {
+        let boxed = Box::new(PanickingPair {
+            a: TwoPanics,
+            b: TwoPanics,
+        });
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(boxed)));
+        // not reached: the second panic during the unwind aborted
+        std::process::exit(0);
+    }
+    child_dies_of_sigabrt(
+        "tests::bug100_regress::bug100_box_drop_aborts_on_a_second_panicking_field",
     );
 }
 
@@ -251,17 +312,22 @@ TEST_F!(
     }
 );
 
-// T3 (fails on the base: the glue drops session_thread_ while unwinding from timer_maker_'s panic, and that second
-// panic aborts the process): the first panic (timer_maker_, field 48) is re-raised after every field is dropped and the
-// session is freed; the second (session_thread_'s join, field 49) is caught and discarded.
+// T3 (passes on the base, where the glue aborts, and after; fails on a catch-and-discard): the first panic
+// (timer_maker_, field 48) is followed by the second (session_thread_'s join, field 49) while the first is still being
+// handled, and the process aborts (SIGABRT), as the Box drop glue does (T1b). The case runs in a child process.
 TEST_F!(
     #[cfg(target_os = "linux")]
     SessionTest,
-    bug100_second_panicking_field_is_caught_not_aborted,
+    bug100_second_panicking_field_aborts,
     |this| {
+        if !is_abort_child() {
+            child_dies_of_sigabrt(
+                "tests::bug100_regress::SessionTest_bug100_second_panicking_field_aborts",
+            );
+            return;
+        }
         let session = this.session_;
         this.session_ = std::ptr::null_mut();
-        let config_dir = this.base.sandboxDir();
         let sp = SessionPtr::new(session);
         let (ack_tx, ack_rx) = mpsc::channel::<()>();
         // SAFETY: session is the live session of the fixture; the closure runs on its session thread
@@ -286,20 +352,11 @@ TEST_F!(
         let go = Arc::new(AtomicBool::new(false));
         let (fired_tx, fired_rx) = mpsc::channel::<()>();
         arm_session_thread_panic(session, go.clone(), fired_tx);
-        let saw = hook_go(session, go, fired_rx);
+        let _saw = hook_go(session, go, fired_rx);
+        // the second panic aborts inside tr_sessionClose: nothing below runs in the child
         let r = close_catching(session);
-        assert!(
-            saw.load(Ordering::SeqCst),
-            "the session thread did not panic after the close promise"
-        );
-        assert_eq!(
-            r,
-            Err("bug100-T3-maker".to_string()),
-            "the first panicking field's panic did not come back from tr_sessionClose"
-        );
-        assert!(
-            !tr_configDirIsContended(&config_dir),
-            "config_dir_lock_ was not released"
+        panic!(
+            "tr_sessionClose returned ({r:?}) instead of aborting on the second panicking field"
         );
     }
 );
