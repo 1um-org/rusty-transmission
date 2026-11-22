@@ -271,13 +271,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix, two parts. Part 1: the helper keeps the probe socket held until the server has bound (held-probe), no release-before-bind window. Part 2: run the IPv6 case against the old and the new server on an IPv6-capable host (container) and show the skip is reported (not silent) and the case passes on both.
 - Test: part 1 the rw31d tests repeated in parallel without a bind failure; part 2 old-vs-new IPv6 run logs under docs/audit/batches/B103/.
 - Link: HK-31.
-- Status: open, OWNER ruling, cell B103.
+- Status: done in B103 (parts 1 and 2, docs/audit/batches/B103/HK-35-note.md; D-10903). Slowness found on the IPv6 container is recorded as HK-40.
 
 ### HK-36 docker-ci.sh does not hand IMAGE_REPO to docker-build.sh; product image retagged (OWNER, COORD 103)
 - What: `scripts/docker-ci.sh` passed no image name to `scripts/docker-build.sh`, which builds `${IMAGE:-rusty-transmission/transmission}`. A gate run with only `IMAGE_REPO=swb-gdc` built and retagged the product image `:arm64` and `:latest` (`git show bb8efb0b:ci-logs/gdc-B101g-try1.stdout`; `git show 32648f94:docs/audit/batches/B101/GATE2.md` F1).
 - Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, docs in `docs/docker.md` (handover files untouched).
 - Fix (OWNER ruling): default command lines unchanged (product tags as before, no new variable). One image name (TAG_PREFIX + `IMAGE_REPO` or `IMAGE`, default product) goes to build, stale check, smoke and `:latest`; `IMAGE_REPO` and `IMAGE` both set and different is refused, `ALLOW_PRODUCT_TAG=1` overrides only that case; `DRY_RUN=1` shows resolved names. Evidence: docs/audit/batches/B103/HK-36-note.md.
-- Status: done on B103-hk36 (dry-run checked; real build evidence by the COORD).
+- Status: done in B103 (D-10904; dry-run checked, docs/audit/batches/B103/HK-36-note.md, HK-36-dry.txt).
 
 ### HK-37 gtest shim `begin()` leaks three allocations per test; miri.sh marks clean before the leak check (OWNER, from D-11004 on C100-D, COORD 103)
 - What: `crates/libtransmission/src/shim/gtest.rs` `begin()` made the per-test `TestInfo` with `Box::leak` (the Box plus two CStrings, three allocations per test run, since c935086b). It is the `harness` leak class every ASan gate accepts, and Miri reports it once a test finishes. `scripts/miri.sh` marked a test `clean` on "test result: ok. 1 passed" before looking for Miri's end-of-run leak report.
@@ -285,4 +285,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix: `TestInfo` is held as `Arc<TestInfo>` in the thread-local `State`; `current_test_info()` returns a clone; the value is freed when `finish` pops the state and the last clone drops. miri.sh: a `leak` class is tested before `clean`, and `clean` also requires rc 0; `leak` is a failing class like UB. No test body changed; no unsafe added or removed.
 - Evidence the runner gives: full ASan with the `harness`-only groups listed in docs/audit/batches/B103/HK-37-note.md clean; Miri on the session-less modules of `scripts/miri.sh` with no `leak` rows. Analysis: docs/audit/batches/B103/HK-37-note.md.
 - Link: D-11004, HK-06 (buffer_test note).
-- Status: edited on B103-hk37, not yet run (COORD gate).
+- Status: done in B103 (D-10905; docs/audit/batches/B103/HK-37-note.md).
+
+### HK-40 test sessions wait for the pending global-address query at close (OWNER ruling, record only, closed with cell B103)
+- What: every session that has IPv6 enabled starts an ip-cache global-address query (https://ip6.transmissionbt.com/, and the IPv4 counterpart https://ip4.transmissionbt.com/) as soon as it starts, so test sessions make that outbound lookup on a network that allows it. At session close the session waits, up to the web shutdown deadline, for that query. Where the IPv6 name resolves but the connect hangs, each session close costs about 9.7 s.
+- Where: `crates/libtransmission/src/ip_cache.rs:684` `prepare_global_addr_query` (called from `update_global_addr`, :680; the service table is `IPQueryServices`, :340); `crates/libtransmission/src/session.rs:6377` `web_.startShutdown(10 s)` (closeImplPart1) with the wait in closeImplPart2; `crates/libtransmission/src/web.rs:785-792` `startShutdown` (sets the deadline) and `:293` `deadline_reached` (the curl loop kills the remaining tasks only then). The same on the old server (94740e65), the new server, and upstream: `upstream/libtransmission/session.cc:1481` `this->web_->startShutdown(10s);`, `:1496-1499` closeImplPart2 "if ((!web_->is_idle() || ... || !ip_cache_->try_shutdown()) && now < deadline) { announcer_->upkeep(); return; }" with the comment "also wait for all ip cache updates to finish so that web_ can safely destruct"; `upstream/libtransmission/ip-cache.cc:39-40` `IPQueryServices` and `:236-268` `update_global_addr` -> `mediator_.fetch`; `upstream/libtransmission/web.cc:233-241` `startShutdown`, `:477-479` `deadline_reached`, `:734` loop test.
+- Finding: a behaviour note, not an UPSTREAM_BUGS row; upstream's code shows no defect (the wait is intended: web_ must not be destroyed under a running fetch, bounded by the 10 s deadline). Product and tests unchanged.
+- Evidence: B103-v6 ffe24e3b (`git show ffe24e3b:ci-logs/hk35-v6-slow/summary.md` and the tsv files). IPv6 container vs standard: h01 9.75 s vs 1.17 s; rw31d_session_close_reply_is_flushed_before_the_server_is_freed 512.5 s vs 47.2 s; 182 of 216 rw31d tests about 9.7 s vs about 1 s; whole `rw31d_` filter 2588 s vs 383 s. In the gate container the name does not resolve, so G0 neither waits nor reaches the public network.
+- For the user's final report: on a network that allows the lookup, test sessions contact ip6.transmissionbt.com and ip4.transmissionbt.com; with IPv6 resolving but unreachable, test runs are slower by about 9.7 s per session close. No change now.
+- Link: HK-35.
+- Status: done (record only; D-10906).

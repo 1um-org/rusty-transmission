@@ -168,8 +168,8 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
 //|     };
         };
 //|     tr_sessionSetCompletenessCallback(session_, zeroes_completeness_func, &completeness);
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     let completeness_raw: *const AtomicI32 = Arc::into_raw(Arc::clone(&completeness));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, Some(zeroes_completeness_func), completeness_raw as *mut c_void) };
 //|
 //|     struct TestIncompleteDirData

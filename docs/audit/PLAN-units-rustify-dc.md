@@ -102,6 +102,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-17 Remaining test DRY (all `tests/` files not covered by RS-02..RS-15)
 - Shared fixture helpers and tables for repeated setup in getopt_test, strbuf_test, phase4_regress, p6_u16_regress, timer/dht/lpd tests, announcer tests, net_test; keep every TEST_F name, input and assertion; `//|` lines kept where line-check applies.
 - Low · G0 (test count and names identical; per-test pass list diff empty) · RS-02..RS-15 · y · haiku · M
+- Status (B103, D-10902): done. P1 (fixture helpers, OwnedFd sites), P2 (D-19010 test-body leaks; blocklist_test raw `session_` to the safe `session()`), P3, P4 (announcer_udp_test and timer_test helpers) landed; P5 (block_info_test, getopt_test consts) skipped as recorded per OWNER (net 0 lines, 1:1 layout lost). Notes: docs/audit/batches/B103/RS-17-P1..P4-note.md, RS-17-design.md. Out of scope and unhomed, noted for the OWNER: the harness-test leaks of rw18_regress (14) and peer_io/rw31c_peer_io (136).
 
 ---
 - Adds (D-19027): blocklist_test raw `session_` (the UNS-14 rest) -> RS-17 (D-19027).

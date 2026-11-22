@@ -24,3 +24,4 @@ Evidence: ci-logs/B103-F10/ (summary.txt per label).
 - a48, after (RpcSession held probe): stress 0/100, skip line in all 100, accepted_closed 0 (ci-logs/B103-T1/hk35/ on B103-int). In the standard container a48's body never runs (no IPv6); the fix only turns the foreign-listener reply into a refused connect, so the test reaches its skip path.
 - w19, before (free_port not held): stress 19/20 failures (ci-logs/B103-F10/w19-before); after free_port holds: 0/20; whole tests::rw31d_ filter under stress 5/5 failing (all w19) before, 0/5 after, plus 1 clean run without stress.
 - Open: IPv6-container run of a48/w18 on the cell head (with and without stress) to show the holder does not block the server's "::" bind (to follow).
+- IPv6 container slowness (ip6 global-address query, 10 s web shutdown wait, same as upstream): recorded as HK-40 in docs/audit/PLAN-units-hk.md (D-10906); no change.
