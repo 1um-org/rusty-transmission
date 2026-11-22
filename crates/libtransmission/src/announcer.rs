@@ -778,8 +778,8 @@ impl tr_announcer_impl {
             let Some(ta) = me.torrents_.get_mut(&tor_id) else { return };
             let callback = ta.callback.take();
             let Some(mut callback) = callback else { continue };
-            // SAFETY: the session is live while its announcer is; only its torrent list is read
-            let tor: *mut tr_torrent = unsafe { (*session).torrents().get(tor_id) };
+            // SAFETY: the session is live while its announcer is; only its torrent list is read, through a shared borrow (RW-19c S1)
+            let tor: *mut tr_torrent = unsafe { (*session).torrents__2().get(tor_id) };
             if !tor.is_null() {
                 // SAFETY: tor is a live torrent of the session (looked up just now); no announcer borrow is live during the call
                 callback(unsafe { &mut *tor }, &event);
@@ -1512,8 +1512,8 @@ return None;
 impl tr_tier {
 // [gap: Rust-only] RW-20 rest: the tier's torrent, found by id through the session (upstream: the `tor` pointer); null if the torrent is gone
 pub fn torrent_ptr(&self) -> *mut tr_torrent {
-    // SAFETY: the session outlives its torrents and their tiers, as upstream requires
-    unsafe { (*self.session).torrents().get(self.tor_id) }
+    // SAFETY: the session outlives its torrents and their tiers, as upstream requires; only the torrent list is read, through a shared borrow (RW-19c S1)
+    unsafe { (*self.session).torrents__2().get(self.tor_id) }
 }
 // [gap: Rust-only] RW-20 step 2: the tier's torrent as a shared reference (one unsafe instead of one per read); callers must not hold it across a call that writes the torrent
 pub fn torrent(&self) -> &tr_torrent {
@@ -2429,8 +2429,8 @@ return None;
 //|
 //|     auto* const tor = announcer->session->torrents().get(info_hash);
 let announcer: &mut tr_announcer_impl = announcer.unwrap();
-// SAFETY: announcer and its session are live, as upstream requires
-let tor: *mut tr_torrent = unsafe { (*announcer.session).torrents().get__2(info_hash) };
+// SAFETY: announcer and its session are live, as upstream requires; only the torrent list is read, through a shared borrow (RW-19c S1)
+let tor: *mut tr_torrent = unsafe { (*announcer.session).torrents__2().get__2(info_hash) };
 //|     if (tor == nullptr || tor->torrent_announcer == nullptr)
 //|     {
 // RW-20 rest: the announcer is found by the torrent's id in the announcer's map (tor is checked non-null before its id is read)
@@ -2624,8 +2624,8 @@ tier.manualAnnounceAllowedAt = now.saturating_add(tier.announceMinIntervalSec);
 //|     {
 if response.external_ip.is_some() {
 //|         session->set_global_address(*response.external_ip);
-// SAFETY: the session is live while its announcer is, as upstream requires; set_global_address only touches the session's ip_cache_ (session.rs:3005-3010), a separate object from the announcer
-unsafe { tr_session::set_global_address(session, &response.external_ip.unwrap()) };
+// SAFETY: the session is live while its announcer is, as upstream requires; the call forms a shared `&tr_session` that writes only ip_cache_'s interior (its own lock), with no callback (RW-19c S1)
+unsafe { (*session).set_global_address(&response.external_ip.unwrap()) };
 //|     }
 }
 //|
@@ -3119,8 +3119,8 @@ let done: Option<(tr_torrent_id_t, Vec<tr_tracker_event>)> = 'cont_1: {
 let row = &response.rows[i];
 //|
 //|         auto* const tor = session->torrents().get(row.info_hash);
-// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read
-let tor: *mut tr_torrent = unsafe { (*me.session).torrents().get__2(&row.info_hash) };
+// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read, through a shared borrow (RW-19c S1)
+let tor: *mut tr_torrent = unsafe { (*me.session).torrents__2().get__2(&row.info_hash) };
 //|         if (tor == nullptr)
 //|         {
 if tor.is_null() {
@@ -3580,8 +3580,8 @@ let mut announce_me: Vec<TierKey> = Vec::new();
 let mut scrape_me: Vec<TierKey> = Vec::new();
 //|     for (auto* const tor : announcer->session->torrents())
 //|     {
-// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read
-for &tor in unsafe { (*announcer.session).torrents().iter() } {
+// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read, through a shared borrow (RW-19c S1)
+for &tor in unsafe { (*announcer.session).torrents__2().iter() } {
 //|         for (auto& tier : tor->torrent_announcer->tiers)
 //|         {
 // SAFETY: tor is a live torrent of the session, as upstream requires

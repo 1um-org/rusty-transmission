@@ -2632,12 +2632,10 @@ return self.ip_cache_.as_ref().expect("ip_cache_").global_addr(r#type);
 //|     bool set_global_address(tr_address const& addr) noexcept
 //|     {
 impl tr_session {
-// [deviation: session.101]
-// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
-pub unsafe fn set_global_address(this: *mut tr_session, addr: &tr_address) -> bool {
+// [DEV session.559] upstream's member is non-const; the Rust form takes `&self` because `ip_cache_` locks inside (set_global_addr is `&self`), so the announcer forms only a shared borrow of the session for the call (RW-19c S1)
+pub fn set_global_address(&self, addr: &tr_address) -> bool {
 //|         return ip_cache_->set_global_addr(addr);
-// SAFETY: `this` is the live session (raw receiver, D-081); ip_cache_ is owned by it, as upstream.
-return unsafe { &(*this).ip_cache_ }.as_ref().expect("ip_cache_").set_global_addr(addr);
+return self.ip_cache_.as_ref().expect("ip_cache_").set_global_addr(addr);
 //|     }
 } }
 //|
@@ -3858,7 +3856,7 @@ impl tr_session__LpdMediator {
         };
 //|
 //|     tr_torrent* const tor = session_.torrents_.get(*digest);
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
+        // SAFETY: session_ outlives this mediator (as upstream). RW-19c S1: a shared place access to the `torrents_` field only (`get__2` is `&self`), so no `&mut tr_session` is formed through session_; the mediator is invoked from a session-owned object (here a trait-object callback).
         let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
 //|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -3938,7 +3936,7 @@ impl tr_session__LpdMediator {
         if let Some(digest) = tr_sha1_from_string(info_hash_str) {
 //|     {
 //|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
-            // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
+            // SAFETY: session_ outlives this mediator (as upstream). RW-19c S1: a shared place access to the `torrents_` field only (`get__2` is `&self`), so no `&mut tr_session` is formed through session_; the mediator is invoked from a session-owned object (here a trait-object callback).
             let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
             if tr_isTorrent_ptr(tor) {
 //|         {
