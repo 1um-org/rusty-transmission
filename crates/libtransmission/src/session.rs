@@ -3622,6 +3622,9 @@ fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
 /// `session` must be non-null, aligned and point at a live `tr_session` for the whole call. The only caller is `tr_sessionInitWithRPCCallback`, on the fresh pointer from the constructor, not yet returned to any API user; but the session thread is already spawned, the timers are armed and an RPC start may be posted, so exclusivity holds only by the timer intervals (open overlap, BUG-101 (construction window), tracked in the joint BUG-103/106 design), as upstream (BUG-104).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
 pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
+    // BUG-101 H1 test hook (test builds only; Rust-only, no upstream counterpart): which thread runs the read, and whether it holds the session lock
+    #[cfg(test)]
+    bwgroup_hooks::record(session as usize);
 //|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
     let filename = tr_pathbuf::from_parts(&[config_dir, b"/", BandwidthGroupsFilename]);
 //|     if (!tr_sys_path_exists(filename))
@@ -6876,6 +6879,33 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     }
     if let Some(p) = first_panic {
         std::panic::resume_unwind(p);
+    }
+}
+/// BUG-101 H1 test hook (Rust-only; compiled into test builds only): `bandwidthGroupRead` records, at entry, the session
+/// address it was called for, whether the calling thread is that session's loop thread and whether the calling thread
+/// holds the session lock. Keyed by address because tests run in parallel; `take` removes the entry.
+#[cfg(test)]
+pub(crate) mod bwgroup_hooks {
+    use std::sync::{Mutex, PoisonError};
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct Record {
+        pub(crate) on_session_thread: bool,
+        pub(crate) lock_held: bool,
+        pub(crate) thread: std::thread::ThreadId,
+    }
+    static RECORDS: Mutex<Vec<(usize, Record)>> = Mutex::new(Vec::new());
+    pub(crate) fn record(session: usize) {
+        let on_session_thread = crate::session_thread::SessionLoops::am_in_session_thread(session).unwrap_or(false);
+        let lock_held = crate::session_thread::SessionLoops::session_mutex(session).is_some_and(|m| m.held_by_current_thread());
+        let rec = Record { on_session_thread, lock_held, thread: std::thread::current().id() };
+        RECORDS.lock().unwrap_or_else(PoisonError::into_inner).push((session, rec));
+    }
+    /// Takes the records of `session` (one per bandwidthGroupRead call).
+    pub(crate) fn take(session: usize) -> Vec<Record> {
+        let mut all = RECORDS.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(k, _)| *k == session);
+        *all = rest;
+        mine.into_iter().map(|(_, r)| r).collect()
     }
 }
 /// BUG-102 test hook H1 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test

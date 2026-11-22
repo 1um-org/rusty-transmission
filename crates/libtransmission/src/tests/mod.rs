@@ -391,6 +391,7 @@ pub mod b67_sh_golden;
 pub mod b67_ut_golden;
 pub mod bug100_miri_model;
 pub mod bug100_regress;
+pub mod bug101_h1_regress;
 pub mod bug102_regress;
 pub mod bug102b_regress;
 pub mod bug103_regress;
