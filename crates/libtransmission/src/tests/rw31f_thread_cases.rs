@@ -356,3 +356,60 @@ fn t9_queue_from_another_thread_wakes_the_idle_loop() {
         eprintln!("T9: worst latency {worst:?} (k={})", k());
     });
 }
+
+// T11 (design r2 sec. 2.3 W): 10 000 rounds: from another thread (the case thread), arm a timer with a delay of 0-2 ms
+// while the loop sleeps on a 30 s timer; each fires within delay + 1 s x k. Every arm makes a new earliest deadline
+// from off the loop thread, so each one must wake the loop (event.c:2751-2760 notify); the rounds follow each other
+// at once, so many arms land while the loop is still finishing the previous fire (the lost-wake-up window). Nothing
+// else wakes the loop, so a lost wake-up costs the 30 s of the far timer. (r2 says 50 ms x k per round: at load 18 one
+// round in 10 000 was 63 ms late on the old code with no lost wake-up; the rounds over 50 ms x k are counted and
+// printed, see S0-goldens.md.)
+#[test]
+fn t11_cross_thread_arms_each_wake_the_sleeping_loop() {
+    watchdog("T11", deadline_ms(120_000), || {
+        let mut st = new_session_thread();
+        let maker = EvTimerMaker::new(st.event_base());
+        let mut far = maker.create().expect("EvTimerMaker::create");
+        far.set_callback(Box::new(|| {}));
+        far.start_single_shot(milliseconds(30_000));
+        std::thread::sleep(Duration::from_millis(100)); // the loop sleeps on the 30 s timer
+        let (tx, rx) = mpsc::channel::<Instant>();
+        let mut t = maker.create().expect("EvTimerMaker::create");
+        t.set_callback(Box::new(move || {
+            let _ = tx.send(Instant::now());
+        }));
+        let mut worst = Duration::ZERO;
+        let mut over_50ms = 0u32;
+        let mut failure = None;
+        for round in 0..10_000u64 {
+            let delay = Duration::from_millis(round % 3);
+            let start = Instant::now();
+            t.start_single_shot(milliseconds((round % 3) as i64));
+            let Ok(ran) = rx.recv_timeout(deadline_ms(1_000)) else {
+                failure = Some(format!(
+                    "round {round}: the {delay:?} timer did not fire within 1 s x k"
+                ));
+                break;
+            };
+            let late = ran.duration_since(start).saturating_sub(delay);
+            if late > deadline_ms(1_000) {
+                failure = Some(format!(
+                    "round {round}: the {delay:?} timer fired {late:?} late"
+                ));
+                break;
+            }
+            if late > deadline_ms(50) {
+                over_50ms += 1;
+            }
+            worst = worst.max(late);
+        }
+        drop(t);
+        drop(far);
+        drop(st);
+        eprintln!(
+            "T11: worst lateness {worst:?}, {over_50ms} rounds over 50 ms x k (k={})",
+            k()
+        );
+        assert!(failure.is_none(), "{}", failure.unwrap_or_default());
+    });
+}

@@ -1,0 +1,99 @@
+Diff in /w/crates/libtransmission/src/tests/rw31f_golden.rs:7:
+ /// The libevent API subset the cases and the migrated tests (rw31f_migrated.rs) use (event_base_*, event_*, EV_*,
+ /// EVLOOP_*, timeval), plus the adapter of the two bridge APIs (`watch_read`, `timer_maker`).
+ pub(crate) mod ev {
+-    pub(crate) use tr_libevent_sys::*;
+     use crate::timer_ev::{EvTimerMaker, FdWatch};
+     use std::ffi::{c_int, c_short};
++    pub(crate) use tr_libevent_sys::*;
+ 
+     // libevent 2.1.12 event.h functions of the subset that tr-libevent-sys does not bind (its allowlist,
+     // crates/tr-libevent-sys/build.rs:7-66); they are in the same static libevent. evcompat provides the same names.
+Diff in /w/crates/libtransmission/src/tests/rw31f_loop_cases.rs:714:
+         assert_eq!(add(r, None), 0);
+         assert_eq!(add(w, None), 0);
+         assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+-        assert_eq!(logged(&log), ["write"], "the socket is writable, not readable");
++        assert_eq!(
++            logged(&log),
++            ["write"],
++            "the socket is writable, not readable"
++        );
+         assert_eq!(del(w), 0);
+         (&*b).write_all(b"x").unwrap();
+         let read = wait_until(deadline_ms(1_000), || {
+Diff in /w/crates/libtransmission/src/tests/rw31f_loop_cases.rs:721:
+             run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+             logged(&log).contains(&"read")
+         });
+-        assert!(read, "the READ event did not fire after the del of the WRITE one");
++        assert!(
++            read,
++            "the READ event did not fire after the del of the WRITE one"
++        );
+         assert_eq!(logged(&log), ["write", "read"]);
+         free_event(r);
+         free_event(w);
+Diff in /w/crates/libtransmission/src/tests/rw31f_migrated.rs:1196:
+                 // Make sure an active event is pending.
+                 event_active(ev1, EV_READ as c_int, 1);
+                 assert_eq!(
+-                    event_pending(ev1, (EV_READ | EV_TIMEOUT | EV_WRITE) as c_short, null_mut()),
++                    event_pending(
++                        ev1,
++                        (EV_READ | EV_TIMEOUT | EV_WRITE) as c_short,
++                        null_mut()
++                    ),
+                     EV_READ as c_int
+                 );
+ 
+Diff in /w/crates/libtransmission/src/tests/rw31f_migrated.rs:1203:
+                 // Make sure that activating an event twice works.
+                 event_active(ev1, EV_WRITE as c_int, 1);
+                 assert_eq!(
+-                    event_pending(ev1, (EV_READ | EV_TIMEOUT | EV_WRITE) as c_short, null_mut()),
++                    event_pending(
++                        ev1,
++                        (EV_READ | EV_TIMEOUT | EV_WRITE) as c_short,
++                        null_mut()
++                    ),
+                     (EV_READ | EV_WRITE) as c_int
+                 );
+ 
+Diff in /w/crates/libtransmission/src/tests/rw31f_migrated.rs:1590:
+                 usepersist: false,
+                 add_failed: false,
+             }));
+-            let arg = Box::into_raw(Box::new(MultipleArg {
+-                ev: null_mut(),
+-                st,
+-            }));
+-            let arg2 = Box::into_raw(Box::new(MultipleArg {
+-                ev: null_mut(),
+-                st,
+-            }));
++            let arg = Box::into_raw(Box::new(MultipleArg { ev: null_mut(), st }));
++            let arg2 = Box::into_raw(Box::new(MultipleArg { ev: null_mut(), st }));
+             // SAFETY: global_base is live until event_base_free below; st, arg and arg2 (the callbacks' arguments)
+             // are freed after the events.
+             unsafe {
+Diff in /w/crates/libtransmission/src/tests/rw31f_thread_cases.rs:386:
+             let start = Instant::now();
+             t.start_single_shot(milliseconds((round % 3) as i64));
+             let Ok(ran) = rx.recv_timeout(deadline_ms(1_000)) else {
+-                failure = Some(format!("round {round}: the {delay:?} timer did not fire within 1 s x k"));
++                failure = Some(format!(
++                    "round {round}: the {delay:?} timer did not fire within 1 s x k"
++                ));
+                 break;
+             };
+             let late = ran.duration_since(start).saturating_sub(delay);
+Diff in /w/crates/libtransmission/src/tests/rw31f_thread_cases.rs:393:
+             if late > deadline_ms(1_000) {
+-                failure = Some(format!("round {round}: the {delay:?} timer fired {late:?} late"));
++                failure = Some(format!(
++                    "round {round}: the {delay:?} timer fired {late:?} late"
++                ));
+                 break;
+             }
+             if late > deadline_ms(50) {

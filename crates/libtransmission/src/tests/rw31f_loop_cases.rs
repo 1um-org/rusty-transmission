@@ -1,5 +1,5 @@
-// RW-31f S0 golden cases L1-L10 (D-697, D-10600; design docs/audit/batches/C100/RW-31f-design.md sec. 3.2): the loop
-// control flow of the libevent subset that the 1:1 tests, the daemon and difftest call (event.c event_base_loop
+// RW-31f S0 golden cases L1-L13 and F1a-F1d, F1f (D-697, D-10600; design docs/audit/batches/C100/RW-31f-design.md
+// sec. 3.2 r2 and reviews/design-review-2.md G4, G7): the loop control flow of the libevent subset that the 1:1 tests, the daemon and difftest call (event.c event_base_loop
 // 1923-2025, event_base_once 2051-2110, event_loopexit_cb 1830-1833, libevent 2.1.12 as vendored in
 // upstream/third-party/libevent). Written and passing on the old driver first; the Rust loop must pass them unmodified.
 // This file never changes: an instance (rw31f_golden.rs) supplies the API through `super::ev`. Each case runs on its
@@ -7,7 +7,9 @@
 // after tr_evthread_init (locking on, as the session and the daemon; timer_test.rs:47-50). Deadlines are scaled by
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 use super::ev::*;
+use crate::shim::time::milliseconds;
 use crate::tests::test_fixtures::test_deadline_scale;
+use crate::timer::{Timer, TimerMaker};
 use std::ffi::{c_int, c_short, c_void};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -19,17 +21,17 @@ use std::time::{Duration, Instant};
 // ---- harness (shared with rw31f_thread_cases.rs) ----
 
 // TR_TEST_DEADLINE_SCALE
-pub(super) fn k() -> u32 {
+pub(crate) fn k() -> u32 {
     test_deadline_scale()
 }
 // a deadline of msec * k
-pub(super) fn deadline_ms(msec: u64) -> Duration {
+pub(crate) fn deadline_ms(msec: u64) -> Duration {
     Duration::from_millis(msec * u64::from(k()))
 }
 /// Runs `case` on its own thread with the test thread as the watchdog: a case that has not ended after `limit` fails
 /// the test, and its thread (with whatever it holds) is left behind so that the run goes on. A panic of the case is
 /// the test's panic.
-pub(super) fn watchdog(name: &str, limit: Duration, case: impl FnOnce() + Send + 'static) {
+pub(crate) fn watchdog(name: &str, limit: Duration, case: impl FnOnce() + Send + 'static) {
     let (tx, rx) = mpsc::channel::<()>();
     let case_thread = std::thread::Builder::new()
         .name(format!("rw31f-{name}"))
@@ -84,16 +86,18 @@ fn new_log() -> Log {
 fn logged(log: &Log) -> Vec<&'static str> {
     log.lock().unwrap().clone()
 }
-/// The argument of `on_ctx`: the callback appends `name` to `log`, then runs `then`.
+/// The argument of `on_ctx`: the callback appends `name` to `log` and its `what` to `whats`, then runs `then`.
 struct Ctx {
     name: &'static str,
     log: Log,
+    whats: Mutex<Vec<c_short>>,
     then: Box<dyn Fn() + Send + Sync>,
 }
 fn ctx(name: &'static str, log: &Log, then: impl Fn() + Send + Sync + 'static) -> Box<Ctx> {
     Box::new(Ctx {
         name,
         log: Arc::clone(log),
+        whats: Mutex::new(Vec::new()),
         then: Box::new(then),
     })
 }
@@ -102,9 +106,10 @@ fn arg_of(c: &Ctx) -> *mut c_void {
 }
 // SAFETY: arg is a Ctx made by `ctx` that the calling case keeps alive until its event is freed (or the base has run
 // the once event); it is only read here.
-unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
     let c = &*(arg as *const Ctx);
     c.log.lock().unwrap().push(c.name);
+    c.whats.lock().unwrap().push(what);
     (c.then)();
 }
 
@@ -167,17 +172,20 @@ fn loopexit(base: *mut event_base) -> i32 {
 }
 // event_base_once(base, -1, EV_TIMEOUT, on_ctx, c, NULL)
 fn once_now(base: *mut event_base, c: &Ctx) -> i32 {
-    // SAFETY: base is the case's live base; c outlives the base's run of the once event.
-    unsafe {
-        event_base_once(
-            base,
-            -1,
-            EV_TIMEOUT as c_short,
-            Some(on_ctx),
-            arg_of(c),
-            std::ptr::null(),
-        )
-    }
+    once_tv(base, c, None)
+}
+// event_base_once(base, -1, EV_TIMEOUT, on_ctx, c, tv): None passes a NULL tv
+fn once_tv(base: *mut event_base, c: &Ctx, tv: Option<Duration>) -> i32 {
+    let tv = tv.map(|d| timeval {
+        tv_sec: d.as_secs() as _,
+        tv_usec: d.subsec_micros() as _,
+    });
+    let p = tv
+        .as_ref()
+        .map_or(std::ptr::null(), |t| t as *const timeval);
+    // SAFETY: base is the case's live base; c outlives the base's run of the once event; tv (when given) outlives
+    // the call.
+    unsafe { event_base_once(base, -1, EV_TIMEOUT as c_short, Some(on_ctx), arg_of(c), p) }
 }
 
 // =====================================================================================================================
@@ -357,18 +365,23 @@ fn l6_loopexit_from_another_thread_ends_a_blocked_loop() {
 }
 
 // L7: event_base_once(EV_TIMEOUT, NULL tv) is activated at once (event.c:2076-2082, 2095-2096): it runs exactly once,
-// in the first pass
+// in the first pass. r2: so does one with a zero tv (`! evutil_timerisset(tv)`, event.c:2076), and both callbacks get
+// `what == EV_TIMEOUT` (event.c:2096 event_active_nolock_(&eonce->ev, EV_TIMEOUT, 1))
 #[test]
 fn l7_event_base_once_with_null_tv_runs_once_in_the_first_pass() {
     watchdog("L7", deadline_ms(10_000), || {
         let base = new_base();
         let log = new_log();
         let c = ctx("once", &log, || {});
+        let cz = ctx("zero", &log, || {});
         assert_eq!(once_now(base, &c), 0);
+        assert_eq!(once_tv(base, &cz, Some(Duration::ZERO)), 0);
         assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
-        assert_eq!(logged(&log), ["once"]);
+        assert_eq!(logged(&log), ["once", "zero"]);
         assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 1, "nothing left");
-        assert_eq!(logged(&log), ["once"]);
+        assert_eq!(logged(&log), ["once", "zero"]);
+        assert_eq!(*c.whats.lock().unwrap(), [EV_TIMEOUT as c_short]);
+        assert_eq!(*cz.whats.lock().unwrap(), [EV_TIMEOUT as c_short]);
         free_base(base);
     });
 }
@@ -470,6 +483,342 @@ fn l10_event_del_from_another_thread_waits_for_the_running_callback() {
         assert_eq!(looper.join().unwrap(), 1, "the loop ends when empty");
         assert_eq!(logged(&log), ["slow"]);
         free_event(ev);
+        free_base(base);
+    });
+}
+
+// ---- r2 goldens (design sec. 3.2 r2, review 2 G4 and G7) ----
+
+// L5b: event_base_loopexit(NULL) inside a timer callback: the other timers due in the same batch (timeout_process
+// activates every expired timer before the queue runs, event.c:2003, 3181-3200) and the activation the callback made
+// after the exit still run in that pass; the loop then returns 0 at the top (event.c:1960-1963) with no further
+// dispatch, so an fd made readable in the callback is served only by the next run of the loop
+#[test]
+fn l5b_loopexit_in_timer_callback_completes_the_batch_then_returns() {
+    watchdog("L5b", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        let a2 = Arc::clone(&a);
+        let cfd = ctx("fd", &log, move || drain(&a2));
+        let evfd = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &cfd);
+        assert_eq!(add(evfd, None), 0);
+        let cd = ctx("D", &log, || {});
+        let d = new_event(base, -1, 0, &cd);
+        let (base_addr, d_addr) = (base as usize, d as usize);
+        let b2 = Arc::clone(&b);
+        // no assert inside a C callback (a panic there aborts): a failed loopexit shows as a hang (watchdog)
+        let c1 = ctx("t1", &log, move || {
+            loopexit(base_addr as *mut event_base);
+            let _ = (&*b2).write_all(b"x");
+            activate(d_addr as *mut event);
+        });
+        let c2 = ctx("t2", &log, || {});
+        let c3 = ctx("t3", &log, || {});
+        let t1 = new_event(base, -1, 0, &c1);
+        let t2 = new_event(base, -1, 0, &c2);
+        let t3 = new_event(base, -1, 0, &c3);
+        assert_eq!(add(t1, Some(Duration::from_millis(10))), 0);
+        assert_eq!(add(t2, Some(Duration::from_millis(11))), 0);
+        assert_eq!(add(t3, Some(Duration::from_millis(12))), 0);
+        std::thread::sleep(Duration::from_millis(30)); // all three are expired: one batch
+        assert_eq!(run(base, 0), 0, "ended by loopexit");
+        assert_eq!(logged(&log), ["t1", "t2", "t3", "D"]);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(logged(&log), ["t1", "t2", "t3", "D", "fd"]);
+        for ev in [t1, t2, t3, d, evfd] {
+            free_event(ev);
+        }
+        free_base(base);
+    });
+}
+
+// L11: event_base_loopexit(NULL) made before the loop runs is honoured: the exit callback is an activation
+// (event_base_once, event.c:2076-2096) that survives into the next event_base_loop (which clears only event_gotterm
+// and event_break at entry, event.c:1954), so an EVLOOP_NO_EXIT_ON_EMPTY loop with a far timer pending returns 0 after
+// one pass; an event_active made before the loopexit runs in that pass too
+#[test]
+fn l11_loopexit_before_the_loop_is_honoured() {
+    watchdog("L11", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let far = ctx("far", &log, || {});
+        let ev_far = new_event(base, -1, 0, &far);
+        assert_eq!(add(ev_far, Some(Duration::from_secs(60))), 0);
+        let ca = ctx("active", &log, || {});
+        let e = new_event(base, -1, 0, &ca);
+        activate(e);
+        assert_eq!(loopexit(base), 0);
+        let base_addr = base as usize;
+        let (done_tx, done_rx) = mpsc::channel();
+        let looper = std::thread::spawn(move || {
+            let ret = run(base_addr as *mut event_base, EVLOOP_NO_EXIT_ON_EMPTY);
+            let _ = done_tx.send(ret);
+        });
+        // on failure the loop thread and the base are left behind
+        let ret = done_rx
+            .recv_timeout(deadline_ms(1_000))
+            .expect("the loop did not end within 1 s x k: the loopexit made before it was lost");
+        assert_eq!(ret, 0);
+        looper.join().unwrap();
+        assert_eq!(logged(&log), ["active"]);
+        free_event(e);
+        free_event(ev_far);
+        free_base(base);
+    });
+}
+
+// L12: a socket wake before a timer's deadline never runs the timer early: a 50 ms timer and a socket made readable
+// at 25 ms on one base (bridge timer and watch through the adapter): the socket callback runs first, at about 25 ms,
+// and the timer not before 50 - 1 ms after it was armed (the bridge's 1 ms due_by, timer_ev.rs:721)
+#[test]
+fn l12_socket_wake_does_not_fire_a_timer_early() {
+    watchdog("L12", deadline_ms(10_000), || {
+        let base = new_base();
+        let (a, b) = pair();
+        let served: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+        let fired: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+        let (a2, served2) = (Arc::clone(&a), Arc::clone(&served));
+        let watch = watch_read(
+            base,
+            a.as_raw_fd(),
+            Box::new(move |_| {
+                drain(&a2);
+                served2.lock().unwrap().get_or_insert_with(Instant::now);
+            }),
+        );
+        assert!(watch.is_some(), "watch_read");
+        let mut t = timer_maker(base).create().expect("timer_maker.create");
+        let (fired2, base_addr) = (Arc::clone(&fired), base as usize);
+        t.set_callback(Box::new(move || {
+            fired2.lock().unwrap().get_or_insert_with(Instant::now);
+            loopexit(base_addr as *mut event_base);
+        }));
+        let start = Instant::now();
+        t.start_single_shot(milliseconds(50));
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(25));
+            let _ = (&*b).write_all(b"x");
+            b
+        });
+        assert_eq!(run(base, 0), 0, "ended by the timer's loopexit");
+        drop(t);
+        drop(watch);
+        drop(writer.join().unwrap());
+        free_base(base);
+        let served = served.lock().unwrap().expect("the socket was not served");
+        let fired = fired.lock().unwrap().expect("the timer did not fire");
+        let (s, f) = (served.duration_since(start), fired.duration_since(start));
+        assert!(s < f, "socket served after {s:?}, timer fired after {f:?}");
+        assert!(
+            f >= Duration::from_millis(49),
+            "the timer fired early, after {f:?} (socket served after {s:?})"
+        );
+    });
+}
+
+// L13 (review 2 G4): an activation made before the loop runs is at the head of the active queue, ahead of the fd
+// events the pass's dispatch activates (evmap_io_active_ -> event_active_nolock_ appends at the tail, event.c:3393):
+// C made active before the run, fd A readable: C runs before A
+#[test]
+fn l13_activation_made_before_the_pass_runs_before_a_ready_fd() {
+    watchdog("L13", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        let a2 = Arc::clone(&a);
+        let ca = ctx("A", &log, move || drain(&a2));
+        let ev_a = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &ca);
+        assert_eq!(add(ev_a, None), 0);
+        let cc = ctx("C", &log, || {});
+        let c = new_event(base, -1, 0, &cc);
+        (&*b).write_all(b"x").unwrap();
+        activate(c);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(logged(&log), ["C", "A"]);
+        free_event(c);
+        free_event(ev_a);
+        free_base(base);
+    });
+}
+
+// F1a: a read watch (adapter: the bridge's FdWatch) and an EV_WRITE event on one socket both fire
+#[test]
+fn f1a_read_watch_and_write_event_on_one_fd_both_fire() {
+    watchdog("F1a", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        (&*b).write_all(b"x").unwrap();
+        let (a2, log2) = (Arc::clone(&a), Arc::clone(&log));
+        let watch = watch_read(
+            base,
+            a.as_raw_fd(),
+            Box::new(move |_| {
+                drain(&a2);
+                log2.lock().unwrap().push("read");
+            }),
+        );
+        assert!(watch.is_some(), "watch_read");
+        let cw = ctx("write", &log, || {});
+        let w = new_event(base, a.as_raw_fd(), EV_WRITE, &cw);
+        assert_eq!(add(w, None), 0);
+        let both = wait_until(deadline_ms(1_000), || {
+            run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+            let l = logged(&log);
+            l.contains(&"read") && l.contains(&"write")
+        });
+        assert!(both, "not both fired: {:?}", logged(&log));
+        drop(watch);
+        free_event(w);
+        free_base(base);
+    });
+}
+
+// F1b: two EV_READ events on one fd both run in one pass, the later-added first (evmap_io_add_ inserts at the head of
+// the fd's list, evmap.c:346; evmap_io_active_ activates in list order, evmap.c:434)
+#[test]
+fn f1b_two_read_events_on_one_fd_run_newest_first() {
+    watchdog("F1b", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        (&*b).write_all(b"x").unwrap();
+        let c1 = ctx("r1", &log, || {});
+        let c2 = ctx("r2", &log, || {});
+        let r1 = new_event(base, a.as_raw_fd(), EV_READ, &c1);
+        let r2 = new_event(base, a.as_raw_fd(), EV_READ, &c2);
+        assert_eq!(add(r1, None), 0);
+        assert_eq!(add(r2, None), 0);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(logged(&log), ["r2", "r1"]);
+        free_event(r1);
+        free_event(r2);
+        free_base(base);
+    });
+}
+
+// F1c: READ and WRITE events on one fd; event_del of the WRITE one keeps the READ one registered: it still fires on
+// new data, and the WRITE one no more (evmap_io_del_ removes only the directions no event wants any more)
+#[test]
+fn f1c_del_of_one_event_keeps_the_other_on_the_fd() {
+    watchdog("F1c", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        let a2 = Arc::clone(&a);
+        let cr = ctx("read", &log, move || drain(&a2));
+        let cw = ctx("write", &log, || {});
+        let r = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &cr);
+        let w = new_event(base, a.as_raw_fd(), EV_WRITE | EV_PERSIST, &cw);
+        assert_eq!(add(r, None), 0);
+        assert_eq!(add(w, None), 0);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(
+            logged(&log),
+            ["write"],
+            "the socket is writable, not readable"
+        );
+        assert_eq!(del(w), 0);
+        (&*b).write_all(b"x").unwrap();
+        let read = wait_until(deadline_ms(1_000), || {
+            run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+            logged(&log).contains(&"read")
+        });
+        assert!(
+            read,
+            "the READ event did not fire after the del of the WRITE one"
+        );
+        assert_eq!(logged(&log), ["write", "read"]);
+        free_event(r);
+        free_event(w);
+        free_base(base);
+    });
+}
+
+// F1d: a read watch and an EV_READ event on one fd; dropping the watch keeps the event firing; with a new watch,
+// freeing the event keeps the watch firing
+#[test]
+fn f1d_dropping_one_watcher_keeps_the_other_on_the_fd() {
+    watchdog("F1d", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        let (a2, log2) = (Arc::clone(&a), Arc::clone(&log));
+        let watch = watch_read(
+            base,
+            a.as_raw_fd(),
+            Box::new(move |_| {
+                drain(&a2);
+                log2.lock().unwrap().push("watch");
+            }),
+        );
+        assert!(watch.is_some(), "watch_read");
+        let a3 = Arc::clone(&a);
+        let ce = ctx("event", &log, move || drain(&a3));
+        let e = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &ce);
+        assert_eq!(add(e, None), 0);
+        drop(watch);
+        let _ = (&*b).write_all(b"x");
+        let fired = wait_until(deadline_ms(1_000), || {
+            run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+            logged(&log).contains(&"event")
+        });
+        assert!(fired, "the event stopped with the dropped watch");
+        assert_eq!(logged(&log), ["event"]);
+        let (a4, log4) = (Arc::clone(&a), Arc::clone(&log));
+        let watch2 = watch_read(
+            base,
+            a.as_raw_fd(),
+            Box::new(move |_| {
+                drain(&a4);
+                log4.lock().unwrap().push("watch2");
+            }),
+        );
+        assert!(watch2.is_some(), "watch_read (second)");
+        free_event(e);
+        let _ = (&*b).write_all(b"y");
+        let fired = wait_until(deadline_ms(1_000), || {
+            run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+            logged(&log).contains(&"watch2")
+        });
+        assert!(fired, "the watch stopped with the freed event");
+        assert_eq!(logged(&log), ["event", "watch2"]);
+        drop(watch2);
+        free_base(base);
+    });
+}
+
+// F1f (review 2 G4): a READ event added on a ready fd by an earlier callback of the pass runs in the next pass, not in
+// this one: the pass's dispatch activated only the events registered when it polled (event.c:1992, evmap.c:434). C
+// (made active before the run) adds R on fd a, which is readable and already watched by the persistent A: the pass
+// runs C, A; the next one R, A (R is the newer event on the fd)
+#[test]
+fn f1f_event_added_during_a_pass_runs_in_the_next_pass() {
+    watchdog("F1f", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        (&*b).write_all(b"x").unwrap(); // never drained: a stays readable
+        let ca = ctx("A", &log, || {});
+        let ev_a = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &ca);
+        assert_eq!(add(ev_a, None), 0);
+        let cr = ctx("R", &log, || {});
+        let r = new_event(base, a.as_raw_fd(), EV_READ, &cr);
+        let r_addr = r as usize;
+        // no assert inside a C callback: a failed add shows as a missing "R"
+        let cc = ctx("C", &log, move || {
+            add(r_addr as *mut event, None);
+        });
+        let c = new_event(base, -1, 0, &cc);
+        activate(c);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(logged(&log), ["C", "A"]);
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(logged(&log), ["C", "A", "R", "A"]);
+        for ev in [c, r, ev_a] {
+            free_event(ev);
+        }
         free_base(base);
     });
 }

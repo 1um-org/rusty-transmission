@@ -1,0 +1,25 @@
+# RW-31f S0b mutation L11 (target/mut/mut.py), applied alone; command: scripts/dev.sh cargo test -p libtransmission --lib rw31f -- --exact tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.20s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured stdout ----
+
+thread 'rw31f-L11' (379) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:561:14:
+the loop did not end within 1 s x k: the loopexit made before it was lost: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2046 filtered out; finished in 1.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
