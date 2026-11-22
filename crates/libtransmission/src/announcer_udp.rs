@@ -1777,36 +1777,22 @@ pub(crate) fn dns_failure_message(name: &[u8], service: u16, ip_protocol: tr_add
 
 pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name: &[u8], service: u16, log_name: &[u8]) -> Option<tr_socket_address> {
 //|     auto hints = addrinfo{};
-    // RW-21: every field is named, so the C struct value addrinfo{} needs no zeroed memory
-    let hints = libc::addrinfo {
-        ai_flags: 0,
 //|     hints.ai_family = tr_ip_protocol_to_af(ip_protocol);
-        ai_family: tr_ip_protocol_to_af(ip_protocol),
 //|     hints.ai_socktype = SOCK_DGRAM;
-        ai_socktype: libc::SOCK_DGRAM,
 //|     hints.ai_protocol = IPPROTO_UDP;
-        ai_protocol: libc::IPPROTO_UDP,
-        ai_addrlen: 0,
-        ai_addr: std::ptr::null_mut(),
-        ai_canonname: std::ptr::null_mut(),
-        ai_next: std::ptr::null_mut(),
-    };
+    // [no-equivalent: the hints struct: RW-31f S4d passes its fields to sys_getaddrinfo_bytes, which owns the addrinfo list]
+    let (ai_family, ai_socktype, ai_protocol) = (tr_ip_protocol_to_af(ip_protocol), libc::SOCK_DGRAM, libc::IPPROTO_UDP);
 //|
 //|     addrinfo* info = nullptr;
-    let mut info: *mut libc::addrinfo = std::ptr::null_mut();
 //|     auto const szname = tr_urlbuf{ name };
-    let szname = tr_urlbuf::from_parts(&[name]);
+    // [no-equivalent: szname: sys_getaddrinfo_bytes makes the NUL-terminated copy of name (read up to its first NUL, as c_str())]
 //|     auto szservice = std::array<char, 16>{};
-    let mut szservice = [0u8; 16];
 //|     *fmt::format_to(std::data(szservice), "{:d}", service) = '\0';
-    // the digits go into the zeroed array, so the terminating NUL is already in place
     // [deviation: announcer_udp.210]
-    let service_digits = bformat!("{}", service);
-    szservice[..service_digits.len()].copy_from_slice(&service_digits);
+    let szservice = bformat!("{}", service);
 //|     if (int const rc = getaddrinfo(szname.c_str(), std::data(szservice), &hints, &info); rc != 0)
-    // SAFETY: szname and szservice are NUL-terminated and live for the call; hints and info are live locals
-    let rc = unsafe { libc::getaddrinfo(szname.c_str().as_ptr(), szservice.as_ptr() as *const std::ffi::c_char, &hints, &mut info) };
-    if rc != 0 {
+    let info = match crate::sys_net::sys_getaddrinfo_bytes(name, &szservice, ai_family, ai_socktype, ai_protocol, 0) {
+        Ok(info) => info,
 //|     {
 //|         logwarn(
 //|             log_name,
@@ -1817,29 +1803,20 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|                 fmt::arg("ip_protocol", tr_ip_protocol_to_sv(ip_protocol)),
 //|                 fmt::arg("error", gai_strerror(rc)),
 //|                 fmt::arg("error_code", static_cast<int>(rc))));
-        // SAFETY: gai_strerror returns a NUL-terminated static string
-        let gai_error = unsafe { shim::cstr_to_sv(libc::gai_strerror(rc)) };
-        logwarn!(log_name, dns_failure_message(name, service, ip_protocol, gai_error, rc));
+        Err(rc) => {
+            logwarn!(log_name, dns_failure_message(name, service, ip_protocol, &crate::sys_net::sys_gai_strerror(rc), rc));
 //|         return {};
-        return None;
+            return None;
 //|     }
-    }
-//|     auto const info_uniq = std::unique_ptr<addrinfo, decltype(&freeaddrinfo)>{ info, freeaddrinfo };
-    // guard for std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> (R4.7): freeaddrinfo runs when the guard drops
-    struct AddrinfoUniq(*mut libc::addrinfo);
-    impl Drop for AddrinfoUniq {
-        fn drop(&mut self) {
-            // SAFETY: info came from a successful getaddrinfo and is freed exactly once, by this guard
-            unsafe { libc::freeaddrinfo(self.0) };
         }
-    }
-    let _info_uniq = AddrinfoUniq(info);
+    };
+//|     auto const info_uniq = std::unique_ptr<addrinfo, decltype(&freeaddrinfo)>{ info, freeaddrinfo };
+    // [no-equivalent: info_uniq: sys_getaddrinfo_bytes has freed the list; info holds copies of its addresses]
 //|
 //|     // N.B. getaddrinfo() will return IPv4-mapped addresses by default on macOS
 //|     auto socket_address = tr_socket_address::from_sockaddr(info->ai_addr);
-    // [deviation: net.024]
-    // SAFETY: getaddrinfo succeeded, so info is a live addrinfo until _info_uniq drops
-    let socket_address = unsafe { tr_socket_address::from_sockaddr((*info).ai_addr) };
+    // [deviation: net.024] from_storage of the copied info->ai_addr (a successful getaddrinfo returns at least one node)
+    let socket_address = info.first().copied().flatten().and_then(|ss| tr_socket_address::from_storage(&ss));
 //|     if (!socket_address || socket_address->address().is_ipv6_ipv4_mapped())
     if socket_address.as_ref().map_or(true, |sa| sa.address().is_ipv6_ipv4_mapped()) {
 //|     {

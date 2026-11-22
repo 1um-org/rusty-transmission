@@ -1402,28 +1402,33 @@ impl tr_dht_impl {
 //|     {
 impl tr_dht_impl {
     fn get_nodes_from_name(name: *const c_char, port_in: tr_port, nodes: &mut tr_dht_impl__Nodes) {
+        // SAFETY: callers pass a NUL-terminated host name (a C string literal, or shim::c_str of a live buffer) that outlives this call
+        let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes();
 //|         auto hints = addrinfo{};
-        let mut hints: libc::addrinfo = CPlain::zeroed();
 //|         hints.ai_socktype = SOCK_DGRAM;
-        hints.ai_socktype = libc::SOCK_DGRAM;
 //|         hints.ai_family = AF_UNSPEC;
-        hints.ai_family = libc::AF_UNSPEC;
 //|         hints.ai_protocol = 0;
-        hints.ai_protocol = 0;
 //|         hints.ai_flags = 0;
-        hints.ai_flags = 0;
+        // [no-equivalent: the hints struct: RW-31f S4d passes its fields to sys_getaddrinfo_bytes, which owns the addrinfo list]
+        let (ai_socktype, ai_family, ai_protocol, ai_flags) = (libc::SOCK_DGRAM, libc::AF_UNSPEC, 0, 0);
 //|
 //|         auto const port_str = fmt::format("{:d}", port_in.host());
         // [deviation: tr_dht.004]
         let port_str = bformat!("{}", port_in.host());
 //|         addrinfo* info = nullptr;
-        let mut info: *mut libc::addrinfo = std::ptr::null_mut();
 //|         if (int const rc = getaddrinfo(name, port_str.c_str(), &hints, &info); rc != 0)
 //|         {
-        {
-            // SAFETY: name is NUL-terminated, port_str is kept alive for the call, hints and info are live locals
-            let rc = unsafe { libc::getaddrinfo(name, shim::c_str(&port_str).as_ptr(), &hints, &mut info) };
-            if rc != 0 {
+        // Miri seam (D-10608): Miri cannot call getaddrinfo (a foreign function); under Miri the lookup succeeds with no
+        // address, so a test that reaches this function (tr_dht_impl::create, the bootstrap file) runs without FFI.
+        #[cfg(miri)]
+        let found: Result<Vec<Option<libc::sockaddr_storage>>, i32> = {
+            let _ = (name, &port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
+            Ok(Vec::new())
+        };
+        #[cfg(not(miri))]
+        let found = crate::sys_net::sys_getaddrinfo_bytes(name, &port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
+        let info = match found {
+            Ok(info) => info,
 //|             tr_logAddWarn(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Couldn't look up '{address}:{port}': {error} ({error_code})")),
@@ -1431,43 +1436,72 @@ impl tr_dht_impl {
 //|                     fmt::arg("port", port_in.host()),
 //|                     fmt::arg("error", gai_strerror(rc)),
 //|                     fmt::arg("error_code", rc)));
+            Err(rc) => {
                 // [deviation: tr_dht.005]
-                // SAFETY: gai_strerror returns a NUL-terminated static string
-                // SAFETY: name is the NUL-terminated host name passed to getaddrinfo, live for this call
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}': {error} ({error_code})"), &[("address", &shim::B(unsafe { shim::cstr_to_sv(name) })), ("port", &shim::B(&port_in.host().to_string().into_bytes())), ("error", &shim::B(unsafe { shim::cstr_to_sv(libc::gai_strerror(rc)) })), ("error_code", &shim::B(&rc.to_string().into_bytes()))]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}': {error} ({error_code})"), &[("address", &shim::B(name)), ("port", &shim::B(&port_in.host().to_string().into_bytes())), ("error", &shim::B(&crate::sys_net::sys_gai_strerror(rc))), ("error_code", &shim::B(&rc.to_string().into_bytes()))]));
 //|             return;
                 return;
 //|         }
             }
-        }
+        };
 //|
 //|         for (auto* infop = info; infop != nullptr; infop = infop->ai_next)
 //|         {
-        {
-            let mut infop = info;
-            while infop != std::ptr::null_mut() {
+        for infop in &info {
 //|             if (auto addrport = tr_socket_address::from_sockaddr(infop->ai_addr); addrport)
 //|             {
-                {
-                    // [deviation: net.024]
-                    // SAFETY: infop walks the list returned by getaddrinfo, which is live until freeaddrinfo
-                    let addrport = unsafe { tr_socket_address::from_sockaddr((*infop).ai_addr) };
-                    if addrport.is_some() {
+            // [deviation: net.024] from_storage of the copied infop->ai_addr
+            if let Some(addrport) = infop.as_ref().and_then(tr_socket_address::from_storage) {
 //|                 nodes.emplace_back(*addrport);
-                        nodes.push_back(addrport.unwrap());
+                nodes.push_back(addrport);
 //|             }
-                    }
-                }
-//|         }
-                // SAFETY: infop walks the list returned by getaddrinfo, which is live until freeaddrinfo
-                infop = unsafe { (*infop).ai_next };
             }
+//|         }
         }
 //|
 //|         freeaddrinfo(info);
-        // SAFETY: info came from getaddrinfo above and is freed exactly once here
-        unsafe { libc::freeaddrinfo(info) };
+        // [no-equivalent: freeaddrinfo: sys_getaddrinfo_bytes has freed the list; info holds copies of its addresses]
 //|     }
+    }
+}
+// [no-equivalent: RW-31f S4d tests (design 3.5) of get_nodes_from_name; under Miri the D-10608 seam finds no node]
+#[cfg(test)]
+mod rw31f_s4d_dht_tests {
+    use super::*;
+
+    #[test]
+    fn rw31f_s4d_get_nodes_from_name_numeric_host() {
+        let mut nodes = tr_dht_impl__Nodes::new();
+        nodes.push_back(tr_socket_address::new__2(&tr_address::from_v4_octets([10, 0, 0, 1]), tr_port::from_host(1)));
+        tr_dht_impl::get_nodes_from_name(c"127.0.0.1".as_ptr(), tr_port::from_host(6881), &mut nodes);
+        // appended after what the queue held (emplace_back)
+        assert_eq!(b"10.0.0.1:1".to_vec(), nodes[0].display_name__2());
+        #[cfg(not(miri))]
+        {
+            assert!(nodes.len() > 1);
+            assert!(nodes.iter().skip(1).all(|n| n.display_name__2() == b"127.0.0.1:6881"));
+        }
+        #[cfg(miri)]
+        assert_eq!(1, nodes.len());
+    }
+
+    #[cfg(not(miri))]
+    #[test]
+    fn rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns() {
+        let _lock = crate::shim::gtest::global_state_lock();
+        tr_logSetLevel(TR_LOG_WARN);
+        tr_logSetQueueEnabled(true);
+        let _ = tr_logGetQueue_vec();
+        let mut nodes = tr_dht_impl__Nodes::new();
+        tr_dht_impl::get_nodes_from_name(c"rw31f-s4d-dht.invalid".as_ptr(), tr_port::from_host(6881), &mut nodes);
+        let queue = tr_logGetQueue_vec();
+        tr_logSetQueueEnabled(false);
+        assert!(nodes.is_empty());
+        let rc = crate::sys_net::sys_getaddrinfo_bytes(b"rw31f-s4d-dht.invalid", b"6881", libc::AF_UNSPEC, libc::SOCK_DGRAM, 0, 0).unwrap_err();
+        let mut want = b"Couldn't look up 'rw31f-s4d-dht.invalid:6881': ".to_vec();
+        want.extend_from_slice(&crate::sys_net::sys_gai_strerror(rc));
+        want.extend_from_slice(format!(" ({rc})").as_bytes());
+        assert!(queue.iter().any(|m| m.message == want), "{:?}", queue.iter().map(|m| String::from_utf8_lossy(&m.message).into_owned()).collect::<Vec<_>>());
     }
 }
 //|

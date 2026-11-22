@@ -1807,17 +1807,7 @@ pub(crate) fn sys_getaddrinfo(nodename: Option<&str>, servname: Option<&str>, fa
         Some(Err(_)) => return Err(libc::EAI_NONAME),
         None => None,
     };
-    let mut hints = libc::addrinfo::zeroed();
-    hints.ai_family = family;
-    hints.ai_socktype = socktype;
-    hints.ai_flags = flags;
-    let mut res: *mut libc::addrinfo = std::ptr::null_mut();
-    // SAFETY: node, serv and hints are live for the call (null for None); res is a valid out pointer that getaddrinfo sets.
-    let err = unsafe { libc::getaddrinfo(node.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), serv.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), &hints, &mut res) };
-    if err != 0 {
-        return Err(err);
-    }
-    let list = AddrInfoList(res);
+    let list = getaddrinfo_list(node.as_deref(), serv.as_deref(), family, socktype, 0, flags)?;
     let mut out = Vec::new();
     // SAFETY: list.0 is the list getaddrinfo() returned (nodes valid until list drops); each ai_addr points at ai_addrlen readable bytes; they are copied out, no reference outlives this block.
     unsafe {
@@ -1839,6 +1829,138 @@ pub(crate) fn sys_getaddrinfo(nodename: Option<&str>, servname: Option<&str>, fa
         }
     }
     Ok(out)
+}
+// RW-31f S4d: the one getaddrinfo() call of sys_getaddrinfo and sys_getaddrinfo_bytes. hints = {} with the four fields the
+// callers set (C++ `auto hints = addrinfo{}; hints.ai_family = ...`); the list is freed when the returned guard drops.
+fn getaddrinfo_list(node: Option<&std::ffi::CStr>, serv: Option<&std::ffi::CStr>, family: i32, socktype: i32, protocol: i32, flags: i32) -> Result<AddrInfoList, i32> {
+    let mut hints = libc::addrinfo::zeroed();
+    hints.ai_family = family;
+    hints.ai_socktype = socktype;
+    hints.ai_protocol = protocol;
+    hints.ai_flags = flags;
+    let mut res: *mut libc::addrinfo = std::ptr::null_mut();
+    // SAFETY: node, serv and hints are live for the call (null for None); res is a valid out pointer that getaddrinfo sets.
+    let err = unsafe { libc::getaddrinfo(node.map_or(std::ptr::null(), |s| s.as_ptr()), serv.map_or(std::ptr::null(), |s| s.as_ptr()), &hints, &mut res) };
+    if err != 0 {
+        return Err(err);
+    }
+    Ok(AddrInfoList(res))
+}
+// RW-31f S4d (D-10303 follow-up): getaddrinfo(name, service, &hints, &info) for the C++ callers that pass a `char const*`
+// (announcer-udp.cc:881 `szname.c_str()`, tr-dht.cc:576 `name`): the name and service are byte strings read as C strings,
+// so they end at the first NUL byte as getaddrinfo() reads them, and any other byte (also non-UTF-8) is passed through.
+// The result is every ai_addr of the list in list order, each copied into a sockaddr_storage (its first ai_addrlen bytes,
+// the rest zero; None for a null ai_addr), for tr_socket_address::from_storage, the safe form of the callers' from_sockaddr(info->ai_addr)
+// (net.024); or the EAI error code for sys_gai_strerror. The list is freed before the call returns (freeaddrinfo).
+pub(crate) fn sys_getaddrinfo_bytes(name: &[u8], service: &[u8], family: i32, socktype: i32, protocol: i32, flags: i32) -> Result<Vec<Option<libc::sockaddr_storage>>, i32> {
+    fn c_string(s: &[u8]) -> std::ffi::CString {
+        let end = s.iter().position(|&b| b == 0).unwrap_or(s.len());
+        std::ffi::CString::new(&s[..end]).unwrap_or_default()
+    }
+    let node = c_string(name);
+    let serv = c_string(service);
+    let list = getaddrinfo_list(Some(&node), Some(&serv), family, socktype, protocol, flags)?;
+    let mut out = Vec::new();
+    // SAFETY: list.0 is the list getaddrinfo() returned (nodes valid until list drops); each ai_addr points at ai_addrlen
+    // readable bytes, of which at most size_of::<sockaddr_storage>() are copied into a live local; no reference outlives this block.
+    unsafe {
+        let mut ai = list.0;
+        while !ai.is_null() {
+            let a = &*ai;
+            // from_sockaddr(nullptr) is {}: a null ai_addr stays None
+            out.push((!a.ai_addr.is_null()).then(|| {
+                let mut ss: libc::sockaddr_storage = CPlain::zeroed();
+                let len = (a.ai_addrlen as usize).min(std::mem::size_of::<libc::sockaddr_storage>());
+                std::ptr::copy_nonoverlapping(a.ai_addr as *const u8, &mut ss as *mut libc::sockaddr_storage as *mut u8, len);
+                ss
+            }));
+            ai = a.ai_next;
+        }
+    }
+    Ok(out)
+}
+// gai_strerror(code) as a byte string (the C++ callers' `fmt::arg("error", gai_strerror(rc))`), copied out.
+pub(crate) fn sys_gai_strerror(code: i32) -> Vec<u8> {
+    // SAFETY: gai_strerror returns a non-null NUL-terminated string for every code (static storage); it is copied before return.
+    unsafe { std::ffi::CStr::from_ptr(libc::gai_strerror(code)) }.to_bytes().to_vec()
+}
+// [no-equivalent: RW-31f S4d tests (design 3.5): the two DNS call sites on sys_getaddrinfo_bytes / sys_gai_strerror]
+#[cfg(test)]
+mod rw31f_s4d_tests {
+    use super::*;
+    use crate::log::*;
+    use crate::net::*;
+
+    fn addr(ss: &Option<libc::sockaddr_storage>) -> tr_socket_address {
+        tr_socket_address::from_storage(ss.as_ref().expect("ai_addr is set")).expect("an IPv4 or IPv6 address")
+    }
+
+    #[test]
+    fn rw31f_s4d_numeric_hosts_resolve_with_the_callers_hints() {
+        let v4 = sys_getaddrinfo_bytes(b"127.0.0.1", b"6969", libc::AF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP, 0).unwrap();
+        assert_eq!(1, v4.len());
+        assert_eq!(b"127.0.0.1:6969".to_vec(), addr(&v4[0]).display_name__2());
+        let v6 = sys_getaddrinfo_bytes(b"::1", b"6881", libc::AF_INET6, libc::SOCK_DGRAM, libc::IPPROTO_UDP, 0).unwrap();
+        assert_eq!(1, v6.len());
+        assert_eq!(b"[::1]:6881".to_vec(), addr(&v6[0]).display_name__2());
+        // tr-dht.cc's hints: AF_UNSPEC, SOCK_DGRAM, protocol 0
+        let un = sys_getaddrinfo_bytes(b"127.0.0.1", b"6881", libc::AF_UNSPEC, libc::SOCK_DGRAM, 0, 0).unwrap();
+        assert!(un.iter().all(|ss| addr(ss).display_name__2() == b"127.0.0.1:6881"), "{}", un.len());
+        // a family the name does not have fails with an EAI code
+        assert!(sys_getaddrinfo_bytes(b"127.0.0.1", b"1", libc::AF_INET6, libc::SOCK_DGRAM, libc::IPPROTO_UDP, libc::AI_NUMERICHOST).is_err());
+    }
+
+    #[test]
+    fn rw31f_s4d_name_and_service_end_at_the_first_nul_as_c_str() {
+        // C++ passes szname.c_str() / name: getaddrinfo reads up to the first NUL byte
+        let v = sys_getaddrinfo_bytes(b"127.0.0.1\0not-a-host", b"6969\0x", libc::AF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP, 0).unwrap();
+        assert_eq!(b"127.0.0.1:6969".to_vec(), addr(&v[0]).display_name__2());
+    }
+
+    #[test]
+    fn rw31f_s4d_non_utf8_name_byte_is_passed_through_and_fails_with_the_gai_text() {
+        let rc = sys_getaddrinfo_bytes(b"rw31f-s4d-\xff.invalid", b"6969", libc::AF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP, 0).unwrap_err();
+        assert_ne!(0, rc);
+        assert!(!sys_gai_strerror(rc).is_empty());
+    }
+
+    #[test]
+    fn rw31f_s4d_gai_strerror_is_the_platform_text() {
+        #[cfg(target_os = "linux")]
+        assert_eq!(b"Name or service not known".to_vec(), sys_gai_strerror(libc::EAI_NONAME));
+        #[cfg(target_os = "macos")]
+        assert_eq!(b"nodename nor servname provided, or not known".to_vec(), sys_gai_strerror(libc::EAI_NONAME));
+        // every code has a text, also one getaddrinfo never returns
+        assert!(!sys_gai_strerror(12345).is_empty());
+    }
+
+    #[test]
+    fn rw31f_s4d_announcer_dns_lookup_numeric_hosts() {
+        use crate::announcer_udp::tr_announcer_udp__Mediator__dns_lookup as lookup;
+        assert_eq!(b"127.0.0.1:6969".to_vec(), lookup(TR_AF_INET, b"127.0.0.1", 6969, b"s4d").unwrap().display_name__2());
+        assert_eq!(b"[::1]:6969".to_vec(), lookup(TR_AF_INET6, b"::1", 6969, b"s4d").unwrap().display_name__2());
+        // an IPv4-mapped IPv6 answer is "got invalid address" (announcer-udp.cc:897)
+        assert!(lookup(TR_AF_INET6, b"::ffff:127.0.0.1", 6969, b"s4d").is_none());
+    }
+
+    #[test]
+    fn rw31f_s4d_announcer_dns_failure_logs_the_raw_name_and_the_gai_text() {
+        let _lock = crate::shim::gtest::global_state_lock();
+        tr_logSetLevel(TR_LOG_WARN);
+        tr_logSetQueueEnabled(true);
+        let _ = tr_logGetQueue_vec();
+        let name = b"rw31f-s4d-\xff.invalid";
+        let found = crate::announcer_udp::tr_announcer_udp__Mediator__dns_lookup(TR_AF_INET, name, 6969, b"rw31f-s4d-log");
+        let queue = tr_logGetQueue_vec();
+        tr_logSetQueueEnabled(false);
+        assert!(found.is_none());
+        let message = queue.iter().find(|m| m.name == b"rw31f-s4d-log").expect("the failed lookup logs a warning");
+        let rc = sys_getaddrinfo_bytes(name, b"6969", libc::AF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP, 0).unwrap_err();
+        let mut want = b"Couldn't look up 'rw31f-s4d-\xff.invalid:6969' in IPv4: ".to_vec();
+        want.extend_from_slice(&sys_gai_strerror(rc));
+        want.extend_from_slice(format!(" ({rc})").as_bytes());
+        assert_eq!(want, message.message);
+    }
 }
 //|
 //| void
