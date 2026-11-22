@@ -137,8 +137,8 @@ impl tr_web__Mediator for M {}
 fn uns06b_web_create_is_a_box_and_a_done_function_state_is_dropped_once() {
     let drops = Arc::new(AtomicUsize::new(0));
     let ran = Arc::new(AtomicUsize::new(0));
-    let mut mediator = M;
-    let mut web: Box<tr_web> = tr_web::create(&mut mediator);
+    let mediator = M;
+    let mut web: Box<tr_web> = tr_web::create(Box::new(mediator));
     let (guard, ran2) = (DropCount(drops.clone()), ran.clone());
     // an unparsable URL completes inline with a failed response; the closure (and its captured state) is consumed
     let options = tr_web__FetchOptions::with_closure(

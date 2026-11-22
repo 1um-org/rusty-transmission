@@ -10,8 +10,8 @@ impl tr_web__Mediator for M {}
 
 #[test]
 fn bug40_unparsable_url_completes_at_once_with_status_0() {
-    let mut mediator = M;
-    let mut web = tr_web::create(&mut mediator);
+    let mediator = M;
+    let mut web = tr_web::create(Box::new(mediator));
     let seen: Arc<Mutex<Vec<(i64, bool)>>> = Arc::new(Mutex::new(Vec::new()));
     for url in ["not a url", "", "http://[x"] {
         let seen2 = seen.clone();
@@ -53,8 +53,8 @@ fn uns06_done_closure_owns_its_state_and_drops_it_once_after_completion() {
     use std::sync::atomic::Ordering::SeqCst;
     let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let mut mediator = M;
-    let mut web = tr_web::create(&mut mediator);
+    let mediator = M;
+    let mut web = tr_web::create(Box::new(mediator));
     let guard = DropCount(drops.clone());
     let calls2 = calls.clone();
     web.fetch(tr_web__FetchOptions::with_closure(
@@ -92,8 +92,8 @@ fn uns06_done_closure_state_is_dropped_once_when_web_is_destroyed_with_a_pending
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let mut mediator = M;
-    let mut web = tr_web::create(&mut mediator);
+    let mediator = M;
+    let mut web = tr_web::create(Box::new(mediator));
     let guard = DropCount(drops.clone());
     web.fetch(tr_web__FetchOptions::with_closure(
         format!("http://127.0.0.1:{port}/x").as_bytes(),

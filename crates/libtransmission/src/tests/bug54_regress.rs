@@ -24,8 +24,8 @@ fn silent_server() -> (std::net::TcpListener, u16) {
 #[test]
 fn bug54_web_deadline_releases_is_idle_with_a_silent_tracker() {
     let (listener, port) = silent_server();
-    let mut mediator = M;
-    let mut web = tr_web::create(&mut mediator);
+    let mediator = M;
+    let mut web = tr_web::create(Box::new(mediator));
     let url = format!("http://127.0.0.1:{port}/announce");
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done2 = done.clone();

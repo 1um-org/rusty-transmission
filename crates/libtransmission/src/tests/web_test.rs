@@ -125,14 +125,14 @@ TEST_F!(WebTest, destroyWhileIdleDoesNotHang, |this| {
 //|         {
 //|             auto mediator = tr_web::Mediator{};
             WebTest::runWithinBudget(|n_done: &std::sync::atomic::AtomicI32| {
-                let mut mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
+                let mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
 //|
 //|             for (auto i = 0; i < Reps; ++i)
 //|             {
                 { let mut i: i32 = 0; while i < WebTest::Reps {
 //|                 auto const web = tr_web::create(mediator);
                     // [deviation: web_test.002]
-                    let mut web = tr_web::create(&mut mediator);
+                    let mut web = tr_web::create(Box::new(mediator));
 //|                 EXPECT_TRUE(web->is_idle());
                     EXPECT_TRUE!(web.is_idle());
 //|                 ++n_done;
@@ -152,14 +152,14 @@ TEST_F!(WebTest, startShutdownThenDestroyDoesNotHang, |this| {
 //|         {
 //|             auto mediator = tr_web::Mediator{};
             WebTest::runWithinBudget(|n_done: &std::sync::atomic::AtomicI32| {
-                let mut mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
+                let mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
 //|
 //|             for (auto i = 0; i < Reps; ++i)
 //|             {
                 { let mut i: i32 = 0; while i < WebTest::Reps {
 //|                 auto const web = tr_web::create(mediator);
                     // [deviation: web_test.002]
-                    let mut web = tr_web::create(&mut mediator);
+                    let mut web = tr_web::create(Box::new(mediator));
 //|                 web->startShutdown(0ms);
                     web.startShutdown(milliseconds(0));
 //|                 ++n_done;
@@ -181,10 +181,10 @@ TEST_F!(WebTest, destroyWithTaskInFlightDoesNotHang, |this| {
 //|         {
 //|             auto mediator = tr_web::Mediator{};
             WebTest::runWithinBudget(|n_done: &std::sync::atomic::AtomicI32| {
-                let mut mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
+                let mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
 //|             auto const web = tr_web::create(mediator);
                 // [deviation: web_test.002]
-                    let mut web = tr_web::create(&mut mediator);
+                    let mut web = tr_web::create(Box::new(mediator));
 //|
 //|             // TEST-NET-1 (RFC 5737) has no route, so this fetch is still
 //|             // in flight when the tr_web is destroyed.
@@ -201,6 +201,7 @@ TEST_F!(WebTest, destroyWithTaskInFlightDoesNotHang, |this| {
 //| }
 });
 // [gap: default-constructed tr_web::Mediator; the upstream interface has only defaulted virtuals, so a unit struct implements it]
+#[derive(Clone, Copy)]
 pub struct tr_web__Mediator__Default;
 impl tr_web__Mediator for tr_web__Mediator__Default {}
 
@@ -218,22 +219,22 @@ mod rw09_golden {
     type Got = (i64, Vec<u8>, Vec<u8>, bool, bool);
 
     // The shape-dependent helpers: how a web object is created and how a fetch is built.
-    fn rw09_create(m: &mut dyn tr_web__Mediator) -> Box<tr_web> {
-        tr_web::create(m)
+    fn rw09_create(m: &mut Med) -> Box<tr_web> {
+        tr_web::create(Box::new(m.clone()))
     }
     fn rw09_options(url: &str, f: impl FnMut(&tr_web__FetchResponse) + Send + 'static, secs: i64) -> tr_web__FetchOptions {
         tr_web__FetchOptions::with_closure(url.as_bytes(), f, seconds(secs))
     }
 
-    #[derive(Default)]
+    #[derive(Clone, Default)]
     struct Med {
         ua: Option<Vec<u8>>,
         proxy: Option<Vec<u8>>,
         deny_clamps: usize,
-        clamp_calls: AtomicUsize,
-        proxy_threads: Mutex<Vec<ThreadId>>,
-        clamp_threads: Mutex<Vec<ThreadId>>,
-        run_threads: Mutex<Vec<ThreadId>>,
+        clamp_calls: Arc<AtomicUsize>,
+        proxy_threads: Arc<Mutex<Vec<ThreadId>>>,
+        clamp_threads: Arc<Mutex<Vec<ThreadId>>>,
+        run_threads: Arc<Mutex<Vec<ThreadId>>>,
     }
     impl tr_web__Mediator for Med {
         fn userAgent(&self) -> Option<&[u8]> {
