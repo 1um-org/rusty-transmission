@@ -415,8 +415,7 @@ TEST_F!(SessionTest, peerId, |_this| {
 //|
 //|     for (int i = 0; i < 100000; ++i)
 //|     {
-    let mut i: i32 = 0;
-    while i < 100000 {
+    for _ in 0..100000 {
 //|         // get a new peer-id
 //|         auto const buf = tr_peerIdInit();
         let buf = tr_peerIdInit();
@@ -447,7 +446,6 @@ TEST_F!(SessionTest, peerId, |_this| {
 //|         EXPECT_EQ(0, val % 36);
         EXPECT_EQ!(0, val % 36);
 //|     }
-        i += 1;
     }
 //| }
 });
@@ -605,6 +603,8 @@ TEST_F!(SessionTest, sessionIdValueSurvivesExpiry, |_this| {
     EXPECT_EQ!(snapshot, held[..].to_vec());
 });
 //|
+// The three settings (one per submodule) that the default-settings tests below look at.
+const SUBMODULE_KEYS: [tr_quark; 3] = [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled];
 //| TEST_F(SessionTest, getDefaultSettingsIncludesSubmodules)
 //| {
 TEST_F!(SessionTest, getDefaultSettingsIncludesSubmodules, |_this| {
@@ -619,7 +619,7 @@ TEST_F!(SessionTest, getDefaultSettingsIncludesSubmodules, |_this| {
 //|     // These are all `false` by default
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in SUBMODULE_KEYS {
 //|         auto flag = settings_map->value_if<bool>(key);
     let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
 //|         ASSERT_TRUE(flag);
@@ -657,7 +657,7 @@ TEST_F!(SessionTest, honorsSettings, |this| {
     ASSERT_TRUE!(settings_map.is_some());
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in SUBMODULE_KEYS {
 //|         settings_map->insert_or_assign(key, true);
     settings_map.as_mut().unwrap().insert_or_assign(key, true);
 //|     }
@@ -718,7 +718,7 @@ TEST_F!(SessionTest, savesSettings, |this| {
     ASSERT_TRUE!(settings_map.is_some());
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in SUBMODULE_KEYS {
 //|         auto flag = settings_map->value_if<bool>(key);
     let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
 //|         ASSERT_TRUE(flag);
@@ -734,9 +734,9 @@ TEST_F!(SessionTest, savesSettings, |this| {
 //| {
 TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
 //|     static auto constexpr TorrentFile = LIBTRANSMISSION_TEST_ASSETS_DIR "/archlinux-2025.05.01-x86_64.iso.torrent";
-    let TorrentFile = format!("{}/archlinux-2025.05.01-x86_64.iso.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR);
+    let torrent_file = format!("{}/archlinux-2025.05.01-x86_64.iso.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR);
 //|     static auto constexpr MagnetFile = LIBTRANSMISSION_TEST_ASSETS_DIR "/archlinux-2025.05.01-x86_64.iso.magnet";
-    let MagnetFile = format!("{}/archlinux-2025.05.01-x86_64.iso.magnet", LIBTRANSMISSION_TEST_ASSETS_DIR);
+    let magnet_file = format!("{}/archlinux-2025.05.01-x86_64.iso.magnet", LIBTRANSMISSION_TEST_ASSETS_DIR);
 //|
 //|     if (auto error = tr_error{};
 //|         !tr_sys_path_copy(
@@ -750,9 +750,9 @@ TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
 //|     {
     { let mut error = tr_error::new();
     // SAFETY: session_ is the live session created in SetUp(); torrentDir() returns a reference into it.
-    if !tr_sys_path_copy(c_str(TorrentFile.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent")]).c_str().as_ptr(), Some(&mut error))
+    if !tr_sys_path_copy(c_str(torrent_file.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent")]).c_str().as_ptr(), Some(&mut error))
         // SAFETY: same session_ as above; torrentDir() returns a reference into it.
-        || !tr_sys_path_copy(c_str(MagnetFile.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet")]).c_str().as_ptr(), Some(&mut error)) {
+        || !tr_sys_path_copy(c_str(magnet_file.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet")]).c_str().as_ptr(), Some(&mut error)) {
 //|         GTEST_SKIP() << fmt::format("Failed to setup torrents dir: {} ({})", error.message(), error.code());
     // [deviation: session_test.050]
     GTEST_SKIP!(; B(&bformat!("Failed to setup torrents dir: {} ({})", B(error.message()), error.code())));
@@ -809,7 +809,7 @@ return is_contended;
 //| // Every file under `dir` and what is in it, so a later snapshot says what changed.
 //| void snapshotDir(std::string const& dir, std::map<std::string, std::string>& out)
 //| {
-fn snapshotDir(dir: &Vec<u8>, out: &mut std::collections::BTreeMap<Vec<u8>, Vec<u8>>) {
+fn snapshotDir(dir: &[u8], out: &mut std::collections::BTreeMap<Vec<u8>, Vec<u8>>) {
 //|     libtransmission::test::depthFirstWalk(
 //|         dir.c_str(),
 //|         [&out](char const* const path)
@@ -906,7 +906,7 @@ TEST_F!(SessionTest, doesNotWriteToAConfigDirAnotherSessionHolds, |this| {
     for (path, contents) in before.iter() {
 //|         if (after.count(path) == 0U)
 //|         {
-    if after.contains_key(path) as usize == 0 {
+    if !after.contains_key(path) {
 //|             ADD_FAILURE() << "removed " << path;
     ADD_FAILURE!(; "removed ", B(path));
 //|         }

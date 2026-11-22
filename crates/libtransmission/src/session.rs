@@ -7965,12 +7965,16 @@ fn makeDirLogged(dir: &[u8]) {
         tr_logAddWarn!(bformat!("Couldn't create '{}': {} ({})", shim::B(dir), shim::B(error.message()), error.code()));
     }
 }
-fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
-    // [deviation: session.456] the sub-directory name's case is picked by cfg! (upstream __APPLE__ / _WIN32); the path is joined as bytes.
-    let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Resume" } else { b"resume" };
+// The four make*Dir functions differ only by the sub-directory: join it as bytes, create it (logged), return it.
+fn make_subdir(config_dir: &[u8], sub: &[u8]) -> Vec<u8> {
     let dir = [config_dir, b"/".as_slice(), sub].concat();
     makeDirLogged(&dir);
     dir
+}
+fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
+    // [deviation: session.456] the sub-directory name's case is picked by cfg! (upstream __APPLE__ / _WIN32); the path is joined as bytes.
+    let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Resume" } else { b"resume" };
+    make_subdir(config_dir, sub)
 }
 //| auto makeTorrentDir(std::string_view config_dir)
 //| {
@@ -7986,9 +7990,7 @@ fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
 fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
     let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Torrents" } else { b"torrents" };
-    let dir = [config_dir, b"/".as_slice(), sub].concat();
-    makeDirLogged(&dir);
-    dir
+    make_subdir(config_dir, sub)
 }
 //| auto makeBlocklistDir(std::string_view config_dir)
 //| {
@@ -7999,9 +8001,7 @@ fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
 //|
 fn makeBlocklistDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
-    let dir = [config_dir, b"/blocklists".as_slice()].concat();
-    makeDirLogged(&dir);
-    dir
+    make_subdir(config_dir, b"blocklists")
 }
 //| auto makeConfigDirLock(std::string_view const config_dir)
 //| {
