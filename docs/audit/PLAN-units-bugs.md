@@ -590,7 +590,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 
 ### BUG-91 unlocked `registration()` table read off the session thread (A95 S7 design K9, D-19050)
 - What: `registration()` (`crates/libtransmission/src/session.rs` ~2873) reads `torrents_` with no lock when `set_download_dir` or `on_metainfo_completed` run off the session thread (seed branch). Reads at :2876 and :2884.
-- Where: `crates/libtransmission/src/torrent.rs` (`registration`, `registered_torrent_gone`, the `torrents_.remove` write in `tr_torrentRemoveInSessionThread`) and `crates/libtransmission/src/session.rs` (`addTorrent`, the `torrents_.add` write).
+- Where: `crates/libtransmission/src/torrent.rs` (`registration`, `registered_torrent_gone`, `emit_pending_signals`: the off-thread table reads). Both table writers already run under the session lock (`start_stop_helpers::freeTorrent`'s own lock, `init`'s lock around `addTorrent`); `addTorrent`'s `# Safety` doc states it (session.rs).
 - Upstream: pre-existing in the port; not in the S7 scope of RW-19b (design A95 RW-19b-S7-design.md, Q4).
 - Fix: read the table under the session lock or move the read to the session thread; regression test fails before, passes after.
 - Medium · GR, G0, GS, RW-19b cell tests · n · sonnet · S

@@ -8513,13 +8513,11 @@ pub unsafe fn addIncoming(this: *mut tr_session, socket: tr_peer_socket) {
 //| }
 // [deviation: session.607] raw receiver: no `&mut tr_session` is live across tr_peerMgrAddTorrent
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2). The caller is on the session thread and holds the session lock (`tr_torrent::init` does, as upstream); the table write relies on it (BUG-91: off-thread readers take that lock).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
     // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` is a place borrow of the field (RW-19b A3) and ends with its statement
     unsafe {
-        // BUG-91: the table write holds the session lock (recursive; the guard owns an Arc), as the off-thread readers `registration()` and `registered_torrent_gone()` do
-        let _lock = (*this).session_lock();
         let id = (*this).torrents_.add(tor);
         (*tor).init_id(id);
     }

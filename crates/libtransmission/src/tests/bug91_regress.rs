@@ -31,8 +31,11 @@ TEST_F!(
         // the read waits for the session lock held here
         EXPECT_TRUE!(rx.recv_timeout(Duration::from_millis(400)).is_err());
         drop(guard);
-        EXPECT_EQ!(Ok(true), rx.recv_timeout(Duration::from_secs(20)));
-        let _ = h.join();
+        let r = rx.recv_timeout(Duration::from_secs(20));
+        EXPECT_EQ!(Ok(true), r);
+        if r.is_ok() {
+            let _ = h.join();
+        }
     }
 );
 
@@ -53,7 +56,35 @@ TEST_F!(
         });
         EXPECT_TRUE!(rx.recv_timeout(Duration::from_millis(400)).is_err());
         drop(guard);
-        EXPECT_EQ!(Ok(false), rx.recv_timeout(Duration::from_secs(20)));
-        let _ = h.join();
+        let r = rx.recv_timeout(Duration::from_secs(20));
+        EXPECT_EQ!(Ok(false), r);
+        if r.is_ok() {
+            let _ = h.join();
+        }
+    }
+);
+
+// BUG-91 review F1: `emit_pending_signals` reads the table (registered check) before its first pop, off the session thread
+// on the same paths; the read must hold the session lock. Empty queue: the function returns right after that read.
+TEST_F!(
+    Bug91Test,
+    bug91_emit_pending_signals_reads_table_under_session_lock,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let addr = tor as usize;
+        let guard = session_ref(this.session_).session_lock();
+        let (tx, rx) = mpsc::channel::<bool>();
+        let h = std::thread::spawn(move || {
+            tr_torrent::emit_pending_signals(addr as *mut tr_torrent);
+            let _ = tx.send(true);
+        });
+        EXPECT_TRUE!(rx.recv_timeout(Duration::from_millis(400)).is_err());
+        drop(guard);
+        let r = rx.recv_timeout(Duration::from_secs(20));
+        EXPECT_EQ!(Ok(true), r);
+        if r.is_ok() {
+            let _ = h.join();
+        }
     }
 );
