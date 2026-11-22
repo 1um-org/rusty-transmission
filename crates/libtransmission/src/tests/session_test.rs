@@ -982,7 +982,7 @@ TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
     limits.up_limit = Speed::new__3(33, SpeedUnits::KByps);
     limits.up_limited = true;
     // SAFETY: session is the live session created above; no other reference to it is held during this call.
-    unsafe { (*session).getBandwidthGroup(b"p6group").set_limits(&limits); }
+    unsafe { tr_session::getBandwidthGroup(session, b"p6group").set_limits(&limits); }
     // SAFETY: session is the live session created above.
     unsafe { tr_sessionSaveSettings(&*session, dir.as_ref(), &settings) };
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
