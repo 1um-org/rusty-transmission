@@ -397,6 +397,7 @@ pub mod bug103_regress;
 #[rustfmt::skip] // bug106_model.rs is committed as written (D106) and locked
 pub mod bug106_model;
 pub mod bug106_regress;
+pub mod bug109_regress;
 pub mod bug15a_regress;
 pub mod bug40_regress;
 pub mod bug54_regress;
@@ -480,4 +481,3 @@ pub mod hk46_regress;
 pub mod bug108_regress;
 pub mod bug108_condvar_regress;
 pub mod bug108_mutex_regress;
-pub mod bug109_regress;
