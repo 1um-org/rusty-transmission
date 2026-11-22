@@ -551,7 +551,7 @@ impl tr_port_forwarding__Mediator for tr_session__PortForwardingMediator {
 //|         explicit QueueMediator(tr_session& session) noexcept
 //|             : session_{ session }
 //|         {
-// [DEV session.615] RW-19c S2: upstream builds one QueueMediator holding `tr_session&` (session.h:1415); here the mediator is built per call from the two session fields it reads (`config_dir_`, `torrents_`, both disjoint from `torrent_queue_`), so there is no stored session pointer and no session field
+// [deviation: session.615] RW-19c S2: upstream builds one QueueMediator holding `tr_session&` (session.h:1415); here the mediator is built per call from the two session fields it reads (`config_dir_`, `torrents_`, both disjoint from `torrent_queue_`), so there is no stored session pointer and no session field
 impl<'a> tr_session__QueueMediator<'a> {
     pub fn new(config_dir: &'a [u8], torrents: &'a tr_torrents) -> Self {
         let this = Self { config_dir_: config_dir, torrents_: torrents };
@@ -2120,7 +2120,7 @@ impl tr_session {
 //|
 //|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
 pub type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
-// [DEV session.556] each callback slot holds its (fn, user_data) pair in one Copy field, read once at the invoke site
+// [deviation: session.556] each callback slot holds its (fn, user_data) pair in one Copy field, read once at the invoke site
 pub type SessionTorrentCallback = (fn(*mut tr_session, *mut tr_torrent, *mut c_void), *mut c_void);
 pub type SessionCompletenessCallback = (fn(*mut tr_torrent, tr_completeness, bool, *mut c_void), *mut c_void);
 pub type SessionAltSpeedCallback = (fn(*mut tr_session, bool, bool, *mut c_void), *mut c_void);
@@ -2633,7 +2633,7 @@ return self.ip_cache_.as_ref().expect("ip_cache_").global_addr(r#type);
 //|     bool set_global_address(tr_address const& addr) noexcept
 //|     {
 impl tr_session {
-// [DEV session.559] upstream's member is non-const; the Rust form takes `&self` because `ip_cache_` locks inside (set_global_addr is `&self`), so the announcer forms only a shared borrow of the session for the call (RW-19c S1)
+// [deviation: session.559] upstream's member is non-const; the Rust form takes `&self` because `ip_cache_` locks inside (set_global_addr is `&self`), so the announcer forms only a shared borrow of the session for the call (RW-19c S1)
 pub fn set_global_address(&self, addr: &tr_address) -> bool {
 //|         return ip_cache_->set_global_addr(addr);
 return self.ip_cache_.as_ref().expect("ip_cache_").set_global_addr(addr);
@@ -3502,7 +3502,7 @@ mod bandwidth_group_helpers {
 //| auto constexpr BandwidthGroupsFilename = "bandwidth-groups.json"sv;
 pub const BandwidthGroupsFilename: &[u8] = b"bandwidth-groups.json";
 //|
-// [DEV session.557] local helper for the two limit reads below: the limit is saved as a double (Speed::count), so a real is accepted too
+// [deviation: session.557] local helper for the two limit reads below: the limit is saved as a double (Speed::count), so a real is accepted too
 fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
     group_map.value_if::<i64>(key).or_else(|| group_map.value_if::<f64>(key).map(|d| d as i64))
 }
@@ -4667,7 +4667,7 @@ mod queue_helpers {
 //|             tr_torrent::CompareQueuePosition);
             // [deviation: session.550] std::partial_sort becomes a full sort_unstable_by: the selected prefix is the same; the tie order is unspecified in both.
             // [gap: stl partial_sort]
-            // [DEV session.558] queue positions can tie, so the full sort stays (select_nth would change the tie order); one Ordering from the two comparator calls: (b<a).cmp(a<b) is Less/Greater/Equal exactly as the old chain
+            // [deviation: session.558] queue positions can tie, so the full sort stays (select_nth would change the tie order); one Ordering from the two comparator calls: (b<a).cmp(a<b) is Less/Greater/Equal exactly as the old chain
             candidates.sort_unstable_by(|a, b| {
                 tr_torrent::CompareQueuePosition.operator_call(*b, *a).cmp(&tr_torrent::CompareQueuePosition.operator_call(*a, *b))
             });

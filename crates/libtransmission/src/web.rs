@@ -737,7 +737,7 @@ impl tr_web {
         Box::new(tr_web { shared, curl_thread: Some(curl_thread) })
     }
 
-    pub fn fetch(&self, options: tr_web__FetchOptions) { // [DEV web.612] upstream's `void fetch(FetchOptions&&)` is non-const (web.h:96); the Rust form takes `&self` because the task queue is behind the shared state's lock, so a nested fetch from a done function forms only a shared borrow (RW-19c S3)
+    pub fn fetch(&self, options: tr_web__FetchOptions) { // [deviation: web.612] upstream's `void fetch(FetchOptions&&)` is non-const (web.h:96); the Rust form takes `&self` because the task queue is behind the shared state's lock, so a nested fetch from a done function forms only a shared borrow (RW-19c S3)
         let shared = &*self.shared;
         // [deviation: web.611]
         // BUG-15a (NW-B3): the mediator values are read here, before the queue lock is taken (the mediator may take the

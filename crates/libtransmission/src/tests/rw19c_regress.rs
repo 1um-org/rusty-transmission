@@ -41,12 +41,17 @@ fn rw19c_on_s<T: Send + 'static>(s: *mut tr_session, f: impl FnOnce() -> T + Sen
             (),
         )
     };
-    rx.recv_timeout(Duration::from_secs(30)).expect("session thread did not run the closure")
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("session thread did not run the closure")
 }
 
 // H2: fresh-dir fixture (copied from rw18_regress.rs, not imported).
 fn rw19c_free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 fn rw19c_fresh_dir(label: &str) -> String {
@@ -109,13 +114,17 @@ impl crate::torrent_queue::tr_torrent_queue__Mediator for Rw19cDirMediator {
 }
 
 fn rw19c_read_queue(dir: &str) -> Vec<Vec<u8>> {
-    crate::torrent_queue::tr_torrent_queue::new().from_file(&Rw19cDirMediator(dir.as_bytes().to_vec()))
+    crate::torrent_queue::tr_torrent_queue::new()
+        .from_file(&Rw19cDirMediator(dir.as_bytes().to_vec()))
 }
 
 fn rw19c_set_trackers(tor: usize, list: &str) -> bool {
     let c = std::ffi::CString::new(list).unwrap();
     // SAFETY: tor is the live torrent of the test; the code runs on the session thread.
-    tr_torrentSetTrackerList(unsafe { &mut *(tor as *mut tr_torrent) }, Some(c.as_c_str()))
+    tr_torrentSetTrackerList(
+        unsafe { &mut *(tor as *mut tr_torrent) },
+        Some(c.as_c_str()),
+    )
 }
 
 fn rw19c_tr_ptr(s: &SessionTest) -> *mut tr_session {
@@ -153,8 +162,15 @@ fn rw19c_queue_file_lists_store_filenames_in_queue_order() {
     let q2 = rw19c_read_queue(&dir);
     let _ = std::fs::remove_dir_all(&dir);
     tr_logSetLevel(saved);
-    assert!(!n1.is_empty() && !n2.is_empty() && n1 != n2, "store filenames: {n1:?} {n2:?}");
-    assert_eq!(q1, vec![n2.clone(), n1.clone()], "written by the save timer");
+    assert!(
+        !n1.is_empty() && !n2.is_empty() && n1 != n2,
+        "store filenames: {n1:?} {n2:?}"
+    );
+    assert_eq!(
+        q1,
+        vec![n2.clone(), n1.clone()],
+        "written by the save timer"
+    );
     assert_eq!(q2, vec![n1, n2], "written at close");
 }
 
@@ -190,7 +206,11 @@ fn rw19c_queue_order_restored_on_load() {
             // SAFETY: s is the live session, used on its thread; the torrent is null-checked before use.
             let t = unsafe { (*s).torrents__2().get__2(&d) };
             // SAFETY: t is non-null here and live.
-            found.push(if t.is_null() { (false, usize::MAX) } else { (true, unsafe { (*t).queue_position() }) });
+            found.push(if t.is_null() {
+                (false, usize::MAX)
+            } else {
+                (true, unsafe { (*t).queue_position() })
+            });
         }
         (n, found)
     });
@@ -198,78 +218,125 @@ fn rw19c_queue_order_restored_on_load() {
     let _ = std::fs::remove_dir_all(&dir);
     tr_logSetLevel(saved);
     assert_eq!(n, 2);
-    assert_eq!(found, vec![(true, 1), (true, 0)], "queue.json order wins over the directory order");
+    assert_eq!(
+        found,
+        vec![(true, 1), (true, 0)],
+        "queue.json order wins over the directory order"
+    );
 }
 
 // G3: an announce response's external ip sets the global address; a private one is refused.
-TEST_F!(SessionTest, rw19c_announce_external_ip_sets_global_address, |this| {
-    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    ASSERT_TRUE!(!tor.is_null());
-    let s = rw19c_tr_ptr(this);
-    let (sp, tp) = (s as usize, tor as usize);
-    let (ok, a, b) = rw19c_on_s(s, move || {
-        let (s, tor) = (sp as *mut tr_session, tp as *mut tr_torrent);
-        let ok = rw19c_set_trackers(tp, "http://rw19c-c.example/announce");
-        let tier_id = bug23_announcer(tor).tiers[0].id;
-        let mut resp = tr_announce_response::new();
-        // SAFETY: tor is the live torrent of the test.
-        resp.info_hash = unsafe { *(*tor).info_hash() };
-        resp.did_connect = true;
-        resp.external_ip = tr_address::from_string(b"8.8.8.8");
-        // SAFETY: the impl is the live announcer; no reference to it is live; on the session thread (the contract).
-        unsafe { tr_announcer_impl::onAnnounceDone(rw20_impl(tor), tier_id, TR_ANNOUNCE_EVENT_NONE, false, &resp) };
-        // SAFETY: s is the live session, used on its thread.
-        let a = unsafe { (*s).global_address(TR_AF_INET) }.map(|x| x.display_name__2());
-        resp.external_ip = tr_address::from_string(b"192.168.133.133");
-        // SAFETY: as above.
-        unsafe { tr_announcer_impl::onAnnounceDone(rw20_impl(tor), tier_id, TR_ANNOUNCE_EVENT_NONE, false, &resp) };
-        // SAFETY: as above.
-        let b = unsafe { (*s).global_address(TR_AF_INET) }.map(|x| x.display_name__2());
-        (ok, a, b)
-    });
-    ASSERT_TRUE!(ok);
-    EXPECT_EQ!(Some(b"8.8.8.8".to_vec()), a);
-    EXPECT_EQ!(Some(b"8.8.8.8".to_vec()), b);
-});
-
-// G4: onAnnounceDone finds the torrent by hash (tier, deliver); an unknown hash does nothing.
-TEST_F!(SessionTest, rw19c_announce_done_finds_torrent_by_hash, |this| {
-    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    ASSERT_TRUE!(!tor.is_null());
-    let s = rw19c_tr_ptr(this);
-    let (sp, tp) = (s as usize, tor as usize);
-    let (ok, events) = rw19c_on_s(s, move || {
-        let _ = sp;
-        let tor = tp as *mut tr_torrent;
-        let ok = rw19c_set_trackers(tp, "http://rw19c-d.example/announce");
-        let tier_id = bug23_announcer(tor).tiers[0].id;
-        let rec = Rc::new(RefCell::new(Vec::<u8>::new()));
-        let rec2 = rec.clone();
-        bug23_announcer(tor).callback = Some(Box::new(move |_t: &mut tr_torrent, ev: &tr_tracker_event| rec2.borrow_mut().push(ev.r#type.0)));
-        let mk = || {
+TEST_F!(
+    SessionTest,
+    rw19c_announce_external_ip_sets_global_address,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        ASSERT_TRUE!(!tor.is_null());
+        let s = rw19c_tr_ptr(this);
+        let (sp, tp) = (s as usize, tor as usize);
+        let (ok, a, b) = rw19c_on_s(s, move || {
+            let (s, tor) = (sp as *mut tr_session, tp as *mut tr_torrent);
+            let ok = rw19c_set_trackers(tp, "http://rw19c-c.example/announce");
+            let tier_id = bug23_announcer(tor).tiers[0].id;
             let mut resp = tr_announce_response::new();
             // SAFETY: tor is the live torrent of the test.
             resp.info_hash = unsafe { *(*tor).info_hash() };
             resp.did_connect = true;
-            resp
-        };
-        let mut r1 = mk();
-        r1.seeders = Some(3);
-        let mut r2 = mk();
-        r2.errmsg = b"rw19c-err".to_vec();
-        r2.interval = 60;
-        let mut r3 = mk();
-        r3.info_hash = [0x5a; 20];
-        for r in [&r1, &r2, &r3] {
+            resp.external_ip = tr_address::from_string(b"8.8.8.8");
             // SAFETY: the impl is the live announcer; no reference to it is live; on the session thread (the contract).
-            unsafe { tr_announcer_impl::onAnnounceDone(rw20_impl(tor), tier_id, TR_ANNOUNCE_EVENT_NONE, false, r) };
-        }
-        let events = rec.borrow().clone();
-        (ok, events)
-    });
-    ASSERT_TRUE!(ok);
-    EXPECT_EQ!(vec![tr_tracker_event__Type::ErrorClear.0, tr_tracker_event__Type::Counts.0, tr_tracker_event__Type::Error.0], events);
-});
+            unsafe {
+                tr_announcer_impl::onAnnounceDone(
+                    rw20_impl(tor),
+                    tier_id,
+                    TR_ANNOUNCE_EVENT_NONE,
+                    false,
+                    &resp,
+                )
+            };
+            // SAFETY: s is the live session, used on its thread.
+            let a = unsafe { (*s).global_address(TR_AF_INET) }.map(|x| x.display_name__2());
+            resp.external_ip = tr_address::from_string(b"192.168.133.133");
+            // SAFETY: as above.
+            unsafe {
+                tr_announcer_impl::onAnnounceDone(
+                    rw20_impl(tor),
+                    tier_id,
+                    TR_ANNOUNCE_EVENT_NONE,
+                    false,
+                    &resp,
+                )
+            };
+            // SAFETY: as above.
+            let b = unsafe { (*s).global_address(TR_AF_INET) }.map(|x| x.display_name__2());
+            (ok, a, b)
+        });
+        ASSERT_TRUE!(ok);
+        EXPECT_EQ!(Some(b"8.8.8.8".to_vec()), a);
+        EXPECT_EQ!(Some(b"8.8.8.8".to_vec()), b);
+    }
+);
+
+// G4: onAnnounceDone finds the torrent by hash (tier, deliver); an unknown hash does nothing.
+TEST_F!(
+    SessionTest,
+    rw19c_announce_done_finds_torrent_by_hash,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        ASSERT_TRUE!(!tor.is_null());
+        let s = rw19c_tr_ptr(this);
+        let (sp, tp) = (s as usize, tor as usize);
+        let (ok, events) = rw19c_on_s(s, move || {
+            let _ = sp;
+            let tor = tp as *mut tr_torrent;
+            let ok = rw19c_set_trackers(tp, "http://rw19c-d.example/announce");
+            let tier_id = bug23_announcer(tor).tiers[0].id;
+            let rec = Rc::new(RefCell::new(Vec::<u8>::new()));
+            let rec2 = rec.clone();
+            bug23_announcer(tor).callback = Some(Box::new(
+                move |_t: &mut tr_torrent, ev: &tr_tracker_event| {
+                    rec2.borrow_mut().push(ev.r#type.0)
+                },
+            ));
+            let mk = || {
+                let mut resp = tr_announce_response::new();
+                // SAFETY: tor is the live torrent of the test.
+                resp.info_hash = unsafe { *(*tor).info_hash() };
+                resp.did_connect = true;
+                resp
+            };
+            let mut r1 = mk();
+            r1.seeders = Some(3);
+            let mut r2 = mk();
+            r2.errmsg = b"rw19c-err".to_vec();
+            r2.interval = 60;
+            let mut r3 = mk();
+            r3.info_hash = [0x5a; 20];
+            for r in [&r1, &r2, &r3] {
+                // SAFETY: the impl is the live announcer; no reference to it is live; on the session thread (the contract).
+                unsafe {
+                    tr_announcer_impl::onAnnounceDone(
+                        rw20_impl(tor),
+                        tier_id,
+                        TR_ANNOUNCE_EVENT_NONE,
+                        false,
+                        r,
+                    )
+                };
+            }
+            let events = rec.borrow().clone();
+            (ok, events)
+        });
+        ASSERT_TRUE!(ok);
+        EXPECT_EQ!(
+            vec![
+                tr_tracker_event__Type::ErrorClear.0,
+                tr_tracker_event__Type::Counts.0,
+                tr_tracker_event__Type::Error.0
+            ],
+            events
+        );
+    }
+);
 
 // G5: a scrape response's rows are matched by info hash; an unknown row is skipped.
 TEST_F!(SessionTest, rw19c_scrape_rows_matched_by_hash, |this| {
@@ -280,7 +347,9 @@ TEST_F!(SessionTest, rw19c_scrape_rows_matched_by_hash, |this| {
     let (ok, counts) = rw19c_on_s(s, move || {
         let tor = tp as *mut tr_torrent;
         let ok = rw19c_set_trackers(tp, "http://rw19c-e.example/announce");
-        let scrape_url = bug23_announcer(tor).tiers[0].trackers[0].scrape_info.expect("http tracker has a scrape url");
+        let scrape_url = bug23_announcer(tor).tiers[0].trackers[0]
+            .scrape_info
+            .expect("http tracker has a scrape url");
         let mut resp = tr_scrape_response::new();
         resp.did_connect = true;
         resp.scrape_url = scrape_url;
@@ -323,7 +392,11 @@ TEST_F!(SessionTest, rw19c_upkeep_scrapes_due_tier, |this| {
         unsafe { tr_announcer_impl::upkeep(rw20_impl(tor)) };
         announce_test_sink::uninstall();
         announce_test_sink::uninstall_scrape();
-        let scrapes: Vec<(Vec<u8>, usize)> = sc.borrow().iter().map(|(u, h)| (u.clone(), h.len())).collect();
+        let scrapes: Vec<(Vec<u8>, usize)> = sc
+            .borrow()
+            .iter()
+            .map(|(u, h)| (u.clone(), h.len()))
+            .collect();
         let announces = a.borrow().len();
         for tier in bug23_announcer(tor).tiers.iter_mut() {
             tier.isScraping = false;
@@ -333,88 +406,140 @@ TEST_F!(SessionTest, rw19c_upkeep_scrapes_due_tier, |this| {
     });
     ASSERT_TRUE!(ok);
     EXPECT_EQ!(0usize, announces);
-    EXPECT_EQ!(vec![(b"http://rw19c-f.example/scrape".to_vec(), 1usize)], scrapes);
+    EXPECT_EQ!(
+        vec![(b"http://rw19c-f.example/scrape".to_vec(), 1usize)],
+        scrapes
+    );
 });
 
 type Rw19cFetchLog = Arc<Mutex<Vec<(&'static str, i64, bool, bool)>>>;
 
 // G7: a fetch of an unparsable URL completes inline on the session thread; a nested fetch from the done function nests.
-TEST_F!(SessionTest, rw19c_fetch_bad_url_completes_inline_on_session_thread, |this| {
-    let s = rw19c_tr_ptr(this);
-    let sp = s as usize;
-    let log = rw19c_on_s(s, move || {
-        let log: Rw19cFetchLog = Arc::new(Mutex::new(Vec::new()));
-        let sid = std::thread::current().id();
-        let (l_outer, l_inner) = (log.clone(), log.clone());
-        let outer = move |r: &tr_web__FetchResponse| {
-            l_outer.lock().unwrap().push(("outer-start", r.status, r.did_connect, std::thread::current().id() == sid));
-            let l2 = l_inner.clone();
-            let inner = tr_web__FetchOptions::with_closure(
-                b"not a url",
-                move |r: &tr_web__FetchResponse| {
-                    l2.lock().unwrap().push(("inner", r.status, r.did_connect, std::thread::current().id() == sid));
-                },
-                crate::shim::time::seconds(30),
-            );
-            // SAFETY: on the session thread, inside the done function that the session runs; the session is live.
-            unsafe { tr_sessionFetch(sp as *mut tr_session, inner) };
-            l_inner.lock().unwrap().push(("outer-end", r.status, r.did_connect, std::thread::current().id() == sid));
-        };
-        // SAFETY: s is the live session on its thread (the contract).
-        unsafe { tr_sessionFetch(sp as *mut tr_session, tr_web__FetchOptions::with_closure(b"not a url", outer, crate::shim::time::seconds(30))) };
-        let v = log.lock().unwrap().clone();
-        v
-    });
-    let labels: Vec<&str> = log.iter().map(|e| e.0).collect();
-    EXPECT_EQ!(vec!["outer-start", "inner", "outer-end"], labels);
-    for e in &log {
-        EXPECT_EQ!(0i64, e.1);
-        EXPECT_FALSE!(e.2);
-        EXPECT_TRUE!(e.3);
+TEST_F!(
+    SessionTest,
+    rw19c_fetch_bad_url_completes_inline_on_session_thread,
+    |this| {
+        let s = rw19c_tr_ptr(this);
+        let sp = s as usize;
+        let log = rw19c_on_s(s, move || {
+            let log: Rw19cFetchLog = Arc::new(Mutex::new(Vec::new()));
+            let sid = std::thread::current().id();
+            let (l_outer, l_inner) = (log.clone(), log.clone());
+            let outer = move |r: &tr_web__FetchResponse| {
+                l_outer.lock().unwrap().push((
+                    "outer-start",
+                    r.status,
+                    r.did_connect,
+                    std::thread::current().id() == sid,
+                ));
+                let l2 = l_inner.clone();
+                let inner = tr_web__FetchOptions::with_closure(
+                    b"not a url",
+                    move |r: &tr_web__FetchResponse| {
+                        l2.lock().unwrap().push((
+                            "inner",
+                            r.status,
+                            r.did_connect,
+                            std::thread::current().id() == sid,
+                        ));
+                    },
+                    crate::shim::time::seconds(30),
+                );
+                // SAFETY: on the session thread, inside the done function that the session runs; the session is live.
+                unsafe { tr_sessionFetch(sp as *mut tr_session, inner) };
+                l_inner.lock().unwrap().push((
+                    "outer-end",
+                    r.status,
+                    r.did_connect,
+                    std::thread::current().id() == sid,
+                ));
+            };
+            // SAFETY: s is the live session on its thread (the contract).
+            unsafe {
+                tr_sessionFetch(
+                    sp as *mut tr_session,
+                    tr_web__FetchOptions::with_closure(
+                        b"not a url",
+                        outer,
+                        crate::shim::time::seconds(30),
+                    ),
+                )
+            };
+            let v = log.lock().unwrap().clone();
+            v
+        });
+        let labels: Vec<&str> = log.iter().map(|e| e.0).collect();
+        EXPECT_EQ!(vec!["outer-start", "inner", "outer-end"], labels);
+        for e in &log {
+            EXPECT_EQ!(0i64, e.1);
+            EXPECT_FALSE!(e.2);
+            EXPECT_TRUE!(e.3);
+        }
     }
-});
+);
 
 // G8: the done function of a real fetch runs on the session thread, though libcurl completes it on the curl thread.
-TEST_F!(SessionTest, rw19c_fetch_curl_thread_done_runs_on_session_thread, |this| {
-    let s = rw19c_tr_ptr(this);
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = std::thread::spawn(move || {
-        let (mut conn, _) = listener.accept().unwrap();
-        conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 512];
-        while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
-            match conn.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+TEST_F!(
+    SessionTest,
+    rw19c_fetch_curl_thread_done_runs_on_session_thread,
+    |this| {
+        let s = rw19c_tr_ptr(this);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 512];
+            while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                match conn.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                }
             }
-        }
-        let _ = conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nrw19c");
-    });
-    let (tx, rx) = std::sync::mpsc::channel::<(ThreadId, i64, Vec<u8>)>();
-    let sp = s as usize;
-    let url = format!("http://127.0.0.1:{port}/rw19c");
-    let sid = rw19c_on_s(s, move || {
-        let id = std::thread::current().id();
-        let done = move |r: &tr_web__FetchResponse| {
-            let _ = tx.send((std::thread::current().id(), r.status, r.body.clone()));
-        };
-        // SAFETY: s is the live session on its thread (the contract).
-        unsafe { tr_sessionFetch(sp as *mut tr_session, tr_web__FetchOptions::with_closure(url.as_bytes(), done, crate::shim::time::seconds(30))) };
-        id
-    });
-    let got = rx.recv_timeout(Duration::from_secs(30)).expect("the fetch did not complete");
-    server.join().unwrap();
-    EXPECT_EQ!(sid, got.0);
-    EXPECT_EQ!(200i64, got.1);
-    EXPECT_EQ!(b"rw19c".to_vec(), got.2);
-});
+            let _ = conn.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nrw19c",
+            );
+        });
+        let (tx, rx) = std::sync::mpsc::channel::<(ThreadId, i64, Vec<u8>)>();
+        let sp = s as usize;
+        let url = format!("http://127.0.0.1:{port}/rw19c");
+        let sid = rw19c_on_s(s, move || {
+            let id = std::thread::current().id();
+            let done = move |r: &tr_web__FetchResponse| {
+                let _ = tx.send((std::thread::current().id(), r.status, r.body.clone()));
+            };
+            // SAFETY: s is the live session on its thread (the contract).
+            unsafe {
+                tr_sessionFetch(
+                    sp as *mut tr_session,
+                    tr_web__FetchOptions::with_closure(
+                        url.as_bytes(),
+                        done,
+                        crate::shim::time::seconds(30),
+                    ),
+                )
+            };
+            id
+        });
+        let got = rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the fetch did not complete");
+        server.join().unwrap();
+        EXPECT_EQ!(sid, got.0);
+        EXPECT_EQ!(200i64, got.1);
+        EXPECT_EQ!(b"rw19c".to_vec(), got.2);
+    }
+);
 
 // G9: the web object reads user agent, cookie file and proxy url from the session's mediator.
 #[test]
 fn rw19c_web_reads_user_agent_cookie_and_proxy() {
-    assert!(std::env::var_os("no_proxy").is_none() && std::env::var_os("NO_PROXY").is_none(), "no_proxy/NO_PROXY must be unset: libcurl would bypass the explicit proxy");
+    assert!(
+        std::env::var_os("no_proxy").is_none() && std::env::var_os("NO_PROXY").is_none(),
+        "no_proxy/NO_PROXY must be unset: libcurl would bypass the explicit proxy"
+    );
     let _g = crate::shim::gtest::global_state_lock();
     let saved = tr_logGetLevel();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -452,9 +577,16 @@ fn rw19c_web_reads_user_agent_cookie_and_proxy() {
         }
     });
     let dir = rw19c_fresh_dir("g9");
-    std::fs::write(format!("{dir}/cookies.txt"), "rw19c.invalid\tFALSE\t/\tFALSE\t4102444800\trw19c\tcookieval\n").unwrap();
+    std::fs::write(
+        format!("{dir}/cookies.txt"),
+        "rw19c.invalid\tFALSE\t/\tFALSE\t4102444800\trw19c\tcookieval\n",
+    )
+    .unwrap();
     let s = rw19c_init(&dir, &|m| {
-        m.insert_or_assign(TR_KEY_proxy_url, format!("http://127.0.0.1:{lport}").as_bytes());
+        m.insert_or_assign(
+            TR_KEY_proxy_url,
+            format!("http://127.0.0.1:{lport}").as_bytes(),
+        );
     });
     let (tx, rx) = std::sync::mpsc::channel::<(i64, Vec<u8>)>();
     let sp = s as usize;
@@ -463,7 +595,16 @@ fn rw19c_web_reads_user_agent_cookie_and_proxy() {
             let _ = tx.send((r.status, r.body.clone()));
         };
         // SAFETY: s is the live session on its thread (the contract).
-        unsafe { tr_sessionFetch(sp as *mut tr_session, tr_web__FetchOptions::with_closure(b"http://rw19c.invalid/x", done, crate::shim::time::seconds(30))) };
+        unsafe {
+            tr_sessionFetch(
+                sp as *mut tr_session,
+                tr_web__FetchOptions::with_closure(
+                    b"http://rw19c.invalid/x",
+                    done,
+                    crate::shim::time::seconds(30),
+                ),
+            )
+        };
     });
     let got = rx.recv_timeout(Duration::from_secs(30));
     stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -474,14 +615,32 @@ fn rw19c_web_reads_user_agent_cookie_and_proxy() {
     let got = got.expect("the fetch did not complete");
     assert_eq!((200i64, b"rw19c-body".to_vec()), got);
     let heads = heads.lock().unwrap().clone();
-    let ours: Vec<&String> = heads.iter().filter(|h| h.lines().next() == Some("GET http://rw19c.invalid/x HTTP/1.1")).collect();
+    let ours: Vec<&String> = heads
+        .iter()
+        .filter(|h| h.lines().next() == Some("GET http://rw19c.invalid/x HTTP/1.1"))
+        .collect();
     assert_eq!(1, ours.len(), "heads: {heads:?}");
     let head = ours[0];
     let header = |name: &str| -> Vec<String> {
-        head.lines().skip(1).filter_map(|l| l.split_once(':')).filter(|(k, _)| k.trim().eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string()).collect()
+        head.lines()
+            .skip(1)
+            .filter_map(|l| l.split_once(':'))
+            .filter(|(k, _)| k.trim().eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.trim().to_string())
+            .collect()
     };
-    assert!(header("user-agent").iter().any(|v| v == "Transmission/4.1.4"), "head: {head}");
-    assert!(header("cookie").iter().any(|v| v.contains("rw19c=cookieval")), "head: {head}");
+    assert!(
+        header("user-agent")
+            .iter()
+            .any(|v| v == "Transmission/4.1.4"),
+        "head: {head}"
+    );
+    assert!(
+        header("cookie")
+            .iter()
+            .any(|v| v.contains("rw19c=cookieval")),
+        "head: {head}"
+    );
 }
 
 static RW19C_ALT_UD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -490,35 +649,50 @@ fn rw19c_alt_cb(s: *mut tr_session, active: bool, by_user: bool, ud: *mut std::f
     // SAFETY: called by the session on its thread with the live session and the `ud` the test registered (a leaked Mutex).
     unsafe {
         let top_limited = (*s).top_bandwidth_.is_limited(TR_UP);
-        (*(ud as *const Mutex<Vec<(bool, bool, bool)>>)).lock().unwrap().push((active, by_user, top_limited));
+        (*(ud as *const Mutex<Vec<(bool, bool, bool)>>))
+            .lock()
+            .unwrap()
+            .push((active, by_user, top_limited));
     }
 }
 
 // G10: the alt-speed callback runs inline on the session thread, after the bandwidth update.
-TEST_F!(SessionTest, rw19c_alt_speed_callback_sees_alt_limit, |this| {
-    let s = rw19c_tr_ptr(this);
-    let sp = s as usize;
-    let rec: &'static Mutex<Vec<(bool, bool, bool)>> = Box::leak(Box::default());
-    RW19C_ALT_UD.store(rec as *const _ as usize, std::sync::atomic::Ordering::SeqCst);
-    let (pre, snap) = rw19c_on_s(s, move || {
-        let s = sp as *mut tr_session;
-        let rec = RW19C_ALT_UD.load(std::sync::atomic::Ordering::SeqCst) as *const Mutex<Vec<(bool, bool, bool)>>;
-        // SAFETY: s is the live session on its thread; rec is the leaked Mutex; the alt-speed entries' contract holds (session thread).
-        unsafe {
-            tr_sessionLimitSpeed(&mut *s, TR_UP, false);
-            tr_sessionSetAltSpeed_KBps(&mut *s, TR_UP, 77);
-            let pre = (*s).top_bandwidth_.is_limited(TR_UP);
-            tr_sessionSetAltSpeedFunc(&mut *s, Some(rw19c_alt_cb), rec as *mut std::ffi::c_void);
-            tr_sessionUseAltSpeed(s, true);
-            let snap = (*rec).lock().unwrap().clone();
-            tr_sessionSetAltSpeedFunc(&mut *s, None, std::ptr::null_mut());
-            tr_sessionUseAltSpeed(s, false);
-            (pre, snap)
-        }
-    });
-    EXPECT_FALSE!(pre);
-    EXPECT_EQ!(vec![(true, true, true)], snap);
-});
+TEST_F!(
+    SessionTest,
+    rw19c_alt_speed_callback_sees_alt_limit,
+    |this| {
+        let s = rw19c_tr_ptr(this);
+        let sp = s as usize;
+        let rec: &'static Mutex<Vec<(bool, bool, bool)>> = Box::leak(Box::default());
+        RW19C_ALT_UD.store(
+            rec as *const _ as usize,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        let (pre, snap) = rw19c_on_s(s, move || {
+            let s = sp as *mut tr_session;
+            let rec = RW19C_ALT_UD.load(std::sync::atomic::Ordering::SeqCst)
+                as *const Mutex<Vec<(bool, bool, bool)>>;
+            // SAFETY: s is the live session on its thread; rec is the leaked Mutex; the alt-speed entries' contract holds (session thread).
+            unsafe {
+                tr_sessionLimitSpeed(&mut *s, TR_UP, false);
+                tr_sessionSetAltSpeed_KBps(&mut *s, TR_UP, 77);
+                let pre = (*s).top_bandwidth_.is_limited(TR_UP);
+                tr_sessionSetAltSpeedFunc(
+                    &mut *s,
+                    Some(rw19c_alt_cb),
+                    rec as *mut std::ffi::c_void,
+                );
+                tr_sessionUseAltSpeed(s, true);
+                let snap = (*rec).lock().unwrap().clone();
+                tr_sessionSetAltSpeedFunc(&mut *s, None, std::ptr::null_mut());
+                tr_sessionUseAltSpeed(s, false);
+                (pre, snap)
+            }
+        });
+        EXPECT_FALSE!(pre);
+        EXPECT_EQ!(vec![(true, true, true)], snap);
+    }
+);
 
 // G11: the session side of the LPD mediator (stage guarded: none; pins the kept pointer's behaviour).
 TEST_F!(SessionTest, rw19c_lpd_mediator_session_side, |this| {
@@ -535,7 +709,11 @@ TEST_F!(SessionTest, rw19c_lpd_mediator_session_side, |this| {
             let mut m = tr_session__LpdMediator::new(s);
             m.setNextAnnounceTime(&hs, 1234);
             let after = (*tor).lpdAnnounceAt;
-            let listed = m.torrents().iter().find(|i| i.info_hash_str[..] == hs[..]).map(|i| i.announce_after);
+            let listed = m
+                .torrents()
+                .iter()
+                .find(|i| i.info_hash_str[..] == hs[..])
+                .map(|i| i.announce_after);
             let addr = tr_address::from_string(b"10.0.0.5").unwrap();
             let found = m.onPeerFound(&hs, addr, tr_port::from_host(51413));
             let unknown = m.onPeerFound(&[b'0'; 40], addr, tr_port::from_host(51413));
@@ -590,7 +768,13 @@ TEST_F!(SessionTest, rw19c_lpd_drops_its_mediator_once, |this| {
         let drops = Rc::new(Cell::new(0usize));
         // SAFETY: s is the live session, used on its thread.
         let base = unsafe { (*s).event_base() };
-        let lpd = <dyn crate::tr_lpd::tr_lpd>::create(Box::new(Rw19cLpdMed { s: sp, drops: drops.clone() }), base);
+        let lpd = <dyn crate::tr_lpd::tr_lpd>::create(
+            Box::new(Rw19cLpdMed {
+                s: sp,
+                drops: drops.clone(),
+            }),
+            base,
+        );
         let some = lpd.is_some();
         let before = drops.get();
         drop(lpd);

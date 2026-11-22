@@ -1004,7 +1004,7 @@ pub use crate::session::tr_sessionGetAllTorrents;
 //|
 //|     TR_SCRIPT_N_TYPES
 //| };
-// [DEV transmission.001] a real enum (was a u8 newtype); the C enumerator names stay as consts that resolve to the variants.
+// [deviation: transmission.001] a real enum (was a u8 newtype); the C enumerator names stay as consts that resolve to the variants.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub enum TrScript {
