@@ -1,0 +1,19 @@
+diff --git a/crates/libtransmission/src/session.rs b/crates/libtransmission/src/session.rs
+index 35e612ac..945b3b57 100644
+--- a/crates/libtransmission/src/session.rs
++++ b/crates/libtransmission/src/session.rs
+@@ -6819,12 +6819,10 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
+     // or gone) drops the closure, the only holder of promise_p, on this thread before `run` returns; nothing would then
+     // set the promise, so return the empty result instead of waiting. The call is the one run_in_session_thread makes
+     // (inline on the session thread, else queued); the pointers stay live until the closure has completed, as upstream
+-    if !crate::session_thread::SessionLoops::run(
++    crate::session_thread::SessionLoops::run(
+         session as usize,
+         Box::new(move || load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get())),
+-    ) {
+-        return 0;
+-    }
++    );
+     loaded_future.wait();
+     let n_torrents = loaded_future.get();
+ 

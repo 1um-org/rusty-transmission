@@ -1,0 +1,20 @@
+diff --git a/crates/libtransmission/src/session_thread.rs b/crates/libtransmission/src/session_thread.rs
+index ad112106..4e81e2c3 100644
+--- a/crates/libtransmission/src/session_thread.rs
++++ b/crates/libtransmission/src/session_thread.rs
+@@ -860,8 +860,13 @@ impl SessionLoops {
+             let mut loops = session_loops();
+             match loops.iter_mut().find(|(a, _)| *a == addr) {
+                 Some((_, p)) if !p.closed => {
+-                    p.push(func);
+-                    p.closed = true;
++                    // M2 (the literal form): the entry is closed when the final closure runs, not when it is queued
++                    p.push(Box::new(move || {
++                        if let Some((_, p)) = session_loops().iter_mut().find(|(a, _)| *a == addr) {
++                            p.closed = true;
++                        }
++                        func();
++                    }));
+                     None
+                 }
+                 _ => Some(func),
