@@ -50,8 +50,14 @@ pub enum StartError {
 
 /// A live session pointer. Copy so it can be captured by the watch-dir handler and the speed probe; the daemon
 /// closes the session only through `SessionGuard`, after every holder is gone.
+// [deviation: daemon.261] BUG-107 (A106): pub, so the new test file can drive the entries. The pointer stays private.
 #[derive(Clone, Copy)]
-pub(crate) struct SessionRef(*mut tr_session);
+pub struct SessionRef(*mut tr_session);
+
+// [deviation: daemon.261]
+/// A call marshalled to the session thread got no result (refused post, or the queued closure dropped unrun).
+#[derive(Debug, PartialEq, Eq)]
+pub struct SessionThreadRefused;
 
 impl SessionRef {
     pub(crate) fn as_ref(&self) -> &tr_session {
@@ -61,25 +67,34 @@ impl SessionRef {
     pub(crate) fn as_ptr(&self) -> *mut tr_session {
         self.0
     }
+    // [deviation: daemon.261] the unsafe fn of the test API: the pointer must be a live session
+    /// # Safety
+    /// `session` is a live session, closed only after every use of the returned value has ended.
+    // SAFETY: the caller upholds the `# Safety` contract above.
+    pub unsafe fn from_raw(session: *mut tr_session) -> SessionRef {
+        SessionRef(session)
+    }
     fn set(&self, settings: &tr_variant) {
         // SAFETY: the session is live (see as_ref) and settings outlives the call.
         unsafe { tr_sessionSet(self.0, settings) }
     }
-    fn reload_blocklists(&self) {
+    pub fn reload_blocklists(&self) -> bool {
         // SAFETY: the session is live (see as_ref).
-        unsafe { tr_sessionReloadBlocklists(self.0) }
+        unsafe { tr_sessionReloadBlocklists(self.0) };
+        true
     }
     fn config_dir(&self) -> Vec<u8> {
         // SAFETY: the session is live; the returned NUL-terminated directory is owned by it and copied before the call returns.
         unsafe { std::ffi::CStr::from_ptr(tr_sessionGetConfigDir(self.0)) }.to_bytes().to_vec()
     }
-    fn config_dir_is_contended(&self) -> bool {
+    pub fn config_dir_is_contended(&self) -> Result<bool, SessionThreadRefused> {
         // SAFETY: the session is live (see as_ref).
-        unsafe { tr_sessionConfigDirIsContended(self.0) }
+        Ok(unsafe { tr_sessionConfigDirIsContended(self.0) })
     }
-    fn save_settings(&self, config_dir: &[u8], settings: &tr_variant) {
+    pub fn save_settings(&self, config_dir: &[u8], settings: &tr_variant) -> bool {
         // A63 RW-17 (port 5cb3cb11): tr_sessionSaveSettings takes the session, the config dir bytes and the settings by reference.
-        tr_sessionSaveSettings(self.as_ref(), config_dir, settings)
+        tr_sessionSaveSettings(self.as_ref(), config_dir, settings);
+        true
     }
     fn load_torrents(&self, ctor: &mut tr_ctor) {
         // SAFETY: the session is live and ctor is a live tr_ctor.
@@ -322,6 +337,10 @@ fn getConfigDir(args: &[&std::ffi::CStr]) -> Vec<u8> {
     }
     tr_optind.store(ind, std::sync::atomic::Ordering::Relaxed);
     return tr_getDefaultConfigDir(MyName);
+}
+// [deviation: daemon.262] pub (the test API): the watch-dir handler body, driven by tests with a live session.
+pub fn on_file_added(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir__Action {
+    return onFileAdded(session, dirname, basename);
 }
 fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir__Action {
     let lowercase = tr_strlower(basename);
@@ -848,7 +867,7 @@ impl DaemonRt {
         bug89_test_gap();
         // [deviation: daemon.203]
         tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
-        if session.config_dir_is_contended() {
+        if session.config_dir_is_contended() == Ok(true) {
             // [deviation: daemon.204]
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(&self.config_dir))]);
             self.log(TR_LOG_ERROR, &errmsg);
