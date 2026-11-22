@@ -5517,7 +5517,7 @@ impl tr_session {
 //| void tr_sessionSet(tr_session* session, tr_variant const& settings)
 //| {
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; no session-thread requirement on the caller: this function marshals itself, posting the work to the session thread and waiting for it (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionSet(session: *mut tr_session, settings: *const tr_variant) {
 //|     // do the work in the session thread
@@ -5670,7 +5670,7 @@ pub fn tr_sessionGetDownloadDir(session: &tr_session) -> *const c_char {
 //| char const* tr_sessionGetConfigDir(tr_session const* session)
 //| {
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; it reads only `config_dir_c_`, a field fixed after construction (no whole-struct borrow is formed), so no thread is required; the returned pointer is valid until the directory changes (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionGetConfigDir(session: *const tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
@@ -5686,7 +5686,7 @@ pub unsafe fn tr_sessionGetConfigDir(session: *const tr_session) -> *const c_cha
 //| bool tr_sessionConfigDirIsContended(tr_session const* session)
 //| {
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the call forms a `&tr_session` over the whole struct, so the caller must be the session thread or hold the session lock (the daemon posts it to the session thread, BUG-107 S1) (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionConfigDirIsContended(session: *const tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);

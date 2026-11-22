@@ -49,7 +49,7 @@ pub enum StartError {
 }
 
 /// A live session pointer. Copy so it can be captured by the watch-dir handler and the speed probe; the daemon
-/// closes the session only through `SessionGuard`, after every holder is gone.
+/// closes the session through `SessionGuard`, after every holder is gone (and directly on the contended start-up path, where no holder exists yet).
 // [deviation: daemon.261] BUG-107 (A106): pub, so the new test file can drive the marshalled entries. The pointer stays private.
 #[derive(Clone, Copy)]
 pub struct SessionRef(*mut tr_session);

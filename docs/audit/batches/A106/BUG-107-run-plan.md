@@ -21,7 +21,7 @@ The refused test on the base dereferences a bogus pointer (0x10): run it under t
 cargo test -p daemon --test bug107_session_thread            # all six
 cargo test -p daemon --test bug107_session_thread bug107_g1  # one
 ```
-Base: `git checkout <tests-commit>`, run the same; head: branch tip. Repeat the park tests 20 times (committed in-container script, no host loops): they use only timeouts of 0.7 s (park) and 20 s (bounds).
+Base: `git checkout <tests-commit>`, run the same in TWO invocations: five tests with `--skip bug107_refused`, then `bug107_refused_post_returns_the_error_at_once --exact` on its own (it dereferences 0x10 and SIGSEGVs the whole test binary; record it in the base log as "SIGSEGV (expected, deref of 0x10)", not a FAIL line; container only). Head: branch tip, all six. Record the 1-minute load (`uptime`) with each base log of the park tests: their base-fail needs the entry to finish inside the 700 ms park, so a base run that passes is rerun at a lower load before it counts as evidence. Repeat the park tests 20 times (committed in-container script, no host loops): they use only timeouts of 0.7 s (park) and 20 s (bounds).
 
 ASan (the stress test; nightly, as scripts/asan.sh does): `scripts/asan.sh test -p daemon --test bug107_session_thread bug107_g1_reload_stress_vs_reader` (check the script's argument form). The park tests are the deterministic gate; the stress test only gives ASan something to find on the base (rule walk `tr_blocklistGetRuleCount` on the session thread against 100 reloads).
 
