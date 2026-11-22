@@ -1,0 +1,1 @@
+rc=0 (tests files; session.rs: only my hunk (dealloc wrap) applied by hand, rest of file is not rustfmt-clean on base)

@@ -6787,7 +6787,10 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     // closure runs on the session thread while the members drop (DEV session.621)
     unsafe {
         with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
-        std::alloc::dealloc(session.cast::<u8>(), std::alloc::Layout::new::<tr_session>());
+        std::alloc::dealloc(
+            session.cast::<u8>(),
+            std::alloc::Layout::new::<tr_session>(),
+        );
     }
     if let Some(p) = first_panic {
         std::panic::resume_unwind(p);

@@ -93,7 +93,11 @@ fn listed_fields(src: &str) -> Vec<String> {
 fn bug100_field_list_is_the_struct_declaration_order() {
     let src = include_str!("../session.rs");
     let declared = struct_fields(src);
-    assert_eq!(declared.len(), 54, "tr_session's field count changed: {declared:?}");
+    assert_eq!(
+        declared.len(),
+        54,
+        "tr_session's field count changed: {declared:?}"
+    );
     assert_eq!(
         listed_fields(src),
         declared,
@@ -112,7 +116,11 @@ thread_local! {
 }
 
 #[cfg(target_os = "linux")]
-fn arm_session_thread_panic(session: *mut tr_session, go: Arc<AtomicBool>, fired: mpsc::Sender<()>) {
+fn arm_session_thread_panic(
+    session: *mut tr_session,
+    go: Arc<AtomicBool>,
+    fired: mpsc::Sender<()>,
+) {
     let (ack_tx, ack_rx) = mpsc::channel::<()>();
     let addr = session as usize;
     // SAFETY: session is the live session of the fixture; the closure runs on its session thread and touches no session
@@ -192,7 +200,11 @@ fn close_catching(session: *mut tr_session) -> Result<(), String> {
 // Registers H1: sets `go`, then waits until the session thread is panicking, so the panic precedes the closer's
 // session_thread_ drop (deterministic). Returns whether the timer fired.
 #[cfg(target_os = "linux")]
-fn hook_go(session: *mut tr_session, go: Arc<AtomicBool>, fired_rx: mpsc::Receiver<()>) -> Arc<AtomicBool> {
+fn hook_go(
+    session: *mut tr_session,
+    go: Arc<AtomicBool>,
+    fired_rx: mpsc::Receiver<()>,
+) -> Arc<AtomicBool> {
     let saw = Arc::new(AtomicBool::new(false));
     let saw2 = saw.clone();
     close_hooks::set(session as usize, move || {
@@ -223,7 +235,10 @@ TEST_F!(
         arm_session_thread_panic(session, go.clone(), fired_tx);
         let saw = hook_go(session, go, fired_rx);
         let r = close_catching(session);
-        assert!(saw.load(Ordering::SeqCst), "the session thread did not panic after the close promise");
+        assert!(
+            saw.load(Ordering::SeqCst),
+            "the session thread did not panic after the close promise"
+        );
         assert_eq!(
             r,
             Err("bug100-T2".to_string()),
@@ -273,7 +288,10 @@ TEST_F!(
         arm_session_thread_panic(session, go.clone(), fired_tx);
         let saw = hook_go(session, go, fired_rx);
         let r = close_catching(session);
-        assert!(saw.load(Ordering::SeqCst), "the session thread did not panic after the close promise");
+        assert!(
+            saw.load(Ordering::SeqCst),
+            "the session thread did not panic after the close promise"
+        );
         assert_eq!(
             r,
             Err("bug100-T3-maker".to_string()),

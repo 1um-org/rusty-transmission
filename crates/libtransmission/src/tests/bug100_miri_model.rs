@@ -51,7 +51,11 @@ impl Drop for S2 {
 }
 
 fn fresh() -> S {
-    S { web: None, med: Med { s: null_mut() }, torrents: 7 }
+    S {
+        web: None,
+        med: Med { s: null_mut() },
+        torrents: 7,
+    }
 }
 
 /// The curl thread's last turn after the deadline (web.rs:614 -> 294 `mediator.now()` forms `&web_mediator_` at
@@ -162,7 +166,12 @@ fn session_loop(rx: mpsc::Receiver<Job>) {
 /// Builds S3: the session thread, then the web whose curl thread posts the blocklist done closure at shutdown.
 // SAFETY: (caller contract) the caller frees the returned S3 with drop3_fields
 unsafe fn build3() -> *mut S3 {
-    let s = Box::into_raw(Box::new(S3 { web: None, blocklists: vec![0; 4], post: None, session_thread: None }));
+    let s = Box::into_raw(Box::new(S3 {
+        web: None,
+        blocklists: vec![0; 4],
+        post: None,
+        session_thread: None,
+    }));
     let (tx, rx) = mpsc::channel::<Job>();
     // SAFETY: s is live and not yet shared.
     unsafe {
