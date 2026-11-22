@@ -671,3 +671,14 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/torrent.rs` 3424, 3433, 3447 (clippy::mut_from_ref; docs/audit/batches/A106/RS-18-correctness-scan.md).
 - Home: the cell after A106 (with RS-18).
 - Status: open.
+
+### BUG-106 the session thread holds a protected `&tr_session` without the lock while the daemon's watch-dir add writes session fields under the lock (Stacked and Tree Borrows UB today)
+- What: on the session thread, several paths hold a protected `&tr_session` (a function argument) without the session lock. On the daemon thread, `tr_torrent::init` (reached from daemon.rs:359 through `tr_torrentNew`) writes session fields under the lock. Under Stacked Borrows and Tree Borrows this is UB in the daemon with a watch dir.
+- Readers, all on the session thread without the lock: `crates/libtransmission/src/tr_utp.rs:297` (`allowsUTP`; it blocks on the lock at session.rs:6964); `crates/libtransmission/src/net.rs:1777` and `net.rs:2047`; `crates/libtransmission/src/session.rs:3723` and `session.rs:7823`.
+- Writers, on the daemon thread through `tr_torrent::init` from daemon.rs:359, under the lock: `crates/libtransmission/src/session.rs:8337` and `8341`; `session.rs:7188` and `7204`; `crates/libtransmission/src/torrent.rs:5173`, `4990`, `5001`, `5030` and `5051`.
+- Line numbers are at A106-C19d 18a879c2.
+- Evidence: the RW-19d Miri model case M5 (`tests::rw19d_model::m5_shared_whole_vs_field_write`) is UB under SB and TB (`docs/audit/batches/A106/C19d-miri-*.log` on branch A106-C19d; the ignored run is `C19d-miri-ignored.log`). Review: `docs/audit/batches/A106/RW-19d-code-review.md` (A106-RC19d a922ed89; copy it onto A106 with `git show a922ed89:docs/audit/batches/A106/RW-19d-code-review.md`).
+- Older than RW-19d: before RW-19d, these sites formed a whole-session `&mut`, which is the M1 shape and worse. The UB is not a regression of RW-19d.
+- Home: cell A106, fixed before its gate.
+- Plan (OWNER ruling to COORD 107, 2026-11-22; D-line follows): the design note lists every reader/writer pair with lines. For each pair it says whether the same field is read and written (in those words: "a byte-level race") or only the whole-object borrow overlaps. For each pair it gives the form (lock taken, or a narrower borrow), with the unsafe count and the lock-order argument, and upstream's form for each reader. The Miri model M5 must fail on base and pass on the fix under SB and TB. Wherever a byte-level race exists, the unit adds a container test. A separate opus review follows. First candidate: take the lock before `allowsUTP` at tr_utp.rs:296-297 (0 unsafe).
+- Status: open, design not started.
