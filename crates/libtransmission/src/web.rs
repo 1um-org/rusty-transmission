@@ -737,7 +737,7 @@ impl tr_web {
         Box::new(tr_web { shared, curl_thread: Some(curl_thread) })
     }
 
-    pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+    pub fn fetch(&self, options: tr_web__FetchOptions) {
         let shared = &*self.shared;
         // [deviation: web.611]
         // BUG-15a (NW-B3): the mediator values are read here, before the queue lock is taken (the mediator may take the

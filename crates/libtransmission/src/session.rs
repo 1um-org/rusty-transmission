@@ -2740,16 +2740,15 @@ return self.settings().ratio_limit;
 //|     void fetch(tr_web::FetchOptions&& options) const
 //|     {
 impl tr_session {
-// [deviation: session.100]
+// [deviation: session.100] raw receiver kept (RW-19c S3): the synchronous BUG-40 done re-entry writes session memory, so no `&tr_session` may be held across the call; only `web_` is read, shared
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn fetch(this: *mut tr_session, options: tr_web__FetchOptions) {
 //|         if (web_)
 //|         {
-// SAFETY: `this` is the live session (raw receiver, D-081); only the web_ field is touched, by place expression
-if unsafe { (*this).web_.is_some() } {
+// SAFETY: `this` is the live session (raw receiver, D-081, kept because the synchronous BUG-40 done re-entry writes session memory); only the web_ field is read, by place expression, and only a shared `&tr_web` is formed from it: a nested tr_sessionFetch from the done function forms a second shared borrow (RW-19c S3)
+if let Some(web) = unsafe { (*this).web_.as_deref() } {
 //|             web_->fetch(std::move(options));
-// SAFETY: as above; web_ is not otherwise borrowed, and the fetch call is the re-entry path (curl callbacks run later on the web thread)
-unsafe { (*this).web_.as_mut().unwrap().fetch(options) };
+web.fetch(options);
 //|         }
 }
 //|     }
