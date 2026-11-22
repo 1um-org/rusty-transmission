@@ -10,6 +10,7 @@ Test: `tests::bug101_h1_regress::bug101_h1_bandwidth_group_read_runs_on_the_sess
 2. Head-pass: same command at 48e6598d. Expected: 1 passed.
 3. Non-regression at head (same container): `cargo test -p libtransmission --lib session::` and `bug101`, `bug102`, `bug103`,
    `bug104`, `rw19d`, `bandwidth`, `rpc` filters; all unchanged vs base.
+3b. One UNFILTERED run of the full lib test binary at head: `cargo test -p libtransmission --lib -- --test-threads=1`; `bug101_h1_regress` must pass in it (guards the reused-address records, M-1).
 4. ASan: `scripts/asan.sh test` filtered to the same names, rc 0.
 5. Unsafe count: `scripts/count-unsafe.sh` session.rs: -1 vs fdbc0fde (the call block at the old 4661 is gone; the call sits in the
    init closure's existing unsafe block; no new `unsafe`). The test hook adds no unsafe.
