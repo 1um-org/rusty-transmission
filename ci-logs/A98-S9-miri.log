@@ -1,0 +1,81 @@
+=== 2026-11-22T00:36:43Z MS9a + scratch control, Stacked Borrows
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: note: 'toupper' is declared in header '<ctype.h>'
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-22T00:37:28Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=3000s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+1940
+=== summary
+      1 UB
+      1 clean
+FAIL: tests::rw10_webseed_golden::rw19b_s9_miri_control_box_owner_retags [UB: attempting a read access using <163332> at alloc56688[0x0], but that tag does not exist in the borrow stack for this location @ crates/libtransmission/src/tests/rw10_webseed_golden.rs:650:9]
+=== miri run: failing rows=1 known=0 xargs_rc=0
+=== SB rc=1
+test tests::rw10_webseed_golden::rw19b_s9_miri_control_box_owner_retags ... error: Undefined Behavior: attempting a read access using <163332> at alloc56688[0x0], but that tag does not exist in the borrow stack for this location
+   --> crates/libtransmission/src/tests/rw10_webseed_golden.rs:650:9
+    |
+650 |         (*p).x += 1;
+    |         ^^^^^^^^^^^ this error occurs as part of an access at alloc56688[0x0..0x8]
+    |
+    = help: this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental
+    = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information
+help: <163332> was created by a SharedReadWrite retag at offsets [0x0..0x8]
+   --> crates/libtransmission/src/tests/rw10_webseed_golden.rs:641:25
+    |
+641 |     let p: *mut Probe = &mut *owner as *mut Probe;
+    |                         ^^^^^^^^^^^
+=== 2026-11-22T00:39:25Z MS9a + scratch control, Tree Borrows
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: note: 'toupper' is declared in header '<ctype.h>'
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-22T00:39:29Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=3000s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+1940
+=== summary
+      1 UB
+      1 clean
+FAIL: tests::rw10_webseed_golden::rw19b_s9_miri_control_box_owner_retags [UB: read access through <161340> at alloc56811[0x0] is forbidden @ crates/libtransmission/src/tests/rw10_webseed_golden.rs:650:9]
+=== miri run: failing rows=1 known=0 xargs_rc=0
+=== TB rc=1
+test tests::rw10_webseed_golden::rw19b_s9_miri_control_box_owner_retags ... error: Undefined Behavior: read access through <161340> at alloc56811[0x0] is forbidden
+   --> crates/libtransmission/src/tests/rw10_webseed_golden.rs:650:9
+    |
+650 |         (*p).x += 1;
+    |         ^^^^^^^^^^^ Undefined Behavior occurred here
+    |
+    = help: this indicates a potential bug in the program: it performed an invalid operation, but the Tree Borrows rules it violated are still experimental
+    = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/tree-borrows.md for further information
+    = help: the accessed tag <161340> has state Disabled which forbids this child read access
+help: the accessed tag <161340> was created here, in the initial state Reserved
+   --> crates/libtransmission/src/tests/rw10_webseed_golden.rs:641:25
+    |
+641 |     let p: *mut Probe = &mut *owner as *mut Probe;
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1939 filtered out; finished in 0.90s

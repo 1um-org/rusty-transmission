@@ -2,10 +2,11 @@
 //@ rewritten-from: libtransmission/webseed.cc
 // RW-10 (B60): webseed.rs rewritten. Last 1:1 text: `last-1to1:eba5bb3c`.
 //
-// The webseed object is owned by its swarm (a `Box` in `tr_swarm::webseeds`). Everything that happens later (fetch done,
-// block arrival, data received, the idle timer) reaches it through `Core`, an `Arc` held by the callbacks: `Core` keeps
-// the address of the object while it lives (cleared by `Drop`), and `Core::with_peer` is the one place that turns it
-// back into `&mut tr_webseed_impl`. The methods that mutate the object take `&mut self` and return `Steps`: the events to
+// The webseed object is owned by its swarm through a `RootCell` handle (a `Box` of the handle in `tr_swarm::webseeds`);
+// the object itself lives in the handle's own `Rc<UnsafeCell>` allocation (RW-19b S9). Everything that happens later
+// (fetch done, block arrival, data received, the idle timer) reaches it through `Core`, an `Arc` held by the callbacks:
+// `Core` keeps the address of the object while it lives (cleared by `Drop`), and `Core::with_peer` is the one place in
+// this file that turns it back into `&mut tr_webseed_impl`. The methods that mutate the object take `&mut self` and return `Steps`: the events to
 // publish, the fetches to start and the follow-up work, all run by `run_steps` after the borrow has ended, because a
 // published event or a fetch can re-enter the webseed (peer manager, inline mediators).
 use crate::bandwidth::*;
@@ -27,14 +28,19 @@ use crate::web::*;
 use crate::web_utils::*;
 use crate::*;
 use std::ffi::c_void;
+use std::cell::UnsafeCell;
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The webseed's event sink. `ClientGotPieceData` arrives on the curl thread, under the session lock; every other event
+/// on the session thread. The peer pointer is the webseed object's address: a callback may touch only state the session
+/// lock protects on the curl thread, and must not dereference the peer for `ClientGotPieceData` (RW-19b S9, T6/T9).
 pub type tr_peer_callback_webseed = tr_peer_callback_generic;
 
 impl tr_webseed {
-    pub(crate) fn new(tor_in: &mut tr_torrent) -> Self {
+    pub(crate) fn new(tor_in: &tr_torrent) -> Self {
         Self { base: tr_peer::new(tor_in) }
     }
 }
@@ -248,14 +254,16 @@ impl Core {
         self.bandwidth.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|b| f(&b.0))
     }
 
-    /// The one place that turns the stored address back into the object. Session thread only: the curl thread never
-    /// calls it (it uses `Shared` and `bandwidth`); `Drop` clears the address before the object goes.
+    /// The one place in this file that turns the stored address back into the object. Session thread (the inline test
+    /// mediator would call it on the curl thread, and no webseed test uses one): the curl thread's data callback never
+    /// calls it (it uses `Shared` and `bandwidth`); `Drop` clears the address before the object goes. Steps run from
+    /// `on_idle` must not free the webseed (true: they are SentRequest and GotRej, which reach only the swarm's wishlist).
     fn with_peer<R>(&self, f: impl FnOnce(&mut tr_webseed_impl) -> R) -> Option<R> {
         let p = self.peer.load(Ordering::Acquire);
         if p.is_null() {
             return None;
         }
-        // SAFETY: p is the address of the live boxed webseed (set in `new`, cleared in `Drop`); only the session thread calls this, and no other `&mut` to it is live while a step runs, because the methods that hold one return their `Steps` before anything is published or fetched, and the trait entry (`request_blocks`) defers its steps.
+        // SAFETY: p is `as_ptr()` of the webseed's `RootCell` (stored in `make_handle`, cleared in `Drop` under the session lock), so its tag comes from the `Rc` allocation through `&UnsafeCell`, which no retag of the swarm's Box reaches (the Box covers the handle only); on the session thread (the inline test mediator would call it on the curl thread, and no webseed test uses one); no reference from `RootCell::get`/`get_mut` and none formed from the published address (GotBlock arm, `has_piece`) is live while a step runs: those are statement-scoped and none reaches `Core` (`request_blocks` queues its steps), and the closures return their `Steps` before anything is published or fetched.
         Some(f(unsafe { &mut *p }))
     }
 
@@ -308,13 +316,37 @@ fn on_idle(core: &Arc<Core>) {
     }
     let peer = core.peer.load(Ordering::Acquire);
     // [deviation: webseed.011]
-    // SAFETY: tor is the torrent this webseed belongs to and outlives it, as upstream; the peer manager reads the peer through the pointer, which is why no `&mut` to the webseed is live here (D-089 R1); the `_raw` form forms no reference to the torrent or the peer that lives across the call (RW-15f item 5)
+    // SAFETY: tor is the torrent this webseed belongs to and outlives it, as upstream; the peer manager reads the peer through the pointer, which is why no `&mut` to the webseed is live here (D-089 R1), and the webseed is reached through its root cell, not the swarm's Box; the `_raw` form forms no reference to the torrent or the peer that lives across the call (RW-15f item 5)
     let mut spans = unsafe { tr_peerMgrGetNextRequests_raw(core.tor as *const tr_torrent, peer as *const dyn crate::peer_common::tr_peer__virtual, max_blocks) };
     if spans.len() > max_spans {
         spans.resize(max_spans, Default::default());
     }
     if let Some(steps) = core.with_peer(|ws| ws.request_spans(&spans)) {
         run_steps(core, steps);
+    }
+}
+
+// ---- the root cell -----------------------------------------------------------------------------------------------
+
+/// The webseed's own allocation (RW-19b S9, UNS-06b (d)): the object lives in its own allocation, so retags of the Box
+/// that owns the handle (moves, `&mut **webseed`) cover the handle only, and the address `Core` keeps (`as_ptr`) stays
+/// valid. No `Clone`: the handle has one owner (the swarm's Box, or a test's), on the session thread.
+pub(crate) struct RootCell<T>(Rc<UnsafeCell<T>>);
+
+impl<T> RootCell<T> {
+    pub(crate) fn new(v: T) -> Self {
+        Self(Rc::new(UnsafeCell::new(v)))
+    }
+    pub(crate) fn as_ptr(&self) -> *mut T {
+        self.0.get()
+    }
+    pub(crate) fn get(&self) -> &T {
+        // SAFETY: a `&mut T` of this cell exists only through `get_mut(&mut self)` (excluded by this `&self` borrow) or through the address `Core` keeps (`as_ptr`): `Core::with_peer`, the swarm's GotBlock arm reached from `Core::publish` (peer_mgr.rs blocks_sent_to_client/blame writes) and the `has_piece` read in `tr_peerMgrGetNextRequests_raw` (from `on_idle`); each is statement-scoped on the session thread and none overlaps a borrow from `get`/`get_mut`, which are statement-scoped in the trait forwards below; the curl thread's GotPieceData publish never dereferences the address
+        unsafe { &*self.0.get() }
+    }
+    pub(crate) fn get_mut(&mut self) -> &mut T {
+        // SAFETY: as `get`, with `&mut self`: no `get` borrow is live, and none of the address paths (`Core::with_peer`, the GotBlock arm via `Core::publish`, the `has_piece` read from `on_idle`, all statement-scoped on the session thread) overlaps it; the curl thread's GotPieceData publish never dereferences the address
+        unsafe { &mut *self.0.get() }
     }
 }
 
@@ -336,12 +368,12 @@ struct tr_webseed_impl {
 impl tr_webseed_impl {
     const IdleTimerInterval: seconds = seconds(2);
 
-    pub fn new(tor_in: *mut tr_torrent, url: &[u8], callback_in: tr_peer_callback_webseed, callback_data_in: *mut c_void) -> Box<Self> {
-        // SAFETY: raw torrent pointer from the swarm that owns the webseed; the torrent is live for the call and outlives the webseed
-        let tor: &mut tr_torrent = unsafe { &mut *tor_in };
+    pub fn new(tor_in: *mut tr_torrent, url: &[u8], callback_in: tr_peer_callback_webseed, callback_data_in: *mut c_void) -> Self {
+        // SAFETY: raw torrent pointer from the swarm that owns the webseed; the torrent is live for the call and outlives the webseed; shared: only reads, and no write is live (T5: the got-metainfo emit holds a protected `&` to a torrent field)
+        let tor: &tr_torrent = unsafe { &*tor_in };
         let session = tor.session;
-        // SAFETY: the torrent's session is live and outlives the torrent, as upstream; only its mutex and timer maker are used here
-        let session_ref: &mut tr_session = unsafe { &mut *session };
+        // SAFETY: the torrent's session is live and outlives the torrent, as upstream; only its mutex and timer maker are used here; shared: only reads, and no write is live
+        let session_ref: &tr_session = unsafe { &*session };
         let core = Arc::new(Core {
             peer: AtomicPtr::new(std::ptr::null_mut()),
             shared: Mutex::new(Shared::default()),
@@ -355,7 +387,7 @@ impl tr_webseed_impl {
         });
         let idle_core = core.clone();
         let idle_timer = session_ref.timerMaker().create__2(Box::new(move || on_idle(&idle_core)));
-        let mut this = Box::new(Self {
+        let mut this = Self {
             base: tr_webseed::new(tor),
             core: core.clone(),
             is_banned_: false,
@@ -366,11 +398,17 @@ impl tr_webseed_impl {
             base_url_c_str: shim::c_str(url),
             base_url: url.to_vec(),
             tor: tor_in,
-        });
+        };
         this.have_.set_has_all();
         this.idle_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::IdleTimerInterval));
-        core.peer.store(&mut *this as *mut Self, Ordering::Release);
         this
+    }
+
+    /// Moves the object into its root cell, then publishes the cell's address to `Core` (RW-19b S9).
+    fn make_handle(ws: Self) -> RootCell<Self> {
+        let cell = RootCell::new(ws);
+        cell.get().core.peer.store(cell.as_ptr(), Ordering::Release);
+        cell
     }
 
     // The torrent is a separate object: the borrow is not tied to `self`, so tasks can be changed while it is read.
@@ -600,6 +638,8 @@ fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
         return;
     }
     // [deviation: webseed.010]
+    // [upstream-bug: UB-webseed-001] upstream reads `dead` before it takes the lock (webseed.cc:410-415); here the
+    // liveness check runs under the session lock, the same lock `Drop` clears `live` under
     let _lock = RecursiveRawGuard::new(core.session_mutex.clone());
     if !core.task_live(key.id) {
         return;
@@ -623,15 +663,45 @@ fn makeUrl(base_url: &[u8], name: &[u8], out: &mut tr_urlbuf) {
 
 // ---- the peer interface -----------------------------------------------------------------------------------------
 
-impl tr_webseed__virtual for tr_webseed_impl {
+impl tr_webseed__virtual for RootCell<tr_webseed_impl> {
     fn base(&self) -> &tr_webseed {
-        &self.base
+        &self.get().base
     }
     fn base_mut(&mut self) -> &mut tr_webseed {
-        &mut self.base
+        &mut self.get_mut().base
     }
     fn get_view(&self) -> tr_webseed_view {
-        tr_webseed_impl::get_view(self)
+        self.get().get_view()
+    }
+}
+
+/// The swarm's handle forwards the peer interface to the object (each call statement-scoped); the published
+/// `*mut dyn tr_peer__virtual` is the object's own impl below. `maybe_cancel_block_request` keeps the trait default, as
+/// the object does.
+impl tr_peer__virtual for RootCell<tr_webseed_impl> {
+    fn base(&self) -> &tr_peer {
+        tr_peer__virtual::base(self.get())
+    }
+    fn base_mut(&mut self) -> &mut tr_peer {
+        tr_peer__virtual::base_mut(self.get_mut())
+    }
+    fn get_piece_speed(&self, now: u64, direction: tr_direction) -> tr_peer__Speed {
+        tr_peer__virtual::get_piece_speed(self.get(), now, direction)
+    }
+    fn display_name(&self) -> Vec<u8> {
+        tr_peer__virtual::display_name(self.get())
+    }
+    fn has(&self) -> &tr_bitfield {
+        tr_peer__virtual::has(self.get())
+    }
+    fn active_req_count(&self, dir: tr_direction) -> usize {
+        tr_peer__virtual::active_req_count(self.get(), dir)
+    }
+    fn request_blocks(&mut self, block_spans: &[tr_block_span_t]) {
+        tr_peer__virtual::request_blocks(self.get_mut(), block_spans)
+    }
+    fn ban(&mut self) {
+        tr_peer__virtual::ban(self.get_mut())
     }
 }
 
@@ -678,7 +748,7 @@ impl tr_peer__virtual for tr_webseed_impl {
 
 impl tr_webseed {
     pub fn create(torrent: *mut tr_torrent, url: &[u8], callback: tr_peer_callback_webseed, callback_data: *mut c_void) -> Option<Box<dyn tr_webseed__virtual>> {
-        Some(tr_webseed_impl::new(torrent, url, callback, callback_data) as Box<dyn tr_webseed__virtual>)
+        Some(Box::new(tr_webseed_impl::make_handle(tr_webseed_impl::new(torrent, url, callback, callback_data))) as Box<dyn tr_webseed__virtual>)
     }
     /// RW-15f item 6: a webseed whose events go to `swarm` (a copy of the swarm's allocation root) through
     /// `tr_swarm::peer_callback_webseed`; the pair cannot be mismatched. `Core` keeps the address as `usize`, as `create`.
@@ -691,12 +761,12 @@ impl tr_webseed {
 /// a closure to run on another thread.
 #[cfg(test)]
 pub(crate) fn bug72_create(tor: *mut tr_torrent, callback: tr_peer_callback_webseed) -> (Box<dyn tr_webseed__virtual>, Box<dyn FnOnce() + Send>) {
-    let ws = tr_webseed_impl::new(tor, b"http://127.0.0.1:1/", callback, std::ptr::null_mut());
-    let core = ws.core.clone();
+    let ws = tr_webseed_impl::make_handle(tr_webseed_impl::new(tor, b"http://127.0.0.1:1/", callback, std::ptr::null_mut()));
+    let core = ws.get().core.clone();
     let key = TaskKey { slot: 0, id: 777_777 };
     core.limiter(|l| l.task_started());
     core.shared.lock().unwrap().live.insert(key.id);
-    (ws as Box<dyn tr_webseed__virtual>, Box::new(move || on_data_received(&core, key, 1)))
+    (Box::new(ws) as Box<dyn tr_webseed__virtual>, Box::new(move || on_data_received(&core, key, 1)))
 }
 
 #[cfg(test)]

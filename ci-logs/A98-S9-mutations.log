@@ -29,3 +29,47 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1937 filtered ou
 === M9d rc=101
 fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
 === reverted
+=== 2026-11-22T00:33:02Z S9 mutations
+=== fmt rc=0
+=== M9b: make_handle without the store (Core.peer stays null) (G9a)
+410d409
+<         cell.get().core.peer.store(cell.as_ptr(), Ordering::Release);
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent' (307) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:547:9:
+assertion `left == right` failed: (done, ranges 0 >= 1, not downloading)
+  left: (false, false, true)
+ right: (true, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1939 filtered out; finished in 30.17s
+error: test failed, to rerun pass `-p libtransmission --lib`
+=== M9b rc=101
+=== M9e: the handle's peer base is its own (fresh tr_peer per call), not the object's (G9b)
+683c683
+<         tr_peer__virtual::base(self.get())
+---
+>         Box::leak(Box::new(tr_peer::new(self.get().tor())))
+686c686
+<         tr_peer__virtual::base_mut(self.get_mut())
+---
+>         Box::leak(Box::new(tr_peer::new(self.get().tor())))
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces' (594) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:585:9:
+assertion `left == right` failed: (ranges, stable for 7 s, not downloading)
+  left: (115819, false, false)
+ right: (2, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1939 filtered out; finished in 60.31s
+error: test failed, to rerun pass `-p libtransmission --lib`
+=== M9e rc=101
+=== M9f: the handle's ban forwards to nothing (G9b)
+704c704
+<         tr_peer__virtual::ban(self.get_mut())
+---
+>         let _ = self;
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces' (116713) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:585:9:
+assertion `left == right` failed: (ranges, stable for 7 s, not downloading)
+  left: (137189, false, false)
+ right: (2, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1939 filtered out; finished in 60.34s
+error: test failed, to rerun pass `-p libtransmission --lib`
+=== M9f rc=101
+=== reverted

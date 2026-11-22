@@ -520,7 +520,10 @@ fn ws_snapshot(session: *mut tr_session, tor: *mut tr_torrent) -> (bool, bool) {
     let addr = tor as usize;
     on_session(session, move || {
         let tor = torr(addr as *const tr_torrent);
-        (tor.has_all(), crate::peer_mgr::tr_peerMgrWebseed(tor, 0).is_downloading)
+        (
+            tor.has_all(),
+            crate::peer_mgr::tr_peerMgrWebseed(tor, 0).is_downloading,
+        )
     })
 }
 
@@ -586,3 +589,47 @@ TEST_F!(
         );
     }
 );
+
+// ---- RW-19b S9 Miri check MS9a (no session): the address of a `RootCell`'s object survives the retags of the Box that
+// owns the handle (a move into a Vec, a reallocation, `&mut **b` upcast to a raw trait pointer as the swarm's bad-piece
+// loop does, a protected `&mut` from `get_mut` passed to a fn), and a write through the address afterwards is defined
+// under Stacked and Tree Borrows. Run: `MIRI_ONLY=rw19b_s9_miri scripts/miri.sh rw10_webseed_golden` (and MIRI_TREE=1).
+struct Probe {
+    x: u64,
+}
+trait ProbeOwner {
+    fn bump(&mut self);
+    fn read(&self) -> u64;
+}
+fn bump_probe(p: &mut Probe) {
+    p.x += 1;
+}
+impl ProbeOwner for RootCell<Probe> {
+    fn bump(&mut self) {
+        bump_probe(self.get_mut())
+    }
+    fn read(&self) -> u64 {
+        self.get().x
+    }
+}
+
+#[test]
+fn rw19b_s9_miri_root_cell_survives_owner_retags() {
+    let cell = RootCell::new(Probe { x: 0 });
+    let p = cell.as_ptr();
+    let mut v: Vec<Option<Box<dyn ProbeOwner>>> = Vec::new();
+    v.push(Some(Box::new(cell)));
+    v.shrink_to_fit();
+    v.push(None);
+    let b = v[0].as_mut().unwrap();
+    let raw: *mut dyn ProbeOwner = &mut **b as *mut dyn ProbeOwner;
+    // SAFETY: raw and p point into live allocations owned by v; no reference to either is live across the block (the probe's point)
+    let via_p = unsafe {
+        (*raw).bump();
+        (*p).x += 1;
+        (*p).x
+    };
+    assert_eq!(v[0].as_ref().unwrap().read(), 2);
+    assert_eq!(via_p, 2);
+    drop(v);
+}
