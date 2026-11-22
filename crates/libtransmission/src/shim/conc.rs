@@ -284,6 +284,14 @@ impl RecursiveMutex {
     }
 }
 
+#[cfg(test)]
+impl RecursiveMutex {
+    /// RW-19d H1 (test only): whether the calling thread owns this mutex.
+    pub(crate) fn held_by_current_thread(&self) -> bool {
+        unpoison(self.st.lock()).thread == Some(thread::current().id())
+    }
+}
+
 impl RawLock for RecursiveMutex {
     fn acquire(&self) {
         let me = thread::current().id();

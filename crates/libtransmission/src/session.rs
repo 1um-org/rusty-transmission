@@ -5630,9 +5630,22 @@ pub unsafe fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enable
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->useIncompleteDir(enabled);
+    #[cfg(test)]
+    rw19d_hook("incomplete_dir", session);
     // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).useIncompleteDir__2(enabled) };
 //| }
+}
+// RW-19d H1 (test only, tests/rw19d_regress.rs): called just before tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled
+// form their `&mut tr_session`; the test's hook records whether the calling thread holds the session lock there.
+#[cfg(test)]
+pub(crate) static RW19D_HOOK: std::sync::Mutex<Option<fn(&'static str, *mut tr_session)>> = std::sync::Mutex::new(None);
+#[cfg(test)]
+pub(crate) fn rw19d_hook(site: &'static str, session: *mut tr_session) {
+    let hook = *RW19D_HOOK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(h) = hook {
+        h(site, session);
+    }
 }
 //|
 //| bool tr_sessionIsIncompleteDirEnabled(tr_session const* session)
@@ -7262,6 +7275,8 @@ pub unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
     // SAFETY: session is live (asserted above, as upstream); the quiet call's `&mut tr_session` ends with its
     // statement, and the emit borrows only the blocklists_ field (shared) across the observers' re-entry
     unsafe {
+        #[cfg(test)]
+        rw19d_hook("blocklist", session);
         (*session).set_blocklist_enabled_quiet(enabled);
         (*session).blocklists_.emit_changed();
     }
