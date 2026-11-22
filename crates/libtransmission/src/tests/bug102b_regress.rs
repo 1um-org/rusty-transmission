@@ -66,6 +66,16 @@ impl Drop for Probe {
     }
 }
 
+// the placeholder that mem::replace leaves in timer_maker_ until the wrapper is stored; makes no timers
+#[cfg(target_os = "linux")]
+struct NoTimerMaker;
+#[cfg(target_os = "linux")]
+impl TimerMaker for NoTimerMaker {
+    fn create(&self) -> Option<Box<dyn Timer>> {
+        None
+    }
+}
+
 // T6: wraps the session's timer maker. `timer_maker_` is declared right after `settings_` in tr_session, so when the
 // closer's member drops reach it, `settings_` is already dropped: its Drop tells a late closure (base only) that a
 // read of settings_ now reads freed memory, with no timing margin.
@@ -134,15 +144,13 @@ TEST_F!(
             tr_session::run_in_session_thread(
                 session,
                 move || {
-                    // SAFETY: on the session thread, the only user of timer_maker_, with the live session; the old
-                    // maker moves into the wrapper whole (its heap object keeps its address); timer_maker_ is not an Option
-                    // since RS-05, so the old Box is read out and the wrapper written over it with no drop of the old value
+                    // SAFETY: on the session thread, the only user of timer_maker_ (the test thread waits on ack_rx),
+                    // with the live session; mem::replace keeps a valid owned Box in the field at every step; the old
+                    // maker moves into the wrapper whole (its heap object keeps its address, which tr_peerMgr holds)
                     unsafe {
-                        let inner = std::ptr::read(&(*sp.get()).timer_maker_);
-                        std::ptr::write(
-                            &mut (*sp.get()).timer_maker_,
-                            Box::new(DropSignalTimerMaker { inner, tx: td_tx }),
-                        );
+                        let tm = &mut (*sp.get()).timer_maker_;
+                        let inner = std::mem::replace(tm, Box::new(NoTimerMaker));
+                        *tm = Box::new(DropSignalTimerMaker { inner, tx: td_tx });
                     }
                     let _ = ack_tx.send(std::thread::current().id());
                 },

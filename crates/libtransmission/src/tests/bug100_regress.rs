@@ -214,6 +214,16 @@ fn arm_session_thread_panic(
         .expect("session thread did not arm the timer");
 }
 
+// the placeholder that mem::replace leaves in timer_maker_ until the wrapper is stored; makes no timers
+#[cfg(target_os = "linux")]
+struct NoTimerMaker;
+#[cfg(target_os = "linux")]
+impl TimerMaker for NoTimerMaker {
+    fn create(&self) -> Option<Box<dyn Timer>> {
+        None
+    }
+}
+
 // T3: wraps the session's timer maker; its drop (field 48, before session_thread_) frees the maker and then panics.
 #[cfg(target_os = "linux")]
 struct PanicOnDropTimerMaker {
@@ -335,15 +345,13 @@ TEST_F!(
             tr_session::run_in_session_thread(
                 session,
                 move || {
-                    // SAFETY: on the session thread, the only user of timer_maker_, with the live session; the old
-                    // maker moves into the wrapper whole (its heap object keeps its address); timer_maker_ is not an Option
-                    // since RS-05, so the old Box is read out and the wrapper written over it with no drop of the old value
+                    // SAFETY: on the session thread, the only user of timer_maker_ (the test thread waits on ack_rx),
+                    // with the live session; mem::replace keeps a valid owned Box in the field at every step; the old
+                    // maker moves into the wrapper whole (its heap object keeps its address, which tr_peerMgr holds)
                     unsafe {
-                        let inner = std::ptr::read(&(*sp.get()).timer_maker_);
-                        std::ptr::write(
-                            &mut (*sp.get()).timer_maker_,
-                            Box::new(PanicOnDropTimerMaker { inner: Some(inner) }),
-                        );
+                        let tm = &mut (*sp.get()).timer_maker_;
+                        let inner = std::mem::replace(tm, Box::new(NoTimerMaker));
+                        *tm = Box::new(PanicOnDropTimerMaker { inner: Some(inner) });
                     }
                     let _ = ack_tx.send(());
                 },
