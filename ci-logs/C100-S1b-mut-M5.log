@@ -1,0 +1,38 @@
+# RW-31f S1b mutation M5 (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..6af554eb 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1042,7 +1042,7 @@ impl LoopCore {
+             self.wake();
+         }
+         let mut st = lk(&self.state);
+-        while st.running.is_some_and(|(_, t)| t != me) {
++        while st.running.is_some() /* MUT M5: free waits regardless of thread */ {
+             st = self.idle.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+         }
+         drop(st);
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one -- --exact
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.40s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one ... FAILED
+
+failures:
+
+---- tests::rw31f_ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one stdout ----
+
+thread 'tests::rw31f_ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one' (282) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:34:49:
+m5-own-free did not end within 5s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2074 filtered out; finished in 5.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

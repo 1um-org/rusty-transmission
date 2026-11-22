@@ -1,0 +1,62 @@
+# RW-31f S1b mutation K6 (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..f2b3abd5 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -643,7 +643,7 @@ impl LoopCore {
+                 let now = Instant::now();
+                 let due = st.next_deadline().is_some_and(|d| d <= now);
+                 // K6: the pre-poll snapshot is a boundary in activation sequence, not a count
+-                (now, due, st.seq, st.seq, st.sched.act_seq)
++                (now, due, st.seq, st.seq, st.sched.active.len() as u64 /* MUT K6: count-based snapshot */)
+             };
+             if polled.is_err() {
+                 // event.c:1994-1998: if (res == -1) { retval = -1; goto done; }
+@@ -696,15 +696,18 @@ impl LoopCore {
+     // with None until it is empty (entries appended while draining included). Activations made by these callbacks are
+     // appended at the tail (event.c:3393). An `Activation::Event` whose event lost its active state is skipped and not
+     // counted. Called only from `run_loop` (unsafe fn: loop-thread contract).
+-    fn run_active(&self, snap_end: Option<u64>) -> i32 {
++    fn run_active(&self, mut snap_end: Option<u64>) -> i32 {
+         let mut n = 0;
+         loop {
+             let turn = {
+                 let mut st = lk(&self.state);
+-                if let Some(end) = snap_end {
+-                    if !st.sched.active.front().is_some_and(|(seq, _)| *seq <= end) {
++                if let Some(end) = snap_end.as_mut() {
++                    if *end == 0 {
+                         break;
+                     }
++                    if !st.sched.active.is_empty() {
++                        *end -= 1;
++                    }
+                 }
+                 let Some((_, a)) = st.sched.active.pop_front() else { break };
+                 match a {
+# command: scripts/dev.sh cargo test -p libtransmission --lib -- --exact tests::rw31f_ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.81s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count ... FAILED
+
+failures:
+
+---- tests::rw31f_ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count stdout ----
+
+thread 'rw31f-unit-k6-boundary' (283) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1173:9:
+assertion `left == right` failed
+  left: ["C", "Y", "F"]
+ right: ["C", "F", "Y"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2074 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

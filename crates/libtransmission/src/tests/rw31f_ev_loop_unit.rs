@@ -158,6 +158,54 @@ fn ev_loop_poll_restored_after_panicking_callback() {
         assert_eq!(unsafe { lp.run(EVLOOP_NONBLOCK as i32) }, 1);
         assert_eq!(ran.load(Ordering::SeqCst), 1);
         assert!(test_hooks::poll_present(base));
+        // K7 (S1 fix, addendum sec. 6): a fan-out callback panics; the sibling collected after it on the same fd and a
+        // second ready fd both run in the next EVLOOP_ONCE run (re-queued at the front / re-armed by the unwind path)
+        let core = crate::ev_loop::loop_of(base as usize).expect("live loop");
+        let (x, _xp) = readable_pair();
+        let (y, _yp) = readable_pair();
+        let counter = |n: &Arc<AtomicUsize>| {
+            let n = n.clone();
+            Box::new(move |_fd: i32| {
+                n.fetch_add(1, Ordering::SeqCst);
+            }) as Box<dyn FnMut(i32) + Send>
+        };
+        let (sib, yran) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let sid = core.watch_fd(x.as_raw_fd(), counter(&sib)).unwrap();
+        let armed = Arc::new(AtomicBool::new(true));
+        let armed2 = armed.clone();
+        // armed after the sibling: newest-armed first, so it runs before the sibling
+        let pid = core
+            .watch_fd(
+                x.as_raw_fd(),
+                Box::new(move |_fd| {
+                    if armed2.swap(false, Ordering::SeqCst) {
+                        panic!("fan-out callback panics (expected by the test)");
+                    }
+                }),
+            )
+            .unwrap();
+        let yid = core.watch_fd(y.as_raw_fd(), counter(&yran)).unwrap();
+        // SAFETY: as above.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            lp.run(EVLOOP_ONCE as i32)
+        }));
+        assert!(r.is_err(), "the fan-out panic reaches the caller of run");
+        assert!(!armed.load(Ordering::SeqCst), "the panicking callback ran");
+        assert_eq!(sib.load(Ordering::SeqCst), 0, "the sibling was not reached");
+        let y1 = yran.load(Ordering::SeqCst);
+        // SAFETY: as above.
+        assert_eq!(unsafe { lp.run((EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32) }, 0);
+        assert!(
+            sib.load(Ordering::SeqCst) >= 1,
+            "the sibling collected after the panic runs in the next run"
+        );
+        assert!(
+            yran.load(Ordering::SeqCst) > y1,
+            "the second ready fd is served in the next run"
+        );
+        core.remove_watch(&[sid], false);
+        core.remove_watch(&[pid], false);
+        core.remove_watch(&[yid], false);
     });
 }
 
@@ -933,6 +981,199 @@ fn ev_loop_timeouts_once_and_loopexit_tv() {
         );
         event_free(evt);
         assert_eq!(run(base, EVLOOP_NONBLOCK), 1, "nothing left");
+        event_base_free(base);
+    });
+}
+
+// ---- S1 fix (design addendum S1/S2 sec. 6, 7.1; review M5): helpers that hold the unsafe calls of the new tests ----
+
+fn add_tv(ev: *mut event, d: Duration) -> i32 {
+    let tv = tv_of(d);
+    // SAFETY: tv is a live, aligned timeval for the call.
+    unsafe { event_add(ev, &tv) }
+}
+/// event_base_once(base, fd, what, cb, arg, NULL)
+fn once(base: *mut event_base, fd: i32, what: u32, cb: event_callback_fn, arg: *mut c_void) -> i32 {
+    // SAFETY: the callers pass a callback that may run on the base's loop thread (each test names that thread) with an
+    // `arg` that outlives the base; a null tv.
+    unsafe { event_base_once(base, fd, what as c_short, cb, arg, std::ptr::null()) }
+}
+
+/// A callback that signals `entered`, then waits on a gate nobody opens for `hold`, then sets `returned`.
+struct Block {
+    entered: AtomicBool,
+    returned: AtomicBool,
+    gate: (Mutex<bool>, std::sync::Condvar),
+    hold: Duration,
+}
+fn block() -> Arc<Block> {
+    Arc::new(Block {
+        entered: AtomicBool::new(false),
+        returned: AtomicBool::new(false),
+        gate: (Mutex::new(false), std::sync::Condvar::new()),
+        hold: deadline_ms(300),
+    })
+}
+// SAFETY: arg is the test's Arc<Block>, kept alive by the test until its looper has been joined.
+unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    let b = &*(arg as *const Block);
+    b.entered.store(true, Ordering::SeqCst);
+    let (m, cv) = &b.gate;
+    let _ = cv.wait_timeout_while(m.lock().unwrap(), b.hold, |open| !*open);
+    b.returned.store(true, Ordering::SeqCst);
+}
+// K1 case: a looper runs one pass whose callback blocks; the test thread frees the base (and the event) while it runs
+fn free_while_callback_runs(use_once: bool) {
+    let b = block();
+    let arg = Arc::as_ptr(&b) as *mut c_void;
+    let base = event_base_new();
+    let bkey = Key(base as usize);
+    let ev = if use_once {
+        assert_eq!(once(base, -1, EV_TIMEOUT, Some(on_block), arg), 0);
+        None
+    } else {
+        // SAFETY: on_block runs on the looper below (the one thread that runs the base); b outlives the looper.
+        let ev = unsafe { event_new(base, -1, 0, Some(on_block), arg) };
+        assert!(!ev.is_null());
+        event_active(ev, 0, 0);
+        Some(Key(ev as usize))
+    };
+    let looper = std::thread::spawn(move || run(bkey.base(), EVLOOP_ONCE | EVLOOP_NONBLOCK));
+    assert!(
+        wait_until(deadline_ms(5_000), || b.entered.load(Ordering::SeqCst)),
+        "the callback started"
+    );
+    event_base_free(base);
+    if let Some(ev) = ev {
+        event_free(ev.ev());
+    }
+    assert!(
+        b.returned.load(Ordering::SeqCst),
+        "event_base_free returned while the callback still ran on the loop thread"
+    );
+    let r = looper.join().unwrap();
+    assert!(r == 0 || r == -1, "loop result {r}");
+}
+
+/// K1: event_base_free from another thread waits while the loop thread runs an event_new callback of the base;
+/// after it (and event_free) returned, the callback has returned, so the caller may free `arg`.
+#[test]
+fn ev_loop_event_base_free_waits_for_running_event_callback() {
+    watchdog("k1-event", deadline_ms(10_000), || {
+        free_while_callback_runs(false)
+    });
+}
+
+/// K1: the same for an event_base_once(.., NULL tv) callback (it carries the running marker too).
+#[test]
+fn ev_loop_event_base_free_waits_for_running_once_callback() {
+    watchdog("k1-once", deadline_ms(10_000), || {
+        free_while_callback_runs(true)
+    });
+}
+
+/// K2: event_free of the last fd event from another thread wakes the loop blocked in its poll; loop(0) returns 1.
+#[test]
+fn ev_loop_cross_thread_free_of_last_fd_event_ends_loop_0() {
+    watchdog("k2-del", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let c = ctx("idle", &log, || {});
+        let (x, _peer) = UnixStream::pair().unwrap();
+        x.set_nonblocking(true).unwrap();
+        let base = event_base_new();
+        let bkey = Key(base as usize);
+        let ev = new_event(base, x.as_raw_fd(), EV_READ | EV_PERSIST, &c);
+        assert_eq!(add(ev), 0);
+        let (tx, rx) = mpsc::channel();
+        let _looper = std::thread::spawn(move || {
+            let _ = tx.send(run(bkey.base(), 0));
+        });
+        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(base)));
+        event_free(ev);
+        assert_eq!(
+            rx.recv_timeout(deadline_ms(1_000)),
+            Ok(1),
+            "loop(0) ends when its last fd event is freed from another thread"
+        );
+        assert!(log.lock().unwrap().is_empty());
+        event_base_free(base);
+    });
+}
+
+/// K2: event_base_free from another thread wakes a loop polling with EVLOOP_NO_EXIT_ON_EMPTY; it returns -1.
+#[test]
+fn ev_loop_event_base_free_wakes_a_polling_loop() {
+    watchdog("k2-free", deadline_ms(10_000), || {
+        let base = event_base_new();
+        let bkey = Key(base as usize);
+        let (tx, rx) = mpsc::channel();
+        let _looper = std::thread::spawn(move || {
+            let _ = tx.send(run(bkey.base(), EVLOOP_NO_EXIT_ON_EMPTY));
+        });
+        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(base)));
+        event_base_free(base);
+        assert_eq!(
+            rx.recv_timeout(deadline_ms(1_000)),
+            Ok(-1),
+            "the loop of a freed base returns -1"
+        );
+    });
+}
+
+/// Review M5: a callback frees its own base (then its own event): no wait on the loop thread; the loop returns -1 at
+/// the top of its next pass.
+#[test]
+fn ev_loop_callback_frees_its_own_base_returns_minus_one() {
+    watchdog("m5-own-free", deadline_ms(5_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let base = event_base_new();
+        let bkey = Key(base as usize);
+        let ev_key = Arc::new(AtomicUsize::new(0));
+        let ev_key2 = ev_key.clone();
+        let c = ctx("free", &log, move || {
+            event_base_free(bkey.base());
+            event_free(Key(ev_key2.load(Ordering::SeqCst)).ev());
+        });
+        let ev = new_event(base, -1, 0, &c);
+        ev_key.store(ev as usize, Ordering::SeqCst);
+        event_active(ev, 0, 0);
+        assert_eq!(run(base, 0), -1, "the loop of its freed base returns -1");
+        assert_eq!(*log.lock().unwrap(), vec!["free"]);
+        assert_eq!(run(base, EVLOOP_NONBLOCK), -1, "the key misses now");
+    });
+}
+
+/// K6: the pre-poll snapshot is a boundary, not a count: C (queued before the poll) deletes X (queued after it) and
+/// activates Y; a ready fd event F runs before Y (event.c:3393: Y joins the tail behind the fd activations).
+#[test]
+fn ev_loop_snapshot_is_a_boundary_not_a_count() {
+    watchdog("k6-boundary", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let (f, _peer) = readable_pair();
+        let base = event_base_new();
+        let keys = Arc::new(Mutex::new((0usize, 0usize)));
+        let keys2 = keys.clone();
+        let cc = ctx("C", &log, move || {
+            let (x, y) = *keys2.lock().unwrap();
+            assert_eq!(event_del(Key(x).ev()), 0);
+            event_active(Key(y).ev(), 0, 0);
+        });
+        let cx = ctx("X", &log, || {});
+        let cy = ctx("Y", &log, || {});
+        let cf = ctx("F", &log, || {});
+        let evc = new_event(base, -1, 0, &cc);
+        let evx = new_event(base, -1, 0, &cx);
+        let evy = new_event(base, -1, 0, &cy);
+        let evf = new_event(base, f.as_raw_fd(), EV_READ | EV_PERSIST, &cf);
+        *keys.lock().unwrap() = (evx as usize, evy as usize);
+        assert_eq!(add(evf), 0);
+        event_active(evc, 0, 0);
+        event_active(evx, 0, 0);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(*log.lock().unwrap(), vec!["C", "F", "Y"]);
+        for e in [evc, evx, evy, evf] {
+            event_free(e);
+        }
         event_base_free(base);
     });
 }

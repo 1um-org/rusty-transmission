@@ -1,0 +1,39 @@
+# RW-31f S1b mutation K1b (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..b4c6ca17 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -716,7 +716,7 @@ impl LoopCore {
+                     }
+                     Activation::Once(f) => {
+                         // K1 (H6 for once callbacks): the marker is set in the section that pops it
+-                        st.running = Some((Running::Once, std::thread::current().id()));
++                        // MUT K1b: Activation::Once popped without the marker
+                         Turn::Now(f)
+                     }
+                     Activation::Event(id) => {
+# command: scripts/dev.sh cargo test -p libtransmission --lib rw31f_ev_loop_unit::ev_loop_event_base_free_waits
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.71s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... FAILED
+
+failures:
+
+---- tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback stdout ----
+
+thread 'rw31f-unit-k1-once' (286) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1050:5:
+event_base_free returned while the callback still ran on the loop thread
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 2073 filtered out; finished in 0.31s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

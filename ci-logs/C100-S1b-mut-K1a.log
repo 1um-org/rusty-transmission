@@ -1,0 +1,46 @@
+# RW-31f S1b mutation K1a (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..841b278b 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1042,7 +1042,7 @@ impl LoopCore {
+             self.wake();
+         }
+         let mut st = lk(&self.state);
+-        while st.running.is_some_and(|(_, t)| t != me) {
++        while false /* MUT K1a: free returns without the wait */ && st.running.is_some_and(|(_, t)| t != me) {
+             st = self.idle.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+         }
+         drop(st);
+# command: scripts/dev.sh cargo test -p libtransmission --lib rw31f_ev_loop_unit::ev_loop_event_base_free_waits
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.34s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... FAILED
+test tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... FAILED
+
+failures:
+
+---- tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback stdout ----
+
+thread 'rw31f-unit-k1-event' (357) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1050:5:
+event_base_free returned while the callback still ran on the loop thread
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback stdout ----
+
+thread 'rw31f-unit-k1-once' (360) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1050:5:
+event_base_free returned while the callback still ran on the loop thread
+
+
+failures:
+    tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback
+    tests::rw31f_ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2073 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

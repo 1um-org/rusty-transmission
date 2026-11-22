@@ -1,0 +1,11 @@
+   Compiling errno v0.3.14
+   Compiling signal-hook v0.3.18
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+   Compiling signal-hook-registry v1.4.8
+   Compiling signal-hook-mio v0.2.5
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.21s
+rc=0

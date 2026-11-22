@@ -3,12 +3,13 @@
 // [no-equivalent: Rust-only; our own design (docs/audit/batches/C100/RW-31f-design.md r4, sec. 2.0-2.5), not a 1:1
 // module: C lines are quoted as plain comments, as timer_ev.rs does for epoll.c, never as `//|` lines.]
 //
-// Stage S1 part 1 (beside libevent): this module holds the loop core of a native base (`LoopCore`: one mio Poll, one
-// Waker, one `state` mutex with the scheduling state `LoopSched`, the per-fd registration `fds` and a deadline heap for
-// evcompat timer events), `EvLoop` (owner of a native base), `ActiveEvent` (the Rust form of event_new + event_active),
-// and `evcompat`. Nothing in timer_ev.rs, utils_ev.rs or session_thread.rs uses it yet: the bridge (EvTimer, FdWatch,
-// IoWatch) is attached to native bases in a later step of S1, where `LoopSched`, the fd table and the turn rules below
-// become the bridge's (design sec. 2.4: `BridgeState` gains `fds` and `sched`).
+// Stage S1 (beside libevent; design addendum S1/S2 sec. 1, D-10607): this module holds the ONE loop object of a native
+// base (`LoopCore`: one mio Poll, one Waker, one `state` mutex with the scheduling state `LoopSched`, the per-fd
+// registration `fds`, one deadline heap with one arming sequence, one running slot), `EvLoop` (owner of a native base),
+// `ActiveEvent` (the Rust form of event_new + event_active) and `evcompat`. The bridge in timer_ev.rs forwards to the
+// bridge-facing API below (`arm_timer`, `watch_fd`, `add_io_watch`, ...) for a native base: EvTimer, FdWatch and the two
+// directions of an IoWatch are entries of the one `events` map and their callbacks run as turns of this loop. Libevent
+// bases keep the bridge's own machinery until S2 deletes it.
 //
 // Rules (design sec. 2.1-2.4), each written where it is implemented:
 // - one pass = [pre-poll activations (snapshot)] [fd callbacks, per fd newest-armed first] [due timers] [activations made
@@ -61,12 +62,14 @@ fn new_key() -> usize {
     KEY_BASE | NEXT_KEY.fetch_add(1, Ordering::Relaxed)
 }
 // native bases by key. The registry owns the loop of a base made by evcompat `event_base_new` (the C API has no owner
-// object); `event_base_free` (and `Drop for EvLoop`) removes it. No other lock is held while this one is.
+// object); `event_base_free` (and `Drop for EvLoop`) removes it. No other lock is held while this one is (lock order,
+// review M9: `Bridge::for_base` in timer_ev.rs calls `loop_of` before it takes its BRIDGES registry, never under it).
 static LOOPS: Mutex<BTreeMap<usize, Arc<LoopCore>>> = Mutex::new(BTreeMap::new());
 // evcompat events by key: (their loop, their id in that loop). No other lock is held while this one is.
 static EV_KEYS: Mutex<BTreeMap<usize, (Weak<LoopCore>, u64)>> = Mutex::new(BTreeMap::new());
 
-fn loop_of(key: usize) -> Option<Arc<LoopCore>> {
+/// The live loop of a native base key (None: never issued or freed). The bridge's native key lookup (addendum 1.4).
+pub(crate) fn loop_of(key: usize) -> Option<Arc<LoopCore>> {
     lk(&LOOPS).get(&key).cloned()
 }
 fn event_of(key: usize) -> Option<(Arc<LoopCore>, u64)> {
@@ -89,7 +92,10 @@ pub(crate) enum Activation {
 /// The scheduling state of one loop; guarded by the loop's one `state` mutex (invariant W, design sec. 2.3).
 #[derive(Default)]
 pub(crate) struct LoopSched {
-    pub(crate) active: VecDeque<Activation>,
+    /// (activation sequence, activation): the sequence marks the pre-poll boundary of a pass (K6)
+    pub(crate) active: VecDeque<(u64, Activation)>,
+    /// the sequence of the last activation appended (incremented per push, under `state`)
+    pub(crate) act_seq: u64,
     pub(crate) got_term: bool,
     pub(crate) running_loop: bool,
     pub(crate) loop_thread: Option<ThreadId>,
@@ -115,6 +121,11 @@ impl LoopSched {
         }
         false
     }
+    /// appends `a` at the tail of the active queue (event.c:3393) with the next activation sequence
+    pub(crate) fn push_back(&mut self, a: Activation) {
+        self.act_seq += 1;
+        self.active.push_back((self.act_seq, a));
+    }
 }
 
 // ---- events (design sec. 2.2, 2.4, 2.5) ----
@@ -128,10 +139,23 @@ enum EvCb {
     /// event_base_loopexit with a non-zero tv: its turn appends `Activation::Exit`
     Exit,
 }
+// The two entry kinds (addendum 1.3). `Ev`: evcompat events, ActiveEvent, FdWatch, EvTimer: libevent's rules (lazy
+// one-shot deletion at the event's own turn, event.c:1647-1651; `add` is a no-op on an inserted or active event,
+// event.c:2647-2648). `Io`: one direction of an IoWatch (DEV timer_ev.007; libevent's two non-persistent events of
+// tr_peerIo, peer-io.cc:204-205), with the rules of today's bridge io source (timer_ev.rs:839-871, 924-1003): eager
+// disarm before any callback of the fd, arm while active, forced MOD at every arming change, no lazy deletion at its
+// turn, kept alive by `io_watches`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Ev,
+    Io,
+}
 struct EvEvent {
     fd: i32,
-    // EV_READ | EV_WRITE | EV_PERSIST of event_new (EV_TIMEOUT has no effect there)
+    // EV_READ | EV_WRITE | EV_PERSIST of event_new (EV_TIMEOUT has no effect there); an EvTimer entry is PERSIST with no
+    // fd part (review M1: its re-arming is decided by `Armed.repeat` alone, never by a lazy deletion at its turn)
     what: i16,
+    kind: Kind,
     cb: EvCb,
     // the fd part is pending (EVLIST_INSERTED)
     inserted: bool,
@@ -144,6 +168,9 @@ struct EvEvent {
     queued: bool,
 }
 impl EvEvent {
+    fn new(fd: i32, what: i16, kind: Kind, cb: EvCb) -> EvEvent {
+        EvEvent { fd, what, kind, cb, inserted: false, arm_seq: 0, active: None, queued: false }
+    }
     fn persistent(&self) -> bool {
         self.what & PERSIST != 0
     }
@@ -172,10 +199,16 @@ struct Armed {
     gen: u64,
     repeat: Option<Duration>,
 }
+// what the loop thread runs now: the turn of an entry, or an `Activation::Once` closure (K1: once callbacks carry the
+// marker too, so `event_base_free` can wait for them)
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Running {
     Event(u64),
+    Once,
 }
+// one epoll call of `sync_fd` or `free` (test hook of the epoll call sequence, addendum 7.1): (op, fd, read, write)
+#[cfg(test)]
+pub(crate) type EpollCall = (&'static str, i32, bool, bool);
 #[derive(Default)]
 struct CoreState {
     sched: LoopSched,
@@ -191,14 +224,38 @@ struct CoreState {
     running: Option<(Running, ThreadId)>,
     // event_base_free ran: the loop runs no more and accepts nothing
     freed: bool,
+    // live IoWatches (Io rule 5): an IoWatch with nothing armed keeps `loop(0)` alive, as the bridge's poll event does
+    // today (timer_ev.rs:822-830)
+    io_watches: usize,
     // test hook: epoll MODs made by the level re-arm (step 4)
     #[cfg(test)]
     rearm_mods: u64,
+    // test hook: every epoll call of this base, in order
+    #[cfg(test)]
+    epoll_log: Vec<EpollCall>,
 }
 impl CoreState {
     fn next_seq(&mut self) -> u64 {
         self.seq += 1;
         self.seq
+    }
+    // the heap holds one live entry per armed timer: drop the rest once they outnumber the live ones twice over (as the
+    // bridge's compact, timer_ev.rs:588-594; called on arming and on every removal of an armed entry)
+    fn compact(&mut self) {
+        let live = self.armed.len();
+        if self.heap.len() - live.min(self.heap.len()) > 2 * live {
+            let armed = &self.armed;
+            self.heap.retain(|Reverse((_, _, id, gen))| armed.get(id).is_some_and(|a| a.gen == *gen));
+        }
+    }
+    // K2, the removal producer of invariant W (event.c:2870-2878): called in the section that removed an inserted fd
+    // part or an IoWatch; true when the caller must wake the polling loop after unlocking (nothing is left to wait for)
+    fn removal_wake(&mut self) -> bool {
+        if self.sched.polling && !self.sched.wake_pending && !self.have_events() && self.sched.active.is_empty() {
+            self.sched.wake_pending = true;
+            return true;
+        }
+        false
     }
     // the earliest live deadline; stale heap entries on top are dropped
     fn next_deadline(&mut self) -> Option<Instant> {
@@ -214,23 +271,18 @@ impl CoreState {
         let seq = self.next_seq();
         self.armed.insert(id, Armed { gen: seq, repeat });
         self.heap.push(Reverse((deadline, seq, id, seq)));
-        // the heap holds one live entry per armed timer: drop the rest once they outnumber the live ones twice over
-        let live = self.armed.len();
-        if self.heap.len() - live.min(self.heap.len()) > 2 * live {
-            let armed = &self.armed;
-            self.heap.retain(|Reverse((_, _, id, gen))| armed.get(id).is_some_and(|a| a.gen == *gen));
-        }
+        self.compact();
     }
-    // event_haveevents (event.c): an inserted fd event or an armed timeout
+    // event_haveevents (event.c): an inserted fd event or an armed timeout; plus a live IoWatch (Io rule 5)
     fn have_events(&self) -> bool {
-        !self.armed.is_empty() || !self.fds.is_empty()
+        !self.armed.is_empty() || !self.fds.is_empty() || self.io_watches > 0
     }
     // take `id` off the active queue (event_queue_remove_active)
     fn unqueue(&mut self, id: u64) {
         if let Some(ev) = self.events.get_mut(&id) {
             if ev.queued {
                 ev.queued = false;
-                self.sched.active.retain(|a| !matches!(a, Activation::Event(x) if *x == id));
+                self.sched.active.retain(|(_, a)| !matches!(a, Activation::Event(x) if *x == id));
             }
         }
     }
@@ -248,12 +300,21 @@ pub(crate) struct LoopCore {
     // test hook: Waker::wake calls
     #[cfg(test)]
     wakes: AtomicUsize,
+    // RW-31c test hooks of the io turn (Io rule 6; were the bridge's, timer_ev.rs:605-610): run in `call` for an Io
+    // turn after the marker is set and `state` released, before the closure
+    #[cfg(test)]
+    io_pause: Mutex<Option<(Duration, std::sync::mpsc::Sender<()>)>>,
+    #[cfg(test)]
+    io_hold: Mutex<Option<(std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>>,
 }
 
-// One turn of an event (r4, H6): what the loop calls, made in the one critical section that checked the event.
+// One turn (r4, H6): what the loop calls, made in the one critical section that checked the event (or popped the once).
 enum Turn {
-    Many(EvFn, i32, i16),
+    // (callback, fd, result bits, an Io turn)
+    Many(EvFn, i32, i16, bool),
     Once(Box<dyn FnOnce(i32, i16) + Send>, i32, i16),
+    // an `Activation::Once` (review M10: routed through `call`, so the RunGuard clears its marker on return and unwind)
+    Now(Box<dyn FnOnce() + Send>),
 }
 
 // clears `running` (and wakes the threads waiting on it) when the callback returns or panics
@@ -301,6 +362,10 @@ impl LoopCore {
             idle: Condvar::new(),
             #[cfg(test)]
             wakes: AtomicUsize::new(0),
+            #[cfg(test)]
+            io_pause: Mutex::new(None),
+            #[cfg(test)]
+            io_hold: Mutex::new(None),
         }))
     }
     fn wake(&self) {
@@ -327,7 +392,17 @@ impl LoopCore {
     fn sync_fd(&self, st: &mut CoreState, fd: i32, force: bool) -> std::io::Result<()> {
         let Some(entry) = st.fds.get(&fd) else { return Ok(()) };
         let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).reduce(|a, b| a | b);
+        // Io rule 4: an fd that holds an inserted Io entry is re-registered at every sync (today's `sync_io` MODs
+        // whenever registered and something stays armed, timer_ev.rs:866)
+        let force = force || entry.sources.iter().any(|id| st.events.get(id).is_some_and(|ev| ev.kind == Kind::Io));
         let token = mio::Token(entry.token);
+        #[cfg(test)]
+        let op = match (entry.registered, want) {
+            (None, Some(_)) => Some("ADD"),
+            (Some(old), Some(i)) if old != i || force => Some("MOD"),
+            (Some(_), None) => Some("DEL"),
+            _ => None,
+        };
         let r = match (entry.registered, want) {
             (None, None) => Ok(()),
             (None, Some(i)) => self.registry.register(&mut mio::unix::SourceFd(&fd), token, i),
@@ -339,6 +414,10 @@ impl LoopCore {
                 Ok(())
             }
         };
+        #[cfg(test)]
+        if let Some(op) = op {
+            st.epoll_log.push((op, fd, want.is_some_and(|i| i.is_readable()), want.is_some_and(|i| i.is_writable())));
+        }
         let entry = st.fds.get_mut(&fd).expect("fd entry");
         // a failed ADD leaves nothing registered; a failed MOD means the fd is gone from epoll (closed)
         entry.registered = if r.is_ok() { want } else { None };
@@ -349,14 +428,15 @@ impl LoopCore {
         }
         r
     }
-    // the fd part of `id` becomes pending (event_add of an fd event that is neither inserted nor active)
-    fn insert_fd(&self, st: &mut CoreState, id: u64) -> std::io::Result<()> {
+    // the fd part of `id` becomes pending in the tables (arming sequence, the fd's source list), no epoll call; returns
+    // its fd
+    fn attach_fd(st: &mut CoreState, id: u64) -> i32 {
         let seq = st.next_seq();
-        let (fd, persistent) = {
+        let fd = {
             let ev = st.events.get_mut(&id).expect("event");
             ev.inserted = true;
             ev.arm_seq = seq;
-            (ev.fd, ev.persistent())
+            ev.fd
         };
         if !st.fds.contains_key(&fd) {
             let token = st.next_seq() as usize;
@@ -364,6 +444,25 @@ impl LoopCore {
             st.fd_by_token.insert(token, fd);
         }
         st.fds.get_mut(&fd).expect("fd entry").sources.push(id);
+        fd
+    }
+    // the fd part of `id` stops being pending in the tables, no epoll call; its fd when it was inserted
+    fn detach_fd(st: &mut CoreState, id: u64) -> Option<i32> {
+        let ev = st.events.get_mut(&id)?;
+        if !ev.inserted {
+            return None;
+        }
+        ev.inserted = false;
+        let fd = ev.fd;
+        if let Some(entry) = st.fds.get_mut(&fd) {
+            entry.sources.retain(|x| *x != id);
+        }
+        Some(fd)
+    }
+    // the fd part of `id` becomes pending (event_add of an fd event that is neither inserted nor active)
+    fn insert_fd(&self, st: &mut CoreState, id: u64) -> std::io::Result<()> {
+        let fd = Self::attach_fd(st, id);
+        let persistent = st.events[&id].persistent();
         // a re-armed one-shot is a MOD even when the union stays (as the bridge's io sources); a persistent re-add with an
         // unchanged union makes no epoll call (design sec. 2.4, H2)
         let r = self.sync_fd(st, fd, !persistent);
@@ -372,27 +471,25 @@ impl LoopCore {
         }
         r
     }
-    // the fd part of `id` stops being pending (event_del, or a one-shot's deletion at its own turn)
-    fn remove_fd(&self, st: &mut CoreState, id: u64) {
-        let Some(ev) = st.events.get_mut(&id) else { return };
-        if !ev.inserted {
-            return;
-        }
-        ev.inserted = false;
-        let fd = ev.fd;
-        if let Some(entry) = st.fds.get_mut(&fd) {
-            entry.sources.retain(|x| *x != id);
-        }
+    // the fd part of `id` stops being pending (event_del, or a one-shot's deletion at its own turn); true when it was
+    // inserted
+    fn remove_fd(&self, st: &mut CoreState, id: u64) -> bool {
+        let Some(fd) = Self::detach_fd(st, id) else { return false };
         let _ = self.sync_fd(st, fd, false);
+        true
     }
-    // event_del_nolock_ of `id`: fd part, timeout, active state (event.c:2850-2900)
-    fn delete(&self, st: &mut CoreState, id: u64) {
-        self.remove_fd(st, id);
-        st.armed.remove(&id);
+    // event_del_nolock_ of `id`: fd part, timeout, active state (event.c:2850-2900); true when an inserted fd part was
+    // removed (K2). A removed armed timeout compacts the heap (addendum 1.3, as `Bridge::disarm`).
+    fn delete(&self, st: &mut CoreState, id: u64) -> bool {
+        let removed = self.remove_fd(st, id);
+        if st.armed.remove(&id).is_some() {
+            st.compact();
+        }
         st.unqueue(id);
         if let Some(ev) = st.events.get_mut(&id) {
             ev.active = None;
         }
+        removed
     }
 
     // ---- turns (r4, H6: one critical section) ----
@@ -401,9 +498,11 @@ impl LoopCore {
     // event (event.c:1647-1650 `event_del_nolock_` before the callback; a once event is freed), sets the running marker
     // and takes what to call. None when nothing is to be called (an Exit once appends `Activation::Exit` instead).
     fn take_turn(&self, st: &mut CoreState, id: u64, res: i16) -> Option<Turn> {
-        let persistent = st.events.get(&id)?.persistent();
+        let (persistent, kind) = st.events.get(&id).map(|ev| (ev.persistent(), ev.kind))?;
         st.unqueue(id);
-        if !persistent {
+        // Io turn rule (review M2): no lazy deletion; fan-out step 1 already disarmed the direction (Io rule 1), and a
+        // sibling's re-arm made since (Io rule 2) stays
+        if !persistent && kind == Kind::Ev {
             self.remove_fd(st, id);
             st.armed.remove(&id);
         }
@@ -411,7 +510,7 @@ impl LoopCore {
         ev.active = None;
         let fd = ev.fd;
         let turn = match &mut ev.cb {
-            EvCb::Many(cb) => Turn::Many(cb.clone(), fd, res),
+            EvCb::Many(cb) => Turn::Many(cb.clone(), fd, res, kind == Kind::Io),
             EvCb::Once(f) => {
                 let f = f.take();
                 st.events.remove(&id);
@@ -419,27 +518,57 @@ impl LoopCore {
             }
             EvCb::Exit => {
                 st.events.remove(&id);
-                st.sched.active.push_back(Activation::Exit);
+                st.sched.push_back(Activation::Exit);
                 return None;
             }
         };
         st.running = Some((Running::Event(id), std::thread::current().id()));
         Some(turn)
     }
-    // runs a turn with no lock held, on the clone taken in its critical section
+    // runs a turn with no lock held, on the clone taken in its critical section. Called only from `run_loop` (unsafe fn:
+    // loop-thread contract) and its steps.
     fn call(&self, turn: Turn) {
         let _running = RunGuard(self);
         match turn {
-            Turn::Many(cb, fd, res) => (lk(&cb))(fd, res),
+            Turn::Many(cb, fd, res, io) => {
+                #[cfg(test)]
+                if io {
+                    self.io_test_hooks();
+                }
+                let _ = io;
+                (lk(&cb))(fd, res)
+            }
             Turn::Once(f, fd, res) => f(fd, res),
+            Turn::Now(f) => f(),
+        }
+    }
+    // the RW-31c pause and hold hooks of an io turn (Io rule 6; were `run_io`'s, timer_ev.rs:984-999)
+    #[cfg(test)]
+    fn io_test_hooks(&self) {
+        let pause = lk(&self.io_pause).clone();
+        if let Some((d, tx)) = pause {
+            let _ = tx.send(());
+            std::thread::sleep(d);
+        }
+        let hold = lk(&self.io_hold).clone();
+        if let Some((tx, gate)) = hold {
+            let _ = tx.send(());
+            let (m, cv) = &*gate;
+            let (_open, _) = cv.wait_timeout_while(lk(m), Duration::from_secs(30), |open| !*open).unwrap_or_else(|e| e.into_inner());
         }
     }
 
     // ---- the loop (design sec. 2.1) ----
 
-    // event_base_loop (event.c:1923-2025). Private: entered only from the `unsafe fn` loop entries (`EvLoop::run`,
-    // evcompat `event_base_loop` / `event_base_dispatch`), whose callers vouch for the loop-thread contract.
-    fn run_loop(&self, flags: i32) -> i32 {
+    /// event_base_loop (event.c:1923-2025).
+    ///
+    /// # Safety
+    /// The loop-thread contract: every callback registered on this base may be run on the calling thread (what it
+    /// captures may be used there), and no other thread runs the base at the same time.
+    // SAFETY: unsafe fn (K8, D-685): the obligation of the loop machinery is stated once, here at its entry; the private
+    // steps `run_active`, `dispatch_ready_events`, `fire` and `call` are reached only from this fn. The three entries
+    // (`EvLoop::run`, evcompat `event_base_loop` / `event_base_dispatch`) pass their callers' contract on.
+    unsafe fn run_loop(&self, flags: i32) -> i32 {
         // event.c:1934-1939: if (base->running_loop) { event_warnx("%s: reentrant invocation. ..."); return -1; }
         {
             let mut st = lk(&self.state);
@@ -462,6 +591,12 @@ impl LoopCore {
         loop {
             let timeout = {
                 let mut st = lk(&self.state);
+                // K2: the base was freed (from a callback of this loop, or from another thread, which woke the poll):
+                // -1, as on a freed base at entry; libevent reports a loop it cannot go on with as an error
+                if st.freed {
+                    retval = -1;
+                    break;
+                }
                 // event.c:1960-1963: if (base->event_gotterm) { break; }
                 if st.sched.got_term {
                     break;
@@ -499,7 +634,7 @@ impl LoopCore {
                 }
             };
             // the post-poll section
-            let (now, due, batch_end, fan_seq, pre) = {
+            let (now, due, batch_end, fan_seq, snap_end) = {
                 let mut st = lk(&self.state);
                 st.sched.polling = false;
                 st.sched.wake_pending = false;
@@ -507,7 +642,8 @@ impl LoopCore {
                 // event.c:2001: update_time_cache(base); the `now` the timers of this pass are measured against
                 let now = Instant::now();
                 let due = st.next_deadline().is_some_and(|d| d <= now);
-                (now, due, st.seq, st.seq, st.sched.active.len())
+                // K6: the pre-poll snapshot is a boundary in activation sequence, not a count
+                (now, due, st.seq, st.seq, st.sched.act_seq)
             };
             if polled.is_err() {
                 // event.c:1994-1998: if (res == -1) { retval = -1; goto done; }
@@ -516,7 +652,7 @@ impl LoopCore {
             }
             let ready = Self::ready_of(guard.pe.as_mut().expect("poll taken out"));
             // the head of the active queue: the activations made before the poll
-            let mut n = self.run_active(Some(pre));
+            let mut n = self.run_active(Some(snap_end));
             n += self.dispatch_ready_events(&ready, fan_seq);
             // event.c:2003: timeout_process(base); fire gate: only when the earliest deadline is due at the post-poll now
             if due {
@@ -555,22 +691,22 @@ impl LoopCore {
         }
         ready
     }
-    // runs the active queue from the front: `limit` entries (the pre-poll snapshot) or, with None, until it is empty
-    // (entries appended while draining included). Activations made by these callbacks are appended at the tail
-    // (event.c:3393). An `Activation::Event` whose event lost its active state is skipped and not counted.
-    fn run_active(&self, limit: Option<usize>) -> i32 {
+    // runs the active queue from the front: with `Some(snap_end)` the entries activated at sequence <= snap_end (the
+    // pre-poll snapshot, K6: a boundary, so a deletion out of the middle of the queue cannot pull in a later entry),
+    // with None until it is empty (entries appended while draining included). Activations made by these callbacks are
+    // appended at the tail (event.c:3393). An `Activation::Event` whose event lost its active state is skipped and not
+    // counted. Called only from `run_loop` (unsafe fn: loop-thread contract).
+    fn run_active(&self, snap_end: Option<u64>) -> i32 {
         let mut n = 0;
-        let mut left = limit;
         loop {
-            if left == Some(0) {
-                break;
-            }
-            let job = {
+            let turn = {
                 let mut st = lk(&self.state);
-                let Some(a) = st.sched.active.pop_front() else { break };
-                if let Some(l) = left.as_mut() {
-                    *l -= 1;
+                if let Some(end) = snap_end {
+                    if !st.sched.active.front().is_some_and(|(seq, _)| *seq <= end) {
+                        break;
+                    }
                 }
+                let Some((_, a)) = st.sched.active.pop_front() else { break };
                 match a {
                     Activation::Exit => {
                         // event_loopexit_cb (event.c:1830-1833): base->event_gotterm = 1;
@@ -578,13 +714,17 @@ impl LoopCore {
                         n += 1;
                         continue;
                     }
-                    Activation::Once(f) => Err(f),
+                    Activation::Once(f) => {
+                        // K1 (H6 for once callbacks): the marker is set in the section that pops it
+                        st.running = Some((Running::Once, std::thread::current().id()));
+                        Turn::Now(f)
+                    }
                     Activation::Event(id) => {
                         let Some(ev) = st.events.get_mut(&id) else { continue };
                         ev.queued = false;
                         let Some(res) = ev.active.take() else { continue };
                         match self.take_turn(&mut st, id, res) {
-                            Some(turn) => Ok(turn),
+                            Some(turn) => turn,
                             None => {
                                 n += 1;
                                 continue;
@@ -594,38 +734,51 @@ impl LoopCore {
                 }
             };
             n += 1;
-            match job {
-                Ok(turn) => self.call(turn),
-                Err(f) => f(),
-            }
+            self.call(turn);
         }
         n
     }
-    // the fd callbacks of one poll (design sec. 2.4, steps 1-4)
+    // the fd callbacks of one poll (design sec. 2.4, steps 1-4). Called only from `run_loop` (unsafe fn: loop-thread
+    // contract).
     fn dispatch_ready_events(&self, ready: &[(usize, bool, bool)], fan_seq: u64) -> i32 {
         let mut n = 0;
         // [deviation: timer_ev.008] across fds, epoll's report order
-        for &(token, r, w) in ready {
+        for (i, &(token, r, w)) in ready.iter().enumerate() {
             // step 1: every inserted event armed for a ready direction at seq <= fan_seq, newest-armed first
-            // (evmap.c:346 head insert, 434 list order); each becomes active with its bits (EVLIST_ACTIVE)
+            // (evmap.c:346 head insert, 434 list order); each becomes active with its bits (EVLIST_ACTIVE). The
+            // `fan_seq` bound applies to Io entries too (review M8 (a): libevent activates in dispatch, before any
+            // callback; recorded as a DEV timer_ev.007 sub-item: today's bridge fires any armed direction)
             let (fd, order) = {
                 let mut st = lk(&self.state);
                 let Some(&fd) = st.fd_by_token.get(&token) else { continue };
                 let ids = st.fds.get(&fd).map(|e| e.sources.clone()).unwrap_or_default();
                 let mut order: Vec<(u64, u64)> = Vec::new();
+                let mut io = Vec::new();
                 for id in ids {
                     let Some(ev) = st.events.get_mut(&id) else { continue };
                     let bits = (if r { ev.what & READ } else { 0 }) | (if w { ev.what & WRITE } else { 0 });
                     if bits != 0 && ev.inserted && ev.arm_seq <= fan_seq {
                         ev.active = Some(ev.active.unwrap_or(0) | bits);
                         order.push((ev.arm_seq, id));
+                        if ev.kind == Kind::Io {
+                            io.push(id);
+                        }
                     }
+                }
+                // Io rule 1 (eager disarm, timer_ev.rs:930-940; review M8 (b)): every collected Io entry leaves the
+                // fd's sources, then ONE forced sync for the fd, before any callback, so a re-arm inside a callback is
+                // an ADD or MOD that re-evaluates readiness
+                if !io.is_empty() {
+                    for id in io {
+                        Self::detach_fd(&mut st, id);
+                    }
+                    let _ = self.sync_fd(&mut st, fd, true);
                 }
                 order.sort_by(|a, b| b.0.cmp(&a.0));
                 (fd, order)
             };
             // steps 2-3: each at its own turn; an earlier callback may have deleted or freed it (then it is skipped)
-            for (_, id) in order {
+            for (j, &(_, id)) in order.iter().enumerate() {
                 let turn = {
                     let mut st = lk(&self.state);
                     let Some(res) = st.events.get_mut(&id).and_then(|ev| ev.active.take()) else { continue };
@@ -633,7 +786,11 @@ impl LoopCore {
                 };
                 if let Some(turn) = turn {
                     n += 1;
-                    self.call(turn);
+                    // K7: a panicking callback leaves the rest of the batch runnable (`fan_out_unwound`), then unwinds on
+                    if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.call(turn))) {
+                        self.fan_out_unwound(&order[j + 1..], fd, token, &ready[i + 1..]);
+                        std::panic::resume_unwind(p);
+                    }
                 }
             }
             // step 4 (r4, H2): for EVERY ready fd entry, whether or not a callback of it ran: when the entry still exists
@@ -653,8 +810,32 @@ impl LoopCore {
         }
         n
     }
+    // K7: a fan-out callback panicked. `rest` are the entries of the fd collected after it, `rest_ready` the ready fds of
+    // the batch not reached yet. In one section: every rest entry that is still active and not queued is put at the
+    // FRONT of the active queue in fan-out order (it is on libevent's active queue already; any sequence <= the current
+    // `act_seq` keeps the K6 boundary rule: 0), and the current fd and each rest fd whose entry still has its token get a
+    // forced MOD (their edges were consumed by the poll; without it they are lost, the reason of H2).
+    fn fan_out_unwound(&self, rest: &[(u64, u64)], fd: i32, token: usize, rest_ready: &[(usize, bool, bool)]) {
+        let mut st = lk(&self.state);
+        for &(_, id) in rest.iter().rev() {
+            let Some(ev) = st.events.get_mut(&id) else { continue };
+            if ev.active.is_some() && !ev.queued {
+                ev.queued = true;
+                st.sched.active.push_front((0, Activation::Event(id)));
+            }
+        }
+        let mut again = vec![(token, fd)];
+        again.extend(rest_ready.iter().filter_map(|&(t, _, _)| st.fd_by_token.get(&t).map(|&f| (t, f))));
+        for (t, f) in again {
+            if st.fds.get(&f).is_some_and(|e| e.token == t) {
+                let _ = self.sync_fd(&mut st, f, true);
+            }
+        }
+    }
     // the due timers in (deadline, arming order) order (the rules of the bridge's fire, timer_ev.rs:716-763): due at the
-    // post-poll `now` within 1 ms, armed at seq <= batch_end (a timer armed in this pass waits for the next one)
+    // post-poll `now` within 1 ms, armed at seq <= batch_end (a timer armed in this pass waits for the next one). EvTimer
+    // entries and evcompat timeouts share this one heap and arming sequence (K4). Called only from `run_loop` (unsafe fn:
+    // loop-thread contract).
     fn fire(&self, batch_end: u64, now: Instant) -> i32 {
         let due_by = now + Duration::from_millis(1);
         let mut n = 0;
@@ -709,7 +890,7 @@ impl LoopCore {
             if st.freed {
                 return false;
             }
-            st.sched.active.push_back(a);
+            st.sched.push_back(a);
             st.sched.wake_needed(true, None)
         };
         if wake {
@@ -731,7 +912,7 @@ impl LoopCore {
                     ev.active = Some(res);
                     if !ev.queued {
                         ev.queued = true;
-                        st.sched.active.push_back(Activation::Event(id));
+                        st.sched.push_back(Activation::Event(id));
                     }
                     st.sched.wake_needed(true, None)
                 }
@@ -748,7 +929,7 @@ impl LoopCore {
         }
         st.next_id += 1;
         let id = st.next_id;
-        st.events.insert(id, EvEvent { fd, what, cb, inserted: false, arm_seq: 0, active: None, queued: false });
+        st.events.insert(id, EvEvent::new(fd, what, Kind::Ev, cb));
         Some(id)
     }
     // event_add_nolock_ (event.c:2600-2760) for the subset: fd events take no timeout; a timeout event (no fd part) is
@@ -787,22 +968,29 @@ impl LoopCore {
         }
         0
     }
-    // event_del (autoblocking): when another thread runs the event's callback right now, wait for it to return
+    // event_del (autoblocking): when another thread runs the event's callback right now, wait for it to return. The
+    // removal of the last inserted fd part wakes a polling loop (K2), after the wait.
     fn del(&self, id: u64) -> i32 {
         let mut st = lk(&self.state);
         if !st.events.contains_key(&id) {
             return -1;
         }
-        self.delete(&mut st, id);
+        let wake = self.delete(&mut st, id) && st.removal_wake();
         drop(self.wait_not_running(st, Running::Event(id)));
+        if wake {
+            self.wake();
+        }
         0
     }
     // event_free: event_del, then the event is forgotten; its closure is dropped after `state` is released
     fn free_event(&self, id: u64) {
         let mut st = lk(&self.state);
-        self.delete(&mut st, id);
+        let wake = self.delete(&mut st, id) && st.removal_wake();
         let removed = st.events.remove(&id);
         drop(self.wait_not_running(st, Running::Event(id)));
+        if wake {
+            self.wake();
+        }
         drop(removed);
     }
     // event_pending (event.c:2375-2410) without the tv part
@@ -821,24 +1009,215 @@ impl LoopCore {
         }
         i32::from(flags & what & (TIMEOUT | READ | WRITE))
     }
-    // event_base_free: registry removal is the caller's; the active queue, the events (once events included), the
-    // timeouts and the fd registrations are taken out under `state` and dropped after it (design sec. 2.7, F9)
+    // event_base_free: registry removal is the caller's. K1 (addendum 2): in ONE section `freed` is set and the active
+    // queue, the events (once events included), the timeouts, the fd registrations and the io-watch count are taken
+    // out, and the K2 wake of a polling loop is decided; after it no new turn can start (every turn is taken in a
+    // section that finds its entry or pops the queue, H6). Then, with no lock held (Condvar), it waits while a callback
+    // of this base runs on ANOTHER thread (a turn taken before that section has its marker set in its taking section);
+    // on the loop thread itself (a callback freeing its own base) it does not wait. What was taken out is dropped after
+    // the last unlock (design sec. 2.7, F9).
     fn free(&self) {
-        let (queue, events) = {
+        let me = std::thread::current().id();
+        let (queue, events, wake) = {
             let mut st = lk(&self.state);
             st.freed = true;
             for (fd, entry) in std::mem::take(&mut st.fds) {
                 if entry.registered.is_some() {
+                    #[cfg(test)]
+                    st.epoll_log.push(("DEL", fd, false, false));
                     let _ = self.registry.deregister(&mut mio::unix::SourceFd(&fd));
                 }
             }
             st.fd_by_token.clear();
             st.armed.clear();
             st.heap.clear();
-            (std::mem::take(&mut st.sched.active), std::mem::take(&mut st.events))
+            st.io_watches = 0;
+            let wake = st.sched.polling && !st.sched.wake_pending;
+            if wake {
+                st.sched.wake_pending = true;
+            }
+            (std::mem::take(&mut st.sched.active), std::mem::take(&mut st.events), wake)
         };
+        if wake {
+            self.wake();
+        }
+        let mut st = lk(&self.state);
+        while st.running.is_some_and(|(_, t)| t != me) {
+            st = self.idle.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        drop(st);
         drop(queue);
         drop(events);
+    }
+
+    // ---- bridge-facing API (addendum 1.4; timer_ev.rs's native branches forward here). Safe, no obligation on the
+    // caller: every fn checks its entry and refuses on a freed core (review M6: no entry made, no epoll call). ----
+
+    /// An id from the one id counter of this base (evcompat events, EvTimer ids, watch entries), no entry.
+    pub(crate) fn reserve_id(&self) -> u64 {
+        let mut st = lk(&self.state);
+        st.next_id += 1;
+        st.next_id
+    }
+    /// EvTimer `start`: creates timer entry `id` (no fd part, `what = PERSIST`, review M1) with `make()` when absent,
+    /// then arms it `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id.
+    /// Invariant W producer step. A no-op on a freed core.
+    pub(crate) fn arm_timer(&self, id: u64, delay: Duration, repeat: Option<Duration>, make: impl FnOnce() -> Box<dyn FnMut(i32, i16) + Send>) {
+        let wake = {
+            let mut st = lk(&self.state);
+            if st.freed {
+                return;
+            }
+            st.events.entry(id).or_insert_with(|| EvEvent::new(-1, PERSIST, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(make())))));
+            let deadline = Instant::now() + delay;
+            st.arm_at(id, deadline, repeat);
+            st.sched.wake_needed(false, Some(deadline))
+        };
+        if wake {
+            self.wake();
+        }
+    }
+    /// EvTimer `stop` / drop: the entry is removed (heap compacted); when another thread runs its callback right now,
+    /// waits for it to return; the closure is dropped after `state` is released. No wake (a timer-only removal,
+    /// event.c:2843-2850).
+    pub(crate) fn disarm_timer(&self, id: u64) {
+        self.free_event(id);
+    }
+    /// FdWatch: a persistent READ entry on `fd`, inserted now (ADD); `cb(fd)` runs at its turns. Err when the ADD fails
+    /// or the core is freed.
+    pub(crate) fn watch_fd(&self, fd: i32, mut cb: Box<dyn FnMut(i32) + Send>) -> std::io::Result<u64> {
+        let f: Box<dyn FnMut(i32, i16) + Send> = Box::new(move |fd, _res| cb(fd));
+        let (r, failed) = {
+            let mut st = lk(&self.state);
+            if st.freed {
+                return Err(std::io::Error::other("the event base was freed"));
+            }
+            st.next_id += 1;
+            let id = st.next_id;
+            st.events.insert(id, EvEvent::new(fd, READ | PERSIST, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(f)))));
+            match self.insert_fd(&mut st, id) {
+                Ok(()) => (Ok(id), None),
+                Err(e) => (Err(e), st.events.remove(&id)),
+            }
+        };
+        drop(failed);
+        r
+    }
+    /// IoWatch: two Io entries on `fd`, `on_read` (READ) and `on_write` (WRITE), nothing armed; the watch keeps the loop
+    /// alive (Io rule 5). None on a freed core.
+    pub(crate) fn add_io_watch(&self, fd: i32, mut on_read: Box<dyn FnMut(i32) + Send>, mut on_write: Box<dyn FnMut(i32) + Send>) -> Option<(u64, u64)> {
+        let r: Box<dyn FnMut(i32, i16) + Send> = Box::new(move |fd, _res| on_read(fd));
+        let w: Box<dyn FnMut(i32, i16) + Send> = Box::new(move |fd, _res| on_write(fd));
+        let mut st = lk(&self.state);
+        if st.freed {
+            return None;
+        }
+        st.next_id += 1;
+        let rid = st.next_id;
+        st.events.insert(rid, EvEvent::new(fd, READ, Kind::Io, EvCb::Many(Arc::new(Mutex::new(r)))));
+        st.next_id += 1;
+        let wid = st.next_id;
+        st.events.insert(wid, EvEvent::new(fd, WRITE, Kind::Io, EvCb::Many(Arc::new(Mutex::new(w)))));
+        st.io_watches += 1;
+        Some((rid, wid))
+    }
+    /// event_add (on) / event_del (off) of one IoWatch direction (Io rules 2-4). On: the fd part is inserted even when
+    /// the entry is active (rule 2: an active direction re-armed by its sibling runs at its turn and stays armed); an
+    /// inserted one keeps its arming sequence. Off: the fd part is removed and `active` cleared (rule 3), never waits.
+    /// Either way it ends in a forced sync of the fd (rule 4, review M4: today's `set_armed` always ends in `sync_io`,
+    /// which MODs whenever registered and something stays armed). A no-op on a freed core.
+    pub(crate) fn set_io_armed(&self, id: u64, on: bool) {
+        let wake = {
+            let mut st = lk(&self.state);
+            if st.freed {
+                return;
+            }
+            let Some(ev) = st.events.get_mut(&id) else { return };
+            let (fd, inserted) = (ev.fd, ev.inserted);
+            let mut removed = false;
+            if on {
+                if !inserted {
+                    Self::attach_fd(&mut st, id);
+                }
+            } else {
+                ev.active = None;
+                removed = Self::detach_fd(&mut st, id).is_some();
+            }
+            let _ = self.sync_fd(&mut st, fd, true);
+            removed && st.removal_wake()
+        };
+        if wake {
+            self.wake();
+        }
+    }
+    /// FdWatch / IoWatch drop: every entry of `ids` is removed in one section (an IoWatch's two directions leave the fd
+    /// together: one sync, as today's single deregister), `io_watches` drops by one for an IoWatch; then it waits while
+    /// another thread runs one of their callbacks (one callback at a time); the removal wake (K2) after the wait; the
+    /// closures are dropped after `state` is released.
+    pub(crate) fn remove_watch(&self, ids: &[u64], io: bool) {
+        let me = std::thread::current().id();
+        let (removed, wake) = {
+            let mut st = lk(&self.state);
+            let mut fds = Vec::new();
+            for &id in ids {
+                if let Some(fd) = Self::detach_fd(&mut st, id) {
+                    fds.push(fd);
+                }
+                if st.armed.remove(&id).is_some() {
+                    st.compact();
+                }
+                st.unqueue(id);
+            }
+            fds.dedup();
+            for &fd in &fds {
+                let _ = self.sync_fd(&mut st, fd, io);
+            }
+            let removed: Vec<EvEvent> = ids.iter().filter_map(|id| st.events.remove(id)).collect();
+            let watch_gone = io && !st.freed && st.io_watches > 0;
+            if watch_gone {
+                st.io_watches -= 1;
+            }
+            let wake = (!fds.is_empty() || watch_gone) && st.removal_wake();
+            while st.running.is_some_and(|(r, t)| t != me && matches!(r, Running::Event(x) if ids.contains(&x))) {
+                st = self.idle.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+            (removed, wake)
+        };
+        if wake {
+            self.wake();
+        }
+        drop(removed);
+    }
+    /// test hook (`queued_for_test`): entries in the deadline heap (live and stale)
+    #[cfg(test)]
+    pub(crate) fn heap_len(&self) -> usize {
+        lk(&self.state).heap.len()
+    }
+    /// test hook (`registered_for_test`, G11): what epoll holds for this IoWatch: the fd entry's registered interest AND
+    /// the watch's inserted directions; None when neither direction is registered
+    #[cfg(test)]
+    pub(crate) fn io_registered(&self, read_id: u64, write_id: u64) -> Option<(bool, bool)> {
+        let st = lk(&self.state);
+        let fd = st.events.get(&read_id)?.fd;
+        let reg = st.fds.get(&fd)?.registered?;
+        let ins = |id: u64| st.events.get(&id).is_some_and(|ev| ev.inserted);
+        let (r, w) = (reg.is_readable() && ins(read_id), reg.is_writable() && ins(write_id));
+        (r || w).then_some((r, w))
+    }
+    /// test hook (RW-31c `set_io_pause_for_test`)
+    #[cfg(test)]
+    pub(crate) fn set_io_pause(&self, pause: Option<(Duration, std::sync::mpsc::Sender<()>)>) {
+        *lk(&self.io_pause) = pause;
+    }
+    /// test hook (RW-31c `set_io_hold_for_test`)
+    #[cfg(test)]
+    pub(crate) fn set_io_hold(&self, hold: Option<(std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>) {
+        *lk(&self.io_hold) = hold;
+    }
+    /// A clone of the registry (the native bridge's unused `registry` field: one more descriptor of the same epoll
+    /// instance, review M12).
+    pub(crate) fn registry_clone(&self) -> std::io::Result<mio::Registry> {
+        self.registry.try_clone()
     }
 }
 
@@ -868,8 +1247,9 @@ impl EvLoop {
     /// The loop-thread contract: every callback registered on this base may be run on the calling thread (what it
     /// captures may be used there), and no other thread runs the base at the same time. (The second half is also
     /// checked at run time: a concurrent run returns -1.)
-    // SAFETY: unsafe fn (D-10603): it enters the loop with a raw base key; which thread may run the callbacks registered on
-    // the base only the caller can vouch for (the loop-thread contract in # Safety), so the obligation stays with it.
+    // SAFETY: unsafe fn (D-10603, K8): the callbacks registered on this base run on the calling thread; only the caller
+    // can vouch that this is allowed (the loop-thread contract in # Safety), so the obligation stays with it and is
+    // passed on to `run_loop`, whose contract it is.
     pub unsafe fn run(&self, flags: i32) -> i32 {
         self.core.run_loop(flags)
     }
@@ -886,6 +1266,9 @@ impl EvLoop {
         lk(&self.core.state).sched.loop_thread == Some(std::thread::current().id())
     }
 }
+/// Dropping the owner is `event_base_free`: it waits while a callback of this base runs on another thread (as
+/// libevent's event_del, which event_base_free applies to every pending event, event.c:874-877, 2887-2894); it must not
+/// be dropped on a thread that holds something such a callback waits for.
 impl Drop for EvLoop {
     fn drop(&mut self) {
         evcompat::event_base_free(self.base());
@@ -954,6 +1337,14 @@ pub(crate) mod test_hooks {
     pub(crate) fn fd_token(base: *mut evcompat::event_base, fd: i32) -> Option<usize> {
         lk(&core(base).state).fds.get(&fd).map(|e| e.token)
     }
+    /// the epoll calls made on `fd` of this base so far, in order: (op, fd, read, write) of the resulting interest
+    pub(crate) fn epoll_log(base: *mut evcompat::event_base, fd: i32) -> Vec<EpollCall> {
+        lk(&core(base).state).epoll_log.iter().filter(|c| c.1 == fd).copied().collect()
+    }
+    /// live IoWatches of this base
+    pub(crate) fn io_watches(base: *mut evcompat::event_base) -> usize {
+        lk(&core(base).state).io_watches
+    }
 }
 
 // ---- evcompat (design sec. 2.5) ----
@@ -1003,7 +1394,7 @@ pub mod evcompat {
         tv.map(super::duration_of)
     }
 
-    /// A new native base (never null).
+    /// A new native base; null when the poll cannot be created (libevent returns NULL).
     pub fn event_base_new() -> *mut event_base {
         let key = new_key();
         match LoopCore::new(key) {
@@ -1016,6 +1407,11 @@ pub mod evcompat {
     }
     /// Removes the base from the registry, then frees its events, once events, queue and registrations outside the
     /// lock (design sec. 2.7). The keys of its events become registry misses. A miss does nothing.
+    ///
+    /// Waits while a callback of this base runs on another thread (as libevent's event_del, which event_base_free
+    /// applies to every pending event, event.c:874-877, 2887-2894); it must not be called on a thread that holds
+    /// something such a callback waits for. When it returns, no callback of the base runs or will run. Called from a
+    /// callback of the base itself it does not wait: that loop returns -1 at the top of its next pass.
     pub fn event_base_free(base: *mut event_base) {
         let Some(core) = lk(&LOOPS).remove(&(base as usize)) else { return };
         core.free();
@@ -1051,12 +1447,12 @@ pub mod evcompat {
     /// turn appends it. -1 on an unknown base.
     ///
     /// # Safety
-    /// `tv` is null or valid for reads of one `timeval` for the duration of the call.
+    /// `tv` is null, or aligned and valid for reads of one `timeval` for the duration of the call.
     // SAFETY: unsafe fn (D-10603): it reads the caller's `*const timeval`, whose validity only the caller can vouch for
     // (# Safety); the one read below carries its own note.
     pub unsafe fn event_base_loopexit(base: *mut event_base, tv: *const timeval) -> c_int {
         let Some(core) = loop_of(base as usize) else { return -1 };
-        // SAFETY: the caller's contract: tv is null or valid for reads of one timeval during this call.
+        // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
         let d = read_tv(tv.as_ref());
         match d.filter(|d| !d.is_zero()) {
             None => {
@@ -1117,7 +1513,7 @@ pub mod evcompat {
     /// # Safety
     /// `cb` may be called once with `fd`, the result bits and `arg` on the base's loop thread (the thread admitted by
     /// the loop-thread contract of `event_base_loop`) until it ran or the base was freed; `arg` must be valid for that
-    /// and may be used on that thread; `tv` is null or valid for reads of one `timeval` for the duration of the call.
+    /// and may be used on that thread; `tv` is null, or aligned and valid for reads of one `timeval` for the duration of the call.
     // SAFETY: unsafe fn (D-10603): it stores a C callback and its raw `arg`, which the loop thread later calls; their
     // validity and thread use only the caller can vouch for (# Safety); the one call carries its own note.
     pub unsafe fn event_base_once(base: *mut event_base, fd: c_int, what: c_short, cb: event_callback_fn, arg: *mut c_void, tv: *const timeval) -> c_int {
@@ -1127,7 +1523,7 @@ pub mod evcompat {
         if what & (EV_SIGNAL | EV_PERSIST) as c_short != 0 {
             return -1;
         }
-        // SAFETY: the caller's contract: tv is null or valid for reads of one timeval during this call.
+        // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
         let d = read_tv(tv.as_ref());
         let arg = arg as usize;
         let call = move |fd: i32, res: i16| {
@@ -1141,7 +1537,8 @@ pub mod evcompat {
             match d.filter(|d| !d.is_zero()) {
                 // event.c:2080-2085, 2096: event_active_nolock_(&eonce->ev, EV_TIMEOUT, 1);
                 None => {
-                    if core.push_activation(Activation::Once(Box::new(move || call(fd, EV_TIMEOUT as i16)))) {
+                    // K9 (a): evtimer_assign (event.c:2074): the callback gets fd -1, as the non-zero tv path below
+                    if core.push_activation(Activation::Once(Box::new(move || call(-1, EV_TIMEOUT as i16)))) {
                         0
                     } else {
                         -1
@@ -1173,12 +1570,12 @@ pub mod evcompat {
     /// nothing). -1 on an unknown event.
     ///
     /// # Safety
-    /// `tv` is null or valid for reads of one `timeval` for the duration of the call.
+    /// `tv` is null, or aligned and valid for reads of one `timeval` for the duration of the call.
     // SAFETY: unsafe fn (D-10603): it reads the caller's `*const timeval`, whose validity only the caller can vouch for
     // (# Safety); the one read below carries its own note.
     pub unsafe fn event_add(ev: *mut event, tv: *const timeval) -> c_int {
         let Some((core, id)) = event_of(ev as usize) else { return -1 };
-        // SAFETY: the caller's contract: tv is null or valid for reads of one timeval during this call.
+        // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
         let d = read_tv(tv.as_ref());
         core.add(id, d)
     }
