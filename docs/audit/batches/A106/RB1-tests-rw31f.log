@@ -1,0 +1,654 @@
+19:49  up 82 days,  6:35, 3 users, load averages: 14.89 13.06 15.26
+patches applied (uncommitted): BUG-95 S4 RW-19d HK-46 locked-lines
+head: 13acf4590
+/dev/disk3s5   460Gi   328Gi    84Gi    80%    3.7M  883M    0%   /System/Volumes/Data
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1615:25
+     |
+1615 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:5
+     |
+1610 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+    --> crates/libtransmission/src/lib.rs:21:9
+     |
+  21 | #![warn(unsafe_op_in_unsafe_fn)]
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1632:9
+     |
+1632 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1630:5
+     |
+1630 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1634:9
+     |
+1634 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1643:9
+     |
+1643 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1641:5
+     |
+1641 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:138:14
+    |
+138 |     let c = &*(arg as *const Ctx);
+    |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:137:1
+    |
+137 | unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:462:5
+    |
+462 |     *(arg as *mut c_int) += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:461:1
+    |
+461 | unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14
+   |
+87 |     let c = &*(arg as *const Ctx);
+   |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+   |
+   = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:86:1
+   |
+86 | unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:876:14
+    |
+876 |     let r = &*(arg as *const Race);
+    |              ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:875:1
+    |
+875 | unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1169:14
+     |
+1169 |     let b = &*(arg as *const Block);
+     |              ^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1168:1
+     |
+1168 | unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:139:24
+    |
+139 |         let arg = &mut *(data as *mut BasicCbArgs);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:137:5
+    |
+137 |     unsafe extern "C" fn basic_read_cb(fd: c_int, _event: c_short, data: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:167:9
+    |
+167 |         event_base_loopexit(arg.eb, null());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:266:9
+    |
+266 |         *(arg as *mut Option<Instant>) = Some(Instant::now());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:265:5
+    |
+265 |     unsafe extern "C" fn timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:430:23
+    |
+430 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:429:5
+    |
+429 |     unsafe extern "C" fn read_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:439:23
+    |
+439 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:438:5
+    |
+438 |     unsafe extern "C" fn timeout_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:448:23
+    |
+448 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:447:5
+    |
+447 |     unsafe extern "C" fn immediate_called_twice_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:679:23
+    |
+679 |         let st = &mut *(arg as *mut WantOnce);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:678:5
+    |
+678 |     unsafe extern "C" fn read_once_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:774:28
+    |
+774 |         let test_ok = &mut *(arg as *mut i32);
+    |                            ^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:773:5
+    |
+773 |     unsafe extern "C" fn test_multiple_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:861:23
+    |
+861 |         let st = &mut *(arg as *mut CalledOk);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:860:5
+    |
+860 |     unsafe extern "C" fn simpleread_multiple_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:984:18
+    |
+984 |         let a = &*(arg as *const ReaddArg);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:982:5
+    |
+982 |     unsafe extern "C" fn re_add_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:985:23
+    |
+985 |         let st = &mut *a.st;
+    |                       ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:996:13
+    |
+996 |             event_add(ev_other, null());
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23
+     |
+1119 |         let st = &mut *(ptr as *mut Reentrant);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1118:5
+     |
+1118 |     unsafe extern "C" fn bad_reentrant_run_loop_cb(_fd: c_int, _what: c_short, ptr: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17
+     |
+1122 |         let r = event_base_loop(st.base, 0);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23
+     |
+1295 |         let st = &mut *(arg as *mut Periodic);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1294:5
+     |
+1294 |     unsafe extern "C" fn periodic_timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13
+     |
+1301 |             event_base_loopexit(st.global_base, null());
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18
+     |
+1529 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1528:5
+     |
+1528 |     unsafe extern "C" fn multiple_write_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23
+     |
+1530 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13
+     |
+1550 |             libc::shutdown(fd, libc::SHUT_WR);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut *mut tr_libutp_sys::struct_utp_context`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut bool`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut net::tr_port`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut session::tr_session, bool, bool, *mut libc::c_void), *mut libc::c_void)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568.long-type-16828823944986226359.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568.long-type-13718364478546897313.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:245:17
+    |
+245 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+245 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+245 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:289:17
+    |
+289 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+289 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+289 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 44 warnings (4 duplicates) (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 86 tests
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_start_from_another_thread_wakes ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_with_live_bridge_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_rearm_while_active_runs_and_stays_armed ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_with_nothing_armed_keeps_loop_0_alive ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_removal_of_last_io_watch_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_watch_epoll_sequences_match_bridge ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_concurrent_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_cross_thread_free_of_last_fd_event_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_drops_pending_outside_the_lock ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_wakes_a_polling_loop ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_of_collected_sibling_skips_it ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_removes_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_fan_out_turn ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_pending_leaves_tv_untouched ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_keys_never_reused ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_level_rearm_skips_entry_with_new_token ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_once_null_from_callback_runs_in_same_pass ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_poll_restored_after_panicking_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_ready_fd_without_callback_is_rearmed ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_reentrant_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_registry_removal_on_event_base_free ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_timeouts_once_and_loopexit_tv ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_unsupported_arguments ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalescing_rule ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_wakes_at_most_one_per_poll_return ... ok
+test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=1 (env 1, overshoot 4 ms)
+ok
+test tests::rw31f_golden::loop_cases::f1b_two_read_events_on_one_fd_run_newest_first ... ok
+test tests::rw31f_golden::loop_cases::f1c_del_of_one_event_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1e_r_persistent_read_event_runs_in_every_pass_while_data_is_left ... ok
+test tests::rw31f_golden::loop_cases::f1e_w_persistent_write_event_runs_in_every_pass_while_writable ... ok
+test tests::rw31f_golden::loop_cases::f1f_event_added_during_a_pass_runs_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending ... ok
+test tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... ok
+test tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured ... ok
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l13_activation_made_before_the_pass_runs_before_a_ready_fd ... ok
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... ok
+test tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l3_active_callbacks_run_in_activation_order ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... ok
+test tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass ... ok
+test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... ok
+test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... ok
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... ok
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it ... ok
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... ok
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... ok
+test tests::rw31f_migrated::link::evbuffer_round_trip ... ok
+test tests::rw31f_migrated::link::evhttp_new_succeeds ... ok
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 2160 filtered out; finished in 32.77s
+
+[2026-11-22T22:56:54.783+0000] timer_ev.rs:210: EvTimer: the timer has no event base; not started
+rc 0
+19:57  up 82 days,  6:43, 3 users, load averages: 5.22 9.87 13.19

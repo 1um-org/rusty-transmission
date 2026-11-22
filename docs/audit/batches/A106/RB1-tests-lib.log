@@ -1,0 +1,916 @@
+19:49  up 82 days,  6:35, 3 users, load averages: 14.89 13.06 15.26
+patches applied (uncommitted): BUG-95 S4 RW-19d HK-46 locked-lines
+head: 13acf4590
+/dev/disk3s5   460Gi   328Gi    84Gi    80%    3.7M  883M    0%   /System/Volumes/Data
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1615:25
+     |
+1615 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:5
+     |
+1610 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+    --> crates/libtransmission/src/lib.rs:21:9
+     |
+  21 | #![warn(unsafe_op_in_unsafe_fn)]
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1632:9
+     |
+1632 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1630:5
+     |
+1630 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1634:9
+     |
+1634 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1643:9
+     |
+1643 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1641:5
+     |
+1641 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:138:14
+    |
+138 |     let c = &*(arg as *const Ctx);
+    |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:137:1
+    |
+137 | unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:462:5
+    |
+462 |     *(arg as *mut c_int) += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:461:1
+    |
+461 | unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14
+   |
+87 |     let c = &*(arg as *const Ctx);
+   |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+   |
+   = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:86:1
+   |
+86 | unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:876:14
+    |
+876 |     let r = &*(arg as *const Race);
+    |              ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:875:1
+    |
+875 | unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1169:14
+     |
+1169 |     let b = &*(arg as *const Block);
+     |              ^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1168:1
+     |
+1168 | unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:139:24
+    |
+139 |         let arg = &mut *(data as *mut BasicCbArgs);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:137:5
+    |
+137 |     unsafe extern "C" fn basic_read_cb(fd: c_int, _event: c_short, data: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:167:9
+    |
+167 |         event_base_loopexit(arg.eb, null());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:266:9
+    |
+266 |         *(arg as *mut Option<Instant>) = Some(Instant::now());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:265:5
+    |
+265 |     unsafe extern "C" fn timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:430:23
+    |
+430 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:429:5
+    |
+429 |     unsafe extern "C" fn read_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:439:23
+    |
+439 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:438:5
+    |
+438 |     unsafe extern "C" fn timeout_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:448:23
+    |
+448 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:447:5
+    |
+447 |     unsafe extern "C" fn immediate_called_twice_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:679:23
+    |
+679 |         let st = &mut *(arg as *mut WantOnce);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:678:5
+    |
+678 |     unsafe extern "C" fn read_once_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:774:28
+    |
+774 |         let test_ok = &mut *(arg as *mut i32);
+    |                            ^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:773:5
+    |
+773 |     unsafe extern "C" fn test_multiple_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:861:23
+    |
+861 |         let st = &mut *(arg as *mut CalledOk);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:860:5
+    |
+860 |     unsafe extern "C" fn simpleread_multiple_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:984:18
+    |
+984 |         let a = &*(arg as *const ReaddArg);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:982:5
+    |
+982 |     unsafe extern "C" fn re_add_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:985:23
+    |
+985 |         let st = &mut *a.st;
+    |                       ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:996:13
+    |
+996 |             event_add(ev_other, null());
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23
+     |
+1119 |         let st = &mut *(ptr as *mut Reentrant);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1118:5
+     |
+1118 |     unsafe extern "C" fn bad_reentrant_run_loop_cb(_fd: c_int, _what: c_short, ptr: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17
+     |
+1122 |         let r = event_base_loop(st.base, 0);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23
+     |
+1295 |         let st = &mut *(arg as *mut Periodic);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1294:5
+     |
+1294 |     unsafe extern "C" fn periodic_timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13
+     |
+1301 |             event_base_loopexit(st.global_base, null());
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18
+     |
+1529 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1528:5
+     |
+1528 |     unsafe extern "C" fn multiple_write_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23
+     |
+1530 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13
+     |
+1550 |             libc::shutdown(fd, libc::SHUT_WR);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut *mut tr_libutp_sys::struct_utp_context`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut bool`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut net::tr_port`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut session::tr_session, bool, bool, *mut libc::c_void), *mut libc::c_void)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568.long-type-16828823944986226359.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3474:82
+     |
+3472 | / macro_rules! tr_session_drop_fields {
+3473 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3474 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3475 | |             if $first.is_none() {
+...    |
+3481 | |     )*};
+3482 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6886 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568.long-type-13718364478546897313.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:245:17
+    |
+245 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+245 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+245 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:289:17
+    |
+289 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+289 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+289 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 44 warnings (4 duplicates) (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 322 tests
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rs06_tests::rs06_address_type_round_trip ... ok
+test rpc_server::rs06_tests::rs06_http_status_codes_and_phrases ... ok
+test rpc_server::rs06_tests::rs06_http_status_unauthorized_and_forbidden ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_in_a_thread_local_destructor_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_on_another_thread_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_server_is_none_off_the_home_thread ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... ok
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... ok
+test tests::a91_r3_bandwidth_share::a91_r3_miri_share_is_the_torrent_node_and_leaves_with_the_entry ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::announcer_udp_test::rw21_dns_failure_message_format_is_pinned ... ok
+test tests::announcer_udp_test::rw21_dns_lookup_failure_logs_the_cxx_text_shape ... ok
+test tests::bug100_miri_model::close_drop_impl ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_fields ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_new ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_old ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::ctor_raw ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::ctor_roundtrip ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_owned ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_raw ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_transmute ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::late_drained ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::late_old ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_regress::SessionTest_bug100_close_with_panicking_session_thread_releases_config_dir_lock ... ok
+test tests::bug100_regress::SessionTest_bug100_second_panicking_field_aborts ... ok
+test tests::bug100_regress::bug100_box_drop_aborts_on_a_second_panicking_field ... ok
+test tests::bug100_regress::bug100_box_drop_keeps_dropping_after_a_panicking_field ... ok
+test tests::bug100_regress::bug100_field_list_is_the_struct_declaration_order ... ok
+test tests::bug101_h1_regress::SessionTest_bug101_h1_bandwidth_group_read_runs_on_the_session_thread_under_the_lock ... ok
+test tests::bug102_regress::SessionTest_bug102_late_done_runs_before_member_drops ... ok
+test tests::bug102_regress::SessionTest_bug102_late_refetch_after_web_drop_is_a_no_op ... ok
+test tests::bug102_regress::SessionTest_bug102_panicking_late_done_still_releases_close ... ok
+test tests::bug102_regress::SessionTest_f102a_torrent_add_fetched_after_close_began_adds_nothing ... ok
+test tests::bug102_regress::bug101_constructor_returns_the_raw_session_pointer ... ok
+test tests::bug102b_regress::SessionTest_bug102b_late_callback_post_is_refused_after_close ... ok
+test tests::bug102b_regress::SessionTest_bug102b_load_torrents_after_final_guard_returns_empty ... ok
+test tests::bug102b_regress::bug102b_post_final_refuses_later_posts ... ok
+test tests::bug103_regress::SessionTest_bug103_queue_timer_candidates_hold_lock ... ok
+test tests::bug103_regress::SessionTest_bug103_queue_timer_count_holds_lock ... ok
+test tests::bug103_regress::SessionTest_bug103_save_timer_snapshot_holds_lock ... ok
+test tests::bug106_model::b106_f1_marshalled_write ... ok
+test tests::bug106_model::b106_f2_lock_first ... ok
+test tests::bug106_model::b106_m5_base_direct_write ... ignored, BUG-106 base: a protected `&Sess` on S next to W's locked field write; Miri reports UB by design (run with --ignored)
+test tests::bug106_model::b106_race_base_direct_write ... ignored, BUG-106 base: S's unlocked raw read of a field W writes under the lock; Miri reports a data race by design (run with --ignored)
+test tests::bug106_model::b106_race_f1_marshalled_write ... ok
+test tests::bug106_regress::SessionTest_bug106_add_runs_on_session_thread ... ok
+test tests::bug106_regress::SessionTest_bug106_caller_holding_the_lock_runs_inline ... ok
+test tests::bug106_regress::SessionTest_bug106_dht_walk_vs_offthread_add ... ok
+test tests::bug106_regress::SessionTest_bug106_dropped_unrun_returns_null ... ok
+test tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add ... ok
+test tests::bug106_regress::SessionTest_bug106_port_walk_vs_offthread_add ... ok
+test tests::bug106_regress::SessionTest_bug106_refused_post_returns_null_at_once ... ok
+test tests::bug108_condvar_regress::bug108_condvar_freed_after_wait ... ok
+test tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any ... ok
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... ok
+test tests::bug108_regress::bug108_stack_promise_freed_after_get ... ok
+test tests::bug108_regress::bug108_stack_promise_freed_after_poll ... ok
+test tests::bug109_regress::a1_queued_closure_aborts ... ok
+test tests::bug109_regress::a2_timer_callback_aborts ... ok
+test tests::bug109_regress::a3_socket_callback_aborts ... ok
+test tests::bug109_regress::a4_close_with_session_thread_panic_aborts ... ok
+test tests::bug109_regress::b1_backstop_aborts_when_the_hook_was_replaced ... ok
+test tests::bug109_regress::d1_future_get_reraise_on_the_session_thread_aborts ... ok
+test tests::bug109_regress::g0_guard_sets_during_an_unwind_in_default_mode ... ok
+test tests::bug109_regress::g1_guard_does_not_set_during_an_unwind_in_abort_mode ... ok
+test tests::bug109_regress::i1_session_init_dropped_closure ... ok
+test tests::bug109_regress::n1_non_session_threads_are_untouched ... ok
+test tests::bug109_regress::s1_second_close_is_refused ... ok
+test tests::bug109_regress::t1_session_set_refused_post ... ok
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test tests::bug86_regress::Bug86Test_bug86_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_idle_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_idle_pulse_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_ratio_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_set_metainfo_from_file_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_torrent_new_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86b_torrent_set_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86b_torrent_set_duplicate_id_after_removal ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_reannounce_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_callback_removes_in_notify ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_duplicate_id ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_id_and_hash_alias ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_set_location_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_start_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_stop_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_verify_duplicate_id_callback_removes ... ok
+test tests::bug91_regress::Bug91Test_bug91_registered_torrent_gone_reads_table_under_session_lock ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_a_real_torrent_find_it ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_unknown_torrents_are_none ... ok
+test tests::dht_test::DhtTest_BUG43a_objectOwnsItsMediator ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::dht_test::DhtTest_BUG43b_handleMessageTakesASlice ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsideSearch ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::hk46_regress::SessionTest_hk46_verify_done_queued_between_two_adds ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent ... ok
+test tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave ... ok
+test tests::rw18_regress::rw18_each_setting_force_false ... ok
+test tests::rw18_regress::rw18_init_and_force_true_take_every_step_in_order ... ok
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... ok
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_add_torrent_from_new_registers_root ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_init_files_wanted_bootstraps_and_emits ... ok
+test tests::rw18_regress::rw19b_init_loads_blocklist ... ok
+test tests::rw18_regress::rw19b_metainfo_completed_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_metainfo_completion_order ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+test tests::rw18_regress::rw19b_set_download_dir_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_set_download_dir_verifies_inline ... ok
+test tests::rw18_regress::rw19b_set_file_dls_rechecks_inline_and_queues ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+test tests::rw19c_regress::SessionTest_rw19c_announce_done_finds_torrent_by_hash ... ok
+test tests::rw19c_wave2_regress::SessionTest_rw19c_w2_fetch_tagged_with_live_torrent_completes ... ok
+test tests::rw19c_wave2_regress::SessionTest_rw19c_w2_fetch_tagged_with_unknown_torrent_never_admits_bytes ... ok
+test tests::rw19c_wave2_regress::SessionTest_rw19c_w2_rpc_torrent_ids_by_id_hash_and_all ... ok
+test tests::rw20b_regress::SessionTest_rw20b_torrent_facing_lookups ... ok
+test tests::rw20c_regress::SessionTest_rw20c_callback_removes_own_torrent_stops_delivery ... ok
+test tests::rw29_regress::rw29_verify_notifier_other_torrent_times_out ... ok
+test tests::rw31d_web_listener::rw31d_session_close_reply_is_flushed_before_the_server_is_freed ... ok
+test tests::rw31d_web_listener::w01_web_slash_serves_index_html ... ok
+test tests::rw31d_web_listener::w02_web_index_html_by_name ... ok
+test tests::rw31d_web_listener::w03_web_dotdot_is_404_without_file_name ... ok
+test tests::rw31d_web_listener::w04_web_encoded_traversal_is_not_decoded ... ok
+test tests::rw31d_web_listener::w05_web_nonexistent_file_is_404_naming_the_file ... ok
+test tests::rw31d_web_listener::w06_web_query_string_is_ignored ... ok
+test tests::rw31d_web_listener::w07_web_mime_type_per_suffix_and_bytes ... ok
+test tests::rw31d_web_listener::w08_web_file_has_one_rfc1123_date_and_no_expires ... ok
+test tests::rw31d_web_listener::w09_web_file_is_gzipped_on_request ... ok
+test tests::rw31d_web_listener::w10_post_to_web_file_is_405_with_allow_get ... ok
+test tests::rw31d_web_listener::w11_no_web_dir_is_404_with_explanation ... ok
+test tests::rw31d_web_listener::w12_unix_socket_serves_409_then_200 ... ok
+test tests::rw31d_web_listener::w13_unix_socket_file_mode_follows_setting ... ok
+test tests::rw31d_web_listener::w14_unix_socket_ignores_the_whitelists ... ok
+test tests::rw31d_web_listener::w15_unix_socket_file_removed_on_disable_and_on_close ... ok
+test tests::rw31d_web_listener::w16_stale_file_at_socket_path_is_replaced ... ok
+test tests::rw31d_web_listener::w17_over_long_unix_path_is_never_bound_or_truncated ... ok
+test tests::rw31d_web_listener::w18_ipv6_loopback_bind_address ... ok
+test tests::rw31d_web_listener::w19_busy_port_is_retried_until_free ... ok
+test tests::rw31d_web_listener::w20_disabling_rpc_closes_keep_alive_connections_and_the_port ... ok
+test tests::rw31d_web_listener::w21_gw_smoke_sequence ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::rw17::SessionTest_rw17_initReturnsAfterSettingsApplied ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullTolerantGetters ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullableInputsAreEmpty ... ok
+test tests::session_test::rw17::SessionTest_rw17_togglesApplyOnSessionThread ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test tests::torrent_files_test::TorrentFilesTest_add ... ok
+test tests::torrent_files_test::TorrentFilesTest_clear ... ok
+test tests::torrent_files_test::TorrentFilesTest_find ... ok
+test tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData ... ok
+test tests::torrent_files_test::TorrentFilesTest_isSubpathPortable ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeType ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4 ... ok
+test tests::torrent_files_test::TorrentFilesTest_setPath ... ok
+test tests::torrent_files_test::bug30_move_trace_names_destination ... ok
+test tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me ... ok
+test tests::torrent_files_test::port01_primary_mime_type_sums_above_4gib ... ok
+test tests::torrent_files_test::uns11_move_carries_data_over ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_getMetadataPiece ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6NoWebseedsNoUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_setMetadataPiece ... ok
+test tests::torrent_magnet_test::is_valid_metadata_size_rejects_sizes_above_the_cap ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_AndroidTorrent ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedList ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedString ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_HoffmanStyleWebseeds ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_bucket ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_ctorSaveContents ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetInfoHash ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetLink ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseAcceptsFileMd5sumKey ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzz ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzzRegressions ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsFileSizeOverflow ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsMoreBlocksThanU32 ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsNegativeFileLength ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsPieceLengthBelowBlockSize ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_pathKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_piecesKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_rw07_infohash_golden ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_rw07_preset_error_kept ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test ... ok
+test tests::torrent_queue_test::TorrentQueueTest_addRemoveToFromQueue ... ok
+test tests::torrent_queue_test::TorrentQueueTest_setQueuePos ... ok
+test tests::torrent_queue_test::TorrentQueueTest_toFromFile ... ok
+test tests::torrent_test::TorrentTest_queueMoveBottom ... ok
+test tests::torrent_test::TorrentTest_queueMoveDown ... ok
+test tests::torrent_test::TorrentTest_queueMoveTop ... ok
+test tests::torrent_test::TorrentTest_queueMoveUp ... ok
+test tests::torrent_test::TorrentTest_useSessionLimitsAffectsBothDirections ... ok
+test tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan ... ok
+test tests::torrents_test::TorrentsTest_invalidArgsAreLogged ... ok
+test tests::torrents_test::TorrentsTest_rangedLoop ... ok
+test tests::torrents_test::TorrentsTest_removedSince ... ok
+test tests::torrents_test::TorrentsTest_simpleTests ... ok
+test tests::uns07r_regress::uns07r_new_torrent_inherits_session_defaults ... ok
+test tests::uns07r_regress::uns07r_set_queue_position_marks_other_torrent_changed ... ok
+test torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit ... ok
+test torrent_ctor::p6_ctor_tests::files_wanted_and_priorities_copy_the_slice ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+test torrent_files::uns11_toupper_tests::toupper_and_reserved_names_are_ascii_case_insensitive ... ok
+test torrent_metainfo::basename_format_tests::make_filename_per_format ... ok
+test torrent_metainfo::basename_format_tests::migrate_and_remove_files ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... ok
+test tr_udp::p6_u13_tests::bug43b_event_add_failure_closes_and_resets_the_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_udp::p6_u13_tests::socket_options_and_bind_wrappers_work_and_buffers_read_back ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_udp::p6_u13_tests::sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_udp_packet_kind_matches_upstreams_if_chain ... ok
+test verify::p6_worker_tests::worker_runs_a_queued_torrent_then_the_destructor_returns ... ok
+test verify::p6_worker_tests::worker_runs_two_torrents_in_turn ... ok
+
+test result: ok. 309 passed; 0 failed; 13 ignored; 0 measured; 1924 filtered out; finished in 293.09s
+
+[2026-11-22T22:51:43.496+0000] rpc_server.rs:932: Unix socket path must be fewer than 112 characters (including 'unix:' prefix)
+[2026-11-22T22:53:56.670+0000] tr_lpd.rs:693: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-22T22:54:15.270+0000] session.rs:6834: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:54:16.044+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:54:16.108+0000] session.rs:6834: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:54:17.082+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:54:17.143+0000] session.rs:6834: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:54:18.011+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:55:48.789+0000] session.rs:4720: Transmission version 4.1.4 (0) starting
+[2026-11-22T22:55:48.790+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.2
+[2026-11-22T22:55:48.790+0000] session.rs:4310: Listening to incoming peer connections on 0.0.0.0:50189
+[2026-11-22T22:55:48.790+0000] session.rs:4310: Listening to incoming peer connections on [::]:50189
+[2026-11-22T22:55:48.791+0000] port_forwarding.rs:528: State changed from 'Not forwarded' to 'Starting'
+[2026-11-22T22:55:48.791+0000] tr_udp.rs:561: Bound UDP IPv4 address 0.0.0.0:50189
+[2026-11-22T22:55:48.791+0000] tr_udp.rs:640: Bound UDP IPv6 address [::]:50189
+[2026-11-22T22:55:48.792+0000] tr_lpd.rs:693: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-22T22:55:48.796+0000] session_alt_speeds.rs:634: Time to turn off turtle mode
+[2026-11-22T22:55:48.796+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:55:48.796+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:55:48.796+0000] rpc_server.rs:2739: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-22T22:55:48.796+0000] rpc_server.rs:2747: Whitelist enabled
+[2026-11-22T22:55:48.797+0000] rpc_server.rs:2341: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-22T22:55:48.797+0000] session.rs:6834: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:55:48.797+0000] rpc_server.rs:2403: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-22T22:55:49.603+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:55:49.650+0000] session.rs:6834: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:55:49.689+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:55:50.571+0000] utils.rs:680: Couldn't read '/tmp/transmission-test-2c77Kd/p6-bandwidth-groups/settings.json': No such file or directory (2)
+rc 0
+19:56  up 82 days,  6:42, 3 users, load averages: 6.60 10.91 13.74
