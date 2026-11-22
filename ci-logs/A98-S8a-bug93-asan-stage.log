@@ -1,0 +1,25 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.87s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf)
+
+running 10 tests
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1998 filtered out; finished in 9.43s
+
+[2026-11-22T00:53:17.371+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:53:18.230+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:53:18.316+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:53:19.268+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:53:19.308+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:53:20.266+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216

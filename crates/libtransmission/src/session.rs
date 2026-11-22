@@ -87,6 +87,7 @@ use crate::bandwidth::*;
 use crate::blocklist::*;
 //| #include "libtransmission/cache.h"
 use crate::cache::*;
+use crate::inout::tr_ioWrite_failed;
 //| #include "libtransmission/config-dir-lock.h"
 use crate::config_dir_lock::*;
 //| #include "libtransmission/interned-string.h"
@@ -7330,13 +7331,10 @@ pub unsafe fn tr_sessionSetCacheLimit_MB(session: *mut tr_session, mbytes: usize
     // SAFETY: session is live (asserted above, as upstream)
     unsafe { (*session).settings_.cache_size_mbytes = mbytes };
 //|     session->cache->set_limit(Memory{ mbytes, Memory::Units::MBytes });
-    // SAFETY: session is live; the cache exists once the session is initialised (as upstream)
-    let _ = unsafe {
-        (*session).cache.as_deref_mut().unwrap().set_limit(&(*session).torrents_, crate::values::Memory::new__2(
-            mbytes as u64,
-            crate::values::MemoryUnits::MBytes,
-        ))
-    };
+    // RW-19b S8a: through the executor, which runs a failed trim write's error step with no Cache borrow live
+    let _ = tr_session::cache_run(session, |c, r| {
+        c.set_limit_in(r, crate::values::Memory::new__2(mbytes as u64, crate::values::MemoryUnits::MBytes))
+    });
 //| }
 }
 //|
@@ -8115,8 +8113,8 @@ pub unsafe fn verify_add(&mut self, tor: *mut tr_torrent) {
 //|
 // [deviation: session.453] `const noexcept` becomes a raw `this: *mut tr_session` receiver with place borrows of the Cache and the registry, and the torrent by reference (RW-19b S2): upstream's unique_ptr<Cache> lets a const member call the non-const Cache.
 pub(crate) fn flush_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
-    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache and its registry field are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
-    let _ = unsafe { (*this).cache.as_deref_mut().unwrap().flush_torrent_own(&(*this).torrents_, tor) };
+    // the flush writes `tor` through the caller's reference (until RW-19b S8c)
+    let _ = tr_session::cache_run(this, |c, r| c.flush_torrent_own(r, tor));
 }
 //| void tr_session::close_torrent_files(tr_torrent_id_t const tor_id) noexcept
 //| {
@@ -8125,14 +8123,17 @@ pub(crate) fn flush_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
 //| }
 //|
 // [deviation: session.459] a failed close-flush is logged and its blocks discarded, not dropped silently (DISKIO-B2).
-pub(crate) fn close_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
-    let tor_id = tor.id();
-    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache, its registry field and its fd pool are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
+// RW-19b S8a: upstream's id form; the flush goes through the executor (a failed write's error step may stop this torrent
+// and re-enter this fn: no Cache, registry or torrent borrow is live then).
+pub(crate) fn close_torrent_files(this: *mut tr_session, tor_id: tr_torrent_id_t) {
+    let err = tr_session::cache_run(this, |c, r| c.flush_torrent_in(r, tor_id));
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache and its fd pool are borrowed, never the whole session, each for its statement.
     unsafe {
-        let cache = (*this).cache.as_deref_mut().unwrap();
-        if cache.flush_torrent_own(&(*this).torrents_, tor) != 0 {
+        if err != 0 {
             tr_logAddError!(bformat!("Failed to flush torrent {}; its unwritten data is lost", tor_id));
-            cache.discard_torrent(tor_id);
+            if let Some(cache) = (*this).cache.as_deref_mut() {
+                cache.discard_torrent(tor_id);
+            }
         }
         (*this).open_files_.close_torrent(tor_id);
     }
@@ -8145,10 +8146,75 @@ pub(crate) fn close_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
 //|
 // [deviation: session.459]
 pub(crate) fn close_torrent_file(this: *mut tr_session, tor: &tr_torrent, file_num: tr_file_index_t) {
-    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache, its registry field and its fd pool are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
+    let _ = tr_session::cache_flush_file(this, tor, file_num);
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its fd pool is borrowed, never the whole session.
+    unsafe { (*this).open_files_.close_file(tor.id(), file_num) };
+}
+
+// RW-19b S8a: the Cache's session entries and its executor (C10 form: safe fns over the raw session pointer).
+// [deviation: cache.010]
+/// Runs a Cache operation, then, for a failed write, tr_ioWrite's error step (local error, `tr_torrentStop`, inline on
+/// the session thread) with no Cache, registry or torrent borrow live, then the Cache's own remaining steps
+/// (`resume_after_failure`: cache.009). Returns the errno (0 on success). With no Cache (session closed) nothing is cached
+/// and nothing runs.
+pub(crate) fn cache_run(this: *mut tr_session, op: impl FnOnce(&mut Cache, &tr_torrents) -> Result<(), CacheFail>) -> i32 {
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer, C10); each Cache and registry borrow is a statement-scoped place borrow, so none is live at the error step, which may re-enter this fn (stop_now -> close_torrent_files); the torrent `&mut` of `tr_ioWrite_failed` ends with its call, and `tr_torrentStop` gets the registry's raw pointer.
     unsafe {
-        let _ = (*this).cache.as_deref_mut().unwrap().flush_file(&(*this).torrents_, tor, file_num);
-        (*this).open_files_.close_file(tor.id(), file_num);
+        let Some(cache) = (*this).cache.as_deref_mut() else { return 0 };
+        let mut r = op(cache, &(*this).torrents_);
+        loop {
+            match r {
+                Ok(()) => return 0,
+                Err(CacheFail::Io(e)) => return e,
+                Err(CacheFail::Write(f)) => {
+                    let tor = (*this).torrents_.get(f.tor_id);
+                    if !tor.is_null() && tr_ioWrite_failed(&mut *tor, &f.error) {
+                        crate::torrent::tr_torrentStop(tor);
+                    }
+                    if f.resume.is_none() {
+                        return f.error.code();
+                    }
+                    let Some(cache) = (*this).cache.as_deref_mut() else { return f.error.code() };
+                    r = cache.resume_after_failure(&(*this).torrents_, &f);
+                }
+            }
+        }
+    }
+}
+
+/// upstream `session->cache->write_block(tor_id, block, std::move(data))`, with the error step (RW-19b S8a, item 26d).
+pub(crate) fn cache_write_block(this: *mut tr_session, tor_id: tr_torrent_id_t, block: tr_block_index_t, data: Option<Box<Cache__BlockData>>) -> i32 {
+    // upstream moves a non-null unique_ptr in; a missing block is refused (EINVAL) instead of a session-thread panic
+    tr_session::cache_run(this, move |c, r| match data {
+        Some(d) => c.write(r, tor_id, block, *d),
+        None => Err(CacheFail::Io(libc::EINVAL)),
+    })
+}
+
+/// upstream `session->cache->flush_file(tor, file)`, with the error step (RW-19b S8a; the torrent by reference until S8b).
+pub(crate) fn cache_flush_file(this: *mut tr_session, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
+    tr_session::cache_run(this, |c, r| c.flush_file_in(r, tor, file))
+}
+
+/// upstream `session->cache->read_block(tor, loc, len, setme)`. A read that crosses a cached block flushes it first
+/// (port-only, cache.006); when that flush fails the read answers EIO and the error step is queued to the session
+/// thread (R2, BUG-93): the caller may be a peer's pulse, which the stop would free (the swarm drops its peers).
+// [deviation: cache.006]
+pub(crate) fn cache_read(this: *mut tr_session, tor: &tr_torrent, loc: &crate::block_info::tr_block_info__Location, setme: &mut [u8]) -> i32 {
+    // SAFETY: `this` is the live session (C10); the Cache and registry are place borrows for the read only; the queued task re-resolves the torrent by id when it runs (gone: nothing; already LOCAL: no second stop) and runs on the session thread, where the session is live.
+    unsafe {
+        let Some(cache) = (*this).cache.as_deref_mut() else { return libc::EIO };
+        match cache.read(&(*this).torrents_, tor, loc, setme) {
+            Ok(()) => 0,
+            Err(CacheFail::Io(e)) => e,
+            Err(CacheFail::Write(f)) => {
+                let sp = SessionPtr::new(this);
+                tr_session::queue_session_thread(this, move || {
+                    let _ = tr_session::cache_run(sp.get(), move |_, _| Err(CacheFail::Write(f)));
+                });
+                libc::EIO
+            }
+        }
     }
 }
 }

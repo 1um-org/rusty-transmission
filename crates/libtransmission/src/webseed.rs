@@ -201,6 +201,8 @@ enum Step {
     Fetch(tr_web__FetchOptions),
     /// A block of fetched data, written to the cache on the session thread.
     Block { block: tr_block_index_t, data: Vec<u8> },
+    /// The cache write of a fetched block (RW-19b S8a, S9 Q2): after `on_block`'s borrow of the webseed, before its publish.
+    CacheWrite { block: tr_block_index_t, data: Vec<u8> },
     /// After the rejection events: the span stops being requested.
     UnsetRequests { begin: tr_block_index_t, end: tr_block_index_t },
     /// After the piece-data event: the connection delivered data.
@@ -297,6 +299,9 @@ fn run_steps(core: &Arc<Core>, steps: Steps) {
                         (),
                     )
                 };
+            }
+            Step::CacheWrite { block, data } => {
+                let _ = tr_session::cache_write_block(core.session as *mut tr_session, core.tor_id, block, Some(Box::new(data)));
             }
             Step::UnsetRequests { begin, end } => {
                 core.with_peer(|ws| ws.base.base.active_requests.unset_span(begin as usize, end as usize));
@@ -588,16 +593,15 @@ impl tr_webseed_impl {
         steps
     }
 
-    /// On the session thread: a fetched block goes to the cache and `GotBlock` is published.
+    /// On the session thread: a fetched block goes to the cache and `GotBlock` is published (both as steps, after this
+    /// borrow of the webseed ends, in upstream's order: unset, write, publish; RW-19b S8a).
     fn on_block(&mut self, block: tr_block_index_t, data: Vec<u8>) -> Steps {
         let mut steps = Steps::new();
         let (tor_id, session) = (self.core.tor_id, self.core.session as *mut tr_session);
-        // SAFETY: the session outlives the torrent and so the webseed; on the session thread only this code uses it now, and no reference to it is kept past this call
-        let session: &mut tr_session = unsafe { &mut *session };
-        if tr_torrentFindFromId(session, tor_id).is_some() {
+        // SAFETY: the session outlives the torrent and so the webseed; a shared reference for the lookup only, on the session thread
+        if tr_torrentFindFromId(unsafe { &*session }, tor_id).is_some() {
             self.base.base.active_requests.unset(block as usize);
-            let tr_session { cache, torrents_, .. } = session;
-            cache.as_mut().unwrap().write_block_in(torrents_, tor_id, block, Some(Box::new(data)));
+            steps.push(Step::CacheWrite { block, data });
             steps.push(Step::Publish(tr_peer_event::GotBlock(self.tor().block_info(), block)));
         }
         steps

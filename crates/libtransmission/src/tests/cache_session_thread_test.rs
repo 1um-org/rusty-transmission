@@ -50,7 +50,7 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
             let e0 = cache.write_block_in(torrents, tor_id, 0, Some(Box::new(vec![7u8; bs])));
             let e1 = cache.write_block_in(torrents, tor_id, 1, Some(Box::new(vec![8u8; bs])));
             // a write for another torrent trims the span; the error must not reach that writer
-            let e2 = cache.write_block_in(torrents, 9999, 0, Some(Box::new(vec![1u8; bs])));
+            let e2 = tr_session::cache_write_block(session, 9999, 0, Some(Box::new(vec![1u8; bs])));
             let _ = tx.send((e0, e1, e2, 0));
         }, ());
     }
@@ -141,8 +141,7 @@ fn s8_setup(s: *mut tr_session, tor: *mut tr_torrent, blocks: &[tr_block_index_t
 /// Session thread: a cache write of a zero block, through the entry that runs the error step.
 fn s8_write(s: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) -> i32 {
     let bs = tr_block_info::BlockSize as usize;
-    // SAFETY: the live session, on the session thread; the Cache and registry borrows end with the statement
-    unsafe { (*s).cache.as_deref_mut().map_or(-1, |c| c.write_block_in(&(*s).torrents_, id, block, Some(Box::new(vec![0u8; bs])))) }
+    tr_session::cache_write_block(s, id, block, Some(Box::new(vec![0u8; bs])))
 }
 
 /// Session thread: the snapshot (drains the log queue).
@@ -219,7 +218,7 @@ TEST_F!(SessionTest, cacheS8IoWriteErrorStopsInline, |this| {
         // SAFETY: the live torrent, on the session thread; nothing else references it during the call
         let rc = unsafe {
             let loc = (*tor).block_loc(0);
-            tr_ioWrite(&mut *tor, &loc, &vec![0u8; bs])
+            tr_ioWrite(tor, &loc, &vec![0u8; bs])
         };
         let snap = s8_snap(s, tor, &dir, rc);
         s8_restore(&dir);
@@ -313,4 +312,31 @@ TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
     drop(ours);
     assert_eq!((first.0, first.1, first.2, first.3), (1, 1, false, s8_logs(&["open"])), "after the pulse: the peer is alive and in the swarm, no error step yet");
     assert_eq!(second, (0, true, 0, s8_logs(&S8_OWN[1..])), "next task: the queued error step stopped the torrent");
+});
+
+// G26r (RW-19b S8a, R2): a read whose flush fails answers EIO with nothing else done; the error step runs in the next
+// session-thread task (local error, stop: nested close-flush, discard).
+TEST_F!(SessionTest, cacheS8ReadFlushErrorQueuesStop, |this| {
+    let (first, second) = s8_case(this, |p| {
+        let first = s8_on(p, |s, tor| {
+            let dir = s8_setup(s, tor, &[0], None, true);
+            let bs = tr_block_info::BlockSize as u64;
+            let mut buf = [0u8; 16];
+            // SAFETY: the live torrent, on the session thread; the shared reference is the read's own
+            let rc = unsafe {
+                let loc = (*tor).byte_loc(bs - 8);
+                tr_session::cache_read(s, &*tor, &loc, &mut buf)
+            };
+            (s8_snap(s, tor, &dir, rc), dir)
+        });
+        let dir = first.1.clone();
+        let second = s8_on(p, move |s, tor| {
+            let snap = s8_snap(s, tor, &dir, 0);
+            s8_restore(&dir);
+            snap
+        });
+        (first.0, second)
+    });
+    assert_eq!(first, S8Snap { rc: libc::EIO, local: false, len: 1, logs: s8_logs(&["open"]) }, "the read: EIO, no error step yet");
+    assert_eq!(second, S8Snap { rc: 0, local: true, len: 0, logs: s8_logs(&S8_OWN[1..]) }, "next task: the queued error step");
 });

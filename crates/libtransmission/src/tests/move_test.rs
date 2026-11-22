@@ -202,7 +202,7 @@ struct TestIncompleteDirData {
 //|         data->session->cache->write_block(data->tor->id(), data->block, std::move(data->buf));
             // [upstream-bug: UB-move_test-201]
             // SAFETY: data is the pointer to the local TestIncompleteDirData of this test; the session thread uses it while the test waits for done (valid once the wait returned true; see UB-move_test-201 for a timed-out wait).
-            unsafe { (*(*data).session).cache.as_mut().unwrap().write_block_in(&(*(*data).session).torrents_, (*(*data).tor).id(), (*data).block, (*data).buf.take()); }
+            unsafe { tr_session::cache_write_block((*data).session, (*(*data).tor).id(), (*data).block, (*data).buf.take()); }
 //|         data->tor->on_block_received(data->block);
             // [upstream-bug: UB-move_test-201]
             // SAFETY: data is the live pointer described above; tor is the live torrent it names.

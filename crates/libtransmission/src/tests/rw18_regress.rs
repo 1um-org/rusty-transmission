@@ -1503,7 +1503,7 @@ fn rw19b_peer_read_flushes_overlapping_cache() {
         let s = session as *mut tr_session;
         let tor = t as *mut tr_torrent;
         let loc1 = (*tor).block_loc(1);
-        let w1 = crate::inout::tr_ioWrite(&mut *tor, &loc1, &vec![0x5Au8; bs]);
+        let w1 = crate::inout::tr_ioWrite(tor, &loc1, &vec![0x5Au8; bs]);
         let w0 = match (*s).cache.as_deref_mut() {
             Some(c) => c.write_block_in(
                 &(*s).torrents_,
@@ -1732,6 +1732,46 @@ fn rw19b_two_file_torrent(fx: &Fx) -> *mut tr_torrent {
     tor
 }
 
+// The snapshot of one case, on the session thread (drains this torrent's log records).
+// RW-19b S8a (R2, BUG-93): moved out of the case's closure unchanged, so mode 0 can take it one task later.
+// SAFETY: callers pass the live session and torrent and run on the session thread (the closure's own contract)
+unsafe fn rw19b_own_flush_error_snap(
+    s: *mut tr_session,
+    tor: *mut tr_torrent,
+    dir: String,
+    top: std::path::PathBuf,
+    w0: i32,
+    rc: i32,
+) -> Rw19bErrSnap {
+    let id = (*tor).id();
+    let len = (*s).cache.as_deref().map_or(usize::MAX, |c| c.len());
+    let et = (*tor).error().error_type().0 as i32;
+    let em = String::from_utf8_lossy((*tor).error().errmsg()).into_owned();
+    let running = (*tor).is_running_;
+    // this torrent's records only: its name, its path, or its id in the cache/session flush messages
+    let flush = format!("Failed to flush torrent {id};");
+    let discard = format!("Discarding unflushed cached blocks of torrent {id}");
+    let logs: Vec<(i32, String)> = tr_logGetQueue_vec()
+        .into_iter()
+        .map(|m| {
+            (
+                m.level.0 as i32,
+                m.name,
+                String::from_utf8_lossy(&m.message).into_owned(),
+            )
+        })
+        .filter(|(_, name, msg)| {
+            name.as_slice() == b"D"
+                || msg.contains(&dir)
+                || msg.starts_with(&flush)
+                || *msg == discard
+        })
+        .map(|(level, _, msg)| (level, msg.replace(&dir, "<dir>")))
+        .collect();
+    let _ = std::fs::remove_file(&top);
+    (w0, rc, len, et, em, running, logs)
+}
+
 // mode 0: read_block_slice of [bs-8, bs+8); 1: flush_file(file 0); 2: tr_torrentStop
 fn rw19b_own_flush_error_case(label: &'static str, mode: u8) -> (bool, Option<Rw19bErrSnap>) {
     let (fx, _g, saved) = rw19_start(label);
@@ -1767,47 +1807,35 @@ fn rw19b_own_flush_error_case(label: &'static str, mode: u8) -> (bool, Option<Rw
             0 => {
                 let loc = (*tor).byte_loc((bs - 8) as u64);
                 let mut buf = [0u8; 16];
-                match (*s).cache.as_deref_mut() {
-                    Some(c) => c.read_block_slice(&(*s).torrents_, &*tor, &loc, &mut buf),
-                    None => -1,
-                }
+                tr_session::cache_read(s, &*tor, &loc, &mut buf)
             }
-            1 => match (*s).cache.as_deref_mut() {
-                Some(c) => c.flush_file(&(*s).torrents_, &*tor, 0),
-                None => -1,
-            },
+            1 => tr_session::cache_flush_file(s, &*tor, 0),
             _ => {
                 crate::torrent::tr_torrentStop(tor);
                 0
             }
         };
-        let len = (*s).cache.as_deref().map_or(usize::MAX, |c| c.len());
-        let et = (*tor).error().error_type().0 as i32;
-        let em = String::from_utf8_lossy((*tor).error().errmsg()).into_owned();
-        let running = (*tor).is_running_;
-        // this torrent's records only: its name, its path, or its id in the cache/session flush messages
-        let flush = format!("Failed to flush torrent {id};");
-        let discard = format!("Discarding unflushed cached blocks of torrent {id}");
-        let logs: Vec<(i32, String)> = tr_logGetQueue_vec()
-            .into_iter()
-            .map(|m| {
-                (
-                    m.level.0 as i32,
-                    m.name,
-                    String::from_utf8_lossy(&m.message).into_owned(),
-                )
-            })
-            .filter(|(_, name, msg)| {
-                name.as_slice() == b"D"
-                    || msg.contains(&dir)
-                    || msg.starts_with(&flush)
-                    || *msg == discard
-            })
-            .map(|(level, _, msg)| (level, msg.replace(&dir, "<dir>")))
-            .collect();
-        let _ = std::fs::remove_file(&top);
-        (w0, rc, len, et, em, running, logs)
+        // mode 0 (RW-19b S8a, R2): the read's error step is queued, so its snapshot is taken in the next task
+        if mode == 0 {
+            return Err((w0, rc, dir, top));
+        }
+        Ok(rw19b_own_flush_error_snap(s, tor, dir, top, w0, rc))
     });
+    let got = match got {
+        // SAFETY: the live session and torrent, on the session thread (as above)
+        Some(Err((w0, rc, dir, top))) => rw19_on_session(fx.session, move || unsafe {
+            rw19b_own_flush_error_snap(
+                session as *mut tr_session,
+                t as *mut tr_torrent,
+                dir,
+                top,
+                w0,
+                rc,
+            )
+        }),
+        Some(Ok(snap)) => Some(snap),
+        None => None,
+    };
     tr_logSetQueueEnabled(false);
     rw19_stop(fx, saved);
     (first_done, got)

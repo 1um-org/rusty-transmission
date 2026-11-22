@@ -1,0 +1,26 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.30s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 12 tests
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1996 filtered out; finished in 10.65s
+
+[2026-11-22T00:39:53.206+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:39:54.129+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:39:54.192+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:39:54.967+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:39:55.021+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:39:55.800+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216

@@ -1,0 +1,79 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.55s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 10 tests
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... FAILED
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... FAILED
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... FAILED
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... FAILED
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... FAILED
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... FAILED
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+
+failures:
+
+---- tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf' (283) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:314:5:
+assertion `left == right` failed: next task: the queued error step stopped the torrent
+  left: (1, false, 1, [])
+ right: (0, true, 0, ["Pausing", "open", "Failed to flush torrent A; its unwritten data is lost", "Discarding unflushed cached blocks of torrent A"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline' (288) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:227:5:
+assertion `left == right` failed
+  left: S8Snap { rc: 20, local: true, len: 0, logs: ["open"] }
+ right: S8Snap { rc: 20, local: true, len: 0, logs: ["open", "Pausing"] }
+
+---- tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder' (293) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:210:5:
+assertion `left == right` failed
+  left: S8Snap { rc: 0, local: true, len: 1, logs: ["open", "Cache write error 20 for torrent A", "Discarding unflushed cached blocks of torrent A", "Pausing"] }
+ right: S8Snap { rc: 0, local: true, len: 1, logs: ["open", "Pausing", "open", "Failed to flush torrent A; its unwritten data is lost", "Discarding unflushed cached blocks of torrent A", "Cache write error 20 for torrent A", "Discarding unflushed cached blocks of torrent A"] }
+
+---- tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop' (303) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:341:5:
+assertion `left == right` failed: next task: the queued error step
+  left: S8Snap { rc: 0, local: false, len: 1, logs: [] }
+ right: S8Snap { rc: 0, local: true, len: 0, logs: ["Pausing", "open", "Failed to flush torrent A; its unwritten data is lost", "Discarding unflushed cached blocks of torrent A"] }
+
+---- tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner' (308) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:245:5:
+assertion `left == right` failed
+  left: S8Snap { rc: 0, local: false, len: 2, logs: ["open"] }
+ right: S8Snap { rc: 0, local: true, len: 0, logs: ["open", "Pausing", "open", "Failed to flush torrent A; its unwritten data is lost", "Discarding unflushed cached blocks of torrent A"] }
+
+---- tests::rw18_regress::rw19b_own_flush_error_read stdout ----
+
+thread 'tests::rw18_regress::rw19b_own_flush_error_read' (323) panicked at crates/libtransmission/src/tests/rw18_regress.rs:1860:5:
+assertion `left == right` failed: read: EIO, cache empty, local error, stopped; error then stop, nested close-flush, discard
+  left: Some((0, 5, 1, 0, "", false, [(2, "Couldn't create '<dir>/D': File is in the way: <dir>/D (20)")]))
+ right: Some((0, 5, 0, 3, "Couldn't get 'D/a': Not a directory (20)", false, [(2, "Couldn't create '<dir>/D': File is in the way: <dir>/D (20)"), (4, "Pausing torrent"), (2, "Couldn't create '<dir>/D': File is in the way: <dir>/D (20)"), (2, "Failed to flush torrent 1; its unwritten data is lost"), (2, "Discarding unflushed cached blocks of torrent 1")]))
+
+
+failures:
+    tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf
+    tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline
+    tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder
+    tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop
+    tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner
+    tests::rw18_regress::rw19b_own_flush_error_read
+
+test result: FAILED. 4 passed; 6 failed; 0 ignored; 0 measured; 1998 filtered out; finished in 8.69s
+
+[2026-11-22T00:41:04.855+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:41:05.634+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:41:05.690+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:41:06.502+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T00:41:06.582+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T00:41:07.357+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+error: test failed, to rerun pass `-p libtransmission --lib`

@@ -29,7 +29,8 @@ TEST_F!(
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         let data = vec![0x5Au8; 16384];
-        let rc = tr_ioWrite(tor_ref, &loc, &data);
+        // SAFETY: tor_ref is the live torrent; on this (test) thread the failed write's stop is queued, so nothing else reaches it during the call
+        let rc = unsafe { tr_ioWrite(tor_ref, &loc, &data) };
         EXPECT_NE!(0, rc);
         EXPECT_EQ!(TR_STAT_LOCAL_ERROR, tor_ref.error().error_type());
     }

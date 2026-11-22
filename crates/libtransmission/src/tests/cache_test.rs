@@ -129,9 +129,9 @@ TEST_F!(SessionTest, cacheTrimErrorGoesToOwningTorrent, |this| {
             let e1 = cache.write_block_in(torrents, tor_id, 1, Some(Box::new(block_data(1, bs))));
             // a write for another torrent trims the span: the error must not reach that writer
             let other: tr_torrent_id_t = 9999;
-            let err = cache.write_block_in(torrents, other, 0, Some(Box::new(vec![1u8; bs])));
+            let err = tr_session::cache_write_block(session, other, 0, Some(Box::new(vec![1u8; bs])));
             // tr_ioWrite already recorded the failure on the owning torrent
-            let et = tor.error().error_type();
+            let et = refs(session, torrents.get(tor_id)).0.error().error_type();
             let _ = tx.send((e0, e1, err, et));
         }, ());
     }
@@ -268,7 +268,7 @@ return 0;
 let loc = unsafe { (*tor).block_loc(block) };
 {
 // SAFETY: tor is non-null and live, as checked above.
-let err = tr_ioWrite(unsafe { &mut *tor }, &loc, out);
+let err = unsafe { tr_ioWrite(tor, &loc, out) };
 if err != 0 {
 return err;
 } }
@@ -298,8 +298,7 @@ return if tor.is_null() { libc::EINVAL } else {
 // SAFETY: tor is live when non-null, as checked above.
 let loc = unsafe { (*tor).block_loc(block) };
 // SAFETY: tor is live when non-null, and writeme is the caller's block buffer.
-let tor_ref = unsafe { &mut *tor };
-tr_ioWrite(tor_ref, &loc, writeme.as_ref().unwrap()) };
+unsafe { tr_ioWrite(tor, &loc, writeme.as_ref().unwrap()) } };
 }
 let key: OldCache__Key = (tor_id, block);
 let mut iter: usize = self.blocks_.partition_point(|e| OldCache::CompareCacheBlockByKey.operator_call__2(e, &key));
@@ -490,7 +489,8 @@ fn restore(tor: &mut tr_torrent, image: &[u8]) {
     for b in 0..tor.block_count() {
         let n = tor.block_size(b) as usize;
         let loc = tor.block_loc(b);
-        assert_eq!(0, tr_ioWrite(tor, &loc, &image[at..at + n]));
+        // SAFETY: tor is the live torrent; the write succeeds, so nothing else reaches it during the call
+        assert_eq!(0, unsafe { tr_ioWrite(tor, &loc, &image[at..at + n]) });
         at += n;
     }
 }

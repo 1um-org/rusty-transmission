@@ -4209,13 +4209,9 @@ impl tr_peerMsgsImpl {
 //|         return err;
 //|     }
 //|
-        // SAFETY: the session outlives every peer it owns.
-        let session = unsafe { &mut *(*this).base.base.session };
-        let err = session
-            .cache
-            .as_deref_mut()
-            .unwrap()
-            .write_block_in(&session.torrents_, (*tor).id(), block, block_data);
+        // SAFETY: the session outlives every peer it owns; only its pointer is read (no `&mut tr_session`, RW-19b S8a, item 26d).
+        let session = unsafe { (*this).base.base.session };
+        let err = tr_session::cache_write_block(session, (*tor).id(), block, block_data);
         if err != 0 {
             return err;
         }
@@ -4767,15 +4763,8 @@ impl tr_peerMsgsImpl {
             let s = self.base.base.session;
             // UNS-09b rest: a shared view of the torrent, not tied to the borrow of self (tor_detached).
             let tor_ref = self.tor_detached();
-            // SAFETY: the session outlives every peer it owns; only its boxed cache and its registry field are borrowed (places), never the whole session, and no other borrow of them is live here.
-            ok = unsafe {
-                (*s).cache.as_deref_mut().unwrap().read_block_slice(
-                    &(*s).torrents_,
-                    tor_ref,
-                    &tor_ref.piece_loc(req.index, req.offset, 0),
-                    &mut buf[..req.length as usize],
-                )
-            } == 0;
+            // RW-19b S8a, BUG-93: a failed flush on this read queues its error step (the stop would free this peer here)
+            ok = tr_session::cache_read(s, tor_ref, &tor_ref.piece_loc(req.index, req.offset, 0), &mut buf[..req.length as usize]) == 0;
 //|     }
         }
 //|

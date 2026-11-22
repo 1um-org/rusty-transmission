@@ -4534,7 +4534,7 @@ unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(&*thi
 //|
 //|     session->close_torrent_files(id());
 // SAFETY: this and its session are live, as upstream
-unsafe { tr_session::close_torrent_files((*this).session, &*this) };
+unsafe { tr_session::close_torrent_files((*this).session, (*this).id()) };
 //|
 //|     if (!is_deleting_)
 //|     {
@@ -4567,7 +4567,7 @@ if delete_flag && unsafe { (*tor).has_metainfo() } {
 //|         // ensure the files are all closed and idle before moving
 //|         tor->session->close_torrent_files(tor->id());
 // SAFETY: tor and its session are live, as upstream
-unsafe { tr_session::close_torrent_files((*tor).session, &*tor) };
+unsafe { tr_session::close_torrent_files((*tor).session, (*tor).id()) };
 //|         tor->session->verify_remove(tor);
 // SAFETY: tor and its session are live, as upstream
 unsafe { (*(*tor).session).verify_remove(tor) };
@@ -4617,7 +4617,7 @@ tr_torrentFreeInSessionThread(tor);
 //|
 //| void tr_torrentStop(tr_torrent* tor)
 //| {
-// [deviation: torrent.557] RW-19 S4 (item 21): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`), so no `&mut tr_torrent` parameter is live across the synchronous `stop_now` when the caller is on the session thread (run_for_torrent runs inline there). The former raw twin `stop_ptr` is gone (its caller do_idle_work_queued calls this fn); the session-thread step is `stop_by_id`, shared with `stop_mut` for the `&mut self` callers.
+// [deviation: torrent.557] RW-19 S4 (item 21): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`), so no `&mut tr_torrent` parameter is live across the synchronous `stop_now` when the caller is on the session thread (run_for_torrent runs inline there). The former raw twin `stop_ptr` is gone (its caller do_idle_work_queued calls this fn); the session-thread step is `stop_by_id`.
 // SAFETY: the caller passes null or a live torrent; no reference to it is live across the call
 pub unsafe fn tr_torrentStop(tor: *mut tr_torrent) {
 //|     if (!tr_isTorrent(tor))
@@ -4646,21 +4646,11 @@ tor.set_dirty(true);
 tr_torrent::stop_by_id(session, id);
 //| }
 }
-// [deviation: torrent.557] RW-19 S4: `stop_by_id` is the session-thread step of tr_torrentStop (re-resolved by id, inline on the session thread); `stop_mut` is tr_torrentStop for the callers that hold `&mut self` (tr_ioWrite; home RW-19b, items 24/28; set_location_in_session_thread calls tr_torrentStop since RW-19b S7a).
+// [deviation: torrent.557] RW-19 S4: `stop_by_id` is the session-thread step of tr_torrentStop (re-resolved by id, inline on the session thread). The `&mut self` form `stop_mut` is gone (RW-19b S8a, item 28): tr_ioWrite and the Cache's executor call tr_torrentStop on the raw pointer.
 impl tr_torrent {
     pub(crate) fn stop_by_id(session: *mut tr_session, id: tr_torrent_id_t) {
         // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
         run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
-    }
-    pub(crate) fn stop_mut(&mut self) {
-        if !tr_isTorrent(self) {
-            return;
-        }
-        // SAFETY: self is a live torrent, as upstream
-        let _lock = unsafe { tr_torrent::unique_lock(self) };
-        self.start_when_stable_ = false;
-        self.set_dirty(true);
-        tr_torrent::stop_by_id(self.session, self.id());
     }
 }
 //|
@@ -5378,7 +5368,7 @@ impl tr_torrent {
         }
 //|
 //|         // ensure the files are all closed and idle before moving
-        tr_session::close_torrent_files(session, &*tor);
+        tr_session::close_torrent_files(session, (*tor).id());
 //|         session->close_torrent_files(id());
         // [deviation: torrent.581] see verify_was_pending above
         verify_was_pending = !matches!((*tor).verify_state_, tr_torrent__VerifyState::None);
@@ -6808,7 +6798,7 @@ impl tr_torrent {
 //|         {
             if (*this).is_done() {
 //|             session->close_torrent_files(id());
-                tr_session::close_torrent_files((*this).session, &*this);
+                tr_session::close_torrent_files((*this).session, (*this).id());
 //|
 //|             if (recent_change)
 //|             {

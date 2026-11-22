@@ -489,8 +489,8 @@ let block_len: u32 = tor.block_size(block);
 //|         if (auto const success = cache->read_block(tor, block_loc, block_len, std::data(buffer)) == 0; !success)
 //|         {
 // [deviation: cache.005]
-// SAFETY: tor.session is the live session that owns this torrent, as upstream; only the boxed Cache and the registry field are borrowed (re-borrowed per block), never the whole session; tr_ioRead's own session access borrows only the fd pool and the stats (read_or_write_piece), so it does not overlap them.
-{ let success = unsafe { (*tor.session).cache.as_deref_mut().unwrap().read_block_slice(&(*tor.session).torrents_, tor, &block_loc, &mut buffer[..block_len as usize]) } == 0; if !success {
+// RW-19b S8a: the session's read entry (place borrows of the Cache and the registry per block; a verify read never flushes, G25v)
+{ let success = tr_session::cache_read(tor.session, tor, &block_loc, &mut buffer[..block_len as usize]) == 0; if !success {
 //|             return {};
 return None;
 //|         }
@@ -550,11 +550,17 @@ return error.code();
 //|
 //| int tr_ioWrite(tr_torrent& tor, tr_block_info::Location const& loc, size_t const len, uint8_t const* const writeme)
 //| {
-pub fn tr_ioWrite(tor: &mut tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> i32 {
+/// # Safety
+/// `tor` is non-null and points at a live torrent with no reference to it live across the call: a failed write stops the
+/// torrent (`tr_torrentStop`, inline on the session thread), which writes it through the session's table.
+// SAFETY: the caller upholds the `# Safety` contract above (RW-19b S8a, item 28)
+pub unsafe fn tr_ioWrite(tor: *mut tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> i32 {
+// SAFETY: `tor` is live and unreferenced (the `# Safety` contract); each reborrow below ends with its statement, so none is live across tr_torrentStop, which gets the raw pointer
+let code = unsafe {
 //|     auto error = tr_error{};
 //|     read_or_write_piece(tor, true /*writable*/, loc, const_cast<uint8_t*>(writeme), len, error);
 // [deviation: inout.013]
-let error = tr_ioWrite_io(tor, loc, writeme);
+let error = tr_ioWrite_io(&*tor, loc, writeme);
 //|
 //|     // if IO failed, set torrent's error if not already set
 //|     if (error && tor.error().error_type() != TR_STAT_LOCAL_ERROR)
@@ -563,10 +569,14 @@ let error = tr_ioWrite_io(tor, loc, writeme);
 //|         tr_torrentStop(&tor);
 //|     }
 // [deviation: inout.013]
-tr_ioWrite_failed(tor, &error);
+if tr_ioWrite_failed(&mut *tor, &error) {
+    crate::torrent::tr_torrentStop(tor);
+}
 //|
 //|     return error.code();
-return error.code();
+error.code()
+};
+return code;
 //| }
 }
 
@@ -579,14 +589,15 @@ pub(crate) fn tr_ioWrite_io(tor: &tr_torrent, loc: &tr_block_info__Location, wri
     error
 }
 
-/// tr_ioWrite's error step: on a failed write, sets the torrent's local error (if not already set) and stops it.
+/// tr_ioWrite's error step, first part: on a failed write, sets the torrent's local error if not already set and
+/// returns true; the caller then runs `tr_torrentStop` on its raw pointer once this `&mut` has ended (RW-19b S8a).
 // [deviation: inout.013]
-pub(crate) fn tr_ioWrite_failed(tor: &mut tr_torrent, error: &tr_error) {
+pub(crate) fn tr_ioWrite_failed(tor: &mut tr_torrent, error: &tr_error) -> bool {
     if error.operator_bool() && tor.error().error_type() != TR_STAT_LOCAL_ERROR {
         tor.error().set_local_error(error.message());
-        // [deviation: torrent.557] RW-19 S4: the `&mut` form of tr_torrentStop (tr_ioWrite holds `&mut tr_torrent`; item 28, home RW-19b)
-        tor.stop_mut();
+        return true;
     }
+    false
 }
 //|
 //| bool tr_ioTestPiece(tr_torrent const& tor, tr_piece_index_t const piece)
