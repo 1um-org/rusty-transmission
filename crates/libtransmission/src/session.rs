@@ -3977,7 +3977,7 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn userAgent(&self) -> Option<&[u8]> {
 //|     return TR_NAME "/" SHORT_VERSION_STRING;
-// [deviation: session.userAgent] concat! of the TR_NAME literal and the version macro
+// TR_NAME "/" SHORT_VERSION_STRING via concat! (ruling L, WITHDRAWN session.201)
         Some(concat!("Transmission", "/", crate::tr_short_version_string!()).as_bytes())
 //| }
     }

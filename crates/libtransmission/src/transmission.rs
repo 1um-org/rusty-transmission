@@ -736,6 +736,7 @@ pub const TR_PEER_TO_CLIENT: tr_direction = tr_direction::Down;
 //|     TR_DOWN = 1
 pub const TR_DOWN: tr_direction = tr_direction::Down;
 //| };
+// [deviation: transmission.002] a real enum (was a u8 newtype); the C enumerator names stay as consts that resolve to the variants.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub enum tr_direction {
