@@ -1,0 +1,25 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4m 25s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug99_regress::SessionTest_bug99_deadline_close_drops_ip_cache_on_session_thread ... FAILED
+
+failures:
+
+---- tests::bug99_regress::SessionTest_bug99_deadline_close_drops_ip_cache_on_session_thread stdout ----
+tr_sessionClose took 1.818338854s
+
+thread 'tests::bug99_regress::SessionTest_bug99_deadline_close_drops_ip_cache_on_session_thread' (283) panicked at crates/libtransmission/src/tests/bug99_regress.rs:137:9:
+assertion `left == right` failed: ip cache dropped off the session thread
+  left: Some(ThreadId(2))
+ right: Some(ThreadId(3))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug99_regress::SessionTest_bug99_deadline_close_drops_ip_cache_on_session_thread
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2157 filtered out; finished in 2.21s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
