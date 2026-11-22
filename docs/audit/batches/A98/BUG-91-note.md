@@ -21,3 +21,8 @@ Production 1190 -> 1190, tests 758 -> 758 (new test file has 0 unsafe); total 19
 
 ## Changed existing test lines
 None.
+
+## Follow-up (A98, worker 98-4): addTorrent table write
+`addTorrent` (session.rs, the RESIDUAL above) now takes `let _lock = (*this).session_lock();` inside its existing unsafe block, directly before `torrents_.add`; the guard drops at the end of that block, before `torrent_queue_.add` and `tr_peerMgrAddTorrent`, so no other callee runs under it. 0 extra unsafe (production, tests and total unchanged: 1948).
+Lock order: the table is a plain field, not a mutex; `addTorrent` is reached only from `tr_torrent::init`, which already holds the same recursive session lock (`init_dirs_` returns it, held until `init` ends), so the new acquire is a re-entrant no-op there and takes no other mutex while holding it. No inversion possible (the lock is the outermost one on that path, and nothing is held at the call that a session-lock holder takes in the other order).
+Test: no new test. The only caller, `init`, already holds the session lock, so a `tr_torrentNew` on another thread while the test holds the lock blocks in `init_dirs_` on the base too (it would pass before the fix); driving `addTorrent` directly would need a second, unregistered torrent added to a live session table (a duplicate or half-initialised entry that `peer_mgr` and teardown then trip over). The change is a defensive lock for the table writer where a future caller might not hold it; the existing bug91 tests are the evidence the lock scheme holds.
