@@ -1252,3 +1252,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: a push that reallocates the table's vector frees the buffer the timer's iterator reads (C++: iterator invalidation of a `std::vector`), so the walk reads freed memory.
 - translated-as: not faithful: the five reads (the queue walk, the candidate vector, the two by-id lookups, the save snapshot, `to_file`) hold the session lock (DEV session.627)
 - status: fixed in port (BUG-103, A106)
+
+## UB-session-554
+- upstream: libtransmission/session.cc:1533 (tr_sessionClose `delete session`), libtransmission/web.cc:227-231 (~Impl: startShutdown(0), join), libtransmission/web.cc:733-741 (the curl thread's last turn ends every running task and runs its done function through the mediator)
+- rust: crates/libtransmission/src/session.rs (closeImplPart2 web_ drop and the queued promise, DEV session.621; no code anchor)
+- kind: concurrency
+- what: on the close deadline exit (and for a done function posted just before web went idle), ~tr_web's last curl turn posts every running task's done function to the still-running session thread, which runs them while ~tr_session destroys the remaining members on the closer: onBlocklistFetched writes the blocklists member during its destruction; a torrent-add-by-URL done (200) calls tr_torrentNew with announcer_ reset (null dereference, see UB-torrent-002); a client done function that fetches again reads web_ during or after its reset. Note (RD100 X1): libstdc++'s ~unique_ptr stores nullptr, so even the announcer closures' read of announcer_ races its destruction.
+- why-bug: data race and use after destroy on the session's members; no happens-before edge between the session thread and the closer.
+- translated-as: fixed in port (BUG-102, DEV session.621): web_ is dropped on the session thread in closeImplPart2 and the promise is set by a closure queued behind the late done functions, so they run before the first member drop
+- status: fixed in port (BUG-102, A106)

@@ -1,0 +1,140 @@
+# BUG-101, BUG-102, F-102a: record of the coder (107-C102)
+
+Worker 107-C102 (opus), COORD 107, cell A106. Branch A106-C102 from d0e7acab. Design
+`BUG-100-101-102-drop-design.md`, review `BUG-100-101-102-drop-review.md` (M1-M5, S1-S7), OWNER Q1-Q3.
+Line numbers: "base" = d0e7acab; otherwise the head of the commit named.
+BUG-100 (per-field drop) is not in this task; it comes after RW-19c S4. Its DEV row (session.618 in the design; the
+COORD allocates the final id) and the BUG-100 note in the `# Safety` of tr_sessionClose come with it.
+
+## BUG-101 (DEV session.619)
+
+`tr_session::new` / `new_with_rpc_func` return `*mut Self`: the pointer of the constructor's `Box::into_raw`, which
+the now/queue/save timers capture. The trailing `Box::from_raw` block is gone (production unsafe -1), tr_sessionInit
+uses the pointer as is (session.rs:4554), and the lock warning reads `config_dir_lock_.status()` on the field place
+(no whole-session `&tr_session` while the timers may run). SB sees no conflict between the constructor's pointer and
+tr_sessionInit's pointer. Whole-object `&mut self` calls on the session thread that overlap curl-thread reads remain the
+RW-19d class (D-19061).
+Test `bug101_constructor_returns_the_raw_session_pointer` pins the return type (fails on base: `Box<tr_session>`; log
+C102-bug101-base-fail.log; passes after: C102-bug101-head.log). The SB evidence itself is the model pair
+ctor_roundtrip (FAIL) / ctor_raw (PASS) in BUG-100-miri-model.rs: **written, not run** (no Miri run in this task).
+
+## BUG-102 (DEV session.621, UB-session-554)
+
+### The real byte race (base d0e7acab)
+
+A late done function on the session thread runs while the tr_sessionClose caller drops the members in
+`drop(Box::from_raw(session))` (session.rs:6569). Three paths:
+1. **Real byte race**: `onBlocklistFetched_owned` -> `tr_blocklistSetContent` (rpcimpl.rs:1403) -> session.rs 7251
+   (reads `settings_` through `blocklist_enabled`, 1946), 7257 (writes `blocklists_`), 7261 (emits through
+   `blocklists_`) vs the drop of `blocklists_` and `settings_` at session.rs:6569. No happens-before edge: the session
+   lock it takes (7247) is not taken by the closer.
+2. Torrent add by URL: `onMetadataFetched` -> `add_torrent_impl` -> `tr_torrentNew` (rpcimpl.rs:1421) writes
+   `torrents_` and reads `settings_`, `timer_maker_`, the event base, and unwraps `announcer_` (torrent.rs:5173; None
+   after closeImplPart2: a panic) during the same drop. F-102a below.
+3. A client done callback that fetches again reads `web_` (session.rs:2757) during `tr_web`'s drop or after it (the
+   field keeps a dangling `Some`): use after free. T4 shows it under ASan on the base
+   (C102-bug102-asan-base-fail.log, C102-bug102-asan-base-fail-T4-uaf.txt: heap-use-after-free of `web::Shared` read
+   at web.rs:741 from session.rs:2759 in the done function, freed by the closer in tr_sessionClose).
+
+### Fix
+
+closeImplPart2, after `udp_core_ = None`: `drop((*this).web_.take())` on the session thread (session.rs:6522 at the
+fix commit). The tail no longer sets the promise inline: it queues a closure that drops a `ClosePromiseGuard`
+(6531-6538), whose `Drop` sets the promise. The queue is FIFO (session_thread.rs push_back, swap, in-order run), and
+the curl thread posts only before its join returns, so every done function posted by web_'s drop runs before the guard,
+before `closed_future.wait()` returns, before the first member drop. web_ before ip_cache_ is upstream's order (BUG-99's
+take still sees its done function queued during the join and run after the take, Weak dead). A later fetch sees no
+web_ (session.rs:2757 `if let Some`, upstream `if (web_)`).
+
+### Every curl-thread call into session state, and what it can wait on (OWNER Q1)
+
+| curl-thread call | site (base) | session state it touches | what it can wait on |
+|---|---|---|---|
+| `now()` | web.rs:294 (deadline_reached), 799 (startShutdown, caller thread) -> session.rs:4082-4086 | none (`shim::time_now()`) | nothing |
+| `clamp()` | web.rs:338 -> session.rs:4037-4046 | `tr_session::unique_lock` (session.rs:1666): registry lookup (`SESSION_LOOPS` std Mutex, session_thread.rs:796), then the session `RecursiveMutex`; reads `torrents_` by place | the registry mutex (short, never held across a callback); the session RecursiveMutex |
+| `run()` (every done function) | web.rs:561 (`complete`) -> session.rs:4066-4076 -> `SessionLoops::run` (session_thread.rs:851) | none (the address is only the registry key, RW-31f S4c) | the registry mutex; the loop's work queue mutex; the loop `state` mutex in `activate` (ev_loop.rs:903). Off the session thread a non-blocking push, never a wait for the session thread |
+| `cookieFile`, `userAgent` | web.rs:729-730 (`tr_web::create`, constructor thread) | settings | not called on the curl thread (stored in Config) |
+| `proxyUrl`, `bind_address_V4/V6` | web.rs:754 (`fetch`, the caller's thread, BUG-15a) | settings / ip cache | not called on the curl thread (the Task carries them) |
+
+The session thread holds none of these locks across `drop(web_.take())`: closeImplPart2 runs as the save timer's
+callback, made at session.rs:6427 (base 6426) with no lock; `EvTimer::handleTimer` calls it with no lock held; the loop
+calls timer callbacks after its `state` guard is released; Part1 and Part2 take no session lock; the registry and queue
+mutexes are held only inside post/run/swap, never across a callback. So the join cannot deadlock. **Condition**
+(review M5): BUG-103 and RW-19d must not wrap closeImplPart1/2 in the session lock. It is in DEV session.621 and in the
+SAFETY line of the `web_.take()` block.
+
+### Can the closer still drop the session under a running closure? (OWNER Q1 (ii))
+
+`closed_future.wait()` has no expiry, so the closer never drops while the session thread is in the join or in a late
+done function posted by the curl thread. **Remaining limit, stated plainly: yes, in one condition.** Work queued on the
+session thread *behind* the guard runs after the promise, concurrently with the member drops. Internal posters cannot
+do this after closeImplPart1 (the posters that queue more work need a live torrent, `cache`, or a timer, all gone;
+review (b)), and F-102a removes the one internal way to get a live torrent in the close window. A client callback
+(`tr_sessionFetch` done function, `tr_rpc_request_exec` callback) that runs late and itself queues session-thread work
+(`queue_session_thread`/`run_in_session_thread`, or an API that does) leaves that work behind the guard; it can run
+while the closer drops the members, until `session_thread_`'s drop stops the loop (later queue entries are dropped
+unrun). That is a client call during tr_sessionClose, which its contract excludes; upstream has the same shape. **The
+class is therefore not called closed**: it is closed for every closure the curl thread posts and for the internal
+posters, and open for that client case.
+Also unchanged: a late closure that never returns hangs tr_sessionClose (now before any member drop; before, at
+`session_thread_`'s join after most drops).
+
+### Normal exit (review S1)
+
+On the normal exit too a done function can be late: one posted just before web went idle (for example the stop
+announce, C1/C3). `complete` posts the done function before it lowers the running count (web.rs:559-565), so when Part2
+sees web idle the function is already queued, possibly behind Part2's own timer turn. Before, Part2 set the promise
+inline and that function ran during the member drops. Now the guard is queued behind it, so it runs first.
+
+### Normal-path close time (review M2)
+
+Unchanged in substance. On the normal exit Part2's tail runs only when web is idle (session.rs:6475). Part1's
+`startShutdown(10 s)` has set the deadline, so the curl thread leaves its loop right after its last task ends: back at
+the loop top, `deadline_exists() && is_idle()` breaks (web.rs:629-630) without another `multi.wait`; an idle curl thread
+is woken by startShutdown's notify (web.rs:801). The web_ join in Part2 is therefore immediate or a few microseconds:
+the same join the closer did before inside tr_web's drop, now on the session thread. Added cost: one queue pass for the
+guard closure (and any late done function, which before ran during the drops instead). Gate evidence to name for the
+cell gate: close 300 with 0 lost plus a before/after tr_sessionClose duration (median and max), daemon loops 390/0,
+signal parity with the 6 known lines (D-9305), GRPC session_close rows unchanged.
+
+### Panic in a late done function
+
+The unwinding batch (session_thread.rs on_work_available) drops the rest of its swapped-out Vec, the guard closure
+included, so the guard sets the promise; the panic is re-raised at `session_thread_`'s join in the member drops, as
+before. T5 shows it; its mutation (the promise set by a plain closure, no guard) hangs and T5 fails at its bound
+(C102-bug102-T5-mutation.log: "tr_sessionClose hung ... Timeout", 60.13 s).
+
+### Tests (src/tests/bug102_regress.rs)
+
+- **T3** `bug102_late_done_runs_before_member_drops` (portable): a fetch to a silent server from the session thread;
+  `tr_sessionClose(s, 1)`; H1 sends on a channel; `done` waits 2 s for it. Fails on base deterministically ("started
+  dropping the members while a late done function ran": there `done` is posted only inside web_'s drop, after H1);
+  passes after (H1 cannot fire before `done` returned; its send to the dropped receiver is ignored).
+- **T4** `bug102_late_refetch_after_web_drop_is_a_no_op` (`cfg(target_os = "linux")`, container): as T3; then, whatever
+  the 2 s wait returned, `done` sleeps 300 ms (a timing margin, not a hook) and calls `tr_sessionFetch` again. Asserts
+  the refetch's done function never runs and nothing was dropped while `done` ran. Base: heap-use-after-free under
+  ASan (above); fixed: web_ is None, the refetch is a no-op.
+- **T5** `bug102_panicking_late_done_still_releases_close` (`cfg(target_os = "linux")`, container): `done` panics;
+  tr_sessionClose (on its own thread, under catch_unwind) must come back with the panic within 60 s. No H1 wait in T5.
+  Bound: expected about 7 s (1 s close deadline, at most about 1.1 s web join, 5 s wait for the panicked session thread
+  at its join), more under ASan or load. The review's ~9.1 s figure included T3's 2 s H1 wait, which T5 does not have;
+  the 10 s bound it criticised was too close to that. The mutation hangs forever, so any finite bound well above the
+  expected time catches it: 60 s keeps the test exactly as strong (it still fails on every hang) and leaves room for a
+  sanitized or loaded run. Passes on base by design (the promise was set inline): it is a mutation guard.
+- BUG-99's tests re-run on the BUG-102 head (review S4): 5/5 pass (C102-bug102-head.log).
+
+### H1 (test hook)
+
+`session::close_hooks` (session.rs, right after tr_sessionClose): a `#[cfg(test)]` module with a static registry keyed
+by session address, and one `#[cfg(test)]` call in tr_sessionClose right after `closed_future.wait()`. The entry is
+removed when taken (it never fires for a later session at the same address); the closure runs with the registry lock
+released; a send to a dropped receiver is ignored by the tests. It lands with BUG-102's tests (it was planned with
+BUG-100's T2; BUG-100 is not in this task). Absent from non-test builds: C102-H1-absent.log (cfg grep and `nm`).
+
+### Unsafe (production; D-685)
+
+- BUG-101: -1 (the `Box::from_raw` block at the end of the constructor).
+- BUG-102: +2 (`web_.take()` in closeImplPart2; `queue_session_thread` of the guard). The `set_value` block moves into
+  `ClosePromiseGuard::drop` (moved: booked 0).
+- H1: none.
+- Tests: their own blocks, each with a SAFETY line (count-unsafe log).

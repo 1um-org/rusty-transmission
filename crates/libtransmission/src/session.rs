@@ -6640,14 +6640,38 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     unsafe { tr_utp_close(this) };
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).udp_core_ = None };
+    // [deviation: session.621] BUG-102: web_ is dropped here, on the session thread, before the ip cache and before any
+    // member drop on the tr_sessionClose caller (~tr_session drops it there, session.cc:1533). Its drop joins the curl
+    // thread, whose last turn queues the remaining done functions behind this call; the promise below is queued after
+    // them, so they all run before tr_sessionClose drops a member. A later fetch sees no web_ (fetch's `if (web_)`).
+    // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); this is the session thread, so no late
+    // done function runs while the field is written; the curl thread holds only its Arc of the web's shared state. The
+    // join cannot deadlock: the session thread holds no lock across it (closeImplPart2 runs as the save timer's callback,
+    // which takes no lock; BUG-103/RW-19d must not lock closeImplPart1/2), and the curl thread only posts to the session
+    // thread (non-blocking) and takes the session lock in clamp
+    drop(unsafe { (*this).web_.take() });
     // [deviation: session.617] BUG-99: the ip cache is dropped here, on the session thread, not with the session's members on the tr_sessionClose caller thread; on the deadline exit its in-flight query's done closure runs on this thread after web_'s shutdown and then finds its Weak dead, so every Rc/Weak count change stays on this thread
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access, and this is the session thread, which owns every Rc/Weak count of the cache
     drop(unsafe { (*this).ip_cache_.take() });
 
     // tada we are done!
-    // SAFETY: `closed_promise` is non-null and live for the whole call (`# Safety` contract of closeImplPart2); the promise is set exactly once here (as upstream)
-    unsafe { (*closed_promise).set_value(()) };
+    // [deviation: session.621] the promise is set by a closure queued behind the done functions that web_'s drop
+    // queued, so that they have all run when tr_sessionClose starts to drop the members (BUG-102); the guard also sets
+    // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before
+    let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
+    // SAFETY: `this` is the live session (only the registry key, session.616); the closure only drops the guard
+    unsafe { tr_session::queue_session_thread(this, move || drop(guard)) };
 }
+}
+// [gap: Rust-only] BUG-102: sets tr_sessionClose's promise when dropped, whether its closure ran on the session thread
+// or was dropped unrun (an unwinding batch, or a registry miss on the queueing thread).
+struct ClosePromiseGuard(SessionPtr<shim::Promise<()>>);
+impl Drop for ClosePromiseGuard {
+    fn drop(&mut self) {
+        // SAFETY: the promise lives on tr_sessionClose's stack until its wait returns, which needs this set; the guard is
+        // made once per close and dropped once, so the promise is set exactly once (as upstream)
+        unsafe { (*self.0.get()).set_value(()) };
+    }
 }
 //| void tr_sessionClose(tr_session* session, size_t timeout_secs)
 //| {
@@ -6699,13 +6723,17 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     close_hooks::run(session as usize);
 
     // [deviation: session.357] `delete session` (upstream) is Box::from_raw of the boxed session
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
+    // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw, BUG-101), freed once here.
+    // After BUG-102 the curl thread is joined and every done function it posted has run (closeImplPart2), and the session
+    // thread idles in its loop until session_thread_'s drop joins it; remaining limit: work that a late client callback
+    // queued on the session thread behind the close promise can still run during this drop (DEV session.621)
     drop(unsafe { Box::from_raw(session) });
 }
 /// BUG-102 test hook H1 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
 /// registers for one session address runs in tr_sessionClose after the close promise is set and before the first member
-/// is dropped. Keyed by address because tests run in parallel; the entry is removed when it is taken (also when its
-/// closure is not run again), and the closure runs after the registry lock is released. Precedent: after_join_hook_.
+/// is dropped. Keyed by address because tests run in parallel; the entry is removed when it is taken, so it never fires
+/// for a later session at the same address, and the closure runs after the registry lock is released. Precedent:
+/// after_join_hook_ (session_thread.rs).
 #[cfg(test)]
 pub(crate) mod close_hooks {
     use std::sync::{Mutex, PoisonError};
