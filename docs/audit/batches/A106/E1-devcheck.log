@@ -1,0 +1,10 @@
+uptime start: 20:24  up 82 days,  7:09, 3 users, load averages: 17.10 15.29 11.48
+checked 1976 DEV rows, 302 WITHDRAWN, active 1674, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc=0
+uptime end: 20:24  up 82 days,  7:09, 3 users, load averages: 16.45 15.19 11.46
