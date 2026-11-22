@@ -1,3 +1,5 @@
+applied on A106-RB 1a529baf6 (BUG-95-locked-lines.patch: six files by git apply --include, timer_test.rs by hand; proof E1-timer_test-proof.txt)
+
 # BUG-95 locked test lines (A106-C95)
 
 Patch: docs/audit/batches/A106/BUG-95-locked-lines.patch (apply with `git apply` at the repo root, uncommitted until the OWNER grant).

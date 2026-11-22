@@ -1,3 +1,4 @@
+# applied on A106-RB 49e11002e (S4-locked-lines.patch, git apply)
 # S4 (RW-19c, A106-S45) setup lines in existing test files, locked until the rebase (D-19062). Patch: S4-locked-lines.patch.
 # Reason for every line: tr_web::create takes the owned mediator (Box<dyn Mediator + Send + Sync>); setup only, no assertion line changes.
 # Format: file new-line-start,count (post-patch lines). web_test.rs: 128/155/184 `let mediator`, 135/162/187 create(Box::new(mediator)),

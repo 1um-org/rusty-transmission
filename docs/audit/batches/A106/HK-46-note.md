@@ -1,3 +1,5 @@
+applied on A106-RB a85b093d1 (HK-46-locked-lines.patch, git apply)
+
 # HK-46 note: `verified_mutex_` held across `tr_torrentNew` (worker 110-H46; written, not run)
 
 Branch A106-H46 (on A106-J1, form B, f351551d). Ruling: D-19065 and target/sched/a109-notes.txt ("HK-46 ... fix this cell, D-647 grant after rebase, patch file applied for all runs from now").
