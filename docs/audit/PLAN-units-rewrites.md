@@ -216,7 +216,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   rows written, and RW-19 items 1, 3 (data part) and 12 marked done here or closed as recorded per the OWNER's Q1
   ruling.
 - Status (B101, D-10703): S0 done on branch B101-D 399ef734: tests::rw19c_regress 12 goldens pass on 520bd0f3 (3 runs), 23/23 named mutations killed (docs/audit/batches/B101/RW-19c-S0-note.md); test unsafe +32 (design estimate +19; one block per entry call, none merged into helpers); design r2 ddfa7c47 after opus review 1 f07acc64 (ACCEPT WITH CHANGES, MF-1/MF-2 and SF-1..9 applied); S1-S6 wait for the OWNER (D-647 lines, Q1-Q8).
-- Status (B101, D-10704, D-10705): S0-S3 done (production -5: S1 -2, S2 -2, S3 -1; goldens 12, mutations 23/23); open, wave 2 after RW-31f lands: S4 (after A91 R3 and RW-31f S4c; 24 test lines + show.rs 639/641 per Q3), S5 (tr_lpd.rs), S6 records; tr_udp_core reader trace open.
+- Status (B101, D-10704, D-10705): S0-S3 done (production -5: S1 -2, S2 -2, S3 -1; goldens 12, mutations 23/23); open, wave 2 after RW-31f lands: S4 (after A91 R3 and RW-31f S4c; 24 test lines + show.rs 639/641 per Q3), S5 (tr_lpd.rs), S6 records; tr_udp_core reader trace open. Booked -5 production (measured -5 for S1-S3; cell measured -15 incl. RS-05 merges, D-10706).
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
