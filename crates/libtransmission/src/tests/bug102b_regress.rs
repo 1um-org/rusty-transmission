@@ -135,11 +135,14 @@ TEST_F!(
                 session,
                 move || {
                     // SAFETY: on the session thread, the only user of timer_maker_, with the live session; the old
-                    // maker moves into the wrapper whole (its heap object keeps its address)
+                    // maker moves into the wrapper whole (its heap object keeps its address); timer_maker_ is not an Option
+                    // since RS-05, so the old Box is read out and the wrapper written over it with no drop of the old value
                     unsafe {
-                        let inner = (*sp.get()).timer_maker_.take().expect("timer_maker_");
-                        (*sp.get()).timer_maker_ =
-                            Some(Box::new(DropSignalTimerMaker { inner, tx: td_tx }));
+                        let inner = std::ptr::read(&(*sp.get()).timer_maker_);
+                        std::ptr::write(
+                            &mut (*sp.get()).timer_maker_,
+                            Box::new(DropSignalTimerMaker { inner, tx: td_tx }),
+                        );
                     }
                     let _ = ack_tx.send(std::thread::current().id());
                 },

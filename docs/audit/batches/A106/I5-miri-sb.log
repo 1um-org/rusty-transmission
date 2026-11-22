@@ -1,0 +1,161 @@
+Preparing a sysroot for Miri (target: aarch64-unknown-linux-gnu)...
+   Compiling compiler_builtins v0.1.160 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling libc v0.2.191
+   Compiling object v0.39.1
+   Compiling std v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std)
+   Compiling test v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test)
+   Compiling rustc-std-workspace-core v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-core)
+   Compiling alloc v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling memchr v2.8.3
+   Compiling adler2 v2.0.1
+   Compiling rustc-demangle v0.1.28
+   Compiling cfg-if v1.0.4
+   Compiling rustc-literal-escaper v0.0.8
+   Compiling unwind v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/unwind)
+   Compiling rustc-std-workspace-alloc v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-alloc)
+   Compiling panic_unwind v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_unwind)
+   Compiling panic_abort v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_abort)
+   Compiling gimli v0.34.0
+   Compiling hashbrown v0.17.1
+   Compiling std_detect v0.1.5 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std_detect)
+   Compiling miniz_oxide v0.9.1
+   Compiling addr2line v0.27.1
+   Compiling rustc-std-workspace-std v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-std)
+   Compiling proc_macro v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/proc_macro)
+   Compiling getopts v0.2.24
+   Compiling sysroot v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/sysroot)
+   Compiling custom-local-sysroot v0.0.0 (/tmp/rustc-build-sysroot-5ao4NO)
+    Finished `custom_sysroot` profile [optimized] target(s) in 16.78s
+A sysroot for Miri is now available in `/w/target/linux-nightly/miri-sysroot`.
+/w/scripts/miri-native/shims.c:90:9: warning: conflicting types for built-in function 'isdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   90 | SHIM(0, isdigit)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:15:1: note: 'isdigit' is declared in header '<ctype.h>'
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+/w/scripts/miri-native/shims.c:91:9: warning: conflicting types for built-in function 'isalpha'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:91:9: note: 'isalpha' is declared in header '<ctype.h>'
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: warning: conflicting types for built-in function 'isalnum'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: note: 'isalnum' is declared in header '<ctype.h>'
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: warning: conflicting types for built-in function 'isspace'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: note: 'isspace' is declared in header '<ctype.h>'
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: warning: conflicting types for built-in function 'isxdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: note: 'isxdigit' is declared in header '<ctype.h>'
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: warning: conflicting types for built-in function 'isupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: note: 'isupper' is declared in header '<ctype.h>'
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: warning: conflicting types for built-in function 'islower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: note: 'islower' is declared in header '<ctype.h>'
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: warning: conflicting types for built-in function 'isprint'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: note: 'isprint' is declared in header '<ctype.h>'
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: warning: conflicting types for built-in function 'tolower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: note: 'tolower' is declared in header '<ctype.h>'
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: note: 'toupper' is declared in header '<ctype.h>'
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-22T20:02:05Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2212
+=== summary
+      6 UB
+      5 clean
+FAIL: tests::bug100_miri_model::close_new [UB: not granting access to tag <165965> because that would remove [Unique for <169119>] which is strongly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/tests/bug100_miri_model.rs:70:25]
+FAIL: tests::bug100_miri_model::ctor_roundtrip [UB: trying to retag from <168409> for SharedReadOnly permission at alloc57713[0x10], but that tag does not exist in the borrow stack for this location @ crates/libtransmission/src/tests/bug100_miri_model.rs:303:17]
+FAIL: tests::bug100_miri_model::close_old [UB: not granting access to tag <165925> because that would remove [Unique for <169101>] which is weakly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/tests/bug100_miri_model.rs:70:25]
+FAIL: tests::bug100_miri_model::close_drop_impl [UB: not granting access to tag <165548> because that would remove [Unique for <169204>] which is strongly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/tests/bug100_miri_model.rs:70:25]
+FAIL: tests::bug100_miri_model::fa_transmute [UB: trying to retag from <164971> for SharedReadOnly permission at alloc57473[0x8], but that tag does not exist in the borrow stack for this location @ crates/libtransmission/src/tests/bug100_miri_model.rs:70:25]
+FAIL: tests::bug100_miri_model::late_old [UB: Data race detected between (1) retag write on thread `unnamed-2` and (2) retag write of type `std::vec::Vec<u8>` on thread `tests::bug100_m` at alloc57484+0x10 @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:839:24]
+=== miri run: failing rows=6 known=0 xargs_rc=0
