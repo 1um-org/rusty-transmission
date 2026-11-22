@@ -1261,3 +1261,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: data race and use after destroy on the session's members; no happens-before edge between the session thread and the closer.
 - translated-as: fixed in port (BUG-102, DEV session.621): web_ is dropped on the session thread in closeImplPart2 and the promise is set by a closure queued behind the late done functions, so they run before the first member drop
 - status: fixed in port (BUG-102, A106)
+
+## UB-torrent-002
+- upstream: libtransmission/rpcimpl.cc:1705-1708 (onMetadataFetched -> add_torrent_impl, :1652 tr_torrentNew), libtransmission/torrent.cc:1029 (tr_torrent::init `session->announcer_->addTorrent`), libtransmission/session.cc:1505 (closeImplPart2 `announcer_.reset()`), libtransmission/session.cc:1464 (closeImplPart1 frees the torrents)
+- rust: crates/libtransmission/src/torrent.rs (tr_torrentNew, DEV session.622; anchor `[deviation: session.622]`)
+- kind: memory
+- what: a torrent-add by URL whose metainfo response (200) is handled on the session thread after the close began runs tr_torrentNew on a closing session: after closeImplPart2's tail, tr_torrent::init dereferences the reset announcer_ (null dereference); between closeImplPart1 and that tail it adds a torrent that closeImplPart1's free loop has already passed, which is never freed and whose timers and session-thread work outlive the close. The same holds for a client done callback that adds a torrent during the close.
+- why-bug: crash (null dereference) or a torrent that outlives the session (use after free of the session by its timers).
+- translated-as: fixed in port (F-102a, DEV session.622): tr_torrentNew returns null once is_closing_ is set; the rpc caller gets the corrupt-torrent error
+- status: fixed in port (F-102a, A106)

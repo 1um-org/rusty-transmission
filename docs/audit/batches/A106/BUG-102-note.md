@@ -138,3 +138,22 @@ BUG-100's T2; BUG-100 is not in this task). Absent from non-test builds: C102-H1
   `ClosePromiseGuard::drop` (moved: booked 0).
 - H1: none.
 - Tests: their own blocks, each with a SAFETY line (count-unsafe log).
+
+## F-102a (DEV session.622, UB-torrent-002; own commit, review M1 / OWNER Q3)
+
+Upstream comparison: onMetadataFetched (rpcimpl.cc:1705-1708) -> add_torrent_impl -> tr_torrentNew (rpcimpl.cc:1652)
+-> tr_torrent::init -> `session->announcer_->addTorrent` (torrent.cc:1029). After closeImplPart2's
+`announcer_.reset()` (session.cc:1505) that is a null dereference; between closeImplPart1's free loop (session.cc:1464)
+and that tail it adds a torrent nobody frees. The port had the same two outcomes (a panic on
+`announcer_.as_mut().unwrap()`, torrent.rs:5173 at base; or a leaked torrent whose session-thread work runs behind the
+close promise). BUG-102 alone moves this before the member drops but does not remove it.
+Fix: tr_torrentNew returns null (no duplicate) once `is_closing_` is set (torrent.rs:5340, read by place). The rpc
+caller gets Error::CORRUPT_TORRENT (the existing answer for null and no duplicate; no new error string). This covers
+the rpc path and client callbacks alike. Outside close nothing changes. Production unsafe +1 (the field read).
+Test `f102a_torrent_add_fetched_after_close_began_adds_nothing` (`cfg(target_os = "linux")`, container): an rpc
+torrent_add by URL to a local server that holds the response until a session-thread closure sees `is_closing_` (it
+requeues itself until closeImplPart1 has run), then answers 200 with a valid metainfo. Asserts: tr_sessionClose returns
+without a re-raised panic, `torrents_` is empty at H1, the rpc response is an error with no `torrent_added`, and the
+torrent count is 0 in the callback. On the BUG-102 head it fails (torrent count 1 at H1: C102-f102a-base-fail.log);
+after the fix it passes (C102-f102a-head.log). Whether the late done function lands before or after closeImplPart2's
+tail is not fixed by the test; both outcomes fail on the base (added torrent, or the announcer panic) and both pass after.

@@ -5329,6 +5329,17 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
         let session = ctor.session();
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
+        // [deviation: session.622] F-102a: no torrent is created once the session's close has begun. A late done
+        // function (torrent-add by URL, rpcimpl.rs onMetadataFetched; a client callback) can reach here on the session
+        // thread after closeImplPart1: before closeImplPart2's tail the torrent was added after Part1's free loop and
+        // never freed, after it `announcer_` is None (upstream: null dereference, torrent.cc:1029). Callers see the
+        // null-and-no-duplicate result (torrent-add answers Error::CORRUPT_TORRENT).
+        // SAFETY: session is the live session of the ctor; only the is_closing_ field is read, by place. Its writer is the
+        // session thread (closeImplPart1); a caller on another thread may not run concurrently with tr_sessionClose
+        // (its contract), so the read does not race
+        if unsafe { (*session).is_closing_ } {
+            return std::ptr::null_mut();
+        }
 //|
 //|     // is the metainfo valid?
 //|     auto metainfo = ctor->steal_metainfo();
