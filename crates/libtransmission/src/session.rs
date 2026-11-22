@@ -8144,11 +8144,11 @@ pub(crate) fn close_torrent_files(this: *mut tr_session, tor_id: tr_torrent_id_t
 //|     openFiles().close_file(tor.id(), file_num);
 //| }
 //|
-// [deviation: session.459]
-pub(crate) fn close_torrent_file(this: *mut tr_session, tor: &tr_torrent, file_num: tr_file_index_t) {
-    let _ = tr_session::cache_flush_file(this, tor, file_num);
+// [deviation: session.459] RW-19b S8b: the torrent by id (the flush's error step may stop it inline).
+pub(crate) fn close_torrent_file(this: *mut tr_session, tor_id: tr_torrent_id_t, file_num: tr_file_index_t) {
+    let _ = tr_session::cache_flush_file(this, tor_id, file_num);
     // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its fd pool is borrowed, never the whole session.
-    unsafe { (*this).open_files_.close_file(tor.id(), file_num) };
+    unsafe { (*this).open_files_.close_file(tor_id, file_num) };
 }
 
 // RW-19b S8a: the Cache's session entries and its executor (C10 form: safe fns over the raw session pointer).
@@ -8191,9 +8191,9 @@ pub(crate) fn cache_write_block(this: *mut tr_session, tor_id: tr_torrent_id_t, 
     })
 }
 
-/// upstream `session->cache->flush_file(tor, file)`, with the error step (RW-19b S8a; the torrent by reference until S8b).
-pub(crate) fn cache_flush_file(this: *mut tr_session, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
-    tr_session::cache_run(this, |c, r| c.flush_file_in(r, tor, file))
+/// upstream `session->cache->flush_file(tor, file)`, with the error step (RW-19b S8a; the torrent by id since S8b).
+pub(crate) fn cache_flush_file(this: *mut tr_session, tor_id: tr_torrent_id_t, file: tr_file_index_t) -> i32 {
+    tr_session::cache_run(this, |c, r| c.flush_file_in(r, tor_id, file))
 }
 
 /// upstream `session->cache->read_block(tor, loc, len, setme)`. A read that crosses a cached block flushes it first

@@ -42,7 +42,7 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
             let _ = cache.set_limit(torrents, crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
             let dir = String::from_utf8(tor.current_dir().sv().to_vec()).unwrap();
             for f in 0..tor.file_count() {
-                tr_session::close_torrent_file(session, tor, f as tr_file_index_t);
+                tr_session::close_torrent_file(session, tor.id(), f as tr_file_index_t);
             }
             let sub = std::path::Path::new(&dir).join("files-filled-with-zeroes");
             std::fs::remove_dir_all(&sub).unwrap();
@@ -356,13 +356,12 @@ TEST_F!(SessionTest, cacheS8FileCompletedErrorStopsBeforeMtime, |this| {
     let (local, filename, mtime_changed) = s8_case(this, |p| s8_on(p, |s, tor| {
         let dir = s8_setup(s, tor, &[0], None, true);
         // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
-        let filename = unsafe {
+        let (id, filename) = unsafe {
             (&mut (*tor).file_mtimes_)[0] = 1;
             (*tor).set_dirty(true);
-            let filename = (*tor).resume_file();
-            (*tor).on_file_completed(0);
-            filename
+            ((*tor).id(), (*tor).resume_file())
         };
+        tr_torrent::on_file_completed(s, id, 0);
         let snap = s8_snap(s, tor, &dir, 0);
         // SAFETY: as above
         let mtime_changed = unsafe { (&(*tor).file_mtimes_)[0] } != 1;

@@ -32,7 +32,7 @@ fn read(cache: &mut Cache, torrents: &tr_torrents, tor: &tr_torrent, loc: &tr_bl
 }
 
 fn close_file(session: *mut tr_session, tor: &tr_torrent, f: tr_file_index_t) {
-    tr_session::close_torrent_file(session, tor, f);
+    tr_session::close_torrent_file(session, tor.id(), f);
 }
 
 TEST_F!(SessionTest, cacheReadUnalignedWithinBlock, |this| {

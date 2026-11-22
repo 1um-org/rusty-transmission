@@ -206,7 +206,7 @@ struct TestIncompleteDirData {
 //|         data->tor->on_block_received(data->block);
             // [upstream-bug: UB-move_test-201]
             // SAFETY: data is the live pointer described above; tor is the live torrent it names.
-            unsafe { (*(*data).tor).on_block_received((*data).block); }
+            unsafe { tr_torrent::on_block_received((*data).session, (*(*data).tor).id(), (*data).block); }
 //|         data->done = true;
             // [upstream-bug: UB-move_test-201]
             // SAFETY: data is the live pointer described above.

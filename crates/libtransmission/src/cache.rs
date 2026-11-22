@@ -172,12 +172,19 @@ impl Cache {
         self.flush_range(reg, tor.id(), 0..=tr_block_index_t::MAX, Some(tor))
     }
 
-    pub fn flush_file_in(&mut self, reg: &tr_torrents, tor: &tr_torrent, file: tr_file_index_t) -> Result<(), CacheFail> {
-        let tr_block_span_t { begin, end } = tor.block_span_for_file(file);
+    /// The torrent by id (RW-19b S8b): its block span is read through a statement-scoped shared reference to the
+    /// registry entry; an unregistered torrent has nothing to flush here.
+    pub fn flush_file_in(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, file: tr_file_index_t) -> Result<(), CacheFail> {
+        let Some(span) = torrent_ref(reg, tor_id).map(|tor| tor.block_span_for_file(file)) else { return Ok(()) };
+        self.flush_file_span(reg, tor_id, span)
+    }
+
+    fn flush_file_span(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, span: tr_block_span_t) -> Result<(), CacheFail> {
+        let tr_block_span_t { begin, end } = span;
         if begin >= end {
             return Ok(());
         }
-        self.flush_range(reg, tor.id(), begin..=end - 1, Some(tor))
+        self.flush_range(reg, tor_id, begin..=end - 1, None)
     }
 
     // [deviation: cache.008] new: drops a closed torrent's cached blocks after its failed close-flush, so they cannot fail later trims.
@@ -297,7 +304,7 @@ impl Cache {
     }
 
     pub fn flush_file(&mut self, torrents: &tr_torrents, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
-        errno_of(self.flush_file_in(torrents, tor, file))
+        errno_of(self.flush_file_span(torrents, tor.id(), tor.block_span_for_file(file)))
     }
 
     pub fn flush_torrent(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t) -> i32 {

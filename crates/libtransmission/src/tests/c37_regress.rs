@@ -168,7 +168,7 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
                 ]));
                 // the live session of the fixture; this runs on the session thread
                 tr_session::cache_write_block(session, torr(t).id(), block, buf);
-                torr_mut(t).on_block_received(block);
+                tr_torrent::on_block_received(session, torr(t).id(), block);
             }));
         }
         steps(Box::new(|t| torr_mut(t).do_idle_work()));

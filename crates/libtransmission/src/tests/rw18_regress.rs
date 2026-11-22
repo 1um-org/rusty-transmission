@@ -1809,7 +1809,7 @@ fn rw19b_own_flush_error_case(label: &'static str, mode: u8) -> (bool, Option<Rw
                 let mut buf = [0u8; 16];
                 tr_session::cache_read(s, &*tor, &loc, &mut buf)
             }
-            1 => tr_session::cache_flush_file(s, &*tor, 0),
+            1 => tr_session::cache_flush_file(s, (*tor).id(), 0),
             _ => {
                 crate::torrent::tr_torrentStop(tor);
                 0

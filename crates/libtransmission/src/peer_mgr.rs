@@ -3156,7 +3156,7 @@ Self::cancel_all_requests_for_block(s, loc.block, peer);
 //|                 s->got_block.emit(tor, loc.block); // put this line before calling tr_torrent callback
 (*s).wishlist_notify(|w, _| w.on_got_block(loc.block));
 //|                 tor->on_block_received(loc.block);
-(*tor).on_block_received_queued(loc.block);
+tr_torrent::on_block_received_queued((*tor).session, (*tor).id(), loc.block);
 // [deviation: torrent.590] BUG-11c: the call-scoped `&mut` is gone; the torrent's queued signals are emitted now (hunk outside the subscribers: named in the fixer note)
 tr_torrent::emit_pending_signals(tor);
 //|             }

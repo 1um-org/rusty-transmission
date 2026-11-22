@@ -2976,9 +2976,16 @@ impl tr_torrent {
         self.on_tracker_response_queued(event);
         tr_torrent::emit_pending_signals(self as *mut tr_torrent);
     }
-    pub fn on_block_received(&mut self, block: tr_block_index_t) {
-        self.on_block_received_queued(block);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    /// RW-19b S8b: by id (tests: move_test, c37); the queued call, then the drain of the torrent if it is still in the table.
+    #[cfg_attr(not(test), allow(dead_code))]
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
+    pub(crate) fn on_block_received(session: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) {
+        tr_torrent::on_block_received_queued(session, id, block);
+        // SAFETY: `session` is the live session the caller passes; only its table is read
+        let tor = unsafe { (*session).torrents_.get(id) };
+        if !tor.is_null() {
+            tr_torrent::emit_pending_signals(tor);
+        }
     }
 }
 
@@ -7396,45 +7403,65 @@ return self.files().primary_mime_type();
 //|
 //| void tr_torrent::on_file_completed(tr_file_index_t const file)
 impl tr_torrent {
-pub fn on_file_completed(&mut self, file: tr_file_index_t) {
+// [deviation: torrent.557] RW-19b S8b: by id (session, id) instead of `&mut self`: the close-flush may fail and stop this
+// torrent inline (tr_ioWrite's error step writes it through the table), so no reference to it may be live across the
+// call; each access below is a statement-scoped place access through the table pointer. A torrent not in the table
+// (not possible from the callers, which resolved this id on the session thread just before) returns at once.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub(crate) fn on_file_completed(session: *mut tr_session, id: tr_torrent_id_t, file: tr_file_index_t) {
 //| {
+// SAFETY: `session` is the live session (it outlives the crate code that holds its pointer) and this runs on its thread; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement, so none is live at the inline stop inside close_torrent_file.
+unsafe {
+let tor = (*session).torrents_.get(id);
+if tor.is_null() {
+return;
+}
 //|     /* close the file so that we can reopen in read-only mode as needed */
 //|     session->close_torrent_file(*this, file);
-tr_session::close_torrent_file(self.session, self, file);
+tr_session::close_torrent_file(session, id, file);
 //|
 //|     /* now that the file is complete and closed, we can start watching its
 //|      * mtime timestamp for changes to know if we need to reverify pieces */
 //|     file_mtimes_[file] = tr_time();
-self.file_mtimes_[file as usize] = tr_time();
+(&mut (*tor).file_mtimes_)[file as usize] = tr_time();
 //|
 //|     /* if the torrent's current filename isn't the same as the one in the
 //|      * metadata -- for example, if it had the ".part" suffix appended to
 //|      * it until now -- then rename it to match the one in the metadata */
 //|     update_file_path(file, true);
-self.update_file_path(file, Some(true));
+(*tor).update_file_path(file, Some(true));
+}
 //| }
 }
 }
 //|
 //| void tr_torrent::on_piece_completed(tr_piece_index_t const piece)
 impl tr_torrent {
-pub fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
+// [deviation: torrent.557] RW-19b S8b: by id, as on_file_completed (a file completion may stop this torrent inline).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub(crate) fn on_piece_completed(session: *mut tr_session, id: tr_torrent_id_t, piece: tr_piece_index_t) {
 //| {
+// SAFETY: `session` is the live session and this runs on its thread; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement (none is live at a flush, whose failure may stop the torrent inline) except the sequential flush's `&*tor`, as before (RW-19b S8c makes that flush by id).
+unsafe {
+let tor = (*session).torrents_.get(id);
+if tor.is_null() {
+return;
+}
 //|     piece_completed_.emit(this, piece);
 // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
-self.pending_signals_.push_back(tr_torrent__PendingSignal::PieceCompleted(piece));
+(*tor).pending_signals_.push_back(tr_torrent__PendingSignal::PieceCompleted(piece));
 //|
 //|     // bookkeeping
 //|     set_needs_completeness_check();
-self.set_needs_completeness_check();
+(*tor).set_needs_completeness_check();
 //|
 //|     // in sequential mode, flush files as soon a piece
 //|     // is completed to let other programs read the written data
 //|     if (is_sequential_download())
-if self.is_sequential_download() {
+if (*tor).is_sequential_download() {
 //|     {
 //|         session->flush_torrent_files(id());
-tr_session::flush_torrent_files(self.session, self);
+tr_session::flush_torrent_files(session, &*tor);
 //|     }
 }
 //|
@@ -7442,18 +7469,19 @@ tr_session::flush_torrent_files(self.session, self);
 //|     for (auto [file, file_end] = fpm_.file_span_for_piece(piece); file < file_end; ++file)
 //|     {
 {
-let span = self.fpm_.file_span_for_piece(piece);
+let span = (*tor).fpm_.file_span_for_piece(piece);
 let (mut file, file_end) = (span.begin, span.end);
 while file < file_end {
 //|         if (has_file(file))
-if self.has_file(file) {
+if (*tor).has_file(file) {
 //|         {
 //|             on_file_completed(file);
-self.on_file_completed(file);
+tr_torrent::on_file_completed(session, id, file);
 //|         }
 }
 //|     }
 file += 1;
+}
 }
 }
 //| }
@@ -7485,40 +7513,50 @@ self.pending_signals_.push_back(tr_torrent__PendingSignal::GotBadPiece(piece));
 //|
 //| void tr_torrent::on_block_received(tr_block_index_t const block)
 impl tr_torrent {
-pub fn on_block_received_queued(&mut self, block: tr_block_index_t) {
+// [deviation: torrent.557] RW-19b S8b: by id, as on_file_completed (a piece completion may stop this torrent inline);
+// the caller then drains the queued signals (emit_pending_signals).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub(crate) fn on_block_received_queued(session: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) {
 //| {
+// SAFETY: `session` is the live session; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement, so none is live at a piece completion (which may stop the torrent inline).
+unsafe {
 //|     TR_ASSERT(session->am_in_session_thread());
-TR_ASSERT!(self.session_ref().am_in_session_thread());
+TR_ASSERT!((*session).am_in_session_thread());
+let tor = (*session).torrents_.get(id);
+if tor.is_null() {
+return;
+}
 //|
 //|     if (has_block(block))
-if self.has_block(block) {
+if (*tor).has_block(block) {
 //|     {
 //|         tr_logAddDebugTor(this, "we have this block already...");
-tr_logAddDebugTor!(&*self, b"we have this block already...".to_vec());
+tr_logAddDebugTor!(&*tor, b"we have this block already...".to_vec());
 //|         bytes_downloaded_.reduce(block_size(block));
-self.bytes_downloaded_.reduce(self.block_size(block) as u64);
+let n = (*tor).block_size(block) as u64;
+(*tor).bytes_downloaded_.reduce(n);
 //|         return;
 return;
 //|     }
 }
 //|
 //|     set_dirty();
-self.set_dirty(true);
+(*tor).set_dirty(true);
 //|
 //|     completion_.add_block(block);
-self.completion_.add_block(block);
+(*tor).completion_.add_block(block);
 //|
 //|     auto const block_loc = this->block_loc(block);
-let block_loc = self.block_loc(block);
+let block_loc = (*tor).block_loc(block);
 //|     auto const first_piece = block_loc.piece;
 let first_piece = block_loc.piece;
 //|     auto const last_piece = byte_loc(block_loc.byte + block_size(block) - 1).piece;
-let last_piece = self.byte_loc(block_loc.byte.wrapping_add(self.block_size(block) as u64).wrapping_sub(1)).piece;
+let last_piece = (*tor).byte_loc(block_loc.byte.wrapping_add((*tor).block_size(block) as u64).wrapping_sub(1)).piece;
 //|     for (auto piece = first_piece; piece <= last_piece; ++piece)
 for piece in first_piece..=last_piece {
 //|     {
 //|         if (!has_piece(piece))
-if !self.has_piece(piece) {
+if !(*tor).has_piece(piece) {
 //|         {
 //|             continue;
 continue;
@@ -7526,20 +7564,21 @@ continue;
 }
 //|
 //|         if (check_piece(piece))
-if self.check_piece(piece) {
+if (*tor).check_piece(piece) {
 //|         {
 //|             on_piece_completed(piece);
-self.on_piece_completed(piece);
+tr_torrent::on_piece_completed(session, id, piece);
 //|         }
 }
 //|         else
 else {
 //|         {
 //|             on_piece_failed(piece);
-self.on_piece_failed(piece);
+(*tor).on_piece_failed(piece);
 //|         }
 }
 //|     }
+}
 }
 //| }
 }

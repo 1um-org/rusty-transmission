@@ -1,0 +1,45 @@
+# container swa-98-18-s8b-mbase, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- cacheS8FileCompleted
+# mutation: M27f base: file_mtimes_ store moved above close_torrent_file in on_file_completed
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index e37a4cf7..34b410c2 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -7381,12 +7381,12 @@ pub fn on_file_completed(&mut self, file: tr_file_index_t) {
+ //| {
+ //|     /* close the file so that we can reopen in read-only mode as needed */
+ //|     session->close_torrent_file(*this, file);
++self.file_mtimes_[file as usize] = tr_time();
+ tr_session::close_torrent_file(self.session, self, file);
+ //|
+ //|     /* now that the file is complete and closed, we can start watching its
+ //|      * mtime timestamp for changes to know if we need to reverify pieces */
+ //|     file_mtimes_[file] = tr_time();
+-self.file_mtimes_[file as usize] = tr_time();
+ //|
+ //|     /* if the torrent's current filename isn't the same as the one in the
+ //|      * metadata -- for example, if it had the ".part" suffix appended to
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.64s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime ... FAILED
+
+failures:
+
+---- tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime stdout ----
+
+thread 'tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime' (282) panicked at crates/libtransmission/src/tests/cache_session_thread_test.rs:372:5:
+assertion `left == right` failed: stopped (resume saved) before the mtime store
+  left: (true, Some(1795309130), true)
+ right: (true, Some(1), true)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2008 filtered out; finished in 0.85s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
