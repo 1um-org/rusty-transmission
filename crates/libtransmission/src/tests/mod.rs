@@ -479,3 +479,4 @@ pub mod uns18_regress;
 pub mod hk46_regress;
 pub mod bug108_regress;
 pub mod bug108_condvar_regress;
+pub mod bug108_mutex_regress;
