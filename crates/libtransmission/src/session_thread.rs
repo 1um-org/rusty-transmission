@@ -747,6 +747,7 @@ impl tr_session_thread for tr_session_thread_impl {
                 work: self.work_queue_event_.clone(),
                 base: self.evbase_.base() as usize,
                 session_mutex,
+                closed: false,
             },
         );
     }
@@ -781,6 +782,9 @@ pub(crate) struct SessionPoster {
     // the key of the session's event base (never dereferenced)
     base: usize,
     session_mutex: std::sync::Arc<crate::shim::RecursiveMutex>,
+    // [deviation: session_thread.017] BUG-102: true once `post_final` queued the session's last closure (the close
+    // guard); written only under the registry lock. A closed entry refuses post, post_final and run from another thread
+    closed: bool,
 }
 impl SessionPoster {
     // the producer step of `queue`: a VecDeque push and the work event's activate (non-blocking)
@@ -819,22 +823,48 @@ impl SessionLoops {
         gone
     }
     fn missed(addr: usize, func: tr_session_thread_impl__callback) {
-        tr_logAddDebug!(bformat!("session loop registry: no session loop for {:#x}; the closure is dropped, not run", addr));
+        tr_logAddDebug!(bformat!("session loop registry: no session loop or a closed one for {:#x}; the closure is dropped, not run", addr));
         drop(func);
     }
     /// `session->queue_session_thread(func)` by the session's address: push and activate while holding the registry lock,
     /// so no post is in flight once the entry is removed. A miss (no entry: the session thread object is gone, or the
-    /// session is not registered yet) drops `func` on the calling thread after the lock is released, unrun. Returns
-    /// whether it was queued.
+    /// session is not registered yet) or a closed entry (session_thread.017) drops `func` on the calling thread after
+    /// the lock is released, unrun. Returns whether it was queued.
     pub(crate) fn post(addr: usize, func: tr_session_thread_impl__callback) -> bool {
         let missed = {
             let loops = session_loops();
             match loops.iter().find(|(a, _)| *a == addr) {
-                Some((_, p)) => {
+                // [deviation: session_thread.017]
+                Some((_, p)) if !p.closed => {
                     p.push(func);
                     None
                 }
-                None => Some(func),
+                _ => Some(func),
+            }
+        };
+        match missed {
+            None => true,
+            Some(func) => {
+                SessionLoops::missed(addr, func);
+                false
+            }
+        }
+    }
+    /// BUG-102: `post` of the session's last closure (the close guard), and the entry closed in the same registry lock
+    /// span, so nothing posted later lands behind it: every closure already queued still runs before it, in order; a
+    /// later post, post_final, or run from another thread is refused like a miss. Returns whether it was queued (a miss
+    /// or an already closed entry drops `func` on the calling thread after the lock is released, unrun).
+    // [deviation: session_thread.017]
+    pub(crate) fn post_final(addr: usize, func: tr_session_thread_impl__callback) -> bool {
+        let missed = {
+            let mut loops = session_loops();
+            match loops.iter_mut().find(|(a, _)| *a == addr) {
+                Some((_, p)) if !p.closed => {
+                    p.push(func);
+                    p.closed = true;
+                    None
+                }
+                _ => Some(func),
             }
         };
         match missed {
@@ -847,17 +877,19 @@ impl SessionLoops {
     }
     /// `session->run_in_session_thread(func)` by the session's address: under the registry lock it only decides; on the
     /// session thread `func` runs inline after the lock is released (the entry cannot go away meanwhile: it is removed
-    /// after the join of this very thread); off it, as `post`. Returns false on a miss.
+    /// after the join of this very thread), closed or not; off it, as `post`. Returns false on a miss or a closed entry
+    /// (off the session thread).
     pub(crate) fn run(addr: usize, func: tr_session_thread_impl__callback) -> bool {
         let inline = {
             let loops = session_loops();
             match loops.iter().find(|(a, _)| *a == addr) {
                 Some((_, p)) if p.shared.am_in_session_thread() => Ok(func),
-                Some((_, p)) => {
+                // [deviation: session_thread.017]
+                Some((_, p)) if !p.closed => {
                     p.push(func);
                     return true;
                 }
-                None => Err(func),
+                _ => Err(func),
             }
         };
         match inline {

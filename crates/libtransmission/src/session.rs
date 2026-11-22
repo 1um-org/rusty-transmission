@@ -1638,7 +1638,7 @@ impl<T> SessionPtr<T> {
 }
 impl tr_session {
     // [deviation: session.053]
-    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced, so a caller on another thread (the curl thread) forms no reference into the session; a miss drops `func` unrun on the caller (design r4 sec. 2.7)
+    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced, so a caller on another thread (the curl thread) forms no reference into the session; a miss or a closed loop (BUG-102, session_thread.017) drops `func` unrun on the caller (design r4 sec. 2.7)
     // [deviation: session.616]
     pub unsafe fn queue_session_thread<F: FnOnce() + Send + 'static>(this: *mut tr_session, func: F) {
 //|         session_thread_->queue(std::forward<Func>(func), std::forward<Args>(args)...);
@@ -1652,7 +1652,7 @@ impl tr_session {
 //|     {
 impl tr_session {
     // [deviation: session.052]
-    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced; on the session thread `func` runs inline, elsewhere it is queued; a miss drops `func` unrun on the caller (design r4 sec. 2.7)
+    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced; on the session thread `func` runs inline, elsewhere it is queued; a miss or a closed loop (BUG-102, session_thread.017) drops `func` unrun on the caller (design r4 sec. 2.7)
     pub unsafe fn run_in_session_thread<Func: Send + 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + Send + 'static>(this: *mut tr_session, func: Func, args: Args) {
 //|         session_thread_->run(std::forward<Func>(func), std::forward<Args>(args)...);
         crate::session_thread::SessionLoops::run(this as usize, Box::new(move || Args::apply(func, args)));
@@ -6640,6 +6640,10 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     unsafe { tr_utp_close(this) };
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).udp_core_ = None };
+    // [deviation: session.621] BUG-102 (review R-3): the guard is made before web_'s drop, so a panic in that drop or in
+    // the ip cache's drop sets the promise during the unwind (tr_sessionClose goes on and re-raises the panic at
+    // session_thread_'s join) instead of leaving the closer waiting forever
+    let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
     // [deviation: session.621] BUG-102: web_ is dropped here, on the session thread, before the ip cache and before any
     // member drop on the tr_sessionClose caller (~tr_session drops it there, session.cc:1533). Its drop joins the curl
     // thread, whose last turn queues the remaining done functions behind this call; the promise below is queued after
@@ -6657,10 +6661,10 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // tada we are done!
     // [deviation: session.621] the promise is set by a closure queued behind the done functions that web_'s drop
     // queued, so that they have all run when tr_sessionClose starts to drop the members (BUG-102); the guard also sets
-    // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before
-    let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
-    // SAFETY: `this` is the live session (only the registry key, session.616); the closure only drops the guard
-    unsafe { tr_session::queue_session_thread(this, move || drop(guard)) };
+    // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before.
+    // It is the final post the session loop accepts (session_thread.017): later posts are refused and dropped unrun on
+    // the posting thread, so no work runs behind the promise
+    crate::session_thread::SessionLoops::post_final(this as usize, Box::new(move || drop(guard)));
 }
 }
 // [gap: Rust-only] BUG-102: sets tr_sessionClose's promise when dropped, whether its closure ran on the session thread
@@ -6725,8 +6729,8 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     // [deviation: session.357] `delete session` (upstream) is Box::from_raw of the boxed session
     // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw, BUG-101), freed once here.
     // After BUG-102 the curl thread is joined and every done function it posted has run (closeImplPart2), and the session
-    // thread idles in its loop until session_thread_'s drop joins it; remaining limit: work that a late client callback
-    // queued on the session thread behind the close promise can still run during this drop (DEV session.621)
+    // thread idles in its loop until session_thread_'s drop joins it; the session loop accepts no post after the close
+    // guard (session_thread.017), so no closure runs on the session thread while the members drop (DEV session.621)
     drop(unsafe { Box::from_raw(session) });
 }
 /// BUG-102 test hook H1 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
@@ -6926,7 +6930,7 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
 //| }
 //|
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live, as upstream requires (BUG-55a, SESSION-B2). It may be called on or off the session thread; once the close guard is queued (BUG-102) it returns 0 without loading.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> usize {
     // (`using namespace load_torrents_helpers;` is replaced by qualified paths below)
@@ -6935,13 +6939,15 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
 
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let (session_p, ctor_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(ctor), SessionPtr::new(&mut loaded_promise as *mut shim::Promise<usize>));
-    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
-    unsafe {
-        tr_session::run_in_session_thread(
-            session,
-            move || load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get()),
-            (),
-        );
+    // [deviation: session.626] BUG-102: a refused post (the session loop closed by the close guard, session_thread.017,
+    // or gone) drops the closure, the only holder of promise_p, on this thread before `run` returns; nothing would then
+    // set the promise, so return the empty result instead of waiting. The call is the one run_in_session_thread makes
+    // (inline on the session thread, else queued); the pointers stay live until the closure has completed, as upstream
+    if !crate::session_thread::SessionLoops::run(
+        session as usize,
+        Box::new(move || load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get())),
+    ) {
+        return 0;
     }
     loaded_future.wait();
     let n_torrents = loaded_future.get();
