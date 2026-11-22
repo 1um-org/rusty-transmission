@@ -38,9 +38,12 @@ wake came after the deadline, which the design does not promise.
 | order | `read < fired` (a) :906; `s < f` (b) :620 | same assertion, same message, in the conclusive attempt, which ends the test: (a) :922, (b) :636 |
 | no conclusive attempt | (not possible: the expect panicked) | panic "HK-42: inconclusive: writer never landed before the deadline in 5 attempts (written after [..])" (a) :926-928, (b) :640-642; no vacuous pass |
 The writer now returns its `written_at` (`Instant` after the write); the offsets from arming are listed in the
-inconclusive message. Every assertion of the old test is still made with the same text; the only one made
-conditional is the socket-first order, and only on "the write landed after the deadline", the case the design does
-not cover. Nothing else in the files changed, except one dated header line in rw31f_loop_cases.rs (lines 9-10) at
+inconclusive message. Every assertion of the old test is still made with the same text. [Corrected 2026-11-22, C108-H41d:
+this sentence said the socket-first order was made conditional only on "the write landed after the deadline". On 58305b4a
+it was not: the gate was the READ time (`read < armed + 49 ms`, (a) :921; served `s < 49 ms`, (b) :635), and since the
+unconditional fire-gate assertion already gives `fired >= armed + 49 ms`, `read < fired` could then never fail (the order
+check was vacuous), and a socket that was written in time but never read made the attempt "inconclusive" instead of a
+failure. Fixed in section "Part 2" below: the gate is the writer's `written_at`.] Nothing else in the files changed, except one dated header line in rw31f_loop_cases.rs (lines 9-10) at
 its "This file never changes" marking: `2026-11-22: L12 changed once by OWNER ruling HK-42 ..., see this note`.
 
 ## Reproduction (scratch edit, reverted; ci-logs/C104-H42-repro.log + .rc)
@@ -79,3 +82,21 @@ OWNER: same kind of load as the failures), 22.65 at end; inside the container VM
 Per test: (a) ok 300, FAILED 0, inconclusive 0; (b) ok 300, FAILED 0, inconclusive 0.
 Logs: ci-logs/C104-H42-repeat.log (+ .rc, .load), ci-logs/C104-H42-repeat/ (summary.txt, runs.log, hk42-lines.txt,
 hk42-inconclusive.txt).
+
+## Part 2 (C108-H41d, OWNER ruling B, test-only; commit 58fcd89a)
+Both tests: the socket-first order is now gated on the writer's completion time, not on the read/served time.
+| | 58305b4a (part 1) | 58fcd89a (part 2) |
+|---|---|---|
+| gate | socket read/served before armed + 49 ms ((a) :921, (b) :635) | `written_at < armed + 49 ms` ((a) :1031) / `written_at - start < 49 ms` ((b) :667) |
+| in a gated attempt | `read < fired`: implied by the gate plus the fire-gate assertion, could not fail | `read.expect("the socket callback ran")` / `s.expect("the socket was not served")` (the old messages), then `read < fired` / `s < f` ((a) :1032-1033, (b) :668-669): both can fail |
+| no gated attempt | "HK-42: inconclusive: writer never landed before the deadline ..." | "HK-42: inconclusive: in each of 5 attempts the writer's write completed only at or after armed (start) + 49 ms (written after [..])" ((a) :1037-1040, (b) :673-676) |
+Why the gated assertions hold on correct code: the write completed before armed + 49 ms, i.e. before the 50 ms deadline, so the fd is
+readable before any poll can return by timeout for that deadline; the post-poll section serves ready fds (`dispatch_ready_events`,
+ev_loop.rs:665) before `fire` (:667-669), and the timer's loopexit ends the dispatch only after that. A poll entered late (deadline already
+past) has a zero timeout and still reports the readable fd in the same pass.
+Mutation (ci-logs/C108-H41d-mutations/summary.txt, cell NL12 = N-L12, fire gate removed + `due_by` 30 ms, the fire-gate mutant of
+this note): both tests killed in 5 of 5 runs, (a) :1022 "timer ran 25.4-35.3 ms after arming", (b) :661 "the timer fired early, after
+25.9-35.2 ms". Restored identical.
+Repeat (hk42-repeat.sh unchanged, ci-logs/C108-H41d-repeat42/): hk42a_alone 200, hk42a_module 100, hk42b_alone 200, hk42b_module 100: all
+pass, 0 fail, 0 hang; per test (a) ok 300, (b) ok 300, FAILED 0, inconclusive 0. Container VM load 5.09 -> 10.01; macOS host 7.95 at launch,
+32.84 at the end (other work started during the last minutes).

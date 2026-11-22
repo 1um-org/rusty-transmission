@@ -1,0 +1,9 @@
+start 2026-11-22T20:03:48Z uptime:  20:03:48 up 4 days, 16:19,  0 users,  load average: 13.44, 9.88, 5.57
+lib=/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568 filter=rw31f_s4 workers=4 iters=75
+end 2026-11-22T20:10:08Z uptime:  20:10:08 up 4 days, 16:26,  0 users,  load average: 14.35, 12.64, 8.33
+runs: 300; runs with failure: 0
+test name | failures/runs
+HK-43 test rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns: ok 300, FAILED 0
+HK-43 test rw31f_s4b_session_udp_watch_drains_the_socket: ok 300, FAILED 0
+HK-43 test rw31f_s4b_lpd_watch_reads_a_bt_search_datagram: ok 300, FAILED 0
+tests seen passing at least once: 15

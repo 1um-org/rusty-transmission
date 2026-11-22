@@ -1,0 +1,9 @@
+667c667,668
+<             if due {
+---
+>             {
+>                 let _ = due; // MUT N-L12: fire gate removed
+849c850
+<         let due_by = now + Duration::from_millis(1);
+---
+>         let due_by = now + Duration::from_millis(30); // MUT N-L12

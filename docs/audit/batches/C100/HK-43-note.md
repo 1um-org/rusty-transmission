@@ -172,3 +172,19 @@ other test shares its process).
 | crates/libtransmission/src/tr_lpd.rs:1648 | rw31f_s4b_lpd_watch_reads_a_bt_search_datagram | LOCKED | lock held in rw31f_s4b_lpd_watch_reads_a_bt_search_datagram |
 | crates/libtransmission/src/tr_udp.rs:284 | rw31f_s4b_session_udp_watch_drains_the_socket | LOCKED | lock held in rw31f_s4b_session_udp_watch_drains_the_socket |
 | crates/libtransmission/src/tr_udp.rs:323 | rw31f_s4b_session_udp_watch_drains_the_socket | LOCKED | lock held in rw31f_s4b_session_udp_watch_drains_the_socket |
+
+## Part 2 (C108-H41d, OWNER ruling C, test-only; commits 58fcd89a, 28a9307b)
+The saved level is restored by a scope guard, also on a panic. In both S4b tests (tr_udp.rs:261-272, tr_lpd.rs:1560-1571), right after
+`let _g = crate::shim::gtest::global_state_lock();`: a local `struct OnDrop<F: FnMut()>(F)` whose `Drop` calls the closure,
+`let saved = crate::log::tr_logGetLevel();` and `let _restore = OnDrop(move || crate::log::tr_logSetLevel(saved));`. Declared after `_g`,
+`_restore` drops first: the level is restored while the lock is still held. The explicit `crate::log::tr_logSetLevel(saved);` before the
+asserts is removed (an assert or any earlier panic used to skip it). No assertion changed.
+First form (58fcd89a): `struct RestoreLevel(tr_log_level)` with the write inside `fn drop`; hk43-writers.py then reported 2 unlocked sites
+("helper drop: callers not resolved"), rc 1. Second form (28a9307b): the write is in a closure written in the test body, under the lock:
+`python3 docs/audit/batches/C100/hk43-writers.py .` rc 0, 86 sites, unlocked 0 (ci-logs/C108-H41d-writers.log).
+Mutations (hk41d-mutations.sh): on 28a9307b (ci-logs/C108-H41d-mutations43/summary.txt) S4b M1 kills the lpd test 3 of 3 (tr_lpd.rs:1658 "the
+session loop never passed a queued BT-SEARCH to onCanRead (5 deliveries ...)"), S4b M3 kills the udp test 3 of 3 (tr_udp.rs:331 "the session
+loop never read the UDP socket ..."); the same on 58fcd89a (ci-logs/C108-H41d-mutations/summary.txt). Restored identical.
+Repeats (hk43-repeat.sh, filter rw31f_s4, 4 x 75 = 300 runs): on 28a9307b (ci-logs/C108-H41d-repeat43b/) 300 of 300 rc 0; dht, udp and lpd
+tests each ok 300, FAILED 0; container VM load 13.44 -> 14.35, macOS host 44.60 at launch and 39.37 at the end (other work, above the gate
+limit of 20). On 58fcd89a (ci-logs/C108-H41d-repeat43/) also 300 of 300, container 5.48 -> 2.82, host 7.95 at launch.

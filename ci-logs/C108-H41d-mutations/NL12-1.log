@@ -1,0 +1,30 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.32s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 2 tests
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... FAILED
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... rw31f k=1 (env 1, overshoot 4 ms)
+FAILED
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early stdout ----
+
+thread 'rw31f-unit-fire-gate' (1896) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1022:13:
+timer ran 33.000418ms after arming
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early stdout ----
+
+thread 'rw31f-L12' (1899) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:661:13:
+the timer fired early, after 25.945771ms (socket served after Some(25.565296ms))
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early
+    tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 0.32s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

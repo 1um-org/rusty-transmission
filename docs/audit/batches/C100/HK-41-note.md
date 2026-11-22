@@ -253,9 +253,9 @@ Mutants (ci-logs/C108-H41c-coalesce/summary.txt, hk41c-coalesce.sh, 20 runs per 
 | mutant (ev_loop.rs :895 and :918) | new test (wakes <= returns + 1) | cross-thread test (unchanged) |
 |---|---|---|
 | none (control) | 20 of 20 pass (50-51 wakes, 50-51 returns) | 20 of 20 pass |
-| ruled: `st.sched.wake_needed(true, None) \|\| st.sched.polling` | **20 of 20 killed** ("wakes 20 > blocking-poll returns 1 + 1 (round 1)", once 2 + 1) | (not run) |
+| ruled: `st.sched.wake_needed(true, None) \|\| st.sched.polling` | **20 of 20 killed**, with high probability by construction, not deterministic (part d) ("wakes 20 > blocking-poll returns 1 + 1 (round 1)", once 2 + 1) | (not run) |
 | wake on every activation (`{ let _ = ..; true }`) | 20 of 20 killed (shown) | **20 of 20 killed** ("wakes never coalesced: [100 x 5]") |
-Mapping: ruled mutant -> `ev_loop_wakes_at_most_one_per_poll_return`; wake on every activation -> `ev_loop_waker_coalesces_cross_thread_activations`
+Mapping: ruled mutant -> `ev_loop_wakes_at_most_one_per_poll_return`; wake on every activation -> `ev_loop_waker_coalesces_cross_thread_activations` (part d replaced that test's body, see Part d)
 (that test stays as part a left it).
 
 ### 2. T8 (ruling 2) ci-logs/C108-H41c-t8/summary.txt (hk41b-t8.sh, HT_RUNS=40; container load 2.2 -> 3.3, host 6-19)
@@ -298,3 +298,50 @@ coalesce mutant (new test, "wakes 15 > blocking-poll returns 2 + 1 (round 1)").
   300 runs, 300 pass ("2 passed" in each), 0 fail, 0 hang. k=1 in all 300 (worst overshoot 24 ms). T8 median 40.1-50.1 ms, 40th fire
   2.041-2.310 s; new test wakes = returns in all 300 (50-326). Loads: macOS host 16.07 at start, 26.68 at end (other tracks); container
   VM 3.57 at start, 4.13 at end.
+
+## Part d (C108-H41d, OWNER ruling A, test-only)
+Branch C100-H38, base f7f1c4f0 (+ C108-R2 logs 4b7c47e0), fix commits 58fcd89a (+ 28a9307b, HK-43 only). ev_loop.rs untouched (no production
+line changed). Changed: rw31f_ev_loop_unit.rs (`ev_loop_waker_coalesces_cross_thread_activations` body and doc comment), rw31f_thread_cases.rs
+header (:5-6: "T6-T9 and T11 changed once by ... part b" was stale, T11 got only a comment in part b; now "T6-T9 changed once ...; T11 got only
+a comment there"). Runners: hk41d-mutations.sh (new), hk41-repeat.sh (+ spec hk41d_alone).
+
+### The coalesce test: three forms
+| | old (ea461e09) | interim (3602a1ae .. f7f1c4f0) | new (58fcd89a) |
+|---|---|---|---|
+| burst | one burst of 100 `activate()` from the test thread while the loop is polling | up to 5 such bursts, each started once the loop polls | one burst of 100 `activate()` while the loop thread is held inside the test's own callback (it reports entry on a channel and blocks on a second channel until the burst is done) |
+| wake bound | `1..100` (fewer wakes than activations) | `1..=100` per round, and `< 100` in at least one of the 5 rounds | exactly 0 wakes during the burst and 0 until all 100 ran (`assert_eq!((burst, wakes), (0, 0))`, :389-393) |
+| all ran | `ran == 100` within 5 s x k | `ran == 100 x round` within 5 s x k | `ran == 100` within 5 s x k, after the release (:383-387) |
+| why wrong | correct code may wake on every activation: under load the loop can return from its poll, run the activation and be polling again before the producer's next `activate()`; then each activation finds `polling && !wake_pending` and wakes (100 wakes is correct). Failures: HK-38 2/100, 1/300 | the same assumption, only made less likely: 5 rounds in a row of "loop back in the poll between activations" still happens on correct code. C108-R2 group repeat on f7f1c4f0: 1 of 300 runs failed, run w1-i72, rw31f_ev_loop_unit.rs:376 "wakes never coalesced: [100, 100, 100, 100, 100]", k=1 (ci-logs/C108-R2-group/table.md) | - |
+
+The bound 0 and why it cannot fail on correct code (ev_loop.rs on this head):
+- both producers wake only through `LoopSched::wake_needed` (`push_activation` :896-908, `activate` :911-932), which returns true only when
+  `polling && !wake_pending` (:116);
+- the post-poll section clears `polling` (and `wake_pending`) under `state` (:648-650) before any callback of that pass runs; `polling` is set
+  again only in the pre-poll section of the next poll, and only when that poll sleeps (`sleeps = timeout != ZERO`, :624-626);
+- while the loop thread is inside the holding callback it cannot reach that pre-poll section, so every one of the 100 `activate()` finds
+  `polling == false`: no wake. After the release the active queue is not empty, so the next pre-poll section (if the pass did not already
+  run them in `run_active(None)`) chooses a zero timeout (`busy`, :611-616) and does not set `polling`: no wake until all 100 ran. No other
+  producer (timer, fd, removal) exists in this test, so the count stays at w0. `w0` is read after the callback reported entry, so the
+  holding event's own (possible) wake is not counted. The test also asserts `!test_hooks::polling` once the callback was entered.
+Mutant "wake on every activation" (both producers `{ let _ = st.sched.wake_needed(true, None); true }`): killed 20 of 20, every run
+`left: (100, 100)` (ci-logs/C108-H41d-mutations/summary.txt, cell WAKEALL; control 20 of 20 pass). The ruled mutant (`wake_needed(..) ||
+st.sched.polling`) is not this test's: `polling` is false during the hold; it stays with `ev_loop_wakes_at_most_one_per_poll_return`.
+
+### Kill of the ruled mutant by `ev_loop_wakes_at_most_one_per_poll_return`: high probability, not deterministic
+Part c's "20 of 20 killed" holds with high probability by construction, not deterministically: the mutant extra-wakes only when two
+activations of a round reach a producer while the loop is still inside the blocking poll after the round's first wake (the loop has
+not yet run its post-poll section). Each round makes 20 activations back to back, microseconds apart, against an epoll return plus a lock
+round trip; the test survives only if that window is missed in all 50 rounds.
+
+### Stated limit (T8)
+T8's kill of the drift mutant N-T8 (part c, 160 of 160 at container load 2-3, all by the 60 ms median) is shown at low load. Under heavy
+load the mutant can survive (late passes stretch the unmutated intervals too and blur the 40 ms vs 80 ms separation) while correct code
+still passes (the median bound is the discriminator, the 40th fire only a 4 s x k cap). Gates therefore run below host load 20.
+
+### Evidence
+- First run on 58fcd89a: the six changed tests ok (ci-logs/C108-H41d-first.log).
+- Repeat, hk41-repeat.sh spec hk41d_alone (`--exact`, 300 runs, per-run timeout 120 s; ci-logs/C108-H41d-repeat41/): 300 pass, 0 fail, 0 hang.
+  Container VM load 5.01 -> 3.13; macOS host 7.95 at launch (ci-logs/C108-H41d-repeat.load), 5.27 at end.
+- fmt rc 0, clippy `-p libtransmission --lib --tests -- -D warnings` rc 0, devcheck rc 0 (ci-logs/C108-H41d-{fmt,clippy,devcheck}.log), all
+  rw31f lib tests once on 28a9307b, env unset: 101 passed, k=1 (ci-logs/C108-H41d-fixed.log; host load 41-49 then, from other work).
+- `git diff f7f1c4f0 HEAD -- crates`: hunks in ci-logs/C108-H41d-diff-crates.log, only in the tests named here and in HK-42/HK-43 notes.

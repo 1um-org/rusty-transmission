@@ -1,0 +1,41 @@
+hk41d-mutations start 2026-11-22T20:01:32Z uptime:  20:01:32 up 4 days, 16:17,  0 users,  load average: 13.72, 8.12, 4.42
+-- M1 runs:
+   run 1 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... FAILED
+      thread 'tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram' (306) panicked at crates/libtransmission/src/tr_lpd.rs:1658:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 10.17s
+      the session loop never passed a queued BT-SEARCH to onCanRead (5 deliveries; FdWatch closure -> onCanRead)
+   run 2 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... FAILED
+      thread 'tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram' (333) panicked at crates/libtransmission/src/tr_lpd.rs:1658:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 10.12s
+      the session loop never passed a queued BT-SEARCH to onCanRead (5 deliveries; FdWatch closure -> onCanRead)
+   run 3 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... FAILED
+      thread 'tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram' (360) panicked at crates/libtransmission/src/tr_lpd.rs:1658:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 10.11s
+      the session loop never passed a queued BT-SEARCH to onCanRead (5 deliveries; FdWatch closure -> onCanRead)
+== M1 filter 'rw31f_s4b_lpd_watch_reads_a_bt_search_datagram' runs=3 failed=3
+   load start:  20:01:33 up 4 days, 16:17,  0 users,  load average: 13.72, 8.12, 4.42
+   load end:    20:02:33 up 4 days, 16:18,  0 users,  load average: 12.06, 8.67, 4.84
+-- M3 runs:
+   run 1 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... FAILED
+      thread 'tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket' (665) panicked at crates/libtransmission/src/tr_udp.rs:331:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 5.17s
+      the session loop never read the UDP socket (watch_udp_socket -> on_readable)
+   run 2 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... FAILED
+      thread 'tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket' (692) panicked at crates/libtransmission/src/tr_udp.rs:331:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 5.11s
+      the session loop never read the UDP socket (watch_udp_socket -> on_readable)
+   run 3 rc=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered ou
+      test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... FAILED
+      thread 'tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket' (719) panicked at crates/libtransmission/src/tr_udp.rs:331:9:
+      test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 5.09s
+      the session loop never read the UDP socket (watch_udp_socket -> on_readable)
+== M3 filter 'rw31f_s4b_session_udp_watch_drains_the_socket' runs=3 failed=3
+   load start:  20:02:33 up 4 days, 16:18,  0 users,  load average: 12.06, 8.67, 4.84
+   load end:    20:03:17 up 4 days, 16:19,  0 users,  load average: 13.41, 9.50, 5.31
+files restored identical: yes
+hk41d-mutations end 2026-11-22T20:03:17Z uptime:  20:03:17 up 4 days, 16:19,  0 users,  load average: 13.41, 9.50, 5.31

@@ -1,0 +1,10 @@
+hang-loop start 2026-11-22T19:49:17Z uptime:  19:49:17 up 4 days, 16:05,  0 users,  load average: 5.09, 3.02, 1.50
+reduced stack form (D-10302): no ptrace; proc files per thread where readable
+per-run timeout 120s; id | runs | pass | fail | hang | rc(s) of failures
+hk42a_alone | 200 | 200 | 0 | 0 | none
+hk42a_module | 100 | 100 | 0 | 0 | none
+hk42b_alone | 200 | 200 | 0 | 0 | none
+hk42b_module | 100 | 100 | 0 | 0 | none
+HK-42 test ev_loop_socket_wake_does_not_fire_timer_early: ok 300, FAILED 0, inconclusive 0
+HK-42 test l12_socket_wake_does_not_fire_a_timer_early: ok 300, FAILED 0, inconclusive 0
+hang-loop end 2026-11-22T19:59:43Z overall_rc=0 uptime:  19:59:43 up 4 days, 16:15,  0 users,  load average: 10.01, 5.54, 3.23
