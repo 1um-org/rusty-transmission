@@ -1,0 +1,19 @@
+diff --git a/crates/libtransmission/src/session.rs b/crates/libtransmission/src/session.rs
+index 2d54a742..3a000f06 100644
+--- a/crates/libtransmission/src/session.rs
++++ b/crates/libtransmission/src/session.rs
+@@ -3453,11 +3453,9 @@ with_tr_session_fields!(tr_session_field_guard!());
+ // first panic payload is kept in `$first`, later ones are discarded. The caller's unsafe block covers the expansion.
+ macro_rules! tr_session_drop_fields {
+     (($s:ident, $first:ident) $($f:ident)*) => {$(
+-        if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+-            if $first.is_none() {
+-                $first = Some(p);
+-            }
+-        }
++        // C100-M1 mutation: no catch_unwind (a panicking field stops the drops; nothing after it is dropped or freed)
++        let _ = &$first;
++        std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f));
+     )*};
+ }
+ //@ upstream: libtransmission/session.cc
