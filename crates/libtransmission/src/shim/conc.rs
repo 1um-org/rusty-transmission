@@ -135,8 +135,12 @@ impl RawLock for Mutex {
         }
         *l = true;
     }
+    // BUG-108 part 3 [deviation: shim.conc.004]: notify while the internal guard is held, so its unlock is the last
+    // access to this Mutex; a thread that takes the lock after it may free the Mutex (C++ allows destruction right
+    // after `unlock`)
     fn release(&self) {
-        *self.state() = false;
+        let mut l = self.state();
+        *l = false;
         self.cv.notify_one();
     }
 }
