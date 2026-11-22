@@ -215,7 +215,7 @@ impl tr_peerMsgs {
 impl tr_peerMsgs {
     pub fn is_active(&self, direction: tr_direction) -> bool {
 //|         return is_active_[direction];
-        return self.is_active_[direction.0 as usize];
+        return self.is_active_[direction as usize];
 //|     }
     }
 }
@@ -313,7 +313,7 @@ impl tr_peerMsgs {
 impl tr_peerMsgs {
     pub(crate) fn set_active(&mut self, direction: tr_direction, active: bool) {
 //|         is_active_[direction] = active;
-        self.is_active_[direction.0 as usize] = active;
+        self.is_active_[direction as usize] = active;
 //|     }
     }
 }

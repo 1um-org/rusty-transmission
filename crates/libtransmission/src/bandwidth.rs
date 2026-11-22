@@ -262,7 +262,7 @@ impl tr_bandwidth {
 //|         auto& value = band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
-        let value = &mut band_guard[dir.0 as usize].desired_speed_;
+        let value = &mut band_guard[dir as usize].desired_speed_;
 //|         auto const did_change = desired_speed != value;
         let did_change = set_if_changed(value, desired_speed);
 //|         value = desired_speed;
@@ -319,7 +319,7 @@ impl tr_bandwidth {
 //|         auto& value = band_[dir].is_limited_;
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
-        let value = &mut band_guard[dir.0 as usize].is_limited_;
+        let value = &mut band_guard[dir as usize].is_limited_;
 //|         auto const did_change = is_limited != value;
         let did_change = set_if_changed(value, is_limited);
 //|         value = is_limited;
@@ -356,7 +356,7 @@ impl tr_bandwidth {
 //|         auto& value = band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
-        let value = &mut band_guard[direction.0 as usize].honor_parent_limits_;
+        let value = &mut band_guard[direction as usize].honor_parent_limits_;
 //|         auto const did_change = is_enabled != value;
         let did_change = set_if_changed(value, is_enabled);
 //|         value = is_enabled;
@@ -513,7 +513,7 @@ fn set_if_changed<T: PartialEq>(slot: &mut T, value: T) -> bool {
 impl Node {
     /// Runs `f` on the band of `dir` under the band lock.
     fn with_band<R>(&self, dir: tr_direction, f: impl FnOnce(&mut tr_bandwidth__Band) -> R) -> R {
-        f(&mut self.band_.lock().unwrap()[dir.0 as usize])
+        f(&mut self.band_.lock().unwrap()[dir as usize])
     }
     fn parent_node(&self) -> Option<Arc<Node>> {
         self.links_.lock().unwrap().parent_.upgrade()
@@ -888,7 +888,7 @@ impl tr_bandwidth {
 //|         if (auto& bandwidth = band_[dir]; bandwidth.is_limited_)
 //|         {
             // [deviation: bandwidth.002]
-            { let mut band_guard = self.node.band_.lock().unwrap(); let bandwidth = &mut band_guard[dir.0 as usize]; if bandwidth.is_limited_ {
+            { let mut band_guard = self.node.band_.lock().unwrap(); let bandwidth = &mut band_guard[dir as usize]; if bandwidth.is_limited_ {
 //|             auto const next_pulse_speed = bandwidth.desired_speed_;
                 let next_pulse_speed = bandwidth.desired_speed_;
 //|             bandwidth.bytes_left_ = next_pulse_speed.base_quantity() * period_msec / 1000U;
@@ -1125,7 +1125,7 @@ impl tr_bandwidth {
 //|     auto& band = band_[dir];
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
-        let band = &mut band_guard[dir.0 as usize];
+        let band = &mut band_guard[dir as usize];
 //|
 //|     if (is_piece_data)
 //|     {

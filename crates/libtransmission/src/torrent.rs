@@ -5789,9 +5789,9 @@ stats.isStalled = IsStalled(self, idle_seconds);
 //|     stats.peersConnected = swarm_stats.peer_count;
 stats.peersConnected = swarm_stats.peer_count;
 //|     stats.peersSendingToUs = swarm_stats.active_peer_count[TR_DOWN];
-stats.peersSendingToUs = swarm_stats.active_peer_count[TR_DOWN.0 as usize];
+stats.peersSendingToUs = swarm_stats.active_peer_count[TR_DOWN as usize];
 //|     stats.peersGettingFromUs = swarm_stats.active_peer_count[TR_UP];
-stats.peersGettingFromUs = swarm_stats.active_peer_count[TR_UP.0 as usize];
+stats.peersGettingFromUs = swarm_stats.active_peer_count[TR_UP as usize];
 //|     stats.webseedsSendingToUs = swarm_stats.active_webseed_count;
 stats.webseedsSendingToUs = swarm_stats.active_webseed_count;
 //|

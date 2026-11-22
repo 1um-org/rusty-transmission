@@ -953,7 +953,7 @@ fn rw16_dump(h: &mut tr_torrent__ResumeHelper) -> String {
         o += &format!("corrupt={} down={} up={} maxpeers={} prio={} seq={} seqfrom={}\n", t.bytes_corrupt_.ever(), t.bytes_downloaded_.ever(), t.bytes_uploaded_.ever(), t.peer_limit(), t.get_priority().0, t.is_sequential_download(), t.sequential_download_from_piece());
         o += &format!("dir={} inc={} name={} group={} labels={:?}\n", String::from_utf8_lossy(t.download_dir().sv()), String::from_utf8_lossy(t.incomplete_dir().sv()), String::from_utf8_lossy(t.name()), String::from_utf8_lossy(t.bandwidth_group().sv()), t.labels().iter().map(|l| String::from_utf8_lossy(l.sv()).to_string()).collect::<Vec<_>>());
         for d in [TR_DOWN, TR_UP] {
-            o += &format!("limit[{}]={} use={} ", d.0, t.speed_limit(d).base_quantity(), t.uses_speed_limit(d));
+            o += &format!("limit[{}]={} use={} ", d as u8, t.speed_limit(d).base_quantity(), t.uses_speed_limit(d));
         }
         o += &format!("global={}\n", t.uses_session_limits());
         o += &format!("ratio={} mode={} idle={} idlemode={}\n", t.seed_ratio(), t.seed_ratio_mode().0, t.idle_limit_minutes(), t.idle_limit_mode().0);

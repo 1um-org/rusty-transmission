@@ -456,3 +456,4 @@ pub mod uns07r_regress;
 pub mod uns17a_regress;
 pub mod uns18_regress;
 pub mod a105_user_agent_test;
+pub mod rs05_direction_enum;

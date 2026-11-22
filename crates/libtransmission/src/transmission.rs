@@ -728,17 +728,21 @@ pub use crate::session::tr_sessionGetPortForwarding;
 //| enum tr_direction : uint8_t
 //| {
 //|     TR_CLIENT_TO_PEER = 0,
-pub const TR_CLIENT_TO_PEER: tr_direction = tr_direction(0);
+pub const TR_CLIENT_TO_PEER: tr_direction = tr_direction::Up;
 //|     TR_UP = 0,
-pub const TR_UP: tr_direction = tr_direction(0);
+pub const TR_UP: tr_direction = tr_direction::Up;
 //|     TR_PEER_TO_CLIENT = 1,
-pub const TR_PEER_TO_CLIENT: tr_direction = tr_direction(1);
+pub const TR_PEER_TO_CLIENT: tr_direction = tr_direction::Down;
 //|     TR_DOWN = 1
-pub const TR_DOWN: tr_direction = tr_direction(1);
+pub const TR_DOWN: tr_direction = tr_direction::Down;
 //| };
-#[repr(transparent)]
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_direction(pub u8);
+pub enum tr_direction {
+    #[default]
+    Up = 0,
+    Down = 1,
+}
 //|
 //| // --- Session primary speed limits
 //|

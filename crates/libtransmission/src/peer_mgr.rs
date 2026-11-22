@@ -4912,9 +4912,9 @@ let count_active_peers = |dir: tr_direction| -> u16 {
 //|     auto& stats = swarm->stats;
 let stats = &(*swarm).stats;
 //|     stats.active_peer_count[TR_UP] = count_active_peers(TR_UP);
-stats.borrow_mut().active_peer_count[TR_UP.0 as usize] = count_active_peers(TR_UP);
+stats.borrow_mut().active_peer_count[TR_UP as usize] = count_active_peers(TR_UP);
 //|     stats.active_peer_count[TR_DOWN] = count_active_peers(TR_DOWN);
-stats.borrow_mut().active_peer_count[TR_DOWN.0 as usize] = count_active_peers(TR_DOWN);
+stats.borrow_mut().active_peer_count[TR_DOWN as usize] = count_active_peers(TR_DOWN);
 //|     stats.active_webseed_count = swarm->count_active_webseeds(tr_time_msec());
 stats.borrow_mut().active_webseed_count = (*swarm).count_active_webseeds(tr_time_msec());
 //|     return stats;
