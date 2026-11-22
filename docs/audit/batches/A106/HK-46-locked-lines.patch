@@ -1,0 +1,24 @@
+diff --git a/crates/libtransmission/src/tests/test_fixtures.rs b/crates/libtransmission/src/tests/test_fixtures.rs
+index 412832bd..1e9c3930 100644
+--- a/crates/libtransmission/src/tests/test_fixtures.rs
++++ b/crates/libtransmission/src/tests/test_fixtures.rs
+@@ -722,9 +722,9 @@ impl SessionTest {
+         // [deviation: test_fixtures.017]
+         let notifier = self.verified_.clone();
+ //|         auto verified_lock = std::unique_lock(verified_mutex_);
+-        let verified_lock = verify_lock(&notifier);
++        // [deviation: test_fixtures.019] HK-46: the lock covers only the snapshot; it is released before tr_torrentNew (form B: the add waits for the session thread, where a verify-done callback queued ahead needs this lock) and taken again before the wait
+ //|         auto const n_previously_verified = std::size(verified_);
+-        let n_previously_verified: usize = verified_lock.len();
++        let n_previously_verified: usize = verify_lock(&notifier).len();
+ //|
+ //|         ctor->set_verify_done_callback(
+ //|             [this](tr_torrent* const tor)
+@@ -748,6 +748,7 @@ impl SessionTest {
+ //|
+ //|         EXPECT_NE(nullptr, tor);
+         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
++        let verified_lock = verify_lock(&notifier);
+ //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
+         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
+         if !verify_wait(&notifier, verified_lock, tor, n_previously_verified, std::time::Duration::from_secs(20 * u64::from(test_deadline_scale()))) {
