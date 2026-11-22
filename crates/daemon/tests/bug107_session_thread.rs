@@ -18,7 +18,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 /// A one-file, one-piece torrent: valid metainfo, no tracker.
-const TORRENT: &[u8] = b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
+const TORRENT: &[u8] =
+    b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
 
 /// How long an entry is given to finish while the session thread is parked.
 const PARK: Duration = Duration::from_millis(700);
@@ -43,7 +44,15 @@ impl Fixture {
         let mut settings = tr_sessionGetDefaultSettings();
         {
             let map = settings.get_if::<tr_variant__Map>().unwrap();
-            for key in [TR_KEY_rpc_enabled, TR_KEY_dht_enabled, TR_KEY_lpd_enabled, TR_KEY_pex_enabled, TR_KEY_utp_enabled, TR_KEY_port_forwarding_enabled, TR_KEY_start_added_torrents] {
+            for key in [
+                TR_KEY_rpc_enabled,
+                TR_KEY_dht_enabled,
+                TR_KEY_lpd_enabled,
+                TR_KEY_pex_enabled,
+                TR_KEY_utp_enabled,
+                TR_KEY_port_forwarding_enabled,
+                TR_KEY_start_added_torrents,
+            ] {
                 map.insert_or_assign(key, false);
             }
             for key in [TR_KEY_blocklist_enabled, TR_KEY_peer_port_random_on_start] {
@@ -86,24 +95,34 @@ fn park(addr: usize) -> mpsc::Sender<()> {
             let _ = release_rx.recv();
         })
     };
-    parked_rx.recv_timeout(LONG).expect("the session thread parks");
+    parked_rx
+        .recv_timeout(LONG)
+        .expect("the session thread parks");
     release_tx
 }
 
 /// Runs `entry` on a helper thread while the session thread is parked and checks that it did not finish during the park and
 /// did finish after the release; returns its result.
-fn entry_waits_for_session_thread<R: Send + 'static>(addr: usize, entry: impl FnOnce(usize) -> R + Send + 'static) -> R {
+fn entry_waits_for_session_thread<R: Send + 'static>(
+    addr: usize,
+    entry: impl FnOnce(usize) -> R + Send + 'static,
+) -> R {
     let release = park(addr);
     let (done_tx, done_rx) = mpsc::channel::<R>();
     let t = std::thread::spawn(move || {
         let _ = done_tx.send(entry(addr));
     });
     assert!(
-        matches!(done_rx.recv_timeout(PARK), Err(mpsc::RecvTimeoutError::Timeout)),
+        matches!(
+            done_rx.recv_timeout(PARK),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ),
         "the entry finished while the session thread was parked: it ran on the caller's thread"
     );
     release.send(()).unwrap();
-    let r = done_rx.recv_timeout(LONG).expect("the entry finishes after the release");
+    let r = done_rx
+        .recv_timeout(LONG)
+        .expect("the entry finishes after the release");
     t.join().unwrap();
     r
 }
@@ -120,7 +139,9 @@ fn bug107_g2_save_waits_for_session_thread_and_saves() {
     let _ = std::fs::remove_file(fx.settings_json());
     let cfg = fx.cfg.to_str().unwrap().as_bytes().to_vec();
     // the settings are built on the helper thread (a tr_variant is not Send)
-    let saved = entry_waits_for_session_thread(fx.addr(), move |a| sref(a).save_settings(&cfg, &tr_sessionGetDefaultSettings()));
+    let saved = entry_waits_for_session_thread(fx.addr(), move |a| {
+        sref(a).save_settings(&cfg, &tr_sessionGetDefaultSettings())
+    });
     assert!(saved);
     assert!(fx.settings_json().exists(), "the save wrote settings.json");
 }
@@ -128,7 +149,10 @@ fn bug107_g2_save_waits_for_session_thread_and_saves() {
 #[test]
 fn bug107_s1_contended_check_waits_for_session_thread() {
     let fx = Fixture::new("s1");
-    assert_eq!(entry_waits_for_session_thread(fx.addr(), |a| sref(a).config_dir_is_contended()), Ok(false));
+    assert_eq!(
+        entry_waits_for_session_thread(fx.addr(), |a| sref(a).config_dir_is_contended()),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -138,11 +162,16 @@ fn bug107_g3_watch_dir_add_runs_through_the_posted_closure() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.torrent"), TORRENT).unwrap();
     let d = dir.to_str().unwrap().as_bytes().to_vec();
-    let action = entry_waits_for_session_thread(fx.addr(), move |a| on_file_added(sref(a), &d, b"a.torrent"));
+    let action = entry_waits_for_session_thread(fx.addr(), move |a| {
+        on_file_added(sref(a), &d, b"a.torrent")
+    });
     assert!(matches!(action, Watchdir__Action::Done));
-    assert!(dir.join("a.torrent.added").exists(), "the add succeeded: the file was renamed");
+    assert!(
+        dir.join("a.torrent.added").exists(),
+        "the add succeeded: the file was renamed"
+    );
     assert!(!dir.join("a.torrent").exists());
-    // SAFETY: the session is live and its thread is idle (the add has returned).
+    // SAFETY: the session is live and the add has returned.
     assert_eq!(tr_sessionGetAllTorrents(unsafe { &*fx.session }).len(), 1);
 }
 
@@ -155,14 +184,16 @@ fn bug107_refused_post_returns_the_error_at_once() {
     let d = tmpdir.to_str().unwrap().as_bytes().to_vec();
     let (tx, rx) = mpsc::channel::<(bool, Result<bool, SessionThreadRefused>, bool, bool)>();
     let t = std::thread::spawn(move || {
-        let s = sref(bogus);
+        // SAFETY: 0x10 is not a session and is never dereferenced: no session loop is registered under it, and the four methods called here only post by address (a miss drops the closure unrun), so `from_raw`'s second case (an address with no session loop registered, posting methods only) holds.
+        let s = unsafe { SessionRef::from_raw(bogus as *mut tr_session) };
         let reload = s.reload_blocklists();
         let contended = s.config_dir_is_contended();
         let save = s.save_settings(b"/nonexistent", &tr_sessionGetDefaultSettings());
         let add = matches!(on_file_added(s, &d, b"a.torrent"), Watchdir__Action::Done);
         let _ = tx.send((reload, contended, save, add));
     });
-    let (reload, contended, save, add) = rx.recv_timeout(LONG).expect("a refused post does not hang");
+    let (reload, contended, save, add) =
+        rx.recv_timeout(LONG).expect("a refused post does not hang");
     t.join().unwrap();
     assert!(!reload);
     assert_eq!(contended, Err(SessionThreadRefused));
@@ -178,19 +209,20 @@ fn bug107_g1_reload_stress_vs_reader() {
     let fx = Fixture::new("stress");
     let dir = fx.cfg.join("blocklists");
     std::fs::create_dir_all(&dir).unwrap();
-    let rules: String = (0..200).map(|i| format!("r{i}:10.{}.0.0-10.{}.255.255\n", i % 250, i % 250)).collect();
+    let rules: String = (0..200)
+        .map(|i| format!("r{i}:10.{}.0.0-10.{}.255.255\n", i % 250, i % 250))
+        .collect();
     std::fs::write(dir.join("list.txt"), rules).unwrap();
     assert!(sref(fx.addr()).reload_blocklists());
     let (done_tx, done_rx) = mpsc::channel::<usize>();
     let addr = fx.addr();
     // the reader: on the session thread, walks the rule list over and over
-    // SAFETY: `addr` is the live session of fx; the key use of queue_session_thread, and the closure reads on the session thread.
+    // SAFETY: `addr` is the live session of fx; queue_session_thread uses it as the loop registry key, and the closure (an unsafe context under this block) dereferences it only on the session thread, where the session is live.
     unsafe {
         tr_session::queue_session_thread(addr as *mut tr_session, move || {
             let mut seen = 0;
             for _ in 0..200_000 {
-                // SAFETY: the session is live and this runs on its thread.
-                seen += tr_blocklistGetRuleCount(unsafe { &*(addr as *const tr_session) });
+                seen += tr_blocklistGetRuleCount(&*(addr as *const tr_session));
             }
             let _ = done_tx.send(seen);
         })

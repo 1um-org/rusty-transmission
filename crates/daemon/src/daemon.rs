@@ -101,9 +101,9 @@ impl SessionRef {
     pub(crate) fn as_ptr(&self) -> *mut tr_session {
         self.0
     }
-    // [deviation: daemon.261] the unsafe fn of the test API: the pointer must be a live session
+    // [deviation: daemon.261] the unsafe fn of the test API: a live session, or an address with no session loop registered
     /// # Safety
-    /// `session` is a live session, closed only after every use of the returned value has ended.
+    /// `session` is a live session, closed only after every use of the returned value has ended, or an address under which no session loop is registered. In the second case only the marshalled methods (`reload_blocklists`, `config_dir_is_contended`, `save_settings`, `on_file_added`) may be used: they post by address and never dereference on the caller, and a miss drops the closure unrun.
     // SAFETY: the caller upholds the `# Safety` contract above.
     pub unsafe fn from_raw(session: *mut tr_session) -> SessionRef {
         SessionRef(session)
@@ -402,7 +402,7 @@ fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir
         return Watchdir__Action::Done;
     }
     let filename = tr_pathbuf::from_parts(&[dirname, b"/", basename]);
-    // [deviation: daemon.262] BUG-107 G3: upstream (daemon.cc:242) makes the ctor here, on the main thread, and adds the torrent from it. The magnet file is read here (it touches no session); the ctor is then made, filled and added in one closure on the session thread, which reports what happened.
+    // [deviation: daemon.262] BUG-107 G3: upstream (daemon.cc:200) makes the ctor here, on the main thread, and adds the torrent from it. The magnet file is read here (it touches no session); the ctor is then made, filled and added in one closure on the session thread, which reports what happened.
     let source = if is_torrent {
         WatchSource::File(filename.c_str().to_owned())
     } else {
