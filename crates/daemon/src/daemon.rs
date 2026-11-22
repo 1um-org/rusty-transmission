@@ -59,6 +59,28 @@ pub struct SessionRef(*mut tr_session);
 #[derive(Debug, PartialEq, Eq)]
 pub struct SessionThreadRefused;
 
+// [deviation: daemon.261]
+// BUG-107 (A106, OWNER ruling; the daemon.253 pattern): `f` runs on the session thread (inline when the caller is already
+// there) and the caller waits for its result. The daemon forms no `&tr_session` on its own thread: `f` gets the raw
+// pointer and borrows through it on the session thread only. A refused post drops `f` unrun on this thread, a queued `f`
+// dropped with the loop's queue drops it there; either way the sender goes with it, so `recv` returns `Err` at once.
+// The daemon never holds the session lock here, so the wait cannot close a cycle with a queued item that takes it.
+fn call_on_session_thread<R: Send + 'static>(session: *mut tr_session, f: impl FnOnce(*mut tr_session) -> R + Send + 'static) -> Result<R, SessionThreadRefused> {
+    let (tx, rx) = std::sync::mpsc::channel::<R>();
+    let session_p = SessionPtr::new(session);
+    // SAFETY: `session` is only the session loop registry key of run_in_session_thread, never dereferenced by it; the closure owns the pointer inert and hands it to `f`, which is the only code that dereferences it, on the session thread.
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let _ = tx.send(f(session_p.get()));
+            },
+            (),
+        )
+    };
+    rx.recv().map_err(|_| SessionThreadRefused)
+}
+
 impl SessionRef {
     pub(crate) fn as_ref(&self) -> &tr_session {
         // SAFETY: a SessionRef is created from the session returned by tr_sessionInit and used only while the SessionGuard that closes it is alive.
@@ -78,10 +100,10 @@ impl SessionRef {
         // SAFETY: the session is live (see as_ref) and settings outlives the call.
         unsafe { tr_sessionSet(self.0, settings) }
     }
+    // [deviation: daemon.261] BUG-107 G1: upstream session.cc:1835-1838 reloads on the caller's thread, no lock; here it runs on the session thread (blocklists_ is read there for every peer). false = refused.
     pub fn reload_blocklists(&self) -> bool {
-        // SAFETY: the session is live (see as_ref).
-        unsafe { tr_sessionReloadBlocklists(self.0) };
-        true
+        // SAFETY: `p` is the live session; this runs on the session thread, the contract of tr_sessionReloadBlocklists.
+        call_on_session_thread(self.0, |p| unsafe { tr_sessionReloadBlocklists(p) }).is_ok()
     }
     fn config_dir(&self) -> Vec<u8> {
         // SAFETY: the session is live; the returned NUL-terminated directory is owned by it and copied before the call returns.
@@ -802,7 +824,10 @@ impl DaemonRt {
         // [deviation: daemon.160] fmt::format(fmt::runtime(...)) with a named argument becomes shim::fmt_runtime (libraries.md §5.1).
         tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(&config_dir))]));
         session.set(&load_settings(&config_dir));
-        session.reload_blocklists();
+        if !session.reload_blocklists() {
+            // [deviation: daemon.261]
+            tr_logAddError!(__!(b"Couldn't reload the blocklists: the session thread did not run the reload").to_vec());
+        }
     }
 
     /// Ends the event loop at once (SIGINT, SIGTERM; the RPC session-close goes through StopHandle::request_deferred).
