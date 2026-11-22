@@ -14,7 +14,7 @@
 // returns inside the notifier's tail when Miri preempts the waiter between its user unlock and its internal lock, and the
 // notifier between its internal unlock and the read of `self.cv`; Miri then reports the access to the freed Box (or the
 // deallocation under the notifier's `&self` protector). The window needs two preemptions; ROUNDS gives it that many
-// chances at the default preemption rate; add `-Zmiri-preemption-rate=0.1` to MIRIFLAGS by hand to widen it.
+// chances at the default preemption rate; add `-Zmiri-preemption-rate=0.02` to MIRIFLAGS by hand to widen it.
 // Natively both pass on the base too (the freed Box is not reused inside the window): they are not ASan tests.
 // After the fix (notify under the internal lock, the fields in one UnsafeCell) the waiter can see the new generation only
 // after the internal unlock, which is the notifier's last access, and no protector covers the Condvar's bytes.

@@ -10,7 +10,7 @@
 //   so, yields, and drops its guard. The main thread waits for that flag, locks the Mutex (blocked until the releaser's
 //   unlock), unlocks and frees it, and only then joins the releaser, which holds no owning count and touches the
 //   Mutex only inside `release`. 64 rounds.
-// A Miri test (scripts/miri.sh bug108_mutex_regress; MIRI_TREE=1 for Tree Borrows; add -Zmiri-preemption-rate=0.1 to
+// A Miri test (scripts/miri.sh bug108_mutex_regress; MIRI_TREE=1 for Tree Borrows; add -Zmiri-preemption-rate=0.02 to
 // MIRIFLAGS by hand for the window). On the base it fails when Miri preempts the releaser between the internal unlock
 // and the read of `self.cv` while the main thread locks, unlocks and frees: Miri reports the access to the freed Box
 // (or the deallocation under the releaser's `&self` protector). Natively it passes on the base too: not an ASan test.

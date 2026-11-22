@@ -19,14 +19,14 @@ scripts/dev.sh env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-nightly bash 
   export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
   nat=/w/target/linux-nightly/native
   for f in "" "-Zmiri-tree-borrows"; do
-    MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so $f -Zmiri-many-seeds=0..32 -Zmiri-preemption-rate=0.1" \
+    MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so $f -Zmiri-many-seeds=0..64" \
       cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact tests::bug108_regress::bug108_stack_promise_freed_after_get tests::bug108_regress::bug108_stack_promise_freed_after_poll
   done' 2>&1 | tee docs/audit/batches/A106/BUG-108-miri-many-seeds-base.log
 ```
-(`NIGHTLY` is defined in the dev image env, as miri.sh relies on; the `for` runs inside the container, not on the host. If `-many-seeds` and `-preemption-rate` together are refused, run once with each.) Expected: at least one seed fails with the protector error. If none fails at rate 0.1, raise `ROUNDS` in bug108_regress.rs (a test change, own commit) and report; do not edit scripts/miri.sh (Track B).
+(`NIGHTLY` is defined in the dev image env, as miri.sh relies on; the `for` runs inside the container, not on the host. If `-many-seeds` and `-preemption-rate` together are refused, run once with each.) Expected: at least one seed fails with the protector error. If none fails over 64 seeds at the default rate, try `-Zmiri-many-seeds=0..64 -Zmiri-preemption-rate=0.005` once, then raise `ROUNDS` in bug108_regress.rs (a test change, own commit) and report; do not edit scripts/miri.sh (Track B).
 
 ## 2. Head pass (fix commit and records commit)
-`git checkout A106-D108`, then the same two miri.sh runs, logs `BUG-108-miri-sb-after.log` and `BUG-108-miri-tb-after.log`, plus the same many-seeds command (log `BUG-108-miri-many-seeds-after.log`; every seed must pass). Expected: both tests `clean`, `failing rows=0`.
+`git checkout A106-D108`, then the same two miri.sh runs, logs `BUG-108-miri-sb-after.log` and `BUG-108-miri-tb-after.log`, plus the same many-seeds command (default rate) (log `BUG-108-miri-many-seeds-after.log`; every seed must pass). Expected: both tests `clean`, `failing rows=0`.
 
 ## 3. Native run
 `scripts/dev.sh cargo test -p libtransmission --lib tests::bug108_regress` (both tests pass natively, base and head; they are not ASan tests). Log `BUG-108-native.log`.
@@ -50,3 +50,21 @@ Also `tests::bug102_regress` and `tests::bug102b_regress` (the close paths): the
 
 ## 6. Devcheck (already done on the host for the records commit)
 `docs/audit/batches/A106/C108-devcheck.log`.
+
+## 7. Parts 2 and 3 (Condvar::notify_all, Mutex::release; added by worker 109-C108b; nothing here has been run)
+Commits on A106-D108: part 2 test 5d1bf609 (tests/bug108_condvar_regress.rs), fix b9b80d84 (Condvar); part 3 test 60924a3a (tests/bug108_mutex_regress.rs), fix 04451801 (Mutex::release); records commit after them. Same conditions as above (heavy slot, 20 GiB, foreground). Bases are detached checkouts of the test commit with the fix reverted: part 2 base = `git checkout 5d1bf609`; part 3 base = `git checkout 60924a3a` (conc.rs there already has part 2's fix, which is the intended state: part 3's test needs only the Mutex unfixed). Head = `git checkout A106-D108`.
+- Default seed, SB and TB, per part: `scripts/miri.sh bug108_condvar_regress` and `MIRI_TREE=1 scripts/miri.sh bug108_condvar_regress`; same with `bug108_mutex_regress`. Logs `BUG-108-miri-{sb,tb}-{base,after}-{condvar,mutex}.log`.
+- Rates (review M2; a high rate makes a hit almost impossible, because the waiter must then run unpreempted to the free: per round P is about k*p*(1-p)^N, best near p = 1/N). Part 1 (section 1): default rate (0.01), many seeds, expected to hit at some seeds (N a few hundred terminators; S2 halved it); never 0.1. Part 2 (T1, T2): two preemptions (waiter between its user unlock and the internal lock, notifier between the internal unlock and the `self.cv` read) then N about 100 to the free, so P is about p^2*(1-p)^100, best near p = 0.02 (about 0.01 to 0.03); expected to hit at some of 64 seeds at 0.02, doubtful at the default rate; 0.1 would give (0.9)^100, about 3e-5, so not used. Part 3 (T1): one preemption (releaser between the internal unlock and the `self.cv` read, a few terminators) while the main thread, woken by that unlock, runs lock, unlock and the free (N about 60), best near p = 0.015 to 0.02: expected to hit at some of 64 seeds at 0.02, possible at the default rate. Where a test never hits, report it; do not raise the rate above 0.05.
+- Fallback (cargo miri directly, as section 1; parts 2 and 3 at rate 0.02, part 1 at the default rate; run on each base and on head, the `for` inside the container):
+```
+scripts/dev.sh env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-nightly bash -c '
+  export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
+  nat=/w/target/linux-nightly/native
+  for f in "" "-Zmiri-tree-borrows"; do
+    MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so $f -Zmiri-many-seeds=0..64 -Zmiri-preemption-rate=0.02" \
+      cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact tests::bug108_condvar_regress::bug108_condvar_freed_after_wait tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any tests::bug108_mutex_regress::bug108_mutex_freed_after_release
+  done' 2>&1 | tee docs/audit/batches/A106/BUG-108-miri-many-seeds-p23-<base|after>.log
+```
+Expected: on a base at least one seed fails (UB on the freed Box, or the deallocation under the `&self` protector); on head every seed passes. If the part 3 test still fails on head only with a protector report on `release`'s `&Mutex`, report it: the Mutex then needs part 2's one-UnsafeCell form (not applied; owner ruled 0 unsafe).
+- Native, head: `scripts/dev.sh cargo test -p libtransmission --lib tests::bug108_condvar_regress tests::bug108_mutex_regress` (pass on base and head); modules: `shim::conc`, `tests::b67_sh_golden` (golden hash unchanged), `verify`, `session_thread`, `session`. Log `BUG-108-p23-native.log`.
+- fmt and count-unsafe as section 5: conc.rs is a shim (+2 uncounted for part 2, 0 for part 3); bug108_condvar_regress.rs adds 1 counted block (notify_through) and bug108_mutex_regress.rs 1 (the `lock` through the raw pointer), so +2 counted on top of part 1's +1 against `c637cc2f`; the SAFETY check must stay clean.

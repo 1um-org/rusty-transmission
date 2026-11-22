@@ -274,7 +274,7 @@ The run is repeatable: Miri's scheduler is seeded (`-Zmiri-seed`, default 0, and
 For a given toolchain the same round fails every time.
 
 Fallback if the base passes on the default seed:
-- add `-Zmiri-many-seeds=0..32` (or `-Zmiri-preemption-rate=0.1`) to the run's MIRIFLAGS by hand. `scripts/miri.sh` is
+- add `-Zmiri-many-seeds=0..64` at the default rate (not 0.1: see the run plan, section 7) to the run's MIRIFLAGS by hand. `scripts/miri.sh` is
   Track B, so it is not edited;
 - or raise ROUNDS.
 

@@ -503,8 +503,8 @@ impl<T> Promise<T> {
     /// from the unlock on, a waiter may already have freed it (BUG-108), so the rest runs on this call's own count of
     /// the shared state, which keeps the mutex and condvar alive through the unlock and its wake.
     pub fn set_value(&self, v: T) {
-        // SAFETY: a shared read of the cell; it is written only through `&mut Promise`, which cannot exist while this
-        // `&self` does
+        // SAFETY: a shared read of the cell; the cell is written only through `&mut Promise`, and none exists during this
+        // read, because the waiter touches the promise only after the publish, which comes after this read
         let sh = unsafe { &*self.cell.get() }.sh.clone();
         let mut st = unpoison(sh.0.lock());
         assert!(!st.is_done(), "promise already satisfied");

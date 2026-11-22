@@ -10,7 +10,7 @@
 // setter's unlock has published the value, before set_value has returned: the waiter's `Promise::drop` (a `&mut`
 // retag, SB) and the end of its frame (the deallocation, SB and TB) then hit that protector. Whether the scheduler
 // switches to the waiter inside that window is decided by Miri's preemption (default rate, fixed default seed), so a
-// run is repeatable for one toolchain; the loops give the window ROUNDS chances. Natively both pass on the base too (the
+// run of T1 is repeatable for one toolchain (T2 is not: it reads the real clock); the loops give the window ROUNDS chances. Natively both pass on the base too (the
 // freed stack slot and Arc are not reused before the setter returns): they are not ASan tests.
 // After the fix (`set_value(&self)` on a promise whose bytes are all in one UnsafeCell, the shared state kept by the
 // setter's own Arc count) no protector covers the promise and the setter touches it only before the publish.
@@ -22,7 +22,7 @@ const ROUNDS: usize = 64;
 // One round: a promise local to this frame, set on another thread through a raw pointer; the frame ends (the promise is
 // dropped and its slot freed) right after the waiter has the value; the setter is joined only after that.
 fn one_round(poll: bool) {
-    let setter = {
+    let (setter, future) = {
         let mut promise = Promise::<usize>::new();
         let future = promise.get_future();
         let p = SendPtr::new(&mut promise as *mut Promise<usize>);
@@ -40,14 +40,15 @@ fn one_round(poll: bool) {
         } else {
             future.wait();
         }
-        assert_eq!(future.get(), 42);
-        setter
-        // `promise` is dropped and its slot freed here, as at the end of tr_sessionLoadTorrents
+        (setter, future)
+        // `promise` is dropped and its slot freed here, right after the wait (BUG-108 review S2: `get` is called after
+        // the block, so the waiter's path from the wake to the free is short)
     };
+    assert_eq!(future.get(), 42);
     setter.join().expect("setter thread");
 }
 
-// T1. Base failure reason: `set_value(&mut self)` keeps a protected `&mut Promise` until it returns; when the waiter leaves
+// T1 (expected to fail on the base; not run). Base failure reason: `set_value(&mut self)` keeps a protected `&mut Promise` until it returns; when the waiter leaves
 // `wait`/`get` after the setter's unlock and its block ends, the retag in `Promise::drop` (SB) or the deallocation of the
 // slot (SB and TB) hits that protector: Miri reports UB. Passes after the fix (no protector on the setter's `&Promise`).
 #[test]
@@ -57,7 +58,8 @@ fn bug108_stack_promise_freed_after_get() {
     }
 }
 
-// T2. Same base failure reason as T1 (protected `&mut Promise` freed by the waiter's frame end); the polling waiter is
+// T2 (expected to fail on the base; not run; reads the real clock through `wait_for(0)` under miri.sh's
+// -Zmiri-disable-isolation, so a run is not repeatable). Same base failure reason as T1 (protected `&mut Promise` freed by the waiter's frame end); the polling waiter is
 // runnable at every point of the setter's tail, so it widens the window. Passes after the fix.
 #[test]
 fn bug108_stack_promise_freed_after_poll() {

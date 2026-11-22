@@ -6752,7 +6752,7 @@ struct ClosePromiseGuard(SessionPtr<shim::Promise<()>>);
 impl Drop for ClosePromiseGuard {
     fn drop(&mut self) {
         // SAFETY: the promise is tr_sessionClose's local `closed_promise`, which that frame keeps until after the member
-        // drops have joined the session thread (session_thread_'s drop), so it outlives this `&mut` on any thread; the
+        // drops have joined the session thread (session_thread_'s drop), so it outlives this `&` on any thread; the
         // guard is made once per close and dropped once, so the promise is set exactly once (as upstream)
         unsafe { (*self.0.get()).set_value(()) };
     }
@@ -7018,7 +7018,9 @@ pub unsafe fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor
         }
     }
 
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
+    // SAFETY: the promise is the waiter's stack promise; it is live until set_value has cloned its shared state, which
+    // comes before the value is published, and the waiter frees it only after the publish (BUG-108); this is the only
+    // access from this thread
     unsafe { (*loaded_promise).set_value(n_torrents) };
 }
 } // mod load_torrents_helpers
