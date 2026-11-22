@@ -1,0 +1,2058 @@
+   Compiling cfg-if v1.0.5
+   Compiling log v0.4.35
+   Compiling bitflags v2.13.2
+   Compiling libc v0.2.191
+   Compiling libloading v0.8.9
+   Compiling clang-sys v1.9.1
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling crc32fast v1.5.5
+   Compiling libz-sys v1.1.33
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling socket2 v0.6.5
+   Compiling openssl-sys v0.9.118
+   Compiling flate2 v1.1.11
+   Compiling curl v0.4.51
+   Compiling openssl v0.10.82
+   Compiling mio v1.2.5
+   Compiling bindgen v0.72.1
+   Compiling base64 v0.22.1
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/peer_io.rs:605:12
+    |
+605 |         if (*this).got_error_.is_some() {
+    |            ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/peer_io.rs:602:5
+    |
+602 |     unsafe fn call_error_callback(this: *mut tr_peerIo, error: &tr_error) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+   --> crates/libtransmission/src/lib.rs:25:9
+    |
+ 25 | #![warn(unsafe_op_in_unsafe_fn)]
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/peer_io.rs:607:14
+    |
+607 |             ((*this).got_error_.unwrap())(this, error, (*this).user_data_);
+    |              ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/peer_io.rs:607:56
+    |
+607 |             ((*this).got_error_.unwrap())(this, error, (*this).user_data_);
+    |                                                        ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1334:26
+     |
+1334 |         let keep_alive = (*this).weak_this.lock();
+     |                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1331:5
+     |
+1331 |     unsafe fn did_write_wrapper(this: *mut tr_peerIo, mut bytes_transferred: usize) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1342:13
+     |
+1342 |             (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now);
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1348:41
+     |
+1348 |         while bytes_transferred > 0 && !(*this).outbuf_info_.is_empty() {
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1352:41
+     |
+1352 |             let payload = std::cmp::min((*this).outbuf_info_.front().unwrap().0, bytes_transferred);
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1356:16
+     |
+1356 |             if (*this).outbuf_info_.front().unwrap().1 {
+     |                ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1358:17
+     |
+1358 |                 (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, payload, true, now);
+     |                 ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1364:16
+     |
+1364 |             if (*this).did_write_.is_some() {
+     |                ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1366:18
+     |
+1366 |                 ((*this).did_write_.unwrap())(this, payload, (*this).outbuf_info_.front().unwrap().1, (*this).user_data_);
+     |                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1366:62
+     |
+1366 |                 ((*this).did_write_.unwrap())(this, payload, (*this).outbuf_info_.front().unwrap().1, (*this).user_data_);
+     |                                                              ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1366:103
+     |
+1366 |                 ((*this).did_write_.unwrap())(this, payload, (*this).outbuf_info_.front().unwrap().1, (*this).user_data_);
+     |                                                                                                       ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1373:13
+     |
+1373 |             (*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_.front().unwrap().0.wrapping_sub(payload);
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1373:59
+     |
+1373 |             (*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_.front().unwrap().0.wrapping_sub(payload);
+     |                                                           ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1376:16
+     |
+1376 |             if (*this).outbuf_info_.front().unwrap().0 == 0 {
+     |                ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1378:17
+     |
+1378 |                 (*this).outbuf_info_.pop_front();
+     |                 ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1407:34
+     |
+1407 |         max = std::cmp::min(max, (*this).outbuf_.size());
+     |                                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1392:5
+     |
+1392 |     unsafe fn try_write(this: *mut tr_peerIo, mut max: usize) -> usize {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1409:15
+     |
+1409 |         max = (*this).bandwidth__2().clamp(Dir, max);
+     |               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1414:13
+     |
+1414 |             (*this).set_enabled(Dir, false);
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1424:31
+     |
+1424 |         let n_written = match (*this).socket_.try_write(&mut (*this).outbuf_, max) { Ok(n) => n, Err(e) => { error = e; 0 } };
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1424:62
+     |
+1424 |         let n_written = match (*this).socket_.try_write(&mut (*this).outbuf_, max) { Ok(n) => n, Err(e) => { error = e; 0 } };
+     |                                                              ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1427:9
+     |
+1427 |         (*this).set_enabled(Dir, !(*this).outbuf_.empty() && (!error.operator_bool() || can_retry_from_error(error.code())));
+     |         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1427:35
+     |
+1427 |         (*this).set_enabled(Dir, !(*this).outbuf_.empty() && (!error.operator_bool() || can_retry_from_error(error.code())));
+     |                                   ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1439:35
+     |
+1439 | ...   tr_logAddTraceIo!((*this), bformat!("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), shim::B(error.message...
+     |                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1441:17
+     |
+1441 |                 Self::call_error_callback(this, &error);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::did_write_wrapper` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1449:13
+     |
+1449 |             Self::did_write_wrapper(this, n_written);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1470:27
+     |
+1470 |         tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for writing".to_vec());
+     |                           ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1465:5
+     |
+1465 |     pub unsafe fn event_write_cb(fd: crate::shim::sys::evutil_socket_t, vio: *mut tr_peerIo) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1473:20
+     |
+1473 |         TR_ASSERT!((*io).socket_.is_tcp());
+     |                    ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1475:20
+     |
+1475 |         TR_ASSERT!((*io).socket_.handle.tcp() == Some(fd));
+     |                    ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1478:9
+     |
+1478 |         (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
+     |         ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1478:35
+     |
+1478 |         (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
+     |                                   ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_write` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1483:9
+     |
+1483 |         tr_peerIo::try_write(io, usize::MAX);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1500:12
+     |
+1500 |         if (*this).can_read_.is_none() {
+     |            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1495:5
+     |
+1495 |     unsafe fn can_read_wrapper(this: *mut tr_peerIo, bytes_transferred: usize) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1511:26
+     |
+1511 |         let keep_alive = (*this).weak_this.lock();
+     |                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1522:12
+     |
+1522 |         if (*this).socket_.is_tcp() && bytes_transferred > 0 {
+     |            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1524:13
+     |
+1524 |             (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now);
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1538:33
+     |
+1538 | ...   while !done && !err && ((*this).socket_.is_tcp() || (*this).read_buffer_size() > tr_peerIo::RcvBuf.wrapping_mul(2) || (*this...
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1538:61
+     |
+1538 | ...   while !done && !err && ((*this).socket_.is_tcp() || (*this).read_buffer_size() > tr_peerIo::RcvBuf.wrapping_mul(2) || (*this...
+     |                                                           ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1538:127
+     |
+1538 | ...size() > tr_peerIo::RcvBuf.wrapping_mul(2) || (*this).bandwidth().clamp(TR_DOWN, (*this).read_buffer_size()) != 0) {
+     |                                                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1538:162
+     |
+1538 | ..._mul(2) || (*this).bandwidth().clamp(TR_DOWN, (*this).read_buffer_size()) != 0) {
+     |                                                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1542:28
+     |
+1542 |             let old_size = (*this).read_buffer_size();
+     |                            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1544:33
+     |
+1544 | ...   let read_state = if (*this).can_read_.is_some() { ((*this).can_read_.unwrap())(this, (*this).user_data_, &mut piece) } else ...
+     |                           ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1544:64
+     |
+1544 | ...   let read_state = if (*this).can_read_.is_some() { ((*this).can_read_.unwrap())(this, (*this).user_data_, &mut piece) } else ...
+     |                                                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1544:98
+     |
+1544 | ...   let read_state = if (*this).can_read_.is_some() { ((*this).can_read_.unwrap())(this, (*this).user_data_, &mut piece) } else ...
+     |                                                                                            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1546:46
+     |
+1546 |             let used = old_size.wrapping_sub((*this).read_buffer_size());
+     |                                              ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1552:17
+     |
+1552 |                 (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, piece, true, now);
+     |                 ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1558:16
+     |
+1558 |             if (*this).socket_.is_utp() && used > 0 {
+     |                ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1560:17
+     |
+1560 |                 (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, used, false, now);
+     |                 ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1572:24
+     |
+1572 |                     if (*this).inbuf_.empty() {
+     |                        ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1624:15
+     |
+1624 |         max = (*this).bandwidth__2().clamp(Dir, max);
+     |               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1609:5
+     |
+1609 |     unsafe fn try_read(this: *mut tr_peerIo, mut max: usize) -> usize {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1629:13
+     |
+1629 |             (*this).set_enabled(Dir, false);
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1641:28
+     |
+1641 |         let buf_is_empty = (*this).inbuf_.empty();
+     |                            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1643:28
+     |
+1643 | ...   let n_read = match (*this).socket_.try_read(&mut (*this).inbuf_, max, buf_is_empty) { Ok(n) => n, Err(e) => { error = e; 0 } };
+     |                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1643:58
+     |
+1643 | ...   let n_read = match (*this).socket_.try_read(&mut (*this).inbuf_, max, buf_is_empty) { Ok(n) => n, Err(e) => { error = e; 0 } };
+     |                                                        ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1645:9
+     |
+1645 |         (*this).set_enabled(Dir, !error.operator_bool() || can_retry_from_error(error.code()));
+     |         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1655:35
+     |
+1655 | ...   tr_logAddTraceIo!((*this), bformat!("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), shim::B(error.message())));
+     |                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1657:17
+     |
+1657 |                 Self::call_error_callback(this, &error);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1663:20
+     |
+1663 |         } else if !(*this).inbuf_.empty() {
+     |                    ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1668:26
+     |
+1668 |             let utp_io = (*this).socket_.is_utp();
+     |                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1670:42
+     |
+1670 |             let keep_alive = if utp_io { (*this).weak_this.lock() } else { shim::SharedPtr::null() };
+     |                                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::can_read_wrapper` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1671:13
+     |
+1671 |             Self::can_read_wrapper(this, n_read);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1675:44
+     |
+1675 |             if utp_io { if let Some(utp) = (*this).socket_.handle.utp() { Self::utp_read_drained_after_pulse(utp.as_ptr()); } }
+     |                                            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::utp_read_drained_after_pulse` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1675:75
+     |
+1675 |             if utp_io { if let Some(utp) = (*this).socket_.handle.utp() { Self::utp_read_drained_after_pulse(utp.as_ptr()); } }
+     |                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1718:27
+     |
+1718 |         tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for reading".to_vec());
+     |                           ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:1710:5
+     |
+1710 |     pub unsafe fn event_read_cb(fd: crate::shim::sys::evutil_socket_t, vio: *mut tr_peerIo) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1721:20
+     |
+1721 |         TR_ASSERT!((*io).socket_.is_tcp());
+     |                    ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1723:20
+     |
+1723 |         TR_ASSERT!((*io).socket_.handle.tcp() == Some(fd));
+     |                    ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1726:9
+     |
+1726 |         (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ as i32)) as i16;
+     |         ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1726:35
+     |
+1726 |         (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ as i32)) as i16;
+     |                                   ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1730:22
+     |
+1730 |         let n_used = (*io).inbuf_.size();
+     |                      ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_read` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:1734:9
+     |
+1734 |         tr_peerIo::try_read(io, n_left);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2120:31
+     |
+2120 |             tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to connected".to_vec());
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2114:5
+     |
+2114 |     unsafe fn on_utp_state_change(this: *mut tr_peerIo, state: i32) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2127:31
+     |
+2127 |             tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to writable".to_vec());
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2131:18
+     |
+2131 |             if (((*this).pending_events_ as i32) & (EV_WRITE as i32)) != 0 {
+     |                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_write` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2133:17
+     |
+2133 |                 Self::try_write(this, usize::MAX);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2145:13
+     |
+2145 |             Self::call_error_callback(this, &error);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2152:31
+     |
+2152 |             tr_logAddErrorIo!((*this), b"Impossible state UTP_STATE_DESTROYING".to_vec());
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2159:31
+     |
+2159 |             tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state)]));
+     |                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2186:27
+     |
+2186 |         tr_logAddTraceIo!((*this), bformat!("utp_on_error -- {}", shim::B(error_name)));
+     |                           ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2181:5
+     |
+2181 |     unsafe fn on_utp_error(this: *mut tr_peerIo, errcode: i32) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2190:12
+     |
+2190 |         if (*this).got_error_.is_none() {
+     |            ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2235:9
+     |
+2235 |         Self::call_error_callback(this, &error);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_context_set_option` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2252:9
+     |
+2252 |         utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2247:5
+     |
+2247 |     pub unsafe fn utp_init(ctx: *mut struct_utp_context) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2292:9
+     |
+2292 |         utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2313:9
+     |
+2313 |         utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2334:9
+     |
+2334 |         utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2355:9
+     |
+2355 |         utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2266:24
+     |
+2266 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2263:9
+     |
+2263 |         unsafe extern "C" fn utp_on_read(args: *mut utp_callback_arguments) -> u64 {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2266:41
+     |
+2266 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2271:34
+     |
+2271 |                 let keep_alive = (*io).weak_this.lock();
+     |                                  ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2274:17
+     |
+2274 |                 (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
+     |                 ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `shim::slice::slice_from_raw_parts` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2274:40
+     |
+2274 |                 (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
+     |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2274:67
+     |
+2274 |                 (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
+     |                                                                   ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2274:93
+     |
+2274 |                 (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
+     |                                                                                             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2276:17
+     |
+2276 |                 (*io).set_enabled(TR_DOWN, true);
+     |                 ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::can_read_wrapper` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2278:17
+     |
+2278 |                 tr_peerIo::can_read_wrapper(io, (*args).len);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2278:49
+     |
+2278 |                 tr_peerIo::can_read_wrapper(io, (*args).len);
+     |                                                 ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_read_drained` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2284:17
+     |
+2284 |                 utp_read_drained((*args).socket);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2284:34
+     |
+2284 |                 utp_read_drained((*args).socket);
+     |                                  ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2303:24
+     |
+2303 |             { let io = utp_get_userdata((*args).socket) as *const tr_peerIo; if !io.is_null() {
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2300:9
+     |
+2300 |         unsafe extern "C" fn utp_get_read_buffer_size(args: *mut utp_callback_arguments) -> u64 {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2303:41
+     |
+2303 |             { let io = utp_get_userdata((*args).socket) as *const tr_peerIo; if !io.is_null() {
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2305:24
+     |
+2305 |                 return (*io).read_buffer_size() as u64;
+     |                        ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2324:24
+     |
+2324 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2321:9
+     |
+2321 |         unsafe extern "C" fn utp_on_error(args: *mut utp_callback_arguments) -> u64 {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2324:41
+     |
+2324 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::on_utp_error` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2326:17
+     |
+2326 |                 tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: access to union field is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2326:45
+     |
+2326 |                 tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code);
+     |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ access to union field
+     |
+     = note: the field may not be properly initialized: using uninitialized data will cause undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2326:45
+     |
+2326 |                 tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code);
+     |                                             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2345:24
+     |
+2345 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/peer_io.rs:2342:9
+     |
+2342 |         unsafe extern "C" fn utp_on_state_change(args: *mut utp_callback_arguments) -> u64 {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2345:41
+     |
+2345 |             { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+     |                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `peer_io::tr_peerIo::on_utp_state_change` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2347:17
+     |
+2347 |                 tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: access to union field is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2347:52
+     |
+2347 |                 tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state);
+     |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ access to union field
+     |
+     = note: the field may not be properly initialized: using uninitialized data will cause undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/peer_io.rs:2347:52
+     |
+2347 |                 tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state);
+     |                                                    ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `std::boxed::Box::<T>::from_raw` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:219:10
+    |
+219 |     drop(Box::from_raw(vlock as *mut shim::RecursiveMutex));
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:217:1
+    |
+217 | pub unsafe extern "C" fn lock_free(vlock: *mut c_void, _locktype: u32) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `shim::conc::RecursiveMutex::try_lock_raw` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:233:23
+    |
+233 |         let success = (*lock).try_lock_raw();
+    |                       ^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:226:1
+    |
+226 | pub unsafe extern "C" fn lock_lock(mode: u32, vlock: *mut c_void) -> c_int {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:233:23
+    |
+233 |         let success = (*lock).try_lock_raw();
+    |                       ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `shim::conc::RecursiveMutex::lock_raw` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:239:5
+    |
+239 |     (*lock).lock_raw();
+    |     ^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:239:5
+    |
+239 |     (*lock).lock_raw();
+    |     ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `shim::conc::RecursiveMutex::unlock_raw` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:250:5
+    |
+250 |     (*(vlock as *mut shim::RecursiveMutex)).unlock_raw();
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:248:1
+    |
+248 | pub unsafe extern "C" fn lock_unlock(_mode: u32, vlock: *mut c_void) -> c_int {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:250:5
+    |
+250 |     (*(vlock as *mut shim::RecursiveMutex)).unlock_raw();
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `std::boxed::Box::<T>::from_raw` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:269:10
+    |
+269 |     drop(Box::from_raw(vcond as *mut shim::CondvarAny));
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:267:1
+    |
+267 | pub unsafe extern "C" fn cond_free(vcond: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:278:17
+    |
+278 |     let cond = &*(vcond as *const shim::CondvarAny);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:276:1
+    |
+276 | pub unsafe extern "C" fn cond_signal(vcond: *mut c_void, broadcast: c_int) -> c_int {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:303:17
+    |
+303 |     let cond = &*(vcond as *const shim::CondvarAny);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:301:1
+    |
+301 | pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *const tr_libevent_sys::timeval) -> c_int {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:305:17
+    |
+305 |     let lock = &*(vlock as *const shim::RecursiveMutex);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:317:47
+    |
+317 |     let duration = microseconds::from(seconds((*tv).tv_sec)) + microseconds((*tv).tv_usec);
+    |                                               ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:317:77
+    |
+317 |     let duration = microseconds::from(seconds((*tv).tv_sec)) + microseconds((*tv).tv_usec);
+    |                                                                             ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:632:29
+    |
+632 |             toggle_looping(&*(vself as *const tr_session_thread_impl__Shared));
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:631:9
+    |
+631 |         unsafe extern "C" fn ToggleLooping(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/session_thread.rs:683:52
+    |
+683 |         tr_session_thread_impl::on_work_available(&*(vself as *const tr_session_thread_impl__Shared));
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/session_thread.rs:681:5
+    |
+681 |     unsafe extern "C" fn on_work_available_static(_fd: evutil_socket_t, _flags: c_short, vself: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `session::tr_sessionSetCacheLimit_MB` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:5140:13
+     |
+5140 |             tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/session.rs:5086:5
+     |
+5086 |     pub unsafe fn setSettings__2(this: *mut tr_session, settings_in: tr_session__Settings, force: bool) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `session::tr_sessionSetPortForwardingEnabled` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:5249:13
+     |
+5249 |             tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `session::tr_sessionSetPeerPort` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:5670:5
+     |
+5670 |     tr_sessionSetPeerPort(session, p.host());
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/session.rs:5665:1
+     |
+5665 | pub unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6327:5
+     |
+6327 |     (*this).is_closing_ = true;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/session.rs:6326:1
+     |
+6326 | pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6330:5
+     |
+6330 |     (*this).utp_timer = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6331:5
+     |
+6331 |     (*this).verifier_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6332:5
+     |
+6332 |     (*this).save_timer_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6333:5
+     |
+6333 |     (*this).queue_timer_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6334:5
+     |
+6334 |     (*this).now_timer_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6335:5
+     |
+6335 |     (*this).rpc_server_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6336:5
+     |
+6336 |     (*this).dht_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6337:5
+     |
+6337 |     (*this).lpd_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6339:5
+     |
+6339 |     (*this).port_forwarding_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6340:5
+     |
+6340 |     (*this).bound_ipv6_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6341:5
+     |
+6341 |     (*this).bound_ipv4_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6343:8
+     |
+6343 |     if (*this).mayWriteConfigDir() {
+     |        ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6344:9
+     |
+6344 |         (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_));
+     |         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6344:73
+     |
+6344 |         (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_));
+     |                                                                         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6344:95
+     |
+6344 |         (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_));
+     |                                                                                               ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6350:24
+     |
+6350 |     let mut torrents = (*this).torrents_.get_all();
+     |                        ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6352:21
+     |
+6352 |         let a_cur = (**a).bytes_downloaded_.ever();
+     |                     ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6353:21
+     |
+6353 |         let b_cur = (**b).bytes_downloaded_.ever();
+     |                     ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6364:5
+     |
+6364 |     (*this).announcer_.as_mut().expect("announcer_").startShutdown();
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6368:13
+     |
+6368 |     let _ = (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown();
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6372:5
+     |
+6372 |     (*this).web_.as_mut().expect("web_").startShutdown(crate::shim::milliseconds(10_000));
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6373:5
+     |
+6373 |     (*this).cache = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6376:16
+     |
+6376 |     TR_ASSERT!((*this).save_timer_.is_none());
+     |                ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6378:5
+     |
+6378 |     (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe {
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6378:27
+     |
+6378 |     (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe {
+     |                           ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6381:5
+     |
+6381 |     (*this).save_timer_.as_mut().expect("save_timer_").start_repeating(crate::shim::milliseconds(50));
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6419:10
+     |
+6419 |     if (!(*this).web_.as_ref().expect("web_").is_idle()
+     |          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/session.rs:6414:1
+     |
+6414 | pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6420:13
+     |
+6420 |         || !(*this).announcer_udp_.as_ref().expect("announcer_udp_").is_idle()
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6421:13
+     |
+6421 |         || !(*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown())
+     |             ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6424:9
+     |
+6424 |         (*this).announcer_.as_mut().expect("announcer_").upkeep();
+     |         ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6429:26
+     |
+6429 |     if let Some(mut t) = (*this).save_timer_.take() {
+     |                          ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `shim::ptr::AssertSend::<T>::new` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6432:17
+     |
+6432 |         let t = shim::AssertSend::new(t);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `session::tr_session::queue_session_thread` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6433:9
+     |
+6433 |         tr_session::queue_session_thread(this, move || drop(t.into_inner()));
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6436:5
+     |
+6436 |     (*this).announcer_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6437:5
+     |
+6437 |     (*this).announcer_udp_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6439:5
+     |
+6439 |     (*this).stats().save();
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6441:5
+     |
+6441 |     (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() };
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6442:5
+     |
+6442 |     (*this).openFiles().close_all();
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_utp::tr_utp_close` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6443:5
+     |
+6443 |     tr_utp_close(this);
+     |     ^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6444:5
+     |
+6444 |     (*this).udp_core_ = None;
+     |     ^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/session.rs:6447:5
+     |
+6447 |     (*closed_promise).set_value(());
+     |     ^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:340:9
+    |
+340 |         (*this).is_running_ = (*this).is_repeating_;
+    |         ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/timer_ev.rs:338:5
+    |
+338 |     unsafe fn handleTimer(this: *mut Self) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:340:31
+    |
+340 |         (*this).is_running_ = (*this).is_repeating_;
+    |                               ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:342:13
+    |
+342 |         if !(*this).running_alive_.is_null() {
+    |             ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:347:20
+    |
+347 |         TR_ASSERT!((*this).callback_.is_some());
+    |                    ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:350:34
+    |
+350 |         let Some(mut callback) = (*this).callback_.take() else {
+    |                                  ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:354:9
+    |
+354 |         (*this).running_alive_ = &alive;
+    |         ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:357:13
+    |
+357 |             (*this).running_alive_ = std::ptr::null();
+    |             ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:359:16
+    |
+359 |             if (*this).callback_.is_none() {
+    |                ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/timer_ev.rs:360:17
+    |
+360 |                 (*this).callback_ = Some(callback);
+    |                 ^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_dht_sys::dht_periodic` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tr_dht.rs:173:9
+    |
+173 |         dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tr_dht.rs:171:5
+    |
+171 |     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_dht_sys::dht_search` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tr_dht.rs:185:9
+    |
+185 |         dht_search(id, port, af, callback, closure)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tr_dht.rs:183:5
+    |
+183 |     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_dht_sys::dht_init` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tr_dht.rs:192:9
+    |
+192 |         dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr()))
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tr_dht.rs:190:5
+    |
+190 |     unsafe fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tr_dht_sys::dht_uninit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tr_dht.rs:199:9
+    |
+199 |         dht_uninit()
+    |         ^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tr_dht.rs:197:5
+    |
+197 |     unsafe fn uninit(&mut self) -> i32 {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1593:25
+     |
+1593 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1588:5
+     |
+1588 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:9
+     |
+1610 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1608:5
+     |
+1608 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1612:9
+     |
+1612 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1621:9
+     |
+1621 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1619:5
+     |
+1619 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 188 warnings (run `cargo fix --lib -p libtransmission --tests` to apply 34 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.70s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 141 tests
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatAreNotWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatClientHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestTooManyBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_onlyRequestBlocksThePeerHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersHighPriorityPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersNearlyCompletePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersRarerPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownload ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrent ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompletedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece ... ok
+test tests::peer_mgr_wishlist_test::SessionTest_a11_bug02_known_peer_from_count_after_prune ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_piece_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_parse_every_id ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_have_all_and_bitfield_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ltep_handshake_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_piece_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_plain_messages_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_data_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_request_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_pex_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_cancel_block_request_event_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_cancel_fext_reject_path ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_choke_event_sees_outstanding_requests ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_fext_events_in_wire_order ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_have_bitfield_have_all_none_events ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ltep_handshake_port_event_then_reply ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_metadata_messages_events_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_piece_data_and_block_events ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_request_blocks_and_timeout_events_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ut_pex_sent_on_receipt_of_handshake ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test tests::rw18_regress::rw18_each_setting_force_false ... ok
+test tests::rw18_regress::rw18_init_and_force_true_take_every_step_in_order ... ok
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... ok
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_add_torrent_from_new_registers_root ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_init_files_wanted_bootstraps_and_emits ... ok
+test tests::rw18_regress::rw19b_init_loads_blocklist ... ok
+test tests::rw18_regress::rw19b_metainfo_completed_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_metainfo_completion_order ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+test tests::rw18_regress::rw19b_set_download_dir_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_set_download_dir_verifies_inline ... ok
+test tests::rw18_regress::rw19b_set_file_dls_rechecks_inline_and_queues ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+
+test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 1910 filtered out; finished in 169.71s
+
+[2026-11-22T10:24:53.922+0000] tr_lpd.rs:696: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-22T10:25:12.660+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T10:25:13.452+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T10:25:13.501+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T10:25:14.389+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T10:25:14.448+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T10:25:15.226+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
