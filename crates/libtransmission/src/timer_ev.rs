@@ -134,6 +134,7 @@ impl EvTimer {
             is_running_: AtomicBool::new(false),
             callback_: Mutex::new(None),
             running_alive_: AtomicPtr::new(std::ptr::null_mut()),
+            dying_: AtomicBool::new(false),
             base_: base,
             bridge_: bridge,
             id_: id,
@@ -209,11 +210,19 @@ impl EvTimer {
             tr_logAddError!(bformat!("EvTimer: the timer has no event base; not started"));
             return;
         };
+        // [deviation: timer_ev.013] BUG-98 S3: a timer whose handle is being dropped is not started
+        if self.dying_.load(SeqCst) {
+            return;
+        }
         // [deviation: timer_ev.011] BUG-98: is_running_ is stored before the arm (upstream: after evtimer_add, below), so a fire on the loop thread between the arm and the store cannot leave a fired single shot marked running, with every later start a no-op. A start that overlaps a single-shot turn the loop has already taken is still a no-op, as upstream.
         self.is_running_.store(true, SeqCst);
         let repeat = if self.is_repeating_.load(SeqCst) { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval()).count().max(0) as u64)) } else { None };
         // [deviation: timer.002] BUG-95: arm reads the id and the root pointer from the timer itself
         bridge.arm(self, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval()).count().max(0) as u64), repeat);
+        // [deviation: timer_ev.013] a drop that began after the check above: its disarm may already have run, so the entry just armed is removed here (from the callback's own thread this does not wait, BUG-83)
+        if self.dying_.load(SeqCst) {
+            bridge.disarm(self.id_);
+        }
         // BUG-98 R98c test hook: holds this start between the arm and the is_running_ store when a test asked for it (this timer's id only)
         #[cfg(test)]
         bridge.start_test_hook(self.id_);
@@ -429,6 +438,8 @@ pub struct EvTimer {
     callback_: Mutex<Option<Box<dyn FnMut() + Send>>>,
     // BUG-83: while handleTimer runs the callback (taken out of callback_), points at its stack flag that Drop clears, so the callback is freed by handleTimer after it returns, never by the timer's own drop from inside it
     running_alive_: AtomicPtr<std::cell::Cell<bool>>,
+    // [deviation: timer_ev.013] BUG-98 S3: set by the handle's drop before its disarm; a start after that is refused, so a callback that restarts its own timer while the drop waits cannot leave the entry armed
+    dying_: AtomicBool,
     base_: *mut event_base,
     // RW-31b: replaces evtimer_; the bridge of base_ (None for a null base) and this timer's id in it
     bridge_: Option<Arc<Bridge>>,
@@ -467,6 +478,7 @@ impl Drop for EvTimerHandle {
         // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here. Disarm first: after it the entry is gone and a run of the callback on another thread has returned, so no other thread touches the timer, and the shared reference of the disarm is dead before the Box is rebuilt.
         unsafe {
             let t = &*self.root;
+            t.dying_.store(true, SeqCst);
             if let Some(bridge) = &t.bridge_ {
                 bridge.disarm(t.id_);
                 #[cfg(test)]
