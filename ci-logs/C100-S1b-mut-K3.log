@@ -1,0 +1,25 @@
+# RW-31f S1b mutation K3 (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/timer_ev.rs b/crates/libtransmission/src/timer_ev.rs
+index 1e94254e..6a474ba8 100644
+--- a/crates/libtransmission/src/timer_ev.rs
++++ b/crates/libtransmission/src/timer_ev.rs
+@@ -642,7 +642,7 @@ impl Bridge {
+         // RW-31f S1 p2 (K3, review M6, M9): a native key routes to its live loop; a native key with no live loop panics,
+         // also when a bridge of it is still registered (one rule), so the libevent branch below never sees a native key.
+         // `loop_of` takes LOOPS before BRIDGES is taken (lock order).
+-        let native = if key & crate::ev_loop::KEY_BASE != 0 {
++        let native = if false /* MUT K3: native branch removed */ && key & crate::ev_loop::KEY_BASE != 0 {
+             match crate::ev_loop::loop_of(key) {
+                 Some(core) => Some(core),
+                 None => panic!("Bridge::for_base: native base key {key:#x} has no live loop"),
+# command: scripts/dev.sh cargo test -p libtransmission --lib -- --exact tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.80s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics - should panic ... error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2 --exact 'tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics'` (signal: 11, SIGSEGV: invalid memory reference)
+rc=101

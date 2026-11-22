@@ -1,0 +1,72 @@
+# RW-31f S1b mutation K4heap (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..39413559 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -217,6 +217,7 @@ struct CoreState {
+     fd_by_token: HashMap<usize, i32>,
+     // (deadline, arming sequence, event id, generation); an entry is live only while armed[id].gen == gen
+     heap: BinaryHeap<Reverse<(Instant, u64, u64, u64)>>,
++    heap2: BinaryHeap<Reverse<(Instant, u64, u64, u64)>>, // MUT K4heap: EvTimer entries in a second heap
+     armed: HashMap<u64, Armed>,
+     seq: u64,
+     next_id: u64,
+@@ -837,6 +838,19 @@ impl LoopCore {
+     // entries and evcompat timeouts share this one heap and arming sequence (K4). Called only from `run_loop` (unsafe fn:
+     // loop-thread contract).
+     fn fire(&self, batch_end: u64, now: Instant) -> i32 {
++        // MUT K4heap: the second heap is fired after the first
++        let n1 = self.fire1(batch_end, now);
++        let swap = |me: &Self| {
++            let mut st = lk(&me.state);
++            let h = std::mem::take(&mut st.heap2);
++            st.heap2 = std::mem::replace(&mut st.heap, h);
++        };
++        swap(self);
++        let n2 = self.fire1(batch_end, now);
++        swap(self);
++        n1 + n2
++    }
++    fn fire1(&self, batch_end: u64, now: Instant) -> i32 {
+         let due_by = now + Duration::from_millis(1);
+         let mut n = 0;
+         loop {
+@@ -1070,7 +1084,11 @@ impl LoopCore {
+             }
+             st.events.entry(id).or_insert_with(|| EvEvent::new(-1, PERSIST, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(make())))));
+             let deadline = Instant::now() + delay;
+-            st.arm_at(id, deadline, repeat);
++            {
++                let seq = st.next_seq();
++                st.armed.insert(id, Armed { gen: seq, repeat });
++                st.heap2.push(Reverse((deadline, seq, id, seq)));
++            }
+             st.sched.wake_needed(false, Some(deadline))
+         };
+         if wake {
+# command: scripts/dev.sh cargo test -p libtransmission --lib -- --exact tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.58s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap stdout ----
+
+thread 'rw31f-unit-k4-one-heap' (283) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1251:17:
+assertion `left == right` failed: EvTimer armed first: true
+  left: ["event", "EvTimer"]
+ right: ["EvTimer", "event"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2107 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

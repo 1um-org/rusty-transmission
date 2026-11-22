@@ -1,0 +1,44 @@
+# RW-31f S1b mutation K4wait (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..136f0015 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1081,7 +1081,13 @@ impl LoopCore {
+     /// waits for it to return; the closure is dropped after `state` is released. No wake (a timer-only removal,
+     /// event.c:2843-2850).
+     pub(crate) fn disarm_timer(&self, id: u64) {
+-        self.free_event(id);
++        // MUT K4wait: disarm_timer without the wait
++        let removed = {
++            let mut st = lk(&self.state);
++            self.delete(&mut st, id);
++            st.events.remove(&id)
++        };
++        drop(removed);
+     }
+     /// FdWatch: a persistent READ entry on `fd`, inserted now (ADD); `cb(fd)` runs at its turns. Err when the ADD fails
+     /// or the core is freed.
+# command: scripts/dev.sh cargo test -p libtransmission --lib -- --exact tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits stdout ----
+
+thread 'rw31f-unit-k4-drop' (283) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1319:13:
+the EvTimer drop returned while its callback still ran on the loop thread
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2107 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

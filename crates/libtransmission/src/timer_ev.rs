@@ -596,7 +596,8 @@ impl BridgeState {
 pub(crate) struct Bridge {
     key: usize, // the event_base pointer: the user data of both libevent events
     registry: mio::Registry,
-    poll: Mutex<(mio::Poll, mio::Events)>,
+    // RW-31f S1 p2: None for a native bridge (its loop's Poll is the LoopCore's)
+    poll: Mutex<Option<(mio::Poll, mio::Events)>>,
     poll_ev: AtomicPtr<event>,
     timer_ev: AtomicPtr<event>,
     state: Mutex<BridgeState>,
@@ -608,6 +609,10 @@ pub(crate) struct Bridge {
     // RW-31c test hook: like io_pause, but dispatch holds the closure until the test opens the gate (set_io_hold_for_test)
     #[cfg(test)]
     io_hold: Mutex<Option<(std::sync::mpsc::Sender<()>, IoGate)>>,
+    // RW-31f S1 p2 (design addendum S1/S2 sec. 1.5, D-10607): the loop of a native base (ev_loop.rs). Some: every bridge
+    // method forwards to it (the native branch at its top) and the libevent fields above stay unused (`registry` is a
+    // clone of the loop's, one more descriptor of the same epoll instance; `poll` None; `poll_ev`/`timer_ev` null).
+    native: Option<Arc<crate::ev_loop::LoopCore>>,
 }
 // test gate of io_hold: false = held, true = open
 #[cfg(test)]
@@ -634,16 +639,33 @@ impl Bridge {
     // the bridge of base, created on first use; it lives as long as a timer or socket watch holds it
     pub(crate) fn for_base(base: *mut event_base) -> Arc<Bridge> {
         let key = base as usize;
+        // RW-31f S1 p2 (K3, review M6, M9): a native key routes to its live loop; a native key with no live loop panics,
+        // also when a bridge of it is still registered (one rule), so the libevent branch below never sees a native key.
+        // `loop_of` takes LOOPS before BRIDGES is taken (lock order).
+        let native = if key & crate::ev_loop::KEY_BASE != 0 {
+            match crate::ev_loop::loop_of(key) {
+                Some(core) => Some(core),
+                None => panic!("Bridge::for_base: native base key {key:#x} has no live loop"),
+            }
+        } else {
+            None
+        };
         let mut all = lk(&BRIDGES);
         if let Some(b) = all.iter().find(|(k, _)| *k == key).and_then(|(_, w)| w.upgrade()) {
             return b;
+        }
+        if let Some(core) = native {
+            let bridge = Bridge::new_native(key, core);
+            all.retain(|(_, w)| w.strong_count() > 0);
+            all.push((key, Arc::downgrade(&bridge)));
+            return bridge;
         }
         let poll = mio::Poll::new().expect("mio::Poll::new");
         let poll_fd = std::os::fd::AsRawFd::as_raw_fd(&poll);
         let bridge = Arc::new(Bridge {
             key,
             registry: poll.registry().try_clone().expect("mio registry clone"),
-            poll: Mutex::new((poll, mio::Events::with_capacity(INITIAL_NEVENT))),
+            poll: Mutex::new(Some((poll, mio::Events::with_capacity(INITIAL_NEVENT)))),
             poll_ev: AtomicPtr::new(std::ptr::null_mut()),
             timer_ev: AtomicPtr::new(std::ptr::null_mut()),
             state: Mutex::new(BridgeState::default()),
@@ -653,6 +675,7 @@ impl Bridge {
             io_pause: Mutex::new(None),
             #[cfg(test)]
             io_hold: Mutex::new(None),
+            native: None,
         });
         // SAFETY: base is a live event_base supplied by the caller; the events are owned by the bridge, which frees them in Drop, and the callbacks only look the bridge up by key, so they never touch a freed one.
         unsafe {
@@ -666,11 +689,32 @@ impl Bridge {
         all.push((key, Arc::downgrade(&bridge)));
         bridge
     }
+    // RW-31f S1 p2: the forwarding bridge of a native base (no libevent event, no Poll of its own)
+    fn new_native(key: usize, core: Arc<crate::ev_loop::LoopCore>) -> Arc<Bridge> {
+        Arc::new(Bridge {
+            key,
+            registry: core.registry_clone().expect("mio registry clone"),
+            poll: Mutex::new(None),
+            poll_ev: AtomicPtr::new(std::ptr::null_mut()),
+            timer_ev: AtomicPtr::new(std::ptr::null_mut()),
+            state: Mutex::new(BridgeState::default()),
+            idle: Condvar::new(),
+            next_id: AtomicU64::new(1),
+            #[cfg(test)]
+            io_pause: Mutex::new(None),
+            #[cfg(test)]
+            io_hold: Mutex::new(None),
+            native: Some(core),
+        })
+    }
     // the live bridge a libevent callback was registered for
     fn lookup(key: usize) -> Option<Arc<Bridge>> {
         lk(&BRIDGES).iter().find(|(k, _)| *k == key).and_then(|(_, w)| w.upgrade())
     }
     pub(crate) fn next_id(&self) -> u64 {
+        if let Some(core) = &self.native {
+            return core.reserve_id();
+        }
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
     // wait (as libevent's event_del did) while another thread is running the callback `what`
@@ -683,13 +727,28 @@ impl Bridge {
     }
     // ---- timers ----
     // [deviation: timer_ev.005] armed from Instant::now(), not the cached loop-wake time; arm timer `id` to fire `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id
+    // [D-685, pre-existing (review M7)] `timer` must be the root pointer of the EvTimer whose id is `id` (EvTimer::start
+    // passes its own `self_`); its Drop disarms `id`. Both callers are EvTimer's own start; the closure below and `fire`
+    // rely on it.
     pub(crate) fn arm(&self, id: u64, timer: usize, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
+        if let Some(core) = &self.native {
+            // the timer is an entry of the loop (fd -1, PERSIST, review M1) whose turn calls handleTimer
+            return core.arm_timer(id, delay, repeat, move || {
+                Box::new(move |_fd: i32, _res: i16| {
+                    // SAFETY: `timer` is the root pointer EvTimer::start passed for its own id (Bridge::arm, D-685 item above), so it points at the live EvTimer of entry `id` when the entry is made. LoopCore runs this closure only as a turn of entry `id`; EvTimer Drop calls disarm_timer(id), which removes the entry and waits while another thread runs the turn (ev_loop free_event), and a drop from inside the callback is BUG-83's case (handleTimer touches `this` no more), so `timer` is live for the whole call. No lock is held while it runs.
+                    unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
+                }) as Box<dyn FnMut(i32, i16) + Send>
+            });
+        }
         let mut st = lk(&self.state);
         st.arm_at(id, timer, std::time::Instant::now() + delay, repeat);
         self.rearm_timer_event(&mut st);
     }
     // stop timer `id`; when another thread runs its callback right now, wait for it to return
     pub(crate) fn disarm(&self, id: u64) {
+        if let Some(core) = &self.native {
+            return core.disarm_timer(id);
+        }
         let mut st = lk(&self.state);
         let removed = st.armed.remove(&id).is_some();
         if removed {
@@ -769,6 +828,9 @@ impl Bridge {
     // ---- sockets ----
     // watch fd for readability: cb(fd) runs on the event loop whenever it is readable. Err when mio refuses the fd.
     pub(crate) fn add_source(&self, fd: i32, cb: Box<dyn FnMut(i32) + Send>) -> std::io::Result<usize> {
+        if let Some(core) = &self.native {
+            return core.watch_fd(fd, cb).map(|id| id as usize);
+        }
         let token = {
             let mut st = lk(&self.state);
             st.seq += 1;
@@ -795,6 +857,9 @@ impl Bridge {
     }
     // stop watching; when another thread runs its callback right now, wait for it to return
     pub(crate) fn remove_source(&self, token: usize) {
+        if let Some(core) = &self.native {
+            return core.remove_watch(&[token as u64], false);
+        }
         let mut st = lk(&self.state);
         if let Some(src) = st.sources.remove(&token) {
             // an io source is in epoll only while a direction is armed
@@ -821,6 +886,10 @@ impl Bridge {
     // direction (set_armed), as libevent's non-persistent EV_READ and EV_WRITE events. Nothing is registered with epoll
     // until a direction is armed, but the bridge poll event is added now, so the source keeps it on (design r2, sec. 3.1).
     pub(crate) fn add_io(&self, fd: i32, on_read: Box<dyn FnMut(i32) + Send>, on_write: Box<dyn FnMut(i32) + Send>) -> std::io::Result<usize> {
+        if self.native.is_some() {
+            // a native IoWatch is two loop entries: IoWatch::new adds them (LoopCore::add_io_watch)
+            return Err(std::io::Error::other("Bridge::add_io: a native base adds IoWatch entries through IoWatch::new"));
+        }
         let mut st = lk(&self.state);
         if !st.poll_ev_added {
             if ev_ctl(&self.poll_ev, Some(None)) != 0 {
@@ -837,6 +906,10 @@ impl Bridge {
     // event_add (on) / event_del (off) of direction `dir` of an io source. Never waits: libevent's event_del waits only for
     // another thread's running callback of that event, and a one-shot direction's callback is already disarmed when it runs.
     pub(crate) fn set_armed(&self, token: usize, dir: usize, on: bool) {
+        if let Some(core) = &self.native {
+            // `token` is the entry of direction `dir` (IoWatch::set_armed picks it)
+            return core.set_io_armed(token as u64, on);
+        }
         let mut st = lk(&self.state);
         st.seq += 1;
         let seq = st.seq;
@@ -877,6 +950,9 @@ impl Bridge {
     // running and released `state`, before it calls the closure, so a test can act inside the running window
     #[cfg(test)]
     pub(crate) fn set_io_pause_for_test(&self, pause: Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>) {
+        if let Some(core) = &self.native {
+            return core.set_io_pause(pause);
+        }
         *lk(&self.io_pause) = pause;
     }
     // test hook (RW-31c r4): with Some((tx, gate)), dispatch sends on tx at the same point as the pause and then holds the
@@ -884,6 +960,9 @@ impl Bridge {
     // upgraded its weak handle
     #[cfg(test)]
     pub(crate) fn set_io_hold_for_test(&self, hold: Option<(std::sync::mpsc::Sender<()>, IoGate)>) {
+        if let Some(core) = &self.native {
+            return core.set_io_hold(hold);
+        }
         *lk(&self.io_hold) = hold;
     }
     extern "C" fn on_poll(_: evutil_socket_t, _: c_short, key: *mut c_void) {
@@ -896,7 +975,7 @@ impl Bridge {
         // EV_READ|EV_WRITE, so an io with only WRITE armed sees a reset or a refused connect through its write callback
         let ready: Vec<(usize, bool, bool)> = {
             let mut guard = lk(&self.poll);
-            let (poll, events) = &mut *guard;
+            let Some((poll, events)) = &mut *guard else { return };
             if poll.poll(events, Some(std::time::Duration::ZERO)).is_err() {
                 return;
             }
@@ -1004,6 +1083,9 @@ impl Bridge {
     // test hook: entries in the deadline queue (live and stale)
     #[cfg(test)]
     pub(crate) fn queued_for_test(&self) -> usize {
+        if let Some(core) = &self.native {
+            return core.heap_len();
+        }
         lk(&self.state).heap.len()
     }
 }
@@ -1068,6 +1150,8 @@ impl Drop for FdWatch {
 pub(crate) struct IoWatch {
     bridge: Arc<Bridge>,
     token: usize,
+    // RW-31f S1 p2: on a native base `token` is the READ entry and `token_w` the WRITE entry of the loop; 0 on libevent
+    token_w: usize,
 }
 impl IoWatch {
     // None when base is null or the bridge poll event cannot be added
@@ -1076,12 +1160,17 @@ impl IoWatch {
             return None;
         }
         let bridge = Bridge::for_base(base);
+        if let Some(core) = &bridge.native {
+            let (r, w) = core.add_io_watch(fd, on_read, on_write)?;
+            return Some(IoWatch { bridge, token: r as usize, token_w: w as usize });
+        }
         let token = bridge.add_io(fd, on_read, on_write).ok()?;
-        Some(IoWatch { bridge, token })
+        Some(IoWatch { bridge, token, token_w: 0 })
     }
     // event_add (on) or event_del (off) of direction IO_READ or IO_WRITE; never waits
     pub(crate) fn set_armed(&self, dir: usize, on: bool) {
-        self.bridge.set_armed(self.token, dir, on);
+        let token = if dir == IO_WRITE && self.bridge.native.is_some() { self.token_w } else { self.token };
+        self.bridge.set_armed(token, dir, on);
     }
     // test hook: the bridge of this watch (pause hook, registration state)
     #[cfg(test)]
@@ -1091,6 +1180,9 @@ impl IoWatch {
     // test hook: what epoll holds for this source now: (READ, WRITE) interest, None when not registered
     #[cfg(test)]
     pub(crate) fn registered_for_test(&self) -> Option<(bool, bool)> {
+        if let Some(core) = &self.bridge.native {
+            return core.io_registered(self.token as u64, self.token_w as u64);
+        }
         let st = lk(&self.bridge.state);
         match st.sources.get(&self.token).map(|s| &s.kind) {
             Some(SourceKind::Io(io)) => io.registered.map(|i| (i.is_readable(), i.is_writable())),
@@ -1100,6 +1192,10 @@ impl IoWatch {
 }
 impl Drop for IoWatch {
     fn drop(&mut self) {
+        // RW-31f S1 p2 (review M8 (c)): a native IoWatch removes its two entries together
+        if let Some(core) = &self.bridge.native {
+            return core.remove_watch(&[self.token as u64, self.token_w as u64], true);
+        }
         self.bridge.remove_io(self.token);
     }
 }

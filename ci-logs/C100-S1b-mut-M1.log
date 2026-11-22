@@ -1,0 +1,40 @@
+# RW-31f S1b mutation M1 (ci-logs/C100-S1b-mutations.py), applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..9496e4d6 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1068,7 +1068,7 @@ impl LoopCore {
+             if st.freed {
+                 return;
+             }
+-            st.events.entry(id).or_insert_with(|| EvEvent::new(-1, PERSIST, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(make())))));
++            st.events.entry(id).or_insert_with(|| EvEvent::new(-1, 0 /* MUT M1: EvTimer entry what 0 */, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(make())))));
+             let deadline = Instant::now() + delay;
+             st.arm_at(id, deadline, repeat);
+             st.sched.wake_needed(false, Some(deadline))
+# command: scripts/dev.sh cargo test -p libtransmission --lib -- --exact tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.17s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again stdout ----
+
+thread 'rw31f-unit-m1-repeat' (283) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1345:13:
+assertion `left == right` failed: ended by the third run's loopexit
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2107 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

@@ -1177,3 +1177,351 @@ fn ev_loop_snapshot_is_a_boundary_not_a_count() {
         event_base_free(base);
     });
 }
+
+// ---- S1 part 2 (design addendum S1/S2 sec. 7.1; review M1, M2, M4, M6): the bridge on a native base ----
+mod bridge {
+    use super::*;
+    use crate::shim::time::milliseconds;
+    use crate::timer::Timer;
+    use crate::timer_ev::{EvTimerMaker, FdWatch, IoWatch, IO_READ, IO_WRITE};
+
+    // the bridge APIs take the tr-libevent-sys base type until S2: a native key, never dereferenced
+    fn lt(base: *mut event_base) -> *mut tr_libevent_sys::event_base {
+        base as *mut tr_libevent_sys::event_base
+    }
+    fn loopexit_now(base: *mut event_base) -> i32 {
+        // SAFETY: a null tv.
+        unsafe { event_base_loopexit(base, std::ptr::null()) }
+    }
+    // the body of on_block for a Rust callback
+    fn hold(b: &Block) {
+        b.entered.store(true, Ordering::SeqCst);
+        let (m, cv) = &b.gate;
+        let _ = cv.wait_timeout_while(m.lock().unwrap(), b.hold, |open| !*open);
+        b.returned.store(true, Ordering::SeqCst);
+    }
+
+    /// K3: the bridge on a freed native base's key panics with its message (never reaches libevent's event_new).
+    #[test]
+    #[should_panic(expected = "has no live loop")]
+    fn ev_loop_for_base_on_dead_native_key_panics() {
+        let base = event_base_new();
+        event_base_free(base);
+        let _ = EvTimerMaker::new(lt(base)).create();
+    }
+
+    /// Review M6: a dead native key panics also while a bridge of it is still registered (an EvTimer made before the
+    /// free holds it); that EvTimer's start on the freed core is a no-op.
+    #[test]
+    #[should_panic(expected = "has no live loop")]
+    fn ev_loop_for_base_on_dead_native_key_with_live_bridge_panics() {
+        let base = event_base_new();
+        let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+        event_base_free(base);
+        t.start_single_shot(milliseconds(10));
+        let _second = EvTimerMaker::new(lt(base)).create();
+    }
+
+    /// K4: an EvTimer and an evcompat timer with the same delay on one native base fire in arming order, both orders
+    /// (one heap, one arming sequence).
+    #[test]
+    fn ev_loop_ev_timer_and_event_timer_share_one_heap() {
+        watchdog("k4-one-heap", deadline_ms(10_000), || {
+            for ev_timer_first in [true, false] {
+                let log: Log = Arc::new(Mutex::new(Vec::new()));
+                let base = event_base_new();
+                let ce = ctx("event", &log, || {});
+                let evt = new_event(base, -1, EV_TIMEOUT, &ce);
+                let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+                let log2 = log.clone();
+                t.set_callback(Box::new(move || log2.lock().unwrap().push("EvTimer")));
+                if ev_timer_first {
+                    t.start_single_shot(milliseconds(20));
+                    assert_eq!(add_tv(evt, Duration::from_millis(20)), 0);
+                } else {
+                    assert_eq!(add_tv(evt, Duration::from_millis(20)), 0);
+                    t.start_single_shot(milliseconds(20));
+                }
+                assert_eq!(run(base, EVLOOP_ONCE), 0);
+                let want = if ev_timer_first {
+                    vec!["EvTimer", "event"]
+                } else {
+                    vec!["event", "EvTimer"]
+                };
+                assert_eq!(
+                    *log.lock().unwrap(),
+                    want,
+                    "EvTimer armed first: {ev_timer_first}"
+                );
+                drop(t);
+                event_free(evt);
+                event_base_free(base);
+            }
+        });
+    }
+
+    /// K4 / invariant W for the bridge producer: a looper sleeps on a 30 s timeout; another thread starts a 20 ms
+    /// EvTimer; it fires within 1 s x k.
+    #[test]
+    fn ev_loop_ev_timer_start_from_another_thread_wakes() {
+        watchdog("k4-wake", deadline_ms(10_000), || {
+            let log: Log = Arc::new(Mutex::new(Vec::new()));
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let cf = ctx("far", &log, || {});
+            let far = new_event(base, -1, EV_TIMEOUT, &cf);
+            assert_eq!(add_tv(far, Duration::from_secs(30)), 0);
+            let (tx, rx) = mpsc::channel();
+            let _looper = std::thread::spawn(move || {
+                let _ = tx.send(run(bkey.base(), EVLOOP_ONCE));
+            });
+            assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(base)));
+            let fired = Arc::new(AtomicBool::new(false));
+            let fired2 = fired.clone();
+            let starter = std::thread::spawn(move || {
+                let mut t = EvTimerMaker::new(lt(bkey.base())).create().expect("create");
+                let f = fired2.clone();
+                t.set_callback(Box::new(move || f.store(true, Ordering::SeqCst)));
+                t.start_single_shot(milliseconds(20));
+                wait_until(deadline_ms(1_000), || fired2.load(Ordering::SeqCst));
+                drop(t);
+            });
+            assert_eq!(
+                rx.recv_timeout(deadline_ms(1_000) + Duration::from_millis(20)),
+                Ok(0),
+                "the EvTimer started from another thread woke the loop"
+            );
+            starter.join().unwrap();
+            assert!(fired.load(Ordering::SeqCst));
+            assert!(log.lock().unwrap().is_empty());
+            event_free(far);
+            event_base_free(base);
+        });
+    }
+
+    /// K4 / one running slot: dropping an EvTimer on another thread while the loop thread runs its callback returns
+    /// only after the callback returned.
+    #[test]
+    fn ev_loop_ev_timer_drop_from_another_thread_waits() {
+        watchdog("k4-drop", deadline_ms(10_000), || {
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let b = block();
+            let b2 = b.clone();
+            let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+            t.set_callback(Box::new(move || hold(&b2)));
+            t.start_single_shot(milliseconds(1));
+            let looper = std::thread::spawn(move || run(bkey.base(), EVLOOP_ONCE));
+            assert!(wait_until(deadline_ms(5_000), || b
+                .entered
+                .load(Ordering::SeqCst)));
+            drop(t);
+            assert!(
+                b.returned.load(Ordering::SeqCst),
+                "the EvTimer drop returned while its callback still ran on the loop thread"
+            );
+            assert_eq!(looper.join().unwrap(), 0);
+            event_base_free(base);
+        });
+    }
+
+    /// Review M1: a repeating 20 ms EvTimer on a native base keeps running (its entry is PERSIST, so its turn deletes
+    /// nothing; `Armed.repeat` re-arms it): 3 runs within 1 s x k, then its loopexit ends loop(0) with 0.
+    #[test]
+    fn ev_loop_ev_timer_repeating_runs_again() {
+        watchdog("m1-repeat", deadline_ms(10_000), || {
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let n = Arc::new(AtomicUsize::new(0));
+            let n2 = n.clone();
+            let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+            t.set_callback(Box::new(move || {
+                if n2.fetch_add(1, Ordering::SeqCst) + 1 == 3 {
+                    assert_eq!(loopexit_now(bkey.base()), 0);
+                }
+            }));
+            let start = Instant::now();
+            t.start_repeating(milliseconds(20));
+            assert_eq!(run(base, 0), 0, "ended by the third run's loopexit");
+            assert_eq!(n.load(Ordering::SeqCst), 3);
+            assert!(
+                start.elapsed() < deadline_ms(1_000),
+                "{:?}",
+                start.elapsed()
+            );
+            drop(t);
+            event_base_free(base);
+        });
+    }
+
+    /// K4 / review M4: the epoll call sequence of one watch per fd is today's bridge's (timer_ev.rs:780, 962, 807 for a
+    /// FdWatch; 865-867, 940 for an IoWatch, whose `set_armed` always ends in a re-registration).
+    #[test]
+    fn ev_loop_watch_epoll_sequences_match_bridge() {
+        watchdog("m4-epoll", deadline_ms(10_000), || {
+            let base = event_base_new();
+            // (i) FdWatch: add, two readable passes, drop
+            let (x, _xp) = readable_pair();
+            let fx = x.as_raw_fd();
+            let n = Arc::new(AtomicUsize::new(0));
+            let n2 = n.clone();
+            let w = FdWatch::new(
+                lt(base),
+                fx,
+                Box::new(move |_| {
+                    n2.fetch_add(1, Ordering::SeqCst);
+                }),
+            )
+            .expect("watch");
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+            assert_eq!(n.load(Ordering::SeqCst), 2);
+            drop(w);
+            assert_eq!(
+                test_hooks::epoll_log(base, fx),
+                vec![
+                    ("ADD", fx, true, false), // register READABLE (timer_ev.rs:780)
+                    ("MOD", fx, true, false), // re-register after the callback (962)
+                    ("MOD", fx, true, false),
+                    ("DEL", fx, false, false), // remove_source (807)
+                ],
+                "FdWatch"
+            );
+            // (ii) IoWatch: arm READ, fire, re-arm READ+WRITE in the callback, disarm WRITE, arm READ while armed, disarm
+            // WRITE while not armed, drop
+            let (y, _yp) = readable_pair();
+            let fy = y.as_raw_fd();
+            let slot: Arc<Mutex<Option<IoWatch>>> = Arc::new(Mutex::new(None));
+            let slot2 = slot.clone();
+            let first = Arc::new(AtomicBool::new(true));
+            let w = IoWatch::new(
+                lt(base),
+                fy,
+                Box::new(move |_| {
+                    if first.swap(false, Ordering::SeqCst) {
+                        let g = slot2.lock().unwrap();
+                        let w = g.as_ref().expect("watch");
+                        w.set_armed(IO_READ, true);
+                        w.set_armed(IO_WRITE, true);
+                    }
+                }),
+                Box::new(|_| {}),
+            )
+            .expect("io watch");
+            w.set_armed(IO_READ, true);
+            *slot.lock().unwrap() = Some(w);
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+            {
+                let g = slot.lock().unwrap();
+                let w = g.as_ref().unwrap();
+                w.set_armed(IO_WRITE, false);
+                w.set_armed(IO_READ, true);
+                w.set_armed(IO_WRITE, false);
+            }
+            drop(slot.lock().unwrap().take());
+            assert_eq!(
+                test_hooks::epoll_log(base, fy),
+                vec![
+                    ("ADD", fy, true, false), // set_armed(READ): (None, R) register (timer_ev.rs:865)
+                    ("DEL", fy, false, false), // fired: disarmed before the callback, nothing armed (940, 867)
+                    ("ADD", fy, true, false),  // callback: set_armed(READ)
+                    ("MOD", fy, true, true),   // callback: set_armed(WRITE) (866)
+                    ("MOD", fy, true, false),  // set_armed(WRITE, false)
+                    ("MOD", fy, true, false), // set_armed(READ, true) while READ is armed: still a MOD
+                    ("MOD", fy, true, false), // set_armed(WRITE, false) while WRITE is not armed: still a MOD
+                    ("DEL", fy, false, false), // drop (807)
+                ],
+                "IoWatch"
+            );
+            event_base_free(base);
+        });
+    }
+
+    /// Io rule 2 (DEV timer_ev.007, review M2): READ and WRITE fire together; the first callback (WRITE, armed last)
+    /// re-arms READ, which is active: READ runs at its turn in this pass and stays armed after it.
+    #[test]
+    fn ev_loop_io_watch_rearm_while_active_runs_and_stays_armed() {
+        watchdog("m2-rearm-active", deadline_ms(10_000), || {
+            let log: Log = Arc::new(Mutex::new(Vec::new()));
+            let base = event_base_new();
+            let (x, _xp) = readable_pair();
+            let slot: Arc<Mutex<Option<IoWatch>>> = Arc::new(Mutex::new(None));
+            let slot2 = slot.clone();
+            let (lr, lw) = (log.clone(), log.clone());
+            let w = IoWatch::new(
+                lt(base),
+                x.as_raw_fd(),
+                Box::new(move |_| lr.lock().unwrap().push("R")),
+                Box::new(move |_| {
+                    lw.lock().unwrap().push("W");
+                    let g = slot2.lock().unwrap();
+                    g.as_ref().expect("watch").set_armed(IO_READ, true);
+                }),
+            )
+            .expect("io watch");
+            w.set_armed(IO_READ, true);
+            w.set_armed(IO_WRITE, true);
+            *slot.lock().unwrap() = Some(w);
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+            assert_eq!(*log.lock().unwrap(), vec!["W", "R"], "READ ran at its turn");
+            assert_eq!(
+                slot.lock().unwrap().as_ref().unwrap().registered_for_test(),
+                Some((true, false)),
+                "READ stays armed after its turn; WRITE was not re-armed"
+            );
+            drop(slot.lock().unwrap().take());
+            event_base_free(base);
+        });
+    }
+
+    /// Io rule 5: an IoWatch with nothing armed keeps loop(0) running (as the bridge's poll event does today).
+    #[test]
+    fn ev_loop_io_watch_with_nothing_armed_keeps_loop_0_alive() {
+        watchdog("io-keepalive", deadline_ms(10_000), || {
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let (x, _xp) = UnixStream::pair().unwrap();
+            let w = IoWatch::new(lt(base), x.as_raw_fd(), Box::new(|_| {}), Box::new(|_| {}))
+                .expect("io watch");
+            assert_eq!(test_hooks::io_watches(base), 1);
+            let (tx, rx) = mpsc::channel();
+            let _looper = std::thread::spawn(move || {
+                let _ = tx.send(run(bkey.base(), 0));
+            });
+            assert_eq!(
+                rx.recv_timeout(Duration::from_millis(200)),
+                Err(mpsc::RecvTimeoutError::Timeout),
+                "loop(0) keeps running while the IoWatch lives"
+            );
+            assert_eq!(loopexit_now(base), 0);
+            assert_eq!(rx.recv_timeout(deadline_ms(1_000)), Ok(0));
+            drop(w);
+            assert_eq!(test_hooks::io_watches(base), 0);
+            event_base_free(base);
+        });
+    }
+
+    /// K2 for an IoWatch: the drop of the last one (nothing armed) from another thread wakes loop(0), which returns 1.
+    #[test]
+    fn ev_loop_removal_of_last_io_watch_ends_loop_0() {
+        watchdog("k2-io", deadline_ms(10_000), || {
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let (x, _xp) = UnixStream::pair().unwrap();
+            let w = IoWatch::new(lt(base), x.as_raw_fd(), Box::new(|_| {}), Box::new(|_| {}))
+                .expect("io watch");
+            let (tx, rx) = mpsc::channel();
+            let _looper = std::thread::spawn(move || {
+                let _ = tx.send(run(bkey.base(), 0));
+            });
+            assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(base)));
+            drop(w);
+            assert_eq!(
+                rx.recv_timeout(deadline_ms(1_000)),
+                Ok(1),
+                "loop(0) ends when its last IoWatch is dropped from another thread"
+            );
+            event_base_free(base);
+        });
+    }
+}
