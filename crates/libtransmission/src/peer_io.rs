@@ -1384,8 +1384,10 @@ impl tr_peerIo {
 //|         bytes_transferred -= payload;
             bytes_transferred = bytes_transferred.wrapping_sub(payload);
 //|         n_bytes_left -= payload;
-            // SAFETY: `(*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_....`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
-            unsafe { (*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_.front().unwrap().0.wrapping_sub(payload) };
+            // [deviation: peer_io.130] did_write_ may have emptied outbuf_info_ (upstream's `n_bytes_left` reference would dangle: UB, BUG-97); the front is read again and the loop ends when it is gone
+            // SAFETY: `(*this).outbuf_info_.front_mut()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held; the `&mut` to the front element ends with the next line, before any callback.
+            let Some(front) = (unsafe { (*this).outbuf_info_.front_mut() }) else { break; };
+            front.0 = front.0.wrapping_sub(payload);
 //|         if (n_bytes_left == 0U)
 //|         {
             // SAFETY: `(*this).outbuf_info_.front().unwrap().0`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
