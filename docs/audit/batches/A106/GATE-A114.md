@@ -41,4 +41,20 @@ UB rows are all bug100_miri_model old-form cases, exactly the header's expectati
 
 test-failed (same 18 names in the order below, SB and TB differ only in which timing-edge rows hit; no Undefined Behavior line in any): timer_test TimerTest_DISABLED_restartWithSameInterval, ..._restartWithDifferentInterval, RW31_earlierDeadlineFiresFirst, repeatingHonorsInterval, singleShotHonorsInterval (+ SB repeatingStop, TB RW31_timerSetFromInsideCallback); rw31f_golden ev_loop_unit (5: socket_wake_does_not_fire_timer_early, waker_coalesces_cross_thread_activations, event_free_races_fan_out_turn, event_free_races_queued_activation, wakes_at_most_one_per_poll_return), loop_cases l12, l8, thread_cases t1, t6, t8, t9, t11. Cause read from the outputs: real-clock expectations or watchdogs missed under Miri slowness with 4 parallel processes ("coalesce did not end within 10s", "T9 did not end within 20s", l8 order ["t60","t20"] vs ["t20","t60"]). Not UB. Not in the cell's earlier Miri logs: those (miri-C61r3, C77) classed the timer_test rows "unsupported: calling a function pointer through the FFI boundary", so timer/rw31f rows now run under Miri (port is a Rust loop) and fail on timing; track B's timeout/timing record applies. No DHT state-file row occurred (not in the module list). Not re-run.
 
-Base comparison (SB, base 00537e42c): NOT DONE. A detached worktree of 00537e42c has an empty upstream/ (upstream/third-party is not tracked), so the sys-crate build scripts (tr-libpsl-sys, tr-miniupnpc-sys, tr-crcany-sys, tr-libb64-sys) fail and `cargo miri test --lib -- --list` lists 0 tests; no row was run (script docs/audit/batches/A106/A114g-miri-base.sh, built for it, ran 0 rows). Upstream was not copied (rule). The base needs a worktree with upstream/ present.
+Base comparison (SB only, base 00537e42c in worktree A106-AS, script A114g-miri-base.sh, same flags, 4 jobs, 300 s; load 12.56 start, 4.71 end; logs ci-logs/miri-A114g-base-sb.{log,log.rc,tsv}; the first attempt in a bare detached worktree had no upstream/ and ran 0 rows). The base run covers 19 names (the 18 head rows plus timerSetFromInsideCallback, a TB-only head failure). Base vs head SB, per row:
+
+| Row | Base SB | Head SB |
+|---|---|---|
+| TimerTest_DISABLED_restartWithSameInterval | test-failed | test-failed |
+| TimerTest_DISABLED_restartWithDifferentInterval | test-failed | test-failed |
+| TimerTest_RW31_earlierDeadlineFiresFirst | test-failed | test-failed |
+| TimerTest_repeatingHonorsInterval | test-failed | test-failed |
+| TimerTest_singleShotHonorsInterval | test-failed | test-failed |
+| TimerTest_repeatingStop | clean | test-failed |
+| ev_loop_unit: socket_wake_does_not_fire_timer_early, waker_coalesces_cross_thread_activations, event_free_races_fan_out_turn, event_free_races_queued_activation, wakes_at_most_one_per_poll_return (5 rows) | test-failed (all 5) | test-failed (all 5) |
+| loop_cases l12, l8 | test-failed | test-failed |
+| thread_cases t1, t9 | test-failed | test-failed |
+| thread_cases t6, t8, t11 | UB: data race, timer_ev.rs:341:9 (non-atomic write on the test thread vs non-atomic write on a loop thread) | test-failed |
+| (TimerTest_RW31_timerSetFromInsideCallback, TB-only on head) | clean | clean (SB) |
+
+So 15 of the 18 head failures are the cell's neither-better-nor-worse: the same test-failed on the base (timing, same class). One head row (repeatingStop) was clean on base and failed on head (timing-sensitive; no UB line). Three rows (t6, t8, t11) are UB (data race at timer_ev.rs:341) on base and test-failed (no UB) on head. Head has no UB in these modules.
