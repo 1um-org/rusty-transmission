@@ -1,0 +1,6 @@
+before b1  5:47  up 81 days, 16:32, 3 users, load averages: 22.80 16.03 15.63
+after b1  6:13  up 81 days, 16:59, 3 users, load averages: 7.37 6.47 9.65
+before b2  6:14  up 81 days, 16:59, 3 users, load averages: 8.42 6.72 9.70
+after b2  6:22  up 81 days, 17:08, 3 users, load averages: 14.47 10.38 10.61
+before b3  6:23  up 81 days, 17:08, 3 users, load averages: 15.56 10.67 10.71
+after b3  6:31  up 81 days, 17:17, 3 users, load averages: 17.28 12.18 10.96

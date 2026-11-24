@@ -1,0 +1,46 @@
+12:46  up 81 days, 23:32, 3 users, load averages: 29.62 27.16 27.42
+12:54  up 81 days, 23:40, 3 users, load averages: 20.06 21.14 23.96
+12:54  up 81 days, 23:40, 3 users, load averages: 19.42 20.99 23.89
+13:02  up 81 days, 23:48, 3 users, load averages: 17.92 20.49 22.39
+13:02  up 81 days, 23:48, 3 users, load averages: 16.85 20.17 22.26
+13:10  up 81 days, 23:56, 3 users, load averages: 15.31 15.67 19.09
+13:10  up 81 days, 23:56, 3 users, load averages: 14.80 15.56 19.03
+13:18  up 82 days, 4 mins, 3 users, load averages: 13.86 16.78 18.40
+13:18  up 82 days, 4 mins, 3 users, load averages: 13.86 16.78 18.40
+13:26  up 82 days, 12 mins, 3 users, load averages: 15.03 18.03 18.48
+13:26  up 82 days, 12 mins, 3 users, load averages: 16.31 18.24 18.56
+13:34  up 82 days, 20 mins, 3 users, load averages: 18.77 18.16 18.28
+13:34  up 82 days, 20 mins, 3 users, load averages: 19.35 18.29 18.32
+13:42  up 82 days, 28 mins, 3 users, load averages: 17.27 17.66 17.93
+13:42  up 82 days, 28 mins, 3 users, load averages: 17.73 17.74 17.96
+13:50  up 82 days, 35 mins, 3 users, load averages: 17.45 17.30 17.53
+13:50  up 82 days, 35 mins, 3 users, load averages: 16.85 17.17 17.49
+13:58  up 82 days, 43 mins, 3 users, load averages: 16.74 15.72 16.50
+13:58  up 82 days, 43 mins, 3 users, load averages: 15.64 15.51 16.42
+14:06  up 82 days, 51 mins, 3 users, load averages: 28.40 19.45 17.62
+14:06  up 82 days, 51 mins, 3 users, load averages: 28.61 19.65 17.70
+14:14  up 82 days, 1 hr, 3 users, load averages: 16.22 19.28 18.78
+14:14  up 82 days, 1 hr, 3 users, load averages: 16.36 19.26 18.77
+14:22  up 82 days,  1:07, 3 users, load averages: 13.71 16.22 17.71
+14:22  up 82 days,  1:08, 3 users, load averages: 13.41 16.12 17.67
+14:30  up 82 days,  1:15, 3 users, load averages: 5.26 8.55 13.34
+14:30  up 82 days,  1:15, 3 users, load averages: 5.16 8.47 13.29
+14:37  up 82 days,  1:23, 3 users, load averages: 3.82 4.69 9.25
+14:37  up 82 days,  1:23, 3 users, load averages: 3.92 4.69 9.22
+14:45  up 82 days,  1:31, 3 users, load averages: 4.37 4.89 7.57
+14:45  up 82 days,  1:31, 3 users, load averages: 4.58 4.92 7.56
+14:53  up 82 days,  1:39, 3 users, load averages: 18.13 13.39 10.36
+14:53  up 82 days,  1:39, 3 users, load averages: 17.64 13.37 10.37
+15:01  up 82 days,  1:47, 3 users, load averages: 21.89 19.88 14.76
+15:01  up 82 days,  1:47, 3 users, load averages: 21.98 19.93 14.81
+15:09  up 82 days,  1:55, 3 users, load averages: 16.40 19.26 16.84
+15:09  up 82 days,  1:55, 3 users, load averages: 17.41 19.42 16.91
+15:18  up 82 days,  2:04, 3 users, load averages: 31.35 35.58 26.63
+15:19  up 82 days,  2:04, 3 users, load averages: 29.80 35.19 26.55
+15:26  up 82 days,  2:12, 3 users, load averages: 19.24 21.51 22.75
+15:26  up 82 days,  2:12, 3 users, load averages: 19.54 21.54 22.75
+15:35  up 82 days,  2:20, 3 users, load averages: 22.99 24.05 23.74
+15:35  up 82 days,  2:20, 3 users, load averages: 22.99 24.05 23.74
+15:43  up 82 days,  2:29, 3 users, load averages: 14.49 21.72 24.10
+15:43  up 82 days,  2:29, 3 users, load averages: 14.21 21.54 24.02
+15:51  up 82 days,  2:36, 3 users, load averages: 18.52 18.16 21.21

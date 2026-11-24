@@ -1,0 +1,25 @@
+fe800000000000007424c5fffe7671cc 02 40 20 c0     eth0
+00000000000000000000000000000001 01 80 10 80       lo
+fd42b103000000000000000000000002 02 40 00 82     eth0
+getent ahosts localhost rc=0 0.024955034255981445s
+::1             STREAM localhost
+::1             DGRAM  
+::1             RAW    
+getent ahosts ip4.transmissionbt.com rc=0 0.037863731384277344s
+87.98.162.88    STREAM ip4.transmissionbt.com
+87.98.162.88    DGRAM  
+87.98.162.88    RAW    
+getent ahosts ip6.transmissionbt.com rc=0 0.023813962936401367s
+2001:41d0:203:4cca:5:: STREAM ip6.transmissionbt.com
+2001:41d0:203:4cca:5:: DGRAM  
+2001:41d0:203:4cca:5:: RAW    
+python3 -c import socket;s=socket.socket(socket.AF_INET6);s.settimeout(15);s.connect(('2606:4700:4700::1111',443)) rc=1 15.072783946990967s
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;s=socket.socket(socket.AF_INET6);s.settimeout(15);s.connect(('2606:4700:4700::1111',443))
+python3 -c import socket;s=socket.socket(socket.AF_INET);s.settimeout(15);s.connect(('1.1.1.1',443)) rc=0 0.03962540626525879s
+== single test h01
+test tests::rw31d_rpc_http::h01_post_without_session_id_is_409 ... ok <9.750s>
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2047 filtered out; finished in 9.75s
+h01 wall 10.065409898757935
+rc=0

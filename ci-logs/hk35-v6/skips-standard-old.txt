@@ -1,0 +1,2 @@
+a48: no IPv4-mapped connection to a listener on `::`, skipped
+test tests::rw31d_web_listener::w18_ipv6_loopback_bind_address ... w18: skipped, this host has no IPv6 loopback
