@@ -1,0 +1,5 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+crates/libtransmission/src/tests/c40_regress.rs:56:15: error[E0308]: mismatched types: types differ in mutability
+crates/libtransmission/src/tests/c40_regress.rs:57:17: error[E0308]: mismatched types: types differ in mutability
+crates/libtransmission/src/tests/c40_regress.rs:58:19: error[E0308]: mismatched types: types differ in mutability
+error: could not compile `libtransmission` (lib test) due to 3 previous errors

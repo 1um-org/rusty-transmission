@@ -1,0 +1,15 @@
+uptime start 14:03 load 21.62 (>=20, started anyway)
+crates/libtransmission/src/session.rs:3474:82: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib) generated 10 warnings (9 duplicates)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+crates/libtransmission/src/shim/fast_float.rs:186:48: error: approximate value of `f{32, 64}::consts::PI` found
+crates/libtransmission/src/shim/fmt.rs:1650:14: error: approximate value of `f{32, 64}::consts::PI` found
+crates/libtransmission/src/shim/rapidjson.rs:9225:24: error: approximate value of `f{32, 64}::consts::PI` found
+crates/libtransmission/src/magnet_metainfo.rs:659:12: error: this comparison involving the minimum or maximum element for this type contains a case that is always true or always false
+crates/libtransmission/src/tests/file_test.rs:1724:125: error: using a non-octal value to set unix file permissions: help: consider using an octal literal instead: `0o0`
+crates/libtransmission/src/tests/b67_sh_golden.rs:54:9: error: approximate value of `f{32, 64}::consts::PI` found
+crates/libtransmission/src/tests/rw31d_access.rs:340:28: error: this range is empty so it will yield no values
+crates/libtransmission/src/tests/bug100_miri_model.rs:245:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+crates/libtransmission/src/tests/bug100_miri_model.rs:289:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib test) generated 12 warnings (10 duplicates)
+error: could not compile `libtransmission` (lib test) due to 7 previous errors; 12 warnings emitted

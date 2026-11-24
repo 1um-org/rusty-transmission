@@ -1,0 +1,11 @@
+uptime start 14:03 load 21.62 (>=20, started anyway)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+crates/libtransmission/src/session.rs:3474:82: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib) generated 10 warnings (9 duplicates)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+crates/libtransmission/src/tests/rw31d_access.rs:340:28: error: this range is empty so it will yield no values
+crates/libtransmission/src/tests/bug100_miri_model.rs:245:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+crates/libtransmission/src/tests/bug100_miri_model.rs:289:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib test) generated 12 warnings (10 duplicates)
+error: could not compile `libtransmission` (lib test) due to 1 previous error; 12 warnings emitted

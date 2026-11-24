@@ -1,0 +1,8 @@
+uptime start 14:03 load 21.62 (>=20, started anyway)
+crates/libtransmission/src/session.rs:3474:82: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib) generated 10 warnings (9 duplicates)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+crates/libtransmission/src/tests/bug100_miri_model.rs:245:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+crates/libtransmission/src/tests/bug100_miri_model.rs:289:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib test) generated 12 warnings (10 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.29s
