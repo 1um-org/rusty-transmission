@@ -109,8 +109,13 @@ def ordered(ledger, files):
     return first + rest
 
 
+# Modules that stay private (`mod`): housekeeping does not widen the public API (OWNER ruling).
+PRIVATE_MODULES = {"rpc_conn", "rpc_http"}
+
+
 def mod_block(name):
-    return f"#[allow(clippy::deprecated_cfg_attr)]\n#[cfg_attr(rustfmt, rustfmt::skip)]\n#[macro_use]\npub mod {name};\n"
+    vis = "" if name in PRIVATE_MODULES else "pub "
+    return f"#[allow(clippy::deprecated_cfg_attr)]\n#[cfg_attr(rustfmt, rustfmt::skip)]\n#[macro_use]\n{vis}mod {name};\n"
 
 
 def stub_block(name):

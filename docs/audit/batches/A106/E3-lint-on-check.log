@@ -1,0 +1,25 @@
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+crates/tr-dht-sys/tests/link.rs:36:15: warning[E0133]: call to unsafe function `std::slice::from_raw_parts_mut` is unsafe and requires unsafe block: call to unsafe function
+crates/tr-dht-sys/tests/link.rs:39:30: warning[E0133]: call to unsafe function `std::slice::from_raw_parts` is unsafe and requires unsafe block: call to unsafe function
+crates/tr-dht-sys/tests/link.rs:45:19: warning[E0133]: call to unsafe function `std::slice::from_raw_parts_mut` is unsafe and requires unsafe block: call to unsafe function
+crates/tr-dht-sys/tests/link.rs:63:5: warning[E0133]: call to unsafe function `sendto` is unsafe and requires unsafe block: call to unsafe function
+warning: `tr-dht-sys` (test "link") generated 4 warnings (run `cargo fix --test "link" -p tr-dht-sys` to apply 3 suggestions)
+crates/libtransmission/src/session.rs:3474:82: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib) generated 10 warnings (9 duplicates)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+crates/libtransmission/src/tests/bug100_miri_model.rs:245:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+crates/libtransmission/src/tests/bug100_miri_model.rs:289:17: warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+warning: `libtransmission` (lib test) generated 12 warnings (10 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 32.84s

@@ -55,6 +55,14 @@ def main():
 
         (tests / "zz_new_test.rs").write_text("")
         expect("new test file without a pub mod line fails", check(), 1)
+
+        # OWNER ruling: the private set is emitted as `mod`, never `pub mod`.
+        sys.path.insert(0, str(tmp / "tools/gen-mods"))
+        import gen_mods
+        blk = gen_mods.gen_lib(["rpc_conn", "rpc_http", "error"])
+        ok = ("\nmod rpc_conn;\n" in blk and "\nmod rpc_http;\n" in blk and "pub mod rpc_conn;" not in blk
+              and "pub mod rpc_http;" not in blk and "\npub mod error;\n" in blk)
+        expect("private set (rpc_conn, rpc_http) emitted as private mod", 0 if ok else 1, 0)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("FAILED: " + ", ".join(fails) if fails else "all passed")
