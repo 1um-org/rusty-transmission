@@ -275,12 +275,23 @@ struct Owner {
     depth: usize,
 }
 
-/// `std::recursive_mutex`.
+/// `std::recursive_mutex`. BUG-113 [deviation: shim.conc.005]: both fields are in one `UnsafeCell` (as `Mutex`, BUG-108
+/// part 3), so the `&RecursiveMutex` of a releasing thread has no frozen bytes and no protector over them, and a thread
+/// that takes the lock after `release` may free the object (C++ allows destruction right after `unlock`).
 #[derive(Debug, Default)]
-pub struct RecursiveMutex {
+pub struct RecursiveMutex(std::cell::UnsafeCell<RecursiveState>);
+
+#[derive(Debug, Default)]
+struct RecursiveState {
     st: sync::Mutex<Owner>,
     cv: sync::Condvar,
 }
+
+// SAFETY: the state is reached only through `inner()` as a shared reference, and no `&mut` to it is ever made; its
+// fields are a std Mutex and a std Condvar, both Sync
+unsafe impl Sync for RecursiveMutex {}
+// keeps the auto trait the RecursiveMutex had before BUG-113 (the UnsafeCell would remove it); poisoning is ignored
+impl std::panic::RefUnwindSafe for RecursiveMutex {}
 
 /// `std::unique_lock<std::recursive_mutex>`.
 pub type RecursiveGuard<'a> = Guard<&'a RecursiveMutex>;
@@ -292,17 +303,22 @@ pub type RecursiveRawGuard = Guard<sync::Arc<RecursiveMutex>>;
 
 impl RecursiveMutex {
     pub const fn new() -> Self {
-        RecursiveMutex {
+        RecursiveMutex(std::cell::UnsafeCell::new(RecursiveState {
             st: sync::Mutex::new(Owner {
                 thread: None,
                 depth: 0,
             }),
             cv: sync::Condvar::new(),
-        }
+        }))
+    }
+    fn inner(&self) -> &RecursiveState {
+        // SAFETY: the cell is never accessed mutably (no `get_mut`, no `&mut` from `get()`), so a shared reference
+        // for the life of `&self` aliases nothing mutable
+        unsafe { &*self.0.get() }
     }
     fn try_acquire(&self) -> bool {
         let me = thread::current().id();
-        let mut st = unpoison(self.st.lock());
+        let mut st = unpoison(self.inner().st.lock());
         match st.thread {
             None => {
                 *st = Owner {
@@ -331,14 +347,15 @@ impl RecursiveMutex {
     /// RW-19d H1; BUG-106: whether the calling thread owns this mutex (tr_torrentNew's inline test, DEV torrent.596).
     /// Race-free for that question: only the calling thread sets the owner to itself or clears it.
     pub(crate) fn held_by_current_thread(&self) -> bool {
-        unpoison(self.st.lock()).thread == Some(thread::current().id())
+        unpoison(self.inner().st.lock()).thread == Some(thread::current().id())
     }
 }
 
 impl RawLock for RecursiveMutex {
     fn acquire(&self) {
         let me = thread::current().id();
-        let mut st = unpoison(self.st.lock());
+        let inner = self.inner();
+        let mut st = unpoison(inner.st.lock());
         loop {
             match st.thread {
                 None => {
@@ -352,17 +369,20 @@ impl RawLock for RecursiveMutex {
                     st.depth += 1;
                     return;
                 }
-                _ => st = unpoison(self.cv.wait(st)),
+                _ => st = unpoison(inner.cv.wait(st)),
             }
         }
     }
     fn release(&self) {
-        let mut st = unpoison(self.st.lock());
+        let inner = self.inner();
+        let mut st = unpoison(inner.st.lock());
         st.depth -= 1;
         if st.depth == 0 {
             st.thread = None;
-            self.cv.notify_one();
+            inner.cv.notify_one();
         }
+        // `st` drops here: its unlock is the last access to this RecursiveMutex; a thread that takes the lock sees it
+        // only after that, and may then free it (BUG-113)
     }
 }
 
