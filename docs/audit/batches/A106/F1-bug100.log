@@ -1,0 +1,25 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.80s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 16 tests
+test tests::bug100_miri_model::close_drop_impl ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_fields ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_new ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::close_old ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::ctor_raw ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::ctor_roundtrip ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_owned ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_raw ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::fa_transmute ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::late_drained ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_miri_model::late_old ... ignored, Miri model case: run by scripts/miri.sh
+test tests::bug100_regress::SessionTest_bug100_close_with_panicking_session_thread_releases_config_dir_lock ... ok
+test tests::bug100_regress::SessionTest_bug100_second_panicking_field_aborts ... ok
+test tests::bug100_regress::bug100_box_drop_aborts_on_a_second_panicking_field ... ok
+test tests::bug100_regress::bug100_box_drop_keeps_dropping_after_a_panicking_field ... ok
+test tests::bug100_regress::bug100_field_list_is_the_struct_declaration_order ... ok
+
+test result: ok. 5 passed; 0 failed; 11 ignored; 0 measured; 2231 filtered out; finished in 12.06s
+
+rc 0

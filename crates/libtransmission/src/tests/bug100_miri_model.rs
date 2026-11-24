@@ -242,6 +242,8 @@ fn run_case(case: &str) {
                     drop(Box::from_raw(owned)); // tr_web drops its mediator after the join
                 }
                 std::ptr::drop_in_place(addr_of_mut!((*s).med));
+                // The model drops every field uniformly on purpose; a Copy field's drop is a no-op by design (BUG-100).
+                #[allow(dropping_copy_types)]
                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
                 dealloc(s.cast::<u8>(), Layout::new::<S>());
             }
@@ -286,6 +288,8 @@ fn run_case(case: &str) {
                 build(s);
                 std::ptr::drop_in_place(addr_of_mut!((*s).web));
                 std::ptr::drop_in_place(addr_of_mut!((*s).med));
+                // The model drops every field uniformly on purpose; a Copy field's drop is a no-op by design (BUG-100).
+                #[allow(dropping_copy_types)]
                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
                 dealloc(s.cast::<u8>(), Layout::new::<S>());
             }

@@ -3471,6 +3471,8 @@ with_tr_session_fields! { tr_session_field_guard!() }
 // as the Box drop glue does (a panic while unwinding). The caller's unsafe block covers the expansion.
 macro_rules! tr_session_drop_fields {
     (($s:ident, $first:ident) $($f:ident)*) => {$(
+        // The list is dropped uniformly on purpose; a Copy field's drop is a no-op by design (BUG-100).
+        #[allow(dropping_copy_types)]
         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
             if $first.is_none() {
                 $first = Some(p);
