@@ -637,3 +637,10 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Medium (API change across 6 files; soundness only, no behaviour change expected) · full suite, ASan, timer_test, rw31c/rw31d, session_thread tests, Miri on the session-less parts · RW-31f (landed) · y (timer.rs, peer_io.rs, ip_cache.rs, rpc_server.rs, peer_msgs.rs) · opus · M
 - Home: first step of A94 (RS-05) after RW-31f lands (D-10604, D-10605). No UPSTREAM_BUGS row: no concrete upstream misuse.
 - Status: open.
+
+### BUG-114 single-shot fd read/write that assumes a full transfer (C100 DHT Miri finding, D-11800)
+- What: `tr_file_read` (utils.rs:729, upstream utils.cc:170) over `tr_sys_file_read` (file_posix.rs:1199, one read(2) as upstream file-posix.cc:629) returns a truncated buffer when the read is short; under Miri (short fd reads by seed) `dht.dat` is read partly (seed 1003: 94 of 188 bytes) and `init_state` returns early: `DhtTest_loadsStateFromStateFile` and `...ExpiredId` fail or run to the 661 s deadline.
+- Fix: the unit first fixes `tr_file_read` / `tr_sys_file_read`, then audits the other single-shot file read/write sites; loops until EOF/size, as a recorded deviation (DEVIATIONS row) with an UPSTREAM_BUGS row.
+- Tests: regression is a Miri run of `DhtTest_loadsStateFromStateFile` and `DhtTest_loadsStateFromStateFileExpiredId` without `-Zmiri-no-short-fd-operations`. Evidence: D-11800 (ci-logs/C112-D1-miri, C112-D3-miri, C112-dht-native).
+- Home: a later cell, track C (OWNER ruling, D-11800).
+- Status: open.
