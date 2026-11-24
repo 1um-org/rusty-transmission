@@ -737,7 +737,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   - makemeta checksum worker, `shim::async_launch` at `makemeta.rs:83`: re-raised by `get()` on the caller; matches `std::async`.
   - shim `packaged_task` (`shim/conc.rs:507`): breaks the promise; `get()` panics as in C++; no production caller found.
   - child reaper `subprocess_posix.rs:46`: `child.wait()` only; a panic is not expected. A panic would leave a zombie child, and nothing waits on it. No upstream thread counterpart.
-- Status: open; next cell (with RS-18, RS-19, BUG-105), not this gate.
+- Status: fixed on branch C115-B110 (C115-F5; tests deccda3da, fix 53ff9fba1; unbuilt and untested at the time of writing: load above 20): curl and verify threads catch at the closure and abort (DEV web.614, verify.008); tr-signals check aborts on Err (DEV daemon_posix.007, D-12150); UPnP skipped. Tests tests::bug110_regress (2 child-process cases, Linux only); scan docs/audit/batches/C115/BUG-110-tests.md. count-unsafe 2450 before and after.
 - Home: next cell (with RS-18, RS-19, BUG-105).
 - Source: docs/audit/batches/A106/BUG-109-design.md section 4 (table rows 2, 3, 6, 7, 4, 5, 9, 8).
 
