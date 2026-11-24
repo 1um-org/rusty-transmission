@@ -837,6 +837,8 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.007]
+    // RS-18 (C115): by design, 1:1 port of `std::clamp(span.begin, uint64_t{0}, total)`: the lower bound is a no-op on unsigned values.
+    #[allow(clippy::absurd_extreme_comparisons)]
     fn count_has_bytes_in_span__st(&self, st: &tr_completion__State, mut span: tr_byte_span_t) -> u64 {
 //|     // confirm the span is valid
         let total_size: u64 = self.block_info().total_size();

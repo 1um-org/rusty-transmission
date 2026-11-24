@@ -1,0 +1,171 @@
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cc v1.11.2
+   Compiling glob v0.3.4
+   Compiling pkg-config v0.3.34
+   Compiling clang-sys v1.9.1
+   Compiling prettyplease v0.2.37
+   Compiling syn v2.0.119
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling vcpkg v0.2.15
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling memchr v2.8.3
+   Compiling nom v7.1.3
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bindgen v0.72.1
+   Compiling either v1.19.0
+   Compiling itertools v0.13.0
+   Compiling regex v1.13.1
+   Compiling cexpr v0.6.0
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v1.3.0
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.35
+   Compiling libz-sys v1.1.33
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling openssl-sys v0.9.118
+   Compiling crc32fast v1.5.5
+    Checking simd-adler32 v0.3.10
+   Compiling curl v0.4.51
+   Compiling openssl v0.10.82
+   Compiling paste v1.0.15
+    Checking adler2 v2.0.1
+    Checking foreign-types-shared v0.1.1
+    Checking miniz_oxide v0.9.1
+    Checking foreign-types v0.3.2
+    Checking socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking mio v1.2.5
+    Checking flate2 v1.1.11
+    Checking base64 v0.22.1
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+warning: tr-dht-sys@0.1.0: cc1: fatal error: /w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c: No such file or directory
+warning: tr-dht-sys@0.1.0: compilation terminated.
+error: failed to run custom build command for `tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-dht-sys/3e192cc80a211dd8/out/build_script_build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c
+  cargo:rerun-if-changed=/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.h
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CC_aarch64-unknown-linux-gnu
+  CC_aarch64-unknown-linux-gnu = None
+  cargo:rerun-if-env-changed=CC_aarch64_unknown_linux_gnu
+  CC_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=HOST_CC
+  HOST_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CFLAGS
+  HOST_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_aarch64_unknown_linux_gnu
+  CFLAGS_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=CFLAGS_aarch64-unknown-linux-gnu
+  CFLAGS_aarch64-unknown-linux-gnu = None
+  CFLAGS = None
+  HOST_CFLAGS = None
+  CFLAGS_aarch64_unknown_linux_gnu = None
+  CFLAGS_aarch64-unknown-linux-gnu = None
+  cargo:warning=cc1: fatal error: /w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c: No such file or directory
+  cargo:warning=compilation terminated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-gdwarf-4" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-std=c11" "-I" "/w/crates/tr-dht-sys/../../upstream/third-party/dht" "-w" "-o" "/w/target/linux/debug/build/tr-dht-sys/b9eae6c268769551/out/d8f0da73e146ea5b-dht.o" "-c" "/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c"
+
+
+warning: build failed, waiting for other jobs to finish...
+error: failed to run custom build command for `tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-miniupnpc-sys/f34630c8a2a33372/out/build_script_build` (exit status: 101)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-miniupnpc-sys/../../upstream/third-party/miniupnp/miniupnpc/miniupnpcstrings.h.cmake
+
+  --- stderr
+
+  thread 'main' (852) panicked at crates/tr-miniupnpc-sys/build.rs:37:10:
+  read miniupnpcstrings.h.cmake: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: tr-libutp-sys@0.1.0: cc1plus: fatal error: /w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp: No such file or directory
+warning: tr-libutp-sys@0.1.0: compilation terminated.
+error: failed to run custom build command for `tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-libutp-sys/eae4aefc74b1fabe/out/build_script_build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_callbacks.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_hash.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_internal.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_packedsockaddr.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_utils.cpp
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CXX_aarch64-unknown-linux-gnu
+  CXX_aarch64-unknown-linux-gnu = None
+  cargo:rerun-if-env-changed=CXX_aarch64_unknown_linux_gnu
+  CXX_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=HOST_CXX
+  HOST_CXX = None
+  cargo:rerun-if-env-changed=CXX
+  CXX = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CXXFLAGS
+  CXXFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CXXFLAGS
+  HOST_CXXFLAGS = None
+  cargo:rerun-if-env-changed=CXXFLAGS_aarch64_unknown_linux_gnu
+  CXXFLAGS_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=CXXFLAGS_aarch64-unknown-linux-gnu
+  CXXFLAGS_aarch64-unknown-linux-gnu = None
+  CXXFLAGS = None
+  HOST_CXXFLAGS = None
+  CXXFLAGS_aarch64_unknown_linux_gnu = None
+  CXXFLAGS_aarch64-unknown-linux-gnu = None
+  cargo:warning=cc1plus: fatal error: /w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp: No such file or directory
+  cargo:warning=compilation terminated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "c++" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-gdwarf-4" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-std=c++17" "-I" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/include/libutp" "-I" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/include" "-w" "-DPOSIX" "-o" "/w/target/linux/debug/build/tr-libutp-sys/86949d926d577f94/out/6e8ae2d409e486f5-utp_api.o" "-c" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp"
+
+

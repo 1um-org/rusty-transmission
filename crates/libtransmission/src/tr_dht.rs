@@ -447,7 +447,10 @@ pub extern "C" fn dht_random_bytes(buf: *mut c_void, size: usize) -> i32 {
 //|     int dht_sendto(int sockfd, void const* buf, int len, int flags, struct sockaddr const* to, int tolen)
 //|     {
 #[no_mangle]
-pub extern "C" fn dht_sendto(sockfd: i32, buf: *const c_void, len: i32, flags: i32, to: *const libc::sockaddr, tolen: i32) -> i32 {
+/// # Safety
+/// `buf` must be valid for reads of `len` bytes and `to` for reads of `tolen` bytes (the dht library's buffers).
+// SAFETY: the contract is the `# Safety` section above; the dht library passes its own buffers
+pub unsafe extern "C" fn dht_sendto(sockfd: i32, buf: *const c_void, len: i32, flags: i32, to: *const libc::sockaddr, tolen: i32) -> i32 {
 //|         // NOLINTNEXTLINE(readability-redundant-casting)
 //|         return static_cast<int>(sendto(sockfd, static_cast<char const*>(buf), len, flags, to, tolen));
     // SAFETY: buf and to are the dht library's buffers, len and tolen describe them

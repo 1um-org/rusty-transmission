@@ -555,7 +555,8 @@ TEST_F!(
             let sa =
                 tr_socket_address::from_string(format!("127.0.0.1:{port}").as_bytes()).unwrap();
             let hash = tr_sha1_digest_t::default();
-            let io = tr_peerIo::new_outgoing(sp.get(), None, &sa, &hash, false, false);
+            // SAFETY: `sp.get()` is the live session of the fixture (moved unsafe: the callee became `unsafe fn`, RS-18)
+            let io = unsafe { tr_peerIo::new_outgoing(sp.get(), None, &sa, &hash, false, false) };
             EXPECT_FALSE!(io.is_null());
             let held = Held(io);
             held.io()

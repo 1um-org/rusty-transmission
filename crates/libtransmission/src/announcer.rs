@@ -854,7 +854,8 @@ impl tr_announcer_impl {
             let scrape_sv = request.scrape_url.sv();
             if tr_strv_starts_with__2(scrape_sv, sv!("http://")) || tr_strv_starts_with__2(scrape_sv, sv!("https://")) {
 //|             tr_tracker_http_scrape(session, request, std::move(on_response));
-                tr_tracker_http_scrape(self.session, request, on_response);
+                // SAFETY: `self.session` is the live session that owns this announcer (moved unsafe: the callee became `unsafe fn`, RS-18)
+                unsafe { tr_tracker_http_scrape(self.session, request, on_response) };
 //|         }
 //|         else if (tr_strv_starts_with(scrape_sv, "udp://"sv))
 //|         {
@@ -943,7 +944,8 @@ impl tr_announcer_impl {
             let announce_sv = request.announce_url.sv();
             if tr_strv_starts_with__2(announce_sv, sv!("http://")) || tr_strv_starts_with__2(announce_sv, sv!("https://")) {
 //|             tr_tracker_http_announce(session, request, std::move(on_response));
-                tr_tracker_http_announce(self.session, request, on_response);
+                // SAFETY: `self.session` is the live session that owns this announcer (moved unsafe: the callee became `unsafe fn`, RS-18)
+                unsafe { tr_tracker_http_announce(self.session, request, on_response) };
 //|         }
 //|         else if (tr_strv_starts_with(announce_sv, "udp://"sv))
 //|         {
@@ -1077,7 +1079,10 @@ impl tr_announcer for tr_announcer_root {
 //| std::unique_ptr<tr_announcer> tr_announcer::create(tr_session* session, tr_announcer_udp& announcer_udp)
 //| {
 impl dyn tr_announcer {
-    pub fn create(session: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Option<Box<dyn tr_announcer>> {
+    /// # Safety
+    /// `session` must be a live `tr_session` that outlives the announcer; `announcer_udp` is owned by that session.
+    // SAFETY: the contract is the `# Safety` section above; callers pass the session that owns the announcer
+    pub unsafe fn create(session: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Option<Box<dyn tr_announcer>> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     return std::make_unique<tr_announcer_impl>(session, announcer_udp);

@@ -122,7 +122,8 @@ pub type tr_peerIo__DH = DH;
 //|     using Filter = tr_message_stream_encryption::Filter;
 pub type tr_peerIo__Filter = Filter;
 //|     using CanRead = ReadState (*)(tr_peerIo* io, void* user_data, size_t* setme_piece_byte_count);
-pub type tr_peerIo__CanRead = Option<fn(*mut tr_peerIo, *mut c_void, &mut usize) -> ReadState>;
+// SAFETY: an `unsafe fn` pointer type: the callee (can_read) needs the live io and the user data registered with it
+pub type tr_peerIo__CanRead = Option<unsafe fn(*mut tr_peerIo, *mut c_void, &mut usize) -> ReadState>;
 //|     using DidWrite = void (*)(tr_peerIo* io, size_t bytes_written, bool was_piece_data, void* user_data);
 pub type tr_peerIo__DidWrite = Option<fn(*mut tr_peerIo, usize, bool, *mut c_void)>;
 //|     using GotError = void (*)(tr_peerIo* io, tr_error const& error, void* user_data);
@@ -1022,7 +1023,10 @@ impl tr_peerIo {
 //|     bool utp)
 //| {
 impl tr_peerIo {
-    pub fn new_outgoing(session: *mut tr_session, parent: Option<&tr_bandwidth>, socket_address: &tr_socket_address, info_hash: &tr_sha1_digest_t, client_is_seed: bool, utp: bool) -> shim::SharedPtr<tr_peerIo> {
+    /// # Safety
+    /// `session` must point to a live `tr_session` for the call (and the io's life, as upstream).
+    // SAFETY: the contract is the `# Safety` section above
+    pub unsafe fn new_outgoing(session: *mut tr_session, parent: Option<&tr_bandwidth>, socket_address: &tr_socket_address, info_hash: &tr_sha1_digest_t, client_is_seed: bool, utp: bool) -> shim::SharedPtr<tr_peerIo> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(socket_address.is_valid());
@@ -1585,7 +1589,7 @@ impl tr_peerIo {
             // SAFETY: [1/3] `(*this).can_read_.is_some()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
             // SAFETY: [2/3] `(*this).can_read_.unwrap()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
             // SAFETY: [3/3] `(*this).user_data_`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
-            let read_state = if unsafe { (*this).can_read_.is_some() } { (unsafe { (*this).can_read_.unwrap() })(this, unsafe { (*this).user_data_ }, &mut piece) } else { ReadState::Err };
+            let read_state = if unsafe { (*this).can_read_.is_some() } { unsafe { ((*this).can_read_.unwrap())(this, (*this).user_data_, &mut piece) } } else { ReadState::Err };
 //|         auto const used = old_size - read_buffer_size();
             // SAFETY: `(*this).read_buffer_size()`: `this` is live (fn contract); the call takes a short `&tr_peerIo`; no `&mut` to it is live.
             let used = old_size.wrapping_sub(unsafe { (*this).read_buffer_size() });

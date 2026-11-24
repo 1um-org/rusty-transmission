@@ -363,7 +363,8 @@ TEST_F!(Rw22Test, GoldenSession, |this| {
 TEST_F!(Rw22Test, GoldenTorrent, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     run_cases(this.session_, Some(id), TORRENT);
 });
 
@@ -404,7 +405,8 @@ const RECENTLY_ACTIVE: &[(&str, &str)] = &[
 TEST_F!(Rw22Test, GoldenTorrentGetRecentlyActive, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let r = exec(
         this.session_,
         &format!(
@@ -430,7 +432,8 @@ TEST_F!(Rw22Test, GoldenTorrentGetRecentlyActive, |this| {
 TEST_F!(Rw22Test, GoldenTorrentGetKeySet, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let mut supported = Vec::new();
     for key in RW22_ALL_KEYS {
         let r = exec(

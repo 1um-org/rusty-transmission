@@ -710,6 +710,8 @@ impl From<&std::ffi::CStr> for Val {
 }
 // Raw-pointer forms kept for track-C callers (DEFERRED: rpcimpl.rs:1084-2666 and tests/rpc_test.rs pass `c"..".as_ptr()`); new code uses `Option<&CStr>`.
 impl From<*const c_char> for Val {
+    // RS-18 (C115): a trait method cannot be `unsafe`, and the 6 rpcimpl.rs sites plus 35 test sites pass NUL-terminated literals or NUL-terminated stats arrays; narrow allow until they move to `&CStr` (DC candidate).
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     fn from(v: *const c_char) -> Val {
         // SAFETY: a non-null `v` is a NUL-terminated C string supplied by the caller, as in upstream.
         Val::Str(unsafe { cstr_to_sv(v) }.to_vec())

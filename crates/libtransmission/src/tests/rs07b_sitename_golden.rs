@@ -91,7 +91,8 @@ const EXPECTED_ADD: &[&str] = &[
 TEST_F!(Rs07bSitenameTest, GoldenSitenameAndScheme, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let set = format!(
         r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"tracker_list":"{TRACKER_LIST}"}},"id":1}}"#
     );

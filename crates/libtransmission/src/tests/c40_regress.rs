@@ -34,16 +34,28 @@ TEST_F!(
 TEST_F!(SessionTest, c40_lookups_of_a_real_torrent_find_it, |this| {
     let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     let id = tr_torrentId(torr(tor));
-    let by_id = tr_torrentFindFromId(this.session(), id).map(|t| t as *mut tr_torrent);
+    let by_id = tr_torrentFindFromId(this.session(), id).map(|t| t as *const tr_torrent as *mut tr_torrent);
     EXPECT_EQ!(Some(tor), by_id);
     let tm = torr(tor).metainfo().clone();
-    let by_meta = tr_torrentFindFromMetainfo(this.session(), &tm).map(|t| t as *mut tr_torrent);
+    let by_meta = tr_torrentFindFromMetainfo(this.session(), &tm).map(|t| t as *const tr_torrent as *mut tr_torrent);
     EXPECT_EQ!(Some(tor), by_meta);
     let magnet = torr(tor).magnet();
     let by_magnet = tr_torrentFindFromMagnetLink(this.session(), Some(&magnet[..]))
-        .map(|t| t as *mut tr_torrent);
+        .map(|t| t as *const tr_torrent as *mut tr_torrent);
     EXPECT_EQ!(Some(tor), by_magnet);
 });
+
+// BUG-105: the lookups return `Option<&tr_torrent>` (shared), not `Option<&mut tr_torrent>`: a compile-level check, it
+// does not compile on the base (where the result was `&mut` from `&tr_session`, clippy::mut_from_ref).
+#[test]
+fn bug105_lookups_return_shared_references() {
+    fn shared_id<'a>(_: fn(&'a tr_session, tr_torrent_id_t) -> Option<&'a tr_torrent>) {}
+    fn shared_meta<'a>(_: fn(&'a tr_session, &tr_torrent_metainfo) -> Option<&'a tr_torrent>) {}
+    fn shared_magnet<'a>(_: fn(&'a tr_session, Option<&[u8]>) -> Option<&'a tr_torrent>) {}
+    shared_id(tr_torrentFindFromId);
+    shared_meta(tr_torrentFindFromMetainfo);
+    shared_magnet(tr_torrentFindFromMagnetLink);
+}
 
 // The reference API gives the answers the pointer API gave on a real torrent: getters, setters, out-params as returns.
 TEST_F!(

@@ -233,8 +233,10 @@ fn load_dnd(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
     // a file with no entry, or an entry that is not a bool, is wanted
     let (unwanted, wanted): (Vec<tr_file_index_t>, Vec<tr_file_index_t>) =
         (0..entries.len()).partition(|&i| entries[i].and_then(|e| e.value_if__2::<bool>()).unwrap_or(false));
-    tor.init_files_wanted(unwanted.as_ptr(), unwanted.len(), false);
-    tor.init_files_wanted(wanted.as_ptr(), wanted.len(), true);
+    // SAFETY: the pointer and length are those of the `unwanted` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe { tor.init_files_wanted(unwanted.as_ptr(), unwanted.len(), false) };
+    // SAFETY: the pointer and length are those of the `wanted` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe { tor.init_files_wanted(wanted.as_ptr(), wanted.len(), true) };
     Dnd
 }
 

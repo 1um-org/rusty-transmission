@@ -202,7 +202,8 @@ const CASES: &[(&str, &str)] = &[
 TEST_F!(Rs06RpcimplTest, GoldenHandlers, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let mut failures = Vec::new();
     let mut dump = String::new();
     for (request, expected) in CASES {

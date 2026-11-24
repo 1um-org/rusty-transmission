@@ -74,7 +74,8 @@ use crate::peer_common::*;
 //|  */
 //|
 //| using tr_peer_callback_bt = void (*)(tr_peerMsgs* peer, tr_peer_event const& event, void* client_data);
-pub type tr_peer_callback_bt = Option<fn(*mut (dyn tr_peerMsgs__virtual + 'static), &tr_peer_event, *mut c_void)>;
+// SAFETY: an `unsafe fn` pointer type: the callee (peer_callback_bt) needs the live peer and swarm that the caller holds
+pub type tr_peer_callback_bt = Option<unsafe fn(*mut (dyn tr_peerMsgs__virtual + 'static), &tr_peer_event, *mut c_void)>;
 // [deviation: peer_msgs.477] RW-15f item 6: where a peer's events go. `Swarm` is the swarm that owns the peer (a copy of
 // its allocation root; `tr_swarm::peer_callback_bt` is the handler), `Raw` the upstream fn pointer and void* (tests,
 // difftest). One field replaces the callback_ / callback_data_ pair, so the swarm handler cannot get the wrong data.
@@ -1871,7 +1872,8 @@ impl tr_peerMsgsImpl {
         if let Some(callback) = callback {
 //|             (*callback_)(this, peer_event, callback_data_);
             // [deviation: peer_msgs.421]
-            callback(this as *mut (dyn tr_peerMsgs__virtual + 'static), peer_event, callback_data);
+            // SAFETY: `this` is the live peer and `callback_data` the swarm registered with it; moved unsafe: the callback type became `unsafe fn` (RS-18)
+            unsafe { callback(this as *mut (dyn tr_peerMsgs__virtual + 'static), peer_event, callback_data) };
 //|         }
         }
 //|     }
@@ -4303,7 +4305,10 @@ impl tr_peerMsgsImpl {
 //| ReadState tr_peerMsgsImpl::can_read(tr_peerIo* io, void* vmsgs, size_t* piece)
 //| {
 impl tr_peerMsgsImpl {
-    pub fn can_read(io: *mut tr_peerIo, vmsgs: *mut c_void, piece: &mut usize) -> ReadState {
+    /// # Safety
+    /// `io` must be the live peer io calling back and `vmsgs` the `tr_peerMsgsImpl` registered with it by the ctor.
+    // SAFETY: the contract is the `# Safety` section above; peer-io calls it with the pair registered by the ctor
+    pub unsafe fn can_read(io: *mut tr_peerIo, vmsgs: *mut c_void, piece: &mut usize) -> ReadState {
         // SAFETY: vmsgs is the tr_peerMsgsImpl registered by the ctor and io is the live peer io calling us; both stay raw so no `&mut self`/`&mut tr_peerIo` is live across process_peer_message, which can re-enter and remove this peer (D-084 C1, D-075(e), D-088); process_peer_message takes the raw receiver `msgs` and the payload as a local `&mut` (`mem::take`n out of `incoming_.payload` and put back after), so no `&mut` into the object is live across its `publish` calls (D-089 R3); the keep-alive below owns the object until return
         unsafe {
 //|     // Some errors (e.g. disk IO error) can immediately remove this peer from the peer mgr,

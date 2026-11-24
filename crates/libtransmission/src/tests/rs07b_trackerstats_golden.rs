@@ -101,7 +101,8 @@ TEST_F!(
     |this| {
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         assert!(!tor.is_null());
-        let id = crate::torrent::torrent_from_ptr(tor).id();
+        // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+        let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
         let c = std::ffi::CString::new(
             "http://rs07b1.example/announce\n\nhttp://rs07b2.example/announce",
         )

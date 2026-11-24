@@ -273,7 +273,8 @@ impl Core {
     fn publish(&self, event: &tr_peer_event) {
         let p = self.peer.load(Ordering::Acquire);
         if let (Some(callback), false) = (self.callback, p.is_null()) {
-            callback(p as *mut (dyn tr_peer__virtual + 'static), event, self.callback_data as *mut c_void);
+            // SAFETY: `p` is the live webseed peer (non-null, checked above) and `callback_data` the swarm registered with it; moved unsafe: the callback type became `unsafe fn` (RS-18)
+            unsafe { callback(p as *mut (dyn tr_peer__virtual + 'static), event, self.callback_data as *mut c_void) };
         }
     }
 

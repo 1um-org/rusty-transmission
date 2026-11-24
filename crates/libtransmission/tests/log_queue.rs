@@ -73,7 +73,8 @@ fn queue_keeps_order_is_capped_and_can_be_freed() {
     assert!(tr_logGetQueue_vec().is_empty());
     // the raw-pointer file form interns the path: the message keeps a valid file name after the caller's buffer is gone
     let owned = std::ffi::CString::new("interned.rs").unwrap();
-    tr_logAddMessage(owned.as_ptr(), 3_000_000, TR_LOG_ERROR, b"x".to_vec(), b"n");
+    // SAFETY: `owned` is a NUL-terminated CString, alive for the call (RS-18: the callee became `unsafe fn`)
+    unsafe { tr_logAddMessage(owned.as_ptr(), 3_000_000, TR_LOG_ERROR, b"x".to_vec(), b"n") };
     drop(owned);
     let v = tr_logGetQueue_vec();
     assert_eq!(v.len(), 1);
@@ -99,7 +100,8 @@ fn queue_keeps_order_is_capped_and_can_be_freed() {
     let second = unsafe { &*first.next };
     assert_eq!(second.message, b"l1");
     assert!(second.next.is_null());
-    tr_logFreeQueue(head);
+    // SAFETY: `head` is the list head returned by tr_logGetQueue, freed here once (RS-18: the callee became `unsafe fn`)
+    unsafe { tr_logFreeQueue(head) };
     assert!(tr_logGetQueue().is_null());
 
     tr_logSetQueueEnabled(false);

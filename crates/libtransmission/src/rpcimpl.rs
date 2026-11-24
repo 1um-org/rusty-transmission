@@ -332,7 +332,12 @@ fn session_mut<'a>(session: *mut tr_session) -> &'a mut tr_session {
     // SAFETY: session is the live session of the RPC call; no other reference held by this code is live for the expression and `rpcNotify` is never called meanwhile. Every caller runs inside `tr_rpc_request_exec`, which holds the session lock (`unique_lock`) for the whole call, and the web mediator's `clamp` (the curl thread's session read) takes the same lock first, so this `&mut` cannot overlap that read. Only the lock is claimed here: callers are not all on the session thread (tests call `tr_rpc_request_exec__2` from the test thread), and the session thread's own unlocked work is a separate concurrent reader, as upstream; for those test-thread callers that reader is OPEN (RW-19d / BUG-103: unlocked session-thread reads), so only the lock is guaranteed here.
     unsafe { &mut *session }
 }
-use crate::torrent::{torrent_from_ptr as torrent_ref, torrent_from_ptr_mut as torrent_mut};
+use crate::torrent::{torrent_from_ptr, torrent_from_ptr_mut as torrent_mut};
+// RS-18 (C115): `torrent_from_ptr` became `unsafe fn`; its 12 safe-looking uses in this file go through this private bridge (the unsafe moved here, 1 block), as `session_ref` is for sessions.
+fn torrent_ref<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
+    // SAFETY: `tor` is a live torrent of the RPC call's session (the handlers got it from the session table); shared reference for one expression, never held across a re-entrant call.
+    unsafe { torrent_from_ptr(tor) }
+}
 
 fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_torrent> {
     let mut torrents_vec: Vec<*mut tr_torrent> = Vec::new();
@@ -957,7 +962,8 @@ fn get_file_indices(tor: &tr_torrent, files_vec: &tr_variant__Vector) -> Result<
 }
 fn set_file_priorities(tor: &mut tr_torrent, priority: tr_priority_t, files_vec: &tr_variant__Vector) -> Result<(), RpcError> {
     let indices = get_file_indices(tor, files_vec)?;
-    tor.set_file_priorities_queued(indices.as_ptr(), indices.len() as tr_file_index_t, priority);
+    // SAFETY: the pointer and length are those of the `indices` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe { tor.set_file_priorities_queued(indices.as_ptr(), indices.len() as tr_file_index_t, priority) };
     Ok(())
 }
 fn set_sequential_download_from_piece(tor: &mut tr_torrent, piece: tr_piece_index_t) -> Result<(), RpcError> {
@@ -2370,7 +2376,10 @@ let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(&mut *res
 , true);
 }
 }
-pub fn tr_rpc_request_exec(session: *mut tr_session, request: &mut tr_variant, mut callback: Option<tr_rpc_response_func>) {
+/// # Safety
+/// `session` must point to a live `tr_session` for the call (and for the callbacks it posts); the caller is on the session thread.
+// SAFETY: the contract is the `# Safety` section above; the RPC server passes its live session
+pub unsafe fn tr_rpc_request_exec(session: *mut tr_session, request: &mut tr_variant, mut callback: Option<tr_rpc_response_func>) {
     // [deviation: rpcimpl.505] BUG-19 (A05-B15): a None callback is the no-op default on every path (upstream throws bad_function_call)
     callback.get_or_insert_with(|| Box::new(noop_response_callback));
 // [deviation: rpcimpl.400] SAFETY: session is the caller's live session; the guard takes the raw receiver (D-081)
@@ -2389,7 +2398,8 @@ pub fn tr_rpc_request_exec__2(session: *mut tr_session, request: &[u8], mut call
     let mut serde_tmp = tr_variant_serde::json();
     let serde = serde_tmp.inplace();
 if let Some(mut otop) = serde.parse(request) {
-tr_rpc_request_exec(session, &mut otop, callback);
+// SAFETY: `session` is this function's own `session` argument, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+unsafe { tr_rpc_request_exec(session, &mut otop, callback) };
 return;
 }
 (callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::PARSE_ERROR, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(serde.error_.message(), tr_variant__Map::new()), true)));

@@ -670,7 +670,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `tr_torrentFindFromId`, `tr_torrentFindFromMetainfo` and `tr_torrentFindFromMagnetLink` take `&tr_session` and return `Option<&mut tr_torrent>`; two calls give two live `&mut` to the same torrent. Aliasing hole, no UB shown on a normal path.
 - Where: `crates/libtransmission/src/torrent.rs` 3424, 3433, 3447 (clippy::mut_from_ref; docs/audit/batches/A106/RS-18-correctness-scan.md).
 - Home: the cell after A106 (with RS-18).
-- Status: open; next cell (with RS-18, RS-19, BUG-110, BUG-111, BUG-113), not this gate.
+- Status: fixed on branch C115-RS18 (C115 W1, D-12110, DEV torrent.597): the three lookups return `Option<&tr_torrent>`; regression `tests::c40_regress::bug105_lookups_return_shared_references` (compile-level, does not compile on the base); 4 test casts changed (c40_regress x3, c37_regress x1: `t as *const tr_torrent as *mut tr_torrent`). Not integrated.
 
 ### BUG-106 the session thread holds a protected `&tr_session` without the lock while the daemon's watch-dir add writes session fields under the lock (Stacked and Tree Borrows UB today)
 - What: on the session thread, several paths hold a protected `&tr_session` (a function argument) without the session lock. On the daemon thread, `tr_torrent::init` (reached from daemon.rs:359 through `tr_torrentNew`) writes session fields under the lock. Under Stacked Borrows and Tree Borrows this is UB in the daemon with a watch dir.

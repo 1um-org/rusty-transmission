@@ -8705,6 +8705,8 @@ fn evhttp_lingering_fail() -> ReadAction {
 //| {
 //| 	struct evbuffer *buf = bufferevent_get_input(evcon->bufev);
 //|
+// RS-18 (C115): by design, libevent's unlimited defaults (http.c:3678-3679): MAX_BODY_SIZE = u64::MAX makes the limit check always false; upstream rpc-server.cc sets no limit (UB-rpc_server-002).
+#[allow(clippy::absurd_extreme_comparisons)]
 pub(crate) fn evhttp_read_body(
     state: &mut EvconState,
     req: &mut EvhttpRequest,
@@ -9989,6 +9991,8 @@ fn evhttp_add_header_internal(headers: &mut Evkeyvalq, key: &[u8], value: &[u8])
 //| enum message_read_status
 //| evhttp_parse_firstline_(struct evhttp_request *req, struct evbuffer *buffer)
 //| {
+// RS-18 (C115): by design, MAX_HEADERS_SIZE = usize::MAX is libevent's unlimited default (http.c:3678); the check is always false (UB-rpc_server-002).
+#[allow(clippy::absurd_extreme_comparisons)]
 pub(crate) fn evhttp_parse_firstline_(
     req: &mut EvhttpRequest,
     buffer: &mut Vec<u8>,
@@ -10129,6 +10133,8 @@ fn evhttp_append_to_last_header(headers: &mut Evkeyvalq, line: &[u8]) -> i32 {
 //| 	struct evkeyvalq* headers = req->input_headers;
 //| 	size_t len;
 // Reads header lines into req->input_headers (the request headers, or the trailer after a chunked body).
+// RS-18 (C115): by design, MAX_HEADERS_SIZE = usize::MAX is libevent's unlimited default (http.c:3678); the check is always false (UB-rpc_server-002).
+#[allow(clippy::absurd_extreme_comparisons)]
 pub(crate) fn evhttp_parse_headers_(
     req: &mut EvhttpRequest,
     buffer: &mut Vec<u8>,
@@ -10342,6 +10348,8 @@ pub(crate) fn evhttp_method_may_have_body(type_: Option<Method>) -> bool {
 //| 	const char *xfer_enc;
 //|
 // `out` is the connection's output buffer (for the 100 Continue line).
+// RS-18 (C115): by design, MAX_BODY_SIZE = u64::MAX is libevent's unlimited default (http.c:3679); the limit check is always false (UB-rpc_server-002).
+#[allow(clippy::absurd_extreme_comparisons)]
 pub(crate) fn evhttp_get_body(
     state: &mut EvconState,
     req: &mut EvhttpRequest,

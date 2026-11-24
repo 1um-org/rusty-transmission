@@ -904,8 +904,11 @@ impl tr_torrent {
 impl tr_torrent {
     // [deviation: torrent.557] RW-19b S7e: calls the raw queued fn on the caller's own pointer and drains; bootstrapping runs
     // no recheck, so no callback can free the torrent here (the BUG-86 gone check of the old wrapper cannot fire)
-    #[allow(clippy::not_unsafe_ptr_arg_deref)]
-    pub fn init_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+    // [deviation: torrent.598] RS-18: `unsafe fn` (a raw-pointer argument is dereferenced); the callers' unsafe blocks moved (D-685)
+    /// # Safety
+    /// `files` must point to `n_files` readable `tr_file_index_t`.
+    // SAFETY: the contract is the `# Safety` section above
+    pub unsafe fn init_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
         let this = self as *mut tr_torrent;
 //|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ true);
         // SAFETY: this comes from the caller's `&mut self` (its provenance); files..files+n_files is the caller's range,
@@ -969,7 +972,8 @@ impl tr_torrent {
     /// Bootstrapping only (RW-19b S8c, review F1): see `set_file_priorities`.
     pub(crate) fn set_file_priority(&mut self, file: tr_file_index_t, priority: tr_priority_t) {
 //|         set_file_priorities(&file, 1U, priority);
-        self.set_file_priorities(&file as *const tr_file_index_t, 1, priority);
+        // SAFETY: `file` is a local `tr_file_index_t`, a range of 1 (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { self.set_file_priorities(&file as *const tr_file_index_t, 1, priority) };
 //|     }
     }
 }
@@ -3008,8 +3012,12 @@ impl tr_torrent {
     // RW-19b S7b: `recheck_completeness(&mut self)` (registration, the raw recheck, the BUG-86 gone check, the drain) is
     // inlined at its two callers, the raw set_download_dir and on_metainfo_completed.
     /// Bootstrapping only: no wishlist (see above).
-    pub(crate) fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
-        self.set_file_priorities_queued(files, file_count, priority);
+    /// # Safety
+    /// `files` must point to `file_count` readable `tr_file_index_t`.
+    // SAFETY: the contract is the `# Safety` section above
+    pub(crate) unsafe fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
+        // SAFETY: the range is the caller's, per this fn's contract
+        unsafe { self.set_file_priorities_queued(files, file_count, priority) };
         tr_torrent::emit_pending_signals_own(self as *mut tr_torrent);
     }
     pub fn on_tracker_response(&mut self, event: &tr_tracker_event) {
@@ -3125,17 +3133,21 @@ return !tor.session.is_null();
 //| }
 }
 // BUG-13 (DEFERRED to BUG-55b for the wishlist mediator in peer_mgr.rs): the raw-pointer form of `tr_isTorrent` for the callers that still hold a torrent pointer (peer_mgr.rs, announcer.rs, session-thread callbacks); the null test is the `tor != nullptr` half of the upstream check.
+// LEFT (RS-18, C115): callers in session.rs (reserved file); becomes `unsafe fn` when session.rs is free.
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn tr_isTorrent_ptr(tor: *const tr_torrent) -> bool {
     // SAFETY: a non-null torrent pointer is live for the call (upstream's contract).
     return !tor.is_null() && !unsafe { &*tor }.session.is_null();
 }
 // BUG-13 (DEFERRED to BUG-55b for the wishlist mediator): the two raw-pointer bridges for callers that hold a torrent pointer from a session lookup, a signal observer or a session-thread callback. The reference lives for one call; no other reference to the torrent is live meanwhile, and none is held across `emit_pending_signals`.
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub fn torrent_from_ptr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
+/// # Safety
+/// `tor` must point to a live torrent for `'a`, with no `&mut` to it live meanwhile.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn torrent_from_ptr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
     // SAFETY: tor is a live torrent of its session (the caller got it from the session or a callback of it).
     unsafe { &*tor }
 }
+// LEFT (RS-18, C115): caller in session.rs (reserved file); becomes `unsafe fn` when session.rs is free.
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn torrent_from_ptr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
     // SAFETY: as torrent_from_ptr; the caller holds no other reference to the torrent for the call.
@@ -3428,16 +3440,18 @@ pub fn tr_torrentId(tor: &tr_torrent) -> tr_torrent_id_t {
 //|
 //| tr_torrent* tr_torrentFindFromId(tr_session* session, tr_torrent_id_t id)
 //| {
-pub fn tr_torrentFindFromId(session: &tr_session, id: tr_torrent_id_t) -> Option<&mut tr_torrent> {
+// [deviation: torrent.597] BUG-105: the result is `Option<&tr_torrent>`, not `Option<&mut tr_torrent>`: two calls on one `&tr_session` gave two live `&mut` to one torrent (clippy::mut_from_ref).
+pub fn tr_torrentFindFromId(session: &tr_session, id: tr_torrent_id_t) -> Option<&tr_torrent> {
 //|     return session->torrents().get(id);
-    // SAFETY: the set holds live torrents of the session; the reference is tied to the borrow of the session (BUG-13: `Option<&mut>` replaces the null return).
-    return unsafe { session.torrents__2().get(id).as_mut() };
+    // SAFETY: the set holds live torrents of the session; the reference is tied to the borrow of the session (BUG-13: `Option<&>` replaces the null return).
+    return unsafe { session.torrents__2().get(id).as_ref() };
 //| }
 }
 //|
 //| tr_torrent* tr_torrentFindFromMetainfo(tr_session* session, tr_torrent_metainfo const* metainfo)
 //| {
-pub fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_torrent_metainfo) -> Option<&'a mut tr_torrent> {
+// [deviation: torrent.597] BUG-105: `Option<&tr_torrent>`, as tr_torrentFindFromId.
+pub fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_torrent_metainfo) -> Option<&'a tr_torrent> {
 //|     if (session == nullptr || metainfo == nullptr)
 //|     {
 //|         return nullptr;
@@ -3445,19 +3459,20 @@ pub fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_tor
 //|
 //|     return session->torrents().get(metainfo->info_hash());
     // SAFETY: as tr_torrentFindFromId.
-    return unsafe { session.torrents__2().get__2(metainfo.base.info_hash()).as_mut() };
+    return unsafe { session.torrents__2().get__2(metainfo.base.info_hash()).as_ref() };
 //| }
 }
 //|
 //| tr_torrent* tr_torrentFindFromMagnetLink(tr_session* session, char const* magnet_link)
 //| {
-pub fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Option<&[u8]>) -> Option<&'a mut tr_torrent> {
+// [deviation: torrent.597] BUG-105: `Option<&tr_torrent>`, as tr_torrentFindFromId.
+pub fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Option<&[u8]>) -> Option<&'a tr_torrent> {
 //|     return magnet_link == nullptr ? nullptr : session->torrents().get(magnet_link);
     let Some(magnet_link) = magnet_link else {
         return None;
     };
     // SAFETY: as tr_torrentFindFromId.
-    return unsafe { session.torrents__2().get__4(magnet_link).as_mut() };
+    return unsafe { session.torrents__2().get__4(magnet_link).as_ref() };
 //| }
 }
 //|
@@ -3989,6 +4004,8 @@ tr_logAddWarnTor!(tor_ref, shim::fmt_runtime(b"Couldn't call script '{path}': {e
 //|
 //| void callScriptIfEnabled(tr_torrent const* tor, TrScript type)
 //| {
+// RS-18 (C115): by design, port of `*secs_left <= 0U` on an unsigned value (means == 0, as upstream).
+#[allow(clippy::absurd_extreme_comparisons)]
 fn callScriptIfEnabled(tor: &tr_torrent, r#type: TrScript) {
 //|     using namespace script_helpers;
 // [no-equivalent: using-directive]
@@ -7156,8 +7173,11 @@ impl tr_torrent {
 //| {
 impl tr_torrent {
     // BUG-55c: the raw `files` range is read here (it moved from the file_piece_map setter); BUG-55a owns the signature of this function
-    #[allow(clippy::not_unsafe_ptr_arg_deref)]
-    pub fn set_file_priorities_queued(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
+    // [deviation: torrent.598] RS-18: `unsafe fn` (the `files` range is read); the callers' unsafe blocks moved (D-685)
+    /// # Safety
+    /// `files` must point to `file_count` readable `tr_file_index_t`.
+    // SAFETY: the contract is the `# Safety` section above
+    pub unsafe fn set_file_priorities_queued(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
 //|     auto const lock = unique_lock();
         let lock = self.session_lock();
 //|
@@ -8212,7 +8232,8 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->set_file_priorities(files, file_count, priority);
 // [deviation: torrent.591] BUG-13: the `&mut` is live for the whole call, so the signals are only queued here (BUG-11c order: never emit under a live `&mut`); the caller drains them with `tr_torrent::emit_pending_signals` after the borrow ends.
-tor.set_file_priorities_queued(files.as_ptr(), files.len() as tr_file_index_t, priority);
+// SAFETY: the pointer and length are those of the `files` slice (moved unsafe: the callee became `unsafe fn`, RS-18)
+unsafe { tor.set_file_priorities_queued(files.as_ptr(), files.len() as tr_file_index_t, priority) };
 
 //| }
 }

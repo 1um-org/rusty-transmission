@@ -519,7 +519,10 @@ return bformat!("&ip={}", B(ip));
 //|     tr_announce_request const& request,
 //|     tr_announce_response_func on_response)
 //| {
-pub fn tr_tracker_http_announce(session: *mut tr_session, request: &tr_announce_request, on_response: tr_announce_response_func) {
+/// # Safety
+/// `session` must point to a live `tr_session` for the call; the caller is on the session thread, as upstream.
+// SAFETY: the contract is the `# Safety` section above; callers pass the live session
+pub unsafe fn tr_tracker_http_announce(session: *mut tr_session, request: &tr_announce_request, on_response: tr_announce_response_func) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -1083,7 +1086,10 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|
 //| void tr_tracker_http_scrape(tr_session const* session, tr_scrape_request const& request, tr_scrape_response_func on_response)
 //| {
-pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+/// # Safety
+/// `session` must point to a live `tr_session` for the call; the caller is on the session thread, as upstream.
+// SAFETY: the contract is the `# Safety` section above; callers pass the live session
+pub unsafe fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
 //|     using namespace scrape_helpers;
 // [no-equivalent: using-directive]
 //|

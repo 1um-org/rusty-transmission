@@ -39,6 +39,11 @@ use crate::quark::*;
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
 // RS-06a: shared test helpers (rpc_test is a 1:1 port; the C++ lambdas that fill `response` are replaced by `exec_sync`).
+// RS-18 (C115): `crate::rpcimpl::tr_rpc_request_exec` became `unsafe fn`; this test-local safe wrapper (it shadows the glob import) holds the one unsafe block for the 8 call sites of this file, which pass the fixture's live session.
+fn tr_rpc_request_exec(session: *mut tr_session, request: &mut tr_variant, callback: Option<crate::rpcimpl::tr_rpc_response_func>) {
+    // SAFETY: every caller passes the live session of its fixture (`this.session_`), on the test thread, as before
+    unsafe { crate::rpcimpl::tr_rpc_request_exec(session, request, callback) };
+}
 /// Runs one request and returns the response the callback received (the handlers reply synchronously for the requests used here).
 fn exec_sync(session: *mut tr_session, request: &mut tr_variant) -> tr_variant {
     let response = std::sync::Arc::new(std::sync::Mutex::new(tr_variant::new()));
@@ -1834,7 +1839,8 @@ TEST_F!(RpcTest, Bug19SessionSetNumericRangeTable, |this| {
 TEST_F!(RpcTest, Bug19TorrentSetNumericRangeTable, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let ids = format!(r#""ids":[{id}],"#);
     const MAXV: i64 = i64::MAX;
     let table: [(&str, i64, i64); 8] = [
@@ -1855,7 +1861,8 @@ TEST_F!(RpcTest, Bug19TorrentSetNumericRangeTable, |this| {
 // A05-B1: an i64 torrent id above 2^31 must not wrap onto a real id.
 TEST_F!(RpcTest, Bug19TorrentIdIsNotNarrowed, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    let id = crate::torrent::torrent_from_ptr(tor).id() as i64;
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id() as i64;
     for wrapped in [(1i64 << 32) + id, (1i64 << 33) + id, -(1i64 << 32) + id] {
         let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{wrapped}],"fields":["id"]}},"id":777}}"#);
         let (code, text, _) = bug19_exec(this.session_, &req);
@@ -1867,7 +1874,8 @@ TEST_F!(RpcTest, Bug19TorrentIdIsNotNarrowed, |this| {
 // A05-B2: tracker ids are u32; 2^32 and -1 must not wrap onto tracker 0 or a huge id. Also file indices (rpcimpl.rs:1966).
 TEST_F!(RpcTest, Bug19TrackerAndFileIdsAreNotNarrowed, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let get = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{id}],"fields":["tracker_list","wanted"]}},"id":1}}"#);
     let (_, _, before) = bug19_exec(this.session_, &get);
     // file index 2^32+1 must not resolve to file 1
@@ -1891,7 +1899,8 @@ TEST_F!(RpcTest, Bug19TrackerAndFileIdsAreNotNarrowed, |this| {
 // A05-B4: a later successful tracker edit must not overwrite an earlier error.
 TEST_F!(RpcTest, Bug19TorrentSetKeepsFirstError, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let req = format!(
         r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_wanted":[99999],"tracker_add":["http://example.org/announce"]}},"id":2}}"#
     );
@@ -2106,7 +2115,8 @@ TEST_F!(RpcTest, Uns18GoldenBatch, |this| {
 TEST_F!(RpcTest, Uns18GoldenTorrentSetGet, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    let id = crate::torrent::torrent_from_ptr(tor).id();
+    // SAFETY: `tor` is the live torrent the fixture just created (moved unsafe: the callee became `unsafe fn`, RS-18)
+    let id = unsafe { crate::torrent::torrent_from_ptr(tor) }.id();
     let set = format!(
         r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"bandwidth_priority":1,"peer_limit":12,"download_limit":100,"download_limited":true,"upload_limit":50,"upload_limited":true,"honors_session_limits":false,"seed_ratio_limit":1.5,"seed_ratio_mode":1,"seed_idle_limit":13,"seed_idle_mode":1,"labels":["a","b"],"queue_position":0}},"id":1}}"#
     );

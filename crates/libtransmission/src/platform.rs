@@ -337,7 +337,10 @@ return bformat!("{}/{}", shim::B(&xdgConfigHome()), shim::B(appname));
 //|
 //| size_t tr_getDefaultConfigDirToBuf(char const* appname, char* buf, size_t buflen)
 //| {
-pub fn tr_getDefaultConfigDirToBuf(appname: *const c_char, buf: *mut u8, buflen: usize) -> usize {
+/// # Safety
+/// `appname` must be null or a NUL-terminated string; `buf` must be valid for writes of `buflen` bytes.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_getDefaultConfigDirToBuf(appname: *const c_char, buf: *mut u8, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_getDefaultConfigDir(appname != nullptr ? appname : ""), buf, buflen);
 let appname_sv = if !appname.is_null() {
     // SAFETY: appname is either null (checked first) or a NUL-terminated C string supplied by the caller.

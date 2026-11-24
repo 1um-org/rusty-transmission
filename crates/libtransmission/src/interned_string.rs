@@ -319,7 +319,10 @@ impl tr_interned_string {
 //|     {
 impl tr_interned_string {
     // Raw-pointer form: it has no caller now (UNS-07 moved the last one to `operator_ne__4`); a DC-03 candidate (unused public API is removed only in DC-03, PD-3)
-    pub fn operator_ne__3(&self, that: *const c_char) -> bool {
+    /// # Safety
+    /// `that` must be null or point to a NUL-terminated C string.
+    // SAFETY: the contract is the `# Safety` section above
+    pub unsafe fn operator_ne__3(&self, that: *const c_char) -> bool {
 //|         return *this != std::string_view{ that != nullptr ? that : "" };
         // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
         return self.operator_ne__4(if that.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(that) }) });

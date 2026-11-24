@@ -2424,7 +2424,10 @@ return peer_info.unwrap();
 //|     static void peer_callback_bt(tr_peerMsgs* const msgs, tr_peer_event const& event, void* const vs)
 //|     {
 impl tr_swarm {
-pub fn peer_callback_bt(msgs: *mut dyn tr_peerMsgs__virtual, event: &tr_peer_event, vs: *mut c_void) {
+/// # Safety
+/// `msgs` must be the live peer and `vs` the live swarm that peer-msgs hands to its callback; the caller is on the session thread.
+// SAFETY: the contract is the `# Safety` section above; peer-msgs passes its own peer and the swarm registered with it
+pub unsafe fn peer_callback_bt(msgs: *mut dyn tr_peerMsgs__virtual, event: &tr_peer_event, vs: *mut c_void) {
 // SAFETY: msgs and vs are the live peer and swarm handed to this callback by peer-msgs, as in upstream
 unsafe {
 //|         TR_ASSERT(msgs != nullptr);
@@ -2806,7 +2809,8 @@ for peer in unsafe { (*s).peers.iter() } {
 //|     }
 for (peer, event) in events {
     // the swarm is this peer's callback data, as `create_bit_torrent_peer` set it; no peer left the swarm since the walk
-    Self::peer_callback_bt(peer, &event, s as *mut c_void);
+    // SAFETY: `peer` is a live peer of this swarm and `s` is the swarm (see the comment above); moved unsafe: the callee became `unsafe fn` (RS-18)
+    unsafe { Self::peer_callback_bt(peer, &event, s as *mut c_void) };
 }
 } }
 //|
@@ -3008,7 +3012,10 @@ for peer in self.peers.iter() {
 //|         TR_ASSERT(peer != nullptr);
 //|         auto* s = static_cast<tr_swarm*>(vs);
 impl tr_swarm {
-pub fn peer_callback_webseed(peer: *mut dyn tr_peer__virtual, event: &tr_peer_event, vs: *mut c_void) {
+/// # Safety
+/// `peer` must be the live webseed peer and `vs` the live swarm that the webseed hands to its callback; the caller is on the session thread.
+// SAFETY: the contract is the `# Safety` section above; the webseed passes itself and the swarm registered with it
+pub unsafe fn peer_callback_webseed(peer: *mut dyn tr_peer__virtual, event: &tr_peer_event, vs: *mut c_void) {
 TR_ASSERT!(!peer.is_null());
 // SAFETY: vs is the live swarm handed to this callback at registration, as in upstream
 unsafe {

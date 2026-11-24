@@ -52,9 +52,12 @@ TEST_F!(P6RpcRegress, empty_batch_calls_back_once_with_invalid_request, |this| {
     let mut request = serde.parse(b"[]").unwrap();
     let calls: std::sync::Arc<std::sync::Mutex<Vec<tr_variant>>> = Default::default();
     let calls_c = calls.clone();
-    tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
-        calls_c.lock().unwrap().push(resp);
-    })));
+    // SAFETY: `this.session_` is the live session of the fixture (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe {
+        tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+            calls_c.lock().unwrap().push(resp);
+        })))
+    };
     let mut calls = calls.lock().unwrap();
     ASSERT_EQ!(1usize, calls.len());
     let map = calls[0].get_if::<tr_variant__Map>();

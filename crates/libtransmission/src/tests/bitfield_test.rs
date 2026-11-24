@@ -894,7 +894,8 @@ TEST!(Bitfield, sliceApiBug49, {
     bf.set_raw_slice(&[0xff, 0xff, 0xff]);
     EXPECT_EQ!(10usize, bf.count());
     let mut bf2 = tr_bitfield::new(10);
-    bf2.set_raw(bf_bytes_ptr(), 3);
+    // SAFETY: `bf_bytes_ptr()` points to the 3 bytes of the fixture array (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe { bf2.set_raw(bf_bytes_ptr(), 3) };
     EXPECT_EQ!(10usize, bf2.count());
     let mut bf3 = tr_bitfield::new(0);
     bf3.set_from_bool_slice(&[true, false, true, true]);

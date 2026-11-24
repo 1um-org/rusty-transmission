@@ -576,7 +576,10 @@ pub fn tr_logGetQueue_vec() -> Vec<tr_log_message> {
 //| void tr_logFreeQueue(tr_log_message* freeme)
 //| {
 // [no-equivalent: BUG-49 frees the list of tr_logGetQueue; kept only for tests/torrent_files_test.rs]
-pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
+/// # Safety
+/// `freeme` must be null or the head of a list returned by `tr_logGetQueue` (allocated by `Box::into_raw`), not freed before.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
 //|     while (freeme != nullptr)
 //|     {
     while !freeme.is_null() {
@@ -764,7 +767,11 @@ pub fn tr_logAddMessage_str(file: &'static str, line: i64, level: tr_log_level, 
 }
 // [no-equivalent: BUG-49 raw-pointer form of tr_logAddMessage_str, test-only caller left (tests/log_queue.rs); removal belongs to DC (TEST-ONLY); log.010]
 /// Interns the NUL-terminated `file` for the life of the process (so the repeat map key never dangles) and logs through `tr_logAddMessage_str`.
-pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
+///
+/// # Safety
+/// `file` must point to a NUL-terminated string.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
     static interned: std::sync::Mutex<BTreeMap<Vec<u8>, &'static str>> = std::sync::Mutex::new(BTreeMap::new());
     // SAFETY: file is a NUL-terminated source path (__FILE__), as upstream assumes; it is copied below.
     let bytes: &[u8] = unsafe { cstr_to_sv(file) };

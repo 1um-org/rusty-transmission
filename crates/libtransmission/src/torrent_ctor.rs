@@ -682,11 +682,14 @@ return tr_file_save__2(filename, &self.contents_, error);
 impl tr_ctor {
     pub fn init_torrent_priorities(&self, tor: &mut tr_torrent) {
 //|     tor.set_file_priorities(std::data(low_), std::size(low_), TR_PRI_LOW);
-        tor.set_file_priorities(self.low_.as_ptr(), self.low_.len(), TR_PRI_LOW);
+        // SAFETY: the pointer and length are those of the `low_` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tor.set_file_priorities(self.low_.as_ptr(), self.low_.len(), TR_PRI_LOW) };
 //|     tor.set_file_priorities(std::data(normal_), std::size(normal_), TR_PRI_NORMAL);
-        tor.set_file_priorities(self.normal_.as_ptr(), self.normal_.len(), TR_PRI_NORMAL);
+        // SAFETY: the pointer and length are those of the `normal_` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tor.set_file_priorities(self.normal_.as_ptr(), self.normal_.len(), TR_PRI_NORMAL) };
 //|     tor.set_file_priorities(std::data(high_), std::size(high_), TR_PRI_HIGH);
-        tor.set_file_priorities(self.high_.as_ptr(), self.high_.len(), TR_PRI_HIGH);
+        // SAFETY: the pointer and length are those of the `high_` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tor.set_file_priorities(self.high_.as_ptr(), self.high_.len(), TR_PRI_HIGH) };
 //| }
     }
 }
@@ -696,9 +699,11 @@ impl tr_ctor {
 impl tr_ctor {
     pub fn init_torrent_wanted(&self, tor: &mut tr_torrent) {
 //|     tor.init_files_wanted(std::data(unwanted_), std::size(unwanted_), false);
-        tor.init_files_wanted(self.unwanted_.as_ptr(), self.unwanted_.len(), false);
+        // SAFETY: the pointer and length are those of the `unwanted_` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tor.init_files_wanted(self.unwanted_.as_ptr(), self.unwanted_.len(), false) };
 //|     tor.init_files_wanted(std::data(wanted_), std::size(wanted_), true);
-        tor.init_files_wanted(self.wanted_.as_ptr(), self.wanted_.len(), true);
+        // SAFETY: the pointer and length are those of the `wanted_` vector (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tor.init_files_wanted(self.wanted_.as_ptr(), self.wanted_.len(), true) };
 //| }
     }
 }
