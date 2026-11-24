@@ -1,0 +1,36 @@
+diff --git a/ci-logs/miri-p4.log b/ci-logs/miri-p4.log
+index 014cd9c86..fc3a77a96 100644
+--- a/ci-logs/miri-p4.log
++++ b/ci-logs/miri-p4.log
+@@ -30170,3 +30170,31 @@ tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles	unsu
+       1 test-failed
+      51 timeout
+     284 unsupported
++=== miri.sh 2026-11-22T22:29:35Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T15:33:21Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T15:51:02Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T15:53:35Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T15:56:37Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T16:00:05Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
++=== miri.sh 2026-11-24T16:03:44Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=60s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++=== summary
++=== miri run: failing rows=0 known=0 xargs_rc=1
