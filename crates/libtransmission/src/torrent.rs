@@ -5257,8 +5257,8 @@ impl tr_torrent {
     /// `this` must be the live torrent just leaked from its Box (non-null, aligned), not yet in the session, with no
     /// other reference to it live; the caller is on the session thread or holds the session lock, as upstream.
     // SAFETY: the caller upholds the `# Safety` contract above
-    #[must_use]
     // INVARIANT: init() runs once, on the session thread, with the live owning session, before the torrent is published in torrents_.
+    #[must_use]
     pub unsafe fn init(this: *mut tr_torrent, ctor: &tr_ctor) -> bool {
         // SAFETY: this is live and unreferenced (contract); each `(*this)` step is a reborrow that ends with its
         // statement, so the root that addTorrent stores and the raw start decision see no live reference; the session

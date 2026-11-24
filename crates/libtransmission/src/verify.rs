@@ -626,6 +626,7 @@ impl tr_verify_worker {
             // leaves its function; the Rust thread would end silently and leave `verify_thread_id_` set, so the destructor polls forever.
             // The catch at the closure boundary writes one line naming the thread, then aborts (the form of BUG-109, session_thread.018).
             let thread = std::thread::spawn(move || {
+                // SAFETY: the worker is heap-pinned and outlives this thread (see the SAFETY note above the spawn); only the shared reference is used.
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || { let this_send = this_send; unsafe { &*this_send.get() }.verify_thread_func() }));
                 if let Err(payload) = r {
                     // the payload is never dropped (its Drop could panic again, outside this catch)
