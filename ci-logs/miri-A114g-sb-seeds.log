@@ -1,0 +1,24 @@
+=== sb h1 seeds 0..64
+rc=0
+      1 . 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered outtest result: ok; finished in 35.61s
+      1 . 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered outtest result: okTrying seed: 52
+      1 oktest result: 
+      1 oktest result: ; finished in 35.82sok. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out
+      1 oktest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out; finished in 35.17s
+      5 test result: 
+      1 test result: . 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered outok
+      1 test result: . 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered outok. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out; finished in 35.71s. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out
+      1 test result: . 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered outok. 2 passed; 0 failed; 0 ignored; 0 measured; 2233 filtered out; finished in 37.14s
+      1 test result: ; finished in 34.56sok
+=== sb p3 seeds 0..64 rate 0.02
+rc=0
+      1 . 3 passed; 0 failed; 0 ignored; 0 measured; 2232 filtered outtest result: ok; finished in 53.22s
+      1 ; finished in 53.78stest result: 
+      2 oktest result: 
+      1 oktest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2232 filtered out. 3 passed; 0 failed; 0 ignored; 0 measured; 2232 filtered out; finished in 52.76s
+      1 oktest result: okok
+      8 test result: 
+      1 test result: . 3 passed; 0 failed; 0 ignored; 0 measured; 2232 filtered outokok
+      1 test result: ; finished in 53.51sok
+      1 test result: ; finished in 54.05sok
+      3 test result: ok

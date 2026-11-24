@@ -24,3 +24,19 @@ First attempt was LOAD-BLOCKED (10 checks, 31.19 down to 26.64); resumed at load
 | Full ASan | `scripts/asan.sh test` (IN_CONTAINER=1, CARGO_TARGET_DIR=/w/target/linux-asan, ASAN_JOBS=4, ASAN_TEST_TIMEOUT=500, `docker run -d --name swa-a114-asan2`) | rc 0; 241 groups vs base 218; all 218 base rows identical (name, rc, class; 217 clean + ip_cache rc=1 allowed row); 23 new groups, all rc=0 clean (bug95..bug112 regress/model, hk46_regress, rw19c_wave2_regress, rw19d_model/regress); no harness or harness-test class line | ci-logs/asan-A114g2-full.log, .rc | 3.25 / 3.21 | 113 GiB |
 
 Notes: containers swa-a114-g0b and swa-a114-asan2 removed by name; tracked ci-logs/asan-p4.log (overwritten by asan.sh) restored with git checkout. One `git checkout -- ci-logs` (directory) was used after the G0 run to restore tracked logs. target/linux and target/linux-asan kept.
+
+## Miri (gate worker 114-G3), heavy slot heavyA2
+
+Script docs/audit/batches/A106/A114g-miri.sh in `docker run -d --name swa-a114-g3miri` (removed), `docker wait`; head f57834a90, nightly-2026-11-10 (miri ac8310ba64), MIRI_JOBS=4, 300 s per test, default seed, built from scratch in target/linux-nightly. Load start 2.58 (16:55), at checks 5.7 to 17.7 (G4 ran beside), end 14.88 (17:45). Part 1 = `scripts/miri.sh` over 17 modules (timer_test, bug95/98/98_panic/103 regress, rw31f_ev_loop_unit/loop_cases/golden, bug100_miri_model, bug102, bug102b, shim::conc, bug108 regress/condvar/mutex, bug106_model, rw19d_model), 167 rows each flavour. Part 2 = the 4 #[ignore]d base models with `--ignored` (form of J1-miri-ignored.sh). Part 3 = bug108 many-seeds 0..64 (h1 default rate; p3 rate 0.02), form of R108c-ms.sh. Logs ci-logs/miri-A114g-{sb,tb}{,-ignored,-seeds}.log (+ .rc, .tsv for part 1).
+
+| Class | SB | TB |
+|---|---|---|
+| clean | 124 | 127 |
+| ignored (native DISABLED cases) | 6 | 6 |
+| unsupported / ffi | 11 / 2 | 11 / 2 |
+| test-failed | 18 | 18 |
+| UB | 6 | 3 |
+
+UB rows are all bug100_miri_model old-form cases, exactly the header's expectation: SB close_old, close_new, close_drop_impl, ctor_roundtrip, fa_transmute, late_old; TB close_old, ctor_roundtrip, late_old. No UB in any fixed form, timer, loop, session-drop regress, shim::conc or bug108 row. Part 2 (expected UB, M-cases): SB 4/4 UB (b106_m5_base_direct_write, b106_race_base_direct_write, rw19d m1, rw19d m5); TB 3 UB (both bug106 base, rw19d m5) and rw19d m1 ok (as the model header says). Part 3: bug108 h1 and p3, seeds 0..64, SB and TB, rc 0 (no FAILING SEED).
+
+test-failed (same 18 names in the order below, SB and TB differ only in which timing-edge rows hit; no Undefined Behavior line in any): timer_test TimerTest_DISABLED_restartWithSameInterval, ..._restartWithDifferentInterval, RW31_earlierDeadlineFiresFirst, repeatingHonorsInterval, singleShotHonorsInterval (+ SB repeatingStop, TB RW31_timerSetFromInsideCallback); rw31f_golden ev_loop_unit (5: socket_wake_does_not_fire_timer_early, waker_coalesces_cross_thread_activations, event_free_races_fan_out_turn, event_free_races_queued_activation, wakes_at_most_one_per_poll_return), loop_cases l12, l8, thread_cases t1, t6, t8, t9, t11. Cause read from the outputs: real-clock expectations or watchdogs missed under Miri slowness with 4 parallel processes ("coalesce did not end within 10s", "T9 did not end within 20s", l8 order ["t60","t20"] vs ["t20","t60"]). Not UB. Not in the cell's earlier Miri logs: those (miri-C61r3, C77) classed the timer_test rows "unsupported: calling a function pointer through the FFI boundary", so timer/rw31f rows now run under Miri (port is a Rust loop) and fail on timing; track B's timeout/timing record applies. No DHT state-file row occurred (not in the module list). Not re-run.

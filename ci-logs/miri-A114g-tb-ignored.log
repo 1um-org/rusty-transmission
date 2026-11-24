@@ -1,0 +1,19 @@
+=== tb ignored tests::bug106_model::b106_m5_base_direct_write
+test tests::bug106_model::b106_m5_base_direct_write ... error: Undefined Behavior: Data race detected between (1) retag read on thread `tests::bug106_m` and (2) non-atomic write on thread `unnamed-2` at alloc58828+0x8
+   --> crates/libtransmission/src/tests/bug106_model.rs:55:13
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+   --> crates/libtransmission/src/tests/bug106_model.rs:70:9
+=== tb ignored tests::bug106_model::b106_race_base_direct_write
+test tests::bug106_model::b106_race_base_direct_write ... error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `unnamed-2` and (2) non-atomic read on thread `tests::bug106_m` at alloc58892+0x20
+   --> crates/libtransmission/src/tests/bug106_model.rs:168:22
+   --> crates/libtransmission/src/tests/bug106_model.rs:47:9
+    = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+=== tb ignored tests::rw19d_model::m1_whole_mut_unlocked_vs_locked_read
+test tests::rw19d_model::m1_whole_mut_unlocked_vs_locked_read ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2234 filtered out; finished in 1.21s
+=== tb ignored tests::rw19d_model::m5_shared_whole_vs_field_write
+test tests::rw19d_model::m5_shared_whole_vs_field_write ... error: Undefined Behavior: write access through <171803> at alloc58851[0x20] is forbidden
+    |         ^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+   --> crates/libtransmission/src/tests/rw19d_model.rs:191:18
+   --> crates/libtransmission/src/tests/rw19d_model.rs:174:9
+   --> crates/libtransmission/src/tests/rw19d_model.rs:186:13
