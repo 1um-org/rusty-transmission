@@ -13,7 +13,7 @@ Scripts: docs/audit/batches/C100/hang-loop.sh and loops.sh (from fbf921276, 16e0
 | 2b | race 500 | rw31e_session_close_racing_sigterm, RW31E_RACE_ROUNDS=500 | ok, 495.45 s, rc 0 (C100: 463 s) | race-A114g2.log | container 0.28 / 0.15 | |
 | 2c | close 300 | rw31e_session_close_always_answers_200, RW31E_CLOSE_ROUNDS=300 | ok, 344.71 s, rc 0 (C100: 337 s) | close-A114g2.log | 0.15 / 0.41 | |
 | 2d | W22 50/50 | rw31d_session_close_reply_is_flushed_before_the_server_is_freed, RW31D_CLOSE_ROUNDS=50 | ok, 1 passed, 47.42 s, rc 0 | w22-A114g2.log, .rc | 0.41 / 0.26 | 113 GiB |
-| 3 | signal parity | docs/audit/batches/C87/sigparity.sh | NOT RUN (see below) | - | - | |
+| 3 | signal parity | docs/audit/batches/A106/sigparity-a114.sh (copy with set -m, in-container loops, container swa-a114-sig; head 7a4821082) | rc 1: DIFF in all 4 cases (hup, int, term, term2); the only differing lines are the same 6 port startup stdout lines per case (tracker-cert notice 3, whitelist 2, Serving RPC); no fact differs. SigIgn 0000000200001000 and SigBlk 0000000000004003 identical for ref and port in every case. Same as C87/C100. | ci-logs/sigparity-A114g2.log, .rc | load 2.28 at start |
 
 Signal parity not run: C87/sigparity.sh runs `for`/`seq` loops and `sleep` on the host and names its containers swc-c87sig-*, both outside this task's rules (no host shell loops of any kind; Docker names swa-a114 only). Not worked around; the COORD decides (a container-side copy with swa-a114 names, or a rule exception).
 
