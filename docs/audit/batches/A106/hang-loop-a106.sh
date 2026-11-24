@@ -39,7 +39,7 @@ SPECS=(
   "s4_bug54|libtransmission|tests::bug54_regress|--lib|6|3|"
   "s4_c30_tor|libtransmission|tests::c30_tor_regress|--lib|6|3|"
   "s4_resume_test|libtransmission|tests::resume_test::|--lib|6|3|"
-  "s4_rw15c|libtransmission|tests::rw15c_regress|--lib|6|3|"
+  "s4_rw15c|libtransmission|tests::rw15b_regress::rw15c_regress::|--lib|6|3|"
   "s4_phase6|libtransmission|tests::phase6_regress|--lib|6|3|"
   "s4_rw22|libtransmission|tests::rw22_regress|--lib|6|3|"
   "s4_uns18|libtransmission|tests::uns18_regress|--lib|6|3|"
