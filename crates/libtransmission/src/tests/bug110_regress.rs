@@ -22,6 +22,7 @@ macro_rules! linux_only {
 
 linux_only! {
     use crate::tests::test_fixtures::test_deadline_scale;
+    use crate::torrent_metainfo::tr_torrent_metainfo;
     use crate::verify::*;
     use crate::web::*;
     use crate::shim::time::milliseconds;
