@@ -927,3 +927,4 @@ pub mod uns25_openssl_oracle;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod bug113_regress;
+pub mod bug110_regress;
