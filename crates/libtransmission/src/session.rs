@@ -4640,6 +4640,7 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
                 // [upstream-bug: UB-session-551]
                 // BUG-16b: the early level read is a function so a test can observe it (the bool accessor skipped levels 2-6)
 //|             tr_logSetLevel(static_cast<tr_log_level>(*val));
+                // [deviation: session.617] D-3610: INFO lines logged before the log queue is on go to stdout (accepted, D-12202)
                 apply_early_log_level(settings_map.unwrap());
 //|         }
             }
