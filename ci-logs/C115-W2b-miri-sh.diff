@@ -1,0 +1,22 @@
+diff --git a/scripts/miri.sh b/scripts/miri.sh
+index 754d8ee33..2b7084bee 100755
+--- a/scripts/miri.sh
++++ b/scripts/miri.sh
+@@ -9,7 +9,7 @@ set -uo pipefail
+ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ if [ -z "${IN_CONTAINER:-}" ]; then
+   exec "$root/scripts/dev.sh" env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-nightly \
+-    MIRI_TIMEOUT="${MIRI_TIMEOUT:-300}" MIRI_TREE="${MIRI_TREE:-}" MIRI_ONLY="${MIRI_ONLY:-.}" MIRI_SKIP="${MIRI_SKIP:-}" MIRI_JOBS="${MIRI_JOBS:-6}" bash /w/scripts/miri.sh "$@"
++    MIRI_TIMEOUT="${MIRI_TIMEOUT:-300}" MIRI_TREE="${MIRI_TREE:-}" MIRI_EXTRA="${MIRI_EXTRA:-}" MIRI_ONLY="${MIRI_ONLY:-.}" MIRI_SKIP="${MIRI_SKIP:-}" MIRI_JOBS="${MIRI_JOBS:-6}" bash /w/scripts/miri.sh "$@"
+ fi
+ cd /w
+ T="${MIRI_TIMEOUT:-300}"
+@@ -43,7 +43,7 @@ libs="$(ls $b/tr-*/*/out/lib*.a)"
+ gcc -shared -fPIC -O1 -o "$nat/libtrnative.so" -x c /w/scripts/miri-native/shims.c -x none \
+   -Wl,--whole-archive $libs -Wl,--no-whole-archive -lstdc++ -lpthread -ldl || { echo "native lib build failed"; exit 2; }
+ # -Zmiri-disable-isolation: tests use the real filesystem, clock, environment and (libc) getpid.
+-export MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so ${MIRI_TREE:+-Zmiri-tree-borrows}"
++export MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so ${MIRI_TREE:+-Zmiri-tree-borrows} ${MIRI_EXTRA:-}"
+ # Warm the test build under the final MIRIFLAGS before the parallel runs: on a clean target dir the parallel Miri processes
+ # otherwise rebuild the same dependency rlibs at once and some fail with "extern location ... does not exist" (HK-14).
+ cargo +"$NIGHTLY" miri test -p libtransmission --lib --no-run >/dev/null 2>&1

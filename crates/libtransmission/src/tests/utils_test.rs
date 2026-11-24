@@ -809,18 +809,18 @@ fn bug49_env_guard_restores_and_cstr_form_agrees() {
 // BUG-114: a read of a pipe that gets its data in chunks is short; tr_file_read_full continues until the buffer is full or EOF
 #[test]
 fn bug114_file_read_full_continues_short_reads_on_a_pipe() {
-    let mut fds = [0i32; 2];
-    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
-    let (rd, wr) = (fds[0], fds[1]);
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    let (reader, mut wr) = std::io::pipe().unwrap();
+    let rd = reader.as_raw_fd();
     let expected: Vec<u8> = (0u8..40).collect();
     let data = expected.clone();
     let writer = std::thread::spawn(move || {
         for chunk in data.chunks(7) {
-            let n = unsafe { libc::write(wr, chunk.as_ptr() as *const c_void, chunk.len()) };
-            assert_eq!(n as usize, chunk.len());
+            wr.write_all(chunk).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        unsafe { libc::close(wr) };
+        // wr is dropped here: EOF for the reader
     });
     // one tr_sys_file_read on the pipe is short (documents what upstream's single read would take for the whole file)
     let mut first = [0u8; 40];
@@ -839,5 +839,5 @@ fn bug114_file_read_full_continues_short_reads_on_a_pipe() {
     // at EOF with room left: the bytes read so far, no error
     let mut more = [0u8; 8];
     assert_eq!(tr_file_read_full(rd, &mut more[..], None), (0, true));
-    unsafe { libc::close(rd) };
+    drop(reader);
 }

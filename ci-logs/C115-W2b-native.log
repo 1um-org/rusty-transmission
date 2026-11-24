@@ -3,3 +3,4 @@ BUG-114 native tests at fix head (scripts/dev.sh cargo test, Linux container):
 -p libtransmission --lib -- tests::utils_test tests::file_test tests::dht_test: 67 passed, 0 failed
 -p daemon: all suites ok (11, 0, 6, 2, 1, 7, 6, 2, 0 passed; 0 failed), includes write_pidfile_reports_full_device
 Note: the regression test cannot fail on base: tr_file_read_full does not exist there; the test documents that one tr_sys_file_read on a chunked pipe is short (asserted n_first < 40).
+Rewrite of the test with std::io::pipe (no unsafe): bug114 test ok; scripts/count-unsafe.sh TOTAL unsafe=2450 (base 2450), MISSING 0; no LEDGER change.

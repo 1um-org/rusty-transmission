@@ -1297,3 +1297,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: in C++ a late write against a running reader is a data race on the member (latent, window of microseconds); in the port the same pattern is also a whole-object `&mut tr_session` against the session thread's `&`.
 - translated-as: BUG-101 H1 (DEV session.639): `bandwidthGroupRead` runs in the init closure on the session thread under the session lock. The remaining post-spawn writes are BUG-111 (next cell); the `rpc_server_` order is BUG-112 (latent, DEV session.640, no separate row).
 - status: partly fixed in port (BUG-101 H1, A106, integrated, not gated, not landed); the rest is BUG-111 (next cell)
+
+## UB-utils-114
+- upstream: libtransmission/utils.cc:170 (tr_file_read: one tr_sys_file_read of info->size bytes), libtransmission/file-posix.cc:629 (tr_sys_file_read: one read(2)); also file-posix.cc:503-508 (tr_sys_file_copy fallback assumes a full write)
+- rust: crates/libtransmission/src/utils.rs, file_posix.rs, crates/daemon/src/daemon.rs   (anchors `[deviation: utils.130]`, `[deviation: file_posix.130]`, `[deviation: daemon.280]`)
+- kind: logic
+- what: tr_file_read reads once and returns true with the buffer sized to the file even when read(2) returned fewer bytes; the copy fallback and the daemon pid write likewise assume a write is complete.
+- why-bug: read(2) and write(2) may transfer fewer bytes than asked (pipes, signals, some filesystems); the caller then holds a buffer part zeros (a state file or torrent read partly, e.g. 94 of 188 bytes of dht.dat under Miri seed 1003) with no error.
+- translated-as: fixed in port (BUG-114, DEV utils.130, file_posix.130, daemon.280): loops until size/EOF, short writes continued.
+- status: fixed in port (BUG-114, C115; Miri base timeout, head pass on seeds 1001/1003/1005, ci-logs/C115-W2b-*)
