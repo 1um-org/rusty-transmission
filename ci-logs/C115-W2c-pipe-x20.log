@@ -1,0 +1,43 @@
+warning: `libtransmission` (lib test) generated 12 warnings (4 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.48s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.01s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2247 filtered out; finished in 0.00s

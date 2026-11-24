@@ -815,18 +815,20 @@ fn bug114_file_read_full_continues_short_reads_on_a_pipe() {
     let rd = reader.as_raw_fd();
     let expected: Vec<u8> = (0u8..40).collect();
     let data = expected.clone();
+    let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
     let writer = std::thread::spawn(move || {
-        for chunk in data.chunks(7) {
-            wr.write_all(chunk).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+        // first chunk only; the rest is held back until the reader has done its first single read
+        wr.write_all(&data[..7]).unwrap();
+        go_rx.recv().unwrap();
+        wr.write_all(&data[7..]).unwrap();
         // wr is dropped here: EOF for the reader
     });
     // one tr_sys_file_read on the pipe is short (documents what upstream's single read would take for the whole file)
     let mut first = [0u8; 40];
     let mut n_first: u64 = 0;
     assert!(tr_sys_file_read(rd, &mut first[..], Some(&mut n_first), None));
-    assert!(n_first > 0 && n_first < 40);
+    assert_eq!(n_first, 7); // only the first chunk was in the pipe: deterministic short read
+    go_tx.send(()).unwrap();
     // the helper reads the rest: 40 bytes in all
     let mut buf = vec![0u8; 40 - n_first as usize];
     let (filled, ok) = tr_file_read_full(rd, &mut buf[..], None);
