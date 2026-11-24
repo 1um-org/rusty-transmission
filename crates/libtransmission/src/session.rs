@@ -6975,6 +6975,32 @@ pub(crate) mod init_hooks {
         }
     }
 }
+/// BUG-111 test hook (Rust-only; compiled into test builds only): a closure that a test registers for one config dir runs
+/// on the constructing thread inside `tr_session::new_with_rpc_func`, right after the session loop is registered (and, on
+/// the fixed code, the start gate posted) and before any of the constructor's field stores. It receives the session
+/// address. Keyed by the config dir; the entry is removed when it is taken. Same shape as init_hooks.
+#[cfg(test)]
+pub(crate) mod ctor_hooks {
+    use std::sync::{Mutex, PoisonError};
+    type Hook = Box<dyn FnOnce(usize) + Send>;
+    static CTOR_HOOKS: Mutex<Vec<(Vec<u8>, Hook)>> = Mutex::new(Vec::new());
+    /// Registers `f` for the session constructed in `config_dir` (replacing an earlier entry for that dir).
+    pub(crate) fn set(config_dir: &[u8], f: impl FnOnce(usize) + Send + 'static) {
+        let mut hooks = CTOR_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.retain(|(k, _)| k.as_slice() != config_dir);
+        hooks.push((config_dir.to_vec(), Box::new(f)));
+    }
+    /// Takes the entry for `config_dir`, if any, and runs it with `addr` and the lock released.
+    pub(crate) fn run(config_dir: &[u8], addr: usize) {
+        let hook = {
+            let mut hooks = CTOR_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+            hooks.iter().position(|(k, _)| k.as_slice() == config_dir).map(|i| hooks.swap_remove(i).1)
+        };
+        if let Some(f) = hook {
+            f(addr);
+        }
+    }
+}
 //| namespace
 //| {
 //| namespace load_torrents_helpers
@@ -8583,6 +8609,9 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         let this = this_ptr;
         // RW-31f S4c (design r4 sec. 2.7): the session loop registry entry, before anything can queue (web, rpc server)
         (*this).session_thread_.as_deref().unwrap().register_session_loop(this as usize, std::sync::Arc::clone(&(*this).session_mutex_));
+        // [deviation: session.641] BUG-111 test hook (test builds only): runs here, before every field store below
+        #[cfg(test)]
+        ctor_hooks::run(config_dir, this as usize);
         (*this).torrent_queue_ = tr_torrent_queue::new();
         // [deviation: session.590] SESSION-B11: owned mediator
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));

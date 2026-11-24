@@ -411,6 +411,11 @@ pub mod bug112_regress;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod bug111_regress;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod bug15a_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
