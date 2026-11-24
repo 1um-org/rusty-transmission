@@ -1,0 +1,11 @@
+# commit 9b13914ef, command python3 -I tools/gen-mods/gen_mods.py --check and python3 -I scripts/tests/gen-mods-selftest.py, load 12:45  up 83 days, 23:31, 3 users, load averages: 14.73 20.73 19.49
+modules: 103, test modules: 184
+gen_mods rc=0
+PASS current fixture passes (rc 0, want 0)
+PASS stale lib.rs line (pub mod error; removed) fails (rc 1, want 1)
+PASS stale tests/mod.rs line (pub mod announce_list_test; removed) fails (rc 1, want 1)
+PASS restored fixture passes again (rc 0, want 0)
+PASS new test file without a pub mod line fails (rc 1, want 1)
+PASS private set (rpc_conn, rpc_http) emitted as private mod (rc 0, want 0)
+all passed
+selftest rc=0
