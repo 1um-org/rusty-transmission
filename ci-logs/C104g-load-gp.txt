@@ -1,0 +1,4 @@
+10:56  up 81 days, 21:42, 3 users, load averages: 18.00 20.51 19.92
+/dev/disk3s5   460Gi   375Gi    36Gi    92%    7.6M  376M    2%   /System/Volumes/Data
+10:59  up 81 days, 21:45, 3 users, load averages: 14.89 17.50 18.70
+/dev/disk3s5   460Gi   377Gi    35Gi    92%    7.6M  363M    2%   /System/Volumes/Data

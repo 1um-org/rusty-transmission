@@ -1,0 +1,254 @@
+# swarm scenario u7-lpd-rs-to-ref  2026-11-16T16:19:12Z  profile=release  log-level=info  udp-route=0
+# git 2d0d932  rs binary: 3894472 Nov 16 12:18
+# reference image sha256:1c38d3cb4e96  dev image sha256:10f03e692552
+ Network p6i3_swarm Creating 
+ Network p6i3_swarm Created 
+ Volume p6i3_rs1-cfg Creating 
+ Volume p6i3_rs1-cfg Created 
+ Volume p6i3_rs1-dl Creating 
+ Volume p6i3_rs1-dl Created 
+ Volume p6i3_rs2-cfg Creating 
+ Volume p6i3_rs2-cfg Created 
+ Volume p6i3_rs2-dl Creating 
+ Volume p6i3_rs2-dl Created 
+ Volume p6i3_ref2-cfg Creating 
+ Volume p6i3_ref2-cfg Created 
+ Volume p6i3_ref2-dl Creating 
+ Volume p6i3_ref2-dl Created 
+ Volume p6i3_ref1-cfg Creating 
+ Volume p6i3_ref1-cfg Created 
+ Volume p6i3_ref1-dl Creating 
+ Volume p6i3_ref1-dl Created 
+ Container p6i3-rs2-1 Creating 
+ Container p6i3-ref1-1 Creating 
+ Container p6i3-ref2-1 Creating 
+ Container p6i3-rs1-1 Creating 
+ Container p6i3-tracker-1 Creating 
+ Container p6i3-ref1-1 Created 
+ Container p6i3-tracker-1 Created 
+ Container p6i3-rs1-1 Created 
+ Container p6i3-ref2-1 Created 
+ Container p6i3-rs2-1 Created 
+ Container p6i3-ref1-1 Starting 
+ Container p6i3-rs2-1 Starting 
+ Container p6i3-rs1-1 Starting 
+ Container p6i3-ref2-1 Starting 
+ Container p6i3-tracker-1 Starting 
+ Container p6i3-tracker-1 Started 
+ Container p6i3-ref1-1 Started 
+ Container p6i3-rs2-1 Started 
+ Container p6i3-rs1-1 Started 
+ Container p6i3-ref2-1 Started 
+# network p6i3_swarm internal=true
+# ---- driver
+ Volume p6i3_work Creating 
+ Volume p6i3_work Created 
+ Container p6i3-ref1-1 Running 
+ Container p6i3-rs2-1 Running 
+ Container p6i3-ref2-1 Running 
+ Container p6i3-tracker-1 Running 
+ Container p6i3-rs1-1 Running 
+ Container p6i3-webseed-1 Creating 
+ Container p6i3-dhtlab-1 Creating 
+ Container p6i3-dhtlab-1 Created 
+ Container p6i3-webseed-1 Created 
+ Container p6i3-webseed-1 Starting 
+ Container p6i3-dhtlab-1 Starting 
+ Container p6i3-webseed-1 Started 
+ Container p6i3-dhtlab-1 Started 
+ Container p6i3-driver-run-537461f10237 Creating 
+ Container p6i3-driver-run-537461f10237 Created 
+16:19:13 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+16:19:13 === scenario u7-lpd-rs-to-ref: U7 LPD: Rust seeds, reference leeches; no tracker, no DHT; peers found by multicast on the bridge
+16:19:13 payload lpd: 1 file(s), 4194304 bytes, ih c2038696b143
+16:25:53 CHECK FAILED round completed: SwarmError: deadline 400s exceeded: {'ref1': {'percent_done': 0.0, 'have_valid': 0, 'downloaded_ever': 0, 'peers_connected': 0}}
+16:25:54 EVIDENCE rs1>ref1 lpd (no tracker, multicast) :: {"peers": {"ref1": {}, "rs1": {}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}}
+16:25:54 FAIL scenario=u7-lpd-rs-to-ref payload=rs1>ref1 lpd (no tracker, multicast) check=round completed detail=SwarmError: deadline 400s exceeded: {'ref1': {'percent_done': 0.0, 'have_valid': 0, 'downloaded_ever': 0, 'peers_connected': 0}}
+16:25:54 RESULT scenario=u7-lpd-rs-to-ref status=FAIL rounds=1 passed=0 duration=400.7s
+
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+16:19:12.907 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+# ---- logs ref1
+[2026-11-16T16:19:12.907+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:19:12.907+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-16T16:19:12.907+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-16T16:19:12.907+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T16:19:12.907+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T16:19:12.907+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T16:19:12.907+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T16:19:12.907+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-16T16:19:12.907+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-16T16:19:12.907+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-16T16:19:12.907+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-16T16:19:12.907+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-16T16:19:12.907+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-16T16:19:13.604+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T16:19:13.604+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T16:19:13.604+0000] WRN tr-lpd.cc:269 Couldn't initialize IPv4 LPD: No such device (19) (tr-lpd.cc:269)
+[2026-11-16T16:19:13.604+0000] WRN tr-lpd.cc:283 Couldn't initialize IPv6 LPD: No such device (19) (tr-lpd.cc:283)
+[2026-11-16T16:19:42.910+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:19:42.910+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:12.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:12.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:12.907+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:12.907+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:12.909+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:12.909+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:42.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:42.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:12.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:12.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:42.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:42.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:12.910+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:12.910+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:42.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:42.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:12.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:12.912+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:42.911+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:53.989+0000] inf lpd.bin Removing torrent (torrent.cc:800)
+[2026-11-16T16:25:53.989+0000] inf lpd.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+[2026-11-16T16:19:12.973+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:19:12.973+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-16T16:19:12.973+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-16T16:19:12.973+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T16:19:12.973+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T16:19:12.973+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T16:19:12.973+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T16:19:12.973+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-16T16:19:12.973+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-16T16:19:12.973+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-16T16:19:12.973+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-16T16:19:12.973+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-16T16:19:12.974+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-16T16:19:13.605+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T16:19:13.605+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T16:19:13.605+0000] WRN tr-lpd.cc:269 Couldn't initialize IPv4 LPD: No such device (19) (tr-lpd.cc:269)
+[2026-11-16T16:19:13.605+0000] WRN tr-lpd.cc:283 Couldn't initialize IPv6 LPD: No such device (19) (tr-lpd.cc:283)
+[2026-11-16T16:19:42.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:19:42.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:12.977+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:42.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:20:42.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:12.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:12.975+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:42.978+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:21:42.978+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:42.978+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:22:42.978+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:42.977+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:23:42.977+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:12.979+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:12.979+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:42.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:24:42.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:12.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:42.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T16:25:42.976+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+# ---- logs rs1
+[2026-11-16T16:19:12.951+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:19:12.951+0000] inf session.rs:4509 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4509)
+[2026-11-16T16:19:12.951+0000] inf session.rs:4509 Listening to incoming peer connections on [::]:51413 (session.rs:4509)
+[2026-11-16T16:19:12.951+0000] inf tr_udp.rs:435 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:435)
+[2026-11-16T16:19:12.951+0000] inf tr_udp.rs:514 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:514)
+[2026-11-16T16:19:12.951+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T16:19:12.951+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T16:19:12.951+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-16T16:19:12.951+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-16T16:19:12.951+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-16T16:19:12.951+0000] inf daemon.rs:1765 Loading settings from '/cfg' (daemon.rs:1765)
+[2026-11-16T16:19:12.952+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-16T16:19:13.606+0000] inf tr_udp.rs:435 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:435)
+[2026-11-16T16:19:13.606+0000] inf tr_udp.rs:514 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:514)
+[2026-11-16T16:19:13.606+0000] WRN tr_lpd.rs:726 Couldn't initialize IPv4 LPD: No such device (19) (tr_lpd.rs:726)
+[2026-11-16T16:19:13.606+0000] WRN tr_lpd.rs:749 Couldn't initialize IPv6 LPD: No such device (19) (tr_lpd.rs:749)
+[2026-11-16T16:19:42.955+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:19:42.955+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:12.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:12.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:42.955+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:42.955+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:12.953+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:12.953+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:42.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:42.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:12.953+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:12.953+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:42.952+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:42.952+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:12.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:12.957+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:42.954+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:42.954+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:12.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:12.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:42.959+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:42.959+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:12.961+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:12.961+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:42.954+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:42.954+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:53.982+0000] inf lpd.bin Removing torrent (torrent.rs:4465)
+[2026-11-16T16:25:53.982+0000] inf lpd.bin Pausing torrent (torrent.rs:4287)
+# ---- logs rs2
+[2026-11-16T16:19:12.936+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:19:12.936+0000] inf session.rs:4509 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4509)
+[2026-11-16T16:19:12.936+0000] inf session.rs:4509 Listening to incoming peer connections on [::]:51413 (session.rs:4509)
+[2026-11-16T16:19:12.936+0000] inf tr_udp.rs:435 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:435)
+[2026-11-16T16:19:12.936+0000] inf tr_udp.rs:514 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:514)
+[2026-11-16T16:19:12.936+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T16:19:12.936+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T16:19:12.936+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-16T16:19:12.936+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-16T16:19:12.936+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-16T16:19:12.936+0000] inf daemon.rs:1765 Loading settings from '/cfg' (daemon.rs:1765)
+[2026-11-16T16:19:12.936+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-16T16:19:13.607+0000] inf tr_udp.rs:435 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:435)
+[2026-11-16T16:19:13.607+0000] inf tr_udp.rs:514 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:514)
+[2026-11-16T16:19:13.607+0000] WRN tr_lpd.rs:726 Couldn't initialize IPv4 LPD: No such device (19) (tr_lpd.rs:726)
+[2026-11-16T16:19:13.607+0000] WRN tr_lpd.rs:749 Couldn't initialize IPv6 LPD: No such device (19) (tr_lpd.rs:749)
+[2026-11-16T16:19:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:19:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:12.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:12.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:42.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:20:42.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:12.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:12.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:21:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:12.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:12.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:42.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:22:42.937+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:12.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:12.941+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:42.936+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:23:42.936+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:12.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:12.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:24:42.940+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:12.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:12.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:42.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T16:25:42.938+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)

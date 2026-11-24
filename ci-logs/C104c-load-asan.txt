@@ -1,0 +1,6 @@
+ASan start:
+ 6:12  up 81 days, 16:57, 3 users, load averages: 4.43 5.70 9.79
+/dev/disk3s5   460Gi   361Gi    51Gi    88%    6.7M  538M    1%   /System/Volumes/Data
+ASan end:
+ 6:18  up 81 days, 17:04, 3 users, load averages: 5.77 10.24 11.03
+/dev/disk3s5   460Gi   366Gi    47Gi    89%    6.7M  490M    1%   /System/Volumes/Data

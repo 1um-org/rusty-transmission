@@ -1,0 +1,108 @@
+# libevent absence C104g head 15212a09
+(b) G0 log tr-libevent-sys count:
+0
+gdc-arm64 tr-libevent-sys:
+0
+gdc-arm64 libevent|event_core:
+0
+gdc-amd64 tr-libevent-sys:
+0
+gdc-amd64 libevent|event_core:
+0
+ci-logs/docker-build-p5-arm64.log:
+0
+ci-logs/docker-build-p5-amd64.log:
+0
+Dockerfiles:
+== image arm64
+/usr/local/bin/transmission-daemon
+	linux-vdso.so.1 (0x0000ffff8922c000)
+	libcurl.so.4 => /lib/aarch64-linux-gnu/libcurl.so.4 (0x0000ffff88d50000)
+	libstdc++.so.6 => /lib/aarch64-linux-gnu/libstdc++.so.6 (0x0000ffff88ae0000)
+	libssl.so.3 => /lib/aarch64-linux-gnu/libssl.so.3 (0x0000ffff889b0000)
+	libcrypto.so.3 => /lib/aarch64-linux-gnu/libcrypto.so.3 (0x0000ffff88390000)
+	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffff88350000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000ffff882a0000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000ffff880e0000)
+	libnghttp3.so.9 => /lib/aarch64-linux-gnu/libnghttp3.so.9 (0x0000ffff88090000)
+	libnghttp2.so.14 => /lib/aarch64-linux-gnu/libnghttp2.so.14 (0x0000ffff88040000)
+	libidn2.so.0 => /lib/aarch64-linux-gnu/libidn2.so.0 (0x0000ffff87ff0000)
+	librtmp.so.1 => /lib/aarch64-linux-gnu/librtmp.so.1 (0x0000ffff87fb0000)
+	libssh2.so.1 => /lib/aarch64-linux-gnu/libssh2.so.1 (0x0000ffff87f40000)
+	libpsl.so.5 => /lib/aarch64-linux-gnu/libpsl.so.5 (0x0000ffff87f00000)
+	libgssapi_krb5.so.2 => /lib/aarch64-linux-gnu/libgssapi_krb5.so.2 (0x0000ffff87e90000)
+	libldap.so.2 => /lib/aarch64-linux-gnu/libldap.so.2 (0x0000ffff87e10000)
+	liblber.so.2 => /lib/aarch64-linux-gnu/liblber.so.2 (0x0000ffff87de0000)
+	libzstd.so.1 => /lib/aarch64-linux-gnu/libzstd.so.1 (0x0000ffff87d10000)
+	libbrotlidec.so.1 => /lib/aarch64-linux-gnu/libbrotlidec.so.1 (0x0000ffff87ce0000)
+	libz.so.1 => /lib/aarch64-linux-gnu/libz.so.1 (0x0000ffff87ca0000)
+	/lib/ld-linux-aarch64.so.1 (0x0000ffff891f0000)
+	libunistring.so.5 => /lib/aarch64-linux-gnu/libunistring.so.5 (0x0000ffff87aa0000)
+	libgnutls.so.30 => /lib/aarch64-linux-gnu/libgnutls.so.30 (0x0000ffff87840000)
+	libhogweed.so.6 => /lib/aarch64-linux-gnu/libhogweed.so.6 (0x0000ffff877d0000)
+	libnettle.so.8 => /lib/aarch64-linux-gnu/libnettle.so.8 (0x0000ffff87760000)
+	libgmp.so.10 => /lib/aarch64-linux-gnu/libgmp.so.10 (0x0000ffff876c0000)
+	libkrb5.so.3 => /lib/aarch64-linux-gnu/libkrb5.so.3 (0x0000ffff875d0000)
+	libk5crypto.so.3 => /lib/aarch64-linux-gnu/libk5crypto.so.3 (0x0000ffff87580000)
+	libcom_err.so.2 => /lib/aarch64-linux-gnu/libcom_err.so.2 (0x0000ffff87550000)
+	libkrb5support.so.0 => /lib/aarch64-linux-gnu/libkrb5support.so.0 (0x0000ffff87520000)
+	libsasl2.so.2 => /lib/aarch64-linux-gnu/libsasl2.so.2 (0x0000ffff874e0000)
+	libbrotlicommon.so.1 => /lib/aarch64-linux-gnu/libbrotlicommon.so.1 (0x0000ffff874a0000)
+	libp11-kit.so.0 => /lib/aarch64-linux-gnu/libp11-kit.so.0 (0x0000ffff872d0000)
+	libtasn1.so.6 => /lib/aarch64-linux-gnu/libtasn1.so.6 (0x0000ffff87290000)
+	libkeyutils.so.1 => /lib/aarch64-linux-gnu/libkeyutils.so.1 (0x0000ffff87260000)
+	libresolv.so.2 => /lib/aarch64-linux-gnu/libresolv.so.2 (0x0000ffff87230000)
+	libffi.so.8 => /lib/aarch64-linux-gnu/libffi.so.8 (0x0000ffff87200000)
+libevent-in-ldd:
+0
+0
+nm not in image
+== image amd64
+/usr/local/bin/transmission-daemon
+	libcurl.so.4 => /lib/x86_64-linux-gnu/libcurl.so.4 (0x00007fffff2f5000)
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007fffff08f000)
+	libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007ffffef7f000)
+	libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007ffffe942000)
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007ffffe915000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007ffffe721000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007ffffffc8000)
+	libnghttp3.so.9 => /lib/x86_64-linux-gnu/libnghttp3.so.9 (0x00007ffffe6f5000)
+	libnghttp2.so.14 => /lib/x86_64-linux-gnu/libnghttp2.so.14 (0x00007ffffe6c3000)
+	libidn2.so.0 => /lib/x86_64-linux-gnu/libidn2.so.0 (0x00007ffffe690000)
+	librtmp.so.1 => /lib/x86_64-linux-gnu/librtmp.so.1 (0x00007ffffe672000)
+	libssh2.so.1 => /lib/x86_64-linux-gnu/libssh2.so.1 (0x00007ffffe629000)
+	libpsl.so.5 => /lib/x86_64-linux-gnu/libpsl.so.5 (0x00007ffffe615000)
+	libgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x00007ffffe5bd000)
+	libldap.so.2 => /lib/x86_64-linux-gnu/libldap.so.2 (0x00007ffffe559000)
+	liblber.so.2 => /lib/x86_64-linux-gnu/liblber.so.2 (0x00007ffffe548000)
+	libzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x00007ffffe47e000)
+	libbrotlidec.so.1 => /lib/x86_64-linux-gnu/libbrotlidec.so.1 (0x00007ffffe470000)
+	libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x00007ffffe450000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007ffffe35e000)
+	libunistring.so.5 => /lib/x86_64-linux-gnu/libunistring.so.5 (0x00007ffffe176000)
+	libgnutls.so.30 => /lib/x86_64-linux-gnu/libgnutls.so.30 (0x00007ffffdf4d000)
+	libhogweed.so.6 => /lib/x86_64-linux-gnu/libhogweed.so.6 (0x00007ffffdf02000)
+	libnettle.so.8 => /lib/x86_64-linux-gnu/libnettle.so.8 (0x00007ffffdeac000)
+	libgmp.so.10 => /lib/x86_64-linux-gnu/libgmp.so.10 (0x00007ffffde20000)
+	libkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x00007ffffdd48000)
+	libk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x00007ffffdd1a000)
+	libcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x00007ffffdd14000)
+	libkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x00007ffffdd06000)
+	libsasl2.so.2 => /lib/x86_64-linux-gnu/libsasl2.so.2 (0x00007ffffdce8000)
+	libbrotlicommon.so.1 => /lib/x86_64-linux-gnu/libbrotlicommon.so.1 (0x00007ffffdcc5000)
+	libp11-kit.so.0 => /lib/x86_64-linux-gnu/libp11-kit.so.0 (0x00007ffffdb24000)
+	libtasn1.so.6 => /lib/x86_64-linux-gnu/libtasn1.so.6 (0x00007ffffdb0e000)
+	libkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x00007ffffdb07000)
+	libresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x00007ffffdaf3000)
+	libffi.so.8 => /lib/x86_64-linux-gnu/libffi.so.8 (0x00007ffffdae6000)
+libevent-in-ldd:
+0
+0
+nm not in image
+== nm on release transmission-daemon extracted from arm64 image (nm in dev image)
+256
+dynamic event_/evbuffer/evhttp count:
+0
+full-symtab count:
+0
+nm: /b/td: no symbols
