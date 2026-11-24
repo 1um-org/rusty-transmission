@@ -33,3 +33,9 @@ Base 474a8ef5e. Short transfer = a read(2)/write(2)/pread/pwrite that moves fewe
 
 ## Status line for PLAN-units-bugs.md (entry exists on `port` only, not on this base; add at integration)
 - Status (C115): done. `tr_file_read_full` loops until size/EOF (DEV utils.130), copy fallback and write_pidfile continue short writes (DEV file_posix.130, daemon.280). Miri seeds 1001/1003/1005: base loadsState tests time out at 400 s, head passes (ci-logs/C115-W2b-*). Pipe test bug114_file_read_full_continues_short_reads_on_a_pipe.
+
+## Evidence
+- Base timeouts (ci-logs/C115-W2b-base-*, results in C115-W2b-base-results.tsv; MIRI_TIMEOUT=400, load 17-23): seed 1001 ExpiredId timeout and stopsBootstrapping "pinged_ 3 vs 0"; seeds 1003 and 1005 loadsState and ExpiredId timeouts. Re-check at load 3-5 (ci-logs/C115-R5-base-1003.log, C115-R5-base-1005.log): ExpiredId timeout at 1003 reproduced, 1005 clean.
+- Head clean on all seeds 1001/1003/1005 (ci-logs/C115-W2b-head-*).
+- stopsBootstrappingWhenSwarmHealthIsGoodEnough at base 1e424ed54, seed 1001, WITH -Zmiri-no-short-fd-operations: PASS (ci-logs/C115-W2c-base-1001-noshort.log). Tied to short fd operations, recorded under BUG-114 (base fail 1001 without flag, pass with flag, head pass).
+- Pipe test made deterministic (writer holds the rest of the data until the reader's first single read; no sleeps): 20/20 passes in the container, ci-logs/C115-W2c-pipe-x20.log.
