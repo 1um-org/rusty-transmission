@@ -5,6 +5,7 @@
 # every loop, wait and sleep inside that one container (swa-a114-sig). Per run a fresh /cfg and /dl; the daemon is the child of a
 # `sh -c` (as in C87, where sh was pid 1); signals are sent with `kill` from the in-container driver to the pid in /cfg/d.pid
 # (C87: `docker exec <container> sh -c 'kill -S $(cat /cfg/d.pid)'`, same target pid, same container).
+# Note: `set -m` keeps the daemon's SIGINT/SIGQUIT at default (no inherited SIG_IGN); facts sigign/sigblk_after_start record SigIgn/SigBlk.
 #
 #   docs/audit/batches/A106/sigparity-a114.sh <worktree>
 #   env: REF_IMAGE (default rusty-transmission/reference:4.1.4), SKIP_BUILD=1 reuse <worktree>/target/linux/release/transmission-daemon
@@ -66,6 +67,9 @@ fi
 
 # ---------------- inside the container: all loops and waits live here ----------------
 SCR=/scr
+# Job control on: a background job of a non-interactive bash would otherwise start with SIGINT/SIGQUIT ignored (SIG_IGN), unlike
+# the C87 daemon (foreground child of pid-1 sh). Each run also records the daemon's SigIgn/SigBlk as facts.
+set -m
 BINP=/p/transmission-daemon
 
 start_c() { # impl case
@@ -110,6 +114,8 @@ run_case() { # impl case
   start_c "$impl" "$c" || { echo "start=FAIL" >>"$f.facts"; tail -5 /cfg/err >>"$f.log" 2>&1; kill -KILL "$(cat /cfg/d.pid 2>/dev/null)" 2>/dev/null; wait; return; }
   n=$(wc -l </cfg/err)
   echo "start_marker_err_lines=ok" >>"$f.facts"
+  echo "sigign_after_start=$(grep -m1 '^SigIgn:' /proc/"$(cat /cfg/d.pid)"/status | cut -f2)" >>"$f.facts"
+  echo "sigblk_after_start=$(grep -m1 '^SigBlk:' /proc/"$(cat /cfg/d.pid)"/status | cut -f2)" >>"$f.facts"
   case $c in
   hup)
     python3 -I -c "$EDIT_PY"
