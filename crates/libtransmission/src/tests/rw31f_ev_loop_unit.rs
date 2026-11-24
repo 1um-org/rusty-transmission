@@ -84,7 +84,8 @@ fn arg_of(c: &Ctx) -> *mut c_void {
 // SAFETY: arg is a Ctx made by `ctx` that the calling test keeps alive until its event is freed (or the base freed);
 // it is only read here.
 unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
-    let c = &*(arg as *const Ctx);
+    // SAFETY: arg is the Ctx the test keeps alive (see the function's SAFETY line); a shared read only
+    let c = unsafe { &*(arg as *const Ctx) };
     c.log.lock().unwrap().push(c.name);
     // a failed assertion in `then` must not unwind out of an extern "C" fn (that aborts): it is logged instead, so the
     // test's log assertion fails
@@ -873,7 +874,8 @@ struct Race {
 }
 // SAFETY: arg is the test's Arc<Race>, alive for the whole test (longer than every event and the base).
 unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
-    let r = &*(arg as *const Race);
+    // SAFETY: arg is the test's Arc<Race>, alive for the whole test; shared reads and atomics only
+    let r = unsafe { &*(arg as *const Race) };
     if r.freed.load(Ordering::SeqCst) {
         r.violations.fetch_add(1, Ordering::SeqCst);
     }
@@ -1166,7 +1168,8 @@ fn block() -> Arc<Block> {
 }
 // SAFETY: arg is the test's Arc<Block>, kept alive by the test until its looper has been joined.
 unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
-    let b = &*(arg as *const Block);
+    // SAFETY: arg is the test's Arc<Block>, alive until the looper is joined; shared reads and atomics only
+    let b = unsafe { &*(arg as *const Block) };
     b.entered.store(true, Ordering::SeqCst);
     let (m, cv) = &b.gate;
     let _ = cv.wait_timeout_while(m.lock().unwrap(), b.hold, |open| !*open);

@@ -1,0 +1,6 @@
+PASS current fixture passes (rc 0, want 0)
+PASS stale lib.rs line (pub mod error; removed) fails (rc 1, want 1)
+PASS stale tests/mod.rs line (pub mod announce_list_test; removed) fails (rc 1, want 1)
+PASS restored fixture passes again (rc 0, want 0)
+PASS new test file without a pub mod line fails (rc 1, want 1)
+all passed

@@ -8,6 +8,11 @@
 //   Rust code that replaced that C (link.rs stays byte-identical until S3 deletes the crate; its third test,
 //   zero_timeout_timer_fires_once, continues as golden L9 in rw31f_loop_cases.rs).
 // Evidence: docs/audit/batches/C100/S0-goldens.md.
+// 2026-11-24 RS-01 (D-12001): the file-level allow below is the only change; every body stays byte-identical (D-697).
+#![allow(
+    unsafe_op_in_unsafe_fn,
+    reason = "D-697: migrated C test bodies, `unsafe extern \"C\" fn` callback bodies kept 1:1"
+)]
 
 // =====================================================================================================================
 // regress.c (R1-R15)

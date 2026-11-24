@@ -12,6 +12,9 @@ step() {
   echo "==> $*"
 }
 
+step "[0] gen_mods check"
+python3 -I tools/gen-mods/gen_mods.py --check
+
 step "[a] cargo fmt --all --check"
 cargo fmt --all --check
 

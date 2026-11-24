@@ -43,11 +43,7 @@ ATTRS = """\
     unused_comparisons
 )]
 #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
-#![allow(
-    private_interfaces,
-    private_bounds,
-    mismatched_lifetime_syntaxes
-)]
+#![allow(private_interfaces, private_bounds, mismatched_lifetime_syntaxes)]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
 #![warn(unsafe_op_in_unsafe_fn)]
 #![allow(non_local_definitions)]
@@ -88,6 +84,15 @@ def present(directory, skip):
     return sorted(p.stem for p in directory.glob("*.rs") if p.stem not in skip)
 
 
+# Test files that another test file pulls in with `#[path = "..."] mod` (so they must not also be declared in tests/mod.rs):
+# port02c_ev_adapter (from port02c_timer_regress), rw15c..rw15f_regress (chain from rw15b_regress), rw31f_loop_cases and
+# rw31f_ev_loop_unit (from rw31f_golden), rw31f_thread_cases (from rw31f_golden/rw31f_migrated). HK-39, D-12001.
+NESTED_TESTS = {
+    "port02c_ev_adapter", "rw15c_regress", "rw15d_regress", "rw15e_regress", "rw15f_regress",
+    "rw31f_loop_cases", "rw31f_ev_loop_unit", "rw31f_thread_cases",
+}
+
+
 def ordered(ledger, files):
     # GEN_MODS_EXCLUDE="tr_strbuf,tests/bitfield_test" leaves the named modules out (temporary
     # switch for a run when a module in progress does not compile yet).
@@ -95,7 +100,7 @@ def ordered(ledger, files):
     # GEN_MODS_ONLY="a,b" keeps only the named modules (same temporary purpose).
     only = {x.strip() for x in os.environ.get("GEN_MODS_ONLY", "").split(",") if x.strip()}
     # tests/subprocess_test_program is the subprocess-test binary target (src/bin), not a test module
-    skip = skip | {"subprocess_test_program"}
+    skip = skip | {"subprocess_test_program"} | NESTED_TESTS
     files = [m for m in files if m not in skip and "tests/" + m not in skip]
     if only:
         files = [m for m in files if m in only]

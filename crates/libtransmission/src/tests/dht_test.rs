@@ -1612,7 +1612,9 @@ impl DhtTest__Bug96Api {
         let peer = [10u8, 1, 2, 3, 0x1a, 0xe1];
         match callback {
             // SAFETY: closure is the pointer given to periodic or search; info_hash and peer are live for the call
-            Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+            Some(cb) => unsafe {
+                cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len())
+            },
             None => counts.callback_none_.set(counts.callback_none_.get() + 1),
         }
     }
@@ -1629,9 +1631,10 @@ impl tr_dht__API for DhtTest__Bug96Api {
     // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         self.counts_.periodic_callbacks_.set(self.counts_.periodic_callbacks_.get() + 1);
-        Self::call_back(&self.counts_, callback, closure);
+        // SAFETY: callback and closure are the pair the dht object passed to periodic, forwarded unchanged to call_back
+        unsafe { Self::call_back(&self.counts_, callback, closure); }
         // SAFETY: tosleep is the live local the dht object passed
-        *tosleep = 1;
+        unsafe { *tosleep = 1; }
         0
     }
     fn ping_node(&mut self, _sa: tr_dht__PingAddr) -> i32 {
@@ -1640,7 +1643,8 @@ impl tr_dht__API for DhtTest__Bug96Api {
     // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         self.counts_.search_callbacks_.set(self.counts_.search_callbacks_.get() + 1);
-        Self::call_back(&self.counts_, callback, closure);
+        // SAFETY: callback and closure are the pair the dht object passed to search, forwarded unchanged to call_back
+        unsafe { Self::call_back(&self.counts_, callback, closure); }
         0
     }
     // SAFETY: the caller upholds the trait's `# Safety` contract; this API touches no library state

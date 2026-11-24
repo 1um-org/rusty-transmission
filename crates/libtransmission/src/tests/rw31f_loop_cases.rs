@@ -8,6 +8,8 @@
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 // 2026-11-22: L12 changed once by OWNER ruling HK-42 (test assumption, not loop behaviour), see
 // docs/audit/batches/C100/HK-42-note.md.
+// 2026-11-24 RS-01 (D-12001): `on_ctx` and `on_timer` bodies wrapped in `unsafe { }` blocks (unsafe_op_in_unsafe_fn); no
+// token outside the added blocks and SAFETY lines changed, no case and no assertion touched.
 // 2026-11-22: the harness k() (not a case) calibrated once per binary by OWNER ruling HK-41 part a, see
 // docs/audit/batches/C100/HK-41-note.md.
 // 2026-11-22: L6 (its "loop is now blocked" wait: the 100 ms sleep became a wait on the polling test hook) and the
@@ -135,7 +137,8 @@ fn arg_of(c: &Ctx) -> *mut c_void {
 // SAFETY: arg is a Ctx made by `ctx` that the calling case keeps alive until its event is freed (or the base has run
 // the once event); it is only read here.
 unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
-    let c = &*(arg as *const Ctx);
+    // SAFETY: arg is the Ctx the case keeps alive (see the function's SAFETY line); a shared read only
+    let c = unsafe { &*(arg as *const Ctx) };
     c.log.lock().unwrap().push(c.name);
     c.whats.lock().unwrap().push(what);
     (c.then)();
@@ -459,7 +462,8 @@ fn l8_loop_0_exits_when_empty_after_the_last_timer() {
 // above the unsafe block (link.rs is outside the count).
 // SAFETY: arg is the case's `count`, live for the loop runs that fire this event.
 unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
-    *(arg as *mut c_int) += 1;
+    // SAFETY: arg is the case's `count`, live for the loop runs that fire this event; only this callback writes it then
+    unsafe { *(arg as *mut c_int) += 1; }
 }
 
 #[test]
