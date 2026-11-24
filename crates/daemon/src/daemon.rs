@@ -1086,7 +1086,16 @@ pub(crate) fn write_pidfile(path: &[u8], pid: &[u8]) -> Result<(), PidFileFailur
         return Err(PidFileFailure { created: false, error });
     }
     let mut written: u64 = 0;
-    let wrote = tr_sys_file_write(fp, pid, Some(&mut written), Some(&mut error));
+    // [deviation: daemon.280] BUG-114: a short write is continued until the whole pid is written or a write makes no progress
+    let mut wrote = tr_sys_file_write(fp, pid, Some(&mut written), Some(&mut error));
+    while wrote && written > 0 && written < pid.len() as u64 {
+        let mut more: u64 = 0;
+        wrote = tr_sys_file_write(fp, &pid[written as usize..], Some(&mut more), Some(&mut error));
+        if more == 0 {
+            break;
+        }
+        written = written.wrapping_add(more);
+    }
     let closed = tr_sys_file_close(fp, Some(&mut error));
     if wrote && closed && written == pid.len() as u64 {
         return Ok(());

@@ -933,6 +933,23 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
             break;
 //|                 }
         }
+        // [deviation: file_posix.130]
+        // [p6-fix: BUG-114] a short write is continued until all bytes read are written (upstream takes it as an error below)
+        let mut write_failed = false;
+        while bytes_written < bytes_read {
+            let mut more: u64 = 0;
+            if !tr_sys_file_write(out, &buf[bytes_written as usize..bytes_read as usize], Some(&mut more), error.as_deref_mut()) {
+                write_failed = true;
+                break;
+            }
+            if more == 0 {
+                break;
+            }
+            bytes_written = bytes_written.wrapping_add(more);
+        }
+        if write_failed {
+            break;
+        }
 //|
         // [deviation: file_posix.105]
         // [p6-fix: BUG-36] 0 bytes read (source shorter than stat said) or a short/zero write makes no progress: fail instead of looping forever

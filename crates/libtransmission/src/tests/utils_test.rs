@@ -805,3 +805,39 @@ fn bug49_env_guard_restores_and_cstr_form_agrees() {
     assert!(r.is_err());
     assert_eq!(std::env::var(KEY).unwrap(), "outer");
 }
+
+// BUG-114: a read of a pipe that gets its data in chunks is short; tr_file_read_full continues until the buffer is full or EOF
+#[test]
+fn bug114_file_read_full_continues_short_reads_on_a_pipe() {
+    let mut fds = [0i32; 2];
+    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+    let (rd, wr) = (fds[0], fds[1]);
+    let expected: Vec<u8> = (0u8..40).collect();
+    let data = expected.clone();
+    let writer = std::thread::spawn(move || {
+        for chunk in data.chunks(7) {
+            let n = unsafe { libc::write(wr, chunk.as_ptr() as *const c_void, chunk.len()) };
+            assert_eq!(n as usize, chunk.len());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        unsafe { libc::close(wr) };
+    });
+    // one tr_sys_file_read on the pipe is short (documents what upstream's single read would take for the whole file)
+    let mut first = [0u8; 40];
+    let mut n_first: u64 = 0;
+    assert!(tr_sys_file_read(rd, &mut first[..], Some(&mut n_first), None));
+    assert!(n_first > 0 && n_first < 40);
+    // the helper reads the rest: 40 bytes in all
+    let mut buf = vec![0u8; 40 - n_first as usize];
+    let (filled, ok) = tr_file_read_full(rd, &mut buf[..], None);
+    assert!(ok);
+    assert_eq!(filled, buf.len());
+    let mut all = first[..n_first as usize].to_vec();
+    all.extend_from_slice(&buf);
+    assert_eq!(all, expected);
+    writer.join().unwrap();
+    // at EOF with room left: the bytes read so far, no error
+    let mut more = [0u8; 8];
+    assert_eq!(tr_file_read_full(rd, &mut more[..], None), (0, true));
+    unsafe { libc::close(rd) };
+}

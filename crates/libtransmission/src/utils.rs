@@ -639,6 +639,24 @@ return Some(old_locale);
 //|
 //| // ---
 //|
+// [deviation: utils.130]
+// [no-equivalent: BUG-114] Reads into `buf` until it is full, EOF (a read of 0 bytes) or an error; returns (bytes read, no error).
+// Upstream's single tr_sys_file_read takes a short read (pipe, signal, Miri's short fd reads) for the whole file.
+pub fn tr_file_read_full(fd: tr_sys_file_t, buf: &mut [u8], mut error: Option<&mut tr_error>) -> (usize, bool) {
+    let mut filled: usize = 0;
+    while filled < buf.len() {
+        let mut n_read: u64 = 0;
+        if !tr_sys_file_read(fd, &mut buf[filled..], Some(&mut n_read), error.as_deref_mut()) {
+            return (filled, false);
+        }
+        if n_read == 0 {
+            break;
+        }
+        filled = filled.wrapping_add(n_read as usize);
+    }
+    (filled, true)
+}
+
 //| bool tr_file_read(std::string_view filename, std::vector<char>& contents, tr_error* error)
 //| {
 pub fn tr_file_read(filename: &[u8], contents: &mut Vec<u8>, error: Option<&mut tr_error>) -> bool {
@@ -726,7 +744,11 @@ let Ok(size) = usize::try_from(info.as_ref().unwrap().size) else {
 contents.resize(size, 0);
 //|     if (!tr_sys_file_read(fd, std::data(contents), info->size, nullptr, error))
 //|     {
-if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
+// [deviation: utils.130] BUG-114: upstream reads once and takes a short read for the whole file; tr_file_read_full loops until `size` bytes or EOF
+// (a file that shrank after the stat keeps the bytes read), a failed read is the failure of the call
+let (filled, read_ok) = tr_file_read_full(fd, &mut contents[..], error.as_deref_mut());
+contents.truncate(filled);
+if !read_ok {
 //|         tr_logAddError(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
