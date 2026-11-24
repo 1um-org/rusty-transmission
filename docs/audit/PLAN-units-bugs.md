@@ -751,7 +751,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   - tests, stack local (1): `tests/b67_sh_golden.rs:1083` (`let rl = RecursiveMutex::new()`, owner is the test frame; not a holder that can outlive the guard, but not Arc or static).
   - Every production owner keeps the object alive through the guard's `Arc` (`RecursiveRawGuard`), so no path frees it while `release` runs.
 - Fix form to consider: BUG-108 part 3's one-`UnsafeCell` form (the fields behind one cell, so `release` takes no protector over the padding). Hardening candidate only; no test reaches it today.
-- Status: open; next cell (not this cell).
+- Status: fix committed on C115-B113 (b29e79c74; test 41f7c1abf `tests::bug113_regress`, DEV shim.conc.005); Miri base-fail/head-pass UNRUN (load 28 >= 20 at the time); unsafe in shim +2, count-unsafe total 2451 unchanged.
 - Home: next cell.
 - Source: `git show 5bca0c66:docs/audit/batches/A106/RV108w-review.md` (section "Findings outside the unit", and the notify table rows 6-7).
 
