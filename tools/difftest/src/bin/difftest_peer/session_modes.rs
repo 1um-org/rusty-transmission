@@ -40,6 +40,7 @@ const V1_HASH: &[u8] = b"fa5794674a18241bec985ddc3390e3cb171345e4";
 const MAX_WAIT_SECS: u64 = 20;
 
 pub struct Session {
+    // INVARIANT: the harness session; teardown() is called after every use.
     session: *mut tr_session,
     benc: Vec<u8>,
     dir: String,

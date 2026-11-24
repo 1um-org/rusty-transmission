@@ -482,6 +482,7 @@ fn session(&self) -> &tr_session {
     // SAFETY: session_ is the live session that owns this object and outlives it, as upstream requires; the &tr_session is a temporary borrow for one call. Every reader runs on the session thread with no session `&mut` above it and only reads (RW-19c wave 2 trace, docs/audit/batches/A106/RW-19c-wave2-design.md sec. 4).
     unsafe { &*self.session_ }
 }
+// INVARIANT: session is the live session creating udp_core_; stored in that session's udp_core_ field.
 pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
     let mut this = Self {
         udp_port_: udp_port,

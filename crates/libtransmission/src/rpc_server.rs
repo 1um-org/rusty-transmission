@@ -555,6 +555,7 @@ struct EvState {
 }
 
 struct Inner {
+    // INVARIANT: the session that owns this server in rpc_server_; closures hold only a Weak and upgrade on the session thread, so none runs after the server is dropped.
     session: *mut tr_session,
     /// BUG-80 round 2: the server's one `Weak`, owned through an Arc. `run_in_session` (any thread) clones only the Arc (atomic count); the Weak inside is cloned (`weak()`), upgraded and dropped on the session thread only
     weak_self: Arc<SessionWeak>,

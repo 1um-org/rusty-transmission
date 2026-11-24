@@ -610,6 +610,7 @@ impl tr_announcer_impl {
     /// # Safety
     /// `session_in` must point to a live session, and `announcer_udp` must outlive the returned announcer.
     // SAFETY: the contract is documented above
+        // INVARIANT: session_in is the live session; announcer_udp is the session's announcer_udp_ box, which outlives the returned root.
     pub unsafe fn new(session_in: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> std::ptr::NonNull<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             session: session_in,
@@ -1018,7 +1019,9 @@ pub struct tr_announcer_impl {
     scrape_info_: std::collections::BTreeMap<tr_interned_string, Box<tr_scrape_info>>,
     // [gap: Rust-only] RW-20 rest: the per-torrent announcer state, keyed by torrent id (upstream: `tr_torrent::torrent_announcer`, a raw pointer owned by the announcer)
     torrents_: std::collections::HashMap<tr_torrent_id_t, Box<tr_torrent_announcer>>,
+    // INVARIANT: owned by the same session, declared after announcer_ and dropped after it (closeImplPart2), so it outlives this announcer.
     announcer_udp_: *mut (dyn tr_announcer_udp + 'static),
+    // INVARIANT: the session that owns this announcer in announcer_; it is dropped before the session is freed.
     pub session: *mut tr_session,
     // [gap: Rust-only] RW-20 rest (B79): the completion gate (see CompletionGate) and the announcer's own root pointer (the
     // `Box::into_raw` pointer that the timer and the root also hold), which the transport closures capture as upstream's
@@ -1714,6 +1717,7 @@ pub byteCounts: [u64; 3],
 pub trackers: Vec<tr_tracker>,
 pub current_tracker_index_: Option<usize>,
 pub tor_id: tr_torrent_id_t,
+// INVARIANT: the session of the announcer that owns this tier; the tier is dropped (removeTorrent) before its torrent leaves the session.
 pub session: *mut tr_session,
 pub scrapeAt: i64,
 pub lastScrapeStartTime: i64,

@@ -234,6 +234,7 @@ pub struct tr_session__BoundSocket {
 //|             : session_{ session }
 //|         {
 impl tr_session__AltSpeedMediator {
+    // INVARIANT: session is the live session being built; null only in the placeholder replaced at new_with_rpc_func (session.rs:8586) before any callback can run.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }
@@ -257,6 +258,7 @@ impl tr_session__AltSpeedMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__AltSpeedMediator {
+    // INVARIANT: points at the session whose alt_speeds_ field owns this mediator; the session outlives it (tr_sessionClose drops alt_speeds_ before the allocation is freed).
     pub session_: *mut tr_session,
 }
 impl tr_session_alt_speeds__Mediator for tr_session__AltSpeedMediator {
@@ -276,6 +278,7 @@ impl tr_session_alt_speeds__Mediator for tr_session__AltSpeedMediator {
 //|             : session_{ session }
 //|         {
 impl tr_session__AnnouncerUdpMediator {
+    // INVARIANT: this is the live session being built; the mediator is moved into announcer_udp_, a field of that session.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }
@@ -326,6 +329,7 @@ impl tr_session__AnnouncerUdpMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__AnnouncerUdpMediator {
+    // INVARIANT: the session owns the tr_announcer_udp that owns this mediator; session outlives it.
     pub session_: *mut tr_session,
 }
 impl tr_announcer_udp__Mediator for tr_session__AnnouncerUdpMediator {
@@ -349,6 +353,7 @@ impl tr_announcer_udp__Mediator for tr_session__AnnouncerUdpMediator {
 //|             : session_{ session }
 //|         {
 impl tr_session__DhtMediator {
+    // INVARIANT: this is the live session creating dht_ on the session thread; the mediator is handed to tr_dht::create and not kept elsewhere.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { base: tr_dht__Mediator::new(), session_: session };
 //|         }
@@ -409,6 +414,7 @@ impl tr_session__DhtMediator {
 #[repr(C)]
 pub struct tr_session__DhtMediator {
     pub base: tr_dht__Mediator,
+    // INVARIANT: session owns dht_ which owns this mediator (freed in tr_dht_impl::drop); session outlives it.
     pub session_: *mut tr_session,
 }
 impl tr_dht__Mediator__virtual for tr_session__DhtMediator {
@@ -446,6 +452,7 @@ impl tr_dht__Mediator__virtual for tr_session__DhtMediator {
 //|             : session_{ session }
 //|         {
 impl tr_session__PortForwardingMediator {
+    // INVARIANT: this is the live session being built; the mediator is moved into port_forwarding_.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }
@@ -524,6 +531,7 @@ impl tr_session__PortForwardingMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__PortForwardingMediator {
+    // INVARIANT: session owns port_forwarding_ which owns this mediator; session outlives it.
     pub session_: *mut tr_session,
 }
 impl tr_port_forwarding__Mediator for tr_session__PortForwardingMediator {
@@ -600,6 +608,7 @@ impl tr_torrent_queue__Mediator for tr_session__QueueMediator<'_> {
 //|             : session_{ session }
 //|         {
 impl tr_session__WebMediator {
+    // INVARIANT: this is the live session; the Send copy is owned by tr_web, the field copy by the session.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }
@@ -632,6 +641,7 @@ impl tr_session__WebMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__WebMediator {
+    // INVARIANT: points at the session that owns web_ (or the web_mediator_ field); the curl thread is joined in closeImplPart2 (web_.take()) before the session is freed, and the Send/Sync impls rely on that.
     pub session_: *mut tr_session,
 }
 impl tr_web__Mediator for tr_session__WebMediator {
@@ -790,6 +800,7 @@ impl tr_session__LpdMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__LpdMediator {
+    // INVARIANT: session owns lpd_ which owns this mediator; session outlives it.
     pub session_: *mut tr_session,
 }
 impl tr_lpd__Mediator for tr_session__LpdMediator {
@@ -824,6 +835,7 @@ impl tr_lpd__Mediator for tr_session__LpdMediator {
 //|             : session_{ session }
 //|         {
 impl tr_session__IPCacheMediator {
+    // INVARIANT: this is the live session being built; ownership moves into tr_ip_cache::create.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }
@@ -892,6 +904,7 @@ impl tr_session__IPCacheMediator {
 //|     };
 #[repr(C)]
 pub struct tr_session__IPCacheMediator {
+    // INVARIANT: session owns ip_cache_ which owns this mediator; ip_cache_ is dropped on the session thread (closeImplPart2) before the session is freed.
     pub session_: *mut tr_session,
 }
 impl tr_ip_cache__Mediator for tr_session__IPCacheMediator {
@@ -966,6 +979,7 @@ impl tr_session__tr_udp_core {
 #[repr(C)]
 pub struct tr_session__tr_udp_core {
     pub udp_port_: tr_port,
+    // INVARIANT: session owns udp_core_ (field); this object never outlives the session.
     pub session_: *mut tr_session,
     pub udp4_socket_: tr_socket_t,
     pub udp6_socket_: tr_socket_t,
@@ -8519,6 +8533,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> *mut Self {
 // [deviation: session.613] BUG-89: the constructor also takes the RPC callback pair, so it is in the session before
 // any start of the RPC server is queued (setSettings in initImpl; for a direct call with rpc-enabled,
 // tr_rpc_server::start below, BUG-112) (tr_sessionInitWithRPCCallback)
+// INVARIANT: the returned pointer stays valid until the single tr_sessionClose; the caller drops every holder (watchdir handler, speed probe, SessionRef copies) first.
 // [deviation: session.619] BUG-101: returns the raw pointer of Box::into_raw below (upstream's `new` result), the same
 // pointer the timers capture; rebuilding a Box from it after the timers were started gave the session a second pointer
 // lineage for its life (Stacked Borrows: the Box retag invalidates the timers' pointer)

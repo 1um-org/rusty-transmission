@@ -738,6 +738,7 @@ pub struct tr_peerIo {
     got_error_: tr_peerIo__GotError,
     did_write_: tr_peerIo__DidWrite,
     can_read_: tr_peerIo__CanRead,
+    // INVARIANT: the session of the peer manager that owns every holder of this io (handshake, peer msgs); all holders are dropped before the session is freed, and session_mutex_ outlives them.
     session_: *mut tr_session,
     outbuf_: tr_peerIo__PeerBuffer,
     inbuf_: tr_peerIo__PeerBuffer,
@@ -941,6 +942,7 @@ impl tr_peerIo {
 //|     bool is_seed)
 //| {
 impl tr_peerIo {
+    // INVARIANT: session is live and is locked (unique_lock) for the duration of create().
     pub(crate) fn create(session: *mut tr_session, socket: tr_peer_socket, parent: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, is_seed: bool) -> shim::SharedPtr<tr_peerIo> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());

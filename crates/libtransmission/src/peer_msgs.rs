@@ -1107,6 +1107,7 @@ type ReadResult = (ReadState, usize);
 impl tr_peerMsgsImpl {
     // [deviation: peer_msgs.477] RW-15f item 6: the callback and its data come as one PeerSink
     // [deviation: peer_msgs.479] RW-19b S7a (16-C3): the torrent comes as `&tr_torrent` (upstream `tr_torrent&`); `tor_` is the session table's pointer to it (its Box root, S5), looked up by id, not a pointer derived from the parameter, so the peer's later writes through `tor_` do not go through a shared (read-only) borrow.
+    // INVARIANT: torrent_in is live; tor_ is the session table's pointer to it, looked up by id.
     pub fn new(torrent_in: &tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink, weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>) -> Self {
 //|         : tr_peerMsgs{ torrent_in,           std::move(peer_info_in), peer_id, io_in->is_encrypted(),
 //|                        io_in->is_incoming(), io_in->is_utp() }
@@ -1968,6 +1969,7 @@ pub struct tr_peerMsgsImpl {
     ut_pex_id_: u8,
     ut_metadata_id_: u8,
     dht_port_: tr_port,
+    // INVARIANT: the torrent of this peer's swarm; peers are closed (swarm stop/doomed) before freeTorrent frees the torrent.
     tor_: *mut tr_torrent,
     io_: shim::SharedPtr<tr_peerIo>,
     peer_requested_: VecDeque<peer_request>,

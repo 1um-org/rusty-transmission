@@ -604,6 +604,7 @@ impl tr_dht_impl {
 //|     ~tr_dht_impl() override
 //|     {
 impl Drop for tr_dht_impl {
+    // INVARIANT: mediator_ is freed here while the timers are still alive (they drop after this body); safe only because the drop runs on the loop thread (closeImplPart1 `dht_ = None`); the timers' drop waits only for callbacks on other threads.
     fn drop(&mut self) {
 //|         tr_logAddTrace("Uninitializing DHT");
         tr_logAddTrace!(bformat!("Uninitializing DHT"));
@@ -622,7 +623,7 @@ impl Drop for tr_dht_impl {
 //|
 //|         mediator_.api().uninit();
         // SAFETY: the mediator outlives the DHT object, as upstream
-        // SAFETY: shutdown: the timers are dropped, so no other call into the dht library runs, and no callback is running
+        // SAFETY: shutdown: the timers drop after this body, so they are still alive here; no other call into the dht library runs, and no callback is running on the loop thread
         unsafe { (*self.mediator_).api().uninit() };
 //|         tr_logAddTrace("Done uninitializing DHT");
         tr_logAddTrace!(bformat!("Done uninitializing DHT"));
@@ -1577,6 +1578,7 @@ impl Default for tr_dht_impl__AnnounceInfo {
 //| };
 // [gap: drop order; fields are declared in reverse C++ member order so Rust drops them in C++ destruction order]
 pub struct tr_dht_impl {
+    // INVARIANT: the Box::into_raw root of this object; freed only by tr_dht_handle::drop, after which the timers (owned fields) are gone.
     self_: *mut tr_dht_impl,
     announce_times_: std::collections::BTreeMap<tr_torrent_id_t, tr_dht_impl__AnnounceInfo>,
     n_bootstrapped_: usize,
@@ -1587,6 +1589,7 @@ pub struct tr_dht_impl {
     bootstrap_timer_: Option<Box<dyn Timer>>,
     announce_timer_: Option<Box<dyn Timer>>,
     state_filename_: Vec<u8>,
+    // INVARIANT: Box::into_raw of the owned mediator; freed once in Drop, after the last use.
     mediator_: *mut dyn tr_dht__Mediator__virtual,
     udp6_socket_: tr_socket_t,
     udp4_socket_: tr_socket_t,

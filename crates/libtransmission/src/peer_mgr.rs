@@ -1549,6 +1549,7 @@ return len;
 // [no-equivalent: field; see struct HandshakeMediator below]
 //| };
 struct HandshakeMediator {
+// INVARIANT: session, its torrents_ table and timer_maker_ outlive the manager that owns this mediator (they are session fields dropped after peer_mgr_).
 session_: std::ptr::NonNull<tr_session>,
 // RW-19b L2: a `*const` pointer (read only, made from `&dyn TimerMaker` in tr_peerMgrNew), not a `NonNull` built by `cast_mut`
 timer_maker_: *const (dyn TimerMaker + 'static),
@@ -2134,6 +2135,7 @@ impl tr_swarm {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
+// INVARIANT: manager_in/tor_in are live; the caller (tr_peerMgrAddTorrent) hands the returned root to add_swarm, which owns it.
 pub unsafe fn new(manager_in: *mut tr_peerMgr, tor_in: *mut tr_torrent) -> *mut Self {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 // [deviation: peer_mgr.103]
@@ -3350,7 +3352,9 @@ pub struct tr_swarm {
     wishlist: Option<Box<Wishlist>>,
     peers: tr_swarm__Peers,
     webseeds: Vec<Option<Box<dyn tr_webseed__virtual>>>,
+    // INVARIANT: the torrent this swarm belongs to; freeTorrent frees the swarm (remove_swarm) before it frees the torrent.
     tor: *mut tr_torrent,
+    // INVARIANT: the tr_peerMgr that owns this swarm in swarms_/doomed_swarms_; it frees its swarms in its own drop.
     manager: *mut tr_peerMgr,
     is_running: bool,
     optimistic_unchoke_time_scaler: u8,
@@ -3635,6 +3639,7 @@ impl tr_peerMgr {
     /// # Safety
     /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
     // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
+    // INVARIANT: session_in is the live session; torrents/blocklist point at that session's fields (addr_of_mut!).
     pub unsafe fn new(session_in: *mut tr_session, timer_maker: *const (dyn TimerMaker + 'static), torrents: *mut tr_torrents, blocklist: *mut Blocklists) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 //|         : session{ session_in }
@@ -3869,6 +3874,7 @@ pub struct tr_peerMgr {
     pub incoming_handshakes: Handshakes,
     pub blocklists_: *mut Blocklists,
     pub torrents_: *mut tr_torrents,
+    // INVARIANT: the session (and its torrents_/blocklists_ fields) that owns this manager in peer_mgr_; they are declared after peer_mgr_ and so dropped after it.
     pub session: *mut tr_session,
     // RW-15a: the manager owns the swarms, keyed by torrent id; a torrent finds its swarm through `tr_torrent::swarm_ptr`
     swarms_: HashMap<tr_torrent_id_t, SwarmBox>,
@@ -5459,6 +5465,7 @@ impl ChokeData {
 //| };
 #[derive(Clone, Copy)]
 pub struct ChokeData {
+    // INVARIANT: transient: a peer of the swarm being rechoked, valid only for the rechokeUploads call that builds this value.
     pub msgs_: *mut dyn tr_peerMsgs__virtual,
     pub rate_: tr_peer__Speed,
     pub salt_: u8,
@@ -6699,6 +6706,7 @@ impl peer_candidate {
 #[derive(Clone)]
 struct peer_candidate {
     score: u64,
+    // INVARIANT: transient: a live torrent of the session, valid only for the get_peer_candidates call.
     tor: *const tr_torrent,
     peer_info: PeerInfoPtr,
 }

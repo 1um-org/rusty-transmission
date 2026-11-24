@@ -125,6 +125,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Medium (findings possible) · G0, asan · BUG-104 (A106) · y (one struct per worker) · opus · L
 - Evidence: docs/audit/batches/A106/BUG-104-class-scan.md (section 2b); ci-logs/A106-X104-lint.log on branch A106-X104 (commit 96419231).
 - Status: open; next cell (the cell after A106, not in A106's gate).
+- Status: comments on C115-RS19 20cba1357, 34 structs, no finding; order dependence of tr_lpd/tr_dht stated (OWNER, no hardening).
 
 ## Portability (D-5080; 32-bit is not a built target; PORT.md)
 

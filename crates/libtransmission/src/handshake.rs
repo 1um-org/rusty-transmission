@@ -151,6 +151,7 @@ pub struct tr_handshake {
     encrypted_vc_: Option<tr_handshake__vc_t>,
     encryption_mode_: tr_encryption_mode,
     state_: State,
+    // INVARIANT: the HandshakeMediator owned by tr_peerMgr (MediatorBox, last field); every handshake is dropped before it.
     mediator_: *mut (dyn tr_handshake__Mediator + 'static),
     timeout_timer_: Option<Box<dyn Timer>>,
     peer_io_: shim::SharedPtr<tr_peerIo>,
@@ -196,6 +197,7 @@ const _: () = assert!(tr_handshake::IncomingHandshakeLen == 48);
 static tr_handshake__dh_pool: std::sync::Mutex<Vec<tr_handshake__DH>> = std::sync::Mutex::new(Vec::new());
 
 impl tr_handshake {
+    // INVARIANT: mediator is peer_mgr.handshake_mediator_.as_mediator_ptr(), valid for the life of the manager.
     pub fn new(mediator: *mut (dyn tr_handshake__Mediator + 'static), peer_io: shim::SharedPtr<tr_peerIo>, mode_in: tr_encryption_mode, on_done: tr_handshake__DoneFunc) -> Box<Self> {
         // The callbacks and the timer registered below keep this address, so it comes from Box::into_raw and the Box is rebuilt from it at the end.
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {

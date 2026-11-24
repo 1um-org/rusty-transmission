@@ -545,6 +545,7 @@ impl dyn tr_peer__virtual {
 //| };
 #[repr(C)]
 pub struct tr_peer {
+    // INVARIANT: the session and swarm that own this peer; the swarm closes its peers before it is freed.
     pub session: *mut tr_session,
     pub swarm: *mut tr_swarm,
     pub blocks_sent_to_peer: tr_recentHistory<u16>,

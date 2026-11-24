@@ -229,6 +229,7 @@ struct Live<'a> {
     status: Option<Box<dyn libtransmission::timer::Timer>>,
     sig: Option<crate::daemon_posix::SigGuard>,
     base: Option<EventBase>,
+    // INVARIANT: closed only by SessionGuard, after the watchdir handler, status timer and signal watch (the holders) are dropped (Live field order, daemon.rs:980-984).
     session: Option<SessionGuard<'a>>,
     pidfile: Option<PidFile>,
 }

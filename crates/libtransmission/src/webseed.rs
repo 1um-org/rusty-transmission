@@ -377,6 +377,7 @@ struct tr_webseed_impl {
     tasks: TaskSlab,
     base_url_c_str: shim::CStrTemp,
     base_url: Vec<u8>,
+    // INVARIANT: the torrent of the owning swarm; the webseed is dropped with the swarm before freeTorrent frees the torrent. Core.session is live until the curl thread is joined (closeImplPart2).
     tor: *mut tr_torrent,
 }
 
@@ -773,6 +774,7 @@ impl tr_peer__virtual for tr_webseed_impl {
 }
 
 impl tr_webseed {
+    // INVARIANT: tor_in is live; the swarm owns the returned webseed.
     pub fn create(torrent: *mut tr_torrent, url: &[u8], callback: tr_peer_callback_webseed, callback_data: *mut c_void) -> Option<Box<dyn tr_webseed__virtual>> {
         Some(Box::new(tr_webseed_impl::make_handle(tr_webseed_impl::new(torrent, url, callback, callback_data))) as Box<dyn tr_webseed__virtual>)
     }

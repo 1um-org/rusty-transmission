@@ -621,6 +621,7 @@ impl tr_verify_worker {
             let this_send = shim::SendPtr::new(self as *const tr_verify_worker as *mut tr_verify_worker);
             // [deviation: verify.003]
             // SAFETY: the worker is heap-pinned (Box) and outlives its detached thread, as in upstream; the thread only uses the shared reference, and every field it reaches is a lock, an atomic or a condvar.
+            // INVARIANT: the worker is heap-pinned in verifier_ and its Drop waits for this thread to clear verify_thread_id_ before the Box is freed.
             // [deviation: verify.008] BUG-110: upstream's detached std::thread ends the process (std::terminate) on an exception that
             // leaves its function; the Rust thread would end silently and leave `verify_thread_id_` set, so the destructor polls forever.
             // The catch at the closure boundary writes one line naming the thread, then aborts (the form of BUG-109, session_thread.018).

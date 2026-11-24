@@ -296,6 +296,7 @@ impl tr_torrent__VerifyMediator {
     }
 }
 impl tr_torrent__VerifyMediator {
+    // INVARIANT: tor is the live torrent that queues this mediator; the verify worker holds the Box until verify_remove or completion.
     pub fn new(tor: *mut tr_torrent) -> Self {
         let mut this = Self {
             tor_: tor,
@@ -332,6 +333,7 @@ impl tr_torrent__VerifyMediator {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_torrent__VerifyMediator {
+    // INVARIANT: the torrent is removed from the verify queue (verify_remove, called by stop) before it is freed; the session drops verifier_ before freeing torrents at close.
     tor_: *mut tr_torrent,
     time_started_: Option<i64>,
 }
@@ -3060,6 +3062,7 @@ pub struct tr_torrent {
     pub bytes_corrupt_: tr_torrent__CumulativeCount,
     pub bytes_downloaded_: tr_torrent__CumulativeCount,
     pub bytes_uploaded_: tr_torrent__CumulativeCount,
+    // INVARIANT: the session that owns this torrent in torrents_; every torrent is freed (freeTorrent) before tr_sessionClose frees the session. Null only between tr_torrent::new() and init().
     pub session: *mut tr_session,
     // RW-15a: the swarm is owned by the peer manager and found by torrent id (`swarm_ptr`)
     pub lpdAnnounceAt: i64,
@@ -5250,6 +5253,7 @@ impl tr_torrent {
     /// other reference to it live; the caller is on the session thread or holds the session lock, as upstream.
     // SAFETY: the caller upholds the `# Safety` contract above
     #[must_use]
+    // INVARIANT: init() runs once, on the session thread, with the live owning session, before the torrent is published in torrents_.
     pub unsafe fn init(this: *mut tr_torrent, ctor: &tr_ctor) -> bool {
         // SAFETY: this is live and unreferenced (contract); each `(*this)` step is a reborrow that ends with its
         // statement, so the root that addTorrent stores and the raw start decision see no live reference; the session

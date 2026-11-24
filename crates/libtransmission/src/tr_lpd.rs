@@ -1342,8 +1342,10 @@ impl tr_lpd_impl {
 }
 //| };
 pub struct tr_lpd_impl {
+    // INVARIANT: the Box::into_raw root of this object; freed only by tr_lpd_handle::drop; timers and the FdWatch are fields of this object.
     self_: *mut tr_lpd_impl,
     cookie_: Vec<u8>,
+    // INVARIANT: mediator_ is declared before announce_timer_/dos_timer_ and the FdWatch events, so it drops first; safe only because the drop runs on the session (loop) thread, where no timer or watch callback can be in flight (session.rs closeImplPart1 `lpd_ = None`). Upstream declares the timers last. Do not move this drop off the loop thread.
     mediator_: Box<dyn tr_lpd__Mediator>,
     mcast_sockets_: [tr_socket_t; NUM_TR_AF_INET_TYPES.0 as usize],
     events_: [Option<FdWatch>; NUM_TR_AF_INET_TYPES.0 as usize],

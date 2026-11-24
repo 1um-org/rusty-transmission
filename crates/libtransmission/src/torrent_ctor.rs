@@ -531,6 +531,7 @@ pub struct tr_ctor {
     torrent_filename_: Vec<u8>,
     // [deviation: torrent_ctor.100]
     torrent_filename_c_: CStrTemp,
+    // INVARIANT: caller contract (as upstream): the ctor is used and dropped while the session it was made for is open; nothing in the struct enforces it.
     session_: *mut tr_session,
     priority_: tr_priority_t,
     should_delete_source_file_: bool,

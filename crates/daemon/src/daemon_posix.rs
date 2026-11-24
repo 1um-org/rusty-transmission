@@ -89,7 +89,9 @@ struct SigState {
     signals: Option<signal_hook_mio::v1_0::Signals>,
     events: mio::Events,
     poll: mio::Poll,
+    // INVARIANT: the EventBase in Live; SigGuard is dropped first (Live field order), and is_this_threads(base) was checked in new.
     base: *mut event_base,
+    // INVARIANT: the DaemonRt that owns Live (stable Box); it outlives the SigGuard.
     rt: *const DaemonRt,
 }
 

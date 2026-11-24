@@ -459,6 +459,7 @@ pub struct EvTimer {
     running_alive_: AtomicPtr<std::cell::Cell<bool>>,
     // [deviation: timer_ev.013] BUG-98 S3: set by the handle's drop before its disarm; a start after that is refused, so a callback that restarts its own timer while the drop waits cannot leave the entry armed
     dying_: AtomicBool,
+    // INVARIANT: the event base of the timer maker (session_thread_), which outlives every timer; only used to find the Bridge.
     base_: *mut event_base,
     // RW-31b: replaces evtimer_; the bridge of base_ (None for a null base) and this timer's id in it
     bridge_: Option<Arc<Bridge>>,
