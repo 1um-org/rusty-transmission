@@ -1,0 +1,20 @@
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.16s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.33s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.32s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.37s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.34s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.35s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.19s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.26s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.32s
+test tests::bug112_regress::bug112_session_get_while_constructor_holds_after_rpc_start ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.18s

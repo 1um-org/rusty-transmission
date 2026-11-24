@@ -1,13 +1,13 @@
 // BUG-112 (cell A106; not translated from upstream; no line format, no ledger row). Design: docs/audit/batches/A106/
 // BUG-112-design.md (r2).
 // tr_session's constructor used to post the RPC server's start (start_server, queued by tr_rpc_server::new when the
-// constructor's dict has rpc-enabled) before it stored the server in `rpc_server_`. A request served by the session
-// thread in between read a `None` field: `Option::unwrap` panics in tr_sessionGetAntiBruteForceEnabled (session-get).
-// The hook (rpc_server::start_hooks, test builds only, keyed by the RPC port) runs on the constructing thread right
-// after start_server was posted. The test sends a session-get from there and expects the reply. Base: the field is still
-// `None`, the session thread panics, the client gets no reply, the test fails. Head: the server is stored before the
-// start is posted, so the reply is 200. Reachable only by a direct call of the public tr_session::new with
-// rpc-enabled (tr_sessionInit passes an empty map), which is what this test does.
+// constructor's dict has rpc-enabled) before it stored the server in `rpc_server_`; a session-get served in between read
+// a `None` field and panicked. Current design (BUG-111, DEV session.641/642): a start gate holds the session thread
+// until the constructor returns. The hook (rpc_server::start_hooks, test builds only, keyed by the RPC port) runs on the
+// constructing thread right after start_server was posted. There the test checks that the RPC listener is NOT up (a
+// connect is refused) because the gate still holds. After tr_session::new returns, the gate is released and a
+// session-get must answer 200. Without the gate the listener comes up while the hook runs and the test fails.
+// Reachable only by a direct call of the public tr_session::new with rpc-enabled (tr_sessionInit passes an empty map).
 use super::rw31d_common::*;
 use super::test_fixtures::Sandbox;
 use crate::log::*;
@@ -45,9 +45,13 @@ fn bug112_session_get_while_constructor_holds_after_rpc_start() {
             // bounded wait: without the gate the session thread binds the listener within a few ms
             let mut up = false;
             for _ in 0..40 {
-                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                    up = true;
-                    break;
+                match std::net::TcpStream::connect(("127.0.0.1", port)) {
+                    Ok(_) => {
+                        up = true;
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {}
+                    Err(e) => panic!("unexpected connect error while probing the RPC port: {e}"),
                 }
                 std::thread::sleep(std::time::Duration::from_millis(25));
             }
