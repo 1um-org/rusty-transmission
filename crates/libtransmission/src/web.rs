@@ -726,7 +726,19 @@ impl tr_web {
         let mediator = MediatorRef(mediator);
         let shared = Arc::new(Shared { mediator, config, deadline: AtomicI64::new(0), state: Mutex::new(State { queued: VecDeque::new(), running: 0 }), queued_tasks_cv: Condvar::new() });
         let thread_shared = shared.clone();
-        let curl_thread = std::thread::spawn(move || Worker::new(thread_shared).run());
+        // [deviation: web.614] BUG-110: upstream's curl thread is a std::thread, so an exception leaving its function ends the
+        // process (std::terminate). The Rust thread would end with the panic discarded at the join in `Drop`, leaving every later fetch
+        // queued. The catch at the closure boundary writes one line naming the thread, then aborts (the form of BUG-109, session_thread.018).
+        let curl_thread = std::thread::spawn(move || {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || Worker::new(thread_shared).run()));
+            if let Err(payload) = r {
+                // the payload is never dropped (its Drop could panic again, outside this catch)
+                std::mem::forget(payload);
+                use std::io::Write;
+                let _ = writeln!(std::io::stderr(), "transmission: a panic on the curl thread ({:?}); aborting the process (upstream: std::terminate)", std::thread::current().id());
+                std::process::abort()
+            }
+        });
         Box::new(tr_web { shared, curl_thread: Some(curl_thread) })
     }
 

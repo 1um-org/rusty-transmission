@@ -64,8 +64,13 @@ fn spawn_signal_thread(set: libc::sigset_t) -> Result<(), i32> {
         .stack_size(128 * 1024)
         .spawn(move || {
             // Cannot fail for SIG_UNBLOCK and a valid set; rw31e_signal_mask_per_thread pins the effect.
-            let rc = thread_sigmask(libc::SIG_UNBLOCK, &set);
-            debug_assert!(rc.is_ok(), "pthread_sigmask(SIG_UNBLOCK) failed: {rc:?}");
+            // BUG-110: a failure here (not expected) leaves HUP/INT/TERM blocked in every thread, so the daemon would stop only on
+            // SIGKILL. The check no longer panics in debug builds only: in every build it writes one line naming the thread and aborts.
+            if let Err(rc) = thread_sigmask(libc::SIG_UNBLOCK, &set) {
+                use std::io::Write;
+                let _ = writeln!(std::io::stderr(), "transmission: pthread_sigmask(SIG_UNBLOCK) failed on the tr-signals thread ({rc}); aborting the process");
+                std::process::abort();
+            }
             loop {
                 // Spurious or signal-interrupted wakes just park again.
                 std::thread::park();

@@ -621,7 +621,19 @@ impl tr_verify_worker {
             let this_send = shim::SendPtr::new(self as *const tr_verify_worker as *mut tr_verify_worker);
             // [deviation: verify.003]
             // SAFETY: the worker is heap-pinned (Box) and outlives its detached thread, as in upstream; the thread only uses the shared reference, and every field it reaches is a lock, an atomic or a condvar.
-            let thread = std::thread::spawn(move || { let this_send = this_send; unsafe { &*this_send.get() }.verify_thread_func() });
+            // [deviation: verify.008] BUG-110: upstream's detached std::thread ends the process (std::terminate) on an exception that
+            // leaves its function; the Rust thread would end silently and leave `verify_thread_id_` set, so the destructor polls forever.
+            // The catch at the closure boundary writes one line naming the thread, then aborts (the form of BUG-109, session_thread.018).
+            let thread = std::thread::spawn(move || {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || { let this_send = this_send; unsafe { &*this_send.get() }.verify_thread_func() }));
+                if let Err(payload) = r {
+                    // the payload is never dropped (its Drop could panic again, outside this catch)
+                    std::mem::forget(payload);
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr(), "transmission: a panic on the verify thread ({:?}); aborting the process (upstream: std::terminate)", std::thread::current().id());
+                    std::process::abort()
+                }
+            });
 //|         verify_thread_id_ = thread.get_id();
             lock.verify_thread_id_ = Some(thread.thread().id());
 //|         thread.detach();
