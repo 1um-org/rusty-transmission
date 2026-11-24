@@ -8602,13 +8602,20 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         utp_timer: None,
     }));
 
+    // [deviation: session.641] BUG-111: the start gate's sender; the gate itself is posted right after the loop is registered
+    let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
     // SAFETY: this_ptr is the live Box just created and stays valid for the whole block. It is not exclusive: the session thread S is
-    // already running (spawned above) and is registered at the first statement below, so S can form `&mut tr_session` for an RPC request
-    // on the latent direct-new path or run armed timers while D stores these fields; those overlaps are BUG-111's, not closed here.
+    // spawned above, but from the statement after `register_session_loop` until the constructor's end S is held behind the start gate
+    // (session.641), so no turn of S (timer, socket, posted closure) overlaps these stores; only the register call itself and the
+    // gate post run with S ungated.
     unsafe {
         let this = this_ptr;
         // RW-31f S4c (design r4 sec. 2.7): the session loop registry entry, before anything can queue (web, rpc server)
         (*this).session_thread_.as_deref().unwrap().register_session_loop(this as usize, std::sync::Arc::clone(&(*this).session_mutex_));
+        // [deviation: session.641] BUG-111: start gate: S runs nothing until the constructor's last statement. The closure takes no
+        // lock; if D unwinds, gate_tx drops and recv returns Err, so S goes on.
+        let gated = crate::session_thread::SessionLoops::post(this as usize, Box::new(move || { let _ = gate_rx.recv(); }));
+        TR_ASSERT!(gated);
         // [deviation: session.641] BUG-111 test hook (test builds only): runs here, before every field store below
         #[cfg(test)]
         ctor_hooks::run(config_dir, this as usize);
@@ -8640,7 +8647,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         }
         // [deviation: timer.002] BUG-95: the timer closures must be Send; the session pointer travels as a SessionPtr (a bare address)
         let this_sp = SessionPtr::new(this);
-        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread; the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads the config dir lock field below) is ordered only by the timers' interval. BUG-98 made the timers' own state (flags, interval, callback) safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (BUG-101 (construction window): this function reads `this` while a timer may already fire).
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread after the gate is released (session.641); the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads the config dir lock field below) is ordered only by the timers' interval. BUG-98 made the timers' own state (flags, interval, callback) safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (BUG-101 (construction window): this function reads `this` while a timer may already fire).
         (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this_sp.get()) }));
         // SAFETY: as the now timer above.
         (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_queue_timer(this_sp.get()) }));
@@ -8648,7 +8655,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_save_timer(this_sp.get()) }));
     }
 
-    // SAFETY: as above; the timers exist and are only started here.
+    // SAFETY: as above; the timers exist and are only started here; S is gated (session.641).
     unsafe {
         let this = this_ptr;
 //|     now_timer_->start_repeating(1s);
@@ -8674,7 +8681,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
 //|     }
     // [deviation: session.451] the warning's fmt::format/fmt::runtime/_() becomes shim::fmt_runtime (blocklist.rs form); gettext dropped.
     // [deviation: session.619] BUG-101: configDirLockStatus()'s body on the field place, so no whole-session `&tr_session`
-    // is formed while the timers started above may already run on the session thread
+    // is formed on this thread (S is still gated, session.641; the field-place reads stay)
     // SAFETY: the pointer is live for the duration of this access (as upstream); only the config_dir_lock_ and config_dir_
     // fields are read, by place, and the session thread never writes either of them
     unsafe {
@@ -8686,6 +8693,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         }
     }
 //| }
+    // [deviation: session.641] BUG-111: release the start gate (the constructor's last statement)
+    let _ = gate_tx.send(());
     this_ptr
 }
 }
