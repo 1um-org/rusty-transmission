@@ -1,0 +1,19 @@
+# AS3 step 1: scripts/asan.sh test session_thread
+# commit: bde2d8db7160d1a66557004d293e857174d6460d
+# command: scripts/asan.sh test session_thread
+# uptime start: 12:37  up 83 days, 23:23, 3 users, load averages: 20.87 24.02 18.29
+# note: 1-min load 22.16 at slot take (above 20 after 6 re-checks; started anyway per task)
+=== asan build 2026-11-24T15:37:46Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+warning: `libtransmission` (lib) generated 10 warnings (4 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.37s
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 10s
+test binaries: 52
+=== asan test 2026-11-24T15:39:18Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+session_thread	rc=0	clean	7 passed; 0 failed; 0 ignored (1 result lines)
+# uptime end: 12:39  up 83 days, 23:25, 3 users, load averages: 28.69 25.07 19.31
+# rc=0 (scripts/asan.sh test session_thread); verdict clean, no LEAK, no harness line
