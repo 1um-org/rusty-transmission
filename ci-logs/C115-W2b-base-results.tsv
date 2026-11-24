@@ -1,0 +1,6 @@
+# base 6e3d2e029 (no -Zmiri-no-short-fd-operations), MIRI_JOBS=2 MIRI_TIMEOUT=400; load at start 23.06 (>=20, started anyway; ~17-19 during runs)
+seed	loadsStateFromStateFile	loadsStateFromStateFileExpiredId	stopsBootstrappingWhenSwarmHealthIsGoodEnough
+1001	clean	timeout	test-failed (pinged_ 3 vs 0)
+1003	timeout	timeout	clean
+1005	timeout	timeout	clean
+# per-seed logs: ci-logs/C115-W2b-base-<seed>.log (script header only); classifications from target/linux-nightly/miri-results.tsv; seed 1005 rows also in ci-logs/miri-p4.log diff
