@@ -332,7 +332,12 @@ fn session_mut<'a>(session: *mut tr_session) -> &'a mut tr_session {
     // SAFETY: session is the live session of the RPC call; no other reference held by this code is live for the expression and `rpcNotify` is never called meanwhile. Every caller runs inside `tr_rpc_request_exec`, which holds the session lock (`unique_lock`) for the whole call, and the web mediator's `clamp` (the curl thread's session read) takes the same lock first, so this `&mut` cannot overlap that read. Only the lock is claimed here: callers are not all on the session thread (tests call `tr_rpc_request_exec__2` from the test thread), and the session thread's own unlocked work is a separate concurrent reader, as upstream; for those test-thread callers that reader is OPEN (RW-19d / BUG-103: unlocked session-thread reads), so only the lock is guaranteed here.
     unsafe { &mut *session }
 }
-use crate::torrent::{torrent_from_ptr, torrent_from_ptr_mut as torrent_mut};
+use crate::torrent::{torrent_from_ptr, torrent_from_ptr_mut};
+// RS-18 (C115): `torrent_from_ptr_mut` became `unsafe fn`; its uses in this file go through this private bridge (the unsafe moved here, 1 block).
+fn torrent_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
+    // SAFETY: `tor` is a live torrent of the RPC call's session (the handlers got it from the session table); the `&mut` lives for one expression, no other reference to the torrent is live meanwhile and none is held across a re-entrant call.
+    unsafe { torrent_from_ptr_mut(tor) }
+}
 // RS-18 (C115): `torrent_from_ptr` became `unsafe fn`; its 12 safe-looking uses in this file go through this private bridge (the unsafe moved here, 1 block), as `session_ref` is for sessions.
 fn torrent_ref<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
     // SAFETY: `tor` is a live torrent of the RPC call's session (the handlers got it from the session table); shared reference for one expression, never held across a re-entrant call.
@@ -2391,9 +2396,10 @@ return;
 }
 tr_rpc_request_exec_impl(session, request, callback, false);
 }
-// LEFT (RS-18, C115): the `&[u8]` entry point stays a safe fn with this narrow allow; making it `unsafe fn` needs ~20 caller edits (rpc_server.rs and 13 test files) and is a follow-up. `session` is the live session of the call, as for `tr_rpc_request_exec`.
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub fn tr_rpc_request_exec__2(session: *mut tr_session, request: &[u8], mut callback: Option<tr_rpc_response_func>) {
+/// # Safety
+/// `session` must be the live session of the call, as for `tr_rpc_request_exec`.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_rpc_request_exec__2(session: *mut tr_session, request: &[u8], mut callback: Option<tr_rpc_response_func>) {
     // [deviation: rpcimpl.505] BUG-19 (A05-B15): a None callback is the no-op default on every path (upstream throws bad_function_call)
     callback.get_or_insert_with(|| Box::new(noop_response_callback));
 // [deviation: rpcimpl.401]

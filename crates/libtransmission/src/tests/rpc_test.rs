@@ -129,9 +129,12 @@ let mut response = tr_variant::new();
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
 let response_rc = std::sync::Arc::new(std::sync::Mutex::new(tr_variant::new()));
 let response_cb = response_rc.clone();
-tr_rpc_request_exec__2(this.session_, Request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.lock().unwrap() = resp;
-})));
+// SAFETY: this.session_ is the live session of the fixture (moved unsafe: the callee became `unsafe fn`, RS-18)
+unsafe {
+    tr_rpc_request_exec__2(this.session_, Request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+        *response_cb.lock().unwrap() = resp;
+    })))
+};
 response = std::mem::take(&mut *response_rc.lock().unwrap());
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
@@ -1773,11 +1776,14 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
 fn bug19_exec(session: *mut tr_session, request: &str) -> (i64, String, String) {
     let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
     let out2 = out.clone();
-    tr_rpc_request_exec__2(session, request.as_bytes(), Some(Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
-        let mut serde_tmp = tr_variant_serde::json();
-        let serde = serde_tmp.inplace();
-        *out2.lock().unwrap() = serde.to_string(&resp);
-    })));
+    // SAFETY: `session` is the live session the test passes in; the call returns before the test ends it (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe {
+        tr_rpc_request_exec__2(session, request.as_bytes(), Some(Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
+            let mut serde_tmp = tr_variant_serde::json();
+            let serde = serde_tmp.inplace();
+            *out2.lock().unwrap() = serde.to_string(&resp);
+        })))
+    };
     let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
     let mut serde_tmp = tr_variant_serde::json();
     let serde = serde_tmp.inplace();
@@ -1916,7 +1922,8 @@ TEST_F!(RpcTest, Bug19NoneCallbackDoesNotPanic, |this| {
     tr_rpc_request_exec(this.session_, &mut empty_batch, None);
     let mut batch = serde.parse(br#"[{"jsonrpc":"2.0","method":"session_stats","id":1}]"#).unwrap();
     tr_rpc_request_exec(this.session_, &mut batch, None);
-    tr_rpc_request_exec__2(this.session_, b"{not json", None);
+    // SAFETY: this.session_ is the live session of the fixture (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe { tr_rpc_request_exec__2(this.session_, b"{not json", None) };
 });
 
 // torrent_add: out-of-range numerics are rejected before a torrent is created

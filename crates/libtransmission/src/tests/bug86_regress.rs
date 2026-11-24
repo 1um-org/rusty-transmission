@@ -444,15 +444,18 @@ TEST_F!(
             );
             let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
             let out2 = out.clone();
-            tr_rpc_request_exec__2(
-                session as *mut tr_session,
-                req.as_bytes(),
-                Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
-                    let mut serde_tmp = tr_variant_serde::json();
-                    let serde = serde_tmp.inplace();
-                    *out2.lock().unwrap() = serde.to_string(&resp);
-                })),
-            );
+            // SAFETY: `session` is the live session of this test (moved unsafe: the callee became `unsafe fn`, RS-18)
+            unsafe {
+                tr_rpc_request_exec__2(
+                    session as *mut tr_session,
+                    req.as_bytes(),
+                    Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                        let mut serde_tmp = tr_variant_serde::json();
+                        let serde = serde_tmp.inplace();
+                        *out2.lock().unwrap() = serde.to_string(&resp);
+                    })),
+                )
+            };
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
@@ -493,15 +496,18 @@ TEST_F!(
             );
             let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
             let out2 = out.clone();
-            tr_rpc_request_exec__2(
-                session as *mut tr_session,
-                req.as_bytes(),
-                Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
-                    let mut serde_tmp = tr_variant_serde::json();
-                    let serde = serde_tmp.inplace();
-                    *out2.lock().unwrap() = serde.to_string(&resp);
-                })),
-            );
+            // SAFETY: `session` is the live session of this test (moved unsafe: the callee became `unsafe fn`, RS-18)
+            unsafe {
+                tr_rpc_request_exec__2(
+                    session as *mut tr_session,
+                    req.as_bytes(),
+                    Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                        let mut serde_tmp = tr_variant_serde::json();
+                        let serde = serde_tmp.inplace();
+                        *out2.lock().unwrap() = serde.to_string(&resp);
+                    })),
+                )
+            };
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
@@ -565,15 +571,18 @@ fn rpc_success(session: usize, req: String, cb_slot: Option<usize>) -> (bool, St
         }
         let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
         let out2 = out.clone();
-        tr_rpc_request_exec__2(
-            session as *mut tr_session,
-            req.as_bytes(),
-            Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
-                let mut serde_tmp = tr_variant_serde::json();
-                let serde = serde_tmp.inplace();
-                *out2.lock().unwrap() = serde.to_string(&resp);
-            })),
-        );
+        // SAFETY: `session` is the live session of this test (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe {
+            tr_rpc_request_exec__2(
+                session as *mut tr_session,
+                req.as_bytes(),
+                Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                    let mut serde_tmp = tr_variant_serde::json();
+                    let serde = serde_tmp.inplace();
+                    *out2.lock().unwrap() = serde.to_string(&resp);
+                })),
+            )
+        };
         if cb_slot.is_some() {
             // SAFETY: as above
             unsafe {

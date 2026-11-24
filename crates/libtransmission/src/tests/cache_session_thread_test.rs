@@ -481,7 +481,8 @@ TEST_F!(SessionTest, cacheS8RpcSequentialErrorStopsInline, |this| {
         let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"sequential_download":true,"upload_limited":true}},"id":1}}"#);
         let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
         let out2 = out.clone();
-        crate::rpcimpl::tr_rpc_request_exec__2(
+        // SAFETY: `s` is the live session of this test (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { crate::rpcimpl::tr_rpc_request_exec__2(
             s,
             req.as_bytes(),
             Some(Box::new(move |_s: *mut tr_session, resp: crate::variant::tr_variant| {
@@ -491,7 +492,7 @@ TEST_F!(SessionTest, cacheS8RpcSequentialErrorStopsInline, |this| {
                     *g = text;
                 }
             })),
-        );
+        ) };
         let text = out.lock().map(|g| String::from_utf8_lossy(&g).into_owned()).unwrap_or_default();
         let snap = s8_snap(s, tor, &dir, 0);
         // SAFETY: as above

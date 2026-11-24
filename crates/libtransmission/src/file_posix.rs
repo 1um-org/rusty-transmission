@@ -1152,7 +1152,10 @@ return ret;
 //|
 //| tr_sys_file_t tr_sys_file_open_temp(char* path_template, tr_error* error)
 //| {
-pub fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> tr_sys_file_t {
+/// # Safety
+/// `path_template` must point to a NUL-terminated, writable template (as mkstemp requires).
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> tr_sys_file_t {
 //|     TR_ASSERT(path_template != nullptr);
     TR_ASSERT!(!path_template.is_null());
 //|

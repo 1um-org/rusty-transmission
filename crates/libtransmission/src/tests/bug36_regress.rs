@@ -277,7 +277,8 @@ fn uns13a_temp_templates_follow_mkstemp_rules() {
     let mut err = tr_error::new();
     let bad_c = CString::from_vec_with_nul(bad).unwrap();
     let raw = bad_c.into_raw();
-    assert_eq!(tr_sys_file_open_temp(raw, Some(&mut err)), TR_BAD_SYS_FILE);
+    // SAFETY: raw is a NUL-terminated, writable CString buffer (into_raw above), as the template contract requires.
+    assert_eq!(unsafe { tr_sys_file_open_temp(raw, Some(&mut err)) }, TR_BAD_SYS_FILE);
     assert_eq!(err.code(), libc::EINVAL);
     // SAFETY: raw came from CString::into_raw just above and is reclaimed exactly once.
     drop(unsafe { CString::from_raw(raw) });
@@ -287,7 +288,8 @@ fn uns13a_temp_templates_follow_mkstemp_rules() {
     for _ in 0..2 {
         let tmpl = CString::new(dir.join("f-XXXXXX").as_os_str().as_bytes()).unwrap();
         let raw = tmpl.into_raw();
-        let fd = tr_sys_file_open_temp(raw, None);
+        // SAFETY: raw is a NUL-terminated, writable CString buffer (into_raw above), as the template contract requires.
+        let fd = unsafe { tr_sys_file_open_temp(raw, None) };
         assert_ne!(fd, TR_BAD_SYS_FILE);
         tr_sys_file_close(fd, None);
         // SAFETY: raw came from CString::into_raw just above and is reclaimed exactly once.

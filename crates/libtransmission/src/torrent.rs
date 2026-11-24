@@ -3136,9 +3136,10 @@ return !tor.session.is_null();
 //| }
 }
 // BUG-13 (DEFERRED to BUG-55b for the wishlist mediator in peer_mgr.rs): the raw-pointer form of `tr_isTorrent` for the callers that still hold a torrent pointer (peer_mgr.rs, announcer.rs, session-thread callbacks); the null test is the `tor != nullptr` half of the upstream check.
-// LEFT (RS-18, C115): callers in session.rs (reserved file); becomes `unsafe fn` when session.rs is free.
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub fn tr_isTorrent_ptr(tor: *const tr_torrent) -> bool {
+/// # Safety
+/// `tor` must be null or point to a live torrent.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_isTorrent_ptr(tor: *const tr_torrent) -> bool {
     // SAFETY: a non-null torrent pointer is live for the call (upstream's contract).
     return !tor.is_null() && !unsafe { &*tor }.session.is_null();
 }
@@ -3150,9 +3151,10 @@ pub unsafe fn torrent_from_ptr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
     // SAFETY: tor is a live torrent of its session (the caller got it from the session or a callback of it).
     unsafe { &*tor }
 }
-// LEFT (RS-18, C115): caller in session.rs (reserved file); becomes `unsafe fn` when session.rs is free.
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub fn torrent_from_ptr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
+/// # Safety
+/// `tor` must point to a live torrent for `'a`, with no other reference to it live meanwhile.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn torrent_from_ptr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
     // SAFETY: as torrent_from_ptr; the caller holds no other reference to the torrent for the call.
     unsafe { &mut *tor }
 }
@@ -4690,7 +4692,8 @@ tr_torrentFreeInSessionThread(tor);
 pub unsafe fn tr_torrentStop(tor: *mut tr_torrent) {
 //|     if (!tr_isTorrent(tor))
 //|     {
-if !tr_isTorrent_ptr(tor) {
+// SAFETY: the caller passes null or a live torrent (this fn's contract; moved unsafe: the callee became `unsafe fn`, RS-18)
+if !unsafe { tr_isTorrent_ptr(tor) } {
 //|         return;
 return;
 //|     }
@@ -4730,7 +4733,8 @@ impl tr_torrent {
 // SAFETY: the caller upholds the `# Safety` contract above
 pub unsafe fn tr_torrentRemove(tor: *mut tr_torrent, delete_flag: bool, delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     using namespace start_stop_helpers;
 // [no-equivalent: using-directive]
@@ -4764,7 +4768,8 @@ pub(crate) fn tr_torrentFreeInSessionThread(tor: *mut tr_torrent) {
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is the torrent the session thread is freeing: live until the `Box::from_raw` below (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 
 //|     TR_ASSERT(tor->session->am_in_session_thread());
 // SAFETY: tor and its session are live, as upstream
@@ -5637,7 +5642,8 @@ impl tr_torrent {
 // SAFETY: the caller passes null or a live torrent (its session may be null); no reference to it is live across the call
 pub unsafe fn tr_torrentSetLocation(tor: *mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
@@ -5694,7 +5700,8 @@ impl tr_torrent {
 // SAFETY: the caller upholds the `# Safety` contract above
 pub unsafe fn tr_torrentSetDownloadDir(tor: *mut tr_torrent, path: Option<&std::ffi::CStr>) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
@@ -6280,7 +6287,8 @@ tor.amount_done_bins(tabs);
 // SAFETY: the caller upholds the `# Safety` contract above
 pub unsafe fn tr_torrentStart(tor: *mut tr_torrent) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
 tr_return_if_fail!(tr_isTorrent(tor));
@@ -6306,7 +6314,8 @@ tr_torrent::start_by_id(session, id, false, None);
 // SAFETY: the caller upholds the `# Safety` contract above
 pub unsafe fn tr_torrentStartNow(tor: *mut tr_torrent) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
 tr_return_if_fail!(tr_isTorrent(tor));
@@ -6332,7 +6341,8 @@ tr_torrent::start_by_id(session, id, true, None);
 // SAFETY: the caller passes null or a live torrent (its session may be null); no reference to it is live across the call
 pub unsafe fn tr_torrentVerify(tor: *mut tr_torrent) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
@@ -6992,7 +7002,8 @@ impl tr_torrent {
 // SAFETY: the caller upholds the `# Safety` contract above
 pub unsafe fn tr_torrentSetFileDLs(tor: *mut tr_torrent, files: &[tr_file_index_t], wanted: bool) {
     fn tr_isTorrent(tor: *const tr_torrent) -> bool {
-        tr_isTorrent_ptr(tor)
+        // SAFETY: this block-local helper is called only with the `tor` of the enclosing `unsafe fn`, which its contract requires to be null or a live torrent (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe { tr_isTorrent_ptr(tor) }
     }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));

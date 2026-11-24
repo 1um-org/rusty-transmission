@@ -1573,7 +1573,8 @@ drop(response);
 fn assert_send<T: Send>(t: T) -> T {
     t
 }
-tr_rpc_request_exec__2(server.session, json, Some(Box::new(assert_send(reply))));
+// SAFETY: server.session is the live session of this RPC server (it outlives the server, as upstream; moved unsafe: the callee became `unsafe fn`, RS-18)
+unsafe { tr_rpc_request_exec__2(server.session, json, Some(Box::new(assert_send(reply)))) };
 //| }
 }
 //|

@@ -348,7 +348,8 @@ let appname_sv = if !appname.is_null() {
 } else {
     sv!("")
 };
-return tr_strv_to_buf(&tr_getDefaultConfigDir(appname_sv), buf, buflen);
+// SAFETY: `buf` is valid for `buflen` writes by this function's own contract (moved unsafe: the callee became `unsafe fn`, RS-18)
+return unsafe { tr_strv_to_buf(&tr_getDefaultConfigDir(appname_sv), buf, buflen) };
 //| }
 }
 //|
@@ -388,9 +389,13 @@ return bformat!("{}/Downloads", shim::B(&getHomeDir()));
 //|
 //| size_t tr_getDefaultDownloadDirToBuf(char* buf, size_t buflen)
 //| {
-pub fn tr_getDefaultDownloadDirToBuf(buf: *mut u8, buflen: usize) -> usize {
+/// # Safety
+/// `buf` must be null or valid for writes of `buflen` bytes.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_getDefaultDownloadDirToBuf(buf: *mut u8, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_getDefaultDownloadDir(), buf, buflen);
-return tr_strv_to_buf(&tr_getDefaultDownloadDir(), buf, buflen);
+// SAFETY: `buf` is valid for `buflen` writes by this function's own contract (moved unsafe: the callee became `unsafe fn`, RS-18)
+return unsafe { tr_strv_to_buf(&tr_getDefaultDownloadDir(), buf, buflen) };
 //| }
 }
 //|

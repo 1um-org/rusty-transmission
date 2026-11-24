@@ -730,15 +730,18 @@ fn rw19_records<T: Clone>(rec: &Mutex<Vec<T>>) -> Vec<T> {
 fn rw19_rpc(session: *mut tr_session, request: &str) -> String {
     let out: std::sync::Arc<std::sync::Mutex<Option<Vec<u8>>>> = Default::default();
     let out2 = out.clone();
-    crate::rpcimpl::tr_rpc_request_exec__2(
-        session,
-        request.as_bytes(),
-        Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
-            let mut serde_tmp = tr_variant_serde::json();
-            let serde = serde_tmp.inplace().compact();
-            *out2.lock().unwrap() = Some(serde.to_string(&resp));
-        })),
-    );
+    // SAFETY: `session` is the live session the test passes in; the call returns before the test ends it (moved unsafe: the callee became `unsafe fn`, RS-18)
+    unsafe {
+        crate::rpcimpl::tr_rpc_request_exec__2(
+            session,
+            request.as_bytes(),
+            Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                let mut serde_tmp = tr_variant_serde::json();
+                let serde = serde_tmp.inplace().compact();
+                *out2.lock().unwrap() = Some(serde.to_string(&resp));
+            })),
+        )
+    };
     let text = out
         .lock()
         .unwrap()

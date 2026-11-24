@@ -526,7 +526,8 @@ impl SandboxedTest {
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         auto const fd = tr_sys_file_open_temp(tmpl, &error);
-        let fd = tr_sys_file_open_temp(tmpl, Some(&mut error));
+        // SAFETY: tmpl is the NUL-terminated, writable template built above (moved unsafe: the callee became `unsafe fn`, RS-18)
+        let fd = unsafe { tr_sys_file_open_temp(tmpl, Some(&mut error)) };
 //|         blockingFileWrite(fd, payload, n, &error);
         SandboxedTest::blockingFileWrite(fd, payload, n, Some(&mut error));
 //|         tr_sys_file_close(fd, &error);

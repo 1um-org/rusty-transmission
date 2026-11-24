@@ -98,8 +98,10 @@ TEST_F!(
         // a torrent that belongs to no session fails the validity test the way the null pointer did
         let orphan = tr_torrent::new(tr_torrent_metainfo::new());
         EXPECT_FALSE!(tr_isTorrent(&orphan));
-        EXPECT_FALSE!(tr_isTorrent_ptr(std::ptr::null()));
-        EXPECT_TRUE!(tr_isTorrent_ptr(tor));
+        // SAFETY: null is allowed by the contract, and `tor` is the live torrent of this test
+        EXPECT_FALSE!(unsafe { tr_isTorrent_ptr(std::ptr::null()) });
+        // SAFETY: as above
+        EXPECT_TRUE!(unsafe { tr_isTorrent_ptr(tor) });
     }
 );
 

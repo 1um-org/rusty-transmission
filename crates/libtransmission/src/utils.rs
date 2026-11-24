@@ -927,7 +927,10 @@ pub fn tr_strv_to_buf_slice(src: &[u8], buf: &mut [u8]) -> usize {
 //|
 //| size_t tr_strv_to_buf(std::string_view src, char* buf, size_t buflen)
 //| {
-pub fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
+/// # Safety
+/// `buf` must be null or valid for writes of `buflen` bytes.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
 //|     size_t const len = std::size(src);
 let len: usize = src.len();
 //|

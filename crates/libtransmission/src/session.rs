@@ -3994,8 +3994,8 @@ impl tr_session__LpdMediator {
         // SAFETY: session_ outlives this mediator (as upstream). RW-19c S1: a shared place access to the `torrents_` field only (`get__2` is `&self`), so no `&mut tr_session` is formed through session_; the mediator is invoked from a session-owned object (here a trait-object callback).
         let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
 //|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
-        // SAFETY: tor is a live torrent of this session (as upstream)
-        if !tr_isTorrent_ptr(tor) || !unsafe { (*tor).allows_lpd() } {
+        // SAFETY: tor is null or a live torrent of this session (as upstream)
+        if !unsafe { tr_isTorrent_ptr(tor) } || !unsafe { (*tor).allows_lpd() } {
 //|     {
 //|         return false;
             return false;
@@ -4075,7 +4075,8 @@ impl tr_session__LpdMediator {
 //|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
             // SAFETY: session_ outlives this mediator (as upstream). RW-19c S1: a shared place access to the `torrents_` field only (`get__2` is `&self`), so no `&mut tr_session` is formed through session_; the mediator is invoked from a session-owned object (here a trait-object callback).
             let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
-            if tr_isTorrent_ptr(tor) {
+            // SAFETY: tor is null or a live torrent of this session (moved unsafe: the callee became `unsafe fn`, RS-18)
+            if unsafe { tr_isTorrent_ptr(tor) } {
 //|         {
 //|             tor->lpdAnnounceAt = announce_after;
                 // SAFETY: tor is a live torrent of this session (as upstream)
@@ -5981,7 +5982,8 @@ impl tr_session {
             walk.collect()
         };
         for tor in torrents {
-            tr_torrentChangeMyPort(torrent_from_ptr_mut(tor));
+            // SAFETY: tor is a live torrent of this session, read from the table above on the session thread; no other reference to it is live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+            tr_torrentChangeMyPort(unsafe { torrent_from_ptr_mut(tor) });
         }
 //| }
     }

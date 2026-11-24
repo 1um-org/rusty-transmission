@@ -2082,7 +2082,8 @@ events.list.push(e);
 impl tr_announcer_impl {
 pub fn addTorrent(&mut self, tor: &tr_torrent, callback: tr_tracker_callback) {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is a reference, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 //|
 //|     auto* ta = new tr_torrent_announcer{ this, tor };
 let mut ta = Box::new(tr_torrent_announcer::new(self, tor));
@@ -2100,7 +2101,8 @@ self.torrents_.insert(tor.id(), ta);
 //| {
 pub fn tr_announcerCanManualAnnounce(tor: &tr_torrent) -> bool {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is a reference, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 let tor_ref: &tr_torrent = tor;
 TR_ASSERT!(torrent_announcer_of(tor_ref).is_some());
@@ -2900,7 +2902,8 @@ torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 /// ```
 pub fn tr_announcerAddBytes(tor: &tr_torrent, r#type: i32, n_bytes: u32) {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is a reference, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 //|     TR_ASSERT(type == TR_ANN_UP || type == TR_ANN_DOWN || type == TR_ANN_CORRUPT);
 TR_ASSERT!(r#type == TR_ANN_UP as i32 || r#type == TR_ANN_DOWN as i32 || r#type == TR_ANN_CORRUPT as i32);
 //|
@@ -3929,7 +3932,8 @@ return view;
 /// ```
 pub fn tr_announcerTrackerCount(tor: &tr_torrent) -> usize {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is a reference, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 let tor_ref: &tr_torrent = tor;
 TR_ASSERT!(torrent_announcer_of(tor_ref).is_some());
@@ -3952,7 +3956,8 @@ pub fn tr_announcerTracker(tor: &tr_torrent, nth: usize) -> tr_tracker_view {
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent_ptr(tor));
+// SAFETY: `tor` is a reference, live for the call (moved unsafe: the callee became `unsafe fn`, RS-18)
+TR_ASSERT!(unsafe { tr_isTorrent_ptr(tor) });
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 let tor_ref: &tr_torrent = tor;
 TR_ASSERT!(torrent_announcer_of(tor_ref).is_some());

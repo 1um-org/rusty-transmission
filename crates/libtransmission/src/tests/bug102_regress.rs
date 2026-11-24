@@ -340,18 +340,21 @@ TEST_F!(
         let req = format!(
             r#"{{"jsonrpc":"2.0","method":"torrent_add","params":{{"filename":"http://127.0.0.1:{port}/f102a.torrent","paused":true}},"id":1}}"#
         );
-        tr_rpc_request_exec__2(
-            session,
-            req.as_bytes(),
-            Some(Box::new(move |s: *mut tr_session, v: tr_variant| {
-                let mut serde_tmp = tr_variant_serde::json();
-                let serde = serde_tmp.inplace();
-                // SAFETY: the callback runs on the session thread with the live session; torrents_ is read by place
-                let n = unsafe { (*s).torrents_.size() };
-                *r2.lock().unwrap() =
-                    Some((String::from_utf8_lossy(&serde.to_string(&v)).to_string(), n));
-            })),
-        );
+        // SAFETY: `session` is the live session of this test (moved unsafe: the callee became `unsafe fn`, RS-18)
+        unsafe {
+            tr_rpc_request_exec__2(
+                session,
+                req.as_bytes(),
+                Some(Box::new(move |s: *mut tr_session, v: tr_variant| {
+                    let mut serde_tmp = tr_variant_serde::json();
+                    let serde = serde_tmp.inplace();
+                    // SAFETY: the callback runs on the session thread with the live session; torrents_ is read by place
+                    let n = unsafe { (*s).torrents_.size() };
+                    *r2.lock().unwrap() =
+                        Some((String::from_utf8_lossy(&serde.to_string(&v)).to_string(), n));
+                })),
+            )
+        };
         accepted_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("the metainfo fetch never reached the server");

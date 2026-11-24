@@ -509,7 +509,8 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
 
 /// Read the torrent's .resume file and apply the fields in `fields_to_load` that it has; returns the fields loaded.
 fn load_from_file(helper: &mut tr_torrent__ResumeHelper, fields_to_load: fields_t) -> fields_t {
-    TR_ASSERT!(tr_isTorrent_ptr(helper.tor_mut()));
+    // SAFETY: the helper's torrent is live for the load (moved unsafe: the callee became `unsafe fn`, RS-18)
+    TR_ASSERT!(unsafe { tr_isTorrent_ptr(helper.tor_mut()) });
     {
         let t = helper.tor_mut();
         tr_torrent_metainfo::migrate_file(t.session_ref().resumeDir(), t.name(), t.info_hash_string().sv(), sv!(".resume"));
@@ -639,7 +640,8 @@ fn set_from_ctor(helper: &mut tr_torrent__ResumeHelper, fields: fields_t, ctor: 
 }
 
 pub fn load(helper: &mut tr_torrent__ResumeHelper, mut fields_to_load: fields_t, ctor: &tr_ctor) -> fields_t {
-    TR_ASSERT!(tr_isTorrent_ptr(helper.tor()));
+    // SAFETY: the helper's torrent is live for the load (moved unsafe: the callee became `unsafe fn`, RS-18)
+    TR_ASSERT!(unsafe { tr_isTorrent_ptr(helper.tor()) });
     let mut ret = set_from_ctor(helper, fields_to_load, ctor, TR_FORCE);
     fields_to_load &= !ret;
     ret |= load_from_file(helper, fields_to_load);
@@ -649,7 +651,8 @@ pub fn load(helper: &mut tr_torrent__ResumeHelper, mut fields_to_load: fields_t,
 }
 
 pub fn save(helper: &mut tr_torrent__ResumeHelper) {
-    if !tr_isTorrent_ptr(helper.tor()) {
+    // SAFETY: the helper's torrent is live for the save (moved unsafe: the callee became `unsafe fn`, RS-18)
+    if !unsafe { tr_isTorrent_ptr(helper.tor()) } {
         return;
     }
     let mut map = tr_variant__Map::new__2(50); // arbitrary "big enough" number

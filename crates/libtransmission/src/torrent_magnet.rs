@@ -883,8 +883,12 @@ pub fn tr_torrentGetMagnetLink(tor: &tr_torrent) -> Vec<u8> {
 //|
 //| size_t tr_torrentGetMagnetLinkToBuf(tr_torrent const* tor, char* buf, size_t buflen)
 //| {
-pub fn tr_torrentGetMagnetLinkToBuf(tor: &tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
+/// # Safety
+/// `buf` must be null or valid for writes of `buflen` bytes.
+// SAFETY: the contract is the `# Safety` section above
+pub unsafe fn tr_torrentGetMagnetLinkToBuf(tor: &tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_torrentGetMagnetLink(tor), buf, buflen);
-    return tr_strv_to_buf(&tr_torrentGetMagnetLink(tor), buf.cast::<u8>(), buflen);
+    // SAFETY: `buf` is valid for `buflen` writes by this function's own contract (moved unsafe: the callee became `unsafe fn`, RS-18)
+    return unsafe { tr_strv_to_buf(&tr_torrentGetMagnetLink(tor), buf.cast::<u8>(), buflen) };
 //| }
 }

@@ -908,7 +908,8 @@ TEST_F!(ResumeTest, resumeHelperSafePathRoundTrip, |this| {
     let file_sizes: Vec<u64> = vec![1, 1];
     let tor = this.torrentInitPtr(&file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
     // tor is the torrent torrentInit() just added, which the session keeps alive until the test ends; no other reference to it is used while the helper lives
-    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    // SAFETY: as the line above (the session keeps the torrent alive; no other reference to it is used while the helper lives)
+    let mut helper = tr_torrent__ResumeHelper::new(unsafe { torrent_from_ptr_mut(tor) });
     helper.load_date_added(12345);
     EXPECT_EQ!(12345, helper.date_added());
     resume::save(&mut helper);
@@ -972,7 +973,8 @@ fn rw16_dump(h: &mut tr_torrent__ResumeHelper) -> String {
 // Add a torrent (sizes), replace its .resume by `resume`, run resume::load on a fresh helper and return (mask, dump).
 fn rw16_load(this: &ResumeTest, file_sizes: &Vec<u64>, resume: tr_variant__Map) -> (resume::fields_t, String) {
     let tor = this.torrentInitPtr(file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
-    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    // SAFETY: tor was just added by torrentInitPtr and the session keeps it alive; no other reference to it is used while the helper lives
+    let mut helper = tr_torrent__ResumeHelper::new(unsafe { torrent_from_ptr_mut(tor) });
     let filename = helper.tor().resume_file();
     let mut serde = tr_variant_serde::benc();
     assert!(serde.to_file(&tr_variant::new__2(resume), &filename));
@@ -1170,7 +1172,8 @@ TEST_F!(ResumeTest, rw16LoadProgressBitfieldKey, |this| {
 
 TEST_F!(ResumeTest, rw16LoadNotADict, |this| {
     let tor = this.torrentInitPtr(&RW16_SIZES.to_vec(), savedFilenames(&canonicalSubpaths(3)));
-    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    // SAFETY: tor was just added by torrentInitPtr and the session keeps it alive; no other reference to it is used while the helper lives
+    let mut helper = tr_torrent__ResumeHelper::new(unsafe { torrent_from_ptr_mut(tor) });
     let filename = helper.tor().resume_file();
     let mut serde = tr_variant_serde::benc();
     assert!(serde.to_file(&rw16_s(b"hello"), &filename));
@@ -1183,7 +1186,8 @@ TEST_F!(ResumeTest, rw16LoadNotADict, |this| {
 // After a full load, save() must write exactly these bytes (keys sorted by benc).
 TEST_F!(ResumeTest, rw16SaveBytes, |this| {
     let tor = this.torrentInitPtr(&RW16_SIZES.to_vec(), savedFilenames(&canonicalSubpaths(3)));
-    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    // SAFETY: tor was just added by torrentInitPtr and the session keeps it alive; no other reference to it is used while the helper lives
+    let mut helper = tr_torrent__ResumeHelper::new(unsafe { torrent_from_ptr_mut(tor) });
     let filename = helper.tor().resume_file();
     let mut serde = tr_variant_serde::benc();
     assert!(serde.to_file(&tr_variant::new__2(rw16_full_map()), &filename));
