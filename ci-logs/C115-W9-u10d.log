@@ -1,0 +1,200 @@
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut *mut tr_libutp_sys::struct_utp_context`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut bool`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut net::tr_port`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut session::tr_session, bool, bool, *mut libc::c_void), *mut libc::c_void)>`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/adb21da0d240bb10/out/libtransmission-adb21da0d240bb10.long-type-5307902033429164425.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/adb21da0d240bb10/out/libtransmission-adb21da0d240bb10.long-type-9977077138948031448.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: `libtransmission` (lib) generated 10 warnings (4 duplicates)
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/a3a360a9074a8832/out/libtransmission-a3a360a9074a8832.long-type-16936816782827549447.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3489:82
+     |
+3487 | / macro_rules! tr_session_drop_fields {
+3488 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3489 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3490 | |             if $first.is_none() {
+...    |
+3496 | |     )*};
+3497 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6903 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/a3a360a9074a8832/out/libtransmission-a3a360a9074a8832.long-type-821139542929742874.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:245:17
+    |
+245 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+245 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+245 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+   --> crates/libtransmission/src/tests/bug100_miri_model.rs:289:17
+    |
+289 |                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^---------------------------^
+    |                                         |
+    |                                         argument has type `*mut u64`
+    |
+help: use `let _ = ...` to ignore the expression or result
+    |
+289 -                 std::ptr::drop_in_place(addr_of_mut!((*s).torrents));
+289 +                 let _ = addr_of_mut!((*s).torrents);
+    |
+
+warning: `libtransmission` (lib test) generated 12 warnings (8 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s

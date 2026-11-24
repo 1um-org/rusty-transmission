@@ -683,7 +683,8 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
         let session = sess as *mut tr_session;
         let parent = unsafe { Some(&(*session).top_bandwidth_) };
         let io = if outgoing {
-            tr_peerIo::new_outgoing(session, parent, &addr, &want_hash, false, false)
+            // SAFETY: `session` is live (checked above) and this runs on its thread.
+            unsafe { tr_peerIo::new_outgoing(session, parent, &addr, &want_hash, false, false) }
         } else {
             let sock = unsafe { tr_peer_socket::new__2(&*session, &addr, fd0) };
             tr_peerIo::new_incoming(session, parent, sock)
