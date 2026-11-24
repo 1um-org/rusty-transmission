@@ -26,7 +26,6 @@ const FUNCTIONS: &[&str] = &[
     "evbuffer_get_length",
     "evbuffer_new",
     "evbuffer_pullup",
-    "evbuffer_remove",
     "evbuffer_reserve_space",
     "bufferevent_disable",
     "bufferevent_enable",

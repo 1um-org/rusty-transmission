@@ -62,8 +62,6 @@ fn main() {
         .allowlist_function("libdeflate_alloc_decompressor")
         .allowlist_function("libdeflate_free_decompressor")
         .allowlist_function("libdeflate_gzip_decompress")
-        // Not used by libtransmission; added for the smoke test.
-        .allowlist_function("libdeflate_crc32")
         .allowlist_type("libdeflate_result")
         .allowlist_type("libdeflate_compressor")
         .allowlist_type("libdeflate_decompressor")

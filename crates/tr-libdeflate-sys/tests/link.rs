@@ -1,10 +1,25 @@
 use tr_libdeflate_sys::*;
 
 #[test]
-fn crc32_check_value() {
+fn gzip_compress_header_and_trailer() {
     let data = b"123456789";
-    let crc = unsafe { libdeflate_crc32(0, data.as_ptr().cast(), data.len()) };
-    assert_eq!(crc, 0xCBF4_3926);
+    unsafe {
+        let c = libdeflate_alloc_compressor(6);
+        assert!(!c.is_null());
+        let mut out = [0u8; 64];
+        let n = libdeflate_gzip_compress(
+            c,
+            data.as_ptr().cast(),
+            data.len(),
+            out.as_mut_ptr().cast(),
+            out.len(),
+        );
+        libdeflate_free_compressor(c);
+        assert!(n > 18);
+        assert_eq!(&out[..2], &[0x1f, 0x8b]);
+        // gzip trailer: CRC-32 of the input (0xCBF43926 for "123456789"), little endian.
+        assert_eq!(&out[n - 8..n - 4], &0xCBF4_3926u32.to_le_bytes());
+    }
 }
 
 /// Round-trips `input` through gzip. The output buffer uses the gzip bound: the deflate bound plus the

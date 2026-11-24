@@ -13,11 +13,9 @@ fn evbuffer_round_trip() {
         let data = b"hello libevent";
         assert_eq!(evbuffer_add(buf, data.as_ptr().cast(), data.len()), 0);
         assert_eq!(evbuffer_get_length(buf), data.len());
-        let mut out = [0u8; 32];
-        let n = evbuffer_remove(buf, out.as_mut_ptr().cast(), out.len());
-        assert_eq!(n as usize, data.len());
-        assert_eq!(&out[..data.len()], data);
-        assert_eq!(evbuffer_get_length(buf), 0);
+        let p = evbuffer_pullup(buf, -1);
+        assert!(!p.is_null());
+        assert_eq!(std::slice::from_raw_parts(p.cast::<u8>(), data.len()), data);
         evbuffer_free(buf);
     }
 }

@@ -12,8 +12,10 @@ fn builtin_list_lookups() {
         assert!(!r.is_null());
         assert_eq!(CStr::from_ptr(r).to_str().unwrap(), "example.co.uk");
 
-        let suffix = CString::new("co.uk").unwrap();
-        assert_eq!(psl_is_public_suffix(psl, suffix.as_ptr()), 1);
+        let host = CString::new("a.b.example.com").unwrap();
+        let r = psl_registrable_domain(psl, host.as_ptr());
+        assert!(!r.is_null());
+        assert_eq!(CStr::from_ptr(r).to_str().unwrap(), "example.com");
     }
 }
 

@@ -88,8 +88,6 @@ fn main() {
         .allowlist_function("psl_registrable_domain")
         .allowlist_function("psl_str_to_utf8lower")
         .allowlist_function("psl_free_string")
-        // smoke test only
-        .allowlist_function("psl_is_public_suffix")
         .allowlist_type("psl_error_t")
         .allowlist_type("psl_ctx_t")
         .rustified_enum("psl_error_t")
