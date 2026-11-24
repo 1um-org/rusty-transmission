@@ -29,6 +29,17 @@ Production: +1 (BUG-106) -1 (BUG-109) +3 (BUG-107) -1 (BUG-101 H1) = +2. Test: +
 
 Per-file check (the live script run on `git archive fdbc0fdea crates/libtransmission/src crates/daemon/src` against the head; the other crates are unchanged, base total there 2392 + 5 = 2397): daemon.rs 20 -> 23 (+3); session.rs 292 -> 290 (-2); torrent.rs 203 -> 204 (+1); new test files bug106_regress 5, bug108_condvar_regress 1, bug108_mutex_regress 1, bug108_regress 1, bug109_regress 7, bug112_regress 1, hk46_regress 1 (+17). Sum +19; head TOTAL unsafe=2416, SAFETY=2462, no missing SAFETY line.
 
+## After the rebases (114-P9; per-file outputs `P9-count-*.log`, script run on `git archive` exports)
+| Point | Total | Delta | Explanation (per-file diff of the P9-count logs) |
+| I7 (A106 head 07f4899e5, now 6d10e5e13) | 2416 | | above |
+| RB1, rebase onto C100 4d2fb2ff | 2417 | +1 | recorded by RB1; not diffed per file here (no export of the pre-rebase head was counted by P9) |
+| Base moves 4d2fb2ff (2143) -> 00537e42c, the test cell (2167) | | +24 | blocklist_test.rs 23 -> 8 (-15), move_test.rs 18 -> 19 (+1), rw18_regress.rs 95 -> 114 (+19), rw31c_peer_io.rs 19 -> 38 (+19); sum +24 |
+| Cell on 00537e42c, at ee8288023 (before the E1 locked-line patches) | 2441 | 2417 + 24 | 2441 - 2167 = 274 = 2417 - 2143: the cell adds the same 274 on both bases; the 24 of the "unexplained gap" is the test cell's own change, not the cell's |
+| 20bfbdaea (E1 locked-line patches) | 2441 | 0 | per-file output identical to ee8288023 (E1 changed no counted line) |
+| E2 f54e526a8 | 2450 | +9 | the 9 RS-01 lint blocks (dht_test.rs 4, rw31f_ev_loop_unit.rs 3, rw31f_loop_cases.rs 2), booked apart under D-685; the rw31f_migrated.rs file-level allow adds none. Shim figure separate, unchanged. |
+
+Per-file effect of the cell on 00537e42c (P9-count-00537e42c.log -> P9-count-20bfbdaea.log): daemon.rs 19 -> 23, ev_loop.rs 11 -> 17, ip_cache.rs 1 -> 2, peer_io.rs 40 -> 133, rpcimpl.rs 26 -> 27, session.rs 242 -> 290, timer_ev.rs 6 -> 12, torrent.rs 202 -> 204, tr_dht.rs 39 -> 43, tr_lpd.rs 16 -> 13, tr_utp.rs 37 -> 40, web.rs 9 -> 5, and 21 new test files (bug95..bug112 regress/model files, hk46_regress, rw19c/rw19d). Unexplained remainder: none for the steps from 2417 on; the +1 of RB1 (2416 -> 2417) is taken from the RB1 record, not diffed.
+
 ## Notes
 - The shim count is apart from the script: shim unsafe 7 -> 11 -> 13 (BUG-108, per the R108 run notes; the added sites are listed above).
 - BUG-107's daemon test lines are outside the script (crates/daemon/tests/); they are listed here for completeness, 6 lines (SAFETY lines not checked here).

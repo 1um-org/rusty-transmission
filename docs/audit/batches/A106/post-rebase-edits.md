@@ -114,3 +114,6 @@ Rebased head check: `gen_mods.py --check` still exits 1 (lib.rs and tests/mod.rs
 - ci.sh line: scripts/ci.sh only `exec`s `scripts/dev.sh bash /w/scripts/ci-inner.sh`, the steps are in scripts/ci-inner.sh (not changed by B103-r111). The pre-check step goes into ci-inner.sh before step [a] (line 15 `step "[a] cargo fmt --all --check"`): `step "[0] gen_mods check"` and `python3 -I tools/gen-mods/gen_mods.py --check`. OWNER decision: HK-39 says "scripts/ci.sh"; the line must live in scripts/ci-inner.sh (scripts/ci.sh is a launcher), unless the OWNER wants it in ci.sh before the `exec` (host-side python3, no container).
 - Self-test (HK-39 text): a new file under scripts/tests/ (fixture current passes, stale line fails); new file, no conflict.
 - Also owed with the regeneration: the RS-01 pass-2 gen_mods.py ATTRS change (already in A106-RB) is what makes lib.rs stale; the regenerated lib.rs must keep the pass-2 attribute lines (`#![warn(unsafe_op_in_unsafe_fn)]`, no `unused_must_use` allow).
+
+## Unit ASan after the rebase
+Unit ASan pass (cell test modules + others, at 20bfbdaea): clean per COORD reading, logs not committed (commit refused); the gate's full ASan is the evidence. session_thread group at bde2d8db7: clean (AS3-session_thread-asan.log). Daemon bug107 under ASan: not reproduced in 50 (AS3-bug107-repeat.log).
