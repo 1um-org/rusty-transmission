@@ -670,7 +670,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `tr_torrentFindFromId`, `tr_torrentFindFromMetainfo` and `tr_torrentFindFromMagnetLink` take `&tr_session` and return `Option<&mut tr_torrent>`; two calls give two live `&mut` to the same torrent. Aliasing hole, no UB shown on a normal path.
 - Where: `crates/libtransmission/src/torrent.rs` 3424, 3433, 3447 (clippy::mut_from_ref; docs/audit/batches/A106/RS-18-correctness-scan.md).
 - Home: the cell after A106 (with RS-18).
-- Status: fixed on branch C115-RS18 (C115 W1, D-12110, DEV torrent.597): the three lookups return `Option<&tr_torrent>`; regression `tests::c40_regress::bug105_lookups_return_shared_references` (compile-level, does not compile on the base); 4 test casts changed (c40_regress x3, c37_regress x1: `t as *const tr_torrent as *mut tr_torrent`). Not integrated.
+- Status: fixed on branch C115-RS18 (C115 W1, D-12110, DEV torrent.597): the three lookups return `Option<&tr_torrent>`; regression `tests::c40_regress::bug105_lookups_return_shared_references` (compile-level, does not compile on the base); 4 test casts changed (c40_regress x3, c37_regress x1: `t as *const tr_torrent as *mut tr_torrent`). Not integrated; integrated on C115 (not gated, not landed).
 
 ### BUG-106 the session thread holds a protected `&tr_session` without the lock while the daemon's watch-dir add writes session fields under the lock (Stacked and Tree Borrows UB today)
 - What: on the session thread, several paths hold a protected `&tr_session` (a function argument) without the session lock. On the daemon thread, `tr_torrent::init` (reached from daemon.rs:359 through `tr_torrentNew`) writes session fields under the lock. Under Stacked Borrows and Tree Borrows this is UB in the daemon with a watch dir.
@@ -737,7 +737,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   - makemeta checksum worker, `shim::async_launch` at `makemeta.rs:83`: re-raised by `get()` on the caller; matches `std::async`.
   - shim `packaged_task` (`shim/conc.rs:507`): breaks the promise; `get()` panics as in C++; no production caller found.
   - child reaper `subprocess_posix.rs:46`: `child.wait()` only; a panic is not expected. A panic would leave a zombie child, and nothing waits on it. No upstream thread counterpart.
-- Status: fixed on branch C115-B110 (C115-F5; tests deccda3da, fix 53ff9fba1; unbuilt and untested at the time of writing: load above 20): curl and verify threads catch at the closure and abort (DEV web.614, verify.008); tr-signals check aborts on Err (DEV daemon_posix.007, D-12150); UPnP skipped. Tests tests::bug110_regress (2 child-process cases, Linux only); scan docs/audit/batches/C115/BUG-110-tests.md. count-unsafe 2450 before and after.
+- Status: fixed on branch C115-B110 (C115-F5; tests deccda3da, fix 53ff9fba1; unbuilt and untested at the time of writing: load above 20): curl and verify threads catch at the closure and abort (DEV web.614, verify.008); tr-signals check aborts on Err (DEV daemon_posix.007, D-12150); UPnP skipped. Tests tests::bug110_regress (2 child-process cases, Linux only); scan docs/audit/batches/C115/BUG-110-tests.md. count-unsafe 2450 before and after. Integrated on C115 (not gated, not landed).
 - Home: next cell (with RS-18, RS-19, BUG-105).
 - Source: docs/audit/batches/A106/BUG-109-design.md section 4 (table rows 2, 3, 6, 7, 4, 5, 9, 8).
 
@@ -751,7 +751,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   - tests, stack local (1): `tests/b67_sh_golden.rs:1083` (`let rl = RecursiveMutex::new()`, owner is the test frame; not a holder that can outlive the guard, but not Arc or static).
   - Every production owner keeps the object alive through the guard's `Arc` (`RecursiveRawGuard`), so no path frees it while `release` runs.
 - Fix form to consider: BUG-108 part 3's one-`UnsafeCell` form (the fields behind one cell, so `release` takes no protector over the padding). Hardening candidate only; no test reaches it today.
-- Status: fix committed on C115-B113 (b29e79c74; test 41f7c1abf `tests::bug113_regress`, DEV shim.conc.005); Miri base-fail/head-pass UNRUN (load 28 >= 20 at the time); unsafe in shim +2, count-unsafe total 2451 unchanged.
+- Status: fix committed on C115-B113 (b29e79c74; test 41f7c1abf `tests::bug113_regress`, DEV shim.conc.005); Miri base-fail/head-pass UNRUN (load 28 >= 20 at the time); unsafe in shim +2, count-unsafe total 2451 unchanged. Integrated on C115 (not gated, not landed).
 - Home: next cell.
 - Source: `git show 5bca0c66:docs/audit/batches/A106/RV108w-review.md` (section "Findings outside the unit", and the notify table rows 6-7).
 
@@ -773,7 +773,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Upstream: same window (tr_sessionInit session.cc:607-613; constructor 2275-2289). `session_thread_` starts at 2281, `peer_mgr_` 2285, `rpc_server_` 2286 (its load posts start_server), the timers 2287-2289; `announcer_` is a header default member initialiser (session.h). It relies on the intervals and on RPC latency.
 - Proposed form (design note decides): do all post-spawn construction in the posted init closure (S builds announcer_, peer_mgr_, rpc_server_ and the timers under the session lock), or spawn the session thread after it. Either is checked against upstream's member-initialiser order (session.cc:607-613) and recorded as a DEV order change (D-695).
 - Medium for the borrow-only rows' class, but the 8504 row is Low (latent: same-field, a None unwrap panics on S, reach none through tr_sessionInit; BUG-112 closes it, the other rows keep their own grading) · test: the design note picks one (8504 can be forced with a test hook that holds D between the post and the store) · y · opus · M
-- Status: fixed on branch C115-B111 (cell C115): start gate (DEV session.641, D-12130; design docs/audit/batches/C115/BUG-111-design.md, review 115-R3b applied); test `tests::bug111_regress`; logs ci-logs/C115-F3-*.log (see the DECISIONS line for the base-fail/head-pass figures); not gated, not landed.
+- Status: fixed on branch C115-B111 (cell C115): start gate (DEV session.641, D-12130; design docs/audit/batches/C115/BUG-111-design.md, review 115-R3b applied); test `tests::bug111_regress`; logs ci-logs/C115-F3-*.log (see the DECISIONS line for the base-fail/head-pass figures); not gated, not landed; integrated on C115 (not gated, not landed).
 - Home: next cell (with RS-18, RS-19, BUG-105, BUG-110).
 - Source: docs/audit/batches/A106/BUG-101-H1-note.md section 2 rows 4-7; this entry's trace (worker 109-P111).
 
