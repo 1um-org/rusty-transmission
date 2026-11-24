@@ -1,0 +1,331 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 2 tests
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... warning: sharing memory with a native function called via FFI
+  --> /w/vendor/openssl/src/rand.rs:36:13
+   |
+36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
+   |
+   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
+   = help: in particular, Miri assumes that the native call initializes all memory it has access to
+   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
+   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
+   = note: this warning is only shown once per program execution
+   = note: this is on thread `tests::dht_test`
+   = note: stack backtrace:
+           0: openssl::rand::rand_bytes
+               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
+           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
+               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
+           2: crypto_utils::tr_rand_buffer_slice
+               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
+           3: crypto_utils::tr_rand_obj::<[u8; 20]>
+               at crates/libtransmission/src/crypto_utils.rs:332:5: 332:37
+           4: tests::dht_test::DhtTest__MockStateFile::new
+               at crates/libtransmission/src/tests/dht_test.rs:341:18: 341:49
+           5: tests::dht_test::DhtTest_loadsStateFromStateFile::{closure#0}
+               at crates/libtransmission/src/tests/dht_test.rs:1100:18: 1100:47
+           6: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>::{closure#3}
+               at crates/libtransmission/src/shim/gtest.rs:740:46: 740:59
+           7: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}> as std::ops::FnOnce<()>>::call_once
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+           8: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+           9: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+           10: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+           11: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>
+               at crates/libtransmission/src/shim/gtest.rs:626:5: 626:38
+           12: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:740:37: 740:60
+           13: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           14: tests::dht_test::DhtTest_loadsStateFromStateFile
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           15: tests::dht_test::DhtTest_loadsStateFromStateFile::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+FAILED
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... FAILED
+
+failures:
+
+---- tests::dht_test::DhtTest_loadsStateFromStateFile stdout ----
+E1 test=SFile seed=1036 pid=3114 sandbox=/tmp/transmission-test-CPSHvt to_file=true exists=true len=197 parse=ok parse_err=(0 ) file_id=1f860f0d563fd27551f246ddac14df47a3d0fd6c mock_id=d66046938c423c9a1e86263af9a6f6e6931e4d2d RESULT=FAIL-id-after-create queue=
+
+thread 'tests::dht_test::DhtTest_loadsStateFromStateFile' (3115) panicked at crates/libtransmission/src/tests/dht_test.rs:1130:32:
+E1: id not taken from dht.dat: E1 test=SFile seed=1036 pid=3114 sandbox=/tmp/transmission-test-CPSHvt to_file=true exists=true len=197 parse=ok parse_err=(0 ) file_id=1f860f0d563fd27551f246ddac14df47a3d0fd6c mock_id=d66046938c423c9a1e86263af9a6f6e6931e4d2d queue=
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+note: in Miri, you may have to set `MIRIFLAGS=-Zmiri-env-forward=RUST_BACKTRACE` for the environment variable to have an effect
+
+---- tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId stdout ----
+E1 test=SFileExpiredId seed=1036 pid=3114 sandbox=/tmp/transmission-test-QfwuEg to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
+
+thread 'tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId' (3116) panicked at crates/libtransmission/src/tests/dht_test.rs:1187:104:
+E1: dht.dat did not round-trip: E1 test=SFileExpiredId seed=1036 pid=3114 sandbox=/tmp/transmission-test-QfwuEg to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= 
+
+
+failures:
+    tests::dht_test::DhtTest_loadsStateFromStateFile
+    tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 31.86s
+
+error: memory leaked: alloc60352 (C heap, size: 24, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:642:15: 642:33
+           15: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::dht_test::DhtTest_loadsStateFromStateFile
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::dht_test::DhtTest_loadsStateFromStateFile::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc204931 (C heap, size: 8, align: 8), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:641:16: 641:35
+           15: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc60548 (C heap, size: 32, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:640:45: 643:7
+           7: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           8: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           9: tests::dht_test::DhtTest_loadsStateFromStateFile
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           10: tests::dht_test::DhtTest_loadsStateFromStateFile::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc60157 (C heap, size: 8, align: 8), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:641:16: 641:35
+           15: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::dht_test::DhtTest_loadsStateFromStateFile
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::dht_test::DhtTest_loadsStateFromStateFile::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc205126 (C heap, size: 33, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:642:15: 642:33
+           15: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc205313 (C heap, size: 32, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:640:45: 643:7
+           7: shim::gtest::run_fixture::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           8: shim::gtest::run_test_f::<tests::dht_test::DhtTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           9: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           10: tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+note: set `MIRIFLAGS=-Zmiri-ignore-leaks` to disable this check
+
+error: aborting due to 6 previous errors; 1 warning emitted
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f --exact 'tests::dht_test::DhtTest_loadsStateFromStateFile' 'tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId' --test-threads=1` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

@@ -1,0 +1,6 @@
+start 2026-11-24T15:50:58Z  15:50:58 up 6 days, 12:06,  0 users,  load average: 0.47, 1.16, 1.77 extra=[-Zmiri-no-short-fd-operations]
+setup rc=1 2026-11-24T15:52:51Z
+end 2026-11-24T15:53:11Z  15:53:11 up 6 days, 12:09,  0 users,  load average: 1.09, 1.14, 1.68
+start 2026-11-24T15:53:32Z  15:53:32 up 6 days, 12:09,  0 users,  load average: 0.78, 1.07, 1.64 extra=[-Zmiri-no-short-fd-operations]
+setup rc=1 2026-11-24T15:55:23Z
+end 2026-11-24T15:55:43Z  15:55:43 up 6 days, 12:11,  0 users,  load average: 1.39, 1.15, 1.59

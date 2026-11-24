@@ -1,0 +1,359 @@
+diff --git a/crates/libtransmission/src/tests/dht_test.rs b/crates/libtransmission/src/tests/dht_test.rs
+index 16944c466..7d0e65b75 100644
+--- a/crates/libtransmission/src/tests/dht_test.rs
++++ b/crates/libtransmission/src/tests/dht_test.rs
+@@ -266,6 +266,67 @@ tr_variant_serde::benc().to_file(&tr_variant::new__2(map), &dat_file);
+     }
+ }
+ //|     };
++// C108-E1 (scratch branch C100-X, never lands): Miri-only probe of the dht.dat round trip.
++#[cfg(miri)]
++impl DhtTest__MockStateFile {
++    // same body as save(), but returns to_file's result
++    pub fn e1_save_rc(&self, path: &[u8]) -> bool {
++        let dat_file = DhtTest__MockStateFile::filename(path);
++        let mut map = tr_variant__Map::new__2(3usize);
++        map.try_emplace(TR_KEY_id, tr_variant::make_raw__2(&self.id_));
++        map.try_emplace(TR_KEY_id_timestamp, self.id_timestamp_);
++        let mut compact = Vec::<u8>::new();
++        for socket_address in self.ipv4_nodes_.iter() {
++            socket_address.to_compact__2(&mut compact);
++        }
++        map.try_emplace(TR_KEY_nodes, tr_variant::make_raw__2(&compact));
++        compact.clear();
++        for socket_address in self.ipv6_nodes_.iter() {
++            socket_address.to_compact__2(&mut compact);
++        }
++        map.try_emplace(TR_KEY_nodes6, tr_variant::make_raw__2(&compact));
++        return tr_variant_serde::benc().to_file(&tr_variant::new__2(map), &dat_file);
++    }
++}
++#[cfg(miri)]
++fn e1_hex(b: &[u8]) -> String {
++    b.iter().map(|x| format!("{:02x}", x)).collect()
++}
++#[cfg(miri)]
++fn e1_log(line: &str) {
++    use std::io::Write;
++    eprintln!("{}", line);
++    if let Ok(p) = std::env::var("E1_PROBE_LOG") {
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = f.write_all(format!("{}\n", line).as_bytes());
++        }
++    }
++}
++#[cfg(miri)]
++fn e1_queue() -> String {
++    tr_logGetQueue_vec().iter().map(|m| format!("[{}:{} {}]", String::from_utf8_lossy(m.file), m.line, String::from_utf8_lossy(&m.message))).collect::<Vec<_>>().join(" ")
++}
++// After the save: path, to_file's result, exists, length, parse result/error and the file's id. Returns the
++// probe line's prefix and whether the file parsed.
++#[cfg(miri)]
++fn e1_probe_after_save(test: &str, dir: &[u8], saved: bool) -> (String, bool) {
++    let path = DhtTest__MockStateFile::filename(dir);
++    let p = String::from_utf8_lossy(&path).into_owned();
++    let (exists, len) = match std::fs::metadata(&p) { Ok(m) => (true, m.len() as i64), Err(_) => (false, -1) };
++    let mut serde = tr_variant_serde::benc();
++    let mut parsed = serde.parse_file(&path);
++    let ok = parsed.is_some();
++    let mut file_id: &[u8] = &[];
++    if let Some(top) = parsed.as_mut() {
++        tr_variantDictFindStrView(Some(top), TR_KEY_id, Some(&mut file_id));
++    }
++    let head = format!(
++        "E1 test={} seed={} pid={} sandbox={} to_file={} exists={} len={} parse={} parse_err=({} {}) file_id={}",
++        test, std::env::var("E1_SEED").unwrap_or_default(), std::process::id(), String::from_utf8_lossy(dir), saved, exists, len,
++        if ok { "ok" } else { "none" }, serde.error_.code(), String::from_utf8_lossy(serde.error_.message()), e1_hex(file_id)
++    );
++    return (head, ok);
++}
+ #[repr(C)]
+ #[derive(Clone)]
+ pub struct DhtTest__MockStateFile {
+@@ -1038,7 +1099,16 @@ TEST_F!(DhtTest, loadsStateFromStateFile, |this| {
+ //|     auto const state_file = MockStateFile{};
+ let state_file = DhtTest__MockStateFile::new();
+ //|     state_file.save(sandboxDir());
++#[cfg(not(miri))]
+ state_file.save(&this.base.sandboxDir());
++#[cfg(miri)]
++tr_logSetLevel(TR_LOG_ERROR);
++#[cfg(miri)]
++tr_logSetQueueEnabled(true);
++#[cfg(miri)]
++let (e1_head, e1_ok) = { let saved = state_file.e1_save_rc(&this.base.sandboxDir()); e1_probe_after_save("SFile", &this.base.sandboxDir(), saved) };
++#[cfg(miri)]
++if !e1_ok { let q = e1_queue(); e1_log(&format!("{} RESULT=FAIL-before-create queue={}", e1_head, q)); panic!("E1: dht.dat did not round-trip: {} {}", e1_head, q); }
+ //|
+ //|     tr_timeUpdate(time(nullptr));
+ tr_timeUpdate(shim::time_now());
+@@ -1051,6 +1121,14 @@ let mock_dht_ = mediator.mock_dht_.0.clone();
+ mediator.config_dir_ = this.base.sandboxDir();
+ //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
+ let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
++#[cfg(miri)]
++{
++    let mid = mock_dht_.borrow().id_;
++    let q = e1_queue();
++    let res = if mid == state_file.id_ { "PASS" } else { "FAIL-id-after-create" };
++    e1_log(&format!("{} mock_id={} RESULT={} queue={}", e1_head, e1_hex(&mid), res, q));
++    if mid != state_file.id_ { panic!("E1: id not taken from dht.dat: {} mock_id={} queue={}", e1_head, e1_hex(&mid), q); }
++}
+ //|
+ //|     // Wait for all the state nodes to be pinged
+ //|     auto& pinged = mediator.mock_dht_.pinged_;
+@@ -1063,6 +1141,8 @@ waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expec
+ // [deviation: dht_test.015] Miri only: the wait ends when all nodes are pinged; 5 s of wall clock fit too few 40 ms mock ticks under Miri, so the deadline is long.
+ #[cfg(miri)]
+ waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(1800)));
++#[cfg(miri)]
++e1_log(&format!("E1post {} pinged={}/{}", e1_head, mock_dht_.borrow().pinged_.len(), n_expected_nodes));
+ //|     auto actual_nodes_str = std::string{};
+ let mut actual_nodes_str = Vec::<u8>::new();
+ //|     for (auto const& [addrport, timestamp] : pinged)
+@@ -1095,7 +1175,16 @@ let mut state_file = DhtTest__MockStateFile::new();
+ //|     state_file.id_timestamp_ = 0;
+ state_file.id_timestamp_ = 0;
+ //|     state_file.save(sandboxDir());
++#[cfg(not(miri))]
+ state_file.save(&this.base.sandboxDir());
++#[cfg(miri)]
++tr_logSetLevel(TR_LOG_ERROR);
++#[cfg(miri)]
++tr_logSetQueueEnabled(true);
++#[cfg(miri)]
++let (e1_head, e1_ok) = { let saved = state_file.e1_save_rc(&this.base.sandboxDir()); e1_probe_after_save("SFileExpiredId", &this.base.sandboxDir(), saved) };
++#[cfg(miri)]
++if !e1_ok { let q = e1_queue(); e1_log(&format!("{} RESULT=FAIL-before-create queue={}", e1_head, q)); panic!("E1: dht.dat did not round-trip: {} {}", e1_head, q); }
+ //|
+ //|     tr_timeUpdate(time(nullptr));
+ tr_timeUpdate(shim::time_now());
+@@ -1108,6 +1197,14 @@ let mock_dht_ = mediator.mock_dht_.0.clone();
+ mediator.config_dir_ = this.base.sandboxDir();
+ //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
+ let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
++// ExpiredId: the id must NOT be the file's (expired); the probe logs it, the nodes check stays the test's own
++#[cfg(miri)]
++{
++    let mid = mock_dht_.borrow().id_;
++    let q = e1_queue();
++    let res = if mid != state_file.id_ { "PASS" } else { "FAIL-id-equal" };
++    e1_log(&format!("{} mock_id={} RESULT={} queue={}", e1_head, e1_hex(&mid), res, q));
++}
+ //|
+ //|     // Wait for all the state nodes to be pinged
+ //|     auto& pinged = mediator.mock_dht_.pinged_;
+@@ -1119,7 +1216,10 @@ let n_expected_nodes = state_file.ipv4_nodes_.len() + state_file.ipv6_nodes_.len
+ waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
+ // [deviation: dht_test.016] Miri only: the wait ends when all nodes are pinged; 5 s of wall clock fit too few 40 ms mock ticks under Miri, so the deadline is long.
+ #[cfg(miri)]
+-waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(1800)));
++waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(600)));
++// C108-E1 scratch: 600 s instead of 1800 s (alone the test takes ~21 s)
++#[cfg(miri)]
++e1_log(&format!("E1post {} pinged={}/{}", e1_head, mock_dht_.borrow().pinged_.len(), n_expected_nodes));
+ //|     auto actual_nodes_str = std::string{};
+ let mut actual_nodes_str = Vec::<u8>::new();
+ //|     for (auto const& [addrport, timestamp] : pinged)
+diff --git a/crates/libtransmission/src/utils.rs b/crates/libtransmission/src/utils.rs
+index e92df0bd7..9cd0b51a8 100644
+--- a/crates/libtransmission/src/utils.rs
++++ b/crates/libtransmission/src/utils.rs
+@@ -726,7 +726,17 @@ let Ok(size) = usize::try_from(info.as_ref().unwrap().size) else {
+ contents.resize(size, 0);
+ //|     if (!tr_sys_file_read(fd, std::data(contents), info->size, nullptr, error))
+ //|     {
+-if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
++#[cfg(miri)]
++let mut d2_n: u64 = u64::MAX;
++#[cfg(miri)]
++let d2_ok = tr_sys_file_read(fd, &mut contents[..], Some(&mut d2_n), error.as_deref_mut());
++#[cfg(miri)]
++eprintln!("D2READ file={} requested={} read={} ok={}", String::from_utf8_lossy(filename), contents.len(), d2_n, d2_ok);
++#[cfg(miri)]
++let d2_fail = !d2_ok;
++#[cfg(not(miri))]
++let d2_fail = !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut());
++if d2_fail {
+ //|         tr_logAddError(
+ //|             fmt::format(
+ //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
+diff --git a/scripts/c108-e1-miri.sh b/scripts/c108-e1-miri.sh
+new file mode 100755
+index 000000000..4cbacde6e
+--- /dev/null
++++ b/scripts/c108-e1-miri.sh
+@@ -0,0 +1,46 @@
++#!/usr/bin/env bash
++# C108-E1 step 3 (scratch branch C100-X): the DHT state-file pair under Miri SB, each run with its own -Zmiri-seed.
++#   phase "alone": runs 1..20 one at a time; phase "par3": runs 21..40, three Miri processes at once (xargs -P 3),
++#   all in this one container sharing /tmp (as scripts/miri.sh with MIRI_JOBS=3).
++# In-container; started by: scripts/c108-e1-start.sh swc-c108e1-miri /w/scripts/c108-e1-miri.sh [alone|par3|all]
++# Each run: one Miri process, both tests (--exact, --test-threads=1). The tests' Miri-only probe (dht_test.rs, E1_*)
++# appends one line per test to $out/probe.log: sandbox path, to_file result, exists, length, parse result, ids, RESULT.
++set -uo pipefail
++cd /w
++export CARGO_TARGET_DIR=/w/target/linux-nightly
++phase="${1:-all}"
++out=/w/ci-logs/C108-E1-miri; mkdir -p "$out"
++raw=/w/target/e1-miri-out; mkdir -p "$raw"
++echo "start $phase $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
++# Setup exactly as scripts/miri.sh (sysroot, sys crates, native lib, warm build): run it with a filter that matches no test.
++MIRI_JOBS=1 MIRI_TIMEOUT=60 MIRI_ONLY='^E1-NO-SUCH-TEST$' bash /w/scripts/miri.sh dht_test >"$out/setup.console" 2>&1
++echo "setup rc=$? $(date -u +%FT%TZ)" | tee -a "$out/load.txt"
++nat=/w/target/linux-nightly/native
++export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
++base_flags="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so"
++T1='tests::dht_test::DhtTest_loadsStateFromStateFile'
++T2='tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId'
++run_pair() {
++  mode="$1"; i="$2"; seed=$((1000 + i))
++  f="$raw/$mode-$i.txt"
++  s=$(date +%s)
++  E1_SEED="$seed" E1_PROBE_LOG="$out/probe.log" MIRIFLAGS="$base_flags -Zmiri-seed=$seed" \
++    timeout 1500 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$T1" "$T2" --test-threads=1 >"$f" 2>&1
++  rc=$?
++  e=$(date +%s)
++  summ=$(grep -m1 '^test result:' "$f" || echo "no-result")
++  printf '%s\t%s\tseed=%s\trc=%s\tsecs=%s\t%s\n' "$mode" "$i" "$seed" "$rc" "$((e - s))" "$summ" >>"$out/results.tsv"
++  if [ "$rc" -ne 0 ]; then cp "$f" "$out/fail-$mode-$i.txt"; fi
++}
++export -f run_pair; export out raw base_flags T1 T2 NIGHTLY MIRI_SYSROOT CARGO_TARGET_DIR
++if [ "$phase" = alone ] || [ "$phase" = all ]; then
++  echo "alone start $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
++  seq 1 20 | xargs -P 1 -I{} bash -c 'run_pair alone {}'
++  echo "alone end $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
++fi
++if [ "$phase" = par3 ] || [ "$phase" = all ]; then
++  echo "par3 start $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
++  seq 21 40 | xargs -P 3 -I{} bash -c 'run_pair par3 {}'
++  echo "par3 end $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
++fi
++echo "end $phase $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
+diff --git a/scripts/c108-e1-start.sh b/scripts/c108-e1-start.sh
+new file mode 100755
+index 000000000..d7d059ea4
+--- /dev/null
++++ b/scripts/c108-e1-start.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++# C108-E1 (scratch branch C100-X): start an in-container script in a NAMED detached container so the caller can wait with
++# `docker wait <name>`. Same mounts, user and environment as scripts/dev.sh (copy of scripts/c108-m3-miri.sh).
++# Usage: scripts/c108-e1-start.sh <container-name> <in-container script path under /w> [args...]
++# After `docker wait`: `docker logs <name>` is the console log; `docker rm <name>` removes the container.
++set -euo pipefail
++root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
++name="$1"; shift
++case "$name" in swc-*) ;; *) echo "container name must start with swc-"; exit 2;; esac
++image="rusty-transmission/dev:latest"
++cargo_vol=rusty-transmission-cargo-registry
++uid=$(id -u); gid=$(id -g)
++docker run --rm -u 0 --entrypoint sh -v "$cargo_vol":/cargo "$image" \
++  -c '[ "$(stat -c %u /cargo)" = "$1" ] || chown -R "$1:$2" /cargo' _ "$uid" "$gid" >/dev/null
++exec docker run -d --name "$name" --user "$uid:$gid" \
++  -v "$root":/w -v "$cargo_vol":/cargo -w /w \
++  -e HOME=/tmp -e CARGO_HOME=/cargo -e RUSTUP_HOME=/usr/local/rustup \
++  -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" -e TMPDIR=/tmp -e IN_CONTAINER=1 \
++  "$image" bash "$@"
+diff --git a/scripts/c112-d1-miri.sh b/scripts/c112-d1-miri.sh
+new file mode 100755
+index 000000000..37d1d0154
+--- /dev/null
++++ b/scripts/c112-d1-miri.sh
+@@ -0,0 +1,28 @@
++#!/usr/bin/env bash
++# C112-D1 (scratch branch C100-X): DHT state-file pair under Miri for given seeds, each WITHOUT and WITH extra flags.
++# In-container: scripts/c108-e1-start.sh swc-c112-d1 /w/scripts/c112-d1-miri.sh "1001 1005 1003" "-Zmiri-no-short-fd-operations"
++# Env E1_EXTRA_FLAGS is also appended to MIRIFLAGS (passthrough) for the "extra" runs; plain runs omit it.
++set -uo pipefail
++cd /w
++export CARGO_TARGET_DIR=/w/target/linux-nightly
++seeds="${1:-1001 1005 1003}"; extra="${2:-${E1_EXTRA_FLAGS:--Zmiri-no-short-fd-operations}}"
++out=/w/ci-logs/C112-D1-miri; mkdir -p "$out"; raw=/w/target/d1-miri-out; mkdir -p "$raw"
++echo "start $(date -u +%FT%TZ) $(uptime) extra=[$extra]" | tee -a "$out/load.txt"
++MIRI_JOBS=1 MIRI_TIMEOUT=60 MIRI_ONLY='^E1-NO-SUCH-TEST$' bash /w/scripts/miri.sh dht_test >"$out/setup.console" 2>&1
++echo "setup rc=$? $(date -u +%FT%TZ)" | tee -a "$out/load.txt"
++export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
++base="-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so"
++T1='tests::dht_test::DhtTest_loadsStateFromStateFile'
++T2='tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId'
++for seed in $seeds; do
++  for mode in plain extra; do
++    flags="$base -Zmiri-seed=$seed"; [ "$mode" = extra ] && flags="$flags $extra"
++    f="$raw/$mode-$seed.txt"; s=$(date +%s)
++    E1_SEED="$seed" E1_PROBE_LOG="$out/probe-$mode.log" MIRIFLAGS="$flags" \
++      timeout 1500 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$T1" "$T2" --test-threads=1 >"$f" 2>&1
++    rc=$?; e=$(date +%s)
++    printf '%s\tseed=%s\trc=%s\tsecs=%s\t%s\n' "$mode" "$seed" "$rc" "$((e-s))" "$(grep -m1 '^test result:' "$f" || echo no-result)" >>"$out/results.tsv"
++    cp "$f" "$out/raw-$mode-$seed.txt"
++  done
++done
++echo "end $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
+diff --git a/scripts/c112-d2-miri.sh b/scripts/c112-d2-miri.sh
+new file mode 100755
+index 000000000..42f4b927f
+--- /dev/null
++++ b/scripts/c112-d2-miri.sh
+@@ -0,0 +1,28 @@
++#!/usr/bin/env bash
++# C112-D2 (scratch branch C100-X): DHT state-file pair under Miri for given seeds, each WITHOUT and WITH extra flags.
++# In-container: scripts/c108-e1-start.sh swc-c112-d1 /w/scripts/c112-d1-miri.sh "1001 1005 1003" "-Zmiri-no-short-fd-operations"
++# Env E1_EXTRA_FLAGS is also appended to MIRIFLAGS (passthrough) for the "extra" runs; plain runs omit it.
++set -uo pipefail
++cd /w
++export CARGO_TARGET_DIR=/w/target/linux-nightly
++seeds="${1:-1001 1005 1003}"; extra="${2:-${E1_EXTRA_FLAGS:--Zmiri-no-short-fd-operations}}"
++out=/w/ci-logs/C112-D2-miri; mkdir -p "$out"; raw=/w/target/d2-miri-out; mkdir -p "$raw"
++echo "start $(date -u +%FT%TZ) $(uptime) extra=[$extra]" | tee -a "$out/load.txt"
++MIRI_JOBS=1 MIRI_TIMEOUT=60 MIRI_ONLY='^E1-NO-SUCH-TEST$' bash /w/scripts/miri.sh dht_test >"$out/setup.console" 2>&1
++echo "setup rc=$? $(date -u +%FT%TZ)" | tee -a "$out/load.txt"
++export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
++base="-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so"
++T1='tests::dht_test::DhtTest_loadsStateFromStateFile'
++T2='tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId'
++for seed in $seeds; do
++  for mode in plain; do
++    flags="$base -Zmiri-seed=$seed"; [ "$mode" = extra ] && flags="$flags $extra"
++    f="$raw/$mode-$seed.txt"; s=$(date +%s)
++    E1_SEED="$seed" E1_PROBE_LOG="$out/probe-$mode.log" MIRIFLAGS="$flags" \
++      timeout 1500 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$T1" "$T2" --test-threads=1 >"$f" 2>&1
++    rc=$?; e=$(date +%s)
++    printf '%s\tseed=%s\trc=%s\tsecs=%s\t%s\n' "$mode" "$seed" "$rc" "$((e-s))" "$(grep -m1 '^test result:' "$f" || echo no-result)" >>"$out/results.tsv"
++    cp "$f" "$out/raw-$mode-$seed.txt"
++  done
++done
++echo "end $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"
+diff --git a/scripts/c112-d3-miri.sh b/scripts/c112-d3-miri.sh
+new file mode 100755
+index 000000000..7ee87178e
+--- /dev/null
++++ b/scripts/c112-d3-miri.sh
+@@ -0,0 +1,28 @@
++#!/usr/bin/env bash
++# C112-D2 (scratch branch C100-X): DHT state-file pair under Miri for given seeds, each WITHOUT and WITH extra flags.
++# In-container: scripts/c108-e1-start.sh swc-c112-d1 /w/scripts/c112-d1-miri.sh "1001 1005 1003" "-Zmiri-no-short-fd-operations"
++# Env E1_EXTRA_FLAGS is also appended to MIRIFLAGS (passthrough) for the "extra" runs; plain runs omit it.
++set -uo pipefail
++cd /w
++export CARGO_TARGET_DIR=/w/target/linux-nightly
++seeds="${1:-1001 1005 1003}"; extra="${2:-${E1_EXTRA_FLAGS:--Zmiri-no-short-fd-operations}}"
++out=/w/ci-logs/C112-D3-miri; mkdir -p "$out"; raw=/w/target/d3-miri-out; mkdir -p "$raw"
++echo "start $(date -u +%FT%TZ) $(uptime) extra=[$extra]" | tee -a "$out/load.txt"
++MIRI_JOBS=1 MIRI_TIMEOUT=60 MIRI_ONLY='^E1-NO-SUCH-TEST$' bash /w/scripts/miri.sh dht_test >"$out/setup.console" 2>&1
++echo "setup rc=$? $(date -u +%FT%TZ)" | tee -a "$out/load.txt"
++export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
++base="-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so"
++T1='tests::dht_test::DhtTest_loadsStateFromStateFile'
++T2='tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId'
++for seed in $seeds; do
++  for mode in plain; do
++    flags="$base -Zmiri-seed=$seed"; [ "$mode" = extra ] && flags="$flags $extra"
++    f="$raw/$mode-$seed.txt"; s=$(date +%s)
++    E1_SEED="$seed" E1_PROBE_LOG="$out/probe-$mode.log" MIRIFLAGS="$flags" \
++      timeout 1500 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$T1" "$T2" --test-threads=1 >"$f" 2>&1
++    rc=$?; e=$(date +%s)
++    printf '%s\tseed=%s\trc=%s\tsecs=%s\t%s\n' "$mode" "$seed" "$rc" "$((e-s))" "$(grep -m1 '^test result:' "$f" || echo no-result)" >>"$out/results.tsv"
++    cp "$f" "$out/raw-$mode-$seed.txt"
++  done
++done
++echo "end $(date -u +%FT%TZ) $(uptime)" | tee -a "$out/load.txt"

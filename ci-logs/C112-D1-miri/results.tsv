@@ -1,0 +1,6 @@
+plain	seed=1001	rc=1	secs=20	test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 11.97s
+extra	seed=1001	rc=1	secs=53	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 46.68s
+plain	seed=1005	rc=1	secs=630	test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 621.89s
+extra	seed=1005	rc=1	secs=54	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 46.81s
+plain	seed=1003	rc=1	secs=19	test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 11.68s
+extra	seed=1003	rc=1	secs=53	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 46.46s
