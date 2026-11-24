@@ -57,4 +57,4 @@ Base comparison (SB only, base 00537e42c in worktree A106-AS, script A114g-miri-
 | thread_cases t6, t8, t11 | UB: data race, timer_ev.rs:341:9 (non-atomic write on the test thread vs non-atomic write on a loop thread) | test-failed |
 | (TimerTest_RW31_timerSetFromInsideCallback, TB-only on head) | clean | clean (SB) |
 
-So 15 of the 18 head failures are the cell's neither-better-nor-worse: the same test-failed on the base (timing, same class). One head row (repeatingStop) was clean on base and failed on head (timing-sensitive; no UB line). Three rows (t6, t8, t11) are UB (data race at timer_ev.rs:341) on base and test-failed (no UB) on head. Head has no UB in these modules.
+So 14 of the 18 head failures are not the cell's: the same test-failed on the base (timing, same class). One head row (repeatingStop) was clean on base and failed on head (timing-sensitive; no UB line). Three rows (t6, t8, t11) are UB (data race at timer_ev.rs:341) on base and test-failed (no UB) on head. Head has no UB in these modules.
