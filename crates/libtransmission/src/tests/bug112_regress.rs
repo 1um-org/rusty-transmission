@@ -34,7 +34,7 @@ fn bug112_session_get_while_constructor_holds_after_rpc_start() {
         m.insert_or_assign(TR_KEY_lpd_enabled, false);
         m.insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR.0 as i64);
     }
-    // D-647 grant (BUG-111, session.641): the start gate holds the session thread until the constructor returns, so while
+    // [deviation: session.642] D-647 grant (BUG-111, session.641): the start gate holds the session thread until the constructor returns, so while
     // the hook runs on the constructing thread the RPC listener is not bound. None = the hook has not run;
     // Some(true) = a connect to the RPC port was refused (the listener is not up); Some(false) = it connected.
     let refused: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));

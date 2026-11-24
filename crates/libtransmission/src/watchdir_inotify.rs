@@ -211,6 +211,7 @@ impl INotifyWatchdir {
 //|
 //|         event_ = bufferevent_socket_new(evbase, infd_, 0);
         // [deviation: watchdir_inotify.011] one FdWatch (persistent READ) replaces bufferevent_socket_new, setwatermark, setcb and enable; the read, the low watermark and the user callback are in onInotifyEvent
+        // INVARIANT: this_addr is this object in its never-moved Leaked allocation; the watch holding it is a field of the same object and is dropped before it is freed.
         let this_addr = self as *mut Self as usize;
         self.watch_ = FdWatch::new(
             evbase,

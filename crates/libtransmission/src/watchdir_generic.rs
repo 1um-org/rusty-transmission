@@ -64,6 +64,7 @@ impl GenericWatchdir {
         });
 //|         rescan_timer_->set_callback([this]() { scan(); });
         // [deviation: timer.002] BUG-95: the timer callback must be Send; the pointer travels as a SendPtr (a bare address)
+        // INVARIANT: base_ptr is the never-moved Leaked allocation of the base; the timer holding it is a field of the object that owns that base and is dropped before it is freed.
         let base_sp = crate::shim::SendPtr::new(base_ptr);
         this.rescan_timer_.as_mut().unwrap().set_callback(Box::new(move || {
             // SAFETY: the timer is owned by the object that owns the base allocation, so base_ptr outlives every call; the callback runs on the loop thread of the base the watchdir was made with, the thread that made it (daemon main, the watchdir_test thread)

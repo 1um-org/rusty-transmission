@@ -79,6 +79,7 @@ impl BaseWatchdir {
         let this_ptr: *mut Self = this.as_ptr();
 //|         retry_timer_->set_callback([this]() { onRetryTimer(); });
         // [deviation: timer.002] BUG-95: the timer callback must be Send; the pointer travels as a SendPtr (a bare address)
+        // INVARIANT: this_ptr is the never-moved Leaked allocation; the timer holding it is a field of the same object and is dropped before it is freed.
         let this_sp = crate::shim::SendPtr::new(this_ptr);
         this.retry_timer_.as_mut().unwrap().set_callback(Box::new(move || {
             // SAFETY: the timer is owned by the object this_ptr points to (never moved), so the object outlives every call; the callback runs on the loop thread of the base the watchdir was made with, the thread that made it (daemon main, the watchdir_test thread)

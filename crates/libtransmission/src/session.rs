@@ -733,6 +733,7 @@ impl tr_web__Mediator for tr_session__WebMediatorSend {
 //|             : session_{ session }
 //|         {
 impl tr_session__LpdMediator {
+    // INVARIANT: this is the live session creating lpd_ on the session thread; the box is moved into tr_lpd::create.
     pub fn new(session: *mut tr_session) -> Self {
         let mut this = Self { session_: session };
 //|         }

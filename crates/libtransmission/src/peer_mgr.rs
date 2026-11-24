@@ -1474,6 +1474,7 @@ impl HandshakeMediator {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
+// INVARIANT: session, timer_maker and torrents are the ones tr_peerMgr::new received from the session that owns the manager; they outlive the returned mediator.
 pub unsafe fn new(session: *mut tr_session, timer_maker: *const (dyn TimerMaker + 'static), torrents: *mut tr_torrents) -> Self {
 let mut this = Self {
 session_: std::ptr::NonNull::new(session).expect("session is non-null"),

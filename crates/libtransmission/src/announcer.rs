@@ -1332,6 +1332,7 @@ byteCounts: [0; 3],
 trackers: Vec::new(),
 current_tracker_index_: None,
 tor_id: tor_in.id(),
+// INVARIANT: the session pointer of the announcer creating this tier; the announcer owns the tier and is dropped before the session is freed.
 session: announcer.session,
 scrapeAt: 0,
 lastScrapeStartTime: 0,

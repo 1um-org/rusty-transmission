@@ -553,6 +553,7 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
 // ---
 
 struct MediatorMock {
+    // INVARIANT: the harness session (set up by Session::setup, closed by teardown()); the mock is a local Box of the handshake mode.
     session: *mut tr_session,
     torrents: BTreeMap<tr_sha1_digest_t, tr_handshake__Mediator__TorrentInfo>,
     private_key: DH__private_key_bigend_t,

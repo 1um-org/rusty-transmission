@@ -161,6 +161,7 @@ impl Drop for SessionGuard<'_> {
 /// `EventBase` is `!Send` (raw pointer) and its key is not published (RW-31e), so only the creating thread can dispatch
 /// or free it.
 pub(crate) struct EventBase {
+    // INVARIANT: owned pointer (not a back-pointer) made by event_base_new in EventBase::new and freed only in Drop; the type is !Send, so only the creating thread uses it.
     pub(crate) base: *mut event_base,
 }
 
