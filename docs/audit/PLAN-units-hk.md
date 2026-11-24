@@ -271,13 +271,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix, two parts. Part 1: the helper keeps the probe socket held until the server has bound (held-probe), no release-before-bind window. Part 2: run the IPv6 case against the old and the new server on an IPv6-capable host (container) and show the skip is reported (not silent) and the case passes on both.
 - Test: part 1 the rw31d tests repeated in parallel without a bind failure; part 2 old-vs-new IPv6 run logs under docs/audit/batches/B103/.
 - Link: HK-31.
-- Status: done in B103 (parts 1 and 2, docs/audit/batches/B103/HK-35-note.md; D-10903). Slowness found on the IPv6 container is recorded as HK-40.
+- Status: done in B103 (parts 1 and 2, docs/audit/batches/B103/HK-35-note.md; D-10903).  B113 gate 00537e42c, D-11900. Slowness found on the IPv6 container is recorded as HK-40.
 
 ### HK-36 docker-ci.sh does not hand IMAGE_REPO to docker-build.sh; product image retagged (OWNER, COORD 103)
 - What: `scripts/docker-ci.sh` passed no image name to `scripts/docker-build.sh`, which builds `${IMAGE:-rusty-transmission/transmission}`. A gate run with only `IMAGE_REPO=swb-gdc` built and retagged the product image `:arm64` and `:latest` (`git show bb8efb0b:ci-logs/gdc-B101g-try1.stdout`; `git show 32648f94:docs/audit/batches/B101/GATE2.md` F1).
 - Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, docs in `docs/docker.md` (handover files untouched).
 - Fix (OWNER ruling): default command lines unchanged (product tags as before, no new variable). One image name (TAG_PREFIX + `IMAGE_REPO` or `IMAGE`, default product) goes to build, stale check, smoke and `:latest`; `IMAGE_REPO` and `IMAGE` both set and different is refused, `ALLOW_PRODUCT_TAG=1` overrides only that case; `DRY_RUN=1` shows resolved names. Evidence: docs/audit/batches/B103/HK-36-note.md.
-- Status: done in B103 (D-10904; dry-run checked, docs/audit/batches/B103/HK-36-note.md, HK-36-dry.txt).
+- Status: done in B103 (D-10904; dry-run checked, docs/audit/batches/B103/HK-36-note.md, HK-36-dry.txt).  B113 gate 00537e42c, D-11900.
 
 ### HK-37 gtest shim `begin()` leaks three allocations per test; miri.sh marks clean before the leak check (OWNER, from D-11004 on C100-D, COORD 103)
 - What: `crates/libtransmission/src/shim/gtest.rs` `begin()` made the per-test `TestInfo` with `Box::leak` (the Box plus two CStrings, three allocations per test run, since c935086b). It is the `harness` leak class every ASan gate accepts, and Miri reports it once a test finishes. `scripts/miri.sh` marked a test `clean` on "test result: ok. 1 passed" before looking for Miri's end-of-run leak report.
@@ -285,7 +285,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix: `TestInfo` is held as `Arc<TestInfo>` in the thread-local `State`; `current_test_info()` returns a clone; the value is freed when `finish` pops the state and the last clone drops. miri.sh: a `leak` class is tested before `clean`, and `clean` also requires rc 0; `leak` is a failing class like UB. No test body changed; no unsafe added or removed.
 - Evidence the runner gives: full ASan with the `harness`-only groups listed in docs/audit/batches/B103/HK-37-note.md clean; Miri on the session-less modules of `scripts/miri.sh` with no `leak` rows. Analysis: docs/audit/batches/B103/HK-37-note.md.
 - Link: D-11004, HK-06 (buffer_test note).
-- Status: done in B103 (D-10905; docs/audit/batches/B103/HK-37-note.md).
+- Status: done in B103 (D-10905; docs/audit/batches/B103/HK-37-note.md).  B113 gate 00537e42c, D-11900.
 
 ### HK-40 test sessions wait for the pending global-address query at close (OWNER ruling, record only, closed with cell B103)
 - What: every session that has IPv6 enabled starts an ip-cache global-address query (https://ip6.transmissionbt.com/, and the IPv4 counterpart https://ip4.transmissionbt.com/) as soon as it starts, so test sessions make that outbound lookup on a network that allows it. At session close the session waits, up to the web shutdown deadline, for that query. Where the IPv6 name resolves but the connect hangs, each session close costs about 9.7 s.
@@ -294,10 +294,10 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Evidence: B103-v6 ffe24e3b (`git show ffe24e3b:ci-logs/hk35-v6-slow/summary.md` and the tsv files). IPv6 container vs standard: h01 9.75 s vs 1.17 s; rw31d_session_close_reply_is_flushed_before_the_server_is_freed 512.5 s vs 47.2 s; 182 of 216 rw31d tests about 9.7 s vs about 1 s; whole `rw31d_` filter 2588 s vs 383 s. In the gate container the name does not resolve, so G0 neither waits nor reaches the public network.
 - For the user's final report: on a network that allows the lookup, test sessions contact ip6.transmissionbt.com and ip4.transmissionbt.com; with IPv6 resolving but unreachable, test runs are slower by about 9.7 s per session close. No change now.
 - Link: HK-35.
-- Status: done (record only; D-10906).
+- Status: done (record only; D-10906).  B113 gate 00537e42c, D-11900.
 
 ### HK-45 goldens leak their records on purpose; ASan accepts harness / harness-test leaks (OWNER ruling option B, COORD 111)
 - What: the RW-19/RW-19b goldens (`Box::leak` records, `rw19_state()`) and the 10 RW-31c goldens (`Rec::new()`) leaked by design (D-10032, D-697); `scripts/asan.sh` accepted the `harness` and `harness-test` classes, and the `peer_io` group filter also ran `tests::rw31c_peer_io`.
 - Fix: D-647 grant for those lines only: the tests own the objects (Box, `Rec::owned`, lent via `Box::into_raw` and freed via `Box::from_raw`, so a panic leaks instead of freeing) and drop them after the callback is unset / the io is gone; no assertion changed; asan.sh / asan-leaks.py / asan-allow.txt stop accepting harness and harness-test; `peer_io` filter exact (15 -> 3 tests); new self-test `scripts/tests/asan-harness-leak-selftest.sh`; `scripts/hk45-mutations.sh`.
 - Evidence: native and ASan rc 0 clean for `tests::rw18_regress`, `tests::rw31c_peer_io`, `peer_io`; all recorded mutations killed (M5b = M5c site since S4); the extra mutant X1 (:5412) is killed by the new golden `rw19_g5c_set_location_move_from_old_path_true` (rw18_regress 46 passed native and ASan). Notes docs/audit/batches/B103/HK-45-note.md, HK-45-mutations.md.
-- Status: fixed in cell B103, gate pending (D-11700).
+- Status: done in cell B103 (D-11700); B113 gate 00537e42c, D-11900.
