@@ -34,23 +34,24 @@ fn bug112_session_get_while_constructor_holds_after_rpc_start() {
         m.insert_or_assign(TR_KEY_lpd_enabled, false);
         m.insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR.0 as i64);
     }
-    // None = the hook has not run; Some(None) = no reply (EOF or the 10 s read timeout); Some(Some(r)) = the reply
-    let reply: Arc<Mutex<Option<Option<Response>>>> = Arc::new(Mutex::new(None));
-    let reply_in_hook = Arc::clone(&reply);
+    // D-647 grant (BUG-111, session.641): the start gate holds the session thread until the constructor returns, so while
+    // the hook runs on the constructing thread the RPC listener is not bound. None = the hook has not run;
+    // Some(true) = a connect to the RPC port was refused (the listener is not up); Some(false) = it connected.
+    let refused: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
+    let refused_in_hook = Arc::clone(&refused);
     start_hooks::set(
         port,
         Box::new(move || {
-            let get = |raw: &[u8]| parse_response(&roundtrip(port, raw), false).map(|(r, _)| r);
-            let got = get(&http11("GET", "/transmission/rpc", &[], b"")).and_then(|r409| {
-                let id = r409.header("X-Transmission-Session-Id")?.to_string();
-                get(&http11(
-                    "POST",
-                    "/transmission/rpc",
-                    &[("X-Transmission-Session-Id", id.as_str())],
-                    br#"{"method":"session-get","arguments":{"fields":["anti-brute-force-enabled"]}}"#,
-                ))
-            });
-            *reply_in_hook.lock().unwrap_or_else(PoisonError::into_inner) = Some(got);
+            // bounded wait: without the gate the session thread binds the listener within a few ms
+            let mut up = false;
+            for _ in 0..40 {
+                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                    up = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            *refused_in_hook.lock().unwrap_or_else(PoisonError::into_inner) = Some(!up);
         }),
     );
 
@@ -58,11 +59,25 @@ fn bug112_session_get_while_constructor_holds_after_rpc_start() {
     let session = tr_session::new(sandbox.path(), &settings);
     assert!(!session.is_null());
 
-    let got = reply.lock().unwrap_or_else(PoisonError::into_inner).take();
-    // a failed assert leaves the session open on purpose: on the base the session thread is dead, and tr_sessionClose
-    // would wait for it
-    let got = got.expect("the start hook never ran (the constructor did not post the RPC start)");
-    let r = got.expect("no reply to session-get while the constructor held after the RPC start");
+    let held = refused.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let held = held.expect("the start hook never ran (the constructor did not post the RPC start)");
+    assert!(
+        held,
+        "the RPC listener was up while the constructor still held the start gate"
+    );
+
+    // after the constructor returned the gate is released: the start runs and a session-get succeeds
+    let get = |raw: &[u8]| parse_response(&roundtrip(port, raw), false).map(|(r, _)| r);
+    let got = get(&http11("GET", "/transmission/rpc", &[], b"")).and_then(|r409| {
+        let id = r409.header("X-Transmission-Session-Id")?.to_string();
+        get(&http11(
+            "POST",
+            "/transmission/rpc",
+            &[("X-Transmission-Session-Id", id.as_str())],
+            br#"{"method":"session-get","arguments":{"fields":["anti-brute-force-enabled"]}}"#,
+        ))
+    });
+    let r = got.expect("no reply to session-get after the constructor returned");
     assert_eq!(r.status, 200, "{r:?}");
     let body: String = r
         .body_str()
