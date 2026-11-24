@@ -1631,6 +1631,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant)] // RS-18: 3.14159 is a formatting-test input, not a use of pi
     fn float_forms() {
         let cases: &[(f64, &str)] = &[
             (0.0, "0"),

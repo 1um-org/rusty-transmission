@@ -145,6 +145,7 @@ pub mod file_piece_map;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[macro_use]
 pub mod file_posix;
 
@@ -450,6 +451,7 @@ pub mod utils_ev;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[macro_use]
 pub mod utils;
 

@@ -180,6 +180,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant)] // RS-18: 3.14 is a parse-test input, not a use of pi
     fn plain_numbers() {
         assert_eq!(p("1"), (1, Errc::Ok, 1.0));
         assert_eq!(p("-1.5"), (4, Errc::Ok, -1.5));

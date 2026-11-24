@@ -1721,7 +1721,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|
 //|     // source file exists but is inaccessible
 //|     (void)chmod(path1, 0);
-    let _ = std::fs::set_permissions(std::str::from_utf8(path1.sv()).unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0));
+    let _ = std::fs::set_permissions(std::str::from_utf8(path1.sv()).unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0o0));
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, test_dir, &error));
     EXPECT_FALSE!(tr_sys_path_copy(path1.c_str().as_ptr(), test_dir.c_str().as_ptr(), Some(&mut error)));
 //|     EXPECT_TRUE(error);

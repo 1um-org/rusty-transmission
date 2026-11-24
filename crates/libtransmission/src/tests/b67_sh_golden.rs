@@ -39,6 +39,7 @@ fn lossy(b: &[u8]) -> String {
         .join("")
 }
 
+#[allow(clippy::approx_constant)] // RS-18: 3.14159 is a golden-table input, not a use of pi
 fn f64_table() -> Vec<f64> {
     let mut v = vec![
         0.0,

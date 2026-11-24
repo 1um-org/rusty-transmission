@@ -655,6 +655,7 @@ mod u4c_signedness_tests {
     // is unsigned, lookup is >= 80 and upstream reads past Base32Lookup (UB), so there is nothing to assert.
     // The one caller (parseBase32Hash) rejects such bytes first, which is why this needs a direct call.
     #[test]
+    #[allow(clippy::absurd_extreme_comparisons)] // RS-18: `c_char::MIN >= 0` is true on aarch64 (unsigned char) and false on x86_64; the test is about that platform difference
     fn base32_to_sha1_skips_bytes_with_high_bit_on_signed_char() {
         if c_char::MIN >= 0 {
             return;

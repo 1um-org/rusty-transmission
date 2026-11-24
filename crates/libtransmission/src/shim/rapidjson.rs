@@ -9208,6 +9208,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant)] // RS-18: the pi digits are a formatting-test input, not a use of pi
     fn double_formatting() {
         assert_eq!(dbl(0.0), "0.0");
         assert_eq!(dbl(-0.0), "-0.0");

@@ -2391,6 +2391,8 @@ return;
 }
 tr_rpc_request_exec_impl(session, request, callback, false);
 }
+// LEFT (RS-18, C115): the `&[u8]` entry point stays a safe fn with this narrow allow; making it `unsafe fn` needs ~20 caller edits (rpc_server.rs and 13 test files) and is a follow-up. `session` is the live session of the call, as for `tr_rpc_request_exec`.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn tr_rpc_request_exec__2(session: *mut tr_session, request: &[u8], mut callback: Option<tr_rpc_response_func>) {
     // [deviation: rpcimpl.505] BUG-19 (A05-B15): a None callback is the no-op default on every path (upstream throws bad_function_call)
     callback.get_or_insert_with(|| Box::new(noop_response_callback));

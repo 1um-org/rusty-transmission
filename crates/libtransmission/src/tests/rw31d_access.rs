@@ -334,6 +334,7 @@ macro_rules! g4_brute {
     ($(#[$m:meta])* $name:ident, $k:expr) => {
         $(#[$m])*
         #[test]
+        #[allow(clippy::reversed_empty_ranges)] // RS-18: `$k` is 0 for the first try: no earlier wrong tries, so the range is empty on purpose
         fn $name() {
             let g = g4_start(g4_auth_settings, false);
             let sid = g4_sid_auth(g.s.port);

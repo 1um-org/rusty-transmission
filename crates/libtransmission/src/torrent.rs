@@ -4062,7 +4062,8 @@ unsafe { tr_session::onRatioLimitHit((*this).session, this) };
 //|     {
 } else {
     let secs_left = tor.idle_seconds_left(tr_time());
-    if secs_left.is_some_and(|s| s <= 0) {
+    // RS-18: `s` is unsigned, so upstream's `*secs_left <= 0U` is `== 0` (clippy::absurd_extreme_comparisons)
+    if secs_left.is_some_and(|s| s == 0) {
 //|         tr_logAddInfoTor(this, _("Seeding idle limit reached; pausing torrent"));
 tr_logAddInfoTor!(tor, __!(b"Seeding idle limit reached; pausing torrent").to_vec());
 //|

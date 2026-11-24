@@ -49,6 +49,7 @@ TEST_F!(SessionTest, c40_lookups_of_a_real_torrent_find_it, |this| {
 // does not compile on the base (where the result was `&mut` from `&tr_session`, clippy::mut_from_ref).
 #[test]
 fn bug105_lookups_return_shared_references() {
+    use crate::session::tr_session;
     fn shared_id<'a>(_: fn(&'a tr_session, tr_torrent_id_t) -> Option<&'a tr_torrent>) {}
     fn shared_meta<'a>(_: fn(&'a tr_session, &tr_torrent_metainfo) -> Option<&'a tr_torrent>) {}
     fn shared_magnet<'a>(_: fn(&'a tr_session, Option<&[u8]>) -> Option<&'a tr_torrent>) {}

@@ -114,9 +114,15 @@ def ordered(ledger, files):
 PRIVATE_MODULES = {"rpc_conn", "rpc_http"}
 
 
+# RS-18 LEFT (C115): reserved files that still hold a safe `pub fn` taking a raw pointer (utils::tr_strv_to_buf,
+# file_posix::tr_sys_file_open_temp); a module-level allow stands in for item-level allows until those files are free.
+LEFT_PTR_ARG_MODULES = {"utils", "file_posix"}
+
+
 def mod_block(name):
     vis = "" if name in PRIVATE_MODULES else "pub "
-    return f"#[allow(clippy::deprecated_cfg_attr)]\n#[cfg_attr(rustfmt, rustfmt::skip)]\n#[macro_use]\n{vis}mod {name};\n"
+    extra = "#[allow(clippy::not_unsafe_ptr_arg_deref)]\n" if name in LEFT_PTR_ARG_MODULES else ""
+    return f"#[allow(clippy::deprecated_cfg_attr)]\n#[cfg_attr(rustfmt, rustfmt::skip)]\n{extra}#[macro_use]\n{vis}mod {name};\n"
 
 
 def stub_block(name):
