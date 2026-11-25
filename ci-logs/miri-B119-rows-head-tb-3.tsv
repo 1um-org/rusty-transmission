@@ -1,0 +1,6 @@
+tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns	clean
+tests::rw31f_golden::loop_cases::f1e_w_persistent_write_event_runs_in_every_pass_while_writable	clean
+tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns	clean
+tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass	clean
+tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd	clean
+tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer	clean

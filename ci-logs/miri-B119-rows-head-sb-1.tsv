@@ -1,0 +1,2 @@
+tests::timer_test::TimerTest_destroyedTimersStop	test-failed
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	test-failed
