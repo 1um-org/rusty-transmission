@@ -1,0 +1,6 @@
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.67s
