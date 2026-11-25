@@ -1,0 +1,34 @@
+hang-loop-a106 start 2026-11-25T18:20:02Z uptime:  18:20:02 up 7 days, 14:35,  0 users,  load average: 1.92, 4.09, 4.61
+per-run timeout 900s; id | serial | parallel | pass | fail | hang | failures
+rw31f_t11 | 2 | 1 | 3 | 0 | 0 | none
+rw31f_golden | 8 | 4 | 12 | 0 | 0 | none
+timer_test_rw31 | 7 | 3 | 10 | 0 | 0 | none
+port02c_timer_regress | 5 | 3 | 8 | 0 | 0 | none
+rw31c_bridge_io | 5 | 3 | 8 | 0 | 0 | none
+rw31c_peer_io | 5 | 3 | 8 | 0 | 0 | none
+rw31d_conn_core | 5 | 3 | 8 | 0 | 0 | none
+rw13a | 10 | 5 | 15 | 0 | 0 | none
+rw31e_daemon | 5 | 3 | 8 | 0 | 0 | none
+close_http | 4 | 1 | 5 | 0 | 0 | none
+w22 | 4 | 1 | 5 | 0 | 0 | none
+a106_bug99 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug100 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug102 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug102b | 6 | 3 | 9 | 0 | 0 | none
+a106_bug109 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug112 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug95 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug98 | 6 | 3 | 9 | 0 | 0 | none
+a106_bug103 | 6 | 3 | 9 | 0 | 0 | none
+a106_timer_test | 6 | 3 | 9 | 0 | 0 | none
+a106_hk46 | 6 | 3 | 9 | 0 | 0 | none
+s4_bug54 | 6 | 3 | 9 | 0 | 0 | none
+s4_c30_tor | 6 | 3 | 9 | 0 | 0 | none
+s4_resume_test | 6 | 3 | 9 | 0 | 0 | none
+s4_rw15c | 6 | 3 | 9 | 0 | 0 | none
+s4_phase6 | 6 | 3 | 9 | 0 | 0 | none
+s4_rw22 | 6 | 3 | 9 | 0 | 0 | none
+s4_uns18 | 6 | 3 | 9 | 0 | 0 | none
+s4_rs07b | 6 | 3 | 9 | 0 | 0 | none
+s4_bug85 | 6 | 3 | 9 | 0 | 0 | none
+hang-loop-a106 end 2026-11-25T18:52:44Z overall_rc=0 uptime:  18:52:44 up 7 days, 15:08,  0 users,  load average: 1.18, 1.75, 2.20
