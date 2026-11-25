@@ -1,0 +1,24 @@
+[C115 7eaf88561] C117: pre-checks and HK-48 repeat logs
+ 22 files changed, 307 insertions(+)
+ create mode 100644 ci-logs/C117-PC-check.log
+ create mode 100644 ci-logs/C117-PC-check.rc
+ create mode 100644 ci-logs/C117-PC-clippy.log
+ create mode 100644 ci-logs/C117-PC-clippy.rc
+ create mode 100644 ci-logs/C117-PC-count-unsafe.log
+ create mode 100644 ci-logs/C117-PC-count-unsafe.rc
+ create mode 100644 ci-logs/C117-PC-devcheck.log
+ create mode 100644 ci-logs/C117-PC-devcheck.rc
+ create mode 100644 ci-logs/C117-PC-fmt.log
+ create mode 100644 ci-logs/C117-PC-fmt.rc
+ create mode 100644 ci-logs/C117-PC-gen-mods.log
+ create mode 100644 ci-logs/C117-PC-gen-mods.rc
+ create mode 100644 ci-logs/C117-PC-line-check.log
+ create mode 100644 ci-logs/C117-PC-line-check.rc
+ create mode 100644 docs/audit/batches/C115/hk48-C117-parallel-1.log
+ create mode 100644 docs/audit/batches/C115/hk48-C117-parallel-1.rc
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-1.log
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-1.rc
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-2.log
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-2.rc
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-3.log
+ create mode 100644 docs/audit/batches/C115/hk48-C117-serial-3.rc
