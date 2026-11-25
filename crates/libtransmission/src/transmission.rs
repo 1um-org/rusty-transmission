@@ -261,6 +261,9 @@ pub const TrHttpServerRpcRelativePath: &[u8] = b"rpc";
 //| inline auto constexpr TrHttpServerWebRelativePath = std::string_view{ "web/" };
 pub const TrHttpServerWebRelativePath: &[u8] = b"web/";
 //|
+//| std::unique_lock<std::recursive_mutex> tr_sessionLock(tr_session const* session);
+pub use crate::session::tr_sessionLock;
+//|
 //| /**
 //|  * Add libtransmission's default settings to the benc dictionary.
 //|  *
@@ -541,6 +544,9 @@ pub use crate::session::tr_sessionIsRPCPasswordEnabled;
 //| void tr_sessionSetRPCPasswordEnabled(tr_session* session, bool is_enabled);
 pub use crate::session::tr_sessionSetRPCPasswordEnabled;
 //|
+//| void tr_sessionSetDefaultTrackers(tr_session* session, char const* trackers);
+pub use crate::session::tr_sessionSetDefaultTrackers;
+//|
 //| enum tr_rpc_callback_type : uint8_t
 //| {
 //|     TR_RPC_TORRENT_ADDED,
@@ -691,6 +697,9 @@ pub use crate::session::tr_sessionGetPeerPort;
 //| void tr_sessionSetPeerPort(tr_session* session, uint16_t port);
 pub use crate::session::tr_sessionSetPeerPort;
 //|
+//| uint16_t tr_sessionSetPeerPortRandom(tr_session* session);
+pub use crate::session::tr_sessionSetPeerPortRandom;
+//|
 //| bool tr_sessionGetPeerPortRandomOnStart(tr_session const* session);
 pub use crate::session::tr_sessionGetPeerPortRandomOnStart;
 //| void tr_sessionSetPeerPortRandomOnStart(tr_session* session, bool random);
@@ -712,6 +721,9 @@ pub const TR_PORT_MAPPED: tr_port_forwarding_state = tr_port_forwarding_state(TR
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct tr_port_forwarding_state(pub u8);
+//|
+//| tr_port_forwarding_state tr_sessionGetPortForwarding(tr_session const* session);
+pub use crate::session::tr_sessionGetPortForwarding;
 //|
 //| enum tr_direction : uint8_t
 //| {
@@ -1184,6 +1196,9 @@ pub use crate::torrent_ctor::tr_ctorSetFilesWanted;
 //|
 //| /** @brief Get the torrent file that this ctor's metainfo came from,
 //|            or nullptr if `tr_ctorSetMetainfoFromFile()` wasn't used */
+//| char const* tr_ctorGetSourceFile(tr_ctor const* ctor);
+pub use crate::torrent_ctor::tr_ctorGetSourceFile;
+//|
 //| /**
 //|  * Instantiate a single torrent.
 //|  *

@@ -208,6 +208,26 @@ Kept, used by test (deletion test broke `--all-targets`):
 
 Left, public-surface judgement (confirmed rows with no production caller, but one member of a C-API family whose other members stay, or with a test/extra use): the Get/Set/Is accessors of `tr_session*` (e.g. `tr_sessionGetEncryption`, `GetPaused`, `GetPeerLimit`, `GetPeerLimitPerTorrent`, `GetIdleLimit`, `GetRatioLimit`, `IsIdleLimited`, `IsRatioLimited`, `GetQueueEnabled`, `GetQueueStalledEnabled`, `GetPeerPortRandomOnStart`, `SetSpeedLimit_KBps`, `IsIncompleteFileNamingEnabled`, `GetRPCWhitelistEnabled`, `SetRPCWhitelistEnabled`, `IsRPCPasswordEnabled`, `SetRPCPasswordEnabled`, `ClearStats`, `GetCumulativeStats`), `tr_ctor*` getters (`GetDownloadDir`, `GetPaused`, `SetDeleteSource`, `SetPeerLimit`), `tr_torrentFindFileToBuf`, `tr_torrentGetMagnetLinkToBuf`, `tr_torrentGetQueuePosition`, `tr_torrentGetRatioMode`, `tr_getDefaultConfigDirToBuf`, `tr_getDefaultDownloadDirToBuf`; confirmed rows whose name has a third occurrence (likely tests) were not attempted. `tr_sessionInitWithRPCCallback` not touched.
 
+### DC-03 OWNER ruling (D-12401), applied by B118 118-W6
+
+Rule: an item declared in upstream/libtransmission/transmission.h stays, although dead in the port (parity); an item not declared there with no caller goes. `tr_sessionInitWithRPCCallback` is not in transmission.h and stays unexported from transmission.rs (port constructor of BUG-89).
+
+RESTORED (the 5 removed above, code and re-export lines exactly as before 924eda6b9; `git diff 924eda6b9^` of the three source files is empty): all declared in transmission.h.
+
+| item | transmission.h line | status |
+|---|---|---|
+| `tr_sessionLock` | 163 | RESTORED (D-12401) |
+| `tr_sessionSetDefaultTrackers` | 410 | RESTORED (D-12401) |
+| `tr_sessionSetPeerPortRandom` | 507 | RESTORED (D-12401) |
+| `tr_sessionGetPortForwarding` | 521 | RESTORED (D-12401) |
+| `tr_ctorGetSourceFile` | 858 | RESTORED (D-12401) |
+
+DC-02 check: none of the 67 items removed by aee222c68, b5ee83e39, e5effc326, e622113a6, 514ae57ad is declared in transmission.h (checked by name); nothing from DC-02 is restored.
+
+The "Left" family members above are dead in the port, kept for parity with transmission.h (OWNER ruling, D-12401); each is declared in transmission.h at the line shown:
+`tr_sessionGetEncryption` 496, `GetPaused` 599, `GetPeerLimit` 593, `GetPeerLimitPerTorrent` 596, `GetIdleLimit` 590, `GetRatioLimit` 584, `IsIdleLimited` 587, `IsRatioLimited` 581, `GetQueueEnabled` 665, `GetQueueStalledEnabled` 680, `GetPeerPortRandomOnStart` 509, `SetSpeedLimit_KBps` 534, `IsIncompleteFileNamingEnabled` 338, `GetRPCWhitelistEnabled` 393, `SetRPCWhitelistEnabled` 394, `IsRPCPasswordEnabled` 407, `SetRPCPasswordEnabled` 408, `ClearStats` 473, `GetCumulativeStats` 456; `tr_ctorGetDownloadDir` 826, `GetPaused` 844, `SetDeleteSource` 806, `SetPeerLimit` 823; `tr_torrentFindFileToBuf` 997, `tr_torrentGetMagnetLinkToBuf` 1093, `tr_torrentGetQueuePosition` 636, `tr_torrentGetRatioMode` 1022; `tr_getDefaultConfigDirToBuf` 122, `tr_getDefaultDownloadDirToBuf` 143.
+The two "kept, used by test" rows: `tr_torrentWebseed` (1371) and `tr_torrentView` (963) are declared in transmission.h; `tr_peerMgrWebseed` and `tr_sessionInitWithRPCCallback` are not (the latter stays by ruling Q1).
+
 ## Candidates
 
 | item | file:line | evidence | production callers (must be 0) | tests removed or adapted | commit |
