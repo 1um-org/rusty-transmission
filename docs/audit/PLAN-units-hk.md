@@ -373,3 +373,21 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Cause: `COMPLETENESS_HITS` and `SET_HITS` were shared statics in bug86_regress.rs, raced across parallel tests (ASan failure `:242`, actual 1 vs 2). Fix: one static counter per test, passed as `ud` (52a881ed4, 04e67b4b7, 818f4be89).
 - Evidence: forced 10/10 on head and `port` (ci-logs/C121-H58-forced-*.log, C121-H58s-forced-*); controls (C121-H58-control-head.log, C121-H58s-control-head*.log); fixforce (C121-H58-fixforce.log, C121-H58s-fixforce-*); mutations (C121-H58-mutation.log, C121-H58s-mut-asan.log); ASan 20/20 (C121-H58-asan20.log); unfixed 9/20 (C121-H58s-asan20-unfixed.log); after statics (C121-F3-native-bug86.log, C121-F3-asan-bug86.log); patches docs/audit/batches/C121/*.patch.
 - Status: DONE (C115, COORD 121).
+
+### HK-54 Miri new rows on B118: timing rows under load (OWNER, COORD 119 gate; record only)
+- What: the B118 Miri run (miri-sb-B119, miri-tb-B119) shows rows not in A114: SB `TimerTest_destroyedTimersStop`, and six TB `rw31f_golden` rows (f1e, f1h, l2, l5b, t2, t7).
+- Evidence: destroyedTimersStop base load row (head 2/3 then 5/6, port 3/3 then 5/6); the :656 assertion is before the destroy, so the counted call came before it: lateness. The six TB rows are load rows of the full run at load 7-13, 3/3 alone. Logs `ci-logs/miri-B119-rows-*`, `miri-B119-mbase*`, `miri-B119-head2*`/`base2*` (base runs on branch B119-mbase); `docs/audit/batches/B119/GATE-B119.md`.
+- Fix: none.
+- Status: closed (COORD 119, D-12500).
+
+### HK-56 TimerTest_RW31_timerSetFromInsideCallback fails (a,a,b) when the callback runs long (OWNER, COORD 119; closed, no change)
+- What: `crates/libtransmission/src/tests/timer_test.rs` ~:845-872: timer a repeats 500k, timer b is armed in a's first callback for 200k. Under Miri SB it fails on head (0/3) and on `port` (0/3); alternating runs head 5/6, port 4/6.
+- Mechanism: ours arms from `Instant::now()` at ev_loop.rs:1096 via timer_ev.rs:626 (DEV timer_ev.005); libevent arms from the cached wake time (upstream/third-party/libevent/event.c gettime :413-418, update_time_cache :2001 before timeout_process :2003). A slow callback of d before b.start puts b at W+d+200 vs upstream W+200, so lateness plus d over 300k gives a,a,b.
+- Evidence: forcing on scratch branch B119-hk56-force (b52e03763 / 68580226f, never merged): a 350k sleep before b.start, forced 10/10 FAIL with exactly ["a","b","a"] vs ["a","a","b"] at timer_test.rs:864 (861 + 3 inserted lines); control 10/10 PASS. Verdict: explained row of DEV timer_ev.005 under a slow callback; fails on head and `port`.
+- Fix: OWNER ruling: no product change, no test edit, BUG-116 stays unused. The test keeps its implicit assumption that callback time plus lateness stays below 300k.
+- Status: closed (COORD 119, D-12500); DEVIATIONS CORRECTION timer_ev.005 cross-references it.
+
+### HK-57 test-names.py pairs a result block that precedes its own header (tooling)
+- What: `scripts/test-names.py` mislabelled the tests of a 0-test binary whose `test result:` block precedes its own header (ci-B119f.log lines 60-65), so names were attributed to the wrong binary.
+- Fix: pairing corrected on `port` (6bbbd8819); checks on B118 93a6b3e22 (hk57-new-*.out).
+- Status: done (COORD 119, D-12500).

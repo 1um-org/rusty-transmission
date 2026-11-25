@@ -202,3 +202,4 @@ Starts only when every BUG, UNS, RW and RS unit is done and green, including a f
 ### DC-05 Final verification
 - What: full gate set on HEAD: G0, GP, GL, GPe, GRPC, GK, GS (15 + u7), GW, GA (smoke and test), Miri SB and TB (`MIRI_TREE=1`) compared with HK-10's baseline, `NO_CACHE=1 scripts/docker-ci.sh` both arches; Z2-style unsafe report (`docs/audit/unsafe-final.md`, per module, before/after, funnels flagged); then the OWNER asks the user to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance) and then the 72 h soak (user, after HK-13; `handover/owner-handover.md` section 4a).
 - Low · all of the above · DC-04 · n · sonnet · M
+- Status (B119, D-12500): done on B118 baf3b6b98; gate docs/audit/batches/B119/GATE-B119.md PASS except GPe, held for the user (D-19075); docs/audit/unsafe-final.md written.
