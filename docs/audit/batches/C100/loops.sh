@@ -31,12 +31,13 @@ B1=$(resolve_bin --lib); B2=$(resolve_bin "--test rw25_daemon"); B3=$(resolve_bi
 for x in "$B1" "$B2" "$B3"; do [ -n "$x" ] && [ -x "$x" ] || { echo "binary not resolved (build first): '$x'" > "$LOG"; exit 1; }; done
 BINS="$B1 $B2 $B3"
 echo "START $(date -u +%FT%TZ) $(uptime) bins: $BINS" > $LOG
+: > $LOG.fail   # HK-51: failed/hung runs are recorded here (parallel runs are subshells); the script exits 1 if non-empty
 one() { # mode run bin
   local t0=$(date +%s) out=/tmp/o.$1.$2.$(basename $3)
   timeout 900 $3 > $out 2>&1; local rc=$?
   local hang=no; [ $rc = 124 ] && hang=YES
   echo "daemon $1 run=$2 bin=$(basename $3 | cut -c1-14) rc=$rc secs=$(( $(date +%s)-t0 )) hang=$hang [$(grep 'test result' $out | head -1)]" >> $LOG
-  [ $rc != 0 ] && cp $out $L/hang-$TAG-daemon-fail-$1-$2-$(basename $3 | cut -c1-14).log
+  [ $rc != 0 ] && { echo "$1 $2 $(basename $3) rc=$rc" >> $LOG.fail; cp $out $L/hang-$TAG-daemon-fail-$1-$2-$(basename $3 | cut -c1-14).log; }
   rm -f $out
 }
 for i in $(seq 1 100); do for b in $BINS; do one serial $i $b; done; done
@@ -44,12 +45,14 @@ echo "SERIAL DONE $(date -u +%FT%TZ) $(uptime)" >> $LOG
 for i in $(seq 1 30); do for b in $BINS; do one parallel $i $b & done; wait; done
 echo "DAEMON DONE $(date -u +%FT%TZ) $(uptime)" >> $LOG
 echo "RACE START $(date -u +%FT%TZ) $(uptime)" >> $LOG
-RW31E_RACE_ROUNDS=500 timeout 3000 $B3 rw31e_session_close_racing_sigterm > $L/race-$TAG.log 2>&1; echo "race rc=$?" >> $L/race-$TAG.log
+RW31E_RACE_ROUNDS=500 timeout 3000 $B3 rw31e_session_close_racing_sigterm > $L/race-$TAG.log 2>&1; rc=$?; echo "race rc=$rc" >> $L/race-$TAG.log; [ $rc != 0 ] && echo "race rc=$rc" >> $LOG.fail
 echo "RACE END $(date -u +%FT%TZ) $(uptime)" >> $LOG
 echo "CLOSE START $(date -u +%FT%TZ) $(uptime)" >> $LOG
-RW31E_CLOSE_ROUNDS=300 timeout 3000 $B3 rw31e_session_close_always_answers_200 > $L/close-$TAG.log 2>&1; echo "close rc=$?" >> $L/close-$TAG.log
+RW31E_CLOSE_ROUNDS=300 timeout 3000 $B3 rw31e_session_close_always_answers_200 > $L/close-$TAG.log 2>&1; rc=$?; echo "close rc=$rc" >> $L/close-$TAG.log; [ $rc != 0 ] && echo "close rc=$rc" >> $LOG.fail
 echo "CLOSE END $(date -u +%FT%TZ) $(uptime)" >> $LOG
 echo "W22 START $(date -u +%FT%TZ) $(uptime)" >> $LOG
 cd /w || exit 97
-RW31D_CLOSE_ROUNDS=50 timeout 3000 cargo test -p libtransmission --lib rw31d_session_close_reply_is_flushed_before_the_server_is_freed -- --test-threads=1 > $L/w22-$TAG.log 2>&1; echo "w22 rc=$?" > $L/w22-$TAG.log.rc
+RW31D_CLOSE_ROUNDS=50 timeout 3000 cargo test -p libtransmission --lib rw31d_session_close_reply_is_flushed_before_the_server_is_freed -- --test-threads=1 > $L/w22-$TAG.log 2>&1; rc=$?; echo "w22 rc=$rc" > $L/w22-$TAG.log.rc; [ $rc != 0 ] && echo "w22 rc=$rc" >> $LOG.fail
 echo "W22 END $(date -u +%FT%TZ) $(uptime)" >> $LOG
+[ -s $LOG.fail ] && { echo "FAILED runs: $(wc -l < $LOG.fail) (see $LOG.fail)" >&2; exit 1; }
+exit 0
