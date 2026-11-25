@@ -1,0 +1,182 @@
+=== run 1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.62s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.03s
+
+=== run 2
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.03s
+
+=== run 3
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 4
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 5
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 6
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.03s
+
+=== run 7
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 8
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 9
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 10
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 11
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 12
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 13
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 14
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 15
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 16
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 17
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.02s
+
+=== run 18
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 19
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+=== run 20
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 0.01s
+
+RESULT runs=20 failures=0
