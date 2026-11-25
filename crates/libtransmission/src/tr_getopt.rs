@@ -449,13 +449,6 @@ pub fn tr_getopt_usage(app_name: &[u8], description: &[u8], opts: &[tr_option]) 
 //| int tr_getopt(char const* usage, int argc, char const* const* argv, tr_option const* opts, char const** setme_optarg)
 // [deviation: tr_getopt.005]
 //| {
-/// `tr_getopt` for callers that keep the option argument as a C pointer into `args` (null when none); safe, the pointer is only produced here.
-pub fn tr_getopt_ptr(usage: &[u8], args: &[&CStr], opts: &[tr_option], setme_optarg: &mut *const c_char) -> i32 {
-    let mut arg: Option<&CStr> = None;
-    let c = tr_getopt(usage, args, opts, &mut arg);
-    *setme_optarg = arg.map_or(std::ptr::null(), |a| a.as_ptr());
-    c
-}
 pub fn tr_getopt<'a>(usage: &[u8], args: &[&'a CStr], opts: &[tr_option], setme_optarg: &mut Option<&'a CStr>) -> i32 {
     let argc: i32 = args.len() as i32;
     // P6 U1: argv and the option table are read through slices (see the helpers above).

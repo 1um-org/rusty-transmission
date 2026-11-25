@@ -777,15 +777,6 @@ impl tr_variant {
     pub fn as_bytes(&self) -> Option<&[u8]> {
         return self.value_if__2::<&[u8]>();
     }
-    pub fn as_int(&self) -> Option<i64> {
-        return self.value_if__2::<i64>();
-    }
-    pub fn as_bool(&self) -> Option<bool> {
-        return self.value_if__2::<bool>();
-    }
-    pub fn as_real(&self) -> Option<f64> {
-        return self.value_if__2::<f64>();
-    }
     pub fn as_list(&self) -> Option<&tr_variant__Vector> {
         return self.get_if__2::<tr_variant__Vector>();
     }

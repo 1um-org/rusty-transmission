@@ -850,9 +850,6 @@ use crate::web_utils::*;
 //| #define REQUIRE_SESSION_ID
 // [no-equivalent: preprocessor directive]
 //|
-//| #define MY_REALM "Transmission"
-pub const MY_REALM: &[u8] = b"Transmission";
-//|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
 //|

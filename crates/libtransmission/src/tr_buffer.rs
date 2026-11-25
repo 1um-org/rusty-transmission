@@ -596,24 +596,12 @@ pub trait BufferWriterBytes: BufferWriter<u8> {
         self.add_slice(&hs.to_be_bytes());
     }
 
-    fn add_uint16_n(&mut self, ns: u16) {
-        self.add_slice(&ns.to_ne_bytes());
-    }
-
     fn add_uint32(&mut self, hl: u32) {
         self.add_slice(&hl.to_be_bytes());
     }
 
-    fn add_uint32_n(&mut self, nl: u32) {
-        self.add_slice(&nl.to_ne_bytes());
-    }
-
     fn add_uint64(&mut self, hll: u64) {
         self.add_slice(&hll.to_be_bytes());
-    }
-
-    fn add_uint64_n(&mut self, nll: u64) {
-        self.add_slice(&nll.to_ne_bytes());
     }
 
     fn add_port(&mut self, port: tr_port) {

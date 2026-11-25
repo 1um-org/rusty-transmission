@@ -248,14 +248,6 @@ use crate::utils::*;
 //|
 //| // ---
 //|
-//| bool tr_addressIsIP(char const* address)
-//| {
-pub fn tr_addressIsIP(address: Option<&std::ffi::CStr>) -> bool {
-//|     return address != nullptr && tr_address::from_string(address).has_value();
-    return address.is_some_and(|address| tr_address::from_string(address.to_bytes()).is_some());
-//| }
-}
-//|
 //| char const* tr_webGetResponseStr(long code)
 //| {
 pub fn tr_webGetResponseStr(code: i64) -> &'static std::ffi::CStr {

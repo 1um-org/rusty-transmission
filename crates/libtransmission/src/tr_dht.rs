@@ -525,7 +525,6 @@ impl tr_dht_impl {
     pub fn new_raw(mediator: Box<dyn tr_dht__Mediator__virtual>, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> *mut Self {
     // SAFETY: this_ptr is released only by Box::from_raw at the end of this constructor, so it stays valid while the object is built
     let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
-        self_: std::ptr::null_mut(),
         peer_port_: peer_port,
         udp4_socket_: udp4_socket,
         udp6_socket_: udp6_socket,
@@ -543,7 +542,6 @@ impl tr_dht_impl {
     }));
     // SAFETY: this_ptr is the live object boxed above; the mediator outlives the DHT object, as upstream
     unsafe {
-        (*this_ptr).self_ = this_ptr;
         // [deviation: tr_dht.025] one timer-closure factory: every closure holds the same raw root pointer
         // [deviation: timer.002] BUG-95: the closure must be Send; the root pointer travels as a SendPtr (a bare address)
         let this_sp = crate::shim::SendPtr::new(this_ptr);
@@ -1578,8 +1576,6 @@ impl Default for tr_dht_impl__AnnounceInfo {
 //| };
 // [gap: drop order; fields are declared in reverse C++ member order so Rust drops them in C++ destruction order]
 pub struct tr_dht_impl {
-    // INVARIANT: the Box::into_raw root of this object; freed only by tr_dht_handle::drop, after which the timers (owned fields) are gone.
-    self_: *mut tr_dht_impl,
     announce_times_: std::collections::BTreeMap<tr_torrent_id_t, tr_dht_impl__AnnounceInfo>,
     n_bootstrapped_: usize,
     bootstrap_queue_: tr_dht_impl__Nodes,
