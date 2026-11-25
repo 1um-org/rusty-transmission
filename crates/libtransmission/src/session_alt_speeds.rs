@@ -127,9 +127,6 @@ impl tr_session_alt_speeds__Settings {
 //|
 //|     private:
 // [no-equivalent: access specifier]
-//|         template<auto MemberPtr>
-//|         using Field = libtransmission::serializer::Field<MemberPtr>;
-pub type tr_session_alt_speeds__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|
 //|         static constexpr auto Fields = std::tuple{
 //|             Field<&Settings::is_active>{ TR_KEY_alt_speed_enabled },

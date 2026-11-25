@@ -2135,12 +2135,6 @@ impl tr_peerIo {
         self.read_bytes(&mut raw);
         Some(raw)
     }
-    pub fn read_u8(&mut self) -> Option<u8> {
-        self.read_be::<1>().map(|b| b[0])
-    }
-    pub fn read_u16(&mut self) -> Option<u16> {
-        self.read_be::<2>().map(u16::from_be_bytes)
-    }
     pub fn read_u32(&mut self) -> Option<u32> {
         self.read_be::<4>().map(u32::from_be_bytes)
     }

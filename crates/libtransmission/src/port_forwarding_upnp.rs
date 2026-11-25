@@ -397,14 +397,8 @@ if let Some(msg) = delete_mapping_error(proto, advertised_port, code) {
 //|
 //| enum : uint8_t
 //| {
-//|     UPNP_IGD_NONE = 0,
-const UPNP_IGD_NONE: u8 = 0;
 //|     UPNP_IGD_VALID_CONNECTED = 1,
 const UPNP_IGD_VALID_CONNECTED: u8 = 1;
-//|     UPNP_IGD_VALID_NOT_CONNECTED = 2,
-const UPNP_IGD_VALID_NOT_CONNECTED: u8 = 2;
-//|     UPNP_IGD_INVALID = 3
-const UPNP_IGD_INVALID: u8 = 3;
 //| };
 
 //|

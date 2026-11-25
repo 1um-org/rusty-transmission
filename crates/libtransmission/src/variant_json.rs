@@ -546,8 +546,6 @@ mod to_string_helpers {
 //| // See <rapidjson/stream.h> for details.
 //| struct FmtOutputStream
 //| {
-//|     using Ch = char;
-pub type FmtOutputStream__Ch = u8;
 //|
 //|     void Put(Ch const ch)
 //|     {

@@ -167,10 +167,6 @@ use crate::web::*;
 //| /** @brief handle to an active libtransmission session */
 //| struct tr_session
 //| {
-//|     using Memory = libtransmission::Values::Memory;
-pub type tr_session__Memory = crate::values::Memory;
-//|     using Speed = libtransmission::Values::Speed;
-pub type tr_session__Speed = crate::values::Speed;
 //|
 //| private:
 // [no-equivalent: access specifier]
@@ -1256,9 +1252,6 @@ impl tr_session__Settings {
 //|
 //|     private:
 // [no-equivalent: access specifier]
-//|         template<auto MemberPtr>
-//|         using Field = libtransmission::serializer::Field<MemberPtr>;
-pub type tr_session__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|
 //|         static constexpr auto Fields = std::tuple{
 //|             Field<&Settings::announce_ip>{ TR_KEY_announce_ip },

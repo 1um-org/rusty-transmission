@@ -3046,10 +3046,6 @@ pub fn tr_quark_new(str: &[u8]) -> tr_quark {
     // [deviation: quark.003] uncapped, as upstream; the parsers never call it (map keys are interned only on demand, variant.009)
     return quark_new_locked(str);
 }
-// Number of runtime quarks (static ones excluded).
-pub fn tr_quark_runtime_len() -> usize {
-    return my_runtime_lock().len();
-}
 fn quark_new_locked(str: &[u8]) -> tr_quark {
     // one lock for the static search, the runtime search, the id and the push (QUARK-RACE)
 //|     if (auto const prior = tr_quark_lookup(str); prior)

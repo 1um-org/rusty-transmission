@@ -242,15 +242,6 @@ tr_sha256__tuple_args!(A0 0, A1 1);
 tr_sha256__tuple_args!(A0 0, A1 1, A2 2);
 tr_sha256__tuple_args!(A0 0, A1 1, A2 2, A3 3);
 //|
-//| /** @brief Opaque SSL context type. */
-//| using tr_ssl_ctx_t = void*;
-pub type tr_ssl_ctx_t = *mut c_void;
-//| /** @brief Opaque X509 certificate store type. */
-//| using tr_x509_store_t = void*;
-pub type tr_x509_store_t = *mut c_void;
-//| /** @brief Opaque X509 certificate type. */
-//| using tr_x509_cert_t = void*;
-pub type tr_x509_cert_t = *mut c_void;
 //|
 //| /**
 //|  * @brief Get X509 certificate store from SSL context.
@@ -473,8 +464,6 @@ impl<T: RandBytes + Copy, const N: usize> Iterator for tr_salt_shaker<T, N> {
 //| {
 //| public:
 // [no-equivalent: access specifier]
-//|     using result_type = T;
-pub type tr_urbg__result_type<T> = T;
 //|     static_assert(!std::numeric_limits<T>::is_signed);
 // [no-equivalent: static_assert]
 //|

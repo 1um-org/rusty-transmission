@@ -219,8 +219,6 @@ impl tr_torrent_files {
 //|         tr_error* error = nullptr) const;
 // [no-equivalent: declaration; definition in source section]
 //|
-//|     using FileFunc = std::function<void(char const* filename)>;
-pub type tr_torrent_files__FileFunc = Box<dyn FnMut(*const c_char)>;
 //|     void remove(std::string_view parent_in, std::string_view tmpdir_prefix, FileFunc const& func, tr_error* error = nullptr)
 // [no-equivalent: declaration; definition in source section]
 //|         const;
