@@ -756,15 +756,6 @@ pub fn tr_ctorSetMetainfoFromMagnetLink(ctor: &mut tr_ctor, magnet: *const c_cha
 //| }
 }
 //|
-//| char const* tr_ctorGetSourceFile(tr_ctor const* const ctor)
-//| {
-pub fn tr_ctorGetSourceFile(ctor: &tr_ctor) -> *const c_char {
-//|     return ctor->torrent_filename().c_str();
-    // [deviation: torrent_ctor.100]
-    return ctor.torrent_filename_c_.as_ptr();
-//| }
-}
-//|
 //| void tr_ctorSetFilePriorities(
 //|     tr_ctor* const ctor,
 //|     tr_file_index_t const* const files,

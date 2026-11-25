@@ -4368,20 +4368,6 @@ impl tr_session {
 //|
 //| // ---
 //|
-//| std::unique_lock<std::recursive_mutex> tr_sessionLock(tr_session const* const session)
-//| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionLock(session: *const tr_session) -> shim::RecursiveRawGuard {
-//|     return session->unique_lock();
-    // SAFETY: session is the live session the caller passed in, as upstream.
-    return unsafe { tr_session::unique_lock(session) };
-//| }
-}
-//|
-//| // ---
-//|
 //| tr_variant tr_sessionGetDefaultSettings()
 //| {
 pub fn tr_sessionGetDefaultSettings() -> tr_variant {
@@ -5882,23 +5868,6 @@ pub unsafe fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
 //| }
 }
 //|
-//| uint16_t tr_sessionSetPeerPortRandom(tr_session* session)
-//| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
-//|     auto const p = session->randomPort();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    let p = unsafe { (*session).randomPort() };
-//|     tr_sessionSetPeerPort(session, p.host());
-    // SAFETY: `session` is the live session passed by the caller (`# Safety` contract above); same thread requirement as upstream; no reference into it is live
-    unsafe { tr_sessionSetPeerPort(session, p.host()) };
-//|     return p.host();
-    p.host()
-//| }
-}
-//|
 //| void tr_sessionSetPeerPortRandomOnStart(tr_session* session, bool random)
 //| {
 pub fn tr_sessionSetPeerPortRandomOnStart(session: &mut tr_session, random: bool) {
@@ -5916,16 +5885,6 @@ pub fn tr_sessionGetPeerPortRandomOnStart(session: &tr_session) -> bool {
 //|
 //|     return session->isPortRandom();
     session.isPortRandom()
-//| }
-}
-//|
-//| tr_port_forwarding_state tr_sessionGetPortForwarding(tr_session const* session)
-//| {
-pub fn tr_sessionGetPortForwarding(session: &tr_session) -> tr_port_forwarding_state {
-//|     TR_ASSERT(session != nullptr);
-//|
-//|     return session->port_forwarding_->state();
-    session.port_forwarding_.as_deref().unwrap().state()
 //| }
 }
 //|
@@ -7502,23 +7461,6 @@ impl tr_session {
 //| }
     }
 }
-//|
-//| void tr_sessionSetDefaultTrackers(tr_session* session, char const* trackers)
-//| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *const c_char) {
-//|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
-//|
-//|     session->setDefaultTrackers(trackers != nullptr ? trackers : "");
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { tr_session::setDefaultTrackers__raw(session, session_c_bytes_or_empty(trackers).map_or(&b""[..], |c| c.to_bytes())) };
-//| }
-}
-//|
-//| // ---
 //|
 //| tr_bandwidth& tr_session::getBandwidthGroup(std::string_view name)
 //| {

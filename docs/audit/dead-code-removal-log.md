@@ -196,6 +196,18 @@ Unsure, kept, with reason:
 
 Earlier unsure list (batches 1-2 note): the rows of the unreferenced list (76 names, 41 removed above) that were not edited yet (`try_c_stdout_write`, `fail_all`, `BUG55C_*_API_DOC` constants, `current__2`, `base64AllocSize`, `operator_assign__3`, `rbegin`, `rend`, `operator_ne__3`, `operator_string_view`, `operator_le`, `ComparePeerByLeastActive`, `set_peer_id`, `socket_type`, `get_salted_password`, `set_url`, `get_bind_address`, `torrent_queue__2`, `useAnnounceIP__2`, `preallocationMode`, `make_filename__2`, `fix_webseed_url`, `on_tracker_response`, `tr_htonll`, `tr_ntohll`, `operator_mul_assign`, `operator_div_assign`, `tr_variantGetRaw__2`, `tr_variantDictFindBool`, `tr_variantDictFindReal`, `tr_variantDictFindRaw__2`, `tr_variantListAddStrView`, `tr_variantDictAdd`, `setTimeoutDuration`, `retryDuration`, `registry_clone`, `am_in_loop_thread`): no caller anywhere, removal not yet done (multi-line functions with interleaved C comment lines), pending a follow-up pass. Part A: the 23 hand-checked struct/enum/variant/field rows were not removed here (they need arm and impl edits).
 
+## DC-03 removals (B118 118-W5, PD-3)
+
+Selection: confirmed rows re-exported by `pub use` in transmission.rs whose name occurs only at its definition and its re-export on non-comment lines of crates/ and tools/ (word count 2), and that are not one member of a C-API family whose other members stay. Method: delete, then `scripts/dev.sh cargo check --workspace --all-targets`. Gates: ci-logs/B118-dc03-{fmt,clippy,check}.log (+ `.rc`), all rc 0, 0 warnings. No test touched.
+
+Removed (5, with their re-export line and C declaration comment): `tr_sessionLock`, `tr_sessionSetDefaultTrackers`, `tr_sessionSetPeerPortRandom`, `tr_sessionGetPortForwarding` (session.rs), `tr_ctorGetSourceFile` (torrent_ctor.rs). Commit: the "B118 DC-03: remove dead public-API items (PD-3)" commit.
+
+Kept, used by test (deletion test broke `--all-targets`):
+- kept: used by test rw10_webseed_golden (tests/rw10_webseed_golden.rs:262, 525): `tr_webseed__virtual::get_view` and `tr_peerMgrWebseed`; hence `tr_webseed_view` stays.
+- kept: used by test torrents_test (tests/torrents_test.rs:191, 211): `tr_torrentWebseed`, `tr_torrentView`; hence `tr_torrent_view` stays.
+
+Left, public-surface judgement (confirmed rows with no production caller, but one member of a C-API family whose other members stay, or with a test/extra use): the Get/Set/Is accessors of `tr_session*` (e.g. `tr_sessionGetEncryption`, `GetPaused`, `GetPeerLimit`, `GetPeerLimitPerTorrent`, `GetIdleLimit`, `GetRatioLimit`, `IsIdleLimited`, `IsRatioLimited`, `GetQueueEnabled`, `GetQueueStalledEnabled`, `GetPeerPortRandomOnStart`, `SetSpeedLimit_KBps`, `IsIncompleteFileNamingEnabled`, `GetRPCWhitelistEnabled`, `SetRPCWhitelistEnabled`, `IsRPCPasswordEnabled`, `SetRPCPasswordEnabled`, `ClearStats`, `GetCumulativeStats`), `tr_ctor*` getters (`GetDownloadDir`, `GetPaused`, `SetDeleteSource`, `SetPeerLimit`), `tr_torrentFindFileToBuf`, `tr_torrentGetMagnetLinkToBuf`, `tr_torrentGetQueuePosition`, `tr_torrentGetRatioMode`, `tr_getDefaultConfigDirToBuf`, `tr_getDefaultDownloadDirToBuf`; confirmed rows whose name has a third occurrence (likely tests) were not attempted. `tr_sessionInitWithRPCCallback` not touched.
+
 ## Candidates
 
 | item | file:line | evidence | production callers (must be 0) | tests removed or adapted | commit |
