@@ -127,6 +127,9 @@ impl tr_session_alt_speeds__Settings {
 //|
 //|     private:
 // [no-equivalent: access specifier]
+//|         template<auto MemberPtr>
+//|         using Field = libtransmission::serializer::Field<MemberPtr>;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|         static constexpr auto Fields = std::tuple{
 //|             Field<&Settings::is_active>{ TR_KEY_alt_speed_enabled },

@@ -34,7 +34,8 @@ unsafe extern "C" fn dht_hash(
 ) {
     // Test-only trivial "hash": zero-fill then copy leading bytes of v1.
     // SAFETY: the DHT caller passes hash_return valid for hash_size bytes.
-    let out = unsafe { std::slice::from_raw_parts_mut(hash_return.cast::<u8>(), hash_size as usize) };
+    let out =
+        unsafe { std::slice::from_raw_parts_mut(hash_return.cast::<u8>(), hash_size as usize) };
     out.fill(0);
     let n = out.len().min(len1 as usize);
     // SAFETY: the DHT caller passes v1 valid for len1 bytes and n <= len1.

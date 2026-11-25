@@ -955,6 +955,17 @@ impl scrape_data {
     }
 }
 //|
+//|     [[nodiscard]] constexpr auto& response() noexcept
+//|     {
+//|         return response_;
+//|     }
+//|
+//|     [[nodiscard]] constexpr auto const& log_name() const noexcept
+//|     {
+//|         return log_name_;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     void invoke_callback() const
 //|     {
 // [deviation: announcer_http.160]

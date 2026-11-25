@@ -155,6 +155,9 @@ impl tr_rpc_server__Settings {
 //|
 //|     private:
 // [no-equivalent: access specifier]
+//|         template<auto MemberPtr>
+//|         using Field = libtransmission::serializer::Field<MemberPtr>;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|         static constexpr auto Fields = std::tuple{
 //|             Field<&Settings::is_anti_brute_force_enabled>{ TR_KEY_anti_brute_force_enabled },
@@ -415,6 +418,12 @@ impl tr_rpc_server {
 //|
 //|     void set_password_enabled(bool enabled);
 // [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto const& get_salted_password() const noexcept
+//|     {
+//|         return settings_.salted_password;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|     void set_password(std::string_view password) noexcept;
 // [no-equivalent: declaration; definition in source section]
@@ -839,6 +848,9 @@ use crate::web_utils::*;
 //|  * http://www.webappsec.org/lists/websecurity/archive/2008-04/msg00037.html */
 //| #define REQUIRE_SESSION_ID
 // [no-equivalent: preprocessor directive]
+//|
+//| #define MY_REALM "Transmission"
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -2499,6 +2511,13 @@ impl tr_rpc_server {
     }
 }
 //|
+//| void tr_rpc_server::set_url(std::string_view url)
+//| {
+//|     settings_.url = url;
+//|     tr_logAddDebug(fmt::format("setting our URL to '{:s}'", url));
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //| void tr_rpc_server::set_whitelist(std::string_view whitelist)
 //| {
 impl tr_rpc_server {
@@ -2563,6 +2582,12 @@ impl tr_rpc_server {
 //| }
     }
 }
+//|
+//| std::string tr_rpc_server::get_bind_address() const
+//| {
+//|     return bind_address_->to_string();
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| void tr_rpc_server::set_anti_brute_force_enabled(bool enabled) noexcept
 //| {

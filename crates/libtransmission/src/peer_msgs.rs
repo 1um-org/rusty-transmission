@@ -329,6 +329,12 @@ impl tr_peerMsgs {
     }
 }
 //|
+//|     constexpr void set_peer_id(tr_peer_id_t val) noexcept
+//|     {
+//|         peer_id_ = val;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //| public:
 // [no-equivalent: access specifier]
 //|     std::shared_ptr<tr_peer_info> const peer_info;

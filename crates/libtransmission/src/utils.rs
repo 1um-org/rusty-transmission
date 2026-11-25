@@ -1584,6 +1584,49 @@ return true;
 //|
 //| // ---
 //|
+//| uint64_t tr_htonll(uint64_t hostlonglong)
+//| {
+//| #ifdef HAVE_HTONLL
+//|
+//|     return htonll(hostlonglong);
+//|
+//| #else
+//|
+//|     /* fallback code by bdonlan at https://stackoverflow.com/questions/809902/64-bit-ntohl-in-c/875505#875505 */
+//|     union
+//|     {
+//|         std::array<uint32_t, 2> lx;
+//|         uint64_t llx;
+//|     } u = {};
+//|     u.lx[0] = htonl(hostlonglong >> 32);
+//|     u.lx[1] = htonl(hostlonglong & 0xFFFFFFFFULL);
+//|     return u.llx;
+//|
+//| #endif
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
+//| uint64_t tr_ntohll(uint64_t netlonglong)
+//| {
+//| #ifdef HAVE_NTOHLL
+//|
+//|     return ntohll(netlonglong);
+//|
+//| #else
+//|
+//|     /* fallback code by bdonlan at https://stackoverflow.com/questions/809902/64-bit-ntohl-in-c/875505#875505 */
+//|     union
+//|     {
+//|         std::array<uint32_t, 2> lx;
+//|         uint64_t llx;
+//|     } u = {};
+//|     u.llx = netlonglong;
+//|     return ((uint64_t)ntohl(u.lx[0]) << 32) | (uint64_t)ntohl(u.lx[1]);
+//|
+//| #endif
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //| // --- ENVIRONMENT
 //|
 // [no-equivalent: BUG-49 &CStr form of tr_env_key_exists, utils.110] BUG-49 (A12-B1): the `&CStr` form, a safe API; the raw-pointer form is deleted (BUG-49, no caller left).

@@ -122,6 +122,18 @@ impl BaseWatchdir {
     }
 }
 //|
+//|     constexpr void setTimeoutDuration(std::chrono::seconds timeout_duration) noexcept
+//|     {
+//|         timeout_duration_ = timeout_duration;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
+//|     [[nodiscard]] constexpr auto retryDuration() const noexcept
+//|     {
+//|         return retry_duration_;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     void setRetryDuration(std::chrono::milliseconds retry_duration) noexcept
 //|     {
 impl BaseWatchdir {

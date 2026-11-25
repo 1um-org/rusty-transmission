@@ -1941,6 +1941,14 @@ pub fn operator_call(&self, a: &tr_peer_info, b: &tr_peer_info) -> bool {
 return Self::compare(a, b) < 0;
 //|     }
 } }
+//|
+//|     template<typename T>
+//|     [[nodiscard]] constexpr std::enable_if_t<std::is_same_v<std::decay_t<decltype(*std::declval<T>())>, tr_peer_info>, bool>
+//|     operator()(T const& a, T const& b) const noexcept
+//|     {
+//|         return compare(*a, *b) < 0;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //| } CompareAtomsByUsefulness{};
 // [gap: anonymous struct type named after its member]
 struct CompareAtomsByUsefulness__Type;
@@ -5442,6 +5450,12 @@ if val.is_ne() {
 //|     }
     }
 }
+//|
+//|     [[nodiscard]] constexpr auto operator<(ChokeData const& that) const noexcept
+//|     {
+//|         return compare(that) < 0;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //| };
 #[derive(Clone, Copy)]
 pub struct ChokeData {
@@ -5917,10 +5931,23 @@ mod disconnect_helpers {
                 return tr_compare_3way(&a_done, &b_done) as i32;
             }
 //|     }
+//|
+//|     [[nodiscard]] bool operator()(std::shared_ptr<tr_peerMsgs> const& a, std::shared_ptr<tr_peerMsgs> const& b)
+//|         const // less than
+//|     {
+//|         return compare(a, b) < 0;
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|     }
         }
     }
 //| } ComparePeerByMostActive{};
 // [no-equivalent: object instance; the unit struct above is the value]
+//|
+//| constexpr auto ComparePeerByLeastActive = [](std::shared_ptr<tr_peerMsgs> const& a, std::shared_ptr<tr_peerMsgs> const& b)
+//| {
+//|     return ComparePeerByMostActive(b, a);
+//| };
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| using bad_peers_t = small::vector<std::shared_ptr<tr_peerMsgs>, 512U>;
 // [deviation: peer_mgr.650]
@@ -6207,6 +6234,18 @@ return if is_a_inactive { 1 } else { -1 };
 return CompareAtomsByUsefulness__Type::compare(a, b);
 //|     }
 } }
+//|
+//|     template<typename T>
+//|     // Suppress STL-instantiation noise from MSVC xutility noexcept(bool(...)).
+//|     // NOLINTBEGIN(readability-redundant-casting)
+//|     [[nodiscard]] std::enable_if_t<std::is_same_v<std::decay_t<decltype(*std::declval<T>())>, tr_peer_info>, bool> operator()(
+//|         T const& a,
+//|         T const& b) const noexcept
+//|     {
+//|         return compare(*a, *b) < 0;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|     // NOLINTEND(readability-redundant-casting)
 //|
 //|     time_t const now_ = tr_time();
 // [no-equivalent: field; see struct ComparePeerInfo below]

@@ -248,6 +248,12 @@ use crate::utils::*;
 //|
 //| // ---
 //|
+//| bool tr_addressIsIP(char const* address)
+//| {
+//|     return address != nullptr && tr_address::from_string(address).has_value();
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //| char const* tr_webGetResponseStr(long code)
 //| {
 pub fn tr_webGetResponseStr(code: i64) -> &'static std::ffi::CStr {

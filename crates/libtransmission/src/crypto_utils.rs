@@ -242,6 +242,13 @@ tr_sha256__tuple_args!(A0 0, A1 1);
 tr_sha256__tuple_args!(A0 0, A1 1, A2 2);
 tr_sha256__tuple_args!(A0 0, A1 1, A2 2, A3 3);
 //|
+//| /** @brief Opaque SSL context type. */
+//| using tr_ssl_ctx_t = void*;
+//| /** @brief Opaque X509 certificate store type. */
+//| using tr_x509_store_t = void*;
+//| /** @brief Opaque X509 certificate type. */
+//| using tr_x509_cert_t = void*;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| /**
 //|  * @brief Get X509 certificate store from SSL context.
@@ -464,6 +471,8 @@ impl<T: RandBytes + Copy, const N: usize> Iterator for tr_salt_shaker<T, N> {
 //| {
 //| public:
 // [no-equivalent: access specifier]
+//|     using result_type = T;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|     static_assert(!std::numeric_limits<T>::is_signed);
 // [no-equivalent: static_assert]
 //|
@@ -783,6 +792,17 @@ mod base64_impl {
     pub fn is_alphabet(c: u8) -> bool {
         c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
     }
+//|
+//| constexpr size_t base64AllocSize(std::string_view input)
+//| {
+//|     size_t ret_length = 4 * ((std::size(input) + 2) / 3); // NOLINT misc-const-correctness
+//| #ifdef USE_SYSTEM_B64
+//|     // Additional space is needed for newlines if we're using unpatched libb64
+//|     ret_length += ret_length / 72 + 1;
+//| #endif
+//|     return ret_length * 8;
+//| }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| } // namespace base64_impl
 }

@@ -219,6 +219,8 @@ impl tr_torrent_files {
 //|         tr_error* error = nullptr) const;
 // [no-equivalent: declaration; definition in source section]
 //|
+//|     using FileFunc = std::function<void(char const* filename)>;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|     void remove(std::string_view parent_in, std::string_view tmpdir_prefix, FileFunc const& func, tr_error* error = nullptr)
 // [no-equivalent: declaration; definition in source section]
 //|         const;
@@ -451,6 +453,9 @@ use crate::utils::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| {
 // [no-equivalent: anonymous namespace; items are private]
+//|
+//| using file_func_t = std::function<void(char const* filename)>;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 /// The next entry name of an open directory (readdir), or None at the end.
 // [deviation: torrent_files.007]
 fn dir_read_name(odir: tr_sys_dir_t) -> Option<Vec<u8>> {

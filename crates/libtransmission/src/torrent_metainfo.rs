@@ -397,6 +397,12 @@ pub enum tr_torrent_metainfo__BasenameFormat {
 //|         std::string_view suffix);
 // [no-equivalent: declaration; definition in source section]
 //|
+//|     [[nodiscard]] auto make_filename(std::string_view dirname, BasenameFormat format, std::string_view suffix) const
+//|     {
+//|         return make_filename(dirname, name(), info_hash_string(), format, suffix);
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     tr_block_info block_info_ = tr_block_info{ 0, 0 };
 // [no-equivalent: field; see struct tr_torrent_metainfo below]
 //|

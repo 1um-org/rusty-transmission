@@ -437,6 +437,12 @@ impl PartialOrd for tr_address {
     }
 }
 //|
+//|     [[nodiscard]] bool operator<=(tr_address const& that) const noexcept
+//|     {
+//|         return this->compare(that) <= 0;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     [[nodiscard]] bool operator>(tr_address const& that) const noexcept
 //|     {
 impl tr_address {

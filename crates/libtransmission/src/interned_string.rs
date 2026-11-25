@@ -96,6 +96,12 @@ impl tr_interned_string {
     }
 }
 //|
+//|     tr_interned_string& operator=(char const* c_str)
+//|     {
+//|         return *this = std::string_view{ c_str != nullptr ? c_str : "" };
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     [[nodiscard]] constexpr auto quark() const noexcept
 //|     {
 impl tr_interned_string {
@@ -193,6 +199,16 @@ impl tr_interned_string {
     }
 }
 //|
+//|     [[nodiscard]] constexpr auto rbegin() const noexcept
+//|     {
+//|         return std::rbegin(sv());
+//|     }
+//|     [[nodiscard]] constexpr auto rend() const noexcept
+//|     {
+//|         return std::rend(sv());
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     [[nodiscard]] constexpr auto compare(tr_interned_string const& that) const noexcept // <=>
 //|     {
 impl tr_interned_string {
@@ -287,11 +303,21 @@ impl tr_interned_string {
 }
 //|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
 //|     {
+//|         return *this != std::string_view{ that != nullptr ? that : "" };
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 impl tr_interned_string {
     pub fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
         return self.operator_ne__2(that.map_or(&[][..], |c| c.to_bytes()));
     }
 }
+//|
+//|     // NOLINTNEXTLINE(google-explicit-constructor)
+//|     [[nodiscard]] constexpr operator std::string_view() const noexcept
+//|     {
+//|         return sv();
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| private:
 // [no-equivalent: access specifier]

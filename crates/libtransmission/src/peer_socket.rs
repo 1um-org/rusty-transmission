@@ -236,6 +236,13 @@ impl tr_peer_socket__handle {
 //|
 //| private:
 // [no-equivalent: access specifier]
+//|     enum class Type : uint8_t
+//|     {
+//|         None,
+//|         TCP,
+//|         UTP
+//|     };
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|     tr_socket_address socket_address_;
 // [no-equivalent: field; see struct tr_peer_socket below]

@@ -546,6 +546,8 @@ mod to_string_helpers {
 //| // See <rapidjson/stream.h> for details.
 //| struct FmtOutputStream
 //| {
+//|     using Ch = char;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|     void Put(Ch const ch)
 //|     {

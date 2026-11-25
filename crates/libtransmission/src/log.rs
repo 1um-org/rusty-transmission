@@ -609,6 +609,8 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: &mut [u8]) -> &[u8] 
 //|     auto const now_tm = *std::localtime(&now_time_t);
     // [upstream-bug: UB-log-002]
     // P6 U1: now_tm was never read (the shim formats from now_time_t), so the null dereference of localtime is dropped.
+//|     static bool constexpr HasTmGmtoff = HasTmGmtoffV<std::tm>;
+    // [dead: Rust item removed, B118 DC-02, D-12402]
 //|     static auto constexpr Fmt = HasTmGmtoff ? "{0:%FT%R:}{1:%S}{0:%z}"sv : "{0:%FT%R:}{1:%S}"sv;
     // [gap: the format string has no reader; the timestamp is built from strftime pieces below, see deviation log.005]
 //|     walk = fmt::format_to_n(walk, buflen, Fmt, now_tm, std::chrono::time_point_cast<std::chrono::milliseconds>(now)).out;

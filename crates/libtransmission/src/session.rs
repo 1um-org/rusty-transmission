@@ -167,6 +167,9 @@ use crate::web::*;
 //| /** @brief handle to an active libtransmission session */
 //| struct tr_session
 //| {
+//|     using Memory = libtransmission::Values::Memory;
+//|     using Speed = libtransmission::Values::Speed;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //| private:
 // [no-equivalent: access specifier]
@@ -1252,6 +1255,9 @@ impl tr_session__Settings {
 //|
 //|     private:
 // [no-equivalent: access specifier]
+//|         template<auto MemberPtr>
+//|         using Field = libtransmission::serializer::Field<MemberPtr>;
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|         static constexpr auto Fields = std::tuple{
 //|             Field<&Settings::announce_ip>{ TR_KEY_announce_ip },
@@ -1717,6 +1723,12 @@ impl tr_session {
     }
 }
 //|
+//|     [[nodiscard]] constexpr auto const& torrent_queue() const
+//|     {
+//|         return torrent_queue_;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     [[nodiscard]] auto unique_lock() const
 //|     {
 impl tr_session {
@@ -2169,6 +2181,12 @@ impl tr_session {
     }
 }
 //|
+//|     constexpr void useAnnounceIP(bool enabled) noexcept
+//|     {
+//|         settings_.announce_ip_enabled = enabled;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
+//|
 //|     // callbacks
 //|
 //|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
@@ -2474,6 +2492,12 @@ pub fn deserialize_encryption_mode(&mut self, var: &tr_variant) -> bool {
 return crate::serializer::Converters::deserialize(var, &mut self.settings_.encryption_mode);
 //|     }
 } }
+//|
+//|     [[nodiscard]] constexpr auto preallocationMode() const noexcept
+//|     {
+//|         return settings().preallocation_mode;
+//|     }
+// [dead: Rust item removed, B118 DC-02, D-12402]
 //|
 //|     [[nodiscard]] constexpr auto shouldScrapePausedTorrents() const noexcept
 //|     {
