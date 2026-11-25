@@ -236,20 +236,6 @@ impl tr_peer_socket__handle {
 //|
 //| private:
 // [no-equivalent: access specifier]
-//|     enum class Type : uint8_t
-//|     {
-//|         None,
-//|         TCP,
-//|         UTP
-//|     };
-// RS-03: a real enum (the `Type` of the C++ is not stored: `tr_peer_socket__handle` carries the kind); `socket_type()` reports it.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub enum tr_peer_socket__Type {
-    #[default]
-    None,
-    Tcp,
-    Utp,
-}
 //|
 //|     tr_socket_address socket_address_;
 // [no-equivalent: field; see struct tr_peer_socket below]

@@ -103,14 +103,6 @@ pub trait tr_session_thread {
     fn queue(&mut self, func: Box<dyn FnOnce() + Send>);
     // [deviation: session_thread.011]
     fn run(&mut self, func: Box<dyn FnOnce() + Send>);
-    // [deviation: session_thread.001]
-    fn queue__2<Func: Send + 'static, Args: tr_session_thread__Args<Func> + Send + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
-        self.queue(Box::new(move || Args::apply(func, args)));
-    }
-    // [deviation: session_thread.001]
-    fn run__2<Func: Send + 'static, Args: tr_session_thread__Args<Func> + Send + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
-        self.run(Box::new(move || Args::apply(func, args)));
-    }
     /// RW-31f S4c (design r4 sec. 2.7; Rust-only, no upstream counterpart): enters this loop in the session loop registry
     /// under the session's address `addr`, with the session's mutex. The session calls it once, right after its Box
     /// exists; the entry is removed when this object is dropped (after the join of the session thread).

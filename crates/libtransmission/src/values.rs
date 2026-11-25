@@ -144,10 +144,6 @@ Config__Units__impl_args!(A0 a0, A1 a1, A2 a2, A3 a3);
 Config__Units__impl_args!(A0 a0, A1 a1, A2 a2, A3 a3, A4 a4);
 Config__Units__impl_args!(A0 a0, A1 a1, A2 a2, A3 a3, A4 a4, A5 a5);
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct Config;
-
 // ---- Value
 
 pub type Value__Units<UnitsEnum> = UnitsEnum;

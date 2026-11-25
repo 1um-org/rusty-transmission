@@ -131,13 +131,6 @@ pub trait Timer {
         self.set_repeating(false);
         self.start__2(msec);
     }
-    // [deviation: timer.002] BUG-95: `user_data` crosses to the loop thread as a `SendPtr`; the pointee is the business of the `fn` the caller passes (no caller in the tree)
-    fn set_callback__2(&mut self, callback: Timer__CStyleCallback, user_data: *mut c_void) {
-        let user_data = crate::shim::SendPtr::new(user_data);
-        self.set_callback(Box::new(move || {
-            (callback.unwrap())(user_data.get());
-        }));
-    }
 }
 //|
 //| class TimerMaker
@@ -176,11 +169,6 @@ pub trait TimerMaker {
     fn create__2(&self, callback: Box<dyn FnMut() + Send>) -> Option<Box<dyn Timer>> {
         let mut timer = self.create();
         timer.as_mut().unwrap().set_callback(callback);
-        return timer;
-    }
-    fn create__3(&self, callback: Timer__CStyleCallback, user_data: *mut c_void) -> Option<Box<dyn Timer>> {
-        let mut timer = self.create();
-        timer.as_mut().unwrap().set_callback__2(callback, user_data);
         return timer;
     }
 }
