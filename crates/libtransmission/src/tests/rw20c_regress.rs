@@ -214,6 +214,8 @@ TEST_F!(
     SessionTest,
     rw20c_completion_order_across_responses,
     |this| {
+        // HK-49: stamps times; take turns with the clock-moving tests
+        let _global = global_state_lock();
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         rw20c_set_trackers(
@@ -492,6 +494,8 @@ TEST_F!(
     SessionTest,
     rw20c_upkeep_flushes_stops_before_walk,
     |this| {
+        // HK-49: runs upkeep; take turns with the clock-moving tests
+        let _global = global_state_lock();
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         rw20c_set_trackers(
@@ -562,6 +566,8 @@ TEST_F!(
     SessionTest,
     rw20c_reset_between_request_and_completion,
     |this| {
+        // HK-49: runs upkeep; take turns with the clock-moving tests
+        let _global = global_state_lock();
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         rw20c_set_trackers(tor, "http://rw20c-r.example/announce");
