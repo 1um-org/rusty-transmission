@@ -1,0 +1,42 @@
+
+running 7 tests
+test rw25_dump_settings_golden ... ok
+test rw25_deprecation_and_bad_log_level_messages ... ok
+test rw25_toggle_table_maps_to_settings ... ok
+test rw25_pidfile_and_shutdown_order ... ok
+test rw25_sigint_exits_zero ... ok
+test rw25_sighup_reloads_settings ... ok
+test rw25_lock_contended_start_exits_1 has been running for over 60 seconds
+test rw25_lock_contended_start_exits_1 ... FAILED
+
+failures:
+
+---- rw25_lock_contended_start_exits_1 stdout ----
+
+thread 'rw25_lock_contended_start_exits_1' (59810) panicked at crates/daemon/tests/rw25_daemon.rs:363:5:
+assertion `left == right` failed: [2026-11-25T12:27:41.046+0000] inf transmission-daemon Waiting for another process to release '/tmp/rw25-lock-59805/conf' (crates/daemon/src/daemon.rs:763)
+[2026-11-25T12:27:42.050+0000] inf session.rs:4738 Transmission version 4.1.4 (0) starting (session.rs:4738)
+[2026-11-25T12:27:42.050+0000] inf ip_cache.rs:950 Cached IPv4 source address 192.168.215.2 (ip_cache.rs:950)
+[2026-11-25T12:27:42.076+0000] inf session.rs:4328 Listening to incoming peer connections on 0.0.0.0:39381 (session.rs:4328)
+[2026-11-25T12:27:42.076+0000] inf session.rs:4328 Listening to incoming peer connections on [::]:39381 (session.rs:4328)
+[2026-11-25T12:27:42.076+0000] inf tr_udp.rs:562 Bound UDP IPv4 address 0.0.0.0:39381 (tr_udp.rs:562)
+[2026-11-25T12:27:42.076+0000] inf tr_udp.rs:641 Bound UDP IPv6 address [::]:39381 (tr_udp.rs:641)
+[2026-11-25T12:27:42.076+0000] inf rpc_server.rs:2447 Added '127.0.0.1' to host whitelist (rpc_server.rs:2447)
+[2026-11-25T12:27:42.076+0000] inf rpc_server.rs:2447 Added '::1' to host whitelist (rpc_server.rs:2447)
+[2026-11-25T12:27:42.076+0000] inf rpc_server.rs:2741 Serving RPC and Web requests on 0.0.0.0:36549/transmission/ (rpc_server.rs:2741)
+[2026-11-25T12:27:42.076+0000] inf rpc_server.rs:2749 Whitelist enabled (rpc_server.rs:2749)
+[2026-11-25T12:27:42.076+0000] inf rpc_server.rs:2343 Listening for RPC and Web requests on '0.0.0.0:36549' (rpc_server.rs:2343)
+[2026-11-25T12:27:42.076+0000] inf daemon.rs:932 Loading settings from '/tmp/rw25-lock-59805/conf' (daemon.rs:932)
+[2026-11-25T12:27:42.077+0000] ERR utils.rs:698 Couldn't read '/tmp/rw25-lock-59805/conf/queue.json': No such file or directory (2) (utils.rs:698)
+[2026-11-25T12:27:42.874+0000] inf ip_cache.rs:648 Cached IPv4 global address 179.100.104.234 (ip_cache.rs:648)
+
+  left: None
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rw25_lock_contended_start_exits_1
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.13s
+

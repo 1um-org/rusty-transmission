@@ -1,0 +1,26 @@
+
+running 6 tests
+test rw31e_rpc_session_close_exits_zero ... ok
+test rw31e_sighup_reopens_log_file ... ok
+test rw31e_sigterm_during_startup_is_handled_after_start ... ok
+test rw31e_signal_mask_per_thread ... ok
+test rw31e_session_close_racing_sigterm ... ok
+test rw31e_session_close_always_answers_200 ... FAILED
+
+failures:
+
+---- rw31e_session_close_always_answers_200 stdout ----
+rw31e_session_close_always_answers_200: 1 of 20 rounds failed
+
+thread 'rw31e_session_close_always_answers_200' (59823) panicked at crates/daemon/tests/rw31e_daemon.rs:317:5:
+1 of 20 rounds failed: [
+    "round 0: status 200 (277 bytes), exit None",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rw31e_session_close_always_answers_200
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.90s
+
