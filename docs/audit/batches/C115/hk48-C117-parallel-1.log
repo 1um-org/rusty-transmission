@@ -1,0 +1,3 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+  Executable tests/rw31e_daemon.rs (target/linux/debug/build/daemon/c26580e65dba243e/out/rw31e_daemon-c26580e65dba243e)
+=== parallel: 100 runs, 0 failed, 100 passed
