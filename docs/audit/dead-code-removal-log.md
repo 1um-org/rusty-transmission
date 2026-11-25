@@ -145,6 +145,24 @@ These are trait-method rows for DC-02/DC-03 (a trait method is removed from the 
 
 `tr_dht_impl::self_` (tr_dht.rs:1582): written at tr_dht.rs:528 (null initialiser) and 546 (`(*this_ptr).self_ = this_ptr`), read nowhere; the one mention in tests/dht_test.rs:1563 is a comment. Dead (write-only); removed in DC-02.
 
+## DC-02 removals (B118 118-W3, Part B)
+
+Selection: confirmed rows not named by a `pub use` of transmission.rs whose name occurs exactly once (its definition) in all non-comment `.rs` lines of crates/ and tools/ (tests, in-file test modules, benches, examples included). Every removal passed `cargo fmt --check`, `clippy --workspace --all-targets -D warnings` and `cargo check --workspace --all-targets` with 0 warnings (ci-logs/B118-dc02-N-{fmt,clippy,check}.log/.rc). No test was touched.
+
+| batch | commit | removed |
+|---|---|---|
+| 1 | aee222c68 | version.rs: `VCS_REVISION`, `VCS_REVISION_NUM`, `VERSION_STRING_INFOPLIST`, `BUILD_STRING_INFOPLIST`, `MAJOR_VERSION`, `MINOR_VERSION`, `PATCH_VERSION`, `TR_STABLE_RELEASE`; crypto_utils.rs `tr_ssl_ctx_t`, `tr_x509_store_t`, `tr_x509_cert_t`, `tr_urbg__result_type`; quark.rs `tr_quark_runtime_len`; log.rs `HasTmGmtoff`; peer_io.rs `read_u8`, `read_u16`; port_forwarding_upnp.rs `UPNP_IGD_NONE`, `UPNP_IGD_VALID_NOT_CONNECTED`, `UPNP_IGD_INVALID`; `tr_rpc_server__Settings__Field`, `tr_session_alt_speeds__Settings__Field`, `tr_session__Settings__Field`, `tr_session__Memory`, `tr_session__Speed`, `FmtOutputStream__Ch`, `tr_torrent_files__FileFunc` |
+| 2 | b5ee83e39 | tr_dht.rs `tr_dht_impl::self_` (field, its two writes and its INVARIANT comment); tr_buffer.rs `add_uint16_n`, `add_uint32_n`, `add_uint64_n`; variant.rs `as_int`, `as_bool`, `as_real`; tr_getopt.rs `tr_getopt_ptr`; web_utils.rs `tr_addressIsIP`; rpc_server.rs `MY_REALM` |
+
+Total removed: 41 items.
+
+Kept, used by a test (name occurs outside its definition in test code or an in-file test module):
+- kept: used by test rw18_regress (crates/libtransmission/src/tests/rw18_regress.rs:2901, 2953): `tr_torrent::set_files_wanted` (torrent.rs:940). The `tr_torrent_ctor::set_files_wanted` (torrent_ctor.rs:150) is a different, live function.
+- kept: used by test `mod tests` of shim/conc.rs (lines 811-820): `Mutex::lock_raw`, `unlock_raw`, `try_lock_raw`.
+- kept: used by tests (name count above 1): every other row of the 199 confirmed rows with 0 test refs in the DC-01 hint whose name occurs elsewhere (63 not re-exported rows with a second occurrence, e.g. `try_acquire`, `operator_lt`, `copy_n`, `transform`, `try_c_stderr_write`).
+
+Unsure, left in place and recorded (not removed in this pass): the rows of the unreferenced list (76 names, 41 removed above) that were not edited yet (`try_c_stdout_write`, `fail_all`, `BUG55C_*_API_DOC` constants, `current__2`, `base64AllocSize`, `operator_assign__3`, `rbegin`, `rend`, `operator_ne__3`, `operator_string_view`, `operator_le`, `ComparePeerByLeastActive`, `set_peer_id`, `socket_type`, `get_salted_password`, `set_url`, `get_bind_address`, `torrent_queue__2`, `useAnnounceIP__2`, `preallocationMode`, `make_filename__2`, `fix_webseed_url`, `on_tracker_response`, `tr_htonll`, `tr_ntohll`, `operator_mul_assign`, `operator_div_assign`, `tr_variantGetRaw__2`, `tr_variantDictFindBool`, `tr_variantDictFindReal`, `tr_variantDictFindRaw__2`, `tr_variantListAddStrView`, `tr_variantDictAdd`, `setTimeoutDuration`, `retryDuration`, `registry_clone`, `am_in_loop_thread`): no caller anywhere, removal not yet done (multi-line functions with interleaved C comment lines), pending a follow-up pass. Part A: the 23 hand-checked struct/enum/variant/field rows were not removed here (they need arm and impl edits).
+
 ## Candidates
 
 | item | file:line | evidence | production callers (must be 0) | tests removed or adapted | commit |
