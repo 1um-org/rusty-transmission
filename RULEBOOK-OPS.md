@@ -50,7 +50,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - The user is away. Decide; log each decision as one line in `DECISIONS.md`.
 
 ## Waiting (D-624)
-- WORKER: never end your turn while a job you started is still running, and never use a background shell: the harness then ends your COORD's run. Run commands in the foreground (Bash timeout up to 600000 ms). A longer job: start it detached (`nohup sh -c '<cmd>; echo $? > <log>.rc' > <log> 2>&1 &`), then block on it in foreground calls (loop until `<log>.rc` exists, under 9 min per call, repeated) and report only after it has finished.
+- WORKER: never end your turn while a job you started is still running, and never use a background shell: the harness then ends your COORD's run. Run commands in the foreground (Bash timeout up to 600000 ms). A long run is one plain foreground Bash call `<cmd> > <log> 2>&1; echo $? > <log>.rc` with the tool's maximum timeout; no nohup, &, setsid, disown, docker run -d, run_in_background. If the harness moves the call to the background, run no wait or poll command; read the .rc when re-invoked (D-19070).
 - COORD: while workers run, just wait; you are resumed when they report. Reply to the OWNER only at wave end or on a blocker.
 - COORD, harness nudge (D-19003): if the harness asks for a hand-back while your workers still run, call SubagentHandback with one line, "WAITING on <what>". You stay the COORD: your workers' reports and the OWNER's messages resume you. If a later SubagentHandback is refused, send the final report with SendMessage to "main". Never write "for a successor" unless the OWNER asked for a handover.
 
