@@ -34798,3 +34798,24 @@ tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a
 === summary
       6 clean
 === miri run: failing rows=0 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T17:39:30Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	clean
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
+=== summary
+      2 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T17:42:11Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	clean
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
+=== summary
+      2 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T17:44:35Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	clean
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
+=== summary
+      2 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0
