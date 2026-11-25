@@ -1,18 +1,20 @@
 RPC differential, Phase 4 U3
-  date             2026-11-16T17:20:08.575377+00:00
-  git_head         084554e
+  date             2026-11-25T11:09:59.499833+00:00
+  git_head         5f190fe89
   reference_image  sha256:1c38d3cb4e96
-  dev_image        sha256:10f03e692552
+  dev_image        sha256:578fa2a735e7
   rust_profile     release
-  rust_daemon      -rwxr-xr-x@ 2 amartins  staff  3877920 Nov 16 13:54 /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon
+  rust_daemon      -rwxr-xr-x@ 2 amartins  staff  5145096 Nov 25 07:55 /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/linux/release/transmission-daemon
+
+groups without result file: 0
 
 == groups
 group                      style    requests identical   differ  daemon state at end (reference / rust)
-add                        jsonrpc        29        29        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
-main                       jsonrpc      1156      1156        0  exited 0 oom=false / exited 0 oom=false
-main-legacy                legacy       1156      1156        0  exited 0 oom=false / exited 0 oom=false
-protocol                   jsonrpc        99        97        2  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
-malformed                  jsonrpc        90        88        2  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
+add                        jsonrpc        29        27        2  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
+main                       jsonrpc      1156      1051      105  exited 0 oom=false / exited 0 oom=false
+main-legacy                legacy       1156      1051      105  exited 0 oom=false / exited 0 oom=false
+protocol                   jsonrpc        99        97        2  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
+malformed                  jsonrpc        90        84        6  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
 http                       jsonrpc        47        47        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
 auth                       jsonrpc        21        21        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
 hostwl                     jsonrpc        19        19        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
@@ -40,14 +42,14 @@ close-http-udp             jsonrpc         2         2        0  exited 0 oom=fa
 close-udp-paused           jsonrpc         2         2        0  exited 0 oom=false / exited 0 oom=false
 close-udp-stopped          jsonrpc         3         3        0  exited 0 oom=false / exited 0 oom=false
 close-magnet               jsonrpc         2         2        0  exited 0 oom=false / exited 0 oom=false
-assert-abf-threshold       jsonrpc         3         3        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
-assert-stalled-minutes     jsonrpc         3         3        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
-assert-seed-idle-mode      jsonrpc         4         4        0  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
-assert-seed-ratio-mode     jsonrpc         4         4        0  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
+assert-abf-threshold       jsonrpc         3         1        2  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
+assert-stalled-minutes     jsonrpc         3         1        2  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
+assert-seed-idle-mode      jsonrpc         4         2        2  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:0
+assert-seed-ratio-mode     jsonrpc         4         2        2  running 0 oom=false + stopped-by-harness:137 / running 0 oom=false + stopped-by-harness:137
 assert-dup-keys            jsonrpc         3         3        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
 deep                       jsonrpc         9         9        0  running 0 oom=false + stopped-by-harness:0 / running 0 oom=false + stopped-by-harness:0
 remote                     legacy        128       128        0  exited 0 oom=false / exited 0 oom=false
-TOTAL                                   2944      2925       19
+TOTAL                                   2944      2701      243
 
 == requests per method (both styles, all groups; count / with differences)
   blocklist_update              5      0
@@ -60,15 +62,15 @@ TOTAL                                   2944      2925       19
   queue_move_top               12      0
   queue_move_up                12      0
   session_close                17      0
-  session_get                 666      2
-  session_set                 523      2
-  session_stats               118      4
-  torrent_add                  97      0
-  torrent_get                 725      9
+  session_get                 666     75
+  session_set                 523     49
+  session_stats               118      6
+  torrent_add                  97      2
+  torrent_get                 725     79
   torrent_reannounce           18      0
   torrent_remove               21      0
   torrent_rename_path          42      0
-  torrent_set                 352      0
+  torrent_set                 352     30
   torrent_set_location         24      0
   torrent_start                36      0
   torrent_start_now            16      0
@@ -83,14 +85,14 @@ TOTAL                                   2944      2925       19
 == normalised fields (only the value is ignored; the JSON type is still compared)
 field                          count  reason                                               example (reference | rust) in request
 activity_date                     71  wall-clock timestamp of the run                      0 | 0  [add.0028.torrent_get-after-adds-all-fields]
-added_date                       104  wall-clock timestamp of the run                      1794848710 | 1794848710  [add.0028.torrent_get-after-adds-all-fields]
+added_date                       104  wall-clock timestamp of the run                      1795604116 | 1795604116  [add.0028.torrent_get-after-adds-all-fields]
 announce_state                   121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs 0 | 0  [add.0028.torrent_get-after-adds-all-fields]
-done_date                         71  wall-clock timestamp of the run                      1794848710 | 1794848710  [add.0028.torrent_get-after-adds-all-fields]
+done_date                         71  wall-clock timestamp of the run                      1795604116 | 1795604116  [add.0028.torrent_get-after-adds-all-fields]
 download_count                   121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs -1 | -1  [add.0028.torrent_get-after-adds-all-fields]
-download_dir_free_space           33  free space of the container file system              183022772224 | 183022772224  [main.0001.session_get-noparams]
+download_dir_free_space           33  free space of the container file system              122968043520 | 122968043520  [main.0001.session_get-noparams]
 download_speed                   105  transfer rate (time dependent)                       0 | 0  [add.0029.session_stats-after-adds]
 downloader_count                 121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs -1 | -1  [add.0028.torrent_get-after-adds-all-fields]
-edit_date                         57  wall-clock timestamp of the run                      1794848710 | 1794848710  [add.0028.torrent_get-after-adds-all-fields]
+edit_date                         57  wall-clock timestamp of the run                      1795604116 | 1795604116  [add.0028.torrent_get-after-adds-all-fields]
 eta                              104  depends on rates                                     -1 | -1  [add.0028.torrent_get-after-adds-all-fields]
 eta_idle                          57  depends on rates and idle time                       -1 | -1  [add.0028.torrent_get-after-adds-all-fields]
 has_announced                    121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs false | false  [add.0028.torrent_get-after-adds-all-fields]
@@ -116,240 +118,396 @@ rate_upload                      104  transfer rate (time dependent)            
 scrape_state                     121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs 0 | 0  [add.0028.torrent_get-after-adds-all-fields]
 seconds_active                   210  elapsed time                                         2 | 2  [add.0029.session_stats-after-adds]
 seconds_downloading               71  elapsed time                                         0 | 0  [add.0028.torrent_get-after-adds-all-fields]
-seconds_seeding                   71  elapsed time                                         2 | 2  [add.0028.torrent_get-after-adds-all-fields]
+seconds_seeding                   71  elapsed time                                         1 | 1  [add.0028.torrent_get-after-adds-all-fields]
 seeder_count                     121  announcer retry timing is randomised (jitter); state at the instant of the query differs between runs -1 | -1  [add.0028.torrent_get-after-adds-all-fields]
-session_id                        31  random per-daemon CSRF token                         "sFM1xMPrltfKObX1r6j3tWTItFFJq5mv59KfNSw9qJBrjHTu" | "LbVunlv79uYWpp2lCCjd2yilyCN5hVFSvHH4wYRLPFHLcp3q"  [main.0001.session_get-noparams]
-size_bytes                        17  free space of the container file system (free_space) 183022530560 | 183022530560  [main.1075.free_space-dl]
-start_date                        71  wall-clock timestamp of the run                      1794848710 | 1794848710  [add.0028.torrent_get-after-adds-all-fields]
-total_size                        17  capacity of the container file system (free_space)   209983635456 | 209983635456  [main.1075.free_space-dl]
+session_id                        31  random per-daemon CSRF token                         "u5eJ69Nw30KgctiQKCiopHXnXgop5lhduPPYAz7cXnwbKpzV" | "U9Xqj781bLKrZ5xD4GSingzBiBVHUk8BL8VZFf1iFIPnb3hK"  [main.0001.session_get-noparams]
+size_bytes                        17  free space of the container file system (free_space) 122977247232 | 122977247232  [main.1075.free_space-dl]
+start_date                        71  wall-clock timestamp of the run                      1795604116 | 1795604116  [add.0028.torrent_get-after-adds-all-fields]
+total_size                        17  capacity of the container file system (free_space)   163745628160 | 163745628160  [main.1075.free_space-dl]
 upload_speed                     105  transfer rate (time dependent)                       0 | 0  [add.0029.session_stats-after-adds]
   headers ignored: connection, content-length, date, keep-alive, transfer-encoding; x-transmission-session-id compared for presence only
 
 == distinct differences (kind, path with legacy/snake spellings and array indices merged)
-3 distinct, 19 occurrences in 19 requests
+29 distinct, 425 occurrences in 243 requests
 
-[1] body-text  (whole response)
+[1] value  R.torrents[*].queue_position
+     occurrences 192 in 28 requests; groups: main,main-legacy; methods: torrent_get:192
+     example main.0833.torrent_get-after-badset-queue_position
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["queue_position"]}, "id": 933}
+     ref:   8
+     rust:  5
+[2] extra-in-rust  error
+     occurrences 44 in 44 requests; groups: add,assert-abf-threshold,assert-seed-idle-mode,assert-seed-ratio-mode,assert-stalled-minutes,main,malformed; methods: session_set:26,torrent_set:16,torrent_add:2
+     example add.0021.add-bandwidth-priority-bad
+     sent:  {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "/data/torrents/multi.torrent", "bandwidth_priority": 5}, "id": 121}
+     ref:   (absent)
+     rust:  {"code":-32602,"data":{"error_string":"bandwidth_priority: value 5 is out of range"},"message":"Invalid params"}
+[3] missing-in-rust  R
+     occurrences 44 in 44 requests; groups: add,assert-abf-threshold,assert-seed-idle-mode,assert-seed-ratio-mode,assert-stalled-minutes,main,malformed; methods: session_set:26,torrent_set:16,torrent_add:2
+     example add.0021.add-bandwidth-priority-bad
+     sent:  {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "/data/torrents/multi.torrent", "bandwidth_priority": 5}, "id": 121}
+     ref:   {"torrent_duplicate":{"hash_string":"98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4","id":1,"name":"multi"}}
+     rust:  (absent)
+[4] value  R
+     occurrences 34 in 34 requests; groups: main-legacy; methods: session_set:21,torrent_set:13
+     example main.0085.session_set-alt_speed_down-invalid
+     sent:  {"method": "session-set", "arguments": {"alt-speed-down": -5}, "tag": 185}
+     ref:   "success"
+     rust:  "alt_speed_down: value -5 is out of range"
+[5] value  R.alt_speed_down
+     occurrences 10 in 5 requests; groups: main,main-legacy; methods: session_get:10
+     example main.0086.session_get-after-badset-alt_speed_down
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_down"]}, "id": 186}
+     ref:   18446744073709548
+     rust:  0
+[6] body-text  (whole response)
      occurrences 9 in 9 requests; groups: d163-torrent-1e100-close,d163-torrent-1e100-stop,d163-torrent-1e308-close,d163-torrent-1e308-stop,d163-torrent-1e57-close,d163-torrent-1e57-stop; methods: torrent_get:9
      example d163-torrent-1e57-stop.0004.get-after-set
      sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["id", "seed_ratio_limit", "seed_ratio_mode"]}, "id": 103}
      ref:   "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}"
      rust:  "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}"
-[2] transport  (whole response)
+[7] transport  (whole response)
      occurrences 8 in 8 requests; groups: hang-alt_speed_time_end-1,hang-alt_speed_time_end-60,protocol; methods: (batch):2,session_set:2,session_get:2,session_stats:2
      example protocol.0086.batch-empty
      sent:  []
      ref:   "TimeoutError: request never answered (daemon still responsive)"
      rust:  "HTTP 200"
-[3] value  id
+[8] value  R.peer_limit_global
+     occurrences 7 in 4 requests; groups: main,main-legacy,malformed; methods: session_get:7
+     example main.0280.session_get-after-badset-peer_limit_global
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_limit_global"]}, "id": 380}
+     ref:   65535
+     rust:  200
+[9] value  R.alt_speed_time_day
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0120.session_get-after-badset-alt_speed_time_day
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_day"]}, "id": 220}
+     ref:   232
+     rust:  127
+[10] value  R.anti_brute_force_threshold
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0158.session_get-after-badset-anti_brute_force_threshold
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["anti_brute_force_threshold"]}, "id": 258}
+     ref:   -1
+     rust:  100
+[11] value  R.cache_size_mib
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0182.session_get-after-badset-cache_size_mib
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["cache_size_mib"]}, "id": 282}
+     ref:   -1
+     rust:  4
+[12] value  R.peer_limit_per_torrent
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0290.session_get-after-badset-peer_limit_per_torrent
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_limit_per_torrent"]}, "id": 390}
+     ref:   65535
+     rust:  50
+[13] value  R.peer_port
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0304.session_get-after-badset-peer_port
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_port"]}, "id": 404}
+     ref:   65535
+     rust:  0
+[14] value  R.queue_stalled_minutes
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0350.session_get-after-badset-queue_stalled_minutes
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["queue_stalled_minutes"]}, "id": 450}
+     ref:   -1
+     rust:  30
+[15] value  R.torrents[*].peer_limit
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: torrent_get:6
+     example main.0821.torrent_get-after-badset-peer_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["peer_limit"]}, "id": 921}
+     ref:   65535
+     rust:  50
+[16] value  R.alt_speed_time_begin
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0112.session_get-after-badset-alt_speed_time_begin
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_begin"]}, "id": 212}
+     ref:   -1
+     rust:  1500
+[17] value  R.idle_seeding_limit
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0248.session_get-after-badset-idle_seeding_limit
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["idle_seeding_limit"]}, "id": 348}
+     ref:   65535
+     rust:  30
+[18] value  R.reqq
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0366.session_get-after-badset-reqq
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["reqq"]}, "id": 466}
+     ref:   -1
+     rust:  250
+[19] value  R.seed_queue_size
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0416.session_get-after-badset-seed_queue_size
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_queue_size"]}, "id": 516}
+     ref:   -1
+     rust:  10
+[20] value  R.torrents[*].download_limit
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: torrent_get:4
+     example main.0693.torrent_get-after-badset-download_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["download_limit"]}, "id": 793}
+     ref:   18446744073709552
+     rust:  0
+[21] type  id
+     occurrences 2 in 2 requests; groups: malformed; methods: session_stats:2
+     example malformed.0027.number-int64-overflow
+     sent:  {"jsonrpc":"2.0","method":"session_stats","id":9223372036854775808}
+     ref:   -9223372036854775808
+     rust:  9223372036854776000.0
+[22] value  R.alt_speed_up
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: session_get:2
+     example main.0146.session_get-after-badset-alt_speed_up
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_up"]}, "id": 246}
+     ref:   0
+     rust:  50
+[23] value  R.download_queue_size
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: session_get:2
+     example main.0222.session_get-after-badset-download_queue_size
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["download_queue_size"]}, "id": 322}
+     ref:   -1
+     rust:  5
+[24] value  R.torrents[*].seed_idle_limit
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: torrent_get:2
+     example main.0843.torrent_get-after-badset-seed_idle_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_idle_limit"]}, "id": 943}
+     ref:   65535
+     rust:  30
+[25] value  R.torrents[*].upload_limit
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: torrent_get:2
+     example main.0711.torrent_get-after-badset-upload_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["upload_limit"]}, "id": 811}
+     ref:   18446744073709552
+     rust:  0
+[26] value  id
      occurrences 2 in 2 requests; groups: malformed; methods: session_stats:2
      example malformed.0029.number-huge-int
      sent:  {"jsonrpc":"2.0","method":"session_stats","id":123456789012345678901234567890}
      ref:   1.2345678901234568e29
      rust:  1.2345678901234566e29
+[27] value  error.code
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   7
+     rust:  -32602
+[28] value  error.data.error_string
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   "piece to sequentially download from is outside pieces range"
+     rust:  "sequential_download_from_piece: value -1 is out of range"
+[29] value  error.message
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   "piece index out of range"
+     rust:  "Invalid params"
 
 == daemon exits and crashes
 [main] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:05:13.828+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:05:13.829+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
-      | [2026-11-16T17:05:43.830+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:05:43.830+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:55:40.337+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:55:40.338+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T10:56:10.341+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:56:10.341+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
       | Closing transmission session... done.
 [main] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:05:13.954+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:05:13.955+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
-      | [2026-11-16T17:05:43.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:05:43.956+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+      | [2026-11-25T10:55:40.426+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T10:55:40.426+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
+      | [2026-11-25T10:56:10.427+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T10:56:10.427+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
       | Closing transmission session... done.
 [main-legacy] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:06:11.527+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:06:11.529+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
-      | [2026-11-16T17:06:41.529+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:06:41.529+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:56:35.357+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:56:35.358+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T10:57:05.367+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:57:05.367+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
       | Closing transmission session... done.
 [main-legacy] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:06:11.765+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:06:11.767+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
-      | [2026-11-16T17:06:41.767+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:06:41.767+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+      | [2026-11-25T10:56:35.450+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T10:56:35.451+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
+      | [2026-11-25T10:57:05.452+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T10:57:05.452+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
       | Closing transmission session... done.
 [d163pre] reference daemon: exited by itself with code 0  (exited 0 oom=false)
-      | [2026-11-16T17:08:27.001+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:08:27.003+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T10:59:08.184+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T10:59:08.186+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163pre] rust daemon: exited by itself with code 0  (exited 0 oom=false)
-      | [2026-11-16T17:08:27.095+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:08:27.096+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T10:59:08.272+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T10:59:08.272+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-torrent-1e57-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:09:20.963+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:09:20.964+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:00:01.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:00:01.560+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-torrent-1e57-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:09:21.110+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:09:21.111+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:00:01.659+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:00:01.659+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-session-1e57-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:10:57.691+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:10:57.692+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:00:48.216+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:00:48.217+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-session-1e57-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:10:57.973+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:10:57.973+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:00:48.296+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:00:48.297+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-torrent-1e100-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:10:09.894+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:10:09.899+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:01:34.624+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:01:34.625+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-torrent-1e100-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:10:09.997+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:10:09.998+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:01:34.719+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:01:34.720+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-session-1e100-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:11:46.560+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:11:46.561+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:02:20.987+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:02:20.987+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-session-1e100-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:11:46.835+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:11:46.836+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:02:21.082+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:02:21.083+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-torrent-1e308-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:12:35.879+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:12:35.880+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:03:07.419+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:03:07.420+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-torrent-1e308-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:12:36.143+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:12:36.151+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:03:07.514+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:03:07.514+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [d163-session-1e308-close] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:13:24.490+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:13:24.491+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:03:53.945+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:03:53.945+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [d163-session-1e308-close] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:13:24.749+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:13:24.749+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:03:54.033+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:03:54.034+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [hang-alt_speed_time_end-1] reference daemon: unreachable during the run: TimeoutError: timed out  (running 0 oom=false + stopped-by-harness:137)
-      | [2026-11-16T17:13:47.806+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:13:47.807+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:04:12.929+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:04:12.930+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
 [hang-alt_speed_time_end-60] reference daemon: unreachable during the run: TimeoutError: timed out  (running 0 oom=false + stopped-by-harness:137)
-      | [2026-11-16T17:14:13.645+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:14:13.647+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:04:37.488+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:04:37.489+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
 [close-none] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:33.641+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:15:33.642+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:05:55.324+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:05:55.324+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-none] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:34.266+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:15:34.269+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:05:55.518+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:05:55.518+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-udp] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:39.034+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:15:39.035+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:05:58.789+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:05:58.789+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-udp] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:39.333+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:15:39.334+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:05:58.894+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:05:58.895+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-http] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:59.641+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:15:59.644+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:06:17.861+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:06:17.862+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-http] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:15:59.894+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:15:59.895+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:06:17.955+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:06:17.956+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-http-udp] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:05.493+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:16:05.495+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:06:24.522+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:06:24.522+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-http-udp] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:05.791+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:16:05.792+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:06:24.617+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:06:24.618+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-udp-paused] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:25.722+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:16:25.729+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:06:43.539+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:06:43.539+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-udp-paused] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:26.006+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:16:26.006+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:06:43.641+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:06:43.642+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-udp-stopped] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:31.542+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:16:31.543+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:06:50.221+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:06:50.221+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-udp-stopped] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:31.826+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:16:31.827+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:06:50.305+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:06:50.306+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [close-magnet] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:52.357+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:16:52.359+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:07:09.300+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:07:09.301+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
       | Closing transmission session... done.
 [close-magnet] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:16:52.653+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:16:52.654+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
+      | [2026-11-25T11:07:09.395+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:07:09.395+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
       | Closing transmission session... done.
 [remote] reference daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:18:05.385+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:18:05.388+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
-      | [2026-11-16T17:18:16.551+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
-      | [2026-11-16T17:18:35.386+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:18:35.386+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:19:05.386+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:19:05.386+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:19:35.387+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-      | [2026-11-16T17:19:35.387+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:08:00.723+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:08:00.724+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+      | [2026-11-25T11:08:11.562+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+      | [2026-11-25T11:08:30.728+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:08:30.728+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:09:00.728+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:09:00.728+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:09:30.724+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+      | [2026-11-25T11:09:30.724+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
       | Closing transmission session... done.
 [remote] rust daemon: unreachable during the run: gone  (exited 0 oom=false)
-      | [2026-11-16T17:18:05.663+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:18:05.664+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
-      | [2026-11-16T17:18:16.552+0000] ERR torrent_metainfo.rs:1916 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1916)
-      | [2026-11-16T17:18:35.664+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:18:35.664+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:19:05.664+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:19:05.664+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:19:35.665+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-      | [2026-11-16T17:19:35.665+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+      | [2026-11-25T11:08:00.809+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:08:00.810+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
+      | [2026-11-25T11:08:11.564+0000] ERR torrent_metainfo.rs:1071 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1071)
+      | [2026-11-25T11:08:30.820+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:08:30.820+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:09:00.812+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:09:00.813+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:09:30.810+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+      | [2026-11-25T11:09:30.811+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
       | Closing transmission session... done.
 
 == shutdown timing: seconds from the session_close response until the RPC port refuses connections
-  main                     reference 1.01 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
-  main-legacy              reference 1.01 s (ConnectionRefusedError), rust 0.25 s (ConnectionRefusedError)
-  d163-torrent-1e57-close  reference 1.01 s (gaierror), rust 1.01 s (ConnectionRefusedError)
-  d163-session-1e57-close  reference 0.51 s (ConnectionRefusedError), rust 1.01 s (ConnectionRefusedError)
-  d163-torrent-1e100-close reference 1.02 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
-  d163-session-1e100-close reference 0.76 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
-  d163-torrent-1e308-close reference 0.51 s (ConnectionRefusedError), rust 0.76 s (ConnectionRefusedError)
-  d163-session-1e308-close reference 0.77 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
-  close-none               reference 0.76 s (gaierror), rust 0.25 s (ConnectionRefusedError)
-  close-udp                reference 0.5 s (ConnectionRefusedError), rust 1.01 s (ConnectionRefusedError)
-  close-http               reference 0.51 s (ConnectionRefusedError), rust 0.76 s (ConnectionRefusedError)
-  close-http-udp           reference 0.51 s (ConnectionRefusedError), rust 0.76 s (ConnectionRefusedError)
-  close-udp-paused         reference 0.76 s (gaierror), rust 1.01 s (gaierror)
-  close-udp-stopped        reference 0.76 s (ConnectionRefusedError), rust 0.26 s (ConnectionRefusedError)
-  close-magnet             reference 0.76 s (gaierror), rust 1.01 s (gaierror)
-  remote                   reference 0.51 s (ConnectionRefusedError), rust 0.76 s (ConnectionRefusedError)
+  main                     reference 0.78 s (ConnectionRefusedError), rust 0.78 s (ConnectionRefusedError)
+  main-legacy              reference 0.76 s (ConnectionRefusedError), rust 0.76 s (ConnectionRefusedError)
+  d163-torrent-1e57-close  reference 1.02 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
+  d163-session-1e57-close  reference 1.03 s (ConnectionRefusedError), rust 1.03 s (ConnectionRefusedError)
+  d163-torrent-1e100-close reference 1.03 s (ConnectionRefusedError), rust 1.03 s (ConnectionRefusedError)
+  d163-session-1e100-close reference 3.28 s (gaierror), rust 3.03 s (ConnectionRefusedError)
+  d163-torrent-1e308-close reference 1.03 s (ConnectionRefusedError), rust 0.26 s (ConnectionRefusedError)
+  d163-session-1e308-close reference 1.02 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
+  close-none               reference 0.78 s (gaierror), rust 0.79 s (ConnectionRefusedError)
+  close-udp                reference 1.02 s (ConnectionRefusedError), rust 0.26 s (ConnectionRefusedError)
+  close-http               reference 3.29 s (gaierror), rust 3.03 s (gaierror)
+  close-http-udp           reference 1.03 s (ConnectionRefusedError), rust 1.03 s (ConnectionRefusedError)
+  close-udp-paused         reference 3.29 s (gaierror), rust 0.26 s (gaierror)
+  close-udp-stopped        reference 0.26 s (ConnectionRefusedError), rust 0.26 s (ConnectionRefusedError)
+  close-magnet             reference 3.29 s (gaierror), rust 3.03 s (gaierror)
+  remote                   reference 0.52 s (ConnectionRefusedError), rust 0.78 s (ConnectionRefusedError)
 
 == process exit delay: seconds from the session_close response until the process has exited (container FinishedAt;
    n/a = not measured, >45 = still running after the bounded wait)
-  main                       reference 15.8 s, rust 16.0 s
-  main-legacy                reference 15.8 s, rust 15.1 s
-  d163pre                    reference 15.8 s, rust 15.9 s
-  d163-torrent-1e57-close    reference 0.9 s, rust 16.0 s
-  d163-session-1e57-close    reference 15.5 s, rust 15.8 s
+  main                       reference 15.7 s, rust 15.8 s
+  main-legacy                reference 15.7 s, rust 15.8 s
+  d163pre                    reference 15.8 s, rust 15.8 s
+  d163-torrent-1e57-close    reference 16.0 s, rust 16.0 s
+  d163-session-1e57-close    reference 15.9 s, rust 16.0 s
   d163-torrent-1e100-close   reference 15.9 s, rust 16.0 s
-  d163-session-1e100-close   reference 15.6 s, rust 15.9 s
-  d163-torrent-1e308-close   reference 15.5 s, rust 15.8 s
-  d163-session-1e308-close   reference 15.7 s, rust 15.9 s
-  close-none                 reference 0.6 s, rust 0.3 s
-  close-udp                  reference 15.5 s, rust 15.8 s
-  close-http                 reference 0.6 s, rust 0.8 s
-  close-http-udp             reference 15.5 s, rust 15.8 s
-  close-udp-paused           reference 0.6 s, rust 0.9 s
-  close-udp-stopped          reference 15.8 s, rust 15.0 s
-  close-magnet               reference 0.6 s, rust 0.9 s
-  remote                     reference 15.4 s, rust 15.7 s
+  d163-session-1e100-close   reference 1.0 s, rust 16.0 s
+  d163-torrent-1e308-close   reference 15.9 s, rust 15.0 s
+  d163-session-1e308-close   reference 15.9 s, rust 16.0 s
+  close-none                 reference 0.7 s, rust 0.9 s
+  close-udp                  reference 15.9 s, rust 15.0 s
+  close-http                 reference 1.0 s, rust 1.0 s
+  close-http-udp             reference 15.9 s, rust 16.1 s
+  close-udp-paused           reference 1.0 s, rust 0.1 s
+  close-udp-stopped          reference 15.1 s, rust 15.2 s
+  close-magnet               reference 1.0 s, rust 1.1 s
+  remote                     reference 15.6 s, rust 15.6 s
 
 == D-163(a): saved state after the huge seed_ratio_limit (settings.json and resume file as written by each daemon)
   d163-torrent-1e57-stop       reference exit: running 0 oom=false + stopped-by-harness:137 settings ratio-limit=2.0 enabled=False; resume ratio-limit={'ratio-limit': b'inf', 'ratio-mode': 1}
@@ -399,8 +557,8 @@ OK   add.0017.add-paused-string
 OK   add.0018.add-labels-comma
 OK   add.0019.add-labels-int
 OK   add.0020.add-labels-string
-OK   add.0021.add-bandwidth-priority-bad
-OK   add.0022.add-peer-limit-neg
+DIFF add.0021.add-bandwidth-priority-bad  [missing-in-rust x1, extra-in-rust x1]
+DIFF add.0022.add-peer-limit-neg  [missing-in-rust x1, extra-in-rust x1]
 OK   add.0023.add-files-wanted-oor
 OK   add.0024.add-cookies-noop
 OK   add.0025.add-both-filename-metainfo
@@ -493,16 +651,16 @@ OK   main.0081.session_set-alt_speed_down-valid
 OK   main.0082.session_get-after-set-alt_speed_down
 OK   main.0083.session_set-alt_speed_down-invalid
 OK   main.0084.session_get-after-badset-alt_speed_down
-OK   main.0085.session_set-alt_speed_down-invalid
-OK   main.0086.session_get-after-badset-alt_speed_down
+DIFF main.0085.session_set-alt_speed_down-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0086.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0087.session_set-alt_speed_down-invalid
-OK   main.0088.session_get-after-badset-alt_speed_down
+DIFF main.0088.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0089.session_set-alt_speed_down-invalid
-OK   main.0090.session_get-after-badset-alt_speed_down
+DIFF main.0090.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0091.session_set-alt_speed_down-invalid
-OK   main.0092.session_get-after-badset-alt_speed_down
+DIFF main.0092.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0093.session_set-alt_speed_down-invalid
-OK   main.0094.session_get-after-badset-alt_speed_down
+DIFF main.0094.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0095.session_set-alt_speed_enabled-valid
 OK   main.0096.session_get-after-set-alt_speed_enabled
 OK   main.0097.session_set-alt_speed_enabled-valid
@@ -519,20 +677,20 @@ OK   main.0107.session_set-alt_speed_time_begin-valid
 OK   main.0108.session_get-after-set-alt_speed_time_begin
 OK   main.0109.session_set-alt_speed_time_begin-invalid
 OK   main.0110.session_get-after-badset-alt_speed_time_begin
-OK   main.0111.session_set-alt_speed_time_begin-invalid
-OK   main.0112.session_get-after-badset-alt_speed_time_begin
+DIFF main.0111.session_set-alt_speed_time_begin-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0112.session_get-after-badset-alt_speed_time_begin  [value x1]
 OK   main.0113.session_set-alt_speed_time_begin-invalid
-OK   main.0114.session_get-after-badset-alt_speed_time_begin
+DIFF main.0114.session_get-after-badset-alt_speed_time_begin  [value x1]
 OK   main.0115.session_set-alt_speed_time_day-valid
 OK   main.0116.session_get-after-set-alt_speed_time_day
 OK   main.0117.session_set-alt_speed_time_day-valid
 OK   main.0118.session_get-after-set-alt_speed_time_day
-OK   main.0119.session_set-alt_speed_time_day-invalid
-OK   main.0120.session_get-after-badset-alt_speed_time_day
-OK   main.0121.session_set-alt_speed_time_day-invalid
-OK   main.0122.session_get-after-badset-alt_speed_time_day
+DIFF main.0119.session_set-alt_speed_time_day-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0120.session_get-after-badset-alt_speed_time_day  [value x1]
+DIFF main.0121.session_set-alt_speed_time_day-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0122.session_get-after-badset-alt_speed_time_day  [value x1]
 OK   main.0123.session_set-alt_speed_time_day-invalid
-OK   main.0124.session_get-after-badset-alt_speed_time_day
+DIFF main.0124.session_get-after-badset-alt_speed_time_day  [value x1]
 OK   main.0125.session_set-alt_speed_time_enabled-valid
 OK   main.0126.session_get-after-set-alt_speed_time_enabled
 OK   main.0127.session_set-alt_speed_time_enabled-valid
@@ -553,8 +711,8 @@ OK   main.0141.session_set-alt_speed_up-valid
 OK   main.0142.session_get-after-set-alt_speed_up
 OK   main.0143.session_set-alt_speed_up-invalid
 OK   main.0144.session_get-after-badset-alt_speed_up
-OK   main.0145.session_set-alt_speed_up-invalid
-OK   main.0146.session_get-after-badset-alt_speed_up
+DIFF main.0145.session_set-alt_speed_up-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0146.session_get-after-badset-alt_speed_up  [value x1]
 OK   main.0147.session_set-anti_brute_force_enabled-valid
 OK   main.0148.session_get-after-set-anti_brute_force_enabled
 OK   main.0149.session_set-anti_brute_force_enabled-valid
@@ -565,12 +723,12 @@ OK   main.0153.session_set-anti_brute_force_threshold-valid
 OK   main.0154.session_get-after-set-anti_brute_force_threshold
 OK   main.0155.session_set-anti_brute_force_threshold-valid
 OK   main.0156.session_get-after-set-anti_brute_force_threshold
-OK   main.0157.session_set-anti_brute_force_threshold-invalid
-OK   main.0158.session_get-after-badset-anti_brute_force_threshold
-OK   main.0159.session_set-anti_brute_force_threshold-invalid
-OK   main.0160.session_get-after-badset-anti_brute_force_threshold
+DIFF main.0157.session_set-anti_brute_force_threshold-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0158.session_get-after-badset-anti_brute_force_threshold  [value x1]
+DIFF main.0159.session_set-anti_brute_force_threshold-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0160.session_get-after-badset-anti_brute_force_threshold  [value x1]
 OK   main.0161.session_set-anti_brute_force_threshold-invalid
-OK   main.0162.session_get-after-badset-anti_brute_force_threshold
+DIFF main.0162.session_get-after-badset-anti_brute_force_threshold  [value x1]
 OK   main.0163.session_set-blocklist_enabled-valid
 OK   main.0164.session_get-after-set-blocklist_enabled
 OK   main.0165.session_set-blocklist_enabled-valid
@@ -589,12 +747,12 @@ OK   main.0177.session_set-cache_size_mib-valid
 OK   main.0178.session_get-after-set-cache_size_mib
 OK   main.0179.session_set-cache_size_mib-valid
 OK   main.0180.session_get-after-set-cache_size_mib
-OK   main.0181.session_set-cache_size_mib-invalid
-OK   main.0182.session_get-after-badset-cache_size_mib
+DIFF main.0181.session_set-cache_size_mib-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0182.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0183.session_set-cache_size_mib-invalid
-OK   main.0184.session_get-after-badset-cache_size_mib
+DIFF main.0184.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0185.session_set-cache_size_mib-invalid
-OK   main.0186.session_get-after-badset-cache_size_mib
+DIFF main.0186.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0187.session_set-default_trackers-valid
 OK   main.0188.session_get-after-set-default_trackers
 OK   main.0189.session_set-default_trackers-valid
@@ -629,8 +787,8 @@ OK   main.0217.session_set-download_queue_size-valid
 OK   main.0218.session_get-after-set-download_queue_size
 OK   main.0219.session_set-download_queue_size-valid
 OK   main.0220.session_get-after-set-download_queue_size
-OK   main.0221.session_set-download_queue_size-invalid
-OK   main.0222.session_get-after-badset-download_queue_size
+DIFF main.0221.session_set-download_queue_size-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0222.session_get-after-badset-download_queue_size  [value x1]
 OK   main.0223.session_set-download_queue_size-invalid
 OK   main.0224.session_get-after-badset-download_queue_size
 OK   main.0225.session_set-download_queue_size-invalid
@@ -655,10 +813,10 @@ OK   main.0243.session_set-idle_seeding_limit-valid
 OK   main.0244.session_get-after-set-idle_seeding_limit
 OK   main.0245.session_set-idle_seeding_limit-valid
 OK   main.0246.session_get-after-set-idle_seeding_limit
-OK   main.0247.session_set-idle_seeding_limit-invalid
-OK   main.0248.session_get-after-badset-idle_seeding_limit
+DIFF main.0247.session_set-idle_seeding_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0248.session_get-after-badset-idle_seeding_limit  [value x1]
 OK   main.0249.session_set-idle_seeding_limit-invalid
-OK   main.0250.session_get-after-badset-idle_seeding_limit
+DIFF main.0250.session_get-after-badset-idle_seeding_limit  [value x1]
 OK   main.0251.session_set-idle_seeding_limit_enabled-valid
 OK   main.0252.session_get-after-set-idle_seeding_limit_enabled
 OK   main.0253.session_set-idle_seeding_limit_enabled-valid
@@ -687,36 +845,36 @@ OK   main.0275.session_set-peer_limit_global-valid
 OK   main.0276.session_get-after-set-peer_limit_global
 OK   main.0277.session_set-peer_limit_global-valid
 OK   main.0278.session_get-after-set-peer_limit_global
-OK   main.0279.session_set-peer_limit_global-invalid
-OK   main.0280.session_get-after-badset-peer_limit_global
-OK   main.0281.session_set-peer_limit_global-invalid
-OK   main.0282.session_get-after-badset-peer_limit_global
+DIFF main.0279.session_set-peer_limit_global-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0280.session_get-after-badset-peer_limit_global  [value x1]
+DIFF main.0281.session_set-peer_limit_global-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0282.session_get-after-badset-peer_limit_global  [value x1]
 OK   main.0283.session_set-peer_limit_global-invalid
-OK   main.0284.session_get-after-badset-peer_limit_global
+DIFF main.0284.session_get-after-badset-peer_limit_global  [value x1]
 OK   main.0285.session_set-peer_limit_per_torrent-valid
 OK   main.0286.session_get-after-set-peer_limit_per_torrent
 OK   main.0287.session_set-peer_limit_per_torrent-valid
 OK   main.0288.session_get-after-set-peer_limit_per_torrent
-OK   main.0289.session_set-peer_limit_per_torrent-invalid
-OK   main.0290.session_get-after-badset-peer_limit_per_torrent
-OK   main.0291.session_set-peer_limit_per_torrent-invalid
-OK   main.0292.session_get-after-badset-peer_limit_per_torrent
+DIFF main.0289.session_set-peer_limit_per_torrent-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0290.session_get-after-badset-peer_limit_per_torrent  [value x1]
+DIFF main.0291.session_set-peer_limit_per_torrent-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0292.session_get-after-badset-peer_limit_per_torrent  [value x1]
 OK   main.0293.session_set-peer_limit_per_torrent-invalid
-OK   main.0294.session_get-after-badset-peer_limit_per_torrent
+DIFF main.0294.session_get-after-badset-peer_limit_per_torrent  [value x1]
 OK   main.0295.session_set-peer_port-valid
 OK   main.0296.session_get-after-set-peer_port
 OK   main.0297.session_set-peer_port-valid
 OK   main.0298.session_get-after-set-peer_port
 OK   main.0299.session_set-peer_port-invalid
 OK   main.0300.session_get-after-badset-peer_port
-OK   main.0301.session_set-peer_port-invalid
+DIFF main.0301.session_set-peer_port-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0302.session_get-after-badset-peer_port
-OK   main.0303.session_set-peer_port-invalid
-OK   main.0304.session_get-after-badset-peer_port
+DIFF main.0303.session_set-peer_port-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0304.session_get-after-badset-peer_port  [value x1]
 OK   main.0305.session_set-peer_port-invalid
-OK   main.0306.session_get-after-badset-peer_port
-OK   main.0307.session_set-peer_port-invalid
-OK   main.0308.session_get-after-badset-peer_port
+DIFF main.0306.session_get-after-badset-peer_port  [value x1]
+DIFF main.0307.session_set-peer_port-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0308.session_get-after-badset-peer_port  [value x1]
 OK   main.0309.session_set-peer_port_random_on_start-valid
 OK   main.0310.session_get-after-set-peer_port_random_on_start
 OK   main.0311.session_set-peer_port_random_on_start-valid
@@ -757,12 +915,12 @@ OK   main.0345.session_set-queue_stalled_minutes-valid
 OK   main.0346.session_get-after-set-queue_stalled_minutes
 OK   main.0347.session_set-queue_stalled_minutes-valid
 OK   main.0348.session_get-after-set-queue_stalled_minutes
-OK   main.0349.session_set-queue_stalled_minutes-invalid
-OK   main.0350.session_get-after-badset-queue_stalled_minutes
-OK   main.0351.session_set-queue_stalled_minutes-invalid
-OK   main.0352.session_get-after-badset-queue_stalled_minutes
+DIFF main.0349.session_set-queue_stalled_minutes-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0350.session_get-after-badset-queue_stalled_minutes  [value x1]
+DIFF main.0351.session_set-queue_stalled_minutes-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0352.session_get-after-badset-queue_stalled_minutes  [value x1]
 OK   main.0353.session_set-queue_stalled_minutes-invalid
-OK   main.0354.session_get-after-badset-queue_stalled_minutes
+DIFF main.0354.session_get-after-badset-queue_stalled_minutes  [value x1]
 OK   main.0355.session_set-rename_partial_files-valid
 OK   main.0356.session_get-after-set-rename_partial_files
 OK   main.0357.session_set-rename_partial_files-valid
@@ -773,10 +931,10 @@ OK   main.0361.session_set-reqq-valid
 OK   main.0362.session_get-after-set-reqq
 OK   main.0363.session_set-reqq-valid
 OK   main.0364.session_get-after-set-reqq
-OK   main.0365.session_set-reqq-invalid
-OK   main.0366.session_get-after-badset-reqq
+DIFF main.0365.session_set-reqq-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0366.session_get-after-badset-reqq  [value x1]
 OK   main.0367.session_set-reqq-invalid
-OK   main.0368.session_get-after-badset-reqq
+DIFF main.0368.session_get-after-badset-reqq  [value x1]
 OK   main.0369.session_set-script_torrent_added_enabled-valid
 OK   main.0370.session_get-after-set-script_torrent_added_enabled
 OK   main.0371.session_set-script_torrent_added_enabled-valid
@@ -823,10 +981,10 @@ OK   main.0411.session_set-seed_queue_size-valid
 OK   main.0412.session_get-after-set-seed_queue_size
 OK   main.0413.session_set-seed_queue_size-valid
 OK   main.0414.session_get-after-set-seed_queue_size
-OK   main.0415.session_set-seed_queue_size-invalid
-OK   main.0416.session_get-after-badset-seed_queue_size
+DIFF main.0415.session_set-seed_queue_size-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0416.session_get-after-badset-seed_queue_size  [value x1]
 OK   main.0417.session_set-seed_queue_size-invalid
-OK   main.0418.session_get-after-badset-seed_queue_size
+DIFF main.0418.session_get-after-badset-seed_queue_size  [value x1]
 OK   main.0419.session_set-seed_ratio_limit-valid
 OK   main.0420.session_get-after-set-seed_ratio_limit
 OK   main.0421.session_set-seed_ratio_limit-valid
@@ -1084,9 +1242,9 @@ OK   main.0672.torrent_set-bandwidth_priority-valid
 OK   main.0673.torrent_get-after-set-bandwidth_priority
 OK   main.0674.torrent_set-bandwidth_priority-valid
 OK   main.0675.torrent_get-after-set-bandwidth_priority
-OK   main.0676.torrent_set-bandwidth_priority-invalid
+DIFF main.0676.torrent_set-bandwidth_priority-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0677.torrent_get-after-badset-bandwidth_priority
-OK   main.0678.torrent_set-bandwidth_priority-invalid
+DIFF main.0678.torrent_set-bandwidth_priority-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0679.torrent_get-after-badset-bandwidth_priority
 OK   main.0680.torrent_set-bandwidth_priority-invalid
 OK   main.0681.torrent_get-after-badset-bandwidth_priority
@@ -1100,10 +1258,10 @@ OK   main.0688.torrent_set-download_limit-valid
 OK   main.0689.torrent_get-after-set-download_limit
 OK   main.0690.torrent_set-download_limit-invalid
 OK   main.0691.torrent_get-after-badset-download_limit
-OK   main.0692.torrent_set-download_limit-invalid
-OK   main.0693.torrent_get-after-badset-download_limit
+DIFF main.0692.torrent_set-download_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0693.torrent_get-after-badset-download_limit  [value x1]
 OK   main.0694.torrent_set-download_limit-invalid
-OK   main.0695.torrent_get-after-badset-download_limit
+DIFF main.0695.torrent_get-after-badset-download_limit  [value x1]
 OK   main.0696.torrent_set-download_limited-valid
 OK   main.0697.torrent_get-after-set-download_limited
 OK   main.0698.torrent_set-download_limited-valid
@@ -1118,8 +1276,8 @@ OK   main.0706.torrent_set-upload_limit-valid
 OK   main.0707.torrent_get-after-set-upload_limit
 OK   main.0708.torrent_set-upload_limit-invalid
 OK   main.0709.torrent_get-after-badset-upload_limit
-OK   main.0710.torrent_set-upload_limit-invalid
-OK   main.0711.torrent_get-after-badset-upload_limit
+DIFF main.0710.torrent_set-upload_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0711.torrent_get-after-badset-upload_limit  [value x1]
 OK   main.0712.torrent_set-upload_limited-valid
 OK   main.0713.torrent_get-after-set-upload_limited
 OK   main.0714.torrent_set-upload_limited-valid
@@ -1228,39 +1386,39 @@ OK   main.0816.torrent_set-peer_limit-valid
 OK   main.0817.torrent_get-after-set-peer_limit
 OK   main.0818.torrent_set-peer_limit-valid
 OK   main.0819.torrent_get-after-set-peer_limit
-OK   main.0820.torrent_set-peer_limit-invalid
-OK   main.0821.torrent_get-after-badset-peer_limit
+DIFF main.0820.torrent_set-peer_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0821.torrent_get-after-badset-peer_limit  [value x1]
 OK   main.0822.torrent_set-peer_limit-invalid
-OK   main.0823.torrent_get-after-badset-peer_limit
-OK   main.0824.torrent_set-peer_limit-invalid
-OK   main.0825.torrent_get-after-badset-peer_limit
+DIFF main.0823.torrent_get-after-badset-peer_limit  [value x1]
+DIFF main.0824.torrent_set-peer_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0825.torrent_get-after-badset-peer_limit  [value x1]
 OK   main.0826.torrent_set-queue_position-valid
 OK   main.0827.torrent_get-after-set-queue_position
 OK   main.0828.torrent_set-queue_position-valid
 OK   main.0829.torrent_get-after-set-queue_position
 OK   main.0830.torrent_set-queue_position-valid
 OK   main.0831.torrent_get-after-set-queue_position
-OK   main.0832.torrent_set-queue_position-invalid
-OK   main.0833.torrent_get-after-badset-queue_position
+DIFF main.0832.torrent_set-queue_position-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0833.torrent_get-after-badset-queue_position  [value x1]
 OK   main.0834.torrent_set-queue_position-invalid
-OK   main.0835.torrent_get-after-badset-queue_position
+DIFF main.0835.torrent_get-after-badset-queue_position  [value x1]
 OK   main.0836.torrent_set-seed_idle_limit-valid
 OK   main.0837.torrent_get-after-set-seed_idle_limit
 OK   main.0838.torrent_set-seed_idle_limit-valid
 OK   main.0839.torrent_get-after-set-seed_idle_limit
 OK   main.0840.torrent_set-seed_idle_limit-invalid
 OK   main.0841.torrent_get-after-badset-seed_idle_limit
-OK   main.0842.torrent_set-seed_idle_limit-invalid
-OK   main.0843.torrent_get-after-badset-seed_idle_limit
+DIFF main.0842.torrent_set-seed_idle_limit-invalid  [missing-in-rust x1, extra-in-rust x1]
+DIFF main.0843.torrent_get-after-badset-seed_idle_limit  [value x1]
 OK   main.0844.torrent_set-seed_idle_mode-valid
 OK   main.0845.torrent_get-after-set-seed_idle_mode
 OK   main.0846.torrent_set-seed_idle_mode-valid
 OK   main.0847.torrent_get-after-set-seed_idle_mode
 OK   main.0848.torrent_set-seed_idle_mode-valid
 OK   main.0849.torrent_get-after-set-seed_idle_mode
-OK   main.0850.torrent_set-seed_idle_mode-invalid
+DIFF main.0850.torrent_set-seed_idle_mode-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0851.torrent_get-after-badset-seed_idle_mode
-OK   main.0852.torrent_set-seed_idle_mode-invalid
+DIFF main.0852.torrent_set-seed_idle_mode-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0853.torrent_get-after-badset-seed_idle_mode
 OK   main.0854.torrent_set-seed_idle_mode-invalid
 OK   main.0855.torrent_get-after-badset-seed_idle_mode
@@ -1286,9 +1444,9 @@ OK   main.0874.torrent_set-seed_ratio_mode-valid
 OK   main.0875.torrent_get-after-set-seed_ratio_mode
 OK   main.0876.torrent_set-seed_ratio_mode-valid
 OK   main.0877.torrent_get-after-set-seed_ratio_mode
-OK   main.0878.torrent_set-seed_ratio_mode-invalid
+DIFF main.0878.torrent_set-seed_ratio_mode-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0879.torrent_get-after-badset-seed_ratio_mode
-OK   main.0880.torrent_set-seed_ratio_mode-invalid
+DIFF main.0880.torrent_set-seed_ratio_mode-invalid  [missing-in-rust x1, extra-in-rust x1]
 OK   main.0881.torrent_get-after-badset-seed_ratio_mode
 OK   main.0882.torrent_set-seed_ratio_mode-invalid
 OK   main.0883.torrent_get-after-badset-seed_ratio_mode
@@ -1302,7 +1460,7 @@ OK   main.0890.torrent_set-sequential_download_from_piece-valid
 OK   main.0891.torrent_get-after-set-sequential_download_from_piece
 OK   main.0892.torrent_set-sequential_download_from_piece-valid
 OK   main.0893.torrent_get-after-set-sequential_download_from_piece
-OK   main.0894.torrent_set-sequential_download_from_piece-invalid
+DIFF main.0894.torrent_set-sequential_download_from_piece-invalid  [value x3]
 OK   main.0895.torrent_get-after-badset-sequential_download_from_piece
 OK   main.0896.torrent_set-sequential_download_from_piece-invalid
 OK   main.0897.torrent_get-after-badset-sequential_download_from_piece
@@ -1361,19 +1519,19 @@ OK   main.0949.torrent_set-ids-bad
 OK   main.0950.torrent_set-no-keys
 OK   main.0951.torrent_set-noparams
 OK   main.0952.torrent_set-unknown-key
-OK   main.0953.torrent_get-after-bulk-set
+DIFF main.0953.torrent_get-after-bulk-set  [value x4]
 OK   main.0954.torrent_stop-id1
-OK   main.0955.state-after-torrent_stop
+DIFF main.0955.state-after-torrent_stop  [value x4]
 OK   main.0956.torrent_start-id1
-OK   main.0957.state-after-torrent_start
+DIFF main.0957.state-after-torrent_start  [value x4]
 OK   main.0958.torrent_start_now-id1
-OK   main.0959.state-after-torrent_start_now
+DIFF main.0959.state-after-torrent_start_now  [value x4]
 OK   main.0960.torrent_stop-id1
-OK   main.0961.state-after-torrent_stop
+DIFF main.0961.state-after-torrent_stop  [value x4]
 OK   main.0962.torrent_verify-id1
-OK   main.0963.state-after-torrent_verify
+DIFF main.0963.state-after-torrent_verify  [value x4]
 OK   main.0964.torrent_start-id1
-OK   main.0965.state-after-torrent_start
+DIFF main.0965.state-after-torrent_start  [value x4]
 OK   main.0966.torrent_stop-list
 OK   main.0967.torrent_stop-hash-scalar
 OK   main.0968.torrent_stop-nonexistent
@@ -1381,7 +1539,7 @@ OK   main.0969.torrent_stop-bad-ids
 OK   main.0970.torrent_stop-float-id
 OK   main.0971.torrent_stop-object-ids
 OK   main.0972.torrent_stop-noparams-all
-OK   main.0973.state-after-torrent_stop-all
+DIFF main.0973.state-after-torrent_stop-all  [value x4]
 OK   main.0974.torrent_start-list
 OK   main.0975.torrent_start-hash-scalar
 OK   main.0976.torrent_start-nonexistent
@@ -1389,7 +1547,7 @@ OK   main.0977.torrent_start-bad-ids
 OK   main.0978.torrent_start-float-id
 OK   main.0979.torrent_start-object-ids
 OK   main.0980.torrent_start-noparams-all
-OK   main.0981.state-after-torrent_start-all
+DIFF main.0981.state-after-torrent_start-all  [value x4]
 OK   main.0982.torrent_start_now-list
 OK   main.0983.torrent_start_now-hash-scalar
 OK   main.0984.torrent_start_now-nonexistent
@@ -1397,7 +1555,7 @@ OK   main.0985.torrent_start_now-bad-ids
 OK   main.0986.torrent_start_now-float-id
 OK   main.0987.torrent_start_now-object-ids
 OK   main.0988.torrent_start_now-noparams-all
-OK   main.0989.state-after-torrent_start_now-all
+DIFF main.0989.state-after-torrent_start_now-all  [value x4]
 OK   main.0990.torrent_verify-list
 OK   main.0991.torrent_verify-hash-scalar
 OK   main.0992.torrent_verify-nonexistent
@@ -1405,7 +1563,7 @@ OK   main.0993.torrent_verify-bad-ids
 OK   main.0994.torrent_verify-float-id
 OK   main.0995.torrent_verify-object-ids
 OK   main.0996.torrent_verify-noparams-all
-OK   main.0997.state-after-torrent_verify-all
+DIFF main.0997.state-after-torrent_verify-all  [value x4]
 OK   main.0998.torrent_reannounce-list
 OK   main.0999.torrent_reannounce-hash-scalar
 OK   main.1000.torrent_reannounce-nonexistent
@@ -1413,50 +1571,50 @@ OK   main.1001.torrent_reannounce-bad-ids
 OK   main.1002.torrent_reannounce-float-id
 OK   main.1003.torrent_reannounce-object-ids
 OK   main.1004.torrent_reannounce-noparams-all
-OK   main.1005.state-after-torrent_reannounce-all
+DIFF main.1005.state-after-torrent_reannounce-all  [value x4]
 OK   main.1006.torrent_stop-recently-active
 OK   main.1007.torrent_start-recently-active
-OK   main.1008.state-after-recently-active
+DIFF main.1008.state-after-recently-active  [value x4]
 OK   main.1009.torrent_reannounce-id1
 OK   main.1010.after-reannounce
 OK   main.1011.downloading-web-trackers
-OK   main.1012.queue-before
+DIFF main.1012.queue-before  [value x4]
 OK   main.1013.queue_move_top-one
-OK   main.1014.queue-after-queue_move_top
+DIFF main.1014.queue-after-queue_move_top  [value x4]
 OK   main.1015.queue_move_top-two
-OK   main.1016.queue-after-queue_move_top-two
+DIFF main.1016.queue-after-queue_move_top-two  [value x4]
 OK   main.1017.queue_move_top-hash
 OK   main.1018.queue_move_top-nonexistent
 OK   main.1019.queue_move_top-bad-ids
 OK   main.1020.queue_move_top-noparams
-OK   main.1021.queue-after-queue_move_top-all
+DIFF main.1021.queue-after-queue_move_top-all  [value x3]
 OK   main.1022.queue_move_up-one
-OK   main.1023.queue-after-queue_move_up
+DIFF main.1023.queue-after-queue_move_up  [value x3]
 OK   main.1024.queue_move_up-two
-OK   main.1025.queue-after-queue_move_up-two
+DIFF main.1025.queue-after-queue_move_up-two  [value x3]
 OK   main.1026.queue_move_up-hash
 OK   main.1027.queue_move_up-nonexistent
 OK   main.1028.queue_move_up-bad-ids
 OK   main.1029.queue_move_up-noparams
-OK   main.1030.queue-after-queue_move_up-all
+DIFF main.1030.queue-after-queue_move_up-all  [value x3]
 OK   main.1031.queue_move_down-one
-OK   main.1032.queue-after-queue_move_down
+DIFF main.1032.queue-after-queue_move_down  [value x3]
 OK   main.1033.queue_move_down-two
-OK   main.1034.queue-after-queue_move_down-two
+DIFF main.1034.queue-after-queue_move_down-two  [value x3]
 OK   main.1035.queue_move_down-hash
 OK   main.1036.queue_move_down-nonexistent
 OK   main.1037.queue_move_down-bad-ids
 OK   main.1038.queue_move_down-noparams
-OK   main.1039.queue-after-queue_move_down-all
+DIFF main.1039.queue-after-queue_move_down-all  [value x3]
 OK   main.1040.queue_move_bottom-one
-OK   main.1041.queue-after-queue_move_bottom
+DIFF main.1041.queue-after-queue_move_bottom  [value x3]
 OK   main.1042.queue_move_bottom-two
-OK   main.1043.queue-after-queue_move_bottom-two
+DIFF main.1043.queue-after-queue_move_bottom-two  [value x3]
 OK   main.1044.queue_move_bottom-hash
 OK   main.1045.queue_move_bottom-nonexistent
 OK   main.1046.queue_move_bottom-bad-ids
 OK   main.1047.queue_move_bottom-noparams
-OK   main.1048.queue-after-queue_move_bottom-all
+DIFF main.1048.queue-after-queue_move_bottom-all  [value x3]
 OK   main.1049.group_get-none-yet
 OK   main.1050.group_set-g1
 OK   main.1051.group_set-g2-defaults
@@ -1650,16 +1808,16 @@ OK   main.0081.session_set-alt_speed_down-valid
 OK   main.0082.session_get-after-set-alt_speed_down
 OK   main.0083.session_set-alt_speed_down-invalid
 OK   main.0084.session_get-after-badset-alt_speed_down
-OK   main.0085.session_set-alt_speed_down-invalid
-OK   main.0086.session_get-after-badset-alt_speed_down
+DIFF main.0085.session_set-alt_speed_down-invalid  [value x1]
+DIFF main.0086.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0087.session_set-alt_speed_down-invalid
-OK   main.0088.session_get-after-badset-alt_speed_down
+DIFF main.0088.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0089.session_set-alt_speed_down-invalid
-OK   main.0090.session_get-after-badset-alt_speed_down
+DIFF main.0090.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0091.session_set-alt_speed_down-invalid
-OK   main.0092.session_get-after-badset-alt_speed_down
+DIFF main.0092.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0093.session_set-alt_speed_down-invalid
-OK   main.0094.session_get-after-badset-alt_speed_down
+DIFF main.0094.session_get-after-badset-alt_speed_down  [value x1]
 OK   main.0095.session_set-alt_speed_enabled-valid
 OK   main.0096.session_get-after-set-alt_speed_enabled
 OK   main.0097.session_set-alt_speed_enabled-valid
@@ -1676,20 +1834,20 @@ OK   main.0107.session_set-alt_speed_time_begin-valid
 OK   main.0108.session_get-after-set-alt_speed_time_begin
 OK   main.0109.session_set-alt_speed_time_begin-invalid
 OK   main.0110.session_get-after-badset-alt_speed_time_begin
-OK   main.0111.session_set-alt_speed_time_begin-invalid
-OK   main.0112.session_get-after-badset-alt_speed_time_begin
+DIFF main.0111.session_set-alt_speed_time_begin-invalid  [value x1]
+DIFF main.0112.session_get-after-badset-alt_speed_time_begin  [value x1]
 OK   main.0113.session_set-alt_speed_time_begin-invalid
-OK   main.0114.session_get-after-badset-alt_speed_time_begin
+DIFF main.0114.session_get-after-badset-alt_speed_time_begin  [value x1]
 OK   main.0115.session_set-alt_speed_time_day-valid
 OK   main.0116.session_get-after-set-alt_speed_time_day
 OK   main.0117.session_set-alt_speed_time_day-valid
 OK   main.0118.session_get-after-set-alt_speed_time_day
-OK   main.0119.session_set-alt_speed_time_day-invalid
-OK   main.0120.session_get-after-badset-alt_speed_time_day
-OK   main.0121.session_set-alt_speed_time_day-invalid
-OK   main.0122.session_get-after-badset-alt_speed_time_day
+DIFF main.0119.session_set-alt_speed_time_day-invalid  [value x1]
+DIFF main.0120.session_get-after-badset-alt_speed_time_day  [value x1]
+DIFF main.0121.session_set-alt_speed_time_day-invalid  [value x1]
+DIFF main.0122.session_get-after-badset-alt_speed_time_day  [value x1]
 OK   main.0123.session_set-alt_speed_time_day-invalid
-OK   main.0124.session_get-after-badset-alt_speed_time_day
+DIFF main.0124.session_get-after-badset-alt_speed_time_day  [value x1]
 OK   main.0125.session_set-alt_speed_time_enabled-valid
 OK   main.0126.session_get-after-set-alt_speed_time_enabled
 OK   main.0127.session_set-alt_speed_time_enabled-valid
@@ -1710,8 +1868,8 @@ OK   main.0141.session_set-alt_speed_up-valid
 OK   main.0142.session_get-after-set-alt_speed_up
 OK   main.0143.session_set-alt_speed_up-invalid
 OK   main.0144.session_get-after-badset-alt_speed_up
-OK   main.0145.session_set-alt_speed_up-invalid
-OK   main.0146.session_get-after-badset-alt_speed_up
+DIFF main.0145.session_set-alt_speed_up-invalid  [value x1]
+DIFF main.0146.session_get-after-badset-alt_speed_up  [value x1]
 OK   main.0147.session_set-anti_brute_force_enabled-valid
 OK   main.0148.session_get-after-set-anti_brute_force_enabled
 OK   main.0149.session_set-anti_brute_force_enabled-valid
@@ -1722,12 +1880,12 @@ OK   main.0153.session_set-anti_brute_force_threshold-valid
 OK   main.0154.session_get-after-set-anti_brute_force_threshold
 OK   main.0155.session_set-anti_brute_force_threshold-valid
 OK   main.0156.session_get-after-set-anti_brute_force_threshold
-OK   main.0157.session_set-anti_brute_force_threshold-invalid
-OK   main.0158.session_get-after-badset-anti_brute_force_threshold
-OK   main.0159.session_set-anti_brute_force_threshold-invalid
-OK   main.0160.session_get-after-badset-anti_brute_force_threshold
+DIFF main.0157.session_set-anti_brute_force_threshold-invalid  [value x1]
+DIFF main.0158.session_get-after-badset-anti_brute_force_threshold  [value x1]
+DIFF main.0159.session_set-anti_brute_force_threshold-invalid  [value x1]
+DIFF main.0160.session_get-after-badset-anti_brute_force_threshold  [value x1]
 OK   main.0161.session_set-anti_brute_force_threshold-invalid
-OK   main.0162.session_get-after-badset-anti_brute_force_threshold
+DIFF main.0162.session_get-after-badset-anti_brute_force_threshold  [value x1]
 OK   main.0163.session_set-blocklist_enabled-valid
 OK   main.0164.session_get-after-set-blocklist_enabled
 OK   main.0165.session_set-blocklist_enabled-valid
@@ -1746,12 +1904,12 @@ OK   main.0177.session_set-cache_size_mib-valid
 OK   main.0178.session_get-after-set-cache_size_mib
 OK   main.0179.session_set-cache_size_mib-valid
 OK   main.0180.session_get-after-set-cache_size_mib
-OK   main.0181.session_set-cache_size_mib-invalid
-OK   main.0182.session_get-after-badset-cache_size_mib
+DIFF main.0181.session_set-cache_size_mib-invalid  [value x1]
+DIFF main.0182.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0183.session_set-cache_size_mib-invalid
-OK   main.0184.session_get-after-badset-cache_size_mib
+DIFF main.0184.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0185.session_set-cache_size_mib-invalid
-OK   main.0186.session_get-after-badset-cache_size_mib
+DIFF main.0186.session_get-after-badset-cache_size_mib  [value x1]
 OK   main.0187.session_set-default_trackers-valid
 OK   main.0188.session_get-after-set-default_trackers
 OK   main.0189.session_set-default_trackers-valid
@@ -1786,8 +1944,8 @@ OK   main.0217.session_set-download_queue_size-valid
 OK   main.0218.session_get-after-set-download_queue_size
 OK   main.0219.session_set-download_queue_size-valid
 OK   main.0220.session_get-after-set-download_queue_size
-OK   main.0221.session_set-download_queue_size-invalid
-OK   main.0222.session_get-after-badset-download_queue_size
+DIFF main.0221.session_set-download_queue_size-invalid  [value x1]
+DIFF main.0222.session_get-after-badset-download_queue_size  [value x1]
 OK   main.0223.session_set-download_queue_size-invalid
 OK   main.0224.session_get-after-badset-download_queue_size
 OK   main.0225.session_set-download_queue_size-invalid
@@ -1812,10 +1970,10 @@ OK   main.0243.session_set-idle_seeding_limit-valid
 OK   main.0244.session_get-after-set-idle_seeding_limit
 OK   main.0245.session_set-idle_seeding_limit-valid
 OK   main.0246.session_get-after-set-idle_seeding_limit
-OK   main.0247.session_set-idle_seeding_limit-invalid
-OK   main.0248.session_get-after-badset-idle_seeding_limit
+DIFF main.0247.session_set-idle_seeding_limit-invalid  [value x1]
+DIFF main.0248.session_get-after-badset-idle_seeding_limit  [value x1]
 OK   main.0249.session_set-idle_seeding_limit-invalid
-OK   main.0250.session_get-after-badset-idle_seeding_limit
+DIFF main.0250.session_get-after-badset-idle_seeding_limit  [value x1]
 OK   main.0251.session_set-idle_seeding_limit_enabled-valid
 OK   main.0252.session_get-after-set-idle_seeding_limit_enabled
 OK   main.0253.session_set-idle_seeding_limit_enabled-valid
@@ -1844,36 +2002,36 @@ OK   main.0275.session_set-peer_limit_global-valid
 OK   main.0276.session_get-after-set-peer_limit_global
 OK   main.0277.session_set-peer_limit_global-valid
 OK   main.0278.session_get-after-set-peer_limit_global
-OK   main.0279.session_set-peer_limit_global-invalid
-OK   main.0280.session_get-after-badset-peer_limit_global
-OK   main.0281.session_set-peer_limit_global-invalid
-OK   main.0282.session_get-after-badset-peer_limit_global
+DIFF main.0279.session_set-peer_limit_global-invalid  [value x1]
+DIFF main.0280.session_get-after-badset-peer_limit_global  [value x1]
+DIFF main.0281.session_set-peer_limit_global-invalid  [value x1]
+DIFF main.0282.session_get-after-badset-peer_limit_global  [value x1]
 OK   main.0283.session_set-peer_limit_global-invalid
-OK   main.0284.session_get-after-badset-peer_limit_global
+DIFF main.0284.session_get-after-badset-peer_limit_global  [value x1]
 OK   main.0285.session_set-peer_limit_per_torrent-valid
 OK   main.0286.session_get-after-set-peer_limit_per_torrent
 OK   main.0287.session_set-peer_limit_per_torrent-valid
 OK   main.0288.session_get-after-set-peer_limit_per_torrent
-OK   main.0289.session_set-peer_limit_per_torrent-invalid
-OK   main.0290.session_get-after-badset-peer_limit_per_torrent
-OK   main.0291.session_set-peer_limit_per_torrent-invalid
-OK   main.0292.session_get-after-badset-peer_limit_per_torrent
+DIFF main.0289.session_set-peer_limit_per_torrent-invalid  [value x1]
+DIFF main.0290.session_get-after-badset-peer_limit_per_torrent  [value x1]
+DIFF main.0291.session_set-peer_limit_per_torrent-invalid  [value x1]
+DIFF main.0292.session_get-after-badset-peer_limit_per_torrent  [value x1]
 OK   main.0293.session_set-peer_limit_per_torrent-invalid
-OK   main.0294.session_get-after-badset-peer_limit_per_torrent
+DIFF main.0294.session_get-after-badset-peer_limit_per_torrent  [value x1]
 OK   main.0295.session_set-peer_port-valid
 OK   main.0296.session_get-after-set-peer_port
 OK   main.0297.session_set-peer_port-valid
 OK   main.0298.session_get-after-set-peer_port
 OK   main.0299.session_set-peer_port-invalid
 OK   main.0300.session_get-after-badset-peer_port
-OK   main.0301.session_set-peer_port-invalid
+DIFF main.0301.session_set-peer_port-invalid  [value x1]
 OK   main.0302.session_get-after-badset-peer_port
-OK   main.0303.session_set-peer_port-invalid
-OK   main.0304.session_get-after-badset-peer_port
+DIFF main.0303.session_set-peer_port-invalid  [value x1]
+DIFF main.0304.session_get-after-badset-peer_port  [value x1]
 OK   main.0305.session_set-peer_port-invalid
-OK   main.0306.session_get-after-badset-peer_port
-OK   main.0307.session_set-peer_port-invalid
-OK   main.0308.session_get-after-badset-peer_port
+DIFF main.0306.session_get-after-badset-peer_port  [value x1]
+DIFF main.0307.session_set-peer_port-invalid  [value x1]
+DIFF main.0308.session_get-after-badset-peer_port  [value x1]
 OK   main.0309.session_set-peer_port_random_on_start-valid
 OK   main.0310.session_get-after-set-peer_port_random_on_start
 OK   main.0311.session_set-peer_port_random_on_start-valid
@@ -1914,12 +2072,12 @@ OK   main.0345.session_set-queue_stalled_minutes-valid
 OK   main.0346.session_get-after-set-queue_stalled_minutes
 OK   main.0347.session_set-queue_stalled_minutes-valid
 OK   main.0348.session_get-after-set-queue_stalled_minutes
-OK   main.0349.session_set-queue_stalled_minutes-invalid
-OK   main.0350.session_get-after-badset-queue_stalled_minutes
-OK   main.0351.session_set-queue_stalled_minutes-invalid
-OK   main.0352.session_get-after-badset-queue_stalled_minutes
+DIFF main.0349.session_set-queue_stalled_minutes-invalid  [value x1]
+DIFF main.0350.session_get-after-badset-queue_stalled_minutes  [value x1]
+DIFF main.0351.session_set-queue_stalled_minutes-invalid  [value x1]
+DIFF main.0352.session_get-after-badset-queue_stalled_minutes  [value x1]
 OK   main.0353.session_set-queue_stalled_minutes-invalid
-OK   main.0354.session_get-after-badset-queue_stalled_minutes
+DIFF main.0354.session_get-after-badset-queue_stalled_minutes  [value x1]
 OK   main.0355.session_set-rename_partial_files-valid
 OK   main.0356.session_get-after-set-rename_partial_files
 OK   main.0357.session_set-rename_partial_files-valid
@@ -1930,10 +2088,10 @@ OK   main.0361.session_set-reqq-valid
 OK   main.0362.session_get-after-set-reqq
 OK   main.0363.session_set-reqq-valid
 OK   main.0364.session_get-after-set-reqq
-OK   main.0365.session_set-reqq-invalid
-OK   main.0366.session_get-after-badset-reqq
+DIFF main.0365.session_set-reqq-invalid  [value x1]
+DIFF main.0366.session_get-after-badset-reqq  [value x1]
 OK   main.0367.session_set-reqq-invalid
-OK   main.0368.session_get-after-badset-reqq
+DIFF main.0368.session_get-after-badset-reqq  [value x1]
 OK   main.0369.session_set-script_torrent_added_enabled-valid
 OK   main.0370.session_get-after-set-script_torrent_added_enabled
 OK   main.0371.session_set-script_torrent_added_enabled-valid
@@ -1980,10 +2138,10 @@ OK   main.0411.session_set-seed_queue_size-valid
 OK   main.0412.session_get-after-set-seed_queue_size
 OK   main.0413.session_set-seed_queue_size-valid
 OK   main.0414.session_get-after-set-seed_queue_size
-OK   main.0415.session_set-seed_queue_size-invalid
-OK   main.0416.session_get-after-badset-seed_queue_size
+DIFF main.0415.session_set-seed_queue_size-invalid  [value x1]
+DIFF main.0416.session_get-after-badset-seed_queue_size  [value x1]
 OK   main.0417.session_set-seed_queue_size-invalid
-OK   main.0418.session_get-after-badset-seed_queue_size
+DIFF main.0418.session_get-after-badset-seed_queue_size  [value x1]
 OK   main.0419.session_set-seed_ratio_limit-valid
 OK   main.0420.session_get-after-set-seed_ratio_limit
 OK   main.0421.session_set-seed_ratio_limit-valid
@@ -2241,9 +2399,9 @@ OK   main.0672.torrent_set-bandwidth_priority-valid
 OK   main.0673.torrent_get-after-set-bandwidth_priority
 OK   main.0674.torrent_set-bandwidth_priority-valid
 OK   main.0675.torrent_get-after-set-bandwidth_priority
-OK   main.0676.torrent_set-bandwidth_priority-invalid
+DIFF main.0676.torrent_set-bandwidth_priority-invalid  [value x1]
 OK   main.0677.torrent_get-after-badset-bandwidth_priority
-OK   main.0678.torrent_set-bandwidth_priority-invalid
+DIFF main.0678.torrent_set-bandwidth_priority-invalid  [value x1]
 OK   main.0679.torrent_get-after-badset-bandwidth_priority
 OK   main.0680.torrent_set-bandwidth_priority-invalid
 OK   main.0681.torrent_get-after-badset-bandwidth_priority
@@ -2257,10 +2415,10 @@ OK   main.0688.torrent_set-download_limit-valid
 OK   main.0689.torrent_get-after-set-download_limit
 OK   main.0690.torrent_set-download_limit-invalid
 OK   main.0691.torrent_get-after-badset-download_limit
-OK   main.0692.torrent_set-download_limit-invalid
-OK   main.0693.torrent_get-after-badset-download_limit
+DIFF main.0692.torrent_set-download_limit-invalid  [value x1]
+DIFF main.0693.torrent_get-after-badset-download_limit  [value x1]
 OK   main.0694.torrent_set-download_limit-invalid
-OK   main.0695.torrent_get-after-badset-download_limit
+DIFF main.0695.torrent_get-after-badset-download_limit  [value x1]
 OK   main.0696.torrent_set-download_limited-valid
 OK   main.0697.torrent_get-after-set-download_limited
 OK   main.0698.torrent_set-download_limited-valid
@@ -2275,8 +2433,8 @@ OK   main.0706.torrent_set-upload_limit-valid
 OK   main.0707.torrent_get-after-set-upload_limit
 OK   main.0708.torrent_set-upload_limit-invalid
 OK   main.0709.torrent_get-after-badset-upload_limit
-OK   main.0710.torrent_set-upload_limit-invalid
-OK   main.0711.torrent_get-after-badset-upload_limit
+DIFF main.0710.torrent_set-upload_limit-invalid  [value x1]
+DIFF main.0711.torrent_get-after-badset-upload_limit  [value x1]
 OK   main.0712.torrent_set-upload_limited-valid
 OK   main.0713.torrent_get-after-set-upload_limited
 OK   main.0714.torrent_set-upload_limited-valid
@@ -2385,39 +2543,39 @@ OK   main.0816.torrent_set-peer_limit-valid
 OK   main.0817.torrent_get-after-set-peer_limit
 OK   main.0818.torrent_set-peer_limit-valid
 OK   main.0819.torrent_get-after-set-peer_limit
-OK   main.0820.torrent_set-peer_limit-invalid
-OK   main.0821.torrent_get-after-badset-peer_limit
+DIFF main.0820.torrent_set-peer_limit-invalid  [value x1]
+DIFF main.0821.torrent_get-after-badset-peer_limit  [value x1]
 OK   main.0822.torrent_set-peer_limit-invalid
-OK   main.0823.torrent_get-after-badset-peer_limit
-OK   main.0824.torrent_set-peer_limit-invalid
-OK   main.0825.torrent_get-after-badset-peer_limit
+DIFF main.0823.torrent_get-after-badset-peer_limit  [value x1]
+DIFF main.0824.torrent_set-peer_limit-invalid  [value x1]
+DIFF main.0825.torrent_get-after-badset-peer_limit  [value x1]
 OK   main.0826.torrent_set-queue_position-valid
 OK   main.0827.torrent_get-after-set-queue_position
 OK   main.0828.torrent_set-queue_position-valid
 OK   main.0829.torrent_get-after-set-queue_position
 OK   main.0830.torrent_set-queue_position-valid
 OK   main.0831.torrent_get-after-set-queue_position
-OK   main.0832.torrent_set-queue_position-invalid
-OK   main.0833.torrent_get-after-badset-queue_position
+DIFF main.0832.torrent_set-queue_position-invalid  [value x1]
+DIFF main.0833.torrent_get-after-badset-queue_position  [value x1]
 OK   main.0834.torrent_set-queue_position-invalid
-OK   main.0835.torrent_get-after-badset-queue_position
+DIFF main.0835.torrent_get-after-badset-queue_position  [value x1]
 OK   main.0836.torrent_set-seed_idle_limit-valid
 OK   main.0837.torrent_get-after-set-seed_idle_limit
 OK   main.0838.torrent_set-seed_idle_limit-valid
 OK   main.0839.torrent_get-after-set-seed_idle_limit
 OK   main.0840.torrent_set-seed_idle_limit-invalid
 OK   main.0841.torrent_get-after-badset-seed_idle_limit
-OK   main.0842.torrent_set-seed_idle_limit-invalid
-OK   main.0843.torrent_get-after-badset-seed_idle_limit
+DIFF main.0842.torrent_set-seed_idle_limit-invalid  [value x1]
+DIFF main.0843.torrent_get-after-badset-seed_idle_limit  [value x1]
 OK   main.0844.torrent_set-seed_idle_mode-valid
 OK   main.0845.torrent_get-after-set-seed_idle_mode
 OK   main.0846.torrent_set-seed_idle_mode-valid
 OK   main.0847.torrent_get-after-set-seed_idle_mode
 OK   main.0848.torrent_set-seed_idle_mode-valid
 OK   main.0849.torrent_get-after-set-seed_idle_mode
-OK   main.0850.torrent_set-seed_idle_mode-invalid
+DIFF main.0850.torrent_set-seed_idle_mode-invalid  [value x1]
 OK   main.0851.torrent_get-after-badset-seed_idle_mode
-OK   main.0852.torrent_set-seed_idle_mode-invalid
+DIFF main.0852.torrent_set-seed_idle_mode-invalid  [value x1]
 OK   main.0853.torrent_get-after-badset-seed_idle_mode
 OK   main.0854.torrent_set-seed_idle_mode-invalid
 OK   main.0855.torrent_get-after-badset-seed_idle_mode
@@ -2443,9 +2601,9 @@ OK   main.0874.torrent_set-seed_ratio_mode-valid
 OK   main.0875.torrent_get-after-set-seed_ratio_mode
 OK   main.0876.torrent_set-seed_ratio_mode-valid
 OK   main.0877.torrent_get-after-set-seed_ratio_mode
-OK   main.0878.torrent_set-seed_ratio_mode-invalid
+DIFF main.0878.torrent_set-seed_ratio_mode-invalid  [value x1]
 OK   main.0879.torrent_get-after-badset-seed_ratio_mode
-OK   main.0880.torrent_set-seed_ratio_mode-invalid
+DIFF main.0880.torrent_set-seed_ratio_mode-invalid  [value x1]
 OK   main.0881.torrent_get-after-badset-seed_ratio_mode
 OK   main.0882.torrent_set-seed_ratio_mode-invalid
 OK   main.0883.torrent_get-after-badset-seed_ratio_mode
@@ -2459,7 +2617,7 @@ OK   main.0890.torrent_set-sequential_download_from_piece-valid
 OK   main.0891.torrent_get-after-set-sequential_download_from_piece
 OK   main.0892.torrent_set-sequential_download_from_piece-valid
 OK   main.0893.torrent_get-after-set-sequential_download_from_piece
-OK   main.0894.torrent_set-sequential_download_from_piece-invalid
+DIFF main.0894.torrent_set-sequential_download_from_piece-invalid  [value x1]
 OK   main.0895.torrent_get-after-badset-sequential_download_from_piece
 OK   main.0896.torrent_set-sequential_download_from_piece-invalid
 OK   main.0897.torrent_get-after-badset-sequential_download_from_piece
@@ -2518,19 +2676,19 @@ OK   main.0949.torrent_set-ids-bad
 OK   main.0950.torrent_set-no-keys
 OK   main.0951.torrent_set-noparams
 OK   main.0952.torrent_set-unknown-key
-OK   main.0953.torrent_get-after-bulk-set
+DIFF main.0953.torrent_get-after-bulk-set  [value x4]
 OK   main.0954.torrent_stop-id1
-OK   main.0955.state-after-torrent_stop
+DIFF main.0955.state-after-torrent_stop  [value x4]
 OK   main.0956.torrent_start-id1
-OK   main.0957.state-after-torrent_start
+DIFF main.0957.state-after-torrent_start  [value x4]
 OK   main.0958.torrent_start_now-id1
-OK   main.0959.state-after-torrent_start_now
+DIFF main.0959.state-after-torrent_start_now  [value x4]
 OK   main.0960.torrent_stop-id1
-OK   main.0961.state-after-torrent_stop
+DIFF main.0961.state-after-torrent_stop  [value x4]
 OK   main.0962.torrent_verify-id1
-OK   main.0963.state-after-torrent_verify
+DIFF main.0963.state-after-torrent_verify  [value x4]
 OK   main.0964.torrent_start-id1
-OK   main.0965.state-after-torrent_start
+DIFF main.0965.state-after-torrent_start  [value x4]
 OK   main.0966.torrent_stop-list
 OK   main.0967.torrent_stop-hash-scalar
 OK   main.0968.torrent_stop-nonexistent
@@ -2538,7 +2696,7 @@ OK   main.0969.torrent_stop-bad-ids
 OK   main.0970.torrent_stop-float-id
 OK   main.0971.torrent_stop-object-ids
 OK   main.0972.torrent_stop-noparams-all
-OK   main.0973.state-after-torrent_stop-all
+DIFF main.0973.state-after-torrent_stop-all  [value x4]
 OK   main.0974.torrent_start-list
 OK   main.0975.torrent_start-hash-scalar
 OK   main.0976.torrent_start-nonexistent
@@ -2546,7 +2704,7 @@ OK   main.0977.torrent_start-bad-ids
 OK   main.0978.torrent_start-float-id
 OK   main.0979.torrent_start-object-ids
 OK   main.0980.torrent_start-noparams-all
-OK   main.0981.state-after-torrent_start-all
+DIFF main.0981.state-after-torrent_start-all  [value x4]
 OK   main.0982.torrent_start_now-list
 OK   main.0983.torrent_start_now-hash-scalar
 OK   main.0984.torrent_start_now-nonexistent
@@ -2554,7 +2712,7 @@ OK   main.0985.torrent_start_now-bad-ids
 OK   main.0986.torrent_start_now-float-id
 OK   main.0987.torrent_start_now-object-ids
 OK   main.0988.torrent_start_now-noparams-all
-OK   main.0989.state-after-torrent_start_now-all
+DIFF main.0989.state-after-torrent_start_now-all  [value x4]
 OK   main.0990.torrent_verify-list
 OK   main.0991.torrent_verify-hash-scalar
 OK   main.0992.torrent_verify-nonexistent
@@ -2562,7 +2720,7 @@ OK   main.0993.torrent_verify-bad-ids
 OK   main.0994.torrent_verify-float-id
 OK   main.0995.torrent_verify-object-ids
 OK   main.0996.torrent_verify-noparams-all
-OK   main.0997.state-after-torrent_verify-all
+DIFF main.0997.state-after-torrent_verify-all  [value x4]
 OK   main.0998.torrent_reannounce-list
 OK   main.0999.torrent_reannounce-hash-scalar
 OK   main.1000.torrent_reannounce-nonexistent
@@ -2570,50 +2728,50 @@ OK   main.1001.torrent_reannounce-bad-ids
 OK   main.1002.torrent_reannounce-float-id
 OK   main.1003.torrent_reannounce-object-ids
 OK   main.1004.torrent_reannounce-noparams-all
-OK   main.1005.state-after-torrent_reannounce-all
+DIFF main.1005.state-after-torrent_reannounce-all  [value x4]
 OK   main.1006.torrent_stop-recently-active
 OK   main.1007.torrent_start-recently-active
-OK   main.1008.state-after-recently-active
+DIFF main.1008.state-after-recently-active  [value x4]
 OK   main.1009.torrent_reannounce-id1
 OK   main.1010.after-reannounce
 OK   main.1011.downloading-web-trackers
-OK   main.1012.queue-before
+DIFF main.1012.queue-before  [value x4]
 OK   main.1013.queue_move_top-one
-OK   main.1014.queue-after-queue_move_top
+DIFF main.1014.queue-after-queue_move_top  [value x4]
 OK   main.1015.queue_move_top-two
-OK   main.1016.queue-after-queue_move_top-two
+DIFF main.1016.queue-after-queue_move_top-two  [value x4]
 OK   main.1017.queue_move_top-hash
 OK   main.1018.queue_move_top-nonexistent
 OK   main.1019.queue_move_top-bad-ids
 OK   main.1020.queue_move_top-noparams
-OK   main.1021.queue-after-queue_move_top-all
+DIFF main.1021.queue-after-queue_move_top-all  [value x3]
 OK   main.1022.queue_move_up-one
-OK   main.1023.queue-after-queue_move_up
+DIFF main.1023.queue-after-queue_move_up  [value x3]
 OK   main.1024.queue_move_up-two
-OK   main.1025.queue-after-queue_move_up-two
+DIFF main.1025.queue-after-queue_move_up-two  [value x3]
 OK   main.1026.queue_move_up-hash
 OK   main.1027.queue_move_up-nonexistent
 OK   main.1028.queue_move_up-bad-ids
 OK   main.1029.queue_move_up-noparams
-OK   main.1030.queue-after-queue_move_up-all
+DIFF main.1030.queue-after-queue_move_up-all  [value x3]
 OK   main.1031.queue_move_down-one
-OK   main.1032.queue-after-queue_move_down
+DIFF main.1032.queue-after-queue_move_down  [value x3]
 OK   main.1033.queue_move_down-two
-OK   main.1034.queue-after-queue_move_down-two
+DIFF main.1034.queue-after-queue_move_down-two  [value x3]
 OK   main.1035.queue_move_down-hash
 OK   main.1036.queue_move_down-nonexistent
 OK   main.1037.queue_move_down-bad-ids
 OK   main.1038.queue_move_down-noparams
-OK   main.1039.queue-after-queue_move_down-all
+DIFF main.1039.queue-after-queue_move_down-all  [value x3]
 OK   main.1040.queue_move_bottom-one
-OK   main.1041.queue-after-queue_move_bottom
+DIFF main.1041.queue-after-queue_move_bottom  [value x3]
 OK   main.1042.queue_move_bottom-two
-OK   main.1043.queue-after-queue_move_bottom-two
+DIFF main.1043.queue-after-queue_move_bottom-two  [value x3]
 OK   main.1044.queue_move_bottom-hash
 OK   main.1045.queue_move_bottom-nonexistent
 OK   main.1046.queue_move_bottom-bad-ids
 OK   main.1047.queue_move_bottom-noparams
-OK   main.1048.queue-after-queue_move_bottom-all
+DIFF main.1048.queue-after-queue_move_bottom-all  [value x3]
 OK   main.1049.group_get-none-yet
 OK   main.1050.group_set-g1
 OK   main.1051.group_set-g2-defaults
@@ -2849,8 +3007,8 @@ OK   malformed.0023.plus-number
 OK   malformed.0024.number-1e999
 OK   malformed.0025.number-neg-1e999
 OK   malformed.0026.number-int64-max
-OK   malformed.0027.number-int64-overflow
-OK   malformed.0028.number-uint64-max
+DIFF malformed.0027.number-int64-overflow  [type x1]
+DIFF malformed.0028.number-uint64-max  [type x1]
 DIFF malformed.0029.number-huge-int  [value x1]
 OK   malformed.0030.number-int64-min
 OK   malformed.0031.number-tiny
@@ -2890,11 +3048,11 @@ OK   malformed.0064.torrent-get-ids-1e999
 OK   malformed.0065.torrent-get-ids-float-int
 OK   malformed.0066.torrent-get-ids-exp
 OK   malformed.0067.session-set-bigint
-OK   malformed.0068.session-set-int64-min
+DIFF malformed.0068.session-set-int64-min  [missing-in-rust x1, extra-in-rust x1]
 OK   malformed.0069.session-set-1e999
 OK   malformed.0070.session-set-float-for-int
 OK   malformed.0071.session-set-exp-for-int
-OK   malformed.0072.session-get-after
+DIFF malformed.0072.session-get-after  [value x1]
 OK   malformed.0073.session-set-ratio-float-int
 OK   malformed.0074.session-set-ratio-1e30
 OK   malformed.0075.session-get-ratio
@@ -3201,22 +3359,22 @@ OK   close-udp-stopped.0003.session_close
 OK   close-magnet.0001.add-magnet
 OK   close-magnet.0002.session_close
 -- group assert-abf-threshold
-OK   assert-abf-threshold.0001.probe-abf-neg1
-OK   assert-abf-threshold.0002.probe-abf-zero
+DIFF assert-abf-threshold.0001.probe-abf-neg1  [missing-in-rust x1, extra-in-rust x1]
+DIFF assert-abf-threshold.0002.probe-abf-zero  [missing-in-rust x1, extra-in-rust x1]
 OK   assert-abf-threshold.0003.alive-check
 -- group assert-stalled-minutes
-OK   assert-stalled-minutes.0001.probe-stalled-neg1
-OK   assert-stalled-minutes.0002.probe-stalled-zero
+DIFF assert-stalled-minutes.0001.probe-stalled-neg1  [missing-in-rust x1, extra-in-rust x1]
+DIFF assert-stalled-minutes.0002.probe-stalled-zero  [missing-in-rust x1, extra-in-rust x1]
 OK   assert-stalled-minutes.0003.alive-check
 -- group assert-seed-idle-mode
 OK   assert-seed-idle-mode.0001.setup-add
-OK   assert-seed-idle-mode.0002.probe-idle-mode-3
-OK   assert-seed-idle-mode.0003.probe-idle-mode-neg1
+DIFF assert-seed-idle-mode.0002.probe-idle-mode-3  [missing-in-rust x1, extra-in-rust x1]
+DIFF assert-seed-idle-mode.0003.probe-idle-mode-neg1  [missing-in-rust x1, extra-in-rust x1]
 OK   assert-seed-idle-mode.0004.alive-check
 -- group assert-seed-ratio-mode
 OK   assert-seed-ratio-mode.0001.setup-add
-OK   assert-seed-ratio-mode.0002.probe-ratio-mode-3
-OK   assert-seed-ratio-mode.0003.probe-ratio-mode-neg1
+DIFF assert-seed-ratio-mode.0002.probe-ratio-mode-3  [missing-in-rust x1, extra-in-rust x1]
+DIFF assert-seed-ratio-mode.0003.probe-ratio-mode-neg1  [missing-in-rust x1, extra-in-rust x1]
 OK   assert-seed-ratio-mode.0004.alive-check
 -- group assert-dup-keys
 OK   assert-dup-keys.0001.probe-dup-keys

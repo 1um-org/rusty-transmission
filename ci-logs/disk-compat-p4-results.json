@@ -2,8 +2,8 @@
  "trees": [
   {
    "label": "A cfg: ref vs rust (independent runs of the same scenario)",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg",
    "mode": "independent",
    "only_a": [],
    "only_b": [],
@@ -132,8 +132,8 @@
   },
   {
    "label": "A data (/dl): ref vs rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/dl",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/dl",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/dl",
    "mode": "independent",
    "only_a": [],
    "only_b": [],
@@ -217,8 +217,8 @@
   },
   {
    "label": "A data (/dl2): ref vs rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/dl2",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/dl2",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/dl2",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/dl2",
    "mode": "independent",
    "only_a": [],
    "only_b": [],
@@ -226,8 +226,8 @@
   },
   {
    "label": "B cfg: A-ref written, started by ref, rewritten  vs  A-ref",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-ref/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-ref/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -273,7 +273,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -290,7 +290,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -308,7 +308,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -326,7 +326,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -344,13 +344,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -368,13 +368,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -392,7 +392,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -410,13 +410,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -497,8 +497,8 @@
   },
   {
    "label": "B data (/dl) after ref vs A-ref",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/dl",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-ref/dl",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-ref/dl",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -582,8 +582,8 @@
   },
   {
    "label": "B cfg: A-ref written, started by rust, rewritten  vs  A-ref",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -610,7 +610,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -627,7 +627,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -645,7 +645,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -663,7 +663,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -681,13 +681,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -705,13 +705,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -729,7 +729,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -747,13 +747,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -834,8 +834,8 @@
   },
   {
    "label": "B data (/dl) after rust vs A-ref",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/dl",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-rust/dl",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-rust/dl",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -919,8 +919,8 @@
   },
   {
    "label": "B cfg: same input A-ref, ref-rewritten vs rust-rewritten",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1068,8 +1068,8 @@
   },
   {
    "label": "B cfg: A-rust written, started by ref, rewritten  vs  A-rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-ref/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-ref/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1115,7 +1115,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -1132,7 +1132,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1150,7 +1150,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1168,7 +1168,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1186,13 +1186,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1210,13 +1210,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1234,7 +1234,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1252,13 +1252,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1339,8 +1339,8 @@
   },
   {
    "label": "B data (/dl) after ref vs A-rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/dl",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-ref/dl",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-ref/dl",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1424,8 +1424,8 @@
   },
   {
    "label": "B cfg: A-rust written, started by rust, rewritten  vs  A-rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1452,7 +1452,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -1469,7 +1469,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1487,7 +1487,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1505,7 +1505,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1523,13 +1523,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1547,13 +1547,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1571,7 +1571,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1589,13 +1589,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1676,8 +1676,8 @@
   },
   {
    "label": "B data (/dl) after rust vs A-rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/dl",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-rust/dl",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-rust/dl",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1761,8 +1761,8 @@
   },
   {
    "label": "B cfg: same input A-rust, ref-rewritten vs rust-rewritten",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1910,8 +1910,8 @@
   },
   {
    "label": "C cfg C-ref-rust-ref: round trip result vs original A-ref",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/C-ref-rust-ref/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/C-ref-rust-ref/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -1957,7 +1957,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -1974,7 +1974,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -1992,7 +1992,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2010,7 +2010,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2028,13 +2028,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2052,13 +2052,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2076,7 +2076,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2094,13 +2094,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2181,8 +2181,8 @@
   },
   {
    "label": "C cfg C-ref-rust-ref: round trip result vs its input (B-ref-by-rust)",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-ref-by-rust/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/C-ref-rust-ref/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-ref-by-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/C-ref-rust-ref/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2228,7 +2228,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2238,17 +2238,17 @@
     },
     {
      "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
      "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
      "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2263,7 +2263,7 @@
     },
     {
      "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2337,8 +2337,8 @@
   },
   {
    "label": "C cfg C-rust-ref-rust: round trip result vs original A-rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/C-rust-ref-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/C-rust-ref-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2384,7 +2384,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2401,7 +2401,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2419,7 +2419,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2437,7 +2437,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2455,13 +2455,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2479,13 +2479,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2503,7 +2503,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2521,13 +2521,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794849615
+       1795605015
       ],
       [
        ".progress.pieces",
@@ -2608,8 +2608,8 @@
   },
   {
    "label": "C cfg C-rust-ref-rust: round trip result vs its input (B-rust-by-ref)",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/B-rust-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/C-rust-ref-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/B-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/C-rust-ref-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2636,7 +2636,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2646,17 +2646,17 @@
     },
     {
      "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
      "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
      "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2671,7 +2671,7 @@
     },
     {
      "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     },
     {
@@ -2745,8 +2745,8 @@
   },
   {
    "label": "cold1 settings.json: written by ref, loaded and rewritten by ref vs the original",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg/settings.json",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-ref-by-ref/cfg/settings.json",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-ref-by-ref/cfg/settings.json",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2760,8 +2760,8 @@
   },
   {
    "label": "cold1 settings.json: written by ref, loaded and rewritten by rust vs the original",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-ref/cfg/settings.json",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-ref-by-rust/cfg/settings.json",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-ref/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-ref-by-rust/cfg/settings.json",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2775,8 +2775,8 @@
   },
   {
    "label": "cold1-ref: files written by ref vs by rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-ref-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-ref-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-ref-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-ref-by-rust/cfg",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2800,8 +2800,8 @@
   },
   {
    "label": "cold1 settings.json: written by rust, loaded and rewritten by ref vs the original",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg/settings.json",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-rust-by-ref/cfg/settings.json",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-rust-by-ref/cfg/settings.json",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2815,8 +2815,8 @@
   },
   {
    "label": "cold1 settings.json: written by rust, loaded and rewritten by rust vs the original",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/A-rust/cfg/settings.json",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-rust-by-rust/cfg/settings.json",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/A-rust/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-rust-by-rust/cfg/settings.json",
    "mode": "same-input",
    "only_a": [],
    "only_b": [],
@@ -2830,9 +2830,34 @@
   },
   {
    "label": "cold1-rust: files written by ref vs by rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-rust-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold1-rust-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold1-rust-by-rust/cfg",
    "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold2 (schedule on, random port on start): files by ref vs by rust (peer-port normalised)",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold2-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold2-by-rust/cfg",
+   "mode": "random-port",
    "only_a": [],
    "only_b": [],
    "files": [
@@ -2854,34 +2879,9 @@
    ]
   },
   {
-   "label": "cold2 (schedule on, random port on start): files by ref vs by rust (peer-port normalised)",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold2-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold2-by-rust/cfg",
-   "mode": "random-port",
-   "only_a": [],
-   "only_b": [],
-   "files": [
-    {
-     "file": "bandwidth-groups.json",
-     "bytes_identical": true,
-     "diffs": []
-    },
-    {
-     "file": "settings.json",
-     "bytes_identical": true,
-     "diffs": []
-    },
-    {
-     "file": "stats.json",
-     "bytes_identical": true,
-     "diffs": []
-    }
-   ]
-  },
-  {
    "label": "cold3 (torrents/ only, no resume): files by ref vs by rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold3-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold3-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold3-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold3-by-rust/cfg",
    "mode": "independent",
    "only_a": [],
    "only_b": [],
@@ -2975,8 +2975,8 @@
   },
   {
    "label": "cold4 (damaged dir): files by ref vs by rust",
-   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold4-by-ref/cfg",
-   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/disk-compat/cold4-by-rust/cfg",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold4-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S9/target/disk-compat/cold4-by-rust/cfg",
    "mode": "independent",
    "only_a": [],
    "only_b": [],
@@ -3690,7 +3690,7 @@
    }
   },
   {
-   "label": "cold2 views: ref vs rust (session_get; peer_port ignored below)",
+   "label": "cold2 views: ref vs rust (session_get; peer_port random per start, type only)",
    "level": "strict",
    "note": "",
    "n_torrents": [
@@ -3698,14 +3698,7 @@
     0
    ],
    "diffs": {
-    "session_get": [
-     [
-      "result.peer_port",
-      "value",
-      "51634",
-      "54068"
-     ]
-    ]
+    "session_get": []
    }
   },
   {
@@ -3758,7 +3751,7 @@
     {
      "key": "seconds_active",
      "before": 7,
-     "after": 9,
+     "after": 8,
      "expect": "after >= before",
      "ok": true
     },
@@ -3958,7 +3951,7 @@
     {
      "key": "seconds_active",
      "before": 8,
-     "after": 25,
+     "after": 24,
      "expect": "after >= before",
      "ok": true
     },
@@ -3981,126 +3974,126 @@
  ],
  "meta": {
   "A-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:15.896801683Z finished=2026-11-16T17:20:24.208880151Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:10:15.422953909Z finished=2026-11-25T11:10:23.244250908Z",
    "scenario": [
     "populate: 85 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "A-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:25.373204501Z finished=2026-11-16T17:20:33.884110063Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:10:23.687822567Z finished=2026-11-25T11:10:31.527822938Z",
    "scenario": [
     "populate: 85 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-ref-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:34.973210341Z finished=2026-11-16T17:20:51.770893263Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:10:32.06380087Z finished=2026-11-25T11:10:48.021052555Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-ref-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:53.004317429Z finished=2026-11-16T17:21:09.368490263Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:10:48.500919954Z finished=2026-11-25T11:11:04.425119466Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-rust-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:10.729850068Z finished=2026-11-16T17:21:27.536628682Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:11:04.917668087Z finished=2026-11-25T11:11:20.803055606Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-rust-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:28.920401408Z finished=2026-11-16T17:21:45.412530089Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:11:21.338893121Z finished=2026-11-25T11:11:37.210158079Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "C-ref-rust-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:46.583015777Z finished=2026-11-16T17:22:03.090580909Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:11:37.66837201Z finished=2026-11-25T11:11:53.552862859Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "C-rust-ref-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:04.268122317Z finished=2026-11-16T17:22:20.682421948Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:11:54.099836797Z finished=2026-11-25T11:12:09.973367056Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-ref-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:21.900527373Z finished=2026-11-16T17:22:23.342660792Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:10.473729752Z finished=2026-11-25T11:12:11.39908607Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-ref-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:24.365624567Z finished=2026-11-16T17:22:25.733429963Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:11.799942795Z finished=2026-11-25T11:12:12.67075242Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-rust-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:26.749644978Z finished=2026-11-16T17:22:28.224870357Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:13.14779764Z finished=2026-11-25T11:12:14.109662157Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-rust-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:29.147473286Z finished=2026-11-16T17:22:30.392654959Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:14.513880022Z finished=2026-11-25T11:12:15.389928794Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold2-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:31.595456267Z finished=2026-11-16T17:22:32.936292125Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:15.942352839Z finished=2026-11-25T11:12:16.822974922Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold2-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:33.887166602Z finished=2026-11-16T17:22:35.120398017Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:17.225715614Z finished=2026-11-25T11:12:18.158603381Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold3-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:36.205471389Z finished=2026-11-16T17:22:52.629182675Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:18.658439491Z finished=2026-11-25T11:12:34.584374351Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold3-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:53.664121624Z finished=2026-11-16T17:23:10.016918973Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:35.12887207Z finished=2026-11-25T11:12:51.025218428Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold4-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:23:11.377982601Z finished=2026-11-16T17:23:27.86466461Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:12:51.583953042Z finished=2026-11-25T11:13:07.446611415Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold4-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T17:23:29.246490939Z finished=2026-11-16T17:23:45.616695303Z",
+   "exit": "exited exit=0 oom=false started=2026-11-25T11:13:07.902183126Z finished=2026-11-25T11:13:23.800975101Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
