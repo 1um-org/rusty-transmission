@@ -1,0 +1,45 @@
+
+running 15 tests
+test tests::c40_regress::bug105_lookups_return_shared_references ... ok
+test tests::bug113_regress::bug113_recursive_mutex_freed_after_release ... ok
+test tests::bug110_regress::bug110_verify_thread_panic_aborts ... ok
+test tests::rw20c_regress::SessionTest_rw20c_callback_removes_own_torrent_stops_delivery ... ok
+test tests::rw20c_regress::SessionTest_rw20c_completion_order_across_responses ... ok
+test tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe ... ok
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... ok
+test tests::rw20c_regress::SessionTest_rw20c_reset_between_request_and_completion ... ok
+test tests::rw20c_regress::SessionTest_rw20c_udp_scrape_timeout_inside_upkeep ... ok
+test tests::rw20c_regress::SessionTest_rw20c_scrape_rows_interleave_update_and_publish ... ok
+test tests::rw20c_regress::SessionTest_rw20c_completion_after_remove_is_dropped ... ok
+test tests::rw20c_regress::SessionTest_rw20c_gate_fifo_and_outermost_drain ... ok
+test tests::bug111_regress::bug111_session_thread_runs_nothing_while_the_constructor_writes ... ok
+test tests::rw20c_regress::SessionTest_rw20c_upkeep_flushes_stops_before_walk ... ok
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... FAILED
+
+failures:
+
+---- tests::bug110_regress::bug110_curl_thread_panic_aborts stdout ----
+
+thread 'tests::bug110_regress::bug110_curl_thread_panic_aborts' (6714) panicked at crates/libtransmission/src/tests/bug110_regress.rs:50:13:
+assertion `left == right` failed: the child did not die of SIGABRT
+status ExitStatus(unix_wait_status(0))
+--- stdout
+
+running 1 test
+test tests::bug110_regress::bug110_curl_thread_panic_aborts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 5.01s
+
+
+--- stderr
+
+  left: None
+ right: Some(6)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug110_regress::bug110_curl_thread_panic_aborts
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2238 filtered out; finished in 5.02s
+
