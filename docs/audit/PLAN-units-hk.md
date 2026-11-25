@@ -319,7 +319,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - What: under Miri SB `tests::timer_test::TimerTest_repeatingStop` fails on lateness: timer_test.rs:606 count before stop 0 vs 1; :615 unchanged after stop. Alone, head fails 1 of 3, base 0 of 3 (`ci-logs/miri-A114g-rs-*`).
 - Where: `crates/libtransmission/src/tests/timer_test.rs` :606, :615; row in `docs/audit/miri-allow.txt` (class test-failed).
 - Fix: none; the row is listed by name as known (visible as KNOWN(HK-47) in the Miri summary, not hidden).
-- Evidence: `docs/audit/batches/A106/GATE-A114.md` (TimerTest_repeatingStop under Miri SB, alone), `ci-logs/miri-A114g-rs-head-*.log`, `ci-logs/miri-A114g-rs-base-*.log`.
+- Evidence: `docs/audit/batches/A106/GATE-A114.md` (TimerTest_repeatingStop under Miri SB, alone), `ci-logs/miri-A114g-rs-head-*.log`, `ci-logs/miri-A114g-rs-base-*.log`. Native 1000/1000 (`ci-logs/X47-native.log`); Miri SB trace `ci-logs/X47-miri-trace-1.log` shows the timer armed with the correct 200 ms deadline and fired late, because start_repeating alone took 426 ms under Miri; class ARMED-LATE (`docs/audit/batches/A106/X47-evidence.md`); scratch branch A106-X47scratch is not landed.
 - Status: done at this landing (A106, D-12000, D-12002).
 
 ### HK-48 rw31e_daemon `two_free_ports` drops its probe listeners before the daemon binds (OWNER, A106 gate; open)
