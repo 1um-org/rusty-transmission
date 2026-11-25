@@ -121,7 +121,30 @@ linux_only! {
             return;
         }
         let mut web = tr_web::create(Box::new(PanicOnCurlThread { creator: std::thread::current().id() }));
+        // BUG-116/HK-53: the injected panic fires only when the curl thread calls now() via deadline_reached() with a
+        // deadline already stored. An idle curl thread that wakes after the store breaks out of its loop without calling
+        // now(), so the thread must not be idle (or past its loop top) before startShutdown stores the deadline. The task
+        // below guarantees that: the connection to 127.0.0.1:1 is refused, so the curl thread ends the task and runs its
+        // done function on the curl thread, which blocks until main has returned from startShutdown. While it is blocked
+        // the task still counts as running (web.rs `complete` lowers the count only after the done function returns), so
+        // the thread cannot be idle; when released it returns to its loop top with the deadline already stored and
+        // calls now(), which panics. Nothing the curl thread does before the gate opens depends on timing: the deadline
+        // is 0 until the store, so deadline_reached() does not call now() earlier. The gate wait is capped at 60 s only to
+        // keep a broken test from hanging forever.
+        let gate = Arc::new(AtomicBool::new(false));
+        let gate_in_task = gate.clone();
+        web.fetch(tr_web__FetchOptions::with_closure(
+            b"http://127.0.0.1:1/",
+            move |_response| {
+                let end = Instant::now() + Duration::from_secs(60);
+                while !gate_in_task.load(SeqCst) && Instant::now() < end {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            },
+            tr_web__FetchOptions::DefaultTimeoutSecs,
+        ));
         web.startShutdown(milliseconds(10000));
+        gate.store(true, SeqCst);
         wait_for_abort();
         drop(web);
     }
