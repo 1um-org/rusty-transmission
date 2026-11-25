@@ -645,7 +645,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Fix: the unit first fixes `tr_file_read` / `tr_sys_file_read`, then audits the other single-shot file read/write sites; loops until EOF/size, as a recorded deviation (DEVIATIONS row) with an UPSTREAM_BUGS row.
 - Tests: regression is a Miri run of `DhtTest_loadsStateFromStateFile` and `DhtTest_loadsStateFromStateFileExpiredId` without `-Zmiri-no-short-fd-operations`. Evidence: D-11800 (ci-logs/C112-D1-miri, C112-D3-miri, C112-dht-native).
 - Home: a later cell, track C (OWNER ruling, D-11800).
-- Status: open.
+- Status: done. `tr_file_read_full` loops until size/EOF (DEV utils.130), copy fallback and write_pidfile continue short writes (DEV file_posix.130, daemon.280). Miri seeds 1001/1003/1005: base loadsState tests time out at 400 s, head passes (ci-logs/C115-W2b-*). Pipe test bug114_file_read_full_continues_short_reads_on_a_pipe.
 
 ### BUG-97 peer_io did_write_ loop unwrapped the outbuf front after the callback: panic when the callback empties the queue (A106 P97, base 15212a09)
 - What: `did_write_wrapper` (`crates/libtransmission/src/peer_io.rs`, loop after the did_write_ callback) called `outbuf_info_.front_mut().unwrap()` after the callback; a callback that empties `outbuf_info_` (clear() through close() or reconnect()) made it panic on `None`. Upstream holds a reference into the deque across the callback (peer-io.cc:278-295): UB there.
