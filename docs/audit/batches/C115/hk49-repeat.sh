@@ -7,8 +7,8 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 N="${1:-100}"
 if [ -z "${IN_CONTAINER:-}" ]; then
-  exec "$root/scripts/dev.sh" env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-asan GROUP="${GROUP:-}" \
-    bash /w/docs/audit/batches/C115/hk49-repeat.sh "$N"
+  exec "$root/scripts/dev.sh" env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-asan GROUP="${GROUP:-}" TEST="${TEST:-}" \
+    bash /w/docs/audit/batches/C115/hk49-repeat.sh "$N"   # TEST (env) picks the test filter, see below
 fi
 cd /w
 tgt=aarch64-unknown-linux-gnu
@@ -35,7 +35,7 @@ for l in sys.stdin:
         print(m["executable"])')
 [ -n "$exe" ] || { echo "no test executable"; exit 2; }
 dir=/w/crates/libtransmission
-if [ -n "${GROUP:-}" ]; then flt="tests::rw20c_regress::"; else flt="rw20c_udp_timeout_completes_inside_upkeep"; fi
+if [ -n "${GROUP:-}" ]; then flt="tests::rw20c_regress::"; else flt="${TEST:-rw20c_udp_timeout_completes_inside_upkeep}"; fi
 echo "exe=$exe filter=$flt N=$N"
 fails=0; i=0; out=/w/target/linux-asan/hk49-run.txt
 while [ "$i" -lt "$N" ]; do
