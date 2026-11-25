@@ -352,6 +352,8 @@ TEST_F!(
     SessionTest,
     rw20c_udp_timeout_completes_inside_upkeep,
     |this| {
+        // HK-49: this test moves the process clock; take turns with every other clock-moving test
+        let _global = global_state_lock();
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         let (sock, port) = rw20c_silent_udp();
@@ -389,6 +391,8 @@ TEST_F!(
             .is_idle());
         ASSERT_TRUE!(rw20c_wait_connect(tor, &sock));
         EXPECT_TRUE!(log.borrow().is_empty());
+        // HK-49: still announcing before the +100 s jump
+        EXPECT_TRUE!(rw20c_announcer(tor).tiers[0].isAnnouncing);
         let l2 = log.clone();
         ASSERT_TRUE!(rw20c_upkeep_after_timeouts(tor, &move || !l2
             .borrow()
@@ -438,6 +442,8 @@ TEST_F!(
     SessionTest,
     rw20c_udp_scrape_timeout_inside_upkeep,
     |this| {
+        // HK-49: this test moves the process clock; take turns with every other clock-moving test
+        let _global = global_state_lock();
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         let (sock, port) = rw20c_silent_udp();
@@ -457,6 +463,8 @@ TEST_F!(
             .unwrap()
             .is_idle());
         ASSERT_TRUE!(rw20c_wait_connect(tor, &sock));
+        // HK-49: still scraping before the +100 s jump
+        EXPECT_TRUE!(rw20c_announcer(tor).tiers[0].isScraping);
         let done = move || !rw20c_announcer(tor).tiers[0].isScraping;
         ASSERT_TRUE!(rw20c_upkeep_after_timeouts(tor, &done));
         EXPECT_TRUE!(log.borrow().is_empty());
