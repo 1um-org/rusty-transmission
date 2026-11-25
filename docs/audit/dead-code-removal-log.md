@@ -100,6 +100,51 @@ These are not removal candidates until the DC step re-derives them. Reasons: *ke
 | utils-daemon | `main` | kept pub in the scratch (named by a downstream crate, or restored by the loop's name match): treated as live; def in create.rs,daemon.rs,edit.rs; 23 non-test occurrences incl. definition |
 | variant | `tr_variantDictFindInt` | kept pub in the scratch (named by a downstream crate, or restored by the loop's name match): treated as live; def in variant.rs; 8 non-test occurrences incl. definition |
 
+## Hand deletion checks of the 27 not-auto-probed rows (B118 118-W3, Part A)
+
+Method: each item deleted by hand in the B118 worktree (decl removed or renamed so no name resolves, its impls left to error), `scripts/dev.sh cargo check --workspace --keep-going` (non-test build), errors read by location, tree restored with `git restore -- crates`. "confirmed" = every error is in the item's own impls, a re-export, a match arm of the item, or a function that is itself a confirmed row; "not confirmed" = a live non-candidate site breaks.
+
+| item | result | evidence (error sites) |
+|---|---|---|
+| `Once` (EvCb, ev_loop.rs:139) | confirmed | turn arm ev_loop.rs:528 and the two constructors in `event_base_once` (confirmed row) |
+| `event` (struct, ev_loop.rs:1449) | not confirmed | named by the signatures of `event_del`, `event_free` (put-back rows, still used) |
+| `next` (field, log.rs:104) | not confirmed | live `tr_logGetQueue` (log.rs:549) and the initialiser 572; read by `tr_logFreeQueue` (588, kept for tests) |
+| `tr_peer_socket__Type` | confirmed | no error (only its own `socket_type()` impl) |
+| `RequestCanceled` (rpc_http.rs:7257) | confirmed | match arms rpc_http.rs:8658, 8737 (arm edits) |
+| `Timeout` (rpc_http.rs:7264) | confirmed | match arm rpc_http.rs:8245 (arm edit) |
+| `BufferError`, `RequestCancel` | confirmed | no error |
+| `ServiceUnavailable` | confirmed (non-test) | no error; test rpc_server.rs:3230 uses it (stays at DC-02) |
+| `CStrTemp` (field, session.rs:3380, `ScriptSlot.0`) | not confirmed | the field owns the C string `tr_sessionGetScript` hands out; never read but its Drop is the lifetime (not compiled, by reading) |
+| `SharedMutex`, `SharedGuard`, `ExclusiveGuard` | confirmed | own impls (conc.rs 404-459) and the re-exports shim/mod.rs:28, 37 |
+| `out` (field, fmt.rs:26) | confirmed | initialiser fmt.rs:54 only |
+| `Minus` (fmt.rs:417) | confirmed | no error |
+| `SliceCursor`, `BackInserter` | confirmed | own impls (iter.rs), re-export shim/mod.rs:37 |
+| `DeleteGuard` (ptr.rs:238) | confirmed | own impls and the construction in `with_deleter` (confirmed row, ptr.rs:225) |
+| `kParseErrorUnspecificSyntaxError` | confirmed | match arm rapidjson.rs:1184 (by grep, not compiled) |
+| `Default` (rapidjson.rs:3277) | confirmed | no error |
+| `tr_popcnt` | confirmed | own impl tr_popcount.rs:68 |
+| `tr_webseed_view` | confirmed | `tr_peerMgrWebseed`, `tr_torrentWebseed` (confirmed rows) and the trait method `tr_webseed__virtual::get_view` (webseed.rs:56, 440, 700; trait-impl row below) |
+| `tr_torrent_view` | confirmed | `tr_torrentView` (confirmed row) and its own impls |
+| `EventBaseDeleter`, `EventDeleter` | confirmed | utils_ev.rs:75, 80 (`EvFree` impls), 171, 187 (`operator_call`, the put-back rows exist only for them); `EvOwned` is never constructed |
+| `EvOwned` (utils_ev.rs:98) | not confirmed | named by `sys_event_add` (sys_net.rs:42, not a candidate row; only tests call it) and by aliases `evbase_unique_ptr`/`event_unique_ptr` used by 8 test files |
+| `Config` (values.rs:149) | confirmed | no error |
+
+Total: 23 confirmed, 4 not confirmed.
+
+### Trait-impl methods rustc does not report (B118 118-W3, Part A)
+
+Method: every `fn` declared inside a non-test `trait` of libtransmission was listed (339 names); for each, word occurrences on non-comment, non-`#[cfg(test)]` lines of libtransmission, daemon and utils sources, excluding `fn name` definition lines; names with at most 2 hits were read by hand and checked against tests. Result, trait methods with no caller in the non-test build:
+
+- No caller anywhere (tests included): `add_uint16_n`, `add_uint32_n`, `add_uint64_n` (tr_buffer.rs:599, 607, 615); `dns_lookup` (announcer.rs:313 default, announcer_udp.rs:1863, test mock announcer_udp_test.rs:210); `queue__2`, `run__2` (session_thread.rs:107, 111, trait decls only); `create__3` (timer.rs:181) and its only callee `set_callback__2` (timer.rs:135).
+- Only caller is a confirmed-dead function: `tr_webseed__virtual::get_view` (webseed.rs:56, 440, 700), called only by `tr_peerMgrWebseed` (peer_mgr.rs:5036).
+- Test-only: `set_retry_duration` (watchdir.rs:113, tests/watchdir_test.rs:163, 487).
+
+These are trait-method rows for DC-02/DC-03 (a trait method is removed from the trait and every impl). None was removed in this step.
+
+### tr_dht `self_` (B118 118-W3, Part A)
+
+`tr_dht_impl::self_` (tr_dht.rs:1582): written at tr_dht.rs:528 (null initialiser) and 546 (`(*this_ptr).self_ = this_ptr`), read nowhere; the one mention in tests/dht_test.rs:1563 is a comment. Dead (write-only); removed in DC-02.
+
 ## Candidates
 
 | item | file:line | evidence | production callers (must be 0) | tests removed or adapted | commit |
