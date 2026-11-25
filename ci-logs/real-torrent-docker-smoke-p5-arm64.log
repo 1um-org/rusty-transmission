@@ -1,117 +1,124 @@
-17:56:28 # real-torrent tag=docker-smoke-p5-arm64 selftest=1 variant=both impl=both deadline=1800s keep=0
-17:56:28 # git 153fc27  rust: image rusty-transmission/transmission:arm64  reference: rusty-transmission/reference:4.1.4 (sha256:1c38d3cb4e96)
-17:56:28 # network ua-net internal=true created_by_script=yes
-17:56:28 # selftest: generating payload and torrents
-17:56:29 # generated: {"infohash": "0bb38b28bee19cc156b837ac10094f1786519b38", "total": 31659427, "files": 7, "piece_length": 262144, "url_list": ["http://ua-web:8080/"]}
-17:56:30 seeder ua-seeder version 4.1.4 (0)
-17:56:31 seeder ready: seeding 31659427 bytes, listed by the tracker
-17:56:31 # torrent: infohash=0bb38b28bee19cc156b837ac10094f1786519b38 name='ua-selftest' files=7 total=31659427 bytes piece=262144 announce=http://ua-tracker:6969/announce webseeds=1
-17:56:31 # info-hash matches EXPECT_INFOHASH
-17:56:31 # EXPECT_CHECKSUMS: 7 entries
-17:56:31 # ==== ref
-17:56:32 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
-17:56:32 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
-17:56:32 daemon ua-ref: 4.1.4 (0)
-17:56:32 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
-17:56:37 progress  12.9% downloading t=   5.1s peers=1 (sending 0) webseeds_sending=1 down=1417 kB/s have=3932160 err=0
-17:56:42 progress  36.1% downloading t=  10.1s peers=1 (sending 0) webseeds_sending=1 down=1327 kB/s have=11272192 err=0
-17:56:44 CHECK ok   reached-100-percent: in 12.1s (deadline 1800s)
-17:56:44 downloaded_ever=31659427 bytes, bytes_to_client over sampled peers=17454499, peers seen=1, max webseeds sending=1
-17:56:44 web seed server: 14204928 bytes sent to 192.168.155.5=14204928
-17:56:44 CHECK ok   verify-ran: status passed through checking
-17:56:44 CHECK ok   verify-finished: seeding
-17:56:44 CHECK ok   percentDone=1: 1.0
-17:56:44 CHECK ok   haveValid=total: 31659427 of 31659427
-17:56:44 CHECK ok   error=0: 0 
-17:56:44 CHECK ok   corruptEver=0
-17:56:44 CHECK ok   rpc-file-count: 7 vs 7
-17:56:44 CHECK ok   rpc-files-complete
-17:56:44 CHECK ok   files-present: 7 of 7
-17:56:44 CHECK ok   file-sizes: all 7 match
-17:56:44 CHECK ok   no-leftover-files: extra files: none
-17:56:44 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
-17:56:44 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
-17:56:44 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
-17:56:44 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
-17:56:44 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
-17:56:44 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
-17:56:44 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
-17:56:44 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
-17:56:44 CHECK ok   torrent_stop: stopped
-17:56:44 RESULT impl=ref ok=True
-17:56:45 daemon ref exit code after SIGTERM: 0 (oom=false)
-17:56:45 ---- ref daemon log (last 40 lines)
-[2026-11-16T17:56:32.297+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
-[2026-11-16T17:56:32.297+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
-[2026-11-16T17:56:32.297+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
-[2026-11-16T17:56:32.297+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
-[2026-11-16T17:56:32.297+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
-[2026-11-16T17:56:32.297+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
-[2026-11-16T17:56:32.297+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
-[2026-11-16T17:56:32.297+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
-[2026-11-16T17:56:32.297+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
-[2026-11-16T17:56:32.297+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
-[2026-11-16T17:56:32.297+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
-[2026-11-16T17:56:32.297+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
-[2026-11-16T17:56:32.298+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
-[2026-11-16T17:56:44.623+0000] inf ua-selftest Pausing torrent (torrent.cc:712)
-[2026-11-16T17:56:44.800+0000] inf ua-selftest Pausing torrent (torrent.cc:712)
-[2026-11-16T17:56:45.206+0000] inf session.cc:1523 Transmission version 4.1.4 (0) shutting down (session.cc:1523)
-[2026-11-16T17:56:45.206+0000] inf rpc-server.cc:852 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:852)
+21:00:15 # real-torrent tag=docker-smoke-p5-arm64 selftest=1 variant=both impl=both deadline=1800s keep=0
+21:00:15 # git 0df6f1b11  rust: image rusty-transmission/transmission:arm64  reference: rusty-transmission/reference:4.1.4 (sha256:1c38d3cb4e96)
+21:00:15 # network ua-net internal=true created_by_script=yes
+21:00:15 # selftest: generating payload and torrents
+21:00:16 # generated: {"infohash": "0bb38b28bee19cc156b837ac10094f1786519b38", "total": 31659427, "files": 7, "piece_length": 262144, "url_list": ["http://ua-web:8080/"]}
+21:00:17 seeder ua-seeder version 4.1.4 (0)
+21:00:17 seeder ready: seeding 31659427 bytes, listed by the tracker
+21:00:18 # torrent: infohash=0bb38b28bee19cc156b837ac10094f1786519b38 name='ua-selftest' files=7 total=31659427 bytes piece=262144 announce=http://ua-tracker:6969/announce webseeds=1
+21:00:18 # info-hash matches EXPECT_INFOHASH
+21:00:18 # EXPECT_CHECKSUMS: 7 entries
+21:00:18 # ==== ref
+21:00:18 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+21:00:18 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+21:00:18 daemon ua-ref: 4.1.4 (0)
+21:00:18 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+21:00:23 progress  13.7% downloading t=   5.1s peers=1 (sending 0) webseeds_sending=1 down=1331 kB/s have=4194304 err=0
+21:00:28 progress  36.9% downloading t=  10.1s peers=1 (sending 1) webseeds_sending=1 down=1368 kB/s have=11534336 err=0
+21:00:30 CHECK ok   reached-100-percent: in 12.1s (deadline 1800s)
+21:00:30 downloaded_ever=31659427 bytes, bytes_to_client over sampled peers=17356195, peers seen=1, max webseeds sending=1
+21:00:30 web seed server: 14303232 bytes sent to 192.168.156.5=14303232
+21:00:30 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+21:00:30 CHECK ok   verify-finished: seeding
+21:00:30 CHECK ok   percentDone=1: 1.0
+21:00:30 CHECK ok   haveValid=total: 31659427 of 31659427
+21:00:30 CHECK ok   error=0: 0 
+21:00:30 CHECK ok   corruptEver=0
+21:00:30 CHECK ok   rpc-file-count: 7 vs 7
+21:00:30 CHECK ok   rpc-files-complete
+21:00:30 CHECK ok   files-present: 7 of 7
+21:00:30 CHECK ok   file-sizes: all 7 match
+21:00:30 CHECK ok   no-leftover-files: extra files: none
+21:00:30 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+21:00:30 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+21:00:30 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+21:00:30 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+21:00:30 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+21:00:30 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+21:00:30 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+21:00:30 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+21:00:30 CHECK ok   torrent_stop: stopped
+21:00:31 RESULT impl=ref ok=True
+21:00:31 daemon ref exit code after SIGTERM: 0 (oom=false)
+21:00:31 ---- ref daemon log (last 40 lines)
+[2026-11-25T21:00:18.396+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-25T21:00:18.396+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-25T21:00:18.396+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-25T21:00:18.396+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-25T21:00:18.396+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-25T21:00:18.396+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-25T21:00:18.396+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-25T21:00:18.396+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-25T21:00:18.396+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-25T21:00:18.396+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-25T21:00:18.396+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-25T21:00:18.396+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-25T21:00:18.396+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-25T21:00:30.693+0000] inf ua-selftest Pausing torrent (torrent.cc:712)
+[2026-11-25T21:00:30.899+0000] inf ua-selftest Pausing torrent (torrent.cc:712)
+[2026-11-25T21:00:31.240+0000] inf session.cc:1523 Transmission version 4.1.4 (0) shutting down (session.cc:1523)
+[2026-11-25T21:00:31.240+0000] inf rpc-server.cc:852 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:852)
 Closing transmission session... done.
-17:56:45 ---- end of ref daemon log
-17:56:45 # ==== rust
-17:56:46 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
-17:56:46 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
-17:56:46 daemon ua-rust: 4.1.4 (0)
-17:56:46 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
-17:56:51 progress  12.7% downloading t=   5.0s peers=1 (sending 0) webseeds_sending=1 down=1409 kB/s have=3932160 err=0
-17:56:56 progress  34.4% downloading t=  10.1s peers=1 (sending 0) webseeds_sending=1 down=1540 kB/s have=10747904 err=0
-17:56:58 CHECK ok   reached-100-percent: in 12.1s (deadline 1800s)
-17:56:58 downloaded_ever=31659427 bytes, bytes_to_client over sampled peers=17290659, peers seen=1, max webseeds sending=1
-17:56:58 web seed server: 14368768 bytes sent to 192.168.155.5=14368768
-17:56:58 CHECK ok   verify-ran: status passed through checking
-17:56:58 CHECK ok   verify-finished: seeding
-17:56:58 CHECK ok   percentDone=1: 1.0
-17:56:58 CHECK ok   haveValid=total: 31659427 of 31659427
-17:56:58 CHECK ok   error=0: 0 
-17:56:58 CHECK ok   corruptEver=0
-17:56:58 CHECK ok   rpc-file-count: 7 vs 7
-17:56:58 CHECK ok   rpc-files-complete
-17:56:58 CHECK ok   files-present: 7 of 7
-17:56:58 CHECK ok   file-sizes: all 7 match
-17:56:58 CHECK ok   no-leftover-files: extra files: none
-17:56:58 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
-17:56:58 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
-17:56:58 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
-17:56:58 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
-17:56:58 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
-17:56:58 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
-17:56:58 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
-17:56:58 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
-17:56:58 CHECK ok   torrent_stop: stopped
-17:56:58 RESULT impl=rust ok=True
-17:56:59 daemon rust exit code after SIGTERM: 0 (oom=false)
-17:56:59 ---- rust daemon log (last 40 lines)
-[2026-11-16T17:56:46.283+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
-[2026-11-16T17:56:46.283+0000] inf session.rs:4509 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4509)
-[2026-11-16T17:56:46.283+0000] inf session.rs:4509 Listening to incoming peer connections on [::]:51413 (session.rs:4509)
-[2026-11-16T17:56:46.283+0000] inf tr_udp.rs:435 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:435)
-[2026-11-16T17:56:46.283+0000] inf tr_udp.rs:514 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:514)
-[2026-11-16T17:56:46.283+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
-[2026-11-16T17:56:46.283+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
-[2026-11-16T17:56:46.283+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
-[2026-11-16T17:56:46.283+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
-[2026-11-16T17:56:46.283+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
-[2026-11-16T17:56:46.283+0000] inf rpc_server.rs:2534 Serving RPC and Web requests from '/usr/share/transmission/public_html' (rpc_server.rs:2534)
-[2026-11-16T17:56:46.283+0000] inf daemon.rs:1762 Loading settings from '/cfg' (daemon.rs:1762)
-[2026-11-16T17:56:46.284+0000] ERR utils.rs:676 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:676)
-[2026-11-16T17:56:58.600+0000] inf ua-selftest Pausing torrent (torrent.rs:4287)
-[2026-11-16T17:56:58.783+0000] inf ua-selftest Pausing torrent (torrent.rs:4287)
-[2026-11-16T17:56:59.142+0000] inf session.rs:6587 Transmission version 4.1.4 (0) shutting down (session.rs:6587)
-[2026-11-16T17:56:59.142+0000] inf rpc_server.rs:2179 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2179)
+21:00:31 ---- end of ref daemon log
+21:00:31 # ==== rust
+21:00:32 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+21:00:32 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+21:00:32 daemon ua-rust: 4.1.4 (0)
+21:00:32 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+21:00:37 progress  12.7% downloading t=   5.1s peers=1 (sending 0) webseeds_sending=1 down=1417 kB/s have=3932160 err=0
+21:00:42 progress  36.1% downloading t=  10.1s peers=1 (sending 1) webseeds_sending=1 down=1375 kB/s have=11272192 err=0
+21:00:44 CHECK ok   reached-100-percent: in 12.2s (deadline 1800s)
+21:00:44 downloaded_ever=31659427 bytes, bytes_to_client over sampled peers=17503651, peers seen=1, max webseeds sending=1
+21:00:44 web seed server: 14155776 bytes sent to 192.168.156.5=14155776
+21:00:44 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+21:00:44 CHECK ok   verify-finished: seeding
+21:00:44 CHECK ok   percentDone=1: 1.0
+21:00:44 CHECK ok   haveValid=total: 31659427 of 31659427
+21:00:44 CHECK ok   error=0: 0 
+21:00:44 CHECK ok   corruptEver=0
+21:00:44 CHECK ok   rpc-file-count: 7 vs 7
+21:00:44 CHECK ok   rpc-files-complete
+21:00:44 CHECK ok   files-present: 7 of 7
+21:00:44 CHECK ok   file-sizes: all 7 match
+21:00:44 CHECK ok   no-leftover-files: extra files: none
+21:00:44 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+21:00:44 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+21:00:44 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+21:00:44 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+21:00:44 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+21:00:44 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+21:00:44 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+21:00:44 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+21:00:44 CHECK ok   torrent_stop: stopped
+21:00:44 RESULT impl=rust ok=True
+21:00:45 daemon rust exit code after SIGTERM: 0 (oom=false)
+21:00:45 ---- rust daemon log (last 40 lines)
+[2026-11-25T21:00:32.130+0000] inf session.rs:4738 Transmission version 4.1.4 (0) starting (session.rs:4738)
+[2026-11-25T21:00:32.130+0000] ERR ip_cache.rs:803 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:803)
+[2026-11-25T21:00:32.130+0000] inf session.rs:4328 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4328)
+[2026-11-25T21:00:32.130+0000] inf session.rs:4328 Listening to incoming peer connections on [::]:51413 (session.rs:4328)
+[2026-11-25T21:00:32.130+0000] inf tr_udp.rs:562 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:562)
+[2026-11-25T21:00:32.130+0000] inf tr_udp.rs:641 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:641)
+[2026-11-25T21:00:32.130+0000] inf rpc_server.rs:2447 Added '127.0.0.1' to host whitelist (rpc_server.rs:2447)
+[2026-11-25T21:00:32.130+0000] inf rpc_server.rs:2447 Added '::1' to host whitelist (rpc_server.rs:2447)
+[2026-11-25T21:00:32.130+0000] inf rpc_server.rs:2741 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2741)
+[2026-11-25T21:00:32.130+0000] WRN rpc_server.rs:2767 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2767)
+[2026-11-25T21:00:32.130+0000] inf rpc_server.rs:2779 Serving RPC and Web requests from '/usr/share/transmission/public_html' (rpc_server.rs:2779)
+[2026-11-25T21:00:32.130+0000] inf rpc_server.rs:2343 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2343)
+[2026-11-25T21:00:32.130+0000] inf daemon.rs:932 Loading settings from '/cfg' (daemon.rs:932)
+[2026-11-25T21:00:32.130+0000] ERR utils.rs:698 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:698)
+[2026-11-25T21:00:44.443+0000] inf ua-selftest Pausing torrent (torrent.rs:4589)
+[2026-11-25T21:00:32.129+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-25T21:00:32.129+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-25T21:00:32.129+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-25T21:00:32.129+0000] rpc_server.rs:2447: Added '127.0.0.1' to host whitelist
+[2026-11-25T21:00:32.129+0000] rpc_server.rs:2447: Added '::1' to host whitelist
+[2026-11-25T21:00:32.129+0000] rpc_server.rs:2779: Serving RPC and Web requests from '/usr/share/transmission/public_html'
 Closing transmission session... done.
-17:56:59 ---- end of rust daemon log
-17:56:59 # ==== compare
-17:56:59 compared 7 files: SHA-256 identical between ref and rust
+[2026-11-25T21:00:44.633+0000] inf ua-selftest Pausing torrent (torrent.rs:4589)
+[2026-11-25T21:00:44.954+0000] inf session.rs:6853 Transmission version 4.1.4 (0) shutting down (session.rs:6853)
+[2026-11-25T21:00:44.954+0000] inf rpc_server.rs:2405 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2405)
+21:00:45 ---- end of rust daemon log
+21:00:45 # ==== compare
+21:00:45 compared 7 files: SHA-256 identical between ref and rust
 REAL-TORRENT PASS
