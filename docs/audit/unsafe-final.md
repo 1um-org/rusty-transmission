@@ -10,13 +10,13 @@
 
 | Measure | Count | Method |
 |---|---|---|
-| Total `unsafe` (scanned) | 2552 | `TOTAL` line of count-unsafe |
-| SAFETY notes | 2597 | `TOTAL` line of count-unsafe |
+| Total `unsafe` (scanned) | 2554 | `TOTAL` line of count-unsafe (B122 re-run, `ci-logs/B122-pre-unsafe.log`) |
+| SAFETY notes | 2599 | `TOTAL` line of count-unsafe (B122 re-run) |
 | Production | 1440 | Sum of per-file rows, production files (57 files) |
-| Tests | 1112 | Sum of per-file rows, test files (112 files) |
+| Tests | 1114 | Sum of per-file rows, test files (112 files) |
 | shim/ (approximate) | 82 unsafe, 64 SAFETY | Plain grep, comment-only lines skipped; not in the script's scan |
 
-Production/tests split method: a file counts as a test file when its path has a `tests/` or `test/` directory, or its name ends in `_test.rs`, `_regress.rs`, `_model.rs` or `_libtests.rs`, or it contains `test` in its name. Every other file is production. The split gives 1440 production and 1112 tests, which matches the worker figure. SAFETY sums by the same split: 1458 production, 1139 tests (total 2597).
+Production/tests split method: a file counts as a test file when its path has a `tests/` or `test/` directory, or its name ends in `_test.rs`, `_regress.rs`, `_model.rs` or `_libtests.rs`, or it contains `test` in its name. Every other file is production. The split gives 1440 production and 1114 tests (B122 re-run; 1112 before the rebase), which matches the worker figure. SAFETY sums by the same split: 1458 production, 1141 tests (total 2599; 2597 before the rebase).
 
 Per crate and kind (the same split):
 
@@ -25,7 +25,7 @@ Per crate and kind (the same split):
 | daemon (production) | 2 | 33 | 33 |
 | utils (production) | 4 | 5 | 5 |
 | libtransmission src (production) | 51 | 1402 | 1420 |
-| libtransmission tests | 112 | 1112 | 1139 |
+| libtransmission tests | 112 | 1114 | 1141 |
 
 ## Before and after
 
@@ -34,8 +34,11 @@ Per crate and kind (the same split):
 | A106 landing (D-19069) | 2450 | 1381 | 1069 | Base |
 | C115 (RS-18) | 2563 | | | +113 through the callers' blocks: RS-18 turns 43 pointer-argument functions into `unsafe fn` (D-19069 (5)) |
 | B118 after DC-01..DC-04 | 2552 | 1440 | 1112 | -11 from the DC-01..DC-03 removals |
+| B118 rebased onto port eadd92429 (COORD 122, head 85b5f6d4e) | 2554 | 1440 | 1114 | +2 in tests/bug86_regress.rs (lines 117 and 429, per-test counter statics) |
 
 Note: the production/tests split for C115 is not in the sources, so it is left blank.
+
+The +2 come from `crates/libtransmission/src/tests/bug86_regress.rs` (lines 117 and 429), which picked up the per-test counter statics that `port` landed through HK-55/HK-58; this is test code only, and the rebased B118 head 85b5f6d4e carries it. The announcer_udp_test.rs count is unchanged at 4.
 
 ## RS-01 lint blocks
 
@@ -47,7 +50,7 @@ Note: the production/tests split for C115 is not in the sources, so it is left b
 | Module | Files | unsafe | SAFETY |
 |---|---|---|---|
 | libtransmission/src (production) | 51 | 1402 | 1420 |
-| libtransmission/src/tests | 112 | 1112 | 1139 |
+| libtransmission/src/tests | 112 | 1114 | 1141 |
 | daemon/src | 2 | 33 | 33 |
 | utils/src | 4 | 5 | 5 |
 
@@ -67,7 +70,7 @@ Note: the production/tests split for C115 is not in the sources, so it is left b
 | 10 | crates/libtransmission/src/tr_dht.rs | 44 | 51 |
 | 11 | crates/libtransmission/src/tr_utp.rs | 40 | 40 |
 | 12 | crates/libtransmission/src/tests/rw31c_peer_io.rs | 39 | 39 |
-| 13 | crates/libtransmission/src/tests/bug86_regress.rs | 36 | 36 |
+| 13 | crates/libtransmission/src/tests/bug86_regress.rs | 38 | 38 |
 | 14 | crates/libtransmission/src/tests/peer_msgs_test.rs | 35 | 35 |
 | 15 | crates/libtransmission/src/rpcimpl.rs | 33 | 33 |
 | 16 | crates/libtransmission/src/tests/rw19c_regress.rs | 32 | 32 |

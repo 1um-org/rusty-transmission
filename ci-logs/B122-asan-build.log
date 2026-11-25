@@ -1,0 +1,10 @@
+=== asan build 2026-11-25T20:54:11Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.25s
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.48s
+test binaries: 52

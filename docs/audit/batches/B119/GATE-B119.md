@@ -26,6 +26,7 @@ Worktree target/wt/A98-S9, branch B118. Code = B118 baf3b6b98 on C115 dc507e28e 
 ## Findings
 - Miri new rows vs A114 (homes): TimerTest_destroyedTimersStop = HK-54 (base load row: head 2/3 then 5/6, port 3/3 then 5/6; the :656 assertion is before the destroy, so the counted call came before it: lateness). TimerTest_RW31_timerSetFromInsideCallback = HK-56 (head 0/3, port 0/3 under SB; alternating runs head 5/6, port 4/6): explained row of DEV timer_ev.005, no product change. Six TB rw31f_golden rows (f1e, f1h, l2, l5b, t2, t7) are load rows of the full run at load 7-13, 3/3 alone (HK-54 finding). Logs miri-B119-rows-*, miri-B119-mbase*, miri-B119-head2*/base2* (base runs on branch B119-mbase).
 - test-names mislabelling by the old tool = HK-57 (fixed on port in 6bbbd8819).
+- Rebase onto port eadd92429 (COORD 122): head 85b5f6d4e; code diff vs baf3b6b98 = announcer_udp_test.rs, bug86_regress.rs, scripts/test-names.py only, each equal to port's (HK-55, HK-57, HK-58). Re-run on 85b5f6d4e: pre-checks fmt/clippy/check rc 0, unsafe 2554 (+2 tests, see unsafe-final.md); modules natively announcer_udp_test 17/0, bug86_regress 20/0; ASan groups of both rc 0. All other gates stand by this diff stat; GPe still held for the user.
 - GPe is not run: held for the user (D-19075).
 
 ## Refusals and slips
