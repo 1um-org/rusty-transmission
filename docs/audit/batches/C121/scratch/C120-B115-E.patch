@@ -1,0 +1,138 @@
+diff --git a/crates/daemon/tests/rw25_daemon.rs b/crates/daemon/tests/rw25_daemon.rs
+index 0e277ff3f..930704d39 100644
+--- a/crates/daemon/tests/rw25_daemon.rs
++++ b/crates/daemon/tests/rw25_daemon.rs
+@@ -202,6 +202,19 @@ fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
+     let out = cfg.join(format!("{tag}.stdout"));
+     let err = cfg.join(format!("{tag}.stderr"));
+     let (rpc_port, peer_port) = two_free_ports();
++    // E1 scratch (C120): force the HK-50/BUG-115 port collision. The probe sockets are already dropped here (the window
++    // of two_free_ports); publish a's rpc port, then wait until the other test binary holds it, before a binds.
++    if tag == "a" {
++        if let Ok(f) = std::env::var("RW_FORCE_PORT_FILE") {
++            std::fs::write(&f, rpc_port.to_string()).unwrap();
++            let held = format!("{f}.held");
++            let end = Instant::now() + Duration::from_secs(60);
++            while !Path::new(&held).exists() && Instant::now() < end {
++                std::thread::park_timeout(Duration::from_millis(20));
++            }
++            assert!(Path::new(&held).exists(), "other side never held the port");
++        }
++    }
+     let child = bin()
+         .env("HOME", cfg)
+         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
+@@ -358,8 +371,14 @@ fn rw25_lock_contended_start_exits_1() {
+     let mut b = start(&cfg, "b", &[]);
+     let code = b.wait(60);
+     let berr = b.stderr();
++    let _ = b.child.kill(); // E1 scratch: do not leave a normally started b running after a failure
+     a.signal(libc::SIGTERM);
+-    assert_eq!(a.wait(30), Some(0));
++    let acode = a.wait(30);
++    if std::env::var("RW_FORCE_PORT_FILE").is_ok() {
++        eprintln!("E1 A_STDOUT: {:?}", a.stdout());
++        eprintln!("E1 A_STDERR_TAIL: {:?}", a.stderr());
++    }
++    assert_eq!(acode, Some(0));
+     assert_eq!(code, Some(1), "{berr}");
+     assert!(
+         berr.contains("Waiting for another process to release '"),
+diff --git a/crates/daemon/tests/rw31e_daemon.rs b/crates/daemon/tests/rw31e_daemon.rs
+index bb055919a..d3ce5946a 100644
+--- a/crates/daemon/tests/rw31e_daemon.rs
++++ b/crates/daemon/tests/rw31e_daemon.rs
+@@ -239,10 +239,47 @@ fn rw31e_rpc_session_close_exits_zero() {
+ 
+ /// `start` with the child pinned to one CPU (the lowest one this thread may run on), set in the child before exec.
+ fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
++    start_pinned_with(cfg, tag, None)
++}
++
++/// E1 scratch (C120): bind+hold 0.0.0.0:P exactly like held_port (SO_REUSEADDR, never listens). Returns the fd.
++fn hold_exact(port: u16) -> i32 {
++    // SAFETY: as held_port.
++    unsafe {
++        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
++        assert!(fd >= 0);
++        let one: libc::c_int = 1;
++        assert_eq!(
++            libc::setsockopt(
++                fd,
++                libc::SOL_SOCKET,
++                libc::SO_REUSEADDR,
++                &one as *const _ as *const libc::c_void,
++                std::mem::size_of::<libc::c_int>() as libc::socklen_t
++            ),
++            0
++        );
++        let mut sa: libc::sockaddr_in = std::mem::zeroed();
++        sa.sin_family = libc::AF_INET as libc::sa_family_t;
++        sa.sin_port = port.to_be();
++        let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
++        assert_eq!(
++            libc::bind(fd, &sa as *const _ as *const libc::sockaddr, len),
++            0,
++            "E1: bind of forced port {port} failed"
++        );
++        fd
++    }
++}
++
++fn start_pinned_with(cfg: &Path, tag: &str, forced: Option<u16>) -> Daemon {
+     use std::os::unix::process::CommandExt;
+     let out = cfg.join(format!("{tag}.stdout"));
+     let err = cfg.join(format!("{tag}.stderr"));
+-    let (rpc_port, peer_port) = two_free_ports();
++    let (mut rpc_port, peer_port) = two_free_ports();
++    if let Some(p) = forced {
++        rpc_port = p;
++    }
+     // SAFETY: cpu_set_t is plain data (all-zero is the empty set); sched_getaffinity (pid 0: the calling thread) writes
+     // at most its size into `allowed`; the CPU_* macros index below CPU_SETSIZE.
+     let one: libc::cpu_set_t = unsafe {
+@@ -298,7 +335,43 @@ fn rw31e_session_close_always_answers_200() {
+     let mut failed = Vec::new();
+     for round in 0..rounds {
+         let cfg = tmp(&format!("close{round}"));
+-        let mut d = start_pinned(&cfg, "a");
++        let mut forced = None;
++        if round == 0 {
++            if let Ok(f) = std::env::var("RW_FORCE_PORT_FILE") {
++                let end = Instant::now() + Duration::from_secs(60);
++                while !Path::new(&f).exists() && Instant::now() < end {
++                    std::thread::park_timeout(Duration::from_millis(20));
++                }
++                let p: u16 = loop {
++                    if let Ok(t) = std::fs::read_to_string(&f) {
++                        if let Ok(p) = t.trim().parse() {
++                            break p;
++                        }
++                    }
++                    assert!(Instant::now() < end, "E1: no port file");
++                    std::thread::park_timeout(Duration::from_millis(5));
++                };
++                let fd = hold_exact(p);
++                HELD.lock().unwrap_or_else(|e| e.into_inner()).push(fd);
++                std::fs::write(format!("{f}.held"), "1").unwrap();
++                // spawn d only once a's listener answers on P
++                let end = Instant::now() + Duration::from_secs(60);
++                loop {
++                    if std::net::TcpStream::connect_timeout(
++                        &std::net::SocketAddr::from(([127, 0, 0, 1], p)),
++                        Duration::from_millis(200),
++                    )
++                    .is_ok()
++                    {
++                        break;
++                    }
++                    assert!(Instant::now() < end, "E1: nothing listens on {p}");
++                    std::thread::park_timeout(Duration::from_millis(20));
++                }
++                forced = Some(p);
++            }
++        }
++        let mut d = start_pinned_with(&cfg, "a", forced);
+         let sid = session_id(&d, &cfg);
+         let (status, resp) = rpc_post(d.rpc_port, SESSION_CLOSE, Some(&sid));
+         let code = d.wait(30);

@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/tests/bug110_regress.rs b/crates/libtransmission/src/tests/bug110_regress.rs
+index b9a0466c7..f88cb9e2a 100644
+--- a/crates/libtransmission/src/tests/bug110_regress.rs
++++ b/crates/libtransmission/src/tests/bug110_regress.rs
+@@ -143,6 +143,8 @@ linux_only! {
+             },
+             tr_web__FetchOptions::DefaultTimeoutSecs,
+         ));
++        // BUG-116 forcing: let the curl thread pass its first deadline check and go idle before the deadline is stored
++        std::thread::sleep(Duration::from_millis(300));
+         web.startShutdown(milliseconds(10000));
+         gate.store(true, SeqCst);
+         wait_for_abort();

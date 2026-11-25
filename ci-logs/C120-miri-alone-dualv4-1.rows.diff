@@ -1,0 +1,226 @@
+diff --git a/ci-logs/miri-p4.log b/ci-logs/miri-p4.log
+index 014cd9c86..024eb445d 100644
+--- a/ci-logs/miri-p4.log
++++ b/ci-logs/miri-p4.log
+@@ -30170,3 +30170,221 @@ tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles	unsu
+       1 test-failed
+      51 timeout
+     284 unsupported
++=== miri.sh 2026-11-25T19:25:07Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  -Zmiri-seed=1001' timeout=300s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful	test-failed
++--- full output: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful (file: /w/target/linux-nightly/miri-out/tests__announcer_udp_test__AnnouncerUdpTest_announceDualStackOnlyIPv4Successful.txt)
++    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
++     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
++
++running 1 test
++test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... warning: sharing memory with a native function called via FFI
++  --> /w/vendor/openssl/src/rand.rs:36:13
++   |
++36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
++   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
++   |
++   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
++   = help: in particular, Miri assumes that the native call initializes all memory it has access to
++   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
++   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
++   = note: this warning is only shown once per program execution
++   = note: this is on thread `tests::announce`
++   = note: stack backtrace:
++           0: openssl::rand::rand_bytes
++               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
++           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
++               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
++           2: crypto_utils::tr_rand_buffer_slice
++               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
++           3: session::tr_peerIdInit
++               at crates/libtransmission/src/session.rs:3860:5: 3860:45
++           4: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful::{closure#0}
++               at crates/libtransmission/src/tests/announcer_udp_test.rs:1905:23: 1905:38
++           5: shim::gtest::run_fixture::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>::{closure#3}
++               at crates/libtransmission/src/shim/gtest.rs:740:46: 740:59
++           6: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}> as std::ops::FnOnce<()>>::call_once
++               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
++           7: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
++               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
++           8: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>>
++               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
++           9: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
++               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
++           10: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>
++               at crates/libtransmission/src/shim/gtest.rs:626:5: 626:38
++           11: shim::gtest::run_fixture::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
++               at crates/libtransmission/src/shim/gtest.rs:740:37: 740:60
++           12: shim::gtest::run_test_f::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
++               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
++           13: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful
++               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
++           14: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful::{closure#0}
++               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
++
++warning: integer-to-pointer cast
++   --> crates/libtransmission/src/timer_ev.rs:636:47
++    |
++636 |                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
++    |                                               ^^^^^^^^^^^^^^^^^^^^^ integer-to-pointer cast
++    |
++    = help: this program is using integer-to-pointer casts or (equivalently) `ptr::with_exposed_provenance`, which means that Miri might miss pointer bugs in this program
++    = help: see https://doc.rust-lang.org/nightly/std/ptr/fn.with_exposed_provenance.html for more details on that operation
++    = help: to ensure that Miri does not miss bugs in your program, use Strict Provenance APIs (https://doc.rust-lang.org/nightly/std/ptr/index.html#strict-provenance, https://crates.io/crates/sptr) instead
++    = help: you can then set `MIRIFLAGS=-Zmiri-strict-provenance` to ensure you are not relying on `with_exposed_provenance` semantics
++    = help: alternatively, `MIRIFLAGS=-Zmiri-permissive-provenance` disables this warning
++    = note: this is on thread `tests::announce`
++    = note: stack backtrace:
++            0: timer_ev::Bridge::arm::{closure#0}::{closure#0}
++                at crates/libtransmission/src/timer_ev.rs:636:47: 636:68
++            1: <std::boxed::Box<dyn std::ops::FnMut(i32, i16) + std::marker::Send> as std::ops::FnMut<(i32, i16)>>::call_mut
++                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9: 2473:49
++            2: ev_loop::LoopCore::call
++                at crates/libtransmission/src/ev_loop.rs:555:17: 555:35
++            3: ev_loop::LoopCore::fire
++                at crates/libtransmission/src/ev_loop.rs:901:13: 901:28
++            4: ev_loop::LoopCore::run_loop
++                at crates/libtransmission/src/ev_loop.rs:681:22: 681:47
++            5: ev_loop::evcompat::event_base_loop
++                at crates/libtransmission/src/ev_loop.rs:1513:36: 1513:56
++            6: tests::test_fixtures::waitFor__3::{closure#0}
++                at crates/libtransmission/src/tests/test_fixtures.rs:240:14: 240:74
++            7: tests::test_fixtures::wait_until
++                at crates/libtransmission/src/tests/test_fixtures.rs:179:9: 179:15
++            8: tests::test_fixtures::waitFor__3
++                at crates/libtransmission/src/tests/test_fixtures.rs:238:8: 241:3
++            9: tests::announcer_udp_test::AnnouncerUdpTest::waitForAnnouncerToSendMessage
++                at crates/libtransmission/src/tests/announcer_udp_test.rs:512:22: 512:126
++            10: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful::{closure#0}
++                at crates/libtransmission/src/tests/announcer_udp_test.rs:1975:80: 1975:207
++            11: shim::gtest::run_fixture::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>::{closure#3}
++                at crates/libtransmission/src/shim/gtest.rs:740:46: 740:59
++            12: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}> as std::ops::FnOnce<()>>::call_once
++                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
++            13: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
++                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
++            14: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>>
++                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
++            15: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
++                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
++            16: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>
++                at crates/libtransmission/src/shim/gtest.rs:626:5: 626:38
++            17: shim::gtest::run_fixture::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
++                at crates/libtransmission/src/shim/gtest.rs:740:37: 740:60
++            18: shim::gtest::run_test_f::<tests::announcer_udp_test::AnnouncerUdpTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
++                at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
++            19: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful
++                at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
++            20: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful::{closure#0}
++                at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
++
++FAILED
++
++failures:
++
++---- tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful stdout ----
++
++thread 'tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful' (142) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
++crates/libtransmission/src/tests/announcer_udp_test.rs:396: Failure
++Expected: (Self::ProtocolId) == (buf.to_uint64()), actual: 4497486125440 vs 18154047600694162639
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:397: Failure
++Expected: (Self::ConnectAction) == (buf.to_uint32()), actual: 0 vs 1
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:760: Failure
++Expected: (Self::AnnounceAction) == (req.action), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:761: Failure
++Expected: (connection_id) == (req.connection_id), actual: 0 vs 4497486125440
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:669: Failure
++Expected: (Self::AnnounceAction) == (actual.action), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:670: Failure
++Expected: (expected.info_hash) == (actual.info_hash), actual: [153, 136, 45, 109, 155, 29, 109, 49, 182, 61, 175, 86, 14, 26, 15, 232, 96, 140, 248, 248] vs "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:671: Failure
++Expected: (expected.peer_id) == (actual.peer_id), actual: "-TR4140-8zau3gsl0pdr" vs "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:672: Failure
++Expected: (expected.down) == (actual.downloaded), actual: 2 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:673: Failure
++Expected: (expected.leftUntilComplete) == (actual.left), actual: 100 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:674: Failure
++Expected: (expected.up) == (actual.uploaded), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:677: Failure
++Expected: (expected.key) == (actual.key as i32 as u32), actual: 51966 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:678: Failure
++Expected: (expected.numwant) == (actual.num_want as i64), actual: 20 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:679: Failure
++Expected: (expected.port.host()) == (actual.port), actual: 80 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:2048: Failure
++Value of: if ipp == TR_AF_INET6.0 as usize { !has_response } else { has_response }
++  Actual: false
++Expected: true
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:760: Failure
++Expected: (Self::AnnounceAction) == (req.action), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:761: Failure
++Expected: (connection_id) == (req.connection_id), actual: 0 vs 4497486125440
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:669: Failure
++Expected: (Self::AnnounceAction) == (actual.action), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:670: Failure
++Expected: (expected.info_hash) == (actual.info_hash), actual: [153, 136, 45, 109, 155, 29, 109, 49, 182, 61, 175, 86, 14, 26, 15, 232, 96, 140, 248, 248] vs "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:671: Failure
++Expected: (expected.peer_id) == (actual.peer_id), actual: "-TR4140-8zau3gsl0pdr" vs "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:672: Failure
++Expected: (expected.down) == (actual.downloaded), actual: 2 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:673: Failure
++Expected: (expected.leftUntilComplete) == (actual.left), actual: 100 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:674: Failure
++Expected: (expected.up) == (actual.uploaded), actual: 1 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:677: Failure
++Expected: (expected.key) == (actual.key as i32 as u32), actual: 51966 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:678: Failure
++Expected: (expected.numwant) == (actual.num_want as i64), actual: 20 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:679: Failure
++Expected: (expected.port.host()) == (actual.port), actual: 80 vs 0
++
++crates/libtransmission/src/tests/announcer_udp_test.rs:2048: Failure
++Value of: if ipp == TR_AF_INET6.0 as usize { !has_response } else { has_response }
++  Actual: false
++Expected: true
++
++[  FAILED  ] AnnouncerUdpTest.announceDualStackOnlyIPv4Successful (26 failure(s))
++note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
++note: in Miri, you may have to set `MIRIFLAGS=-Zmiri-env-forward=RUST_BACKTRACE` for the environment variable to have an effect
++
++
++failures:
++    tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful
++
++test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2238 filtered out; finished in 12.25s
++
++error: test failed, to rerun pass `-p libtransmission --lib`
++=== summary
++    321 clean
++     48 ffi
++     21 ignored
++      5 other
++      8 test-failed
++     42 timeout
++    175 unsupported
++FAIL: tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful [test-failed]
++=== miri run: failing rows=1 known=0 xargs_rc=0

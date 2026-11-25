@@ -270,6 +270,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix: none to the logic. Under Miri only both tests are skipped (`#[cfg_attr(miri, ignore = ...)]`, DEVIATIONS announcer_udp_test.005, .006); native code token-identical (scripts/c108-m2-native-identity.py).
 - Status: closed (cell C100), record only; landed, D-11800.
 - Status: closed (cell C100), record only.
+- C115 (COORD 120 worker 120-M6, 2026-11-25): AnnouncerUdpTest_announceDualStackOnlyIPv4Successful failed alone on its first SB seed-1001 run on C120-H55 (5a22d04a0): announcer_udp_test.rs:396 ProtocolId mismatch, then :397 "ConnectAction 0 vs 1"; OWNER ruling: HK-44, base row (fails on `port` too). Logs ci-logs/C120-miri-alone-dualv4-1.{log,log.rc,rows.diff}.
 
 ### HK-35 rw31d free_port race and a48 silent skip without IPv6 (OWNER ruling, cell B103)
 - What: (1) the rw31d test helper `free_port()` releases the port before the server binds it, so another process or test can take it (same class as HK-31); (2) the a48 test skips silently on a host without IPv6, so a missing IPv6 path looks like a pass.

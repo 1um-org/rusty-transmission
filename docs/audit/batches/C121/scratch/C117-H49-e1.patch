@@ -1,0 +1,12 @@
+diff --git a/crates/libtransmission/src/tests/rw20c_regress.rs b/crates/libtransmission/src/tests/rw20c_regress.rs
+index b024e47d1..2a569674b 100644
+--- a/crates/libtransmission/src/tests/rw20c_regress.rs
++++ b/crates/libtransmission/src/tests/rw20c_regress.rs
+@@ -387,6 +387,7 @@ TEST_F!(
+             .as_ref()
+             .unwrap()
+             .is_idle());
++        { let mut b = [0u8; 64]; let mut i = 0; while sock.peek_from(&mut b).is_err() { assert!(i < 300); i += 1; rw20c_upkeep(tor); std::thread::sleep(std::time::Duration::from_millis(10)); } tr_timeUpdate(crate::shim::time_now() + 100); rw20c_upkeep(tor); tr_timeUpdate(crate::shim::time_now()); }
+         ASSERT_TRUE!(rw20c_wait_connect(tor, &sock));
+         EXPECT_TRUE!(log.borrow().is_empty());
+         let l2 = log.clone();

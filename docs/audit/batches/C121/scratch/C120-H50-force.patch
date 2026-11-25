@@ -1,0 +1,366 @@
+diff --git a/crates/daemon/tests/bug89_daemon.rs b/crates/daemon/tests/bug89_daemon.rs
+index d4887adeb..8b183fa02 100644
+--- a/crates/daemon/tests/bug89_daemon.rs
++++ b/crates/daemon/tests/bug89_daemon.rs
+@@ -25,16 +25,9 @@ impl Drop for Daemon {
+     }
+ }
+ 
+-/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
+-/// (same fix as rw25_daemon.rs, HK-31: two sequential free_port() calls could give -p and -P the same port).
+-fn two_free_ports() -> (u16, u16) {
+-    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+-    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+-    (
+-        a.local_addr().unwrap().port(),
+-        b.local_addr().unwrap().port(),
+-    )
+-}
++// HK-50: two_free_ports moved to tests/common/ports.rs (same dropped-probe window as rw25_daemon.rs had).
++mod common;
++use common::ports::two_free_ports;
+ 
+ /// One HTTP/1.1 POST to the RPC endpoint. Returns (status, raw response); (0, "") when the connection fails.
+ fn rpc_post(port: u16, body: &str, session_id: Option<&str>) -> (u16, String) {
+diff --git a/crates/daemon/tests/common/mod.rs b/crates/daemon/tests/common/mod.rs
+new file mode 100644
+index 000000000..052613f06
+--- /dev/null
++++ b/crates/daemon/tests/common/mod.rs
+@@ -0,0 +1,3 @@
++// Shared helpers of the daemon test binaries (HK-50). Included with `mod common;`.
++#![allow(dead_code)]
++pub mod ports;
+diff --git a/crates/daemon/tests/common/ports.rs b/crates/daemon/tests/common/ports.rs
+new file mode 100644
+index 000000000..e18390aca
+--- /dev/null
++++ b/crates/daemon/tests/common/ports.rs
+@@ -0,0 +1,96 @@
++// Port hand-out for the daemon test binaries (HK-50, with BUG-115 folded in as HK-52).
++//
++// Test binaries run in parallel as separate processes, each starting daemons on ports it picked itself. A port is
++// therefore handed out only after
++//  (a) an exclusive, non-blocking flock on a per-port claim file in one directory shared by all test processes
++//      (`<temp_dir>/rt-daemon-test-ports/port-<n>`); the fd is kept until the process exits, so the kernel releases
++//      the claim and no stale claim remains; a port whose claim fails is skipped;
++//  (b) the bound, never-listening SO_REUSEADDR probe socket on 0.0.0.0, kept open to process exit, and the in-process
++//      set of ports already handed out.
++// The probe alone (HK-48) does not keep another binary's daemon off the port: that daemon sets SO_REUSEADDR too and
++// listens fine. The claim file is what excludes it.
++use std::os::unix::io::AsRawFd;
++use std::sync::Mutex;
++
++/// Ports handed out in this process.
++static HANDED_OUT: Mutex<Vec<u16>> = Mutex::new(Vec::new());
++/// Probe sockets, kept to process exit.
++static HELD: Mutex<Vec<i32>> = Mutex::new(Vec::new());
++/// Claim files, kept open (locked) to process exit.
++static CLAIMS: Mutex<Vec<std::fs::File>> = Mutex::new(Vec::new());
++
++fn claim_dir() -> std::path::PathBuf {
++    let d = std::env::temp_dir().join("rt-daemon-test-ports");
++    let _ = std::fs::create_dir_all(&d);
++    d
++}
++
++/// Claim `port` machine-wide (container-wide) for this process: true when this call took the exclusive lock (or this
++/// process already holds it for a port it was handed), false when another process, or another claim here, has it.
++/// The lock lives until the process exits.
++pub fn try_claim(port: u16) -> bool {
++    let path = claim_dir().join(format!("port-{port}"));
++    let Ok(f) = std::fs::OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .write(true)
++        .open(&path)
++    else {
++        return false;
++    };
++    // SAFETY: flock on an fd owned by `f`, which is alive for the call.
++    let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
++    if rc != 0 {
++        return false;
++    }
++    CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).push(f);
++    true
++}
++
++/// A port no other test in this process or any other test process was given, kept reserved until the process exits.
++pub fn held_port() -> u16 {
++    loop {
++        // SAFETY: plain socket calls on an fd owned here; sockaddr_in is plain data and the sizes match.
++        let (fd, port) = unsafe {
++            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
++            assert!(fd >= 0);
++            let one: libc::c_int = 1;
++            assert_eq!(
++                libc::setsockopt(
++                    fd,
++                    libc::SOL_SOCKET,
++                    libc::SO_REUSEADDR,
++                    &one as *const _ as *const libc::c_void,
++                    std::mem::size_of::<libc::c_int>() as libc::socklen_t
++                ),
++                0
++            );
++            let mut sa: libc::sockaddr_in = std::mem::zeroed();
++            sa.sin_family = libc::AF_INET as libc::sa_family_t;
++            let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
++            assert_eq!(
++                libc::bind(fd, &sa as *const _ as *const libc::sockaddr, len),
++                0
++            );
++            let mut got = len;
++            assert_eq!(
++                libc::getsockname(fd, &mut sa as *mut _ as *mut libc::sockaddr, &mut got),
++                0
++            );
++            (fd, u16::from_be(sa.sin_port))
++        };
++        let mut seen = HANDED_OUT.lock().unwrap_or_else(|e| e.into_inner());
++        if !seen.contains(&port) && try_claim(port) {
++            seen.push(port);
++            HELD.lock().unwrap_or_else(|e| e.into_inner()).push(fd);
++            return port;
++        }
++        // SAFETY: fd was opened above and is not stored anywhere.
++        unsafe { libc::close(fd) };
++    }
++}
++
++/// Two distinct ports, each claimed and held.
++pub fn two_free_ports() -> (u16, u16) {
++    (held_port(), held_port())
++}
+diff --git a/crates/daemon/tests/rw25_daemon.rs b/crates/daemon/tests/rw25_daemon.rs
+index 0e277ff3f..3c9b1ae6e 100644
+--- a/crates/daemon/tests/rw25_daemon.rs
++++ b/crates/daemon/tests/rw25_daemon.rs
+@@ -176,16 +176,10 @@ fn rw25_dump_settings_golden() {
+     let _ = std::fs::remove_dir_all(&cfg);
+ }
+ 
+-/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
+-/// (same fix as rw31e_daemon.rs, round-293 finding: two sequential free_port() calls gave -p and -P the same port).
+-fn two_free_ports() -> (u16, u16) {
+-    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+-    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+-    (
+-        a.local_addr().unwrap().port(),
+-        b.local_addr().unwrap().port(),
+-    )
+-}
++// HK-50: two_free_ports moved to tests/common/ports.rs. The old one dropped its probe sockets before the daemon bound,
++// so another test binary's daemon could take the port (rw31e's session-close reached daemon a here, BUG-115).
++mod common;
++use common::ports::two_free_ports;
+ 
+ struct Daemon {
+     child: Child,
+@@ -202,6 +196,19 @@ fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
+     let out = cfg.join(format!("{tag}.stdout"));
+     let err = cfg.join(format!("{tag}.stderr"));
+     let (rpc_port, peer_port) = two_free_ports();
++    // E1 scratch (C120): force the HK-50/BUG-115 port collision. The probe sockets are already dropped here (the window
++    // of two_free_ports); publish a's rpc port, then wait until the other test binary holds it, before a binds.
++    if tag == "a" {
++        if let Ok(f) = std::env::var("RW_FORCE_PORT_FILE") {
++            std::fs::write(&f, rpc_port.to_string()).unwrap();
++            let held = format!("{f}.held");
++            let end = Instant::now() + Duration::from_secs(60);
++            while !Path::new(&held).exists() && Instant::now() < end {
++                std::thread::park_timeout(Duration::from_millis(20));
++            }
++            assert!(Path::new(&held).exists(), "other side never held the port");
++        }
++    }
+     let child = bin()
+         .env("HOME", cfg)
+         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
+@@ -358,8 +365,14 @@ fn rw25_lock_contended_start_exits_1() {
+     let mut b = start(&cfg, "b", &[]);
+     let code = b.wait(60);
+     let berr = b.stderr();
++    let _ = b.child.kill(); // E1 scratch: do not leave a normally started b running after a failure
+     a.signal(libc::SIGTERM);
+-    assert_eq!(a.wait(30), Some(0));
++    let acode = a.wait(30);
++    if std::env::var("RW_FORCE_PORT_FILE").is_ok() {
++        eprintln!("E1 A_STDOUT: {:?}", a.stdout());
++        eprintln!("E1 A_STDERR_TAIL: {:?}", a.stderr());
++    }
++    assert_eq!(acode, Some(0));
+     assert_eq!(code, Some(1), "{berr}");
+     assert!(
+         berr.contains("Waiting for another process to release '"),
+diff --git a/crates/daemon/tests/rw31e_daemon.rs b/crates/daemon/tests/rw31e_daemon.rs
+index bb055919a..6601f4179 100644
+--- a/crates/daemon/tests/rw31e_daemon.rs
++++ b/crates/daemon/tests/rw31e_daemon.rs
+@@ -20,65 +20,11 @@ fn tmp(tag: &str) -> PathBuf {
+     d
+ }
+ 
+-/// Ports handed out in this test process, and the probe sockets that keep them reserved (HK-48, after HK-35
+-/// `held_port` in libtransmission's rw31d_common.rs).
+-static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+-static HELD: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+-
+-/// A port no other test in this process was given, kept reserved until the process exits (HK-48). The probe is a
+-/// bound, never-listening SO_REUSEADDR socket on 0.0.0.0: while it lives, no process gets the port from bind(0) or an
+-/// outgoing connect (a parallel test's daemon cannot take it, and a stray request to it is refused, not answered by
+-/// another daemon), yet the daemon's own bind+listen still succeeds on Linux because it also sets SO_REUSEADDR (RPC
+-/// listener: rpc_conn.rs Listener::bind_tcp -> bind_socket(.., reuse = true); peer listener: net.rs
+-/// sys_make_listen_socket_reuseable) and the probe never listens. So the first bind cannot lose its port and the 5 s
+-/// retry (rpc_server.rs) is not entered. Holding to process exit is fine: a test process starts a few dozen daemons.
+-fn held_port() -> u16 {
+-    loop {
+-        // SAFETY: plain socket calls on an fd owned here; sockaddr_in is plain data and the sizes match.
+-        let (fd, port) = unsafe {
+-            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+-            assert!(fd >= 0);
+-            let one: libc::c_int = 1;
+-            assert_eq!(
+-                libc::setsockopt(
+-                    fd,
+-                    libc::SOL_SOCKET,
+-                    libc::SO_REUSEADDR,
+-                    &one as *const _ as *const libc::c_void,
+-                    std::mem::size_of::<libc::c_int>() as libc::socklen_t
+-                ),
+-                0
+-            );
+-            let mut sa: libc::sockaddr_in = std::mem::zeroed();
+-            sa.sin_family = libc::AF_INET as libc::sa_family_t;
+-            let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+-            assert_eq!(
+-                libc::bind(fd, &sa as *const _ as *const libc::sockaddr, len),
+-                0
+-            );
+-            let mut got = len;
+-            assert_eq!(
+-                libc::getsockname(fd, &mut sa as *mut _ as *mut libc::sockaddr, &mut got),
+-                0
+-            );
+-            (fd, u16::from_be(sa.sin_port))
+-        };
+-        let mut seen = HANDED_OUT.lock().unwrap_or_else(|e| e.into_inner());
+-        if !seen.contains(&port) {
+-            seen.push(port);
+-            HELD.lock().unwrap_or_else(|e| e.into_inner()).push(fd);
+-            return port;
+-        }
+-        // SAFETY: fd was opened above and is not stored anywhere.
+-        unsafe { libc::close(fd) };
+-    }
+-}
+-
+-/// Two distinct ports, each held (round 293: two sequential free_port() calls gave -p and -P the same port; HK-48:
+-/// dropping the probes before the daemon bound let a parallel test's daemon or probe take the port).
+-fn two_free_ports() -> (u16, u16) {
+-    (held_port(), held_port())
+-}
++// HK-50: held_port and two_free_ports moved to tests/common/ports.rs (HK-48's held SO_REUSEADDR probe plus the
++// in-process set, now also a cross-process flock claim per port: the probe alone did not keep another test binary's
++// daemon off the port). Same behaviour per process, same names.
++mod common;
++use common::ports::two_free_ports;
+ 
+ struct Daemon {
+     child: Child,
+@@ -239,10 +185,47 @@ fn rw31e_rpc_session_close_exits_zero() {
+ 
+ /// `start` with the child pinned to one CPU (the lowest one this thread may run on), set in the child before exec.
+ fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
++    start_pinned_with(cfg, tag, None)
++}
++
++/// E1 scratch (C120): bind+hold 0.0.0.0:P exactly like held_port (SO_REUSEADDR, never listens). Returns the fd.
++fn hold_exact(port: u16) -> i32 {
++    // SAFETY: as held_port.
++    unsafe {
++        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
++        assert!(fd >= 0);
++        let one: libc::c_int = 1;
++        assert_eq!(
++            libc::setsockopt(
++                fd,
++                libc::SOL_SOCKET,
++                libc::SO_REUSEADDR,
++                &one as *const _ as *const libc::c_void,
++                std::mem::size_of::<libc::c_int>() as libc::socklen_t
++            ),
++            0
++        );
++        let mut sa: libc::sockaddr_in = std::mem::zeroed();
++        sa.sin_family = libc::AF_INET as libc::sa_family_t;
++        sa.sin_port = port.to_be();
++        let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
++        assert_eq!(
++            libc::bind(fd, &sa as *const _ as *const libc::sockaddr, len),
++            0,
++            "E1: bind of forced port {port} failed"
++        );
++        fd
++    }
++}
++
++fn start_pinned_with(cfg: &Path, tag: &str, forced: Option<u16>) -> Daemon {
+     use std::os::unix::process::CommandExt;
+     let out = cfg.join(format!("{tag}.stdout"));
+     let err = cfg.join(format!("{tag}.stderr"));
+-    let (rpc_port, peer_port) = two_free_ports();
++    let (mut rpc_port, peer_port) = two_free_ports();
++    if let Some(p) = forced {
++        rpc_port = p;
++    }
+     // SAFETY: cpu_set_t is plain data (all-zero is the empty set); sched_getaffinity (pid 0: the calling thread) writes
+     // at most its size into `allowed`; the CPU_* macros index below CPU_SETSIZE.
+     let one: libc::cpu_set_t = unsafe {
+@@ -298,7 +281,44 @@ fn rw31e_session_close_always_answers_200() {
+     let mut failed = Vec::new();
+     for round in 0..rounds {
+         let cfg = tmp(&format!("close{round}"));
+-        let mut d = start_pinned(&cfg, "a");
++        let mut forced = None;
++        if round == 0 {
++            if let Ok(f) = std::env::var("RW_FORCE_PORT_FILE") {
++                let end = Instant::now() + Duration::from_secs(60);
++                while !Path::new(&f).exists() && Instant::now() < end {
++                    std::thread::park_timeout(Duration::from_millis(20));
++                }
++                let p: u16 = loop {
++                    if let Ok(t) = std::fs::read_to_string(&f) {
++                        if let Ok(p) = t.trim().parse() {
++                            break p;
++                        }
++                    }
++                    assert!(Instant::now() < end, "E1: no port file");
++                    std::thread::park_timeout(Duration::from_millis(5));
++                };
++                // H50 forcing: ask the helper for a's port P; it must refuse (rw25's process holds the claim).
++                assert!(!common::ports::try_claim(p), "H50: helper handed out {p} twice");
++                eprintln!("H50 REFUSED port {p}");
++                std::fs::write(format!("{f}.held"), "1").unwrap();
++                // spawn d only once a's listener answers on P
++                let end = Instant::now() + Duration::from_secs(60);
++                loop {
++                    if std::net::TcpStream::connect_timeout(
++                        &std::net::SocketAddr::from(([127, 0, 0, 1], p)),
++                        Duration::from_millis(200),
++                    )
++                    .is_ok()
++                    {
++                        break;
++                    }
++                    assert!(Instant::now() < end, "E1: nothing listens on {p}");
++                    std::thread::park_timeout(Duration::from_millis(20));
++                }
++                forced = Some(common::ports::held_port()); // the test takes another port
++            }
++        }
++        let mut d = start_pinned_with(&cfg, "a", forced);
+         let sid = session_id(&d, &cfg);
+         let (status, resp) = rpc_post(d.rpc_port, SESSION_CLOSE, Some(&sid));
+         let code = d.wait(30);
