@@ -1,0 +1,37 @@
+PASS stderr between name and ok (serializer)
+PASS second interleaved name
+PASS plain line
+PASS interleaved scaffold name
+PASS nested run, same name twice
+PASS status glued to stderr text
+PASS no status stays unresolved
+PASS FAILED status on later line
+PASS bare FAILED overrides glued ok
+PASS _ok / .is_ok text is not a status
+PASS status followed by header on one line: ok in lib_regress
+PASS tests after the glued header belong to libtransmission
+PASS status-header fixture counts match
+PASS should_panic name with spaces
+PASS doc-test name with spaces
+PASS same name in two binaries stays separate
+PASS ok+ignored on one key is not ok
+PASS ok+FAILED is FAILED
+PASS per-binary counts match result lines
+base=11 new=11 missing=0 not_ok=0
+PASS compare identical rc 0
+MISSING  tests::parse_reports_original_before_section
+MISSING  tests::scaffold_output_passes_checker
+MISSING  tests::scaffold_rejects_missing_path
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::file_list_tolerates_short_priority_and_wanted_arrays
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::flush_conflict_retries_at_most_once
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::host_and_port_parsing_handles_brackets_and_bad_ports
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::missing_tr_auth_exits_with_failure
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::ratio_filter_parses_or_rejects
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::server_integers_do_not_overflow_or_go_negative
+MISSING line-check/line_check [unittests src/main.rs] remote::tests::ssl_verify_opt_out_only_for_exact_one
+base=11 new=10 missing=11 not_ok=0
+PASS compare reports missing rc 1
+NOT-OK ignored utils/utils [unittests src/lib.rs] help_to_full_device_fails
+base=2 new=2 missing=0 not_ok=1
+PASS ok in base, ignored in new: NOT-OK, rc unchanged
