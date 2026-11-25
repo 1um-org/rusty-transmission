@@ -412,16 +412,15 @@ TEST_F!(
 // the freed torrent nor apply the later arguments (peer_limit, sequential_download, ...), and torrentSet must not notify it. The RPC
 // result stays success (D-19032). Used to read freed memory: run under `scripts/asan.sh test tests::bug86_regress` in the Linux
 // container only (D-19004).
-// Own counter: the tests run in parallel and the shared COMPLETENESS_HITS would be reset by another test.
-static SET_HITS: AtomicUsize = AtomicUsize::new(0);
-
+// Own counter per test (ud): the tests run in parallel and a shared static would be reset by another test.
 fn on_completeness_set(
     tor: *mut tr_torrent,
     _c: tr_completeness,
     _was_running: bool,
-    _ud: *mut c_void,
+    ud: *mut c_void,
 ) {
-    SET_HITS.fetch_add(1, Ordering::SeqCst);
+    // SAFETY: ud is the address of the calling test's own AtomicUsize, which outlives the callback (it is unset before the test ends)
+    unsafe { &*(ud as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
     remove_now(tor);
 }
 
@@ -433,14 +432,15 @@ TEST_F!(
         ASSERT_NE!(std::ptr::null_mut(), tor);
         let id = tr_torrentId(torr(tor));
         let session = this.session_ as usize;
-        SET_HITS.store(0, Ordering::SeqCst);
+        let hits = AtomicUsize::new(0);
+        let hits_ud = &hits as *const AtomicUsize as usize;
         let (ok, text) = on_session(session, move || {
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(
                 sess,
                 Some(on_completeness_set),
-                std::ptr::null_mut(),
+                hits_ud as *mut c_void,
             );
             let req = format!(
                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_unwanted":[0],"peer_limit":7,"sequential_download":true,"priority_high":[1]}},"id":1}}"#
@@ -468,7 +468,7 @@ TEST_F!(
                 text,
             )
         });
-        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
         EXPECT_TRUE!(ok; "{}", text);
     }
@@ -485,14 +485,15 @@ TEST_F!(
         ASSERT_NE!(std::ptr::null_mut(), tor);
         let id = tr_torrentId(torr(tor));
         let session = this.session_ as usize;
-        SET_HITS.store(0, Ordering::SeqCst);
+        let hits = AtomicUsize::new(0);
+        let hits_ud = &hits as *const AtomicUsize as usize;
         let (ok, text) = on_session(session, move || {
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(
                 sess,
                 Some(on_completeness_set),
-                std::ptr::null_mut(),
+                hits_ud as *mut c_void,
             );
             let req = format!(
                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id},{id}],"files_unwanted":[0]}},"id":1}}"#
@@ -520,7 +521,7 @@ TEST_F!(
                 text,
             )
         });
-        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
         EXPECT_TRUE!(ok; "{}", text);
     }
