@@ -25,16 +25,9 @@ impl Drop for Daemon {
     }
 }
 
-/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
-/// (same fix as rw25_daemon.rs, HK-31: two sequential free_port() calls could give -p and -P the same port).
-fn two_free_ports() -> (u16, u16) {
-    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    (
-        a.local_addr().unwrap().port(),
-        b.local_addr().unwrap().port(),
-    )
-}
+// HK-50: two_free_ports moved to tests/common/ports.rs (same dropped-probe window as rw25_daemon.rs had).
+mod common;
+use common::ports::two_free_ports;
 
 /// One HTTP/1.1 POST to the RPC endpoint. Returns (status, raw response); (0, "") when the connection fails.
 fn rpc_post(port: u16, body: &str, session_id: Option<&str>) -> (u16, String) {

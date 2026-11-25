@@ -176,16 +176,10 @@ fn rw25_dump_settings_golden() {
     let _ = std::fs::remove_dir_all(&cfg);
 }
 
-/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
-/// (same fix as rw31e_daemon.rs, round-293 finding: two sequential free_port() calls gave -p and -P the same port).
-fn two_free_ports() -> (u16, u16) {
-    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    (
-        a.local_addr().unwrap().port(),
-        b.local_addr().unwrap().port(),
-    )
-}
+// HK-50: two_free_ports moved to tests/common/ports.rs. The old one dropped its probe sockets before the daemon bound,
+// so another test binary's daemon could take the port (rw31e's session-close reached daemon a here, BUG-115).
+mod common;
+use common::ports::two_free_ports;
 
 struct Daemon {
     child: Child,

@@ -20,65 +20,11 @@ fn tmp(tag: &str) -> PathBuf {
     d
 }
 
-/// Ports handed out in this test process, and the probe sockets that keep them reserved (HK-48, after HK-35
-/// `held_port` in libtransmission's rw31d_common.rs).
-static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
-static HELD: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
-
-/// A port no other test in this process was given, kept reserved until the process exits (HK-48). The probe is a
-/// bound, never-listening SO_REUSEADDR socket on 0.0.0.0: while it lives, no process gets the port from bind(0) or an
-/// outgoing connect (a parallel test's daemon cannot take it, and a stray request to it is refused, not answered by
-/// another daemon), yet the daemon's own bind+listen still succeeds on Linux because it also sets SO_REUSEADDR (RPC
-/// listener: rpc_conn.rs Listener::bind_tcp -> bind_socket(.., reuse = true); peer listener: net.rs
-/// sys_make_listen_socket_reuseable) and the probe never listens. So the first bind cannot lose its port and the 5 s
-/// retry (rpc_server.rs) is not entered. Holding to process exit is fine: a test process starts a few dozen daemons.
-fn held_port() -> u16 {
-    loop {
-        // SAFETY: plain socket calls on an fd owned here; sockaddr_in is plain data and the sizes match.
-        let (fd, port) = unsafe {
-            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
-            assert!(fd >= 0);
-            let one: libc::c_int = 1;
-            assert_eq!(
-                libc::setsockopt(
-                    fd,
-                    libc::SOL_SOCKET,
-                    libc::SO_REUSEADDR,
-                    &one as *const _ as *const libc::c_void,
-                    std::mem::size_of::<libc::c_int>() as libc::socklen_t
-                ),
-                0
-            );
-            let mut sa: libc::sockaddr_in = std::mem::zeroed();
-            sa.sin_family = libc::AF_INET as libc::sa_family_t;
-            let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-            assert_eq!(
-                libc::bind(fd, &sa as *const _ as *const libc::sockaddr, len),
-                0
-            );
-            let mut got = len;
-            assert_eq!(
-                libc::getsockname(fd, &mut sa as *mut _ as *mut libc::sockaddr, &mut got),
-                0
-            );
-            (fd, u16::from_be(sa.sin_port))
-        };
-        let mut seen = HANDED_OUT.lock().unwrap_or_else(|e| e.into_inner());
-        if !seen.contains(&port) {
-            seen.push(port);
-            HELD.lock().unwrap_or_else(|e| e.into_inner()).push(fd);
-            return port;
-        }
-        // SAFETY: fd was opened above and is not stored anywhere.
-        unsafe { libc::close(fd) };
-    }
-}
-
-/// Two distinct ports, each held (round 293: two sequential free_port() calls gave -p and -P the same port; HK-48:
-/// dropping the probes before the daemon bound let a parallel test's daemon or probe take the port).
-fn two_free_ports() -> (u16, u16) {
-    (held_port(), held_port())
-}
+// HK-50: held_port and two_free_ports moved to tests/common/ports.rs (HK-48's held SO_REUSEADDR probe plus the
+// in-process set, now also a cross-process flock claim per port: the probe alone did not keep another test binary's
+// daemon off the port). Same behaviour per process, same names.
+mod common;
+use common::ports::two_free_ports;
 
 struct Daemon {
     child: Child,
