@@ -228,6 +228,15 @@ The "Left" family members above are dead in the port, kept for parity with trans
 `tr_sessionGetEncryption` 496, `GetPaused` 599, `GetPeerLimit` 593, `GetPeerLimitPerTorrent` 596, `GetIdleLimit` 590, `GetRatioLimit` 584, `IsIdleLimited` 587, `IsRatioLimited` 581, `GetQueueEnabled` 665, `GetQueueStalledEnabled` 680, `GetPeerPortRandomOnStart` 509, `SetSpeedLimit_KBps` 534, `IsIncompleteFileNamingEnabled` 338, `GetRPCWhitelistEnabled` 393, `SetRPCWhitelistEnabled` 394, `IsRPCPasswordEnabled` 407, `SetRPCPasswordEnabled` 408, `ClearStats` 473, `GetCumulativeStats` 456; `tr_ctorGetDownloadDir` 826, `GetPaused` 844, `SetDeleteSource` 806, `SetPeerLimit` 823; `tr_torrentFindFileToBuf` 997, `tr_torrentGetMagnetLinkToBuf` 1093, `tr_torrentGetQueuePosition` 636, `tr_torrentGetRatioMode` 1022; `tr_getDefaultConfigDirToBuf` 122, `tr_getDefaultDownloadDirToBuf` 143.
 The two "kept, used by test" rows: `tr_torrentWebseed` (1371) and `tr_torrentView` (963) are declared in transmission.h; `tr_peerMgrWebseed` and `tr_sessionInitWithRPCCallback` are not (the latter stays by ruling Q1).
 
+### DC-05 link-test retargets (D-19073, D-19074)
+
+Rule (D-19074): a sys binding without any caller may go; a test that goes with it is replaced by one of equal or stronger value; a test of a binding that still has a caller never goes. Commit 3a5d16fca had retargeted the link tests.
+
+| item | file | status | note |
+|---|---|---|---|
+| `error_string_known_codes` (tr-miniupnpc-sys) | crates/tr-miniupnpc-sys/tests/link.rs | old test restored exactly as on `port` (D-19074) | `strupnperror` still has a caller: port_forwarding_upnp.rs:813; `discover_symbol_links` stays beside it |
+| `crc32_check_value` (tr-libdeflate-sys) | crates/tr-libdeflate-sys/tests/link.rs | retired (D-19073); CRC property carried by `gzip_compress_header_and_trailer`, which asserts the gzip trailer CRC32 (0xCBF43926) and ISIZE (9) for "123456789" | tr-libdeflate-sys still has a caller: crates/libtransmission/src/tests/uns23_gzip_parity.rs (dev-dependency oracle, uses `libdeflate_gzip_compress`/`gzip_decompress`/alloc/free/`deflate_compress_bound`); crate stays, no removal now |
+
 ## Candidates
 
 | item | file:line | evidence | production callers (must be 0) | tests removed or adapted | commit |

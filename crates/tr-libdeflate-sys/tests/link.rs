@@ -19,6 +19,8 @@ fn gzip_compress_header_and_trailer() {
         assert_eq!(&out[..2], &[0x1f, 0x8b]);
         // gzip trailer: CRC-32 of the input (0xCBF43926 for "123456789"), little endian.
         assert_eq!(&out[n - 8..n - 4], &0xCBF4_3926u32.to_le_bytes());
+        // gzip trailer: ISIZE (input length mod 2^32) = 9, little endian.
+        assert_eq!(&out[n - 4..n], &9u32.to_le_bytes());
     }
 }
 
