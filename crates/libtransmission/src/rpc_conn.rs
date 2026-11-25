@@ -328,11 +328,6 @@ impl HttpServer {
         self.conns.len()
     }
 
-    /// The bound address of the listener, None once it is closed.
-    pub(crate) fn local_addr(&self) -> Option<std::net::SocketAddr> {
-        self.listener.as_ref()?.1.local_addr()
-    }
-
     /// Test hook: the state of a connection and what its IoWatch has registered with epoll ((READ, WRITE), None when
     /// nothing is).
     #[cfg(test)]

@@ -904,11 +904,6 @@ impl peer_request {
         peer_request { index, offset, length }
     }
 }
-impl peer_request {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
 //|
 //| // ---
 //|

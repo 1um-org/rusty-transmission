@@ -13639,6 +13639,7 @@ fn path_matches_noscheme(b: &[u8], cp: isize) -> bool {
 }
 
 // [no-equivalent: third-party/libevent/http.c 4763-4763: C lines with no Rust at this place (not used by Transmission, or ported where its Rust is, quoted there again with //>)]
+
 //|
 //| struct evhttp_uri *
 //| evhttp_uri_parse(const char *source_uri)

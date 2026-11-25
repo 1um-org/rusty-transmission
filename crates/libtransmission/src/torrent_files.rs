@@ -451,9 +451,6 @@ use crate::utils::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| {
 // [no-equivalent: anonymous namespace; items are private]
-//|
-//| using file_func_t = std::function<void(char const* filename)>;
-type file_func_t = Box<dyn FnMut(*const c_char)>;
 /// The next entry name of an open directory (readdir), or None at the end.
 // [deviation: torrent_files.007]
 fn dir_read_name(odir: tr_sys_dir_t) -> Option<Vec<u8>> {

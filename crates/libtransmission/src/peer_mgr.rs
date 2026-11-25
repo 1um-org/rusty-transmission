@@ -1941,17 +1941,6 @@ pub fn operator_call(&self, a: &tr_peer_info, b: &tr_peer_info) -> bool {
 return Self::compare(a, b) < 0;
 //|     }
 } }
-//|
-//|     template<typename T>
-//|     [[nodiscard]] constexpr std::enable_if_t<std::is_same_v<std::decay_t<decltype(*std::declval<T>())>, tr_peer_info>, bool>
-//|     operator()(T const& a, T const& b) const noexcept
-//|     {
-impl CompareAtomsByUsefulness__Type {
-pub fn operator_call__2<T: CompareAtomsByUsefulness__Deref>(&self, a: &T, b: &T) -> bool {
-//|         return compare(*a, *b) < 0;
-return Self::compare(a.deref_peer_info(), b.deref_peer_info()) < 0;
-//|     }
-} }
 //| } CompareAtomsByUsefulness{};
 // [gap: anonymous struct type named after its member]
 struct CompareAtomsByUsefulness__Type;
@@ -5453,16 +5442,6 @@ if val.is_ne() {
 //|     }
     }
 }
-//|
-//|     [[nodiscard]] constexpr auto operator<(ChokeData const& that) const noexcept
-//|     {
-impl ChokeData {
-    pub fn operator_lt(&self, that: &ChokeData) -> bool {
-//|         return compare(that) < 0;
-        return self.compare(that) < 0;
-//|     }
-    }
-}
 //| };
 #[derive(Clone, Copy)]
 pub struct ChokeData {
@@ -5939,15 +5918,6 @@ mod disconnect_helpers {
             }
 //|     }
         }
-//|
-//|     [[nodiscard]] bool operator()(std::shared_ptr<tr_peerMsgs> const& a, std::shared_ptr<tr_peerMsgs> const& b)
-//|         const // less than
-//|     {
-        pub fn operator_call(&self, a: &shim::SharedPtr<dyn tr_peerMsgs__virtual>, b: &shim::SharedPtr<dyn tr_peerMsgs__virtual>) -> bool {
-//|         return compare(a, b) < 0;
-            return ComparePeerByMostActive::compare(a, b) < 0;
-//|     }
-        }
     }
 //| } ComparePeerByMostActive{};
 // [no-equivalent: object instance; the unit struct above is the value]
@@ -6237,21 +6207,6 @@ return if is_a_inactive { 1 } else { -1 };
 return CompareAtomsByUsefulness__Type::compare(a, b);
 //|     }
 } }
-//|
-//|     template<typename T>
-//|     // Suppress STL-instantiation noise from MSVC xutility noexcept(bool(...)).
-//|     // NOLINTBEGIN(readability-redundant-casting)
-//|     [[nodiscard]] std::enable_if_t<std::is_same_v<std::decay_t<decltype(*std::declval<T>())>, tr_peer_info>, bool> operator()(
-//|         T const& a,
-//|         T const& b) const noexcept
-//|     {
-impl ComparePeerInfo {
-//|         return compare(*a, *b) < 0;
-    pub fn operator_call(&self, a: &PeerInfoPtr, b: &PeerInfoPtr) -> bool {
-return self.compare(&a.borrow(), &b.borrow()) < 0;
-//|     }
-} }
-//|     // NOLINTEND(readability-redundant-casting)
 //|
 //|     time_t const now_ = tr_time();
 // [no-equivalent: field; see struct ComparePeerInfo below]

@@ -955,26 +955,6 @@ impl scrape_data {
     }
 }
 //|
-//|     [[nodiscard]] constexpr auto& response() noexcept
-//|     {
-impl scrape_data {
-    pub fn response(&mut self) -> &mut tr_scrape_response {
-//|         return response_;
-        return &mut self.response_;
-//|     }
-    }
-}
-//|
-//|     [[nodiscard]] constexpr auto const& log_name() const noexcept
-//|     {
-impl scrape_data {
-    pub fn log_name(&self) -> &Vec<u8> {
-//|         return log_name_;
-        return &self.log_name_;
-//|     }
-    }
-}
-//|
 //|     void invoke_callback() const
 //|     {
 // [deviation: announcer_http.160]

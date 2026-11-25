@@ -414,7 +414,6 @@ enum Align {
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
     None,
-    Minus,
     Plus,
     Space,
 }

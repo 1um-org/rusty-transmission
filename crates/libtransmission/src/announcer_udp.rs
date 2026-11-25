@@ -122,9 +122,6 @@ type InBuf = dyn BufferReader<u8>;
 //| using PayloadBuffer = libtransmission::StackBuffer<4096, std::byte>;
 type PayloadBuffer = StackBuffer<4096, u8>;
 //|
-//| using ipp_t = std::underlying_type_t<tr_address_type>;
-type ipp_t = u8;
-//|
 //| constexpr auto TauConnectionTtlSecs = time_t{ 45 };
 const TauConnectionTtlSecs: i64 = 45;
 //|

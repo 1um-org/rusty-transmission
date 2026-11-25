@@ -813,11 +813,6 @@ impl Node {
 //| }
     }
 }
-impl tr_bandwidth {
-    fn deparent(&mut self) {
-        self.node.deparent();
-    }
-}
 //|
 //| void tr_bandwidth::set_parent(tr_bandwidth* new_parent)
 //| {
