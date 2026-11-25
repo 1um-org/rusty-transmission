@@ -84,6 +84,12 @@ fn started_seed(this: &mut Bug86Test) -> *mut tr_torrent {
 
 static RATIO_HITS: AtomicUsize = AtomicUsize::new(0);
 static IDLE_HITS: AtomicUsize = AtomicUsize::new(0);
+// One static counter per completeness-callback test (each used by that test only): a static never dangles if on_session times out.
+static COMPLETENESS_HITS_CB: AtomicUsize = AtomicUsize::new(0);
+static COMPLETENESS_HITS_DIR: AtomicUsize = AtomicUsize::new(0);
+static COMPLETENESS_HITS_IDLE: AtomicUsize = AtomicUsize::new(0);
+static SET_HITS_ONE: AtomicUsize = AtomicUsize::new(0);
+static SET_HITS_DUP: AtomicUsize = AtomicUsize::new(0);
 
 fn remove_now(tor: *mut tr_torrent) {
     // tr_torrentRemove runs synchronously on the session thread and frees the torrent before it returns
@@ -107,7 +113,7 @@ fn on_completeness(
     _was_running: bool,
     ud: *mut c_void,
 ) {
-    // SAFETY: ud is the address of the calling test's own AtomicUsize, which outlives the callback (it is unset before the test ends)
+    // SAFETY: ud is the address of a 'static AtomicUsize owned by one test
     unsafe { &*(ud as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
     remove_now(tor);
 }
@@ -172,8 +178,8 @@ TEST_F!(
         EXPECT_FALSE!(torr(tor).is_done());
         let id = tr_torrentId(torr(tor));
         let (session, addr) = (this.session_ as usize, tor as usize);
-        let hits = AtomicUsize::new(0);
-        let hits_ud = &hits as *const AtomicUsize as usize;
+        COMPLETENESS_HITS_CB.store(0, Ordering::SeqCst);
+        let hits_ud = &COMPLETENESS_HITS_CB as *const AtomicUsize as usize;
         on_session(session, move || {
             let tor = addr as *mut tr_torrent;
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
@@ -186,7 +192,7 @@ TEST_F!(
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
         });
-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, COMPLETENESS_HITS_CB.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
     }
 );
@@ -225,8 +231,8 @@ TEST_F!(
         }
         let new_dir_c = std::ffi::CString::new(new_dir.to_string_lossy().as_bytes()).unwrap();
         let (session, addr) = (this.session_ as usize, tor as usize);
-        let hits = AtomicUsize::new(0);
-        let hits_ud = &hits as *const AtomicUsize as usize;
+        COMPLETENESS_HITS_DIR.store(0, Ordering::SeqCst);
+        let hits_ud = &COMPLETENESS_HITS_DIR as *const AtomicUsize as usize;
         on_session(session, move || {
             let tor = addr as *mut tr_torrent;
             // the recheck must see a change of completeness
@@ -241,7 +247,7 @@ TEST_F!(
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
         });
-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, COMPLETENESS_HITS_DIR.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
     }
 );
@@ -255,8 +261,8 @@ TEST_F!(
         let tor = started_seed(this);
         let id = tr_torrentId(torr(tor));
         let (session, addr) = (this.session_ as usize, tor as usize);
-        let hits = AtomicUsize::new(0);
-        let hits_ud = &hits as *const AtomicUsize as usize;
+        COMPLETENESS_HITS_IDLE.store(0, Ordering::SeqCst);
+        let hits_ud = &COMPLETENESS_HITS_IDLE as *const AtomicUsize as usize;
         on_session(session, move || {
             let tor = addr as *mut tr_torrent;
             torr_mut(tor).completeness_ = TR_LEECH;
@@ -270,7 +276,7 @@ TEST_F!(
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
         });
-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, COMPLETENESS_HITS_IDLE.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
     }
 );
@@ -419,7 +425,7 @@ fn on_completeness_set(
     _was_running: bool,
     ud: *mut c_void,
 ) {
-    // SAFETY: ud is the address of the calling test's own AtomicUsize, which outlives the callback (it is unset before the test ends)
+    // SAFETY: ud is the address of a 'static AtomicUsize owned by one test
     unsafe { &*(ud as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
     remove_now(tor);
 }
@@ -432,8 +438,8 @@ TEST_F!(
         ASSERT_NE!(std::ptr::null_mut(), tor);
         let id = tr_torrentId(torr(tor));
         let session = this.session_ as usize;
-        let hits = AtomicUsize::new(0);
-        let hits_ud = &hits as *const AtomicUsize as usize;
+        SET_HITS_ONE.store(0, Ordering::SeqCst);
+        let hits_ud = &SET_HITS_ONE as *const AtomicUsize as usize;
         let (ok, text) = on_session(session, move || {
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
             let sess = unsafe { sess_mut(session) };
@@ -468,7 +474,7 @@ TEST_F!(
                 text,
             )
         });
-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, SET_HITS_ONE.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
         EXPECT_TRUE!(ok; "{}", text);
     }
@@ -485,8 +491,8 @@ TEST_F!(
         ASSERT_NE!(std::ptr::null_mut(), tor);
         let id = tr_torrentId(torr(tor));
         let session = this.session_ as usize;
-        let hits = AtomicUsize::new(0);
-        let hits_ud = &hits as *const AtomicUsize as usize;
+        SET_HITS_DUP.store(0, Ordering::SeqCst);
+        let hits_ud = &SET_HITS_DUP as *const AtomicUsize as usize;
         let (ok, text) = on_session(session, move || {
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
             let sess = unsafe { sess_mut(session) };
@@ -521,7 +527,7 @@ TEST_F!(
                 text,
             )
         });
-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+        EXPECT_EQ!(1usize, SET_HITS_DUP.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
         EXPECT_TRUE!(ok; "{}", text);
     }
