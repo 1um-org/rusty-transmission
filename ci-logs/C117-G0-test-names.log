@@ -1,0 +1,6 @@
+NOT-OK unresolved daemon/bug107_session_thread [tests/bug107_session_thread.rs] bug107_g2_save_waits_for_session_thread_and_saves
+NOT-OK unresolved daemon/bug107_session_thread [tests/bug107_session_thread.rs] bug107_s1_contended_check_waits_for_session_thread
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] tests::rw31c_listener::rw31c_listener_session_hands_connections_to_add_incoming
+base=2385 new=2491 missing=0 not_ok=5
