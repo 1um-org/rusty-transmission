@@ -646,6 +646,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Tests: regression is a Miri run of `DhtTest_loadsStateFromStateFile` and `DhtTest_loadsStateFromStateFileExpiredId` without `-Zmiri-no-short-fd-operations`. Evidence: D-11800 (ci-logs/C112-D1-miri, C112-D3-miri, C112-dht-native).
 - Home: a later cell, track C (OWNER ruling, D-11800).
 - Status: done. `tr_file_read_full` loops until size/EOF (DEV utils.130), copy fallback and write_pidfile continue short writes (DEV file_posix.130, daemon.280). Miri seeds 1001/1003/1005: base loadsState tests time out at 400 s, head passes (ci-logs/C115-W2b-*). Pipe test bug114_file_read_full_continues_short_reads_on_a_pipe.
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`.
 
 ### BUG-97 peer_io did_write_ loop unwrapped the outbuf front after the callback: panic when the callback empties the queue (A106 P97, base 15212a09)
 - What: `did_write_wrapper` (`crates/libtransmission/src/peer_io.rs`, loop after the did_write_ callback) called `outbuf_info_.front_mut().unwrap()` after the callback; a callback that empties `outbuf_info_` (clear() through close() or reconnect()) made it panic on `None`. Upstream holds a reference into the deque across the callback (peer-io.cc:278-295): UB there.
@@ -671,6 +672,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/torrent.rs` 3424, 3433, 3447 (clippy::mut_from_ref; docs/audit/batches/A106/RS-18-correctness-scan.md).
 - Home: the cell after A106 (with RS-18).
 - Status: fixed on branch C115-RS18 (C115 W1, D-12110, DEV torrent.597): the three lookups return `Option<&tr_torrent>`; regression `tests::c40_regress::bug105_lookups_return_shared_references` (compile-level, does not compile on the base); 4 test casts changed (c40_regress x3, c37_regress x1: `t as *const tr_torrent as *mut tr_torrent`). Not integrated; integrated on C115 (not gated, not landed).
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`.
 
 ### BUG-106 the session thread holds a protected `&tr_session` without the lock while the daemon's watch-dir add writes session fields under the lock (Stacked and Tree Borrows UB today)
 - What: on the session thread, several paths hold a protected `&tr_session` (a function argument) without the session lock. On the daemon thread, `tr_torrent::init` (reached from daemon.rs:359 through `tr_torrentNew`) writes session fields under the lock. Under Stacked Borrows and Tree Borrows this is UB in the daemon with a watch dir.
@@ -740,6 +742,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Status: fixed on branch C115-B110 (C115-F5; tests deccda3da, fix 53ff9fba1; unbuilt and untested at the time of writing: load above 20): curl and verify threads catch at the closure and abort (DEV web.614, verify.008); tr-signals check aborts on Err (DEV daemon_posix.007, D-12150); UPnP skipped. Tests tests::bug110_regress (2 child-process cases, Linux only); scan docs/audit/batches/C115/BUG-110-tests.md. count-unsafe 2450 before and after. Integrated on C115 (not gated, not landed).
 - Home: next cell (with RS-18, RS-19, BUG-105).
 - Source: docs/audit/batches/A106/BUG-109-design.md section 4 (table rows 2, 3, 6, 7, 4, 5, 9, 8).
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`.
 
 ### BUG-113 `RecursiveMutex::release` holds a protected `&self` over the object while its internal unlock and notify run (A106 RV108w, OWNER ruling; same class as BUG-108 part 3)
 - What: `RecursiveMutex` keeps bare fields (no `UnsafeCell`), so `release(&self)` holds a strong protector over the frozen padding of `sync::Mutex<Owner>` and the tail after `cv`. That protector spans the internal unlock, so a thread that frees a `RecursiveMutex` right after locking it hits the seed-55 class (a protected `&RecursiveMutex` freed under Miri). The notify itself is under the guard, so native builds are safe.
@@ -754,6 +757,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Status: fix committed on C115-B113 (b29e79c74; test 41f7c1abf `tests::bug113_regress`, DEV shim.conc.005); Miri base-fail/head-pass UNRUN (load 28 >= 20 at the time); unsafe in shim +2, count-unsafe total 2451 unchanged. Integrated on C115 (not gated, not landed).
 - Home: next cell.
 - Source: `git show 5bca0c66:docs/audit/batches/A106/RV108w-review.md` (section "Findings outside the unit", and the notify table rows 6-7).
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`.
 
 ### BUG-101 the session constructor's window: D writes and reads session state while the session thread already runs (A106, D-19062; H1 = J3, OWNER ruling)
 - What: `tr_session::new_with_rpc_func` spawns the session thread (session.rs 8407), registers it (8485), arms the announcer, peer-manager and now/queue/save timers and posts the RPC start (8502-8523), and the constructing thread keeps writing session fields and reads two more (tail 8545). `tr_sessionInit` then called `bandwidthGroupRead` on that thread (a whole-session `&mut`). Upstream has the same window (session.cc:607-613; `session_thread_` is a member initialiser); it relies on the timer intervals.
@@ -776,6 +780,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Status: fixed on branch C115-B111 (cell C115): start gate (DEV session.641, D-12130; design docs/audit/batches/C115/BUG-111-design.md, review 115-R3b applied); test `tests::bug111_regress`; logs ci-logs/C115-F3-*.log (see the DECISIONS line for the base-fail/head-pass figures); not gated, not landed; integrated on C115 (not gated, not landed).
 - Home: next cell (with RS-18, RS-19, BUG-105, BUG-110).
 - Source: docs/audit/batches/A106/BUG-101-H1-note.md section 2 rows 4-7; this entry's trace (worker 109-P111).
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`.
 
 ### BUG-112 the session constructor posts the RPC start before `rpc_server_` is stored (A106, OWNER; LATENT: not reachable in production today)
 - What: `tr_rpc_server::new` (rpc_server.rs:2632-2638) posts start_server (2636 -> `start` 2774 -> `run_in_session` 707) before the session constructor stores the field (session.rs:8504; lines at A106-J3 c9b130bb, [8466] at fdbc0fde). A request served in that window goes on_accept rpc_conn.rs:804 -> handle_request rpc_server.rs:1810 -> rpcimpl.rs:2378/2241 -> getter 1835. It panics on S at session.rs:8046-8048 (`rpc_server_.as_deref().unwrap()` on None). The session-set setter (rpcimpl.rs:1837) writes through the same field.

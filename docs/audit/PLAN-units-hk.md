@@ -327,3 +327,33 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Evidence: `docs/audit/batches/A106/D116-diagnosis.md`; 300 runs head/base, 300/300 on both.
 - Home: track C's next cell, before its gate.
 - Status: open.
+- Status: DONE (cell C115, COORD 121): gated on C115 818f4be89 (G0 ci-logs/C120-G0.log 2464/0/27; full ASan ci-logs/C121-asan-full.log rc 0, 244 groups); landed on `port`. Also fix crates/daemon/tests/common/ports.rs (with HK-50); note docs/audit/batches/C115/HK-48-note.md.
+
+### HK-49 rw20c clock race (global_state_lock in 5 tests)
+- Cause: a clock race in rw20c; forced 20/20 on head and `port` (exactly the 4 messages). Fix: `global_state_lock` in 5 rw20c tests (C117-H49, 4ca21eac0..384ec6614); open note docs/audit/batches/C115/HK-49-note.md.
+- Evidence: docs/audit/batches/C115/hk49-*.
+- Status: DONE (C115, COORD 121).
+
+### HK-50 cross-process RPC port claim (HK-52 and BUG-115 folded in, D-19085)
+- Cause: a cross-binary RPC port collision (rw25 dropped its probe ports; rw31e's non-listening SO_REUSEADDR hold does not stop another process listening there). Fix: flock claim per port plus held socket in crates/daemon/tests/common/ports.rs, used by rw25, rw31e and bug89.
+- Evidence: forced 10/10 with 10 REFUSED and control 10/10 (docs/audit/batches/C115/hk50*); notes docs/audit/batches/C115/HK-50-note.md and HK-48-note.md.
+- Status: DONE (C115, COORD 121).
+
+### HK-51 loops.sh exit status and .fail file
+- Cause: loops.sh exited 0 on failed or hung runs. Fix: exit 1 on failed or hung runs and write a .fail file (a9883e22a); forced failing run rc 1 plus .fail (docs/audit/batches/C115/hk53-C120-hk51-*).
+- Status: DONE (C115, COORD 121).
+
+### HK-53 bug110 trigger (bug110_curl_thread_panic_aborts race)
+- Cause: a race in bug110_curl_thread_panic_aborts, forced 20/20 before the fix. Fix on C117-H53 (25e48c76f): 300 ms delay on the trigger; BUG-110 mutation (curl-thread abort removed) fails; fix 20/20; new-test loop 60/60 serial and 30/30 parallel.
+- Evidence: docs/audit/batches/C115/hk53-C120-* (delay, fix, mut, newtests-serial, newtests-parallel).
+- Status: DONE (C115, COORD 121).
+
+### HK-55 Tree Borrows UB in the announcer_udp_test helper
+- Cause: Tree Borrows UB in the `from_ptr` helper of crates/libtransmission/src/tests/announcer_udp_test.rs (:519); base on `port` too (7 UB rows plus 15 timeouts). Fix: eed629f65 (C120-H55; announcer_udp_test.rs +33/-33 only).
+- Evidence: ci-logs/C120-H55-* (miri-sb, miri-tb, native, rows.diff).
+- Status: DONE (C115, COORD 121).
+
+### HK-58 bug86_regress shared statics raced across parallel tests (HK-58b with it)
+- Cause: `COMPLETENESS_HITS` and `SET_HITS` were shared statics in bug86_regress.rs, raced across parallel tests (ASan failure `:242`, actual 1 vs 2). Fix: one static counter per test, passed as `ud` (52a881ed4, 04e67b4b7, 818f4be89).
+- Evidence: forced 10/10 on head and `port` (ci-logs/C121-H58-forced-*.log, C121-H58s-forced-*); controls (C121-H58-control-head.log, C121-H58s-control-head*.log); fixforce (C121-H58-fixforce.log, C121-H58s-fixforce-*); mutations (C121-H58-mutation.log, C121-H58s-mut-asan.log); ASan 20/20 (C121-H58-asan20.log); unfixed 9/20 (C121-H58s-asan20-unfixed.log); after statics (C121-F3-native-bug86.log, C121-F3-asan-bug86.log); patches docs/audit/batches/C121/*.patch.
+- Status: DONE (C115, COORD 121).
