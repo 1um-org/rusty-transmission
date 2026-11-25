@@ -883,14 +883,14 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -902,7 +902,7 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
     let (mut scrape_transaction_id, mut info_hashes) = AnnouncerUdpTest::parseScrapeRequest(
-        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen),
+        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen),
         connection_id);
 //|     expectEqual(request, info_hashes);
     AnnouncerUdpTest::expectEqual__2(&request, &info_hashes);
@@ -1024,13 +1024,13 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
@@ -1040,7 +1040,7 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
     let (scrape_transaction_id, info_hashes) = AnnouncerUdpTest::parseScrapeRequest(
-        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen),
+        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen),
         connection_id);
 //|     expectEqual(request, info_hashes);
     AnnouncerUdpTest::expectEqual__2(&request, &info_hashes);
@@ -1132,14 +1132,14 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -1151,7 +1151,7 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
     let (scrape_transaction_id, info_hashes) = AnnouncerUdpTest::parseScrapeRequest(
-        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen),
+        &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen),
         connection_id);
 //|
 //|     // Have the tracker respond to the request with an "unable to scrape" error
@@ -1216,14 +1216,14 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
 //|     auto transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|
 //|     // Have the tracker respond to the request with an "unable to connect" error
 //|     EXPECT_TRUE(sendError(*announcer, transaction_id, expected_response.errmsg, from_ptr, fromlen));
@@ -1269,14 +1269,14 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
 //|     auto transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|
 //|     // send a connection response but with an *invalid* transaction id
 //|     auto buf = MessageBuffer{};
@@ -1417,20 +1417,20 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
 //|     auto const udp_ann_req = parseAnnounceRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen), connection_id);
-    let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen), connection_id);
+    let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen), connection_id);
 //|     expectEqual(request, udp_ann_req);
     AnnouncerUdpTest::expectEqual__3(&request, &udp_ann_req);
 //|
@@ -1571,20 +1571,20 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
 //|     auto const udp_ann_req = parseAnnounceRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen), connection_id);
-    let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen), connection_id);
+    let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen), connection_id);
 //|     expectEqual(request, udp_ann_req);
     AnnouncerUdpTest::expectEqual__3(&request, &udp_ann_req);
 //|
@@ -1762,7 +1762,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
@@ -1774,7 +1774,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
     while i < NUM_TR_AF_INET_TYPES.0 {
 //|         // Announcer will request a connection. Verify and grant the request
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -1793,7 +1793,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|         // The announcer should have sent a UDP announce request.
 //|         // Inspect that request for validity.
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
-        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
+        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
@@ -1960,7 +1960,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
@@ -1972,7 +1972,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     while i < NUM_TR_AF_INET_TYPES.0 {
 //|         // Announcer will request a connection. Verify and grant the request
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -1991,7 +1991,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|         // The announcer should have sent a UDP announce request.
 //|         // Inspect that request for validity.
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
-        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
+        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
@@ -2162,7 +2162,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
@@ -2174,7 +2174,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
     while i < NUM_TR_AF_INET_TYPES.0 {
 //|         // Announcer will request a connection. Verify and grant the request
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -2193,7 +2193,7 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|         // The announcer should have sent a UDP announce request.
 //|         // Inspect that request for validity.
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
-        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
+        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
@@ -2342,7 +2342,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|     auto from = sockaddr_storage{};
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
 //|     auto fromlen = socklen_t{};
     let mut fromlen: libc::socklen_t = 0;
 //|
@@ -2354,7 +2354,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     while i < NUM_TR_AF_INET_TYPES.0 {
 //|         // Announcer will request a connection. Verify and grant the request
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
-        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+        let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
@@ -2373,7 +2373,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|         // The announcer should have sent a UDP announce request.
 //|         // Inspect that request for validity.
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
-        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
+        let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
         let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
@@ -2438,9 +2438,9 @@ fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
     let announcer = &mut announcer_main;
     announcer.scrape(&request, Some(Box::new(move |_resp: &tr_scrape_response| {})));
     let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
-    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    // deviation (HK-55): no long-lived from_ptr; each call derives it afresh from `from` (Tree Borrows: the `&from` reads between calls freeze an older raw pointer)
     let mut fromlen: libc::socklen_t = 0;
-    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, std::ptr::addr_of_mut!(from).cast::<libc::sockaddr>(), &mut fromlen));
     assert_eq!(std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t, fromlen);
 
     let mut buf = MessageBuffer::new();
