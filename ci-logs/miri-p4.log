@@ -34819,3 +34819,198 @@ tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
 === summary
       2 clean
 === miri run: failing rows=0 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T17:58:07Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	clean
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
+=== summary
+      2 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T18:00:47Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	test-failed
+--- full output: tests::timer_test::TimerTest_destroyedTimersStop (file: /w/target/linux-nightly/miri-out/tests__timer_test__TimerTest_destroyedTimersStop.txt)
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::timer_test::TimerTest_destroyedTimersStop ... warning: integer-to-pointer cast
+   --> crates/libtransmission/src/timer_ev.rs:636:47
+    |
+636 |                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
+    |                                               ^^^^^^^^^^^^^^^^^^^^^ integer-to-pointer cast
+    |
+    = help: this program is using integer-to-pointer casts or (equivalently) `ptr::with_exposed_provenance`, which means that Miri might miss pointer bugs in this program
+    = help: see https://doc.rust-lang.org/nightly/std/ptr/fn.with_exposed_provenance.html for more details on that operation
+    = help: to ensure that Miri does not miss bugs in your program, use Strict Provenance APIs (https://doc.rust-lang.org/nightly/std/ptr/index.html#strict-provenance, https://crates.io/crates/sptr) instead
+    = help: you can then set `MIRIFLAGS=-Zmiri-strict-provenance` to ensure you are not relying on `with_exposed_provenance` semantics
+    = help: alternatively, `MIRIFLAGS=-Zmiri-permissive-provenance` disables this warning
+    = note: this is on thread `tests::timer_te`
+    = note: stack backtrace:
+            0: timer_ev::Bridge::arm::{closure#0}::{closure#0}
+                at crates/libtransmission/src/timer_ev.rs:636:47: 636:68
+            1: <std::boxed::Box<dyn std::ops::FnMut(i32, i16) + std::marker::Send> as std::ops::FnMut<(i32, i16)>>::call_mut
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9: 2473:49
+            2: ev_loop::LoopCore::call
+                at crates/libtransmission/src/ev_loop.rs:555:17: 555:35
+            3: ev_loop::LoopCore::fire
+                at crates/libtransmission/src/ev_loop.rs:901:13: 901:28
+            4: ev_loop::LoopCore::run_loop
+                at crates/libtransmission/src/ev_loop.rs:681:22: 681:47
+            5: ev_loop::evcompat::event_base_loop
+                at crates/libtransmission/src/ev_loop.rs:1504:36: 1504:56
+            6: tests::test_fixtures::waitFor__3::{closure#0}
+                at crates/libtransmission/src/tests/test_fixtures.rs:240:14: 240:74
+            7: tests::test_fixtures::wait_until
+                at crates/libtransmission/src/tests/test_fixtures.rs:179:9: 179:15
+            8: tests::test_fixtures::waitFor__3
+                at crates/libtransmission/src/tests/test_fixtures.rs:238:8: 241:3
+            9: tests::timer_test::TimerTest::sleepMsec
+                at crates/libtransmission/src/tests/timer_test.rs:91:23: 91:74
+            10: tests::timer_test::TimerTest_destroyedTimersStop::{closure#0}
+                at crates/libtransmission/src/tests/timer_test.rs:654:5: 654:33
+            11: shim::gtest::run_fixture::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>::{closure#3}
+                at crates/libtransmission/src/shim/gtest.rs:740:46: 740:59
+            12: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            13: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            14: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            15: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            16: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>
+                at crates/libtransmission/src/shim/gtest.rs:626:5: 626:38
+            17: shim::gtest::run_fixture::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+                at crates/libtransmission/src/shim/gtest.rs:740:37: 740:60
+            18: shim::gtest::run_test_f::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+                at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+            19: tests::timer_test::TimerTest_destroyedTimersStop
+                at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+            20: tests::timer_test::TimerTest_destroyedTimersStop::{closure#0}
+                at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+FAILED
+
+failures:
+
+---- tests::timer_test::TimerTest_destroyedTimersStop stdout ----
+
+thread 'tests::timer_test::TimerTest_destroyedTimersStop' (726) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/timer_test.rs:656: Failure
+Expected: (0usize) == (n_calls.get()), actual: 0 vs 1
+
+crates/libtransmission/src/tests/timer_test.rs:665: Failure
+Expected: (0usize) == (n_calls.get()), actual: 0 vs 1
+
+[  FAILED  ] TimerTest.destroyedTimersStop (2 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+note: in Miri, you may have to set `MIRIFLAGS=-Zmiri-env-forward=RUST_BACKTRACE` for the environment variable to have an effect
+
+
+failures:
+    tests::timer_test::TimerTest_destroyedTimersStop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2238 filtered out; finished in 2.59s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	clean
+=== summary
+      1 clean
+      1 test-failed
+FAIL: tests::timer_test::TimerTest_destroyedTimersStop [test-failed]
+=== miri run: failing rows=1 known=0 xargs_rc=0
+=== miri.sh 2026-11-25T18:03:08Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::timer_test::TimerTest_destroyedTimersStop	clean
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	test-failed
+--- full output: tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback (file: /w/target/linux-nightly/miri-out/tests__timer_test__TimerTest_RW31_timerSetFromInsideCallback.txt)
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback ... warning: integer-to-pointer cast
+   --> crates/libtransmission/src/timer_ev.rs:636:47
+    |
+636 |                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
+    |                                               ^^^^^^^^^^^^^^^^^^^^^ integer-to-pointer cast
+    |
+    = help: this program is using integer-to-pointer casts or (equivalently) `ptr::with_exposed_provenance`, which means that Miri might miss pointer bugs in this program
+    = help: see https://doc.rust-lang.org/nightly/std/ptr/fn.with_exposed_provenance.html for more details on that operation
+    = help: to ensure that Miri does not miss bugs in your program, use Strict Provenance APIs (https://doc.rust-lang.org/nightly/std/ptr/index.html#strict-provenance, https://crates.io/crates/sptr) instead
+    = help: you can then set `MIRIFLAGS=-Zmiri-strict-provenance` to ensure you are not relying on `with_exposed_provenance` semantics
+    = help: alternatively, `MIRIFLAGS=-Zmiri-permissive-provenance` disables this warning
+    = note: this is on thread `tests::timer_te`
+    = note: stack backtrace:
+            0: timer_ev::Bridge::arm::{closure#0}::{closure#0}
+                at crates/libtransmission/src/timer_ev.rs:636:47: 636:68
+            1: <std::boxed::Box<dyn std::ops::FnMut(i32, i16) + std::marker::Send> as std::ops::FnMut<(i32, i16)>>::call_mut
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9: 2473:49
+            2: ev_loop::LoopCore::call
+                at crates/libtransmission/src/ev_loop.rs:555:17: 555:35
+            3: ev_loop::LoopCore::fire
+                at crates/libtransmission/src/ev_loop.rs:901:13: 901:28
+            4: ev_loop::LoopCore::run_loop
+                at crates/libtransmission/src/ev_loop.rs:681:22: 681:47
+            5: ev_loop::evcompat::event_base_loop
+                at crates/libtransmission/src/ev_loop.rs:1504:36: 1504:56
+            6: tests::test_fixtures::waitFor__3::{closure#0}
+                at crates/libtransmission/src/tests/test_fixtures.rs:240:14: 240:74
+            7: tests::test_fixtures::wait_until
+                at crates/libtransmission/src/tests/test_fixtures.rs:179:9: 179:15
+            8: tests::test_fixtures::waitFor__3
+                at crates/libtransmission/src/tests/test_fixtures.rs:238:8: 241:3
+            9: tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback::{closure#0}
+                at crates/libtransmission/src/tests/timer_test.rs:858:5: 858:92
+            10: shim::gtest::run_fixture::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>::{closure#3}
+                at crates/libtransmission/src/shim/gtest.rs:740:46: 740:59
+            11: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            12: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            13: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            14: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            15: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:740:43: 740:45}>
+                at crates/libtransmission/src/shim/gtest.rs:626:5: 626:38
+            16: shim::gtest::run_fixture::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+                at crates/libtransmission/src/shim/gtest.rs:740:37: 740:60
+            17: shim::gtest::run_test_f::<tests::timer_test::TimerTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+                at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+            18: tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback
+                at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+            19: tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback::{closure#0}
+                at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+FAILED
+
+failures:
+
+---- tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback stdout ----
+
+thread 'tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback' (922) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/timer_test.rs:861: Failure
+Expected: (vec!["a", "b", "a"]) == (log.borrow().clone()), actual: ["a", "b", "a"] vs ["a", "a", "b"]
+
+[  FAILED  ] TimerTest.RW31_timerSetFromInsideCallback (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+note: in Miri, you may have to set `MIRIFLAGS=-Zmiri-env-forward=RUST_BACKTRACE` for the environment variable to have an effect
+
+
+failures:
+    tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2238 filtered out; finished in 5.17s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+=== summary
+      1 clean
+      1 test-failed
+FAIL: tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback [test-failed]
+=== miri run: failing rows=1 known=0 xargs_rc=0
