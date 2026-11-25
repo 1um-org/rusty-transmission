@@ -1,0 +1,34 @@
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.97s
+     Running tests/bug89_daemon.rs (target/linux/debug/build/daemon/8f7fb0814edb5c5d/out/bug89_daemon-8f7fb0814edb5c5d)
+
+running 1 test
+test bug89_session_close_in_startup_gap_stops_daemon ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.18s
+
+     Running tests/rw25_daemon.rs (target/linux/debug/build/daemon/4660ce3548150ee0/out/rw25_daemon-4660ce3548150ee0)
+
+running 7 tests
+test rw25_deprecation_and_bad_log_level_messages ... ok
+test rw25_dump_settings_golden ... ok
+test rw25_lock_contended_start_exits_1 ... ok
+test rw25_pidfile_and_shutdown_order ... ok
+test rw25_sighup_reloads_settings ... ok
+test rw25_sigint_exits_zero ... ok
+test rw25_toggle_table_maps_to_settings ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.35s
+
+     Running tests/rw31e_daemon.rs (target/linux/debug/build/daemon/c26580e65dba243e/out/rw31e_daemon-c26580e65dba243e)
+
+running 6 tests
+test rw31e_rpc_session_close_exits_zero ... ok
+test rw31e_session_close_always_answers_200 ... ok
+test rw31e_session_close_racing_sigterm ... ok
+test rw31e_sighup_reopens_log_file ... ok
+test rw31e_signal_mask_per_thread ... ok
+test rw31e_sigterm_during_startup_is_handled_after_start ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.70s
+

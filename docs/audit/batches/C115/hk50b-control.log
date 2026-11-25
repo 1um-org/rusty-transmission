@@ -1,0 +1,286 @@
+=== build once: 17:42:10 mode=control rounds=10 lanes=2 loadavg: 4.62 5.44 5.63
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+  Executable tests/rw25_daemon.rs (target/linux/debug/build/daemon/4660ce3548150ee0/out/rw25_daemon-4660ce3548150ee0)
+  Executable tests/rw31e_daemon.rs (target/linux/debug/build/daemon/c26580e65dba243e/out/rw31e_daemon-c26580e65dba243e)
+round 1 rw25 rc=0 rw31e rc=0
+round 2 rw25 rc=0 rw31e rc=0
+round 3 rw25 rc=0 rw31e rc=0
+round 4 rw25 rc=0 rw31e rc=0
+round 5 rw25 rc=0 rw31e rc=0
+round 6 rw25 rc=0 rw31e rc=0
+round 7 rw25 rc=0 rw31e rc=0
+round 8 rw25 rc=0 rw31e rc=0
+round 9 rw25 rc=0 rw31e rc=0
+round 10 rw25 rc=0 rw31e rc=0
+=== summary: mode=control rounds=10 rw25_failed=0 rw31e_failed=0
+----- round 1 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.16s
+
+----- round 1 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.14s
+
+----- round 2 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.13s
+
+----- round 2 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.16s
+
+----- round 3 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.25s
+
+----- round 3 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.10s
+
+----- round 4 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.18s
+
+----- round 4 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.11s
+
+----- round 5 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.25s
+
+----- round 5 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.11s
+
+----- round 6 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.22s
+
+----- round 6 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.12s
+
+----- round 7 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.18s
+
+----- round 7 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.11s
+
+----- round 8 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.19s
+
+----- round 8 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.10s
+
+----- round 9 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.12s
+
+----- round 9 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.12s
+
+----- round 10 rw25 (rc 0) -----
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 17.17s
+
+----- round 10 rw31e (rc 0) -----
+warning: function `start_pinned` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:187:4
+    |
+187 | fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_exact` is never used
+   --> crates/daemon/tests/rw31e_daemon.rs:192:4
+    |
+192 | fn hold_exact(port: u16) -> i32 {
+    |    ^^^^^^^^^^
+
+
+running 1 test
+rw31e_session_close_always_answers_200: 0 of 1 rounds failed
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.12s
+
+=== end: 17:43:37 loadavg: 2.68 4.62 5.32
