@@ -1,0 +1,363 @@
+=== build 2026-11-25T11:57:14Z head=
+exe=/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/10d43b867fb80977/out/libtransmission-10d43b867fb80977 filter=rw20c_udp_timeout_completes_inside_upkeep N=20
+--- run 1 FAILED rc=101 (load 1.67)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2044) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.16s
+--- run 2 FAILED rc=101 (load 1.70)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2058) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.12s
+--- run 3 FAILED rc=101 (load 1.70)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2072) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.10s
+--- run 4 FAILED rc=101 (load 1.70)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2086) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.10s
+--- run 5 FAILED rc=101 (load 1.70)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2100) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 6 FAILED rc=101 (load 1.56)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2114) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 7 FAILED rc=101 (load 1.56)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2128) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 8 FAILED rc=101 (load 1.56)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2142) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.10s
+--- run 9 FAILED rc=101 (load 1.56)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2156) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 10 FAILED rc=101 (load 1.52)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2170) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.10s
+--- run 11 FAILED rc=101 (load 1.52)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2184) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 12 FAILED rc=101 (load 1.52)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2198) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 13 FAILED rc=101 (load 1.52)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2212) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.10s
+--- run 14 FAILED rc=101 (load 1.72)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2226) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 15 FAILED rc=101 (load 1.72)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2240) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.09s
+--- run 16 FAILED rc=101 (load 1.72)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2254) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.12s
+--- run 17 FAILED rc=101 (load 1.72)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2268) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+--- run 18 FAILED rc=101 (load 1.72)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2282) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.09s
+--- run 19 FAILED rc=101 (load 1.58)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2296) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.09s
+--- run 20 FAILED rc=101 (load 1.58)
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... FAILED
+thread 'tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep' (2310) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw20c_regress.rs:392: Failure
+Value of: log.borrow().is_empty()
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/rw20c_regress.rs:410: Failure
+Value of: tier.isAnnouncing
+  Actual: true
+Expected: false
+crates/libtransmission/src/tests/rw20c_regress.rs:420: Failure
+Expected: (vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE]) == (tier.announce_events.iter().copied().collect::<Vec<_>>()), actual: [tr_announce_event(1), tr_announce_event(0)] vs [tr_announce_event(0)]
+crates/libtransmission/src/tests/rw20c_regress.rs:426: Failure
+Value of: session_ref(session).announcer_udp_.as_ref().unwrap().is_idle()
+  Actual: false
+Expected: true
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 1.11s
+=== summary: runs=20 failures=20
