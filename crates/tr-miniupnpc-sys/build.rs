@@ -123,6 +123,7 @@ fn main() {
         .allowlist_var("MINIUPNPC_API_VERSION")
         .allowlist_var("UPNPCOMMAND_.*")
         .allowlist_var("UPNPDISCOVER_.*")
+        .wrap_unsafe_ops(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()
         .expect("bindgen failed")

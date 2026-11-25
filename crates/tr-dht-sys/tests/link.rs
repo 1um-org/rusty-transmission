@@ -33,16 +33,19 @@ unsafe extern "C" fn dht_hash(
     _len3: c_int,
 ) {
     // Test-only trivial "hash": zero-fill then copy leading bytes of v1.
-    let out = std::slice::from_raw_parts_mut(hash_return.cast::<u8>(), hash_size as usize);
+    // SAFETY: the DHT caller passes hash_return valid for hash_size bytes.
+    let out = unsafe { std::slice::from_raw_parts_mut(hash_return.cast::<u8>(), hash_size as usize) };
     out.fill(0);
     let n = out.len().min(len1 as usize);
-    out[..n].copy_from_slice(std::slice::from_raw_parts(v1.cast::<u8>(), n));
+    // SAFETY: the DHT caller passes v1 valid for len1 bytes and n <= len1.
+    out[..n].copy_from_slice(unsafe { std::slice::from_raw_parts(v1.cast::<u8>(), n) });
 }
 
 #[no_mangle]
 unsafe extern "C" fn dht_random_bytes(buf: *mut c_void, size: usize) -> c_int {
     // Test-only deterministic filler.
-    for (i, b) in std::slice::from_raw_parts_mut(buf.cast::<u8>(), size)
+    // SAFETY: the DHT caller passes buf valid for size writable bytes.
+    for (i, b) in unsafe { std::slice::from_raw_parts_mut(buf.cast::<u8>(), size) }
         .iter_mut()
         .enumerate()
     {
@@ -60,7 +63,8 @@ unsafe extern "C" fn dht_sendto(
     to: *const c_void,
     tolen: c_int,
 ) -> c_int {
-    sendto(fd, buf, len as usize, flags, to, tolen as u32) as c_int
+    // SAFETY: arguments are forwarded unchanged from the DHT caller, which upholds sendto's contract.
+    unsafe { sendto(fd, buf, len as usize, flags, to, tolen as u32) as c_int }
 }
 
 #[test]
