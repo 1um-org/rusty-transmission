@@ -21,6 +21,7 @@ export ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer
 export ASAN_OPTIONS="detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1"
 export TR_TEST_DEADLINE_SCALE="${TR_TEST_DEADLINE_SCALE:-5}"
 export LSAN_OPTIONS="report_objects=1:max_leaks=50"
+mkdir -p /w/target/linux-asan
 echo "=== build $(date -u +%FT%TZ) head=$(git rev-parse --short HEAD 2>/dev/null)"
 json=$(cargo +"$NIGHTLY" test --target $tgt -p libtransmission --lib --no-run --message-format=json 2>/w/target/linux-asan/hk49-build.err)
 brc=$?
