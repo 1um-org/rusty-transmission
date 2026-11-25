@@ -1,0 +1,11 @@
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.05s
+     Running tests/link.rs (target/linux/debug/build/tr-miniupnpc-sys/dc582c6a1a46c4da/out/link-dc582c6a1a46c4da)
+
+running 3 tests
+test discover_short_timeout_does_not_crash ... ok
+test discover_symbol_links ... ok
+test error_string_known_codes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s
+
