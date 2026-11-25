@@ -122,26 +122,6 @@ impl BaseWatchdir {
     }
 }
 //|
-//|     constexpr void setTimeoutDuration(std::chrono::seconds timeout_duration) noexcept
-//|     {
-impl BaseWatchdir {
-    pub fn setTimeoutDuration(&mut self, timeout_duration: seconds) {
-//|         timeout_duration_ = timeout_duration;
-        self.timeout_duration_ = timeout_duration;
-//|     }
-    }
-}
-//|
-//|     [[nodiscard]] constexpr auto retryDuration() const noexcept
-//|     {
-impl BaseWatchdir {
-    pub fn retryDuration(&self) -> milliseconds {
-//|         return retry_duration_;
-        self.retry_duration_
-//|     }
-    }
-}
-//|
 //|     void setRetryDuration(std::chrono::milliseconds retry_duration) noexcept
 //|     {
 impl BaseWatchdir {

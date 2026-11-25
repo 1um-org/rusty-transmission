@@ -1018,52 +1018,6 @@ impl tau_tracker {
 //|     }
     } }
 //|
-//|     void fail_all(bool did_connect, bool did_timeout, std::string_view errmsg)
-//|     {
-impl tau_tracker {
-    // [deviation: announcer_udp.600]
-    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    // (dead code since BUG-25: no caller; removal belongs to the dead-code units, D-3930)
-    unsafe fn fail_all(this: *mut Self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
-//|         for (auto& req : scrapes)
-//|         {
-        // [deviation: announcer_udp.050]
-        let mut it_scrapes: usize = 0;
-        // SAFETY: this is the live tracker; the length is re-read at every step because the walk's own bookkeeping can change it; no completion callback can reach the queues
-        while it_scrapes < unsafe { (*this).scrapes.len() } {
-            // SAFETY: it_scrapes < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
-            let req: *mut tau_scrape_request = unsafe { (*this).scrapes.iter_mut().nth(it_scrapes).unwrap() };
-//|             req.fail(did_connect, did_timeout, errmsg);
-            // SAFETY: req points at a live element of the list; the callback it runs cannot re-enter the tracker (see the note on tau_tracker::on_connection_response); the dead-code unit removes this function
-            unsafe { (*req).fail(did_connect, did_timeout, errmsg); }
-            it_scrapes = it_scrapes.wrapping_add(1);
-//|         }
-        }
-//|
-//|         for (auto& req : announces)
-//|         {
-        // [deviation: announcer_udp.050]
-        let mut it_announces: usize = 0;
-        // SAFETY: this is the live tracker; the length is re-read at every step because the walk's own bookkeeping can change it; no completion callback can reach the queues
-        while it_announces < unsafe { (*this).announces.len() } {
-            // SAFETY: it_announces < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
-            let req: *mut tau_announce_request = unsafe { (*this).announces.iter_mut().nth(it_announces).unwrap() };
-//|             req.fail(did_connect, did_timeout, errmsg);
-            // SAFETY: req points at a live element of the list; the callback it runs cannot re-enter the tracker (see the note on tau_tracker::on_connection_response); the dead-code unit removes this function
-            unsafe { (*req).fail(did_connect, did_timeout, errmsg); }
-            it_announces = it_announces.wrapping_add(1);
-//|         }
-        }
-//|
-//|         scrapes.clear();
-        // SAFETY: this is the live tracker; no reference into it is live
-        unsafe { (*this).scrapes.clear(); }
-//|         announces.clear();
-        // SAFETY: this is the live tracker; no reference into it is live
-        unsafe { (*this).announces.clear(); }
-//|     }
-    } }
-//|
 // [gap: Rust-only] BUG-25 (UB-announcer_udp-001): on a connect ERROR only the requests of the failed family are failed, plus the requests of no valid family (UNSPEC) when no other family is connected or connecting; the other family keeps its queued requests
 impl tau_tracker {
     fn fail_family(&mut self, ip_protocol: tr_address_type, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {

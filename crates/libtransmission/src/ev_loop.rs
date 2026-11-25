@@ -1275,11 +1275,6 @@ impl LoopCore {
             }
         }
     }
-    /// A clone of the registry (the native bridge's unused `registry` field: one more descriptor of the same epoll
-    /// instance, review M12).
-    pub(crate) fn registry_clone(&self) -> std::io::Result<mio::Registry> {
-        self.registry.try_clone()
-    }
 }
 
 // ---- owner API (design sec. 2.1, 2.2, 2.6) ----
@@ -1324,10 +1319,6 @@ impl EvLoop {
     /// event_base_once(base, -1, EV_TIMEOUT, .., NULL): `f` runs once, on the loop thread, in the next pass.
     pub fn once_now(&self, f: Box<dyn FnOnce() + Send>) -> i32 {
         if self.core.push_activation(Activation::Once(f)) { 0 } else { -1 }
-    }
-    /// Whether the calling thread runs this loop now.
-    pub fn am_in_loop_thread(&self) -> bool {
-        lk(&self.core.state).sched.loop_thread == Some(std::thread::current().id())
     }
 }
 /// Dropping the owner is `event_base_free`: it waits while a callback of this base runs on another thread (as

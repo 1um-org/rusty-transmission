@@ -329,16 +329,6 @@ impl tr_peerMsgs {
     }
 }
 //|
-//|     constexpr void set_peer_id(tr_peer_id_t val) noexcept
-//|     {
-impl tr_peerMsgs {
-    pub(crate) fn set_peer_id(&mut self, val: tr_peer_id_t) {
-//|         peer_id_ = val;
-        self.peer_id_ = val;
-//|     }
-    }
-}
-//|
 //| public:
 // [no-equivalent: access specifier]
 //|     std::shared_ptr<tr_peer_info> const peer_info;

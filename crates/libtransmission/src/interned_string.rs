@@ -96,16 +96,6 @@ impl tr_interned_string {
     }
 }
 //|
-//|     tr_interned_string& operator=(char const* c_str)
-//|     {
-impl tr_interned_string {
-    pub fn operator_assign__3(&mut self, c_str: Option<&std::ffi::CStr>) -> &mut tr_interned_string {
-//|         return *this = std::string_view{ c_str != nullptr ? c_str : "" };
-        return self.operator_assign__2(c_str.map_or(&[][..], |c| c.to_bytes()));
-//|     }
-    }
-}
-//|
 //|     [[nodiscard]] constexpr auto quark() const noexcept
 //|     {
 impl tr_interned_string {
@@ -199,26 +189,6 @@ impl tr_interned_string {
     pub fn end(&self) -> usize {
 //|         return std::end(sv());
         return self.sv().len();
-//|     }
-    }
-}
-//|
-//|     [[nodiscard]] constexpr auto rbegin() const noexcept
-//|     {
-impl tr_interned_string {
-    pub fn rbegin(&self) -> std::iter::Rev<std::slice::Iter<'_, u8>> {
-//|         return std::rbegin(sv());
-        return self.sv().iter().rev();
-//|     }
-    }
-}
-//|     [[nodiscard]] constexpr auto rend() const noexcept
-//|     {
-impl tr_interned_string {
-    pub fn rend(&self) -> usize {
-        // [gap: std::rend reverse iterator over string_view; translated as the begin position]
-//|         return std::rend(sv());
-        return 0;
 //|     }
     }
 }
@@ -318,31 +288,8 @@ impl tr_interned_string {
 //|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
 //|     {
 impl tr_interned_string {
-    // Raw-pointer form: it has no caller now (UNS-07 moved the last one to `operator_ne__4`); a DC-03 candidate (unused public API is removed only in DC-03, PD-3)
-    /// # Safety
-    /// `that` must be null or point to a NUL-terminated C string.
-    // SAFETY: the contract is the `# Safety` section above
-    pub unsafe fn operator_ne__3(&self, that: *const c_char) -> bool {
-//|         return *this != std::string_view{ that != nullptr ? that : "" };
-        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
-        return self.operator_ne__4(if that.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(that) }) });
-//|     }
-    }
-}
-impl tr_interned_string {
     pub fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
         return self.operator_ne__2(that.map_or(&[][..], |c| c.to_bytes()));
-    }
-}
-//|
-//|     // NOLINTNEXTLINE(google-explicit-constructor)
-//|     [[nodiscard]] constexpr operator std::string_view() const noexcept
-//|     {
-impl tr_interned_string {
-    pub fn operator_string_view(&self) -> &[u8] {
-//|         return sv();
-        return self.sv();
-//|     }
     }
 }
 //|

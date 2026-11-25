@@ -784,23 +784,6 @@ mod base64_impl {
         c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
     }
 //|
-//| constexpr size_t base64AllocSize(std::string_view input)
-//| {
-    #[allow(dead_code)]
-    pub fn base64AllocSize(input: &[u8]) -> usize {
-//|     size_t ret_length = 4 * ((std::size(input) + 2) / 3); // NOLINT misc-const-correctness
-        let mut ret_length: usize = 4usize.wrapping_mul((input.len().wrapping_add(2)) / 3);
-//| #ifdef USE_SYSTEM_B64
-// [no-equivalent-block: inactive configuration (USE_SYSTEM_B64)]
-//|     // Additional space is needed for newlines if we're using unpatched libb64
-//|     ret_length += ret_length / 72 + 1;
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|     return ret_length * 8;
-        return ret_length.wrapping_mul(8);
-//| }
-    }
-//|
 //| } // namespace base64_impl
 }
 //| } // namespace

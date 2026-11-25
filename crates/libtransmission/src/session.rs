@@ -1717,16 +1717,6 @@ impl tr_session {
     }
 }
 //|
-//|     [[nodiscard]] constexpr auto const& torrent_queue() const
-//|     {
-impl tr_session {
-    pub fn torrent_queue__2(&self) -> &crate::torrent_queue::tr_torrent_queue {
-//|         return torrent_queue_;
-        &self.torrent_queue_
-//|     }
-    }
-}
-//|
 //|     [[nodiscard]] auto unique_lock() const
 //|     {
 impl tr_session {
@@ -2179,16 +2169,6 @@ impl tr_session {
     }
 }
 //|
-//|     constexpr void useAnnounceIP(bool enabled) noexcept
-//|     {
-impl tr_session {
-    pub fn useAnnounceIP__2(&mut self, enabled: bool) {
-//|         settings_.announce_ip_enabled = enabled;
-        self.settings_.announce_ip_enabled = enabled;
-//|     }
-    }
-}
-//|
 //|     // callbacks
 //|
 //|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
@@ -2492,15 +2472,6 @@ impl tr_session {
 pub fn deserialize_encryption_mode(&mut self, var: &tr_variant) -> bool {
 //|         return libtransmission::serializer::Converters::deserialize(var, &settings_.encryption_mode);
 return crate::serializer::Converters::deserialize(var, &mut self.settings_.encryption_mode);
-//|     }
-} }
-//|
-//|     [[nodiscard]] constexpr auto preallocationMode() const noexcept
-//|     {
-impl tr_session {
-pub fn preallocationMode(&self) -> tr_open_files__Preallocation {
-//|         return settings().preallocation_mode;
-return self.settings().preallocation_mode;
 //|     }
 } }
 //|

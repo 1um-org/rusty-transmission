@@ -437,15 +437,6 @@ impl PartialOrd for tr_address {
     }
 }
 //|
-//|     [[nodiscard]] bool operator<=(tr_address const& that) const noexcept
-//|     {
-impl tr_address {
-    pub fn operator_le(&self, that: &tr_address) -> bool {
-//|         return this->compare(that) <= 0;
-        return self.compare(that) <= 0;
-//|     }
-} }
-//|
 //|     [[nodiscard]] bool operator>(tr_address const& that) const noexcept
 //|     {
 impl tr_address {

@@ -416,16 +416,6 @@ impl tr_rpc_server {
 //|     void set_password_enabled(bool enabled);
 // [no-equivalent: declaration; definition in source section]
 //|
-//|     [[nodiscard]] constexpr auto const& get_salted_password() const noexcept
-//|     {
-impl tr_rpc_server {
-    pub fn get_salted_password(&self) -> Vec<u8> {
-//|         return settings_.salted_password;
-        return self.inner.cfg().settings_.salted_password.clone();
-//|     }
-    }
-}
-//|
 //|     void set_password(std::string_view password) noexcept;
 // [no-equivalent: declaration; definition in source section]
 //|
@@ -2509,19 +2499,6 @@ impl tr_rpc_server {
     }
 }
 //|
-//| void tr_rpc_server::set_url(std::string_view url)
-//| {
-impl tr_rpc_server {
-    pub fn set_url(&mut self, url: &[u8]) {
-//|     settings_.url = url;
-        self.inner.cfg().settings_.url = url.to_vec();
-//|     tr_logAddDebug(fmt::format("setting our URL to '{:s}'", url));
-        // [deviation: rpc_server.202] fmt::format becomes bformat! with positional args
-        tr_logAddDebug!(bformat!("setting our URL to '{}'", shim::B(url)));
-//| }
-    }
-}
-//|
 //| void tr_rpc_server::set_whitelist(std::string_view whitelist)
 //| {
 impl tr_rpc_server {
@@ -2583,16 +2560,6 @@ impl tr_rpc_server {
 //|     tr_logAddDebug(fmt::format("setting password-enabled to '{}'", enabled));
         // [deviation: rpc_server.205] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting password-enabled to '{}'", enabled));
-//| }
-    }
-}
-//|
-//| std::string tr_rpc_server::get_bind_address() const
-//| {
-impl tr_rpc_server {
-    pub fn get_bind_address(&self) -> Vec<u8> {
-//|     return bind_address_->to_string();
-        return self.inner.cfg().bind_address();
 //| }
     }
 }

@@ -307,16 +307,8 @@ impl<U: Copy> Value<U> {
     pub fn operator_mul(&self, mult: u64) -> Self {
         *self * mult
     }
-    pub fn operator_mul_assign(&mut self, mult: u64) -> &mut Self {
-        *self *= mult;
-        self
-    }
     pub fn operator_div(&self, mult: u64) -> Self {
         *self / mult
-    }
-    pub fn operator_div_assign(&mut self, mult: u64) -> &mut Self {
-        *self /= mult;
-        self
     }
 }
 

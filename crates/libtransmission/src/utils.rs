@@ -1584,66 +1584,6 @@ return true;
 //|
 //| // ---
 //|
-//| uint64_t tr_htonll(uint64_t hostlonglong)
-//| {
-pub fn tr_htonll(hostlonglong: u64) -> u64 {
-//| #ifdef HAVE_HTONLL
-// [no-equivalent-block: inactive configuration (HAVE_HTONLL)]
-//|
-//|     return htonll(hostlonglong);
-//|
-//| #else
-// [no-equivalent: preprocessor directive]
-//|
-//|     /* fallback code by bdonlan at https://stackoverflow.com/questions/809902/64-bit-ntohl-in-c/875505#875505 */
-//|     union
-//|     {
-//|         std::array<uint32_t, 2> lx;
-// [no-equivalent: field; the union is not needed, see to_be/from_be below]
-//|         uint64_t llx;
-// [no-equivalent: field; the union is not needed, see to_be/from_be below]
-//|     } u = {};
-//|     u.lx[0] = htonl(hostlonglong >> 32);
-// [gap: the two htonl halves read back as one u64 are exactly `u64::to_be`]
-//|     u.lx[1] = htonl(hostlonglong & 0xFFFFFFFFULL);
-// [gap: see the line above]
-//|     return u.llx;
-return hostlonglong.to_be();
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| }
-}
-//|
-//| uint64_t tr_ntohll(uint64_t netlonglong)
-//| {
-pub fn tr_ntohll(netlonglong: u64) -> u64 {
-//| #ifdef HAVE_NTOHLL
-// [no-equivalent-block: inactive configuration (HAVE_NTOHLL)]
-//|
-//|     return ntohll(netlonglong);
-//|
-//| #else
-// [no-equivalent: preprocessor directive]
-//|
-//|     /* fallback code by bdonlan at https://stackoverflow.com/questions/809902/64-bit-ntohl-in-c/875505#875505 */
-//|     union
-//|     {
-//|         std::array<uint32_t, 2> lx;
-// [no-equivalent: field; the union is not needed, see to_be/from_be below]
-//|         uint64_t llx;
-// [no-equivalent: field; the union is not needed, see to_be/from_be below]
-//|     } u = {};
-//|     u.llx = netlonglong;
-// [gap: the union store is not needed, see `u64::from_be` below]
-//|     return ((uint64_t)ntohl(u.lx[0]) << 32) | (uint64_t)ntohl(u.lx[1]);
-return u64::from_be(netlonglong);
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| }
-}
-//|
 //| // --- ENVIRONMENT
 //|
 // [no-equivalent: BUG-49 &CStr form of tr_env_key_exists, utils.110] BUG-49 (A12-B1): the `&CStr` form, a safe API; the raw-pointer form is deleted (BUG-49, no caller left).

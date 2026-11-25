@@ -3022,10 +3022,6 @@ impl tr_torrent {
         unsafe { self.set_file_priorities_queued(files, file_count, priority) };
         tr_torrent::emit_pending_signals_own(self as *mut tr_torrent);
     }
-    pub fn on_tracker_response(&mut self, event: &tr_tracker_event) {
-        self.on_tracker_response_queued(event);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
-    }
     /// RW-19b S8b: by id (tests: move_test, c37); the queued call, then the drain of the torrent if it is still in the table.
     #[cfg_attr(not(test), allow(dead_code))]
     #[allow(clippy::not_unsafe_ptr_arg_deref)]

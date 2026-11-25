@@ -5952,14 +5952,6 @@ mod disconnect_helpers {
 //| } ComparePeerByMostActive{};
 // [no-equivalent: object instance; the unit struct above is the value]
 //|
-//| constexpr auto ComparePeerByLeastActive = [](std::shared_ptr<tr_peerMsgs> const& a, std::shared_ptr<tr_peerMsgs> const& b)
-//| {
-const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &shim::SharedPtr<dyn tr_peerMsgs__virtual>) -> bool = |a, b| {
-//|     return ComparePeerByMostActive(b, a);
-        return ComparePeerByMostActive.operator_call(b, a);
-//| };
-};
-//|
 //| using bad_peers_t = small::vector<std::shared_ptr<tr_peerMsgs>, 512U>;
 // [deviation: peer_mgr.650]
     pub type bad_peers_t = Vec<shim::SharedPtr<dyn tr_peerMsgs__virtual>>;

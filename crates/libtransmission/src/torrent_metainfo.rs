@@ -397,16 +397,6 @@ pub enum tr_torrent_metainfo__BasenameFormat {
 //|         std::string_view suffix);
 // [no-equivalent: declaration; definition in source section]
 //|
-//|     [[nodiscard]] auto make_filename(std::string_view dirname, BasenameFormat format, std::string_view suffix) const
-//|     {
-impl tr_torrent_metainfo {
-    fn make_filename__2(&self, dirname: &[u8], format: tr_torrent_metainfo__BasenameFormat, suffix: &[u8]) -> Vec<u8> {
-//|         return make_filename(dirname, name(), info_hash_string(), format, suffix);
-        return tr_torrent_metainfo::make_filename(dirname, self.base.name(), self.base.info_hash_string().sv(), format, suffix);
-//|     }
-    }
-}
-//|
 //|     tr_block_info block_info_ = tr_block_info{ 0, 0 };
 // [no-equivalent: field; see struct tr_torrent_metainfo below]
 //|
@@ -508,15 +498,6 @@ use crate::tr_macros::*;
 use crate::tr_strbuf::*;
 use crate::utils::*;
 // [no-equivalent: using-directive]
-impl tr_torrent_metainfo {
-    fn fix_webseed_url(tm: &tr_torrent_metainfo, mut url: &[u8]) -> Vec<u8> {
-        url = tr_strv_strip(url);
-        if tm.file_count() > 1 && !url.is_empty() && *url.last().unwrap() != b'/' {
-            return [url.to_vec(), vec![b'/']].concat();
-        }
-        return url.to_vec();
-    }
-}
 // RW-07 (B45): `MetainfoHandler` rewritten. The 1:1 text of this module is retrievable at last-1to1 commit bd7484fe.
 //
 // The handler borrows the metainfo it fills (`tm`) instead of holding a raw pointer. The old 64 one-constant impl blocks and

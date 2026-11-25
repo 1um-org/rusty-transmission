@@ -250,16 +250,6 @@ pub enum tr_peer_socket__Type {
     Tcp,
     Utp,
 }
-impl tr_peer_socket__handle {
-    /// The kind of this handle.
-    pub fn socket_type(&self) -> tr_peer_socket__Type {
-        match self {
-            Self::None => tr_peer_socket__Type::None,
-            Self::Tcp(_) => tr_peer_socket__Type::Tcp,
-            Self::Utp(_) => tr_peer_socket__Type::Utp,
-        }
-    }
-}
 //|
 //|     tr_socket_address socket_address_;
 // [no-equivalent: field; see struct tr_peer_socket below]

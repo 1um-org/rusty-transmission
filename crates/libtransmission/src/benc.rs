@@ -300,12 +300,6 @@ impl<const MaxDepth: usize> ParserStack<MaxDepth> {
         return &mut self.stack[self.depth];
     }
 }
-// [upstream-bug: UB-benc-001]
-impl<const MaxDepth: usize> ParserStack<MaxDepth> {
-    pub fn current__2(&self) -> &ParserStack__Node {
-        return &self.stack[self.depth];
-    }
-}
 impl<const MaxDepth: usize> ParserStack<MaxDepth> {
     pub fn expectingDictKey(&self) -> bool {
         return self.depth > 0

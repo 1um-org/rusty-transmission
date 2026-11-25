@@ -482,11 +482,6 @@ pub fn c_stderr_write(bytes: &[u8]) {
     let _ = c_stdio_write(true, false, bytes);
 }
 
-/// `fmt::print` to C `stdout`, flushed, reporting failures (SHIM-B11).
-pub fn try_c_stdout_write(bytes: &[u8]) -> std::io::Result<()> {
-    c_stdio_write(false, true, bytes)
-}
-
 /// `fmt::print(stderr, ...)` to C `stderr`, reporting failures (SHIM-B11).
 pub fn try_c_stderr_write(bytes: &[u8]) -> std::io::Result<()> {
     c_stdio_write(true, true, bytes)

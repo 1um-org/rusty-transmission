@@ -1875,21 +1875,6 @@ pub fn tr_variantGetRaw(v: Option<&tr_variant>, setme_raw: &mut *const u8, setme
     };
 }
 //|
-//| bool tr_variantGetRaw(tr_variant const* v, uint8_t const** setme_raw, size_t* setme_len)
-//| {
-//|     if (auto sv = std::string_view{}; tr_variantGetStrView(v, &sv))
-//|     {
-//|         *setme_raw = reinterpret_cast<uint8_t const*>(std::data(sv));
-//|         *setme_len = std::size(sv);
-//|         return true;
-//|     }
-//|
-//|     return false;
-//| }
-pub fn tr_variantGetRaw__2(v: Option<&tr_variant>, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
-    return tr_variantGetRaw(v, setme_raw, setme_len);
-}
-//|
 //| bool tr_variantGetBool(tr_variant const* const var, bool* setme)
 //| {
 pub fn tr_variantGetBool(var: Option<&tr_variant>, setme: Option<&mut bool>) -> bool {
@@ -1917,24 +1902,6 @@ pub fn tr_variantDictFindInt(var: Option<&mut tr_variant>, key: tr_quark, setme:
 /// RW-05: the `Option` form of every `tr_variantDictFind<Type>`: the child under `key`, read as `T` (`None` when absent or of another type).
 pub fn tr_variantDictGet<'s, T: tr_variant__ValueIf<'s>>(var: &'s tr_variant, key: tr_quark) -> Option<T> {
     return var.as_map().and_then(|map| map.get(key)).and_then(|child| child.value_if__2::<T>());
-}
-//|
-//| bool tr_variantDictFindBool(tr_variant* const var, tr_quark key, bool* setme)
-//| {
-//|     auto const* const child = tr_variantDictFind(var, key);
-//|     return tr_variantGetBool(child, setme);
-//| }
-pub fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut bool>) -> bool {
-    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
-}
-//|
-//| bool tr_variantDictFindReal(tr_variant* const var, tr_quark key, double* setme)
-//| {
-//|     auto const* const child = tr_variantDictFind(var, key);
-//|     return tr_variantGetReal(child, setme);
-//| }
-pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut f64>) -> bool {
-    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
 }
 //|
 //| bool tr_variantDictFindStrView(tr_variant* const var, tr_quark key, std::string_view* setme)
@@ -1990,15 +1957,6 @@ pub fn tr_variantDictFindDict(var: Option<&mut tr_variant>, key: tr_quark, setme
 //| }
 pub fn tr_variantDictFindRaw(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
     return tr_variantGetRaw(tr_variantDictFind(var, key).map(|child| &*child), setme_raw, setme_len);
-}
-//|
-//| bool tr_variantDictFindRaw(tr_variant* const var, tr_quark key, std::byte const** setme_raw, size_t* setme_len)
-//| {
-//|     auto const* const child = tr_variantDictFind(var, key);
-//|     return tr_variantGetRaw(child, setme_raw, setme_len);
-//| }
-pub fn tr_variantDictFindRaw__2(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
-    return tr_variantDictFindRaw(var, key, setme_raw, setme_len);
 }
 //|
 //| // ---
@@ -2106,15 +2064,6 @@ pub fn tr_variantListAddStr(var: Option<&mut tr_variant>, value: &[u8]) -> *mut 
 //| }
 }
 //|
-//| tr_variant* tr_variantListAddStrView(tr_variant* const var, std::string_view value)
-//| {
-// [deviation: variant.006]
-pub fn tr_variantListAddStrView(var: Option<&mut tr_variant>, value: &'static [u8]) -> *mut tr_variant {
-//|     return vec_add(var, tr_variant::unmanaged_string(value));
-    return vec_add(var, tr_variant::unmanaged_string(value));
-//| }
-}
-//|
 //| tr_variant* tr_variantListAddRaw(tr_variant* const var, void const* value, size_t n_bytes)
 //| {
 // [deviation: variant.007]
@@ -2143,22 +2092,6 @@ pub fn tr_variantListAddDict(var: Option<&mut tr_variant>, n_reserve: usize) -> 
 // [deviation: variant.009] `tr_variantDictAdd` for a parsed key (owned bytes when unknown, never interned)
 pub fn tr_variantDictAddKey(var: Option<&mut tr_variant>, key: tr_variant__MapKey) -> *mut tr_variant {
     return raw_ptr(dict_mut(var).map(|map| map.operator_index_key(key)));
-}
-//| tr_variant* tr_variantDictAdd(tr_variant* const var, tr_quark key)
-//| {
-//|     TR_ASSERT(var != nullptr);
-//|     TR_ASSERT(var->holds_alternative<tr_variant::Map>());
-//|
-//|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
-//|     {
-//|         return &(*map)[key];
-//|     }
-//|
-//|     return {};
-//| }
-pub fn tr_variantDictAdd(var: Option<&mut tr_variant>, key: tr_quark) -> *mut tr_variant {
-    TR_ASSERT!(var.as_ref().is_some_and(|v| v.holds_alternative::<tr_variant__Map>()));
-    return raw_ptr(dict_mut(var).map(|map| map.operator_index(&key)));
 }
 //|
 //| tr_variant* tr_variantDictAddInt(tr_variant* const var, tr_quark const key, int64_t const val)
