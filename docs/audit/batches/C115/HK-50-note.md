@@ -12,6 +12,9 @@ Branches C120-B115-E (head) and C120-B115-E-port (port): the forced collision fa
 ## Forcing on the fix
 Scratch branch C120-H50-force (never merged): E1's patch, with the forced rw31e test asking the helper for daemon a's port P. The helper refuses (`H50 REFUSED port` 10 times in the log) and the test takes another port. `hk50-forced.log`: 10/10 rounds, rw25 and rw31e rc 0. `hk50-control.log`: 10/10. Unit runs (`hk50-unit.log`): bug89 1, rw25 7, rw31e 6 passed.
 
+## Review fixes (C120-H50b)
+`try_claim` panics with path and error on any claim dir/file/flock error other than a lock conflict (was: returned false, `held_port` looped forever); probe sockets get FD_CLOEXEC right after creation so spawned daemons do not inherit them; doc comment corrected. Logs: `hk50b-*`.
+
 ## Changed lines (no assertion changed, no test removed)
 - rw25_daemon.rs: the `two_free_ports` fn (9 lines) replaced by `mod common; use common::ports::two_free_ports;`. Reason: the dropped-probe window.
 - bug89_daemon.rs: same replacement, same reason.

@@ -25,23 +25,33 @@ fn claim_dir() -> std::path::PathBuf {
     d
 }
 
-/// Claim `port` machine-wide (container-wide) for this process: true when this call took the exclusive lock (or this
-/// process already holds it for a port it was handed), false when another process, or another claim here, has it.
-/// The lock lives until the process exits.
+/// Claim `port` machine-wide (container-wide) for this process: true when this call took the exclusive lock, false
+/// only on a lock conflict (another process, or an earlier claim in this process: a second claim from the same
+/// process conflicts, and HANDED_OUT prevents repeats). Any other error (claim dir or file cannot be created or
+/// opened, flock fails otherwise) panics with the path and the error. The lock lives until the process exits.
 pub fn try_claim(port: u16) -> bool {
-    let path = claim_dir().join(format!("port-{port}"));
-    let Ok(f) = std::fs::OpenOptions::new()
+    let dir = claim_dir();
+    let path = dir.join(format!("port-{port}"));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        panic!("cannot create claim dir {}: {e}", dir.display());
+    }
+    let f = match std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&path)
-    else {
-        return false;
+    {
+        Ok(f) => f,
+        Err(e) => panic!("cannot open claim file {}: {e}", path.display()),
     };
     // SAFETY: flock on an fd owned by `f`, which is alive for the call.
     let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
     if rc != 0 {
-        return false;
+        let e = std::io::Error::last_os_error();
+        if e.kind() == std::io::ErrorKind::WouldBlock {
+            return false;
+        }
+        panic!("flock on claim file {} failed: {e}", path.display());
     }
     CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).push(f);
     true
@@ -54,6 +64,8 @@ pub fn held_port() -> u16 {
         let (fd, port) = unsafe {
             let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
             assert!(fd >= 0);
+            // Close-on-exec so spawned daemons do not inherit the probe (fcntl form works on macOS too).
+            assert_eq!(libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC), 0);
             let one: libc::c_int = 1;
             assert_eq!(
                 libc::setsockopt(
