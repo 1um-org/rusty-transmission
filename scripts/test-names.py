@@ -86,6 +86,7 @@ def parse(path):
     # bound to the current block (has_hdr); every further header before that block's result line
     # (before its first test line or after it) queues in `pending`.
     has_hdr = False  # label is bound to the current (or next) block
+    late = None  # HK-57: counts of a "test result:" block that came before its own header
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\r\n")
@@ -137,19 +138,34 @@ def parse(path):
                 last = None
             if (rm or dm) and not hdr_done:
                 new = label_of(rm) if rm else "Doc-tests " + dm.group(1)
-                if stack or has_hdr:
+                if late is not None and not stack and not has_hdr:
+                    # HK-57: this header is the late one of the result block seen before it
+                    c = results.setdefault(new, [0, 0, 0])
+                    for i in range(3):
+                        c[i] += late[i]
+                    late = None
+                    label = new
+                elif stack or has_hdr:
                     pending.append(new)
                 else:
                     label = new
                     has_hdr = True
             r = RESULT_RE.match(line)
             if r:
+                if not has_hdr and not pending and late is None:
+                    # HK-57: a block with no header yet (stdout ran ahead of stderr): its own header comes later
+                    late = [int(r.group(i + 1)) for i in range(3)]
+                    continue
                 has_hdr = False
                 c = results.setdefault(label, [0, 0, 0])
                 for i in range(3):
                     c[i] += int(r.group(i + 1))
                 if pending:
                     label, has_hdr = pending.pop(0), True
+    if late is not None:  # HK-57: no later header came: count it where it used to go
+        c = results.setdefault(label, [0, 0, 0])
+        for i in range(3):
+            c[i] += late[i]
     for rec in stack:
         rec[2].append("unresolved")
     res = {}
