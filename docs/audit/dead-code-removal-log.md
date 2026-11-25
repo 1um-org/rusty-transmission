@@ -161,7 +161,40 @@ Kept, used by a test (name occurs outside its definition in test code or an in-f
 - kept: used by test `mod tests` of shim/conc.rs (lines 811-820): `Mutex::lock_raw`, `unlock_raw`, `try_lock_raw`.
 - kept: used by tests (name count above 1): every other row of the 199 confirmed rows with 0 test refs in the DC-01 hint whose name occurs elsewhere (63 not re-exported rows with a second occurrence, e.g. `try_acquire`, `operator_lt`, `copy_n`, `transform`, `try_c_stderr_write`).
 
-Unsure, left in place and recorded (not removed in this pass): the rows of the unreferenced list (76 names, 41 removed above) that were not edited yet (`try_c_stdout_write`, `fail_all`, `BUG55C_*_API_DOC` constants, `current__2`, `base64AllocSize`, `operator_assign__3`, `rbegin`, `rend`, `operator_ne__3`, `operator_string_view`, `operator_le`, `ComparePeerByLeastActive`, `set_peer_id`, `socket_type`, `get_salted_password`, `set_url`, `get_bind_address`, `torrent_queue__2`, `useAnnounceIP__2`, `preallocationMode`, `make_filename__2`, `fix_webseed_url`, `on_tracker_response`, `tr_htonll`, `tr_ntohll`, `operator_mul_assign`, `operator_div_assign`, `tr_variantGetRaw__2`, `tr_variantDictFindBool`, `tr_variantDictFindReal`, `tr_variantDictFindRaw__2`, `tr_variantListAddStrView`, `tr_variantDictAdd`, `setTimeoutDuration`, `retryDuration`, `registry_clone`, `am_in_loop_thread`): no caller anywhere, removal not yet done (multi-line functions with interleaved C comment lines), pending a follow-up pass. Part A: the 23 hand-checked struct/enum/variant/field rows were not removed here (they need arm and impl edits).
+Batches 3-5 (B118 118-W5 records; commits as the previous worker made them):
+
+| batch | commit | removed |
+|---|---|---|
+| 3 | e5effc326 | announcer_udp.rs `fail_all`; benc.rs `ParserStack::current__2`; crypto_utils.rs `base64AllocSize`; ev_loop.rs `registry_clone`, `am_in_loop_thread`; interned_string.rs `operator_assign__3`, `rbegin`, `rend`, `operator_ne__3`, `operator_string_view`; net.rs `tr_address::operator_le`; peer_mgr.rs `ComparePeerByLeastActive`; peer_msgs.rs `set_peer_id`; peer_socket.rs `socket_type`; rpc_server.rs `get_salted_password`, `set_url`, `get_bind_address`; session.rs `torrent_queue__2`, `useAnnounceIP__2`, `preallocationMode`; shim/strings.rs `try_c_stdout_write`; torrent.rs `on_tracker_response`; torrent_metainfo.rs `make_filename__2`, `fix_webseed_url`; utils.rs `tr_htonll`, `tr_ntohll`; values.rs `operator_mul_assign`, `operator_div_assign`; variant.rs `tr_variantGetRaw__2`, `tr_variantDictFindBool`, `tr_variantDictFindReal`, `tr_variantDictFindRaw__2`, `tr_variantListAddStrView`, `tr_variantDictAdd`; watchdir_base.rs `setTimeoutDuration`, `retryDuration` |
+| 4 | e622113a6 | announcer_http.rs `scrape_data::response`, `scrape_data::log_name`; announcer_udp.rs `ipp_t`; bandwidth.rs `deparent`; peer_mgr.rs `CompareAtomsByUsefulness__Type::operator_call__2`, `ChokeData::operator_lt`, the two `operator_call` of the choke/peer comparators; peer_msgs.rs `peer_request::new`; rpc_conn.rs `local_addr` (crate-internal, not the Listener one); shim/fmt.rs variant `Minus`; torrent_files.rs `file_func_t` |
+| 5 | 514ae57ad | peer_socket.rs `tr_peer_socket__Type` (enum); session_thread.rs trait methods `queue__2`, `run__2`; timer.rs `set_callback__2`, `create__3`; values.rs `Config` |
+
+Kept after batches 3-5, each verified by grep for a test use:
+- kept: used by test bug07b_regress (tests/bug07b_regress.rs:20): `is_parented`.
+- kept: used by test a91_r3_bandwidth_share (tests/a91_r3_bandwidth_share.rs:107): `child_count`.
+- kept: used by test uns07r_regress (tests/uns07r_regress.rs:223): `has_parent`.
+- kept: used by test bug07_regress (tests/bug07_regress.rs:35): `set_parent`.
+- kept: used by test bug107_session_thread (daemon/tests/bug107_session_thread.rs:4): `CompletionGate::queued`.
+- kept: used by test rw20c_regress (tests/rw20c_regress.rs:804): `completion_gate`.
+- kept: used by test port_forwarding_natpmp_test (tests/port_forwarding_natpmp_test.rs:146): `set_forced_gateway`; same file :137: `reset_command_wait`.
+- kept: used by tests in rpc_server.rs (`mod tests`, lines 2927, 2963, 2979): `EvRequest::has_connection`.
+- kept: used by tests in rpc_server.rs (`mod tests`, lines 2987, 2993): `EvBuf::len`.
+- kept: used by test timer_test (tests/timer_test.rs:1037): `Bridge::for_base`.
+- kept: used by test rw31d_codec (tests/rw31d_codec.rs:1092): `evhttp_uri_parse`.
+- kept: used by test rw31d_conn_core (tests/rw31d_conn_core.rs:99): `conn_count`.
+- kept: used by tests bug51a, rw24_remote_golden (utils/tests; daemon/tests rw31e_daemon, bug89_daemon, rw25_daemon): `Listener::local_addr`.
+- kept: used by test rw31d_conn_core (tests/rw31d_conn_core.rs:884): `CloseFlush::len`.
+- kept: used by tests in shim/fmt.rs (line 1694) and shim/fmt_libtests.rs (line 992): `FormatToNResult::out`.
+- kept: used by test `the_limiter_pauses_after_four_failures_and_a_success_resets_it` (webseed.rs:842, in-file `mod tests`): `ConnectionLimiter::new`.
+- kept: used by test announcer_udp_test (tests/announcer_udp_test.rs:162, mock at 210): `dns_lookup`.
+- kept: used by test `mod tests` of shim/conc.rs (lines 811-817): `lock_raw`, `unlock_raw`, `try_lock_raw`.
+
+Unsure, kept, with reason:
+- `BUG55C_ANNOUNCER_API_DOC`, `BUG55C_ANNOUNCER_UDP_API_DOC`: unsure, kept: the constants carry doctests (a doctest is a use rustc's non-test build does not see).
+- rpc_http variants `RequestCanceled`, `Timeout`, `BufferError`, `RequestCancel`: unsure, kept: C case-label mirrors (the evhttp enum values); removing them needs match-arm edits in the 1:1 port.
+- Hand-confirmed rows not attempted (need impl, re-export or arm edits, left for a follow-up): `SharedMutex`/`SharedGuard`/`ExclusiveGuard`, `SliceCursor`/`BackInserter`, `DeleteGuard`, `tr_popcnt`, `EventBaseDeleter`/`EventDeleter`, `Once`, `kParseErrorUnspecificSyntaxError`, rapidjson `Default`.
+
+Earlier unsure list (batches 1-2 note): the rows of the unreferenced list (76 names, 41 removed above) that were not edited yet (`try_c_stdout_write`, `fail_all`, `BUG55C_*_API_DOC` constants, `current__2`, `base64AllocSize`, `operator_assign__3`, `rbegin`, `rend`, `operator_ne__3`, `operator_string_view`, `operator_le`, `ComparePeerByLeastActive`, `set_peer_id`, `socket_type`, `get_salted_password`, `set_url`, `get_bind_address`, `torrent_queue__2`, `useAnnounceIP__2`, `preallocationMode`, `make_filename__2`, `fix_webseed_url`, `on_tracker_response`, `tr_htonll`, `tr_ntohll`, `operator_mul_assign`, `operator_div_assign`, `tr_variantGetRaw__2`, `tr_variantDictFindBool`, `tr_variantDictFindReal`, `tr_variantDictFindRaw__2`, `tr_variantListAddStrView`, `tr_variantDictAdd`, `setTimeoutDuration`, `retryDuration`, `registry_clone`, `am_in_loop_thread`): no caller anywhere, removal not yet done (multi-line functions with interleaved C comment lines), pending a follow-up pass. Part A: the 23 hand-checked struct/enum/variant/field rows were not removed here (they need arm and impl edits).
 
 ## Candidates
 
