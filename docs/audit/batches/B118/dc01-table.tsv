@@ -1,0 +1,607 @@
+libtransmission	fn	owns_lock	crates/libtransmission/src/shim/conc.rs	42	17		method `owns_lock` is never used
+libtransmission	fn	try_acquire	crates/libtransmission/src/shim/conc.rs	106	0	impl Mutex	methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+libtransmission	fn	try_lock	crates/libtransmission/src/shim/conc.rs	119	11	impl Mutex	methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+libtransmission	fn	lock_raw	crates/libtransmission/src/shim/conc.rs	128	0	impl Mutex	methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+libtransmission	fn	unlock_raw	crates/libtransmission/src/shim/conc.rs	135	0	impl Mutex	methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+libtransmission	fn	try_lock_raw	crates/libtransmission/src/shim/conc.rs	142	0	impl Mutex	methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+libtransmission	type	CondvarAny	crates/libtransmission/src/shim/conc.rs	186	0		type alias `CondvarAny` is never used
+libtransmission	fn	wait_any	crates/libtransmission/src/shim/conc.rs	248	2	impl Condvar	methods `wait_any` and `wait_any_for` are never used
+libtransmission	fn	wait_any_for	crates/libtransmission/src/shim/conc.rs	253	2	impl Condvar	methods `wait_any` and `wait_any_for` are never used
+libtransmission	fn	try_acquire	crates/libtransmission/src/shim/conc.rs	319	0	impl RecursiveMutex	methods `try_acquire` and `try_lock` are never used
+libtransmission	fn	try_lock	crates/libtransmission/src/shim/conc.rs	341	11	impl RecursiveMutex	methods `try_acquire` and `try_lock` are never used
+libtransmission	struct	SharedMutex	crates/libtransmission/src/shim/conc.rs	399	1		struct `SharedMutex` is never constructed
+libtransmission	struct	SharedGuard	crates/libtransmission/src/shim/conc.rs	401	0		struct `SharedGuard` is never constructed
+libtransmission	struct	ExclusiveGuard	crates/libtransmission/src/shim/conc.rs	402	0		struct `ExclusiveGuard` is never constructed
+libtransmission	fn	new	crates/libtransmission/src/shim/conc.rs	405	3155	impl SharedMutex	associated items `new`, `lock_shared`, `lock`, and `try_lock` are never used
+libtransmission	fn	lock_shared	crates/libtransmission/src/shim/conc.rs	409	1	impl SharedMutex	associated items `new`, `lock_shared`, `lock`, and `try_lock` are never used
+libtransmission	fn	lock	crates/libtransmission/src/shim/conc.rs	413	473	impl SharedMutex	associated items `new`, `lock_shared`, `lock`, and `try_lock` are never used
+libtransmission	fn	try_lock	crates/libtransmission/src/shim/conc.rs	416	11	impl SharedMutex	associated items `new`, `lock_shared`, `lock`, and `try_lock` are never used
+libtransmission	trait	Lockable	crates/libtransmission/src/shim/conc.rs	426	0		trait `Lockable` is never used
+libtransmission	fn	lock_all	crates/libtransmission/src/shim/conc.rs	463	1		function `lock_all` is never used
+libtransmission	fn	packaged_task	crates/libtransmission/src/shim/conc.rs	594	0		function `packaged_task` is never used
+libtransmission	field	out	crates/libtransmission/src/shim/fmt.rs	26	795		field `out` is never read
+libtransmission	variant	Minus	crates/libtransmission/src/shim/fmt.rs	417	0		variant `Minus` is never constructed
+libtransmission	trait	OutputIt	crates/libtransmission/src/shim/iter.rs	14	0		trait `OutputIt` is never used
+libtransmission	struct	SliceCursor	crates/libtransmission/src/shim/iter.rs	21	0		struct `SliceCursor` is never constructed
+libtransmission	fn	new	crates/libtransmission/src/shim/iter.rs	28	3155	impl<'a, T> SliceCursor<'a, T>	associated items `new` and `pos` are never used
+libtransmission	fn	pos	crates/libtransmission/src/shim/iter.rs	33	49	impl<'a, T> SliceCursor<'a, T>	associated items `new` and `pos` are never used
+libtransmission	struct	BackInserter	crates/libtransmission/src/shim/iter.rs	47	0		struct `BackInserter` is never constructed
+libtransmission	fn	back_inserter	crates/libtransmission/src/shim/iter.rs	50	0		function `back_inserter` is never used
+libtransmission	fn	copy_n	crates/libtransmission/src/shim/iter.rs	68	0		function `copy_n` is never used
+libtransmission	fn	copy	crates/libtransmission/src/shim/iter.rs	77	5		function `copy` is never used
+libtransmission	fn	transform	crates/libtransmission/src/shim/iter.rs	83	0		function `transform` is never used
+libtransmission	fn	name	crates/libtransmission/src/shim/locale.rs	113	530	impl std_locale	associated items `name` and `classic` are never used
+libtransmission	fn	classic	crates/libtransmission/src/shim/locale.rs	118	0	impl std_locale	associated items `name` and `classic` are never used
+libtransmission	fn	from_arc	crates/libtransmission/src/shim/ptr.rs	126	1	impl<T: ?Sized> SharedPtr<T>	associated items `from_arc`, `from_box`, and `into_arc` are never used
+libtransmission	fn	from_box	crates/libtransmission/src/shim/ptr.rs	134	2	impl<T: ?Sized> SharedPtr<T>	associated items `from_arc`, `from_box`, and `into_arc` are never used
+libtransmission	fn	into_arc	crates/libtransmission/src/shim/ptr.rs	157	4	impl<T: ?Sized> SharedPtr<T>	associated items `from_arc`, `from_box`, and `into_arc` are never used
+libtransmission	fn	new	crates/libtransmission/src/shim/ptr.rs	214	3155	impl<T> SharedPtr<T>	associated functions `new` and `with_deleter` are never used
+libtransmission	fn	with_deleter	crates/libtransmission/src/shim/ptr.rs	219	1	impl<T> SharedPtr<T>	associated functions `new` and `with_deleter` are never used
+libtransmission	struct	DeleteGuard	crates/libtransmission/src/shim/ptr.rs	238	0		struct `DeleteGuard` is never constructed
+libtransmission	fn	expired	crates/libtransmission/src/shim/ptr.rs	329	12	impl<T: ?Sized> WeakPtr<T>	method `expired` is never used
+libtransmission	fn	make_shared	crates/libtransmission/src/shim/ptr.rs	367	4		function `make_shared` is never used
+libtransmission	fn	make_shared_cyclic	crates/libtransmission/src/shim/ptr.rs	377	1		function `make_shared_cyclic` is never used
+libtransmission	variant	kParseErrorUnspecificSyntaxError	crates/libtransmission/src/shim/rapidjson.rs	891	0		variant `kParseErrorUnspecificSyntaxError` is never constructed
+libtransmission	fn	Peek	crates/libtransmission/src/shim/rapidjson.rs	1356	1	impl<'a> MemoryStream<'a>	method `Peek` is never used
+libtransmission	fn	GetType	crates/libtransmission/src/shim/rapidjson.rs	2387	1	impl<'a> AutoUTFInputStream<'a>	methods `GetType` and `HasBOM` are never used
+libtransmission	fn	HasBOM	crates/libtransmission/src/shim/rapidjson.rs	2391	1	impl<'a> AutoUTFInputStream<'a>	methods `GetType` and `HasBOM` are never used
+libtransmission	variant	Default	crates/libtransmission/src/shim/rapidjson.rs	3277	111		variant `Default` is never constructed
+libtransmission	fn	Parse	crates/libtransmission/src/shim/rapidjson.rs	3839	11	impl Reader	methods `Parse` and `GetErrorOffset` are never used
+libtransmission	fn	GetErrorOffset	crates/libtransmission/src/shim/rapidjson.rs	3960	3	impl Reader	methods `Parse` and `GetErrorOffset` are never used
+libtransmission	fn	Int	crates/libtransmission/src/shim/rapidjson.rs	7649	29		multiple methods are never used
+libtransmission	fn	Uint	crates/libtransmission/src/shim/rapidjson.rs	7650	30		multiple methods are never used
+libtransmission	fn	Uint64	crates/libtransmission/src/shim/rapidjson.rs	7652	20		multiple methods are never used
+libtransmission	fn	SetMaxDecimalPlaces	crates/libtransmission/src/shim/rapidjson.rs	7661	5		multiple methods are never used
+libtransmission	fn	GetMaxDecimalPlaces	crates/libtransmission/src/shim/rapidjson.rs	7662	1		multiple methods are never used
+libtransmission	fn	IsComplete	crates/libtransmission/src/shim/rapidjson.rs	7663	31		multiple methods are never used
+libtransmission	fn	Flush	crates/libtransmission/src/shim/rapidjson.rs	7664	3		multiple methods are never used
+libtransmission	fn	SetIndent	crates/libtransmission/src/shim/rapidjson.rs	8587	2	impl<'a, OS: OutputStream> PrettyWriter<'a, OS>	method `SetIndent` is never used
+libtransmission	fn	len	crates/libtransmission/src/shim/small.rs	21	1018	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	clear	crates/libtransmission/src/shim/small.rs	27	61	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	reserve	crates/libtransmission/src/shim/small.rs	30	18	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	get	crates/libtransmission/src/shim/small.rs	36	535	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	get_mut	crates/libtransmission/src/shim/small.rs	39	3	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	get_key_value	crates/libtransmission/src/shim/small.rs	42	1	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	contains_key	crates/libtransmission/src/shim/small.rs	46	6	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	try_emplace	crates/libtransmission/src/shim/small.rs	69	211	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	remove	crates/libtransmission/src/shim/small.rs	80	71	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	retain	crates/libtransmission/src/shim/small.rs	83	2	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	iter_mut	crates/libtransmission/src/shim/small.rs	89	25	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	keys	crates/libtransmission/src/shim/small.rs	92	22	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	values	crates/libtransmission/src/shim/small.rs	95	32	impl<K: PartialEq, V> UnorderedMap<K, V>	multiple methods are never used
+libtransmission	fn	len	crates/libtransmission/src/shim/small.rs	134	1018	impl<T: PartialEq> UnorderedSet<T>	methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+libtransmission	fn	is_empty	crates/libtransmission/src/shim/small.rs	137	144	impl<T: PartialEq> UnorderedSet<T>	methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+libtransmission	fn	clear	crates/libtransmission/src/shim/small.rs	140	61	impl<T: PartialEq> UnorderedSet<T>	methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+libtransmission	fn	remove	crates/libtransmission/src/shim/small.rs	158	71	impl<T: PartialEq> UnorderedSet<T>	methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+libtransmission	fn	as_slice	crates/libtransmission/src/shim/small.rs	170	51	impl<T: PartialEq> UnorderedSet<T>	methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+libtransmission	fn	is_prefix_of	crates/libtransmission/src/shim/strings.rs	289	0		methods `is_prefix_of` and `is_suffix_of` are never used
+libtransmission	fn	is_suffix_of	crates/libtransmission/src/shim/strings.rs	290	0		methods `is_prefix_of` and `is_suffix_of` are never used
+libtransmission	fn	sv_starts_with	crates/libtransmission/src/shim/strings.rs	360	4		function `sv_starts_with` is never used
+libtransmission	fn	sv_ends_with	crates/libtransmission/src/shim/strings.rs	364	4		function `sv_ends_with` is never used
+libtransmission	fn	try_c_stdout_write	crates/libtransmission/src/shim/strings.rs	486	0		function `try_c_stdout_write` is never used
+libtransmission	fn	try_c_stderr_write	crates/libtransmission/src/shim/strings.rs	491	0		function `try_c_stderr_write` is never used
+libtransmission	fn	file_type_is	crates/libtransmission/src/shim/sys.rs	67	0		function `file_type_is` is never used
+libtransmission	fn	S_ISREG	crates/libtransmission/src/shim/sys.rs	73	1		function `S_ISREG` is never used
+libtransmission	fn	S_ISDIR	crates/libtransmission/src/shim/sys.rs	79	1		function `S_ISDIR` is never used
+libtransmission	fn	ipv6	crates/libtransmission/src/shim/sys.rs	89	5		function `ipv6` is never used
+libtransmission	fn	IN6_IS_ADDR_UNSPECIFIED	crates/libtransmission/src/shim/sys.rs	95	1		function `IN6_IS_ADDR_UNSPECIFIED` is never used
+libtransmission	fn	IN6_IS_ADDR_LOOPBACK	crates/libtransmission/src/shim/sys.rs	101	1		function `IN6_IS_ADDR_LOOPBACK` is never used
+libtransmission	fn	IN6_IS_ADDR_MULTICAST	crates/libtransmission/src/shim/sys.rs	107	1		function `IN6_IS_ADDR_MULTICAST` is never used
+libtransmission	fn	IN6_IS_ADDR_LINKLOCAL	crates/libtransmission/src/shim/sys.rs	113	1		function `IN6_IS_ADDR_LINKLOCAL` is never used
+libtransmission	fn	IN6_IS_ADDR_V4MAPPED	crates/libtransmission/src/shim/sys.rs	119	1		function `IN6_IS_ADDR_V4MAPPED` is never used
+libtransmission	fn	zero	crates/libtransmission/src/shim/time.rs	52	28	impl $name	associated functions `zero`, `max`, and `min` are never used
+libtransmission	fn	max	crates/libtransmission/src/shim/time.rs	53	22	impl $name	associated functions `zero`, `max`, and `min` are never used
+libtransmission	fn	min	crates/libtransmission/src/shim/time.rs	54	34	impl $name	associated functions `zero`, `max`, and `min` are never used
+libtransmission	fn	from_time_t	crates/libtransmission/src/shim/time.rs	165	0	impl system_clock	associated function `from_time_t` is never used
+libtransmission	const	REPLACEMENT_MARKER	crates/libtransmission/src/shim/utf8.rs	743	4		constant `REPLACEMENT_MARKER` is never used
+libtransmission	fn	from_be_bytes	crates/libtransmission/src/shim/wide.rs	52	12	impl<const BITS: usize> UintWide<BITS>	associated items `from_be_bytes`, `to_be_bytes`, and `as_u64` are never used
+libtransmission	fn	to_be_bytes	crates/libtransmission/src/shim/wide.rs	62	73	impl<const BITS: usize> UintWide<BITS>	associated items `from_be_bytes`, `to_be_bytes`, and `as_u64` are never used
+libtransmission	fn	as_u64	crates/libtransmission/src/shim/wide.rs	75	2	impl<const BITS: usize> UintWide<BITS>	associated items `from_be_bytes`, `to_be_bytes`, and `as_u64` are never used
+libtransmission	fn	operator_lt	crates/libtransmission/src/announce_list.rs	86	0	impl tr_announce_list__tracker_info	method `operator_lt` is never used
+libtransmission	fn	begin	crates/libtransmission/src/announce_list.rs	137	246	impl tr_announce_list	method `begin` is never used
+libtransmission	fn	end	crates/libtransmission/src/announce_list.rs	147	355	impl tr_announce_list	method `end` is never used
+libtransmission	fn	clear	crates/libtransmission/src/announce_list.rs	236	61	impl tr_announce_list	method `clear` is never used
+libtransmission	fn	set	crates/libtransmission/src/announce_list.rs	343	290	impl tr_announce_list	method `set` is never used
+libtransmission	fn	remove	crates/libtransmission/src/announce_list.rs	364	71	impl tr_announce_list	method `remove` is never used
+libtransmission	fn	find	crates/libtransmission/src/announce_list.rs	615	38	impl tr_announce_list	method `find` is never used
+libtransmission	fn	response	crates/libtransmission/src/announcer_http.rs	961	454	impl scrape_data	method `response` is never used
+libtransmission	fn	log_name	crates/libtransmission/src/announcer_http.rs	971	2	impl scrape_data	method `log_name` is never used
+libtransmission	type	ipp_t	crates/libtransmission/src/announcer_udp.rs	126	0		type alias `ipp_t` is never used
+libtransmission	fn	fail_all	crates/libtransmission/src/announcer_udp.rs	1027	0	impl tau_tracker	associated function `fail_all` is never used
+libtransmission	const	BUG55C_ANNOUNCER_UDP_API_DOC	crates/libtransmission/src/announcer_udp.rs	2255	0		constant `BUG55C_ANNOUNCER_UDP_API_DOC` is never used
+libtransmission	fn	dns_lookup	crates/libtransmission/src/announcer.rs	313	1		method `dns_lookup` is never used
+libtransmission	fn	queued	crates/libtransmission/src/announcer.rs	718	37	impl CompletionGate	method `queued` is never used
+libtransmission	fn	completion_gate	crates/libtransmission/src/announcer.rs	724	1	impl tr_announcer_impl	method `completion_gate` is never used
+libtransmission	fn	inner_ptr	crates/libtransmission/src/announcer.rs	1038	3	impl tr_announcer_root	method `inner_ptr` is never used
+libtransmission	fn	torrent_announcer	crates/libtransmission/src/announcer.rs	1919	6	impl tr_announcer_impl	method `torrent_announcer` is never used
+libtransmission	const	BUG55C_ANNOUNCER_API_DOC	crates/libtransmission/src/announcer.rs	4137	0		constant `BUG55C_ANNOUNCER_API_DOC` is never used
+libtransmission	fn	new	crates/libtransmission/src/bandwidth.rs	413	3155	impl tr_bandwidth__RateControl	associated function `new` is never used
+libtransmission	fn	is_parented	crates/libtransmission/src/bandwidth.rs	529	17	impl tr_bandwidth	methods `is_parented`, `child_count`, and `has_parent` are never used
+libtransmission	fn	child_count	crates/libtransmission/src/bandwidth.rs	533	11	impl tr_bandwidth	methods `is_parented`, `child_count`, and `has_parent` are never used
+libtransmission	fn	has_parent	crates/libtransmission/src/bandwidth.rs	537	9	impl tr_bandwidth	methods `is_parented`, `child_count`, and `has_parent` are never used
+libtransmission	fn	deparent	crates/libtransmission/src/bandwidth.rs	817	0	impl tr_bandwidth	method `deparent` is never used
+libtransmission	fn	set_parent	crates/libtransmission/src/bandwidth.rs	825	2	impl tr_bandwidth	method `set_parent` is never used
+libtransmission	fn	current__2	crates/libtransmission/src/benc.rs	305	0	impl<const MaxDepth: usize> ParserStack<MaxDepth>	method `current__2` is never used
+libtransmission	fn	parse	crates/libtransmission/src/benc.rs	423	148		function `parse` is never used
+libtransmission	fn	set_raw	crates/libtransmission/src/bitfield.rs	801	1	impl tr_bitfield	method `set_raw` is never used
+libtransmission	fn	num_lists	crates/libtransmission/src/blocklist.rs	87	0	impl Blocklists	method `num_lists` is never used
+libtransmission	fn	stats	crates/libtransmission/src/cache.rs	100	23	impl Cache	methods `stats`, `len`, and `is_empty` are never used
+libtransmission	fn	len	crates/libtransmission/src/cache.rs	104	1018	impl Cache	methods `stats`, `len`, and `is_empty` are never used
+libtransmission	fn	is_empty	crates/libtransmission/src/cache.rs	108	144	impl Cache	methods `stats`, `len`, and `is_empty` are never used
+libtransmission	fn	errno_of	crates/libtransmission/src/cache.rs	316	0		function `errno_of` is never used
+libtransmission	fn	set_limit	crates/libtransmission/src/cache.rs	328	11	impl Cache	methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+libtransmission	fn	flush_file	crates/libtransmission/src/cache.rs	332	8	impl Cache	methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+libtransmission	fn	flush_torrent	crates/libtransmission/src/cache.rs	336	10	impl Cache	methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+libtransmission	fn	read_block_slice	crates/libtransmission/src/cache.rs	340	5	impl Cache	methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+libtransmission	fn	write_block_in	crates/libtransmission/src/cache.rs	362	17	impl Cache	methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+libtransmission	fn	amount_done	crates/libtransmission/src/completion.rs	622	7	impl tr_completion	method `amount_done` is never used
+libtransmission	fn	is_held	crates/libtransmission/src/config_dir_lock.rs	55	9	impl tr_config_dir_lock	method `is_held` is never used
+libtransmission	fn	digest_add_bytes	crates/libtransmission/src/crypto_utils_openssl.rs	196	0		function `digest_add_bytes` is never used
+libtransmission	fn	add	crates/libtransmission/src/crypto_utils_openssl.rs	247	134	impl tr_sha1	method `add` is never used
+libtransmission	fn	clear	crates/libtransmission/src/crypto_utils_openssl.rs	288	61	impl tr_sha256	method `clear` is never used
+libtransmission	fn	add	crates/libtransmission/src/crypto_utils_openssl.rs	304	134	impl tr_sha256	method `add` is never used
+libtransmission	fn	tr_rand_buffer_crypto	crates/libtransmission/src/crypto_utils_openssl.rs	382	4		function `tr_rand_buffer_crypto` is never used
+libtransmission	type	tr_ssl_ctx_t	crates/libtransmission/src/crypto_utils.rs	247	0		type alias `tr_ssl_ctx_t` is never used
+libtransmission	type	tr_x509_store_t	crates/libtransmission/src/crypto_utils.rs	250	0		type alias `tr_x509_store_t` is never used
+libtransmission	type	tr_x509_cert_t	crates/libtransmission/src/crypto_utils.rs	253	0		type alias `tr_x509_cert_t` is never used
+libtransmission	type	tr_urbg__result_type	crates/libtransmission/src/crypto_utils.rs	477	0		type alias `tr_urbg__result_type` is never used
+libtransmission	fn	min	crates/libtransmission/src/crypto_utils.rs	484	34	impl<T: CInt, const N: usize> tr_urbg<T, N>	associated function `min` is never used
+libtransmission	fn	max	crates/libtransmission/src/crypto_utils.rs	494	22	impl<T: CInt, const N: usize> tr_urbg<T, N>	associated function `max` is never used
+libtransmission	fn	tr_crc32c	crates/libtransmission/src/crypto_utils.rs	1029	3		function `tr_crc32c` is never used
+libtransmission	fn	tr_rand_buffer_std	crates/libtransmission/src/crypto_utils.rs	1044	1		function `tr_rand_buffer_std` is never used
+libtransmission	fn	tr_rand_buffer	crates/libtransmission/src/crypto_utils.rs	1074	1		function `tr_rand_buffer` is never used
+libtransmission	fn	base64AllocSize	crates/libtransmission/src/crypto_utils.rs	800	0		function `base64AllocSize` is never used
+libtransmission	fn	new__2	crates/libtransmission/src/error.rs	38	515	impl tr_error	associated function `new__2` is never used
+libtransmission	fn	set__3	crates/libtransmission/src/error.rs	112	0	impl tr_error	method `set__3` is never used
+libtransmission	const	BUG55C_FILE_PIECE_MAP_API_DOC	crates/libtransmission/src/file_piece_map.rs	725	0		constant `BUG55C_FILE_PIECE_MAP_API_DOC` is never used
+libtransmission	fn	tr_sys_file_open_temp	crates/libtransmission/src/file_posix.rs	1158	3		function `tr_sys_file_open_temp` is never used
+libtransmission	fn	tr_ioWrite	crates/libtransmission/src/inout.rs	557	7		function `tr_ioWrite` is never used
+libtransmission	fn	new__4	crates/libtransmission/src/interned_string.rs	68	1	impl tr_interned_string	associated function `new__4` is never used
+libtransmission	fn	operator_assign__3	crates/libtransmission/src/interned_string.rs	102	0	impl tr_interned_string	method `operator_assign__3` is never used
+libtransmission	fn	data	crates/libtransmission/src/interned_string.rs	149	230	impl tr_interned_string	method `data` is never used
+libtransmission	fn	size	crates/libtransmission/src/interned_string.rs	169	265	impl tr_interned_string	method `size` is never used
+libtransmission	fn	begin	crates/libtransmission/src/interned_string.rs	189	246	impl tr_interned_string	method `begin` is never used
+libtransmission	fn	end	crates/libtransmission/src/interned_string.rs	199	355	impl tr_interned_string	method `end` is never used
+libtransmission	fn	rbegin	crates/libtransmission/src/interned_string.rs	209	0	impl tr_interned_string	method `rbegin` is never used
+libtransmission	fn	rend	crates/libtransmission/src/interned_string.rs	218	0	impl tr_interned_string	method `rend` is never used
+libtransmission	fn	operator_lt	crates/libtransmission/src/interned_string.rs	255	0	impl tr_interned_string	method `operator_lt` is never used
+libtransmission	fn	operator_gt	crates/libtransmission/src/interned_string.rs	265	0	impl tr_interned_string	method `operator_gt` is never used
+libtransmission	fn	operator_ne	crates/libtransmission/src/interned_string.rs	284	1	impl tr_interned_string	method `operator_ne` is never used
+libtransmission	fn	operator_eq__2	crates/libtransmission/src/interned_string.rs	294	0	impl tr_interned_string	method `operator_eq__2` is never used
+libtransmission	fn	operator_ne__2	crates/libtransmission/src/interned_string.rs	303	0	impl tr_interned_string	method `operator_ne__2` is never used
+libtransmission	fn	operator_eq__3	crates/libtransmission/src/interned_string.rs	312	1	impl tr_interned_string	method `operator_eq__3` is never used
+libtransmission	fn	operator_ne__3	crates/libtransmission/src/interned_string.rs	325	0	impl tr_interned_string	method `operator_ne__3` is never used
+libtransmission	fn	operator_ne__4	crates/libtransmission/src/interned_string.rs	333	0	impl tr_interned_string	method `operator_ne__4` is never used
+libtransmission	fn	operator_string_view	crates/libtransmission/src/interned_string.rs	342	0	impl tr_interned_string	method `operator_string_view` is never used
+libtransmission	field	next	crates/libtransmission/src/log.rs	104	125		field `next` is never read
+libtransmission	fn	tr_logGetQueue	crates/libtransmission/src/log.rs	539	0		function `tr_logGetQueue` is never used
+libtransmission	fn	tr_logFreeQueue	crates/libtransmission/src/log.rs	582	0		function `tr_logFreeQueue` is never used
+libtransmission	const	HasTmGmtoff	crates/libtransmission/src/log.rs	614	0		constant `HasTmGmtoff` is never used
+libtransmission	fn	tr_logAddMessage	crates/libtransmission/src/log.rs	774	0		function `tr_logAddMessage` is never used
+libtransmission	fn	contains	crates/libtransmission/src/lru_cache.rs	54	207	impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N>	method `contains` is never used
+libtransmission	fn	find__2	crates/libtransmission/src/lru_cache.rs	206	16	impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N>	method `find__2` is never used
+libtransmission	fn	cancel_checksums	crates/libtransmission/src/makemeta.rs	116	1	impl tr_metainfo_builder	method `cancel_checksums` is never used
+libtransmission	fn	is_private	crates/libtransmission/src/makemeta.rs	252	11	impl tr_metainfo_builder	method `is_private` is never used
+libtransmission	fn	name	crates/libtransmission/src/makemeta.rs	262	530	impl tr_metainfo_builder	method `name` is never used
+libtransmission	fn	top	crates/libtransmission/src/makemeta.rs	312	82	impl tr_metainfo_builder	method `top` is never used
+libtransmission	fn	operator_le	crates/libtransmission/src/net.rs	443	0	impl tr_address	method `operator_le` is never used
+libtransmission	fn	operator_gt	crates/libtransmission/src/net.rs	452	0	impl tr_address	method `operator_gt` is never used
+libtransmission	fn	to_compact__4	crates/libtransmission/src/net.rs	1017	5	impl tr_socket_address	associated function `to_compact__4` is never used
+libtransmission	fn	new_move	crates/libtransmission/src/open_files.rs	117	2	impl tr_open_files__Val	associated function `new_move` is never used
+libtransmission	fn	operator_move_assign	crates/libtransmission/src/open_files.rs	128	4	impl tr_open_files__Val	method `operator_move_assign` is never used
+libtransmission	fn	read_u8	crates/libtransmission/src/peer_io.rs	2138	0	impl tr_peerIo	methods `read_u8` and `read_u16` are never used
+libtransmission	fn	read_u16	crates/libtransmission/src/peer_io.rs	2141	0	impl tr_peerIo	methods `read_u8` and `read_u16` are never used
+libtransmission	fn	display_name	crates/libtransmission/src/peer_mgr.rs	1147	13	impl tr_pex	method `display_name` is never used
+libtransmission	fn	operator_lt	crates/libtransmission/src/peer_mgr.rs	1179	0	impl tr_pex	method `operator_lt` is never used
+libtransmission	fn	operator_call__2	crates/libtransmission/src/peer_mgr.rs	1950	24		method `operator_call__2` is never used
+libtransmission	trait	CompareAtomsByUsefulness__Deref	crates/libtransmission/src/peer_mgr.rs	1959	0		trait `CompareAtomsByUsefulness__Deref` is never used
+libtransmission	fn	new	crates/libtransmission/src/peer_mgr.rs	1992	3155		associated function `new` is never used
+libtransmission	fn	tr_peerMgrTorrentAvailability	crates/libtransmission/src/peer_mgr.rs	4876	4		function `tr_peerMgrTorrentAvailability` is never used
+libtransmission	fn	tr_peerMgrWebseed	crates/libtransmission/src/peer_mgr.rs	5019	1		function `tr_peerMgrWebseed` is never used
+libtransmission	fn	operator_lt	crates/libtransmission/src/peer_mgr.rs	5460	0	impl ChokeData	method `operator_lt` is never used
+libtransmission	fn	operator_call	crates/libtransmission/src/peer_mgr.rs	5946	19		method `operator_call` is never used
+libtransmission	const	ComparePeerByLeastActive	crates/libtransmission/src/peer_mgr.rs	5957	0		constant `ComparePeerByLeastActive` is never used
+libtransmission	fn	operator_call	crates/libtransmission/src/peer_mgr.rs	6258	19	impl ComparePeerInfo	method `operator_call` is never used
+libtransmission	fn	decrypt_in_place	crates/libtransmission/src/peer_mse.rs	153	4	impl Filter	method `decrypt_in_place` is never used
+libtransmission	fn	encrypt_in_place	crates/libtransmission/src/peer_mse.rs	184	4	impl Filter	methods `encrypt_in_place` and `encrypt_skip` are never used
+libtransmission	fn	encrypt_skip	crates/libtransmission/src/peer_mse.rs	187	1	impl Filter	methods `encrypt_in_place` and `encrypt_skip` are never used
+libtransmission	fn	process_in_place	crates/libtransmission/src/peer_mse.rs	230	0	impl Filter	associated function `process_in_place` is never used
+libtransmission	fn	set_peer_id	crates/libtransmission/src/peer_msgs.rs	335	0	impl tr_peerMsgs	method `set_peer_id` is never used
+libtransmission	fn	new	crates/libtransmission/src/peer_msgs.rs	918	3155	impl peer_request	associated function `new` is never used
+libtransmission	fn	check_request_timeout	crates/libtransmission/src/peer_msgs.rs	4660	1	impl tr_peerMsgsImpl	method `check_request_timeout` is never used
+libtransmission	fn	new_move	crates/libtransmission/src/peer_socket.rs	62	2	impl tr_peer_socket	associated function `new_move` is never used
+libtransmission	fn	operator_move_assign	crates/libtransmission/src/peer_socket.rs	75	4	impl tr_peer_socket	method `operator_move_assign` is never used
+libtransmission	fn	port	crates/libtransmission/src/peer_socket.rs	135	615	impl tr_peer_socket	method `port` is never used
+libtransmission	enum	tr_peer_socket__Type	crates/libtransmission/src/peer_socket.rs	247	0		enum `tr_peer_socket__Type` is never used
+libtransmission	fn	socket_type	crates/libtransmission/src/peer_socket.rs	255	0	impl tr_peer_socket__handle	method `socket_type` is never used
+libtransmission	fn	tr_getDefaultConfigDirToBuf	crates/libtransmission/src/platform.rs	343	0		function `tr_getDefaultConfigDirToBuf` is never used
+libtransmission	fn	tr_getDefaultDownloadDirToBuf	crates/libtransmission/src/platform.rs	395	0		function `tr_getDefaultDownloadDirToBuf` is never used
+libtransmission	fn	set_forced_gateway	crates/libtransmission/src/port_forwarding_natpmp.rs	171	1	impl tr_natpmp	methods `set_forced_gateway` and `reset_command_wait` are never used
+libtransmission	fn	reset_command_wait	crates/libtransmission/src/port_forwarding_natpmp.rs	175	1	impl tr_natpmp	methods `set_forced_gateway` and `reset_command_wait` are never used
+libtransmission	const	UPNP_IGD_NONE	crates/libtransmission/src/port_forwarding_upnp.rs	401	0		constant `UPNP_IGD_NONE` is never used
+libtransmission	const	UPNP_IGD_VALID_NOT_CONNECTED	crates/libtransmission/src/port_forwarding_upnp.rs	405	0		constant `UPNP_IGD_VALID_NOT_CONNECTED` is never used
+libtransmission	const	UPNP_IGD_INVALID	crates/libtransmission/src/port_forwarding_upnp.rs	407	0		constant `UPNP_IGD_INVALID` is never used
+libtransmission	fn	state	crates/libtransmission/src/port_forwarding.rs	85	92		method `state` is never used
+libtransmission	fn	tr_quark_runtime_len	crates/libtransmission/src/quark.rs	3050	0		function `tr_quark_runtime_len` is never used
+libtransmission	const	BUG55C_RESUME_API_DOC	crates/libtransmission/src/resume.rs	740	0		constant `BUG55C_RESUME_API_DOC` is never used
+libtransmission	type	tr_rpc_server__Settings__Field	crates/libtransmission/src/rpc_server.rs	160	0		type alias `tr_rpc_server__Settings__Field` is never used
+libtransmission	fn	port	crates/libtransmission/src/rpc_server.rs	322	615	impl tr_rpc_server	method `port` is never used
+libtransmission	fn	whitelist_c_str	crates/libtransmission/src/rpc_server.rs	372	0	impl tr_rpc_server	methods `whitelist_c_str`, `username_c_str`, and `get_salted_password_c_str` are never used
+libtransmission	fn	username_c_str	crates/libtransmission/src/rpc_server.rs	375	0	impl tr_rpc_server	methods `whitelist_c_str`, `username_c_str`, and `get_salted_password_c_str` are never used
+libtransmission	fn	get_salted_password_c_str	crates/libtransmission/src/rpc_server.rs	378	0	impl tr_rpc_server	methods `whitelist_c_str`, `username_c_str`, and `get_salted_password_c_str` are never used
+libtransmission	fn	whitelist	crates/libtransmission/src/rpc_server.rs	386	4	impl tr_rpc_server	method `whitelist` is never used
+libtransmission	fn	username	crates/libtransmission/src/rpc_server.rs	399	2	impl tr_rpc_server	method `username` is never used
+libtransmission	fn	get_salted_password	crates/libtransmission/src/rpc_server.rs	425	0	impl tr_rpc_server	method `get_salted_password` is never used
+libtransmission	fn	url	crates/libtransmission/src/rpc_server.rs	475	139	impl tr_rpc_server	method `url` is never used
+libtransmission	fn	socket_mode	crates/libtransmission/src/rpc_server.rs	491	0	impl tr_rpc_server	method `socket_mode` is never used
+libtransmission	const	MY_REALM	crates/libtransmission/src/rpc_server.rs	857	0		constant `MY_REALM` is never used
+libtransmission	fn	is_inet_addr	crates/libtransmission/src/rpc_server.rs	984	0		method `is_inet_addr` is never used
+libtransmission	fn	has_connection	crates/libtransmission/src/rpc_server.rs	1091	0	impl<'a> EvRequest<'a>	method `has_connection` is never used
+libtransmission	fn	len	crates/libtransmission/src/rpc_server.rs	1154	1018	impl EvBuf	method `len` is never used
+libtransmission	variant	ServiceUnavailable	crates/libtransmission/src/rpc_server.rs	1620	0		variant `ServiceUnavailable` is never constructed
+libtransmission	fn	restart_server	crates/libtransmission/src/rpc_server.rs	2414	0		method `restart_server` is never used
+libtransmission	fn	set_enabled	crates/libtransmission/src/rpc_server.rs	2465	21	impl tr_rpc_server	method `set_enabled` is never used
+libtransmission	fn	set_port	crates/libtransmission/src/rpc_server.rs	2496	0	impl tr_rpc_server	method `set_port` is never used
+libtransmission	fn	set_url	crates/libtransmission/src/rpc_server.rs	2522	0	impl tr_rpc_server	method `set_url` is never used
+libtransmission	fn	get_bind_address	crates/libtransmission/src/rpc_server.rs	2600	0	impl tr_rpc_server	method `get_bind_address` is never used
+libtransmission	fn	new	crates/libtransmission/src/rpc_server.rs	2650	3155	impl tr_rpc_server	associated function `new` is never used
+libtransmission	fn	add	crates/libtransmission/src/serializer.rs	94	134	impl Converters	associated function `add` is never used
+libtransmission	fn	new	crates/libtransmission/src/serializer.rs	173	3155	impl<MemberPtr: Field__MemberPtr, Key> Field<MemberPtr, Key>	associated function `new` is never used
+libtransmission	type	tr_session_alt_speeds__Settings__Field	crates/libtransmission/src/session_alt_speeds.rs	132	0		type alias `tr_session_alt_speeds__Settings__Field` is never used
+libtransmission	fn	set_scheduler_enabled	crates/libtransmission/src/session_alt_speeds.rs	287	3	impl tr_session_alt_speeds	method `set_scheduler_enabled` is never used
+libtransmission	fn	set_start_minute	crates/libtransmission/src/session_alt_speeds.rs	318	5	impl tr_session_alt_speeds	method `set_start_minute` is never used
+libtransmission	fn	set_end_minute	crates/libtransmission/src/session_alt_speeds.rs	348	5	impl tr_session_alt_speeds	method `set_end_minute` is never used
+libtransmission	fn	set_weekdays	crates/libtransmission/src/session_alt_speeds.rs	378	4	impl tr_session_alt_speeds	method `set_weekdays` is never used
+libtransmission	fn	set_active	crates/libtransmission/src/session_alt_speeds.rs	437	2	impl tr_session_alt_speeds	method `set_active` is never used
+libtransmission	fn	check_scheduler	crates/libtransmission/src/session_alt_speeds.rs	647	4	impl tr_session_alt_speeds	method `check_scheduler` is never used
+libtransmission	fn	is_local	crates/libtransmission/src/session_id.rs	328	18	impl tr_session_id	associated function `is_local` is never used
+libtransmission	fn	c_str	crates/libtransmission/src/session_id.rs	441	115	impl tr_session_id	method `c_str` is never used
+libtransmission	type	tr_session__Memory	crates/libtransmission/src/session.rs	171	0		type alias `tr_session__Memory` is never used
+libtransmission	type	tr_session__Speed	crates/libtransmission/src/session.rs	173	0		type alias `tr_session__Speed` is never used
+libtransmission	type	tr_session__Settings__Field	crates/libtransmission/src/session.rs	1261	0		type alias `tr_session__Settings__Field` is never used
+libtransmission	fn	torrent_queue	crates/libtransmission/src/session.rs	1720	5	impl tr_session	method `torrent_queue` is never used
+libtransmission	fn	torrent_queue__2	crates/libtransmission/src/session.rs	1730	0	impl tr_session	method `torrent_queue__2` is never used
+libtransmission	fn	openFiles	crates/libtransmission/src/session.rs	2153	31	impl tr_session	method `openFiles` is never used
+libtransmission	fn	useAnnounceIP__2	crates/libtransmission/src/session.rs	2192	0	impl tr_session	method `useAnnounceIP__2` is never used
+libtransmission	type	tr_session__queue_start_callback_t	crates/libtransmission/src/session.rs	2202	0		type alias `tr_session__queue_start_callback_t` is never used
+libtransmission	fn	setQueueStartCallback	crates/libtransmission/src/session.rs	2211	0	impl tr_session	method `setQueueStartCallback` is never used
+libtransmission	fn	setIdleLimitHitCallback	crates/libtransmission/src/session.rs	2222	0	impl tr_session	method `setIdleLimitHitCallback` is never used
+libtransmission	fn	setRatioLimitHitCallback	crates/libtransmission/src/session.rs	2251	0	impl tr_session	method `setRatioLimitHitCallback` is never used
+libtransmission	fn	setMetadataCallback	crates/libtransmission/src/session.rs	2280	0	impl tr_session	method `setMetadataCallback` is never used
+libtransmission	fn	setTorrentCompletenessCallback	crates/libtransmission/src/session.rs	2309	0	impl tr_session	method `setTorrentCompletenessCallback` is never used
+libtransmission	fn	add_file_created	crates/libtransmission/src/session.rs	2378	0		method `add_file_created` is never used
+libtransmission	fn	preallocationMode	crates/libtransmission/src/session.rs	2508	0		method `preallocationMode` is never used
+libtransmission	field	pub(crate) CStrTemp	crates/libtransmission/src/session.rs	3380	0		field `0` is never read
+libtransmission	fn	tr_sessionFetch	crates/libtransmission/src/session.rs	4229	8		function `tr_sessionFetch` is never used
+libtransmission	fn	tr_sessionGetEncryption	crates/libtransmission/src/session.rs	4240	0		function `tr_sessionGetEncryption` is never used
+libtransmission	fn	tr_sessionSetEncryption	crates/libtransmission/src/session.rs	4250	1		function `tr_sessionSetEncryption` is never used
+libtransmission	fn	tr_sessionLock	crates/libtransmission/src/session.rs	4411	0		function `tr_sessionLock` is never used
+libtransmission	fn	session_c_bytes_or_empty	crates/libtransmission/src/session.rs	5671	0		function `session_c_bytes_or_empty` is never used
+libtransmission	fn	tr_sessionSetDownloadDir	crates/libtransmission/src/session.rs	5680	3		function `tr_sessionSetDownloadDir` is never used
+libtransmission	fn	tr_sessionGetDownloadDir	crates/libtransmission/src/session.rs	5690	10		function `tr_sessionGetDownloadDir` is never used
+libtransmission	fn	tr_sessionIsIncompleteFileNamingEnabled	crates/libtransmission/src/session.rs	5744	0		function `tr_sessionIsIncompleteFileNamingEnabled` is never used
+libtransmission	fn	tr_sessionSetIncompleteDir	crates/libtransmission/src/session.rs	5756	3		function `tr_sessionSetIncompleteDir` is never used
+libtransmission	fn	tr_sessionGetIncompleteDir	crates/libtransmission/src/session.rs	5766	6		function `tr_sessionGetIncompleteDir` is never used
+libtransmission	fn	tr_sessionSetIncompleteDirEnabled	crates/libtransmission/src/session.rs	5780	4		function `tr_sessionSetIncompleteDirEnabled` is never used
+libtransmission	fn	tr_sessionGetPeerPort	crates/libtransmission/src/session.rs	5910	5		function `tr_sessionGetPeerPort` is never used
+libtransmission	fn	tr_sessionSetPeerPortRandom	crates/libtransmission/src/session.rs	5924	0		function `tr_sessionSetPeerPortRandom` is never used
+libtransmission	fn	tr_sessionGetPeerPortRandomOnStart	crates/libtransmission/src/session.rs	5948	0		function `tr_sessionGetPeerPortRandomOnStart` is never used
+libtransmission	fn	tr_sessionGetPortForwarding	crates/libtransmission/src/session.rs	5958	0		function `tr_sessionGetPortForwarding` is never used
+libtransmission	fn	tr_sessionIsRatioLimited	crates/libtransmission/src/session.rs	6016	0		function `tr_sessionIsRatioLimited` is never used
+libtransmission	fn	tr_sessionGetRatioLimit	crates/libtransmission/src/session.rs	6026	0		function `tr_sessionGetRatioLimit` is never used
+libtransmission	fn	tr_sessionIsIdleLimited	crates/libtransmission/src/session.rs	6058	0		function `tr_sessionIsIdleLimited` is never used
+libtransmission	fn	tr_sessionGetIdleLimit	crates/libtransmission/src/session.rs	6068	0		function `tr_sessionGetIdleLimit` is never used
+libtransmission	fn	tr_sessionSetSpeedLimit_KBps	crates/libtransmission/src/session.rs	6164	0		function `tr_sessionSetSpeedLimit_KBps` is never used
+libtransmission	fn	tr_sessionGetSpeedLimit_KBps	crates/libtransmission/src/session.rs	6176	4		function `tr_sessionGetSpeedLimit_KBps` is never used
+libtransmission	fn	tr_sessionIsSpeedLimited	crates/libtransmission/src/session.rs	6215	1		function `tr_sessionIsSpeedLimited` is never used
+libtransmission	fn	tr_sessionSetAltSpeedFunc	crates/libtransmission/src/session.rs	6401	6		function `tr_sessionSetAltSpeedFunc` is never used
+libtransmission	fn	tr_sessionGetPeerLimit	crates/libtransmission/src/session.rs	6454	0		function `tr_sessionGetPeerLimit` is never used
+libtransmission	fn	tr_sessionGetPeerLimitPerTorrent	crates/libtransmission/src/session.rs	6476	0		function `tr_sessionGetPeerLimitPerTorrent` is never used
+libtransmission	fn	tr_sessionGetPaused	crates/libtransmission/src/session.rs	6497	0		function `tr_sessionGetPaused` is never used
+libtransmission	fn	tr_sessionGetAllTorrents	crates/libtransmission/src/session.rs	7245	0		function `tr_sessionGetAllTorrents` is never used
+libtransmission	fn	tr_sessionIsPexEnabled	crates/libtransmission/src/session.rs	7284	6		function `tr_sessionIsPexEnabled` is never used
+libtransmission	fn	tr_sessionIsDHTEnabled	crates/libtransmission/src/session.rs	7301	2		function `tr_sessionIsDHTEnabled` is never used
+libtransmission	fn	tr_sessionIsUTPEnabled	crates/libtransmission/src/session.rs	7362	2		function `tr_sessionIsUTPEnabled` is never used
+libtransmission	fn	tr_sessionIsLPDEnabled	crates/libtransmission/src/session.rs	7429	1		function `tr_sessionIsLPDEnabled` is never used
+libtransmission	fn	tr_sessionSetCompleteVerifyEnabled	crates/libtransmission/src/session.rs	7473	2		function `tr_sessionSetCompleteVerifyEnabled` is never used
+libtransmission	fn	setDefaultTrackers	crates/libtransmission/src/session.rs	7487	0	impl tr_session	method `setDefaultTrackers` is never used
+libtransmission	fn	tr_sessionSetDefaultTrackers	crates/libtransmission/src/session.rs	7545	0		function `tr_sessionSetDefaultTrackers` is never used
+libtransmission	fn	tr_blocklistIsEnabled	crates/libtransmission/src/session.rs	7667	9		function `tr_blocklistIsEnabled` is never used
+libtransmission	fn	tr_blocklistSetEnabled	crates/libtransmission/src/session.rs	7680	10		function `tr_blocklistSetEnabled` is never used
+libtransmission	fn	tr_blocklistExists	crates/libtransmission/src/session.rs	7704	1		function `tr_blocklistExists` is never used
+libtransmission	fn	tr_blocklistSetURL	crates/libtransmission/src/session.rs	7744	3		function `tr_blocklistSetURL` is never used
+libtransmission	fn	tr_blocklistGetURL	crates/libtransmission/src/session.rs	7754	4		function `tr_blocklistGetURL` is never used
+libtransmission	fn	setRpcWhitelist	crates/libtransmission/src/session.rs	7766	0	impl tr_session	method `setRpcWhitelist` is never used
+libtransmission	fn	useRpcWhitelist	crates/libtransmission/src/session.rs	7778	0	impl tr_session	method `useRpcWhitelist` is never used
+libtransmission	fn	useRpcWhitelist__2	crates/libtransmission/src/session.rs	7790	0	impl tr_session	method `useRpcWhitelist__2` is never used
+libtransmission	fn	tr_sessionSetRPCEnabled	crates/libtransmission/src/session.rs	7803	10		function `tr_sessionSetRPCEnabled` is never used
+libtransmission	fn	tr_sessionIsRPCEnabled	crates/libtransmission/src/session.rs	7815	4		function `tr_sessionIsRPCEnabled` is never used
+libtransmission	fn	tr_sessionSetRPCPort	crates/libtransmission/src/session.rs	7828	4		function `tr_sessionSetRPCPort` is never used
+libtransmission	fn	tr_sessionGetRPCPort	crates/libtransmission/src/session.rs	7845	3		function `tr_sessionGetRPCPort` is never used
+libtransmission	fn	tr_sessionSetRPCCallback	crates/libtransmission/src/session.rs	7858	7		function `tr_sessionSetRPCCallback` is never used
+libtransmission	fn	tr_sessionSetRPCWhitelist	crates/libtransmission/src/session.rs	7873	1		function `tr_sessionSetRPCWhitelist` is never used
+libtransmission	fn	tr_sessionGetRPCWhitelist	crates/libtransmission/src/session.rs	7883	1		function `tr_sessionGetRPCWhitelist` is never used
+libtransmission	fn	tr_sessionSetRPCWhitelistEnabled	crates/libtransmission/src/session.rs	7894	0		function `tr_sessionSetRPCWhitelistEnabled` is never used
+libtransmission	fn	tr_sessionGetRPCWhitelistEnabled	crates/libtransmission/src/session.rs	7904	0		function `tr_sessionGetRPCWhitelistEnabled` is never used
+libtransmission	fn	tr_sessionSetRPCPassword	crates/libtransmission/src/session.rs	7914	6		function `tr_sessionSetRPCPassword` is never used
+libtransmission	fn	tr_sessionGetRPCPassword	crates/libtransmission/src/session.rs	7924	4		function `tr_sessionGetRPCPassword` is never used
+libtransmission	fn	tr_sessionSetRPCUsername	crates/libtransmission/src/session.rs	7935	3		function `tr_sessionSetRPCUsername` is never used
+libtransmission	fn	tr_sessionGetRPCUsername	crates/libtransmission/src/session.rs	7945	3		function `tr_sessionGetRPCUsername` is never used
+libtransmission	fn	tr_sessionSetRPCPasswordEnabled	crates/libtransmission/src/session.rs	7956	0		function `tr_sessionSetRPCPasswordEnabled` is never used
+libtransmission	fn	tr_sessionIsRPCPasswordEnabled	crates/libtransmission/src/session.rs	7966	0		function `tr_sessionIsRPCPasswordEnabled` is never used
+libtransmission	fn	tr_sessionSetScriptEnabled	crates/libtransmission/src/session.rs	7978	1		function `tr_sessionSetScriptEnabled` is never used
+libtransmission	fn	tr_sessionSetScript	crates/libtransmission/src/session.rs	8002	3		function `tr_sessionSetScript` is never used
+libtransmission	fn	tr_sessionGetScript	crates/libtransmission/src/session.rs	8015	4		function `tr_sessionGetScript` is never used
+libtransmission	fn	tr_sessionGetQueueSize	crates/libtransmission/src/session.rs	8058	1		function `tr_sessionGetQueueSize` is never used
+libtransmission	fn	tr_sessionGetQueueEnabled	crates/libtransmission/src/session.rs	8092	0		function `tr_sessionGetQueueEnabled` is never used
+libtransmission	fn	tr_sessionGetQueueStalledEnabled	crates/libtransmission/src/session.rs	8127	0		function `tr_sessionGetQueueStalledEnabled` is never used
+libtransmission	fn	tr_sessionGetQueueStalledMinutes	crates/libtransmission/src/session.rs	8137	2		function `tr_sessionGetQueueStalledMinutes` is never used
+libtransmission	fn	tr_sessionSetQueueStartCallback	crates/libtransmission/src/session.rs	8367	2		function `tr_sessionSetQueueStartCallback` is never used
+libtransmission	fn	tr_sessionSetRatioLimitHitCallback	crates/libtransmission/src/session.rs	8375	6		function `tr_sessionSetRatioLimitHitCallback` is never used
+libtransmission	fn	tr_sessionSetIdleLimitHitCallback	crates/libtransmission/src/session.rs	8383	2		function `tr_sessionSetIdleLimitHitCallback` is never used
+libtransmission	fn	tr_sessionSetMetadataCallback	crates/libtransmission/src/session.rs	8391	2		function `tr_sessionSetMetadataCallback` is never used
+libtransmission	fn	tr_sessionSetCompletenessCallback	crates/libtransmission/src/session.rs	8399	38		function `tr_sessionSetCompletenessCallback` is never used
+libtransmission	fn	tr_sessionGetStats	crates/libtransmission/src/session.rs	8407	2		function `tr_sessionGetStats` is never used
+libtransmission	fn	tr_sessionGetCumulativeStats	crates/libtransmission/src/session.rs	8416	0		function `tr_sessionGetCumulativeStats` is never used
+libtransmission	fn	tr_sessionClearStats	crates/libtransmission/src/session.rs	8424	0		function `tr_sessionClearStats` is never used
+libtransmission	fn	new	crates/libtransmission/src/session.rs	8531	3155		associated function `new` is never used
+libtransmission	fn	clear	crates/libtransmission/src/stats.rs	358	61	impl tr_stats	method `clear` is never used
+libtransmission	fn	for_base	crates/libtransmission/src/timer_ev.rs	616	6	impl Bridge	associated function `for_base` is never used
+libtransmission	fn	torrent_filename	crates/libtransmission/src/torrent_ctor.rs	78	2	impl tr_ctor	method `torrent_filename` is never used
+libtransmission	fn	metainfo	crates/libtransmission/src/torrent_ctor.rs	120	119	impl tr_ctor	method `metainfo` is never used
+libtransmission	fn	set_incomplete_dir	crates/libtransmission/src/torrent_ctor.rs	270	0	impl tr_ctor	method `set_incomplete_dir` is never used
+libtransmission	fn	tr_ctorGetSourceFile	crates/libtransmission/src/torrent_ctor.rs	761	0		function `tr_ctorGetSourceFile` is never used
+libtransmission	fn	tr_ctorSetFilePriorities	crates/libtransmission/src/torrent_ctor.rs	774	0		function `tr_ctorSetFilePriorities` is never used
+libtransmission	fn	tr_ctorSetFilesWanted	crates/libtransmission/src/torrent_ctor.rs	782	0		function `tr_ctorSetFilesWanted` is never used
+libtransmission	fn	tr_ctorSetDeleteSource	crates/libtransmission/src/torrent_ctor.rs	790	0		function `tr_ctorSetDeleteSource` is never used
+libtransmission	fn	tr_ctorSetPeerLimit	crates/libtransmission/src/torrent_ctor.rs	830	0		function `tr_ctorSetPeerLimit` is never used
+libtransmission	fn	tr_ctorSetDownloadDir	crates/libtransmission/src/torrent_ctor.rs	838	0		function `tr_ctorSetDownloadDir` is never used
+libtransmission	fn	tr_ctorSetIncompleteDir	crates/libtransmission/src/torrent_ctor.rs	846	0		function `tr_ctorSetIncompleteDir` is never used
+libtransmission	fn	tr_ctorGetPeerLimit	crates/libtransmission/src/torrent_ctor.rs	854	1		function `tr_ctorGetPeerLimit` is never used
+libtransmission	fn	tr_ctorGetPaused	crates/libtransmission/src/torrent_ctor.rs	878	0		function `tr_ctorGetPaused` is never used
+libtransmission	fn	tr_ctorGetDownloadDir	crates/libtransmission/src/torrent_ctor.rs	902	0		function `tr_ctorGetDownloadDir` is never used
+libtransmission	fn	tr_ctorGetMetainfo	crates/libtransmission/src/torrent_ctor.rs	927	3		function `tr_ctorGetMetainfo` is never used
+libtransmission	fn	reserve	crates/libtransmission/src/torrent_files.rs	138	18	impl tr_torrent_files	method `reserve` is never used
+libtransmission	fn	shrink_to_fit	crates/libtransmission/src/torrent_files.rs	148	3	impl tr_torrent_files	method `shrink_to_fit` is never used
+libtransmission	fn	clear	crates/libtransmission/src/torrent_files.rs	158	61	impl tr_torrent_files	method `clear` is never used
+libtransmission	type	tr_torrent_files__FileFunc	crates/libtransmission/src/torrent_files.rs	223	0		type alias `tr_torrent_files__FileFunc` is never used
+libtransmission	type	file_func_t	crates/libtransmission/src/torrent_files.rs	458	1		type alias `file_func_t` is never used
+libtransmission	const	BUG55C_TORRENT_FILES_API_DOC	crates/libtransmission/src/torrent_files.rs	1244	0		constant `BUG55C_TORRENT_FILES_API_DOC` is never used
+libtransmission	fn	use_metainfo_from_file	crates/libtransmission/src/torrent_magnet.rs	404	0	impl tr_torrent	method `use_metainfo_from_file` is never used
+libtransmission	fn	tr_torrentGetMagnetLink	crates/libtransmission/src/torrent_magnet.rs	878	0		function `tr_torrentGetMagnetLink` is never used
+libtransmission	fn	tr_torrentGetMagnetLinkToBuf	crates/libtransmission/src/torrent_magnet.rs	889	0		function `tr_torrentGetMagnetLinkToBuf` is never used
+libtransmission	fn	empty	crates/libtransmission/src/torrent_metainfo.rs	44	107	impl tr_torrent_metainfo	method `empty` is never used
+libtransmission	fn	make_filename__2	crates/libtransmission/src/torrent_metainfo.rs	403	0	impl tr_torrent_metainfo	method `make_filename__2` is never used
+libtransmission	fn	fix_webseed_url	crates/libtransmission/src/torrent_metainfo.rs	512	0	impl tr_torrent_metainfo	associated function `fix_webseed_url` is never used
+libtransmission	fn	count_missing_blocks_in_piece	crates/libtransmission/src/torrent.rs	781	0	impl tr_torrent	method `count_missing_blocks_in_piece` is never used
+libtransmission	fn	amount_done_bins	crates/libtransmission/src/torrent.rs	849	0	impl tr_torrent	method `amount_done_bins` is never used
+libtransmission	fn	set_files_wanted	crates/libtransmission/src/torrent.rs	940	3	impl tr_torrent	associated function `set_files_wanted` is never used
+libtransmission	fn	empty	crates/libtransmission/src/torrent.rs	2196	107	impl tr_torrent__Error	method `empty` is never used
+libtransmission	fn	do_idle_work	crates/libtransmission/src/torrent.rs	2999	1	impl tr_torrent	associated items `do_idle_work`, `on_tracker_response`, and `on_block_received` are never used
+libtransmission	fn	on_tracker_response	crates/libtransmission/src/torrent.rs	3025	0	impl tr_torrent	associated items `do_idle_work`, `on_tracker_response`, and `on_block_received` are never used
+libtransmission	fn	on_block_received	crates/libtransmission/src/torrent.rs	3032	2	impl tr_torrent	associated items `do_idle_work`, `on_tracker_response`, and `on_block_received` are never used
+libtransmission	fn	tr_torrentName	crates/libtransmission/src/torrent.rs	3429	9		function `tr_torrentName` is never used
+libtransmission	fn	tr_torrentFindFromMetainfo	crates/libtransmission/src/torrent.rs	3459	3		function `tr_torrentFindFromMetainfo` is never used
+libtransmission	fn	tr_torrentFindFromMagnetLink	crates/libtransmission/src/torrent.rs	3474	5		function `tr_torrentFindFromMagnetLink` is never used
+libtransmission	fn	tr_torrentSetMetainfoFromFile	crates/libtransmission/src/torrent.rs	3491	4		function `tr_torrentSetMetainfoFromFile` is never used
+libtransmission	fn	tr_torrentUseSpeedLimit	crates/libtransmission/src/torrent.rs	3673	1		function `tr_torrentUseSpeedLimit` is never used
+libtransmission	fn	tr_torrentUsesSpeedLimit	crates/libtransmission/src/torrent.rs	3686	1		function `tr_torrentUsesSpeedLimit` is never used
+libtransmission	fn	tr_torrentUsesSessionLimits	crates/libtransmission/src/torrent.rs	3718	1		function `tr_torrentUsesSessionLimits` is never used
+libtransmission	fn	tr_torrentSetRatioMode	crates/libtransmission/src/torrent.rs	3732	7		function `tr_torrentSetRatioMode` is never used
+libtransmission	fn	tr_torrentGetRatioMode	crates/libtransmission/src/torrent.rs	3743	0		function `tr_torrentGetRatioMode` is never used
+libtransmission	fn	tr_torrentSetRatioLimit	crates/libtransmission/src/torrent.rs	3755	6		function `tr_torrentSetRatioLimit` is never used
+libtransmission	fn	tr_torrentGetRatioLimit	crates/libtransmission/src/torrent.rs	3766	1		function `tr_torrentGetRatioLimit` is never used
+libtransmission	fn	tr_torrentGetSeedRatio	crates/libtransmission/src/torrent.rs	3778	3		function `tr_torrentGetSeedRatio` is never used
+libtransmission	fn	tr_torrentSetIdleMode	crates/libtransmission/src/torrent.rs	3801	2		function `tr_torrentSetIdleMode` is never used
+libtransmission	fn	tr_torrentGetIdleMode	crates/libtransmission/src/torrent.rs	3812	1		function `tr_torrentGetIdleMode` is never used
+libtransmission	fn	tr_torrentSetIdleLimit	crates/libtransmission/src/torrent.rs	3824	2		function `tr_torrentSetIdleLimit` is never used
+libtransmission	fn	tr_torrentGetIdleLimit	crates/libtransmission/src/torrent.rs	3835	1		function `tr_torrentGetIdleLimit` is never used
+libtransmission	fn	tr_torrentGetQueuePosition	crates/libtransmission/src/torrent.rs	4108	0		function `tr_torrentGetQueuePosition` is never used
+libtransmission	fn	tr_torrentSetLocation	crates/libtransmission/src/torrent.rs	5643	4		function `tr_torrentSetLocation` is never used
+libtransmission	fn	tr_torrentSetDownloadDir	crates/libtransmission/src/torrent.rs	5701	4		function `tr_torrentSetDownloadDir` is never used
+libtransmission	fn	tr_torrentGetDownloadDir	crates/libtransmission/src/torrent.rs	5727	1		function `tr_torrentGetDownloadDir` is never used
+libtransmission	fn	tr_torrentGetCurrentDir	crates/libtransmission/src/torrent.rs	5739	1		function `tr_torrentGetCurrentDir` is never used
+libtransmission	fn	tr_torrentStat	crates/libtransmission/src/torrent.rs	6049	3		function `tr_torrentStat` is never used
+libtransmission	fn	tr_torrentFileCount	crates/libtransmission/src/torrent.rs	6102	4		function `tr_torrentFileCount` is never used
+libtransmission	fn	tr_torrentWebseed	crates/libtransmission/src/torrent.rs	6114	1		function `tr_torrentWebseed` is never used
+libtransmission	fn	tr_torrentWebseedCount	crates/libtransmission/src/torrent.rs	6126	1		function `tr_torrentWebseedCount` is never used
+libtransmission	fn	tr_torrentView	crates/libtransmission/src/torrent.rs	6162	1		function `tr_torrentView` is never used
+libtransmission	fn	tr_torrentFilename	crates/libtransmission/src/torrent.rs	6204	3		function `tr_torrentFilename` is never used
+libtransmission	fn	tr_torrentFilenameToBuf	crates/libtransmission/src/torrent.rs	6216	3		function `tr_torrentFilenameToBuf` is never used
+libtransmission	fn	tr_torrentAvailability	crates/libtransmission/src/torrent.rs	6253	2		function `tr_torrentAvailability` is never used
+libtransmission	fn	tr_torrentAmountFinished	crates/libtransmission/src/torrent.rs	6270	6		function `tr_torrentAmountFinished` is never used
+libtransmission	fn	tr_torrentSetFileDLs	crates/libtransmission/src/torrent.rs	7003	7		function `tr_torrentSetFileDLs` is never used
+libtransmission	fn	tr_torrentGetPriority	crates/libtransmission/src/torrent.rs	7096	1		function `tr_torrentGetPriority` is never used
+libtransmission	fn	tr_torrentGetPeerLimit	crates/libtransmission/src/torrent.rs	7142	2		function `tr_torrentGetPeerLimit` is never used
+libtransmission	fn	tr_torrentSetTrackerList	crates/libtransmission/src/torrent.rs	7429	6		function `tr_torrentSetTrackerList` is never used
+libtransmission	fn	tr_torrentGetTrackerList	crates/libtransmission/src/torrent.rs	7442	1		function `tr_torrentGetTrackerList` is never used
+libtransmission	fn	tr_torrentGetTrackerListToBuf	crates/libtransmission/src/torrent.rs	7454	1		function `tr_torrentGetTrackerListToBuf` is never used
+libtransmission	fn	tr_torrentGetBytesLeftToAllocate	crates/libtransmission/src/torrent.rs	7468	1		function `tr_torrentGetBytesLeftToAllocate` is never used
+libtransmission	fn	tr_torrentFindFile	crates/libtransmission/src/torrent.rs	7716	10		function `tr_torrentFindFile` is never used
+libtransmission	fn	tr_torrentFindFileToBuf	crates/libtransmission/src/torrent.rs	7730	0		function `tr_torrentFindFileToBuf` is never used
+libtransmission	fn	tr_torrentRenamePath	crates/libtransmission/src/torrent.rs	8215	5		function `tr_torrentRenamePath` is never used
+libtransmission	fn	tr_torrentSetFilePriorities	crates/libtransmission/src/torrent.rs	8241	2		function `tr_torrentSetFilePriorities` is never used
+libtransmission	fn	tr_torrentHasMetadata	crates/libtransmission/src/torrent.rs	8259	1		function `tr_torrentHasMetadata` is never used
+libtransmission	fn	get__3	crates/libtransmission/src/torrents.rs	79	1	impl tr_torrents	method `get__3` is never used
+libtransmission	fn	contains	crates/libtransmission/src/torrents.rs	100	207	impl tr_torrents	method `contains` is never used
+libtransmission	fn	cbegin	crates/libtransmission/src/torrents.rs	112	1	impl tr_torrents	method `cbegin` is never used
+libtransmission	fn	begin	crates/libtransmission/src/torrents.rs	120	246	impl tr_torrents	method `begin` is never used
+libtransmission	fn	begin__2	crates/libtransmission/src/torrents.rs	128	2	impl tr_torrents	method `begin__2` is never used
+libtransmission	fn	cend	crates/libtransmission/src/torrents.rs	137	1	impl tr_torrents	method `cend` is never used
+libtransmission	fn	end	crates/libtransmission/src/torrents.rs	146	355	impl tr_torrents	method `end` is never used
+libtransmission	fn	end__2	crates/libtransmission/src/torrents.rs	155	13	impl tr_torrents	method `end__2` is never used
+libtransmission	fn	empty	crates/libtransmission/src/torrents.rs	173	107	impl tr_torrents	method `empty` is never used
+libtransmission	trait	tr_torrents__Key	crates/libtransmission/src/torrents.rs	265	0		trait `tr_torrents__Key` is never used
+libtransmission	fn	new__2	crates/libtransmission/src/tr_arc4.rs	50	515	impl tr_arc4	associated function `new__2` is never used
+libtransmission	fn	push_back	crates/libtransmission/src/tr_buffer.rs	584	8		methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+libtransmission	fn	add_uint16	crates/libtransmission/src/tr_buffer.rs	595	8		methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+libtransmission	fn	add_uint16_n	crates/libtransmission/src/tr_buffer.rs	599	0		methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+libtransmission	fn	add_uint32_n	crates/libtransmission/src/tr_buffer.rs	607	0		methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+libtransmission	fn	add_uint64_n	crates/libtransmission/src/tr_buffer.rs	615	0		methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+libtransmission	fn	new__2	crates/libtransmission/src/tr_buffer.rs	692	515	impl<const N: usize> StackBuffer<N, u8>	associated function `new__2` is never used
+libtransmission	fn	tr_getopt_ptr	crates/libtransmission/src/tr_getopt.rs	453	0		function `tr_getopt_ptr` is never used
+libtransmission	type	tr_popcnt__unsigned_T	crates/libtransmission/src/tr_popcount.rs	55	0		type alias `tr_popcnt__unsigned_T` is never used
+libtransmission	fn	count	crates/libtransmission/src/tr_popcount.rs	69	227	impl<T: shim::CInt> tr_popcnt<T>	associated function `count` is never used
+libtransmission	struct	tr_popcnt	crates/libtransmission/src/tr_popcount.rs	168	0		struct `tr_popcnt` is never constructed
+libtransmission	fn	new_move	crates/libtransmission/src/tr_strbuf.rs	90	2	impl<const N: usize> tr_strbuf<N>	associated function `new_move` is never used
+libtransmission	fn	operator_move_assign	crates/libtransmission/src/tr_strbuf.rs	104	4	impl<const N: usize> tr_strbuf<N>	method `operator_move_assign` is never used
+libtransmission	fn	begin	crates/libtransmission/src/tr_strbuf.rs	133	246	impl<const N: usize> tr_strbuf<N>	method `begin` is never used
+libtransmission	fn	end	crates/libtransmission/src/tr_strbuf.rs	144	355	impl<const N: usize> tr_strbuf<N>	method `end` is never used
+libtransmission	fn	begin__2	crates/libtransmission/src/tr_strbuf.rs	155	2	impl<const N: usize> tr_strbuf<N>	method `begin__2` is never used
+libtransmission	fn	end__2	crates/libtransmission/src/tr_strbuf.rs	166	13	impl<const N: usize> tr_strbuf<N>	method `end__2` is never used
+libtransmission	fn	at	crates/libtransmission/src/tr_strbuf.rs	178	176	impl<const N: usize> tr_strbuf<N>	method `at` is never used
+libtransmission	fn	at__2	crates/libtransmission/src/tr_strbuf.rs	191	8	impl<const N: usize> tr_strbuf<N>	method `at__2` is never used
+libtransmission	fn	operator_index	crates/libtransmission/src/tr_strbuf.rs	204	9	impl<const N: usize> tr_strbuf<N>	method `operator_index` is never used
+libtransmission	fn	operator_index__2	crates/libtransmission/src/tr_strbuf.rs	217	2	impl<const N: usize> tr_strbuf<N>	method `operator_index__2` is never used
+libtransmission	fn	ends_with	crates/libtransmission/src/tr_strbuf.rs	300	24	impl<const N: usize> tr_strbuf<N>	method `ends_with` is never used
+libtransmission	fn	ends_with__2	crates/libtransmission/src/tr_strbuf.rs	313	7	impl<const N: usize> tr_strbuf<N>	method `ends_with__2` is never used
+libtransmission	fn	ends_with__3	crates/libtransmission/src/tr_strbuf.rs	327	7	impl<const N: usize> tr_strbuf<N>	method `ends_with__3` is never used
+libtransmission	fn	starts_with	crates/libtransmission/src/tr_strbuf.rs	339	73	impl<const N: usize> tr_strbuf<N>	method `starts_with` is never used
+libtransmission	fn	starts_with__2	crates/libtransmission/src/tr_strbuf.rs	350	7	impl<const N: usize> tr_strbuf<N>	method `starts_with__2` is never used
+libtransmission	fn	starts_with__3	crates/libtransmission/src/tr_strbuf.rs	362	7	impl<const N: usize> tr_strbuf<N>	method `starts_with__3` is never used
+libtransmission	const	TR_CONFIG_DIR_NAME	crates/libtransmission/src/transmission.rs	211	0		constant `TR_CONFIG_DIR_NAME` is never used
+libtransmission	const	TR_DEFAULT_RPC_PORT_STR	crates/libtransmission/src/transmission.rs	235	0		constant `TR_DEFAULT_RPC_PORT_STR` is never used
+libtransmission	const	TR_DEFAULT_PEER_PORT_STR	crates/libtransmission/src/transmission.rs	241	0		constant `TR_DEFAULT_PEER_PORT_STR` is never used
+libtransmission	const	TR_DEFAULT_PEER_SOCKET_TOS_STR	crates/libtransmission/src/transmission.rs	245	0		constant `TR_DEFAULT_PEER_SOCKET_TOS_STR` is never used
+libtransmission	const	TR_DEFAULT_PEER_LIMIT_GLOBAL_STR	crates/libtransmission/src/transmission.rs	247	0		constant `TR_DEFAULT_PEER_LIMIT_GLOBAL_STR` is never used
+libtransmission	const	TR_DEFAULT_PEER_LIMIT_TORRENT_STR	crates/libtransmission/src/transmission.rs	251	0		constant `TR_DEFAULT_PEER_LIMIT_TORRENT_STR` is never used
+libtransmission	const	TrHttpServerDefaultBasePath	crates/libtransmission/src/transmission.rs	258	0		constant `TrHttpServerDefaultBasePath` is never used
+libtransmission	const	TrHttpServerRpcRelativePath	crates/libtransmission/src/transmission.rs	260	0		constant `TrHttpServerRpcRelativePath` is never used
+libtransmission	const	TrHttpServerWebRelativePath	crates/libtransmission/src/transmission.rs	262	0		constant `TrHttpServerWebRelativePath` is never used
+libtransmission	type	tr_altSpeedFunc	crates/libtransmission/src/transmission.rs	820	0		type alias `tr_altSpeedFunc` is never used
+libtransmission	type	tr_torrent_completeness_func	crates/libtransmission/src/transmission.rs	1589	0		type alias `tr_torrent_completeness_func` is never used
+libtransmission	type	tr_session_ratio_limit_hit_func	crates/libtransmission/src/transmission.rs	1592	0		type alias `tr_session_ratio_limit_hit_func` is never used
+libtransmission	type	tr_session_idle_limit_hit_func	crates/libtransmission/src/transmission.rs	1595	0		type alias `tr_session_idle_limit_hit_func` is never used
+libtransmission	type	tr_session_metadata_func	crates/libtransmission/src/transmission.rs	1614	0		type alias `tr_session_metadata_func` is never used
+libtransmission	struct	tr_webseed_view	crates/libtransmission/src/transmission.rs	2071	0		struct `tr_webseed_view` is never constructed
+libtransmission	fn	new	crates/libtransmission/src/transmission.rs	2077	3155	impl tr_webseed_view	associated function `new` is never used
+libtransmission	struct	tr_torrent_view	crates/libtransmission/src/transmission.rs	2133	0		struct `tr_torrent_view` is never constructed
+libtransmission	fn	new	crates/libtransmission/src/transmission.rs	2147	3155	impl tr_torrent_view	associated function `new` is never used
+libtransmission	struct	EventBaseDeleter	crates/libtransmission/src/utils_ev.rs	40	1		struct `EventBaseDeleter` is never constructed
+libtransmission	type	evbase_unique_ptr	crates/libtransmission/src/utils_ev.rs	44	13		type alias `evbase_unique_ptr` is never used
+libtransmission	struct	EventDeleter	crates/libtransmission/src/utils_ev.rs	51	0		struct `EventDeleter` is never constructed
+libtransmission	type	event_unique_ptr	crates/libtransmission/src/utils_ev.rs	55	0		type alias `event_unique_ptr` is never used
+libtransmission	trait	EvFree	crates/libtransmission/src/utils_ev.rs	70	0		trait `EvFree` is never used
+libtransmission	struct	EvOwned	crates/libtransmission/src/utils_ev.rs	98	0		struct `EvOwned` is never constructed
+libtransmission	fn	new	crates/libtransmission/src/utils_ev.rs	107	3155	impl<T: EvFree> EvOwned<T>	associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+libtransmission	fn	get	crates/libtransmission/src/utils_ev.rs	110	535	impl<T: EvFree> EvOwned<T>	associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+libtransmission	fn	reset	crates/libtransmission/src/utils_ev.rs	119	5	impl<T: EvFree> EvOwned<T>	associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+libtransmission	fn	clear	crates/libtransmission/src/utils_ev.rs	125	61	impl<T: EvFree> EvOwned<T>	associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+libtransmission	fn	free_old	crates/libtransmission/src/utils_ev.rs	128	0	impl<T: EvFree> EvOwned<T>	associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+libtransmission	fn	operator_call	crates/libtransmission/src/utils_ev.rs	172	19		method `operator_call` is never used
+libtransmission	fn	operator_call	crates/libtransmission/src/utils_ev.rs	188	19		method `operator_call` is never used
+libtransmission	fn	tr_strv_to_buf_slice	crates/libtransmission/src/utils.rs	914	3		function `tr_strv_to_buf_slice` is never used
+libtransmission	fn	tr_strv_to_buf	crates/libtransmission/src/utils.rs	933	0		function `tr_strv_to_buf` is never used
+libtransmission	fn	tr_htonll	crates/libtransmission/src/utils.rs	1589	0		function `tr_htonll` is never used
+libtransmission	fn	tr_ntohll	crates/libtransmission/src/utils.rs	1620	0		function `tr_ntohll` is never used
+libtransmission	fn	display_name__2	crates/libtransmission/src/values.rs	93	24	impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum>	method `display_name__2` is never used
+libtransmission	struct	Config	crates/libtransmission/src/values.rs	149	0		struct `Config` is never constructed
+libtransmission	type	Value__Units	crates/libtransmission/src/values.rs	153	13		type alias `Value__Units` is never used
+libtransmission	fn	operator_add_assign	crates/libtransmission/src/values.rs	303	0	impl<U: Copy> Value<U>	methods `operator_add_assign`, `operator_mul_assign`, and `operator_div_assign` are never used
+libtransmission	fn	operator_mul_assign	crates/libtransmission/src/values.rs	310	0	impl<U: Copy> Value<U>	methods `operator_add_assign`, `operator_mul_assign`, and `operator_div_assign` are never used
+libtransmission	fn	operator_div_assign	crates/libtransmission/src/values.rs	317	0	impl<U: Copy> Value<U>	methods `operator_add_assign`, `operator_mul_assign`, and `operator_div_assign` are never used
+libtransmission	type	FmtOutputStream__Ch	crates/libtransmission/src/variant_json.rs	550	0		type alias `FmtOutputStream__Ch` is never used
+libtransmission	const	VectorIndex	crates/libtransmission/src/variant.rs	77	1	impl tr_variant	associated constants `VectorIndex` and `MapIndex` are never used
+libtransmission	const	MapIndex	crates/libtransmission/src/variant.rs	78	1	impl tr_variant	associated constants `VectorIndex` and `MapIndex` are never used
+libtransmission	fn	begin	crates/libtransmission/src/variant.rs	117	246	impl tr_variant__Map	method `begin` is never used
+libtransmission	fn	begin__2	crates/libtransmission/src/variant.rs	125	2	impl tr_variant__Map	method `begin__2` is never used
+libtransmission	fn	cbegin	crates/libtransmission/src/variant.rs	137	1	impl tr_variant__Map	method `cbegin` is never used
+libtransmission	fn	cend	crates/libtransmission/src/variant.rs	167	1	impl tr_variant__Map	method `cend` is never used
+libtransmission	fn	operator_index	crates/libtransmission/src/variant.rs	329	9	impl tr_variant__Map	method `operator_index` is never used
+libtransmission	fn	iter_mut	crates/libtransmission/src/variant.rs	459	25	impl tr_variant__Map	method `iter_mut` is never used
+libtransmission	fn	as_bytes	crates/libtransmission/src/variant.rs	777	287	impl tr_variant	methods `as_bytes`, `as_int`, `as_bool`, and `as_real` are never used
+libtransmission	fn	as_int	crates/libtransmission/src/variant.rs	780	0	impl tr_variant	methods `as_bytes`, `as_int`, `as_bool`, and `as_real` are never used
+libtransmission	fn	as_bool	crates/libtransmission/src/variant.rs	783	0	impl tr_variant	methods `as_bytes`, `as_int`, `as_bool`, and `as_real` are never used
+libtransmission	fn	as_real	crates/libtransmission/src/variant.rs	786	0	impl tr_variant	methods `as_bytes`, `as_int`, `as_bool`, and `as_real` are never used
+libtransmission	trait	tr_variant__VisitorMut	crates/libtransmission/src/variant.rs	977	1		trait `tr_variant__VisitorMut` is never used
+libtransmission	fn	visit	crates/libtransmission/src/variant.rs	1002	3	impl tr_variant	method `visit` is never used
+libtransmission	fn	end_offset	crates/libtransmission/src/variant.rs	1319	4	impl tr_variant_serde	method `end_offset` is never used
+libtransmission	fn	clone	crates/libtransmission/src/variant.rs	1702	780	impl tr_variant	method `clone` is never used
+libtransmission	fn	tr_variantGetInt	crates/libtransmission/src/variant.rs	1851	1		function `tr_variantGetInt` is never used
+libtransmission	fn	tr_variantGetRaw	crates/libtransmission/src/variant.rs	1876	0		function `tr_variantGetRaw` is never used
+libtransmission	fn	tr_variantGetRaw__2	crates/libtransmission/src/variant.rs	1898	0		function `tr_variantGetRaw__2` is never used
+libtransmission	fn	tr_variantGetBool	crates/libtransmission/src/variant.rs	1904	1		function `tr_variantGetBool` is never used
+libtransmission	fn	tr_variantGetReal	crates/libtransmission/src/variant.rs	1912	1		function `tr_variantGetReal` is never used
+libtransmission	fn	tr_variantDictFindBool	crates/libtransmission/src/variant.rs	1936	0		function `tr_variantDictFindBool` is never used
+libtransmission	fn	tr_variantDictFindReal	crates/libtransmission/src/variant.rs	1945	0		function `tr_variantDictFindReal` is never used
+libtransmission	fn	tr_variantDictFindRaw	crates/libtransmission/src/variant.rs	2000	2		function `tr_variantDictFindRaw` is never used
+libtransmission	fn	tr_variantDictFindRaw__2	crates/libtransmission/src/variant.rs	2009	0		function `tr_variantDictFindRaw__2` is never used
+libtransmission	fn	tr_variantListReserve	crates/libtransmission/src/variant.rs	2037	2		function `tr_variantListReserve` is never used
+libtransmission	fn	tr_variantDictReserve	crates/libtransmission/src/variant.rs	2063	2		function `tr_variantDictReserve` is never used
+libtransmission	fn	tr_variantListAdd	crates/libtransmission/src/variant.rs	2082	1		function `tr_variantListAdd` is never used
+libtransmission	fn	tr_variantListAddInt	crates/libtransmission/src/variant.rs	2088	1		function `tr_variantListAddInt` is never used
+libtransmission	fn	tr_variantListAddReal	crates/libtransmission/src/variant.rs	2096	1		function `tr_variantListAddReal` is never used
+libtransmission	fn	tr_variantListAddBool	crates/libtransmission/src/variant.rs	2104	1		function `tr_variantListAddBool` is never used
+libtransmission	fn	tr_variantListAddStrView	crates/libtransmission/src/variant.rs	2121	0		function `tr_variantListAddStrView` is never used
+libtransmission	fn	tr_variantListAddRaw	crates/libtransmission/src/variant.rs	2130	3		function `tr_variantListAddRaw` is never used
+libtransmission	fn	tr_variantListAddDict	crates/libtransmission/src/variant.rs	2146	1		function `tr_variantListAddDict` is never used
+libtransmission	fn	tr_variantDictAddKey	crates/libtransmission/src/variant.rs	2153	1		function `tr_variantDictAddKey` is never used
+libtransmission	fn	tr_variantDictAdd	crates/libtransmission/src/variant.rs	2168	0		function `tr_variantDictAdd` is never used
+libtransmission	fn	tr_variantDictAddReal	crates/libtransmission/src/variant.rs	2191	1		function `tr_variantDictAddReal` is never used
+libtransmission	fn	operator_lt	crates/libtransmission/src/verify.rs	148	0	impl tr_verify_worker__Node	method `operator_lt` is never used
+libtransmission	const	VCS_REVISION	crates/libtransmission/src/version.rs	12	0		constant `VCS_REVISION` is never used
+libtransmission	const	VCS_REVISION_NUM	crates/libtransmission/src/version.rs	14	0		constant `VCS_REVISION_NUM` is never used
+libtransmission	const	VERSION_STRING_INFOPLIST	crates/libtransmission/src/version.rs	26	0		constant `VERSION_STRING_INFOPLIST` is never used
+libtransmission	const	BUILD_STRING_INFOPLIST	crates/libtransmission/src/version.rs	29	0		constant `BUILD_STRING_INFOPLIST` is never used
+libtransmission	const	MAJOR_VERSION	crates/libtransmission/src/version.rs	31	0		constant `MAJOR_VERSION` is never used
+libtransmission	const	MINOR_VERSION	crates/libtransmission/src/version.rs	33	0		constant `MINOR_VERSION` is never used
+libtransmission	const	PATCH_VERSION	crates/libtransmission/src/version.rs	35	0		constant `PATCH_VERSION` is never used
+libtransmission	const	TR_STABLE_RELEASE	crates/libtransmission/src/version.rs	44	0		constant `TR_STABLE_RELEASE` is never used
+libtransmission	fn	setTimeoutDuration	crates/libtransmission/src/watchdir_base.rs	128	0	impl BaseWatchdir	method `setTimeoutDuration` is never used
+libtransmission	fn	retryDuration	crates/libtransmission/src/watchdir_base.rs	138	0	impl BaseWatchdir	method `retryDuration` is never used
+libtransmission	fn	set_generic_rescan_interval	crates/libtransmission/src/watchdir.rs	82	1	impl dyn Watchdir	associated function `set_generic_rescan_interval` is never used
+libtransmission	fn	new	crates/libtransmission/src/web_utils.rs	89	3155	impl tr_url_parsed_t<'static>	associated function `new` is never used
+libtransmission	fn	tr_addressIsIP	crates/libtransmission/src/web_utils.rs	253	0		function `tr_addressIsIP` is never used
+libtransmission	fn	tr_urlIsValidTracker	crates/libtransmission/src/web_utils.rs	916	1		function `tr_urlIsValidTracker` is never used
+libtransmission	fn	scheme_bytes	crates/libtransmission/src/web_utils.rs	956	11		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	host_bytes	crates/libtransmission/src/web_utils.rs	959	11		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	sitename_bytes	crates/libtransmission/src/web_utils.rs	962	11		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	path_bytes	crates/libtransmission/src/web_utils.rs	965	11		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	query_bytes	crates/libtransmission/src/web_utils.rs	968	5		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	fragment_bytes	crates/libtransmission/src/web_utils.rs	971	4		methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+libtransmission	fn	base	crates/libtransmission/src/webseed.rs	54	1081		methods `base`, `base_mut`, and `get_view` are never used
+libtransmission	fn	base_mut	crates/libtransmission/src/webseed.rs	55	3		methods `base`, `base_mut`, and `get_view` are never used
+libtransmission	fn	get_view	crates/libtransmission/src/webseed.rs	56	1		methods `base`, `base_mut`, and `get_view` are never used
+libtransmission	fn	new	crates/libtransmission/src/webseed.rs	73	3155	impl ConnectionLimiter	associated function `new` is never used
+libtransmission	fn	is_empty	crates/libtransmission/src/webseed.rs	191	144	impl TaskSlab	method `is_empty` is never used
+libtransmission	fn	get_view	crates/libtransmission/src/webseed.rs	440	1	impl tr_webseed_impl	method `get_view` is never used
+libtransmission	variant	RequestCanceled	crates/libtransmission/src/rpc_http.rs	7257	0		variant `RequestCanceled` is never constructed
+libtransmission	variant	Timeout	crates/libtransmission/src/rpc_http.rs	7264	8		variants `Timeout`, `BufferError`, and `RequestCancel` are never constructed
+libtransmission	variant	BufferError	crates/libtransmission/src/rpc_http.rs	7267	0		variants `Timeout`, `BufferError`, and `RequestCancel` are never constructed
+libtransmission	variant	RequestCancel	crates/libtransmission/src/rpc_http.rs	7268	0		variants `Timeout`, `BufferError`, and `RequestCancel` are never constructed
+libtransmission	fn	evhttp_uri_parse	crates/libtransmission/src/rpc_http.rs	13648	1		function `evhttp_uri_parse` is never used
+libtransmission	fn	local_addr	crates/libtransmission/src/rpc_conn.rs	102	35	impl Listener	method `local_addr` is never used
+libtransmission	fn	conn_count	crates/libtransmission/src/rpc_conn.rs	327	9	impl HttpServer	methods `conn_count` and `local_addr` are never used
+libtransmission	fn	local_addr	crates/libtransmission/src/rpc_conn.rs	332	35	impl HttpServer	methods `conn_count` and `local_addr` are never used
+libtransmission	fn	len	crates/libtransmission/src/rpc_conn.rs	730	1018	impl CloseFlush	method `len` is never used
+libtransmission	fn	event_of	crates/libtransmission/src/ev_loop.rs	76	0		function `event_of` is never used
+libtransmission	variant	Once	crates/libtransmission/src/ev_loop.rs	139	2		variant `Once` is never constructed
+libtransmission	fn	del	crates/libtransmission/src/ev_loop.rs	995	17		methods `del` and `registry_clone` are never used
+libtransmission	fn	registry_clone	crates/libtransmission/src/ev_loop.rs	1280	0		methods `del` and `registry_clone` are never used
+libtransmission	fn	run	crates/libtransmission/src/ev_loop.rs	1316	200	impl EvLoop	methods `run`, `once_now`, and `am_in_loop_thread` are never used
+libtransmission	fn	once_now	crates/libtransmission/src/ev_loop.rs	1325	5	impl EvLoop	methods `run`, `once_now`, and `am_in_loop_thread` are never used
+libtransmission	fn	am_in_loop_thread	crates/libtransmission/src/ev_loop.rs	1329	0	impl EvLoop	methods `run`, `once_now`, and `am_in_loop_thread` are never used
+libtransmission	struct	event	crates/libtransmission/src/ev_loop.rs	1449	64		struct `event` is never constructed
+libtransmission	type	evutil_socket_t	crates/libtransmission/src/ev_loop.rs	1454	10		type alias `evutil_socket_t` is never used
+libtransmission	type	event_callback_fn	crates/libtransmission/src/ev_loop.rs	1457	1		type alias `event_callback_fn` is never used
+libtransmission	const	EV_TIMEOUT	crates/libtransmission/src/ev_loop.rs	1459	36		constant `EV_TIMEOUT` is never used
+libtransmission	const	EV_SIGNAL	crates/libtransmission/src/ev_loop.rs	1462	2		constant `EV_SIGNAL` is never used
+libtransmission	const	EV_PERSIST	crates/libtransmission/src/ev_loop.rs	1463	28		constant `EV_PERSIST` is never used
+libtransmission	const	EV_ET	crates/libtransmission/src/ev_loop.rs	1464	1		constant `EV_ET` is never used
+libtransmission	const	EV_CLOSED	crates/libtransmission/src/ev_loop.rs	1465	1		constant `EV_CLOSED` is never used
+libtransmission	fn	event_base_got_exit	crates/libtransmission/src/ev_loop.rs	1557	5		function `event_base_got_exit` is never used
+libtransmission	fn	event_base_got_break	crates/libtransmission/src/ev_loop.rs	1562	3		function `event_base_got_break` is never used
+libtransmission	fn	event_new	crates/libtransmission/src/ev_loop.rs	1575	33		function `event_new` is never used
+libtransmission	fn	event_base_once	crates/libtransmission/src/ev_loop.rs	1607	15		function `event_base_once` is never used
+libtransmission	fn	event_add	crates/libtransmission/src/ev_loop.rs	1664	37		function `event_add` is never used
+libtransmission	fn	event_del	crates/libtransmission/src/ev_loop.rs	1672	22		function `event_del` is never used
+libtransmission	fn	event_free	crates/libtransmission/src/ev_loop.rs	1679	46		function `event_free` is never used
+libtransmission	fn	event_active	crates/libtransmission/src/ev_loop.rs	1685	14		function `event_active` is never used
+libtransmission	fn	event_pending	crates/libtransmission/src/ev_loop.rs	1692	11		function `event_pending` is never used
+libtransmission	fn	probe_a_value	crates/libtransmission/src/macro_probe_a.rs	6	1		function `probe_a_value` is never used
+utils	fn	compareSecondField	crates/utils/src/show.rs	363	0		function `compareSecondField` is never used
+daemon	fn	from_raw	crates/daemon/src/daemon.rs	108	64	impl SessionRef	associated function `from_raw` is never used
+daemon	fn	on_file_added	crates/daemon/src/daemon.rs	396	0		function `on_file_added` is never used
+difftest-lib	fn	status_err	tools/difftest/src/bin/../common.rs	52	0		function `status_err` is never used
+difftest	fn	refuse_closed_stdout	tools/difftest/src/common.rs	63	0		function `refuse_closed_stdout` is never used
+difftest	fn	dh_with_peer	tools/difftest/src/common.rs	85	0		function `dh_with_peer` is never used

@@ -1,0 +1,4102 @@
+warning: method `owns_lock` is never used
+  --> crates/libtransmission/src/shim/conc.rs:42:19
+   |
+34 | / impl<R: Deref> Guard<R>
+35 | | where
+36 | |     R::Target: RawLock,
+   | |_______________________- method in this implementation
+...
+42 |       pub(crate) fn owns_lock(&self) -> bool {
+   |                     ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `try_acquire`, `try_lock`, `lock_raw`, `unlock_raw`, and `try_lock_raw` are never used
+   --> crates/libtransmission/src/shim/conc.rs:106:8
+    |
+ 91 | impl Mutex {
+    | ---------- methods in this implementation
+...
+106 |     fn try_acquire(&self) -> bool {
+    |        ^^^^^^^^^^^
+...
+119 |     pub(crate) fn try_lock(&self) -> Option<MutexGuard<'_>> {
+    |                   ^^^^^^^^
+...
+128 |     pub(crate) unsafe fn lock_raw(&self) {
+    |                          ^^^^^^^^
+...
+135 |     pub(crate) unsafe fn unlock_raw(&self) {
+    |                          ^^^^^^^^^^
+...
+142 |     pub(crate) unsafe fn try_lock_raw(&self) -> bool {
+    |                          ^^^^^^^^^^^^
+
+warning: type alias `CondvarAny` is never used
+   --> crates/libtransmission/src/shim/conc.rs:186:17
+    |
+186 | pub(crate) type CondvarAny = Condvar;
+    |                 ^^^^^^^^^^
+
+warning: methods `wait_any` and `wait_any_for` are never used
+   --> crates/libtransmission/src/shim/conc.rs:248:19
+    |
+188 | impl Condvar {
+    | ------------ methods in this implementation
+...
+248 |     pub(crate) fn wait_any(&self, lock: &RecursiveMutex) {
+    |                   ^^^^^^^^
+...
+253 |     pub(crate) fn wait_any_for(&self, lock: &RecursiveMutex, d: impl ChronoDuration) -> bool {
+    |                   ^^^^^^^^^^^^
+
+warning: methods `try_acquire` and `try_lock` are never used
+   --> crates/libtransmission/src/shim/conc.rs:319:8
+    |
+304 | impl RecursiveMutex {
+    | ------------------- methods in this implementation
+...
+319 |     fn try_acquire(&self) -> bool {
+    |        ^^^^^^^^^^^
+...
+341 |     pub(crate) fn try_lock(&self) -> Option<RecursiveGuard<'_>> {
+    |                   ^^^^^^^^
+
+warning: struct `SharedMutex` is never constructed
+   --> crates/libtransmission/src/shim/conc.rs:399:19
+    |
+399 | pub(crate) struct SharedMutex(sync::RwLock<()>);
+    |                   ^^^^^^^^^^^
+
+warning: struct `SharedGuard` is never constructed
+   --> crates/libtransmission/src/shim/conc.rs:401:19
+    |
+401 | pub(crate) struct SharedGuard<'a>( sync::RwLockReadGuard<'a, ()>);
+    |                   ^^^^^^^^^^^
+
+warning: struct `ExclusiveGuard` is never constructed
+   --> crates/libtransmission/src/shim/conc.rs:402:19
+    |
+402 | pub(crate) struct ExclusiveGuard<'a>( sync::RwLockWriteGuard<'a, ()>);
+    |                   ^^^^^^^^^^^^^^
+
+warning: associated items `new`, `lock_shared`, `lock`, and `try_lock` are never used
+   --> crates/libtransmission/src/shim/conc.rs:405:25
+    |
+404 | impl SharedMutex {
+    | ---------------- associated items in this implementation
+405 |     pub(crate) const fn new() -> Self {
+    |                         ^^^
+...
+409 |     pub(crate) fn lock_shared(&self) -> SharedGuard<'_> {
+    |                   ^^^^^^^^^^^
+...
+413 |     pub(crate) fn lock(&self) -> ExclusiveGuard<'_> {
+    |                   ^^^^
+...
+416 |     pub(crate) fn try_lock(&self) -> Option<ExclusiveGuard<'_>> {
+    |                   ^^^^^^^^
+
+warning: trait `Lockable` is never used
+   --> crates/libtransmission/src/shim/conc.rs:426:18
+    |
+426 | pub(crate) trait Lockable {
+    |                  ^^^^^^^^
+
+warning: function `lock_all` is never used
+   --> crates/libtransmission/src/shim/conc.rs:463:15
+    |
+463 | pub(crate) fn lock_all<'a, A: Lockable, B: Lockable>(a: &'a A, b: &'a B) -> (A::Guard<'a>, B::Guard<'a>) {
+    |               ^^^^^^^^
+
+warning: function `packaged_task` is never used
+   --> crates/libtransmission/src/shim/conc.rs:594:15
+    |
+594 | pub(crate) fn packaged_task<T, F>(f: F) -> Future<T>
+    |               ^^^^^^^^^^^^^
+
+warning: field `out` is never read
+  --> crates/libtransmission/src/shim/fmt.rs:26:16
+   |
+24 | pub struct FormatToNResult<P> {
+   |            --------------- field in this struct
+25 |     /// One past the last byte written (`buf + min(n, size)`).
+26 |     pub(crate) out: P,
+   |                ^^^
+   |
+   = note: `FormatToNResult` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variant `Minus` is never constructed
+   --> crates/libtransmission/src/shim/fmt.rs:417:5
+    |
+415 | enum Sign {
+    |      ---- variant in this enum
+416 |     None,
+417 |     Minus,
+    |     ^^^^^
+    |
+    = note: `Sign` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: trait `OutputIt` is never used
+  --> crates/libtransmission/src/shim/iter.rs:14:18
+   |
+14 | pub(crate) trait OutputIt<T> {
+   |                  ^^^^^^^^
+
+warning: struct `SliceCursor` is never constructed
+  --> crates/libtransmission/src/shim/iter.rs:21:19
+   |
+21 | pub(crate) struct SliceCursor<'a, T> {
+   |                   ^^^^^^^^^^^
+
+warning: associated items `new` and `pos` are never used
+  --> crates/libtransmission/src/shim/iter.rs:28:19
+   |
+26 | impl<'a, T> SliceCursor<'a, T> {
+   | ------------------------------ associated items in this implementation
+27 |     /// A cursor at the start of `buf`.
+28 |     pub(crate) fn new(buf: &'a mut [T]) -> Self {
+   |                   ^^^
+...
+33 |     pub(crate) fn pos(&self) -> usize {
+   |                   ^^^
+
+warning: struct `BackInserter` is never constructed
+  --> crates/libtransmission/src/shim/iter.rs:47:19
+   |
+47 | pub(crate) struct BackInserter<'a, C>(&'a mut C);
+   |                   ^^^^^^^^^^^^
+
+warning: function `back_inserter` is never used
+  --> crates/libtransmission/src/shim/iter.rs:50:15
+   |
+50 | pub(crate) fn back_inserter<C>(container: &mut C) -> BackInserter<'_, C> {
+   |               ^^^^^^^^^^^^^
+
+warning: function `copy_n` is never used
+  --> crates/libtransmission/src/shim/iter.rs:68:15
+   |
+68 | pub(crate) fn copy_n<T: Copy, O: OutputIt<T>>(src: &[T], n: usize, mut out: O) -> O {
+   |               ^^^^^^
+
+warning: function `copy` is never used
+  --> crates/libtransmission/src/shim/iter.rs:77:15
+   |
+77 | pub(crate) fn copy<T: Copy, O: OutputIt<T>>(src: &[T], out: O) -> O {
+   |               ^^^^
+
+warning: function `transform` is never used
+  --> crates/libtransmission/src/shim/iter.rs:83:15
+   |
+83 | pub(crate) fn transform<S, T, O: OutputIt<T>>(src: &[S], mut out: O, mut f: impl FnMut(&S) -> T) -> O {
+   |               ^^^^^^^^^
+
+warning: associated items `name` and `classic` are never used
+   --> crates/libtransmission/src/shim/locale.rs:113:19
+    |
+ 22 | impl std_locale {
+    | --------------- associated items in this implementation
+...
+113 |     pub(crate) fn name(&self) -> &CStr {
+    |                   ^^^^
+...
+118 |     pub(crate) fn classic() -> std_locale {
+    |                   ^^^^^^^
+
+warning: associated items `from_arc`, `from_box`, and `into_arc` are never used
+   --> crates/libtransmission/src/shim/ptr.rs:126:19
+    |
+117 | impl<T: ?Sized> SharedPtr<T> {
+    | ---------------------------- associated items in this implementation
+...
+126 |     pub(crate) fn from_arc(a: Arc<UnsafeCell<T>>) -> Self {
+    |                   ^^^^^^^^
+...
+134 |     pub(crate) fn from_box(b: Box<T>) -> Self {
+    |                   ^^^^^^^^
+...
+157 |     pub(crate) fn into_arc(self) -> Option<Arc<UnsafeCell<T>>> {
+    |                   ^^^^^^^^
+
+warning: associated functions `new` and `with_deleter` are never used
+   --> crates/libtransmission/src/shim/ptr.rs:214:19
+    |
+213 | impl<T> SharedPtr<T> {
+    | -------------------- associated functions in this implementation
+214 |     pub(crate) fn new(v: T) -> Self {
+    |                   ^^^
+...
+219 |     pub(crate) fn with_deleter<D>(v: T, deleter: D) -> Self
+    |                   ^^^^^^^^^^^^
+
+warning: struct `DeleteGuard` is never constructed
+   --> crates/libtransmission/src/shim/ptr.rs:238:8
+    |
+238 | struct DeleteGuard<T, D: FnOnce(&mut T)> {
+    |        ^^^^^^^^^^^
+
+warning: method `expired` is never used
+   --> crates/libtransmission/src/shim/ptr.rs:329:19
+    |
+305 | impl<T: ?Sized> WeakPtr<T> {
+    | -------------------------- method in this implementation
+...
+329 |     pub(crate) fn expired(&self) -> bool {
+    |                   ^^^^^^^
+
+warning: function `make_shared` is never used
+   --> crates/libtransmission/src/shim/ptr.rs:367:15
+    |
+367 | pub(crate) fn make_shared<T>(v: T) -> SharedPtr<T> {
+    |               ^^^^^^^^^^^
+
+warning: function `make_shared_cyclic` is never used
+   --> crates/libtransmission/src/shim/ptr.rs:377:15
+    |
+377 | pub(crate) fn make_shared_cyclic<T>(f: impl FnOnce(&WeakPtr<T>) -> T) -> SharedPtr<T> {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: variant `kParseErrorUnspecificSyntaxError` is never constructed
+   --> crates/libtransmission/src/shim/rapidjson.rs:891:5
+    |
+848 | pub(crate) enum ParseErrorCode {
+    |                 -------------- variant in this enum
+...
+891 |     kParseErrorUnspecificSyntaxError,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `ParseErrorCode` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `Peek` is never used
+    --> crates/libtransmission/src/shim/rapidjson.rs:1356:19
+     |
+1349 | impl<'a> MemoryStream<'a> {
+     | ------------------------- method in this implementation
+...
+1356 |     pub(crate) fn Peek(&self) -> u8 {
+     |                   ^^^^
+
+warning: methods `GetType` and `HasBOM` are never used
+    --> crates/libtransmission/src/shim/rapidjson.rs:2387:19
+     |
+2365 | impl<'a> AutoUTFInputStream<'a> {
+     | ------------------------------- methods in this implementation
+...
+2387 |     pub(crate) fn GetType(&self) -> UTFType {
+     |                   ^^^^^^^
+...
+2391 |     pub(crate) fn HasBOM(&self) -> bool {
+     |                   ^^^^^^
+
+warning: variant `Default` is never constructed
+    --> crates/libtransmission/src/shim/rapidjson.rs:3277:5
+     |
+3275 | pub(crate) enum ParseFlags {
+     |                 ---------- variant in this enum
+3276 |     //|     kParseNoFlags = 0,              //!< No flags are set.
+3277 |     Default,
+     |     ^^^^^^^
+     |
+     = note: `ParseFlags` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: methods `Parse` and `GetErrorOffset` are never used
+    --> crates/libtransmission/src/shim/rapidjson.rs:3839:19
+     |
+3743 | impl Reader {
+     | ----------- methods in this implementation
+...
+3839 |     pub(crate) fn Parse<H: Handler>(
+     |                   ^^^^^
+...
+3960 |     pub(crate) fn GetErrorOffset(&self) -> usize {
+     |                   ^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+    --> crates/libtransmission/src/shim/rapidjson.rs:7649:8
+     |
+7646 | pub(crate) trait JsonOut {
+     |                  ------- methods in this trait
+...
+7649 |     fn Int(&mut self, i: i32) -> bool;
+     |        ^^^
+7650 |     fn Uint(&mut self, u: u32) -> bool;
+     |        ^^^^
+7651 |     fn Int64(&mut self, i: i64) -> bool;
+7652 |     fn Uint64(&mut self, u: u64) -> bool;
+     |        ^^^^^^
+...
+7661 |     fn SetMaxDecimalPlaces(&mut self, n: i32);
+     |        ^^^^^^^^^^^^^^^^^^^
+7662 |     fn GetMaxDecimalPlaces(&self) -> i32;
+     |        ^^^^^^^^^^^^^^^^^^^
+7663 |     fn IsComplete(&self) -> bool;
+     |        ^^^^^^^^^^
+7664 |     fn Flush(&mut self);
+     |        ^^^^^
+
+warning: method `SetIndent` is never used
+    --> crates/libtransmission/src/shim/rapidjson.rs:8587:19
+     |
+8558 | impl<'a, OS: OutputStream> PrettyWriter<'a, OS> {
+     | ----------------------------------------------- method in this implementation
+...
+8587 |     pub(crate) fn SetIndent(&mut self, indent_char: u8, indent_char_count: u32) -> &mut Self {
+     |                   ^^^^^^^^^
+
+warning: multiple methods are never used
+  --> crates/libtransmission/src/shim/small.rs:21:19
+   |
+17 | impl<K: PartialEq, V> UnorderedMap<K, V> {
+   | ---------------------------------------- methods in this implementation
+...
+21 |     pub(crate) fn len(&self) -> usize {
+   |                   ^^^
+...
+27 |     pub(crate) fn clear(&mut self) {
+   |                   ^^^^^
+...
+30 |     pub(crate) fn reserve(&mut self, n: usize) {
+   |                   ^^^^^^^
+...
+36 |     pub(crate) fn get(&self, k: &K) -> Option<&V> {
+   |                   ^^^
+...
+39 |     pub(crate) fn get_mut(&mut self, k: &K) -> Option<&mut V> {
+   |                   ^^^^^^^
+...
+42 |     pub(crate) fn get_key_value(&self, k: &K) -> Option<(&K, &V)> {
+   |                   ^^^^^^^^^^^^^
+...
+46 |     pub(crate) fn contains_key(&self, k: &K) -> bool {
+   |                   ^^^^^^^^^^^^
+...
+69 |     pub(crate) fn try_emplace(&mut self, k: K, v: V) -> bool {
+   |                   ^^^^^^^^^^^
+...
+80 |     pub(crate) fn remove(&mut self, k: &K) -> Option<V> {
+   |                   ^^^^^^
+...
+83 |     pub(crate) fn retain(&mut self, mut f: impl FnMut(&K, &mut V) -> bool) {
+   |                   ^^^^^^
+...
+89 |     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&K, &mut V)> {
+   |                   ^^^^^^^^
+...
+92 |     pub(crate) fn keys(&self) -> impl Iterator<Item = &K> {
+   |                   ^^^^
+...
+95 |     pub(crate) fn values(&self) -> impl Iterator<Item = &V> {
+   |                   ^^^^^^
+
+warning: methods `len`, `is_empty`, `clear`, `remove`, and `as_slice` are never used
+   --> crates/libtransmission/src/shim/small.rs:134:19
+    |
+130 | impl<T: PartialEq> UnorderedSet<T> {
+    | ---------------------------------- methods in this implementation
+...
+134 |     pub(crate) fn len(&self) -> usize {
+    |                   ^^^
+...
+137 |     pub(crate) fn is_empty(&self) -> bool {
+    |                   ^^^^^^^^
+...
+140 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+...
+158 |     pub(crate) fn remove(&mut self, v: &T) -> bool {
+    |                   ^^^^^^
+...
+170 |     pub(crate) fn as_slice(&self) -> &[T] {
+    |                   ^^^^^^^^
+
+warning: methods `is_prefix_of` and `is_suffix_of` are never used
+   --> crates/libtransmission/src/shim/strings.rs:289:8
+    |
+287 | pub(crate) trait SvNeedle {
+    |                  -------- methods in this trait
+288 |     fn find_in(&self, hay: &[u8]) -> Option<usize>;
+289 |     fn is_prefix_of(&self, hay: &[u8]) -> bool;
+    |        ^^^^^^^^^^^^
+290 |     fn is_suffix_of(&self, hay: &[u8]) -> bool;
+    |        ^^^^^^^^^^^^
+
+warning: function `sv_starts_with` is never used
+   --> crates/libtransmission/src/shim/strings.rs:360:15
+    |
+360 | pub(crate) fn sv_starts_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
+    |               ^^^^^^^^^^^^^^
+
+warning: function `sv_ends_with` is never used
+   --> crates/libtransmission/src/shim/strings.rs:364:15
+    |
+364 | pub(crate) fn sv_ends_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
+    |               ^^^^^^^^^^^^
+
+warning: function `try_c_stdout_write` is never used
+   --> crates/libtransmission/src/shim/strings.rs:486:15
+    |
+486 | pub(crate) fn try_c_stdout_write(bytes: &[u8]) -> std::io::Result<()> {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `try_c_stderr_write` is never used
+   --> crates/libtransmission/src/shim/strings.rs:491:15
+    |
+491 | pub(crate) fn try_c_stderr_write(bytes: &[u8]) -> std::io::Result<()> {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `file_type_is` is never used
+  --> crates/libtransmission/src/shim/sys.rs:67:4
+   |
+67 | fn file_type_is(mode: libc::mode_t, kind: libc::mode_t) -> bool {
+   |    ^^^^^^^^^^^^
+
+warning: function `S_ISREG` is never used
+  --> crates/libtransmission/src/shim/sys.rs:73:15
+   |
+73 | pub(crate) fn S_ISREG(mode: libc::mode_t) -> bool {
+   |               ^^^^^^^
+
+warning: function `S_ISDIR` is never used
+  --> crates/libtransmission/src/shim/sys.rs:79:15
+   |
+79 | pub(crate) fn S_ISDIR(mode: libc::mode_t) -> bool {
+   |               ^^^^^^^
+
+warning: function `ipv6` is never used
+  --> crates/libtransmission/src/shim/sys.rs:89:4
+   |
+89 | fn ipv6(a: &libc::in6_addr) -> std::net::Ipv6Addr {
+   |    ^^^^
+
+warning: function `IN6_IS_ADDR_UNSPECIFIED` is never used
+  --> crates/libtransmission/src/shim/sys.rs:95:15
+   |
+95 | pub(crate) fn IN6_IS_ADDR_UNSPECIFIED(a: &libc::in6_addr) -> bool {
+   |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `IN6_IS_ADDR_LOOPBACK` is never used
+   --> crates/libtransmission/src/shim/sys.rs:101:15
+    |
+101 | pub(crate) fn IN6_IS_ADDR_LOOPBACK(a: &libc::in6_addr) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `IN6_IS_ADDR_MULTICAST` is never used
+   --> crates/libtransmission/src/shim/sys.rs:107:15
+    |
+107 | pub(crate) fn IN6_IS_ADDR_MULTICAST(a: &libc::in6_addr) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `IN6_IS_ADDR_LINKLOCAL` is never used
+   --> crates/libtransmission/src/shim/sys.rs:113:15
+    |
+113 | pub(crate) fn IN6_IS_ADDR_LINKLOCAL(a: &libc::in6_addr) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `IN6_IS_ADDR_V4MAPPED` is never used
+   --> crates/libtransmission/src/shim/sys.rs:119:15
+    |
+119 | pub(crate) fn IN6_IS_ADDR_V4MAPPED(a: &libc::in6_addr) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: associated functions `zero`, `max`, and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:52:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+51 |               pub(crate) const fn count(&self) -> i64 { self.0 }
+52 |               pub(crate) const fn zero() -> Self { $name(0) }
+   |                                   ^^^^
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated functions `zero`, `max`, and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:52:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+51 |               pub(crate) const fn count(&self) -> i64 { self.0 }
+52 |               pub(crate) const fn zero() -> Self { $name(0) }
+   |                                   ^^^^
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated functions `max` and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:53:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+...
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated functions `zero`, `max`, and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:52:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+51 |               pub(crate) const fn count(&self) -> i64 { self.0 }
+52 |               pub(crate) const fn zero() -> Self { $name(0) }
+   |                                   ^^^^
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated functions `zero`, `max`, and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:52:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+51 |               pub(crate) const fn count(&self) -> i64 { self.0 }
+52 |               pub(crate) const fn zero() -> Self { $name(0) }
+   |                                   ^^^^
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated functions `zero`, `max`, and `min` are never used
+  --> crates/libtransmission/src/shim/time.rs:52:33
+   |
+46 |   macro_rules! durations {
+...
+50 |           impl $name {
+   |           ---------- associated functions in this implementation
+51 |               pub(crate) const fn count(&self) -> i64 { self.0 }
+52 |               pub(crate) const fn zero() -> Self { $name(0) }
+   |                                   ^^^^
+53 |               pub(crate) const fn max() -> Self { $name(i64::MAX) }
+   |                                   ^^^
+54 |               pub(crate) const fn min() -> Self { $name(i64::MIN) }
+   |                                   ^^^
+...
+74 | / durations! {
+75 | |     nanoseconds = 1,
+76 | |     microseconds = 1_000,
+77 | |     milliseconds = 1_000_000,
+...  |
+80 | |     hours = 3_600_000_000_000,
+81 | | }
+   | |_- in this macro invocation
+
+warning: associated function `from_time_t` is never used
+   --> crates/libtransmission/src/shim/time.rs:165:19
+    |
+157 | impl system_clock {
+    | ----------------- associated function in this implementation
+...
+165 |     pub(crate) fn from_time_t(t: i64) -> time_point<system_clock> {
+    |                   ^^^^^^^^^^^
+
+warning: constant `REPLACEMENT_MARKER` is never used
+   --> crates/libtransmission/src/shim/utf8.rs:743:18
+    |
+743 | pub(crate) const REPLACEMENT_MARKER: u32 = 0xFFFD;
+    |                  ^^^^^^^^^^^^^^^^^^
+
+warning: associated items `from_be_bytes`, `to_be_bytes`, and `as_u64` are never used
+  --> crates/libtransmission/src/shim/wide.rs:52:19
+   |
+29 | impl<const BITS: usize> UintWide<BITS> {
+   | -------------------------------------- associated items in this implementation
+...
+52 |     pub(crate) fn from_be_bytes(bytes: &[u8]) -> Self {
+   |                   ^^^^^^^^^^^^^
+...
+62 |     pub(crate) fn to_be_bytes(&self) -> Vec<u8> {
+   |                   ^^^^^^^^^^^
+...
+75 |     pub(crate) fn as_u64(&self) -> u64 {
+   |                   ^^^^^^
+
+warning: method `operator_lt` is never used
+  --> crates/libtransmission/src/announce_list.rs:86:19
+   |
+85 | impl tr_announce_list__tracker_info {
+   | ----------------------------------- method in this implementation
+86 |     pub(crate) fn operator_lt(&self, that: &tr_announce_list__tracker_info) -> bool {
+   |                   ^^^^^^^^^^^
+
+warning: method `begin` is never used
+   --> crates/libtransmission/src/announce_list.rs:137:19
+    |
+136 | impl tr_announce_list {
+    | --------------------- method in this implementation
+137 |     pub(crate) fn begin(&self) -> usize {
+    |                   ^^^^^
+
+warning: method `end` is never used
+   --> crates/libtransmission/src/announce_list.rs:147:19
+    |
+146 | impl tr_announce_list {
+    | --------------------- method in this implementation
+147 |     pub(crate) fn end(&self) -> usize {
+    |                   ^^^
+
+warning: method `clear` is never used
+   --> crates/libtransmission/src/announce_list.rs:236:19
+    |
+235 | impl tr_announce_list {
+    | --------------------- method in this implementation
+236 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+
+warning: method `set` is never used
+   --> crates/libtransmission/src/announce_list.rs:343:19
+    |
+340 | impl tr_announce_list {
+    | --------------------- method in this implementation
+...
+343 |     pub(crate) fn set(&mut self, announce_urls: &[&std::ffi::CStr], tiers: &[tr_tracker_tier_t]) -> usize {
+    |                   ^^^
+
+warning: method `remove` is never used
+   --> crates/libtransmission/src/announce_list.rs:364:19
+    |
+363 | impl tr_announce_list {
+    | --------------------- method in this implementation
+364 |     pub(crate) fn remove(&mut self, announce_url: &[u8]) -> bool {
+    |                   ^^^^^^
+
+warning: method `find` is never used
+   --> crates/libtransmission/src/announce_list.rs:615:8
+    |
+614 | impl tr_announce_list {
+    | --------------------- method in this implementation
+615 |     fn find(&self, announce: &[u8]) -> Option<usize> {
+    |        ^^^^
+
+warning: method `response` is never used
+   --> crates/libtransmission/src/announcer_http.rs:961:19
+    |
+960 | impl scrape_data {
+    | ---------------- method in this implementation
+961 |     pub(crate) fn response(&mut self) -> &mut tr_scrape_response {
+    |                   ^^^^^^^^
+
+warning: method `log_name` is never used
+   --> crates/libtransmission/src/announcer_http.rs:971:19
+    |
+970 | impl scrape_data {
+    | ---------------- method in this implementation
+971 |     pub(crate) fn log_name(&self) -> &Vec<u8> {
+    |                   ^^^^^^^^
+
+warning: type alias `ipp_t` is never used
+   --> crates/libtransmission/src/announcer_udp.rs:126:6
+    |
+126 | type ipp_t = u8;
+    |      ^^^^^
+
+warning: associated function `fail_all` is never used
+    --> crates/libtransmission/src/announcer_udp.rs:1027:15
+     |
+1023 | impl tau_tracker {
+     | ---------------- associated function in this implementation
+...
+1027 |     unsafe fn fail_all(this: *mut Self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
+     |               ^^^^^^^^
+
+warning: constant `BUG55C_ANNOUNCER_UDP_API_DOC` is never used
+    --> crates/libtransmission/src/announcer_udp.rs:2255:7
+     |
+2255 | const BUG55C_ANNOUNCER_UDP_API_DOC: () = ();
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `dns_lookup` is never used
+   --> crates/libtransmission/src/announcer.rs:313:8
+    |
+291 | pub(crate) trait tr_announcer_udp__Mediator {
+    |                  -------------------------- method in this trait
+...
+313 |     fn dns_lookup(&self, ip_protocol: tr_address_type, name: &[u8], service: u16, log_name: &[u8]) -> Option<tr_socket_address> {
+    |        ^^^^^^^^^^
+
+warning: method `queued` is never used
+   --> crates/libtransmission/src/announcer.rs:718:19
+    |
+710 | impl CompletionGate {
+    | ------------------- method in this implementation
+...
+718 |     pub(crate) fn queued(&self) -> usize {
+    |                   ^^^^^^
+
+warning: method `completion_gate` is never used
+   --> crates/libtransmission/src/announcer.rs:724:19
+    |
+722 | impl tr_announcer_impl {
+    | ---------------------- method in this implementation
+723 |     // [gap: Rust-only] RW-20 rest (B79): the gate, for the tests of its order rules
+724 |     pub(crate) fn completion_gate(&self) -> std::rc::Rc<CompletionGate> {
+    |                   ^^^^^^^^^^^^^^^
+
+warning: method `inner_ptr` is never used
+    --> crates/libtransmission/src/announcer.rs:1038:19
+     |
+1037 | impl tr_announcer_root {
+     | ---------------------- method in this implementation
+1038 |     pub(crate) fn inner_ptr(&self) -> *mut tr_announcer_impl {
+     |                   ^^^^^^^^^
+
+warning: method `torrent_announcer` is never used
+    --> crates/libtransmission/src/announcer.rs:1919:19
+     |
+1917 | impl tr_announcer_impl {
+     | ---------------------- method in this implementation
+1918 |     /// [gap: Rust-only] RW-20 rest: the announcer state of the torrent with this id (the id-keyed look...
+1919 |     pub(crate) fn torrent_announcer(&mut self, id: tr_torrent_id_t) -> Option<&mut tr_torrent_announcer> {
+     |                   ^^^^^^^^^^^^^^^^^
+
+warning: constant `BUG55C_ANNOUNCER_API_DOC` is never used
+    --> crates/libtransmission/src/announcer.rs:4137:7
+     |
+4137 | const BUG55C_ANNOUNCER_API_DOC: () = ();
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> crates/libtransmission/src/bandwidth.rs:413:19
+    |
+412 | impl tr_bandwidth__RateControl {
+    | ------------------------------ associated function in this implementation
+413 |     pub(crate) fn new() -> Self {
+    |                   ^^^
+
+warning: methods `is_parented`, `child_count`, and `has_parent` are never used
+   --> crates/libtransmission/src/bandwidth.rs:529:19
+    |
+527 | impl tr_bandwidth {
+    | ----------------- methods in this implementation
+528 |     /// True if this node is linked under a live parent.
+529 |     pub(crate) fn is_parented(&self) -> bool {
+    |                   ^^^^^^^^^^^
+...
+533 |     pub(crate) fn child_count(&self) -> usize {
+    |                   ^^^^^^^^^^^
+...
+537 |     pub(crate) fn has_parent(&self, other: &tr_bandwidth) -> bool {
+    |                   ^^^^^^^^^^
+
+warning: method `deparent` is never used
+   --> crates/libtransmission/src/bandwidth.rs:817:8
+    |
+816 | impl tr_bandwidth {
+    | ----------------- method in this implementation
+817 |     fn deparent(&mut self) {
+    |        ^^^^^^^^
+
+warning: method `set_parent` is never used
+   --> crates/libtransmission/src/bandwidth.rs:825:19
+    |
+824 | impl tr_bandwidth {
+    | ----------------- method in this implementation
+825 |     pub(crate) fn set_parent(&mut self, new_parent: Option<&mut tr_bandwidth>) {
+    |                   ^^^^^^^^^^
+
+warning: method `current__2` is never used
+   --> crates/libtransmission/src/benc.rs:305:19
+    |
+304 | impl<const MaxDepth: usize> ParserStack<MaxDepth> {
+    | ------------------------------------------------- method in this implementation
+305 |     pub(crate) fn current__2(&self) -> &ParserStack__Node {
+    |                   ^^^^^^^^^^
+
+warning: function `parse` is never used
+   --> crates/libtransmission/src/benc.rs:423:15
+    |
+423 | pub(crate) fn parse<'a, const MaxDepth: usize, H: Handler<'a> + ?Sized>(
+    |               ^^^^^
+
+warning: method `set_raw` is never used
+   --> crates/libtransmission/src/bitfield.rs:801:26
+    |
+796 | impl tr_bitfield {
+    | ---------------- method in this implementation
+...
+801 |     pub(crate) unsafe fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |                          ^^^^^^^
+
+warning: method `num_lists` is never used
+  --> crates/libtransmission/src/blocklist.rs:87:19
+   |
+86 | impl Blocklists {
+   | --------------- method in this implementation
+87 |     pub(crate) fn num_lists(&self) -> usize {
+   |                   ^^^^^^^^^
+
+warning: methods `stats`, `len`, and `is_empty` are never used
+   --> crates/libtransmission/src/cache.rs:100:19
+    |
+ 90 | impl Cache {
+    | ---------- methods in this implementation
+...
+100 |     pub(crate) fn stats(&self) -> CacheStats {
+    |                   ^^^^^
+...
+104 |     pub(crate) fn len(&self) -> usize {
+    |                   ^^^
+...
+108 |     pub(crate) fn is_empty(&self) -> bool {
+    |                   ^^^^^^^^
+
+warning: function `errno_of` is never used
+   --> crates/libtransmission/src/cache.rs:316:4
+    |
+316 | fn errno_of(r: Result<(), CacheFail>) -> i32 {
+    |    ^^^^^^^^
+
+warning: methods `set_limit`, `flush_file`, `flush_torrent`, `read_block_slice`, and `write_block_in` are never used
+   --> crates/libtransmission/src/cache.rs:328:19
+    |
+327 | impl Cache {
+    | ---------- methods in this implementation
+328 |     pub(crate) fn set_limit(&mut self, torrents: &tr_torrents, max_size: Cache__Memory) -> i32 {
+    |                   ^^^^^^^^^
+...
+332 |     pub(crate) fn flush_file(&mut self, torrents: &tr_torrents, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
+    |                   ^^^^^^^^^^
+...
+336 |     pub(crate) fn flush_torrent(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t) -> i32 {
+    |                   ^^^^^^^^^^^^^
+...
+340 |     pub(crate) fn read_block_slice(&mut self, torrents: &tr_torrents, tor: &tr_torrent, loc: &tr_block_info__Location, setme: &mut ...
+    |                   ^^^^^^^^^^^^^^^^
+...
+362 |     pub(crate) fn write_block_in(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Opti...
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `amount_done` is never used
+   --> crates/libtransmission/src/completion.rs:622:19
+    |
+620 | impl tr_completion {
+    | ------------------ method in this implementation
+621 |     // [deviation: completion.021] BUG-12 (A03-B9): ...
+622 |     pub(crate) fn amount_done(&self, tab: &mut [f32]) {
+    |                   ^^^^^^^^^^^
+
+warning: method `is_held` is never used
+  --> crates/libtransmission/src/config_dir_lock.rs:55:19
+   |
+54 | impl tr_config_dir_lock {
+   | ----------------------- method in this implementation
+55 |     pub(crate) fn is_held(&self) -> bool {
+   |                   ^^^^^^^
+
+warning: function `digest_add_bytes` is never used
+   --> crates/libtransmission/src/crypto_utils_openssl.rs:196:4
+    |
+196 | fn digest_add_bytes<D: Digester>(ctx: &mut D, data: *const c_void, data_length: usize) {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: method `add` is never used
+   --> crates/libtransmission/src/crypto_utils_openssl.rs:247:19
+    |
+246 | impl tr_sha1 {
+    | ------------ method in this implementation
+247 |     pub(crate) fn add(&mut self, data: *const c_void, data_length: usize) {
+    |                   ^^^
+
+warning: method `clear` is never used
+   --> crates/libtransmission/src/crypto_utils_openssl.rs:288:19
+    |
+287 | impl tr_sha256 {
+    | -------------- method in this implementation
+288 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+
+warning: method `add` is never used
+   --> crates/libtransmission/src/crypto_utils_openssl.rs:304:19
+    |
+303 | impl tr_sha256 {
+    | -------------- method in this implementation
+304 |     pub(crate) fn add(&mut self, data: *const c_void, data_length: usize) {
+    |                   ^^^
+
+warning: function `tr_rand_buffer_crypto` is never used
+   --> crates/libtransmission/src/crypto_utils_openssl.rs:382:15
+    |
+382 | pub(crate) fn tr_rand_buffer_crypto(buffer: *mut c_void, length: usize) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_ssl_ctx_t` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:247:17
+    |
+247 | pub(crate) type tr_ssl_ctx_t = *mut c_void;
+    |                 ^^^^^^^^^^^^
+
+warning: type alias `tr_x509_store_t` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:250:17
+    |
+250 | pub(crate) type tr_x509_store_t = *mut c_void;
+    |                 ^^^^^^^^^^^^^^^
+
+warning: type alias `tr_x509_cert_t` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:253:17
+    |
+253 | pub(crate) type tr_x509_cert_t = *mut c_void;
+    |                 ^^^^^^^^^^^^^^
+
+warning: type alias `tr_urbg__result_type` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:477:17
+    |
+477 | pub(crate) type tr_urbg__result_type<T> = T;
+    |                 ^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `min` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:484:19
+    |
+483 | impl<T: CInt, const N: usize> tr_urbg<T, N> {
+    | ------------------------------------------- associated function in this implementation
+484 |     pub(crate) fn min() -> T {
+    |                   ^^^
+
+warning: associated function `max` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:494:19
+    |
+493 | impl<T: CInt, const N: usize> tr_urbg<T, N> {
+    | ------------------------------------------- associated function in this implementation
+494 |     pub(crate) fn max() -> T {
+    |                   ^^^
+
+warning: function `tr_crc32c` is never used
+    --> crates/libtransmission/src/crypto_utils.rs:1029:15
+     |
+1029 | pub(crate) fn tr_crc32c(data: *const c_void, count: usize) -> u32 {
+     |               ^^^^^^^^^
+
+warning: function `tr_rand_buffer_std` is never used
+    --> crates/libtransmission/src/crypto_utils.rs:1044:15
+     |
+1044 | pub(crate) fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_rand_buffer` is never used
+    --> crates/libtransmission/src/crypto_utils.rs:1074:15
+     |
+1074 | pub(crate) fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `base64AllocSize` is never used
+   --> crates/libtransmission/src/crypto_utils.rs:800:23
+    |
+800 |         pub(crate) fn base64AllocSize(input: &[u8]) -> usize {
+    |                       ^^^^^^^^^^^^^^^
+
+warning: associated function `new__2` is never used
+  --> crates/libtransmission/src/error.rs:38:19
+   |
+37 | impl tr_error {
+   | ------------- associated function in this implementation
+38 |     pub(crate) fn new__2(code: i32, message: Vec<u8>) -> Self {
+   |                   ^^^^^^
+
+warning: method `set__3` is never used
+   --> crates/libtransmission/src/error.rs:112:19
+    |
+111 | impl tr_error {
+    | ------------- method in this implementation
+112 |     pub(crate) fn set__3(&mut self, code: i32, message: *const c_char) {
+    |                   ^^^^^^
+
+warning: constant `BUG55C_FILE_PIECE_MAP_API_DOC` is never used
+   --> crates/libtransmission/src/file_piece_map.rs:725:7
+    |
+725 | const BUG55C_FILE_PIECE_MAP_API_DOC: () = ();
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sys_file_open_temp` is never used
+    --> crates/libtransmission/src/file_posix.rs:1158:22
+     |
+1158 | pub(crate) unsafe fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> tr_sys_file_t {
+     |                      ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ioWrite` is never used
+   --> crates/libtransmission/src/inout.rs:557:22
+    |
+557 | pub(crate) unsafe fn tr_ioWrite(tor: *mut tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> i32 {
+    |                      ^^^^^^^^^^
+
+warning: associated function `new__4` is never used
+  --> crates/libtransmission/src/interned_string.rs:68:19
+   |
+66 | impl tr_interned_string {
+   | ----------------------- associated function in this implementation
+67 |     // `None` is the C nullptr, read as "".
+68 |     pub(crate) fn new__4(c_str: Option<&std::ffi::CStr>) -> Self {
+   |                   ^^^^^^
+
+warning: method `operator_assign__3` is never used
+   --> crates/libtransmission/src/interned_string.rs:102:19
+    |
+101 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+102 |     pub(crate) fn operator_assign__3(&mut self, c_str: Option<&std::ffi::CStr>) -> &mut tr_interned_string {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: method `data` is never used
+   --> crates/libtransmission/src/interned_string.rs:149:19
+    |
+148 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+149 |     pub(crate) fn data(&self) -> *const c_char {
+    |                   ^^^^
+
+warning: method `size` is never used
+   --> crates/libtransmission/src/interned_string.rs:169:19
+    |
+168 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+169 |     pub(crate) fn size(&self) -> usize {
+    |                   ^^^^
+
+warning: method `begin` is never used
+   --> crates/libtransmission/src/interned_string.rs:189:19
+    |
+188 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+189 |     pub(crate) fn begin(&self) -> usize {
+    |                   ^^^^^
+
+warning: method `end` is never used
+   --> crates/libtransmission/src/interned_string.rs:199:19
+    |
+198 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+199 |     pub(crate) fn end(&self) -> usize {
+    |                   ^^^
+
+warning: method `rbegin` is never used
+   --> crates/libtransmission/src/interned_string.rs:209:19
+    |
+208 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+209 |     pub(crate) fn rbegin(&self) -> std::iter::Rev<std::slice::Iter<'_, u8>> {
+    |                   ^^^^^^
+
+warning: method `rend` is never used
+   --> crates/libtransmission/src/interned_string.rs:218:19
+    |
+217 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+218 |     pub(crate) fn rend(&self) -> usize {
+    |                   ^^^^
+
+warning: method `operator_lt` is never used
+   --> crates/libtransmission/src/interned_string.rs:255:19
+    |
+254 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+255 |     pub(crate) fn operator_lt(&self, that: &tr_interned_string) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: method `operator_gt` is never used
+   --> crates/libtransmission/src/interned_string.rs:265:19
+    |
+264 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+265 |     pub(crate) fn operator_gt(&self, that: &tr_interned_string) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: method `operator_ne` is never used
+   --> crates/libtransmission/src/interned_string.rs:284:19
+    |
+283 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+284 |     pub(crate) fn operator_ne(&self, that: &tr_interned_string) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: method `operator_eq__2` is never used
+   --> crates/libtransmission/src/interned_string.rs:294:19
+    |
+293 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+294 |     pub(crate) fn operator_eq__2(&self, that: &[u8]) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `operator_ne__2` is never used
+   --> crates/libtransmission/src/interned_string.rs:303:19
+    |
+302 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+303 |     pub(crate) fn operator_ne__2(&self, that: &[u8]) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `operator_eq__3` is never used
+   --> crates/libtransmission/src/interned_string.rs:312:19
+    |
+311 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+312 |     pub(crate) fn operator_eq__3(&self, that: Option<&std::ffi::CStr>) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `operator_ne__3` is never used
+   --> crates/libtransmission/src/interned_string.rs:325:26
+    |
+320 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+...
+325 |     pub(crate) unsafe fn operator_ne__3(&self, that: *const c_char) -> bool {
+    |                          ^^^^^^^^^^^^^^
+
+warning: method `operator_ne__4` is never used
+   --> crates/libtransmission/src/interned_string.rs:333:19
+    |
+332 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+333 |     pub(crate) fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `operator_string_view` is never used
+   --> crates/libtransmission/src/interned_string.rs:342:19
+    |
+341 | impl tr_interned_string {
+    | ----------------------- method in this implementation
+342 |     pub(crate) fn operator_string_view(&self) -> &[u8] {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: field `next` is never read
+   --> crates/libtransmission/src/log.rs:104:16
+    |
+ 97 | pub struct tr_log_message {
+    |            -------------- field in this struct
+...
+104 |     pub(crate) next: *mut tr_log_message,
+    |                ^^^^
+    |
+    = note: `tr_log_message` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `tr_logGetQueue` is never used
+   --> crates/libtransmission/src/log.rs:539:15
+    |
+539 | pub(crate) fn tr_logGetQueue() -> *mut tr_log_message {
+    |               ^^^^^^^^^^^^^^
+
+warning: function `tr_logFreeQueue` is never used
+   --> crates/libtransmission/src/log.rs:582:22
+    |
+582 | pub(crate) unsafe fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
+    |                      ^^^^^^^^^^^^^^^
+
+warning: constant `HasTmGmtoff` is never used
+   --> crates/libtransmission/src/log.rs:614:11
+    |
+614 |     const HasTmGmtoff: bool = true;
+    |           ^^^^^^^^^^^
+
+warning: function `tr_logAddMessage` is never used
+   --> crates/libtransmission/src/log.rs:774:22
+    |
+774 | pub(crate) unsafe fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
+    |                      ^^^^^^^^^^^^^^^^
+
+warning: method `contains` is never used
+  --> crates/libtransmission/src/lru_cache.rs:54:19
+   |
+53 | impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
+   | -------------------------------------------------------------------------------------- method in this implementation
+54 |     pub(crate) fn contains(&self, key: &Key) -> bool {
+   |                   ^^^^^^^^
+
+warning: method `find__2` is never used
+   --> crates/libtransmission/src/lru_cache.rs:206:8
+    |
+205 | impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
+    | -------------------------------------------------------------------------------------- method in this implementation
+206 |     fn find__2(&self, key: &Key) -> Option<usize> {
+    |        ^^^^^^^
+
+warning: method `cancel_checksums` is never used
+   --> crates/libtransmission/src/makemeta.rs:116:19
+    |
+115 | impl tr_metainfo_builder {
+    | ------------------------ method in this implementation
+116 |     pub(crate) fn cancel_checksums(&mut self) {
+    |                   ^^^^^^^^^^^^^^^^
+
+warning: method `is_private` is never used
+   --> crates/libtransmission/src/makemeta.rs:252:19
+    |
+251 | impl tr_metainfo_builder {
+    | ------------------------ method in this implementation
+252 |     pub(crate) fn is_private(&self) -> bool {
+    |                   ^^^^^^^^^^
+
+warning: method `name` is never used
+   --> crates/libtransmission/src/makemeta.rs:262:19
+    |
+261 | impl tr_metainfo_builder {
+    | ------------------------ method in this implementation
+262 |     pub(crate) fn name(&self) -> &[u8] {
+    |                   ^^^^
+
+warning: method `top` is never used
+   --> crates/libtransmission/src/makemeta.rs:312:19
+    |
+311 | impl tr_metainfo_builder {
+    | ------------------------ method in this implementation
+312 |     pub(crate) fn top(&self) -> &Vec<u8> {
+    |                   ^^^
+
+warning: method `operator_le` is never used
+   --> crates/libtransmission/src/net.rs:443:19
+    |
+442 | impl tr_address {
+    | --------------- method in this implementation
+443 |     pub(crate) fn operator_le(&self, that: &tr_address) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: method `operator_gt` is never used
+   --> crates/libtransmission/src/net.rs:452:19
+    |
+451 | impl tr_address {
+    | --------------- method in this implementation
+452 |     pub(crate) fn operator_gt(&self, that: &tr_address) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: associated function `to_compact__4` is never used
+    --> crates/libtransmission/src/net.rs:1017:19
+     |
+1015 | impl tr_socket_address {
+     | ---------------------- associated function in this implementation
+1016 |     // [deviation: net.025]
+1017 |     pub(crate) fn to_compact__4(out: &mut Vec<u8>, ss: Option<&libc::sockaddr_storage>) {
+     |                   ^^^^^^^^^^^^^
+
+warning: associated function `new_move` is never used
+   --> crates/libtransmission/src/open_files.rs:117:19
+    |
+116 | impl tr_open_files__Val {
+    | ----------------------- associated function in this implementation
+117 |     pub(crate) fn new_move(that: &mut Self) -> Self {
+    |                   ^^^^^^^^
+
+warning: method `operator_move_assign` is never used
+   --> crates/libtransmission/src/open_files.rs:128:19
+    |
+127 | impl tr_open_files__Val {
+    | ----------------------- method in this implementation
+128 |     pub(crate) fn operator_move_assign(&mut self, that: &mut Self) -> &mut Self {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `read_u8` and `read_u16` are never used
+    --> crates/libtransmission/src/peer_io.rs:2138:19
+     |
+2129 | impl tr_peerIo {
+     | -------------- methods in this implementation
+...
+2138 |     pub(crate) fn read_u8(&mut self) -> Option<u8> {
+     |                   ^^^^^^^
+...
+2141 |     pub(crate) fn read_u16(&mut self) -> Option<u16> {
+     |                   ^^^^^^^^
+
+warning: method `display_name` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:1147:19
+     |
+1146 | impl tr_pex {
+     | ----------- method in this implementation
+1147 |     pub(crate) fn display_name(&self) -> Vec<u8> {
+     |                   ^^^^^^^^^^^^
+
+warning: method `operator_lt` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:1179:19
+     |
+1178 | impl tr_pex {
+     | ----------- method in this implementation
+1179 |     pub(crate) fn operator_lt(&self, that: &tr_pex) -> bool {
+     |                   ^^^^^^^^^^^
+
+warning: method `operator_call__2` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:1950:15
+     |
+1949 | impl CompareAtomsByUsefulness__Type {
+     | ----------------------------------- method in this implementation
+1950 | pub(crate) fn operator_call__2<T: CompareAtomsByUsefulness__Deref>(&self, a: &T, b: &T) -> bool {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: trait `CompareAtomsByUsefulness__Deref` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:1959:18
+     |
+1959 | pub(crate) trait CompareAtomsByUsefulness__Deref {
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:1992:15
+     |
+1990 | impl tr_swarm__WishlistMediator<'_> {
+     | ----------------------------------- associated function in this implementation
+1991 | // [deviation: peer_mgr.602] RW-15a: the mediator is a short-lived v...
+1992 | pub(crate) fn new(swarm: &tr_swarm) -> tr_swarm__WishlistMediator<'_> {
+     |               ^^^
+
+warning: function `tr_peerMgrTorrentAvailability` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:4876:15
+     |
+4876 | pub(crate) fn tr_peerMgrTorrentAvailability(tor: &tr_torrent, tab: &mut [i8]) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_peerMgrWebseed` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:5019:15
+     |
+5019 | pub(crate) fn tr_peerMgrWebseed(tor: &tr_torrent, i: usize) -> tr_webseed_view {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: method `operator_lt` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:5460:19
+     |
+5459 | impl ChokeData {
+     | -------------- method in this implementation
+5460 |     pub(crate) fn operator_lt(&self, that: &ChokeData) -> bool {
+     |                   ^^^^^^^^^^^
+
+warning: method `operator_call` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:5946:23
+     |
+5910 |     impl ComparePeerByMostActive {
+     |     ---------------------------- method in this implementation
+...
+5946 |         pub(crate) fn operator_call(&self, a: &shim::SharedPtr<dyn tr_peerMsgs__virtual>, b: &shim::SharedPtr<dyn tr_peerMsgs__vir...
+     |                       ^^^^^^^^^^^^^
+
+warning: constant `ComparePeerByLeastActive` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:5957:7
+     |
+5957 | const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &shim::SharedPtr<dyn tr_peerMsgs__virtual>) -> bool...
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `operator_call` is never used
+    --> crates/libtransmission/src/peer_mgr.rs:6258:19
+     |
+6256 | impl ComparePeerInfo {
+     | -------------------- method in this implementation
+6257 | //|         return compare(*a, *b) < 0;
+6258 |     pub(crate) fn operator_call(&self, a: &PeerInfoPtr, b: &PeerInfoPtr) -> bool {
+     |                   ^^^^^^^^^^^^^
+
+warning: method `decrypt_in_place` is never used
+   --> crates/libtransmission/src/peer_mse.rs:153:19
+    |
+146 | impl Filter {
+    | ----------- method in this implementation
+...
+153 |     pub(crate) fn decrypt_in_place(&mut self, buf: &mut [u8]) {
+    |                   ^^^^^^^^^^^^^^^^
+
+warning: methods `encrypt_in_place` and `encrypt_skip` are never used
+   --> crates/libtransmission/src/peer_mse.rs:184:19
+    |
+177 | impl Filter {
+    | ----------- methods in this implementation
+...
+184 |     pub(crate) fn encrypt_in_place(&mut self, buf: &mut [u8]) {
+    |                   ^^^^^^^^^^^^^^^^
+...
+187 |     pub(crate) fn encrypt_skip(&mut self, n_bytes: usize) {
+    |                   ^^^^^^^^^^^^
+
+warning: associated function `process_in_place` is never used
+   --> crates/libtransmission/src/peer_mse.rs:230:8
+    |
+207 | impl Filter {
+    | ----------- associated function in this implementation
+...
+230 |     fn process_in_place(buf: &mut [u8], active: bool, arc4: &mut tr_arc4) {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: method `set_peer_id` is never used
+   --> crates/libtransmission/src/peer_msgs.rs:335:19
+    |
+334 | impl tr_peerMsgs {
+    | ---------------- method in this implementation
+335 |     pub(crate) fn set_peer_id(&mut self, val: tr_peer_id_t) {
+    |                   ^^^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> crates/libtransmission/src/peer_msgs.rs:918:19
+    |
+917 | impl peer_request {
+    | ----------------- associated function in this implementation
+918 |     pub(crate) fn new() -> Self {
+    |                   ^^^
+
+warning: method `check_request_timeout` is never used
+    --> crates/libtransmission/src/peer_msgs.rs:4660:19
+     |
+4658 | impl tr_peerMsgsImpl {
+     | -------------------- method in this implementation
+4659 |     /// The timeout check for a caller that holds `&mut self` (tests); the swarm's pulse uses the queued form (RW-15b).
+4660 |     pub(crate) fn check_request_timeout(&mut self, now: i64) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new_move` is never used
+  --> crates/libtransmission/src/peer_socket.rs:62:19
+   |
+61 | impl tr_peer_socket {
+   | ------------------- associated function in this implementation
+62 |     pub(crate) fn new_move(s: &mut Self) -> Self {
+   |                   ^^^^^^^^
+
+warning: method `operator_move_assign` is never used
+  --> crates/libtransmission/src/peer_socket.rs:75:19
+   |
+74 | impl tr_peer_socket {
+   | ------------------- method in this implementation
+75 |     pub(crate) fn operator_move_assign(&mut self, s: &mut Self) -> &mut Self {
+   |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: method `port` is never used
+   --> crates/libtransmission/src/peer_socket.rs:135:19
+    |
+134 | impl tr_peer_socket {
+    | ------------------- method in this implementation
+135 |     pub(crate) fn port(&self) -> tr_port {
+    |                   ^^^^
+
+warning: enum `tr_peer_socket__Type` is never used
+   --> crates/libtransmission/src/peer_socket.rs:247:17
+    |
+247 | pub(crate) enum tr_peer_socket__Type {
+    |                 ^^^^^^^^^^^^^^^^^^^^
+
+warning: method `socket_type` is never used
+   --> crates/libtransmission/src/peer_socket.rs:255:19
+    |
+253 | impl tr_peer_socket__handle {
+    | --------------------------- method in this implementation
+254 |     /// The kind of this handle.
+255 |     pub(crate) fn socket_type(&self) -> tr_peer_socket__Type {
+    |                   ^^^^^^^^^^^
+
+warning: function `tr_getDefaultConfigDirToBuf` is never used
+   --> crates/libtransmission/src/platform.rs:343:22
+    |
+343 | pub(crate) unsafe fn tr_getDefaultConfigDirToBuf(appname: *const c_char, buf: *mut u8, buflen: usize) -> usize {
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_getDefaultDownloadDirToBuf` is never used
+   --> crates/libtransmission/src/platform.rs:395:22
+    |
+395 | pub(crate) unsafe fn tr_getDefaultDownloadDirToBuf(buf: *mut u8, buflen: usize) -> usize {
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `set_forced_gateway` and `reset_command_wait` are never used
+   --> crates/libtransmission/src/port_forwarding_natpmp.rs:171:19
+    |
+170 | impl tr_natpmp {
+    | -------------- methods in this implementation
+171 |     pub(crate) fn set_forced_gateway(&mut self, gateway: std::net::Ipv4Addr) {
+    |                   ^^^^^^^^^^^^^^^^^^
+...
+175 |     pub(crate) fn reset_command_wait(&mut self) {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: constant `UPNP_IGD_NONE` is never used
+   --> crates/libtransmission/src/port_forwarding_upnp.rs:401:7
+    |
+401 | const UPNP_IGD_NONE: u8 = 0;
+    |       ^^^^^^^^^^^^^
+
+warning: constant `UPNP_IGD_VALID_NOT_CONNECTED` is never used
+   --> crates/libtransmission/src/port_forwarding_upnp.rs:405:7
+    |
+405 | const UPNP_IGD_VALID_NOT_CONNECTED: u8 = 2;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `UPNP_IGD_INVALID` is never used
+   --> crates/libtransmission/src/port_forwarding_upnp.rs:407:7
+    |
+407 | const UPNP_IGD_INVALID: u8 = 3;
+    |       ^^^^^^^^^^^^^^^^
+
+warning: method `state` is never used
+  --> crates/libtransmission/src/port_forwarding.rs:85:8
+   |
+83 | pub(crate) trait tr_port_forwarding {
+   |                  ------------------ method in this trait
+84 |     fn is_enabled(&self) -> bool;
+85 |     fn state(&self) -> tr_port_forwarding_state;
+   |        ^^^^^
+
+warning: function `tr_quark_runtime_len` is never used
+    --> crates/libtransmission/src/quark.rs:3050:15
+     |
+3050 | pub(crate) fn tr_quark_runtime_len() -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `BUG55C_RESUME_API_DOC` is never used
+   --> crates/libtransmission/src/resume.rs:740:7
+    |
+740 | const BUG55C_RESUME_API_DOC: () = ();
+    |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_rpc_server__Settings__Field` is never used
+   --> crates/libtransmission/src/rpc_server.rs:160:17
+    |
+160 | pub(crate) type tr_rpc_server__Settings__Field<MemberPtr> = Field<MemberPtr>;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `port` is never used
+   --> crates/libtransmission/src/rpc_server.rs:322:19
+    |
+321 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+322 |     pub(crate) fn port(&self) -> tr_port {
+    |                   ^^^^
+
+warning: methods `whitelist_c_str`, `username_c_str`, and `get_salted_password_c_str` are never used
+   --> crates/libtransmission/src/rpc_server.rs:372:19
+    |
+370 | impl tr_rpc_server {
+    | ------------------ methods in this implementation
+371 |     /// The pointers of the three `*_c_str` getters point into the...
+372 |     pub(crate) fn whitelist_c_str(&self) -> *const c_char {
+    |                   ^^^^^^^^^^^^^^^
+...
+375 |     pub(crate) fn username_c_str(&self) -> *const c_char {
+    |                   ^^^^^^^^^^^^^^
+...
+378 |     pub(crate) fn get_salted_password_c_str(&self) -> *const c_char {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `whitelist` is never used
+   --> crates/libtransmission/src/rpc_server.rs:386:19
+    |
+385 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+386 |     pub(crate) fn whitelist(&self) -> Vec<u8> {
+    |                   ^^^^^^^^^
+
+warning: method `username` is never used
+   --> crates/libtransmission/src/rpc_server.rs:399:19
+    |
+398 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+399 |     pub(crate) fn username(&self) -> Vec<u8> {
+    |                   ^^^^^^^^
+
+warning: method `get_salted_password` is never used
+   --> crates/libtransmission/src/rpc_server.rs:425:19
+    |
+424 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+425 |     pub(crate) fn get_salted_password(&self) -> Vec<u8> {
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: method `url` is never used
+   --> crates/libtransmission/src/rpc_server.rs:475:19
+    |
+474 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+475 |     pub(crate) fn url(&self) -> Vec<u8> {
+    |                   ^^^
+
+warning: method `socket_mode` is never used
+   --> crates/libtransmission/src/rpc_server.rs:491:19
+    |
+490 | impl tr_rpc_server {
+    | ------------------ method in this implementation
+491 |     pub(crate) fn socket_mode(&self) -> tr_mode_t {
+    |                   ^^^^^^^^^^^
+
+warning: constant `MY_REALM` is never used
+   --> crates/libtransmission/src/rpc_server.rs:857:18
+    |
+857 | pub(crate) const MY_REALM: &[u8] = b"Transmission";
+    |                  ^^^^^^^^
+
+warning: method `is_inet_addr` is never used
+   --> crates/libtransmission/src/rpc_server.rs:984:15
+    |
+983 | impl tr_rpc_address {
+    | ------------------- method in this implementation
+984 | pub(crate) fn is_inet_addr(&self) -> bool {
+    |               ^^^^^^^^^^^^
+
+warning: method `has_connection` is never used
+    --> crates/libtransmission/src/rpc_server.rs:1091:8
+     |
+1080 | impl<'a> EvRequest<'a> {
+     | ---------------------- method in this implementation
+...
+1091 |     fn has_connection(self) -> bool {
+     |        ^^^^^^^^^^^^^^
+
+warning: method `len` is never used
+    --> crates/libtransmission/src/rpc_server.rs:1154:8
+     |
+1145 | impl EvBuf {
+     | ---------- method in this implementation
+...
+1154 |     fn len(&self) -> usize {
+     |        ^^^
+
+warning: variant `ServiceUnavailable` is never constructed
+    --> crates/libtransmission/src/rpc_server.rs:1620:5
+     |
+1608 | enum HttpStatus {
+     |      ---------- variant in this enum
+...
+1620 |     ServiceUnavailable = 503,
+     |     ^^^^^^^^^^^^^^^^^^
+     |
+     = note: `HttpStatus` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `restart_server` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2414:4
+     |
+2413 | impl Inner {
+     | ---------- method in this implementation
+2414 | fn restart_server(&self) {
+     |    ^^^^^^^^^^^^^^
+
+warning: method `set_enabled` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2465:19
+     |
+2464 | impl tr_rpc_server {
+     | ------------------ method in this implementation
+2465 |     pub(crate) fn set_enabled(&mut self, is_enabled: bool) {
+     |                   ^^^^^^^^^^^
+
+warning: method `set_port` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2496:19
+     |
+2495 | impl tr_rpc_server {
+     | ------------------ method in this implementation
+2496 |     pub(crate) fn set_port(&mut self, port: tr_port) {
+     |                   ^^^^^^^^
+
+warning: method `set_url` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2522:19
+     |
+2521 | impl tr_rpc_server {
+     | ------------------ method in this implementation
+2522 |     pub(crate) fn set_url(&mut self, url: &[u8]) {
+     |                   ^^^^^^^
+
+warning: method `get_bind_address` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2600:19
+     |
+2599 | impl tr_rpc_server {
+     | ------------------ method in this implementation
+2600 |     pub(crate) fn get_bind_address(&self) -> Vec<u8> {
+     |                   ^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+    --> crates/libtransmission/src/rpc_server.rs:2650:19
+     |
+2633 | impl tr_rpc_server {
+     | ------------------ associated function in this implementation
+...
+2650 |     pub(crate) fn new(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> Box<Self> {
+     |                   ^^^
+
+warning: associated function `add` is never used
+  --> crates/libtransmission/src/serializer.rs:94:19
+   |
+72 | impl Converters {
+   | --------------- associated function in this implementation
+...
+94 |     pub(crate) fn add<T: 'static>(deserialize: Converters__Deserialize<T>, serialize: Converters__Serialize<T>) {
+   |                   ^^^
+
+warning: associated function `new` is never used
+   --> crates/libtransmission/src/serializer.rs:173:19
+    |
+172 | impl<MemberPtr: Field__MemberPtr, Key> Field<MemberPtr, Key> {
+    | ------------------------------------------------------------ associated function in this implementation
+173 |     pub(crate) fn new(key_in: Key) -> Self {
+    |                   ^^^
+
+warning: type alias `tr_session_alt_speeds__Settings__Field` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:132:17
+    |
+132 | pub(crate) type tr_session_alt_speeds__Settings__Field<MemberPtr> = Field<MemberPtr>;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `set_scheduler_enabled` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:287:19
+    |
+284 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+...
+287 |     pub(crate) fn set_scheduler_enabled(&mut self, enabled: bool) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `set_start_minute` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:318:19
+    |
+315 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+...
+318 |     pub(crate) fn set_start_minute(&mut self, minute: usize) {
+    |                   ^^^^^^^^^^^^^^^^
+
+warning: method `set_end_minute` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:348:19
+    |
+345 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+...
+348 |     pub(crate) fn set_end_minute(&mut self, minute: usize) {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `set_weekdays` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:378:19
+    |
+375 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+...
+378 |     pub(crate) fn set_weekdays(&mut self, days: tr_sched_day) {
+    |                   ^^^^^^^^^^^^
+
+warning: method `set_active` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:437:19
+    |
+436 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+437 |     pub(crate) fn set_active(&mut self, active: bool, reason: tr_session_alt_speeds__ChangeReason) {
+    |                   ^^^^^^^^^^
+
+warning: method `check_scheduler` is never used
+   --> crates/libtransmission/src/session_alt_speeds.rs:647:19
+    |
+612 | impl tr_session_alt_speeds {
+    | -------------------------- method in this implementation
+...
+647 |     pub(crate) fn check_scheduler(&mut self) {
+    |                   ^^^^^^^^^^^^^^^
+
+warning: associated function `is_local` is never used
+   --> crates/libtransmission/src/session_id.rs:328:19
+    |
+327 | impl tr_session_id {
+    | ------------------ associated function in this implementation
+328 |     pub(crate) fn is_local(session_id: &[u8]) -> bool {
+    |                   ^^^^^^^^
+
+warning: method `c_str` is never used
+   --> crates/libtransmission/src/session_id.rs:441:19
+    |
+440 | impl tr_session_id {
+    | ------------------ method in this implementation
+441 |     pub(crate) fn c_str(&self) -> *const c_char {
+    |                   ^^^^^
+
+warning: type alias `tr_session__Memory` is never used
+   --> crates/libtransmission/src/session.rs:171:17
+    |
+171 | pub(crate) type tr_session__Memory = crate::values::Memory;
+    |                 ^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session__Speed` is never used
+   --> crates/libtransmission/src/session.rs:173:17
+    |
+173 | pub(crate) type tr_session__Speed = crate::values::Speed;
+    |                 ^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session__Settings__Field` is never used
+    --> crates/libtransmission/src/session.rs:1261:17
+     |
+1261 | pub(crate) type tr_session__Settings__Field<MemberPtr> = Field<MemberPtr>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `torrent_queue` is never used
+    --> crates/libtransmission/src/session.rs:1720:19
+     |
+1719 | impl tr_session {
+     | --------------- method in this implementation
+1720 |     pub(crate) fn torrent_queue(&mut self) -> &mut crate::torrent_queue::tr_torrent_queue {
+     |                   ^^^^^^^^^^^^^
+
+warning: method `torrent_queue__2` is never used
+    --> crates/libtransmission/src/session.rs:1730:19
+     |
+1729 | impl tr_session {
+     | --------------- method in this implementation
+1730 |     pub(crate) fn torrent_queue__2(&self) -> &crate::torrent_queue::tr_torrent_queue {
+     |                   ^^^^^^^^^^^^^^^^
+
+warning: method `openFiles` is never used
+    --> crates/libtransmission/src/session.rs:2153:19
+     |
+2152 | impl tr_session {
+     | --------------- method in this implementation
+2153 |     pub(crate) fn openFiles(&mut self) -> &mut tr_open_files {
+     |                   ^^^^^^^^^
+
+warning: method `useAnnounceIP__2` is never used
+    --> crates/libtransmission/src/session.rs:2192:19
+     |
+2191 | impl tr_session {
+     | --------------- method in this implementation
+2192 |     pub(crate) fn useAnnounceIP__2(&mut self, enabled: bool) {
+     |                   ^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session__queue_start_callback_t` is never used
+    --> crates/libtransmission/src/session.rs:2202:17
+     |
+2202 | pub(crate) type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `setQueueStartCallback` is never used
+    --> crates/libtransmission/src/session.rs:2211:19
+     |
+2210 | impl tr_session {
+     | --------------- method in this implementation
+2211 |     pub(crate) fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `setIdleLimitHitCallback` is never used
+    --> crates/libtransmission/src/session.rs:2222:19
+     |
+2221 | impl tr_session {
+     | --------------- method in this implementation
+2222 |     pub(crate) fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `setRatioLimitHitCallback` is never used
+    --> crates/libtransmission/src/session.rs:2251:19
+     |
+2250 | impl tr_session {
+     | --------------- method in this implementation
+2251 |     pub(crate) fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `setMetadataCallback` is never used
+    --> crates/libtransmission/src/session.rs:2280:19
+     |
+2279 | impl tr_session {
+     | --------------- method in this implementation
+2280 |     pub(crate) fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
+     |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: method `setTorrentCompletenessCallback` is never used
+    --> crates/libtransmission/src/session.rs:2309:19
+     |
+2308 | impl tr_session {
+     | --------------- method in this implementation
+2309 |     pub(crate) fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `add_file_created` is never used
+    --> crates/libtransmission/src/session.rs:2378:15
+     |
+2377 | impl tr_session {
+     | --------------- method in this implementation
+2378 | pub(crate) fn add_file_created(&mut self) {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: method `preallocationMode` is never used
+    --> crates/libtransmission/src/session.rs:2508:15
+     |
+2507 | impl tr_session {
+     | --------------- method in this implementation
+2508 | pub(crate) fn preallocationMode(&self) -> tr_open_files__Preallocation {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: field `0` is never read
+    --> crates/libtransmission/src/session.rs:3380:30
+     |
+3380 | pub(crate) struct ScriptSlot(pub(crate) CStrTemp);
+     |                   ---------- ^^^^^^^^^^^^^^^^^^^
+     |                   |
+     |                   field in this struct
+     |
+     = help: consider removing this field
+
+warning: function `tr_sessionFetch` is never used
+    --> crates/libtransmission/src/session.rs:4229:22
+     |
+4229 | pub(crate) unsafe fn tr_sessionFetch(session: *mut tr_session, options: tr_web__FetchOptions) {
+     |                      ^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetEncryption` is never used
+    --> crates/libtransmission/src/session.rs:4240:15
+     |
+4240 | pub(crate) fn tr_sessionGetEncryption(session: &tr_session) -> tr_encryption_mode {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetEncryption` is never used
+    --> crates/libtransmission/src/session.rs:4250:15
+     |
+4250 | pub(crate) fn tr_sessionSetEncryption(session: &mut tr_session, mode: tr_encryption_mode) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionLock` is never used
+    --> crates/libtransmission/src/session.rs:4411:22
+     |
+4411 | pub(crate) unsafe fn tr_sessionLock(session: *const tr_session) -> shim::RecursiveRawGuard {
+     |                      ^^^^^^^^^^^^^^
+
+warning: function `session_c_bytes_or_empty` is never used
+    --> crates/libtransmission/src/session.rs:5671:11
+     |
+5671 | unsafe fn session_c_bytes_or_empty<'a>(dir: *const c_char) -> Option<&'a std::ffi::CStr> {
+     |           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetDownloadDir` is never used
+    --> crates/libtransmission/src/session.rs:5680:15
+     |
+5680 | pub(crate) fn tr_sessionSetDownloadDir(session: &mut tr_session, dir: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetDownloadDir` is never used
+    --> crates/libtransmission/src/session.rs:5690:15
+     |
+5690 | pub(crate) fn tr_sessionGetDownloadDir(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsIncompleteFileNamingEnabled` is never used
+    --> crates/libtransmission/src/session.rs:5744:15
+     |
+5744 | pub(crate) fn tr_sessionIsIncompleteFileNamingEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetIncompleteDir` is never used
+    --> crates/libtransmission/src/session.rs:5756:15
+     |
+5756 | pub(crate) fn tr_sessionSetIncompleteDir(session: &mut tr_session, dir: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetIncompleteDir` is never used
+    --> crates/libtransmission/src/session.rs:5766:15
+     |
+5766 | pub(crate) fn tr_sessionGetIncompleteDir(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetIncompleteDirEnabled` is never used
+    --> crates/libtransmission/src/session.rs:5780:22
+     |
+5780 | pub(crate) unsafe fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enabled: bool) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPeerPort` is never used
+    --> crates/libtransmission/src/session.rs:5910:22
+     |
+5910 | pub(crate) unsafe fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
+     |                      ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetPeerPortRandom` is never used
+    --> crates/libtransmission/src/session.rs:5924:22
+     |
+5924 | pub(crate) unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPeerPortRandomOnStart` is never used
+    --> crates/libtransmission/src/session.rs:5948:15
+     |
+5948 | pub(crate) fn tr_sessionGetPeerPortRandomOnStart(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPortForwarding` is never used
+    --> crates/libtransmission/src/session.rs:5958:15
+     |
+5958 | pub(crate) fn tr_sessionGetPortForwarding(session: &tr_session) -> tr_port_forwarding_state {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsRatioLimited` is never used
+    --> crates/libtransmission/src/session.rs:6016:15
+     |
+6016 | pub(crate) fn tr_sessionIsRatioLimited(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRatioLimit` is never used
+    --> crates/libtransmission/src/session.rs:6026:15
+     |
+6026 | pub(crate) fn tr_sessionGetRatioLimit(session: &tr_session) -> f64 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsIdleLimited` is never used
+    --> crates/libtransmission/src/session.rs:6058:15
+     |
+6058 | pub(crate) fn tr_sessionIsIdleLimited(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetIdleLimit` is never used
+    --> crates/libtransmission/src/session.rs:6068:15
+     |
+6068 | pub(crate) fn tr_sessionGetIdleLimit(session: &tr_session) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetSpeedLimit_KBps` is never used
+    --> crates/libtransmission/src/session.rs:6164:15
+     |
+6164 | pub(crate) fn tr_sessionSetSpeedLimit_KBps(session: &mut tr_session, dir: tr_direction, limit_kbyps: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetSpeedLimit_KBps` is never used
+    --> crates/libtransmission/src/session.rs:6176:15
+     |
+6176 | pub(crate) fn tr_sessionGetSpeedLimit_KBps(session: &tr_session, dir: tr_direction) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsSpeedLimited` is never used
+    --> crates/libtransmission/src/session.rs:6215:15
+     |
+6215 | pub(crate) fn tr_sessionIsSpeedLimited(session: &tr_session, dir: tr_direction) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetAltSpeedFunc` is never used
+    --> crates/libtransmission/src/session.rs:6401:15
+     |
+6401 | pub(crate) fn tr_sessionSetAltSpeedFunc(session: &mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPeerLimit` is never used
+    --> crates/libtransmission/src/session.rs:6454:15
+     |
+6454 | pub(crate) fn tr_sessionGetPeerLimit(session: &tr_session) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPeerLimitPerTorrent` is never used
+    --> crates/libtransmission/src/session.rs:6476:15
+     |
+6476 | pub(crate) fn tr_sessionGetPeerLimitPerTorrent(session: &tr_session) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetPaused` is never used
+    --> crates/libtransmission/src/session.rs:6497:15
+     |
+6497 | pub(crate) fn tr_sessionGetPaused(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetAllTorrents` is never used
+    --> crates/libtransmission/src/session.rs:7245:15
+     |
+7245 | pub(crate) fn tr_sessionGetAllTorrents(session: &tr_session) -> Vec<*mut tr_torrent> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsPexEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7284:22
+     |
+7284 | pub(crate) unsafe fn tr_sessionIsPexEnabled(session: *const tr_session) -> bool {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsDHTEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7301:15
+     |
+7301 | pub(crate) fn tr_sessionIsDHTEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsUTPEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7362:15
+     |
+7362 | pub(crate) fn tr_sessionIsUTPEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsLPDEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7429:15
+     |
+7429 | pub(crate) fn tr_sessionIsLPDEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetCompleteVerifyEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7473:15
+     |
+7473 | pub(crate) fn tr_sessionSetCompleteVerifyEnabled(session: &mut tr_session, enabled: bool) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `setDefaultTrackers` is never used
+    --> crates/libtransmission/src/session.rs:7487:19
+     |
+7485 | impl tr_session {
+     | --------------- method in this implementation
+7486 |     // BUG-16b (SESSION-B5): the `&mut self` form stays for cal...
+7487 |     pub(crate) fn setDefaultTrackers(&mut self, trackers: &[u8]) {
+     |                   ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetDefaultTrackers` is never used
+    --> crates/libtransmission/src/session.rs:7545:22
+     |
+7545 | pub(crate) unsafe fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *const c_char) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_blocklistIsEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7667:15
+     |
+7667 | pub(crate) fn tr_blocklistIsEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_blocklistSetEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7680:22
+     |
+7680 | pub(crate) unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_blocklistExists` is never used
+    --> crates/libtransmission/src/session.rs:7704:15
+     |
+7704 | pub(crate) fn tr_blocklistExists(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_blocklistSetURL` is never used
+    --> crates/libtransmission/src/session.rs:7744:15
+     |
+7744 | pub(crate) fn tr_blocklistSetURL(session: &mut tr_session, url: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_blocklistGetURL` is never used
+    --> crates/libtransmission/src/session.rs:7754:15
+     |
+7754 | pub(crate) fn tr_blocklistGetURL(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: method `setRpcWhitelist` is never used
+    --> crates/libtransmission/src/session.rs:7766:19
+     |
+7765 | impl tr_session {
+     | --------------- method in this implementation
+7766 |     pub(crate) fn setRpcWhitelist(&mut self, whitelist: &[u8]) {
+     |                   ^^^^^^^^^^^^^^^
+
+warning: method `useRpcWhitelist` is never used
+    --> crates/libtransmission/src/session.rs:7778:19
+     |
+7777 | impl tr_session {
+     | --------------- method in this implementation
+7778 |     pub(crate) fn useRpcWhitelist(&mut self, enabled: bool) {
+     |                   ^^^^^^^^^^^^^^^
+
+warning: method `useRpcWhitelist__2` is never used
+    --> crates/libtransmission/src/session.rs:7790:19
+     |
+7788 | impl tr_session {
+     | --------------- method in this implementation
+7789 |     // [deviation: session.402] the overload suffix `__2` names the getter (as useScript__2).
+7790 |     pub(crate) fn useRpcWhitelist__2(&self) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7803:22
+     |
+7803 | pub(crate) unsafe fn tr_sessionSetRPCEnabled(session: *mut tr_session, is_enabled: bool) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsRPCEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7815:15
+     |
+7815 | pub(crate) fn tr_sessionIsRPCEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCPort` is never used
+    --> crates/libtransmission/src/session.rs:7828:22
+     |
+7828 | pub(crate) unsafe fn tr_sessionSetRPCPort(session: *mut tr_session, hport: u16) {
+     |                      ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRPCPort` is never used
+    --> crates/libtransmission/src/session.rs:7845:15
+     |
+7845 | pub(crate) fn tr_sessionGetRPCPort(session: &tr_session) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCCallback` is never used
+    --> crates/libtransmission/src/session.rs:7858:22
+     |
+7858 | pub(crate) unsafe fn tr_sessionSetRPCCallback(session: *mut tr_session, func: tr_rpc_func, user_data: *mut c_void) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCWhitelist` is never used
+    --> crates/libtransmission/src/session.rs:7873:15
+     |
+7873 | pub(crate) fn tr_sessionSetRPCWhitelist(session: &mut tr_session, whitelist: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRPCWhitelist` is never used
+    --> crates/libtransmission/src/session.rs:7883:15
+     |
+7883 | pub(crate) fn tr_sessionGetRPCWhitelist(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCWhitelistEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7894:15
+     |
+7894 | pub(crate) fn tr_sessionSetRPCWhitelistEnabled(session: &mut tr_session, enabled: bool) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRPCWhitelistEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7904:15
+     |
+7904 | pub(crate) fn tr_sessionGetRPCWhitelistEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCPassword` is never used
+    --> crates/libtransmission/src/session.rs:7914:15
+     |
+7914 | pub(crate) fn tr_sessionSetRPCPassword(session: &mut tr_session, password: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRPCPassword` is never used
+    --> crates/libtransmission/src/session.rs:7924:15
+     |
+7924 | pub(crate) fn tr_sessionGetRPCPassword(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCUsername` is never used
+    --> crates/libtransmission/src/session.rs:7935:15
+     |
+7935 | pub(crate) fn tr_sessionSetRPCUsername(session: &mut tr_session, username: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetRPCUsername` is never used
+    --> crates/libtransmission/src/session.rs:7945:15
+     |
+7945 | pub(crate) fn tr_sessionGetRPCUsername(session: &tr_session) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRPCPasswordEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7956:15
+     |
+7956 | pub(crate) fn tr_sessionSetRPCPasswordEnabled(session: &mut tr_session, enabled: bool) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionIsRPCPasswordEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7966:15
+     |
+7966 | pub(crate) fn tr_sessionIsRPCPasswordEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetScriptEnabled` is never used
+    --> crates/libtransmission/src/session.rs:7978:15
+     |
+7978 | pub(crate) fn tr_sessionSetScriptEnabled(session: &mut tr_session, type_: TrScript, enabled: bool) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetScript` is never used
+    --> crates/libtransmission/src/session.rs:8002:15
+     |
+8002 | pub(crate) fn tr_sessionSetScript(session: &mut tr_session, type_: TrScript, script: Option<&[u8]>) {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetScript` is never used
+    --> crates/libtransmission/src/session.rs:8015:15
+     |
+8015 | pub(crate) fn tr_sessionGetScript(session: &tr_session, type_: TrScript) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetQueueSize` is never used
+    --> crates/libtransmission/src/session.rs:8058:15
+     |
+8058 | pub(crate) fn tr_sessionGetQueueSize(session: &tr_session, dir: tr_direction) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetQueueEnabled` is never used
+    --> crates/libtransmission/src/session.rs:8092:15
+     |
+8092 | pub(crate) fn tr_sessionGetQueueEnabled(session: &tr_session, dir: tr_direction) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetQueueStalledEnabled` is never used
+    --> crates/libtransmission/src/session.rs:8127:15
+     |
+8127 | pub(crate) fn tr_sessionGetQueueStalledEnabled(session: &tr_session) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetQueueStalledMinutes` is never used
+    --> crates/libtransmission/src/session.rs:8137:15
+     |
+8137 | pub(crate) fn tr_sessionGetQueueStalledMinutes(session: &tr_session) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetQueueStartCallback` is never used
+    --> crates/libtransmission/src/session.rs:8367:15
+     |
+8367 | pub(crate) fn tr_sessionSetQueueStartCallback(session: &mut tr_session, callback: tr_session__queue_start_callback_t, user_data: *...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetRatioLimitHitCallback` is never used
+    --> crates/libtransmission/src/session.rs:8375:15
+     |
+8375 | pub(crate) fn tr_sessionSetRatioLimitHitCallback(session: &mut tr_session, callback: tr_session_ratio_limit_hit_func, user_data: *...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetIdleLimitHitCallback` is never used
+    --> crates/libtransmission/src/session.rs:8383:15
+     |
+8383 | pub(crate) fn tr_sessionSetIdleLimitHitCallback(session: &mut tr_session, callback: tr_session_idle_limit_hit_func, user_data: *mu...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetMetadataCallback` is never used
+    --> crates/libtransmission/src/session.rs:8391:15
+     |
+8391 | pub(crate) fn tr_sessionSetMetadataCallback(session: &mut tr_session, callback: tr_session_metadata_func, user_data: *mut c_void) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionSetCompletenessCallback` is never used
+    --> crates/libtransmission/src/session.rs:8399:15
+     |
+8399 | pub(crate) fn tr_sessionSetCompletenessCallback(session: &mut tr_session, callback: tr_torrent_completeness_func, user_data: *mut ...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetStats` is never used
+    --> crates/libtransmission/src/session.rs:8407:15
+     |
+8407 | pub(crate) fn tr_sessionGetStats(session: &tr_session) -> tr_session_stats {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionGetCumulativeStats` is never used
+    --> crates/libtransmission/src/session.rs:8416:15
+     |
+8416 | pub(crate) fn tr_sessionGetCumulativeStats(session: &tr_session) -> tr_session_stats {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_sessionClearStats` is never used
+    --> crates/libtransmission/src/session.rs:8424:15
+     |
+8424 | pub(crate) fn tr_sessionClearStats(session: &mut tr_session) {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+    --> crates/libtransmission/src/session.rs:8531:15
+     |
+8530 | impl tr_session {
+     | --------------- associated function in this implementation
+8531 | pub(crate) fn new(config_dir: &[u8], settings_dict: &tr_variant) -> *mut Self {
+     |               ^^^
+
+warning: method `clear` is never used
+   --> crates/libtransmission/src/stats.rs:358:19
+    |
+357 | impl tr_stats {
+    | ------------- method in this implementation
+358 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+
+warning: associated function `for_base` is never used
+   --> crates/libtransmission/src/timer_ev.rs:616:19
+    |
+607 | impl Bridge {
+    | ----------- associated function in this implementation
+...
+616 |     pub(crate) fn for_base(base: *mut event_base) -> Arc<Bridge> {
+    |                   ^^^^^^^^
+
+warning: method `torrent_filename` is never used
+  --> crates/libtransmission/src/torrent_ctor.rs:78:19
+   |
+77 | impl tr_ctor {
+   | ------------ method in this implementation
+78 |     pub(crate) fn torrent_filename(&self) -> &Vec<u8> {
+   |                   ^^^^^^^^^^^^^^^^
+
+warning: method `metainfo` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:120:19
+    |
+119 | impl tr_ctor {
+    | ------------ method in this implementation
+120 |     pub(crate) fn metainfo(&self) -> &tr_torrent_metainfo {
+    |                   ^^^^^^^^
+
+warning: method `set_incomplete_dir` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:270:19
+    |
+269 | impl tr_ctor {
+    | ------------ method in this implementation
+270 |     pub(crate) fn set_incomplete_dir(&mut self, dir: &[u8]) {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorGetSourceFile` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:761:15
+    |
+761 | pub(crate) fn tr_ctorGetSourceFile(ctor: &tr_ctor) -> *const c_char {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetFilePriorities` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:774:15
+    |
+774 | pub(crate) fn tr_ctorSetFilePriorities(ctor: &mut tr_ctor, files: *const tr_file_index_t, n_files: tr_file_index_t, priority: tr_pr...
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetFilesWanted` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:782:15
+    |
+782 | pub(crate) fn tr_ctorSetFilesWanted(ctor: &mut tr_ctor, files: *const tr_file_index_t, n_files: tr_file_index_t, wanted: bool) {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetDeleteSource` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:790:15
+    |
+790 | pub(crate) fn tr_ctorSetDeleteSource(ctor: &mut tr_ctor, delete_source: bool) {
+    |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetPeerLimit` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:830:15
+    |
+830 | pub(crate) fn tr_ctorSetPeerLimit(ctor: &mut tr_ctor, mode: tr_ctorMode, peer_limit: u16) {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetDownloadDir` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:838:15
+    |
+838 | pub(crate) fn tr_ctorSetDownloadDir(ctor: &mut tr_ctor, mode: tr_ctorMode, dir: *const c_char) {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorSetIncompleteDir` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:846:15
+    |
+846 | pub(crate) fn tr_ctorSetIncompleteDir(ctor: &mut tr_ctor, dir: *const c_char) {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorGetPeerLimit` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:854:15
+    |
+854 | pub(crate) fn tr_ctorGetPeerLimit(ctor: &tr_ctor, mode: tr_ctorMode, setme: Option<&mut u16>) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorGetPaused` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:878:15
+    |
+878 | pub(crate) fn tr_ctorGetPaused(ctor: &tr_ctor, mode: tr_ctorMode, setme: Option<&mut bool>) -> bool {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorGetDownloadDir` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:902:15
+    |
+902 | pub(crate) fn tr_ctorGetDownloadDir(ctor: &tr_ctor, mode: tr_ctorMode, setme: Option<&mut *const c_char>) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_ctorGetMetainfo` is never used
+   --> crates/libtransmission/src/torrent_ctor.rs:927:15
+    |
+927 | pub(crate) fn tr_ctorGetMetainfo(ctor: &tr_ctor) -> *const tr_torrent_metainfo {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: method `reserve` is never used
+   --> crates/libtransmission/src/torrent_files.rs:138:19
+    |
+137 | impl tr_torrent_files {
+    | --------------------- method in this implementation
+138 |     pub(crate) fn reserve(&mut self, n_files: usize) {
+    |                   ^^^^^^^
+
+warning: method `shrink_to_fit` is never used
+   --> crates/libtransmission/src/torrent_files.rs:148:19
+    |
+147 | impl tr_torrent_files {
+    | --------------------- method in this implementation
+148 |     pub(crate) fn shrink_to_fit(&mut self) {
+    |                   ^^^^^^^^^^^^^
+
+warning: method `clear` is never used
+   --> crates/libtransmission/src/torrent_files.rs:158:19
+    |
+157 | impl tr_torrent_files {
+    | --------------------- method in this implementation
+158 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+
+warning: type alias `tr_torrent_files__FileFunc` is never used
+   --> crates/libtransmission/src/torrent_files.rs:223:17
+    |
+223 | pub(crate) type tr_torrent_files__FileFunc = Box<dyn FnMut(*const c_char)>;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `file_func_t` is never used
+   --> crates/libtransmission/src/torrent_files.rs:458:6
+    |
+458 | type file_func_t = Box<dyn FnMut(*const c_char)>;
+    |      ^^^^^^^^^^^
+
+warning: constant `BUG55C_TORRENT_FILES_API_DOC` is never used
+    --> crates/libtransmission/src/torrent_files.rs:1244:7
+     |
+1244 | const BUG55C_TORRENT_FILES_API_DOC: () = ();
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `use_metainfo_from_file` is never used
+   --> crates/libtransmission/src/torrent_magnet.rs:404:19
+    |
+399 | impl tr_torrent {
+    | --------------- method in this implementation
+...
+404 |     pub(crate) fn use_metainfo_from_file(&mut self, filename_in: *const c_char, error: Option<&mut tr_error>) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetMagnetLink` is never used
+   --> crates/libtransmission/src/torrent_magnet.rs:878:15
+    |
+878 | pub(crate) fn tr_torrentGetMagnetLink(tor: &tr_torrent) -> Vec<u8> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetMagnetLinkToBuf` is never used
+   --> crates/libtransmission/src/torrent_magnet.rs:889:22
+    |
+889 | pub(crate) unsafe fn tr_torrentGetMagnetLinkToBuf(tor: &tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `empty` is never used
+  --> crates/libtransmission/src/torrent_metainfo.rs:44:19
+   |
+43 | impl tr_torrent_metainfo {
+   | ------------------------ method in this implementation
+44 |     pub(crate) fn empty(&self) -> bool {
+   |                   ^^^^^
+
+warning: method `make_filename__2` is never used
+   --> crates/libtransmission/src/torrent_metainfo.rs:403:8
+    |
+402 | impl tr_torrent_metainfo {
+    | ------------------------ method in this implementation
+403 |     fn make_filename__2(&self, dirname: &[u8], format: tr_torrent_metainfo__BasenameFormat, suffix: &[u8]) -> Vec<u8> {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: associated function `fix_webseed_url` is never used
+   --> crates/libtransmission/src/torrent_metainfo.rs:512:8
+    |
+511 | impl tr_torrent_metainfo {
+    | ------------------------ associated function in this implementation
+512 |     fn fix_webseed_url(tm: &tr_torrent_metainfo, mut url: &[u8]) -> Vec<u8> {
+    |        ^^^^^^^^^^^^^^^
+
+warning: method `count_missing_blocks_in_piece` is never used
+   --> crates/libtransmission/src/torrent.rs:781:19
+    |
+780 | impl tr_torrent {
+    | --------------- method in this implementation
+781 |     pub(crate) fn count_missing_blocks_in_piece(&self, piece: tr_piece_index_t) -> usize {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `amount_done_bins` is never used
+   --> crates/libtransmission/src/torrent.rs:849:19
+    |
+848 | impl tr_torrent {
+    | --------------- method in this implementation
+849 |     pub(crate) fn amount_done_bins(&self, tab: &mut [f32]) {
+    |                   ^^^^^^^^^^^^^^^^
+
+warning: associated function `set_files_wanted` is never used
+   --> crates/libtransmission/src/torrent.rs:940:26
+    |
+931 | impl tr_torrent {
+    | --------------- associated function in this implementation
+...
+940 |     pub(crate) unsafe fn set_files_wanted(this: *mut tr_torrent, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+    |                          ^^^^^^^^^^^^^^^^
+
+warning: method `empty` is never used
+    --> crates/libtransmission/src/torrent.rs:2196:19
+     |
+2195 | impl tr_torrent__Error {
+     | ---------------------- method in this implementation
+2196 |     pub(crate) fn empty(&self) -> bool {
+     |                   ^^^^^
+
+warning: associated items `do_idle_work`, `on_tracker_response`, and `on_block_received` are never used
+    --> crates/libtransmission/src/torrent.rs:2999:26
+     |
+2979 | impl tr_torrent {
+     | --------------- associated items in this implementation
+...
+2999 |     pub(crate) unsafe fn do_idle_work(this: *mut tr_torrent) {
+     |                          ^^^^^^^^^^^^
+...
+3025 |     pub(crate) fn on_tracker_response(&mut self, event: &tr_tracker_event) {
+     |                   ^^^^^^^^^^^^^^^^^^^
+...
+3032 |     pub(crate) fn on_block_received(session: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) {
+     |                   ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentName` is never used
+    --> crates/libtransmission/src/torrent.rs:3429:15
+     |
+3429 | pub(crate) fn tr_torrentName(tor: &tr_torrent) -> *const std::ffi::c_char {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFindFromMetainfo` is never used
+    --> crates/libtransmission/src/torrent.rs:3459:15
+     |
+3459 | pub(crate) fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_torrent_metainfo) -> Option<&'a tr_torrent> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFindFromMagnetLink` is never used
+    --> crates/libtransmission/src/torrent.rs:3474:15
+     |
+3474 | pub(crate) fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Option<&[u8]>) -> Option<&'a tr_torrent> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetMetainfoFromFile` is never used
+    --> crates/libtransmission/src/torrent.rs:3491:22
+     |
+3491 | pub(crate) unsafe fn tr_torrentSetMetainfoFromFile(tor: *mut tr_torrent, metainfo: &tr_torrent_metainfo, filename: &std::ffi::CStr...
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentUseSpeedLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3673:15
+     |
+3673 | pub(crate) fn tr_torrentUseSpeedLimit(tor: &mut tr_torrent, dir: tr_direction, enabled: bool) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentUsesSpeedLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3686:15
+     |
+3686 | pub(crate) fn tr_torrentUsesSpeedLimit(tor: &tr_torrent, dir: tr_direction) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentUsesSessionLimits` is never used
+    --> crates/libtransmission/src/torrent.rs:3718:15
+     |
+3718 | pub(crate) fn tr_torrentUsesSessionLimits(tor: &tr_torrent) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetRatioMode` is never used
+    --> crates/libtransmission/src/torrent.rs:3732:15
+     |
+3732 | pub(crate) fn tr_torrentSetRatioMode(tor: &mut tr_torrent, mode: tr_ratiolimit) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetRatioMode` is never used
+    --> crates/libtransmission/src/torrent.rs:3743:15
+     |
+3743 | pub(crate) fn tr_torrentGetRatioMode(tor: &tr_torrent) -> tr_ratiolimit {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetRatioLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3755:15
+     |
+3755 | pub(crate) fn tr_torrentSetRatioLimit(tor: &mut tr_torrent, desired_ratio: f64) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetRatioLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3766:15
+     |
+3766 | pub(crate) fn tr_torrentGetRatioLimit(tor: &tr_torrent) -> f64 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetSeedRatio` is never used
+    --> crates/libtransmission/src/torrent.rs:3778:15
+     |
+3778 | pub(crate) fn tr_torrentGetSeedRatio(tor: &tr_torrent) -> Option<f64> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetIdleMode` is never used
+    --> crates/libtransmission/src/torrent.rs:3801:15
+     |
+3801 | pub(crate) fn tr_torrentSetIdleMode(tor: &mut tr_torrent, mode: tr_idlelimit) {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetIdleMode` is never used
+    --> crates/libtransmission/src/torrent.rs:3812:15
+     |
+3812 | pub(crate) fn tr_torrentGetIdleMode(tor: &tr_torrent) -> tr_idlelimit {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetIdleLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3824:15
+     |
+3824 | pub(crate) fn tr_torrentSetIdleLimit(tor: &mut tr_torrent, idle_minutes: u16) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetIdleLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:3835:15
+     |
+3835 | pub(crate) fn tr_torrentGetIdleLimit(tor: &tr_torrent) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetQueuePosition` is never used
+    --> crates/libtransmission/src/torrent.rs:4108:15
+     |
+4108 | pub(crate) fn tr_torrentGetQueuePosition(tor: &tr_torrent) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetLocation` is never used
+    --> crates/libtransmission/src/torrent.rs:5643:22
+     |
+5643 | pub(crate) unsafe fn tr_torrentSetLocation(tor: *mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setm...
+     |                      ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetDownloadDir` is never used
+    --> crates/libtransmission/src/torrent.rs:5701:22
+     |
+5701 | pub(crate) unsafe fn tr_torrentSetDownloadDir(tor: *mut tr_torrent, path: Option<&std::ffi::CStr>) {
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetDownloadDir` is never used
+    --> crates/libtransmission/src/torrent.rs:5727:15
+     |
+5727 | pub(crate) fn tr_torrentGetDownloadDir(tor: &tr_torrent) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetCurrentDir` is never used
+    --> crates/libtransmission/src/torrent.rs:5739:15
+     |
+5739 | pub(crate) fn tr_torrentGetCurrentDir(tor: &tr_torrent) -> *const c_char {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentStat` is never used
+    --> crates/libtransmission/src/torrent.rs:6049:15
+     |
+6049 | pub(crate) fn tr_torrentStat(tor: &mut tr_torrent) -> *const tr_stat {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFileCount` is never used
+    --> crates/libtransmission/src/torrent.rs:6102:15
+     |
+6102 | pub(crate) fn tr_torrentFileCount(tor: &tr_torrent) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentWebseed` is never used
+    --> crates/libtransmission/src/torrent.rs:6114:15
+     |
+6114 | pub(crate) fn tr_torrentWebseed(tor: &tr_torrent, nth: usize) -> tr_webseed_view {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentWebseedCount` is never used
+    --> crates/libtransmission/src/torrent.rs:6126:15
+     |
+6126 | pub(crate) fn tr_torrentWebseedCount(tor: &tr_torrent) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentView` is never used
+    --> crates/libtransmission/src/torrent.rs:6162:15
+     |
+6162 | pub(crate) fn tr_torrentView(tor: &tr_torrent) -> tr_torrent_view {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFilename` is never used
+    --> crates/libtransmission/src/torrent.rs:6204:15
+     |
+6204 | pub(crate) fn tr_torrentFilename(tor: &tr_torrent) -> Vec<u8> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFilenameToBuf` is never used
+    --> crates/libtransmission/src/torrent.rs:6216:15
+     |
+6216 | pub(crate) fn tr_torrentFilenameToBuf(tor: &tr_torrent, buf: &mut [u8]) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentAvailability` is never used
+    --> crates/libtransmission/src/torrent.rs:6253:15
+     |
+6253 | pub(crate) fn tr_torrentAvailability(tor: &tr_torrent, tab: &mut [i8]) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentAmountFinished` is never used
+    --> crates/libtransmission/src/torrent.rs:6270:15
+     |
+6270 | pub(crate) fn tr_torrentAmountFinished(tor: &tr_torrent, tabs: &mut [f32]) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetFileDLs` is never used
+    --> crates/libtransmission/src/torrent.rs:7003:22
+     |
+7003 | pub(crate) unsafe fn tr_torrentSetFileDLs(tor: *mut tr_torrent, files: &[tr_file_index_t], wanted: bool) {
+     |                      ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetPriority` is never used
+    --> crates/libtransmission/src/torrent.rs:7096:15
+     |
+7096 | pub(crate) fn tr_torrentGetPriority(tor: &tr_torrent) -> tr_priority_t {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetPeerLimit` is never used
+    --> crates/libtransmission/src/torrent.rs:7142:15
+     |
+7142 | pub(crate) fn tr_torrentGetPeerLimit(tor: &tr_torrent) -> u16 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetTrackerList` is never used
+    --> crates/libtransmission/src/torrent.rs:7429:15
+     |
+7429 | pub(crate) fn tr_torrentSetTrackerList(tor: &mut tr_torrent, text: Option<&std::ffi::CStr>) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetTrackerList` is never used
+    --> crates/libtransmission/src/torrent.rs:7442:15
+     |
+7442 | pub(crate) fn tr_torrentGetTrackerList(tor: &tr_torrent) -> Vec<u8> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetTrackerListToBuf` is never used
+    --> crates/libtransmission/src/torrent.rs:7454:15
+     |
+7454 | pub(crate) fn tr_torrentGetTrackerListToBuf(tor: &tr_torrent, buf: &mut [u8]) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentGetBytesLeftToAllocate` is never used
+    --> crates/libtransmission/src/torrent.rs:7468:15
+     |
+7468 | pub(crate) fn tr_torrentGetBytesLeftToAllocate(tor: &tr_torrent) -> u64 {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFindFile` is never used
+    --> crates/libtransmission/src/torrent.rs:7716:15
+     |
+7716 | pub(crate) fn tr_torrentFindFile(tor: &tr_torrent, file_num: tr_file_index_t) -> Vec<u8> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentFindFileToBuf` is never used
+    --> crates/libtransmission/src/torrent.rs:7730:15
+     |
+7730 | pub(crate) fn tr_torrentFindFileToBuf(tor: &tr_torrent, file_num: tr_file_index_t, buf: &mut [u8]) -> usize {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentRenamePath` is never used
+    --> crates/libtransmission/src/torrent.rs:8215:15
+     |
+8215 | pub(crate) fn tr_torrentRenamePath(
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentSetFilePriorities` is never used
+    --> crates/libtransmission/src/torrent.rs:8241:15
+     |
+8241 | pub(crate) fn tr_torrentSetFilePriorities(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_torrentHasMetadata` is never used
+    --> crates/libtransmission/src/torrent.rs:8259:15
+     |
+8259 | pub(crate) fn tr_torrentHasMetadata(tor: &tr_torrent) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `get__3` is never used
+  --> crates/libtransmission/src/torrents.rs:79:19
+   |
+78 | impl tr_torrents {
+   | ---------------- method in this implementation
+79 |     pub(crate) fn get__3(&self, metainfo: &tr_torrent_metainfo) -> *mut tr_torrent {
+   |                   ^^^^^^
+
+warning: method `contains` is never used
+   --> crates/libtransmission/src/torrents.rs:100:19
+    |
+ 99 | impl tr_torrents {
+    | ---------------- method in this implementation
+100 |     pub(crate) fn contains<T: tr_torrents__Key + ?Sized>(&self, key: &T) -> bool {
+    |                   ^^^^^^^^
+
+warning: method `cbegin` is never used
+   --> crates/libtransmission/src/torrents.rs:112:19
+    |
+111 | impl tr_torrents {
+    | ---------------- method in this implementation
+112 |     pub(crate) fn cbegin(&self) -> usize {
+    |                   ^^^^^^
+
+warning: method `begin` is never used
+   --> crates/libtransmission/src/torrents.rs:120:19
+    |
+119 | impl tr_torrents {
+    | ---------------- method in this implementation
+120 |     pub(crate) fn begin(&self) -> usize {
+    |                   ^^^^^
+
+warning: method `begin__2` is never used
+   --> crates/libtransmission/src/torrents.rs:128:19
+    |
+127 | impl tr_torrents {
+    | ---------------- method in this implementation
+128 |     pub(crate) fn begin__2(&mut self) -> usize {
+    |                   ^^^^^^^^
+
+warning: method `cend` is never used
+   --> crates/libtransmission/src/torrents.rs:137:19
+    |
+136 | impl tr_torrents {
+    | ---------------- method in this implementation
+137 |     pub(crate) fn cend(&self) -> usize {
+    |                   ^^^^
+
+warning: method `end` is never used
+   --> crates/libtransmission/src/torrents.rs:146:19
+    |
+145 | impl tr_torrents {
+    | ---------------- method in this implementation
+146 |     pub(crate) fn end(&self) -> usize {
+    |                   ^^^
+
+warning: method `end__2` is never used
+   --> crates/libtransmission/src/torrents.rs:155:19
+    |
+154 | impl tr_torrents {
+    | ---------------- method in this implementation
+155 |     pub(crate) fn end__2(&mut self) -> usize {
+    |                   ^^^^^^
+
+warning: method `empty` is never used
+   --> crates/libtransmission/src/torrents.rs:173:19
+    |
+172 | impl tr_torrents {
+    | ---------------- method in this implementation
+173 |     pub(crate) fn empty(&self) -> bool {
+    |                   ^^^^^
+
+warning: trait `tr_torrents__Key` is never used
+   --> crates/libtransmission/src/torrents.rs:265:18
+    |
+265 | pub(crate) trait tr_torrents__Key {
+    |                  ^^^^^^^^^^^^^^^^
+
+warning: associated function `new__2` is never used
+  --> crates/libtransmission/src/tr_arc4.rs:50:19
+   |
+48 | impl tr_arc4 {
+   | ------------ associated function in this implementation
+49 |     // An empty key is rejected (None): upstream takes `i % key_length` with key_length 0 (UB-tr_arc4-001).
+50 |     pub(crate) fn new__2(key: &[u8]) -> Option<Self> {
+   |                   ^^^^^^
+
+warning: methods `push_back`, `add_uint16`, `add_uint16_n`, `add_uint32_n`, and `add_uint64_n` are never used
+   --> crates/libtransmission/src/tr_buffer.rs:584:8
+    |
+570 | pub(crate) trait BufferWriterBytes: BufferWriter<u8> {
+    |                  ----------------- methods in this trait
+...
+584 |     fn push_back(&mut self, ch: u8)
+    |        ^^^^^^^^^
+...
+595 |     fn add_uint16(&mut self, hs: u16) {
+    |        ^^^^^^^^^^
+...
+599 |     fn add_uint16_n(&mut self, ns: u16) {
+    |        ^^^^^^^^^^^^
+...
+607 |     fn add_uint32_n(&mut self, nl: u32) {
+    |        ^^^^^^^^^^^^
+...
+615 |     fn add_uint64_n(&mut self, nll: u64) {
+    |        ^^^^^^^^^^^^
+
+warning: associated function `new__2` is never used
+   --> crates/libtransmission/src/tr_buffer.rs:692:19
+    |
+691 | impl<const N: usize> StackBuffer<N, u8> {
+    | --------------------------------------- associated function in this implementation
+692 |     pub(crate) fn new__2<ContiguousContainer: AsRef<[u8]>>(data: &ContiguousContainer) -> Self {
+    |                   ^^^^^^
+
+warning: function `tr_getopt_ptr` is never used
+   --> crates/libtransmission/src/tr_getopt.rs:453:15
+    |
+453 | pub(crate) fn tr_getopt_ptr(usage: &[u8], args: &[&CStr], opts: &[tr_option], setme_optarg: &mut *const c_char) -> i32 {
+    |               ^^^^^^^^^^^^^
+
+warning: type alias `tr_popcnt__unsigned_T` is never used
+  --> crates/libtransmission/src/tr_popcount.rs:55:17
+   |
+55 | pub(crate) type tr_popcnt__unsigned_T<T> = <T as shim::CInt>::Unsigned;
+   |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `count` is never used
+  --> crates/libtransmission/src/tr_popcount.rs:69:19
+   |
+68 | impl<T: shim::CInt> tr_popcnt<T> {
+   | -------------------------------- associated function in this implementation
+69 |     pub(crate) fn count(v: T) -> u32 {
+   |                   ^^^^^
+
+warning: struct `tr_popcnt` is never constructed
+   --> crates/libtransmission/src/tr_popcount.rs:168:19
+    |
+168 | pub(crate) struct tr_popcnt<T> {
+    |                   ^^^^^^^^^
+
+warning: associated function `new_move` is never used
+  --> crates/libtransmission/src/tr_strbuf.rs:90:19
+   |
+88 | impl<const N: usize> tr_strbuf<N> {
+   | --------------------------------- associated function in this implementation
+89 |     // [upstream-bug: UB-tr_strbuf-001]
+90 |     pub(crate) fn new_move(other: &mut Self) -> Self {
+   |                   ^^^^^^^^
+
+warning: method `operator_move_assign` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:104:19
+    |
+103 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+104 |     pub(crate) fn operator_move_assign(&mut self, other: &mut Self) {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: method `begin` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:133:19
+    |
+132 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+133 |     pub(crate) fn begin(&mut self) -> usize {
+    |                   ^^^^^
+
+warning: method `end` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:144:19
+    |
+143 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+144 |     pub(crate) fn end(&mut self) -> usize {
+    |                   ^^^
+
+warning: method `begin__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:155:19
+    |
+154 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+155 |     pub(crate) fn begin__2(&self) -> usize {
+    |                   ^^^^^^^^
+
+warning: method `end__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:166:19
+    |
+165 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+166 |     pub(crate) fn end__2(&self) -> usize {
+    |                   ^^^^^^
+
+warning: method `at` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:178:19
+    |
+176 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+177 |     // [upstream-bug: UB-tr_strbuf-002]
+178 |     pub(crate) fn at(&mut self, pos: usize) -> &mut u8 {
+    |                   ^^
+
+warning: method `at__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:191:19
+    |
+190 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+191 |     pub(crate) fn at__2(&self, pos: usize) -> u8 {
+    |                   ^^^^^
+
+warning: method `operator_index` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:204:19
+    |
+203 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+204 |     pub(crate) fn operator_index(&mut self, pos: usize) -> &mut u8 {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `operator_index__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:217:19
+    |
+216 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+217 |     pub(crate) fn operator_index__2(&self, pos: usize) -> u8 {
+    |                   ^^^^^^^^^^^^^^^^^
+
+warning: method `ends_with` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:300:19
+    |
+299 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+300 |     pub(crate) fn ends_with(&self, x: &u8) -> bool {
+    |                   ^^^^^^^^^
+
+warning: method `ends_with__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:313:19
+    |
+312 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+313 |     pub(crate) fn ends_with__2<ContiguousRange: AsRef<[u8]>>(&self, x: &ContiguousRange) -> bool {
+    |                   ^^^^^^^^^^^^
+
+warning: method `ends_with__3` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:327:19
+    |
+326 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+327 |     pub(crate) fn ends_with__3(&self, x: &CStr) -> bool {
+    |                   ^^^^^^^^^^^^
+
+warning: method `starts_with` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:339:19
+    |
+338 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+339 |     pub(crate) fn starts_with(&self, x: &u8) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: method `starts_with__2` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:350:19
+    |
+349 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+350 |     pub(crate) fn starts_with__2<ContiguousRange: AsRef<[u8]>>(&self, x: &ContiguousRange) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `starts_with__3` is never used
+   --> crates/libtransmission/src/tr_strbuf.rs:362:19
+    |
+361 | impl<const N: usize> tr_strbuf<N> {
+    | --------------------------------- method in this implementation
+362 |     pub(crate) fn starts_with__3(&self, x: &CStr) -> bool {
+    |                   ^^^^^^^^^^^^^^
+
+warning: constant `TR_CONFIG_DIR_NAME` is never used
+   --> crates/libtransmission/src/transmission.rs:211:18
+    |
+211 | pub(crate) const TR_CONFIG_DIR_NAME: &[u8] = b"transmission";
+    |                  ^^^^^^^^^^^^^^^^^^
+
+warning: constant `TR_DEFAULT_RPC_PORT_STR` is never used
+   --> crates/libtransmission/src/transmission.rs:235:18
+    |
+235 | pub(crate) const TR_DEFAULT_RPC_PORT_STR: &[u8] = b"9091";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TR_DEFAULT_PEER_PORT_STR` is never used
+   --> crates/libtransmission/src/transmission.rs:241:18
+    |
+241 | pub(crate) const TR_DEFAULT_PEER_PORT_STR: &[u8] = b"51413";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TR_DEFAULT_PEER_SOCKET_TOS_STR` is never used
+   --> crates/libtransmission/src/transmission.rs:245:18
+    |
+245 | pub(crate) const TR_DEFAULT_PEER_SOCKET_TOS_STR: &[u8] = b"le";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TR_DEFAULT_PEER_LIMIT_GLOBAL_STR` is never used
+   --> crates/libtransmission/src/transmission.rs:247:18
+    |
+247 | pub(crate) const TR_DEFAULT_PEER_LIMIT_GLOBAL_STR: &[u8] = b"200";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TR_DEFAULT_PEER_LIMIT_TORRENT_STR` is never used
+   --> crates/libtransmission/src/transmission.rs:251:18
+    |
+251 | pub(crate) const TR_DEFAULT_PEER_LIMIT_TORRENT_STR: &[u8] = b"50";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TrHttpServerDefaultBasePath` is never used
+   --> crates/libtransmission/src/transmission.rs:258:18
+    |
+258 | pub(crate) const TrHttpServerDefaultBasePath: &[u8] = TR_DEFAULT_RPC_URL_STR;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TrHttpServerRpcRelativePath` is never used
+   --> crates/libtransmission/src/transmission.rs:260:18
+    |
+260 | pub(crate) const TrHttpServerRpcRelativePath: &[u8] = b"rpc";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `TrHttpServerWebRelativePath` is never used
+   --> crates/libtransmission/src/transmission.rs:262:18
+    |
+262 | pub(crate) const TrHttpServerWebRelativePath: &[u8] = b"web/";
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_altSpeedFunc` is never used
+   --> crates/libtransmission/src/transmission.rs:820:17
+    |
+820 | pub(crate) type tr_altSpeedFunc = Option<fn(*mut tr_session, bool, bool, *mut c_void)>;
+    |                 ^^^^^^^^^^^^^^^
+
+warning: type alias `tr_torrent_completeness_func` is never used
+    --> crates/libtransmission/src/transmission.rs:1589:17
+     |
+1589 | pub(crate) type tr_torrent_completeness_func = Option<fn(*mut tr_torrent, tr_completeness, bool, *mut c_void)>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session_ratio_limit_hit_func` is never used
+    --> crates/libtransmission/src/transmission.rs:1592:17
+     |
+1592 | pub(crate) type tr_session_ratio_limit_hit_func = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session_idle_limit_hit_func` is never used
+    --> crates/libtransmission/src/transmission.rs:1595:17
+     |
+1595 | pub(crate) type tr_session_idle_limit_hit_func = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `tr_session_metadata_func` is never used
+    --> crates/libtransmission/src/transmission.rs:1614:17
+     |
+1614 | pub(crate) type tr_session_metadata_func = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `tr_webseed_view` is never constructed
+    --> crates/libtransmission/src/transmission.rs:2071:19
+     |
+2071 | pub(crate) struct tr_webseed_view {
+     |                   ^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+    --> crates/libtransmission/src/transmission.rs:2077:19
+     |
+2076 | impl tr_webseed_view {
+     | -------------------- associated function in this implementation
+2077 |     pub(crate) fn new() -> Self {
+     |                   ^^^
+
+warning: struct `tr_torrent_view` is never constructed
+    --> crates/libtransmission/src/transmission.rs:2133:19
+     |
+2133 | pub(crate) struct tr_torrent_view {
+     |                   ^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+    --> crates/libtransmission/src/transmission.rs:2147:19
+     |
+2146 | impl tr_torrent_view {
+     | -------------------- associated function in this implementation
+2147 |     pub(crate) fn new() -> Self {
+     |                   ^^^
+
+warning: struct `EventBaseDeleter` is never constructed
+  --> crates/libtransmission/src/utils_ev.rs:40:19
+   |
+40 | pub(crate) struct EventBaseDeleter;
+   |                   ^^^^^^^^^^^^^^^^
+
+warning: type alias `evbase_unique_ptr` is never used
+  --> crates/libtransmission/src/utils_ev.rs:44:17
+   |
+44 | pub(crate) type evbase_unique_ptr = EvOwned<event_base>;
+   |                 ^^^^^^^^^^^^^^^^^
+
+warning: struct `EventDeleter` is never constructed
+  --> crates/libtransmission/src/utils_ev.rs:51:19
+   |
+51 | pub(crate) struct EventDeleter;
+   |                   ^^^^^^^^^^^^
+
+warning: type alias `event_unique_ptr` is never used
+  --> crates/libtransmission/src/utils_ev.rs:55:17
+   |
+55 | pub(crate) type event_unique_ptr = EvOwned<event>;
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: trait `EvFree` is never used
+  --> crates/libtransmission/src/utils_ev.rs:70:18
+   |
+70 | pub(crate) trait EvFree: Sized {
+   |                  ^^^^^^
+
+warning: struct `EvOwned` is never constructed
+  --> crates/libtransmission/src/utils_ev.rs:98:19
+   |
+98 | pub(crate) struct EvOwned<T: EvFree>(Option<NonNull<T>>);
+   |                   ^^^^^^^
+
+warning: associated items `new`, `get`, `reset`, `clear`, and `free_old` are never used
+   --> crates/libtransmission/src/utils_ev.rs:107:26
+    |
+ 99 | impl<T: EvFree> EvOwned<T> {
+    | -------------------------- associated items in this implementation
+...
+107 |     pub(crate) unsafe fn new(ptr: *mut T) -> Self {
+    |                          ^^^
+...
+110 |     pub(crate) fn get(&self) -> *mut T {
+    |                   ^^^
+...
+119 |     pub(crate) unsafe fn reset(&mut self, ptr: *mut T) {
+    |                          ^^^^^
+...
+125 |     pub(crate) fn clear(&mut self) {
+    |                   ^^^^^
+...
+128 |     fn free_old(old: Option<NonNull<T>>) {
+    |        ^^^^^^^^
+
+warning: method `operator_call` is never used
+   --> crates/libtransmission/src/utils_ev.rs:172:19
+    |
+171 |     impl EventBaseDeleter {
+    |     --------------------- method in this implementation
+172 |     pub(crate) fn operator_call(&self, evbase: Option<&mut event_base>) {
+    |                   ^^^^^^^^^^^^^
+
+warning: method `operator_call` is never used
+   --> crates/libtransmission/src/utils_ev.rs:188:19
+    |
+187 |     impl EventDeleter {
+    |     ----------------- method in this implementation
+188 |     pub(crate) fn operator_call(&self, event: Option<&mut event>) {
+    |                   ^^^^^^^^^^^^^
+
+warning: function `tr_strv_to_buf_slice` is never used
+   --> crates/libtransmission/src/utils.rs:914:15
+    |
+914 | pub(crate) fn tr_strv_to_buf_slice(src: &[u8], buf: &mut [u8]) -> usize {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_strv_to_buf` is never used
+   --> crates/libtransmission/src/utils.rs:933:22
+    |
+933 | pub(crate) unsafe fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
+    |                      ^^^^^^^^^^^^^^
+
+warning: function `tr_htonll` is never used
+    --> crates/libtransmission/src/utils.rs:1589:15
+     |
+1589 | pub(crate) fn tr_htonll(hostlonglong: u64) -> u64 {
+     |               ^^^^^^^^^
+
+warning: function `tr_ntohll` is never used
+    --> crates/libtransmission/src/utils.rs:1620:15
+     |
+1620 | pub(crate) fn tr_ntohll(netlonglong: u64) -> u64 {
+     |               ^^^^^^^^^
+
+warning: method `display_name__2` is never used
+  --> crates/libtransmission/src/values.rs:93:19
+   |
+71 | impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
+   | ----------------------------------------------------------- method in this implementation
+...
+93 |     pub(crate) fn display_name__2(&self, multiplier: UnitsEnum) -> &[u8] {
+   |                   ^^^^^^^^^^^^^^^
+
+warning: struct `Config` is never constructed
+   --> crates/libtransmission/src/values.rs:149:19
+    |
+149 | pub(crate) struct Config;
+    |                   ^^^^^^
+
+warning: type alias `Value__Units` is never used
+   --> crates/libtransmission/src/values.rs:153:17
+    |
+153 | pub(crate) type Value__Units<UnitsEnum> = UnitsEnum;
+    |                 ^^^^^^^^^^^^
+
+warning: methods `operator_add_assign`, `operator_mul_assign`, and `operator_div_assign` are never used
+   --> crates/libtransmission/src/values.rs:303:19
+    |
+299 | impl<U: Copy> Value<U> {
+    | ---------------------- methods in this implementation
+...
+303 |     pub(crate) fn operator_add_assign(&mut self, that: &Self) -> &mut Self {
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+310 |     pub(crate) fn operator_mul_assign(&mut self, mult: u64) -> &mut Self {
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+317 |     pub(crate) fn operator_div_assign(&mut self, mult: u64) -> &mut Self {
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: type alias `FmtOutputStream__Ch` is never used
+   --> crates/libtransmission/src/variant_json.rs:550:17
+    |
+550 | pub(crate) type FmtOutputStream__Ch = u8;
+    |                 ^^^^^^^^^^^^^^^^^^^
+
+warning: associated constants `VectorIndex` and `MapIndex` are never used
+  --> crates/libtransmission/src/variant.rs:77:22
+   |
+69 | impl tr_variant {
+   | --------------- associated constants in this implementation
+...
+77 |     pub(crate) const VectorIndex: tr_variant__Type = tr_variant__Type(tr_variant::StringViewIndex.0 + 1);
+   |                      ^^^^^^^^^^^
+78 |     pub(crate) const MapIndex: tr_variant__Type = tr_variant__Type(tr_variant::VectorIndex.0 + 1);
+   |                      ^^^^^^^^
+
+warning: method `begin` is never used
+   --> crates/libtransmission/src/variant.rs:117:19
+    |
+114 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+...
+117 |     pub(crate) fn begin(&mut self) -> usize {
+    |                   ^^^^^
+
+warning: method `begin__2` is never used
+   --> crates/libtransmission/src/variant.rs:125:19
+    |
+124 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+125 |     pub(crate) fn begin__2(&self) -> usize {
+    |                   ^^^^^^^^
+
+warning: method `cbegin` is never used
+   --> crates/libtransmission/src/variant.rs:137:19
+    |
+134 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+...
+137 |     pub(crate) fn cbegin(&self) -> usize {
+    |                   ^^^^^^
+
+warning: method `cend` is never used
+   --> crates/libtransmission/src/variant.rs:167:19
+    |
+164 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+...
+167 |     pub(crate) fn cend(&self) -> usize {
+    |                   ^^^^
+
+warning: method `operator_index` is never used
+   --> crates/libtransmission/src/variant.rs:329:19
+    |
+321 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+...
+329 |     pub(crate) fn operator_index(&mut self, key: &tr_quark) -> &mut tr_variant {
+    |                   ^^^^^^^^^^^^^^
+
+warning: method `iter_mut` is never used
+   --> crates/libtransmission/src/variant.rs:459:19
+    |
+453 | impl tr_variant__Map {
+    | -------------------- method in this implementation
+...
+459 |     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&tr_quark, &mut tr_variant)> {
+    |                   ^^^^^^^^
+
+warning: methods `as_bytes`, `as_int`, `as_bool`, and `as_real` are never used
+   --> crates/libtransmission/src/variant.rs:777:19
+    |
+770 | impl tr_variant {
+    | --------------- methods in this implementation
+...
+777 |     pub(crate) fn as_bytes(&self) -> Option<&[u8]> {
+    |                   ^^^^^^^^
+...
+780 |     pub(crate) fn as_int(&self) -> Option<i64> {
+    |                   ^^^^^^
+...
+783 |     pub(crate) fn as_bool(&self) -> Option<bool> {
+    |                   ^^^^^^^
+...
+786 |     pub(crate) fn as_real(&self) -> Option<f64> {
+    |                   ^^^^^^^
+
+warning: trait `tr_variant__VisitorMut` is never used
+   --> crates/libtransmission/src/variant.rs:977:18
+    |
+977 | pub(crate) trait tr_variant__VisitorMut {
+    |                  ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `visit` is never used
+    --> crates/libtransmission/src/variant.rs:1002:19
+     |
+1001 | impl tr_variant {
+     | --------------- method in this implementation
+1002 |     pub(crate) fn visit<Visitor: tr_variant__VisitorMut>(&mut self, mut visitor: Visitor) -> Visitor::Output {
+     |                   ^^^^^
+
+warning: method `end_offset` is never used
+    --> crates/libtransmission/src/variant.rs:1319:19
+     |
+1317 | impl tr_variant_serde {
+     | --------------------- method in this implementation
+1318 |     /// `end() - std::data(input)`: the offset of `end()` from the start of the parsed `input` (address arithmetic only).
+1319 |     pub(crate) fn end_offset(&self, input: &[u8]) -> isize {
+     |                   ^^^^^^^^^^
+
+warning: method `clone` is never used
+    --> crates/libtransmission/src/variant.rs:1702:19
+     |
+1701 | impl tr_variant {
+     | --------------- method in this implementation
+1702 |     pub(crate) fn clone(&self) -> tr_variant {
+     |                   ^^^^^
+
+warning: function `tr_variantGetInt` is never used
+    --> crates/libtransmission/src/variant.rs:1851:15
+     |
+1851 | pub(crate) fn tr_variantGetInt(var: Option<&tr_variant>, setme: Option<&mut i64>) -> bool {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantGetRaw` is never used
+    --> crates/libtransmission/src/variant.rs:1876:15
+     |
+1876 | pub(crate) fn tr_variantGetRaw(v: Option<&tr_variant>, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantGetRaw__2` is never used
+    --> crates/libtransmission/src/variant.rs:1898:15
+     |
+1898 | pub(crate) fn tr_variantGetRaw__2(v: Option<&tr_variant>, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantGetBool` is never used
+    --> crates/libtransmission/src/variant.rs:1904:15
+     |
+1904 | pub(crate) fn tr_variantGetBool(var: Option<&tr_variant>, setme: Option<&mut bool>) -> bool {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantGetReal` is never used
+    --> crates/libtransmission/src/variant.rs:1912:15
+     |
+1912 | pub(crate) fn tr_variantGetReal(var: Option<&tr_variant>, setme: Option<&mut f64>) -> bool {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictFindBool` is never used
+    --> crates/libtransmission/src/variant.rs:1936:15
+     |
+1936 | pub(crate) fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut bool>) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictFindReal` is never used
+    --> crates/libtransmission/src/variant.rs:1945:15
+     |
+1945 | pub(crate) fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut f64>) -> bool {
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictFindRaw` is never used
+    --> crates/libtransmission/src/variant.rs:2000:15
+     |
+2000 | pub(crate) fn tr_variantDictFindRaw(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usize)...
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictFindRaw__2` is never used
+    --> crates/libtransmission/src/variant.rs:2009:15
+     |
+2009 | pub(crate) fn tr_variantDictFindRaw__2(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usi...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListReserve` is never used
+    --> crates/libtransmission/src/variant.rs:2037:15
+     |
+2037 | pub(crate) fn tr_variantListReserve(var: Option<&mut tr_variant>, n_reserve: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictReserve` is never used
+    --> crates/libtransmission/src/variant.rs:2063:15
+     |
+2063 | pub(crate) fn tr_variantDictReserve(var: Option<&mut tr_variant>, n_reserve: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAdd` is never used
+    --> crates/libtransmission/src/variant.rs:2082:15
+     |
+2082 | pub(crate) fn tr_variantListAdd(var: Option<&mut tr_variant>) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddInt` is never used
+    --> crates/libtransmission/src/variant.rs:2088:15
+     |
+2088 | pub(crate) fn tr_variantListAddInt(var: Option<&mut tr_variant>, value: i64) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddReal` is never used
+    --> crates/libtransmission/src/variant.rs:2096:15
+     |
+2096 | pub(crate) fn tr_variantListAddReal(var: Option<&mut tr_variant>, value: f64) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddBool` is never used
+    --> crates/libtransmission/src/variant.rs:2104:15
+     |
+2104 | pub(crate) fn tr_variantListAddBool(var: Option<&mut tr_variant>, value: bool) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddStrView` is never used
+    --> crates/libtransmission/src/variant.rs:2121:15
+     |
+2121 | pub(crate) fn tr_variantListAddStrView(var: Option<&mut tr_variant>, value: &'static [u8]) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddRaw` is never used
+    --> crates/libtransmission/src/variant.rs:2130:15
+     |
+2130 | pub(crate) fn tr_variantListAddRaw(var: Option<&mut tr_variant>, value: &[u8]) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantListAddDict` is never used
+    --> crates/libtransmission/src/variant.rs:2146:15
+     |
+2146 | pub(crate) fn tr_variantListAddDict(var: Option<&mut tr_variant>, n_reserve: usize) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictAddKey` is never used
+    --> crates/libtransmission/src/variant.rs:2153:15
+     |
+2153 | pub(crate) fn tr_variantDictAddKey(var: Option<&mut tr_variant>, key: tr_variant__MapKey) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictAdd` is never used
+    --> crates/libtransmission/src/variant.rs:2168:15
+     |
+2168 | pub(crate) fn tr_variantDictAdd(var: Option<&mut tr_variant>, key: tr_quark) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `tr_variantDictAddReal` is never used
+    --> crates/libtransmission/src/variant.rs:2191:15
+     |
+2191 | pub(crate) fn tr_variantDictAddReal(var: Option<&mut tr_variant>, key: tr_quark, val: f64) -> *mut tr_variant {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `operator_lt` is never used
+   --> crates/libtransmission/src/verify.rs:148:19
+    |
+147 | impl tr_verify_worker__Node {
+    | --------------------------- method in this implementation
+148 |     pub(crate) fn operator_lt(&self, that: &tr_verify_worker__Node) -> bool {
+    |                   ^^^^^^^^^^^
+
+warning: constant `VCS_REVISION` is never used
+  --> crates/libtransmission/src/version.rs:12:18
+   |
+12 | pub(crate) const VCS_REVISION: &[u8] = b"0";
+   |                  ^^^^^^^^^^^^
+
+warning: constant `VCS_REVISION_NUM` is never used
+  --> crates/libtransmission/src/version.rs:14:18
+   |
+14 | pub(crate) const VCS_REVISION_NUM: i32 = 0;
+   |                  ^^^^^^^^^^^^^^^^
+
+warning: constant `VERSION_STRING_INFOPLIST` is never used
+  --> crates/libtransmission/src/version.rs:26:18
+   |
+26 | pub(crate) const VERSION_STRING_INFOPLIST: &[u8] = b"4.1.4";
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `BUILD_STRING_INFOPLIST` is never used
+  --> crates/libtransmission/src/version.rs:29:18
+   |
+29 | pub(crate) const BUILD_STRING_INFOPLIST: &[u8] = b"14718.1.499";
+   |                  ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAJOR_VERSION` is never used
+  --> crates/libtransmission/src/version.rs:31:18
+   |
+31 | pub(crate) const MAJOR_VERSION: i32 = 4;
+   |                  ^^^^^^^^^^^^^
+
+warning: constant `MINOR_VERSION` is never used
+  --> crates/libtransmission/src/version.rs:33:18
+   |
+33 | pub(crate) const MINOR_VERSION: i32 = 1;
+   |                  ^^^^^^^^^^^^^
+
+warning: constant `PATCH_VERSION` is never used
+  --> crates/libtransmission/src/version.rs:35:18
+   |
+35 | pub(crate) const PATCH_VERSION: i32 = 4;
+   |                  ^^^^^^^^^^^^^
+
+warning: constant `TR_STABLE_RELEASE` is never used
+  --> crates/libtransmission/src/version.rs:44:18
+   |
+44 | pub(crate) const TR_STABLE_RELEASE: i32 = 1;
+   |                  ^^^^^^^^^^^^^^^^^
+
+warning: method `setTimeoutDuration` is never used
+   --> crates/libtransmission/src/watchdir_base.rs:128:19
+    |
+127 | impl BaseWatchdir {
+    | ----------------- method in this implementation
+128 |     pub(crate) fn setTimeoutDuration(&mut self, timeout_duration: seconds) {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: method `retryDuration` is never used
+   --> crates/libtransmission/src/watchdir_base.rs:138:19
+    |
+137 | impl BaseWatchdir {
+    | ----------------- method in this implementation
+138 |     pub(crate) fn retryDuration(&self) -> milliseconds {
+    |                   ^^^^^^^^^^^^^
+
+warning: associated function `set_generic_rescan_interval` is never used
+  --> crates/libtransmission/src/watchdir.rs:82:19
+   |
+81 | impl dyn Watchdir {
+   | ----------------- associated function in this implementation
+82 |     pub(crate) fn set_generic_rescan_interval(interval: milliseconds) {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> crates/libtransmission/src/web_utils.rs:89:19
+   |
+88 | impl tr_url_parsed_t<'static> {
+   | ----------------------------- associated function in this implementation
+89 |     pub(crate) fn new() -> Self {
+   |                   ^^^
+
+warning: function `tr_addressIsIP` is never used
+   --> crates/libtransmission/src/web_utils.rs:253:15
+    |
+253 | pub(crate) fn tr_addressIsIP(address: Option<&std::ffi::CStr>) -> bool {
+    |               ^^^^^^^^^^^^^^
+
+warning: function `tr_urlIsValidTracker` is never used
+   --> crates/libtransmission/src/web_utils.rs:916:15
+    |
+916 | pub(crate) fn tr_urlIsValidTracker(url: &[u8]) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `scheme_bytes`, `host_bytes`, `sitename_bytes`, `path_bytes`, `query_bytes`, and `fragment_bytes` are never used
+   --> crates/libtransmission/src/web_utils.rs:956:15
+    |
+954 | impl<'a> tr_url_parsed_t<'a> {
+    | ---------------------------- methods in this implementation
+955 | /// The stored views (borrowed from the url buffer the object was parsed from).
+956 | pub(crate) fn scheme_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^^^
+...
+959 | pub(crate) fn host_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^
+...
+962 | pub(crate) fn sitename_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^^^^^
+...
+965 | pub(crate) fn path_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^
+...
+968 | pub(crate) fn query_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^^
+...
+971 | pub(crate) fn fragment_bytes(&self) -> &'a [u8] {
+    |               ^^^^^^^^^^^^^^
+
+warning: methods `base`, `base_mut`, and `get_view` are never used
+  --> crates/libtransmission/src/webseed.rs:54:8
+   |
+53 | pub(crate) trait tr_webseed__virtual: crate::peer_common::tr_peer__virtual {
+   |                  ------------------- methods in this trait
+54 |     fn base(&self) -> &tr_webseed;
+   |        ^^^^
+55 |     fn base_mut(&mut self) -> &mut tr_webseed;
+   |        ^^^^^^^^
+56 |     fn get_view(&self) -> tr_webseed_view;
+   |        ^^^^^^^^
+
+warning: associated function `new` is never used
+  --> crates/libtransmission/src/webseed.rs:73:8
+   |
+68 | impl ConnectionLimiter {
+   | ---------------------- associated function in this implementation
+...
+73 |     fn new() -> Self {
+   |        ^^^
+
+warning: method `is_empty` is never used
+   --> crates/libtransmission/src/webseed.rs:191:8
+    |
+161 | impl TaskSlab {
+    | ------------- method in this implementation
+...
+191 |     fn is_empty(&self) -> bool {
+    |        ^^^^^^^^
+
+warning: method `get_view` is never used
+   --> crates/libtransmission/src/webseed.rs:440:8
+    |
+384 | impl tr_webseed_impl {
+    | -------------------- method in this implementation
+...
+440 |     fn get_view(&self) -> tr_webseed_view {
+    |        ^^^^^^^^
+
+warning: variant `RequestCanceled` is never constructed
+    --> crates/libtransmission/src/rpc_http.rs:7257:5
+     |
+7253 | pub(crate) enum MessageReadStatus {
+     |                 ----------------- variant in this enum
+...
+7257 |     RequestCanceled,
+     |     ^^^^^^^^^^^^^^^
+     |
+     = note: `MessageReadStatus` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Timeout`, `BufferError`, and `RequestCancel` are never constructed
+    --> crates/libtransmission/src/rpc_http.rs:7264:5
+     |
+7263 | pub(crate) enum EvhttpRequestError {
+     |                 ------------------ variants in this enum
+7264 |     Timeout,
+     |     ^^^^^^^
+...
+7267 |     BufferError,
+     |     ^^^^^^^^^^^
+7268 |     RequestCancel,
+     |     ^^^^^^^^^^^^^
+     |
+     = note: `EvhttpRequestError` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `evhttp_uri_parse` is never used
+     --> crates/libtransmission/src/rpc_http.rs:13648:15
+      |
+13648 | pub(crate) fn evhttp_uri_parse(source_uri: &[u8]) -> Option<EvhttpUri> {
+      |               ^^^^^^^^^^^^^^^^
+
+warning: method `local_addr` is never used
+   --> crates/libtransmission/src/rpc_conn.rs:102:19
+    |
+ 82 | impl Listener {
+    | ------------- method in this implementation
+...
+102 |     pub(crate) fn local_addr(&self) -> Option<std::net::SocketAddr> {
+    |                   ^^^^^^^^^^
+
+warning: methods `conn_count` and `local_addr` are never used
+   --> crates/libtransmission/src/rpc_conn.rs:327:19
+    |
+277 | impl HttpServer {
+    | --------------- methods in this implementation
+...
+327 |     pub(crate) fn conn_count(&self) -> usize {
+    |                   ^^^^^^^^^^
+...
+332 |     pub(crate) fn local_addr(&self) -> Option<std::net::SocketAddr> {
+    |                   ^^^^^^^^^^
+
+warning: method `len` is never used
+   --> crates/libtransmission/src/rpc_conn.rs:730:19
+    |
+728 | impl CloseFlush {
+    | --------------- method in this implementation
+729 |     /// Connections still to be flushed.
+730 |     pub(crate) fn len(&self) -> usize {
+    |                   ^^^
+
+warning: function `event_of` is never used
+  --> crates/libtransmission/src/ev_loop.rs:76:4
+   |
+76 | fn event_of(key: usize) -> Option<(Arc<LoopCore>, u64)> {
+   |    ^^^^^^^^
+
+warning: variant `Once` is never constructed
+   --> crates/libtransmission/src/ev_loop.rs:139:5
+    |
+135 | enum EvCb {
+    |      ---- variant in this enum
+...
+139 |     Once(Option<Box<dyn FnOnce(i32, i16) + Send>>),
+    |     ^^^^
+
+warning: methods `del` and `registry_clone` are never used
+    --> crates/libtransmission/src/ev_loop.rs:995:8
+     |
+ 363 | impl LoopCore {
+     | ------------- methods in this implementation
+...
+ 995 |     fn del(&self, id: u64) -> i32 {
+     |        ^^^
+...
+1280 |     pub(crate) fn registry_clone(&self) -> std::io::Result<mio::Registry> {
+     |                   ^^^^^^^^^^^^^^
+
+warning: methods `run`, `once_now`, and `am_in_loop_thread` are never used
+    --> crates/libtransmission/src/ev_loop.rs:1316:26
+     |
+1292 | impl EvLoop {
+     | ----------- methods in this implementation
+...
+1316 |     pub(crate) unsafe fn run(&self, flags: i32) -> i32 {
+     |                          ^^^
+...
+1325 |     pub(crate) fn once_now(&self, f: Box<dyn FnOnce() + Send>) -> i32 {
+     |                   ^^^^^^^^
+...
+1329 |     pub(crate) fn am_in_loop_thread(&self) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^
+
+warning: struct `event` is never constructed
+    --> crates/libtransmission/src/ev_loop.rs:1449:23
+     |
+1449 |     pub(crate) struct event {
+     |                       ^^^^^
+
+warning: type alias `evutil_socket_t` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1454:21
+     |
+1454 |     pub(crate) type evutil_socket_t = c_int;
+     |                     ^^^^^^^^^^^^^^^
+
+warning: type alias `event_callback_fn` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1457:21
+     |
+1457 |     pub(crate) type event_callback_fn = Option<unsafe extern "C" fn(evutil_socket_t, c_short, *mut c_void)>;
+     |                     ^^^^^^^^^^^^^^^^^
+
+warning: constant `EV_TIMEOUT` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1459:22
+     |
+1459 |     pub(crate) const EV_TIMEOUT: u32 = 1;
+     |                      ^^^^^^^^^^
+
+warning: constant `EV_SIGNAL` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1462:22
+     |
+1462 |     pub(crate) const EV_SIGNAL: u32 = 8;
+     |                      ^^^^^^^^^
+
+warning: constant `EV_PERSIST` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1463:22
+     |
+1463 |     pub(crate) const EV_PERSIST: u32 = 16;
+     |                      ^^^^^^^^^^
+
+warning: constant `EV_ET` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1464:22
+     |
+1464 |     pub(crate) const EV_ET: u32 = 32;
+     |                      ^^^^^
+
+warning: constant `EV_CLOSED` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1465:22
+     |
+1465 |     pub(crate) const EV_CLOSED: u32 = 128;
+     |                      ^^^^^^^^^
+
+warning: function `event_base_got_exit` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1557:19
+     |
+1557 |     pub(crate) fn event_base_got_exit(base: *mut event_base) -> c_int {
+     |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: function `event_base_got_break` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1562:19
+     |
+1562 |     pub(crate) fn event_base_got_break(_base: *mut event_base) -> c_int {
+     |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `event_new` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1575:26
+     |
+1575 |     pub(crate) unsafe fn event_new(base: *mut event_base, fd: c_int, what: c_short, cb: event_callback_fn, arg: *mut c_void) -> *m...
+     |                          ^^^^^^^^^
+
+warning: function `event_base_once` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1607:26
+     |
+1607 |     pub(crate) unsafe fn event_base_once(base: *mut event_base, fd: c_int, what: c_short, cb: event_callback_fn, arg: *mut c_void,...
+     |                          ^^^^^^^^^^^^^^^
+
+warning: function `event_add` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1664:26
+     |
+1664 |     pub(crate) unsafe fn event_add(ev: *mut event, tv: *const timeval) -> c_int {
+     |                          ^^^^^^^^^
+
+warning: function `event_del` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1672:19
+     |
+1672 |     pub(crate) fn event_del(ev: *mut event) -> c_int {
+     |                   ^^^^^^^^^
+
+warning: function `event_free` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1679:19
+     |
+1679 |     pub(crate) fn event_free(ev: *mut event) {
+     |                   ^^^^^^^^^^
+
+warning: function `event_active` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1685:19
+     |
+1685 |     pub(crate) fn event_active(ev: *mut event, res: c_int, _ncalls: c_short) {
+     |                   ^^^^^^^^^^^^
+
+warning: function `event_pending` is never used
+    --> crates/libtransmission/src/ev_loop.rs:1692:19
+     |
+1692 |     pub(crate) fn event_pending(ev: *const event, what: c_short, tv: *mut timeval) -> c_int {
+     |                   ^^^^^^^^^^^^^
+
+warning: function `probe_a_value` is never used
+ --> crates/libtransmission/src/macro_probe_a.rs:6:15
+  |
+6 | pub(crate) fn probe_a_value() -> i32 {
+  |               ^^^^^^^^^^^^^
+
+warning: function `compareSecondField` is never used
+   --> crates/utils/src/show.rs:363:4
+    |
+363 | fn compareSecondField(l: &[u8], r: &[u8]) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `from_raw` is never used
+   --> crates/daemon/src/daemon.rs:108:26
+    |
+100 | impl SessionRef {
+    | --------------- associated function in this implementation
+...
+108 |     pub(crate) unsafe fn from_raw(session: *mut tr_session) -> SessionRef {
+    |                          ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `on_file_added` is never used
+   --> crates/daemon/src/daemon.rs:396:15
+    |
+396 | pub(crate) fn on_file_added(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir__Action {
+    |               ^^^^^^^^^^^^^
+
+warning: function `status_err` is never used
+  --> tools/difftest/src/bin/../common.rs:52:8
+   |
+52 | pub fn status_err(o: &mut String, err: &tr_error) {
+   |        ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `refuse_closed_stdout` is never used
+  --> tools/difftest/src/common.rs:63:8
+   |
+63 | pub fn refuse_closed_stdout() {
+   |        ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `dh_with_peer` is never used
+  --> tools/difftest/src/common.rs:85:8
+   |
+85 | pub fn dh_with_peer(
+   |        ^^^^^^^^^^^^
+
+warning: function `status_err` is never used
+  --> tools/difftest/src/bin/../common.rs:52:8
+   |
+52 | pub fn status_err(o: &mut String, err: &tr_error) {
+   |        ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+

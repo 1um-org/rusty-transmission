@@ -30,8 +30,8 @@ rev_no = [t for t in review if t[2].startswith("NOT")]
 comp_rev = sum(1 for r in rows if r["item"] in revnames)
 p = print
 p(f"# Dead-code removal log (DC-01 -> DC-02..DC-04)\n")
-p(f"**PRELIMINARY (B99, port {base}): refreshed at the DC step after the RS units.** Nothing in this log has been removed; the commit column stays empty until DC-02/DC-03.\n")
-p("Rerun: `tools/dc01/dc01.py` (see its header), then `tools/dc01/mklog.py`. Raw rustc output: `docs/audit/batches/B99/DC-01-rustc.txt`.\n")
+p(f"**Refreshed by B118 (COORD 118) on C115 {base} after the RS units.** Nothing in this log has been removed; the commit column stays empty until DC-02/DC-03.\n")
+p("Rerun: `tools/dc01/dc01.py` (see its header), then `tools/dc01/mklog.py`. Raw rustc output: `docs/audit/batches/B118/DC-01-rustc.txt`.\n")
 p("## Method\n")
 p("- Scratch copy of `port` (detached worktree, never committed): `allow(dead_code)` lifted in every crate (libtransmission `lib.rs` through `tools/gen-mods/gen_mods.py`), then every `pub` item, field and `pub use` re-export of libtransmission, daemon and utils turned into `pub(crate)` (`pub mod` and glob re-exports stay). `cargo check --workspace --keep-going` was repeated, and every item a downstream crate (daemon, utils bins, difftest, `subprocess-test`) names was set back to `pub`, until no privacy error was left. A `pub use` re-export is therefore not a use (PD-3): only an item that a downstream crate names itself stays public. FFI/`#[no_mangle]` exports count as uses (rustc does not report them).")
 p("- The final non-test `cargo build --workspace` (no cfg(test)) gave the `dead_code` warnings below; every item here has no use in the non-test build of any binary or library crate.")
