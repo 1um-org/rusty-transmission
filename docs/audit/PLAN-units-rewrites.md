@@ -20,31 +20,37 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `#[repr(u8)]` `MemoryUnits`/`StorageUnits`/`SpeedUnits` as distinct types, `Value<U> { base: u64, PhantomData<U> }` with `std::ops` and derived `Ord`, `to_string() -> String` from one precision table; public names kept as thin aliases.
 - Where: `values.rs`.
 - Low · values_test, utils_test formatter cases, GRPC `units` · none · y · sonnet · S
+- Status: done (D-2002).
 
 ### RW-03 benc parser + variant_benc parse half (variant R1)
 - Design: `parse<'a, H: Handler<'a>>(input: &'a [u8], stack, h) -> Result<usize, BencError>`, `BencError` Display = today's messages + errno map, `Context<'a>` with offsets, handler callbacks return `Result<(), Cancel>`; variant_benc uses the owned-stack builder from UNS-12.
 - Where: `benc.rs:181-955`; `variant_benc.rs:81-492`; handler impls `torrent_metainfo.rs:1857-1879`, `announcer_http.rs:856-878`.
 - Medium · GP (same corpus, same results), benc_test, variant_test, torrent_metainfo_test, GM(benc suites) · BUG-32, UNS-12 · n (variant files) · sonnet · M
+- Status: done (D-669, D-5140, D-673).
 
 ### RW-04 variant_json (variant R2)
 - Design: owned-stack builder behind the existing shim reader (MaxDepth kept; move the cap into `Reader`), one recursive `write_value<W: JsonOut>`, `JsonOut` implemented by one macro for Writer and PrettyWriter; NaN/inf → `null` kept; dead `copy` flag removed.
 - Where: `variant_json.rs`; `shim/rapidjson.rs:1568-1874` writer duplication.
 - Low-medium · GP, GRPC, json_test · RW-03 · n · sonnet · M
+- Status: done (D-669, D-5140, D-673).
 
 ### RW-05 variant API layer (variant R3)
 - Design: `enum Val { Empty, Null, Bool, Int, Real, Str(Vec<u8>), StaticStr(&'static [u8]), List, Map }`, `From<T>` replaces `tr_variant__Val`, lifetime-tied accessors, `value_if::<T>` kept as thin generic (no churn at ~395 sites); `tr_variantDict*` become one-line `Option` wrappers; one `begin/end`, `find`, `visit`.
 - Where: `variant.rs` (API, not the enum storage semantics).
 - Medium · variant_test, serializer_tests, GP, GRPC, GS smoke · BUG-31, UNS-12, RW-04 · n · sonnet · L
+- Status: done (D-673, D-675).
 
 ### RW-06 serializer (variant R4)
 - Design: `trait Convert { load(&tr_variant) -> Option<Self>; save(&self) -> tr_variant }` with blanket impls; `table_lookup<E>(&[(&[u8], E)], v)` for the six enum converters; `Converters::add` registry kept (`RwLock`); `Field` typed on `Owner`; one recursive tuple macro.
 - Where: `serializer.rs` (64 tuple impls, `:725-1813`).
 - Medium · serializer_tests, session settings round-trip, GRPC `session-get`/`session-set` byte-identical · BUG-33, BUG-19, RW-05 · n · sonnet · M
+- Status: done (D-673, D-675).
 
 ### RW-07 `MetainfoHandler` (metainfo R1)
 - Design: `MetainfoHandler<'a> { tm: &'a mut tr_torrent_metainfo, info_span: Option<(usize, usize)> }`, callbacks `Result<(), tr_error>`, key paths in one `const` table of `(&[&[u8]], Action)`, `finish` keeps BUG-26 checks. Removes ~54 unsafe and 64 single-constant impl blocks.
 - Where: `torrent_metainfo.rs:590-1880`.
 - Medium (.torrent parser; info-hash must not change) · GP (same results incl. BUG-26 deltas), info-hash equality on all assets, torrent_metainfo_test, torrent_magnet_test · RW-03, BUG-26 · y · sonnet · M
+- Status: done (D-669, D-5140, D-673).
 
 ### RW-16 `resume.rs` load/save (metainfo R3)
 - Design: `load(&mut tr_torrent)`, `save(&tr_torrent)`; one `load_field(map, fields, flag, key, |tor, v| ..)` with range checks (subsumes BUG-28 helper); one per-file list builder/loader with a shared alignment prelude; `FileListAlignment` enum.
@@ -83,6 +89,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `enum UpnpState` with exhaustive match, per-state methods, `Proto::{Tcp,Udp}` loop, one error-log helper; `tr_upnp` owned as `Box`.
 - Where: `port_forwarding_upnp.rs:514-800`.
 - Medium (no router in CI) · stubbed miniupnpc seam test identical log/results before and after, GDC smoke · BUG-43d, UNS-17b · y · sonnet · M
+- Status: done (D-645).
 
 ## Peer layer
 
@@ -221,6 +228,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Item (A91 R3 code review N-1, OWNER via COORD 102, wave 2): rpcimpl `session_mut` forms a whole-session `&mut tr_session` (C6s residual); rpcimpl.rs:331 (38 uses, including rpcimpl.rs:889 `session_mut(session).torrents()`) overlaps a curl-thread `&tr_torrents` read wherever it runs without the session lock, the same SB pattern BUG-94 R3 removed for `tr_torrent` bytes. The form is pre-existing and R3 did not change it, so it is homed here as a wave 2 C6s follow-up, not against R3.
 - Status (A106, wave 2): S4 (tr_web owns its mediator), S5 (tr_lpd owns its mediator Box), R (rpcimpl getTorrents/torrentGet through `session_ref()`), U (tr_udp_core `session()` SAFETY text) and the W0 goldens (W1, W2, W4, W4b, W5, W7, W8; 12 mutations killed, `RW-19c-W0-pass.log`, `RW-19c-W0-mutations.log`) done on branch A106-S45. Ran: S4/S5 module tests (`S45-S4-t-*.log`, `S45-S5-t-*.log`), check logs (`S45-*`, `S45b-*`), integration `I1-*`, `I2-*` (`I1-t-rw19c_wave2.log`, `I2-t-rw19c_wave2.log`). Code review RC45 (`RW-19c-wave2-code-review.md`): accept with changes; M1 (tr_lpd.rs:559 SAFETY) and S1/S2 done in S45b (`1fae5200c`, `e3528bb68`), S3 (contract text names closeImplPart2, whoever lands second) has no commit on the branch. S4 test setup lines: `S4-locked-lines.patch` (D-647, applied uncommitted, committed with the rebase onto the test cell). After the rebase onto C100 4d2fb2ff the `rw19c_regress` and `rw19c_wave2_regress` goldens pass in `RB1-tests-lib.log` and `RB1-tests-rw31f.log`. Integrated on the cell branch; DONE: gated on 0ba2ba9a9 (docs/audit/batches/A106/GATE-A114*.md), landed with cell A106 (D-12002).
 - Adds (C100, D-10600 Q1): items 1, 12 and the data part of item 3 (the texts moved from RW-19, entry RW-19 above) are this unit's; RW-31f is the prerequisite and has landed the registry (SessionLoops, S4c: run/queue/lock part of item 3 done, R1 closed); tr_lpd.rs reserved lines are 545-551, 627-651, 1352 after RW-31f S4b.
+- Status: done (D-12002).
 
 ### RW-19d whole-session `&mut tr_session` without the session lock (A106; reach A106-A19d 377b2b3e, design A106-D19d 2852be97, review A106-RD19d 3994031c; OWNER D-19062)
 - Design: where another thread reads the session (the curl thread's locked `clamp` field-place read of `torrents_`), no
@@ -333,11 +341,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `tests/test_fixtures.rs` (48 unsafe).
 - Low · whole libtransmission suite · BUG-50c, UNS-16 · n (every test file imports it: run alone) · sonnet · M
 - Adds (D-19027): test_fixtures `depthFirstWalk`, `rimraf`, `blockingFileWrite` and `sync()` (the UNS-16 rests) -> RW-29 (D-19027).
+- Status: done (D-1904).
 
 ### RW-30 `scripts/soak-long.sh` (tools R1)
 - Design: `soak.sh` takes `PROJ`, data root, image tags, `SOAK_TIMEOUT` from env; `soak-long.sh` is a ~10-line wrapper that snapshots images/binary/tools; compose parametrised by env (no sed).
 - Where: `scripts/soak-long.sh`, `scripts/soak.sh`, `docker/soak/compose.yml`.
 - Low-medium · `SOAK_TIMEOUT=600` run through both entry points: compose/info/status diff empty except intended; output paths `target/soak-long`, `ci-logs/soak-long` unchanged · HK-07, HK-08 · y · sonnet · S
+- Status: done (D-637, D-4140, D-661).
 
 ## libevent → mio (deps step 7, PD-7). Last in category 3.
 
@@ -385,7 +395,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - Where: `crates/libtransmission/src/rpcimpl.rs`, 10 test files, `tr_rpc_idle_data` literal.
 - Exception: the changed test lines are listed in the unit record as an OWNER-accepted exception (D-19048 Q8).
 - High · G0, GRPC, the 10 changed test files · RW-31d-U prerequisites: none beyond RW-31b · n · sonnet · S
-- Status (C97, D-10303): **not started**. Starts only after track A's wave 2 lands on `port` (D-10303); READ only until then; ranges re-taken from `port` at that time. Unsafe delta is **-1** (D-10301 (C): the rpcimpl.rs:1267 `AssertSend` goes once the reply closure is `Send`; the `ManuallyDrop` leak stays and is recorded). The "unsafe delta 0" in What above is superseded by this line.
+- Status (C97, D-10303): **done (C97 landed 7123c407, D-19055)**. Starts only after track A's wave 2 lands on `port` (D-10303); READ only until then; ranges re-taken from `port` at that time. Unsafe delta is **-1** (D-10301 (C): the rpcimpl.rs:1267 `AssertSend` goes once the reply closure is `Send`; the `ManuallyDrop` leak stays and is recorded). The "unsafe delta 0" in What above is superseded by this line.
 
 ### RW-31e daemon signals on `signal-hook-mio`
 - What: replace `signalfd`/`event_new` signal handling; event base guard goes.
