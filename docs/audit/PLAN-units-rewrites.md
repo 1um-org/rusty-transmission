@@ -20,37 +20,37 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `#[repr(u8)]` `MemoryUnits`/`StorageUnits`/`SpeedUnits` as distinct types, `Value<U> { base: u64, PhantomData<U> }` with `std::ops` and derived `Ord`, `to_string() -> String` from one precision table; public names kept as thin aliases.
 - Where: `values.rs`.
 - Low · values_test, utils_test formatter cases, GRPC `units` · none · y · sonnet · S
-- Status: done (D-2002).
+- Status: done in part (D-2002, D-636; the rest is RW-02b).
 
 ### RW-03 benc parser + variant_benc parse half (variant R1)
 - Design: `parse<'a, H: Handler<'a>>(input: &'a [u8], stack, h) -> Result<usize, BencError>`, `BencError` Display = today's messages + errno map, `Context<'a>` with offsets, handler callbacks return `Result<(), Cancel>`; variant_benc uses the owned-stack builder from UNS-12.
 - Where: `benc.rs:181-955`; `variant_benc.rs:81-492`; handler impls `torrent_metainfo.rs:1857-1879`, `announcer_http.rs:856-878`.
 - Medium · GP (same corpus, same results), benc_test, variant_test, torrent_metainfo_test, GM(benc suites) · BUG-32, UNS-12 · n (variant files) · sonnet · M
-- Status: done (D-669, D-5140, D-673).
+- Status: done (D-5110, D-673).
 
 ### RW-04 variant_json (variant R2)
 - Design: owned-stack builder behind the existing shim reader (MaxDepth kept; move the cap into `Reader`), one recursive `write_value<W: JsonOut>`, `JsonOut` implemented by one macro for Writer and PrettyWriter; NaN/inf → `null` kept; dead `copy` flag removed.
 - Where: `variant_json.rs`; `shim/rapidjson.rs:1568-1874` writer duplication.
 - Low-medium · GP, GRPC, json_test · RW-03 · n · sonnet · M
-- Status: done (D-669, D-5140, D-673).
+- Status: done (D-5120, D-673).
 
 ### RW-05 variant API layer (variant R3)
 - Design: `enum Val { Empty, Null, Bool, Int, Real, Str(Vec<u8>), StaticStr(&'static [u8]), List, Map }`, `From<T>` replaces `tr_variant__Val`, lifetime-tied accessors, `value_if::<T>` kept as thin generic (no churn at ~395 sites); `tr_variantDict*` become one-line `Option` wrappers; one `begin/end`, `find`, `visit`.
 - Where: `variant.rs` (API, not the enum storage semantics).
 - Medium · variant_test, serializer_tests, GP, GRPC, GS smoke · BUG-31, UNS-12, RW-04 · n · sonnet · L
-- Status: done (D-673, D-675).
+- Status: done (D-5400, D-675).
 
 ### RW-06 serializer (variant R4)
 - Design: `trait Convert { load(&tr_variant) -> Option<Self>; save(&self) -> tr_variant }` with blanket impls; `table_lookup<E>(&[(&[u8], E)], v)` for the six enum converters; `Converters::add` registry kept (`RwLock`); `Field` typed on `Owner`; one recursive tuple macro.
 - Where: `serializer.rs` (64 tuple impls, `:725-1813`).
 - Medium · serializer_tests, session settings round-trip, GRPC `session-get`/`session-set` byte-identical · BUG-33, BUG-19, RW-05 · n · sonnet · M
-- Status: done (D-673, D-675).
+- Status: done (D-5410, D-675).
 
 ### RW-07 `MetainfoHandler` (metainfo R1)
 - Design: `MetainfoHandler<'a> { tm: &'a mut tr_torrent_metainfo, info_span: Option<(usize, usize)> }`, callbacks `Result<(), tr_error>`, key paths in one `const` table of `(&[&[u8]], Action)`, `finish` keeps BUG-26 checks. Removes ~54 unsafe and 64 single-constant impl blocks.
 - Where: `torrent_metainfo.rs:590-1880`.
 - Medium (.torrent parser; info-hash must not change) · GP (same results incl. BUG-26 deltas), info-hash equality on all assets, torrent_metainfo_test, torrent_magnet_test · RW-03, BUG-26 · y · sonnet · M
-- Status: done (D-669, D-5140, D-673).
+- Status: done (D-5130, D-5140, D-673).
 
 ### RW-16 `resume.rs` load/save (metainfo R3)
 - Design: `load(&mut tr_torrent)`, `save(&tr_torrent)`; one `load_field(map, fields, flag, key, |tor, v| ..)` with range checks (subsumes BUG-28 helper); one per-file list builder/loader with a shared alignment prelude; `FileListAlignment` enum.
@@ -341,13 +341,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `tests/test_fixtures.rs` (48 unsafe).
 - Low · whole libtransmission suite · BUG-50c, UNS-16 · n (every test file imports it: run alone) · sonnet · M
 - Adds (D-19027): test_fixtures `depthFirstWalk`, `rimraf`, `blockingFileWrite` and `sync()` (the UNS-16 rests) -> RW-29 (D-19027).
-- Status: done (D-1904).
+- Status: done (D-9701, D-9790: B89 gate passed, RW-29).
 
 ### RW-30 `scripts/soak-long.sh` (tools R1)
 - Design: `soak.sh` takes `PROJ`, data root, image tags, `SOAK_TIMEOUT` from env; `soak-long.sh` is a ~10-line wrapper that snapshots images/binary/tools; compose parametrised by env (no sed).
 - Where: `scripts/soak-long.sh`, `scripts/soak.sh`, `docker/soak/compose.yml`.
 - Low-medium · `SOAK_TIMEOUT=600` run through both entry points: compose/info/status diff empty except intended; output paths `target/soak-long`, `ci-logs/soak-long` unchanged · HK-07, HK-08 · y · sonnet · S
-- Status: done (D-637, D-4140, D-661).
+- Status: done (D-637: RW-30 closed on `port`).
 
 ## libevent → mio (deps step 7, PD-7). Last in category 3.
 
@@ -411,9 +411,10 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - Adds (A88, D-19038): per-call session context for mediators (item 1), the cross-thread run/queue/lock raw forms (item 3) and the announcer's stored `*mut tr_session` (item 12, from D-19027) need the driver to own the session.
 - Adds (B94, D-10017): driver-coupled RS-12 spots left untouched: tr_udp.rs `event_callback` (the `match` on the first bytes of a packet, `if let` for dht_/announcer_udp_) and the `watch_udp_socket`/`event_add_or_close`/`FdWatch` registration in `tr_udp_core::new`, with the `open_udp_socket(family)` twin helper that shares it; tr_lpd.rs `onCanRead` and its registration in `initImpl` (event_new/event_add) -> RW-31f (D-10017).
 - Add (A98, D-10404): residual R1 of BUG-94/S10: the curl thread retags `&mut session_thread_` (same pattern as DEV session.603); docs/audit/batches/A98/BUG-94-S10-design.md (branch A98-D10).
-- Status (C100, COORD 104, D-10600..D-10611, D-11000..D-11003): done in stages S0-S4d (landed, D-11800). S0 goldens (50 tests, D-10602), S1 `ev_loop.rs` beside libevent (D-10609), S2 the flip (D-11000; mutations 26/26, T 10/10, R 15/15), S3 `tr-libevent-sys` non-member crate (D-11001; workspace 2337 -> 2334 = the 3 link.rs tests, all with counterparts), S4b tr_udp `on_readable` and the tr_lpd closure, S4a daemon main loop native, S4c session loop registry (R1 closed; the run/queue/lock part of RW-19 item 3 done), S4d getaddrinfo (D-11002, D-11003). Unsafe 1948 -> 2015 on port 34b6d4e3: production -38 (design -39), tests +105 (design about +57: S0 +47, S1 unit tests +43, S4 modules +15); per file in docs/audit/batches/C100/RW-31f-unit-record.md sec. 2. Loop entries and timeval functions are `unsafe fn` under the loop-thread contract (D-10603). RW-19 items 1, 12 and the data part of item 3 are RW-19c (track A, D-10600 Q1; RW-31f is its prerequisite). The BUG-95 soundness gap of the safe timer API is opened (D-10604, home A94 step 1). RS-12 `open_udp_socket` skipped. Record: docs/audit/batches/C100/RW-31f-unit-record.md (stage records S0-S4d beside it); DEV rows partly waiting for code anchors (record sec. 9).
+- Status (C100, COORD 104, D-10600..D-10611, D-11000..D-11003): done in stages S0-S4d (landed, D-11800, D-19067). S0 goldens (50 tests, D-10602), S1 `ev_loop.rs` beside libevent (D-10609), S2 the flip (D-11000; mutations 26/26, T 10/10, R 15/15), S3 `tr-libevent-sys` non-member crate (D-11001; workspace 2337 -> 2334 = the 3 link.rs tests, all with counterparts), S4b tr_udp `on_readable` and the tr_lpd closure, S4a daemon main loop native, S4c session loop registry (R1 closed; the run/queue/lock part of RW-19 item 3 done), S4d getaddrinfo (D-11002, D-11003). Unsafe 1948 -> 2015 on port 34b6d4e3: production -38 (design -39), tests +105 (design about +57: S0 +47, S1 unit tests +43, S4 modules +15); per file in docs/audit/batches/C100/RW-31f-unit-record.md sec. 2. Loop entries and timeval functions are `unsafe fn` under the loop-thread contract (D-10603). RW-19 items 1, 12 and the data part of item 3 are RW-19c (track A, D-10600 Q1; RW-31f is its prerequisite). The BUG-95 soundness gap of the safe timer API is opened (D-10604, home A94 step 1). RS-12 `open_udp_socket` skipped. Record: docs/audit/batches/C100/RW-31f-unit-record.md (stage records S0-S4d beside it); DEV rows partly waiting for code anchors (record sec. 9).
 
 ### RW-02b `values.rs`, rest of RW-02 (D-636)
 - Design: the part of RW-02 not done in C14 (D-2002): `#[repr(u8)]` unit enums, a distinct `StorageUnits` type, a single type parameter `Value<U>`, `to_string() -> String`; `values_test` uses of the inherent `to_string(buf)` adapted with the same assertions; `tools/difftest/src/bin/difftest-lib.rs` call sites adapted.
 - Where: `values.rs`; `tests/values_test.rs`; `tools/difftest/src/bin/difftest-lib.rs`.
 - Low · values_test, utils_test formatter cases, GT, GU, GL, GRPC `units` · RW-02 (partial, on `port`); `difftest-lib.rs` free of track A · n (difftest-lib.rs) · sonnet · S
+- Status: done (D-2403, D-640: on `port` from track C).

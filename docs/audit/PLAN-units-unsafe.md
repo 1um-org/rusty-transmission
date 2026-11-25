@@ -126,7 +126,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: cache takes `&tr_torrents` per call (no stored `*mut`), `extend_from_slice` joins, `read_block(&mut self, tor, loc, &mut [u8])`; `watchdir.rs:263` local copy; watchdir_inotify `io::Error`, struct literal; tests: safe fixture accessors, `std::os::unix::fs::{symlink, PermissionsExt}`, `hard_link`, `Watchdir::set_retry_duration` instead of the layout cast.
 - Where: `cache.rs:352-523`; `watchdir.rs:263`; `watchdir_inotify.rs:96-360`; tests `open_files_test` (30), `rename_test` (~40), `move_test` (22), `file_test` (16), `watchdir_test` (5), `copy_test`, `remove_test`.
 - Removes ~20 + ~110 tests. Low · G0, GK, GS · BUG-35, BUG-38, UNS-13a · n (cache.rs with RW-11) · sonnet · M
-- Status: done (D-3790).
+- Status: done (D-3721, D-3790).
 
 ### UNS-14 net/web_utils/ip_cache/blocklist local (net-web rows except the rewrites)
 - What: `in6_addr` literal and byte compares; `tr_url_parsed_t<'a>`; `tr_webGetResponseStr -> &'static CStr`; ip_cache owned `Box<dyn Mediator>` + `new_cyclic` + `WeakPtr` timers; blocklist `io::Error`, `save(&[..])`, explicit 40-byte record decoder; tests: safe `SessionTest::session()`, `thread::scope`, owned cache.
@@ -143,6 +143,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Removes ~45 + ~38 tests. Low · G0, GL, GPe · BUG-44, BUG-45, BUG-49 · y · sonnet · M
 - Status (C55, D-6110): rest done; raw wrappers deleted where no caller was left; `tzset` FFI in log.rs tests stays (no safe std form); kept wrappers listed in D-6110.
 - Status (B79, D-8501): tzset part done; shim stdout part open, needs a ruling on D-045.
+- Status: partial (D-660: UNS-15 on `port` at f562e10f; D-6190: rest on `port`; D-19020: tzset part landed); the shim stdout part is open (D-8501).
 
 ### UNS-16 shim local (shim U7, U8, U9, U11, U12, U14)
 - What: `system_clock`/`steady_clock` on `SystemTime`/`Instant` (after a grep that no caller compares with libevent monotonic values); errno read via `io::Error::last_os_error`; test_fixtures std `fs`/`env`/`write_all`; `TestInfo::name() -> &CStr`; route all stdout/stderr through `std::io` (removes `extern "C" static stdout/stderr` in 5 files, keeps D-045 ordering with one buffer); test sites.
@@ -165,7 +166,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `EvOwned<T: EvFree>(NonNull<T>)`, delete `release()`; upnp `cstr()` helper, handle `Option<Box<tr_upnp>>`; `getNatStateStr -> &'static str`; natpmp `log_val(&'static str)` and decode once (natpmp port itself is UNS-21).
 - Where: `utils_ev.rs` (242 lines); `port_forwarding_upnp.rs:432-783`; `port_forwarding.rs:152, 491, 513-515`; `port_forwarding_natpmp.rs:245, 261, 345-500`.
 - Removes ~25. Low · G0, upnp/natpmp seam tests from BUG-43d, docker smoke · BUG-43d · y · sonnet · S
-- Status: done (D-2404; B15 theme).
+- Status: done (D-2404, D-640).
 
 ### UNS-18 rpcimpl and api_compat local (rpc items 1, 2, 5, 6, 7, 12, 13)
 - What: handlers get `&mut tr_session` derived once in `tr_rpc_request_exec`; `getTorrents` returns ids, handlers re-resolve; batch state `Rc<RefCell>`/`Rc<Cell>`; `&[u8]` from fixed C arrays; `tr_torrentPeers -> Vec`; api_compat borrows; rpc_test via `Rc<RefCell<..>>` and `mpsc::recv_timeout`.
@@ -209,25 +210,25 @@ Prerequisite for all: UNS-00 (vendoring + cargo-deny). Pattern P3: each replaced
 - What: `GzEncoder` for RPC responses, single-member `GzDecoder` + `take(CAP+1)` for blocklists; parity test on trailing bytes, multi-member, bad CRC vs `tr-libdeflate-sys`.
 - Where: `rpcimpl.rs:2775-2803`; `rpc_server.rs:663-664, 1115, 1131, 2424`.
 - Removes 7. Low · G0, GRPC (`post-gzip-*`, `post-deflate-accepted`), GW, GS (u8-blocklist) · UNS-00, BUG-20 · y · sonnet · S
-- Status: done (D-2200).
+- Status: done (D-638).
 
 ### UNS-24 libpsl → `publicsuffix` with the vendored list (step 2)
 - What: `include_bytes!` of `upstream/third-party/libpsl/list/public_suffix_list.dat`, ASCII lowercasing, reject non-ASCII; exhaustive oracle test over every rule/wildcard/exception/punycode form vs `tr-libpsl-sys`; if the crate misses punycode forms, add them at build time, else fall back to a ~40-line port.
 - Where: `web_utils.rs:612-705`.
 - Removes 5. Low-medium · G0, GRPC (`sitename`), oracle test · UNS-00 · y · sonnet · M
-- Status: done (D-636, D-695).
+- Status: done (D-636).
 
 ### UNS-25 OpenSSL FFI → `openssl` crate (step 3, PD-5)
 - What: `openssl::sha::{Sha1, Sha256}`, `openssl::rand::rand_bytes`; one generic digester; delete dead x509 fns in DC-02 (or here if no test uses them: they have no caller at all).
 - Where: `crypto_utils_openssl.rs` (430 lines); `crypto_utils.rs:1036-1045`.
 - Removes ~20. Low · G0, GPe (MSE SHA-1), GL (`dh`), GS (u7-enc-*, u8-verify), GRPC, crypto_test · UNS-00, BUG-45 · y · sonnet · S
-- Status: done (D-2200).
+- Status: done (D-638).
 
 ### UNS-26 libnatpmp → safe Rust port + natpmp state machine (step 6; dht-udp R3)
 - What: first write a mock-gateway (UDP responder) test against the current FFI build recording log lines and `PulseResult`; then RFC 6886 requests/replies over std `UdpSocket`, gateway from `/proc/net/route`; `pulse` as `match` on `enum State` with one send and one recv helper; log strings byte-identical.
 - Where: `port_forwarding_natpmp.rs` (whole), `crates/tr-libnatpmp-sys` (becomes oracle until DC-04).
 - Removes 22. Medium (no real gateway in CI) · G0, mock-gateway test identical before/after, GDC · UNS-00, BUG-43d, UNS-17b · y · sonnet · M
-- Status: done (D-2405).
+- Status: done (D-2405, D-640).
 
 ### C/FFI dependency table (from `docs/audit/review/deps.md`, decisions PD-2, PD-5, PD-6, PD-7)
 
