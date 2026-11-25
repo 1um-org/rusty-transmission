@@ -1,0 +1,87 @@
+diff --git a/crates/libtransmission/src/tests/bug86_regress.rs b/crates/libtransmission/src/tests/bug86_regress.rs
+index 23b49d67d..bcf982891 100644
+--- a/crates/libtransmission/src/tests/bug86_regress.rs
++++ b/crates/libtransmission/src/tests/bug86_regress.rs
+@@ -413,6 +413,26 @@ TEST_F!(
+ // result stays success (D-19032). Used to read freed memory: run under `scripts/asan.sh test tests::bug86_regress` in the Linux
+ // container only (D-19004).
+ // Own counter per test (ud): the tests run in parallel and a shared static would be reset by another test.
++// FORCING (scratch, never merged): same handshake as the unfixed forcing branches, env FORCE_ORDER=A|B (see C121-H58s-force).
++use std::sync::atomic::AtomicBool;
++static SC_HIT: AtomicBool = AtomicBool::new(false);
++static SC_RESET: AtomicBool = AtomicBool::new(false);
++static SC_READ: AtomicBool = AtomicBool::new(false);
++static DUP_HIT: AtomicBool = AtomicBool::new(false);
++static DUP_RESET: AtomicBool = AtomicBool::new(false);
++static DUP_READ: AtomicBool = AtomicBool::new(false);
++
++fn force_is(c: &str) -> bool {
++    std::env::var("FORCE_ORDER").map(|v| v == c).unwrap_or(false)
++}
++
++fn forced_wait(flag: &AtomicBool, what: &str) {
++    let deadline = Instant::now() + Duration::from_secs(10);
++    while !flag.load(Ordering::SeqCst) && Instant::now() < deadline {
++        std::thread::sleep(Duration::from_millis(5));
++    }
++    eprintln!("FORCED wait {what}: reached, flag={}", flag.load(Ordering::SeqCst));
++}
+ fn on_completeness_set(
+     tor: *mut tr_torrent,
+     _c: tr_completeness,
+@@ -432,7 +452,14 @@ TEST_F!(
+         ASSERT_NE!(std::ptr::null_mut(), tor);
+         let id = tr_torrentId(torr(tor));
+         let session = this.session_ as usize;
++        if force_is("B") {
++            forced_wait(&DUP_HIT, "DUP_HIT");
++        }
+         let hits = AtomicUsize::new(0);
++        SC_RESET.store(true, Ordering::SeqCst);
++        if force_is("B") {
++            forced_wait(&DUP_READ, "DUP_READ");
++        }
+         let hits_ud = &hits as *const AtomicUsize as usize;
+         let (ok, text) = on_session(session, move || {
+             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+@@ -468,7 +495,12 @@ TEST_F!(
+                 text,
+             )
+         });
++        SC_HIT.store(true, Ordering::SeqCst);
++        if force_is("A") {
++            forced_wait(&DUP_RESET, "DUP_RESET");
++        }
+         EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
++        SC_READ.store(true, Ordering::SeqCst);
+         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+         EXPECT_TRUE!(ok; "{}", text);
+     }
+@@ -485,7 +517,14 @@ TEST_F!(
+         ASSERT_NE!(std::ptr::null_mut(), tor);
+         let id = tr_torrentId(torr(tor));
+         let session = this.session_ as usize;
++        if force_is("A") {
++            forced_wait(&SC_HIT, "SC_HIT");
++        }
+         let hits = AtomicUsize::new(0);
++        DUP_RESET.store(true, Ordering::SeqCst);
++        if force_is("A") {
++            forced_wait(&SC_READ, "SC_READ");
++        }
+         let hits_ud = &hits as *const AtomicUsize as usize;
+         let (ok, text) = on_session(session, move || {
+             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+@@ -521,7 +560,12 @@ TEST_F!(
+                 text,
+             )
+         });
++        DUP_HIT.store(true, Ordering::SeqCst);
++        if force_is("B") {
++            forced_wait(&SC_RESET, "SC_RESET");
++        }
+         EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
++        DUP_READ.store(true, Ordering::SeqCst);
+         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+         EXPECT_TRUE!(ok; "{}", text);
+     }

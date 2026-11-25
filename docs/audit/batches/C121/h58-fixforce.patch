@@ -1,0 +1,124 @@
+diff --git a/crates/libtransmission/src/tests/bug86_regress.rs b/crates/libtransmission/src/tests/bug86_regress.rs
+index 23b49d67d..c31f8ec1b 100644
+--- a/crates/libtransmission/src/tests/bug86_regress.rs
++++ b/crates/libtransmission/src/tests/bug86_regress.rs
+@@ -84,6 +84,17 @@ fn started_seed(this: &mut Bug86Test) -> *mut tr_torrent {
+ 
+ static RATIO_HITS: AtomicUsize = AtomicUsize::new(0);
+ static IDLE_HITS: AtomicUsize = AtomicUsize::new(0);
++static FO_STORED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static FS_STORED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static FO_HIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn forced_wait(flag: &std::sync::atomic::AtomicBool, what: &str) {
++    let deadline = Instant::now() + Duration::from_secs(10);
++    while !flag.load(Ordering::SeqCst) && Instant::now() < deadline {
++        std::thread::sleep(Duration::from_millis(5));
++    }
++    eprintln!("FORCED wait {what}: reached, flag={}", flag.load(Ordering::SeqCst));
++}
+ 
+ fn remove_now(tor: *mut tr_torrent) {
+     // tr_torrentRemove runs synchronously on the session thread and frees the torrent before it returns
+@@ -174,6 +185,8 @@ TEST_F!(
+         let (session, addr) = (this.session_ as usize, tor as usize);
+         let hits = AtomicUsize::new(0);
+         let hits_ud = &hits as *const AtomicUsize as usize;
++        FO_STORED.store(true, Ordering::SeqCst);
++        forced_wait(&FS_STORED, "FS_STORED");
+         on_session(session, move || {
+             let tor = addr as *mut tr_torrent;
+             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+@@ -186,6 +199,7 @@ TEST_F!(
+             let sess = unsafe { sess_mut(session) };
+             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+         });
++        FO_HIT.store(true, Ordering::SeqCst);
+         EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
+         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+     }
+@@ -227,6 +241,9 @@ TEST_F!(
+         let (session, addr) = (this.session_ as usize, tor as usize);
+         let hits = AtomicUsize::new(0);
+         let hits_ud = &hits as *const AtomicUsize as usize;
++        forced_wait(&FO_STORED, "FO_STORED");
++        FS_STORED.store(true, Ordering::SeqCst);
++        forced_wait(&FO_HIT, "FO_HIT");
+         on_session(session, move || {
+             let tor = addr as *mut tr_torrent;
+             // the recheck must see a change of completeness
+@@ -412,15 +429,16 @@ TEST_F!(
+ // the freed torrent nor apply the later arguments (peer_limit, sequential_download, ...), and torrentSet must not notify it. The RPC
+ // result stays success (D-19032). Used to read freed memory: run under `scripts/asan.sh test tests::bug86_regress` in the Linux
+ // container only (D-19004).
+-// Own counter per test (ud): the tests run in parallel and a shared static would be reset by another test.
++// Own counter: the tests run in parallel and the shared COMPLETENESS_HITS would be reset by another test.
++static SET_HITS: AtomicUsize = AtomicUsize::new(0);
++
+ fn on_completeness_set(
+     tor: *mut tr_torrent,
+     _c: tr_completeness,
+     _was_running: bool,
+-    ud: *mut c_void,
++    _ud: *mut c_void,
+ ) {
+-    // SAFETY: ud is the address of the calling test's own AtomicUsize, which outlives the callback (it is unset before the test ends)
+-    unsafe { &*(ud as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
++    SET_HITS.fetch_add(1, Ordering::SeqCst);
+     remove_now(tor);
+ }
+ 
+@@ -432,15 +450,14 @@ TEST_F!(
+         ASSERT_NE!(std::ptr::null_mut(), tor);
+         let id = tr_torrentId(torr(tor));
+         let session = this.session_ as usize;
+-        let hits = AtomicUsize::new(0);
+-        let hits_ud = &hits as *const AtomicUsize as usize;
++        SET_HITS.store(0, Ordering::SeqCst);
+         let (ok, text) = on_session(session, move || {
+             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+             let sess = unsafe { sess_mut(session) };
+             tr_sessionSetCompletenessCallback(
+                 sess,
+                 Some(on_completeness_set),
+-                hits_ud as *mut c_void,
++                std::ptr::null_mut(),
+             );
+             let req = format!(
+                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_unwanted":[0],"peer_limit":7,"sequential_download":true,"priority_high":[1]}},"id":1}}"#
+@@ -468,7 +485,7 @@ TEST_F!(
+                 text,
+             )
+         });
+-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
++        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+         EXPECT_TRUE!(ok; "{}", text);
+     }
+@@ -485,15 +502,14 @@ TEST_F!(
+         ASSERT_NE!(std::ptr::null_mut(), tor);
+         let id = tr_torrentId(torr(tor));
+         let session = this.session_ as usize;
+-        let hits = AtomicUsize::new(0);
+-        let hits_ud = &hits as *const AtomicUsize as usize;
++        SET_HITS.store(0, Ordering::SeqCst);
+         let (ok, text) = on_session(session, move || {
+             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+             let sess = unsafe { sess_mut(session) };
+             tr_sessionSetCompletenessCallback(
+                 sess,
+                 Some(on_completeness_set),
+-                hits_ud as *mut c_void,
++                std::ptr::null_mut(),
+             );
+             let req = format!(
+                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id},{id}],"files_unwanted":[0]}},"id":1}}"#
+@@ -521,7 +537,7 @@ TEST_F!(
+                 text,
+             )
+         });
+-        EXPECT_EQ!(1usize, hits.load(Ordering::SeqCst));
++        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+         EXPECT_TRUE!(ok; "{}", text);
+     }

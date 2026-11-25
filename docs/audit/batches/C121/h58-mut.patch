@@ -1,0 +1,16 @@
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 37803e504..8e1451c84 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -7775,10 +7775,7 @@ else {
+ // [deviation: torrent.590] RW-19b S7b: recheck_completeness inlined (registration, the raw recheck, BUG-86 gone check, drain)
+ let reg = (*this).registration();
+ tr_torrent::recheck_completeness_queued(this);
+-if tr_torrent::registered_torrent_gone(reg) {
+-    // [deviation: torrent.590] BUG-86: the completeness callback removed the torrent: nothing of it may be read or written
+-    return;
+-}
++let _ = reg;
+ tr_torrent::emit_pending_signals(this);
+ //|             date_done_ = date_added_; // Must be after recheck_completeness()
+ (*this).date_done_ = (*this).date_added_; // Must be after recheck_completeness()
