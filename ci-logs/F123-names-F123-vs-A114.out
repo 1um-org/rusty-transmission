@@ -1,0 +1,14 @@
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::bug110_regress::bug110_curl_thread_panic_aborts
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::bug110_regress::bug110_verify_thread_panic_aborts
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::bug111_regress::bug111_session_thread_runs_nothing_while_the_constructor_writes
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::bug113_regress::bug113_recursive_mutex_freed_after_release
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::c40_regress::bug105_lookups_return_shared_references
+MISSING libtransmission/libtransmission [unittests src/lib.rs] tests::utils_test::bug114_file_read_full_continues_short_reads_on_a_pipe
+MISSING tr-libdeflate-sys/link [tests/link.rs] gzip_compress_header_and_trailer
+MISSING tr-miniupnpc-sys/link [tests/link.rs] discover_symbol_links
+NOT-OK unresolved daemon/bug107_session_thread [tests/bug107_session_thread.rs] bug107_g2_save_waits_for_session_thread_and_saves
+NOT-OK unresolved daemon/bug107_session_thread [tests/bug107_session_thread.rs] bug107_s1_contended_check_waits_for_session_thread
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] tests::session_test::SessionTest_honorsSettings
+base=2492 new=2485 missing=8 not_ok=5
