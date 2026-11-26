@@ -12,7 +12,7 @@ Worktree target/wt/A98-S9, branch B118. Code = B118 baf3b6b98 on C115 dc507e28e 
 | New-test loop | C115 script b8600708d | newtests-B119f.log | PASS | – | 90/90 (60 serial + 30 parallel) from per-run lines; load 3.9. ci-logs/newtests-fail/fail-serial-34.log is track C's HK-53 pre-fix evidence (cc8b8cf52), accepted |
 | GP | `scripts/difftest-parsers.sh` | GP-B119.log | PASS | gp-B86.log | rc 0, equal |
 | GL | `scripts/difftest-lib.sh` | GL-B119.log | PASS | gl-B92.log | rc 0, 580/574/6, 57 unclassified (known), equal |
-| GPe | `scripts/difftest-peer.sh` | – | HELD for the user | – | command refused by the classifier (D-19075), see Refusals |
+| GPe | `scripts/difftest-peer.sh` | GPe-B119.log, difftest-peer-p4.log | PASS | gpe-A114g.log | user's approval 2026-11-26 ("ok, do it.", via OWNER); run on B118 81e5332b4 under gpe2.lock, load 3.51 at start, 4.96 at end; rc 0; all 8 modes equal to A114g: compact 2746/2746/0, bitfield 3029/804/2225 (5 classes), clientid 3608/3550/58 (1), mse 2947/2947/0, announce 2968/1823/1145 (3), scrape 2685/2522/163 (1), msgs 1900/1607/293 (7), handshake 1572/1572/0; 0 crashes either side; 0 LTEP-masked records |
 | GRPC | `scripts/rpc-diff.sh` | grpc-B119.log | PASS | grpc-A114g-results.json | rc 0, 2944/2701/243, ids equal |
 | GK | `scripts/disk-compat.sh all` | gk-B119.log | PASS | A114g | rc 0, 57 pairs / 41 view differences as A114g |
 | GS | `scripts/swarm.sh` (gs-*-B119, swarm-p4-*-B119) | gs-*-B119.log | PASS | gs-A114g.console.log | 52/52 PASS, RESULT lines equal to base |
@@ -27,10 +27,10 @@ Worktree target/wt/A98-S9, branch B118. Code = B118 baf3b6b98 on C115 dc507e28e 
 - Miri new rows vs A114 (homes): TimerTest_destroyedTimersStop = HK-54 (base load row: head 2/3 then 5/6, port 3/3 then 5/6; the :656 assertion is before the destroy, so the counted call came before it: lateness). TimerTest_RW31_timerSetFromInsideCallback = HK-56 (head 0/3, port 0/3 under SB; alternating runs head 5/6, port 4/6): explained row of DEV timer_ev.005, no product change. Six TB rw31f_golden rows (f1e, f1h, l2, l5b, t2, t7) are load rows of the full run at load 7-13, 3/3 alone (HK-54 finding). Logs miri-B119-rows-*, miri-B119-mbase*, miri-B119-head2*/base2* (base runs on branch B119-mbase).
 - test-names mislabelling by the old tool = HK-57 (fixed on port in 6bbbd8819).
 - Rebase onto port eadd92429 (COORD 122): head 85b5f6d4e; code diff vs baf3b6b98 = announcer_udp_test.rs, bug86_regress.rs, scripts/test-names.py only, each equal to port's (HK-55, HK-57, HK-58). Re-run on 85b5f6d4e: pre-checks fmt/clippy/check rc 0, unsafe 2554 (+2 tests, see unsafe-final.md); modules natively announcer_udp_test 17/0, bug86_regress 20/0; ASan groups of both rc 0. All other gates stand by this diff stat; GPe still held for the user.
-- GPe is not run: held for the user (D-19075).
+- GPe was held for the user (D-19075). It ran on 2026-11-26 after the user's approval: PASS, equal to A114g.
 
 ## Refusals and slips
 - 119-G2: the GPe command was refused by the classifier. 119-M2: a cp + worktree remove + rmdir compound was refused. 119-G7: a view loop over the docker-ci logs was refused. Wording in the coord-119 handover.
 - Slips: base Miri run at load 30; chained uptime/grep calls; G0 at load 22.86.
 
-## Verdict: PASS except GPe held for the user
+## Verdict: PASS (GPe included, 2026-11-26)
