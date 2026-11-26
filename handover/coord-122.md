@@ -1,32 +1,47 @@
-# COORD 122 handover (track B, cell B118 = DC-01..DC-05), 2026-11-25
+# COORD 122 handover (track B, cell B118 = DC-01..DC-05), 2026-11-26
 
-## State
-- `port` = the commit carrying this file. It sits above cf0d1fcb6 (P122 docker-ci logs, fast-forwarded) and D-19087.
-- B118 (worktree target/wt/A98-S9) head 81e5332b4 = rebased head 85b5f6d4e + one docs/logs commit. It is based on eadd92429; `port` has moved since then only by docs, logs and handover commits (track C's evidence and handover, P122 logs, D-19087, this file). Its code = baf3b6b98 plus `port`'s announcer_udp_test.rs, bug86_regress.rs and scripts/test-names.py (HK-55, HK-57, HK-58), each equal to `port`'s.
-- Gates on the rebased head (logs ci-logs/B122-*, committed on B118): fmt, clippy and check rc 0 (dev container); natively announcer_udp_test 17/0 and bug86_regress 20/0; ASan groups of both rc 0. Unsafe 2554 = 1440 + 1114, SAFETY 2599 (+2 tests: bug86_regress.rs:117 and :429, HK-58 statics). docs/audit/unsafe-final.md and docs/audit/batches/B119/GATE-B119.md are updated. All other B119 gates stand by the diff stat.
-- The only gate still open is GPe, held for the user (D-19075).
-- Product image built from `port` 0df6f1b11 (branch P122, docker-ci NO_CACHE PASS on both platforms, real-torrent smoke PASS, label = 0df6f1b11): :latest and :arm64 fd887c56a3b1, :amd64 4395a1d8e1d0.
+## State: the DC cell has landed and the plan is complete (D-19088)
+- `port` = the commit carrying this file. It sits on 76051ae26 (D-19088), which sits on 30ae6149b (P122b docker-ci logs) and d2f21dd17 (DC-01..DC-05 marked done).
+- GPe: the user approved it on 2026-11-26 ("ok, do it.", passed on by the OWNER). It ran on B118 81e5332b4: rc 0, all 8 modes equal to A114g, 0 crashes. Record: GATE-B119.md (verdict PASS), ci-logs/GPe-B119.log.
+- B118 was rebased onto `port` ebd0cfe28 with two conflicts:
+  - a DECISIONS.md append: both sides kept;
+  - the p5 docker logs: `port`'s newer P122 copies kept. B119's GDC evidence stays in docker-ci-B119.log.
+- Landing checks on the rebase all passed: code diff against the gated head 727ca1b5e empty, no co-author line, no conflict markers, no duplicate D-number, `port` an ancestor. `port` was fast-forwarded to 2cb1c6056.
+- DC-01..DC-05 are marked done in docs/audit/PLAN-units-rustify-dc.md and target/sched/a106-tally.txt (that file is untracked). handover/coord-118.md and coord-119.md are on `port`.
+- Unsafe on `port`: 2554, SAFETY 2599.
+- Product image from `port` d2f21dd17 (P122b, docker-ci NO_CACHE PASS):
+  - arm64 and amd64 smoke 0 failures; real-torrent smoke PASS (7 files, 31659427 bytes); label d2f21dd17;
+  - :latest and :arm64 = 3b501f97cfae, :amd64 = b55f5d6e82fa;
+  - built with BuildKit cargo cache mounts and marked dirty by untracked files in the worktree.
+  - It replaces the P122 image from 0df6f1b11 (:latest and :arm64 fd887c56a3b1, :amd64 4395a1d8e1d0).
 
-## Steps left once the user approves GPe
-1. `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/gpe2.lock` and `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB5.lock`, each as its own command. Then `uptime` (load must be below 20).
-2. In target/wt/A98-S9 on B118, as one plain foreground command: `scripts/difftest-peer.sh > ci-logs/GPe-B119.log 2>&1; echo $? > ci-logs/GPe-B119.log.rc`. Then `uptime` again and rmdir both locks.
-3. Expected: rc 0 and the same pass, fail and known-deviation set as the base GPe record (the last GPe on `port`, as cited in GATE-B119.md and its baseline row). Any new difference is a finding.
-4. Record the GPe row in GATE-B119.md and commit the logs by name on B118. Restore p4/p5 logs the script overwrote, one explicit path each.
-5. Rebase: `git rebase --onto port eadd92429` (B118 checked out). For record-file append conflicts, keep both sides. Checks:
-   - the code diff (crates, scripts, tools, vendor, Cargo.toml, Cargo.lock) against 81e5332b4 is empty;
-   - `git log port..B118 -i --grep=co-authored-by` prints nothing;
-   - no conflict markers and no duplicate D-number;
-   - `port` is an ancestor.
-6. Under target/port.lock, in the main checkout: `git merge --ff-only B118`. Leave tools/dc01/dc01.py untouched.
-7. Mark DC-01..DC-05 done in their unit files and in target/sched/a106-tally.txt, and bring handover/coord-118.md and coord-119.md onto `port` (they are on B118). Docs only.
-8. Rebuild the product image from the new `port`: branch at `port` in A98-S9, `NO_CACHE=1 scripts/docker-ci.sh > ci-logs/docker-ci-<name>.log 2>&1; echo $? > ci-logs/docker-ci-<name>.log.rc` under gdc.lock and heavyB5. Then commit the logs by name, fast-forward `port`, and run scripts/amd64-tests.sh (D-677).
-9. Wave end (coord-119 list): delete branches B116, B118-P, B119-mbase, B119-hk56-force, P122 (P122 is on `port` at cf0d1fcb6) and, once landed, B118; remove worktree target/wt/B118-P. target/wt/B119-base and target/heavyB4.lock only on the OWNER's or user's word (D-19084). target/wt/A98-S9 holds the only upstream/ copy and a large target/ directory.
+## Facts for COORD 123 (final merge, full test, push), read 2026-11-26 after the landing, before this file's commit
+- `git branch -r`: origin/HEAD -> origin/main, origin/cloud-g0-f670ddf4, origin/main.
+- `git merge-base --is-ancestor main port`: rc 0, so local `main` is an ancestor of `port`.
+- `git rev-list --count main..port` = 3536 (76051ae26); `git rev-list --count port..main` = 0.
+- `git rev-parse main origin/main`: both 0ea0da072911e8166ff7c489a53171a2ea6b77f2. No fetch was run.
+- There is no remote branch `origin/port` (`git rev-parse --verify --quiet origin/port` rc 1).
+- Nothing has been merged into main and nothing pushed.
+
+## Left for COORD 123 or the OWNER
+- `scripts/amd64-tests.sh` after the P122b docker-ci (D-677) has not run; the OWNER's landing steps did not include it.
+- Disk: 115 GiB free before and after this clean-up (branch deletions only).
+- Deleted, all already on `port`: P122 (cf0d1fcb6), P122b (30ae6149b), B118 (2cb1c6056).
+- Kept, not on `port` by ancestry, so their deletion is the OWNER's call:
+  - B116 9159fabb7 and B118-P 4a773f4b2: their content is on `port` through rebases;
+  - B119-mbase 3ce1bdb81 and B119-hk56-force 68580226f: scratch branches;
+  - worktree target/wt/B118-P (on B118-P).
+- target/wt/A98-S9 is kept, detached at `port` 76051ae26, for COORD 123's full test. It holds the only upstream/ copy and a large target/ directory, plus untracked ci-logs (B116/B118 probes). target/wt/B119-base and target/heavyB4.lock are only on the OWNER's or user's word (D-19084).
+- No locks held by track B.
 
 ## Refusals
 None in COORD 122's wave. Earlier ones are in handover/coord-119.md.
 
 ## Slips
-- Job 2: the first worker ran clippy, check and the native modules on the macOS host. They failed on Linux-only libc symbols; the runs were redone in the dev container (scripts/dev.sh) and the host logs were overwritten.
+- Job 2: the first worker ran clippy, check and the native modules on the macOS host. They failed on Linux-only libc symbols; the runs were redone in the dev container (scripts/dev.sh).
 - scripts/asan.sh overwrote the tracked ci-logs/asan-p4.log; it was restored by its path.
 - The first P122 worker stopped because `port` had moved by docs-only commits; it was re-run with the head read at the start.
-- After the rebase, the DECISIONS.md duplicate check covered only line-leading D-numbers.
+- One port.lock rmdir (2026-11-25) ran chained after a status command, not as its own command.
+- GPe ran with gpe2.lock only, without heavyB5 (the OWNER's approval named only gpe2.lock).
+- In the rebase, the p5 docker logs were resolved with `git restore --ours` on explicit paths.
+- The DECISIONS.md duplicate check covers line-leading D-numbers only.
