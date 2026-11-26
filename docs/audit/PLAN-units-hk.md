@@ -391,3 +391,8 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - What: `scripts/test-names.py` mislabelled the tests of a 0-test binary whose `test result:` block precedes its own header (ci-B119f.log lines 60-65), so names were attributed to the wrong binary.
 - Fix: pairing corrected on `port` (6bbbd8819); checks on B118 93a6b3e22 (hk57-new-*.out).
 - Status: done (COORD 119, D-12500).
+
+### HK-60 UDP tracker failure timing differs from the reference in the real-torrent run (D-19091; record only)
+- What: in the real-torrent run (head ede0cf028, tag 20261126-102127), UDP tracker failures differ in timing from the reference. Reference: all three UDP trackers fail at 31 s with retry about 330 s. Rust: empire-js fails at 30 s with retry 20 s, then at 61 s with retry 1828 s; the other two fail at 44 s with retry about 310 s.
+- Not a failure of the run.
+- Status: open, no work now.

@@ -55,6 +55,8 @@ Modes run (reference vs Rust, tracker-side events and trackerStats compared afte
 | error | announce answered with action 3 | identical |
 | late-connid:5 | connection id valid 5 s, then action 3 | identical |
 
+Real-torrent run (D-19091): UDP tracker failure timing differs from the reference; open finding HK-60 in docs/audit/PLAN-units-hk.md.
+
 Remaining diffs seen are timing races, not behaviour: the scrape result text of the silent tracker is `IPv4 connection failed` or `Could not connect to tracker` depending on whether the scrape's 30 s TTL (`<=`) and the connect's 30 s TTL (`<`) expire in the same second; it flipped between runs in both daemons.
 
 Dual-stack tracker with a working IPv4 side: both daemons announce, scrape and stop without any announce error (normal mode), matching what the reference showed for explodie.
