@@ -183,23 +183,28 @@ Starts only when every BUG, UNS, RW and RS unit is done and green, including a f
 - Low (read-only result: the log) · the log lists each candidate with evidence · all RS units · n · sonnet · M
 - Status (B99, D-10510): preliminary pass done (landed a8ba3a3c): tooling tools/dc01/, log docs/audit/dead-code-removal-log.md marked PRELIMINARY (537 compiler items, 485 confirmed by deletion; lower bound). Open: re-derive after the RS units; 18 struct/enum/variant/field rows need a hand deletion check; trait-impl methods (not reported by rustc) beyond the dead-trait cases; 3 tool-crate items (DC-04); commit and tests-removed columns (DC-02/03).
 - Status (B118, D-12400..D-12402): refreshed on C115 1f64db24b (e938d86bf; dc01 loop fixed for macro-named items): 607 candidates, 533 confirmed by deletion, 47 put back, 27 hand-checked (23 confirmed, 4 not; 86e490b7a); trait-impl methods listed. Gate with DC-05.
+- Status (C122, D-19088): done; landed with B118 on `port` 2cb1c6056.
 
 ### DC-02 Remove crate-internal TEST-ONLY and no-caller items
 - What: delete the DC-01 items that are not re-exported public API, together with exactly the tests (or the assertions inside a test) that exercise only them; tests that also cover live code are kept and rewritten on the live API where the review says so (e.g. `tr_file_piece_map::new__2` tests move to `new(&tm)`, `config_dir_lock::is_held` asserts become `status() == Held`, watchdir knobs become constructor arguments).
 - Low-medium · G0 (test count drops by exactly the logged tests), GP, GL, GPe, GRPC, GK, GS, GW · DC-01 · n · sonnet · M
 - Status (B118, D-12402): about 100 dead crate-internal items removed (aee222c68, b5ee83e39, e5effc326, e622113a6, 514ae57ad; upstream `//|` lines kept, a6e915db7); no test removed or changed (D-697), so the test count does not drop; test-used items kept and the unsure ones (BUG55C doc constants, rpc_http variants, chain-heavy shim types) recorded in docs/audit/dead-code-removal-log.md; 3 DEVIATIONS rows withdrawn (41fb6d5fa). Pre-checks rc 0 (ci-logs/B118-pre3-*). Gate with DC-05.
+- Status (C122, D-19088): done; landed with B118 on `port` 2cb1c6056.
 
 ### DC-03 Remove public-API (`transmission.rs` re-export) TEST-ONLY and no-caller items (PD-3)
 - What: same as DC-02 for the libtransmission public API items with no production caller in this workspace (torrent.md, session.md, rpc.md, net-web.md, core-utils.md, variant.md lists), in one separate commit so the user can revert it as a unit.
 - Low-medium · as DC-02 · DC-02 · n · sonnet · M
 - Status (B118, D-12401): done with nothing removed: the 5 removed in 924eda6b9 are declared in upstream transmission.h and were restored (fac995974); the about 33 dead re-exported family members stay for parity with transmission.h; tr_sessionInitWithRPCCallback stays unexported (OWNER rulings Q1 A, Q2 A).
+- Status (C122, D-19088): done; landed with B118 on `port` 2cb1c6056.
 
 ### DC-04 Sys crates: test-only bindings and oracle dev-dependencies
 - What: retarget the 4 link smoke tests to bindings production uses (`libdeflate_crc32 → libdeflate_gzip_compress` only if `tr-libdeflate-sys` still exists, `psl_is_public_suffix → psl_registrable_domain`, `strupnperror → upnpDiscover`, `evbuffer_remove → evbuffer_get_length/drain`) and drop the allowlist entries; remove the oracle `-sys` dev-dependencies kept by pattern P3 (crcany, libb64, wildmat, libdeflate, libpsl, libnatpmp, openssl-sys bindings crate if unused) together with exactly their oracle tests, each logged.
 - Low · G0, GDC · DC-03 · y · sonnet · S
 - Status (B116, D-12200..D-12202): done parts per D-12201 (unsafe_op_in_unsafe_fn dropped in 11 tr-*-sys; link smoke tests retargeted, 0 removed; 3 allowlist entries dropped; u10d lock regenerated). libevent crate and oracle dev-deps kept by ruling (D-12200). Six startup stdout lines accepted (D-12202). Cell gate pending.
+- Status (C122, D-19088): done; cell gate GATE-B119.md PASS; landed with B118 on `port` 2cb1c6056.
 
 ### DC-05 Final verification
 - What: full gate set on HEAD: G0, GP, GL, GPe, GRPC, GK, GS (15 + u7), GW, GA (smoke and test), Miri SB and TB (`MIRI_TREE=1`) compared with HK-10's baseline, `NO_CACHE=1 scripts/docker-ci.sh` both arches; Z2-style unsafe report (`docs/audit/unsafe-final.md`, per module, before/after, funnels flagged); then the OWNER asks the user to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance) and then the 72 h soak (user, after HK-13; `handover/owner-handover.md` section 4a).
 - Low · all of the above · DC-04 · n · sonnet · M
 - Status (B119, D-12500): done on B118 baf3b6b98; gate docs/audit/batches/B119/GATE-B119.md PASS except GPe, held for the user (D-19075); docs/audit/unsafe-final.md written.
+- Status (C122, D-19088): done. GPe ran on 2026-11-26 after the user's approval: PASS, equal to A114g. B118 landed on `port` 2cb1c6056.
