@@ -40,7 +40,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/disk/open_files.rs` | `32`-FD LRU handle table returning `SharedFd` (`Clone` over `Arc<File>`) | W2 | 195 |
 | `src/disk/inout.rs` | `std::os::unix::fs::FileExt::{read_at, write_at}` short-I/O loop | W2 | 195 |
 | `src/disk/prealloc.rs` | Sparse/full preallocation & `min(quotactl USRQUOTA, fstatvfs)` (`#[cfg(linux)]`) | W2 | 165 |
-| `src/disk/cache.rs` | `4 MiB` write-back block cache inside `64 MiB` shared `BlockPool` ceiling | W2 | 220 |
+| `src/disk/cache.rs` | `4 MiB` cache (`64 MiB` `BlockPool` burst ceiling; steady-state `<=66 MiB` RSS) | W2 | 220 |
 | `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 200 |
 | `src/bandwidth/mod.rs` | Hierarchical bandwidth tree (`session -> group -> torrent -> peer`) | W2 | 145 |
 | `src/bandwidth/limiter.rs` | `500ms` pulse byte allocator & per-peer/torrent/session caps | W2 | 205 |
@@ -60,7 +60,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/net/bind.rs` | Fail-closed v4/v6 bind (`Ipv6V6Only`, `SO_RCVBUF`/`SO_SNDBUF`, `DIFFSERV`) | W3 | 185 |
 | `src/net/udp_mux.rs` | `DualUdpSockets` mux (`try_send_to` drop on `WouldBlock`, zero `await`) | W3 | 195 |
 | `src/net/ip_cache.rs` | `ip-cache` probe & route check (blocked in `VpnStrict`; `UpstreamCompat` default) | W3 | 195 |
-| `src/net/dns.rs` | `DnsProcPool(2)`: `V4Only` if v6 off (+ connect gates reject `is_ipv6()`); proxy skip | W3 | 95 |
+| `src/net/dns.rs` | `DnsProcPool(2)`: `DIFF-21` `ToSocketAddrs`, `V4Only` v6 off `DIFF-65`; proxy `DIFF-22` | W3 | 95 |
 | `src/net/proxy.rs` | Fail-closed `socks5h://` & `http(s)://` dialer (`socks4/4a/5` fail closed) | W3 | 215 |
 | `src/net/ssrf.rs` | `10`-hop SSRF (`tr_codec::types::IpCidr`), self-RPC block, `https->http` guard | W3 | 190 |
 | `src/net/tls.rs` | `rustls` + `graviola` CPU probe, `SharedTlsConfig` (`Arc`), `CURL_CA_BUNDLE`/sys CA | W3 | 180 |
@@ -68,7 +68,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/net/http_fetch.rs` | `64M` `Range` fetch, strip `Cookie`/`Auth` on 3xx, no `Referer`, `cookies.txt` | W3 | 205 |
 | `src/discovery/mod.rs` | Discovery coordinator & `PrivacyProfile` gates (BEP 27 in both) | W3 | 120 |
 | `src/discovery/blocklist.rs` | Blocklist reload, binary search, range merge, and peer IP match | W3 | 180 |
-| `src/discovery/dht.rs` | Mainline DHT actor, BEP 27 private gate, `dht.bootstrap` + `dht.transmissionbt` | W3 | 195 |
+| `src/discovery/dht.rs` | Mainline DHT actor, BEP 27 gate, bootstrap host resolved via `net/dns.rs` | W3 | 195 |
 | `src/discovery/dht_table.rs` | Split buckets (`MAX(max_count/2, 8)`), `30d` `20B` ID, `400`-token bucket | W3 | 205 |
 | `src/discovery/dht_krpc.rs` | KRPC `ping`/`find_node`/`get_peers`/`announce_peer` handlers | W3 | 195 |
 | `src/discovery/dht_persist.rs` | `dht.dat` (`id`, `id_timestamp`, `nodes`), `MaxNodes=300`, `ready>=40` | W3 | 175 |
@@ -81,19 +81,19 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/discovery/tracker_udp.rs` | BEP 15 UDP tracker (`UpstreamCompat` on w/ proxy; `VpnStrict` off) | W3 | 215 |
 | `src/peer/mod.rs` | Peer module exports, `PeerAddr`, `TransportKind` (`Tcp`/`Utp`) | W4 | 115 |
 | `src/peer/mgr.rs` | Swarm peer registry, `200`/`50` caps, BEP 40 priority, blocklist filter | W4 | 220 |
-| `src/peer/wishlist.rs` | Endgame/rarest-first block selection (`<=32` window, `UB-wishlist-001`) | W4 | 215 |
+| `src/peer/wishlist.rs` | Endgame/rarest-first block selection (`<=32` window, `UB-peer_mgr_wishlist-001`) | W4 | 215 |
 | `src/peer/choke.rs` | `10s` rechoke pulse & `4`-pass/`50s` optimistic unchoke rotation (`50s` only) | W4 | 185 |
 | `src/peer/pex.rs` | `90s`/`50`-cap `ut_pex` diff engine (disabled on private torrents) | W4 | 170 |
 | `src/peer/handshake/mod.rs` | `30s` timeout, pending cap (`64`), TCP/uTP handshake state machine | W4 | 190 |
 | `src/peer/handshake/bt.rs` | Plaintext 68-byte BT handshake & extension bits | W4 | 160 |
-| `src/peer/handshake/mse.rs` | 768b DH/RC4 MSE: `PadA/B` `0..=511`, `PadC/D` `0`, rx `<=512` | W4 | 215 |
+| `src/peer/handshake/mse.rs` | MSE: `read_buffer_size()` `usize<=512` pre-`u16` (`UB-handshake-101/102`) | W4 | 215 |
 | `src/peer/wire/mod.rs` | Stateful peer-wire protocol engine & exports | W4 | 115 |
 | `src/peer/wire/inbound.rs` | Inbound BT message dispatch, keepalive, choke, and fast-ext | W4 | 200 |
 | `src/peer/wire/outbound.rs` | Outbound frame queue & global `12 MiB` upload credit cap | W4 | 205 |
 | `src/peer/wire/ltep_state.rs` | LTEP: reject/drop private `DhtPort` & `ut_metadata` without parsing | W4 | 190 |
 | `src/peer/wire/piece_io.rs` | Block request queue, timeouts, cancel, and zero-copy read/write | W4 | 215 |
 | `src/peer/utp/mod.rs` | Pure-Rust uTP subsystem & `12 MiB` global in-flight cap | W4 | 140 |
-| `src/peer/utp/mux.rs` | Single-UDP uTP CID demux (`50ms` tick & `utp_read_drained`) | W4 | 195 |
+| `src/peer/utp/mux.rs` | Single-UDP uTP CID demux (`25..75ms` random timer & `utp_read_drained`) | W4 | 195 |
 | `src/peer/utp/conn.rs` | uTP SYN/FIN/RESET state machine & retransmit timer | W4 | 205 |
 | `src/peer/utp/reorder.rs` | uTP RX sequence reorder queue & SACK generation (`utp/conn` split) | W4 | 180 |
 | `src/peer/utp/congestion.rs` | LEDBAT delay-based cwnd, RTT estimator, and binary MTU probe | W4 | 185 |

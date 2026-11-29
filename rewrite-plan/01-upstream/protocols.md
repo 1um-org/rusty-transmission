@@ -1,94 +1,43 @@
 # Upstream Protocols, Wire Formats & On-Disk State (`4.1.4`)
 
-Verified against `upstream/` (`4.1.4`). For bug/hardening deltas see
-[deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md); for Rust library
-replacements see [upstream-replacements.md](../04-dependencies/upstream-replacements.md).
+Verified against `upstream/` (`4.1.4`). Detailed wire layouts live in [wire-mse-utp.md](wire-mse-utp.md) and
+[dht-tracker-lpd.md](dht-tracker-lpd.md); for deltas see [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
+and for Rust replacements see [upstream-replacements.md](../04-dependencies/upstream-replacements.md).
 
 ## 1. Peer Wire, Handshake & Extensions
 
-- **68-Byte Handshake (`handshake.h:103-131`):** `19` + `"BitTorrent protocol"`
-  (`20`B) + `8`B reserved flags + `20`B SHA-1 `info_hash` (`IncomingHandshakeLen`
-  = `48`B) + `20`B `peer_id` (`HandshakeSize` = `68`B). Reserved bits:
-  `LtepFlag = 43` (BEP 10), `FextFlag = 61` (BEP 6), `DhtFlag = 63` (BEP 5).
-- **Framing & Keepalive (`peer-msgs.cc:178,1794-1821`):** `<4B BE len><1B id><payload>`;
-  len `0` is keepalive (`KeepaliveIntervalSecs = 100`).
-- **Message IDs (`peer-msgs.cc:71-173`):**
-  - BEP 3: `Choke=0`, `Unchoke=1`, `Interested=2`, `NotInterested=3`, `Have=4`,
-    `Bitfield=5`, `Request=6`, `Piece=7`, `Cancel=8`.
-  - BEP 5: `DhtPort=9` (`3`B frame).
-  - BEP 6 (Fast Ext): `FextSuggest=13`, `FextHaveAll=14`, `FextHaveNone=15`,
-    `FextReject=16`, `FextAllowedFast=17`.
-  - BEP 10 (LTEP): `Ltep=20`, `LtepMessages::Handshake=0`, `UT_PEX_ID=1`,
-    `UT_METADATA_ID=3`; BEP 9 `MetadataMsgType::{Request=0, Data=1, Reject=2}`
-    with `MetadataPieceSize = 16 KiB` (`torrent-magnet.h:26`), `MetadataReqQ = 64`
-    (`peer-msgs.cc:180`).
-- **Frame & Metadata Bounds:** Upstream `is_message_length_correct` checks
-  `len >= 2U` for `Ltep` (`peer-msgs.cc:792-793`) and `is_valid_metadata_size`
-  checks `size > 0` (`torrent-magnet.h:35-38`, unbounded). Rewrite enforces `1 MiB`
-  LTEP cap and `32 MiB` metadata cap (vs `port` `64 MiB` `MaxMetadataSize`).
-- **BEP 27 Private `ut_metadata` Gate:** Upstream already omits `ut_metadata` from
-  LTEP advertise/accept on private torrents (`peer-msgs.cc:1137,1214-1216,1265`);
-  its only gap is `peer-msgs.cc:1388-1391`, which logs a reject warning without
-  `return;` and still parses unsolicited `ut_metadata` frames (fixed by `DIFF-23`).
+- **Handshake & Framing (`handshake.h:103-131`, `peer-msgs.cc:178,1794-1821`):** `68`B BT handshake (`19` +
+  `"BitTorrent protocol"` + `8`B flags `LtepFlag=43`/`FextFlag=61`/`DhtFlag=63` + `20`B `info_hash` + `20`B
+  `peer_id`); `<4B BE len><1B id><payload>` with `KeepaliveIntervalSecs = 100`.
+- **Bounds & BEP 27 Private Gate (`peer-msgs.cc:792-793,1137,1214-1216,1265,1388-1391`, `torrent-magnet.h:26-38`):**
+  Upstream checks `len >= 2U` for `Ltep` and `size > 0` for metadata (`1 MiB` LTEP / `32 MiB` metadata caps in
+  rewrite). On private torrents, `peer-msgs.cc:1388-1391` warns without returning on unsolicited `ut_metadata`
+  (**`DIFF-25`**). Full BEP 3/5/6/9/10 message tables and LTEP layouts live in [wire-mse-utp.md](wire-mse-utp.md).
 
 ## 2. MSE/PE (`peer-mse.{h,cc}`, `handshake.{h,cc}`)
 
-- **DH Key Exchange (`peer-mse.h:37-41`, `peer-mse.cc:75-114`):** `768`-bit
-  (`KeySize = 96`B) Oakley prime `P`, generator `g = 2`, `160`-bit
-  (`PrivateKeySize = 20`B) private key.
-- **Padding Bounds & `UB-handshake-101/102`:** `handshake.h:145-148` defines
-  `PadaMaxlen = PadbMaxlen = PadcMaxlen = PaddMaxlen = 512`. Senders transmit
-  `PadA`/`PadB` lengths `0..=511` (`tr_rand_int(maxlen)` in
-  `send_public_key_and_pad`, `handshake.h:241-252`, `peer-mgr.cc:123`) and
-  `PadC`/`PadD = 0` (`handshake.cc:119,555`); receivers enforce accept limit
-  `<= 512` (`handshake.cc:206,487`). In `read_yb`/`read_ya`, upstream truncates
-  `size_t read_buffer_size()` into `uint16_t` `pad_b_len_`/`pad_a_len_`
-  (`handshake.h:343-344`, `handshake.cc:80-81,386-387`) before checking `> 512`
-  (`UB-handshake-101/102`); rewrite compares `usize <= 512` first.
-- **`keyA`/`keyB` Roles & VC Scan (`peer-mse.cc:117-134`, `handshake.cc:150-185`):**
-  Keys derive as `SHA1("keyA" | S | info_hash)` and `SHA1("keyB" | S | info_hash)`,
-  each followed by RC4 `discard(1024)`. Incoming peers decrypt with `keyA` and
-  encrypt with `keyB`; outgoing peers swap (decrypt `keyB`, encrypt `keyA`).
-  Initiator scans up to `512` bytes of `PadB` for `ENCRYPT(VC)` (`VC = 8 * 0x00`,
-  `handshake.h:154-155`, `handshake.cc:150-185`); responder verifies decrypted
-  `VC == 0` (`handshake.cc:474-480`).
-- **`crypto_provide` / `crypto_select` (`handshake.h:138-139`, `handshake.cc:748-798`):**
-  `0x01` (`CryptoProvidePlaintext`), `0x02` (`CryptoProvideRC4`). Modes:
-  `TR_ENCRYPTION_REQUIRED` (`RC4` only), `TR_ENCRYPTION_PREFERRED` (offers
-  `RC4`, selects `RC4` then plaintext), `TR_CLEAR_PREFERRED` (offers both,
-  prefers plaintext then `RC4`).
+- `768`-bit Oakley DH (`KeySize = 96`B, `g = 2`, `20`B secret), `PadA..D <= 512` (`UB-handshake-101/102` before-cap
+  `u16` truncation), `SHA1("keyA"|"keyB" | S | info_hash)` + RC4 `discard(1024)`, `VC = 8 * 0x00`, and
+  `TR_ENCRYPTION_{REQUIRED,PREFERRED}` / `TR_CLEAR_PREFERRED`. Full wire flow in [wire-mse-utp.md](wire-mse-utp.md).
 
 ## 3. uTP (`tr-utp.cc`, `peer-io.cc`, `third-party/libutp/`)
 
-- **Tick & Constants (`tr-utp.cc:76`, `utp_internal.cpp:58,1446`, `utp_utils.cpp:222-235`):**
-  - `UtpInterval = 50ms` periodic tick (`tr-utp.cc:76`).
-  - `PACKET_SIZE = 1435`, `MAX_EACK = 128`, `UDP_IPV4_MTU = 1402`
-    (`1500 - 20 - 8 - 24 - 8 - 2 - 36`), `UDP_TEREDO_MTU = 1232` (`1280 - 40 - 8`).
-- **Binary MTU Probe (`utp_internal.cpp:904-926,1150-1164,1296-1314`):**
-  Probes with `UTP_UDP_DONTFRAG` bisecting `[mtu_floor, mtu_ceiling]` via
-  `mtu_last = (mtu_floor + mtu_ceiling) / 2` until `mtu_ceiling - mtu_floor <= 16`.
-- **Variable SACK & Drain (`utp_internal.cpp:1991-1994`, `peer-io.cc:455-458,755`):**
-  - Peer SACK mask length is variable from `selack_ptr[-1]` (never assume `4`B).
-  - `utp_read_drained()` (`peer-io.cc:755`) re-opens receive window; upstream's
-    rate-limited `can_read_wrapper` drain (`peer-io.cc:455-458`) omits it,
-    shrinking the receive window to `0` (`UB-peer_io-001`; fixed in rewrite).
+- **Timer (`tr-utp.cc:76,143-169`):** `utp_timer` is a **single-shot timer re-armed at random `25..75ms`**
+  (`UtpInterval * 0.5..1.5`; `2..3s` when uTP is disabled).
+- **Transport & Drain (`utp_internal.cpp`, `peer-io.cc:455-458,755`):** `PACKET_SIZE = 1435`, binary MTU bisect
+  (`<= 16`B step), variable peer SACK (`selack_ptr[-1]`), and `utp_read_drained()` fix for `UB-peer_io-001`.
+  Full constants and MTU/SACK rules live in [wire-mse-utp.md](wire-mse-utp.md).
 
 ## 4. DHT (`tr-dht.cc`, `third-party/dht/dht.c`)
 
-- **Protocols & Buckets (`tr-dht.cc:487`, `dht.c:340,785-792`):** Mainline BEP 5
-  (IPv4) + BEP 32 (IPv6 `nodes6`/`want`); `MAX_TOKEN_BUCKET_TOKENS = 400`; `30`-day
-  (`IdTtl`) `20`B node ID; bucket split caps `max_count = MAX(b->max_count / 2, 8)`.
-- **Bootstrap & `dht.dat` (`tr-dht.cc:143-146,169-172,251-272,415-461`):**
-  Loads `dht.dat` then queues `2` bootstrap sources (`dht.bootstrap` +
-  `dht.transmissionbt.com:6881`). `dht.dat` stores bencoded keys `id`,
-  `id_timestamp`, `nodes`, `nodes6` capped at `MaxNodes = 300` per family.
-  Shutdown saves `dht.dat` only when `may_write_config_dir() &&
-  (is_ready(AF_INET) || is_ready(AF_INET6))` (`is_ready` needs `good >= 40`).
-- **BEP 27 Private Gate:** `on_announce_timer()` filters via
-  `torrents_allowing_dht()` (`tor->is_public()`, `tr-dht.cc:337`,
-  `torrent.h:678`), whereas `peer-msgs.cc:322,1555` omits `is_public()` on
-  `BtPeerMsgs::DhtPort` send/recv (`DIFF-22`, paired with `DIFF-23` on
-  `peer-msgs.cc:1388-1391` for unsolicited `ut_metadata`).
+- **Routing & Persistence (`tr-dht.cc:143-172,251-272,415-487`, `dht.c:340,785-792,1789`):** Mainline BEP 5/32
+  (`30`-day `20`B ID, `dht.dat` `MaxNodes = 300`/family saved when `may_write_config_dir()` and `good >= 40`).
+  Initial bucket has `max_count = 128`; **only** the bucket holding our ID splits, giving our half
+  `MAX(b->max_count / 2, 8)` while the sibling keeps the old `max_count`.
+- **BEP 27 Private Gate (`session.cc:220`, `tr-dht.cc:337`, `peer-msgs.cc:322,1555`):** `on_announce_timer()` filters
+  via `torrents_allowing_dht()`, requiring `tor->is_running() && tor->allows_dht()`; `peer-msgs.cc` omits
+  `is_public()` on `DhtPort` (**`DIFF-24`**, paired with **`DIFF-25`**). Details in
+  [dht-tracker-lpd.md](dht-tracker-lpd.md).
 
 ## 5. Choking & Unchoke (`peer-mgr.cc`)
 
@@ -100,13 +49,10 @@ replacements see [upstream-replacements.md](../04-dependencies/upstream-replacem
 
 ## 6. PEX, LPD, Portmap, Webseeds, Blocklists, Wildmat, URL/Proxy & Watchdir
 
-- **PEX (`peer-msgs.cc:191,752,1089-1140,1259`):** `ut_pex` (`UT_PEX_ID = 1`),
-  `SendPexInterval = 90s`, `MaxPexPeerCount = 50U`, compact `added`/`added.f`/`dropped`
-  diff, gated by `tor_.allows_pex()` (`is_public()`, BEP 27).
-- **LPD (`tr-lpd.cc:67,665-680`):** BEP 14 multicast `239.192.152.143:6771` and
-  `[ff15::efc0:988f]:6771`, `AnnounceInterval = 1min`, `DosInterval = 5s`,
-  `TorrentAnnounceIntervalSec = 240U`, private gate `tor->allows_lpd()`
-  (`torrent.h:681-684`, `session.cc:267,289`).
+- **PEX (`peer-msgs.cc:191,752`):** `ut_pex` (`SendPexInterval = 90s`, `MaxPexPeerCount = 50U`), BEP 27 gated;
+  payloads in [wire-mse-utp.md](wire-mse-utp.md).
+- **Trackers & LPD (`announcer*.cc`, `tr-lpd.cc`):** Tiered HTTP/HTTPS & BEP 15 UDP announces, multiscrape, retry
+  backoff, and BEP 14 multicast LPD (`tor->allows_lpd()`); full spec in [dht-tracker-lpd.md](dht-tracker-lpd.md).
 - **Portmap (`port-forwarding*.cc`):** UPnP IGD (`miniupnpc`) and NAT-PMP
   (`libnatpmp` UDP/5351, `renew_time` at `lifetime / 2`,
   `port-forwarding-natpmp.cc:175`; `333ms` retry / `1min` poll at
@@ -127,7 +73,7 @@ replacements see [upstream-replacements.md](../04-dependencies/upstream-replacem
   - `tr_urlTrackerLogName()` (`:440-449`) formats `{scheme}://{host}:{port}`,
     but returns the raw unredacted string on parse failure; rewrite
     `tracker_log_name` redacting malformed URLs (`?query`/`#fragment`/
-    `userinfo`) is a deliberate delta (**`DIFF-27`**), not upstream parity.
+    `userinfo`) is a deliberate delta (**`DIFF-29`**), not upstream parity.
   - Upstream DNS uses OS `getaddrinfo` (`announcer-udp.cc:881`, `tr-dht.cc:576`)
     plus `libcurl` (**no `evdns`**). `CURLOPT_PROXY` (`web.cc:647-653`) applies
     `proxy_url` to HTTP/HTTPS curl handles only; UDP trackers
@@ -145,7 +91,7 @@ replacements see [upstream-replacements.md](../04-dependencies/upstream-replacem
 | Path under `<config-dir>` | Format & Upstream Source | Notes |
 |---|---|---|
 | `settings.json` | JSON (`session.cc:517`, `variant-json.cc:297-391`) | 4-space sorted writer (`PrettyWriter`) |
-| `stats.json` | JSON (`stats.cc:42,71`) | Cumulative & session counters |
+| `stats.json` | JSON (`stats.cc:42,63-71`) | Cumulative counters only |
 | `bandwidth-groups.json` | JSON (`session.cc:72`) | Named group speed limits |
 | `queue.json` | JSON array (`torrent-queue.cc:21`) | Ordered `store_filename()` list |
 | `dht.dat` / `dht.bootstrap` | Benc / text (`tr-dht.cc:135,145`) | `dht.dat` guarded by `ready>=40` |

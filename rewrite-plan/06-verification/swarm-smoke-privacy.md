@@ -116,6 +116,7 @@ both `linux/amd64` and `linux/arm64` over an internal Docker network. Helpers (`
 
 - **Vector coverage notes**: `V5` verifies `--allow-private-fetch` / `--allow-any-fetch-target` (`F-26`) and
   fail-closed `socks4/4a/5` (`F-1`); `V6` probes both `DnsProcPool` AAAA and literal IPv6 dials; `V8` enforces
+  `Dumpable: 0`, `0o600` secret `settings.json`, `rpc_socket_mode` `0o750` default (`unix:` `<108B`/`CLOEXEC`),
   `O_NOFOLLOW`, `nlink <= 1`, watchdir symlink skip, and `/config` escape `PathEscape` on `AddSource::Path`,
   `torrent_add.download_dir`, and `session_set.{download_dir, incomplete_dir}`.
 - **Exit codes**: `0` (all `V1..V8` pass across both profiles), `10..=17` (exact failing vector `V1..=V8`), `1`

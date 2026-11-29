@@ -9,26 +9,32 @@ ceilings, see [../02-architecture/enforcement-budgets.md](../02-architecture/enf
 
 ## 1. Dual-Arch Comparative `bench` (`amd64` + `arm64`)
 
-`tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against both the C++ `4.1.4`
-oracle (`RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`, `rusty-transmission/reference:4.1.4`) and `port` (`ab9000611`).
-Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture skips**:
+`tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against the C++ `4.1.4` oracle
+(`RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`, `rusty-transmission/reference:4.1.4`) as the **sole binding pass/fail
+baseline**. When `--port-image <ref>` is supplied, it also runs an **optional informational comparison** against `port`
+(`ab9000611`, zero unbuilt `port` blocker). Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture
+skips**:
 
-- **Execution Protocol**: `1` untimed warmup + `7` rotating runs (alternating C++ / `port` / Rust order), pinned
-  container limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}` sampling.
+- **Execution Protocol**: `1` untimed warmup + `7` rotating runs (alternating C++ / Rust, plus `port` if
+  `--port-image` is given), pinned container limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}`
+  sampling.
 - **Stability Gate**: If coefficient of variation **`CV > 5%`** on any primary metric, `bench` aborts and reruns all
   `7` runs.
+- **Provisional Targets & RSS Reconciliation**: All thresholds below are provisional W0/W7-measured targets.
+  Steady-state `<= 66 MiB` peak RSS (`4 MiB` active `cache_size_mbytes` default) is distinct from the `64+12+12 MiB`
+  (`64 MiB` `BlockPool` + `12 MiB` uTP in-flight + `12 MiB` upload credit) worst-case burst allocation ceilings.
 
-| Metric | Scenario / Scope | Pass Threshold (`amd64` & `arm64`) |
+| Metric | Scenario / Scope | Binding Pass Threshold (Provisional `amd64` & `arm64`) |
 |---|---|---|
 | **RSS (Idle)** | Scenario A (idle daemon, `0` torrents) | `<= 12 MiB` |
-| **RSS (Active)** | Scenario B (steady transfer) | `<= 44 MiB` |
-| **RSS (Peak)** | Scenario C (`100` torrents, `200` peers) | `<= 66 MiB` |
+| **RSS (Active)** | Scenario B (steady transfer, `4 MiB` cache) | `<= 44 MiB` |
+| **RSS (Peak)** | Scenario C (`100` torrents, `200` peers) | `<= 66 MiB` steady-state (`64+12+12 MiB` burst caps) |
 | **OS Threads** | All scenarios (`/proc/<pid>/status`) | `<= 6` (`1` reactor + `3` `DiskPool` + `2` `DnsProcPool`) |
 | **Open FDs** | All scenarios (`/proc/<pid>/fd`) | `<= 346` (`200+7+64+32+32+11`) |
-| **CPU Time** | Active transfer & RPC workload | `<= 1.15x` C++ `4.1.4` and `<= 1.10x` `port` (`ab9000611`) |
+| **CPU Time** | Active transfer & RPC workload | `<= 1.15x` C++ `4.1.4` (optional info: `<= 1.10x` `port`) |
 | **`dh768` Handshake** | `crypto-bigint` `U768` modpow (`D-177`) | `<= 0.25 ms` per keypair + shared secret |
 | **Shutdown Stop** | `SIGTERM` save-first flush | `<= 8.0s` (inside `10s` `stop_grace_period`) |
-| **Transfer Rate** | Sustained swarm throughput | `>= 0.85x` C++ `4.1.4` and `>= 0.95x` `port` |
+| **Transfer Rate** | Sustained swarm throughput | `>= 0.85x` C++ `4.1.4` (optional info: `>= 0.95x` `port`) |
 | **RPC Latency** | `session_get` / `torrent_get` (`p95`) | `p95 <= 15 ms` |
 | **Artifact Size** | Stripped binary / `debian:trixie-slim` image | `<= 8.5 MiB` binary, `<= 95 MiB` image |
 
@@ -40,7 +46,15 @@ Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture ski
 `fuzz-unsafe` (`F-19`) bans any explicit `unsafe` token across **`100%` of `fuzz/**/*.rs`**.
 
 - **Toolchain & Flags**: Pinned **`nightly-2026-11-10`**, deterministic **`-seed=20261115`**, **`>= 1,000,000` runs**
-  per target with `-max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217` (`0` crashes/OOMs/timeouts).
+  per target (`0` crashes/OOMs/timeouts), identical to [ci-gates.md](./ci-gates.md):
+
+```sh
+for t in bencode metainfo magnet resume json_rpc compat bt_wire ltep \
+         tracker_udp dht_msg blocklist clients wildmat_url; do
+  cargo +nightly-2026-11-10 fuzz run "$t" -- -seed=20261115 -runs=1000000 \
+    -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
+done
+```
 - **Seed Corpora**: `22` files in `upstream/tests/libtransmission/assets/` + `14` files in
   `upstream/tests/utils/assets/` + `crates/tr-harness/data/`.
 
@@ -71,11 +85,11 @@ Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture ski
   deterministic fault injection every **`15m`** (UDP drop/reorder/jitter, tracker timeouts, verify/pause/resume,
   speed/group limit shifts, `set_location`), sampled every **`10s`**.
 
-| Signal | Pass Criterion | Hard-Fail Threshold |
+| Signal | Pass Criterion (Provisional W7) | Hard-Fail Threshold |
 |---|---|---|
 | **RSS Linear Slope** | `<= 0.20 MiB/h` (least-squares over 24h & tail 6h) | `> 0.25 MiB/h` |
 | **RSS Start-to-End Delta** | `<= 8 MiB` | `> 8 MiB` |
-| **RSS Peak** | `< 66 MiB` | `>= 66 MiB` |
+| **RSS Peak** | `< 66 MiB` steady-state (`4 MiB` cache; `64+12+12M` burst) | `>= 66 MiB` |
 | **OS Threads** | `<= 6` | `> 6` |
 | **Open FDs** | `<= 75` steady-state, `<= 346` peak | `> 346` peak |
 | **Shutdown Stop** | `<= 8.0s` save-first flush on `SIGTERM` | `> 8.0s` |

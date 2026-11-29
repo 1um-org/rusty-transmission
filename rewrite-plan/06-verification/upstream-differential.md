@@ -90,7 +90,7 @@ C++ `4.1.4` oracle (`cpp-driver` and `cpp-driver-nofma`, compiled with `-ffp-con
 - **`difftest-lib`**: **`14` library modes** (`pct`, `ratio`, `values`, `clients`, `addr`, `num`, `range`, `utf8`, `dh`,
   `observable`, `mime`, `transports`, `fpm`, `dht`) + `consts` (session/RPC constants) + daemon CLI/HTTP parity
   (`transmission-daemon` only; omitted `utils/` binaries `transmission-{remote,create,edit,show}` are NOT built or
-  invoked per `DIFF-43`).
+  invoked per `DIFF-45`).
 
 ---
 
@@ -122,13 +122,13 @@ network against C++ `4.1.4` (`oracle.rs`) and `transmission-daemon` across **bot
 |---|---|---|
 | `A05-B10` (`<` path, `F-12`) | Both | `<` URI path returns HTML-escaped `404` vs raw C++ (`rpc-server.cc:649`) |
 | Status `0` paused (`F-4`) | Both | Legacy resume sans usable `blocks` stays status `0` (`torrent.cc:1031-1043`) |
-| `DIFF-21` (`ftp`/`sftp`) | Both | `torrent_add` rejects `ftp://`/`sftp://` (`UnsupportedUrlScheme`, RPC code `8`) |
-| `DIFF-31..41` (RPC/caps) | Both | `16K` `DIFF-31`, `32M` `DIFF-32`, `256` batch `DIFF-33`, `[]->-32600` `DIFF-34` |
-| *(cont. `DIFF-31..41`)* | Both | `Inf->null` `DIFF-39`, `group_set >= 0` `DIFF-40`, `bandwidth-groups` `DIFF-41` |
-| `DIFF-42` (no WebUI) | Both | `web/` requests return HTML-escaped `404` (no `public_html`; `301` `{url}web/` kept) |
-| `VpnStrict` (`DIFF-54..60`) | `VpnStrict` | `port_test` blocked (`DIFF-54`); `blocklist_url=""` (`DIFF-57`) |
-| *(cont. `DIFF-54..60`)* | `VpnStrict` | `session_set` locks discovery/`blocklist_url` (`DIFF-58`) |
-| *(cont. `DIFF-54..60`)* | `VpnStrict` | No unauth `0.0.0.0` (`DIFF-59`); scripts off/locked (`DIFF-60`) |
+| `DIFF-23` (`ftp`/`sftp`) | Both | `torrent_add` rejects `ftp://`/`sftp://` (`UnsupportedUrlScheme`, RPC code `8`) |
+| `DIFF-33..43` (RPC/caps) | Both | `16K` `DIFF-33`, `32M` `DIFF-34`, `256` batch `DIFF-35`, `[]->-32600` `DIFF-36` |
+| *(cont. `DIFF-33..43`)* | Both | `Inf->null` `DIFF-41`, `group_set >= 0` `DIFF-42`, `bandwidth-groups` `DIFF-43` |
+| `DIFF-44` (no WebUI) | Both | `web/` requests return HTML-escaped `404` (no `public_html`; `301` `{url}web/` kept) |
+| `VpnStrict` (`DIFF-68..76`) | `VpnStrict` | `port_test` blocked (`DIFF-68`); `blocklist_url=""` (`DIFF-71`) |
+| *(cont. `DIFF-68..76`)* | `VpnStrict` | `session_set` locks discovery/`blocklist_url` (`DIFF-72/73`) |
+| *(cont. `DIFF-68..76`)* | `VpnStrict` | No unauth `0.0.0.0` (`DIFF-74`); scripts off/locked (`DIFF-75..76`) |
 
 ---
 

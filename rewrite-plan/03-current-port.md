@@ -1,8 +1,8 @@
 # Current `port` Assessment & Impact on the Rewrite
 
-Evaluation of branch `port` (`ab90006112d72e49cbbc2ffedbdd89f549486b93`) in
-`/Users/amartins/Desktop/1um/rusty-transmission` to determine what the pure-Rust rewrite keeps, hardens, or replaces.
-Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contract.md) and
+Evaluation of branch `port` (`ab90006112d72e49cbbc2ffedbdd89f549486b93`) in `rusty-transmission` (`port`) to
+determine what the pure-Rust rewrite keeps, hardens, or replaces. Detailed specs live in
+[image-rpc-contract.md](03-current-port/image-rpc-contract.md) and
 [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md).
 
 ---
@@ -13,11 +13,11 @@ Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contrac
   - `crates/libtransmission`: `327` `.rs` files
   - `crates/utils`: `19` `.rs` files (`transmission-{remote,create,edit,show}`)
   - `crates/daemon`: `12` `.rs` files (`transmission-daemon`)
-  - `crates/tr-*-sys`: `33` `.rs` files across **`11`** FFI crates (`3` `.rs` each: `3` runtime deps, `7` dev
+  - `crates/tr-<lib>-sys`: `33` `.rs` files across **`11`** FFI crates (`3` `.rs` each: `3` runtime deps, `7` dev
     test-oracles, `1` excluded non-member; see [upstream-replacements.md](04-dependencies/upstream-replacements.md)).
 - **Safety & translation method (`port:PLAN.md`, `port:RULEBOOK.md`):** Mechanical line-by-line C++ translation
   annotated with `//@ upstream:` and `//|` line markers (`line-check`), yielding ~2.9k `unsafe` occurrences (`2,917`
-  `unsafe` lines across `crates/**/*.rs`; `2,554` excluding `shim/` and `tr-*-sys` at `D-19090`).
+  `unsafe` lines across `crates/**/*.rs`; `2,554` excluding `shim/` and `tr-<lib>-sys` at `D-19090`).
 - **Verification baseline (`D-19090`, `D-19091`):** `2,465` tests passed (`27` ignored), full ASan clean (`244` groups),
   `rpc-diff` (`2,944` requests), `swarm` (`52/52`), and manual Sintel `real-torrent` pass (`74.7s` Rust vs `97.3s` C++,
   `corruptEver == 0`, identical SHA-256).
@@ -31,7 +31,7 @@ Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contrac
   contract, all `UB-*` bug fixes, and the proving rigor of `difftest`/`rpc-diff`/`disk-compat`/`swarm`/`real-torrent`.
 - **Changed / Hardened:** Pure-Rust `5+1` workspace (`tr-codec`, `tr-engine`, `transmission-daemon`, `xtask`,
   `tr-harness`, `tr-fuzz`), `#![forbid(unsafe_code)]`, `0` `-sys` crates (see [04-dependencies.md](04-dependencies.md)),
-  `DIFF-01..DIFF-60` hardening (see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)), and opt-in `VpnStrict`
+  `DIFF-01..DIFF-76` hardening (see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)), and opt-in `VpnStrict`
   zero-leak profile behind `rusty-vpn-sidecar` (see [privacy-hardening.md](02-architecture/privacy-hardening.md)).
 
 ---
@@ -44,9 +44,9 @@ Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contrac
   `settings.json`, `0o600` start permissions, `TR_SETTING_*`, paired `TRANSMISSION_RPC_USERNAME`/`PASSWORD` (strictly
   **ZERO `*_FILE` env vars** — `0` hits in `port:docker/`), `exec` non-flag escape hatch, `401` healthcheck rules,
   OCI/`org.rusty-transmission.*` labels, `source-hash.txt`, and CycloneDX 1.5 SBOM. Replaces `sh`/`jq`/
-  `transmission-remote` with `transmission-daemon entrypoint`/`--healthcheck` (`DIFF-44`, `DIFF-45`) and `xtask sbom`,
+  `transmission-remote` with `transmission-daemon entrypoint`/`--healthcheck` (`DIFF-46`, `DIFF-47`) and `xtask sbom`,
   plus `DIFF-03` `{<40-hex><salt>}` (`tr_ssha1`) pre-salt, `DIFF-04` `0o600` credentialed rewrite, and `VpnStrict`
-  `127.0.0.1` seed (`DIFF-59`, [image-rpc-contract.md](03-current-port/image-rpc-contract.md)).
+  `127.0.0.1` seed (`DIFF-74`, [image-rpc-contract.md](03-current-port/image-rpc-contract.md)).
 - **`rusty-transmission-rpc` client contract — Kept (100%):** Preserves all `7` methods, `12` `TorrentField`s
   (`snake_case`), `TorrentStatus` `0..=6`, `TorrentFile`/`TorrentFileStat` (`wanted: bool`), `4` `Session` fields, `6`
   `TransmissionError` variants, 40-hex hash check, `<=1` `409` CSRF retry, and `401` -> `Http { status }`; tested in
@@ -77,10 +77,10 @@ Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contrac
   `279k` LOC bloat, and C++ class graphs for `5+1` acyclic crates: **`257` `.rs` (`212` product / `38,375`L + `45`
   tooling/QA/fuzz / `6,245`L = `44,620` LOC)**, max `225`L (`<=300`L hard cap), and a single-owner `tokio`
   `current_thread` actor.
-- **`tr-*-sys` FFI crates (`11` crates) — Rejected (`0` `-sys`):** `xtask check` (`build-rs-ban`) rejects `build.rs`
-  and `-sys` dependencies; replaced by pure-Rust `tr-codec`/`tr-engine`, `rustls-graviola`, `miniz_oxide`,
-  `crypto-bigint`, `~40`L `std` `IpCidr` in `tr-codec::types` (**no `ipnet`**), and `nix`
-  ([04-dependencies.md](04-dependencies.md)).
+- **`tr-<lib>-sys` FFI crates (`11` crates) — Rejected (`0` `-sys`):** `xtask check` (`build-rs-ban`) enforces **`0`
+  first-party `build.rs`** (`0` `-sys` crates on Linux); replaced by pure-Rust `tr-codec`/`tr-engine`,
+  `rustls-graviola`, `miniz_oxide`, `crypto-bigint`, `~40`L `std` `IpCidr` in `tr-codec::types` (**no `ipnet`**), and
+  `nix` ([04-dependencies.md](04-dependencies.md)).
 - **`RefCell` / `shim/` & shared-state patterns — Rejected:** `port` carries `215` `RefCell` hits and
   `crates/libtransmission/src/shim/` (`Mutex`/`SharedPtr`/`AssertSend`), which caused re-entrancy panics (`D-171`,
   `D-605`). Rewrite enforces `#![forbid(unsafe_code)]`, bans `OnceLock`/`LazyLock`/`Cell`/`RefCell`/`UnsafeCell`/`Rc`/
@@ -90,10 +90,10 @@ Detailed specs live in [image-rpc-contract.md](03-current-port/image-rpc-contrac
 - **`tr_verify_worker` missing `Drop` (`D-609`) — Rejected:** `port` had a UAF until P6 U19 added `impl Drop`
   (`port:crates/libtransmission/src/verify.rs:728`); rewrite eliminates detached raw verify threads via bounded
   `DiskPool(3)` and a `<=8.0s` shutdown drain barrier (`DIFF-01`).
-- **`utils/` binaries (`crates/utils/`) — Omitted (`DIFF-43`):** `transmission-{remote,create,edit,show}` are dropped
+- **`utils/` binaries (`crates/utils/`) — Omitted (`DIFF-45`):** `transmission-{remote,create,edit,show}` are dropped
   (`Q-04`); `entrypoint` and `--healthcheck` replace `transmission-remote` inside the container.
-- **`public_html` Web UI — Omitted (`DIFF-42`):** `upstream/web/public_html` and `TRANSMISSION_WEB_HOME` are omitted
-  (`Q-04`); RPC `web/` routes return HTML-escaped `404` (`A05-B10`, `DIFF-24`).
+- **`public_html` Web UI — Omitted (`DIFF-44`):** `upstream/web/public_html` and `TRANSMISSION_WEB_HOME` are omitted
+  (`Q-04`); RPC `web/` routes return HTML-escaped `404` (`A05-B10`, `DIFF-26`).
 - **Shell / Python / `jq` scripts — Rejected:** `83` `port:scripts/`, `entrypoint.sh`, `healthcheck.sh`, and `sbom.jq`
-  are replaced by `xtask` (`7` subcommands) and `transmission-daemon` subcommands (`DIFF-44`) under a closed `31`-file
+  are replaced by `xtask` (`7` subcommands) and `transmission-daemon` subcommands (`DIFF-46`) under a closed `31`-file
   non-Rust manifest.

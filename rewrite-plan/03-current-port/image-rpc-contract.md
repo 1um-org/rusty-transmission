@@ -3,7 +3,7 @@
 Single-source specification of the `port:docker/daemon/` container contract (verified against `port` @ `ab9000611`)
 and the external `rusty-transmission-rpc` client contract (verified in `rusty-shared/crates/transmission-rpc/`).
 Privacy hardening differences (`VpnStrict`) live in [privacy-hardening.md](../02-architecture/privacy-hardening.md);
-deliberate behavioral deltas (`DIFF-01..DIFF-60`) live in [deltas-and-bugs.md](deltas-and-bugs.md).
+deliberate behavioral deltas (`DIFF-01..DIFF-76`) live in [deltas-and-bugs.md](deltas-and-bugs.md).
 
 ---
 
@@ -41,7 +41,7 @@ deliberate behavioral deltas (`DIFF-01..DIFF-60`) live in [deltas-and-bugs.md](d
   `execvp` passthrough; otherwise runs `transmission-daemon -f -g /config <args>`. Direct `transmission-daemon`
   rejects positional args (`exit 1`, matching `upstream/daemon/daemon.cc:774-778` — parity, not a `DIFF`).
 - **First-start seed (missing `/config/settings.json`):** Written under `0o600` (`umask 077` equivalent) with exact
-  **`10`** keys (`VpnStrict` seeds `"127.0.0.1"` when unauth/open ACL, `DIFF-59`,
+  **`10`** keys (`VpnStrict` seeds `"127.0.0.1"` when unauth/open ACL, `DIFF-74`,
   [privacy-hardening.md](../02-architecture/privacy-hardening.md)):
   - `"rpc-bind-address": "0.0.0.0"`, `"rpc-whitelist-enabled": false`, `"rpc-host-whitelist-enabled": false`
   - `"download-dir": "/downloads/complete"`, `"incomplete-dir": "/downloads/incomplete"`,
@@ -53,8 +53,9 @@ deliberate behavioral deltas (`DIFF-01..DIFF-60`) live in [deltas-and-bugs.md](d
 - **`TR_SETTING_<UPPER>` overrides (every start):**
   - Only exact uppercase `TR_SETTING_` is applied; mixed-case `tr_setting_*` logs a warning and is **ignored**.
   - `<KEY>` is lowercased and validated against `transmission-daemon -d -g /config` (`snake_case` schema) unioned with
-    `tr_codec::settings_schema::SettingsSchema` (`87` keys, recognizing `preferred_transports` as `array` despite
-    `upstream/libtransmission/session.cc:489` erasing it from `-d`); unknown key **exits `1`**.
+    `tr_codec::settings_schema::SettingsSchema` (`87` keys, accepting `TR_SETTING_PREFERRED_TRANSPORTS` as `array`
+    despite `upstream/libtransmission/session.cc:489` erasing `preferred_transports` from `-d`, `DIFF-55`); unknown key
+    **exits `1`**.
   - JSON-typed against schema default (`SettingsSchema` type for `preferred_transports`): `string` forced string;
     `boolean`/`number`/`array`/`object` must parse as matching JSON type or **exit `1`**. Because `proxy_url` defaults
     to `null` in `-d` (`upstream/libtransmission/session.h:471`, `serializer.h:437`), Rust `entrypoint` explicitly
@@ -72,7 +73,8 @@ deliberate behavioral deltas (`DIFF-01..DIFF-60`) live in [deltas-and-bugs.md](d
   - `rpc-port`/`rpc_port` (default `9091`), `rpc-url`/`rpc_url` (default `/transmission/`; ensures leading `/`, strips
     trailing `/`), `rpc-bind-address`/`rpc_bind_address` (`""`, `0.0.0.0`, `::`, `[::]` map to `127.0.0.1`; IPv6
     literals are bracketed `[...]`).
-- Probes `session_get` via pure-Rust `hyper` (`<=1` `409` CSRF retry) and adds `unix:` socket probes (`DIFF-45`).
+- Probes `session_get` via pure-Rust `hyper` (`<=1` `409` CSRF retry) and adds `unix:` socket probes (`DIFF-47`;
+  daemon honors `rpc_socket_mode` `0o750` default per `upstream/libtransmission/rpc-server.h:73`, `DIFF-30`).
 - **Credentials & `401` rule:** Reads `TR_AUTH` (`user:pass`) or `TRANSMISSION_RPC_USERNAME` /
   `TRANSMISSION_RPC_PASSWORD` (no `*_FILE` suffix env vars).
   - HTTP `401` exits **`0`** **ONLY** if env credentials are **absent** (covers auth in mounted `settings.json`).
@@ -85,18 +87,18 @@ deliberate behavioral deltas (`DIFF-01..DIFF-60`) live in [deltas-and-bugs.md](d
   `org.rusty-transmission.source-hash-file=/usr/share/doc/transmission/source-hash.txt`,
   `org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json`, plus
   `org.opencontainers.image.{title,description,licenses="GPL-2.0-only OR GPL-3.0-only",revision}`.
-- **Metadata & SBOM:** `/usr/share/doc/transmission/{COPYING,PSL-LICENSE,source-hash.txt,sbom.cdx.json}`. `xtask image`
-  reads `copy-sources.txt` -> `source-hash.txt`, runs `dpkg-query` inside the built runtime image, and pipes stdout into
-  `xtask sbom` to merge sorted Debian packages with `cargo metadata --offline --locked` + `Cargo.lock` SHA-256 into
-  deterministic CycloneDX 1.5 JSON (zero `jq`).
-- **Omissions:** Omits `public_html` (`TRANSMISSION_WEB_HOME` removed; `404` HTML-escaped, `DIFF-42`), `utils/` binaries
-  (`DIFF-43`), and `.sh`/`jq` scripts (`DIFF-44`).
+- **Metadata & SBOM:** `/usr/share/doc/transmission/{COPYING,PSL-LICENSE,source-hash.txt,sbom.cdx.json}`
+  (`PSL-LICENSE` shipped explicitly per `DIFF-56`). `xtask image` reads `copy-sources.txt` -> `source-hash.txt`, runs
+  `dpkg-query` inside the built runtime image, and pipes stdout into `xtask sbom` to merge sorted Debian packages with
+  `cargo metadata --offline --locked` + `Cargo.lock` SHA-256 into deterministic CycloneDX 1.5 JSON (zero `jq`).
+- **Omissions:** Omits `public_html` (`TRANSMISSION_WEB_HOME` removed; `404` HTML-escaped, `DIFF-44`), `utils/` binaries
+  (`DIFF-45`), and `.sh`/`jq` scripts (`DIFF-46`).
 
 ---
 
 ## 2. `rusty-transmission-rpc` Client Contract
 
-Verified in `/Users/amartins/Desktop/1um/rusty-shared/crates/transmission-rpc/src/{lib,client,types,error}.rs`:
+Verified in sibling repo `rusty-shared/crates/transmission-rpc/src/{lib,client,types,error}.rs`:
 
 - **Types & Traits (`lib.rs`, `client.rs`):**
   - `TransmissionRead` (`torrent_get`, `session_get`) and `TransmissionWrite: TransmissionRead` (`torrent_add`,

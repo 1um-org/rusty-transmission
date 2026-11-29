@@ -436,9 +436,11 @@
         "W1-B2"
       ],
       "read_only": [
+        "rewrite-plan/02-architecture.md",
         "rewrite-plan/01-upstream/rpc-catalog.md",
         "rewrite-plan/01-upstream/settings-cli.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -484,7 +486,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md",
-        "rewrite-plan/01-upstream/workflows.md"
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -519,7 +522,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/rpc-catalog.md",
         "rewrite-plan/01-upstream/settings-cli.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -615,7 +619,9 @@
       ],
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -685,7 +691,7 @@
       "modifies": [
         "crates/tr-codec/tests/common/mod.rs"
       ],
-      "verify_t0": "cargo test -p tr-codec --test resume --offline"
+      "verify_t0": "cargo test -p tr-codec --test bencode_json --test metainfo --test magnet --test resume --offline"
     },
     {
       "id": "W1-C2",
@@ -725,7 +731,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p tr-codec --test compat --offline"
+      "verify_t0": "cargo test -p tr-codec --test compat --test blocklist --test clients --test crypto_bitfield --test wire --offline"
     },
     {
       "id": "W2-A1",
@@ -1169,13 +1175,16 @@
       "role": "Net",
       "loe": "high",
       "depends_on": [
-        "W3-A1"
+        "W3-A1",
+        "W3-B1"
       ],
       "read_only": [
+        "rewrite-plan/02-architecture.md",
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
         "rewrite-plan/02-architecture/enforcement-budgets.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1217,7 +1226,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1261,7 +1271,8 @@
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/01-upstream/workflows.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1321,7 +1332,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p tr-engine --test webseed_redirect --offline"
+      "verify_t0": "cargo test -p tr-engine --test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect --offline"
     },
     {
       "id": "W4-A1",
@@ -1335,7 +1346,8 @@
       "read_only": [
         "rewrite-plan/02-architecture.md",
         "rewrite-plan/02-architecture/tree-engine.md",
-        "rewrite-plan/01-upstream/protocols.md"
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md"
       ],
       "owns_rs": [
         {
@@ -1374,7 +1386,8 @@
         "rewrite-plan/01-upstream.md",
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/enforcement-budgets.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1415,7 +1428,8 @@
       ],
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md"
       ],
       "owns_rs": [
         {
@@ -1449,7 +1463,9 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/enforcement-budgets.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1491,7 +1507,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/enforcement-budgets.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md"
       ],
       "owns_rs": [
         {
@@ -1540,7 +1557,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md"
       ],
       "owns_rs": [
         {
@@ -1570,7 +1588,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/06-verification.md",
-        "rewrite-plan/06-verification/ci-gates.md"
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md"
       ],
       "owns_rs": [
         {
@@ -1584,7 +1603,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p tr-engine --test peer_handshake_mse --offline"
+      "verify_t0": "cargo test -p tr-engine --test peer_handshake_mse --test utp_loopback --offline"
     },
     {
       "id": "W5-A1",
@@ -1627,7 +1646,8 @@
       ],
       "read_only": [
         "rewrite-plan/01-upstream/rpc-catalog.md",
-        "rewrite-plan/02-architecture/rpc-daemon.md"
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -1667,7 +1687,8 @@
         "rewrite-plan/02-architecture/privacy-hardening.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md",
         "rewrite-plan/01-upstream/settings-cli.md",
-        "rewrite-plan/01-upstream/protocols.md"
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -1805,7 +1826,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p tr-engine --test privacy_profiles --offline"
+      "verify_t0": "cargo test -p tr-engine --test verify_resume --test shutdown_barrier --test privacy_profiles --offline"
     },
     {
       "id": "W6-A1",
@@ -1893,7 +1914,7 @@
       "modifies": [
         "xtask/src/main.rs"
       ],
-      "verify_t0": "cargo test -p xtask sbom --offline"
+      "verify_t0": "cargo test -p xtask sbom --offline && cargo test -p xtask image --offline"
     },
     {
       "id": "W6-B2",
@@ -1908,7 +1929,8 @@
         "rewrite-plan/01-upstream/rpc-catalog.md",
         "rewrite-plan/02-architecture/rpc-daemon.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
-        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -2003,7 +2025,8 @@
         "rewrite-plan/01-upstream/rpc-catalog.md",
         "rewrite-plan/02-architecture/rpc-daemon.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md",
-        "rewrite-plan/02-architecture/enforcement-budgets.md"
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -2129,7 +2152,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p transmission-daemon --test rpc_security --offline"
+      "verify_t0": "cargo test -p transmission-daemon --tests --offline"
     },
     {
       "id": "W7-A1",
@@ -2247,7 +2270,7 @@
         "crates/tr-harness/src/cli.rs",
         "crates/tr-harness/src/main.rs"
       ],
-      "verify_t0": "cargo test -p tr-harness difftest --offline"
+      "verify_t0": "cargo test -p tr-harness disk_compat --offline && cargo test -p tr-harness difftest --offline"
     },
     {
       "id": "W7-B3",
@@ -2425,7 +2448,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/tree-codec-app.md",
-        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/01-upstream/enums-and-rpc-wire.md"
       ],
       "owns_rs": [
         {
@@ -2463,7 +2487,9 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/01-upstream/rpc-catalog.md",
-        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/01-upstream/wire-mse-utp.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -2501,7 +2527,8 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/tree-codec-app.md",
-        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {

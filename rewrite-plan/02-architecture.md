@@ -63,7 +63,8 @@ See [04-dependencies.md](04-dependencies.md) and [task-dag.md](05-waves/task-dag
   adds `{entrypoint, healthcheck, #[doc(hidden)] config_load}`; `W6-B5`: adds
   `#[doc(hidden)] {signals, watchdir, run}`).
 - **`xtask`** (`xtask`, dev bin, `publish = false`): Workspace deps: *(none)* (`serde_json` only). `7` cmds:
-  `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`, `tier <t0|t1|t2|t3> [--card <ID>]`.
+  `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`,
+  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>]`.
 - **`tr-harness`** (`crates/tr-harness`, dev bin+lib, `publish = false`): Workspace deps: `tr-codec`,
   `tr-engine`. Oracle runner, `difftest`, dual-profile `rpc-diff`/`disk-compat`, `swarm` (covers
   tracker/webseed/dhtlab — no separate `tracker`/`webseed`/`dhtlab`/`smoke` cmds), `docker-smoke`,
@@ -72,7 +73,11 @@ See [04-dependencies.md](04-dependencies.md) and [task-dag.md](05-waves/task-dag
 
 Each wave registers only already-present modules in `lib.rs` (`W2..W5` Phase-A cards; `W6-A1`/`B3`/`B5` incrementally
 in `W6`), using `#[doc(hidden)] pub mod` surfaces so intermediate `W2..W6` wave builds pass `--all-targets -D warnings`
-with zero `#[allow(dead_code)]` and zero stubs (see [task-dag.md](05-waves/task-dag.md)).
+with zero `#[allow(dead_code)]` and zero stubs (see [task-dag.md](05-waves/task-dag.md)). That choice carries **two**
+explicit costs: (1) `pub` items remain Rust-accessible to workspace callers unless enforced by `xtask check`
+`engine-boundary` (without it, external callers could compile against internal modules); and (2) `rustdoc` only hides
+docs rather than emitting compiler privacy errors (`E0446`), requiring `engine-boundary` enforcement to prevent
+accidental coupling to internal layout.
 
 ## 2.3 `tr-engine` `13`-Module `ENGINE_RULES` DAG
 
@@ -121,12 +126,10 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
 - Core types (see [seams-errors-logs.md](02-architecture/seams-errors-logs.md)): `VERSION = "4.1.4 (0)"`,
   `PrivacyProfile::{UpstreamCompat, VpnStrict}`, `StorageRoots`, `ConfigLock`, `EngineConfig`, `EngineSeams` (`0`
   generics), `LogRing`, `EngineError`, `TorrentError`.
-- Lifecycle: `tr_engine::{ConfigLock, acquire_config_lock}` (top-level re-export for `engine-boundary`),
-  `Engine::start(cfg, seams, lock) -> Result<Engine, EngineError>`, `Engine::handle() -> EngineHandle`,
-  `Engine::events()`, `Engine::died()`, `Engine::close(deadline) -> (CloseReport, ConfigLock)`. The sync owner
-  (`DaemonApp::run`, `tr-harness`, sync `#[test]` in `shutdown_barrier.rs`) builds `current_thread` `Runtime`
-  (`.max_blocking_threads(5)`), runs `let (report, lock) = runtime.block_on(engine.close(deadline));`, calls
-  `runtime.shutdown_timeout(remaining)` synchronously outside `block_on`, then drops `ConfigLock`.
+- Lifecycle: `tr_engine::{ConfigLock, acquire_config_lock}`, `Engine::start(cfg, seams, lock) -> Result<Engine,
+  EngineError>`, `Engine::handle() -> EngineHandle`, `Engine::events()`, `Engine::died()`, `Engine::close(deadline) ->
+  (CloseReport, ConfigLock)`. See [concurrency-storage.md](02-architecture/concurrency-storage.md) §5.2 for the
+  single-owner `ConfigLock` / `runtime.shutdown_timeout` drop sequence.
 - `EngineHandle` (`20` bounded `mpsc(64)` async commands):
   - Torrents (`8`): `load_torrents`, `torrent_add`, `torrent_get`, `torrent_set`, `torrent_action`,
     `torrent_remove`, `torrent_set_location`, `torrent_rename_path`.
@@ -141,3 +144,44 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
   env) -> Result<EntryAction, DaemonError>`, `healthcheck::probe(config_dir, env) -> Result<ProbeOutcome,
   DaemonError>`.
 - HTTP/JSON-RPC server: `rpc::{serve, RpcServer, RpcSettings, RpcError}`.
+
+## 2.5 Cross-Card Signatures & `24 -> 20` Command Map
+
+Concrete signatures pinning cross-wave interfaces (matching [tree-codec-app.md](02-architecture/tree-codec-app.md)
+and [tree-engine.md](02-architecture/tree-engine.md)):
+
+- **`tr_codec::settings_schema::SettingsSchema`**:
+  - `pub fn canonical() -> &'static Self`
+  - `pub fn lookup(&self, key: &str) -> Option<&SettingSpec>`
+  - `pub fn validate_env(&self, key: &str, raw: &str) -> Result<(&'static str, Value), CodecError>`
+- **`tr_codec::compat` (`Style::{Tr4, Tr5}`)**:
+  - `pub fn convert_incoming(val: &mut Value, style: Style)`
+  - `pub fn convert_outgoing(val: &mut Value, style: Style)`
+  - `pub fn convert_jsonrpc(env: Value, style: Style) -> Result<Value, CodecError>`
+- **`tr_codec::crypto::dh768::Dh768`**:
+  - `pub fn from_private(priv_key: [u8; 20]) -> Self`
+  - `pub fn public_key(&self) -> [u8; 96]`
+  - `pub fn shared_secret(&self, peer_pub: &[u8; 96]) -> Result<[u8; 96], CodecError>`
+  - `pub fn session_keys(secret: &[u8; 96], ih: &InfoHash) -> ([u8; 20], [u8; 20])`
+- **`tr_engine::discovery::dht::DhtHandle`**:
+  - `pub fn start(cfg: DhtConfig, seams: &EngineSeams, udp: UdpTx) -> Result<Self, EngineError>`
+  - `pub fn announce(&self, ih: InfoHash, port: Port)`
+  - `pub fn add_node(&self, addr: SocketAddr)`
+  - `pub fn shutdown_save(&self, dir: &ConfinedDir, write_dat: bool) -> Result<bool, EngineError>`
+- **`transmission_daemon::rpc::methods::MethodCtx`**:
+  - `pub struct MethodCtx { pub engine: EngineHandle, pub profile: PrivacyProfile, pub roots: StorageRoots,`
+    `pub allow_scripts: bool, pub hook_root: Option<PathBuf>, pub close_tx: mpsc::Sender<()> }`
+  - `pub async fn dispatch(method: &str, params: Value, ctx: &MethodCtx) -> Result<Value, RpcError>`
+
+Exact **`24` RPC methods -> `20` `EngineHandle` commands** mapping:
+
+| RPC Method Group (`24`) | `EngineHandle` Cmd (`20`) | Mapping Rule |
+|---|---|---|
+| `free_space`, `group_{get,set}`, `session_{get,set,stats}`, | `14` matching cmds | `1:1` direct RPC-to-engine cmd |
+| `torrent_{get,remove,set,set_location,add,rename_path}`, | *(same `14` names)* | *(same `1:1` dispatch)* |
+| `blocklist_update`, `port_test` | *(same `14` names)* | *(same `1:1` dispatch)* |
+| `torrent_{start,start_now,stop,verify,reannounce}`, | `torrent_action` | `9` -> `torrent_action(ids, TorrentAction)` |
+| `queue_move_{top,up,down,bottom}` | *(same `torrent_action`)* | *(part of the `9` folded methods)* |
+| `session_close` (`1`) | *(none — `DaemonApp`)* | Signals `close_tx` -> `Engine::close` |
+| *(daemon-internal only, `0` RPC)* | `load_torrents`, `reload`, | `5` daemon-internal engine commands |
+| *(daemon-internal only)* | `settings`, `save_state`, `drain_log` | (`14 + 1 + 5 = 20` cmds; `14 + 9 + 1 = 24`) |

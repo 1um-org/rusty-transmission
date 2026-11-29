@@ -1,8 +1,8 @@
 # 04. Dependencies, Toolchain & Supply Chain (SSOT)
 
 Single source of truth for the toolchain baseline, local cache audit, external/in-tree dependency matrix, banned
-crates, and provisional W0 caps. All `11` `port:crates/tr-*-sys` wrappers are retired (`0` C/C++ or `build.rs` in
-product). See [upstream-replacements.md](./04-dependencies/upstream-replacements.md),
+crates, and provisional W0 caps. All `11` `port:crates/tr-<lib>-sys` wrappers are retired (`0` C/C++ or first-party
+`build.rs` in product). See [upstream-replacements.md](./04-dependencies/upstream-replacements.md),
 [supply-chain.md](./04-dependencies/supply-chain.md), and
 [enforcement-budgets.md](./02-architecture/enforcement-budgets.md).
 
@@ -51,8 +51,9 @@ product). See [upstream-replacements.md](./04-dependencies/upstream-replacements
    `rustls-pki-types 1.16.0` (`features = ["std"]`), `rustls-webpki 0.103.16`, `rustls-graviola 0.4.0`
    (`graviola 0.4.5`). `rustls-pki-types` `pem::PemObject::pem_file_iter` reads `CURL_CA_BUNDLE` else
    `/etc/ssl/certs/ca-certificates.crt`, failing closed if missing/empty (**NO `webpki-roots`**, **NO
-   `rustls-pemfile`**). Startup CPU probe returns clean `EngineError::TlsCpuFloor` (zero `SIGILL`). **Fallback**:
-   `ring 0.17.14` (`>=0.17.12`, C+asm) ONLY via explicit W0 ADR waiver if target CPUs fail `graviola`.
+   `rustls-pemfile`**). Startup CPU probe returns clean `EngineError::TlsCpuFloor` (zero `SIGILL`). **Fallback
+   (`Q-02`)**: `ring 0.17.14` (`>=0.17.12`, C+asm) is permitted ONLY via an explicit W0 ADR waiver (explicitly amending
+   the `0`-C audit gate only if triggered at W0 `xtask tls-floor`) if target CPUs fail `graviola`.
 4. **POSIX locks, `openat`, quota, `socket`, `net`, `user`, `prctl`, netns `[4]`**: `nix 0.31.3` product features
    `["fs","dir","inotify","process","quota","socket","net","user"]` + `memoffset 0.9.1` (pulled by `nix/socket`); dev
    `tr-harness` adds `sched` (`unshare`; `AF_PACKET` uses product `net`/`socket`). `Ipv6V6Only` requires `net`
@@ -70,9 +71,10 @@ product). See [upstream-replacements.md](./04-dependencies/upstream-replacements
    fixes `RUSTSEC-2026-0387`). Replaces `port`'s bit-serial `wide-integer` (`D-177` 5-7x soak CPU) with constant-time
    Montgomery modpow.
 8. **SHA-1 / SHA-256 / Base64 / const-eq `[8]`**: `sha1 0.11.0`, `sha2 0.11.2`, `base64 0.23.1` (`std`, `simd-unsafe`
-   OFF, `#![forbid(unsafe_code)]`), `subtle 2.6.1` (already pulled by `graviola`, `0` `unsafe`) for `A12-B8`
-   `{<40-hex><salt>}` (`upstream/libtransmission/crypto-utils.cc:46-99`). **Fallback**: safe in-tree SHA-1/256
-   (`~140`L each) if W0 crate/unsafe caps are exceeded.
+   OFF, `#![forbid(unsafe_code)]`; used for HTTP `Authorization: Basic` credentials in `rpc/auth.rs`/`healthcheck.rs`
+   and RPC `torrent_add.metainfo` / `torrent_get` `peers.peer_id`), `subtle 2.6.1` (already pulled by `graviola`, `0`
+   `unsafe`) for `A12-B8` `{<40-hex><salt>}` (`upstream/libtransmission/crypto-utils.cc:46-99`). **Fallback**: safe
+   in-tree SHA-1/256 (`~140`L each) if W0 crate/unsafe caps are exceeded.
 9. **CIDR / IP filter `[9]`**: In-tree `~40`L `std` `IpCidr` in `tr-codec::types` shared by `blocklist.rs` and
    `net/ssrf.rs`; eliminates external `ipnet` cleanly.
 10. **Error enums & log facade `[10]`**: `thiserror 2.0.21` (`0` `unsafe`) + `log 0.4.35` (`std`, `8` `unsafe` tokens);
@@ -102,11 +104,13 @@ product). See [upstream-replacements.md](./04-dependencies/upstream-replacements
   - Stages `tools/advisory-db` (RustSec `233155b4025b854c68a4b199c0e32d7fd53291a2`, `2026-11-17`) into temp git repo
     `advisory-db-3157b0e258782691` (per `port:scripts/ci-inner.sh:82-96`) + temp `deny.toml` `db-path` for clean-cache
     offline `cargo-deny`.
-- **Non-Rust & `build.rs` Policy**: Zero `build.rs` or `[package] build = ...` across workspace and `fuzz/Cargo.toml`
-  (`build-rs-ban`); all non-Rust files are closed under the `31`-file manifest in
-  [supply-chain.md](./04-dependencies/supply-chain.md).
-- **Provisional W0-Measured Caps (`xtask audit` + `xtask tls-floor`)**:
-  - Product transitive external crates: **`<=65`** (`amd64` + `arm64`, excluding dev-only `nix/sched` in `tr-harness`).
-  - External `unsafe`: **`<=5,500`L** across `vendor/` (switch `sha1`/`sha2` to `force-soft` or safe in-tree if
-    exceeded).
+- **Non-Rust & `build.rs` Policy**: **`0` first-party `build.rs`** or `[package] build = ...` across workspace and
+  `fuzz/Cargo.toml` (`build-rs-ban`). Transitive crates (`nix`, `libc`, `serde`, `serde_json`, `thiserror`, `memoffset`)
+  ship standard upstream Rust build scripts in `vendor/`, with **`0` Linux native C/C++ `-sys` build scripts**; all
+  non-Rust files are closed under the `31`-file manifest in [supply-chain.md](./04-dependencies/supply-chain.md).
+- **Provisional W0-Measured Targets (`xtask audit` + `xtask tls-floor`, locked at `W0-B5`/`W0-C1`)**:
+  - Product transitive external crates: **`<=65`** provisional target (`amd64` + `arm64`, excluding dev-only
+    `nix/sched` in `tr-harness`).
+  - External `unsafe`: **`<=5,500`L** provisional target across `vendor/` (switch `sha1`/`sha2` to `force-soft` or safe
+    in-tree if exceeded).
   - Native `-sys` crates in product build: **`0`**. First-party `unsafe`: **`0`** (`#![forbid(unsafe_code)]`).

@@ -1,9 +1,9 @@
 # Final Pure-Rust Rewrite Plan (`transmission-daemon 4.1.4`)
 
 Single-source execution plan for the pure-Rust Linux/Docker drop-in rewrite of `transmission-daemon 4.1.4`
-(`upstream/` @ `a6d907d9` / `port` @ `ab900061`) on branch `final-rusty-rewrite`. Serves HTTP JSON-RPC 2.0 only
+(`upstream/` @ `a6d907d9` / `port` @ `ab9000611`) on branch `final-rusty-rewrite`. Serves HTTP JSON-RPC 2.0 only
 (omitting `public_html` WebUI and `utils/` CLI binaries), ships **`UpstreamCompat`** as the default drop-in profile
-with `DIFF-01..60` hardening/safety fixes, and provides opt-in **`VpnStrict`** zero-leak mode behind the external,
+with `DIFF-01..76` hardening/safety fixes, and provides opt-in **`VpnStrict`** zero-leak mode behind the external,
 out-of-scope **`rusty-vpn-sidecar`** (never modified).
 
 **Priority Hierarchy**:
@@ -19,20 +19,23 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
   [supply-chain.md](04-dependencies/supply-chain.md)
 - **Plan DAG**: `10` waves (`W0..W9`), `65` atomic cards (`9A + 45B + 11C`; `W9` validation-only `T3`) —
   [05-waves.md](05-waves.md)
-- **Safety & Deps**: `0` first-party `unsafe`, `0` Linux `-sys`, `0` `build.rs`, `<=65` prod crates (`<=5.5k` unsafe) —
-  [enforcement-budgets.md](02-architecture/enforcement-budgets.md)
-- **Gates**: `DIFF-01..60` (`1` change/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
+- **Safety & Deps**: `0` first-party `unsafe`, `0` Linux `-sys`, `0` first-party `build.rs`, provisional W0 `<=65` prod
+  crates (`<=5.5k` unsafe) — [enforcement-budgets.md](02-architecture/enforcement-budgets.md)
+- **Gates**: `DIFF-01..76` (`1` change/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
   [06-verification.md](06-verification.md)
-- **Runtime Caps**: `<=6` threads, `<=12/44/66 MiB` RSS, `<=346` FDs, `<=8.5 MiB` bin / `<=95 MiB` img, `<=8.0s` stop —
-  [bench-fuzz-soak.md](06-verification/bench-fuzz-soak.md)
+- **Runtime Caps (provisional W7)**: `<=6` threads, `<=12/44/66 MiB` steady-state RSS, `<=346` FDs, `<=8.5 MiB` bin /
+  `<=95 MiB` img, `<=8.0s` stop — [bench-fuzz-soak.md](06-verification/bench-fuzz-soak.md)
 
-## Complete `rewrite-plan/` File Index (`41` Files: `40` `.md` + `task-dag.json`)
+## Complete `rewrite-plan/` File Index (`44` Files: `43` `.md` + `task-dag.json`)
 
-- **Index (`1`)**: [README.md](README.md) — Executive summary, priority hierarchy, headline numbers, `41`-file index.
-- **01 — Upstream 4.1.4 Baseline (`6`)**:
+- **Index (`1`)**: [README.md](README.md) — Executive summary, priority hierarchy, headline numbers, `44`-file index.
+- **01 — Upstream 4.1.4 Baseline (`9`)**:
   - [01-upstream.md](01-upstream.md) — Subsystem map, threading/locks/timers, UI/CLI deletions.
   - [workflows.md](01-upstream/workflows.md) — Startup/stop, add/magnet, RPC, announce, verify, resume.
   - [protocols.md](01-upstream/protocols.md) — Peer wire, MSE (`PadA..D`), uTP, DHT (`dht.dat`), PEX/LPD.
+  - [wire-mse-utp.md](01-upstream/wire-mse-utp.md) — BT peer wire, LTEP, MSE (`PadA..D`), uTP framing & LEDBAT.
+  - [dht-tracker-lpd.md](01-upstream/dht-tracker-lpd.md) — Mainline DHT/`dht.dat`, HTTP/UDP trackers, LPD, UPnP/NAT-PMP.
+  - [enums-and-rpc-wire.md](01-upstream/enums-and-rpc-wire.md) — Upstream enums, status codes, JSON-RPC 2.0 wire.
   - [rpc-catalog.md](01-upstream/rpc-catalog.md) — SSOT: `24` RPC, `80`/`62` fields, `212`/`139` compat.
   - [settings-cli.md](01-upstream/settings-cli.md) — SSOT: `87` settings (`61+14+7+5`), `47` CLI, TZ (`3`).
   - [tests-assets.md](01-upstream/tests-assets.md) — SSOT: `58` suites / `59` `.cc` (`544`), `22+14` assets.
@@ -48,7 +51,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
 - **03 — Current Port & Deltas (`3`)**:
   - [03-current-port.md](03-current-port.md) — Port assessment, kept vs changed, item-by-item plan impact.
   - [image-rpc-contract.md](03-current-port/image-rpc-contract.md) — SSOT: container `10`-key/`0o600` & RPC.
-  - [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md) — SSOT: `DIFF-01..60`, `port` anti-patterns, `UB-*`.
+  - [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md) — SSOT: `DIFF-01..76`, `port` anti-patterns, `UB-*`.
 - **04 — Dependencies & Supply Chain (`3`)**:
   - [04-dependencies.md](04-dependencies.md) — SSOT: toolchain, cache, dep matrix, `rustls-graviola`, `nix`.
   - [upstream-replacements.md](04-dependencies/upstream-replacements.md) — `18+2` `third-party` & OS replacements.

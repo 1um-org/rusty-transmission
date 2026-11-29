@@ -12,16 +12,20 @@ over `tr-engine` and `tr-codec`.
   `tokio::spawn` connection tasks share gate state without exposing `Arc` to callers.
 - **Transport & `unix:` Hardening (`A05-B12`)**: Binds IPv4/IPv6 `SocketAddr` or `unix:/path`
   (`upstream/libtransmission/rpc-server.cc:68,657-698`). `unix:` rejects paths `>= 108` bytes (`sun_path` cap,
-  `port:crates/libtransmission/src/rpc_server.rs:2063`), opens with `CLOEXEC`, and enforces `0o750` (`rpc_socket_mode`).
-- **Fail-Closed Bind**: Explicit invalid or unavailable `rpc_bind_address` returns a startup error instead of
-  silently falling back to `0.0.0.0` (`upstream/libtransmission/rpc-server.cc:994-1003`). Profile-gated RPC bind
-  seeds (`"0.0.0.0"` vs `"127.0.0.1"`) are owned by [privacy-hardening.md](./privacy-hardening.md).
+  `port:crates/libtransmission/src/rpc_server.rs:2063`), opens with `CLOEXEC`, and honors `rpc_socket_mode`
+  (`0o750` default).
+- **Fail-Closed Bind (`DIFF-08`, `DIFF-48`)**: Unparsable `rpc_bind_address` fails closed instead of falling back to
+  `0.0.0.0` (`upstream/libtransmission/rpc-server.cc:994-1000`, `DIFF-08`); unavailable bind fails closed at startup
+  instead of upstream's `10`x`5s` retry up to `60s` then running without RPC (`rpc-server.cc:653-655,704-713`,
+  `DIFF-48`). Profile-gated RPC bind seeds (`"0.0.0.0"` vs `"127.0.0.1"`) live in
+  [privacy-hardening.md](./privacy-hardening.md).
 - **Ceilings & Framing (`rpc/codec.rs`, `rpc/dispatch.rs`)**:
-  - `16 KiB` request header cap -> `431`; `32 MiB` request body cap -> `413`; `64` concurrent connection limit;
-    `30s` header deadline and `15s` body deadline.
+  - `16 KiB` request header cap -> `431`; `32 MiB` request body cap -> `413`; `64` concurrent connection limit
+    (`DIFF-49`); `30s` header deadline and `15s` body deadline.
   - Every response sets `Server: Transmission`, `X-Frame-Options: SAMEORIGIN`,
     `Content-Security-Policy: frame-ancestors 'self'` (`upstream/libtransmission/rpc-server.cc:182-186`), and UTC
-    `gmtime` `Date` (`:274-278`).
+    `Date` (`gmtime` in upstream `serve_file` web-file path `rpc-server.cc:274-278,298-300`; rewrite emits UTC `Date`
+    on RPC responses too).
   - Response-only `miniz_oxide 0.9.1` `gzip` runs only when `Accept-Encoding` includes `gzip` and compressed size is
     strictly smaller than uncompressed (`upstream/libtransmission/rpc-server.cc:238-269`).
   - JSON-RPC 2.0 batch arrays cap at `256` items; empty batch `[]` returns `-32600` (`Invalid Request`);
@@ -39,7 +43,7 @@ security headers are attached:
 | 1b | `403` | IP `wildmat` + v4-mapped IPv6->IPv4; bypassed on `unix:` | `rpc-server.cc:409-419,1005-1009` |
 | 2a | `200` | `OPTIONS` CORS preflight short-circuit | `rpc-server.cc:560-564` |
 | 2b | `401` | Basic Auth; `subtle` const-time `{<40-hex><salt>}` | `crypto-utils.cc:99`, `crypto_utils.rs:736` |
-| 3a | `301` | `""` or `"web"` -> `Location: {url}web/` | `rpc-server.cc:588-592` |
+| 3a | `301` | `""`, `"web"`, or outside `rpc_url` prefix -> `Location: {url}web/` | `rpc-server.cc:586-592` |
 | 3b | `404` | `"web/"` -> HTML-escaped `404` (WebUI omitted) | `rpc-server.cc:594-596` |
 | 4 | `421` | Host `wildmat` (bypass: auth, IP literal, `localhost`, `unix:`) | `rpc-server.cc:434-477,598-614` |
 | 5a | `409` | CSRF `X-Transmission-Session-Id` (`48`-char, `3600s` rotation) | `session-id.h:46-47`, `:616-636` |
@@ -47,8 +51,9 @@ security headers are attached:
 
 - **Gate Details & Auth (`rpc/auth.rs`, `rpc/acl.rs`, `rpc/csrf.rs`)**:
   - Anti-brute-force resets the caller's per-IP LRU failure counter upon successful auth.
-  - IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) normalize to IPv4 before `wildmat` evaluation
-    (`rpc-server.cc:409-419`); `unix:` sockets bypass both IP and Host whitelists (`:1005-1009`).
+  - IP and Host whitelists parse `,` and `;` separators when their `*_enabled` flags are true
+    (`rpc-server.cc:867-883`), normalizing IPv4-mapped IPv6 (`::ffff:a.b.c.d`) to IPv4 before `wildmat` evaluation
+    (`:409-419`); `unix:` sockets bypass both IP and Host whitelists (`:1005-1009`).
   - Basic Auth sends `WWW-Authenticate: Basic realm="Transmission"`. Per
     `upstream/libtransmission/crypto-utils.cc:46-99`, `tests/libtransmission/crypto-test.cc:174-175`, and
     `port:crates/libtransmission/src/crypto_utils.rs:666-682`, salted RPC passwords use `{<40-hex><salt>}`: literal `{`
@@ -58,15 +63,16 @@ security headers are attached:
     and never logged (`A05-B11`, unlike `upstream/libtransmission/rpc-server.cc:944`).
   - Unknown URIs return `404` with HTML-escaped URI echo (`A05-B10`,
     `port:crates/libtransmission/src/rpc_server.rs:1200,1265`, vs `upstream/libtransmission/rpc-server.cc:649`).
-    Non-`POST` requests to `{url}rpc*` and unsupported HTTP methods return **`405 Method Not Allowed`**
-    (`upstream/libtransmission/rpc-server.cc:390-399,785`).
+    HTTP methods outside `GET|POST|OPTIONS` (`upstream/libtransmission/rpc-server.cc:785`, `http.c:3484`) return
+    **`501 Not Implemented`**, whereas **`405 Method Not Allowed`** is strictly for non-`POST` on `{url}rpc*`
+    (`:399`) or non-`GET` on web files (`:282`).
 - **Methods & Always-`200` `torrent_get`**: `rpc/dispatch.rs` routes all `24` methods (`20` sync + `4` async:
   `blocklist_update`, `port_test`, `torrent_add`, `torrent_rename_path` per
   `upstream/libtransmission/rpcimpl.cc:2780-2810`). A saturated `EngineHandle` `mpsc(64)` inbox (`try_send` full)
-  returns **HTTP `503`**. In `VpnStrict` ONLY (`DIFF-49`), `ValidatedRootPath` confines `AddSource::Path`,
-  `torrent_add.download_dir` across **all** `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`), `set_location`,
-  `free_space`, and `session_set.{download_dir, incomplete_dir}` inside immutable startup `StorageRoots` (blocking
-  `/config` writes/escapes; see [privacy-hardening.md](./privacy-hardening.md)).
+  returns **HTTP `503`** (`DIFF-50`). In `VpnStrict` ONLY (`DIFF-60..63`), `ValidatedRootPath` confines
+  `AddSource::Path`, `torrent_add.download_dir` across **all** `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`),
+  `set_location`, `free_space`, and `session_set.{download_dir, incomplete_dir}` inside immutable startup `StorageRoots`
+  (blocking `/config` writes/escapes; see [privacy-hardening.md](./privacy-hardening.md)).
   `tr-engine/src/view/mod.rs` performs a synchronous snapshot on attempt 3 of its revision cursor so `torrent_get`
   **always** returns HTTP `200`. See [../01-upstream/rpc-catalog.md](../01-upstream/rpc-catalog.md) for full
   `24`/`80`/`62`/`15`/`25`/`212`/`139` schemas.
@@ -103,9 +109,10 @@ security headers are attached:
 
 ## 4. Watchdir, Signals & Process Hardening
 
-- **Watchdir (`watchdir.rs`)**: Uses `#[cfg(target_os = "linux")]` `nix::sys::inotify`
-  (`IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_ONLYDIR`, `upstream/libtransmission/watchdir-inotify.cc:44,94`) plus
-  a `1000ms` rescan fallback across platforms. Processes regular non-dot files ending case-insensitively in
+- **Watchdir (`watchdir.rs`)**: `watch_dir_force_generic` (`upstream/daemon/daemon.cc:963,975-976`) selects generic
+  `1000ms` polling vs `#[cfg(target_os = "linux")]` `nix::sys::inotify`
+  (`IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_ONLYDIR`, `upstream/libtransmission/watchdir-inotify.cc:44,94`), with
+  generic `1000ms` polling as the non-Linux fallback. Processes regular non-dot files ending case-insensitively in
   `.torrent` or `.magnet`, returns `Retry` on transient parse/read failure, renames `.added` or deletes per
   `trash_original_torrent_files` (`upstream/daemon/daemon.cc:189-270`), and skips symlinks in `VpnStrict` (vs upstream
   `stat` following in `upstream/libtransmission/watchdir.cc:43-48`).

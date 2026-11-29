@@ -44,10 +44,12 @@ and these exact **`31`** files (zero root `rust-toolchain.toml`, zero root `.doc
 ## 2. Offline Vendoring & Per-Wave Locks
 
 - **Phase-1 to Phase-2 `.cargo/config.toml`**:
-  - `W0-A1` creates phase-1 `.cargo/config.toml` without `vendored-sources` for initial workspace bootstrap (`xtask`).
+  - `W0-A1` creates phase-1 `.cargo/config.toml` without `vendored-sources` for initial workspace bootstrap (`xtask`),
+    setting `[alias] xtask = "run --package xtask --"`.
   - `W0-B5` (`xtask tls-floor`) runs a full-closure probe (including `fuzz/`), populates `vendor/`, generates
-    `Cargo.lock` and `fuzz/Cargo.lock`, and updates `.cargo/config.toml` to phase-2 (`[source.crates-io]
-    replace-with = "vendored-sources"`, `[source.vendored-sources] directory = "vendor"`).
+    `Cargo.lock` and `fuzz/Cargo.lock`, and updates `.cargo/config.toml` to phase-2 (`[alias] xtask =
+    "run --package xtask --locked --offline --"`, `[source.crates-io] replace-with = "vendored-sources"`,
+    `[source.vendored-sources] directory = "vendor"`).
   - Unlike `port:.cargo/config.toml`, **no `RUST_TEST_THREADS = "1"`** is forced (`serde_json` `float_roundtrip`
     avoids C `LC_ALL` global locale mutation at `port:crates/libtransmission/src/shim/locale.rs:65`).
 - **Per-Wave Offline Lock Resolution**:
@@ -78,8 +80,9 @@ measured at `W0-C1`; `xtask tier t0 --card ID` fails if `0` tests ran):
   allowlist and rejects `tokio` feature `rt-multi-thread`.
 - **Provisional W0 Crate & `vendor/` Unsafe Caps**: Targets **`<=65`** product transitive external crates (`amd64` +
   `arm64`, excluding dev-only `nix/sched` in `tr-harness`; `memoffset 0.9.1` is pulled by product `nix/socket`),
-  **`<=5,500`L** external `unsafe` across `vendor/`, **`0`** `-sys` crates on Linux, **`0`** `build.rs` files, and
-  **`0`** first-party `unsafe` blocks.
+  **`<=5,500`L** external `unsafe` across `vendor/`, **`0`** `-sys` crates on Linux, **`0` first-party `build.rs`**
+  files (noting `nix`/`libc`/`serde`/`serde_json`/`thiserror`/`memoffset` ship standard upstream Rust `build.rs` in
+  `vendor/`, with **`0` Linux `-sys` C/C++ build scripts**), and **`0`** first-party `unsafe` blocks.
 
 ## 4. `xtask image`, `xtask sbom [--check]`, `DT_NEEDED` & Binary Caps
 
@@ -98,12 +101,16 @@ measured at `W0-C1`; `xtask tier t0 --card ID` fails if `0` tests ran):
 
 ## 5. `xtask tls-floor` & Excluded `fuzz/` Isolation
 
-- **W0 `xtask tls-floor` (`graviola` CPU Floor)**:
+- **W0 `xtask tls-floor` (`graviola` CPU Floor & `W0-B5` Host Toolchain Proof)**:
+  - Before switching `.cargo/config.toml` offline at `W0-B5`, verifies host toolchain readiness: `qemu-x86_64`/
+    `qemu-aarch64` (or native multi-arch container builders), pinned `nightly-2026-11-10`, `cargo-fuzz`, and
+    `fuzz/vendor/` pre-fetch/pin (for `W8` offline fuzz builds).
   - Runs the `W0-B5` full-closure probe and verifies `rustls-graviola` (`graviola`) under QEMU for both
     `linux/amd64` and `linux/arm64`: at-floor CPUs complete TLS handshakes; below-floor CPUs return clean
     `EngineError::TlsCpuFloor` from `tr-engine::net::tls` startup probe with zero `SIGILL`.
-  - **Fallback (`ring`)**: `ring >= 0.17.12` (fixes `RUSTSEC-2025-0009`, C+asm) is permitted ONLY via an explicit W0
-    ADR waiver if target CPUs fail `graviola`.
+  - **Fallback (`Q-02`, `ring`)**: `ring >= 0.17.12` (fixes `RUSTSEC-2025-0009`, C+asm) is permitted ONLY via an
+    explicit W0 ADR waiver (explicitly amending the `0`-C audit gate only if triggered at W0 `tls-floor`) if target
+    CPUs fail `graviola`.
 - **Excluded `fuzz/` Boundary (`W0..W9`)**:
   - `[workspace] exclude = ["fuzz"]` goes in **`W0-A1` root `Cargo.toml`**, while `fuzz/Cargo.toml` (`edition =
     "2021"`, `publish = false`, path dep `../crates/tr-codec` only) activates in **`W8-A1`** (alongside `T3` drivers;

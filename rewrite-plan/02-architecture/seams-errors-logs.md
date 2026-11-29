@@ -16,9 +16,10 @@ variant serves `>=2` callers (production `transmission-daemon` + `tr-engine` / `
 - **`ClockMode::{System, Manual(ManualClock)}`**: Production uses `System`; unit/actor tests use `Manual` for
   deterministic reactor, choke, announcer, and turtle-schedule timing without `tokio::time::sleep`.
 - **`RngMode::{Os, Seeded(u64)}`**: Uses `tr_codec::crypto::Xoshiro256` (`xoshiro256**`) when seeded for
-  deterministic peer IDs, MSE DH keys/padding (`PadA`/`PadB` sent `0..=511` bytes, `PadC`/`PadD` sent `0` bytes,
-  accept `<=512` bytes per `upstream/libtransmission/handshake.h:145-148,241-252`, `UB-handshake-101/102`), DHT IDs,
-  and random ports.
+  deterministic peer IDs, MSE DH keys/padding (`tr_codec::wire::handshake_frame` owns `PadA..D` codec framing with
+  `PadA`/`PadB` sent `0..=511` bytes and `PadC`/`PadD` sent `0` bytes; `tr_engine::peer::handshake::mse` checks socket
+  `read_buffer_size()` `usize<=512` before `u16` framing per `upstream/libtransmission/handshake.h:145-148,241-252`,
+  `UB-handshake-101/102`), DHT IDs, and random ports.
 - **`EnvMode::{Process, Fixed(BTreeMap<OsString, OsString>)}`**: Isolates `TZ`, `CURL_CA_BUNDLE`, and `TR_*`
   lookups in tests without mutating global process environment state.
 - **`HookMode::{Exec, DryRun(HookRecorder)}`**: `Exec` runs hooks via `DnsProcPool(2)`; `DryRun` records `env_clear()`
@@ -68,9 +69,11 @@ All errors derive `thiserror 2.0.21` (`default-features = false`), propagate exp
 
 ## 3. Single `LogRing` (`tr-engine/src/log.rs`) & Redaction
 
-- **Single `log::Log` sink**: `LogRing` (`crates/tr-engine/src/log.rs`) implements `log::Log` directly and holds a
-  `10,000`-entry ring (`TrLogMaxQueueLength = 10000U`, `upstream/libtransmission/log.h:71`, `log.cc:134-141`), shared
-  via `Engine::log_ring() -> LogRing`. There is **no** `transmission-daemon/src/log.rs`.
+- **Single `log::Log` sink**: `LogRing` (`crates/tr-engine/src/log.rs`) implements `log::Log` directly, formats
+  millisecond timestamps via `tr_codec::tzif::LocalZone` (`{0:%FT%R:}{1:%S}{0:%z}`, matching
+  `upstream/libtransmission/log.cc:207-214`), and holds a `10,000`-entry ring (`TrLogMaxQueueLength = 10000U`,
+  `upstream/libtransmission/log.h:71`, `log.cc:134-141`), shared via `Engine::log_ring() -> LogRing`. There is **no**
+  `transmission-daemon/src/log.rs`.
 - **Control-char stripping/escaping**: Strips or escapes `\r`, `\n`, `\x00..=\x1f`, `\x7f`, and ANSI escapes from
   peer strings, torrent names, paths, and tracker messages before ring insertion or output.
 - **Salted password suppression (`A05-B11`)**: Never logs plaintext RPC passwords, `Authorization`/`Cookie` headers,
@@ -110,12 +113,12 @@ Untrusted inputs convert once at parse/init boundaries into validated witness ty
 | `Style` | `tr-codec` | `Style::{Tr4, Tr5}` RPC/settings dialect translation witness |
 | `PrivacyProfile` | `tr-engine` | `UpstreamCompat` (default) vs `VpnStrict` engine & RPC policy witness |
 
-- **`ValidatedRootPath` (`VpnStrict` `DIFF-49`)**: Confines `AddSource::Path`, `torrent_add.download_dir` across all
+- **`ValidatedRootPath` (`VpnStrict` `DIFF-60..63`)**: Confines `AddSource::Path`, `torrent_add.download_dir` across all
   `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`), `set_location`, `free_space`, and
   `session_set.{download_dir, incomplete_dir}` inside immutable startup `StorageRoots` (`[download, incomplete, watch]`
   + `TR_ALLOWED_FILE_ROOTS`), blocking `/config` writes or escapes.
 - **`AllowedUrl` validation (`tr-codec/src/url.rs` + `tr-engine/src/net/ssrf.rs`)**: Enforces
-  `upstream/libtransmission/web-utils.cc:200-215` `ValidChars` (RFC 2396 + ``<>#%"`` + ``{}|\^[]` ``),
+  `upstream/libtransmission/web-utils.cc:200-215` `ValidChars` (RFC 2396 + ``<>#%<"`` + ``{}|\^[]` ``),
   pre-validated scheme (`http`/`https`/`udp` per context; rejects `ftp`/`sftp`), post-DNS pinned `SocketAddr`, and
   `<=10` redirect hop counter.
 - **`TorrentState` + `MoveJournal`**: `Relocating(MoveJournal)` carries the `<infohash>.move.pending` relocation

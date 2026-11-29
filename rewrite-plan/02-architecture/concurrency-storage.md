@@ -36,7 +36,7 @@ storage for `crates/tr-engine`. See [architecture overview](../02-architecture.m
 
 | Channel / Bridge | Bound | Direction & Saturation Policy |
 |---|---:|---|
-| `EngineHandle` cmd inbox | `64` | RPC/app -> `SessionActor`: `try_send` -> HTTP `503` on `Full` |
+| `EngineHandle` cmd inbox | `64` | RPC/app -> `SessionActor`: `try_send` -> HTTP `503` on `Full` (`DIFF-50`) |
 | `DiskPool` / `DnsProcPool` | Bounded `mpsc` | `SessionActor` `try_send`; pools reply on bounded inbox (`await`) |
 | `PeerIo` / `http_fetch` | Bounded `mpsc` | Tasks `.await` to actor; actor uses `try_send` (drop/disconnect) |
 | `DualUdpSockets` / discovery | Bounded `mpsc` | Inbound drops `Full`; outbound `try_send_to` drops `WouldBlock` |
@@ -70,7 +70,8 @@ sync caller—`DaemonApp::run`, `tr-harness`, or sync `#[test]` in `crates/tr-en
 
 `crates/tr-engine/src/session/timers.rs` coalesces periodic work onto four reactor intervals:
 
-- **`50ms`** (`UtpInterval`, `upstream/libtransmission/tr-utp.cc:76`): uTP congestion, retransmits, `utp_read_drained`.
+- **`25..75ms` random single-shot** (`UtpInterval * 0.5..1.5`, `upstream/libtransmission/tr-utp.cc:76,143-169`): uTP
+  congestion, retransmits, `utp_read_drained`.
 - **`500ms`** (`BandwidthTimerPeriod`, `upstream/libtransmission/peer-mgr.cc:1151`): `BandwidthTree`, dials, chokes.
 - **`10s`** (`RechokePeriod`, `peer-mgr.cc:1153`): upload rechoke; `OptimisticUnchokeMultiplier = 4`
   (`peer-mgr.cc:2081`) keeps the optimistic peer immune for `4` passes and rotates on the `5th` pass (`~50s`).
@@ -95,13 +96,11 @@ sequence:
    persist `stats.json`.
 4. **Network drain & `<=2.0s` unmap**: Emit bounded `stopped` tracker announces, close TCP/uTP peers, abort/drain
    reactor `JoinSet`, and run UPnP/NAT-PMP unmap (`src/discovery/portmap.rs`, `<=2.0s` cap).
-5. **`DiskPool` drain, bounded runtime shutdown & `ConfigLock` drop**: Because `tokio::task::spawn_blocking` tasks
-   cannot be aborted once started, `Engine::close(deadline)` drains `DiskPool(3)` durable saves first within `<=8.0s`
-   (aborting active verify generation), evicts all `32`-FD LRU handles, drops queued (unstarted) `DnsProcPool(2)`
-   work, logs/records any active stalled `DnsProcPool(2)` count in `CloseReport`, and returns
-   `(CloseReport, ConfigLock)`. The sync owner (`DaemonApp::run`, `tr-harness`, and synchronous `#[test]` in
-   `crates/tr-engine/tests/shutdown_barrier.rs`) then runs **`runtime.shutdown_timeout(remaining)`** outside
-   `block_on` and drops `ConfigLock(OwnedFd)` (`F_OFD_SETLK`) **after** `runtime.shutdown_timeout(remaining)` returns.
+5. **`DiskPool` drain & bounded shutdown**: Because `tokio::task::spawn_blocking` tasks cannot be aborted once started,
+   `Engine::close(deadline)` drains `DiskPool(3)` durable saves first within `<=8.0s` (aborting active verify
+   generation), evicts all `32`-FD LRU handles, drops queued (unstarted) `DnsProcPool(2)` work, logs/records any active
+   stalled `DnsProcPool(2)` count in `CloseReport`, and hands `ConfigLock` back to the sync owner (`DaemonApp::run`,
+   `tr-harness`, or `shutdown_barrier.rs` `#[test]`) for `runtime.shutdown_timeout(remaining)` and drop (see §5.2).
 
 ---
 
@@ -124,10 +123,10 @@ sequence:
   (`#[cfg(target_os = "linux")]`) using `F_OFD_SETLK` (`upstream/libtransmission/file-posix.cc:919,940`; non-Linux
   dev builds use `flock`). Polls up to `15s` (`1s` interval per `upstream/daemon/daemon.cc:867-884`) before returning
   `EngineError::ConfigLockContended`.
-- **Single ownership lifecycle**: `disk::lock::acquire_config_lock` -> `Engine::start` -> `session/init` ->
-  `Engine::close` -> sync caller. The sync owner passes `ConfigLock(OwnedFd)` into `Engine::start`, `session/shutdown`
-  returns `(CloseReport, ConfigLock)` after `DiskPool(3)` drains, and the caller drops `ConfigLock` **after**
-  `runtime.shutdown_timeout(remaining)` returns.
+- **Single ownership lifecycle (authoritative)**: `disk::lock::acquire_config_lock -> Engine::start -> session/init ->
+  Engine::close -> runtime.shutdown_timeout -> drop(ConfigLock)`. The sync owner passes `ConfigLock(OwnedFd)` into
+  `Engine::start`, `session/shutdown` returns `(CloseReport, ConfigLock)` after `DiskPool(3)` drains, and the sync
+  owner drops `ConfigLock` only **after** `runtime.shutdown_timeout(remaining)` returns outside `block_on`.
 
 ### 5.3 Atomic `fsync`, Bind-Mount `EBUSY` `.bak` & Cross-FS Move Journal
 
@@ -158,9 +157,10 @@ sequence:
 - **Preallocation & quota (`src/disk/prealloc.rs`)**: Supports sparse (`ftruncate`) and full (`posix_fallocate` /
   zero-fill) preallocation. Computes `min(nix::sys::quota::quotactl_get USRQUOTA, fstatvfs)` under
   `#[cfg(target_os = "linux")]` (`fstatvfs` fallback on XFS, unsupported FS, or non-Linux dev hosts).
-- **State serialization & `.part` completion**: `settings.json` uses the 4-space sorted writer in
-  `tr-codec::json::state_files` (see [settings-cli.md](../01-upstream/settings-cli.md) for all `87` keys). Piece
-  completion (`src/torrent/completion.rs`) strips `.part` suffixes atomically via confined `dirfd` `renameat`.
+- **State serialization & `.part` completion**: `settings.json` uses **`tr_codec::json::state_files` +
+  `tr_codec::compat`** (`Style::Tr4` key conversion on save unless `TR_SAVE_VERSION_FORMAT=5`, 4-space sorted output;
+  see [settings-cli.md](../01-upstream/settings-cli.md) for all `87` keys). Piece completion
+  (`src/torrent/completion.rs`) strips `.part` suffixes atomically via confined `dirfd` `renameat`.
 - **Sequential `256 KiB` SHA-1 verify (`src/torrent/verify.rs`)**: Hashes `256 KiB` chunks (`1024 * 256`,
   `upstream/libtransmission/verify.cc:47`) with `100ms/s` sleep throttle (`session.h:470`, `verify.cc:93-100`). Uses a
   monotonic `verify_gen: u64` generation barrier + `DiskPool` drain instead of unlocked thread-ID polling

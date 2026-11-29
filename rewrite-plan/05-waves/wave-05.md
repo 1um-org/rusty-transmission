@@ -16,7 +16,8 @@
   - `T0` (per card): `cargo xtask tier t0 --card <ID>` (`fmt`, `clippy --all-targets -D warnings`, card test, `check`,
     `check-dag --through-card <ID>`).
   - `T1` (wave exit): `cargo xtask tier t1 [--card <ID>]` (or `--card W5-C1` mid-stream `W0..W7`; omit `--card` at
-    `W8+`; workspace `fmt`/`clippy`/`test`, `xtask check`, `check-dag --through-card W5-C1`, `audit`).
+    `W8+`; workspace `--lib --bins` + `tr-codec --tests`, `xtask check`, `check-dag --through-card W5-C1`, `audit`; zero
+    overlap with `T2`).
   - `T2` (`W5-C1`): `cargo xtask tier t2` ->
     `cargo test -p tr-engine --test verify_resume --test shutdown_barrier --test privacy_profiles --locked --offline`.
 - **Main Risks**: `R-04` (`8`-vector `UpstreamCompat` vs `VpnStrict`), `R-05` (`openat`/`F_OFD_SETLK`/`EBUSY`), and
@@ -51,6 +52,7 @@
 - **Wave / Phase / Role / LoE**: `W5` / `B` / `Engine` / `med` | **Depends On**: `W5-A1`
 - **Modifies**: `crates/tr-engine/src/view/mod.rs` | **Owns (non-Rust)**: *(none)*
 - **Read-Only Inputs**: [rpc-catalog.md](../01-upstream/rpc-catalog.md),
+  [enums-and-rpc-wire.md](../01-upstream/enums-and-rpc-wire.md),
   [rpc-daemon.md](../02-architecture/rpc-daemon.md)
 - **Owns (.rs)** (`4` files, `805`L):
   - `crates/tr-engine/src/view/session_view.rs` (`205`L)
@@ -60,8 +62,9 @@
 - **Objective & Edge Cases**: Runs in parallel with `W5-B2` (disjoint `view/` subtree, zero `tokio`). Projects all `62`
   `session_get` keys + `session_stats` (`session_view.rs`), scalar `torrent_get` fields (`torrent_scalars.rs`), and
   nested `files`, `file_stats`, `peers`, `peers_from`, `trackers`, and `tracker_stats` (`torrent_nested.rs`) matching
-  `80`-field schema. `view_tests.rs` tests attempt-3 synchronous snapshot (`200`) and full `62` + `80` field
-  projections.
+  `80`-field schema (citing `upstream/libtransmission/rpcimpl.cc:988-1003`,
+  `upstream/libtransmission/transmission.h:1436-1442`). `view_tests.rs`
+  tests attempt-3 synchronous snapshot (`200`) and full `62` + `80` field projections.
 - **Verify (T0)**: `cargo test -p tr-engine view_tests --offline`
 
 ### `W5-B2` — `init`, `<=8.0s` `shutdown`, Live `settings`, Coalesced `timers` & `execvp` `scripts`
@@ -71,25 +74,28 @@
 - **Read-Only Inputs**: [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [privacy-hardening.md](../02-architecture/privacy-hardening.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md),
-  [settings-cli.md](../01-upstream/settings-cli.md), [protocols.md](../01-upstream/protocols.md)
+  [settings-cli.md](../01-upstream/settings-cli.md), [protocols.md](../01-upstream/protocols.md),
+  [enums-and-rpc-wire.md](../01-upstream/enums-and-rpc-wire.md)
 - **Owns (.rs)** (`5` files, `965`L):
   - `crates/tr-engine/src/session/init.rs` (`205`L)
   - `crates/tr-engine/src/session/shutdown.rs` (`185`L)
   - `crates/tr-engine/src/session/settings.rs` (`205`L)
   - `crates/tr-engine/src/session/timers.rs` (`185`L)
   - `crates/tr-engine/src/session/scripts.rs` (`185`L)
-- **Objective & Edge Cases**: `init.rs` loads settings/groups/queue/`.resume`, recovers `<hash>.move.pending`, and
-  moves the caller's `ConfigLock(OwnedFd)` into `Engine::start`. `shutdown.rs` runs `<=8.0s` save-first
-  `Engine::close(deadline) -> (CloseReport, ConfigLock)` (`DIFF-01`): flushes `4 MiB` cache, stops torrents in
-  descending downloaded-byte order, saves `dht.dat` (`ready>=40`) + `stats.json`, emits `stopped` announces, runs
-  `<=2.0s` portmap unmap, drains `DiskPool(3)`, evicts `32`-FD `OpenFiles` LRU, drops queued `DnsProcPool(2)` tasks,
-  and records active stalled `DnsProcPool(2)` count in `CloseReport`. The sync top-level owner (`DaemonApp::run`,
-  `tr-harness`, or sync `#[test]`) calls `runtime.shutdown_timeout(remaining)` outside `block_on` and drops
-  `ConfigLock` **after** `runtime.shutdown_timeout(remaining)` returns. `settings.rs` confines
-  `session_set.{download_dir, incomplete_dir}` to startup `StorageRoots` and locks discovery, blocklist, and scripts
-  in `VpnStrict` (`DIFF-49`/`58`/`60`). `timers.rs` coalesces `50ms`/`500ms`/`10s`/`1m` ticks. `scripts.rs` runs
-  `env_clear()` + direct `execvp` (no `/bin/sh`) + `Child::wait()` in `DnsProcPool(2)` with `PATH`/`TZ`/`10` `TR_*` +
-  `TR_TORRENT_HOOK_ROOT` (`DIFF-05`/`06`/`60`).
+- **Objective & Edge Cases**: `init.rs` loads settings/groups/queue/`.resume` and recovers `<hash>.move.pending`.
+  `shutdown.rs` runs `<=8.0s` save-first `Engine::close(deadline) -> (CloseReport, ConfigLock)` (`DIFF-01`): flushes
+  `4 MiB` cache, stops torrents in descending downloaded-byte order, saves `dht.dat` (`ready>=40`) + `stats.json`
+  (`tr_codec::json::state_files`), emits `stopped` announces, runs `<=2.0s` portmap unmap, drains `DiskPool(3)`,
+  evicts `32`-FD `OpenFiles` LRU, drops queued `DnsProcPool(2)` tasks, and records stalled `DnsProcPool(2)` count in
+  `CloseReport` (single-owner `ConfigLock` + `runtime.shutdown_timeout(remaining)` lifecycle per
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `settings.rs` saves `settings.json` via
+  `tr_codec::json::state_files` + `tr_codec::compat` (`Style::Tr4` unless `TR_SAVE_VERSION_FORMAT=5`), confines
+  `session_set.{download_dir, incomplete_dir}` to startup `StorageRoots`, and locks discovery, blocklist, and scripts
+  in `VpnStrict` (`DIFF-60..63`/`72..73`/`75..76`). `timers.rs` coalesces `25..75ms` uTP (`UtpInterval * 0.5..1.5`) +
+  `500ms`/`10s`/`1m` ticks. `scripts.rs` runs `env_clear()` + direct `execvp` (no `/bin/sh`) + `Child::wait()` in
+  `DnsProcPool(2)` with `PATH`/`TZ`/`10` `TR_*` + `TR_TORRENT_HOOK_ROOT` (`DIFF-05`/`06`/`75..76`; cites
+  `upstream/libtransmission/session.cc:470-547`, `upstream/libtransmission/stats.cc:63-71`,
+  `upstream/libtransmission/platform.cc:113-146`).
 - **Verify (T0)**: `cargo check -p tr-engine --tests --offline`
 
 ### `W5-B3` — `on_io`, `on_peer`, Discovery `mediators`, `listeners` & `session_core_tests`
@@ -129,7 +135,7 @@
   (2) exclusive `PeerIo` socket ownership + non-blocking `try_send_to` UDP; (3) bounded inbound channels; (4) `try_send`
   only on outbound actor sends (full peer channel triggers clean disconnect). `cmd_torrent.rs` implements add,
   duplicate `TorrentId` dedup (`UB-rpcimpl-remove-001`/`start-001`), verify, rename, and `set_location`
-  (`PathEscape` in `VpnStrict`, `DIFF-49`). `session_tests.rs` exercises actor inbox, `cmd_torrent`, and
+  (`PathEscape` in `VpnStrict`, `DIFF-60..63`). `session_tests.rs` exercises actor inbox, `cmd_torrent`, and
   `on_io`/`on_peer` mediators via `EngineSeams`.
 - **Verify (T0)**: `cargo test -p tr-engine session_tests --offline`
 
@@ -151,4 +157,8 @@
   via `runtime.shutdown_timeout(remaining)` outside `block_on`, `CloseReport` count, and post-`shutdown_timeout`
   `ConfigLock` drop. `privacy_profiles.rs` executes the 8-vector `UpstreamCompat` vs `VpnStrict` leak audit across
   `tr-engine`.
-- **Verify (T0)**: `cargo test -p tr-engine --test privacy_profiles --offline`
+- **Verify (T0)**:
+```sh
+cargo test -p tr-engine --test verify_resume --test shutdown_barrier
+--test privacy_profiles --offline
+```

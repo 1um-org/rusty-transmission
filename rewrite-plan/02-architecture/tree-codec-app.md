@@ -59,7 +59,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/wire/mod.rs` | Wire frame caps (`1M` LTEP, `32M` metadata) & codec exports | 85 |
 | `src/wire/bt_msg.rs` | BitTorrent peer wire frame codec (BEP 3/6/fast-ext) | 210 |
 | `src/wire/ltep.rs` | LTEP handshake, `ut_pex`, and `ut_metadata` codecs | 210 |
-| `src/wire/handshake_frame.rs` | 68-byte BT handshake + MSE crypto-provide select (`usize` pad bounds) | 150 |
+| `src/wire/handshake_frame.rs` | Stateless 68B BT + MSE `crypto_provide`/select + `PadA..D` (`usize` bounds) | 150 |
 | `src/wire/tracker_dht.rs` | BEP 15 UDP tracker & BEP 5/32 DHT KRPC message codecs | 220 |
 | `src/types_tests.rs` | Unit tests for `InfoHash`, `PeerId` mod-36, `CompactAddr`, `IpCidr`, and errors | 185 |
 | `src/crypto_tests.rs` | KAT vectors for SHA1/256, 768b DH, SSHA1 `ct_eq`, RC4, CRC32C, PRNG | 175 |
@@ -95,11 +95,11 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/entrypoint.rs` | PUID/PGID exit 1, 10-key init, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600`, `exec` | 215 |
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
-| `src/watchdir.rs` | `#[cfg(linux)]` `inotify`+`1000ms` rescan, `.torrent`/`.magnet`, `.added`/del, strict skip | 205 |
+| `src/watchdir.rs` | `watch_dir_force_generic` (`inotify`/`1000ms` poll), `.added`/del, symlink strict skip | 205 |
 | `src/config_load.rs` | Config dir discovery, `settings.json` load/save (`0o600` with secrets), `.bad` backup | 195 |
 | `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
 | `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 115 |
-| `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` bind (`A05-B12` `<108B`, `CLOEXEC`, `0o750`, fail-closed) | 215 |
+| `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` (`A05-B12`, `rpc_socket_mode` `0o750`, `64` conn `DIFF-49`) | 215 |
 | `src/rpc/auth.rs` | Basic Auth, const-time `ssha1` (`A12-B8`), `4096`-IP LRU `300s` decay | 205 |
 | `src/rpc/acl.rs` | IP `wildmat` + IPv4-mapped norm (`rpc-server.cc:409-419`), `Host` check (`unix:` bypass) | 175 |
 | `src/rpc/csrf.rs` | `X-Transmission-Session-Id` 48-char `3600s` token rotation | 135 |
@@ -109,7 +109,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/mod.rs` | Method context, `PrivacyProfile` checks, and `RpcError` mapping | 110 |
 | `src/rpc/methods/session.rs` | `session_{get,set,stats,close}` (`VpnStrict` locks discovery/blocklist/scripts) | 220 |
 | `src/rpc/methods/torrent_get.rs` | `torrent_get` `80`-field selection & `table`/`object` format (always `200`) | 205 |
-| `src/rpc/methods/torrent_add.rs` | `15` args, `ftp`/`sftp` reject, `VpnStrict` `AddSource::Path` (`DIFF-49`) | 210 |
+| `src/rpc/methods/torrent_add.rs` | `15` args, `ftp`/`sftp` reject, `VpnStrict` `AddSource::Path` (`DIFF-60`) | 210 |
 | `src/rpc/methods/torrent_set.rs` | `torrent_set` `25` args & limit validation | 220 |
 | `src/rpc/methods/torrent_ops.rs` | Start/now, stop, verify, remove, `set_location`, `rename_path` | 200 |
 | `src/rpc/methods/queue_group.rs` | `queue_move_{top,up,down,bottom}` & `group_{get,set}` (`>=0` check) | 175 |
@@ -132,7 +132,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | Path (`xtask/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
 | `src/main.rs` | CLI (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`) | W0 | 130 |
-| `src/check.rs` | Policy gate + `tier <t0\|t1\|t2\|t3> [--card <ID>]` (`current_exe()` dispatch) | W0 | 175 |
+| `src/check.rs` | Gate + `tier <t0\|t1\|t2\|t3> [--card <ID>] [--milestone <w0\|w2..w7>]` (`current_exe`) | W0 | 175 |
 | `src/lexer.rs` | Shared Rust lexer (strips comments/strings, emits tokens/paths; `W0-B1`) | W0 | 135 |
 | `src/rules_lines.rs` | Enforce `<=300`L `.rs`, `<=300`L/`<=120`c `.md`, `31`-file non-Rust allowlist | W0 | 145 |
 | `src/rules_dag.rs` | Enforce `13`-mod `ENGINE_RULES` DAG, `lib.rs` exports, `tr-codec` purity via `lexer` | W0 | 155 |

@@ -1,7 +1,7 @@
 # Architectural Decision Records (`ADR-01..ADR-16`)
 
 **SSOT** for all `16` architectural decisions governing the pure-Rust `transmission-daemon 4.1.4` rewrite
-(`upstream/` @ `a6d907d`, `port:` @ `ab90006`). For executive tables, risks, glossary, and dissent logs, see
+(`upstream/` @ `a6d907d9`, `port:` @ `ab9000611`). For executive tables, risks, glossary, and dissent logs, see
 [07-decisions-risks.md](../07-decisions-risks.md).
 
 ---
@@ -12,9 +12,9 @@
 - **Choice:** `5+1` topology: `tr-codec`, `tr-engine`, `transmission-daemon`, `xtask`, `tr-harness`, plus excluded
   `tr-fuzz` (`257` `.rs`, `44,620`L).
 - **Rationale:** Every crate satisfies `>=2` callers or a safety/test boundary: `tr-codec` (`4` callers, `0` I/O),
-  `tr-engine` (`2` callers, actor/state), `xtask` (`serde_json`-only `<1s` at `W0-C1`), `tr-harness` (QA), `tr-fuzz`
-  (excluded `ed=2021` isolating C++ `libfuzzer-sys`). Rejects `1`/`2`-crate coupling and `13`-crate drift. See
-  [02-architecture.md](../02-architecture.md).
+  `tr-engine` (`2` callers, actor/state), `xtask` (`serde_json`-only, provisional `<1s` at `W0-C1`), `tr-harness` (QA),
+  `tr-fuzz` (excluded `ed=2021` isolating C++ `libfuzzer-sys`). Rejects `1`/`2`-crate coupling and `13`-crate drift.
+  See [02-architecture.md](../02-architecture.md).
 
 ### ADR-02: Engine Module DAG
 
@@ -31,10 +31,10 @@
 - **Options:** `Arc<dyn Trait>` (`FsSeam`); `EngineSeams<C, U, H>` generics + `VerifyMode::TestScripted`; 0-generic
   value/enum `EngineSeams` + `Clone` newtypes.
 - **Choice:** Zero-generic `EngineSeams` (`ClockMode`, `RngMode`, `EnvMode`, `HookMode`, `UdpMode`), single `LogRing`
-  (`log::Log`), single `ConfigLock(OwnedFd)` chain (`acquire_config_lock` -> `Engine::start` ->
-  `Engine::close(deadline)` -> `(CloseReport, ConfigLock)` -> caller `runtime.shutdown_timeout(remaining)` ->
-  `drop(lock)`), and `Arc` confined inside `Clone` newtypes (`LogRing`, `ManualClock`, `HookRecorder`, `SharedFd`,
-  `SharedTlsConfig`, `SharedGate(Arc<Mutex<GateState>>)`) across `4` `tr-engine` + `rpc/gate.rs` (`5` files).
+  (`log::Log`), single `ConfigLock(OwnedFd)` ownership lifecycle
+  ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2), and `Arc` confined inside `Clone` newtypes
+  (`LogRing`, `ManualClock`, `HookRecorder`, `SharedFd`, `SharedTlsConfig`, `SharedGate(Arc<Mutex<GateState>>)`) across
+  `4` `tr-engine` + `rpc/gate.rs` (`5` files).
 - **Rationale:** Drops `<2`-caller traits and viral generics while keeping parallel tests (real SHA-1 in `/tmp`
   `ConfinedDir`) and preventing direct `Arc` imports elsewhere. See
   [seams-errors-logs.md](../02-architecture/seams-errors-logs.md).
@@ -44,10 +44,10 @@
 - **Options:** `rt-multi-thread` + `Arc<Mutex<_>>`; `std::thread` + `mio`; `current_thread` actor + `spawner.rs`.
 - **Choice:** Single-owner `tokio` `current_thread` `SessionActor` + `spawner.rs` as sole `spawn`/`JoinSet`/
   `DiskPool(3)`/`DnsProcPool(2)` `spawn_blocking` site (`<=6` threads), `4` no-await rules, `env_clear()` + `execvp`
-  hooks; `Engine::close(deadline) -> (CloseReport, ConfigLock)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, drops
-  queued `DnsProcPool(2)`, and records active stalled DNS count, then the sync top-level owner (`DaemonApp::run`,
-  `tr-harness`, or sync `#[test]` in `shutdown_barrier.rs`) runs `runtime.shutdown_timeout(remaining)` (`<=8.0s`)
-  outside `block_on` before dropping `ConfigLock`.
+  hooks; `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`,
+  then the sync owner (`DaemonApp::run`, `tr-harness`, or sync `#[test]` in `shutdown_barrier.rs`) runs
+  `runtime.shutdown_timeout(remaining)` (`<=8.0s`) outside `block_on` before dropping `ConfigLock` (lifecycle in
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2).
 - **Rationale:** Prevents `port` `RefCell`/raw-pointer races, avoids disk/DNS/hook HoL blocking (per-child
   `Child::wait()` in `DnsProcPool(2)`, zero `SIGCHLD` stealing), and guarantees `10s` `stop_grace_period` exit even
   under stalled DNS. See [concurrency-storage.md](../02-architecture/concurrency-storage.md).
@@ -60,8 +60,8 @@
   `rustls-pki-types` `std` `pem::PemObject` reading `CURL_CA_BUNDLE` else `/etc/ssl/certs/ca-certificates.crt` failing
   closed (`0` `webpki-roots`, `0` `rustls-pemfile`).
 - **Rationale:** Zero C/C++/`-sys` build deps, no `SIGILL` on old CPUs, removes `TR_CURL_*` verification bypasses.
-  `ring 0.17.14` fallback is permitted only via explicit W0 ADR waiver (`Q-02`). See
-  [04-dependencies.md](../04-dependencies.md).
+  `ring 0.17.14` fallback is permitted only via explicit W0 ADR waiver (`Q-02`), which amends the 0-C audit gate only
+  if triggered at W0 `tls-floor`. See [04-dependencies.md](../04-dependencies.md).
 
 ### ADR-06: Linux Syscalls via Nix & FileExt
 
@@ -85,7 +85,8 @@
 
 - **Options:** `wide-integer` `powm` (`D-177`); hand-rolled SHA/DH; `crypto-bigint 0.6.1`; `0.7.11` + audited crates.
 - **Choice:** `crypto-bigint 0.7.11` (`ConstMontyForm` `U768`), `sha1 0.11.0`, `sha2 0.11.2`, `subtle 2.6.1` (`ct_eq`
-  `A12-B8`/`F-2`), `base64 0.23.1` (`simd-unsafe` OFF), in-tree RC4 + `xoshiro256**`.
+  `A12-B8`/`F-2`), `base64 0.23.1` (`simd-unsafe` OFF; needed for Basic Auth, `Proxy-Authorization`, and `torrent_add`
+  `metainfo` decoding, replacing `libb64/`), in-tree RC4 + `xoshiro256**`.
 - **Rationale:** Fixes `port` `D-177` 5-7x soak CPU bottleneck in constant time and closes `A12-B8` timing leak, with
   safe in-tree SHA fallback if W0 `unsafe` cap is exceeded. See [04-dependencies.md](../04-dependencies.md).
 
@@ -102,7 +103,7 @@
 ### ADR-10: Profiles & Sidecar Mode
 
 - **Options:** `VpnStrict` default (`claude-codex`); `UpstreamCompat` drop-in default + opt-in `VpnStrict`.
-- **Choice:** `UpstreamCompat` default (`compose.yaml`, `DIFF-01..DIFF-60`); opt-in `VpnStrict` + standalone
+- **Choice:** `UpstreamCompat` default (`compose.yaml`, `DIFF-01..DIFF-76`); opt-in `VpnStrict` + standalone
   `compose.vpn.yaml` (`network_mode: "container:${VPN_SIDECAR_CONTAINER:-rusty-vpn-sidecar}"`, untouched). Fail-closed
   `socks5h`/`http(s)`, `UpstreamCompat` UDP trackers unaffected by `proxy_url` vs `VpnStrict` off, UPnP IP check,
   NAT-PMP route guard, `BEP 27` (fixing `peer-msgs.cc:1388-1391` unparsed drop), `4+4` CLI/env overrides (`F-25`/
@@ -126,9 +127,9 @@
 - **Options:** Ad-hoc scripts + `#[allow(dead_code)]`; `xtask` (`7` cmds) + `clippy.toml` + `12` check rules.
 - **Choice:** `7` `xtask` subcommands (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`),
   `clippy.toml` `disallowed-*`, `12` `xtask check` rules (`F-5`/`F-19`/`F-20`, adding `engine-boundary` + raw-text
-  `no-stubs`), `0` `build.rs`, `0` optional features; `tier t0 --card <ID>` fails on `0` tests executed (`T0` `<5s` /
-  `xtask` `<1s` measured at `W0-C1`), backed by `12` modules (`xtask/src/rules_lines.rs` + `11` other
-  `xtask`/`tr-harness` files) carrying inline `#[cfg(test)] mod tests` (`<=225`L). `xtask audit` checks direct-dep
+  `no-stubs`), `0` first-party `build.rs`, `0` optional features; `tier t0 --card <ID>` fails on `0` tests executed
+  (provisional `T0` `<5s` / `xtask` `<1s` at `W0-C1`), backed by `12` modules (`xtask/src/rules_lines.rs` + `11`
+  other `xtask`/`tr-harness` files) carrying inline `#[cfg(test)] mod tests` (`<=225`L). `xtask audit` checks direct-dep
   allowlist + no-`rt-multi-thread` at `W0-B4`, then from `W0-C1+` runs full offline `cargo-deny`, `vendor/` audit, and
   `cargo metadata --filter-platform` (`x86_64`/`aarch64-unknown-linux-gnu`: `0` Linux `-sys`/`windows-sys`, separate
   `Cargo.lock` `tokio` `windows-sys` inventory), staging `tools/advisory-db`
@@ -151,9 +152,10 @@
 ### ADR-14: Hyper HTTP/1.1 & RPC
 
 - **Options:** `reqwest` + `axum`/`tower`; hand-rolled HTTP; `hyper` + `hyper-util` `http1`.
-- **Choice:** `hyper 1.12.0` + `hyper-util 0.1.21` `http1`, `unix:` (`<108B`, `A05-B12`), 5-stage gate, `301`
-  `{url}web/`, `404` HTML-escaped (`A05-B10`), no hash log (`A05-B11`), IPv4-mapped ACL, `4096` LRU, `24` methods,
-  `view` attempt-3 sync snapshot always `200`, `hyper` `7`-method/`12`-field parity in `tr-harness`.
+- **Choice:** `hyper 1.12.0` + `hyper-util 0.1.21` `http1`, `unix:` (`<108B`, `CLOEXEC`, `rpc_socket_mode` `0o750`,
+  `A05-B12`), 5-stage gate, `301` `{url}web/`, `404` HTML-escaped (`A05-B10`), no hash log (`A05-B11`), IPv4-mapped ACL,
+  `4096` LRU, `24` methods, `view` attempt-3 sync snapshot always `200`, `hyper` `7`-method/`12`-field parity in
+  `tr-harness`.
 - **Rationale:** Prevents HTTP/1.1 smuggling, rejects `reqwest`/`axum`/`tower` bloat, and avoids `rusty-shared` linkage
   breaks. See [rpc-daemon.md](../02-architecture/rpc-daemon.md).
 
@@ -170,8 +172,8 @@
 
 ### ADR-16: Plan DAG & Supply Chain
 
-- **Options:** `82`-file `16`-wave plan (`claude`) or `08-audit/` (`claude-codex`); `40` `.md` + `task-dag.json`.
-- **Choice:** `40` `.md` + `task-dag.json`, `10` waves (`W0..W9`) with `65` stubless Phase A->B->C cards (`9A+45B+11C`;
+- **Options:** `82`-file `16`-wave plan (`claude`) or `08-audit/` (`claude-codex`); `43` `.md` + `task-dag.json`.
+- **Choice:** `43` `.md` + `task-dag.json`, `10` waves (`W0..W9`) with `65` stubless Phase A->B->C cards (`9A+45B+11C`;
   `W0-A1` sets `[workspace] exclude = ["fuzz"]` in root `Cargo.toml`, `W2-A1` holds full `tr-engine` deps, `W2-B4`
   (`torrent/{state,lifecycle,queue,verify}`) depends on `W2-B1` (`disk/{inout,open_files}`); `W8` builds `fuzz/` `13`
   targets + `tr-harness/{soak,bench,real_torrent}` + `W8-C1` compile/smoke; `W9` `W9-C1` is validation-only `0`-edit

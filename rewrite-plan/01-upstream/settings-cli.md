@@ -1,9 +1,9 @@
 # Upstream 4.1.4 Settings, CLI & Daemon Runtime
 
 Single source of truth for all `87` `settings.json` keys, `47` daemon CLI options, `tr_getopt`, client identity,
-config locking, signals, and local timezone sites in `upstream/` (`4.1.4`). For daemon runtime parity and `DIFF-*`
-changes, see [rpc-daemon.md](../02-architecture/rpc-daemon.md) and
-[deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md).
+config locking, signals, and local timezone sites in `upstream/` (`4.1.4`). Accepted enum spellings live in
+[enums-and-rpc-wire.md](enums-and-rpc-wire.md); for runtime parity and `DIFF-*` changes, see
+[rpc-daemon.md](../02-architecture/rpc-daemon.md) and [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md).
 
 ## 1. All `87` `settings.json` Keys (`61 + 14 + 7 + 5`)
 
@@ -21,6 +21,10 @@ changes, see [rpc-daemon.md](../02-architecture/rpc-daemon.md) and
   `fmt::format("{:#03o}", val)`.
 - **Daemon app defaults (`upstream/daemon/daemon.cc:402-413`)**: `app_defaults_map` sets `6` keys: `5` net new
   keys plus `rpc_enabled=true` (overriding `rpc-server.h:63` default `false`).
+- **Defaults & Enum Spellings (`platform.cc:113-146,197-216`)**: `download_dir` & `incomplete_dir` default from
+  `<xdgConfigHome>/user-dirs.dirs` (`XDG_DOWNLOAD_DIR`, NOT an env var), falling back to `$HOME/Downloads`. All
+  accepted enum spellings (`28` diffserv names, encryption, preallocation, verify mode, transports, log levels) live
+  in [enums-and-rpc-wire.md](enums-and-rpc-wire.md).
 
 ### 1.1 `tr_session::Settings` (`61` Keys, `upstream/libtransmission/session.h:428-559`)
 
@@ -35,13 +39,13 @@ changes, see [rpc-daemon.md](../02-architecture/rpc-daemon.md) and
 | `cache_size_mib` | `cache-size-mb` | uint | `4` |
 | `default_trackers` | `default-trackers` | string | `""` |
 | `dht_enabled` | `dht-enabled` | bool | `true` |
-| `download_dir` | `download-dir` | string | `$XDG_DOWNLOAD_DIR` or `$HOME/Downloads` |
+| `download_dir` | `download-dir` | string | `user-dirs.dirs` `XDG_DOWNLOAD_DIR` or `$HOME/Downloads` |
 | `download_queue_enabled` | `download-queue-enabled` | bool | `true` |
 | `download_queue_size` | `download-queue-size` | uint | `5` |
 | `encryption` | `encryption` (`0`/`1`/`2` in Tr4) | str/int | `"preferred"` (`1` in Tr4) |
 | `idle_seeding_limit` | `idle-seeding-limit` | uint | `30` |
 | `idle_seeding_limit_enabled` | `idle-seeding-limit-enabled` | bool | `false` |
-| `incomplete_dir` | `incomplete-dir` | string | `$XDG_DOWNLOAD_DIR` or `$HOME/Downloads` |
+| `incomplete_dir` | `incomplete-dir` | string | `user-dirs.dirs` `XDG_DOWNLOAD_DIR` or `$HOME/Downloads` |
 | `incomplete_dir_enabled` | `incomplete-dir-enabled` | bool | `false` |
 | `lpd_enabled` | `lpd-enabled` | bool | `true` |
 | `message_level` | `message-level` | int | `4` (`TR_LOG_INFO`) |
@@ -149,7 +153,7 @@ changes, see [rpc-daemon.md](../02-architecture/rpc-daemon.md) and
 | `-u` | `--username` | `<username>` | Set `rpc_username` |
 | `-v` | `--password` | `<password>` | Set `rpc_password` |
 | `-V` | `--version` | — | Print `transmission-daemon <version>` to `stderr`, exit `0` |
-| — | `--log-level` | `<level>` | `critical`/`error`/`warn`/`info`/`debug`/`trace` -> `message_level` |
+| — | `--log-level` | `<level>` | `off`/`critical`/`error`/`warn`/`info`/`debug`/`trace` -> `message_level` |
 | — | `--log-error` | — | Deprecated (`--log-level=error`) |
 | — | `--log-info` | — | Deprecated (`--log-level=info`) |
 | — | `--log-debug` | — | Deprecated (`--log-level=debug`) |
@@ -200,7 +204,8 @@ changes, see [rpc-daemon.md](../02-architecture/rpc-daemon.md) and
   Starts `Watchdir` when `watch_dir_enabled` (`inotify` on Linux or `1000ms` generic poll); see
   [protocols.md](protocols.md) and [rpc-daemon.md](../02-architecture/rpc-daemon.md).
 - **Local TZ Call Sites (`3` `std::localtime` vs `1` `gmtime`)**:
-  - `upstream/libtransmission/log.cc:211` (`tr_logGetTimeStr`): formats local timestamp `%FT%R:%S%z` on log entries.
+  - `upstream/libtransmission/log.cc:207-214` (`tr_logGetTimeStr`): formats local timestamp `%FT%R:` + ms `%S` +
+    `%z` (includes milliseconds) on log entries.
   - `upstream/libtransmission/session-alt-speeds.cc:82` (`is_active_minute`): maps `time_t` to local
     `(tm_wday, tm_hour, tm_min)` for the `10080`-bit weekly turtle schedule.
   - `upstream/libtransmission/torrent.cc:416` (`run_script`): formats `TR_TIME_LOCALTIME` (`%a %b %d %T %Y\n`).

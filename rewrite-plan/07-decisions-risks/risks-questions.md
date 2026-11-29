@@ -25,16 +25,17 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
 
 - **R-01 (`graviola` floor):** `graviola` crates are uncached locally; `W0-B5` `xtask tls-floor` locks and vendors
   them and runs `amd64` + `arm64` QEMU at-floor and below-floor tests (`0` `SIGILL`, clean `EngineError::TlsCpuFloor`).
-  Fallback to `ring 0.17.14` (`>=0.17.12`) requires an explicit W0 ADR waiver (`Q-02`). Gate: `W0-B5/C1` (`T2`),
-  [ci-gates.md](../06-verification/ci-gates.md).
-- **R-02 (W0 caps & `xtask audit`):** Caps (`<=65` product external crates, `<=5,500`L `vendor/` `unsafe`) are
-  provisional until `W0-B5` lock; `sha1`/`sha2` switch to `force-soft` or safe in-tree SHA (`~140`L each) if
-  exceeded. `xtask audit` enforces direct-dep allowlist + `0` `rt-multi-thread` at `W0-B4`, then runs full offline
-  `cargo-deny`, `vendor/` audit, and active Linux release graph filtering (`x86_64-unknown-linux-gnu` and
-  `aarch64-unknown-linux-gnu` for `0` `-sys`/`windows-sys`, separately inventorying `Cargo.lock` target-gated
-  `windows-sys` in `tokio 1.54.1`) from `W0-C1` after `W0-B5`, staging `tools/advisory-db`
-  (`233155b4025b854c68a4b199c0e32d7fd53291a2`) into `advisory-db-3157b0e258782691`. Gate: `W0-B4/C1`,
-  [supply-chain.md](../04-dependencies/supply-chain.md).
+  Fallback to `ring 0.17.14` (`>=0.17.12`) requires an explicit W0 ADR waiver (`Q-02`), which amends the 0-C audit gate
+  only if triggered at W0 `tls-floor`. Gate: `W0-B5/C1` (`T2`), [ci-gates.md](../06-verification/ci-gates.md).
+- **R-02 (Provisional W0 caps & `xtask audit`):** Caps (`<=65` product external crates, `<=5,500`L `vendor/` `unsafe`)
+  are provisional W0-measured targets until `W0-B5` lock (`<=8.5 MiB` bin / `<=95 MiB` image / `66 MiB` steady-state
+  RSS w/ `4 MiB` cache vs `64+12+12 MiB` burst ceilings are provisional W7-measured targets); `sha1`/`sha2` switch to
+  `force-soft` or safe in-tree SHA (`~140`L each) if exceeded. `xtask audit` enforces direct-dep allowlist + `0`
+  `rt-multi-thread` at `W0-B4`, then runs full offline `cargo-deny`, `vendor/` audit, and active Linux release graph
+  filtering (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` for `0` `-sys`/`windows-sys`, separately
+  inventorying `Cargo.lock` target-gated `windows-sys` in `tokio 1.54.1`) from `W0-C1` after `W0-B5`, staging
+  `tools/advisory-db` (`233155b4025b854c68a4b199c0e32d7fd53291a2`) into `advisory-db-3157b0e258782691`. Gate:
+  `W0-B4/C1`, [supply-chain.md](../04-dependencies/supply-chain.md).
 - **R-03 (Parser/uTP/HTTP):** Covers `bencode`, `tzif`, `url`, `upnp_xml`, `mse`, `utp` (`1402`/`1232` MTU, variable
   peer SACK `utp_internal.cpp:1993`), and `hyper` HTTP/1.1. Gated by `W1-C1/C2`, `W4-C1` (`utp_loopback`), `difftest`,
   and `W8` build -> `W9-C1` `13`-target fuzzing (`>=1M` runs each). See
@@ -51,14 +52,15 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   `O_DIRECTORY|O_CLOEXEC` (adding `O_NOFOLLOW` + `nlink<=1` in `VpnStrict`). Gates: `W2-C1` (`disk_cross_open`),
   `W5-C1`, `W6-C1`, and `W7-C1` (`docker-smoke`).
   See [concurrency-storage.md](../02-architecture/concurrency-storage.md).
-- **R-06 (`<=8.0s` shutdown):** `Engine::close(deadline) -> (CloseReport, ConfigLock)` flushes `4 MiB` `BlockPool`,
-  unmaps portmap (`<=2.0s`), saves `dht.dat` (`ready>=40`), drains `DiskPool(3)`, evicts `OpenFiles` LRU, drops queued
-  `DnsProcPool(2)`, and records active stalled DNS count, then sync caller runs `runtime.shutdown_timeout(remaining)`
-  outside `block_on` (`<=8.0s` inside `10s` `stop_grace_period`) and drops `ConfigLock` AFTER it returns. Gates:
+- **R-06 (`<=8.0s` shutdown):** `Engine::close(deadline)` flushes `4 MiB` `BlockPool`, unmaps portmap (`<=2.0s`), saves
+  `dht.dat` (`ready>=40`), drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`, then the
+  sync caller runs `runtime.shutdown_timeout(remaining)` (`<=8.0s` inside `10s` `stop_grace_period`) outside `block_on`
+  before dropping `ConfigLock` ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §4/§5.2). Gates:
   `W2-C1`, `W5-C1` (sync `#[test]` in `shutdown_barrier.rs`), `W9-C1`.
-- **R-07 (`arm64` vs `amd64`):** Avoids `c_char` signedness via `[u8]`/`u8` and `#![forbid(unsafe_code)]`; enforces
-  identical native `amd64` and `arm64` `T1..T3` gates (`0` skips) and `CV<=5%` in `bench`. See
-  [06-verification.md](../06-verification.md).
+- **R-07 (`arm64` vs `amd64` & provisional W7 targets):** Avoids `c_char` signedness via `[u8]`/`u8` and
+  `#![forbid(unsafe_code)]`; enforces identical native `amd64` and `arm64` `T1..T3` gates (`0` skips) and `CV<=5%` in
+  `bench` (provisional W7 targets: `<=1.15x` C++ CPU, `>=0.85x` transfer rate, `12/44/66 MiB` steady-state RSS w/
+  `4 MiB` active cache vs `64+12+12 MiB` burst ceilings). See [06-verification.md](../06-verification.md).
 - **R-08 (`allowlist.json` drift):** Dual-profile `2,944`-req `rpc-diff` enforces bar `0` plus pointer-scoped `also`
   (`F-3`). Stale entries fail CI, `T1` runs `--inject-diff` (`exit 1`), and new entries require reviewed-commit
   literals (`F-16`, never regenerated by gates). Gates: `T1`, `W7-C1` (`T2`),
@@ -81,7 +83,7 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
 | ID | Open Question | Assumed Default (Plan) | Override / Alternative |
 |---|---|---|---|
 | **Q-01** | Default `PrivacyProfile`? | **`UpstreamCompat`** (`port` drop-in) | `--privacy-profile vpn-strict` / env |
-| **Q-02** | `W0` TLS fallback? | **`rustls-graviola`** (`0` `-sys`, `asm!`) | `ring 0.17.14` via W0 ADR waiver |
+| **Q-02** | `W0` TLS fallback? | **`rustls-graviola`** (`0` `-sys`, `asm!`) | `ring 0.17.14` (0-C waiver if W0 fails) |
 | **Q-03** | `settings.json` perms? | **`0o600`** start + cred/proxy rewrite | `umask` (`002`) downloads/non-secret |
 | **Q-04** | Web UI & `utils/`? | **Omitted** (`404` XSS; `301` `{url}web/`) | Rust `entrypoint`/`--healthcheck` |
 | **Q-05** | `--allow-scripts` strict? | **Off** (`session_set` locks; `execvp`) | `--allow-scripts` + hook root env |
@@ -95,8 +97,8 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   `port`); `VpnStrict` is opt-in via `--privacy-profile vpn-strict` or `TR_PRIVACY_PROFILE=vpn-strict`
   ([privacy-hardening.md](../02-architecture/privacy-hardening.md)).
 - **`Q-02` (`W0` TLS Provider Fallback):** **`rustls-graviola`** (pure Rust + `asm!`); switch to `ring 0.17.14` only
-  via explicit W0 ADR waiver if `W0-B5` `xtask tls-floor` fails target `amd64`/`arm64` CPUs
-  ([04-dependencies.md](../04-dependencies.md)).
+  via explicit W0 ADR waiver (which explicitly amends the 0-C audit gate only if `W0-B5` `xtask tls-floor` fails
+  target `amd64`/`arm64` CPUs; [04-dependencies.md](../04-dependencies.md)).
 - **`Q-03` (`settings.json` Secret Permissions):** **`0o600`** on `entrypoint` start (which sets `0o600` on start and
   writes pre-salted `{<40-hex><salt>}`) and on daemon rewrite when holding RPC credentials or proxy secrets; downloads
   and non-secret saves honor `umask` (`002`) ([image-rpc-contract.md](../03-current-port/image-rpc-contract.md)).

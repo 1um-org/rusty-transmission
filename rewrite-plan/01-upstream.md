@@ -7,7 +7,10 @@ This chapter documents the C++17 `libtransmission` + `daemon` baseline targeted 
 **Upstream Reference Set & Target Mapping:**
 - [workflows.md](01-upstream/workflows.md) — Startup/stop, add/magnet, RPC, announce, piece/verify, resume flows.
 - [protocols.md](01-upstream/protocols.md) — Wire protocols (BT, MSE, uTP, DHT, PEX, LPD, portmap) & formats.
+- [wire-mse-utp.md](01-upstream/wire-mse-utp.md) — Peer wire/LTEP/PEX, MSE/PE DH+RC4, uTP, and framing/metadata caps.
+- [dht-tracker-lpd.md](01-upstream/dht-tracker-lpd.md) — DHT, HTTP/UDP trackers, LPD, portmap, webseeds, blocklists.
 - [rpc-catalog.md](01-upstream/rpc-catalog.md) — SSOT: `24` RPC methods, `80`/`62`/`15`/`25` schemas, `api-compat`.
+- [enums-and-rpc-wire.md](01-upstream/enums-and-rpc-wire.md) — RPC HTTP bodies, JSON-RPC errors, and enum spellings.
 - [settings-cli.md](01-upstream/settings-cli.md) — SSOT: `87` `settings.json` keys, `47` CLI options, signals, TZ.
 - [tests-assets.md](01-upstream/tests-assets.md) — SSOT: `58` suites (`59` `.cc`), `22` + `14` test assets.
 - `upstream/third-party/` (`18` dirs + `2` macOS headers + `.clang-format` = `21` entries) is documented in
@@ -43,7 +46,8 @@ This chapter documents the C++17 `libtransmission` + `daemon` baseline targeted 
 - **`tr-dht`** (`tr-dht.{h,cc}` `tr_dht`, `tr_dht_impl`, `upstream/third-party/dht/`):
   Mainline UDP DHT routing/bootstrap (`dht.dat` saved when `may_write_config_dir && ready >= 40`), BEP 27 gated.
 - **`tr-utp` / `tr-udp`** (`tr-utp.{h,cc}` `tr_utp_init`/`tr_utp_packet`, `tr-udp.cc` `tr_udp_core`,
-  `third-party/libutp/`): shared dual-stack UDP core demuxing uTP/DHT/BEP 15; `50ms` tick + `utp_read_drained`.
+  `third-party/libutp/`): shared dual-stack UDP core demuxing uTP/DHT/BEP 15; `25..75ms` random single-shot timer
+  (`UtpInterval * 0.5..1.5`, `tr-utp.cc:143-169`) + `utp_read_drained`.
 - **`lpd`** (`tr-lpd.{h,cc}` `tr_lpd`, `tr-lpd.cc:218` `tr_lpd_impl`):
   BEP 14 multicast local peer discovery on LAN UDP sockets (suppressed on private torrents).
 - **`port-forwarding`** (`port-forwarding.{h,cc}`, `port-forwarding-{upnp,natpmp}.{h,cc}`):
@@ -92,13 +96,13 @@ This chapter documents the C++17 `libtransmission` + `daemon` baseline targeted 
   `session.cc:2234`), `save_timer_` (`SaveInterval = 360s`, `session.cc:2235`), `peer-mgr`
   (`BandwidthTimerPeriod = 500ms`, `PeerInfoPeriod = 1min`, `RechokePeriod = 10s`,
   `OptimisticUnchokeMultiplier = 4` -> `~50s` rotation, `peer-mgr.cc:1151-1153,2081-2103`), `announcer`
-  (`UpkeepInterval = 500ms`, `announcer.cc:225`), `utp_timer` (`UtpInterval = 50ms`, `tr-utp.cc:76`),
-  `SendPexInterval = 90s` (`peer-msgs.cc:752`), `tr_dht` `periodic_timer_` & `1s` `announce_timer_`
-  (`tr-dht.cc:136-155`).
+  (`UpkeepInterval = 500ms`, `announcer.cc:225`), `utp_timer` (`25..75ms` random single-shot,
+  `UtpInterval * 0.5..1.5`, `tr-utp.cc:76,143-169`), `SendPexInterval = 90s` (`peer-msgs.cc:752`), `tr_dht`
+  `periodic_timer_` & `1s` `announce_timer_` (`tr-dht.cc:136-155`).
 
 ---
 
-## 3. Out-of-Scope Frontends & Utilities (`DIFF-42`, `DIFF-43`, `Q-04`)
+## 3. Out-of-Scope Frontends & Utilities (`DIFF-44`, `DIFF-45`, `Q-04`)
 
 | Upstream Path | Contents | Scope Decision & Rationale |
 |---|---|---|
@@ -108,8 +112,8 @@ This chapter documents the C++17 `libtransmission` + `daemon` baseline targeted 
 | `upstream/android/` | Android Gradle/JNI app (`src/`) | **Omitted** — daemon-only scope |
 | `upstream/cli/` | Standalone `transmission-cli` (`cli.cc`) | **Omitted** — superseded by daemon |
 | `upstream/libtransmission-app/` | Desktop app wrapper (`app.cc`) | **Omitted** — GUI-only helper |
-| `upstream/web/` | WebUI JS/HTML (`src/`, `public_html/`) | **Omitted** (`DIFF-42`/`Q-04`); `404` HTML-escaped |
-| `upstream/utils/` | `{create,edit,remote,show}.cc` | **Omitted** (`DIFF-43`/`Q-04`); `entrypoint`/`--healthcheck` |
+| `upstream/web/` | WebUI JS/HTML (`src/`, `public_html/`) | **Omitted** (`DIFF-44`/`Q-04`); `404` HTML-escaped |
+| `upstream/utils/` | `{create,edit,remote,show}.cc` | **Omitted** (`DIFF-45`/`Q-04`); `entrypoint`/`--healthcheck` |
 
-For `DIFF-42`, `DIFF-43`, and `Q-04` project decisions, see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)
+For `DIFF-44`, `DIFF-45`, and `Q-04` project decisions, see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)
 and [risks-questions.md](07-decisions-risks/risks-questions.md).

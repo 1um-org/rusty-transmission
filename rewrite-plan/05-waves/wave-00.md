@@ -14,10 +14,13 @@
   - `T0`: `cargo xtask tier t0 --card <ID>` (non-zero inline `#[cfg(test)]` in `W0-A1..B5`, `--offline` at `W0-B5`,
     `--locked --offline` at `W0-C1`).
   - `T1`: `cargo xtask tier t1` (`fmt`, `xtask check`, `xtask check-dag`, full offline `xtask audit` from `W0-C1+`,
-    `clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo test --workspace --locked --offline`).
-  - `T2`: `cargo xtask tls-floor` (`amd64` + `arm64` QEMU) + C++ `4.1.4` oracle image build (`W0-B5`/`W0-C1`).
+    `clippy --workspace --all-targets --locked --offline -- -D warnings`,
+    `cargo test --workspace --lib --bins --locked --offline`).
+  - `T2`: `cargo xtask tier t2 --milestone w0` (`cargo xtask tls-floor` on `amd64` + `arm64` QEMU +
+    `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`) (`W0-B5`/`W0-C1`).
 - **Main Risks**: [R-01](../07-decisions-risks/risks-questions.md) (`graviola` CPU floor / W0 lock),
-  [R-02](../07-decisions-risks/risks-questions.md) (`<=65` crates, `<=5,500`L `vendor/` `unsafe`, Linux `-sys` graph).
+  [R-02](../07-decisions-risks/risks-questions.md) (provisional `<=65` crates, `<=5,500`L `vendor/` `unsafe`, Linux
+  `-sys` graph).
 
 ---
 
@@ -35,8 +38,9 @@
 - **Objective & Edge Cases**: Bootstrap root workspace (`edition = "2024"`, `rust-version = "1.89"`, `resolver = "2"`,
   zero `rust-toolchain.toml`, **`[workspace] exclude = ["fuzz"]`** so `W8-A1` activates `fuzz/` without root
   `Cargo.toml` edits). Stage immutable `tools/advisory-db/` (`233155b4025b854c68a4b199c0e32d7fd53291a2`, depth-1
-  worktree sans `.git`). Write `xtask` (`serde_json` only), phase-1 `.cargo/config.toml` (zero `RUST_TEST_THREADS=1`),
-  `deny.toml` (`disable-yank-checking = true`, `ignore = []`, Linux `[graph] targets`), `clippy.toml` `disallowed-*`,
+  worktree sans `.git`). Write `xtask` (`serde_json` only), phase-1 `.cargo/config.toml`
+  (`[alias] xtask = "run --package xtask --"`, zero `RUST_TEST_THREADS=1`), `deny.toml` (`disable-yank-checking = true`,
+  `ignore = []`, Linux `[graph] targets`), `clippy.toml` `disallowed-*`,
   and `ci.yml` (`rust:1.100.0-trixie`). `check.rs` implements `xtask check` + `tier` runner (dispatching `audit`,
   `tls-floor`, `image`, and `sbom --check` via `std::env::current_exe()` gated on completed cards with zero
   compile-time module imports, plus non-zero test check from `W0-A1` onward); `rules_lines.rs` enforces `.rs <=300`L
@@ -110,14 +114,17 @@
 - **Read-Only Inputs**: [04-dependencies.md](../04-dependencies.md),
   [supply-chain.md](../04-dependencies/supply-chain.md), [ci-gates.md](../06-verification/ci-gates.md),
   [upstream-differential.md](../06-verification/upstream-differential.md)
-- **Objective & Edge Cases**: Run transient full-closure probe (including `fuzz/` `arbitrary` + `libfuzzer-sys` and
-  `#![forbid(unsafe_code)]` macro check) populating immutable `vendor/` and `fuzz/Cargo.lock`. Remove transient
-  manifests, switch `.cargo/config.toml` to phase-2 `vendored-sources`, and run `cargo generate-lockfile --offline`
-  for `W0` `members = ["xtask"]` so `W0-C1 --locked` passes. Add C++ `4.1.4` oracle
-  `docker/reference/Dockerfile{,.dockerignore}` (`-ffp-contract=off` on `variant-json.cc`). Implement `xtask tls-floor`
-  to probe `rustls-graviola` directly in the transient closure on `amd64`/`arm64` QEMU (verifying at-floor pass and
-  the below-floor CPU-floor error path wrapped into `EngineError::TlsCpuFloor` in `W3-B2`, with `0` `SIGILL`) with
-  inline `#[cfg(test)] mod tests`.
+- **Objective & Edge Cases**: Prove host toolchains before switching offline (`qemu-x86_64`/`qemu-aarch64` or native
+  multi-arch builders, pinned `nightly-2026-11-10`, `cargo-fuzz`, and `fuzz/vendor/` pre-fetch/pin). Run transient
+  full-closure probe (including `fuzz/` `arbitrary` + `libfuzzer-sys` and `#![forbid(unsafe_code)]` macro check)
+  populating immutable `vendor/` and `fuzz/Cargo.lock`. Remove transient manifests, switch `.cargo/config.toml` to
+  phase-2 `vendored-sources` + `[alias] xtask = "run --package xtask --locked --offline --"`, and run
+  `cargo generate-lockfile --offline` for `W0` `members = ["xtask"]` so `W0-C1 --locked` passes. Add C++ `4.1.4` oracle
+  `docker/reference/Dockerfile{,.dockerignore}` (`-ffp-contract=off` on `variant-json.cc`), built via
+  `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`
+  (`xtask tls-floor --build-oracle`). Implement `xtask tls-floor` to probe `rustls-graviola` directly in the transient
+  (verifying at-floor pass and below-floor CPU-floor error wrapped into `EngineError::TlsCpuFloor` in `W3-B2`, `0`
+  `SIGILL`) with inline `#[cfg(test)] mod tests`.
 - **Verify (T0)**: `cargo test -p xtask tls_floor --offline`
 
 ### `W0-C1` (`W0` / Phase C | Role: `QA` | LoE: `med`)
@@ -131,7 +138,9 @@
 - **Objective & Edge Cases**: Test the `12` rules, `task-dag.json`, and `tier` non-zero test enforcement in
   `check_tests.rs`/`rules_tests.rs` (`check_tests.rs` exempt in `no-stubs` alongside `rules_safety.rs`; zero
   `check.rs` edit in `W0-C1`). Start full offline `cargo xtask audit` checking the `W0` workspace (`advisory-db`
-  staging, Linux `-sys` graph check, and provisional `<=65`-crate / `<=5,500`L `vendor/` caps against `W0-B5`'s
-  full-closure probe/`vendor/`), run `T2` (`xtask tls-floor` + C++ oracle image), and measure/lock `W0-C1` timing
-  baselines (`<1s` `xtask check`, `<=5s` `T0`, `<=60s` `T1`).
+  staging, Linux `-sys` graph check, and provisional `<=65`-crate / `<=5,500`L `vendor/` targets against `W0-B5`'s
+  full-closure probe/`vendor/`), run `T2` (`cargo xtask tier t2 --milestone w0`: `xtask tls-floor` +
+  `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`), and measure/record provisional
+  `W0-C1`-measured targets (`<1s` `xtask check`, `<=5s` `T0`, `<=60s` `T1`, `<=65` crates, `<=5,500`L `vendor/`
+  `unsafe`).
 - **Verify (T0)**: `cargo test -p xtask --locked --offline`

@@ -23,7 +23,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
 
 | Item / Area | Verdict | Target / Replacement |
 |---|---|---|
-| `0` unsafe/C++/`build.rs`, pure codec | **Kept** | `xtask check`: `forbid-unsafe`, `build-rs-ban`, `codec-purity` |
+| `0` 1st-party `unsafe`/C++/`build.rs`, pure codec | **Kept** | `forbid-unsafe`, `build-rs-ban`, `codec-purity` |
 | `F-1` SOCKS fail-closed (`ERR` log, `0` direct, proxy env vars) | **Kept** | `net/proxy.rs` + `DIFF-07` |
 | `F-2` const-time `ssha1::verify` (`ct_eq`, `{<40-hex><salt>}`) | **Kept** | `tr-codec/src/crypto/` + `A12-B8` |
 | `F-3`/`F-16` explicit `also` pointers; reviewed `allowlist.json` | **Kept** | `rpc_diff.rs` + `allowlist.json` |
@@ -136,7 +136,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
 | TLS CA trust | `webpki-roots` + `rustls-pemfile` | `rustls-pki-types` `std` PEM on `CURL_CA_BUNDLE`/system CA |
 | `xtask`/Clippy | `14` rules; separate `daemon/src/log.rs` | `clippy.toml` `14->12`; `tier`/`audit`; `1` `LogRing` |
 | Build & CLI | Optional Cargo features; `*_FILE` env | `0` optional features; `4+4` flags/env (`Q-08`/`F-26`) |
-| Close/parity | `spawn_blocking` hang; `K-83`; `DIFF-10` | `shutdown_timeout`; status `0` (`F-4`); `DIFF-10`/`16` |
+| Close/parity | `spawn_blocking` hang; `K-83`; `DIFF-11` | `shutdown_timeout`; status `0` (`F-4`); `DIFF-11`/`17` |
 
 - **V2 + `D-11` Simplification Details**:
   - **`Arc` encapsulation (`4` `tr-engine` files + `rpc/gate.rs`, `5` files total)**: `LogRing`, `ManualClock`,
@@ -145,27 +145,26 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
   - **DAG & unified CLI**: `xtask check-dag` checks the full declared manifest at `W0`, progressive on-disk presence via
     `--through-card`, and full on-disk equality at `W8+`; `cargo xtask tier` and unified `xtask audit` (`x86_64` /
     `aarch64` Linux graph filter + separate `Cargo.lock` inventory) replace split commands.
-  - **Shutdown & parity cuts**: `Engine::close(deadline) -> (CloseReport, ConfigLock)` drains `DiskPool(3)`, evicts
-    `OpenFiles` LRU, and drops queued `DnsProcPool(2)`, then the sync caller runs `runtime.shutdown_timeout(remaining)`
-    outside `block_on` before dropping `ConfigLock`. `DIFF-10` covers omitted `Referer` only (`MaxRedirects=10` is
-    parity), while `DIFF-16` documents removed `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`, and
-    `TR_CURL_VERBOSE`.
+  - **Shutdown & parity cuts**: `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops
+    queued `DnsProcPool(2)`, then the sync caller runs `runtime.shutdown_timeout(remaining)` outside `block_on` before
+    dropping `ConfigLock` ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `DIFF-11` covers
+    omitted `Referer` only (`MaxRedirects=10` is parity), while `DIFF-17` documents removed `TR_CURL_SSL_NO_VERIFY`,
+    `TR_CURL_PROXY_SSL_NO_VERIFY`, and `TR_CURL_VERBOSE`.
 - **`D-12` / `v2.1` Refinements**:
   - **Gates & timing**: `14->12` `xtask check` rules (adding `engine-boundary` + raw-text `no-stubs`); `tier t0 --card`
     fails on `0` tests executed, backed by `12` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` +
     `11` other `xtask`/`tr-harness` files, `<=225`L); `T0` & `T1` both run `xtask check-dag --through-card <ID>`
     (`W0..W7` prefix, `W8+` `1:1`; `T1` also checks `W0` manifest); `xtask audit` checks allowlist /
     no-`rt-multi-thread` at `W0-B4` and runs full offline `cargo-deny`/`vendor/`/`--filter-platform` from `W0-C1+`;
-    `T0` `<5s` and `xtask` `<1s` are measured at `W0-C1`.
+    provisional `T0` `<5s` and `xtask` `<1s` are measured at `W0-C1`.
   - **Waves & harness**: `W0-A1` adds `[workspace] exclude = ["fuzz"]` to root `Cargo.toml`, `W2-A1` holds full
     `tr-engine` deps, and `W2-B4` (`torrent/{state,lifecycle,queue,verify}`) adds dependency on `W2-B1`
     (`disk/{inout,open_files}`); `docker-smoke` subcommand normalization (replacing `smoke`) and dropping unused
     `tracker` / `webseed` / `dhtlab` subcommands; `normalise.json` masks `12`-char peer-ID tails (keeping `-TR4140-`).
-  - **Lifecycle & parity**: `DIFF-01..60` (`v2.1` strict `1`-change-per-row split); `ConfigLock(OwnedFd)` chain
-    (`acquire_config_lock` -> `Engine::start` -> `Engine::close(deadline)` -> `(CloseReport, ConfigLock)` -> sync
-    caller `runtime.shutdown_timeout(remaining)` -> `drop(lock)`); `--allow-any-fetch-target` disables target-IP/
-    self-RPC filters ONLY (preserving `10`-hop cap, `Cookie`/`Auth` strip, no `Referer`, `https->http` downgrade
-    guard); `BEP 27` fixes `peer-msgs.cc:1388-1391` unparsed drop.
+  - **Lifecycle & parity**: `DIFF-01..76` (`v2.1` strict `1`-change-per-row split); single-owner `ConfigLock(OwnedFd)`
+    lifecycle ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2); `--allow-any-fetch-target`
+    disables target-IP/self-RPC filters ONLY (preserving `10`-hop cap, `Cookie`/`Auth` strip, no `Referer`,
+    `https->http` downgrade guard); `BEP 27` fixes `peer-msgs.cc:1388-1391` unparsed drop.
 
 See [seams-errors-logs.md](../02-architecture/seams-errors-logs.md), [04-dependencies.md](../04-dependencies.md), and
 [wave-07-09.md](../05-waves/wave-07-09.md).

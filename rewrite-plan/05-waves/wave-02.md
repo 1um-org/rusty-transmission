@@ -13,8 +13,10 @@
     -> `Layer 3`: `W2-B5` -> `Layer 4`: `W2-C1` (up to `3` concurrent Phase-B cards: `W2-B2`, `W2-B3`, `W2-B4`).
 - **Wave Exit Gates**:
   - `T0`: `cargo xtask tier t0 --card <ID>` (`--locked --offline` after `W2-A1`).
-  - `T1`: `cargo xtask tier t1` (`engine-dag`, `engine-boundary`, `check-dag --through-card W2-C1`, `audit`, `clippy`).
-  - `T2`: `cargo test -p tr-engine --test disk_cross_open --locked --offline` (`W2-C1`).
+  - `T1`: `cargo xtask tier t1` (`--lib --bins` + `tr-codec --tests`, `engine-dag`, `engine-boundary`,
+    `check-dag --through-card W2-C1`, `audit`, `clippy`).
+  - `T2`: `cargo test -p tr-engine --test disk_cross_open --locked --offline` (`W2-C1`; `T2` owns `disk_cross_open`,
+    `0` overlap with `T1`).
 - **Main Risks**: [R-05](../07-decisions-risks/risks-questions.md) (`openat`, `F_OFD_SETLK`, `quotactl`,
   `EBUSY` `.bak`), [R-06](../07-decisions-risks/risks-questions.md) (`DiskPool(3)` drain barrier),
   [R-07](../07-decisions-risks/risks-questions.md) (`arm64` `#[cfg(linux)]` syscall parity).
@@ -68,9 +70,9 @@
 - **Read-Only Inputs**: [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [enforcement-budgets.md](../02-architecture/enforcement-budgets.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
-- **Objective & Edge Cases**: Implement `4 MiB` write-back block cache inside the `64 MiB` shared `BlockPool` ceiling
-  (90% watermark, zero-copy `Bytes`), cross-FS `relocate.rs` (`<hash>.move.pending` journal + atomic `dirfd` `renameat`,
-  allowlisted `sync_all`/`sync_data`), and `disk_cache_tests.rs`.
+- **Objective & Edge Cases**: Implement `4 MiB` active write-back block cache inside the `64 MiB` shared `BlockPool`
+  burst ceiling (90% watermark, zero-copy `Bytes`), cross-FS `relocate.rs` (`<hash>.move.pending` journal + atomic
+  `dirfd` `renameat`, allowlisted `sync_all`/`sync_data`), and `disk_cache_tests.rs`.
 - **Verify (T0)**: `cargo test -p tr-engine disk_cache_tests --offline`
 
 ### `W2-B3` (`W2` / Phase B | Role: `Engine` | LoE: `med`)

@@ -24,7 +24,7 @@ created files sit in `owns_rs` or `owns_non_rust`.
   - `"role"`: owner role (`Arch`, `Codec`, `Engine`, `Net`, `Daemon`, `QA`).
   - `"loe"`: effort estimate (`low`, `med`, `high`).
   - `"depends_on"`: explicit array of ancestor card IDs (all ranges expanded, e.g., `W1-B4..B8` listed individually;
-    `W2-B4` includes `["W2-A1", "W2-B1"]`).
+    `W2-B4` includes `["W2-A1", "W2-B1"]`; `W3-B3` depends on `["W3-A1", "W3-B1"]`, keeping `MaxW = 2` in `W3`).
   - `"read_only"`: array of existing `rewrite-plan/.../*.md` SSOT paths required by that card (no bare wave numbers
     or card IDs).
   - `"owns_rs"`: array of `{"path": "<repo-rel>", "loc": <int>}` matching `02-architecture/tree-*.md` `1:1` (`<=225`L
@@ -36,11 +36,14 @@ created files sit in `owns_rs` or `owns_non_rust`.
     ancestor in `depends_on`). `W2-A1` sets full `tr-engine` deps so `W3..W5` never edit `Cargo.toml`/`Cargo.lock`;
     `W8-A1` edits `fuzz/Cargo.lock` + `crates/tr-harness/src/cli.rs` (zero root `Cargo.toml` edit);
     `W7-C1`/`W8-C1`/`W9-C1` have empty `owns_rs`, `owns_non_rust`, and `modifies`.
-  - `"verify_t0"`: exact Tier-0 command (`cargo xtask tier t0 --card <ID>` fails if `0` tests execute on test cards).
+  - `"verify_t0"`: exact Tier-0 command (`cargo xtask tier t0 --card <ID>` fails if `0` tests execute on test cards;
+    Phase-C cards run ALL suites owned by that card).
 
 ## 2. The `5` `cargo xtask check-dag [--through-card <ID>]` Rules
 
-`xtask check-dag` runs inside every `T0` and `T1` gate ([ci-gates.md](../06-verification/ci-gates.md)):
+`xtask check-dag` runs inside every `T0` and `T1` gate ([ci-gates.md](../06-verification/ci-gates.md)), with `0`
+first-party `build.rs` (`build-rs-ban`) and zero `T1`/`T2` overlap (`T1` runs `--lib --bins` + `tr-codec --tests`;
+`T2` runs `tr-engine` / `transmission-daemon` `--test` suites and `tr-harness`):
 
 1. **Acyclic `depends_on` & Phase Order**: `depends_on` forms a strict DAG; Phase B depends on Phase A or earlier
    Phase B sub-layers aligned with `ENGINE_RULES`; Phase C depends on Phase B (or `W8-C1 -> W9-C1`).

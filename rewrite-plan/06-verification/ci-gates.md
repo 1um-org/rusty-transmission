@@ -10,15 +10,19 @@ and `vendor/`, see [supply-chain.md](../04-dependencies/supply-chain.md); for `t
 
 - **Container & Toolchain**: `.github/workflows/ci.yml` pins **`rust:1.100.0-trixie`** (`edition = "2024"`,
   `rust-version = "1.89"`, zero root `rust-toolchain.toml`) and executes `cargo xtask ...` calls only. Post-`W0-B5`
-  builds/tests run **`--locked --offline`** against `vendor/` via phase-2 `.cargo/config.toml` (zero
+  builds/tests run **`--locked --offline`** against `vendor/` via phase-2 `.cargo/config.toml` (defining
+  `[alias] xtask = "run --package xtask --locked --offline --"`; phase-1 omits `--locked --offline`, zero
   `RUST_TEST_THREADS=1` override).
+- **`W0-B5` Toolchain Proof (Pre-Offline)**: Before switching `.cargo/config.toml` offline, `W0-B5` verifies
+  `qemu-x86_64`/`qemu-aarch64` (or native multi-arch builders), `nightly-2026-11-10`, `cargo-fuzz`, and `fuzz/vendor/`
+  pre-fetch/pin alongside `vendor/`, `Cargo.lock`, and `fuzz/Cargo.lock`.
 - **Zero Optional Workspace Features**: There are **0 optional workspace Cargo features** (single default workspace
   configuration — no `--all-features` / `--no-default-features` matrix).
 - **Zero `arm64` Skips**: Both **`linux/amd64`** and **`linux/arm64`** execute identical `T1..T3` gates.
 
 ## 2. Exact Commands by Tier (`T0..T3`)
 
-### `T0` (`<=5s` Target Measured at `W0-C1` Baseline, Per Task Card)
+### `T0` (Provisional `<=5s` Target Measured at `W0-C1` Baseline, Per Task Card)
 
 ```sh
 cargo xtask tier t0 --card <ID>
@@ -26,16 +30,17 @@ cargo xtask tier t0 --card <ID>
 cargo fmt --check
 cargo clippy -p <crate> --all-targets --locked --offline -- -D warnings
 cargo test -p <crate> <card_filter> --locked --offline
-cargo xtask check                              # post-W0 (<1s at W0-C1; internal --locked --offline)
+cargo xtask check                              # post-W0 (provisional <1s at W0-C1)
 cargo xtask check-dag --through-card <ID>      # W0..W7 prefix, W8+ 1:1
 ```
 
 `cargo xtask tier t0 --card <ID>` enforces non-zero test execution (`0`-test fail on any `cargo test` card), backed by
 **`12` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` + `11` other `xtask`/`tr-harness` files,
-`<=225`L)** for cards lacking `*_tests.rs`. `cargo xtask check` (`<1s` at `W0-C1` baseline) invokes internal `cargo`
-commands with `--locked --offline` post-`W0-B5` without taking those CLI flags.
+`<=225`L)** for cards lacking `*_tests.rs`. Phase-C cards (`W1-C1/C2`, `W2-C1..W6-C1`) run ALL suites owned by that
+card (`verify_t0` runs the card's full suite list). `cargo xtask check` (provisional `<1s` at `W0-C1`) invokes internal
+`cargo` commands with `--locked --offline` post-`W0-B5` without taking those CLI flags.
 
-### `T1` (`<=60s` Target Measured at `W0-C1` Baseline, Commit & Wave Exit `W0..W9`)
+### `T1` (Provisional `<=60s` Target at `W0-C1`, Commit & Wave Exit — Zero T1/T2 Overlap)
 
 ```sh
 cargo xtask tier t1 [--card <ID>]   # --card <ID> for W0..W7 mid-stream; omit at W8+
@@ -45,7 +50,8 @@ cargo xtask check
 cargo xtask check-dag [--through-card <ID>]   # W0 manifest; W0..W7 --through-card; W8+ full
 cargo xtask audit                              # internal --locked --offline post-W0-B5
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo test --workspace --locked --offline
+cargo test --workspace --lib --bins --locked --offline
+cargo test -p tr-codec --tests --locked --offline                      # W1+
 cargo run --locked --offline -p tr-harness -- difftest --all          # W7+
 cargo run --locked --offline -p tr-harness -- rpc-diff --inject-diff   # W7+, exit 1
 cargo check --manifest-path fuzz/Cargo.toml --locked --offline         # W8+ (W8-C1)
@@ -55,21 +61,24 @@ cargo deny --manifest-path fuzz/Cargo.toml --config <temp>/deny.toml \
 cargo test -p tr-harness soak --locked --offline                       # W8+ (W8-C1)
 ```
 
-### `T2` (`2-8m`, Targeted Subsystem / Wave Gate on `amd64` + `arm64`)
+### `T2` (`2-8m`, Targeted Subsystem / Wave Gate on `amd64` + `arm64` — Zero T1/T2 Overlap)
 
-Unified trigger: `cargo xtask tier t2` (or per-wave gate below, all `--locked --offline`):
+Unified trigger: `cargo xtask tier t2 [--milestone <w0|w2..w7>]` (all `--locked --offline`):
 
 | Trigger (`W0..W7` / Subsystem) | Exact Gate Commands |
 |---|---|
-| `W0-B5`/`W0-C1` (TLS/`vendor/`/`Cargo.lock`) | `cargo xtask tls-floor` (`amd64`+`arm64` QEMU) + C++ oracle image |
+| `W0-B5`/`W0-C1` (TLS/`vendor/`/`Cargo.lock`) | `cargo xtask tls-floor --build-oracle` / `tier t2 --milestone w0` |
+| *(W0-B5 C++ oracle image)* | `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .` |
 | `W2-C1` (`disk/`) | `cargo test -p tr-engine --test disk_cross_open --locked --offline` |
+| `W3-C1` (`net/`/`discovery/`) | `cargo test -p tr-engine --test tracker_local --test dht_local` |
+| *(W3-C1 cont.)* | `--test portmap_ssrf --test webseed_redirect --locked --offline` |
+| `W4-C1` (`peer/`) | `cargo test -p tr-engine --test peer_handshake_mse --test utp_loopback --locked --offline` |
 | `W5-C1` (`session/`/`privacy`) | `cargo test -p tr-engine --test verify_resume --test shutdown_barrier` |
-| *(W5-C1 cont.)* | `cargo test -p tr-engine --test privacy_profiles --locked --offline` |
+| *(W5-C1 cont.)* | `--test privacy_profiles --locked --offline` |
 | `W6-C1` (`daemon/`/`docker/`/`sbom`) | `cargo test -p transmission-daemon --tests --locked --offline` |
 | *(W6-C1 cont.)* | `cargo xtask image` && `cargo xtask sbom --check` |
-| `W7-C1` (`rpc`/`peer`/`net`/`harness`) | `tr-harness difftest --all` && `tr-harness rpc-diff --profiles both` |
-| *(W7-C1 cont.)* | `tr-harness disk-compat` && `tr-harness swarm` |
-| *(W7-C1 cont.)* | `tr-harness docker-smoke` && `tr-harness privacy-netns` (Linux) |
+| `W7-C1` (`rpc`/`net`/`harness`) | `tr-harness rpc-diff --profiles both` && `tr-harness disk-compat` |
+| *(W7-C1 cont.)* | `tr-harness swarm` && `tr-harness docker-smoke` && `tr-harness privacy-netns` |
 
 ### `T3` (Release-Only `W9-C1`, `0` Created/Modified Files, `amd64` + `arm64`)
 
@@ -78,13 +87,25 @@ cargo xtask tier t3
 # Underlying W9-C1 release checks (13 fuzz targets on nightly-2026-11-10):
 for t in bencode metainfo magnet resume json_rpc compat bt_wire ltep \
          tracker_udp dht_msg blocklist clients wildmat_url; do
-  cargo +nightly-2026-11-10 fuzz run "$t" -- -seed=20261115 -runs=1000000
+  cargo +nightly-2026-11-10 fuzz run "$t" -- -seed=20261115 -runs=1000000 \
+    -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
 done
 cargo run --release --locked --offline -p tr-harness -- soak --hours 24
-cargo run --release --locked --offline -p tr-harness -- bench --runs 7
+cargo run --release --locked --offline -p tr-harness -- bench --runs 7 [--port-image <ref>]
 # Manual user-only acceptance (NEVER CI; live public swarm):
 cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent sintel.torrent
 ```
+
+### Complete `tr-harness` Subcommand & CLI Flag Reference
+
+| Subcommand | Supported CLI Flags & Purpose |
+|---|---|
+| `difftest` | `--all` (`58` suites), `--count <N>` (`3000`), `--seed <N>` (`20261115`), `--session-count <N>` |
+| `rpc-diff` | `--profiles <both\|compat\|strict>`, `--inject-diff` (`T1` negative gate, `exit 1`) |
+| `disk-compat` | `--profiles <both\|compat\|strict>` (bidirectional C++ `4.1.4` disk/state/lock parity) |
+| `swarm`, `docker-smoke`, `privacy-netns` | `52`-scen swarm; smoke (`--local-selftest` in Step 7); Linux `V1..V8` |
+| `soak`, `bench` | `--hours <N>` (`24`, `UdpMode::Relay`); `--runs <N>` (`7`), `--port-image <ref>` (opt.) |
+| `real-torrent` | `--torrent <path>` (manual user-only Sintel), `--local-selftest` (offline internal dry-run) |
 
 ## 3. Offline Supply-Chain & `cargo xtask audit` Gate (`F-5`)
 
@@ -102,20 +123,20 @@ cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent s
 - **Direct-Dep & Feature Gate**: Verifies every `Cargo.toml` direct dependency sits inside the fixed allowlist, enforces
   **`0` `rt-multi-thread`**, and bans `chrono` plus bloat crates (`flate2`, `url`, `reqwest`, `quick-xml`, `rc4`,
   `publicsuffix`, `jiff`, `rustix`) in `deny.toml`.
-- **Provisional Caps**: Targets **`<=65`** product transitive external crates (`amd64` + `arm64`) and **`<=5,500`L**
-  external `unsafe` across `vendor/` (`0` `build.rs`, `0` first-party `unsafe`).
+- **Provisional W0-Measured Caps**: Targets **`<=65`** product transitive external crates (`amd64` + `arm64`) and
+  **`<=5,500`L** external `unsafe` across `vendor/` (`0` first-party `build.rs`, `0` first-party `unsafe`).
 
 ## 4. Exact `7` `xtask` Subcommands Reference Table
 
-| Subcommand | Wave / Tier | Enforced Gate & Exact Thresholds |
+| Subcommand | Wave / Tier | Enforced Gate & Exact Thresholds (Provisional W0/W7 Targets) |
 |---|---|---|
 | `xtask check` | `W0+` / `T0` | `<1s` (`W0-C1`): `12` rules (`F-5`/`19`/`20`, `clippy.toml` `disallowed-*`) |
 | `xtask check-dag [--through-card <ID>]` | `W0+` / `T0..T1` | `W0` manifest, `W0..W7` `--through-card`, `W8+` `1:1` |
 | `xtask audit` | `W0-B4` / `T1` | `W0-B4`: allowlist/`rt-multi-thread`; `W0-C1+`: `cargo-deny`/`vendor/`/`-sys` |
-| `xtask tls-floor` | `W0-B5+` / `T2` | W0 lock/`vendor/` probe + `amd64` & `arm64` QEMU `graviola` floor (`F-6`) |
+| `xtask tls-floor [--build-oracle]` | `W0-B5+` / `T2` | W0 probe, QEMU `graviola`, oracle build (`--build-oracle`) |
 | `xtask sbom [--check]` | `W6+` / `T2` | Piped `dpkg-query` + `cargo metadata` -> CycloneDX 1.5 (`--check`) |
 | `xtask image` | `W6+` / `T2` | `<=95M` image, `<=8.5M` bin, glibc `DT_NEEDED`, `source-hash.txt`, `PSL-LICENSE` |
-| `xtask tier <t0\|t1\|t2\|t3>` | `W0+` / `T0..T3` | Non-zero `T0` (`0`-test fail, `12` inline `#[cfg(test)]` modules) |
+| `xtask tier <t0\|t1\|t2\|t3>` | `W0+` / `T0..T3` | Non-zero `T0` (`0`-test fail), `--milestone w0` for W0 `T2` |
 | *(cont.)* `T0`/`T1` `check-dag` | `W0+` / `T0..T1` | `check-dag --through-card <ID>` (`W0..W7` prefix, `W8+` `1:1`) |
 
 - **`check-dag` 3 stages**: Validates `task-dag.json` (`65` cards, `257` `.rs`, `31` non-Rust) via `W0` manifest

@@ -1,7 +1,8 @@
 # Upstream `4.1.4` End-to-End Workflows
 
-Parent overview: [01-upstream.md](../01-upstream.md). Protocol byte layouts, HTTP gate details, and CLI/settings
-tables live in [protocols.md](protocols.md), [rpc-catalog.md](rpc-catalog.md), and
+Parent overview: [01-upstream.md](../01-upstream.md). Protocol details live in [protocols.md](protocols.md),
+[wire-mse-utp.md](wire-mse-utp.md), and [dht-tracker-lpd.md](dht-tracker-lpd.md); RPC/enums/CLI tables live in
+[rpc-catalog.md](rpc-catalog.md), [enums-and-rpc-wire.md](enums-and-rpc-wire.md), and
 [settings-cli.md](settings-cli.md).
 
 ---
@@ -16,7 +17,8 @@ tables live in [protocols.md](protocols.md), [rpc-catalog.md](rpc-catalog.md), a
 2. **Session Init (`upstream/libtransmission/session.cc:582-617,754-782,2275-2308`):** `tr_sessionInit` merges
    `settings.json` + client settings, constructs `tr_session` (taking `tr_config_dir_lock` on `<config>/lock`
    at `:2277`, creating `resume/`/`torrents/`/`blocklists/`, spawning `tr_session_thread_impl`, `peer_mgr_`,
-   `rpc_server_`, `now_timer_`/`queue_timer_`/`save_timer_`), calls `bandwidthGroupRead` (`:608`), and blocks
+   `rpc_server_`, `now_timer_`/`queue_timer_`/`save_timer_`, loading cumulative `stats.json`, `stats.cc:38-60`), calls
+   `bandwidthGroupRead` (`:608`), and blocks
    on `data.done_cv` while `initImpl` runs on the session thread. `initImpl` loads blocklists (`:771`), calls
    `setSettings(settings, true)` (`:776`, binding TCP `:851-865`, `tr_udp_core` `:884-887`, `port_forwarding_`
    `:874-882`, `tr_lpd` `:891-901`, `tr_dht` `:903-910`), and calls `tr_utp_init` (`:778`, `tr-utp.cc:180`).
@@ -34,7 +36,8 @@ tables live in [protocols.md](protocols.md), [rpc-catalog.md](rpc-catalog.md), a
    `port_forwarding_` (unmaps), listeners, writes `queue.json` (`:1448`), closes torrents sorted by
    `bytes_downloaded_.ever()` descending (`:1454-1467`; saves `.resume` & queues `event=stopped`), starts
    `announcer_->startShutdown()`/`:ip_cache_->try_shutdown()`/`:web_->startShutdown(10s)` (`:1473-1481`), and
-   polls `closeImplPart2` every `50ms` until idle or `deadline` (`:1486-1501`), then saves `stats()`, closes
+   polls `closeImplPart2` every `50ms` until idle or `deadline` (`:1486-1501`), then saves `stats()` (cumulative
+   counters only to `stats.json`, `stats.cc:63-71`), closes
    files/uTP/UDP, and deletes `session` (`~tr_session_thread_impl` drains up to `Deadline = 5s` and joins,
    `session-thread.cc:189-192,301`).
 
@@ -44,7 +47,8 @@ tables live in [protocols.md](protocols.md), [rpc-catalog.md](rpc-catalog.md), a
 
 1. **Ingress (`daemon/daemon.cc:188-273`, `watchdir.cc:43-60`, `watchdir.h:64`, `rpcimpl.cc:1647-1780`):**
    - *Watchdir:* `isRegularFile` (`watchdir.cc:43-48`) stats via `tr_sys_path_get_info(..., 0)` (follows
-     symlinks); `Watchdir::create_generic` polls every `1000ms` (`watchdir.h:64`) alongside `inotify`.
+     symlinks); `Watchdir::create` (`inotify` on Linux) and `Watchdir::create_generic` (`1000ms` poll,
+     `watchdir.h:64`) are alternatives selected via `watch_dir_force_generic` (`daemon.cc:975-976`).
      `onFileAdded` (`daemon.cc:189-270`) matches case-insensitive `.torrent`/`.magnet` suffixes (`:190-192`),
      reads via `tr_ctorSetMetainfoFromFile`/`tr_ctorSetMetainfoFromMagnetLink`, returns `Watchdir::Action::Retry`
      if unreadable (`:236-240`), calls `tr_torrentNew` (`:242`), and deletes or renames to `.added` (`:251-268`).
@@ -149,13 +153,15 @@ tables live in [protocols.md](protocols.md), [rpc-catalog.md](rpc-catalog.md), a
 ## 6. Resume Save and Load
 
 1. **Triggers (`upstream/libtransmission/session.cc:738-752,1466,2235`, `torrent.cc:724,1730,1864`):** `.resume`
-   saves every `SaveInterval = 360s` (`on_save_timer`, only if `tor->is_dirty() && mayWriteConfigDir()`), on
+   saves every `SaveInterval = 360s` (`on_save_timer`, only if `tor->is_dirty() && mayWriteConfigDir()`, alongside
+   cumulative-only `stats.json` via `stats().save_if_dirty()`, `stats.cc:63-71`), on
    completion (`torrent.cc:1864`), on pause/stop (`:724`), and during `tr_sessionClose` (`closeImplPart1`,
    `session.cc:1466`).
 2. **Bencoded Fields & Save (`resume.cc:526-579,1071-1124`):** `tr_resume::save` encodes `50`-capacity dict with
    `seeding_time_seconds`, `downloading_time_seconds`, `activity_date`, `added_date`, `corrupt`, `done_date`,
    `destination`, optional `incomplete_dir`, `downloaded`, `uploaded`, `max_peers`, `bandwidth_priority`, `paused`,
-   `sequential_download`, `sequential_download_from_piece`, `peers`/`peers6`, `priority`/`dnd`, `progress`
+   `sequential_download`, `sequential_download_from_piece`, `peers2`/`peers2_6` (`peers2-6` on disk,
+   `resume.cc:104-131`, `quark.cc:381-383`), `priority`/`dnd`, `progress`
    (`mtimes`, `pieces`, `blocks` as `"none"`/`"all"`/raw bitfield, `:526-579`), speed/ratio/idle limits,
    renamed `files`, `name`, `labels`, and `group`, converts via `api_compat::convert_outgoing_data` (`:1118`),
    and writes `<hash>.resume` (`:1120`).

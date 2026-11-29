@@ -14,8 +14,8 @@
 - **Wave Exit Gates**:
   - `T0`: `cargo xtask tier t0 --card <ID>` (`--locked --offline` after `W1-A1` updates `Cargo.lock`).
   - `T1`: `cargo xtask tier t1` (`codec-purity`, `check-dag --through-card W1-C2`, `audit`,
-    `clippy --workspace --all-targets --locked --offline -- -D warnings`,
-    `cargo test --workspace --locked --offline`, `0` skips).
+    `clippy --workspace --all-targets --locked --offline -- -D warnings`, workspace `--lib --bins` +
+    `tr-codec --tests --locked --offline`, `0` skips).
 - **Main Risks**: [R-03](../07-decisions-risks/risks-questions.md) (`bencode`/`tzif`/`url`/`upnp_xml` parity),
   [R-07](../07-decisions-risks/risks-questions.md) (`arm64` float/`c_char` parity).
 
@@ -77,11 +77,15 @@
   `crates/tr-codec/src/compat/{mod.rs (185), rpc_keys.rs (225), session_keys.rs (175)}` (`1,185`L)
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: `crates/tr-codec/src/lib.rs`
-- **Read-Only Inputs**: [rpc-catalog.md](../01-upstream/rpc-catalog.md),
+- **Read-Only Inputs**: [02-architecture.md](../02-architecture.md), [rpc-catalog.md](../01-upstream/rpc-catalog.md),
+  [enums-and-rpc-wire.md](../01-upstream/enums-and-rpc-wire.md),
   [settings-cli.md](../01-upstream/settings-cli.md), [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
 - **Objective & Edge Cases**: Implement all `87` `settings_schema` keys (`61+14+7+5`), typed JSON-RPC 2.0 `rpc_types`
   (`24` methods, `80` `torrent_get`, `62` `session_get`), and `Style::{Tr4,Tr5}` compat (`212` `RPC_KEYS`, `139`
-  `SESSION_KEYS`, `guess_error_code`) plus `compat_tests.rs`.
+  `SESSION_KEYS`, `guess_error_code`) plus `compat_tests.rs` (citing `upstream/libtransmission/serializer.cc:99-135`,
+  `upstream/libtransmission/serializer.cc:268-380`, `upstream/libtransmission/rpcimpl.cc:2816-2887`,
+  `upstream/libtransmission/rpcimpl.cc:2927-2958`, `upstream/libtransmission/transmission.h:1436-1442`,
+  `upstream/libtransmission/quark.cc:381-383`).
 - **Verify (T0)**: `cargo test -p tr-codec compat_tests --offline`
 
 ### `W1-B4` (`W1` / Phase B | Role: `Codec` | LoE: `med`)
@@ -91,10 +95,11 @@
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: `crates/tr-codec/src/lib.rs`, `crates/tr-codec/src/resume/mod.rs`
 - **Read-Only Inputs**: [protocols.md](../01-upstream/protocols.md),
+  [enums-and-rpc-wire.md](../01-upstream/enums-and-rpc-wire.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md), [workflows.md](../01-upstream/workflows.md)
 - **Objective & Edge Cases**: Implement `.bin` v3 + PeerGuardian/DAT/CIDR blocklist parser/merger (reusing
-  `types::IpCidr`), `.resume` codec (`BUG-28`/`UB-resume-150` corrupt-field guards, legacy `16`-hex/`paused` migration),
-  and `resume_blocklist_tests.rs`.
+  `types::IpCidr`), `.resume` codec (`BUG-28`/`UB-resume-150` corrupt-field guards, legacy `16`-hex/`paused` migration,
+  `upstream/libtransmission/resume.cc:104-131`), and `resume_blocklist_tests.rs`.
 - **Verify (T0)**: `cargo test -p tr-codec resume_blocklist_tests --offline`
 
 ### `W1-B5` (`W1` / Phase B | Role: `Codec` | LoE: `med`)
@@ -103,10 +108,13 @@
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: `crates/tr-codec/src/json/mod.rs`
 - **Read-Only Inputs**: [rpc-catalog.md](../01-upstream/rpc-catalog.md),
+  [enums-and-rpc-wire.md](../01-upstream/enums-and-rpc-wire.md),
   [settings-cli.md](../01-upstream/settings-cli.md), [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
-- **Objective & Edge Cases**: Disjoint `json/state_files.rs` writer/parser (`settings.json` 4-space sorted keys,
-  `bandwidth-groups.json` `UB-session-552`, `queue.json`, `stats.json`) with **zero `settings_schema` dependency** so
-  `W1-B5` runs in parallel immediately after `W1-A1`, plus `bencode_json_tests.rs` (batch `[] -> -32600`, `Inf->null`).
+- **Objective & Edge Cases**: Disjoint `json/state_files.rs` formats sorted 4-space JSON (`settings.json`,
+  `bandwidth-groups.json` `UB-session-552`, `queue.json`, `stats.json` cumulative-only per
+  `upstream/libtransmission/stats.cc:63-71`) with **zero `settings_schema` dependency** so `W1-B5` runs in parallel
+  after `W1-A1` (key conversion `Style::Tr4`/`Tr5` runs via `tr-codec::compat` at callers `W5-B2`, `W6-B3`), plus
+  `bencode_json_tests.rs` (batch `[] -> -32600`, `Inf->null`).
 - **Verify (T0)**: `cargo test -p tr-codec bencode_json_tests --offline`
 
 ### `W1-B6` (`W1` / Phase B | Role: `Codec` | LoE: `med`)
@@ -138,10 +146,15 @@
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: `crates/tr-codec/src/wire/mod.rs`
 - **Read-Only Inputs**: [protocols.md](../01-upstream/protocols.md),
+  [wire-mse-utp.md](../01-upstream/wire-mse-utp.md), [dht-tracker-lpd.md](../01-upstream/dht-tracker-lpd.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
 - **Objective & Edge Cases**: Implement BEP 3/6/fast-ext BT wire (`1M` LTEP / `32M` metadata caps), LTEP (`ut_pex`,
-  `ut_metadata`), 68-byte BT handshake + MSE select (`usize` pad bounds), BEP 15 UDP tracker & BEP 5/32 DHT KRPC codecs,
-  and `wire_tests.rs`.
+  `ut_metadata`), stateless 68B BT handshake + MSE `crypto_provide`/select + `PadA..D` frame codec
+  (`handshake_frame.rs`) with `usize` bounds (vs stateful socket `read_buffer_size()` check in `W4-B2` `mse.rs`),
+  BEP 15 UDP tracker & BEP 5/32 DHT KRPC codecs, and `wire_tests.rs` (citing
+  `upstream/libtransmission/handshake.h:103-148`, `upstream/libtransmission/peer-msgs.cc:71-180`,
+  `upstream/libtransmission/peer-msgs.cc:1126-1226`, `upstream/libtransmission/announcer-udp.cc:482-560`,
+  `upstream/third-party/dht/dht.c:165-213`).
 - **Verify (T0)**: `cargo test -p tr-codec wire_tests --offline`
 
 ### `W1-C1` (`W1` / Phase C | Role: `QA` | LoE: `med`)
@@ -156,7 +169,11 @@
   `crates/tr-codec/tests/fixtures/` (`include_bytes!`), add universal `fixture(name)` to `tests/common/mod.rs` (used
   by every `mod common;` importer; suite-specific helpers stay in `tests/<suite>.rs`), and land upstream parity suites
   for bencode/JSON, metainfo/files/makemeta (`tests/utils/` `14` assets), magnet, and resume (`0` runtime skips).
-- **Verify (T0)**: `cargo test -p tr-codec --test resume --offline`
+- **Verify (T0)**:
+```sh
+cargo test -p tr-codec --test bencode_json --test metainfo
+--test magnet --test resume --offline
+```
 
 ### `W1-C2` (`W1` / Phase C | Role: `QA` | LoE: `med`)
 - **Depends On**: `W1-C1`
@@ -169,4 +186,8 @@
 - **Objective & Edge Cases**: Complete remaining `tr-codec` upstream parity integration suites (`api-compat`,
   `settings`, `quark`, `rpc`, `blocklist`, `clients`, `crypto`, `bitfield`, `block-info`, `utils`, `peer-msgs`,
   `handshake`, `announcer-udp`, `dht`) and pass full `W1` `T1` (`codec-purity` + `0` skips).
-- **Verify (T0)**: `cargo test -p tr-codec --test compat --offline`
+- **Verify (T0)**:
+```sh
+cargo test -p tr-codec --test compat --test blocklist --test clients
+--test crypto_bitfield --test wire --offline
+```

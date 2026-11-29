@@ -1,7 +1,7 @@
 # Privacy Profiles & Zero-Leak Hardening (SSOT)
 
 Single source of truth for the dual `PrivacyProfile` contract, external `rusty-vpn-sidecar` boundary, `12`-row
-hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-01..DIFF-60`, see
+hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-01..DIFF-76`, see
 [../03-current-port/deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md).
 
 ## 1. Dual-Profile Contract & External Sidecar Boundary
@@ -13,9 +13,9 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
   port-53 and proxy traffic independently).
 - **`UpstreamCompat` (Shipped Default)**: Drop-in default for `docker/daemon/compose.yaml` (`port` parity: `init: true`,
   `127.0.0.1:9091:9091`, inherits `USER 1000:1000` with no `user:` field) while retaining mandatory memory/process/SSRF
-  safety fixes (`DIFF-01..DIFF-45`).
+  safety fixes (`DIFF-01..DIFF-56`).
 - **`VpnStrict` (Opt-In Zero-Leak)**: Enabled via `--privacy-profile vpn-strict` or `TR_PRIVACY_PROFILE=vpn-strict` and
-  paired with standalone `docker/daemon/compose.vpn.yaml` (`DIFF-46..DIFF-60`):
+  paired with standalone `docker/daemon/compose.vpn.yaml` (`DIFF-57..DIFF-76`):
   - `network_mode: "container:${VPN_SIDECAR_CONTAINER:-rusty-vpn-sidecar}"`
   - Zero `ports:` declarations (all ingress/egress traverses the sidecar netns)
   - `cap_drop: [ALL]`, `read_only: true`, `no-new-privileges: true`, `/tmp` `tmpfs`
@@ -52,7 +52,7 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
 - **`--privacy-profile` / `TR_PRIVACY_PROFILE`**: One flag/env pair covering both enum variants (`UpstreamCompat` vs
   `VpnStrict`); together with the `3` remaining flags and `3` remaining env vars, this adds `4` CLI flags and `4` env
   vars beyond upstream/container defaults.
-- **`--allow-private-fetch` vs `--allow-any-fetch-target`**: `--allow-private-fetch` (`DIFF-46`) toggles ONLY RFC1918,
+- **`--allow-private-fetch` vs `--allow-any-fetch-target`**: `--allow-private-fetch` (`DIFF-57`) toggles ONLY RFC1918,
   loopback, ULA, and CGNAT targets across fetches and `10`-hop redirects while keeping `self-RPC` (`127.0.0.1`/`[::1]`
   + `rpc_port`), `169.254/16`, `fe80::/10`, and multicast blocked. `--allow-any-fetch-target` disables **target-IP and
   self-RPC filters ONLY**, while **retaining** the `10`-hop redirect cap, `Cookie`/`Authorization` strip on `3xx`, no
@@ -69,27 +69,29 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
   `&ipv4=`/`&ipv6=` params. `VpnStrict` rejects `ip-cache` and `port_test` with `EngineError::PrivacyBlocked` (`0`
   packets), defaults `dht`/`lpd`/`portmap` and `cookies.txt` to off (enabling requires explicit bind), forces
   `blocklist_url = ""`, omits `&ipv4=`/`&ipv6=`, locks `blocklist_url`, discovery toggles, and script settings in
-  `session_set` (`DIFF-58`/`60`), and confines `session_set.{download_dir, incomplete_dir}` (`DIFF-49`).
-- **BEP 27 Private Torrents (`#5`)**: Fixed in **both** profiles (`DIFF-22`, `DIFF-23`): `private = 1` suppresses
+  `session_set` (`DIFF-72`, `DIFF-73`, `DIFF-75/76`), and confines `session_set.{download_dir, incomplete_dir}`
+  (`DIFF-60..63`).
+- **BEP 27 Private Torrents (`#5`)**: Fixed in **both** profiles (`DIFF-24`, `DIFF-25`): `private = 1` suppresses
   `DhtPort` send/recv, rejects and drops `ut_metadata` LTEP messages **without parsing** (fixing
   `upstream/libtransmission/peer-msgs.cc:1388-1391`, which warned and fell through to parse), and suppresses `ut_pex`,
   LPD, and DHT announces/lookups.
 - **Scoped Binds & IPv6 (`#6`)**: Both profiles enforce `IPV6_V6ONLY = 1` (`nix::sys::socket::sockopt::Ipv6V6Only`)
-  and fail closed on invalid or unavailable explicit bind addresses (`0` silent `0.0.0.0`/`::` fallback). Empty
-  `bind_address_ipv6 = ""` preserves upstream selection in `UpstreamCompat` and **disables IPv6** in `VpnStrict`
-  (dropping `peers6`, `added6`, `nodes6`, and literal `[ipv6]` URLs); empty `bind_address_ipv4 = ""` preserves v4
-  route/interface selection inside the sidecar netns across `tun0` reconnects.
-- **DNS, Proxy & UDP Trackers (`#7`)**: `DnsProcPool(2)` runs `std::net::ToSocketAddrs` family filtering, and all direct
-  `SocketAddr` connect gates (`net/{bind,http_client}.rs`, `peer/io.rs`, `discovery/dht.rs`) enforce
-  `!ipv6_enabled && addr.is_ipv6()` rejection (**connect-time dial targets** `V4Only` if IPv6 is off, plus SSRF IP
-  filtering), NOT OS resolver wire transport (which is enforced by the external `rusty-vpn-sidecar` netns,
-  `/etc/resolv.conf`, and sidecar egress firewall; `privacy-netns` checks port-53 and proxy traffic independently).
-  `net/proxy.rs` accepts only
-  `socks5h://` and `http(s)://` CONNECT, skipping `DnsProcPool(2)` (`0` local target DNS) and delegating target IP
-  resolution and enforcement to the proxy (fail closed, `0` direct fallback; unsupported `socks4`/`socks4a`/`socks5`
-  settings and `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` env vars fail closed). Per
-  `upstream/libtransmission/web.cc:647-653`, `UpstreamCompat` keeps BEP 15 UDP trackers unaffected by `proxy_url`,
-  whereas `VpnStrict` disables UDP trackers whenever `proxy_url` is set.
+  and fail closed on invalid or unavailable explicit peer bind addresses (`0` silent `0.0.0.0`/`::` fallback,
+  `DIFF-51`; `DIFF-08`/`48` cover RPC bind). Empty `bind_address_ipv6 = ""` preserves upstream selection in
+  `UpstreamCompat` and **disables IPv6** in `VpnStrict` (dropping `peers6`, `added6`, `nodes6`, and literal `[ipv6]`
+  URLs); empty `bind_address_ipv4 = ""` preserves v4 route/interface selection inside the sidecar netns across `tun0`
+  reconnects.
+- **DNS, Proxy & UDP Trackers (`#7`)**: `DnsProcPool(2)` runs `std::net::ToSocketAddrs` family filtering with zero
+  internal DNS cache (`DIFF-54`), and all direct `SocketAddr` connect gates (`net/{bind,http_client}.rs`, `peer/io.rs`,
+  `discovery/dht.rs`) enforce `!ipv6_enabled && addr.is_ipv6()` rejection (**connect-time dial targets** `V4Only`
+  enforcing `DIFF-65` when `ipv6_enabled=false`, plus SSRF IP filtering), NOT OS resolver wire transport (which is
+  enforced by the external `rusty-vpn-sidecar` netns, `/etc/resolv.conf`, and sidecar egress firewall; `privacy-netns`
+  checks port-53 and proxy traffic independently). `net/proxy.rs` accepts only `socks5h://` and `http(s)://` CONNECT,
+  skipping `DnsProcPool(2)` (`0` local target DNS) and delegating target IP resolution and enforcement to the proxy
+  (fail closed, `0` direct fallback; unsupported `socks4`/`socks4a`/`socks5` settings and `HTTP_PROXY`/`HTTPS_PROXY`/
+  `ALL_PROXY` env vars fail closed, `DIFF-52`). `net/http_client.rs` uses `HTTP/1.1` only (`DIFF-53`, no HTTP/2 or
+  HTTP/3). Per `upstream/libtransmission/web.cc:647-653`, `UpstreamCompat` keeps BEP 15 UDP trackers unaffected by
+  `proxy_url`, whereas `VpnStrict` disables UDP trackers whenever `proxy_url` is set.
 - **NAT-PMP / UPnP / LPD (`#8`)**: In both profiles, `discovery/upnp.rs` requires literal `http://` `controlURL` IP ==
   SSDP responder IP (`upstream/third-party/miniupnp/miniupnpc/src/miniupnpc.c:386-393`), and `discovery/natpmp.rs`
   parses `/proc/net/route` to reject `tun*`, `wg*`, `ppp*`, and CGNAT (`100.64.0.0/10`) gateways. `VpnStrict` leaves
@@ -105,7 +107,7 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
   disables hooks unless `--allow-scripts` and `TR_TORRENT_HOOK_ROOT` are set and locks script edits in `session_set`.
   `UpstreamCompat` follows symlinks on storage and `watchdir` (`upstream/libtransmission/watchdir.cc:43-48`), allows
   `nlink > 1`, and permits arbitrary torrent file paths (`AddSource::Path`); `VpnStrict` enforces `O_NOFOLLOW` +
-  `nlink <= 1` (`disk/confined_fs.rs`), skips symlinks in `watchdir`, and confines (`DIFF-49`, `ValidatedRootPath`)
+  `nlink <= 1` (`disk/confined_fs.rs`), skips symlinks in `watchdir`, and confines (`DIFF-60..63`, `ValidatedRootPath`)
   `AddSource::Path`, `torrent_add.download_dir` across **all** `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`),
   `set_location`, `free_space`, and `session_set.{download_dir, incomplete_dir}` inside immutable startup `StorageRoots`
   (`[download, incomplete, watch]` + `TR_ALLOWED_FILE_ROOTS`, blocking `/config` escapes -> `EngineError::PathEscape`).
