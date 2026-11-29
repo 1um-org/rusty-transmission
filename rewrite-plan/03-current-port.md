@@ -1,6 +1,6 @@
 # Current `port` Assessment & Impact on the Rewrite
 
-Evaluation of branch `port` (`ab90006112d72e49cbbc2ffedbdd89f549486b93`) in `rusty-transmission` (`port`) to
+Evaluation of branch `port` (`ab9000611`) in `rusty-transmission` (`port`) to
 determine what the pure-Rust rewrite keeps, hardens, or replaces. Detailed specs live in
 [image-rpc-contract.md](03-current-port/image-rpc-contract.md) and
 [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md).

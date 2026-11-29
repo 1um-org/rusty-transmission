@@ -152,7 +152,7 @@
   `ut_metadata`), stateless 68B BT handshake + MSE `crypto_provide`/select + `PadA..D` frame codec
   (`handshake_frame.rs`) with `usize` bounds (vs stateful socket `read_buffer_size()` check in `W4-B2` `mse.rs`),
   BEP 15 UDP tracker & BEP 5/32 DHT KRPC codecs, and `wire_tests.rs` (citing
-  `upstream/libtransmission/handshake.h:103-148`, `upstream/libtransmission/peer-msgs.cc:71-180`,
+  `upstream/libtransmission/handshake.h:103-148`, `upstream/libtransmission/peer-msgs.cc:70-96,169-182,760-797`,
   `upstream/libtransmission/peer-msgs.cc:1126-1226`, `upstream/libtransmission/announcer-udp.cc:482-560`,
   `upstream/third-party/dht/dht.c:165-213`).
 - **Verify (T0)**: `cargo test -p tr-codec wire_tests --offline`
@@ -171,8 +171,7 @@
   for bencode/JSON, metainfo/files/makemeta (`tests/utils/` `14` assets), magnet, and resume (`0` runtime skips).
 - **Verify (T0)**:
 ```sh
-cargo test -p tr-codec --test bencode_json --test metainfo
---test magnet --test resume --offline
+cargo test -p tr-codec --test bencode_json --test metainfo --test magnet --test resume --offline
 ```
 
 ### `W1-C2` (`W1` / Phase C | Role: `QA` | LoE: `med`)
@@ -188,6 +187,5 @@ cargo test -p tr-codec --test bencode_json --test metainfo
   `handshake`, `announcer-udp`, `dht`) and pass full `W1` `T1` (`codec-purity` + `0` skips).
 - **Verify (T0)**:
 ```sh
-cargo test -p tr-codec --test compat --test blocklist --test clients
---test crypto_bitfield --test wire --offline
+cargo test -p tr-codec --test compat --test blocklist --test clients --test crypto_bitfield --test wire --offline
 ```

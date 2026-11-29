@@ -1,7 +1,7 @@
 # Architectural Decision Records (`ADR-01..ADR-16`)
 
 **SSOT** for all `16` architectural decisions governing the pure-Rust `transmission-daemon 4.1.4` rewrite
-(`upstream/` @ `a6d907d9`, `port:` @ `ab9000611`). For executive tables, risks, glossary, and dissent logs, see
+(`upstream/` @ `a6d907d9e`, `port:` @ `ab9000611`). For executive tables, risks, glossary, and dissent logs, see
 [07-decisions-risks.md](../07-decisions-risks.md).
 
 ---
@@ -31,7 +31,7 @@
 - **Options:** `Arc<dyn Trait>` (`FsSeam`); `EngineSeams<C, U, H>` generics + `VerifyMode::TestScripted`; 0-generic
   value/enum `EngineSeams` + `Clone` newtypes.
 - **Choice:** Zero-generic `EngineSeams` (`ClockMode`, `RngMode`, `EnvMode`, `HookMode`, `UdpMode`), single `LogRing`
-  (`log::Log`), single `ConfigLock(OwnedFd)` ownership lifecycle
+  (`log::Log`), single-owner `ConfigLock(OwnedFd)` lifecycle
   ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2), and `Arc` confined inside `Clone` newtypes
   (`LogRing`, `ManualClock`, `HookRecorder`, `SharedFd`, `SharedTlsConfig`, `SharedGate(Arc<Mutex<GateState>>)`) across
   `4` `tr-engine` + `rpc/gate.rs` (`5` files).
@@ -44,9 +44,9 @@
 - **Options:** `rt-multi-thread` + `Arc<Mutex<_>>`; `std::thread` + `mio`; `current_thread` actor + `spawner.rs`.
 - **Choice:** Single-owner `tokio` `current_thread` `SessionActor` + `spawner.rs` as sole `spawn`/`JoinSet`/
   `DiskPool(3)`/`DnsProcPool(2)` `spawn_blocking` site (`<=6` threads), `4` no-await rules, `env_clear()` + `execvp`
-  hooks; `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`,
-  then the sync owner (`DaemonApp::run`, `tr-harness`, or sync `#[test]` in `shutdown_barrier.rs`) runs
-  `runtime.shutdown_timeout(remaining)` (`<=8.0s`) outside `block_on` before dropping `ConfigLock` (lifecycle in
+  hooks; `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`; the
+  sync owner (`DaemonApp::run`, `tr-harness`, or `shutdown_barrier.rs` sync `#[test]`) runs `<=8.0s`
+  `runtime.shutdown_timeout(remaining)` outside `block_on` (single-owner `ConfigLock` lifecycle:
   [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2).
 - **Rationale:** Prevents `port` `RefCell`/raw-pointer races, avoids disk/DNS/hook HoL blocking (per-child
   `Child::wait()` in `DnsProcPool(2)`, zero `SIGCHLD` stealing), and guarantees `10s` `stop_grace_period` exit even

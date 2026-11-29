@@ -53,9 +53,9 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   `W5-C1`, `W6-C1`, and `W7-C1` (`docker-smoke`).
   See [concurrency-storage.md](../02-architecture/concurrency-storage.md).
 - **R-06 (`<=8.0s` shutdown):** `Engine::close(deadline)` flushes `4 MiB` `BlockPool`, unmaps portmap (`<=2.0s`), saves
-  `dht.dat` (`ready>=40`), drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`, then the
-  sync caller runs `runtime.shutdown_timeout(remaining)` (`<=8.0s` inside `10s` `stop_grace_period`) outside `block_on`
-  before dropping `ConfigLock` ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §4/§5.2). Gates:
+  `dht.dat` (`ready>=40`), drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops queued `DnsProcPool(2)`, followed by
+  sync `<=8.0s` `shutdown_timeout` + single-owner `ConfigLock` lifecycle per
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §4/§5.2 (`10s` `stop_grace_period`). Gates:
   `W2-C1`, `W5-C1` (sync `#[test]` in `shutdown_barrier.rs`), `W9-C1`.
 - **R-07 (`arm64` vs `amd64` & provisional W7 targets):** Avoids `c_char` signedness via `[u8]`/`u8` and
   `#![forbid(unsafe_code)]`; enforces identical native `amd64` and `arm64` `T1..T3` gates (`0` skips) and `CV<=5%` in

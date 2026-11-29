@@ -86,13 +86,26 @@ All `8` open items carry deterministic assumed defaults in [risks-questions.md](
 - `A05-B10` / `A05-B11` / `A05-B12`: Port security items: HTML-escaped `404` URI (`DIFF-26`), no salted hash logging
   (`DIFF-27`), and `unix:` `<108B` / `CLOEXEC` / `rpc_socket_mode` `0o750` default (`DIFF-30`).
 - `A12-B8`: Port security item requiring constant-time `subtle::ConstantTimeEq` password checks (`DIFF-31`, `F-2`).
+- `D-6`: OWNER ruling (`DECISIONS.md`) treating `origin/claude-rusty-rewrite` + `fix-list.md` (`F-1..F-26`) as
+  effective fixed baseline.
+- `D-163` (`D-163(c)`): Port `tr_assert.rs` debug-abort / check rule replaced by typed errors and
+  `#![forbid(unsafe_code)]`.
 - `D-177`: Port decision fixing 5-7x soak CPU from `wide-integer` 768b DH `powm` using `crypto-bigint` `U768`.
+- `D-079..D-082` / `D-171` / `D-180` / `D-203` / `D-205` / `D-605` (`F-U5-1`) / `D-609` / `D-611` / `D-722` / `D-7910` /
+  `D-19014`: Port ledger IDs referenced across `03-current-port/`: raw-pointer callbacks (`D-079..D-082`), `RefCell`
+  re-entrancy & cross-thread panic fix in `bandwidth.rs` (`D-171`, `D-605` / `F-U5-1`), `utp_read_drained` (`D-180`),
+  `c_char` signedness (`D-203`/`D-205`), `verify` `Drop` (`D-609`), Docker UDP default route (`D-611`/`D-722`), RPC
+  settings race (`D-7910`), negative group limits (`D-19014`).
 - `D-19090` / `D-19091`: Port verification milestones (`GATE-F123`: `2,944` RPC reqs / `29` diff classes; `2,465` tests,
   Sintel parity).
 - `HK-60`: Port verification item (`port:docs/audit/PLAN-units-hk.md:395`): UDP tracker backoff and live Sintel
   tracker checks.
 - `BUG-05` / `BUG-28` / `UB-*`: Upstream defect IDs (`UPSTREAM_BUGS.md`): `BUG-05` bitfield wrap,
   `BUG-28` resume bounds, and `104` `UB-*` classes.
+- `BUG-20` / `BUG-30` / `BUG-43d` / `BUG-80` / `BUG-85` / `BUG-86c` / `BUG-92`: Port/upstream bug IDs
+  (`UPSTREAM_BUGS.md`) alongside `BUG-05`/`BUG-28`: gunzip `256M` cap (`BUG-20`), `file_offset` bounds (`BUG-30`), null
+  `controlURL`/NAT-PMP (`BUG-43d`), unlocked RPC settings (`BUG-80`), negative group limits (`BUG-85`), duplicate remove
+  IDs (`BUG-86c`), start callback UAF (`BUG-92`).
 - `F-1..F-26`: `claude` `fix-list.md` remediations (`F-1` SOCKS, `F-2` `ct_eq`, `F-3`/`F-16` allowlist,
   `F-4` status `0`, `F-5`/`F-19`/`F-20` `xtask`, `F-17` `--entrypoint`, `F-18` `miniz_oxide`, `F-25` UPnP IP, `F-26`
   defaults/restore).
@@ -103,7 +116,7 @@ All `8` open items carry deterministic assumed defaults in [risks-questions.md](
   OFD/POSIX `<config>/lock` (`F_OFD_SETLK`); `K-90`/`R-24` `debian:trixie-slim` glibc + `/bin/sh` for `#!/bin/sh` user
   scripts (`F-15` runs hooks via `env_clear()` + `execvp`).
 - `RUSTSEC-*`: RustSec advisory IDs gated by offline `tools/advisory-db/` (`cargo-deny` `0` ignored advisories).
-- `DIFF-01..76`: Deliberate `1`-change-per-row deltas vs upstream 4.1.4/`port` (`DIFF-11` omits `Referer`,
+- `DIFF-01..76`: Deliberate 1-focused-delta-per-row deltas vs upstream 4.1.4/`port` (`DIFF-11` omits `Referer`,
   `MaxRedirects=10` is parity; `DIFF-17` removes `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`,
   `TR_CURL_VERBOSE`).
 - `V1..V8`: Linux `privacy-netns` `AF_PACKET` zero-leak vectors (`LPD`, `UPnP`, `NAT-PMP`, `DHT`, `Proxy`, `DNS`,

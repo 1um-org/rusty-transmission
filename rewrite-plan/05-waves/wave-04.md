@@ -40,8 +40,12 @@
   - `crates/tr-engine/src/peer/wire/mod.rs` (`115`L)
   - `crates/tr-engine/src/peer/utp/mod.rs` (`140`L)
 - **Objective & Edge Cases**: Register `#[doc(hidden)] pub mod peer;` in `lib.rs` and export clean sub-module contracts
-  for `W4-B1..B4` 4-way parallel work. Define `PeerAddr`, `TransportKind::{Tcp, Utp}`, `64`-pending handshake cap with
-  `30s` timeout, `12 MiB` global uTP in-flight cap (`utp/mod.rs`), and peer-wire state interfaces (`wire/mod.rs`).
+  for `W4-B1..B4` 4-way parallel work: `PeerAddr`, `TransportKind::{Tcp, Utp}`, `peer::handshake`
+  (`HandshakeOutcome`, `64`-pending cap / `30s` timeout, mediator lookups by hash and obfuscated hash,
+  `set_utp_failed`, `allows_dht`), `peer::wire` (`PeerWire` state handle & `WireEvent`), and `peer::utp`
+  (`UtpStream` socket handle, `UtpEvent::{Connected, Readable, Reset, TimedOut, Closed}`, `12 MiB` global in-flight cap,
+  plus `utp/mod.rs` defining the `UtpMux::drain_events()` / `utp_read_drained` contract implemented by `W4-B4` in
+  `utp/mux.rs`).
 - **Verify (T0)**: `cargo check -p tr-engine --tests --offline`
 
 ### `W4-B1` — Peer Registry, Wishlist, `50s` Optimistic Choke & `ut_pex`
@@ -74,17 +78,20 @@
 - **Modifies**: `crates/tr-engine/src/peer/handshake/mod.rs` | **Owns (non-Rust)**: *(none)*
 - **Read-Only Inputs**: [protocols.md](../01-upstream/protocols.md),
   [wire-mse-utp.md](../01-upstream/wire-mse-utp.md),
-  [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
+  [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md), [02-architecture.md](../02-architecture.md),
+  [seams-errors-logs.md](../02-architecture/seams-errors-logs.md)
 - **Owns (.rs)** (`3` files, `560`L):
   - `crates/tr-engine/src/peer/handshake/bt.rs` (`160`L)
   - `crates/tr-engine/src/peer/handshake/mse.rs` (`215`L)
   - `crates/tr-engine/src/peer/handshake/handshake_tests.rs` (`185`L)
-- **Objective & Edge Cases**: `bt.rs` implements the 68-byte BT handshake (`LtepFlag`, `FextFlag`, `DhtFlag`). `mse.rs`
-  implements 768b Oakley DH (`tr-codec::crypto::dh768` `ConstMontyForm` `U768`, `D-177`) + RC4 (`drop1024`),
+- **Objective & Edge Cases**: Single-owner split: `bt.rs` drives the 68B BT handshake & flags (`LtepFlag`, `FextFlag`,
+  `DhtFlag`) while `tr_codec::wire::handshake_frame` encodes/decodes frames. `mse.rs` implements 768b Oakley DH
+  (`tr_codec::crypto::dh768::Dh768` exported from `crypto/mod.rs`, `ConstMontyForm` `U768`, `D-177`) + RC4 (`drop1024`),
   `keyA`/`keyB` directionality (incoming decrypts `keyA`/encrypts `keyB`; outgoing swaps), `VC` 8-zero scan,
-  `crypto_provide`/select modes, sending `PadA`/`PadB` in `0..=511` bytes and `PadC`/`PadD = 0`, and checking socket
-  `read_buffer_size()` `usize <= 512` before `u16` framing (`UB-handshake-101/102`, citing
-  `upstream/libtransmission/peer-mse.cc:75-134`, `upstream/libtransmission/handshake.cc:78-135,142-185,384-480`,
+  `crypto_provide`/select modes, sending `PadA`/`PadB` in `0..=511`B and `PadC`/`PadD = 0`, checking socket
+  `read_buffer_size()` `usize <= 512` before `u16` framing (`UB-handshake-101/102`), post-IA states, `set_utp_failed`
+  timeout-only, and `reconnect()` `Ya`/plain retry (citing `upstream/libtransmission/peer-mse.cc:75-134`,
+  `upstream/libtransmission/handshake.cc:78-135,142-185,232-360,384-480,640-733`,
   `upstream/libtransmission/handshake.h:145-148,241-252,343-344`).
 - **Verify (T0)**: `cargo test -p tr-engine handshake_tests --offline`
 
@@ -102,10 +109,11 @@
   - `crates/tr-engine/src/peer/wire/ltep_state.rs` (`190`L)
   - `crates/tr-engine/src/peer/wire/piece_io.rs` (`215`L)
   - `crates/tr-engine/src/peer/wire/wire_tests.rs` (`195`L)
-- **Objective & Edge Cases**: `inbound.rs` dispatches BT + Fast Ext + `100s` keepalive frames. `outbound.rs` queues
-  outbound frames under the global `12 MiB` upload credit cap. `ltep_state.rs` enforces BEP 27 private rules: suppresses
-  `DhtPort` send/recv (`DIFF-24`) and rejects/drops unsolicited `ut_metadata` **without parsing** (`DIFF-25`, fixing
-  `upstream/libtransmission/peer-msgs.cc:1388-1391`; also cites `peer-msgs.cc:178,792-793,1126-1226,1794-1821`).
+- **Objective & Edge Cases**: `inbound.rs` dispatches BT + Fast Ext + `100s` keepalive frames (exact BEP 3/6/fast-ext
+  IDs & lengths + `MetadataReqQ`/`ut_metadata`). `outbound.rs` queues outbound frames under the global `12 MiB` upload
+  credit cap. `ltep_state.rs` enforces BEP 27 private rules: suppresses `DhtPort` send/recv (`DIFF-24`) and
+  rejects/drops unsolicited `ut_metadata` **without parsing** (`DIFF-25`, fixing
+  `upstream/libtransmission/peer-msgs.cc:70-96,169-182,760-797,1126-1226,1388-1391,1794-1821`).
   `piece_io.rs` handles request timeouts/cancel and zero-copy `bytes::Bytes` / `BlockPool` slice read/write.
 - **Verify (T0)**: `cargo test -p tr-engine wire_tests --offline`
 
@@ -116,7 +124,8 @@
 - **Read-Only Inputs**: [protocols.md](../01-upstream/protocols.md),
   [wire-mse-utp.md](../01-upstream/wire-mse-utp.md),
   [enforcement-budgets.md](../02-architecture/enforcement-budgets.md),
-  [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
+  [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md), [02-architecture.md](../02-architecture.md),
+  [seams-errors-logs.md](../02-architecture/seams-errors-logs.md)
 - **Owns (.rs)** (`6` files, `1,135`L):
   - `crates/tr-engine/src/peer/utp/mux.rs` (`195`L)
   - `crates/tr-engine/src/peer/utp/conn.rs` (`205`L)
@@ -126,12 +135,16 @@
   - `crates/tr-engine/src/peer/utp/utp_tests.rs` (`195`L)
 - **Objective & Edge Cases**: `peer::utp` imports only `seams, net` (every `utp/*.rs` file `<=205`L). `mux.rs` runs CID
   demux over `DualUdpSockets` using a **`25..75ms` random single-shot timer** (`UtpInterval * 0.5..1.5`,
-  `tr-utp.cc:143-169`, NOT fixed 50ms tick), enforcing `12 MiB` global in-flight cap and invoking `utp_read_drained` on
-  window reopen. `conn.rs` + `reorder.rs` handle SYN/FIN/RESET, retransmits, and RX reorder SACK generation.
-  `congestion.rs` runs LEDBAT cwnd + RTT + binary MTU bisection (`mtu_ceiling - mtu_floor <= 16`). `pkt.rs` uses
-  `1402`/`1232` MTUs and variable peer SACK masks (`selack_ptr[-1]`; cites
-  `upstream/libtransmission/tr-utp.cc:76,143-169`, `upstream/libtransmission/tr-udp.cc:117-139`,
-  `upstream/third-party/libutp/utp_internal.cpp:58,904-926,1150-1164,1296-1314,1446,1991-1994`,
+  `tr-utp.cc:143-169`, NOT fixed 50ms tick), exposes `drain_events()` / `utp_read_drained(conn_id)` (called by
+  `peer/io.rs` on rate-limited drain), and enforces the `12 MiB` global in-flight cap and `>3000` socket limit.
+  `conn.rs` + `reorder.rs` handle SYN (random `seq_nr`), `utp_close` (`ST_FIN`/`CS_FIN_SENT`/`CS_GOT_FIN`/
+  `CS_DESTROY_DELAY`), `CS_RESET` (`ECONNRESET`), `get_rcv_window`/`is_full`/`zerowindow_time`, retransmit caps, RTO,
+  SACK resend loop, and RX reorder SACK generation. `congestion.rs` runs LEDBAT cwnd + RTT + binary MTU bisection
+  (`mtu_ceiling - mtu_floor <= 16`). `pkt.rs` uses `1402`/`1232` MTUs and variable peer SACK masks (`selack_ptr[-1]`;
+  cites `upstream/libtransmission/tr-utp.cc:76,143-169`, `upstream/libtransmission/tr-udp.cc:117-139`,
+  `upstream/third-party/libutp/utp_internal.cpp:58,586-592,788-823,904-926,929-959,1139-1143,1150-1201`,
+  `upstream/third-party/libutp/utp_internal.cpp:1276-1292,1296-1314,1369-1396,1446-1620,1622-1717,1836-1875`,
+  `upstream/third-party/libutp/utp_internal.cpp:1991-1994,2151-2188,2329-2388,2764,2866-2880,2951-2964,3332-3365`,
   `upstream/third-party/libutp/utp_utils.cpp:222-235`).
 - **Verify (T0)**: `cargo test -p tr-engine utp_tests --offline`
 
@@ -147,10 +160,10 @@
   - `crates/tr-engine/src/peer/io.rs` (`215`L)
   - `crates/tr-engine/src/peer/webseed.rs` (`215`L)
 - **Objective & Edge Cases**: `io.rs` drives exclusive-owner TCP/MSE/uTP socket I/O tasks, fixes `UB-peer_io-001`
-  (`D-180`) by calling `utp_read_drained()` after rate-limited bandwidth drains, eliminates `UB-peer_io-002/003`
-  (`outbuf` index/pop + single-owner lifecycle), and rejects IPv6 `PeerAddr`/tracker `peers6` dials when IPv6 is off in
-  `VpnStrict`. `webseed.rs` implements BEP 17/19 `Range` (`206`, `MaxConnections=4`, `120s` timeout, trailing-`/` URL
-  join, `UB-webseed-001`) via `net::http_fetch` SSRF/proxy guards (citing
+  (`D-180`) by calling `utp::mux`'s `utp_read_drained()` after rate-limited bandwidth-pulse drains, eliminates
+  `UB-peer_io-002/003` (`outbuf` index/pop + single-owner lifecycle), and rejects IPv6 `PeerAddr`/tracker `peers6` dials
+  when IPv6 is off in `VpnStrict`. `webseed.rs` implements BEP 17/19 `Range` (`206`, `MaxConnections=4`, `120s`
+  timeout, trailing-`/` URL join, `UB-webseed-001`) via `net::http_fetch` SSRF/proxy guards (citing
   `upstream/libtransmission/peer-io.cc:204-223,278-295,455-479,755`,
   `upstream/libtransmission/webseed.cc:151-184,348,422-474`). `T0` passes non-zero `peer::` unit tests (`W4-B1..B4`),
   keeping the exact `12` inline `#[cfg(test)]` modules in `xtask` + `tr-harness` unchanged.

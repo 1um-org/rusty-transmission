@@ -35,10 +35,10 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
     standalone `*_tests.rs` files carry **inline `#[cfg(test)] mod tests`** (`<=225`L) across **`12` files
     (`xtask/src/rules_lines.rs` + `11` other `xtask`/`tr-harness` modules)** so `tier t0 --card <ID>` never runs `0`
     tests.
-  - `--locked --offline` activates at `W0-B5`/`W0-C1` once `W0-B5` verifies toolchain proof (`qemu-x86_64`/
-    `qemu-aarch64` or native multi-arch builders, `nightly-2026-11-10`, `cargo-fuzz`, `fuzz/vendor/` pre-fetch/pin)
-    and writes `Cargo.lock`, `vendor/`, and phase-2 `.cargo/config.toml` (`[alias] xtask = "run --package xtask
-    --locked --offline --"`).
+  - `--locked --offline` activates at `W0-B5`/`W0-C1` once `W0-B5` online setup installs/pre-stages
+    `nightly-2026-11-10`, `cargo-fuzz`, and `qemu-x86_64`/`qemu-aarch64` (or native builders) into the builder/CI
+    tools layer, pre-fetches `fuzz/vendor/`, and writes `Cargo.lock`, `vendor/`, and phase-2 `.cargo/config.toml`
+    (`[alias] xtask = "run --package xtask --locked --offline --"`).
 - **`T1` (provisional `<=60s` commit & wave exit, measured at `W0-C1` baseline — zero T1/T2 overlap)**:
   - Runs workspace `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`,
     `cargo test --workspace --lib --bins --locked --offline` + `cargo test -p tr-codec --tests --locked --offline`
@@ -59,17 +59,17 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
     portmap_ssrf --test webseed_redirect --locked --offline`.
   - `W4-C1` (or `peer/` change): `cargo test -p tr-engine --test peer_handshake_mse --test utp_loopback --locked
     --offline`.
-  - `W5-C1` (or `session/`/`privacy` change): `verify_resume`, `shutdown_barrier` (sync `#[test]` w/ `current_thread`
-    `Runtime` proving `Engine::close(deadline)` + caller `runtime.shutdown_timeout(remaining)` exits `<=8.0s` under
-    stalled-DNS `spawn_blocking` before dropping `ConfigLock`), and `privacy_profiles`.
-  - `W6-C1` (or `transmission-daemon/`/`docker/`/`xtask/{sbom,image}` change): `transmission-daemon --tests` (`6`
+  - `W5-C1` (or `session/`/`privacy` change): `verify_resume`, `shutdown_barrier` (sync `#[test]` proving `<=8.0s`
+    stalled-DNS `ConfigLock` shutdown lifecycle per [concurrency-storage.md](02-architecture/concurrency-storage.md)
+    §5.2), and `privacy_profiles`.
+  - `W6-C1` (or `transmission-daemon/`/`docker/`/`xtask/{sbom,image}` change): `transmission-daemon` (`6` `--test`
     suites) + `cargo xtask image` (provisional `<=95M`/`<=8.5M`, glibc `DT_NEEDED`) + `cargo xtask sbom --check`.
   - `W7-C1` (PR & release, `0` edits): dual-profile `rpc-diff --profiles both` (`2,944` reqs), `disk-compat`
     (`--entrypoint /usr/local/bin/transmission-daemon`), `52`-scen `swarm`, `docker-smoke`, and `privacy-netns`
     (`V1..V8`).
   - **Why excluded from `T1`**: QEMU emulation, multi-arch Docker/SBOM builds, loopback/fsync/shutdown `tr-engine`
-    and `transmission-daemon` `--tests`, `unshare` netns packet capture, C++ oracle swarms, and `2,944`-req RPC take
-    `2-8m` per subsystem and break `<60s` commit feedback while `T1` covers all unit, codec, and `difftest` suites.
+    and `transmission-daemon` `--test` suites, `unshare` netns packet capture, C++ oracle swarms, and `2,944`-req RPC
+    take `2-8m` per subsystem and break `<60s` commit feedback while `T1` covers unit, codec, and `difftest` suites.
 - **`T3` (release-only `W9-C1`, `0` file edits)**:
   - `cargo xtask tier t3`: `13` `tr-fuzz` targets (`nightly-2026-11-10`, `-seed=20261115`, `>=1,000,000` runs each, `0`
     crashes), `24h` in-process `tr-engine` `soak` over `UdpMode::Relay`, and `7`-run `amd64`+`arm64` comparative
@@ -106,7 +106,7 @@ Each invariant is assigned **once** to its lowest cost-effective tier (`T0..T3`)
 | Verify/resume, `<=8.0s` stop (stalled-DNS test) | **T2** `W5-C1` | `verify_resume`, `shutdown_barrier` |
 | `8`-vector `UpstreamCompat` vs `VpnStrict` | **T2** `W5-C1` | `cargo test -p tr-engine --test privacy_profiles` |
 | Image (prov. `<=95M`/`<=8.5M`, `DT_NEEDED`), SBOM, `PSL` | **T2** `W6-C1` | `xtask image` + `xtask sbom --check` |
-| `PUID`/`PGID`, `TR_SETTING_*`, `0o600`, `401`, `404` | **T2** `W6-C1` | `transmission-daemon --tests` (`6` suites) |
+| `PUID`/`PGID`, `TR_SETTING_*`, `0o600`, `401`, `404` | **T2** `W6-C1` | `transmission-daemon` (`6` `--test` suites) |
 | `24` RPC/`62` sess/`80` tor/`87` cfg (`F-3`/`F-16`) | **T2** `W7-C1` | `rpc-diff --profiles both` (`2,944`, `29`c) |
 | `{<40-hex><salt>}`, `dht.dat` (`0`/`>=40`), `F-17` | **T2** `W7-C1` | `disk-compat` |
 | *(cont.)* C++ oracle `--entrypoint` binary path | **T2** `W7-C1` | `--entrypoint /usr/local/bin/transmission-daemon` |
@@ -128,7 +128,7 @@ See [05-waves.md](05-waves.md) and [task-dag.md](05-waves/task-dag.md) for the `
 | **W3** | `T0` (`W3-A1..C1` full) + `T1` + `T2` (`tracker_local`, `dht_local`, `portmap_ssrf`, `webseed_redirect`) |
 | **W4** | `T0` (`W4-A1..C1` full) + `T1` + `T2` (`peer_handshake_mse`, `utp_loopback`) |
 | **W5** | `T0` (`W5-A1..C1` full) + `T1` + `T2` (`verify_resume`, `shutdown_barrier`, `privacy_profiles`) |
-| **W6** | `T0` (`W6-A1..C1` full) + `T1` + `T2` (`transmission-daemon --tests`, `xtask image`, `xtask sbom --check`) |
+| **W6** | `T0` (`W6-A1..C1` full) + `T1` + `T2` (`transmission-daemon` `6` `--test` suites, `image`, `sbom --check`) |
 | **W7** | `T0` (`W7-A1..B4`) + `T1` (`difftest`/`--inject-diff`) + `T2` (`W7-C1`: `rpc-diff`/`disk-compat`/`swarm`) |
 | **W8** | `T0` (`W8-A1..C1`) + `T1` (`W8-C1`: `fuzz/Cargo.toml` offline check/deny, `soak` smoke, full `check-dag`) |
 | **W9** | `T0..T2` + `T3` (`W9-C1`, `0` edits: `tier t3` `13` fuzz `>=1M`, `24h` `soak`, `bench`; manual Sintel) |

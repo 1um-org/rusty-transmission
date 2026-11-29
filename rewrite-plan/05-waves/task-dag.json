@@ -1053,7 +1053,8 @@
         "rewrite-plan/02-architecture.md",
         "rewrite-plan/02-architecture/tree-engine.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
-        "rewrite-plan/04-dependencies.md"
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/01-upstream/dht-tracker-lpd.md"
       ],
       "owns_rs": [
         {
@@ -1429,7 +1430,9 @@
       "read_only": [
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md",
-        "rewrite-plan/01-upstream/wire-mse-utp.md"
+        "rewrite-plan/01-upstream/wire-mse-utp.md",
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md"
       ],
       "owns_rs": [
         {
@@ -1508,7 +1511,9 @@
         "rewrite-plan/01-upstream/protocols.md",
         "rewrite-plan/02-architecture/enforcement-budgets.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md",
-        "rewrite-plan/01-upstream/wire-mse-utp.md"
+        "rewrite-plan/01-upstream/wire-mse-utp.md",
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md"
       ],
       "owns_rs": [
         {
@@ -2152,7 +2157,7 @@
       ],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo test -p transmission-daemon --tests --offline"
+      "verify_t0": "cargo test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --offline && cargo test -p transmission-daemon --test rpc_compat --test rpc_security --test signals --offline"
     },
     {
       "id": "W7-A1",

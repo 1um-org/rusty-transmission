@@ -116,10 +116,10 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
   `settings_schema::SettingsSchema`, `rpc_types`.
 - Wire, crypto & formats: `bencode::{BencValue, decode, decode_prefix, encode}`, `json::{parse_rpc,
   encode_rpc, state_files}`, `compat::{Style, convert_incoming, convert_outgoing, convert_jsonrpc}`,
-  `crypto::{sha1_digest, sha256_digest, dh768, ssha1, rc4, crc32c, Xoshiro256}`, `metainfo::{TorrentMetainfo,
-  parse_torrent, parse_magnet, makemeta, sanitize_subpath}`, `resume::{ResumeData, decode, encode}`,
-  `blocklist::{Range, parse_v3, parse_text, lookup}`, `clients::identify_peer`, `wire::{bt_msg, ltep,
-  handshake_frame, tracker_dht}`.
+  `crypto::{sha1_digest, sha256_digest, dh768 (from crypto/mod.rs), ssha1, rc4, crc32c, Xoshiro256}`,
+  `metainfo::{TorrentMetainfo, parse_torrent, parse_magnet, makemeta, sanitize_subpath}`, `resume::{ResumeData,
+  decode, encode}`, `blocklist::{Range, parse_v3, parse_text, lookup}`, `clients::identify_peer`, `wire::{bt_msg,
+  ltep, handshake_frame, tracker_dht}`.
 
 ### `tr-engine` (`crates/tr-engine`)
 
@@ -128,8 +128,7 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
   generics), `LogRing`, `EngineError`, `TorrentError`.
 - Lifecycle: `tr_engine::{ConfigLock, acquire_config_lock}`, `Engine::start(cfg, seams, lock) -> Result<Engine,
   EngineError>`, `Engine::handle() -> EngineHandle`, `Engine::events()`, `Engine::died()`, `Engine::close(deadline) ->
-  (CloseReport, ConfigLock)`. See [concurrency-storage.md](02-architecture/concurrency-storage.md) §5.2 for the
-  single-owner `ConfigLock` / `runtime.shutdown_timeout` drop sequence.
+  (CloseReport, ConfigLock)` (see [concurrency-storage.md](02-architecture/concurrency-storage.md) §5.2).
 - `EngineHandle` (`20` bounded `mpsc(64)` async commands):
   - Torrents (`8`): `load_torrents`, `torrent_add`, `torrent_get`, `torrent_set`, `torrent_action`,
     `torrent_remove`, `torrent_set_location`, `torrent_rename_path`.
@@ -158,13 +157,17 @@ and [tree-engine.md](02-architecture/tree-engine.md)):
   - `pub fn convert_incoming(val: &mut Value, style: Style)`
   - `pub fn convert_outgoing(val: &mut Value, style: Style)`
   - `pub fn convert_jsonrpc(env: Value, style: Style) -> Result<Value, CodecError>`
-- **`tr_codec::crypto::dh768::Dh768`**:
+- **`tr_codec::crypto::dh768::Dh768` (exported from `crypto/mod.rs`)**:
   - `pub fn from_private(priv_key: [u8; 20]) -> Self`
   - `pub fn public_key(&self) -> [u8; 96]`
   - `pub fn shared_secret(&self, peer_pub: &[u8; 96]) -> Result<[u8; 96], CodecError>`
   - `pub fn session_keys(secret: &[u8; 96], ih: &InfoHash) -> ([u8; 20], [u8; 20])`
-- **`tr_engine::discovery::dht::DhtHandle`**:
-  - `pub fn start(cfg: DhtConfig, seams: &EngineSeams, udp: UdpTx) -> Result<Self, EngineError>`
+- **`tr_engine::discovery::dht::{DhtConfig, DhtHandle}`**:
+  - `pub struct DhtConfig { pub port: Port, pub bootstrap_file: PathBuf, pub bootstrap_host: String,`
+    `pub max_nodes: usize, pub state_dir: ConfinedDir, pub v4_enabled: bool, pub v6_enabled: bool }`
+  - `pub fn start(cfg: DhtConfig, seams: &EngineSeams, udp: UdpTx, peers_tx: mpsc::Sender<DhtEvent>)`
+    `-> Result<Self, EngineError>`
+  - `pub fn handle_packet(&self, src: SocketAddr, buf: &[u8])`
   - `pub fn announce(&self, ih: InfoHash, port: Port)`
   - `pub fn add_node(&self, addr: SocketAddr)`
   - `pub fn shutdown_save(&self, dir: &ConfinedDir, write_dat: bool) -> Result<bool, EngineError>`

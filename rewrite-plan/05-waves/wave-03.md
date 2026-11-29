@@ -32,7 +32,7 @@
 - **Modifies**: `crates/tr-engine/src/lib.rs` | **Owns (non-Rust)**: *(none)*
 - **Read-Only Inputs**: [02-architecture.md](../02-architecture.md),
   [tree-engine.md](../02-architecture/tree-engine.md), [privacy-hardening.md](../02-architecture/privacy-hardening.md),
-  [04-dependencies.md](../04-dependencies.md)
+  [04-dependencies.md](../04-dependencies.md), [dht-tracker-lpd.md](../01-upstream/dht-tracker-lpd.md)
 - **Owns (.rs)** (`6` files, `985`L):
   - `crates/tr-engine/src/net/mod.rs` (`110`L)
   - `crates/tr-engine/src/net/bind.rs` (`185`L)
@@ -40,12 +40,14 @@
   - `crates/tr-engine/src/net/ip_cache.rs` (`195`L)
   - `crates/tr-engine/src/discovery/mod.rs` (`120`L)
   - `crates/tr-engine/src/discovery/blocklist.rs` (`180`L)
-- **Objective & Edge Cases**: Register `#[doc(hidden)] pub mod {net, discovery};` in `lib.rs`. Enforce fail-closed
-  v4/v6 binds (`nix::sys::socket::sockopt::Ipv6V6Only`, `SO_RCVBUF`/`SO_SNDBUF`, `DIFFSERV`; `VpnStrict` disables IPv6
-  when `bind_address_ipv6 == ""`, `DIFF-51`/`DIFF-65`). `DualUdpSockets` uses non-blocking `try_send_to` dropping on
-  `WouldBlock` with zero `.await`. `ip_cache` is active in `UpstreamCompat` and returns `EngineError::PrivacyBlocked`
-  (`0` packets) in `VpnStrict` (`DIFF-67`). `blocklist.rs` reloads via `tr-codec::blocklist` (`256 MiB` gunzip cap,
-  `DIFF-40`).
+- **Objective & Edge Cases**: Register `#[doc(hidden)] pub mod {net, discovery};` in `lib.rs`. Export `net::bind`
+  (fail-closed v4/v6 `nix::sys::socket::sockopt::Ipv6V6Only`, `SO_RCVBUF`/`SO_SNDBUF`, `DIFFSERV`; `VpnStrict` disables
+  IPv6 when `bind_address_ipv6 == ""`, `DIFF-51`/`DIFF-65`), `net::udp_mux::DualUdpSockets` (`UdpTx` / `UdpMux` hooks
+  dispatching inbound UDP packets by prefix/range to DHT `'d'`, tracker `len>=8 && [0..3]==0..=3`, and uTP, plus
+  `try_send_to` drop on `WouldBlock` with zero `.await` and `issue_deferred_acks`; §4.1
+  `upstream/libtransmission/tr-udp.cc:86-156`), `net::ip_cache` (active in `UpstreamCompat`, returns
+  `EngineError::PrivacyBlocked` with `0` packets in `VpnStrict`, `DIFF-67`), and `discovery::blocklist` (reloads via
+  `tr-codec::blocklist`, `256 MiB` gunzip cap, `DIFF-40`).
 - **Verify (T0)**: `cargo check -p tr-engine --tests --offline`
 
 ### `W3-B1` — `DnsProcPool(2)` Filter, Fail-Closed Proxy Dialer & `10`-Hop SSRF Guard
@@ -115,8 +117,11 @@
   Implements `MAX(max_count/2, 8)` split buckets, `30`-day `20`B ID (`IdTtl`), `400`-token bucket, `dht.bootstrap` +
   `dht.transmissionbt.com:6881`, `dht.dat` (`id`, `id_timestamp`, `nodes`, `nodes6`, `MaxNodes=300` per family, saving
   only when `may_write && ready>=40`), enforces `V4Only` at its `SocketAddr` gate (dropping `nodes6` when `v6=""` in
-  `VpnStrict`), BEP 27 private suppression, and `UB-tr_dht-001/2` (citing `upstream/third-party/dht/dht.c:165-213,
-  270-340,785-792,1789`, `upstream/libtransmission/tr-dht.cc:145-146,169-172,246-267,281-298,323-331,415-461`).
+  `VpnStrict`), BEP 27 private suppression, and `UB-tr_dht-001/2`. `is_ready()` checks BOTH families
+  (`tr-dht.cc:274-277`), so with IPv6 off (`VpnStrict` `v6=""` or IPv4-only host) bootstrap walks its entire
+  queue—preserving upstream IPv4-only behavior (citing
+  `upstream/third-party/dht/dht.c:165-213,270-340,785-792,918-955,1053-1426,1519-1611,1789,1897-2020`,
+  `upstream/libtransmission/tr-dht.cc:145-155,169-172,198-206,246-277,281-298,323-331,357-365,415-461,491-562`).
 - **Verify (T0)**: `cargo test -p tr-engine dht_tests --offline`
 
 ### `W3-B4` — LPD & UPnP/NAT-PMP Portmap (`F-25` `controlURL` & `/proc/net/route`)
@@ -158,11 +163,13 @@
   - `crates/tr-engine/src/discovery/tracker_tests.rs` (`190`L)
 - **Objective & Edge Cases**: `announcer.rs` schedules tier announces (`20`/tick) and scrapes using `tracker_log_name`
   redaction (`DIFF-29`). `tracker_http.rs` announces via `W3-B2` `http_fetch`, omitting `&ipv4=`/`&ipv6=` in `VpnStrict`
-  (`DIFF-66`) and stepped tracker backoff (`announcer.cc:257-282`). `tracker_udp.rs` implements BEP 15 with per-family
-  failure tracking (`UB-announcer_udp-001`): `UpstreamCompat` remains unaffected by `proxy_url`, while `VpnStrict`
-  disables UDP trackers whenever `proxy_url` is set (`DIFF-64`, citing
-  `upstream/libtransmission/announcer-http.cc:192-250`, `upstream/libtransmission/announcer-common.h:180-181`,
-  `upstream/libtransmission/announcer.cc:257-282`, `upstream/libtransmission/announcer-udp.cc:396,482-560`).
+  (`DIFF-66`) and stepped tracker backoff (`announcer.cc:257-282`). `tracker_udp.rs` implements BEP 15 single-send /
+  no-backoff with per-family failure tracking (`UB-announcer_udp-001`): `UpstreamCompat` remains unaffected by
+  `proxy_url`, while `VpnStrict` disables UDP trackers whenever `proxy_url` is set (`DIFF-64`, citing
+  `upstream/libtransmission/announcer-http.cc:145-175,192-250`, `upstream/libtransmission/announcer-common.h:180-181`,
+  `upstream/libtransmission/announcer.cc:64,257-282,1026-1040,1300-1313`,
+  `upstream/libtransmission/announce-list.cc:146-148`,
+  `upstream/libtransmission/announcer-udp.cc:154,315,396,482-560,551,567,730-805`).
 - **Verify (T0)**: `cargo test -p tr-engine tracker_tests --offline`
 
 ### `W3-C1` — Wave 3 Integration Suites (Local Trackers, DHT, Portmap SSRF & Webseed Redirect)
@@ -182,6 +189,5 @@
   (`DIFF-11..13`).
 - **Verify (T0)**:
 ```sh
-cargo test -p tr-engine --test tracker_local --test dht_local --test portmap_ssrf
---test webseed_redirect --offline
+cargo test -p tr-engine --test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect --offline
 ```

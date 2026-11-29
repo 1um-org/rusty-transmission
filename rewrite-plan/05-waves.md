@@ -89,7 +89,8 @@ Any mix of Gemini, Claude, and OpenAI coding agents can execute ready cards conc
    ancestors are all verified (`T0` + merged). Concurrent cards have **`0` file overlap** across
    `owns_rs U owns_non_rust U modifies` (enforced by `xtask check-dag`).
 2. **Scope Context Strictly**: Each agent reads ONLY its card's `read_only` SSOT files and existing ancestor `.rs`
-   interfaces—zero speculative edits outside `owns_rs U owns_non_rust U modifies`.
+   interfaces—zero speculative edits outside `owns_rs U owns_non_rust U modifies`. An agent may also read the
+   upstream/ paths and line ranges cited in its card, read-only, for behavior only (zero guesswork).
 3. **Respect `>300`L Split & Budget Rules**: Target `<=225`L per `.rs` file (warn `>260`L, hard fail `>300`L). If a file
    exceeds `300`L, split cohesive helpers into a sibling `<=220`L file in the same module/wave and update parent
    `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit.

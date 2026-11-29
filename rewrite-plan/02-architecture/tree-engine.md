@@ -85,7 +85,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/choke.rs` | `10s` rechoke pulse & `4`-pass/`50s` optimistic unchoke rotation (`50s` only) | W4 | 185 |
 | `src/peer/pex.rs` | `90s`/`50`-cap `ut_pex` diff engine (disabled on private torrents) | W4 | 170 |
 | `src/peer/handshake/mod.rs` | `30s` timeout, pending cap (`64`), TCP/uTP handshake state machine | W4 | 190 |
-| `src/peer/handshake/bt.rs` | Plaintext 68-byte BT handshake & extension bits | W4 | 160 |
+| `src/peer/handshake/bt.rs` | Drives 68B BT handshake FSM + flags (`tr_codec::wire::handshake_frame`) | W4 | 160 |
 | `src/peer/handshake/mse.rs` | MSE: `read_buffer_size()` `usize<=512` pre-`u16` (`UB-handshake-101/102`) | W4 | 215 |
 | `src/peer/wire/mod.rs` | Stateful peer-wire protocol engine & exports | W4 | 115 |
 | `src/peer/wire/inbound.rs` | Inbound BT message dispatch, keepalive, choke, and fast-ext | W4 | 200 |
@@ -93,12 +93,12 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/wire/ltep_state.rs` | LTEP: reject/drop private `DhtPort` & `ut_metadata` without parsing | W4 | 190 |
 | `src/peer/wire/piece_io.rs` | Block request queue, timeouts, cancel, and zero-copy read/write | W4 | 215 |
 | `src/peer/utp/mod.rs` | Pure-Rust uTP subsystem & `12 MiB` global in-flight cap | W4 | 140 |
-| `src/peer/utp/mux.rs` | Single-UDP uTP CID demux (`25..75ms` random timer & `utp_read_drained`) | W4 | 195 |
+| `src/peer/utp/mux.rs` | UDP CID demux (`25..75ms`); owns `drain_events()` / `utp_read_drained(conn_id)` | W4 | 195 |
 | `src/peer/utp/conn.rs` | uTP SYN/FIN/RESET state machine & retransmit timer | W4 | 205 |
 | `src/peer/utp/reorder.rs` | uTP RX sequence reorder queue & SACK generation (`utp/conn` split) | W4 | 180 |
 | `src/peer/utp/congestion.rs` | LEDBAT delay-based cwnd, RTT estimator, and binary MTU probe | W4 | 185 |
 | `src/peer/utp/pkt.rs` | uTP v1 header, variable-length peer SACK (`1993`), `1402`/`1232` MTU | W4 | 175 |
-| `src/peer/io.rs` | Unified TCP/MSE/uTP pump; `UB-peer_io-001..003` `utp_read_drained` | W4 | 215 |
+| `src/peer/io.rs` | TCP/MSE/uTP pump; calls `utp_read_drained` post rate drain (`UB-peer_io-001..003`) | W4 | 215 |
 | `src/peer/webseed.rs` | HTTP BEP 17/19 `Range` webseed downloader via `http_fetch` SSRF guard | W4 | 215 |
 | `src/view/mod.rs` | Revision-checked RPC projection cursor (attempt 3 sync snapshot -> `200`) | W5 | 145 |
 | `src/view/session_view.rs` | `62`-key `SessionSnapshot` & `session_stats` projection | W5 | 205 |
@@ -151,3 +151,5 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
   bounds match `upstream/libtransmission/handshake.h:145-148,241-252` & `handshake.cc:80-81,386-387`
   (`UB-handshake-101/102`); `ltep_state.rs` private `ut_metadata` reject/drop matches `peer-msgs.cc:1388-1391` unparsed.
+- `peer/utp/mux.rs` owns `drain_events()` / `utp_read_drained(conn_id)` to reopen the uTP receive window; `peer/io.rs`
+  calls it after rate-limited `can_read_wrapper` / bandwidth-pulse drains (`UB-peer_io-001..003`).

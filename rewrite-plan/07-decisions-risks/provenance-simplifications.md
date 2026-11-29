@@ -146,10 +146,10 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
     `--through-card`, and full on-disk equality at `W8+`; `cargo xtask tier` and unified `xtask audit` (`x86_64` /
     `aarch64` Linux graph filter + separate `Cargo.lock` inventory) replace split commands.
   - **Shutdown & parity cuts**: `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops
-    queued `DnsProcPool(2)`, then the sync caller runs `runtime.shutdown_timeout(remaining)` outside `block_on` before
-    dropping `ConfigLock` ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `DIFF-11` covers
-    omitted `Referer` only (`MaxRedirects=10` is parity), while `DIFF-17` documents removed `TR_CURL_SSL_NO_VERIFY`,
-    `TR_CURL_PROXY_SSL_NO_VERIFY`, and `TR_CURL_VERBOSE`.
+    queued `DnsProcPool(2)`; sync owner runs `runtime.shutdown_timeout(remaining)` outside `block_on` (single-owner
+    `ConfigLock` lifecycle: [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `DIFF-11`
+    covers omitted `Referer` only (`MaxRedirects=10` is parity), while `DIFF-17` documents removed
+    `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`, and `TR_CURL_VERBOSE`.
 - **`D-12` / `v2.1` Refinements**:
   - **Gates & timing**: `14->12` `xtask check` rules (adding `engine-boundary` + raw-text `no-stubs`); `tier t0 --card`
     fails on `0` tests executed, backed by `12` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` +
@@ -161,7 +161,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
     `tr-engine` deps, and `W2-B4` (`torrent/{state,lifecycle,queue,verify}`) adds dependency on `W2-B1`
     (`disk/{inout,open_files}`); `docker-smoke` subcommand normalization (replacing `smoke`) and dropping unused
     `tracker` / `webseed` / `dhtlab` subcommands; `normalise.json` masks `12`-char peer-ID tails (keeping `-TR4140-`).
-  - **Lifecycle & parity**: `DIFF-01..76` (`v2.1` strict `1`-change-per-row split); single-owner `ConfigLock(OwnedFd)`
+  - **Lifecycle & parity**: `DIFF-01..76` (`v2.1` strict 1-delta-per-row split); single-owner `ConfigLock(OwnedFd)`
     lifecycle ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2); `--allow-any-fetch-target`
     disables target-IP/self-RPC filters ONLY (preserving `10`-hop cap, `Cookie`/`Auth` strip, no `Referer`,
     `https->http` downgrade guard); `BEP 27` fixes `peer-msgs.cc:1388-1391` unparsed drop.

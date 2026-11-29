@@ -8,9 +8,11 @@ all others = `upstream/libtransmission/`).
 
 ### 1.1 Routing Table, Bucket Split & Lifetimes (`dht.c`)
 
-- **Initial Buckets & Asymmetric Split (`dht.c:762-795,1785-1799`):** IPv4 (`buckets`) and IPv6
-  (`buckets6`) each start with one bucket of `max_count = 128` (`:1789,1797`). Only a bucket
-  containing `myid` may split (`:762`). When `b` splits into lower `b` and upper `new`:
+- **Initial Buckets & Asymmetric Split (`dht.c:762-795,918-955,1785-1799`):** IPv4 (`buckets`) and IPv6
+  (`buckets6`) each start with one bucket of `max_count = 128` (`:1789,1797`). When `b->count >= b->max_count`,
+  `new_node()` scans `b` for a dubious node (`!node_good`) and pings the first not pinged in `15s`; it splits
+  **only** when `mybucket && !dubious` (`:941-947`), otherwise caching the incoming node in `b->cached`. When `b`
+  splits into lower `b` and upper `new`:
   - If `in_bucket(myid, b)`: `new->max_count = b->max_count`, `b->max_count = MAX(b->max_count / 2, 8)`.
   - Else (`myid` in `new`): `new->max_count = MAX(b->max_count / 2, 8)` while sibling `b` keeps its
     old `b->max_count` (`:787-792`).
@@ -19,8 +21,9 @@ all others = `upstream/libtransmission/`).
   - Replaceable bad node: `pinged >= 3 && pinged_time < now - 15` (`:904`).
   - Expiry sweep every `120 + rand() % 240` s (`:1014`); bucket refresh after
     `MAX(600 / (max_count / 8), 30)` s (`:1964`); confirm cadence `5..14` s (soon) or `60..179` s (`:2340`).
-- **Search, Storage, Tokens & Rate Limit (`dht.c:165-214,270-340,1519,1553-1611,1897-1910`):**
-  - `SEARCH_NODES = 14`, `DHT_INFLIGHT_QUERIES = 4`, `DHT_SEARCH_RETRANSMIT = 10` s,
+- **Search, Storage, Tokens & Rate Limit (`dht.c:165-214,270-340,1053-1426,1519,1553-1611,1897-1910`):**
+  - Search (`insert_search_node`/`search_send_get_peers`/`search_step`/`dht_search`, `:1053-1426`):
+    `SEARCH_NODES = 14`, `DHT_INFLIGHT_QUERIES = 4`, `DHT_SEARCH_RETRANSMIT = 10` s,
     `DHT_SEARCH_EXPIRE_TIME = 62 * 60` s (`3720` s), `DHT_MAX_SEARCHES = 1024`.
   - Storage: `DHT_MAX_PEERS = 2048` per hash, `DHT_MAX_HASHES = 16384`, peer expiry `32 * 60` s (`:1519`).
   - Parse caps (`:270-275`): `PARSE_TID_LEN = 16`, `PARSE_TOKEN_LEN = 128`, `PARSE_NODES_LEN = 26 * 16`,
@@ -35,12 +38,16 @@ all others = `upstream/libtransmission/`).
 
 - **State File `dht.dat` (`tr-dht.cc:135,169-172,415-530`):** Bencoded dict with keys `id` (`20` B),
   `id_timestamp` (`IdTtl = 30 * 24 * 60 * 60` s = `30` days, `:487`), `nodes` (`6` B compact IPv4),
-  `nodes6` (`18` B compact IPv6), capped at `MaxNodes = 300` per family (`:415`). Saved on teardown
-  only if `may_write_config_dir() && (is_ready(AF_INET) || is_ready(AF_INET6))` (`:169-172`).
-- **Bootstrap (`tr-dht.cc:143-147,281-315`):** Loads `dht.dat` nodes, then queues `2` sources:
-  `<config>/dht.bootstrap` (`<host> <port>` lines) and `dht.transmissionbt.com:6881` (`:145-146`).
-  Initial shot at `100` ms (`:147`), then `bootstrap_interval(n_added)`: `2s` (`< 8`), `15s` (`< 16`),
-  `40s` (`>= 16`). Stops once `is_ready()` (both IPv4 & IPv6) or queue empty (`:304`).
+  `nodes6` (`18` B compact IPv6), capped at `MaxNodes = 300` per family (`:415`). Reuses stored `id` only while
+  `id_timestamp + IdTtl > now` (`:491-499`). Saved on teardown only if
+  `may_write_config_dir() && (is_ready(AF_INET) || is_ready(AF_INET6))` (`:169-172`).
+- **Bootstrap & Periodic Timer (`tr-dht.cc:143-155,198-206,274-315,357-365,543-562`):** Loads `dht.dat` nodes,
+  then queues `2` sources: `<config>/dht.bootstrap` (`<host> <port>` lines; malformed lines warn and skip,
+  `:543-562`) and `dht.transmissionbt.com:6881` (`:145-146`). Initial shot at `100` ms (`:147`), then
+  `bootstrap_interval(n_added)`: `2s` (`< 8`), `15s` (`< 16`), `40s` (`>= 16`). Because `is_ready()` requires
+  **both** `is_ready(AF_INET) && is_ready(AF_INET6)` (`:274-277`), with IPv6 off bootstrap walks its entire queue
+  (upstream IPv4-only behavior preserved, `:304`). `on_periodic_timer()` (`:154-155,198-206,357-365`) re-arms a
+  single-shot timer at `call_again_in_n_secs + rand(0..1000ms)`.
 - **Swarm Status & Thresholds (`tr-dht.cc:224-277`):**
   - `Stopped`: invalid UDP socket. `Broken`: `good < 4 || good + dubious <= 8`.
   - `Poor`: `good < 40`. `Firewalled`: `good >= 40 && incoming < 8`. `Good`: `good >= 40 && incoming >= 8`.
@@ -57,13 +64,17 @@ all others = `upstream/libtransmission/`).
 ### 2.1 Announcer Scheduler & Backoff (`announcer.cc`, `announcer-common.h`, `announce-list.cc`)
 
 - **Schemes & Scrape Derivation (`web-utils.cc:217-221`, `announce-list.cc:137-159`):** Valid schemes
-  are `http`, `https`, `udp`. `announce_to_scrape()` replaces the last `/announce` with `/scrape`;
+  are `http`, `https`, `udp`. `announce_to_scrape()` (`:146-148`) replaces the last `/announce` with `/scrape`;
   otherwise scrape is disabled, except `udp:` URLs without `/announce` keep themselves as scrape URL.
-- **Scheduler & Timeouts (`announcer.cc:54-61,225,534-537`, `announcer-common.h:178-181`):**
+- **Scheduler, Intervals & Multiscrape (`announcer.cc:54-64,225,534-537,1026-1040,1300-1313`,
+  `announcer-common.h:178-181`):**
   - `UpkeepInterval = 500ms`; `MaxAnnouncesPerUpkeep = 20`, `MaxScrapesPerUpkeep = 20`.
   - Defaults: `DefaultAnnounceIntervalSec = 600` (`10m`), `DefaultAnnounceMinIntervalSec = 120` (`2m`),
     `DefaultScrapeIntervalSec = 1800` (`30m`), `Numwant = 80` (`0` when `stopped`, `announcer.cc:943`).
-  - `TrAnnounceTimeoutSec = 45s`, `TrScrapeTimeoutSec = 30s`, `TrMultiscrapeMax = 60U`.
+  - `TrAnnounceTimeoutSec = 45s`, `TrScrapeTimeoutSec = 30s`, `TrMultiscrapeMax = 60U`. On announce response,
+    non-zero `interval`/`min interval` update `announceIntervalSec`/`announceMinIntervalSec` and set
+    `manualAnnounceAllowedAt = now + announceMinIntervalSec` (`:1026-1040`). Scrape-too-long errors step
+    `multiscrape_max` down by `TrMultiscrapeStep = 5` once per batch down to `1` (`:64,1300-1313`).
 - **Stepped Retry Backoff (`announcer.cc:257-282,868-921`):**
   - `getRetryInterval()` by `consecutive_failures`: `0 -> 0s`, `1 -> 20s`, `2 -> 5m + rand(60s)`,
     `3 -> 15m + rand(60s)`, `4 -> 30m + rand(60s)`, `5 -> 60m + rand(60s)`, `6+ -> 120m + rand(60s)`.
@@ -81,8 +92,10 @@ all others = `upstream/libtransmission/`).
   4. Optional in order: `&requirecrypto=1` (if encryption required), `&corrupt=<n>` (`!= 0`),
      `&event=<started|completed|stopped|paused>` (`paused` when `partial_seed && !stopped`, `:82-85`),
      `&trackerid=<raw>`, `&ipv4=<pct-encoded>`, `&ipv6=<pct-encoded>`, `&ip=<raw>` (`:253-256,304`).
-- **Dual-Stack Dispatch (`:282-322`):** `45s` timeout, `4096`B `sndbuf`/`rcvbuf`; sends `1` default-family
-  request if `announce-ip-enabled` (or curl `< 7.77.0`), else `2` requests (forced V4 + V6).
+- **Dual-Stack Dispatch (`:145-175,282-322`):** `45s` timeout, `4096`B `sndbuf`/`rcvbuf`; sends `1` default-family
+  request if `announce-ip-enabled` (or curl `< 7.77.0`), else `2` requests (forced V4 + V6). First
+  `handleAnnounceResponse` success delivers response immediately (`on_response` + `succeeded = true`); errors
+  deliver the best failed response (`compare_failed`) only once all sent requests reply (`:145-175`).
 - **Announce & Scrape Responses (`:73,117-123,325-680`):** `MaxBencDepth = 8`. HTTP status `!= 200`
   fails (`Tracker HTTP response {code} ({msg})`). Announce keys: `interval`, `min interval`,
   `complete`, `incomplete`, `downloaded`, `failure reason`, `warning message`, `tracker id`, `peers`
@@ -92,10 +105,11 @@ all others = `upstream/libtransmission/`).
 
 ### 2.3 BEP 15 UDP Tracker Protocol (`announcer-udp.cc`)
 
-- **Actions & Constants (`:67,76-82,154,315,668-669`):** `TAU_ACTION_CONNECT = 0`,
-  `TAU_ACTION_ANNOUNCE = 1`, `TAU_ACTION_SCRAPE = 2`, `TAU_ACTION_ERROR = 3`.
-  `TauConnectionTtlSecs = 45s`, `ConnectionRequestTtl = 30s`, `DnsRetryIntervalSecs = 3600s`,
-  announce timeout `45s`, scrape timeout `30s`.
+- **Actions, Constants & No Retry (`:67,76-82,154,315,551,567,668-669,730-805`):** `TAU_ACTION_CONNECT = 0`,
+  `TAU_ACTION_ANNOUNCE = 1`, `TAU_ACTION_SCRAPE = 2`, `TAU_ACTION_ERROR = 3`. `TauConnectionTtlSecs = 45s`,
+  `ConnectionRequestTtl = 30s`, `DnsRetryIntervalSecs = 3600s`. **Zero retransmission and zero `15*2^n` backoff:**
+  single UDP send per request, then timeout fail at `45s` announce / `30s` scrape and `30s` connect
+  (`:154,315,551,567`); replies match by `transaction_id` only (`:730-805`).
 - **Packet Wire Layout (big-endian):**
   - **Connect Req (`16`B, `:493-497`):** `u64(0x41727101980LL)` + `u32(0)` + `u32(transaction_id)`.
   - **Connect Resp (`== 16`B, `:410-414,833`):** `u32(0)` + `u32(tid)` + `u64(connection_id)`.
@@ -116,9 +130,12 @@ all others = `upstream/libtransmission/`).
 
 ## 3. LTEP, PEX & BEP 27 Private Rules (`peer-msgs.cc`)
 
-- **IDs & Intervals (`:145,157,162,191,752,1032-1033`):** `LtepMessages::Handshake = 0`,
-  `UT_PEX_ID = 1`, `UT_METADATA_ID = 3`, `SendPexInterval = 90s`, `MaxPexPeerCount = 50U`,
-  `MaxPexAdded = 50U`, `MaxPexDropped = 50U`.
+- **IDs, Caps & Intervals (`:145,157-191,752,1032-1033,1407,2159`, `session.h:461`, `torrent-magnet.h:26`):**
+  `LtepMessages::Handshake = 0`, `UT_PEX_ID = 1`, `UT_METADATA_ID = 3`, `SendPexInterval = 90s`,
+  `MaxPexPeerCount = 50U`, `MaxPexAdded = 50U`, `MaxPexDropped = 50U`. `reqq = 2000` default (`session.h:461`;
+  `PeerReqQDefault = 500` when peer omits `reqq`, `peer-msgs.cc:182,2159`), `MetadataReqQ = 64` (`:180,1407`),
+  `ut_metadata` `msg_type`: `0 = Request`, `1 = Data`, `2 = Reject` (`:169-171`), and `MetadataPieceSize = 16384`B
+  (`torrent-magnet.h:26`).
 - **Outbound LTEP Handshake Dict (`:1126-1226`):**
   - `e`: bool (`encryptionMode() != TR_CLEAR_PREFERRED`).
   - `ipv4` (`4`B) / `ipv6` (`16`B): `global_address` if peer is global unicast, else `bind_address`
@@ -135,7 +152,7 @@ all others = `upstream/libtransmission/`).
   connections only, added via `TR_PEER_FROM_LTEP`), and `reqq`.
 - **PEX Wire Payload (`:976-1124`):** Bencoded dict with `added`/`added.f`/`dropped` (IPv4 `6`B +
   `1`B flags) and `added6`/`added6.f`/`dropped6` (IPv6 `18`B + `1`B flags). Both send and recv cap
-  entries at `MaxPexPeerCount = 50U`.
+  entries at `MaxPexPeerCount = 50U`; `parse_ut_pex()` (`:976-1022`) ignores `dropped`/`dropped6`.
 - **BEP 27 Private Torrent Gates & Upstream Gaps:**
   - `ut_pex`: gated by `tor_.allows_pex()` (`is_public() && session->allows_pex()`, `torrent.h:671-674`)
     on handshake send/recv, `send_ut_pex()`, and `parse_ut_pex()` (`peer-msgs.cc:639,978,1140,1259`).
@@ -184,3 +201,10 @@ all others = `upstream/libtransmission/`).
   - Private gate: requires `mediator_.allowsLPD()` and per-torrent `allows_lpd`
     (`tor->is_public() && session->allowsLPD()`, `torrent.h:681-684`) for both outbound
     announcements (`:545`) and `LpdMediator::onPeerFound()` (`session.cc:267`).
+
+### 4.3 Portmap: NAT-PMP & UPnP IGD (`port-forwarding-*.{h,cc}`)
+
+- **NAT-PMP (`port-forwarding-natpmp.h:67-68`, `.cc:65,159,175`):** `LifetimeSecs = 3600` (`1h`) and
+  `CommandWaitSecs = 8`s per request; renews at `lifetime / 2` (`:175`).
+- **UPnP IGD (`port-forwarding-upnp.cc:215`, `port-forwarding.cc:130-141`):** `upnp_discover(2000, multicastif)`
+  runs a `2000ms` SSDP discovery timeout; coordinator pulses every `333ms` while busy or `1min` idle.

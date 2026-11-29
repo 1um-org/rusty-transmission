@@ -1,7 +1,7 @@
 # Final Pure-Rust Rewrite Plan (`transmission-daemon 4.1.4`)
 
 Single-source execution plan for the pure-Rust Linux/Docker drop-in rewrite of `transmission-daemon 4.1.4`
-(`upstream/` @ `a6d907d9` / `port` @ `ab9000611`) on branch `final-rusty-rewrite`. Serves HTTP JSON-RPC 2.0 only
+(`upstream/` @ `a6d907d9e` / `port` @ `ab9000611`) on branch `final-rusty-rewrite`. Serves HTTP JSON-RPC 2.0 only
 (omitting `public_html` WebUI and `utils/` CLI binaries), ships **`UpstreamCompat`** as the default drop-in profile
 with `DIFF-01..76` hardening/safety fixes, and provides opt-in **`VpnStrict`** zero-leak mode behind the external,
 out-of-scope **`rusty-vpn-sidecar`** (never modified).
@@ -21,7 +21,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
   [05-waves.md](05-waves.md)
 - **Safety & Deps**: `0` first-party `unsafe`, `0` Linux `-sys`, `0` first-party `build.rs`, provisional W0 `<=65` prod
   crates (`<=5.5k` unsafe) — [enforcement-budgets.md](02-architecture/enforcement-budgets.md)
-- **Gates**: `DIFF-01..76` (`1` change/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
+- **Gates**: `DIFF-01..76` (`1` delta/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
   [06-verification.md](06-verification.md)
 - **Runtime Caps (provisional W7)**: `<=6` threads, `<=12/44/66 MiB` steady-state RSS, `<=346` FDs, `<=8.5 MiB` bin /
   `<=95 MiB` img, `<=8.0s` stop — [bench-fuzz-soak.md](06-verification/bench-fuzz-soak.md)

@@ -2,7 +2,7 @@
 
 Single source of truth for deliberate behavioral deltas (`DIFF-01..DIFF-76`), `port` anti-patterns eliminated in the
 pure-Rust rewrite, and preserved `UPSTREAM_BUGS.md` / `DECISIONS.md` / `DEVIATIONS.md` findings (`port` @ `ab9000611`,
-`GATE-F123` `aa3121a94` on code `58b65ed`, `upstream` `4.1.4` @ `a6d907d`). For `VpnStrict` 8-vector controls, see
+`GATE-F123` `aa3121a94` on code `58b65ed`, `upstream` `4.1.4` @ `a6d907d9e`). For `VpnStrict` 8-vector controls, see
 [privacy-hardening.md](../02-architecture/privacy-hardening.md). For RPC parity, see
 [rpc-catalog.md](../01-upstream/rpc-catalog.md).
 
@@ -10,7 +10,7 @@ pure-Rust rewrite, and preserved `UPSTREAM_BUGS.md` / `DECISIONS.md` / `DEVIATIO
 
 ## 1. Deliberate Delta Table (`DIFF-01..DIFF-76`, Active Beyond Stock `4.1.4`)
 
-Strictly `1` atomic change + `1` restore rule per row (`56` `Both` + `20` `VpnStrict` = `76`). Container `entrypoint`
+`1` focused behavioral delta + `1` restore rule per row (`56` `Both` + `20` `VpnStrict` = `76`). Container `entrypoint`
 setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy paused torrent status `0` match
 `port`/`upstream` directly (parity, not deltas).
 
@@ -23,7 +23,7 @@ setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy
 | `DIFF-05` | `subprocess-posix.cc:67,78` full env | `env_clear()`+`PATH`/`TZ`/`10` `TR_*` | Both | None |
 | `DIFF-06` | `subprocess-posix.cc:35,78,126` SIGCHLD+waitpid | execvp+Child::wait() in DnsProcPool(2)* | Both | None |
 | `DIFF-07` | `web.cc:647-649` accepts `socks4/4a/5` | `socks5h://`/`http(s)://` only (`F-1`) | Both | None (`F-1`) |
-| `DIFF-08` | Unparsable `rpc_bind_address` (`:994-1000`)* | Fail-closed startup error | Both | Omit/valid IP |
+| `DIFF-08` | Unparsable `rpc_bind_address` (`:994-1000`)* | Fail-closed startup error | Both | None |
 | `DIFF-09` | Libcurl fetches self-RPC (`F-26`)* | Blocks self-RPC targets* | Both | `--allow-any-fetch-target` |
 | `DIFF-10` | Libcurl fetches link-local/mcast* | Blocks link-local/mcast* | Both | `--allow-any-fetch-target` |
 | `DIFF-11` | `CURLOPT_AUTOREFERER=1L` (`web.cc:577`)* | Omits `Referer` on 3xx (10-hop cap kept)* | Both | None |
@@ -47,7 +47,7 @@ setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy
 | `DIFF-29` | `web-utils.cc:447` logs malformed URL | `tracker_log_name` strips query/frag/user | Both | None |
 | `DIFF-30` | `unix:` RPC socket without `FD_CLOEXEC` | Enforces `CLOEXEC` (`<108B`/`0o750` parity)* | Both | None |
 | `DIFF-31` | `crypto-utils.cc:99` early-exit compare | `subtle` const-time XOR fold (`A12-B8`) | Both | None |
-| `DIFF-32` | Global `login_attempts_` (`rpc-server.h:62`)* | Per-IP 4096-IP LRU 300s decay (off def) | Both | None |
+| `DIFF-32` | Global `login_attempts_` (`rpc-server.h:210`)* | Per-IP 4096-IP LRU 300s decay (off def) | Both | None |
 | `DIFF-33` | `libevent` unbounded HTTP RPC header limit | `16 KiB` RPC header cap -> HTTP `431` | Both | None |
 | `DIFF-34` | `libevent` default HTTP RPC body limit | `32 MiB` RPC body cap -> HTTP `413` | Both | None |
 | `DIFF-35` | Unbounded JSON-RPC batch | `256`-element JSON-RPC batch cap | Both | None |
@@ -63,13 +63,13 @@ setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy
 | `DIFF-45` | Ships `transmission-{remote,create,edit,show}` | `utils/` CLI binaries omitted | Both | None (`Q-04`) |
 | `DIFF-46` | Ships `{entrypoint,healthcheck}.sh` + `jq` | `entrypoint` & `--healthcheck` (no `sh`/`jq`) | Both | None |
 | `DIFF-47` | `healthcheck.sh` probes TCP v4/v6 only | `--healthcheck` adds `unix:` RPC probe | Both | None |
-| `DIFF-48` | `rpc-server.cc:653-655,704-713` 10x5s retry | Unavailable RPC bind fails closed at startup | Both | None |
+| `DIFF-48` | `rpc-server.cc:653-713` 10x min(5s*n,60s) | Unavailable RPC bind fails closed at startup | Both | None |
 | `DIFF-49` | `evhttp` unbounded RPC connections | Caps RPC server at 64 concurrent conns | Both | None |
 | `DIFF-50` | `session_mutex_` blocks RPC on queue | `EngineHandle` full inbox (64) -> HTTP 503 | Both | None |
-|`DIFF-51`|Invalid/unusable peer bind (`ip-cache:201`)*|Peer bind fails closed (`BindFailed`)|Both|Omit/valid bind|
-| `DIFF-52` | `web.cc:652-653` proxy env vars | `HTTP(S)_PROXY`/`ALL_PROXY` env fail closed | Both | Use `proxy_url` |
-| `DIFF-53` | `libcurl` negotiates HTTP/2 + ALPN | HTTP/1.1 only (`hyper` http1 outbound + RPC) | Both | None |
-| `DIFF-54` | `libcurl` 60s internal DNS cache | Zero internal DNS cache (`DnsProcPool` per dial) | Both | None |
+| `DIFF-51` | Unparsable peer bind (`ip-cache:201`)* | Peer bind fails closed (`BindFailed`) | Both | None |
+| `DIFF-52` | `web.cc:652-653` proxy env vars | `HTTP(S)_PROXY`/`ALL_PROXY` env fail closed | Both | None |
+| `DIFF-53` | `libcurl` negotiates HTTP/2 + ALPN* | HTTP/1.1 only (`hyper` http1 outbound + RPC) | Both | None |
+| `DIFF-54` | `libcurl` 3600s DNS cache* | Zero internal DNS cache (`DnsProcPool` per dial) | Both | None |
 | `DIFF-55` | `session.cc:489` omits `preferred_transports` | Accepts `TR_SETTING_PREFERRED_TRANSPORTS`* | Both | None |
 | `DIFF-56` | Docs omit PSL license (`libpsl` pkg) | Ships `/usr/share/doc/transmission/PSL-LICENSE` | Both | None |
 | `DIFF-57` | Fetches private LAN (`F-26`)* | Blocks private LAN (`--allow-private-fetch`)* | VpnStrict | Private/any* |
@@ -112,10 +112,15 @@ target-IP and self-RPC checks (`DIFF-09`/`10`/`57`) ONLY, NOT `DIFF-11`/`12`/`13
 policy to proxy (`0` fallback), while `rusty-vpn-sidecar` owns OS `UDP/TCP 53` + kill-switch. `DIFF-25`:
 `peer-msgs.cc:1388-1391` warns then falls through (`:1398-1412`) to parse unsolicited `ut_metadata`; rewrite drops
 without parsing. `DIFF-30`: `<108B` (`rpc-server.cc:101-108`) and `0o750` (`rpc-server.h:73`) are parity; delta is
-`FD_CLOEXEC` (`A05-B12`). `DIFF-32` stays off by default (`rpc-server.h:62`). `DIFF-36`: `rpcimpl.cc:2927-2958`
-(`UB-rpc-401`). `DIFF-48`: `rpc-server.cc:653-655,704-713` retries `10x5s` then runs without RPC; rewrite fails closed
-at startup. `DIFF-51`: `upstream/libtransmission/session.cc:455` + `upstream/libtransmission/ip-cache.cc:201` fall back
-to `0.0.0.0`/`::`; rewrite fails closed (`BindFailed`) on invalid or unavailable explicit v4/v6 peer bind. `DIFF-55`:
+`FD_CLOEXEC` (`A05-B12`). `DIFF-32`: `is_anti_brute_force_enabled` defaults `false` (`rpc-server.h:62`) with global
+`login_attempts_` (`:210`); rewrite uses per-IP `4096`-IP LRU (off by default). `DIFF-36`: `rpcimpl.cc:2927-2958`
+(`UB-rpc-401`). `DIFF-48`: `rpc-server.cc:653-655,704-713` retries `10x` with delay `min(5s * n, 60s)`
+(`5, 10 .. 50s`) then runs without RPC; rewrite fails closed at startup. `DIFF-51`:
+`upstream/libtransmission/session.cc:455` + `ip-cache.cc:201` fall back to `0.0.0.0`/`::` ONLY on unparsable bind
+addresses (not unavailable sockets); rewrite fails closed (`BindFailed`) on unparsable or unavailable explicit v4/v6
+peer bind. `DIFF-53`: upstream curl already forces HTTP/1.1 for buggy curl versions (`web.cc:451,668-670`) and RPC is
+HTTP/1.1 in both; rewrite uses HTTP/1.1 exclusively (`hyper` `http1`). `DIFF-54`: `DnsCacheTimeoutSecs = 60 * 60`
+(`3600s`) at `upstream/libtransmission/web.cc:445,576`. `DIFF-55`:
 `SettingsSchema` accepts `TR_SETTING_PREFERRED_TRANSPORTS` despite `session.cc:489` erasing `preferred_transports` from
 `-d`. `DIFF-60..63`/`72`/`73`/`75`/`76`: `DIFF-60..63` confine `AddSource::Path`, `torrent_add.download_dir` across all
 `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`), `set_location`, `free_space`, and

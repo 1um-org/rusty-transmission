@@ -37,7 +37,7 @@ and these exact **`31`** files (zero root `rust-toolchain.toml`, zero root `.doc
   - `vendor/`: Generated at `W0-B5` for offline `--locked --offline` builds.
   - `tools/advisory-db/`: Offline RustSec snapshot copied/staged in repo at `W0-A1` (`SNAPSHOT 2026-11-17`, commit
     `233155b4025b854c68a4b199c0e32d7fd53291a2`, depth-1 worktree without `.git`); offline `cargo-deny` starts `W0-C1`.
-  - `upstream/`: Read-only Transmission 4.1.4 git submodule (`a6d907d9ea2313143af714d7830feb6c1b60b84c`).
+  - `upstream/`: Read-only Transmission 4.1.4 git submodule (`a6d907d9e`).
   - `rewrite-plan/`: Plan documents including `05-waves/task-dag.json`.
   - `crates/tr-codec/tests/fixtures/`: Static binary test fixtures created by `W1-C1`.
 
@@ -101,10 +101,11 @@ measured at `W0-C1`; `xtask tier t0 --card ID` fails if `0` tests ran):
 
 ## 5. `xtask tls-floor` & Excluded `fuzz/` Isolation
 
-- **W0 `xtask tls-floor` (`graviola` CPU Floor & `W0-B5` Host Toolchain Proof)**:
-  - Before switching `.cargo/config.toml` offline at `W0-B5`, verifies host toolchain readiness: `qemu-x86_64`/
-    `qemu-aarch64` (or native multi-arch container builders), pinned `nightly-2026-11-10`, `cargo-fuzz`, and
-    `fuzz/vendor/` pre-fetch/pin (for `W8` offline fuzz builds).
+- **W0 `xtask tls-floor` (`graviola` CPU Floor & `W0-B5` Host Pre-Stage)**:
+  - During `W0-B5` online setup (before offline gates start and `.cargo/config.toml` switches offline), install and
+    pre-stage pinned `nightly-2026-11-10` (`rustup toolchain install`), `cargo-fuzz`, and QEMU (`qemu-x86_64`/
+    `qemu-aarch64` or native multi-arch builder) into the host/CI builder tools layer alongside `vendor/` and
+    `fuzz/vendor/`, then verify readiness so `W0-C1..W9` gates remain 100% offline.
   - Runs the `W0-B5` full-closure probe and verifies `rustls-graviola` (`graviola`) under QEMU for both
     `linux/amd64` and `linux/arm64`: at-floor CPUs complete TLS handshakes; below-floor CPUs return clean
     `EngineError::TlsCpuFloor` from `tr-engine::net::tls` startup probe with zero `SIGILL`.

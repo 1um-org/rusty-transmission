@@ -99,8 +99,7 @@ sequence:
 5. **`DiskPool` drain & bounded shutdown**: Because `tokio::task::spawn_blocking` tasks cannot be aborted once started,
    `Engine::close(deadline)` drains `DiskPool(3)` durable saves first within `<=8.0s` (aborting active verify
    generation), evicts all `32`-FD LRU handles, drops queued (unstarted) `DnsProcPool(2)` work, logs/records any active
-   stalled `DnsProcPool(2)` count in `CloseReport`, and hands `ConfigLock` back to the sync owner (`DaemonApp::run`,
-   `tr-harness`, or `shutdown_barrier.rs` `#[test]`) for `runtime.shutdown_timeout(remaining)` and drop (see §5.2).
+   stalled `DnsProcPool(2)` count in `CloseReport`, and hands `ConfigLock` back per §5.2.
 
 ---
 

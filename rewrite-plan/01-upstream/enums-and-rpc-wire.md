@@ -9,16 +9,20 @@ runtime behavior in `upstream/`. Complements [rpc-catalog.md](rpc-catalog.md) an
 (`upstream/libtransmission/serializer.h`). String matching trims (`tr_strv_strip`) and lowercases (`tr_strlower`).
 
 - **`encryption`** (`tr_encryption_mode`, `upstream/libtransmission/serializer.cc:99-151`, `transmission.h:74-79`,
-  `api-compat.cc:395-401,694-725`): writes `"required"` / `"preferred"` / `"allowed"` (Tr4 settings file writes int
-  `2` / `1` / `0`); loads `"required"`=`2`, `"preferred"`=`1`, `"allowed"`=`0`, or int `0..2`. Legacy RPC word
-  `"tolerated"` maps to `"allowed"`.
+  `api-compat.cc:395-401,694-725,821-829`): writes `"required"` / `"preferred"` / `"allowed"` (Tr4 settings file writes
+  int `2` / `1` / `0`); loads `"required"`=`2`, `"preferred"`=`1`, `"allowed"`=`0`, or int `0..2`. Legacy RPC mapping is
+  bidirectional: `Tr5` incoming `"tolerated"` -> `"allowed"` AND `Tr4` outgoing `"allowed"` -> `"tolerated"`
+  (`api-compat.cc:821-829`).
 - **`preallocation`** (`tr_open_files::Preallocation`, `upstream/libtransmission/serializer.cc:268-312`,
   `open-files.h:27-32`): writes int `0`/`1`/`2`; loads `"off"`/`"none"`=`0`, `"fast"`/`"sparse"`=`1`, `"full"`=`2`, or
   int `0..2`.
 - **`preferred_transports`** (`tr_preferred_transport`, `upstream/libtransmission/serializer.cc:316-406`,
-  `peer-io.h:55-60`, `session.h:408-418`, `session.cc:489,940-985`): writes `["utp","tcp"]`; loads array (`<=2` items,
-  no duplicates; any bad item rejects the whole field) or single `"utp"`=`0` / `"tcp"`=`1` / int `0..1`. Defaults strip
-  it so `fixup_from_preferred_transports` / `fixup_to_preferred_transports` (`utp` first, `tcp` last) sync booleans.
+  `peer-io.h:55-60`, `session.h:408-418`, `session.cc:489,940-985`): writes `["utp","tcp"]`; loads array (loop runs over
+  `min(size, 2)` at `serializer.cc:358`, so `>2` items truncate to first two and succeed if valid without duplicates;
+  `[]` is valid; any invalid/duplicate item in first two rejects the field) or single `"utp"`=`0` / `"tcp"`=`1` / int
+  `0..1`. Presence precedence (`session.h:408-418`): when key `preferred_transports` is present in loaded map,
+  `fixup_from_preferred_transports()` derives booleans from list; when absent, `fixup_to_preferred_transports()`
+  rebuilds list from booleans (`utp` first, `tcp` last).
 - **`message_level` / `--log-level`** (`tr_log_level`, `upstream/libtransmission/serializer.cc:155-201`,
   `log.cc:306-341`, `log.h:17-42`, `upstream/daemon/daemon.cc:735-745`): writes int `0..6`; loads `"off"`=`0`,
   `"critical"`=`1`, `"error"`=`2`, `"warn"`=`3`, `"info"`=`4`, `"debug"`=`5`, `"trace"`=`6`, or int `0..6`.
@@ -92,11 +96,13 @@ runtime behavior in `upstream/`. Complements [rpc-catalog.md](rpc-catalog.md) an
 - **HTTP bodies & headers (`upstream/libtransmission/rpc-server.cc:182-204,232-305,380-384,538-539`)**:
   - Every `handle_request` reply adds `Server: Transmission`, `X-Frame-Options: SAMEORIGIN`, and
     `Content-Security-Policy: frame-ancestors 'self'`.
-  - `send_simple_response` emits body `<h1>%d: %s</h1>%s` using `tr_webGetResponseStr(code)` (`web-utils.cc:39-149`).
+  - `send_simple_response` (`rpc-server.cc:189-204`) emits `<h1>%d: %s</h1>%s` via `tr_webGetResponseStr(code)`
+    (`web-utils.cc:39-149`): `401` empty body (`:578`), `421` DNS-rebinding HTML (`:600-613`), `409` CSRF HTML
+    (`:619-635`), and `404` raw URI echo (`:649`).
   - JSON RPC replies emit `Content-Type: application/json; charset=UTF-8` (`:382`); `make_response` (libdeflate level
     `6`) adds `Content-Encoding: gzip` if `Accept-Encoding` contains `"gzip"` and `0 < compressed < raw` (`:232-272`).
   - `serve_file` emits UTC `Date` and `Expires` (`now + 86400`) via `fmt::gmtime(now)` with `"{:%a %b %d %T %Y%n}"`
-    (`:274-278,298-300`).
+    (ends in `\n`, `:274-278,298-300`).
 - **HTTP methods (`501` vs `405`, `upstream/libtransmission/rpc-server.cc:282-288,390-399,785`,
   `upstream/third-party/libevent/http.c:3481-3486`)**:
   - `evhttp_set_allowed_methods(httpd, GET | POST | OPTIONS)` rejects any other method (`PUT`, `DELETE`, `HEAD`, etc.)
@@ -114,21 +120,30 @@ runtime behavior in `upstream/`. Complements [rpc-catalog.md](rpc-catalog.md) an
 - **Bind retry (`upstream/libtransmission/rpc-server.cc:653-655,704-715,796-816`)**: retries up to
   `ServerStartRetryCount = 10` times with delay `min(5s * counter, 60s)`; on exhaustion, logs error and leaves the
   session running without RPC.
-- **JSON-RPC 2.0 dispatch, envelope & `[]` batch
-  (`upstream/libtransmission/rpcimpl.cc:100-177,208-232,2816-2887,2927-2958,2974-2986`)**:
+- **JSON-RPC 2.0 dispatch, envelope, errors & `[]` batch
+  (`upstream/libtransmission/rpcimpl.cc:59-177,208-232,2816-2887,2927-2958,2974-2986`)**:
   - Envelope: `{"jsonrpc":"2.0","result":{...},"id":...}` or `{"jsonrpc":"2.0","error":{"code":N,"message":"...",`
     `"data":{"error_string":"...","result":{...}}},"id":...}` (`data` omitted when empty).
+  - Error `message` strings (`rpcimpl.cc:59-96`): `"Parse error"`, `"Invalid Request"`, `"Method not found"`,
+    `"Invalid params"`, `"Internal error"`, `"success"`, `"error setting announce list"`, `"Invalid tracker list"`,
+    `"path is not absolute"`, `"unrecognized info"`, `"system error"`, `"file index out of range"`,
+    `"piece index out of range"`, `"HTTP error from backend service"`, `"invalid or corrupt torrent file"`.
   - Valid `id`: string, number (int/double), or `null`; invalid `id` yields `-32600` (`INVALID_REQUEST`) with
     `"id":null`. Absent `jsonrpc` (non-batch) runs Tr4 `api_compat` translation (`:2849-2865`).
   - Notifications (`is_jsonrpc && !id.has_value()`) with `!has_side_effects` short-circuit (`:2899-2916`); all
     notifications yield empty `tr_variant` -> HTTP **`204`** (`rpc-server.cc:374-378`).
   - Empty batch `[]`: `tr_rpc_request_exec_batch` loops `0` times (`:2929-2956`), never invoking callback (no reply).
-- **`port_test` `ip_protocol` (`upstream/libtransmission/rpcimpl.cc:1507-1547`)**: optional `"ipv4"` or `"ipv6"`
-  (echoed in `ip_protocol` output); other strings return `INVALID_PARAMS` `"invalid ip protocol string"`. Checks `body`
-  starts with `'1'` (`20s` timeout).
-- **`tracker_replace` layout (`upstream/libtransmission/rpcimpl.cc:1200-1225`)**: flat vector
-  `[id0, url0, id1, url1, ...]` iterated with `i += 2` while `i + 1 < size`; `(int64_t, string)` pairs call
-  `ann.replace(id, url)`.
+- **`port_test`, `torrent_add` & `tracker_*` (`upstream/libtransmission/rpcimpl.cc:1176-1249,1389-1396,1507-1547,
+  1848-1874`):**
+  - `port_test` (`:1507-1547`): fetches `https://portcheck.transmissionbt.com/{port}` (`20s` timeout), checks body
+    starts with `'1'`. Optional `ip_protocol` `"ipv4"`/`"ipv6"` is echoed; other strings return `INVALID_PARAMS`
+    `"invalid ip protocol string"`.
+  - `torrent_add` (`:1848-1874`): `filename` precedence is curl URL -> existing file -> magnet link; `metainfo` base64
+    is used **only** when `filename` is empty.
+  - `tracker_add` (`:1176-1198`) calls `ann.add(url)` per string and `tracker_remove` (`:1227-1249`) calls
+    `ann.remove(id)` per int (`SET_ANNOUNCE_LIST` if unchanged); `tracker_replace` (`:1200-1225`) iterates flat
+    `[id0, url0, id1, url1, ...]` (`i += 2`); `tracker_list` (`:1389-1396`) calls `set_announce_list()`
+    (`INVALID_TRACKER_LIST` on failure).
 
 ## 4. Config, Stats & Logging Runtime Details
 

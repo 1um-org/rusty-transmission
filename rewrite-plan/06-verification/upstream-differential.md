@@ -113,7 +113,7 @@ network against C++ `4.1.4` (`oracle.rs`) and `transmission-daemon` across **bot
   - **Reviewed literals only (`F-16`)**: The harness enforces structural predicates first (sorted keys, equal gunzip
     payload, fixture filename); expected literals are committed only via reviewed repository changes, never
     auto-copied.
-  - **`--inject-diff` negative gate (`T1`/`T2`)**: Mutates an uncovered JSON pointer (`rpc_diff_tests.rs`) and asserts
+  - **`--inject-diff` negative gate (`T1` only)**: Mutates an uncovered JSON pointer (`rpc_diff_tests.rs`) and asserts
     `rpc-diff` exits `1`.
 
 ### Key Covered Corpus Cases & Profile Deltas ([deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md))

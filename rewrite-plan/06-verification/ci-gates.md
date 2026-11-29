@@ -13,9 +13,9 @@ and `vendor/`, see [supply-chain.md](../04-dependencies/supply-chain.md); for `t
   builds/tests run **`--locked --offline`** against `vendor/` via phase-2 `.cargo/config.toml` (defining
   `[alias] xtask = "run --package xtask --locked --offline --"`; phase-1 omits `--locked --offline`, zero
   `RUST_TEST_THREADS=1` override).
-- **`W0-B5` Toolchain Proof (Pre-Offline)**: Before switching `.cargo/config.toml` offline, `W0-B5` verifies
-  `qemu-x86_64`/`qemu-aarch64` (or native multi-arch builders), `nightly-2026-11-10`, `cargo-fuzz`, and `fuzz/vendor/`
-  pre-fetch/pin alongside `vendor/`, `Cargo.lock`, and `fuzz/Cargo.lock`.
+- **`W0-B5` Toolchain Pre-Stage (Online Setup)**: Before switching `.cargo/config.toml` offline, `W0-B5` installs and
+  pre-stages `nightly-2026-11-10`, `cargo-fuzz`, and `qemu-x86_64`/`qemu-aarch64` (or native builders) into the
+  builder/CI tools layer alongside `vendor/`, `fuzz/vendor/`, `Cargo.lock`, and `fuzz/Cargo.lock`.
 - **Zero Optional Workspace Features**: There are **0 optional workspace Cargo features** (single default workspace
   configuration — no `--all-features` / `--no-default-features` matrix).
 - **Zero `arm64` Skips**: Both **`linux/amd64`** and **`linux/arm64`** execute identical `T1..T3` gates.
@@ -75,7 +75,8 @@ Unified trigger: `cargo xtask tier t2 [--milestone <w0|w2..w7>]` (all `--locked 
 | `W4-C1` (`peer/`) | `cargo test -p tr-engine --test peer_handshake_mse --test utp_loopback --locked --offline` |
 | `W5-C1` (`session/`/`privacy`) | `cargo test -p tr-engine --test verify_resume --test shutdown_barrier` |
 | *(W5-C1 cont.)* | `--test privacy_profiles --locked --offline` |
-| `W6-C1` (`daemon/`/`docker/`/`sbom`) | `cargo test -p transmission-daemon --tests --locked --offline` |
+| `W6-C1` (`daemon/`/`docker/`/`sbom`) | `cargo test -p transmission-daemon --test cli_flags --test entrypoint` |
+| *(W6-C1 cont.)* | `--test healthcheck --test rpc_compat --test rpc_security --test signals --locked --offline` |
 | *(W6-C1 cont.)* | `cargo xtask image` && `cargo xtask sbom --check` |
 | `W7-C1` (`rpc`/`net`/`harness`) | `tr-harness rpc-diff --profiles both` && `tr-harness disk-compat` |
 | *(W7-C1 cont.)* | `tr-harness swarm` && `tr-harness docker-smoke` && `tr-harness privacy-netns` |
@@ -104,7 +105,8 @@ cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent s
 | `rpc-diff` | `--profiles <both\|compat\|strict>`, `--inject-diff` (`T1` negative gate, `exit 1`) |
 | `disk-compat` | `--profiles <both\|compat\|strict>` (bidirectional C++ `4.1.4` disk/state/lock parity) |
 | `swarm`, `docker-smoke`, `privacy-netns` | `52`-scen swarm; smoke (`--local-selftest` in Step 7); Linux `V1..V8` |
-| `soak`, `bench` | `--hours <N>` (`24`, `UdpMode::Relay`); `--runs <N>` (`7`), `--port-image <ref>` (opt.) |
+| `soak` | `--hours <N>` (`24`, `UdpMode::Relay`) |
+| `bench` | `--runs <N>` (7), `--cpus <N>` (2), `--ram-mib <N>` (2048), `--port-image <ref>` (opt., user-supplied) |
 | `real-torrent` | `--torrent <path>` (manual user-only Sintel), `--local-selftest` (offline internal dry-run) |
 
 ## 3. Offline Supply-Chain & `cargo xtask audit` Gate (`F-5`)

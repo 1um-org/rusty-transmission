@@ -11,13 +11,13 @@ ceilings, see [../02-architecture/enforcement-budgets.md](../02-architecture/enf
 
 `tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against the C++ `4.1.4` oracle
 (`RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`, `rusty-transmission/reference:4.1.4`) as the **sole binding pass/fail
-baseline**. When `--port-image <ref>` is supplied, it also runs an **optional informational comparison** against `port`
+baseline**. When a user supplies `--port-image <ref>`, it runs an **optional informational comparison** against `port`
 (`ab9000611`, zero unbuilt `port` blocker). Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture
 skips**:
 
-- **Execution Protocol**: `1` untimed warmup + `7` rotating runs (alternating C++ / Rust, plus `port` if
-  `--port-image` is given), pinned container limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}`
-  sampling.
+- **Execution Protocol**: `1` untimed warmup + `7` rotating runs (alternating C++ / Rust, plus `port` when
+  user-supplied `--port-image <ref>` is passed), pinned limits `--cpus 2 --ram-mib 2048`, `1 Hz`
+  `/proc/<pid>/{status,stat,fd}` sampling.
 - **Stability Gate**: If coefficient of variation **`CV > 5%`** on any primary metric, `bench` aborts and reruns all
   `7` runs.
 - **Provisional Targets & RSS Reconciliation**: All thresholds below are provisional W0/W7-measured targets.
@@ -89,7 +89,7 @@ done
 |---|---|---|
 | **RSS Linear Slope** | `<= 0.20 MiB/h` (least-squares over 24h & tail 6h) | `> 0.25 MiB/h` |
 | **RSS Start-to-End Delta** | `<= 8 MiB` | `> 8 MiB` |
-| **RSS Peak** | `< 66 MiB` steady-state (`4 MiB` cache; `64+12+12M` burst) | `>= 66 MiB` |
+| **RSS Peak** | `<= 66 MiB` steady-state (`4 MiB` cache; `64+12+12M` burst) | `> 66 MiB` |
 | **OS Threads** | `<= 6` | `> 6` |
 | **Open FDs** | `<= 75` steady-state, `<= 346` peak | `> 346` peak |
 | **Shutdown Stop** | `<= 8.0s` save-first flush on `SIGTERM` | `> 8.0s` |

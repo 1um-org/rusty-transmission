@@ -1,6 +1,6 @@
 # Upstream Transmission `4.1.4` Baseline
 
-Baseline: Transmission `4.1.4` (`upstream/` @ `a6d907d9ea2313143af714d7830feb6c1b60b84c`;
+Baseline: Transmission `4.1.4` (`upstream/` @ `a6d907d9e`;
 `upstream/CMakeLists.txt:95-99`: `TR_VERSION_MAJOR "4"`, `MINOR "1"`, `PATCH "4"`, `DEV FALSE`).
 This chapter documents the C++17 `libtransmission` + `daemon` baseline targeted by the pure-Rust rewrite.
 

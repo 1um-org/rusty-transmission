@@ -87,7 +87,12 @@ Plain BT handshake (`HandshakeName = 19 || "BitTorrent protocol"`, `20`B; `Hands
   send MSE `Ya` (`:873-876`). Mode rules: `crypto_provide()` (`:748-765`), `get_crypto_select()` (`:767-798`), plain
   reject (`:254-258`), plain fallback (`:695-700`). Initiator rejects `(crypto_select & crypto_provide) == 0`
   (`:198-202`); responder rejects `crypto_select == 0` (`:539-548`). Outgoing uTP `AwaitingYb` errors call
-  `set_utp_failed` only on `ETIMEDOUT` or `ECONNREFUSED` (`:669-672`) and retry TCP via `io->reconnect()` (`:674-686`).
+  `set_utp_failed` only on `ETIMEDOUT` or `ECONNREFUSED` (`:669-672`); however, `ST_RESET` sets `conn->state = CS_RESET`
+  (or `CS_DESTROY` if `CS_FIN_SENT`) **before** the `conn->state == CS_SYN_SENT` check (`utp_internal.cpp:2872-2878`),
+  so reset always reports `UTP_ECONNRESET` (`ECONNRESET`, never `ECONNREFUSED`), meaning `set_utp_failed` fires on
+  timeout (`ETIMEDOUT`) only. On uTP->TCP retry after `io->reconnect()`, outgoing handshake sends `Ya` again when
+  `encryption_mode_ != TR_CLEAR_PREFERRED`, or plain 68B handshake (`retry_plain()`) in `TR_CLEAR_PREFERRED`
+  (`handshake.cc:676-685`).
 
 ---
 
@@ -111,12 +116,13 @@ big-endian multi-byte fields:
 
 - **Packet Types (`utp_internal.cpp:150-157,1787`):** `ST_DATA = 0`, `ST_FIN = 1`, `ST_STATE = 2`, `ST_RESET = 3`,
   `ST_SYN = 4`, `ST_NUM_STATES = 5` (packets with `type >= 5` are dropped).
-- **Connection IDs (`utp_internal.cpp:2528-2548,2739,2773-2777,2809-2823,2951,2980`):**
-  - Dialer (`utp_connect`): picks unique 16-bit `conn_seed`, sets `conn_id_recv = conn_seed`,
-    `conn_id_send = conn_seed + 1`. `ST_SYN` places `conn_id_recv` in `connid` (`:2777`); other outbound packets place
-    `conn_id_send` (`:780`).
+- **Connection IDs & `ST_SYN` Caps (`utp_internal.cpp:2528-2548,2739,2764-2777,2809-2823,2951-2980`):**
+  - Dialer (`utp_connect`): sets random `seq_nr` via `utp_call_get_random` (`:2764`), picks unique 16-bit `conn_seed`,
+    sets `conn_id_recv = conn_seed`, `conn_id_send = conn_seed + 1`. `ST_SYN` puts `conn_id_recv` in `connid`
+    (`:2777`); other outbound packets place `conn_id_send` (`:780`).
   - Acceptor (`utp_process_udp`): on `ST_SYN` with `id = pf1->connid`, rejects duplicate `(addr, id + 1)` (`:2951`),
-    sets `conn_id_recv = id + 1`, `conn_id_send = id` (`:2980`).
+    drops incoming `ST_SYN` if `utp_sockets.size() > 3000` (`:2960`), and sets `conn_id_recv = id + 1`,
+    `conn_id_send = id` (`:2980`).
   - `ST_RESET` (`LookupAdjacent`, `:2809-2823,2866-2880`): matches `(addr, id)`, `(addr, id + 1)` with `conn_id_send`,
     or `(addr, id - 1)` with `conn_id_send`.
 
@@ -152,17 +158,21 @@ big-endian multi-byte fields:
   `mtu_last = (mtu_floor + mtu_ceiling) / 2` and stops once `mtu_ceiling - mtu_floor <= 16`
   (`mtu_last = mtu_ceiling = mtu_floor`, re-probe in `30 min`, `:1310-1318`).
 - **SACK & `MAX_EACK = 128` (`utp_internal.cpp:137-142,788-823,1446-1620,1836-1875,1991-1994,2293-2295`):**
-  - Outbound (`send_ack`, `:788-823`): emits `ext = 1`, `ext_next = 0`, `ext_len = 4`, `acks[0..3]` (32-bit mask for
-    `ack_nr + 2..`, up to `min(30, inbuf.size())` bits).
+  - Outbound (`send_ack`, `:788-823`): sent only when `reorder_count != 0 && state < CS_GOT_FIN` (never on `synack`);
+    emits `ext = 1`, `ext_next = 0`, `ext_len = 4`, `acks[0..3]` (32-bit mask up to `min(30, inbuf.size())` bits) where
+    bit `i` in `acks[i/8]` LSB-first (`1 << (i & 7)`) marks `ack_nr + 2 + i`.
   - Inbound extension loop (`:1836-1875`): parses `ext_next = data[-2]`, `ext_len = data[-1]`, bounds-checked against
     `packet_end - data`. `case 1` records `selack_ptr = data` for **any** valid `ext_len` (never assume `4`B); `case 2`
     requires `ext_len == 8`. Passes `selack_ptr` and `selack_ptr[-1]` to `selective_ack_bytes` (`:1991-1994`) and
-    `selective_ack` (`:2293-2295`), using `MAX_EACK = 128` (`:1446,1460,1548-1551`) and resending `<= 4` pkts (`:1613`).
+    `selective_ack` (`:1448-1565,2293-2295`), scanning reverse `len*8 - 1 ..= 0`, using `MAX_EACK = 128`, and resending
+    `<= 4` pkts (`:1613`).
 - **LEDBAT (`utp_internal.h:42`, `utp_internal.cpp:44-65,1622-1717`):** `CCONTROL_TARGET = 100 * 1000` us (`100ms`),
   `MAX_CWND_INCREASE_BYTES_PER_RTT = 3000`, `CUR_DELAY_SIZE = 3`, `DELAY_BASE_HISTORY = 13` min,
   `MAX_WINDOW_DECAY = 100`ms, `MIN_WINDOW_SIZE = 10`, `DUPLICATE_ACKS_BEFORE_RESEND = 3`. Slow start exits at
   `ssthresh` or `our_delay > 0.9 * target` (`:1698-1710`); clock drift `< -200000` adds
-  `(-clock_drift - 200000) / 7` penalty (`:1654-1657`).
+  `(-clock_drift - 200000) / 7` penalty (`:1654-1657`). Gain (`:1670-1690`):
+  `scaled_gain = 3000 * (min(bytes_acked, max_window) / max(max_window, bytes_acked)) * (off_target / target)`,
+  clamped to `0` if `scaled_gain > 0` and `> 1000ms` since `last_maxed_out_window`.
 
 ### 2.4 `utp_read_drained()` & `UB-peer_io-001` (`peer-io.cc:455-458,731-770`, `peer-socket.cc:113-130`)
 
@@ -174,3 +184,24 @@ big-endian multi-byte fields:
   `n_read == 0` from `peer-socket.cc:113-130`) and drains `inbuf_` **without** calling `utp_read_drained()`. The remote
   sender stalls with `windowsize == 0` until libutp's `15s` `zerowindow_time` reset (`utp_internal.cpp:2156-2158`). The
   rewrite calls `utp_read_drained()` after bandwidth-pulse drains too.
+
+---
+
+## 3. Peer Wire Framing, Message IDs & Length Rules (`peer-msgs.cc:70-96,760-797`)
+
+- **BT Handshake Reserved Bits (`handshake.h:111-118`, `handshake.cc:718-724`):** `8`B (`64`-bit) `tr_bitfield` flags
+  after `HandshakeName`: sets `LtepFlag = 43` and `FextFlag = 61`, plus `DhtFlag = 63` when `mediator_->allows_dht()`.
+- **Framing & Length Validation (`peer-msgs.cc:70-96,760-797`):** `<4B BE len><1B id><payload>` (`len == 0` = keepalive;
+  `len` includes `1`B `id`). `is_message_length_correct()` accepts only:
+
+| Message IDs | Length Rule (`uint32_t len`) | Notes |
+|---|---|---|
+| `0` `Choke`, `1` `Unchoke`, `2` `Interested`, `3` `NotInterested` | `len == 1` | Header byte only |
+| `14` `FextHaveAll`, `15` `FextHaveNone` | `len == 1` | Fast-ext empty payload |
+| `4` `Have`, `13` `FextSuggest`, `17` `FextAllowedFast` | `len == 5` | `1`B ID + `u32` BE piece index |
+| `5` `Bitfield` | `!tor.has_metainfo() \|\| len == 1 + ((piece_count + 7) / 8)` | Exact byte-padded bitfield |
+| `6` `Request`, `8` `Cancel`, `16` `FextReject` | `len == 13` | `1`B ID + `3 x u32` (`idx,off,len`) |
+| `7` `Piece` | `(len - 9) <= BlockSize` (`16384`B) | `uint32` wrap rejects `len < 9` |
+| `9` `DhtPort` | `len == 3` | `1`B ID + `u16` BE UDP port |
+| `20` `Ltep` | `len >= 2` | `1`B ID + `1`B LTEP ext ID + payload |
+| Any other ID | Rejected (`false`) | Unrecognized message ID |

@@ -115,8 +115,8 @@
   (`UB-completion-001` + `verify_gen` barrier). `on_peer.rs` attaches handshakes, handles piece/metadata completions,
   and disconnects slow peers on full outbound queues. `mediators.rs` wires bounded discovery channels (DHT, LPD,
   trackers, portmap, blocklist). `listeners.rs` binds fail-closed TCP/UDP peer listeners. `session_core_tests.rs`
-  tests `init`, `<=8s` `Engine::close(deadline) -> (CloseReport, ConfigLock)` + sync caller `runtime.shutdown_timeout`
-  stalled-DNS check + post-`shutdown_timeout` `ConfigLock` drop, settings, timers, and `env_clear` hooks.
+  tests `init`, the `<=8.0s` `Engine::close` + stalled-DNS shutdown lifecycle in
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2, settings, timers, and `env_clear` hooks.
 - **Verify (T0)**: `cargo test -p tr-engine session_core_tests --offline`
 
 ### `W5-B4` — Single-Owner `SessionActor` Loop & Torrent Command Handlers
@@ -152,13 +152,11 @@
   - `crates/tr-engine/tests/privacy_profiles.rs` (`205`L)
 - **Objective & Edge Cases**: `verify_resume.rs` tests multi-file `256 KiB` SHA-1 verify, `.part` atomic rename, and
   legacy status `0` resume reload. `shutdown_barrier.rs` runs a synchronous `#[test]` with `current_thread` `Runtime`
-  (`max_blocking_threads(5)`, `<=6` OS threads), verifying `<=8.0s` `Engine::close(deadline)` ->
-  `(CloseReport, ConfigLock)`, `DiskPool(3)` drain, deterministic stalled-DNS `DnsProcPool(2)` `spawn_blocking` bound
-  via `runtime.shutdown_timeout(remaining)` outside `block_on`, `CloseReport` count, and post-`shutdown_timeout`
-  `ConfigLock` drop. `privacy_profiles.rs` executes the 8-vector `UpstreamCompat` vs `VpnStrict` leak audit across
-  `tr-engine`.
+  (`max_blocking_threads(5)`, `<=6` OS threads), verifying `DiskPool(3)` drain, deterministic stalled-DNS
+  `DnsProcPool(2)` `CloseReport` count, and the `<=8.0s` shutdown lifecycle in
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2. `privacy_profiles.rs` executes the
+  8-vector `UpstreamCompat` vs `VpnStrict` leak audit across `tr-engine`.
 - **Verify (T0)**:
 ```sh
-cargo test -p tr-engine --test verify_resume --test shutdown_barrier
---test privacy_profiles --offline
+cargo test -p tr-engine --test verify_resume --test shutdown_barrier --test privacy_profiles --offline
 ```

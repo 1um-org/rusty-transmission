@@ -26,7 +26,8 @@ created files sit in `owns_rs` or `owns_non_rust`.
   - `"depends_on"`: explicit array of ancestor card IDs (all ranges expanded, e.g., `W1-B4..B8` listed individually;
     `W2-B4` includes `["W2-A1", "W2-B1"]`; `W3-B3` depends on `["W3-A1", "W3-B1"]`, keeping `MaxW = 2` in `W3`).
   - `"read_only"`: array of existing `rewrite-plan/.../*.md` SSOT paths required by that card (no bare wave numbers
-    or card IDs).
+    or card IDs), plus any upstream/ paths and line ranges cited in the card, read-only, for behavior only (zero
+    guesswork).
   - `"owns_rs"`: array of `{"path": "<repo-rel>", "loc": <int>}` matching `02-architecture/tree-*.md` `1:1` (`<=225`L
     planned, `<=300`L hard gate).
   - `"owns_non_rust"`: array of repo-relative paths matching the `31`-file allowlist in

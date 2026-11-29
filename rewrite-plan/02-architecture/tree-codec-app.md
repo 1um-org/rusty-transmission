@@ -45,7 +45,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/compat/mod.rs` | `Style::{Tr4, Tr5}` incoming/outgoing/jsonrpc translator & `guess_error_code` | 185 |
 | `src/compat/rpc_keys.rs` | Sorted `212`-pair `RPC_KEYS` Tr4/Tr5 lookup table (`api-compat.cc`) | 225 |
 | `src/compat/session_keys.rs` | Sorted `139`-pair `SESSION_KEYS` + encryption/`wanted`/error value mappings | 175 |
-| `src/crypto/mod.rs` | `sha1`/`sha256` helpers, 768b DH (`crypto-bigint` `D-177`), const-time `ssha1` | 150 |
+| `src/crypto/mod.rs` | `sha1`/`sha256`, `pub mod dh768` (768b `crypto-bigint` `D-177`), const-time `ssha1` | 150 |
 | `src/crypto/stream.rs` | Safe RC4 (+`drop1024`), Castagnoli CRC32C (BEP 40), `xoshiro256**` PRNG | 135 |
 | `src/metainfo/mod.rs` | `TorrentMetainfo`, v1/hybrid hash, `sanitize_subpath` (`_`/`_.`/`_..`) + dup check | 155 |
 | `src/metainfo/torrent.rs` | Streaming `.torrent` decode, webseed insert fix, `makemeta` builder | 220 |
@@ -59,7 +59,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/wire/mod.rs` | Wire frame caps (`1M` LTEP, `32M` metadata) & codec exports | 85 |
 | `src/wire/bt_msg.rs` | BitTorrent peer wire frame codec (BEP 3/6/fast-ext) | 210 |
 | `src/wire/ltep.rs` | LTEP handshake, `ut_pex`, and `ut_metadata` codecs | 210 |
-| `src/wire/handshake_frame.rs` | Stateless 68B BT + MSE `crypto_provide`/select + `PadA..D` (`usize` bounds) | 150 |
+| `src/wire/handshake_frame.rs` | Owns stateless 68B BT+MSE encode/decode (`PadA..D`; `handshake::bt` = FSM) | 150 |
 | `src/wire/tracker_dht.rs` | BEP 15 UDP tracker & BEP 5/32 DHT KRPC message codecs | 220 |
 | `src/types_tests.rs` | Unit tests for `InfoHash`, `PeerId` mod-36, `CompactAddr`, `IpCidr`, and errors | 185 |
 | `src/crypto_tests.rs` | KAT vectors for SHA1/256, 768b DH, SSHA1 `ct_eq`, RC4, CRC32C, PRNG | 175 |
@@ -82,6 +82,9 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
 | **Subtotal (`58` files)** | **`38` src (`6,545`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,060** |
+
+- `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
+  bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
 ## 2. `crates/transmission-daemon` (`25` src + `5` unit + `6` integ = `36` `.rs`, `6,490`L, `W6`)
 

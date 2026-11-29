@@ -12,7 +12,9 @@ and for Rust replacements see [upstream-replacements.md](../04-dependencies/upst
 - **Bounds & BEP 27 Private Gate (`peer-msgs.cc:792-793,1137,1214-1216,1265,1388-1391`, `torrent-magnet.h:26-38`):**
   Upstream checks `len >= 2U` for `Ltep` and `size > 0` for metadata (`1 MiB` LTEP / `32 MiB` metadata caps in
   rewrite). On private torrents, `peer-msgs.cc:1388-1391` warns without returning on unsolicited `ut_metadata`
-  (**`DIFF-25`**). Full BEP 3/5/6/9/10 message tables and LTEP layouts live in [wire-mse-utp.md](wire-mse-utp.md).
+  (**`DIFF-25`**). BEP 3/5/6/fast-ext message IDs and per-message length rules (`peer-msgs.cc:70-96,760-797`)
+  live in [wire-mse-utp.md](wire-mse-utp.md) §3, while LTEP (`Handshake`/`ut_metadata`) and PEX (`ut_pex`) layouts
+  live in [dht-tracker-lpd.md](dht-tracker-lpd.md) §3.
 
 ## 2. MSE/PE (`peer-mse.{h,cc}`, `handshake.{h,cc}`)
 
@@ -50,7 +52,7 @@ and for Rust replacements see [upstream-replacements.md](../04-dependencies/upst
 ## 6. PEX, LPD, Portmap, Webseeds, Blocklists, Wildmat, URL/Proxy & Watchdir
 
 - **PEX (`peer-msgs.cc:191,752`):** `ut_pex` (`SendPexInterval = 90s`, `MaxPexPeerCount = 50U`), BEP 27 gated;
-  payloads in [wire-mse-utp.md](wire-mse-utp.md).
+  payloads in [dht-tracker-lpd.md](dht-tracker-lpd.md) §3.
 - **Trackers & LPD (`announcer*.cc`, `tr-lpd.cc`):** Tiered HTTP/HTTPS & BEP 15 UDP announces, multiscrape, retry
   backoff, and BEP 14 multicast LPD (`tor->allows_lpd()`); full spec in [dht-tracker-lpd.md](dht-tracker-lpd.md).
 - **Portmap (`port-forwarding*.cc`):** UPnP IGD (`miniupnpc`) and NAT-PMP

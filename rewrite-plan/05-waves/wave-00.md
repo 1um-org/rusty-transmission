@@ -114,10 +114,11 @@
 - **Read-Only Inputs**: [04-dependencies.md](../04-dependencies.md),
   [supply-chain.md](../04-dependencies/supply-chain.md), [ci-gates.md](../06-verification/ci-gates.md),
   [upstream-differential.md](../06-verification/upstream-differential.md)
-- **Objective & Edge Cases**: Prove host toolchains before switching offline (`qemu-x86_64`/`qemu-aarch64` or native
-  multi-arch builders, pinned `nightly-2026-11-10`, `cargo-fuzz`, and `fuzz/vendor/` pre-fetch/pin). Run transient
-  full-closure probe (including `fuzz/` `arbitrary` + `libfuzzer-sys` and `#![forbid(unsafe_code)]` macro check)
-  populating immutable `vendor/` and `fuzz/Cargo.lock`. Remove transient manifests, switch `.cargo/config.toml` to
+- **Objective & Edge Cases**: Install/pre-stage `nightly-2026-11-10`, `cargo-fuzz`, and `qemu-x86_64`/`qemu-aarch64`
+  (or native multi-arch builders) into the builder/CI tools layer during `W0-B5` online setup alongside `vendor/` and
+  `fuzz/vendor/` before switching `.cargo/config.toml` offline. Run transient full-closure probe (including `fuzz/`
+  `arbitrary` + `libfuzzer-sys` and `#![forbid(unsafe_code)]` macro check) populating immutable `vendor/` and
+  `fuzz/Cargo.lock`. Remove transient manifests, switch `.cargo/config.toml` to
   phase-2 `vendored-sources` + `[alias] xtask = "run --package xtask --locked --offline --"`, and run
   `cargo generate-lockfile --offline` for `W0` `members = ["xtask"]` so `W0-C1 --locked` passes. Add C++ `4.1.4` oracle
   `docker/reference/Dockerfile{,.dockerignore}` (`-ffp-contract=off` on `variant-json.cc`), built via

@@ -141,11 +141,10 @@
   `#[cfg(target_os = "linux")]` `inotify`, `upstream/daemon/daemon.cc:963,975-976`), case-insensitive
   `.torrent`/`.magnet`, `Retry` on transient errors, `.added` or delete, symlink skip in `VpnStrict`, and exports
   `#[doc(hidden)]` `pub mod {signals, watchdir, run}` in `lib.rs`. `signals.rs` handles `SIGHUP` reload,
-  `SIGINT`/`SIGTERM` `<=8.0s` stop, and safe child reaping. `run.rs` wires `DaemonApp::run`: builds `current_thread`
-  `Runtime` (`max_blocking_threads(5)`), runs the single-owner `ConfigLock` + `Engine::start`/`close` +
-  `runtime.shutdown_timeout(remaining)` lifecycle per
+  `SIGINT`/`SIGTERM` `<=8.0s` stop, and safe child reaping. `run.rs` wires `DaemonApp::run` (`current_thread`
+  `Runtime`, `max_blocking_threads(5)`), following the `ConfigLock` and `Engine` shutdown lifecycle in
   [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2 (`tr_engine::acquire_config_lock` via
-  `engine-boundary`), plus `LogRing`, `prctl(PR_SET_DUMPABLE, 0)`, pidfile, `sd_notify`.
+  `engine-boundary`), plus `LogRing`, `prctl(PR_SET_DUMPABLE, 0)`, pidfile, and `sd_notify`.
 - **Verify (`T0`)**: `cargo test -p transmission-daemon watchdir_tests --offline`
 
 ### `W6-C1` — `transmission-daemon` Integration Suites & Container/SBOM Gates
@@ -161,4 +160,8 @@
 - **Objective & Edge Cases**: Prove end-to-end `-d`/positional-arg `exit 1`, `PUID`/`PGID`, `TR_SETTING_*`, `0o600`,
   `EBUSY` `.bak`, TCP/IPv6/`unix:` `401`/`409`/`200` healthcheck, Tr4/Tr5 batch/`gzip`, `unix:` `<108B`/per-IP LRU/
   `404` XSS, `SIGHUP`/`<=8.0s` `SIGTERM`, plus `T2` `cargo xtask image` (`<=95M`/`<=8.5M`, `DT_NEEDED`) and `sbom`.
-- **Verify (`T0`)**: `cargo test -p transmission-daemon --tests --offline`
+- **Verify (`T0`)**:
+```sh
+cargo test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --offline &&
+cargo test -p transmission-daemon --test rpc_compat --test rpc_security --test signals --offline
+```
