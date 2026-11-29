@@ -9,15 +9,19 @@ ceilings, see [../02-architecture/enforcement-budgets.md](../02-architecture/enf
 
 ## 1. Dual-Arch Comparative `bench` (`amd64` + `arm64`)
 
-`tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against the C++ `4.1.4` oracle
-(`RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`, `rusty-transmission/reference:4.1.4`) as the **sole binding pass/fail
-baseline**. When a user supplies `--port-image <ref>`, it runs an **optional informational comparison** against `port`
-(`ab9000611`, zero unbuilt `port` blocker). Both `linux/amd64` and `linux/arm64` run identically with **`0` architecture
-skips**:
+`tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against **BOTH required
+release-blocking baselines** on `linux/amd64` and `linux/arm64` with **`0` architecture skips**:
+1. C++ `4.1.4` oracle (`rusty-transmission/reference:4.1.4`, `RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`).
+2. Pinned `port` (`rusty-transmission/port@sha256:<digest>`, built from a `detached git worktree` of `ab9000611` with
+   `upstream/` at `a6d907d9e` — since `port:docker/daemon/Dockerfile` copies `upstream/{third-party,web/public_html}`
+   and `upstream` is a gitlink — so `W6` never clobbers it, or pre-loaded oracle).
 
-- **Execution Protocol**: `1` untimed warmup + `7` rotating runs (alternating C++ / Rust, plus `port` when
-  user-supplied `--port-image <ref>` is passed), pinned limits `--cpus 2 --ram-mib 2048`, `1 Hz`
-  `/proc/<pid>/{status,stat,fd}` sampling.
+- **Required `--port-image` & `--waive-port-bench` (`Q-09`)**: Both `cargo xtask tier t3` and `tr-harness bench`
+  require `--port-image <ref|digest>` (failing on missing flag) UNLESS `--waive-port-bench` is explicitly passed under
+  a recorded `Q-09` user release waiver ([risks-questions.md](../07-decisions-risks/risks-questions.md); mutually
+  exclusive with missing `--port-image` error).
+- **Execution Protocol**: `1` untimed warmup + `7` rotating runs alternating C++ `4.1.4` / `port@ab9000611` / rewrite,
+  pinned limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}` sampling.
 - **Stability Gate**: If coefficient of variation **`CV > 5%`** on any primary metric, `bench` aborts and reruns all
   `7` runs.
 - **Provisional Targets & RSS Reconciliation**: All thresholds below are provisional W0/W7-measured targets.
@@ -26,16 +30,16 @@ skips**:
 
 | Metric | Scenario / Scope | Binding Pass Threshold (Provisional `amd64` & `arm64`) |
 |---|---|---|
-| **RSS (Idle)** | Scenario A (idle daemon, `0` torrents) | `<= 12 MiB` |
-| **RSS (Active)** | Scenario B (steady transfer, `4 MiB` cache) | `<= 44 MiB` |
-| **RSS (Peak)** | Scenario C (`100` torrents, `200` peers) | `<= 66 MiB` steady-state (`64+12+12 MiB` burst caps) |
+| **RSS (Idle)** | Scenario A (idle daemon, `0` torrents) | `<= 12 MiB` AND `<= 1.00x` `port@ab9000611` |
+| **RSS (Active)** | Scenario B (steady transfer, `4 MiB` cache) | `<= 44 MiB` AND `<= 1.00x` `port@ab9000611` |
+| **RSS (Peak)** | Scenario C (`100` tor, `200` peers) | `<= 66 MiB` (`64+12+12M`) AND `<= 1.00x` `port@ab9000611` |
 | **OS Threads** | All scenarios (`/proc/<pid>/status`) | `<= 6` (`1` reactor + `3` `DiskPool` + `2` `DnsProcPool`) |
 | **Open FDs** | All scenarios (`/proc/<pid>/fd`) | `<= 346` (`200+7+64+32+32+11`) |
-| **CPU Time** | Active transfer & RPC workload | `<= 1.15x` C++ `4.1.4` (optional info: `<= 1.10x` `port`) |
+| **CPU Time** | Active transfer & RPC workload | `<= 1.15x` C++ `4.1.4` AND `<= 1.10x` `port@ab9000611` |
 | **`dh768` Handshake** | `crypto-bigint` `U768` modpow (`D-177`) | `<= 0.25 ms` per keypair + shared secret |
 | **Shutdown Stop** | `SIGTERM` save-first flush | `<= 8.0s` (inside `10s` `stop_grace_period`) |
-| **Transfer Rate** | Sustained swarm throughput | `>= 0.85x` C++ `4.1.4` (optional info: `>= 0.95x` `port`) |
-| **RPC Latency** | `session_get` / `torrent_get` (`p95`) | `p95 <= 15 ms` |
+| **Transfer Rate** | Sustained swarm throughput | `>= 0.85x` C++ `4.1.4` AND `>= 0.95x` `port@ab9000611` |
+| **RPC Latency** | `session_get` / `torrent_get` (`p95`) | `<= 15 ms` AND `<= 1.10x` `port@ab9000611` |
 | **Artifact Size** | Stripped binary / `debian:trixie-slim` image | `<= 8.5 MiB` binary, `<= 95 MiB` image |
 
 ---
@@ -45,15 +49,18 @@ skips**:
 `fuzz/` (`785`L total, `edition = "2021"`, excluded from workspace) exercises `tr-codec` pure sync decoders. Rule
 `fuzz-unsafe` (`F-19`) bans any explicit `unsafe` token across **`100%` of `fuzz/**/*.rs`**.
 
-- **Toolchain & Flags**: Pinned **`nightly-2026-11-10`**, deterministic **`-seed=20261115`**, **`>= 1,000,000` runs**
-  per target (`0` crashes/OOMs/timeouts), identical to [ci-gates.md](./ci-gates.md):
+- **Pure-Rust Runner (`cargo xtask tier t3`, `xtask/src/check.rs`)**: Runs all `13` targets sequentially with pinned
+  **`nightly-2026-11-10`**, deterministic **`-seed=20261115`**, and **`>= 1,000,000` runs** per target (`0`
+  crashes/OOMs/timeouts), identical to [ci-gates.md](./ci-gates.md). The runner captures each target's exit status and
+  output, parses libFuzzer's final `Done <N> runs in ...` summary line, **hard-fails if exit status != 0 OR summary
+  missing OR `N < 1_000_000`** (catching early `-max_total_time` termination), and **propagates every failure across all
+  `13` targets** (unit-tested in `xtask/src/check_tests.rs`):
 
 ```sh
-for t in bencode metainfo magnet resume json_rpc compat bt_wire ltep \
-         tracker_udp dht_msg blocklist clients wildmat_url; do
-  cargo +nightly-2026-11-10 fuzz run "$t" -- -seed=20261115 -runs=1000000 \
-    -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
-done
+cargo xtask tier t3 [--port-image <ref|digest> | --waive-port-bench]
+# Invokes per target across all 13 targets sequentially:
+cargo +nightly-2026-11-10 fuzz run <target> -- -seed=20261115 -runs=1000000 \
+  -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
 ```
 - **Seed Corpora**: `22` files in `upstream/tests/libtransmission/assets/` + `14` files in
   `upstream/tests/utils/assets/` + `crates/tr-harness/data/`.

@@ -15,9 +15,9 @@
 - **Wave Exit Gates**:
   - `T0` (per card): `cargo xtask tier t0 --card <ID>` (`fmt`, `clippy --all-targets -D warnings`, card test, `check`,
     `check-dag --through-card <ID>`).
-  - `T1` (wave exit): `cargo xtask tier t1 [--card <ID>]` (or `--card W5-C1` mid-stream `W0..W7`; omit `--card` at
-    `W8+`; workspace `--lib --bins` + `tr-codec --tests`, `xtask check`, `check-dag --through-card W5-C1`, `audit`; zero
-    overlap with `T2`).
+  - `T1` (wave exit): `cargo xtask tier t1 [--card <ID>]` (or `--card W5-C1` mid-stream `W0..W8-B4`; omit `--card` at
+    `W8-C1+`; workspace `--lib --bins` + `tr-codec --tests`, `xtask check`, `check-dag --through-card W5-C1`, `audit`;
+    zero overlap with `T2`).
   - `T2` (`W5-C1`): `cargo xtask tier t2` ->
     `cargo test -p tr-engine --test verify_resume --test shutdown_barrier --test privacy_profiles --locked --offline`.
 - **Main Risks**: `R-04` (`8`-vector `UpstreamCompat` vs `VpnStrict`), `R-05` (`openat`/`F_OFD_SETLK`/`EBUSY`), and
@@ -40,7 +40,8 @@
   - `crates/tr-engine/src/session/mod.rs` (`140`L)
 - **Objective & Edge Cases**: Register `#[doc(hidden)] pub mod {view, session};` and public `Engine`, `EngineHandle`,
   `EngineEvent`, and `CloseReport` exports (`Engine::close(deadline) -> (CloseReport, ConfigLock)`) in
-  `tr-engine/src/lib.rs`, preserving top-level `tr_engine::{ConfigLock, acquire_config_lock}` re-exports for
+  `tr-engine/src/lib.rs`, preserving top-level
+  `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}` re-exports for
   `transmission-daemon` (`engine-boundary`).
   `view/mod.rs` defines the revision-checked RPC projection cursor: retries on concurrent revision change and falls
   back on attempt `3` to a synchronous snapshot so `torrent_get` **always** returns HTTP `200`. `session/mod.rs`
@@ -82,15 +83,18 @@
   - `crates/tr-engine/src/session/settings.rs` (`205`L)
   - `crates/tr-engine/src/session/timers.rs` (`185`L)
   - `crates/tr-engine/src/session/scripts.rs` (`185`L)
-- **Objective & Edge Cases**: `init.rs` loads settings/groups/queue/`.resume` and recovers `<hash>.move.pending`.
+- **Objective & Edge Cases**: `init.rs` verifies/recovers settings cleanly via `recover_settings_backup` (never
+  silently defaults corrupt `settings.json`, failing closed `EngineError::ConfigCorrupt`), loads
+  groups/queue/`.resume`, and recovers `<hash>.move.pending`.
   `shutdown.rs` runs `<=8.0s` save-first `Engine::close(deadline) -> (CloseReport, ConfigLock)` (`DIFF-01`): flushes
   `4 MiB` cache, stops torrents in descending downloaded-byte order, saves `dht.dat` (`ready>=40`) + `stats.json`
   (`tr_codec::json::state_files`), emits `stopped` announces, runs `<=2.0s` portmap unmap, drains `DiskPool(3)`,
   evicts `32`-FD `OpenFiles` LRU, drops queued `DnsProcPool(2)` tasks, and records stalled `DnsProcPool(2)` count in
   `CloseReport` (single-owner `ConfigLock` + `runtime.shutdown_timeout(remaining)` lifecycle per
   [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `settings.rs` saves `settings.json` via
-  `tr_codec::json::state_files` + `tr_codec::compat` (`Style::Tr4` unless `TR_SAVE_VERSION_FORMAT=5`), confines
-  `session_set.{download_dir, incomplete_dir}` to startup `StorageRoots`, and locks discovery, blocklist, and scripts
+  `write_settings_atomic` (`disk/lock.rs`) using `tr_codec::json::state_files` + `tr_codec::compat` (`Style::Tr4` unless
+  `TR_SAVE_VERSION_FORMAT=5`), confines `session_set.{download_dir, incomplete_dir}` to startup `StorageRoots`, and
+  locks discovery, blocklist, and scripts
   in `VpnStrict` (`DIFF-60..63`/`72..73`/`75..76`). `timers.rs` coalesces `25..75ms` uTP (`UtpInterval * 0.5..1.5`) +
   `500ms`/`10s`/`1m` ticks. `scripts.rs` runs `env_clear()` + direct `execvp` (no `/bin/sh`) + `Child::wait()` in
   `DnsProcPool(2)` with `PATH`/`TZ`/`10` `TR_*` + `TR_TORRENT_HOOK_ROOT` (`DIFF-05`/`06`/`75..76`; cites

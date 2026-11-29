@@ -73,7 +73,7 @@ setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy
 | `DIFF-55` | `session.cc:489` omits `preferred_transports` | Accepts `TR_SETTING_PREFERRED_TRANSPORTS`* | Both | None |
 | `DIFF-56` | Docs omit PSL license (`libpsl` pkg) | Ships `/usr/share/doc/transmission/PSL-LICENSE` | Both | None |
 | `DIFF-57` | Fetches private LAN (`F-26`)* | Blocks private LAN (`--allow-private-fetch`)* | VpnStrict | Private/any* |
-| `DIFF-58` | Follows symlinks; `nlink > 1` ok | `O_NOFOLLOW`+`nlink<=1` on `StorageRoots` | VpnStrict | Omit profile |
+| `DIFF-58` | Follows symlinks; `nlink>1` ok | `O_NOFOLLOW` + `S_ISREG` `nlink<=1`* | VpnStrict | Omit profile |
 | `DIFF-59` | `watchdir.cc:43-48` follows symlinks | Skips symlinks in `watchdir` | VpnStrict | Omit profile |
 | `DIFF-60` | `torrent_add AddSource::Path` unguarded | `AddSource::Path` -> `StorageRoots`* | VpnStrict | Roots*/omit |
 | `DIFF-61` | `torrent_add.download_dir` unguarded | `download_dir` (all) -> `StorageRoots`* | VpnStrict | Roots*/omit |
@@ -122,13 +122,15 @@ peer bind. `DIFF-53`: upstream curl already forces HTTP/1.1 for buggy curl versi
 HTTP/1.1 in both; rewrite uses HTTP/1.1 exclusively (`hyper` `http1`). `DIFF-54`: `DnsCacheTimeoutSecs = 60 * 60`
 (`3600s`) at `upstream/libtransmission/web.cc:445,576`. `DIFF-55`:
 `SettingsSchema` accepts `TR_SETTING_PREFERRED_TRANSPORTS` despite `session.cc:489` erasing `preferred_transports` from
-`-d`. `DIFF-60..63`/`72`/`73`/`75`/`76`: `DIFF-60..63` confine `AddSource::Path`, `torrent_add.download_dir` across all
-`AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`), `set_location`, `free_space`, and
-`session_set.{download_dir, incomplete_dir}` in immutable startup `StorageRoots` (`[download, incomplete, watch]` +
-`TR_ALLOWED_FILE_ROOTS`, blocking `/config` escapes); `DIFF-72` locks discovery (`dht`/`lpd`/`portmap`) and `DIFF-73`
-locks `blocklist_url` in `session_set`; `DIFF-75`/`76` (`session.h:441-443` initializes hooks to `false`) block
-configured hooks without `--allow-scripts` + `TR_TORRENT_HOOK_ROOT` and lock script settings in `VpnStrict` (`DIFF-05`
-has no restore).
+`-d`. `DIFF-58`: `VpnStrict` directories enforce `O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW` only without `st_nlink`
+(POSIX/ext4 directories have `st_nlink >= 2`), whereas opened regular files enforce `O_NOFOLLOW` + `S_ISREG` +
+`st_nlink <= 1` across `StorageRoots`. `DIFF-60..63`/`72`/`73`/`75`/`76`: `DIFF-60..63` confine `AddSource::Path`,
+`torrent_add.download_dir` across all `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`), `set_location`,
+`free_space`, and `session_set.{download_dir, incomplete_dir}` in immutable startup `StorageRoots` (`[download,
+incomplete, watch]` + `TR_ALLOWED_FILE_ROOTS`, blocking `/config` escapes); `DIFF-72` locks discovery
+(`dht`/`lpd`/`portmap`) and `DIFF-73` locks `blocklist_url` in `session_set`; `DIFF-75`/`76` (`session.h:441-443`
+initializes hooks to `false`) block configured hooks without `--allow-scripts` + `TR_TORRENT_HOOK_ROOT` and lock
+script settings in `VpnStrict` (`DIFF-05` has no restore).
 
 ---
 

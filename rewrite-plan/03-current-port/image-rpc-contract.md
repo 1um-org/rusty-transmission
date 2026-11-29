@@ -61,7 +61,10 @@ deliberate behavioral deltas (`DIFF-01..DIFF-76`) live in [deltas-and-bugs.md](d
     to `null` in `-d` (`upstream/libtransmission/session.h:471`, `serializer.h:437`), Rust `entrypoint` explicitly
     accepts `str|null` for `TR_SETTING_PROXY_URL` alongside `string`/`boolean`/`number`/`array`/`object`.
   - Deletes `snake_case`, `kebab-case`, and legacy `cache-size-mb`/`peer-socket-tos` aliases before setting; `port`
-    passes value via `ENV.V` (`jq`) and rewrites via temp file + `cat`; rewrite uses `EBUSY`-safe pinned-inode `.bak`.
+    passes value via `ENV.V` (`jq`) and rewrites via temp file + `cat`. Rewrite uses
+    `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}` (`EBUSY`-safe
+    `0o600` `.bak` + `dirfd` `fsync`, locked pre-default/pre-RPC restore, fail-closed `ConfigCorrupt` / `exit 1` on
+    dual-corrupt; see [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2/§5.3).
 - **RPC credentials:** `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` are paired (setting only one **exits
   `1`**). **ZERO `*_FILE` env vars** exist (`0` hits in `port:docker/`). Sets `rpc_authentication_required=true`,
   `rpc_username`, `rpc_password` — rewrite pre-salts `tr_ssha1` (`{<40-hex><salt>}`, 8-char random `[0-9a-zA-Z./]` salt;

@@ -107,34 +107,49 @@ sequence:
 
 ### 5.1 `openat` Confinement (`src/disk/confined_fs.rs`)
 
-- **Root witnesses (`ConfinedDir(OwnedFd)`)**: Opened at init/reconfig with `O_DIRECTORY | O_CLOEXEC` via
-  `nix::fcntl::openat`. **`O_NOFOLLOW` and `st_nlink <= 1` are enforced in `VpnStrict` ONLY**, whereas
-  `UpstreamCompat` follows storage symlinks and permits `nlink > 1` (see
-  [privacy-hardening.md](./privacy-hardening.md)).
-- **Segment walk & inode tracking**: Subpaths pre-validated by `tr_codec::metainfo::sanitize_subpath` are walked
-  segment-by-segment from the parent `dirfd` (`O_CLOEXEC`, plus `O_NOFOLLOW` in `VpnStrict`). Any `..`, leading `/`,
-  NUL byte, or `VpnStrict` symlink (`ELOOP`) / `nlink > 1` fails with `EngineError::PathEscape`. `fstat` records
-  `(st_dev, st_ino)` across open, verify, rename, and relocate.
+- **Directory roots & segment walk (`ConfinedDir(OwnedFd)`)**: Roots and walked directory segments open via
+  `nix::fcntl::openat` with `O_DIRECTORY | O_CLOEXEC` (plus `O_NOFOLLOW` on the root and every walked segment in
+  `VpnStrict` ONLY; `UpstreamCompat` follows symlinks). **No `st_nlink` check** runs on directories, since POSIX/ext4
+  directories have `st_nlink >= 2` (see [privacy-hardening.md](./privacy-hardening.md)).
+- **Opened regular files & inode tracking**: Subpaths pre-validated by `tr_codec::metainfo::sanitize_subpath` are
+  walked segment-by-segment from the parent `dirfd`. Opened regular files enforce `O_CLOEXEC` (plus `O_NOFOLLOW` in
+  `VpnStrict`) and `fstat` checking `S_ISREG` + **`st_nlink <= 1` in `VpnStrict` ONLY** (`UpstreamCompat` follows
+  symlinks and permits `nlink > 1`). Any `..`, leading `/`, NUL, `ELOOP`, non-regular file, or `VpnStrict` `nlink > 1`
+  returns `EngineError::PathEscape`; `fstat` records `(st_dev, st_ino)` across open, verify, rename, and relocate.
 
 ### 5.2 Single-Owner `ConfigLock` (`src/disk/lock.rs`)
 
-- **`F_OFD_SETLK`**: Locks `<config_dir>/lock` (`upstream/libtransmission/config-dir-lock.cc:19`) on Linux
-  (`#[cfg(target_os = "linux")]`) using `F_OFD_SETLK` (`upstream/libtransmission/file-posix.cc:919,940`; non-Linux
-  dev builds use `flock`). Polls up to `15s` (`1s` interval per `upstream/daemon/daemon.cc:867-884`) before returning
-  `EngineError::ConfigLockContended`.
-- **Single ownership lifecycle (authoritative)**: `disk::lock::acquire_config_lock -> Engine::start -> session/init ->
-  Engine::close -> runtime.shutdown_timeout -> drop(ConfigLock)`. The sync owner passes `ConfigLock(OwnedFd)` into
-  `Engine::start`, `session/shutdown` returns `(CloseReport, ConfigLock)` after `DiskPool(3)` drains, and the sync
-  owner drops `ConfigLock` only **after** `runtime.shutdown_timeout(remaining)` returns outside `block_on`.
+- **`F_OFD_SETLK` & public re-exports**: `crates/tr-engine/src/lib.rs` re-exports
+  `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}` backed by
+  `disk/lock.rs` (obeying `engine-boundary`, zero new `.rs` files). Locks `<config_dir>/lock`
+  (`upstream/libtransmission/config-dir-lock.cc:19`) on Linux (`#[cfg(target_os = "linux")]`) using `F_OFD_SETLK`
+  (`upstream/libtransmission/file-posix.cc:919,940`; non-Linux dev builds use `flock`). Polls up to `15s` (`1s`
+  interval per `upstream/daemon/daemon.cc:867-884`) before returning `EngineError::ConfigLockContended`.
+- **Single ownership lifecycle (authoritative)**: `acquire_config_lock -> recover_settings_backup ->
+  entrypoint/config_load -> Engine::start -> Engine::close -> runtime.shutdown_timeout -> drop(ConfigLock)`. The sync
+  owner runs `recover_settings_backup` under `ConfigLock` before defaults/merges/RPC start, passes `ConfigLock(OwnedFd)`
+  into `Engine::start`, receives `(CloseReport, ConfigLock)` from `session/shutdown` after `DiskPool(3)` drains, and
+  drops `ConfigLock` only **after** `runtime.shutdown_timeout(remaining)` returns outside `block_on`.
 
 ### 5.3 Atomic `fsync`, Bind-Mount `EBUSY` `.bak` & Cross-FS Move Journal
 
-- **Atomic writes (`src/disk/lock.rs`)**: Standard state files write `<name>.tmp`, call `sync_all`/`sync_data`
-  (`fsync`, `clippy-allow-audit` allowlisted in `disk/{lock,relocate}.rs`), `renameat` inside `config_dir`
-  `ConfinedDir`, and `fsync` `config_dir` `dirfd`.
+- **Atomic writes (`write_settings_atomic`, `src/disk/lock.rs`)**: Standard state files write `<name>.tmp`, call
+  `sync_all`/`sync_data` (`fsync`, `clippy-allow-audit` allowlisted in `disk/{lock,relocate}.rs`), `renameat` inside
+  `config_dir` `ConfinedDir`, and `fsync` `config_dir` `dirfd`.
 - **`EBUSY` pinned-inode rewrite (`settings.json`)**: Single-file bind mounts return `EBUSY` on `renameat`. On
-  `EBUSY`, `lock.rs` writes `settings.json.bak` (`fsync`), opens the pinned `settings.json` inode with
-  `O_WRONLY | O_TRUNC`, writes the payload, and calls `fsync`, preserving `(st_dev, st_ino)`. Secrets force `0o600`.
+  `EBUSY`, `write_settings_atomic` snapshots prior valid `settings.json` JSON bytes (or the new validated payload on an
+  empty initial bind-mount seed) into `settings.json.bak.tmp` (mode `0o600`), calls `fsync` on the file, `renameat`s to
+  `settings.json.bak`, and **`fsync`s `config_dir` `dirfd`** BEFORE opening the pinned `settings.json` with
+  `O_WRONLY | O_TRUNC`, writing the new validated JSON payload, and calling `fsync` (preserving `(st_dev, st_ino)` and
+  enforcing `0o600` for secrets while tolerating RO bind-mount `chmod`). It then unlinks `settings.json.bak` + `.tmp`
+  and `fsync`s `config_dir` `dirfd`.
+- **Startup restore & fail-closed (`recover_settings_backup`)**: Runs under `ConfigLock` BEFORE defaults, CLI/env
+  merges, or RPC start. If `settings.json.bak` exists and `settings.json` parses as a valid JSON object, unlinks stale
+  `.bak` + `fsync`s `config_dir`. If `settings.json` is empty/corrupt and `.bak` is a valid JSON object, restores
+  `.bak` bytes into the **same pinned `settings.json` inode** (`O_WRONLY | O_TRUNC` + full write + `fsync`, preserving
+  `(st_dev, st_ino)` and `0o600`), then unlinks `.bak` + `fsync`s `config_dir`. If **both** `settings.json` and
+  `settings.json.bak` are invalid/corrupt (or `settings.json` is corrupt without valid `.bak`), it **fails closed**
+  (`EngineError::ConfigCorrupt` / exit `1`) — NEVER applies defaults or starts RPC.
 - **Cross-FS relocation (`src/disk/relocate.rs`)**: Same `st_dev` uses atomic `dirfd` `renameat` after cache flush
   and FD eviction. Cross-FS moves persist `<hash>.move.pending` in `config_dir` (`.tmp` + `fsync` + `renameat`),
   copy via confined `openat` + `fsync`, verify destination sizes, unlink sources, and remove `<hash>.move.pending`.

@@ -1,7 +1,7 @@
 # 07. Decisions, Risks & Open Questions
 
 Executive index of architectural decisions (`ADR-01..ADR-16`), risk register (`R-01..R-10`), assumed-default open
-questions (`Q-01..Q-08`), clean external/port glossary, and peer governance logs.
+questions (`Q-01..Q-09`), clean external/port glossary, and peer governance logs.
 
 ## Sub-Document Index
 
@@ -9,7 +9,7 @@ questions (`Q-01..Q-08`), clean external/port glossary, and peer governance logs
 |---|---|
 | [decisions-adrs.md](07-decisions-risks/decisions-adrs.md) | **SSOT**: `ADR-01..ADR-16` (Options/Choice/Rationale) |
 | [provenance-simplifications.md](07-decisions-risks/provenance-simplifications.md) | **SSOT**: 3-branch & KISS |
-| [risks-questions.md](07-decisions-risks/risks-questions.md) | **SSOT**: `R-01..R-10` & `Q-01..Q-08` |
+| [risks-questions.md](07-decisions-risks/risks-questions.md) | **SSOT**: `R-01..R-10` & `Q-01..Q-09` |
 
 ## 1. Executive ADR Index (`ADR-01..ADR-16`)
 
@@ -18,13 +18,14 @@ questions (`Q-01..Q-08`), clean external/port glossary, and peer governance logs
 - [ADR-02](07-decisions-risks/decisions-adrs.md#adr-02-engine-module-dag):
   `13`-mod `ENGINE_RULES` DAG (`discovery` < `peer`), `#[doc(hidden)]` exports, `peer::utp` isolated.
 - [ADR-03](07-decisions-risks/decisions-adrs.md#adr-03-concrete-engineseams--clone-newtypes):
-  0-generic `EngineSeams`, single `LogRing` & `ConfigLock`, `Arc` newtypes (`4` `tr-engine` + `rpc/gate.rs`, `5` total).
+  0-generic `EngineSeams`, `LogRing`, `ConfigLock` (locked `.bak` restore + fail-closed `ConfigCorrupt`),
+  `Arc` newtypes (`4` `tr-engine` + `rpc/gate.rs`, `5` total).
 - [ADR-04](07-decisions-risks/decisions-adrs.md#adr-04-tokio-current-thread-actor--spawner):
   `current_thread` actor, sole `spawner`, `DiskPool(3)`/`DnsProcPool(2)`, `<=8s` `shutdown_timeout`.
 - [ADR-05](07-decisions-risks/decisions-adrs.md#adr-05-pure-rust-tls--ca-store):
   `rustls-graviola` + `TlsCpuFloor`, `pem::PemObject` CA (`CURL_CA_BUNDLE` / system PEM).
 - [ADR-06](07-decisions-risks/decisions-adrs.md#adr-06-linux-syscalls-via-nix--fileext):
-  `nix 0.31.3` (`net`/`user`/dev `sched`) + `memoffset` + `FileExt::{read_at,write_at}`.
+  `nix 0.31.3` (`net`/`user`/dev `sched,mount`) + `memoffset` + `FileExt::{read_at,write_at}`.
 - [ADR-07](07-decisions-risks/decisions-adrs.md#adr-07-gzip-via-miniz-oxide):
   `miniz_oxide` (`simd` off) + `adler2` + `#![forbid(unsafe_code)]` `gzip.rs` (`256M`/`64M` caps).
 - [ADR-08](07-decisions-risks/decisions-adrs.md#adr-08-crypto-primitives--dh):
@@ -39,7 +40,8 @@ questions (`Q-01..Q-08`), clean external/port glossary, and peer governance logs
   `7` `xtask` cmds, `clippy.toml`, `12` rules (`engine-boundary`, raw-text `no-stubs`), non-zero `tier t0` (`12` inline
   `#[cfg(test)]` files), `--filter-platform`, `advisory-db`, `--through-card`.
 - [ADR-13](07-decisions-risks/decisions-adrs.md#adr-13-pure-rust-daemon-ops):
-  Rust `entrypoint`/`--healthcheck`/`sbom`, `{<40-hex><salt>}`, `0o600` secrets, `EBUSY` `.bak`.
+  Rust `entrypoint`/`--healthcheck`/`sbom`, `{<40-hex><salt>}`, `0o600` secrets, `ConfigLock` + `EBUSY` `.bak`,
+  locked restore & fail-closed `ConfigCorrupt`.
 - [ADR-14](07-decisions-risks/decisions-adrs.md#adr-14-hyper-http11--rpc):
   `hyper` `http1`, `unix:` `<108B`, 5-stage gate, `24` RPC, sync `view` `200`, `7`-method parity.
 - [ADR-15](07-decisions-risks/decisions-adrs.md#adr-15-udpmode-relay-soak--parity):
@@ -57,16 +59,16 @@ Full triggers, likelihood/impact, and gates live in [risks-questions.md](07-deci
 | `R-02` | Provisional W0 `<=65` crates / `<=5.5k` unsafe | `simd` off, `sha1/2` soft fallback, `xtask audit` |
 | `R-03` | Parser, uTP MTU/SACK, or HTTP/1.1 edge cases | `58` suites, `difftest`, `utp_loopback`, `13` fuzzers |
 | `R-04` | `VpnStrict` DNS, bind, or sidecar leak | `compose.vpn.yaml`, `ToSocketAddrs` family filter, `V1..V8` |
-| `R-05` | `openat` / `F_OFD_SETLK` / `EBUSY` bind mount | Linux `cfg` stubs, pinned-inode `.bak`, `disk_cross_open` |
+| `R-05` | `openat` / `F_OFD_SETLK` / `EBUSY` bind mount | `S_ISREG` `nlink<=1`, locked `.bak` restore/`ConfigCorrupt` |
 | `R-06` | `<=8.0s` stop overrun on DNS stall | `DiskPool(3)` drain + `shutdown_timeout`, `shutdown_barrier` |
-| `R-07` | `arm64`/`amd64` ABI & prov. W7 `bench` targets | `forbid(unsafe_code)`, `66M` steady vs `64+12+12M` burst |
+| `R-07` | `arm64`/`amd64` ABI & dual `bench` | `<=1.15x` C++/`<=1.10x` `port` CPU, `<=66M`/`<=1.00x` `port` RSS |
 | `R-08` | `allowlist.json` drift across dual profiles | Pointer `also` (`F-3`), reviewed commits, `--inject-diff` |
 | `R-09` | `UdpMode::Relay` soak vs `Kernel` UDP parity | `swarm` (`52` scens) & `utp_loopback` use `Kernel` UDP |
 | `R-10` | `W9-C1` `T3` soak/fuzz & `HK-60` variance | Isolated `W9-C1` `T3`; manual Sintel (`NEVER` CI, `HK-60`) |
 
-## 3. Open Questions Summary (`Q-01..Q-08`)
+## 3. Open Questions Summary (`Q-01..Q-09`)
 
-All `8` open items carry deterministic assumed defaults in [risks-questions.md](07-decisions-risks/risks-questions.md).
+All `9` open items carry deterministic assumed defaults in [risks-questions.md](07-decisions-risks/risks-questions.md).
 
 | ID | Question | Assumed Default (Override Path) |
 |---|---|---|
@@ -78,6 +80,7 @@ All `8` open items carry deterministic assumed defaults in [risks-questions.md](
 | `Q-06` | `rpc_bind_address` first boot | `"0.0.0.0"` (`UpstreamCompat`); `"127.0.0.1"` (`VpnStrict` unauth) |
 | `Q-07` | Empty bind (`""`) behavior | IPv4 `""` route selection; IPv6 `""` off in `VpnStrict` |
 | `Q-08` | `F-26` fetch defaults | LAN on (`--allow-private-fetch`); override flags/env below |
+| `Q-09` | `port@ab9000611` `bench` gate | Required numeric (`rusty-transmission/port@sha256:<digest>` / waiver) |
 
 `Q-08` overrides: `--allow-private-fetch`, `--allow-any-fetch-target`, and `TR_ALLOWED_REDIRECT_ORIGINS` (`F-26`).
 
@@ -111,10 +114,11 @@ All `8` open items carry deterministic assumed defaults in [risks-questions.md](
   defaults/restore).
 - `K-81..K-90` & `R-24`: Prior `claude` ledger: `K-81` dropped SBOM/label -> `F-22` (`xtask sbom`/`vendor/`); `K-82`
   SOCKS direct fallback -> `F-1` fail-closed (`DIFF-07`); `K-83` legacy resume reverify -> dropped for `F-4` status `0`;
-  `K-84` `serde_json` sorted keys; `K-85` corrupt `settings.json` -> `.bad` rename + defaults; `K-86` gzip bytes differ
-  -> decoded parity (`F-18`); `K-87` peer upload queue cap -> `12 MiB` global cap; `K-88` `64`-conn RPC cap; `K-89`
-  OFD/POSIX `<config>/lock` (`F_OFD_SETLK`); `K-90`/`R-24` `debian:trixie-slim` glibc + `/bin/sh` for `#!/bin/sh` user
-  scripts (`F-15` runs hooks via `env_clear()` + `execvp`).
+  `K-84` `serde_json` sorted keys; `K-85` corrupt `settings.json` -> `.bad` rename + defaults **superseded** by locked
+  `.bak` restore (`recover_settings_backup`) + fail-closed `EngineError::ConfigCorrupt` (`ADR-13`/`R-05`); `K-86` gzip
+  bytes differ -> decoded parity (`F-18`); `K-87` peer upload queue cap -> `12 MiB` global cap; `K-88` `64`-conn RPC
+  cap; `K-89` OFD/POSIX `<config>/lock` (`F_OFD_SETLK`); `K-90`/`R-24` `debian:trixie-slim` glibc + `/bin/sh` for
+  `#!/bin/sh` user scripts (`F-15` runs hooks via `env_clear()` + `execvp`).
 - `RUSTSEC-*`: RustSec advisory IDs gated by offline `tools/advisory-db/` (`cargo-deny` `0` ignored advisories).
 - `DIFF-01..76`: Deliberate 1-focused-delta-per-row deltas vs upstream 4.1.4/`port` (`DIFF-11` omits `Referer`,
   `MaxRedirects=10` is parity; `DIFF-17` removes `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`,

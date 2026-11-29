@@ -31,10 +31,11 @@
 - **Options:** `Arc<dyn Trait>` (`FsSeam`); `EngineSeams<C, U, H>` generics + `VerifyMode::TestScripted`; 0-generic
   value/enum `EngineSeams` + `Clone` newtypes.
 - **Choice:** Zero-generic `EngineSeams` (`ClockMode`, `RngMode`, `EnvMode`, `HookMode`, `UdpMode`), single `LogRing`
-  (`log::Log`), single-owner `ConfigLock(OwnedFd)` lifecycle
-  ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2), and `Arc` confined inside `Clone` newtypes
-  (`LogRing`, `ManualClock`, `HookRecorder`, `SharedFd`, `SharedTlsConfig`, `SharedGate(Arc<Mutex<GateState>>)`) across
-  `4` `tr-engine` + `rpc/gate.rs` (`5` files).
+  (`log::Log`), single-owner `ConfigLock(OwnedFd)` lifecycle (`recover_settings_backup` + `write_settings_atomic`,
+  `EBUSY` `0o600` `.bak` + `dirfd` `fsync`, locked pre-default/pre-RPC restore, fail-closed `ConfigCorrupt` superseding
+  `K-85`; [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2), and `Arc` confined inside `Clone`
+  newtypes (`LogRing`, `ManualClock`, `HookRecorder`, `SharedFd`, `SharedTlsConfig`,
+  `SharedGate(Arc<Mutex<GateState>>)`) across `4` `tr-engine` + `rpc/gate.rs` (`5` files).
 - **Rationale:** Drops `<2`-caller traits and viral generics while keeping parallel tests (real SHA-1 in `/tmp`
   `ConfinedDir`) and preventing direct `Arc` imports elsewhere. See
   [seams-errors-logs.md](../02-architecture/seams-errors-logs.md).
@@ -66,9 +67,9 @@
 ### ADR-06: Linux Syscalls via Nix & FileExt
 
 - **Options:** Raw `libc`; `rustix 1.1.6`; `nix 0.31.3` + `std::os::unix::fs::FileExt`.
-- **Choice:** `nix 0.31.3` (`fs,dir,inotify,process,quota,socket,net,user`; dev `sched` for `unshare`) +
-  `memoffset 0.9.1`, plus `FileExt::{read_at,write_at}` dropping `nix/uio`; `openat`, `F_OFD_SETLK`, `quotactl`,
-  `Ipv6V6Only`, `prctl(PR_SET_DUMPABLE,0)`.
+- **Choice:** `nix 0.31.3` (`fs,dir,inotify,process,quota,socket,net,user`; dev `sched,mount` for `unshare` + fixture
+  `/etc/resolv.conf` bind mount, `0` new crates) + `memoffset 0.9.1`, plus `FileExt::{read_at,write_at}` dropping
+  `nix/uio`; `openat`, `F_OFD_SETLK`, `quotactl`, `Ipv6V6Only`, `prctl(PR_SET_DUMPABLE,0)`.
 - **Rationale:** `rustix` lacks `F_OFD_SETLK` and `quotactl`; `nix/net` adds `Ipv6V6Only` + `AF_PACKET` (`0` extra
   crates beyond `memoffset`), and `FileExt` avoids `nix/uio`. Linux calls gate on `#[cfg(target_os = "linux")]`. See
   [04-dependencies.md](../04-dependencies.md).
@@ -134,8 +135,8 @@
   `cargo metadata --filter-platform` (`x86_64`/`aarch64-unknown-linux-gnu`: `0` Linux `-sys`/`windows-sys`, separate
   `Cargo.lock` `tokio` `windows-sys` inventory), staging `tools/advisory-db`
   (`233155b4025b854c68a4b199c0e32d7fd53291a2`, `2026-11-17`) into throwaway git repo `advisory-db-3157b0e258782691`
-  (`port:scripts/ci-inner.sh:82-96`). `xtask check-dag --through-card <ID>` runs in both `T0` (`W0..W7` progressive
-  prefix, `W8+` `1:1`) and `T1` (`W0` manifest + `W0..W7` + `W8+` `1:1`).
+  (`port:scripts/ci-inner.sh:82-96`). `xtask check-dag --through-card <ID>` runs in both `T0` (`W0..W8-B4` progressive
+  prefix, `W8-C1+` `1:1`) and `T1` (`W0` manifest + `W0..W8-B4` + `W8-C1+` `1:1`).
 - **Rationale:** Mechanically enforces zero-`unsafe`, zero-singleton, `<=300`L `.rs`/`<=300`L`<=120`c `.md`, DAG
   layering, and offline `cargo-deny` caps on every commit. See
   [enforcement-budgets.md](../02-architecture/enforcement-budgets.md).
@@ -145,7 +146,9 @@
 - **Options:** Keep `.sh`/`jq`/`utils/` + `rust-toolchain.toml` + `*_FILE`; pure-Rust daemon ops.
 - **Choice:** `transmission-daemon {entrypoint,--healthcheck}` + `xtask {sbom,image}` (piped runtime `dpkg-query`, `0`
   `.sh`/`jq`/`utils/`), `PUID`/`PGID` exit `1`, `10`-key init, pre-salted `{<40-hex><salt>}` before write, `0o600`
-  start+secret rewrite + `EBUSY` `.bak`, no `rust-toolchain.toml`, no `*_FILE`.
+  start+secret rewrite, `ConfigLock` (`recover_settings_backup` + `write_settings_atomic`, `EBUSY` `0o600` `.bak` +
+  `dirfd` `fsync`, locked pre-default/pre-RPC restore, fail-closed `ConfigCorrupt` on dual-corrupt superseding `K-85`),
+  no `rust-toolchain.toml`, no `*_FILE`.
 - **Rationale:** Eliminates shell/`jq` surface while honoring `port:docker/daemon/` (`0o600`, bind mounts, `401` probe)
   and preventing macOS offline toolchain errors. See [image-rpc-contract.md](../03-current-port/image-rpc-contract.md).
 
@@ -166,9 +169,10 @@
 - **Choice:** `UdpMode::Relay` `24h` soak (`W9-C1` `T3`) vs `Kernel` UDP `swarm` (`W7-C1` `T2`); `58` suites,
   `difftest`, dual-profile `rpc-diff` (`normalise.json` masks `12`-char peer-ID tails keeping `-TR4140-`; `allowlist`
   `also` `F-3` + reviewed commits `F-16`), `disk-compat` `--entrypoint /usr/local/bin/transmission-daemon` (`F-17`),
-  status `0` paused-load parity (`torrent.cc:1031-1043`, `F-4`), `dht.dat` `>=40` save guard.
+  status `0` paused-load parity (`torrent.cc:1031-1043`, `F-4`), `dht.dat` `>=40` save guard, dual release-blocking
+  `bench` baselines (C++ `4.1.4` + `port@ab9000611`, `Q-09`), and `tier t3` `>=1M` libFuzzer verification.
 - **Rationale:** Runs deterministic unprivileged soak while proving kernel UDP, dual-profile RPC, paused-load parity,
-  and `dht.dat` integrity against C++ 4.1.4. See [06-verification.md](../06-verification.md).
+  `dht.dat` integrity, and numeric `4.1.4` + `port@ab9000611` parity. See [06-verification.md](../06-verification.md).
 
 ### ADR-16: Plan DAG & Supply Chain
 
@@ -177,8 +181,9 @@
   `W0-A1` sets `[workspace] exclude = ["fuzz"]` in root `Cargo.toml`, `W2-A1` holds full `tr-engine` deps, `W2-B4`
   (`torrent/{state,lifecycle,queue,verify}`) depends on `W2-B1` (`disk/{inout,open_files}`); `W8` builds `fuzz/` `13`
   targets + `tr-harness/{soak,bench,real_torrent}` + `W8-C1` compile/smoke; `W9` `W9-C1` is validation-only `0`-edit
-  `tier t3` + manual Sintel), acyclic Phase B sub-layers (`0` `scaffolds`), `31`-file non-Rust manifest,
-  `tools/advisory-db/` offline `cargo-deny`, `fuzz/` (`ed=2021`).
+  `tier t3` (`13`x`>=1M` libFuzzer, `24h` `soak`, dual `4.1.4`/`port@ab9000611` `bench` per `Q-09`) + manual Sintel),
+  acyclic Phase B sub-layers (`0` `scaffolds`), `31`-file non-Rust manifest, `tools/advisory-db/` offline `cargo-deny`,
+  `fuzz/` (`ed=2021`).
 - **Rationale:** Eliminates cross-file duplication, guarantees conflict-free parallel Phase-B work aligned to
   `ENGINE_RULES`, and enforces offline supply-chain checks. See [05-waves.md](../05-waves.md) and
   [supply-chain.md](../04-dependencies/supply-chain.md).

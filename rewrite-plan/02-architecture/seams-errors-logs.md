@@ -53,8 +53,8 @@ variant serves `>=2` callers (production `transmission-daemon` + `tr-engine` / `
 All errors derive `thiserror 2.0.21` (`default-features = false`), propagate explicitly via `Result`, and ban panics:
 
 - **`CodecError`** (`tr-codec/src/error.rs`): `Truncated`, `Invalid`, `TooDeep`, `TooLarge`, `Unsupported`.
-- **`EngineError`** (`tr-engine/src/error.rs`): `ConfigLockContended`, `PrivacyBlocked`, `TlsCpuFloor`, `PathEscape`,
-  `InvalidUrl`, `ProxyRejected`, `Io`, `Codec(#[from] CodecError)`.
+- **`EngineError`** (`tr-engine/src/error.rs`): `ConfigLockContended`, `ConfigCorrupt`, `PrivacyBlocked`,
+  `TlsCpuFloor`, `PathEscape`, `InvalidUrl`, `ProxyRejected`, `Io`, `Codec(#[from] CodecError)`.
 - **`TorrentError`** (`tr-engine/src/error.rs`): `Duplicate`, `NotFound`, `UnsupportedUrlScheme`, `Storage`,
   `VerifyAborted`, `RelocateFailed`, `InvalidState`.
 - **`DaemonError`** (`transmission-daemon/src/lib.rs`, exported in `W6-A1` for `cli`, `entrypoint`, `healthcheck`,
@@ -103,7 +103,7 @@ Untrusted inputs convert once at parse/init boundaries into validated witness ty
 | `InfoHashV2([u8; 32])` | `tr-codec` | Validated `btmh` SHA-256 multihash (`1220` + 64 hex) |
 | `PeerId([u8; 20])` | `tr-codec` | `-TR4140-` prefix + `12` mod-36 characters (`RngMode`) |
 | `IpCidr` | `tr-codec` | `~40`L `std` CIDR type shared by `blocklist` and `net::ssrf` |
-| `ConfinedDir(OwnedFd)` | `tr-engine` | `O_DIRECTORY \| O_CLOEXEC`; adds `O_NOFOLLOW` in `VpnStrict` only |
+| `ConfinedDir(OwnedFd)` | `tr-engine` | `O_DIRECTORY \| O_CLOEXEC`; `VpnStrict` `O_NOFOLLOW`, no `nlink` on dirs |
 | `ValidatedRootPath` | `tr-engine` | Path/dir inside startup `StorageRoots` (`VpnStrict` add/loc/free/`session_set`) |
 | `AllowedUrl` | `tr-engine` | Enforces `ValidChars` + valid scheme + post-DNS pinned `SocketAddr` + hop count |
 | `BoundedBody` | `tr-codec` | Capped bytes: `<=32 MiB` RPC, `<=64 MiB` HTTP, `<=256 MiB` blocklist gunzip |

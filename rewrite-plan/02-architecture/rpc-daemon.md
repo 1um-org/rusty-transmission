@@ -96,9 +96,19 @@ security headers are attached:
     `cache-size-mb` / `peer-socket-tos` aliases (`tr_setting_*` mixed-case warns and skips).
   - Validates paired `TRANSMISSION_RPC_USERNAME`/`PASSWORD` (`0` `*_FILE` env vars, matching `port:docker/`),
     pre-salts `{<40-hex><salt>}` in memory before writing, enforces `0o600` on container start AND on daemon
-    `settings.json` rewrites (`config_load.rs`) whenever holding RPC credentials or `proxy_url` secrets, and uses
-    `EBUSY`-safe pinned-inode `.bak` rewrites for single-file bind mounts. Full contract in
+    `settings.json` rewrites (`config_load.rs`) whenever holding RPC credentials or `proxy_url` secrets, and
+    delegates atomic writes/recovery under `ConfigLock` to
+    `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}` (`EBUSY`-safe
+    pinned-inode `.bak` + `dirfd` `fsync`). Full contract in
     [../03-current-port/image-rpc-contract.md](../03-current-port/image-rpc-contract.md).
+- **Locked Config Restore & `F_OFD_SETLK` Ownership (`entrypoint.rs`, `config_load.rs`, `run.rs`)**:
+  - `entrypoint.rs` (`W6-B3`) acquires `ConfigLock`, runs `recover_settings_backup`, passes `&ConfigLock` to
+    `config_load(&lock)` + `write_settings_atomic`, and drops `ConfigLock` BEFORE `execvp`.
+  - `config_load.rs` (`W6-B3`) accepts caller-held `&ConfigLock` (NEVER calls `acquire_config_lock` internally,
+    avoiding Linux `F_OFD_SETLK` non-reentrant self-contention).
+  - `run.rs` (`W6-B5`) owns the daemon lifecycle: `acquire_config_lock -> recover_settings_backup ->`
+    `config_load(&lock) -> Engine::start(..., lock) -> Engine::close -> runtime.shutdown_timeout ->`
+    `drop(ConfigLock)`, failing closed on `EngineError::ConfigCorrupt` (exit `1`, zero defaults, zero RPC bind).
 - **Pure-Rust `--healthcheck` (`healthcheck.rs`)**: Replaces `port:docker/daemon/healthcheck.sh` and
   `transmission-remote` under `HEALTHCHECK` (`30s` interval, `10s` timeout, `20s` start-period, `3` retries):
   - Reads `rpc-port`/`rpc_port`, `rpc-url`/`rpc_url`, `rpc-bind-address`/`rpc_bind_address`

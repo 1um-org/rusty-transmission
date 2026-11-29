@@ -75,7 +75,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
   - [bench-fuzz-soak.md](06-verification/bench-fuzz-soak.md) — `amd64`/`arm64` `bench`, `13` fuzz, `24h` `soak`, Sintel.
   - [ci-gates.md](06-verification/ci-gates.md) — Exact `cargo xtask` cmds (`0` optional features, `0` `arm64` skips).
 - **07 — Decisions, Risks & Governance (`4`)**:
-  - [07-decisions-risks.md](07-decisions-risks.md) — ADR index, risk summary, `Q-01..Q-08` summary, clean glossary.
+  - [07-decisions-risks.md](07-decisions-risks.md) — ADR index, risk summary, `Q-01..Q-09` summary, clean glossary.
   - [decisions-adrs.md](07-decisions-risks/decisions-adrs.md) — SSOT: `ADR-01..ADR-16` (options, choice, rationale).
   - [provenance-simplifications.md](07-decisions-risks/provenance-simplifications.md) — SSOT: `3`-branch & KISS.
-  - [risks-questions.md](07-decisions-risks/risks-questions.md) — SSOT: `R-01..R-10` risks & `Q-01..Q-08` defaults.
+  - [risks-questions.md](07-decisions-risks/risks-questions.md) — SSOT: `R-01..R-10` risks & `Q-01..Q-09` defaults.

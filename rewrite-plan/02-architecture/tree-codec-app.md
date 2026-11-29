@@ -99,7 +99,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
 | `src/watchdir.rs` | `watch_dir_force_generic` (`inotify`/`1000ms` poll), `.added`/del, symlink strict skip | 205 |
-| `src/config_load.rs` | Config dir discovery, `settings.json` load/save (`0o600` with secrets), `.bad` backup | 195 |
+| `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `.bak` restore, fail-closed corrupt | 195 |
 | `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
 | `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 115 |
 | `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` (`A05-B12`, `rpc_socket_mode` `0o750`, `64` conn `DIFF-49`) | 215 |
@@ -143,7 +143,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/check_dag.rs` | Validate `task-dag.json`: acyclic, `ENGINE_RULES`, `0` overlap, 100% partition | W0 | 155 |
 | `src/audit.rs` | `audit`: dep allowlist, no `rt-multi-thread`, offline `cargo-deny`, cap, `vendor/` | W0 | 170 |
 | `src/tls_floor.rs` | W0 probe (incl. `fuzz/`) + `amd64`/`arm64` QEMU `rustls-graviola` floor test | W0 | 160 |
-| `src/check_tests.rs` | Unit tests: line, unsafe, `clippy-allow-audit`, `"phase-a"`, `build.rs`, non-Rust | W0 | 165 |
+| `src/check_tests.rs` | Unit: line/unsafe, clippy-allow-audit, "phase-a", build.rs, non-Rust, tier t3 fuzz | W0 | 165 |
 | `src/rules_tests.rs` | Unit tests: `ENGINE_RULES` DAG, codec purity, `audit`, and `task-dag.json` | W0 | 180 |
 | `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
@@ -166,7 +166,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/swarm.rs` | `52`-scenario swarm runner + `hyper` `7`-method RPC client parity (`RUSTY_SHARED_DIR`) | W7 | 205 |
 | `src/swarm_servers.rs` | In-process HTTP/UDP tracker, webseed, and DHT bootstrap fixtures | W7 | 210 |
 | `src/docker_smoke.rs` | Container smoke suite (Steps `1..9`, `1b`/`5b`/`5c`, `amd64`/`arm64`, `404` XSS) | W7 | 195 |
-| `src/privacy_netns.rs` | Linux `unshare` user+net + unbound `AF_PACKET` (`#[cfg(linux)]`) | W7 | 205 |
+| `src/privacy_netns.rs` | Linux `unshare` user+mnt+net, `AF_NETLINK` veth, `AF_PACKET` (`#[cfg(linux)]`) | W7 | 205 |
 | `src/netns_pcap.rs` | Pure-Rust Ethernet/IP/TCP/UDP frame decoder & `V1..V8` leak matcher | W7 | 185 |
 | `src/udp_relay_tests.rs` | Unit tests for deterministic PRNG drop/reorder replay | W7 | 150 |
 | `src/rpc_diff_tests.rs` | Unit tests for JSON normalizer & exact pointer allowlist (no wildcard pointers) | W7 | 155 |

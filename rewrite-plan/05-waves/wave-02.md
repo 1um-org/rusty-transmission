@@ -39,11 +39,17 @@
 - **Objective & Edge Cases**: Set **all** `tr-engine/Cargo.toml` dependencies upfront (zero `W3..W5`
   `Cargo.toml`/`Cargo.lock` edits) and re-resolve `Cargo.lock` offline. Register `#1..#6, #8, #9` as
   `#[doc(hidden)] pub mod` in `lib.rs` (zero stubs / zero `allow(dead_code)`) and re-export
-  `tr_engine::{ConfigLock, acquire_config_lock}` at top level so `transmission-daemon/src/run.rs` obeys
-  `engine-boundary`. Encapsulate `Arc` inside `Clone` newtypes (`LogRing` implementing `log::Log`, `ManualClock`,
-  `HookRecorder`). Implement `0`-generic `EngineSeams`, `PrivacyProfile::{UpstreamCompat, VpnStrict}`, `spawner.rs`
-  (`JoinSet` + `DiskPool(3)`/`DnsProcPool(2)`), `openat` `ConfinedDir` (`O_NOFOLLOW`/`nlink<=1` in `VpnStrict` only),
-  `ConfigLock(OwnedFd)` (`#[cfg(linux)]` `F_OFD_SETLK`), and `EBUSY` `.bak`.
+  `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}` at top level so
+  `transmission-daemon` obeys `engine-boundary` (`disk/lock.rs`, `0` new `.rs` files). Encapsulate `Arc` inside `Clone`
+  newtypes (`LogRing` implementing `log::Log`, `ManualClock`, `HookRecorder`). Implement `0`-generic `EngineSeams`,
+  `PrivacyProfile::{UpstreamCompat, VpnStrict}`, `spawner.rs` (`JoinSet` + `DiskPool(3)`/`DnsProcPool(2)`). `openat`
+  `ConfinedDir` enforces `O_DIRECTORY|O_CLOEXEC` (plus `O_NOFOLLOW` on dirs/files in `VpnStrict`; NO `st_nlink` on
+  dirs) and opened regular files enforce `S_ISREG` + `st_nlink <= 1` in `VpnStrict` only. `ConfigLock(OwnedFd)` uses
+  `#[cfg(linux)]` `F_OFD_SETLK`. `write_settings_atomic` on `EBUSY` snapshots prior valid JSON (or new payload on empty
+  bind-mount seed) into `0o600` `settings.json.bak.tmp` -> `fsync` -> `renameat` `.bak` -> `fsync` `config_dir` `dirfd`
+  BEFORE `O_WRONLY|O_TRUNC` pinned `settings.json` -> write -> `fsync` -> unlink `.bak`/`.tmp` -> `fsync` `config_dir`;
+  `recover_settings_backup` restores valid `.bak` into pinned inode, unlinks stale `.bak`, or fails closed
+  `EngineError::ConfigCorrupt` on dual-corrupt / unrecoverable corrupt.
 - **Verify (T0)**: `cargo test -p tr-engine seams_tests --offline`
 
 ### `W2-B1` (`W2` / Phase B | Role: `Engine` | LoE: `high`)
@@ -59,7 +65,10 @@
 - **Objective & Edge Cases**: Implement `32`-FD `OpenFiles` LRU returning `SharedFd(Arc<File>)` `Clone` newtype
   (keeping `Arc` inside `open_files.rs`), short-I/O `FileExt::{read_at, write_at}` loop (`inout.rs`, no `nix/uio`,
   fixes `UB-utils-114`/`UB-inout-001`), sparse/full `prealloc.rs` (`#[cfg(linux)]` `min(quotactl USRQUOTA, fstatvfs)`),
-  and `disk_confine_tests.rs`.
+  and `disk_confine_tests.rs` (explicitly testing: ordinary nested directory `st_nlink >= 2` accepted in `VpnStrict`,
+  multiply linked regular file `st_nlink > 1` rejected with `EngineError::PathEscape` in `VpnStrict` / permitted in
+  `UpstreamCompat`, interrupted `EBUSY` write recovery via `recover_settings_backup` into same pinned
+  `(st_dev, st_ino)` preserving auth, stale `.bak` cleanup, and dual-corrupt fail-closed `EngineError::ConfigCorrupt`).
 - **Verify (T0)**: `cargo test -p tr-engine disk_confine_tests --offline`
 
 ### `W2-B2` (`W2` / Phase B | Role: `Engine` | LoE: `high`)
@@ -126,6 +135,9 @@
 - **Read-Only Inputs**: [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [06-verification.md](../06-verification.md), [ci-gates.md](../06-verification/ci-gates.md)
 - **Objective & Edge Cases**: Land `tests/disk_cross_open.rs` exercising real confined `openat` (`UpstreamCompat`
-  symlinks vs `VpnStrict` `O_NOFOLLOW`/`nlink<=1`), `F_OFD_SETLK` contention, `<hash>.move.pending` cross-FS moves, and
-  `EBUSY` pinned-inode `.bak` rewrites; pass `W2` `T1` + `T2` exit gates.
+  symlinks and `st_nlink > 1` vs `VpnStrict` `O_NOFOLLOW`, ordinary nested directory `st_nlink >= 2` accepted, multiply
+  linked regular file `st_nlink > 1` -> `EngineError::PathEscape`), `F_OFD_SETLK` contention, `<hash>.move.pending`
+  cross-FS moves, interrupted `EBUSY` write recovery via `recover_settings_backup` into same pinned `(st_dev, st_ino)`
+  preserving auth, stale `.bak` cleanup, and dual-corrupt fail-closed `EngineError::ConfigCorrupt`; pass `W2` `T1` +
+  `T2` exit gates.
 - **Verify (T0)**: `cargo test -p tr-engine --test disk_cross_open --offline`

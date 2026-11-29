@@ -64,7 +64,7 @@ See [04-dependencies.md](04-dependencies.md) and [task-dag.md](05-waves/task-dag
   `#[doc(hidden)] {signals, watchdir, run}`).
 - **`xtask`** (`xtask`, dev bin, `publish = false`): Workspace deps: *(none)* (`serde_json` only). `7` cmds:
   `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`,
-  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>]`.
+  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref|digest>|--waive-port-bench]`.
 - **`tr-harness`** (`crates/tr-harness`, dev bin+lib, `publish = false`): Workspace deps: `tr-codec`,
   `tr-engine`. Oracle runner, `difftest`, dual-profile `rpc-diff`/`disk-compat`, `swarm` (covers
   tracker/webseed/dhtlab — no separate `tracker`/`webseed`/`dhtlab`/`smoke` cmds), `docker-smoke`,
@@ -126,9 +126,10 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
 - Core types (see [seams-errors-logs.md](02-architecture/seams-errors-logs.md)): `VERSION = "4.1.4 (0)"`,
   `PrivacyProfile::{UpstreamCompat, VpnStrict}`, `StorageRoots`, `ConfigLock`, `EngineConfig`, `EngineSeams` (`0`
   generics), `LogRing`, `EngineError`, `TorrentError`.
-- Lifecycle: `tr_engine::{ConfigLock, acquire_config_lock}`, `Engine::start(cfg, seams, lock) -> Result<Engine,
-  EngineError>`, `Engine::handle() -> EngineHandle`, `Engine::events()`, `Engine::died()`, `Engine::close(deadline) ->
-  (CloseReport, ConfigLock)` (see [concurrency-storage.md](02-architecture/concurrency-storage.md) §5.2).
+- Lifecycle: `tr_engine::{ConfigLock, acquire_config_lock, recover_settings_backup, write_settings_atomic}`,
+  `Engine::start(cfg, seams, lock) -> Result<Engine, EngineError>`, `Engine::handle() -> EngineHandle`,
+  `Engine::events()`, `Engine::died()`, `Engine::close(deadline) -> (CloseReport, ConfigLock)` (see
+  [concurrency-storage.md](02-architecture/concurrency-storage.md) §5.2).
 - `EngineHandle` (`20` bounded `mpsc(64)` async commands):
   - Torrents (`8`): `load_torrents`, `torrent_add`, `torrent_get`, `torrent_set`, `torrent_action`,
     `torrent_remove`, `torrent_set_location`, `torrent_rename_path`.

@@ -56,9 +56,11 @@ crates, and provisional W0 caps. All `11` `port:crates/tr-<lib>-sys` wrappers ar
    the `0`-C audit gate only if triggered at W0 `xtask tls-floor`) if target CPUs fail `graviola`.
 4. **POSIX locks, `openat`, quota, `socket`, `net`, `user`, `prctl`, netns `[4]`**: `nix 0.31.3` product features
    `["fs","dir","inotify","process","quota","socket","net","user"]` + `memoffset 0.9.1` (pulled by `nix/socket`); dev
-   `tr-harness` adds `sched` (`unshare`; `AF_PACKET` uses product `net`/`socket`). `Ipv6V6Only` requires `net`
-   (`nix-0.31.3/src/sys/socket/sockopt.rs:1169-1178`); `getuid`/`getgid` requires `user` (`src/unistd.rs:1760,1780`).
-   `disk/inout.rs` uses `std::os::unix::fs::FileExt::{read_at, write_at}` (no `nix/uio`). Linux-only syscalls gate on
+   `tr-harness` adds `sched,mount` (`unshare` + bind-mounting temp `/etc/resolv.conf` inside test-only `CLONE_NEWNS`;
+   `nix/mount` enables `nix/uio` internally with **`0` new crates**, strictly dev-only in `tr-harness`; `AF_PACKET`
+   uses product `net`/`socket`). `Ipv6V6Only` requires `net` (`nix-0.31.3/src/sys/socket/sockopt.rs:1169-1178`);
+   `getuid`/`getgid` requires `user` (`src/unistd.rs:1760,1780`). `disk/inout.rs` uses
+   `std::os::unix::fs::FileExt::{read_at, write_at}` (no `nix/uio` in product). Linux-only syscalls gate on
    `#[cfg(target_os = "linux")]`. Rejects `rustix 1.1.6` (verified `0` `F_OFD_SETLK` and `0` `quotactl` wrappers).
 5. **JSON RPC & state `[5]`**: `serde 1.0.229` (`std,derive`), `serde_json 1.0.154` (`std,float_roundtrip`;
    `zmij 1.0.23` has `70` `unsafe` + `7` `asm!`). Pure-Rust float roundtrip avoids global C `LC_ALL` mutation
@@ -110,7 +112,7 @@ crates, and provisional W0 caps. All `11` `port:crates/tr-<lib>-sys` wrappers ar
   non-Rust files are closed under the `31`-file manifest in [supply-chain.md](./04-dependencies/supply-chain.md).
 - **Provisional W0-Measured Targets (`xtask audit` + `xtask tls-floor`, locked at `W0-B5`/`W0-C1`)**:
   - Product transitive external crates: **`<=65`** provisional target (`amd64` + `arm64`, excluding dev-only
-    `nix/sched` in `tr-harness`).
+    `nix/{sched,mount}` in `tr-harness`).
   - External `unsafe`: **`<=5,500`L** provisional target across `vendor/` (switch `sha1`/`sha2` to `force-soft` or safe
     in-tree if exceeded).
   - Native `-sys` crates in product build: **`0`**. First-party `unsafe`: **`0`** (`#![forbid(unsafe_code)]`).

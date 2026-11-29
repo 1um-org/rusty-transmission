@@ -71,12 +71,12 @@ All counts match [tree-codec-app.md](02-architecture/tree-codec-app.md),
   - `cargo xtask check`: enforces all `12` static rules (`<=300`L `.rs`, `<=300`L/`<=120`c `.md`, `forbid-unsafe`,
     `fuzz-unsafe`, `clippy-allow-audit`, `build-rs-ban` with `0` first-party `build.rs`, `dead-code-ban`, raw-text
     `no-stubs`, `engine-dag`, `codec-purity`, `non-rust-list`, `engine-boundary`).
-  - `cargo xtask check-dag [--through-card <ID>]`: verifies full manifest (`W0`), progressive on-disk prefix (`W0..W7`),
-    and exact `1:1` on-disk equality (`W8+`).
+  - `cargo xtask check-dag [--through-card <ID>]`: verifies full manifest (`W0`), progressive on-disk prefix
+    (`W0..W8-B4`), and exact `1:1` on-disk equality (`W8-C1+`).
   - `cargo xtask tier t0 --card <ID>`: runs `fmt`, `clippy --all-targets -D warnings`, card test filter (**fails if `0`
     tests execute**, backed by **`12` inline `#[cfg(test)]` modules** in `xtask` and `tr-harness`), `xtask check`,
     and `xtask check-dag --through-card <ID>`.
-  - `cargo xtask tier t1` (workspace `--lib --bins` + `tr-codec --tests` + `audit` + `W7+` diff + `W8+`
+  - `cargo xtask tier t1` (workspace `--lib --bins` + `tr-codec --tests` + `audit` + `W7+` diff + `W8-C1+`
     `fuzz/`/`soak`), `cargo xtask tier t2` (`W0-B5/C1`, `W2-C1`, `W3-C1`, `W4-C1`, `W5-C1`, `W6-C1`, `W7-C1` running
     `tr-engine` / `transmission-daemon` `--test` suites and `tr-harness` on `amd64`+`arm64`, zero overlap!), and
     `cargo xtask tier t3` (`W9-C1` `0`-edit `13` fuzz `>=1M`, `24h` `soak`, `bench`).

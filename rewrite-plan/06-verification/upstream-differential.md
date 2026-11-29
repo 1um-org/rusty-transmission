@@ -155,8 +155,10 @@ Tests full on-disk interoperability for `settings.json`, `.torrent`, `.resume`, 
      `.torrent`/`.magnet`/garbage, no `.resume`/`queue.json`), `cold4` (orphan/truncated/garbage `.resume`, corrupt
      `stats.json`/`bandwidth-groups.json`, no `queue.json`).
   6. `compare`: Structural diff of all on-disk files + RPC views (`0` unallowlisted diffs).
-- **Linux FS safety**: Verifies `F_OFD_SETLK` lock contention, `EBUSY` `.bak` atomic rewrite, `VpnStrict` `O_NOFOLLOW`
-  symlink rejection, and `nlink <= 1` hardlink rejection.
+- **Linux FS safety**: Verifies `F_OFD_SETLK` contention, `EBUSY` `.bak` (`0o600` + `dirfd` `fsync`), locked startup
+  restore into the same pinned inode, dual-corrupt fail-closed (`EngineError::ConfigCorrupt` / exit `1`, `0` RPC
+  bind), and `VpnStrict` `O_NOFOLLOW` symlink rejection (dirs & files), regular-file `S_ISREG` `st_nlink <= 1`
+  hardlink rejection, and nested directory `st_nlink >= 2` acceptance.
 - **`dht.dat` guard parity (`up:libtransmission/tr-dht.cc:169-172,251-272`)**:
   - **Isolated `--internal` net (`0` nodes)**: Pre-seeded `dht.dat` is **not overwritten** on shutdown (`good < 40`).
   - **Seeded `>=40`-node save**: Bootstraps `>=40` good local nodes, verifies `dht.dat` (capped at `MaxNodes = 300`)

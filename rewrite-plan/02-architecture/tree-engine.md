@@ -28,15 +28,15 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
 | `src/lib.rs` | Per-wave `#[doc(hidden)] pub mod` (`W2..W5` Phase-A; `W2-A1` holds `Cargo.toml` deps) | W2 | 90 |
-| `src/error.rs` | Typed `EngineError` & `TorrentError` (`PrivacyBlocked`, `TlsCpuFloor`, `PathEscape`) | W2 | 135 |
+| `src/error.rs` | `EngineError` & `TorrentError` (`ConfigCorrupt`, `PrivacyBlocked`, `PathEscape`) | W2 | 135 |
 | `src/log.rs` | Single `LogRing` (`Clone` newtype over `Arc`) as `log::Log` (`10k` ring, redact) | W2 | 175 |
 | `src/seams/mod.rs` | `EngineSeams` (`ClockMode`, `ManualClock`/`HookRecorder` `Clone`, `0` generics) | W2 | 185 |
 | `src/seams/privacy.rs` | `PrivacyProfile` (`UpstreamCompat` def vs `VpnStrict`) & `StorageRoots` | W2 | 155 |
 | `src/stats.rs` | Session/cumulative downloaded/uploaded/active byte & timer counters | W2 | 155 |
 | `src/spawner.rs` | Sole `JoinSet`/spawn site + `DiskPool(3)`/`DnsProcPool(2)` bounded blocking pools | W2 | 210 |
 | `src/disk/mod.rs` | Confined storage facade & bounded disk job request/result types | W2 | 120 |
-| `src/disk/confined_fs.rs` | `openat` (`O_DIRECTORY\|O_CLOEXEC`; `VpnStrict`: `O_NOFOLLOW`, `nlink<=1`) | W2 | 220 |
-| `src/disk/lock.rs` | `ConfigLock` (`#[cfg(linux)]` `F_OFD_SETLK`) & atomic `fsync`/`EBUSY` `.bak` | W2 | 185 |
+| `src/disk/confined_fs.rs` | `openat` (`O_DIRECTORY\|O_CLOEXEC`; `VpnStrict`: `O_NOFOLLOW`, `S_ISREG`<=1) | W2 | 220 |
+| `src/disk/lock.rs` | ConfigLock, recover_settings_backup, write_settings_atomic (EBUSY .bak/dirfd fsync) | W2 | 185 |
 | `src/disk/open_files.rs` | `32`-FD LRU handle table returning `SharedFd` (`Clone` over `Arc<File>`) | W2 | 195 |
 | `src/disk/inout.rs` | `std::os::unix::fs::FileExt::{read_at, write_at}` short-I/O loop | W2 | 195 |
 | `src/disk/prealloc.rs` | Sparse/full preallocation & `min(quotactl USRQUOTA, fstatvfs)` (`#[cfg(linux)]`) | W2 | 165 |
@@ -105,7 +105,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/view/torrent_scalars.rs` | Scalar `torrent_get` fields projection | W5 | 215 |
 | `src/view/torrent_nested.rs` | Nested `files`/`file_stats`/`peers`/`peers_from`/`trackers` views | W5 | 215 |
 | `src/session/mod.rs` | `Engine`, `EngineHandle` (`cap=64`), `20` `EngineCommand`s, `EngineEvent` | W5 | 140 |
-| `src/session/init.rs` | Settings/groups/queue/resume load, `ConfigLock` move, and recovery | W5 | 205 |
+| `src/session/init.rs` | Settings/groups/queue/resume, `ConfigLock`, `.bak`/move recovery, `ConfigCorrupt` | W5 | 205 |
 | `src/session/shutdown.rs` | `<=8.0s` `DiskPool(3)` drain -> `(CloseReport, ConfigLock)` pre-`shutdown` | W5 | 185 |
 | `src/session/settings.rs` | Live settings apply, bind reconfig, and `VpnStrict` policy gates | W5 | 205 |
 | `src/session/timers.rs` | Coalesced ticks (`500ms` bandwidth, `10s` rechoke, `1m` info, saves) | W5 | 185 |
@@ -117,7 +117,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/session/actor.rs` | Single-owner `current_thread` `select!` loop (`4` no-await rules) | W5 | 215 |
 | `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 215 |
 | `src/seams_tests.rs` | Unit tests: `EngineSeams`, `PrivacyProfile`, and `LogRing` (`log::Log`) | W2 | 170 |
-| `src/disk/disk_confine_tests.rs` | Unit: `openat`, `O_NOFOLLOW`/`nlink<=1`, `F_OFD_SETLK`, `EBUSY` `.bak` | W2 | 200 |
+| `src/disk/disk_confine_tests.rs` | Unit: O_NOFOLLOW, dir nlink>=2, S_ISREG<=1, EBUSY .bak, ConfigCorrupt | W2 | 200 |
 | `src/disk/disk_cache_tests.rs` | Unit: `4 MiB` cache flush, `FileExt` short I/O, `quotactl`, move journal | W2 | 185 |
 | `src/bandwidth/bandwidth_tests.rs` | Unit tests: token allocation, groups, midnight-crossing schedules | W2 | 180 |
 | `src/torrent/torrent_core_tests.rs` | Unit: FSM, status `0` legacy pause, `queue.json`, SHA-1 verify | W2 | 185 |
@@ -135,7 +135,7 @@ budget is `220`L (`dht*` and `utp*` all `<=205`L).
 | `src/view/view_tests.rs` | Unit tests: attempt-3 sync snapshot (`200`) and all `62` + `80` fields | W5 | 170 |
 | `src/session/session_core_tests.rs` | Unit: `init`, `<=8s` stop + `ConfigLock`, timers, `env_clear` | W5 | 185 |
 | `src/session/session_tests.rs` | Unit: `SessionActor` inbox, `cmd_torrent`, `on_io`/`on_peer` mediators | W5 | 200 |
-| `tests/disk_cross_open.rs` | Integ tests: confined `openat`, `F_OFD_SETLK`, `.move.pending`, `EBUSY` | W2 | 180 |
+| `tests/disk_cross_open.rs` | Integ: openat, F_OFD_SETLK, .move.pending, EBUSY .bak/dirfd, ConfigCorrupt | W2 | 180 |
 | `tests/tracker_local.rs` | Integ tests: local HTTP/TLS/UDP tracker & `socks5h` mock | W3 | 190 |
 | `tests/dht_local.rs` | Integ tests: local 40-node DHT bootstrap, `dht.dat` save, BEP 27 | W3 | 175 |
 | `tests/portmap_ssrf.rs` | Integ tests: spoofed SSDP `controlURL` & NAT-PMP tunnel rejection | W3 | 180 |

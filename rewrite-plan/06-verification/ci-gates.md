@@ -31,7 +31,7 @@ cargo fmt --check
 cargo clippy -p <crate> --all-targets --locked --offline -- -D warnings
 cargo test -p <crate> <card_filter> --locked --offline
 cargo xtask check                              # post-W0 (provisional <1s at W0-C1)
-cargo xtask check-dag --through-card <ID>      # W0..W7 prefix, W8+ 1:1
+cargo xtask check-dag --through-card <ID>      # W0..W8-B4 prefix, W8-C1+ 1:1
 ```
 
 `cargo xtask tier t0 --card <ID>` enforces non-zero test execution (`0`-test fail on any `cargo test` card), backed by
@@ -43,22 +43,22 @@ card (`verify_t0` runs the card's full suite list). `cargo xtask check` (provisi
 ### `T1` (Provisional `<=60s` Target at `W0-C1`, Commit & Wave Exit — Zero T1/T2 Overlap)
 
 ```sh
-cargo xtask tier t1 [--card <ID>]   # --card <ID> for W0..W7 mid-stream; omit at W8+
-# W0-B4 audit: allowlist + 0 rt-multi-thread; W0-C1+: full audit; W7+ diff; W8+ fuzz/soak:
+cargo xtask tier t1 [--card <ID>]   # --card <ID> for W0..W8-B4 mid-stream; omit at W8-C1+
+# W0-B4 audit: allowlist + 0 rt-multi-thread; W0-C1+: full audit; W7+ diff; W8-C1+ fuzz/soak:
 cargo fmt --check
 cargo xtask check
-cargo xtask check-dag [--through-card <ID>]   # W0 manifest; W0..W7 --through-card; W8+ full
+cargo xtask check-dag [--through-card <ID>]   # W0 manifest; W0..W8-B4 --through-card; W8-C1+ full
 cargo xtask audit                              # internal --locked --offline post-W0-B5
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --lib --bins --locked --offline
 cargo test -p tr-codec --tests --locked --offline                      # W1+
 cargo run --locked --offline -p tr-harness -- difftest --all          # W7+
 cargo run --locked --offline -p tr-harness -- rpc-diff --inject-diff   # W7+, exit 1
-cargo check --manifest-path fuzz/Cargo.toml --locked --offline         # W8+ (W8-C1)
+cargo check --manifest-path fuzz/Cargo.toml --locked --offline         # W8-C1+
 # Stage fuzz/deny.toml -> <temp>/deny.toml (disable-yank-checking = true):
 cargo deny --manifest-path fuzz/Cargo.toml --config <temp>/deny.toml \
-  --offline --locked check advisories bans licenses                    # W8+ (W8-C1)
-cargo test -p tr-harness soak --locked --offline                       # W8+ (W8-C1)
+  --offline --locked check advisories bans licenses                    # W8-C1+
+cargo test -p tr-harness soak --locked --offline                       # W8-C1+
 ```
 
 ### `T2` (`2-8m`, Targeted Subsystem / Wave Gate on `amd64` + `arm64` — Zero T1/T2 Overlap)
@@ -68,7 +68,8 @@ Unified trigger: `cargo xtask tier t2 [--milestone <w0|w2..w7>]` (all `--locked 
 | Trigger (`W0..W7` / Subsystem) | Exact Gate Commands |
 |---|---|
 | `W0-B5`/`W0-C1` (TLS/`vendor/`/`Cargo.lock`) | `cargo xtask tls-floor --build-oracle` / `tier t2 --milestone w0` |
-| *(W0-B5 C++ oracle image)* | `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .` |
+| *(W0-B5 C++ `4.1.4` oracle)* | `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .` |
+| *(W0-B5 `port` oracle)* | `detached git worktree` (`ab9000611` + `upstream` @ `a6d907d9e`) -> `port@sha256:<digest>` |
 | `W2-C1` (`disk/`) | `cargo test -p tr-engine --test disk_cross_open --locked --offline` |
 | `W3-C1` (`net/`/`discovery/`) | `cargo test -p tr-engine --test tracker_local --test dht_local` |
 | *(W3-C1 cont.)* | `--test portmap_ssrf --test webseed_redirect --locked --offline` |
@@ -84,18 +85,25 @@ Unified trigger: `cargo xtask tier t2 [--milestone <w0|w2..w7>]` (all `--locked 
 ### `T3` (Release-Only `W9-C1`, `0` Created/Modified Files, `amd64` + `arm64`)
 
 ```sh
-cargo xtask tier t3
-# Underlying W9-C1 release checks (13 fuzz targets on nightly-2026-11-10):
-for t in bencode metainfo magnet resume json_rpc compat bt_wire ltep \
-         tracker_udp dht_msg blocklist clients wildmat_url; do
-  cargo +nightly-2026-11-10 fuzz run "$t" -- -seed=20261115 -runs=1000000 \
-    -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
-done
+cargo xtask tier t3 [--port-image <ref|digest> | --waive-port-bench]
+# Pure-Rust runner (xtask/src/check.rs) runs all 13 fuzz targets sequentially:
+#   cargo +nightly-2026-11-10 fuzz run <target> -- -seed=20261115 -runs=1000000 \
+#     -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
 cargo run --release --locked --offline -p tr-harness -- soak --hours 24
-cargo run --release --locked --offline -p tr-harness -- bench --runs 7 [--port-image <ref>]
+cargo run --release --locked --offline -p tr-harness -- bench --runs 7 --port-image <ref|digest>
 # Manual user-only acceptance (NEVER CI; live public swarm):
 cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent sintel.torrent
 ```
+
+- **Pure-Rust `T3` Fuzz Gate (`xtask/src/check.rs`)**: Invokes all `13` targets (`bencode`, `metainfo`, `magnet`,
+  `resume`, `json_rpc`, `compat`, `bt_wire`, `ltep`, `tracker_udp`, `dht_msg`, `blocklist`, `clients`, `wildmat_url`)
+  sequentially, captures each target's exit status and output, parses libFuzzer's final `Done <N> runs in ...` summary
+  line, **hard-fails if exit status != 0 OR summary missing OR `N < 1_000_000`** (catching early `-max_total_time`
+  termination), and **propagates every failure across all `13` targets** (unit-tested in `xtask/src/check_tests.rs`).
+- **Required Dual-Baseline `bench`**: `--port-image <ref|digest>` (`rusty-transmission/port@sha256:<digest>`) is
+  **required** alongside `reference:4.1.4` for both `cargo xtask tier t3` and `tr-harness bench`; missing
+  `--port-image` fails unless `--waive-port-bench` is explicitly passed under a recorded `Q-09` user release waiver
+  ([risks-questions.md](../07-decisions-risks/risks-questions.md); mutually exclusive with missing-flag error).
 
 ### Complete `tr-harness` Subcommand & CLI Flag Reference
 
@@ -106,7 +114,7 @@ cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent s
 | `disk-compat` | `--profiles <both\|compat\|strict>` (bidirectional C++ `4.1.4` disk/state/lock parity) |
 | `swarm`, `docker-smoke`, `privacy-netns` | `52`-scen swarm; smoke (`--local-selftest` in Step 7); Linux `V1..V8` |
 | `soak` | `--hours <N>` (`24`, `UdpMode::Relay`) |
-| `bench` | `--runs <N>` (7), `--cpus <N>` (2), `--ram-mib <N>` (2048), `--port-image <ref>` (opt., user-supplied) |
+| `bench` | `--runs <N>` (7), `--cpus` (2), `--ram-mib` (2048), `--port-image <ref\|digest>` \| `--waive-port-bench` |
 | `real-torrent` | `--torrent <path>` (manual user-only Sintel), `--local-selftest` (offline internal dry-run) |
 
 ## 3. Offline Supply-Chain & `cargo xtask audit` Gate (`F-5`)
@@ -133,16 +141,16 @@ cargo run --release --locked --offline -p tr-harness -- real-torrent --torrent s
 | Subcommand | Wave / Tier | Enforced Gate & Exact Thresholds (Provisional W0/W7 Targets) |
 |---|---|---|
 | `xtask check` | `W0+` / `T0` | `<1s` (`W0-C1`): `12` rules (`F-5`/`19`/`20`, `clippy.toml` `disallowed-*`) |
-| `xtask check-dag [--through-card <ID>]` | `W0+` / `T0..T1` | `W0` manifest, `W0..W7` `--through-card`, `W8+` `1:1` |
+| `xtask check-dag [--through-card <ID>]` | `W0+` / `T0..T1` | `W0` manifest, `W0..W8-B4` prefix, `W8-C1+` `1:1` |
 | `xtask audit` | `W0-B4` / `T1` | `W0-B4`: allowlist/`rt-multi-thread`; `W0-C1+`: `cargo-deny`/`vendor/`/`-sys` |
-| `xtask tls-floor [--build-oracle]` | `W0-B5+` / `T2` | W0 probe, QEMU `graviola`, oracle build (`--build-oracle`) |
+| `xtask tls-floor [--build-oracle]` | `W0-B5+` / `T2` | W0 probe, QEMU `graviola`, `4.1.4` + `port@ab9000611` |
 | `xtask sbom [--check]` | `W6+` / `T2` | Piped `dpkg-query` + `cargo metadata` -> CycloneDX 1.5 (`--check`) |
 | `xtask image` | `W6+` / `T2` | `<=95M` image, `<=8.5M` bin, glibc `DT_NEEDED`, `source-hash.txt`, `PSL-LICENSE` |
-| `xtask tier <t0\|t1\|t2\|t3>` | `W0+` / `T0..T3` | Non-zero `T0` (`0`-test fail), `--milestone w0` for W0 `T2` |
-| *(cont.)* `T0`/`T1` `check-dag` | `W0+` / `T0..T1` | `check-dag --through-card <ID>` (`W0..W7` prefix, `W8+` `1:1`) |
+| `xtask tier <t0\|t1\|t2\|t3>` | `W0+` / `T0..T3` | `0`-test `T0`, `--milestone`, `--port-image\|--waive-port-bench` |
+| *(cont.)* `T0`/`T1` `check-dag` | `W0+` / `T0..T1` | `check-dag --through-card <ID>` (`W0..W8-B4`, `W8-C1+` `1:1`) |
 
 - **`check-dag` 3 stages**: Validates `task-dag.json` (`65` cards, `257` `.rs`, `31` non-Rust) via `W0` manifest
-  ownership, `--through-card <ID>` (`W0..W7` mid-stream in `T0`/`T1`), and full `1:1` on-disk equality (`W8+`).
+  ownership, `--through-card <ID>` (`W0..W8-B4` mid-stream in `T0`/`T1`), and full `1:1` on-disk equality (`W8-C1+`).
 - **`F-6` `tls-floor` Parity**: Exercises both `linux/amd64` and `linux/arm64` under QEMU so at-floor CPUs pass and
   below-floor CPUs return clean `EngineError::TlsCpuFloor` with `0` `SIGILL`.
 - **`F-19` / `F-5` / `F-20` Coverage**: `xtask check` (`fuzz-unsafe`) scans `100%` of `fuzz/**/*.rs`, while

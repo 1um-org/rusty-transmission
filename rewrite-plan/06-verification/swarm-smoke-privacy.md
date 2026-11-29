@@ -75,7 +75,7 @@ both `linux/amd64` and `linux/arm64` over an internal Docker network. Helpers (`
 | `3` | `404` XSS (`A05-B10`) | `public_html` absent; `GET /transmission/web/<script>...` returns `404` HTML-escaped |
 | `4` | `--healthcheck` | Pure-Rust TCP/`unix:` `session_get`, `<=1` `409` retry, `401` ok only w/o env creds |
 | `5` | `TR_SETTING_*`, auth | `session_get` overrides; `TRANSMISSION_RPC_*` (`0` `*_FILE`) `{<40-hex><salt>}` `0o600` |
-| `5b` | Errors, mount, `--user` | Bad `TR_SETTING_*` exit `1`; `EBUSY` `.bak`; `--user 4242:4242` healthy |
+| `5b` | Errors, mount, `--user` | Bad `TR_SETTING_*`, `EBUSY` `.bak`/dual-corrupt exit `1` (`0` RPC); `--user` ok |
 | `5c` | `PUID`/`PGID` guard | Mismatched `PUID`/`PGID` exits `1` naming `--user`; equal (`1000`, `4242`) healthy |
 | `6` | Stop & persistence | `docker stop <= 8.0s` (in `10s` grace) exit `0`; `settings.json` persists on restart |
 | `7` | Local dry-run selftest | `tr-harness real-torrent --local-selftest` internal net transfer + SHA-256 parity |
@@ -93,15 +93,32 @@ both `linux/amd64` and `linux/arm64` over an internal Docker network. Helpers (`
 ## 3. Linux User/Net Namespace Zero-Leak Audit (`privacy-netns`)
 
 `tr-harness privacy-netns` (`crates/tr-harness/src/{privacy_netns,netns_pcap,netns_pcap_tests}.rs`) executes during
-`W7-C1` (`T2`) on Linux (`#[cfg(target_os = "linux")]`) via `nix 0.31.3` (`sched,net,socket`):
-**`unshare(CLONE_NEWUSER|CLONE_NEWNET)`** + unbound **`AF_PACKET`** capture in `netns_pcap.rs` (**0 `CAP_NET_ADMIN`**,
-**0 inline shell**). Frame decoding and `V1..V8` matchers are unit-tested cross-platform in `netns_pcap_tests.rs`.
+`W7-C1` (`T2`) on Linux (`#[cfg(target_os = "linux")]`) via dev-only `nix 0.31.3` (`sched,mount,net,socket`): ONE
+unprivileged `CLONE_NEWUSER` (**0 host `CAP_NET_ADMIN`**, **0 inline shell**; daemon `cap_drop: [ALL]` unchanged)
+owning **two** `CLONE_NEWNET` namespaces (`netns-stub` and `netns-daemon`). Frame decoding and `V1..V8` matchers are
+unit-tested cross-platform in `netns_pcap_tests.rs`.
 
-- **Sidecar boundary & dual-observation (`rusty-vpn-sidecar` untouched)**: `netns_pcap` independently observes **both
-  DNS resolver traffic (UDP/TCP 53) AND proxy traffic** across `UpstreamCompat` vs `VpnStrict`. Daemon dial/proxy
-  policy (`DnsProcPool(2)` `std::net::ToSocketAddrs` family filter controls connect-time dials;
-  `socks5h://`/`http(s)://` delegates target resolution to the proxy) complements the untouched `rusty-vpn-sidecar`
-  netns/firewall, which owns OS DNS egress and the route kill-switch.
+- **Two-Netns Fixture Topology (`network_namespaces(7)`/`packet(7)` boundary)**:
+  - **`netns-stub`**: Holds `lo` (`127.0.0.1/8`, `::1/128`), `veth-s` (`10.200.0.1/24`, `fd00:200::1/64`) moved out of
+    `netns-daemon` via pure-Rust `AF_NETLINK` (`NETLINK_ROUTE` `RTM_NEWLINK` `IFLA_NET_NS_FD`), plus stub DNS responder
+    (`10.200.0.1:53` UDP+TCP returning `A`+`AAAA`), stub SOCKS5h/HTTP CONNECT proxy (`10.200.0.1:1080`), and stub
+    tracker/webseed (`10.200.0.1:8080`).
+  - **`netns-daemon`**: Paired `CLONE_NEWNS` (bind-mounted temp `/etc/resolv.conf` `nameserver 10.200.0.1`,
+    `options timeout:1 attempts:1`), `lo`, `veth-d` (`10.200.0.2/24`, `fd00:200::2/64`) + default IPv4/IPv6 routes via
+    `10.200.0.1` / `fd00:200::1` (`RTM_NEWLINK`/`RTM_NEWADDR`/`RTM_NEWROUTE`), fixture `transmission-daemon`, and
+    `netns_pcap.rs` `AF_PACKET` (`ETH_P_ALL`) observer bound to `veth-d`'s interface index via
+    `nix::ifaddrs::getifaddrs()` `LinkAddr`.
+  - **No `RT_TABLE_LOCAL` `lo` Hairpinning**: Separating `veth-s` (`10.200.0.1`) into `netns-stub` removes
+    `10.200.0.1`/`fd00:200::1` from `netns-daemon`'s `RT_TABLE_LOCAL`, forcing all DNS/proxy/tracker packets onto
+    `veth-d <-> veth-s` as real captured frames and ensuring `V7` `RTM_DELROUTE`/link-down on `veth-d` fails closed
+    with zero `lo` fallback.
+  - **Sidecar boundary (`rusty-vpn-sidecar` untouched)**: `netns_pcap` independently observes **both DNS resolver
+    traffic (`:53`) AND proxy traffic (`:1080`)** across `UpstreamCompat` vs `VpnStrict`. Daemon dial/proxy policy
+    (`DnsProcPool(2)` `ToSocketAddrs` family filter; `socks5h://`/`http(s)://` target resolution delegation) complements
+    the untouched `rusty-vpn-sidecar` netns/firewall, which owns OS DNS egress and the route kill-switch.
+  - **Mandatory Positive-Control Preflight**: Before accepting ANY zero-packet silence assertion, the harness MUST
+    observe real decoded frames on `veth-d` for DNS `:53`, proxy `:1080`, and `UpstreamCompat` control probes
+    (LPD/SSDP/DHT/IPv6); `0` observed control frames fails immediately with exit `1`.
 
 | Vec | Probe / Control | `UpstreamCompat` (Control) | `VpnStrict` (Zero-Leak) | Exit |
 |---|---|---|---|---:|
@@ -111,13 +128,16 @@ both `linux/amd64` and `linux/arm64` over an internal Docker network. Helpers (`
 | `V4` | DHT & `BEP 27` | DHT ok; `0` private `DhtPort`/metadata | `0` DHT KRPC & `0` private leak | `13` |
 | `V5` | Proxy/SSRF (`F-1`/`F-26`) | `ip-cache`+LAN ok; `socks4/5` fail | `ip-cache`/`port_test` `0`; `--allow` | `14` |
 | `V6` | `DnsProcPool` & `:53` | `ToSocketAddrs` A/AAAA; proxy no `:53` | `V4Only` AAAA+v6 (`v6=""`), `0` `:53` | `15` |
-| `V7` | Scoped binds & auth | Bad explicit bind errors (`0` wild) | `""` v6 off; unauth `0.0.0.0` err | `16` |
-| `V8` | OS / FS / hooks | `Dumpable: 0`, `0o600`, `env_clear` | `O_NOFOLLOW`, `nlink<=1`, `PathEscape` | `17` |
+| `V7` | Binds, auth & route loss | Bad bind err; `RTM_DELROUTE` ok | `""` v6 off; fail-closed route loss | `16` |
+| `V8` | OS / FS / hooks | `Dumpable: 0`, `0o600`, `env_clear` | `O_NOFOLLOW`, `S_ISREG` `st_nlink<=1` | `17` |
 
 - **Vector coverage notes**: `V5` verifies `--allow-private-fetch` / `--allow-any-fetch-target` (`F-26`) and
-  fail-closed `socks4/4a/5` (`F-1`); `V6` probes both `DnsProcPool` AAAA and literal IPv6 dials; `V8` enforces
-  `Dumpable: 0`, `0o600` secret `settings.json`, `rpc_socket_mode` `0o750` default (`unix:` `<108B`/`CLOEXEC`),
-  `O_NOFOLLOW`, `nlink <= 1`, watchdir symlink skip, and `/config` escape `PathEscape` on `AddSource::Path`,
-  `torrent_add.download_dir`, and `session_set.{download_dir, incomplete_dir}`.
+  fail-closed `socks4/4a/5` (`F-1`); `V6` probes both `DnsProcPool` AAAA and literal IPv6 dials; `V7` covers scoped
+  binds/unauth `0.0.0.0` rejection AND **tunnel / route-loss** (`RTM_DELROUTE` deletes default routes / sets `veth-d`
+  down while active transfers/announces run, proving fail-closed zero fallback dials, zero unproxied DNS/IPv6/multicast
+  leak, and clean `<=8.0s` shutdown); `V8` enforces `Dumpable: 0`, `0o600` secret `settings.json`, `rpc_socket_mode`
+  `0o750` default (`unix:` `<108B`/`CLOEXEC`), `VpnStrict` `O_NOFOLLOW` on dirs & files + regular-file `S_ISREG`
+  `st_nlink <= 1` (nested dirs `st_nlink >= 2` accepted), watchdir symlink skip, and `/config` escape `PathEscape` on
+  `AddSource::Path`, `torrent_add.download_dir`, and `session_set.{download_dir, incomplete_dir}`.
 - **Exit codes**: `0` (all `V1..V8` pass across both profiles), `10..=17` (exact failing vector `V1..=V8`), `1`
-  (namespace/setup error).
+  (namespace/setup or positive-control preflight failure).

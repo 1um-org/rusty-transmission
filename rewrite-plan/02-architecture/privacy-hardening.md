@@ -35,7 +35,7 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
 | 9 | RPC bind & auth | `"0.0.0.0"` (`10`-key); `4096`-IP LRU | Seeds `"127.0.0.1"`; refuses unauth `"0.0.0.0"` |
 | 10 | Fetch & redirects | `--allow-private-fetch=true`; `10` hops | `--allow-private-fetch=false`; blocks LAN/CGNAT |
 | 11 | Hooks & hook root | `env_clear()` + `execvp` (no `/bin/sh`) | Off unless `--allow-scripts` + hook root |
-| 12 | Storage & watchdir | Follows symlinks; `nlink>1` allowed | `O_NOFOLLOW`+`nlink<=1`; no symlink; `StorageRoots` |
+| 12 | Storage & watchdir | Symlinks & `nlink>1` ok | `O_NOFOLLOW`; `S_ISREG` `nlink<=1` (files); `StorageRoots` |
 
 ## 3. Canonical Table of `4` New CLI Flags & `4` New Env Vars (SSOT)
 
@@ -106,8 +106,9 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
   `/bin/sh`, passing `PATH`, `TZ`, and `10` `TR_*` vars only) with optional `TR_TORRENT_HOOK_ROOT`. `VpnStrict`
   disables hooks unless `--allow-scripts` and `TR_TORRENT_HOOK_ROOT` are set and locks script edits in `session_set`.
   `UpstreamCompat` follows symlinks on storage and `watchdir` (`upstream/libtransmission/watchdir.cc:43-48`), allows
-  `nlink > 1`, and permits arbitrary torrent file paths (`AddSource::Path`); `VpnStrict` enforces `O_NOFOLLOW` +
-  `nlink <= 1` (`disk/confined_fs.rs`), skips symlinks in `watchdir`, and confines (`DIFF-60..63`, `ValidatedRootPath`)
+  `nlink > 1`, and permits arbitrary torrent file paths (`AddSource::Path`); `VpnStrict` enforces `O_NOFOLLOW` on
+  directories and files plus `fstat` `S_ISREG` + `st_nlink <= 1` on opened regular files ONLY (never on directories;
+  `disk/confined_fs.rs`), skips symlinks in `watchdir`, and confines (`DIFF-60..63`, `ValidatedRootPath`)
   `AddSource::Path`, `torrent_add.download_dir` across **all** `AddSource` variants (`Metainfo`/`Magnet`/`Url`/`Path`),
   `set_location`, `free_space`, and `session_set.{download_dir, incomplete_dir}` inside immutable startup `StorageRoots`
   (`[download, incomplete, watch]` + `TR_ALLOWED_FILE_ROOTS`, blocking `/config` escapes -> `EngineError::PathEscape`).

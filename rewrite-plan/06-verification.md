@@ -1,9 +1,10 @@
 # 06. Verification Architecture & Invariant Assignment
 
 This document is the **SSOT** for the 4-tier verification architecture (`T0..T3`) and single-tier invariant
-ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>]`**. There are
-**0 optional workspace Cargo features** (all checks run in the single default workspace configuration), and both
-`linux/amd64` and `linux/arm64` execute identical `T1..T3` gates with **0 `arm64` skips**.
+ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>]
+[--port-image <ref|digest>|--waive-port-bench]`**. There are **0 optional workspace Cargo features** (all checks run in
+the single default workspace configuration), and both `linux/amd64` and `linux/arm64` execute identical `T1..T3` gates
+with **0 `arm64` skips**.
 
 ## Sub-Document Navigation
 
@@ -17,7 +18,7 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
 
 ## 6.1 4-Tier Verification Matrix (`T0..T3`)
 
-| Tier | Cadence/Owner | Target | Scope (`cargo xtask tier <t0\|t1\|t2\|t3> [--card <ID>] [--milestone <w0\|w2..w7>]`) |
+| Tier | Cadence | Target | Scope (`tier [--card] [--milestone] [--port-image <ref\|digest>\|--waive-port-bench]`) |
 |---|---|---|---|
 | **T0** | Per Card (`Wn-A/B/C`) | `<=5s` (`W0-C1`) | `fmt`, `clippy --all-targets`, `test`, `check`, `check-dag` |
 | **T1** | Commit & wave exit | `<=60s` (`W0-C1`) | `--lib --bins`, `tr-codec --tests`, `xtask`, `W7+` diff |
@@ -29,7 +30,7 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
 - **`T0` (provisional `<=5s` per card, measured at `W0-C1` baseline)**:
   - Runs `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`,
     `cargo test -p <crate> <card_filter>`, `cargo xtask check`, and `cargo xtask check-dag --through-card <ID>`
-    (`W0..W7` progressive prefix, `W8+` `1:1`). Phase-C cards (`W1-C1/C2`, `W2-C1..W6-C1`) run ALL suites owned by
+    (`W0..W8-B4` progressive prefix, `W8-C1+` `1:1`). Phase-C cards (`W1-C1/C2`, `W2-C1..W6-C1`) run ALL suites owned by
     that card (`verify_t0` runs the card's full suite list).
   - `cargo xtask tier t0 --card <ID>` **fails if `0` tests executed on a `cargo test` card**; cards without
     standalone `*_tests.rs` files carry **inline `#[cfg(test)] mod tests`** (`<=225`L) across **`12` files
@@ -43,17 +44,21 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
   - Runs workspace `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`,
     `cargo test --workspace --lib --bins --locked --offline` + `cargo test -p tr-codec --tests --locked --offline`
     (`0` skips, parallel `EngineSeams`), `cargo xtask check`, `cargo xtask check-dag` (`W0` manifest,
-    `--through-card <ID>` mid-stream, full equality at `W8+`), and `cargo xtask audit` (`W0-B4`: fixed direct-dep
+    `W0..W8-B4` `--through-card <ID>`, full equality at `W8-C1+`), and `cargo xtask audit` (`W0-B4`: fixed direct-dep
     allowlist + `0` `rt-multi-thread`; **`W0-C1+`** after `W0-B5` creates `vendor/`: full offline `cargo-deny` using
     staged `advisory-db-3157b0e258782691`, `vendor/` check, provisional `<=65` crates / `<=5.5k` unsafe, and
     `cargo metadata --filter-platform` for `0` Linux `-sys`/`windows-sys`).
   - `W7+` adds fast `tr-harness difftest --all` (`58` suites) and `tr-harness rpc-diff --inject-diff` (`exit 1`).
-  - `W8+` (`W8-C1`) adds `cargo check --manifest-path fuzz/Cargo.toml --locked --offline`, offline `cargo deny` on
+  - `W8-C1+` adds `cargo check --manifest-path fuzz/Cargo.toml --locked --offline`, offline `cargo deny` on
     `fuzz/`, and `soak` unit smoke.
 - **`T2` (`2-8m`, targeted triggers owned by `W0-B5`/`W0-C1`, `W2-C1..W7-C1` — zero T1/T2 overlap)**:
   - `W0-B5`/`W0-C1` (or TLS/`vendor/`/`Cargo.lock` change): `cargo xtask tls-floor --build-oracle` /
-    `cargo xtask tier t2 --milestone w0` (`amd64` + `arm64` QEMU + `docker build -f docker/reference/Dockerfile -t
-    rusty-transmission/reference:4.1.4 .` owned by `W0-B5`).
+    `cargo xtask tier t2 --milestone w0` (`amd64` + `arm64` QEMU) builds/obtains BOTH
+    `rusty-transmission/reference:4.1.4` (`docker/reference/Dockerfile`) AND pinned `port`
+    `rusty-transmission/port` (`ab9000611`, built from a `detached git worktree` of `ab9000611` with `upstream/`
+    populated at `a6d907d9e` — since `port:docker/daemon/Dockerfile` copies `upstream/{third-party,web/public_html}`
+    and `upstream` is a gitlink — so `W6` never clobbers it, or pre-loaded oracle) cached by immutable OCI digest
+    (`rusty-transmission/port@sha256:<digest>`).
   - `W2-C1` (or `disk/` change): `cargo test -p tr-engine --test disk_cross_open --locked --offline`.
   - `W3-C1` (or `net/`/`discovery/` change): `cargo test -p tr-engine --test tracker_local --test dht_local --test
     portmap_ssrf --test webseed_redirect --locked --offline`.
@@ -71,10 +76,14 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
     and `transmission-daemon` `--test` suites, `unshare` netns packet capture, C++ oracle swarms, and `2,944`-req RPC
     take `2-8m` per subsystem and break `<60s` commit feedback while `T1` covers unit, codec, and `difftest` suites.
 - **`T3` (release-only `W9-C1`, `0` file edits)**:
-  - `cargo xtask tier t3`: `13` `tr-fuzz` targets (`nightly-2026-11-10`, `-seed=20261115`, `>=1,000,000` runs each, `0`
-    crashes), `24h` in-process `tr-engine` `soak` over `UdpMode::Relay`, and `7`-run `amd64`+`arm64` comparative
-    `bench` (provisional W7-measured targets: `12/44/66 MiB` steady-state RSS w/ `4 MiB` active cache vs `64+12+12 MiB`
-    worst-case burst ceilings, `<=6` threads, `<=346` FDs, `<=1.15x` C++ `4.1.4` CPU, `>=0.85x` transfer rate).
+  - `cargo xtask tier t3 --port-image <ref|digest>` (`--waive-port-bench` only under a recorded `Q-09` user release
+    waiver): runs all `13` `tr-fuzz` targets sequentially (`nightly-2026-11-10`, `-seed=20261115`, `-runs=1000000`, `0`
+    crashes), enforcing exit status `0`, parsed `Done <N> runs >= 1_000_000` per target, and multi-target failure
+    propagation across all `13` targets; `24h` in-process `tr-engine` `soak` over `UdpMode::Relay`; and `7`-run
+    `amd64`+`arm64` comparative `bench` against BOTH required release baselines: C++ `4.1.4` (`<=1.15x` CPU,
+    `>=0.85x` rate) AND `port` @ `ab9000611` (`<=1.10x` CPU, `>=0.95x` rate, `<=1.00x` RSS, `<=1.10x` RPC `p95`), plus
+    provisional W7-measured `12/44/66 MiB` steady-state RSS (`4 MiB` active cache vs `64+12+12 MiB` worst-case burst
+    ceilings), `<=6` threads, `<=346` FDs.
   - Manual user-only `tr-harness real-torrent` (`sintel.torrent`, `129,302,391` B) is **`NEVER` executed in CI**.
 
 ## 6.2 Single-Tier Non-Duplicated Invariant Ownership Table
@@ -93,13 +102,13 @@ Each invariant is assigned **once** to its lowest cost-effective tier (`T0..T3`)
 | `F-1` SOCKS, `F-25` UPnP IP, `ToSocketAddrs` | **T0** | `cargo test -p tr-engine <filter>` (`0` skips) |
 | `A12-B8`, `A05-B10/11/12`, `UB-*`, `BEP 27`, `env_clear` | **T0** | `cargo test -p <crate> <filter>` (`50s`, `1402`) |
 | Workspace `--lib --bins`, `tr-codec --tests` | **T1** | `tier t1` (`fmt`/`clippy`/`check`, `check-dag`) |
-| *(cont.)* `check-dag` (`T0`/`T1`) stages | **T1** | `W0` manifest, `W0..W7` prefix in `T0`/`T1`, `W8+` `1:1` |
+| *(cont.)* `check-dag` (`T0`/`T1`) stages | **T1** | `W0` manifest, `W0..W8-B4` prefix in `T0`/`T1`, `W8-C1+` `1:1` |
 | Direct-dep allowlist, `0` `rt-multi-thread` | **T1** `W0-B4` | `xtask audit` (allowlist, no `chrono`) |
 | `0` Linux `-sys`/`windows-sys`, `vendor/` (prov `65`/`5.5k`) | **T1** `W0-C1+` | `xtask audit` (`--filter-platform`) |
 | `0` RustSec (`0` ignored), `cargo-deny` | **T1** `W0-C1+` | `xtask audit` (staged `advisory-db-3157b0e258782691`) |
 | `58` suites (`59` `.cc`, `544`, `22`+`14`), MSE wire | **T1** `W7+` | `tr-harness difftest --all` (`0` skips) |
-| `rpc-diff` neg control, `fuzz/Cargo.toml` lint | **T1** `W7/W8+` | `rpc-diff --inject-diff` (`exit 1`); `fuzz/` |
-| `graviola` floor (`amd64`+`arm64`), oracle | **T2** `W0-B5/C1` | `tls-floor --build-oracle`, `tier t2` |
+| `rpc-diff` neg control, `fuzz/Cargo.toml` lint | **T1** `W7/W8-C1+` | `rpc-diff --inject-diff` (`exit 1`); `fuzz/` |
+| `graviola` floor (`amd64`+`arm64`), oracle | **T2** `W0-B5/C1` | `tls-floor --build-oracle` (`4.1.4`+`port`) |
 | `openat`, `F_OFD_SETLK`, `.move.pending` | **T2** `W2-C1` | `cargo test -p tr-engine --test disk_cross_open` |
 | Tracker/DHT/UPnP/NAT-PMP/webseed loopback | **T2** `W3-C1` | `tracker_local`, `dht_local`, `portmap_ssrf`, `webseed` |
 | TCP/MSE peer exchange, uTP loopback & SACK | **T2** `W4-C1` | `peer_handshake_mse`, `utp_loopback` |
@@ -111,8 +120,8 @@ Each invariant is assigned **once** to its lowest cost-effective tier (`T0..T3`)
 | `{<40-hex><salt>}`, `dht.dat` (`0`/`>=40`), `F-17` | **T2** `W7-C1` | `disk-compat` |
 | *(cont.)* C++ oracle `--entrypoint` binary path | **T2** `W7-C1` | `--entrypoint /usr/local/bin/transmission-daemon` |
 | `52`-scen `swarm`, `hyper` RPC, `V1..V8` | **T2** `W7-C1` | `tr-harness` `swarm`, `docker-smoke`, `privacy-netns` |
-| `13` fuzz (`>=1M`, `0` crash), `24h` `Relay` soak | **T3** `W9-C1` | `xtask tier t3` (`nightly-2026-11-10`, `soak`) |
-| `amd64`+`arm64` `bench` (`12/44/66M`, `<=6t`) | **T3** `W9-C1` | `bench --runs 7` (prov `<=1.15x`, `dh768<=0.25`) |
+| `13` fuzz (`Done>=1M`, fail all), `soak` | **T3** `W9-C1` | `xtask tier t3` (`nightly-2026-11-10`, `24h`) |
+| `amd64`+`arm64` `bench` (`4.1.4`+`port`) | **T3** `W9-C1` | `bench --runs 7 --port-image` (`--waive-port-bench`) |
 | Public swarm (`sintel.torrent`, `129,302,391` B) | **T3** `W9-C1` | User `real-torrent` (`NEVER` CI, SHA-256) |
 
 ## 6.3 Wave Exit Gate Mapping (`W0..W9`, `10` Waves)

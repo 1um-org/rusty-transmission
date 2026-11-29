@@ -187,7 +187,8 @@
         "rewrite-plan/04-dependencies.md",
         "rewrite-plan/04-dependencies/supply-chain.md",
         "rewrite-plan/06-verification/ci-gates.md",
-        "rewrite-plan/06-verification/upstream-differential.md"
+        "rewrite-plan/06-verification/upstream-differential.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md"
       ],
       "owns_rs": [
         {
@@ -1989,6 +1990,7 @@
       "read_only": [
         "rewrite-plan/02-architecture/rpc-daemon.md",
         "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
         "rewrite-plan/03-current-port/image-rpc-contract.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md"
       ],
@@ -2086,6 +2088,7 @@
       "read_only": [
         "rewrite-plan/01-upstream/settings-cli.md",
         "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
         "rewrite-plan/02-architecture/seams-errors-logs.md",
         "rewrite-plan/03-current-port/deltas-and-bugs.md"
       ],
@@ -2125,6 +2128,7 @@
         "W6-B5"
       ],
       "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
         "rewrite-plan/03-current-port/image-rpc-contract.md",
         "rewrite-plan/06-verification.md",
         "rewrite-plan/06-verification/ci-gates.md"
@@ -2416,7 +2420,8 @@
       "read_only": [
         "rewrite-plan/02-architecture/enforcement-budgets.md",
         "rewrite-plan/06-verification/bench-fuzz-soak.md",
-        "rewrite-plan/06-verification/ci-gates.md"
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/07-decisions-risks/risks-questions.md"
       ],
       "owns_rs": [
         {
@@ -2437,9 +2442,10 @@
         "crates/tr-harness/src/lib.rs",
         "crates/tr-harness/src/cli.rs",
         "crates/tr-harness/src/main.rs",
-        "xtask/src/check.rs"
+        "xtask/src/check.rs",
+        "xtask/src/check_tests.rs"
       ],
-      "verify_t0": "cargo test -p tr-harness soak --offline"
+      "verify_t0": "cargo test -p tr-harness soak --offline && cargo test -p xtask check_tests --offline"
     },
     {
       "id": "W8-B2",
@@ -2598,7 +2604,7 @@
       "owns_rs": [],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo xtask tier t3"
+      "verify_t0": "cargo xtask tier t3 --port-image <ref|digest>"
     }
   ]
 }

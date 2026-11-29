@@ -53,9 +53,9 @@ first-party `build.rs` (`build-rs-ban`) and zero `T1`/`T2` overlap (`T1` runs `-
    in a strict ancestor's `owns_rs U owns_non_rust`.
 3. **Full Declared Manifest (`W0+`)**: Union of `owns_rs` equals exact `257` `.rs` files (`44,620`L, each `<=300`L);
    union of `owns_non_rust` equals exact `31` non-Rust allowlist; `totals` matches (`257`/`44620`/`31`/`65`).
-4. **Progressive On-Disk Presence (`--through-card <ID>`, `W0..W7`)**: Every file in `owns_rs U owns_non_rust` for
+4. **Progressive On-Disk Presence (`--through-card <ID>`, `W0..W8-B4`)**: Every file in `owns_rs U owns_non_rust` for
    `<ID>` and its topological ancestors exists on disk mid-stream without requiring future-wave files yet.
-5. **Full `1:1` On-Disk Equality (`W8+`)**: At `W8` close (`W8-C1`) and `W9`, tracked on-disk `.rs` and non-Rust
+5. **Full `1:1` On-Disk Equality (`W8-C1+`)**: At `W8` close (`W8-C1`) and `W9-C1`, tracked on-disk `.rs` and non-Rust
    files outside immutable exemptions equal the exact `257` `.rs` + `31` non-Rust union `1:1`.
 
 ## 3. `ENGINE_RULES` Wave Alignment & Concurrency Widths

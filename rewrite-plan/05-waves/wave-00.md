@@ -16,8 +16,9 @@
   - `T1`: `cargo xtask tier t1` (`fmt`, `xtask check`, `xtask check-dag`, full offline `xtask audit` from `W0-C1+`,
     `clippy --workspace --all-targets --locked --offline -- -D warnings`,
     `cargo test --workspace --lib --bins --locked --offline`).
-  - `T2`: `cargo xtask tier t2 --milestone w0` (`cargo xtask tls-floor` on `amd64` + `arm64` QEMU +
-    `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`) (`W0-B5`/`W0-C1`).
+  - `T2`: `cargo xtask tier t2 --milestone w0` (`cargo xtask tls-floor --build-oracle` on `amd64` + `arm64` QEMU,
+    building/caching BOTH `rusty-transmission/reference:4.1.4` and `rusty-transmission/port` (`ab9000611`, cached as
+    `rusty-transmission/port@sha256:<digest>`)) (`W0-B5`/`W0-C1`).
 - **Main Risks**: [R-01](../07-decisions-risks/risks-questions.md) (`graviola` CPU floor / W0 lock),
   [R-02](../07-decisions-risks/risks-questions.md) (provisional `<=65` crates, `<=5,500`L `vendor/` `unsafe`, Linux
   `-sys` graph).
@@ -85,8 +86,9 @@
 - **Objective & Edge Cases**: Parse [task-dag.json](./task-dag.json) via `serde_json` and enforce the `5` Schema-v2
   `check-dag [--through-card <ID>]` rules: acyclic `depends_on` & `ENGINE_RULES` phase order, `0` overlap across
   `owns_rs U owns_non_rust U modifies` + strict-ancestor `modifies`, full `257`/`44,620`/`31`/`65` manifest union,
-  progressive on-disk presence (`W0..W7`), and `1:1` on-disk equality (`W8+`). Update `check.rs` to wire `check_dag`
-  into `tier` (before `W0-B3`, `tier t0` runs `fmt`/`clippy`/`test`/`check`). Include inline `#[cfg(test)] mod tests`.
+  progressive on-disk presence (`W0..W8-B4`), and `1:1` on-disk equality (`W8-C1+`). Update `check.rs` to wire
+  `check_dag` into `tier` (before `W0-B3`, `tier t0` runs `fmt`/`clippy`/`test`/`check`). Include inline
+  `#[cfg(test)] mod tests`.
 - **Verify (T0)**: `cargo test -p xtask check_dag`
 
 ### `W0-B4` (`W0` / Phase B | Role: `Arch` | LoE: `med`)
@@ -113,7 +115,8 @@
 - **Modifies**: `.cargo/config.toml`, `xtask/src/main.rs`
 - **Read-Only Inputs**: [04-dependencies.md](../04-dependencies.md),
   [supply-chain.md](../04-dependencies/supply-chain.md), [ci-gates.md](../06-verification/ci-gates.md),
-  [upstream-differential.md](../06-verification/upstream-differential.md)
+  [upstream-differential.md](../06-verification/upstream-differential.md),
+  [bench-fuzz-soak.md](../06-verification/bench-fuzz-soak.md)
 - **Objective & Edge Cases**: Install/pre-stage `nightly-2026-11-10`, `cargo-fuzz`, and `qemu-x86_64`/`qemu-aarch64`
   (or native multi-arch builders) into the builder/CI tools layer during `W0-B5` online setup alongside `vendor/` and
   `fuzz/vendor/` before switching `.cargo/config.toml` offline. Run transient full-closure probe (including `fuzz/`
@@ -121,11 +124,14 @@
   `fuzz/Cargo.lock`. Remove transient manifests, switch `.cargo/config.toml` to
   phase-2 `vendored-sources` + `[alias] xtask = "run --package xtask --locked --offline --"`, and run
   `cargo generate-lockfile --offline` for `W0` `members = ["xtask"]` so `W0-C1 --locked` passes. Add C++ `4.1.4` oracle
-  `docker/reference/Dockerfile{,.dockerignore}` (`-ffp-contract=off` on `variant-json.cc`), built via
-  `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`
-  (`xtask tls-floor --build-oracle`). Implement `xtask tls-floor` to probe `rustls-graviola` directly in the transient
-  (verifying at-floor pass and below-floor CPU-floor error wrapped into `EngineError::TlsCpuFloor` in `W3-B2`, `0`
-  `SIGILL`) with inline `#[cfg(test)] mod tests`.
+  `docker/reference/Dockerfile{,.dockerignore}` (`-ffp-contract=off` on `variant-json.cc`). `xtask tls-floor
+  --build-oracle` builds/obtains BOTH `rusty-transmission/reference:4.1.4` (`docker/reference/Dockerfile`) AND pinned
+  `port` `rusty-transmission/port` (`ab9000611`, cached as `rusty-transmission/port@sha256:<digest>`) via
+  `ab9000611`'s `docker/daemon/Dockerfile` (using a `detached git worktree` of `ab9000611` with `upstream/` populated at
+  `a6d907d9e` — since `ab9000611`'s Dockerfile copies `upstream/{third-party,web/public_html}` and `upstream` is a
+  gitlink — or pre-loaded oracle). Implement `xtask tls-floor` to probe
+  `rustls-graviola` directly in the transient (verifying at-floor pass and below-floor CPU-floor error wrapped into
+  `EngineError::TlsCpuFloor` in `W3-B2`, `0` `SIGILL`) with inline `#[cfg(test)] mod tests`.
 - **Verify (T0)**: `cargo test -p xtask tls_floor --offline`
 
 ### `W0-C1` (`W0` / Phase C | Role: `QA` | LoE: `med`)
@@ -136,12 +142,13 @@
 - **Read-Only Inputs**: [enforcement-budgets.md](../02-architecture/enforcement-budgets.md),
   [06-verification.md](../06-verification.md), [ci-gates.md](../06-verification/ci-gates.md),
   [task-dag.md](./task-dag.md)
-- **Objective & Edge Cases**: Test the `12` rules, `task-dag.json`, and `tier` non-zero test enforcement in
-  `check_tests.rs`/`rules_tests.rs` (`check_tests.rs` exempt in `no-stubs` alongside `rules_safety.rs`; zero
-  `check.rs` edit in `W0-C1`). Start full offline `cargo xtask audit` checking the `W0` workspace (`advisory-db`
-  staging, Linux `-sys` graph check, and provisional `<=65`-crate / `<=5,500`L `vendor/` targets against `W0-B5`'s
-  full-closure probe/`vendor/`), run `T2` (`cargo xtask tier t2 --milestone w0`: `xtask tls-floor` +
-  `docker build -f docker/reference/Dockerfile -t rusty-transmission/reference:4.1.4 .`), and measure/record provisional
-  `W0-C1`-measured targets (`<1s` `xtask check`, `<=5s` `T0`, `<=60s` `T1`, `<=65` crates, `<=5,500`L `vendor/`
-  `unsafe`).
+- **Objective & Edge Cases**: Test the `12` rules, `task-dag.json` (`check-dag` `W0..W8-B4` prefix / `W8-C1+` `1:1`),
+  and `tier` non-zero test enforcement in `check_tests.rs`/`rules_tests.rs` (`check_tests.rs` exempt in `no-stubs`
+  alongside `rules_safety.rs`; zero `check.rs` edit in `W0-C1`). Start full offline `cargo xtask audit` checking the
+  `W0` workspace (`advisory-db` staging, Linux `-sys` graph check, and provisional `<=65`-crate / `<=5,500`L `vendor/`
+  targets against `W0-B5`'s full-closure probe/`vendor/`), run `T2` (`cargo xtask tier t2 --milestone w0`:
+  `xtask tls-floor --build-oracle` probing `graviola` and building/caching BOTH `rusty-transmission/reference:4.1.4`
+  and pinned `rusty-transmission/port` (`ab9000611`, cached as `rusty-transmission/port@sha256:<digest>`)), and
+  measure/record provisional `W0-C1`-measured targets (`<1s` `xtask check`, `<=5s` `T0`, `<=60s` `T1`, `<=65` crates,
+  `<=5,500`L `vendor/` `unsafe`).
 - **Verify (T0)**: `cargo test -p xtask --locked --offline`

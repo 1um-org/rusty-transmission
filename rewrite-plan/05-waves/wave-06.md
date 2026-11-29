@@ -88,17 +88,23 @@
 - **Modifies**: `crates/transmission-daemon/src/lib.rs`
 - **Read-Only Inputs**: [rpc-daemon.md](../02-architecture/rpc-daemon.md),
   [privacy-hardening.md](../02-architecture/privacy-hardening.md),
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [image-rpc-contract.md](../03-current-port/image-rpc-contract.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
-- **Objective & Edge Cases**: `entrypoint` passes non-flag `$1` via `execvp`, validates `nix` `getuid`/`getgid` vs
-  `PUID`/`PGID` (`exit 1` pointing to `--user`), checks writable `/config`, seeds `0o600` `10`-key `settings.json`
-  (`0.0.0.0` vs `VpnStrict` `127.0.0.1`), enforces `0o600` on start & secret rewrite (`DIFF-04`, tolerating RO bind
-  mount), applies `TR_SETTING_<UPPER>` (accepting `str|null` for `proxy_url` and `TR_SETTING_PREFERRED_TRANSPORTS`
-  `DIFF-55`, clearing aliases, warn-skipping `tr_setting_*`), converts `settings.json` keys via
-  `tr_codec::json::state_files` + `tr_codec::compat`, rejects unpaired `TRANSMISSION_RPC_*` (`0` `*_FILE`), pre-salts
-  `{<40-hex><salt>}` before write, and uses `EBUSY`-safe pinned-inode `.bak` rewrite. `--healthcheck` probes
-  TCP/IPv6/`unix:` `session_get` (`<=1` `409` retry; `401` exits `0` ONLY when env creds absent), and exports
-  `{entrypoint, healthcheck, #[doc(hidden)] config_load}` in `lib.rs`.
+- **Objective & Edge Cases**: `entrypoint.rs` acquires `ConfigLock`, runs `recover_settings_backup` +
+  `config_load(&lock)` + `write_settings_atomic`, passes non-flag `$1` via `execvp` (dropping `ConfigLock` BEFORE
+  `execvp`), validates `nix` `getuid`/`getgid` vs `PUID`/`PGID` (`exit 1` pointing to `--user`), checks writable
+  `/config`, seeds `0o600` `10`-key `settings.json` (`0.0.0.0` vs `VpnStrict` `127.0.0.1`), enforces `0o600` on start &
+  secret rewrite (`DIFF-04`, tolerating RO bind mount), applies `TR_SETTING_<UPPER>` (accepting `str|null` for
+  `proxy_url` and `TR_SETTING_PREFERRED_TRANSPORTS` `DIFF-55`, clearing aliases, warn-skipping `tr_setting_*`),
+  converts `settings.json` keys via `tr_codec::json::state_files` + `tr_codec::compat`, rejects unpaired
+  `TRANSMISSION_RPC_*` (`0` `*_FILE`), pre-salts `{<40-hex><salt>}` before write, and uses `write_settings_atomic` for
+  `EBUSY`-safe pinned-inode `.bak` rewrites. `config_load.rs` takes caller-held `&ConfigLock` (never calls
+  `acquire_config_lock` internally, avoiding `F_OFD_SETLK` non-reentrant self-contention) and calls
+  `tr_engine::{recover_settings_backup, write_settings_atomic}` before defaults/merges; `entrypoint_tests.rs` tests
+  interrupted `EBUSY` write recovery into same pinned inode before defaults/merges and dual-corrupt fail-closed exit `1`
+  (`0` defaults). `--healthcheck` probes TCP/IPv6/`unix:` `session_get` (`<=1` `409` retry; `401` exits `0` ONLY when
+  env creds absent), and exports `{entrypoint, healthcheck, #[doc(hidden)] config_load}` in `lib.rs`.
 - **Verify (`T0`)**: `cargo test -p transmission-daemon entrypoint_tests --offline`
 
 ### `W6-B4` — `hyper` HTTP/1.1 + `unix:` RPC Server & 5-Stage Security Gate
@@ -135,6 +141,7 @@
 - **Modifies**: `crates/transmission-daemon/src/lib.rs`, `crates/transmission-daemon/src/main.rs`
 - **Read-Only Inputs**: [settings-cli.md](../01-upstream/settings-cli.md),
   [rpc-daemon.md](../02-architecture/rpc-daemon.md),
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [seams-errors-logs.md](../02-architecture/seams-errors-logs.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
 - **Objective & Edge Cases**: `watchdir.rs` honors `watch_dir_force_generic` (`1000ms` generic poll vs
@@ -142,9 +149,11 @@
   `.torrent`/`.magnet`, `Retry` on transient errors, `.added` or delete, symlink skip in `VpnStrict`, and exports
   `#[doc(hidden)]` `pub mod {signals, watchdir, run}` in `lib.rs`. `signals.rs` handles `SIGHUP` reload,
   `SIGINT`/`SIGTERM` `<=8.0s` stop, and safe child reaping. `run.rs` wires `DaemonApp::run` (`current_thread`
-  `Runtime`, `max_blocking_threads(5)`), following the `ConfigLock` and `Engine` shutdown lifecycle in
-  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2 (`tr_engine::acquire_config_lock` via
-  `engine-boundary`), plus `LogRing`, `prctl(PR_SET_DUMPABLE, 0)`, pidfile, and `sd_notify`.
+  `Runtime`, `max_blocking_threads(5)`), executing `acquire_config_lock -> recover_settings_backup ->
+  config_load(&lock) -> Engine::start(..., lock) -> Engine::close -> runtime.shutdown_timeout -> drop(ConfigLock)`
+  (never applies defaults or binds RPC on `ConfigCorrupt`; per
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2 & `engine-boundary`), plus `LogRing`,
+  `prctl(PR_SET_DUMPABLE, 0)`, pidfile, and `sd_notify`.
 - **Verify (`T0`)**: `cargo test -p transmission-daemon watchdir_tests --offline`
 
 ### `W6-C1` — `transmission-daemon` Integration Suites & Container/SBOM Gates
@@ -155,11 +164,14 @@
   `tests/signals.rs` (`165`)
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: *(none)*
-- **Read-Only Inputs**: [image-rpc-contract.md](../03-current-port/image-rpc-contract.md),
+- **Read-Only Inputs**: [concurrency-storage.md](../02-architecture/concurrency-storage.md),
+  [image-rpc-contract.md](../03-current-port/image-rpc-contract.md),
   [06-verification.md](../06-verification.md), [ci-gates.md](../06-verification/ci-gates.md)
 - **Objective & Edge Cases**: Prove end-to-end `-d`/positional-arg `exit 1`, `PUID`/`PGID`, `TR_SETTING_*`, `0o600`,
-  `EBUSY` `.bak`, TCP/IPv6/`unix:` `401`/`409`/`200` healthcheck, Tr4/Tr5 batch/`gzip`, `unix:` `<108B`/per-IP LRU/
-  `404` XSS, `SIGHUP`/`<=8.0s` `SIGTERM`, plus `T2` `cargo xtask image` (`<=95M`/`<=8.5M`, `DT_NEEDED`) and `sbom`.
+  `tests/entrypoint.rs` interrupted `EBUSY` write recovery before defaults/RPC AND dual-corrupt fail-closed exit `1`
+  with `0` RPC port bind, TCP/IPv6/`unix:` `401`/`409`/`200` healthcheck, Tr4/Tr5 batch/`gzip`, `unix:`
+  `<108B`/per-IP LRU/`404` XSS, `SIGHUP`/`<=8.0s` `SIGTERM`, plus `T2` `cargo xtask image` (`<=95M`/`<=8.5M`,
+  `DT_NEEDED`) and `sbom`.
 - **Verify (`T0`)**:
 ```sh
 cargo test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --offline &&

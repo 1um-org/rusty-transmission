@@ -8,16 +8,16 @@ details, see [../04-dependencies/supply-chain.md](../04-dependencies/supply-chai
 ## 1. `xtask` Subcommands (`7`), Safety & Clippy Configuration
 
 - **Exact `7` `xtask` Subcommands**: `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`, and
-  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>]` (provisional W0-measured targets: `<5s` T0 / `<1s`
-  `check` at `W0-C1`).
+  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref|digest>|--waive-port-bench]`
+  (provisional W0-measured targets: `<5s` T0 / `<1s` `check` at `W0-C1`).
   `.cargo/config.toml` sets `[alias] xtask = "run --package xtask --locked --offline --"` in phase-2 (phase-1 omits
   `--locked --offline` before `vendor/` exists).
 - **`tier t0 --card <ID>` Zero-Test Fail**: Fails if **`0` tests executed** on a `cargo test` card (`W0-A1/B*`:
   `rules_lines.rs` in `W0-A1` + `11` modules across `W0-B*`, `W6-B1`, `W7-B2`, `W7-B3`, `W8-B1` = `12` inline
   `#[cfg(test)] mod tests`).
 - **Progressive `xtask check-dag`**: Verifies full manifest ownership at `W0`, progressive on-disk presence via
-  `--through-card <ID>`, and full on-disk equality at `W8+` (`10` waves `W0..W9`, `65` cards: `W8` prep + `W9`
-  validation-only `0`-edit gate).
+  `--through-card <ID>` through **`W8-B4`** (`W0..W8-B4`), and full `1:1` on-disk equality at **`W8-C1+`** (`10`
+  waves `W0..W9`, `65` cards: `W8` prep + `W9` validation-only `0`-edit gate).
 - **`#![forbid(unsafe_code)]` & `fuzz/` Isolation**:
   - `[workspace.lints.rust] unsafe_code = "forbid"` plus `#![forbid(unsafe_code)]` in the top `30` lines of every
     workspace crate root and test root (`0` first-party `unsafe` blocks).

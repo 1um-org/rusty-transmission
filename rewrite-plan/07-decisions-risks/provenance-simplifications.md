@@ -131,7 +131,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
 | `W8`/`W9` split | Coupled build + `T3` edits | `W8` builds `fuzz/`+`soak`; `W9` `0`-edit `T3`; `--through-card` |
 | Phase A/B | `"phase-a"` stubs, `#[allow(dead_code)]` | Stubless Phase A/B sub-layers; `#[doc(hidden)] pub mod` |
 | `EngineSeams` | `EngineSeams<C,U,H>`, `FsSeam`, bare `Arc` | `0`-generic; `4` `tr-engine` + `rpc/gate.rs` (`5`) |
-| POSIX & `nix` | `nix/uio` FFI; missing `net`/`user` | `nix 0.31.3` `net,socket,user` (`sched` dev); `std` `FileExt` |
+| POSIX & `nix` | `nix/uio` FFI; no `net`/`user` | `nix 0.31.3` `net,socket,user` (`sched,mount` dev); `std` `FileExt` |
 | DNS & CIDR | `235`L RFC 1035 DNS; external `ipnet` | `~95`L `ToSocketAddrs` family-filtered; `~40`L `std` `IpCidr` |
 | TLS CA trust | `webpki-roots` + `rustls-pemfile` | `rustls-pki-types` `std` PEM on `CURL_CA_BUNDLE`/system CA |
 | `xtask`/Clippy | `14` rules; separate `daemon/src/log.rs` | `clippy.toml` `14->12`; `tier`/`audit`; `1` `LogRing` |
@@ -143,8 +143,8 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
     `HookRecorder`, `SharedFd`, `SharedTlsConfig`, and `SharedGate(Arc<Mutex<GateState>>)` wrap `Arc` strictly inside
     `tr-engine/src/{log.rs, seams/mod.rs, disk/open_files.rs, net/tls.rs}` and `transmission-daemon/src/rpc/gate.rs`.
   - **DAG & unified CLI**: `xtask check-dag` checks the full declared manifest at `W0`, progressive on-disk presence via
-    `--through-card`, and full on-disk equality at `W8+`; `cargo xtask tier` and unified `xtask audit` (`x86_64` /
-    `aarch64` Linux graph filter + separate `Cargo.lock` inventory) replace split commands.
+    `--through-card` (`W0..W8-B4`), and full on-disk equality at `W8-C1+`; `cargo xtask tier` and unified `xtask audit`
+    (`x86_64` / `aarch64` Linux graph filter + separate `Cargo.lock` inventory) replace split commands.
   - **Shutdown & parity cuts**: `Engine::close(deadline)` drains `DiskPool(3)`, evicts `OpenFiles` LRU, and drops
     queued `DnsProcPool(2)`; sync owner runs `runtime.shutdown_timeout(remaining)` outside `block_on` (single-owner
     `ConfigLock` lifecycle: [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2). `DIFF-11`
@@ -154,7 +154,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
   - **Gates & timing**: `14->12` `xtask check` rules (adding `engine-boundary` + raw-text `no-stubs`); `tier t0 --card`
     fails on `0` tests executed, backed by `12` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` +
     `11` other `xtask`/`tr-harness` files, `<=225`L); `T0` & `T1` both run `xtask check-dag --through-card <ID>`
-    (`W0..W7` prefix, `W8+` `1:1`; `T1` also checks `W0` manifest); `xtask audit` checks allowlist /
+    (`W0..W8-B4` prefix, `W8-C1+` `1:1`; `T1` also checks `W0` manifest); `xtask audit` checks allowlist /
     no-`rt-multi-thread` at `W0-B4` and runs full offline `cargo-deny`/`vendor/`/`--filter-platform` from `W0-C1+`;
     provisional `T0` `<5s` and `xtask` `<1s` are measured at `W0-C1`.
   - **Waves & harness**: `W0-A1` adds `[workspace] exclude = ["fuzz"]` to root `Cargo.toml`, `W2-A1` holds full
