@@ -1,0 +1,117 @@
+# 07. Decisions, Risks & Open Questions
+
+Executive index of architectural decisions (`ADR-01..ADR-16`), risk register (`R-01..R-10`), assumed-default open
+questions (`Q-01..Q-08`), clean external/port glossary, and peer governance logs.
+
+## Sub-Document Index
+
+| Sub-Document | SSOT Scope |
+|---|---|
+| [decisions-adrs.md](07-decisions-risks/decisions-adrs.md) | **SSOT**: `ADR-01..ADR-16` (Options/Choice/Rationale) |
+| [provenance-simplifications.md](07-decisions-risks/provenance-simplifications.md) | **SSOT**: 3-branch & KISS |
+| [risks-questions.md](07-decisions-risks/risks-questions.md) | **SSOT**: `R-01..R-10` & `Q-01..Q-08` |
+
+## 1. Executive ADR Index (`ADR-01..ADR-16`)
+
+- [ADR-01](07-decisions-risks/decisions-adrs.md#adr-01-crate-topology):
+  `5+1` crates, `257` `.rs` / `44,620`L (`>=2` callers or test/safety boundary).
+- [ADR-02](07-decisions-risks/decisions-adrs.md#adr-02-engine-module-dag):
+  `13`-mod `ENGINE_RULES` DAG (`discovery` < `peer`), `#[doc(hidden)]` exports, `peer::utp` isolated.
+- [ADR-03](07-decisions-risks/decisions-adrs.md#adr-03-concrete-engineseams--clone-newtypes):
+  0-generic `EngineSeams`, single `LogRing` & `ConfigLock`, `Arc` newtypes (`4` `tr-engine` + `rpc/gate.rs`, `5` total).
+- [ADR-04](07-decisions-risks/decisions-adrs.md#adr-04-tokio-current-thread-actor--spawner):
+  `current_thread` actor, sole `spawner`, `DiskPool(3)`/`DnsProcPool(2)`, `<=8s` `shutdown_timeout`.
+- [ADR-05](07-decisions-risks/decisions-adrs.md#adr-05-pure-rust-tls--ca-store):
+  `rustls-graviola` + `TlsCpuFloor`, `pem::PemObject` CA (`CURL_CA_BUNDLE` / system PEM).
+- [ADR-06](07-decisions-risks/decisions-adrs.md#adr-06-linux-syscalls-via-nix--fileext):
+  `nix 0.31.3` (`net`/`user`/dev `sched`) + `memoffset` + `FileExt::{read_at,write_at}`.
+- [ADR-07](07-decisions-risks/decisions-adrs.md#adr-07-gzip-via-miniz-oxide):
+  `miniz_oxide` (`simd` off) + `adler2` + `#![forbid(unsafe_code)]` `gzip.rs` (`256M`/`64M` caps).
+- [ADR-08](07-decisions-risks/decisions-adrs.md#adr-08-crypto-primitives--dh):
+  `crypto-bigint` `U768` (`D-177`), `sha1/2`, `subtle` (`A12-B8`), `base64`, RC4, `xoshiro256**`.
+- [ADR-09](07-decisions-risks/decisions-adrs.md#adr-09-in-tree-sync-parsers):
+  `tr-codec` parsers: `tzif`, `ValidChars` `url`, `psl`, `wildmat`, `std` `IpCidr`, `upnp_xml`, `bencode`.
+- [ADR-10](07-decisions-risks/decisions-adrs.md#adr-10-profiles--sidecar-mode):
+  `UpstreamCompat` + `VpnStrict` (`rusty-vpn-sidecar`), fail-closed proxy, UPnP/NAT-PMP, `BEP 27`, `4+4`.
+- [ADR-11](07-decisions-risks/decisions-adrs.md#adr-11-family-filtered-tosocketaddrs-dns):
+  `ToSocketAddrs` `V4Only` dial filter, proxy DNS bypass, sidecar OS DNS & kill-switch boundary.
+- [ADR-12](07-decisions-risks/decisions-adrs.md#adr-12-clippy-bans--xtask-gates):
+  `7` `xtask` cmds, `clippy.toml`, `12` rules (`engine-boundary`, raw-text `no-stubs`), non-zero `tier t0` (`12` inline
+  `#[cfg(test)]` files), `--filter-platform`, `advisory-db`, `--through-card`.
+- [ADR-13](07-decisions-risks/decisions-adrs.md#adr-13-pure-rust-daemon-ops):
+  Rust `entrypoint`/`--healthcheck`/`sbom`, `{<40-hex><salt>}`, `0o600` secrets, `EBUSY` `.bak`.
+- [ADR-14](07-decisions-risks/decisions-adrs.md#adr-14-hyper-http11--rpc):
+  `hyper` `http1`, `unix:` `<108B`, 5-stage gate, `24` RPC, sync `view` `200`, `7`-method parity.
+- [ADR-15](07-decisions-risks/decisions-adrs.md#adr-15-udpmode-relay-soak--parity):
+  `UdpMode::Relay` soak vs `Kernel` `swarm`, `58` suites, dual `rpc-diff`, `F-4`, `dht.dat` `>=40`.
+- [ADR-16](07-decisions-risks/decisions-adrs.md#adr-16-plan-dag--supply-chain):
+  `40` `.md` + `task-dag.json` (`W0..W9`, `65` cards, `W9` `T3`), `31` non-Rust, `fuzz/` (`ed=2021`).
+
+## 2. Risk Register Executive Summary (`R-01..R-10`)
+
+Full triggers, likelihood/impact, and gates live in [risks-questions.md](07-decisions-risks/risks-questions.md).
+
+| ID | Risk Summary | Primary Mitigation / Gate |
+|---|---|---|
+| `R-01` | `rustls-graviola` CPU floor / W0 lock | `xtask tls-floor` (`amd64`+`arm64`), `TlsCpuFloor`, `ring` waiver |
+| `R-02` | Provisional `<=65` crates / `<=5.5k` unsafe | `simd` off, `sha1/2` soft fallback, `xtask audit` |
+| `R-03` | Parser, uTP MTU/SACK, or HTTP/1.1 edge cases | `58` suites, `difftest`, `utp_loopback`, `13` fuzzers |
+| `R-04` | `VpnStrict` DNS, bind, or sidecar leak | `compose.vpn.yaml`, `ToSocketAddrs` family filter, `V1..V8` |
+| `R-05` | `openat` / `F_OFD_SETLK` / `EBUSY` bind mount | Linux `cfg` stubs, pinned-inode `.bak`, `disk_cross_open` |
+| `R-06` | `<=8.0s` stop overrun on DNS stall | `DiskPool(3)` drain + `shutdown_timeout`, `shutdown_barrier` |
+| `R-07` | `arm64` vs `amd64` ABI or QEMU timing drift | `forbid(unsafe_code)`, identical `T1..T3` gates, `CV<=5%` |
+| `R-08` | `allowlist.json` drift across dual profiles | Pointer `also` (`F-3`), reviewed commits, `--inject-diff` |
+| `R-09` | `UdpMode::Relay` soak vs `Kernel` UDP parity | `swarm` (`52` scens) & `utp_loopback` use `Kernel` UDP |
+| `R-10` | `W9-C1` `T3` soak/fuzz & `HK-60` variance | Isolated `W9-C1` `T3`; manual Sintel (`NEVER` CI, `HK-60`) |
+
+## 3. Open Questions Summary (`Q-01..Q-08`)
+
+All `8` open items carry deterministic assumed defaults in [risks-questions.md](07-decisions-risks/risks-questions.md).
+
+| ID | Question | Assumed Default (Override Path) |
+|---|---|---|
+| `Q-01` | Default `PrivacyProfile` | `UpstreamCompat` (`--privacy-profile vpn-strict` opt-in) |
+| `Q-02` | `W0` TLS provider fallback | `rustls-graviola` (`ring 0.17.14` only via W0 ADR waiver) |
+| `Q-03` | `settings.json` secret perms | `0o600` on secret rewrite + pre-salted `{<40-hex><salt>}` |
+| `Q-04` | Web UI & `utils/` binaries | Omitted (`404` HTML-escaped; Rust `entrypoint`/`--healthcheck`) |
+| `Q-05` | `--allow-scripts` in `VpnStrict` | Off by default (`session_set` locks paths; `env_clear()`+`execvp`) |
+| `Q-06` | `rpc_bind_address` first boot | `"0.0.0.0"` (`UpstreamCompat`); `"127.0.0.1"` (`VpnStrict` unauth) |
+| `Q-07` | Empty bind (`""`) behavior | IPv4 `""` route selection; IPv6 `""` off in `VpnStrict` |
+| `Q-08` | `F-26` fetch defaults | LAN on (`--allow-private-fetch`); override flags/env below |
+
+`Q-08` overrides: `--allow-private-fetch`, `--allow-any-fetch-target`, and `TR_ALLOWED_REDIRECT_ORIGINS` (`F-26`).
+
+## 4. Clean Glossary of External, Upstream & Port IDs
+
+- `A05-B10` / `A05-B11` / `A05-B12`: Port security items: HTML-escaped `404` URI (`DIFF-24`), no salted hash logging
+  (`DIFF-25`), and `unix:` `<108B` / `CLOEXEC` / `0o750` socket enforcement (`DIFF-28`).
+- `A12-B8`: Port security item requiring constant-time `subtle::ConstantTimeEq` password checks (`DIFF-29`, `F-2`).
+- `D-177`: Port decision fixing 5-7x soak CPU from `wide-integer` 768b DH `powm` using `crypto-bigint` `U768`.
+- `D-19090` / `D-19091`: Port verification milestones (`GATE-F123`: `2,944` RPC reqs / `29` diff classes; `2,465` tests,
+  Sintel parity).
+- `HK-60`: Port verification item (`PLAN-units-hk.md:395`): UDP tracker backoff and live Sintel tracker checks.
+- `BUG-05` / `BUG-28` / `UB-*`: Upstream defect IDs (`UPSTREAM_BUGS.md`): `BUG-05` bitfield wrap,
+  `BUG-28` resume bounds, and `104` `UB-*` classes.
+- `F-1..F-26`: `claude` `fix-list.md` remediations (`F-1` SOCKS, `F-2` `ct_eq`, `F-3`/`F-16` allowlist,
+  `F-4` status `0`, `F-5`/`F-19`/`F-20` `xtask`, `F-17` `--entrypoint`, `F-18` `miniz_oxide`, `F-25` UPnP IP, `F-26`
+  defaults/restore).
+- `K-81/K-82/K-83/K-90` & `R-24`: Prior `claude` branch items (`K-81` no SBOM/`vendor/`, `K-82` fail-open SOCKS fixed by
+  `F-1`; `K-83` verify-on-paused proposal dropped for `F-4` status `0` parity; `R-24`/`K-90` keeps `/bin/sh` in runtime
+  image for `#!/bin/sh` user scripts while `F-15` runs hooks via `env_clear()` + direct `execvp`).
+- `RUSTSEC-*`: RustSec advisory IDs gated by offline `tools/advisory-db/` (`cargo-deny` `0` ignored advisories).
+- `DIFF-01..60`: Deliberate `1`-change-per-row deltas vs upstream 4.1.4/`port` (`DIFF-10` omits `Referer`,
+  `MaxRedirects=10` is parity; `DIFF-16` removes `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`,
+  `TR_CURL_VERBOSE`).
+- `V1..V8`: Linux `privacy-netns` `AF_PACKET` zero-leak vectors (`LPD`, `UPnP`, `NAT-PMP`, `DHT`, `Proxy`, `DNS`,
+  `Bind`, `Scripts`).
+- `T0..T3`: 4-tier verification cadence (`T0` card `<5s` & `T1` commit `<60s` measured at `W0-C1` baseline; `T2`
+  milestone `2-8m`, `T3` release soak/fuzz/bench).
+
+## 5. Peer Minority Dissent & 2/3 Governance Log
+
+Per OWNER governance (`max 2 debate rounds -> 2/3 majority decides + minority logged in 07`), no unresolved minority
+dissents remain open prior to the Wave 3 3-AI blind-spot audit sign-off.
+
+| Topic | Minority Peer | Position | Majority Choice (2/3) | Status |
+|---|---|---|---|---|
+| Wave 3 audit | None | Pending 3-AI blind-spot audit sign-off | `ADR-01..ADR-16` (`v2.1`, `D-11`/`D-12`) | Active |

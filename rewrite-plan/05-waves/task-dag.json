@@ -1,0 +1,2572 @@
+{
+  "schema_version": 2,
+  "waves": [
+    "W0",
+    "W1",
+    "W2",
+    "W3",
+    "W4",
+    "W5",
+    "W6",
+    "W7",
+    "W8",
+    "W9"
+  ],
+  "totals": {
+    "rs_files": 257,
+    "loc_budget": 44620,
+    "non_rust_files": 31,
+    "cards": 65
+  },
+  "cards": [
+    {
+      "id": "W0-A1",
+      "wave": "W0",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/main.rs",
+          "loc": 130
+        },
+        {
+          "path": "xtask/src/check.rs",
+          "loc": 175
+        },
+        {
+          "path": "xtask/src/rules_lines.rs",
+          "loc": 145
+        }
+      ],
+      "owns_non_rust": [
+        "Cargo.toml",
+        "xtask/Cargo.toml",
+        ".cargo/config.toml",
+        "rustfmt.toml",
+        "clippy.toml",
+        "deny.toml",
+        ".gitignore",
+        ".gitmodules",
+        ".github/workflows/ci.yml",
+        "COPYING"
+      ],
+      "modifies": [],
+      "verify_t0": "cargo test -p xtask rules_lines"
+    },
+    {
+      "id": "W0-B1",
+      "wave": "W0",
+      "phase": "B",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W0-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/rules_dag.rs",
+          "loc": 155
+        },
+        {
+          "path": "xtask/src/lexer.rs",
+          "loc": 135
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "xtask/src/check.rs",
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask rules_dag"
+    },
+    {
+      "id": "W0-B2",
+      "wave": "W0",
+      "phase": "B",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W0-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/04-dependencies/supply-chain.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/rules_safety.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "xtask/src/check.rs",
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask rules_safety"
+    },
+    {
+      "id": "W0-B3",
+      "wave": "W0",
+      "phase": "B",
+      "role": "Arch",
+      "loe": "low",
+      "depends_on": [
+        "W0-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/02-architecture/tree-engine.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/05-waves/task-dag.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/check_dag.rs",
+          "loc": 155
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "xtask/src/main.rs",
+        "xtask/src/check.rs"
+      ],
+      "verify_t0": "cargo test -p xtask check_dag"
+    },
+    {
+      "id": "W0-B4",
+      "wave": "W0",
+      "phase": "B",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W0-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/audit.rs",
+          "loc": 170
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask audit"
+    },
+    {
+      "id": "W0-B5",
+      "wave": "W0",
+      "phase": "B",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W0-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/tls_floor.rs",
+          "loc": 160
+        }
+      ],
+      "owns_non_rust": [
+        "Cargo.lock",
+        "fuzz/Cargo.lock",
+        "docker/reference/Dockerfile",
+        "docker/reference/Dockerfile.dockerignore"
+      ],
+      "modifies": [
+        ".cargo/config.toml",
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask tls_floor --offline"
+    },
+    {
+      "id": "W0-C1",
+      "wave": "W0",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W0-B5"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/05-waves/task-dag.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/check_tests.rs",
+          "loc": 165
+        },
+        {
+          "path": "xtask/src/rules_tests.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask --locked --offline"
+    },
+    {
+      "id": "W1-A1",
+      "wave": "W1",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "high",
+      "depends_on": [
+        "W0-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/04-dependencies/upstream-replacements.md",
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/01-upstream/tests-assets.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/lib.rs",
+          "loc": 65
+        },
+        {
+          "path": "crates/tr-codec/src/error.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-codec/src/types.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-codec/src/types_tests.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-codec/src/crypto_tests.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/src/bencode/mod.rs",
+          "loc": 135
+        },
+        {
+          "path": "crates/tr-codec/src/bencode/decode.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-codec/src/bencode/encode.rs",
+          "loc": 130
+        },
+        {
+          "path": "crates/tr-codec/src/crypto/mod.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-codec/src/crypto/stream.rs",
+          "loc": 135
+        },
+        {
+          "path": "crates/tr-codec/src/json/mod.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/mod.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-codec/src/resume/mod.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-codec/src/clients/mod.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-codec/src/wire/mod.rs",
+          "loc": 85
+        },
+        {
+          "path": "crates/tr-codec/tests/common/mod.rs",
+          "loc": 160
+        }
+      ],
+      "owns_non_rust": [
+        "crates/tr-codec/Cargo.toml"
+      ],
+      "modifies": [
+        "Cargo.toml",
+        "Cargo.lock"
+      ],
+      "verify_t0": "cargo test -p tr-codec --offline"
+    },
+    {
+      "id": "W1-B1",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/04-dependencies/upstream-replacements.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/bitfield.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-codec/src/geometry.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/tr-codec/src/wildmat.rs",
+          "loc": 120
+        },
+        {
+          "path": "crates/tr-codec/src/psl.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/src/tzif.rs",
+          "loc": 160
+        },
+        {
+          "path": "crates/tr-codec/src/tzif_posix.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-codec/src/misc_tests.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [
+        "crates/tr-codec/data/public_suffix_list.dat",
+        "crates/tr-codec/data/PSL-LICENSE"
+      ],
+      "modifies": [
+        "crates/tr-codec/src/lib.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec misc_tests --offline"
+    },
+    {
+      "id": "W1-B2",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/04-dependencies.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/url.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-codec/src/gzip.rs",
+          "loc": 160
+        },
+        {
+          "path": "crates/tr-codec/src/upnp_xml.rs",
+          "loc": 125
+        },
+        {
+          "path": "crates/tr-codec/src/url_gzip_tests.rs",
+          "loc": 170
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/lib.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec url_gzip_tests --offline"
+    },
+    {
+      "id": "W1-B3",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "high",
+      "depends_on": [
+        "W1-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/settings_schema.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-codec/src/rpc_types.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/compat_tests.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-codec/src/compat/mod.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-codec/src/compat/rpc_keys.rs",
+          "loc": 225
+        },
+        {
+          "path": "crates/tr-codec/src/compat/session_keys.rs",
+          "loc": 175
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/lib.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec compat_tests --offline"
+    },
+    {
+      "id": "W1-B4",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/workflows.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/blocklist.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-codec/src/resume_blocklist_tests.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-codec/src/resume/codec.rs",
+          "loc": 220
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/lib.rs",
+        "crates/tr-codec/src/resume/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec resume_blocklist_tests --offline"
+    },
+    {
+      "id": "W1-B5",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/json/state_files.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/json/bencode_json_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/json/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec bencode_json_tests --offline"
+    },
+    {
+      "id": "W1-B6",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/metainfo/torrent.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/magnet.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/metainfo_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/metainfo/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec metainfo_tests --offline"
+    },
+    {
+      "id": "W1-B7",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Codec",
+      "loe": "med",
+      "depends_on": [
+        "W1-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/tests-assets.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/clients/table.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/src/clients/formatters.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/clients/clients_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/clients/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec clients_tests --offline"
+    },
+    {
+      "id": "W1-B8",
+      "wave": "W1",
+      "phase": "B",
+      "role": "Net",
+      "loe": "med",
+      "depends_on": [
+        "W1-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/src/wire/bt_msg.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-codec/src/wire/ltep.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-codec/src/wire/handshake_frame.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-codec/src/wire/tracker_dht.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/wire/wire_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/src/wire/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec wire_tests --offline"
+    },
+    {
+      "id": "W1-C1",
+      "wave": "W1",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W1-B4",
+        "W1-B5",
+        "W1-B6",
+        "W1-B7",
+        "W1-B8"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/tests-assets.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/tests/bencode_json.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/tests/metainfo.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/tests/magnet.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-codec/tests/resume.rs",
+          "loc": 170
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-codec/tests/common/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-codec --test resume --offline"
+    },
+    {
+      "id": "W1-C2",
+      "wave": "W1",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W1-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/tests-assets.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-codec/tests/compat.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-codec/tests/blocklist.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-codec/tests/clients.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/tr-codec/tests/crypto_bitfield.rs",
+          "loc": 170
+        },
+        {
+          "path": "crates/tr-codec/tests/wire.rs",
+          "loc": 165
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p tr-codec --test compat --offline"
+    },
+    {
+      "id": "W2-A1",
+      "wave": "W2",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "high",
+      "depends_on": [
+        "W1-C2"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-engine.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/lib.rs",
+          "loc": 90
+        },
+        {
+          "path": "crates/tr-engine/src/error.rs",
+          "loc": 135
+        },
+        {
+          "path": "crates/tr-engine/src/log.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/src/stats.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-engine/src/spawner.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-engine/src/seams_tests.rs",
+          "loc": 170
+        },
+        {
+          "path": "crates/tr-engine/src/seams/mod.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/seams/privacy.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-engine/src/disk/mod.rs",
+          "loc": 120
+        },
+        {
+          "path": "crates/tr-engine/src/disk/confined_fs.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-engine/src/disk/lock.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/bandwidth/mod.rs",
+          "loc": 145
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/mod.rs",
+          "loc": 155
+        }
+      ],
+      "owns_non_rust": [
+        "crates/tr-engine/Cargo.toml"
+      ],
+      "modifies": [
+        "Cargo.toml",
+        "Cargo.lock"
+      ],
+      "verify_t0": "cargo test -p tr-engine seams_tests --offline"
+    },
+    {
+      "id": "W2-B1",
+      "wave": "W2",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W2-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/disk/open_files.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/disk/inout.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/disk/prealloc.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/tr-engine/src/disk/disk_confine_tests.rs",
+          "loc": 200
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/disk/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine disk_confine_tests --offline"
+    },
+    {
+      "id": "W2-B2",
+      "wave": "W2",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W2-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/disk/cache.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-engine/src/disk/relocate.rs",
+          "loc": 200
+        },
+        {
+          "path": "crates/tr-engine/src/disk/disk_cache_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/disk/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine disk_cache_tests --offline"
+    },
+    {
+      "id": "W2-B3",
+      "wave": "W2",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "med",
+      "depends_on": [
+        "W2-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream.md",
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/bandwidth/limiter.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/bandwidth/groups.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/tr-engine/src/bandwidth/alt_speeds.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/bandwidth/bandwidth_tests.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/bandwidth/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine bandwidth_tests --offline"
+    },
+    {
+      "id": "W2-B4",
+      "wave": "W2",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W2-A1",
+        "W2-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/torrent/state.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/lifecycle.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/queue.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/verify.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/torrent_core_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/torrent/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine torrent_core_tests --offline"
+    },
+    {
+      "id": "W2-B5",
+      "wave": "W2",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "med",
+      "depends_on": [
+        "W2-B2",
+        "W2-B3",
+        "W2-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/torrent/storage_loc.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/limits.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/peers_stats.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/completion.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/magnet_dl.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/torrent_tests.rs",
+          "loc": 200
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/torrent/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine torrent_tests --offline"
+    },
+    {
+      "id": "W2-C1",
+      "wave": "W2",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W2-B5"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/tests/disk_cross_open.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p tr-engine --test disk_cross_open --offline"
+    },
+    {
+      "id": "W3-A1",
+      "wave": "W3",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W2-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-engine.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/04-dependencies.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/net/mod.rs",
+          "loc": 110
+        },
+        {
+          "path": "crates/tr-engine/src/net/bind.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/net/udp_mux.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/net/ip_cache.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/mod.rs",
+          "loc": 120
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/blocklist.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/lib.rs"
+      ],
+      "verify_t0": "cargo check -p tr-engine --tests --offline"
+    },
+    {
+      "id": "W3-B1",
+      "wave": "W3",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W3-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/net/dns.rs",
+          "loc": 95
+        },
+        {
+          "path": "crates/tr-engine/src/net/proxy.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/net/ssrf.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/net/bind_ip_tests.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/net/net_ssrf_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/net/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine net_ssrf_tests --offline"
+    },
+    {
+      "id": "W3-B2",
+      "wave": "W3",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W3-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/04-dependencies.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/net/tls.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/net/http_client.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/net/http_fetch.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/net/http_tls_tests.rs",
+          "loc": 180
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/net/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine http_tls_tests --offline"
+    },
+    {
+      "id": "W3-B3",
+      "wave": "W3",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W3-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/discovery/dht.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_table.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_krpc.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_persist.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/discovery/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine dht_tests --offline"
+    },
+    {
+      "id": "W3-B4",
+      "wave": "W3",
+      "phase": "B",
+      "role": "Net",
+      "loe": "med",
+      "depends_on": [
+        "W3-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/discovery/lpd.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/portmap.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/upnp.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/natpmp.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/lpd_portmap_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/discovery/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine lpd_portmap_tests --offline"
+    },
+    {
+      "id": "W3-B5",
+      "wave": "W3",
+      "phase": "B",
+      "role": "Net",
+      "loe": "med",
+      "depends_on": [
+        "W3-B2",
+        "W3-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/discovery/announcer.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/tracker_http.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/tracker_udp.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/tracker_tests.rs",
+          "loc": 190
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/discovery/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine tracker_tests --offline"
+    },
+    {
+      "id": "W3-C1",
+      "wave": "W3",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W3-B5"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/tests/tracker_local.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/tests/dht_local.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/tests/portmap_ssrf.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/tests/webseed_redirect.rs",
+          "loc": 175
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p tr-engine --test webseed_redirect --offline"
+    },
+    {
+      "id": "W4-A1",
+      "wave": "W4",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W3-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-engine.md",
+        "rewrite-plan/01-upstream/protocols.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/mod.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-engine/src/peer/handshake/mod.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/mod.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/mod.rs",
+          "loc": 140
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/lib.rs"
+      ],
+      "verify_t0": "cargo check -p tr-engine --tests --offline"
+    },
+    {
+      "id": "W4-B1",
+      "wave": "W4",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "med",
+      "depends_on": [
+        "W4-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream.md",
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/mgr.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wishlist.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/peer/choke.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/peer/pex.rs",
+          "loc": 170
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wishlist_tests.rs",
+          "loc": 190
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/peer/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine wishlist_tests --offline"
+    },
+    {
+      "id": "W4-B2",
+      "wave": "W4",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W4-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/handshake/bt.rs",
+          "loc": 160
+        },
+        {
+          "path": "crates/tr-engine/src/peer/handshake/mse.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/peer/handshake/handshake_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/peer/handshake/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine handshake_tests --offline"
+    },
+    {
+      "id": "W4-B3",
+      "wave": "W4",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W4-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/wire/inbound.rs",
+          "loc": 200
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/outbound.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/ltep_state.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/piece_io.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/wire_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/peer/wire/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine wire_tests --offline"
+    },
+    {
+      "id": "W4-B4",
+      "wave": "W4",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W4-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/utp/mux.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/conn.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/reorder.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/congestion.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/pkt.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/utp_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/peer/utp/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine utp_tests --offline"
+    },
+    {
+      "id": "W4-B5",
+      "wave": "W4",
+      "phase": "B",
+      "role": "Net",
+      "loe": "high",
+      "depends_on": [
+        "W4-B1",
+        "W4-B2",
+        "W4-B3",
+        "W4-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/peer/io.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/peer/webseed.rs",
+          "loc": 215
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/peer/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine peer:: --offline"
+    },
+    {
+      "id": "W4-C1",
+      "wave": "W4",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W4-B5"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/tests/peer_handshake_mse.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/tests/utp_loopback.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p tr-engine --test peer_handshake_mse --offline"
+    },
+    {
+      "id": "W5-A1",
+      "wave": "W5",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W4-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-engine.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/view/mod.rs",
+          "loc": 145
+        },
+        {
+          "path": "crates/tr-engine/src/session/mod.rs",
+          "loc": 140
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/lib.rs"
+      ],
+      "verify_t0": "cargo check -p tr-engine --tests --offline"
+    },
+    {
+      "id": "W5-B1",
+      "wave": "W5",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "med",
+      "depends_on": [
+        "W5-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/02-architecture/rpc-daemon.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/view/session_view.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/view/torrent_scalars.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/view/torrent_nested.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/view/view_tests.rs",
+          "loc": 170
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/view/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine view_tests --offline"
+    },
+    {
+      "id": "W5-B2",
+      "wave": "W5",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W5-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/01-upstream/protocols.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/session/init.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/session/shutdown.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/session/settings.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/session/timers.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/session/scripts.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/session/mod.rs"
+      ],
+      "verify_t0": "cargo check -p tr-engine --tests --offline"
+    },
+    {
+      "id": "W5-B3",
+      "wave": "W5",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W5-B1",
+        "W5-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/session/on_io.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/session/on_peer.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/session/mediators.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/src/session/listeners.rs",
+          "loc": 170
+        },
+        {
+          "path": "crates/tr-engine/src/session/session_core_tests.rs",
+          "loc": 185
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/session/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine session_core_tests --offline"
+    },
+    {
+      "id": "W5-B4",
+      "wave": "W5",
+      "phase": "B",
+      "role": "Engine",
+      "loe": "high",
+      "depends_on": [
+        "W5-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/workflows.md",
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/src/session/actor.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/session/cmd_torrent.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/session/session_tests.rs",
+          "loc": 200
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-engine/src/session/mod.rs"
+      ],
+      "verify_t0": "cargo test -p tr-engine session_tests --offline"
+    },
+    {
+      "id": "W5-C1",
+      "wave": "W5",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W5-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/concurrency-storage.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-engine/tests/verify_resume.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/tests/shutdown_barrier.rs",
+          "loc": 160
+        },
+        {
+          "path": "crates/tr-engine/tests/privacy_profiles.rs",
+          "loc": 205
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p tr-engine --test privacy_profiles --offline"
+    },
+    {
+      "id": "W6-A1",
+      "wave": "W6",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W5-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/04-dependencies.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/src/lib.rs",
+          "loc": 70
+        },
+        {
+          "path": "crates/transmission-daemon/src/main.rs",
+          "loc": 85
+        },
+        {
+          "path": "crates/transmission-daemon/src/cli.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/transmission-daemon/src/cli_tests.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/mod.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/mod.rs",
+          "loc": 110
+        }
+      ],
+      "owns_non_rust": [
+        "crates/transmission-daemon/Cargo.toml"
+      ],
+      "modifies": [
+        "Cargo.toml",
+        "Cargo.lock"
+      ],
+      "verify_t0": "cargo test -p transmission-daemon cli_tests --offline"
+    },
+    {
+      "id": "W6-B1",
+      "wave": "W6",
+      "phase": "B",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W6-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/03-current-port/image-rpc-contract.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "xtask/src/sbom.rs",
+          "loc": 180
+        },
+        {
+          "path": "xtask/src/image.rs",
+          "loc": 190
+        }
+      ],
+      "owns_non_rust": [
+        "docker/daemon/Dockerfile",
+        "docker/daemon/Dockerfile.dockerignore",
+        "docker/daemon/compose.yaml",
+        "docker/daemon/compose.vpn.yaml",
+        "docker/daemon/copy-sources.txt"
+      ],
+      "modifies": [
+        "xtask/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p xtask sbom --offline"
+    },
+    {
+      "id": "W6-B2",
+      "wave": "W6",
+      "phase": "B",
+      "role": "Daemon",
+      "loe": "high",
+      "depends_on": [
+        "W6-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/session.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/torrent_get.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/torrent_add.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/torrent_set.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/torrent_ops.rs",
+          "loc": 200
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/queue_group.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/net_ops.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/methods_tests.rs",
+          "loc": 200
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/transmission-daemon/src/rpc/methods/mod.rs"
+      ],
+      "verify_t0": "cargo test -p transmission-daemon methods_tests --offline"
+    },
+    {
+      "id": "W6-B3",
+      "wave": "W6",
+      "phase": "B",
+      "role": "Daemon",
+      "loe": "high",
+      "depends_on": [
+        "W6-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/03-current-port/image-rpc-contract.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/src/entrypoint.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/transmission-daemon/src/healthcheck.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/transmission-daemon/src/config_load.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/transmission-daemon/src/entrypoint_tests.rs",
+          "loc": 195
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/transmission-daemon/src/lib.rs"
+      ],
+      "verify_t0": "cargo test -p transmission-daemon entrypoint_tests --offline"
+    },
+    {
+      "id": "W6-B4",
+      "wave": "W6",
+      "phase": "B",
+      "role": "Daemon",
+      "loe": "high",
+      "depends_on": [
+        "W6-B2",
+        "W6-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/src/rpc/server.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/auth.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/acl.rs",
+          "loc": 175
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/csrf.rs",
+          "loc": 135
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/gate.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/dispatch.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/codec.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/rpc_gate_tests.rs",
+          "loc": 205
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/transmission-daemon/src/rpc/mod.rs"
+      ],
+      "verify_t0": "cargo test -p transmission-daemon rpc_gate_tests --offline"
+    },
+    {
+      "id": "W6-B5",
+      "wave": "W6",
+      "phase": "B",
+      "role": "Daemon",
+      "loe": "med",
+      "depends_on": [
+        "W6-B3",
+        "W6-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/settings-cli.md",
+        "rewrite-plan/02-architecture/rpc-daemon.md",
+        "rewrite-plan/02-architecture/seams-errors-logs.md",
+        "rewrite-plan/03-current-port/deltas-and-bugs.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/src/signals.rs",
+          "loc": 145
+        },
+        {
+          "path": "crates/transmission-daemon/src/watchdir.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/run.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/transmission-daemon/src/watchdir_tests.rs",
+          "loc": 165
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/transmission-daemon/src/lib.rs",
+        "crates/transmission-daemon/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p transmission-daemon watchdir_tests --offline"
+    },
+    {
+      "id": "W6-C1",
+      "wave": "W6",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W6-B1",
+        "W6-B5"
+      ],
+      "read_only": [
+        "rewrite-plan/03-current-port/image-rpc-contract.md",
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/transmission-daemon/tests/cli_flags.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/transmission-daemon/tests/entrypoint.rs",
+          "loc": 180
+        },
+        {
+          "path": "crates/transmission-daemon/tests/healthcheck.rs",
+          "loc": 170
+        },
+        {
+          "path": "crates/transmission-daemon/tests/rpc_compat.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/transmission-daemon/tests/rpc_security.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/transmission-daemon/tests/signals.rs",
+          "loc": 165
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo test -p transmission-daemon --test rpc_security --offline"
+    },
+    {
+      "id": "W7-A1",
+      "wave": "W7",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "med",
+      "depends_on": [
+        "W6-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/lib.rs",
+          "loc": 65
+        },
+        {
+          "path": "crates/tr-harness/src/main.rs",
+          "loc": 65
+        },
+        {
+          "path": "crates/tr-harness/src/cli.rs",
+          "loc": 130
+        },
+        {
+          "path": "crates/tr-harness/src/oracle.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-harness/src/udp_relay.rs",
+          "loc": 215
+        },
+        {
+          "path": "crates/tr-harness/src/udp_relay_tests.rs",
+          "loc": 150
+        }
+      ],
+      "owns_non_rust": [
+        "crates/tr-harness/Cargo.toml"
+      ],
+      "modifies": [
+        "Cargo.toml",
+        "Cargo.lock"
+      ],
+      "verify_t0": "cargo test -p tr-harness udp_relay_tests --offline"
+    },
+    {
+      "id": "W7-B1",
+      "wave": "W7",
+      "phase": "B",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W7-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/03-current-port/deltas-and-bugs.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/rpc_diff.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-harness/src/rpc_diff_tests.rs",
+          "loc": 155
+        }
+      ],
+      "owns_non_rust": [
+        "crates/tr-harness/data/rpc-corpus.jsonl",
+        "crates/tr-harness/data/normalise.json",
+        "crates/tr-harness/data/allowlist.json"
+      ],
+      "modifies": [
+        "crates/tr-harness/src/lib.rs",
+        "crates/tr-harness/src/cli.rs",
+        "crates/tr-harness/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p tr-harness rpc_diff_tests --offline"
+    },
+    {
+      "id": "W7-B2",
+      "wave": "W7",
+      "phase": "B",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W7-B1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/tests-assets.md",
+        "rewrite-plan/03-current-port/image-rpc-contract.md",
+        "rewrite-plan/06-verification/upstream-differential.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/disk_compat.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-harness/src/difftest.rs",
+          "loc": 215
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-harness/src/lib.rs",
+        "crates/tr-harness/src/cli.rs",
+        "crates/tr-harness/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p tr-harness difftest --offline"
+    },
+    {
+      "id": "W7-B3",
+      "wave": "W7",
+      "phase": "B",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W7-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/03-current-port/image-rpc-contract.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification/swarm-smoke-privacy.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/swarm.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_servers.rs",
+          "loc": 210
+        }
+      ],
+      "owns_non_rust": [
+        "docker/swarm/compose.yaml"
+      ],
+      "modifies": [
+        "crates/tr-harness/src/lib.rs",
+        "crates/tr-harness/src/cli.rs",
+        "crates/tr-harness/src/main.rs"
+      ],
+      "verify_t0": "cargo test -p tr-harness swarm_servers --offline"
+    },
+    {
+      "id": "W7-B4",
+      "wave": "W7",
+      "phase": "B",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W7-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/privacy-hardening.md",
+        "rewrite-plan/06-verification/swarm-smoke-privacy.md",
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/02-architecture/enforcement-budgets.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/docker_smoke.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-harness/src/privacy_netns.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-harness/src/netns_pcap.rs",
+          "loc": 185
+        },
+        {
+          "path": "crates/tr-harness/src/netns_pcap_tests.rs",
+          "loc": 165
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-harness/src/lib.rs",
+        "crates/tr-harness/src/cli.rs",
+        "crates/tr-harness/src/main.rs",
+        "xtask/src/check.rs"
+      ],
+      "verify_t0": "cargo test -p tr-harness netns_pcap_tests --offline"
+    },
+    {
+      "id": "W7-C1",
+      "wave": "W7",
+      "phase": "C",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W7-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/upstream-differential.md",
+        "rewrite-plan/06-verification/swarm-smoke-privacy.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo xtask tier t2"
+    },
+    {
+      "id": "W8-A1",
+      "wave": "W8",
+      "phase": "A",
+      "role": "Arch",
+      "loe": "low",
+      "depends_on": [
+        "W7-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/04-dependencies.md",
+        "rewrite-plan/04-dependencies/supply-chain.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "fuzz/fuzz_targets/bencode.rs",
+          "loc": 55
+        }
+      ],
+      "owns_non_rust": [
+        "fuzz/Cargo.toml",
+        "fuzz/deny.toml"
+      ],
+      "modifies": [
+        "fuzz/Cargo.lock",
+        "crates/tr-harness/src/cli.rs"
+      ],
+      "verify_t0": "cargo check --manifest-path fuzz/Cargo.toml --offline"
+    },
+    {
+      "id": "W8-B1",
+      "wave": "W8",
+      "phase": "B",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W8-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/02-architecture/enforcement-budgets.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/06-verification/ci-gates.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "crates/tr-harness/src/soak.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-harness/src/bench.rs",
+          "loc": 210
+        },
+        {
+          "path": "crates/tr-harness/src/real_torrent.rs",
+          "loc": 145
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "crates/tr-harness/src/lib.rs",
+        "crates/tr-harness/src/cli.rs",
+        "crates/tr-harness/src/main.rs",
+        "xtask/src/check.rs"
+      ],
+      "verify_t0": "cargo test -p tr-harness soak --offline"
+    },
+    {
+      "id": "W8-B2",
+      "wave": "W8",
+      "phase": "B",
+      "role": "QA",
+      "loe": "low",
+      "depends_on": [
+        "W8-A1"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "fuzz/fuzz_targets/metainfo.rs",
+          "loc": 65
+        },
+        {
+          "path": "fuzz/fuzz_targets/magnet.rs",
+          "loc": 55
+        },
+        {
+          "path": "fuzz/fuzz_targets/resume.rs",
+          "loc": 60
+        },
+        {
+          "path": "fuzz/fuzz_targets/json_rpc.rs",
+          "loc": 65
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "fuzz/Cargo.toml"
+      ],
+      "verify_t0": "cargo check --manifest-path fuzz/Cargo.toml --offline"
+    },
+    {
+      "id": "W8-B3",
+      "wave": "W8",
+      "phase": "B",
+      "role": "QA",
+      "loe": "low",
+      "depends_on": [
+        "W8-B2"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/01-upstream/rpc-catalog.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "fuzz/fuzz_targets/compat.rs",
+          "loc": 65
+        },
+        {
+          "path": "fuzz/fuzz_targets/bt_wire.rs",
+          "loc": 60
+        },
+        {
+          "path": "fuzz/fuzz_targets/ltep.rs",
+          "loc": 65
+        },
+        {
+          "path": "fuzz/fuzz_targets/tracker_udp.rs",
+          "loc": 55
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "fuzz/Cargo.toml"
+      ],
+      "verify_t0": "cargo check --manifest-path fuzz/Cargo.toml --offline"
+    },
+    {
+      "id": "W8-B4",
+      "wave": "W8",
+      "phase": "B",
+      "role": "QA",
+      "loe": "low",
+      "depends_on": [
+        "W8-B3"
+      ],
+      "read_only": [
+        "rewrite-plan/01-upstream/protocols.md",
+        "rewrite-plan/02-architecture/tree-codec-app.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md"
+      ],
+      "owns_rs": [
+        {
+          "path": "fuzz/fuzz_targets/dht_msg.rs",
+          "loc": 60
+        },
+        {
+          "path": "fuzz/fuzz_targets/blocklist.rs",
+          "loc": 55
+        },
+        {
+          "path": "fuzz/fuzz_targets/clients.rs",
+          "loc": 50
+        },
+        {
+          "path": "fuzz/fuzz_targets/wildmat_url.rs",
+          "loc": 75
+        }
+      ],
+      "owns_non_rust": [],
+      "modifies": [
+        "fuzz/Cargo.toml"
+      ],
+      "verify_t0": "cargo check --manifest-path fuzz/Cargo.toml --offline"
+    },
+    {
+      "id": "W8-C1",
+      "wave": "W8",
+      "phase": "C",
+      "role": "QA",
+      "loe": "med",
+      "depends_on": [
+        "W8-B1",
+        "W8-B4"
+      ],
+      "read_only": [
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/05-waves/task-dag.md"
+      ],
+      "owns_rs": [],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo check --manifest-path fuzz/Cargo.toml --locked --offline && cargo test -p tr-harness soak --offline && cargo xtask tier t1"
+    },
+    {
+      "id": "W9-C1",
+      "wave": "W9",
+      "phase": "C",
+      "role": "QA",
+      "loe": "high",
+      "depends_on": [
+        "W8-C1"
+      ],
+      "read_only": [
+        "rewrite-plan/06-verification.md",
+        "rewrite-plan/06-verification/ci-gates.md",
+        "rewrite-plan/06-verification/bench-fuzz-soak.md",
+        "rewrite-plan/07-decisions-risks/risks-questions.md"
+      ],
+      "owns_rs": [],
+      "owns_non_rust": [],
+      "modifies": [],
+      "verify_t0": "cargo xtask tier t3"
+    }
+  ]
+}

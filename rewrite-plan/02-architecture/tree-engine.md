@@ -1,0 +1,153 @@
+# 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
+
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`118` `.rs` files, `21,825`L, `W2..W5`) and the Grand Workspace
+Rollup across all `5+1` crates (`257` `.rs` files, `44,620`L). For the `>300`L split protocol and non-engine crate
+manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
+[../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
+[enforcement-budgets.md](enforcement-budgets.md).
+
+## 1. Grand Workspace Rollup (`5+1` Crates, `257` `.rs` Files, `44,620`L)
+
+| Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
+|---|---|---|---:|---:|---:|---:|---:|
+| `tr-codec` | `crates/tr-codec` | Product lib | 38 | 10 | 10 | 58 | 10,060 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 89 | 19 | 10 | 118 | 21,825 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
+| **Product Subtotal** | — | — | **152** | **34** | **26** | **212** | **38,375** |
+| `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 2 | 0 | 13 | 2,135 |
+| `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 16 | 3 | 0 | 19 | 3,325 |
+| `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
+| **Tooling/QA/Fuzz Subtotal** | — | — | **40** | **5** | **0** | **45** | **6,245** |
+| **Grand Total** | — | **5+1 crates** | **192** | **39** | **26** | **257** | **44,620** |
+
+## 2. `crates/tr-engine` (`89` src + `19` unit + `10` integ = `118` `.rs`, `21,825`L, `W2..W5`)
+
+Wave totals: `W2` = `36` (`6,530`L), `W3` = `33` (`6,095`L), `W4` = `27` (`5,045`L), `W5` = `22` (`4,155`L). Max file
+budget is `220`L (`dht*` and `utp*` all `<=205`L).
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/lib.rs` | Per-wave `#[doc(hidden)] pub mod` (`W2..W5` Phase-A; `W2-A1` holds `Cargo.toml` deps) | W2 | 90 |
+| `src/error.rs` | Typed `EngineError` & `TorrentError` (`PrivacyBlocked`, `TlsCpuFloor`, `PathEscape`) | W2 | 135 |
+| `src/log.rs` | Single `LogRing` (`Clone` newtype over `Arc`) as `log::Log` (`10k` ring, redact) | W2 | 175 |
+| `src/seams/mod.rs` | `EngineSeams` (`ClockMode`, `ManualClock`/`HookRecorder` `Clone`, `0` generics) | W2 | 185 |
+| `src/seams/privacy.rs` | `PrivacyProfile` (`UpstreamCompat` def vs `VpnStrict`) & `StorageRoots` | W2 | 155 |
+| `src/stats.rs` | Session/cumulative downloaded/uploaded/active byte & timer counters | W2 | 155 |
+| `src/spawner.rs` | Sole `JoinSet`/spawn site + `DiskPool(3)`/`DnsProcPool(2)` bounded blocking pools | W2 | 210 |
+| `src/disk/mod.rs` | Confined storage facade & bounded disk job request/result types | W2 | 120 |
+| `src/disk/confined_fs.rs` | `openat` (`O_DIRECTORY\|O_CLOEXEC`; `VpnStrict`: `O_NOFOLLOW`, `nlink<=1`) | W2 | 220 |
+| `src/disk/lock.rs` | `ConfigLock` (`#[cfg(linux)]` `F_OFD_SETLK`) & atomic `fsync`/`EBUSY` `.bak` | W2 | 185 |
+| `src/disk/open_files.rs` | `32`-FD LRU handle table returning `SharedFd` (`Clone` over `Arc<File>`) | W2 | 195 |
+| `src/disk/inout.rs` | `std::os::unix::fs::FileExt::{read_at, write_at}` short-I/O loop | W2 | 195 |
+| `src/disk/prealloc.rs` | Sparse/full preallocation & `min(quotactl USRQUOTA, fstatvfs)` (`#[cfg(linux)]`) | W2 | 165 |
+| `src/disk/cache.rs` | `4 MiB` write-back block cache inside `64 MiB` shared `BlockPool` ceiling | W2 | 220 |
+| `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 200 |
+| `src/bandwidth/mod.rs` | Hierarchical bandwidth tree (`session -> group -> torrent -> peer`) | W2 | 145 |
+| `src/bandwidth/limiter.rs` | `500ms` pulse byte allocator & per-peer/torrent/session caps | W2 | 205 |
+| `src/bandwidth/groups.rs` | Named bandwidth groups & `UB-rpcimpl-groupset-001` negative limit guards | W2 | 165 |
+| `src/bandwidth/alt_speeds.rs` | Turtle mode schedule using `tr-codec::tzif` local time (`UB-rpc-400` fix) | W2 | 180 |
+| `src/torrent/mod.rs` | `Torrent` aggregate, `TorrentId`, and FSM state contract | W2 | 155 |
+| `src/torrent/state.rs` | Activity FSM, verified bitfield, dirty flags, status `0` paused parity | W2 | 210 |
+| `src/torrent/lifecycle.rs` | Add/start/stop/remove, `.resume` save, and `UB-torrent-002/003` single-owner | W2 | 215 |
+| `src/torrent/queue.rs` | Download/seed queues, `queue.json` order, and stall detection | W2 | 190 |
+| `src/torrent/verify.rs` | `256 KiB` SHA-1 verifier (`100ms/s` cap, gen barrier `UB-verify-001`) | W2 | 215 |
+| `src/torrent/storage_loc.rs` | `set_location`, `rename_path`, file wanted/priority, and `.part` cleanup | W2 | 205 |
+| `src/torrent/limits.rs` | Speed, ratio, idle-seeding limits (`seams, stats, disk, bandwidth` only) | W2 | 185 |
+| `src/torrent/peers_stats.rs` | Swarm counters, tracker tier stats, and webseed status fields | W2 | 180 |
+| `src/torrent/completion.rs` | Piece completion, `.part` suffix strip, and seed transition | W2 | 195 |
+| `src/torrent/magnet_dl.rs` | BEP 9 metadata piece assembly and infohash verification | W2 | 180 |
+| `src/net/mod.rs` | Network subsystem facade, socket policy & HTTP/proxy/TLS exports | W3 | 110 |
+| `src/net/bind.rs` | Fail-closed v4/v6 bind (`Ipv6V6Only`, `SO_RCVBUF`/`SO_SNDBUF`, `DIFFSERV`) | W3 | 185 |
+| `src/net/udp_mux.rs` | `DualUdpSockets` mux (`try_send_to` drop on `WouldBlock`, zero `await`) | W3 | 195 |
+| `src/net/ip_cache.rs` | `ip-cache` probe & route check (blocked in `VpnStrict`; `UpstreamCompat` default) | W3 | 195 |
+| `src/net/dns.rs` | `DnsProcPool(2)`: `V4Only` if v6 off (+ connect gates reject `is_ipv6()`); proxy skip | W3 | 95 |
+| `src/net/proxy.rs` | Fail-closed `socks5h://` & `http(s)://` dialer (`socks4/4a/5` fail closed) | W3 | 215 |
+| `src/net/ssrf.rs` | `10`-hop SSRF (`tr_codec::types::IpCidr`), self-RPC block, `https->http` guard | W3 | 190 |
+| `src/net/tls.rs` | `rustls` + `graviola` CPU probe, `SharedTlsConfig` (`Arc`), `CURL_CA_BUNDLE`/sys CA | W3 | 180 |
+| `src/net/http_client.rs` | `hyper` HTTP/1.1 client over pinned IP, proxy, `rustls` (no Happy Eyeballs) | W3 | 215 |
+| `src/net/http_fetch.rs` | `64M` `Range` fetch, strip `Cookie`/`Auth` on 3xx, no `Referer`, `cookies.txt` | W3 | 205 |
+| `src/discovery/mod.rs` | Discovery coordinator & `PrivacyProfile` gates (BEP 27 in both) | W3 | 120 |
+| `src/discovery/blocklist.rs` | Blocklist reload, binary search, range merge, and peer IP match | W3 | 180 |
+| `src/discovery/dht.rs` | Mainline DHT actor, BEP 27 private gate, `dht.bootstrap` + `dht.transmissionbt` | W3 | 195 |
+| `src/discovery/dht_table.rs` | Split buckets (`MAX(max_count/2, 8)`), `30d` `20B` ID, `400`-token bucket | W3 | 205 |
+| `src/discovery/dht_krpc.rs` | KRPC `ping`/`find_node`/`get_peers`/`announce_peer` handlers | W3 | 195 |
+| `src/discovery/dht_persist.rs` | `dht.dat` (`id`, `id_timestamp`, `nodes`), `MaxNodes=300`, `ready>=40` | W3 | 175 |
+| `src/discovery/lpd.rs` | BEP 14 multicast LPD (bind-gated in `VpnStrict`, off on private torrents) | W3 | 190 |
+| `src/discovery/portmap.rs` | Port-forwarding loop (`<=2s` unmap on close; `VpnStrict` gated) | W3 | 155 |
+| `src/discovery/upnp.rs` | SSDP + SOAP IGD; enforces literal `http://` `controlURL` IP == SSDP IP | W3 | 215 |
+| `src/discovery/natpmp.rs` | NAT-PMP UDP/5351 + `/proc/net/route` check (reject `tun*`/`wg*`/`ppp*`/CGNAT) | W3 | 195 |
+| `src/discovery/announcer.rs` | Tracker tier scheduler (`20`/tick) & scrape queue | W3 | 215 |
+| `src/discovery/tracker_http.rs` | HTTP/S announce; omit v4/v6, stepped backoff (`announcer.cc:257-282`) | W3 | 210 |
+| `src/discovery/tracker_udp.rs` | BEP 15 UDP tracker (`UpstreamCompat` on w/ proxy; `VpnStrict` off) | W3 | 215 |
+| `src/peer/mod.rs` | Peer module exports, `PeerAddr`, `TransportKind` (`Tcp`/`Utp`) | W4 | 115 |
+| `src/peer/mgr.rs` | Swarm peer registry, `200`/`50` caps, BEP 40 priority, blocklist filter | W4 | 220 |
+| `src/peer/wishlist.rs` | Endgame/rarest-first block selection (`<=32` window, `UB-wishlist-001`) | W4 | 215 |
+| `src/peer/choke.rs` | `10s` rechoke pulse & `4`-pass/`50s` optimistic unchoke rotation (`50s` only) | W4 | 185 |
+| `src/peer/pex.rs` | `90s`/`50`-cap `ut_pex` diff engine (disabled on private torrents) | W4 | 170 |
+| `src/peer/handshake/mod.rs` | `30s` timeout, pending cap (`64`), TCP/uTP handshake state machine | W4 | 190 |
+| `src/peer/handshake/bt.rs` | Plaintext 68-byte BT handshake & extension bits | W4 | 160 |
+| `src/peer/handshake/mse.rs` | 768b DH/RC4 MSE: `PadA/B` `0..=511`, `PadC/D` `0`, rx `<=512` | W4 | 215 |
+| `src/peer/wire/mod.rs` | Stateful peer-wire protocol engine & exports | W4 | 115 |
+| `src/peer/wire/inbound.rs` | Inbound BT message dispatch, keepalive, choke, and fast-ext | W4 | 200 |
+| `src/peer/wire/outbound.rs` | Outbound frame queue & global `12 MiB` upload credit cap | W4 | 205 |
+| `src/peer/wire/ltep_state.rs` | LTEP: reject/drop private `DhtPort` & `ut_metadata` without parsing | W4 | 190 |
+| `src/peer/wire/piece_io.rs` | Block request queue, timeouts, cancel, and zero-copy read/write | W4 | 215 |
+| `src/peer/utp/mod.rs` | Pure-Rust uTP subsystem & `12 MiB` global in-flight cap | W4 | 140 |
+| `src/peer/utp/mux.rs` | Single-UDP uTP CID demux (`50ms` tick & `utp_read_drained`) | W4 | 195 |
+| `src/peer/utp/conn.rs` | uTP SYN/FIN/RESET state machine & retransmit timer | W4 | 205 |
+| `src/peer/utp/reorder.rs` | uTP RX sequence reorder queue & SACK generation (`utp/conn` split) | W4 | 180 |
+| `src/peer/utp/congestion.rs` | LEDBAT delay-based cwnd, RTT estimator, and binary MTU probe | W4 | 185 |
+| `src/peer/utp/pkt.rs` | uTP v1 header, variable-length peer SACK (`1993`), `1402`/`1232` MTU | W4 | 175 |
+| `src/peer/io.rs` | Unified TCP/MSE/uTP pump; `UB-peer_io-001..003` `utp_read_drained` | W4 | 215 |
+| `src/peer/webseed.rs` | HTTP BEP 17/19 `Range` webseed downloader via `http_fetch` SSRF guard | W4 | 215 |
+| `src/view/mod.rs` | Revision-checked RPC projection cursor (attempt 3 sync snapshot -> `200`) | W5 | 145 |
+| `src/view/session_view.rs` | `62`-key `SessionSnapshot` & `session_stats` projection | W5 | 205 |
+| `src/view/torrent_scalars.rs` | Scalar `torrent_get` fields projection | W5 | 215 |
+| `src/view/torrent_nested.rs` | Nested `files`/`file_stats`/`peers`/`peers_from`/`trackers` views | W5 | 215 |
+| `src/session/mod.rs` | `Engine`, `EngineHandle` (`cap=64`), `20` `EngineCommand`s, `EngineEvent` | W5 | 140 |
+| `src/session/init.rs` | Settings/groups/queue/resume load, `ConfigLock` move, and recovery | W5 | 205 |
+| `src/session/shutdown.rs` | `<=8.0s` `DiskPool(3)` drain -> `(CloseReport, ConfigLock)` pre-`shutdown` | W5 | 185 |
+| `src/session/settings.rs` | Live settings apply, bind reconfig, and `VpnStrict` policy gates | W5 | 205 |
+| `src/session/timers.rs` | Coalesced ticks (`500ms` bandwidth, `10s` rechoke, `1m` info, saves) | W5 | 185 |
+| `src/session/scripts.rs` | Hook runner: `env_clear()` + direct `execvp` (no `/bin/sh`) + allowlisted vars | W5 | 185 |
+| `src/session/on_io.rs` | Disk read/write/verify/relocate completion dispatch | W5 | 195 |
+| `src/session/on_peer.rs` | Peer wire event dispatch, handshake attach, metadata rx | W5 | 205 |
+| `src/session/mediators.rs` | Bounded bridges to discovery (DHT, LPD, trackers, portmap, blocklist) | W5 | 175 |
+| `src/session/listeners.rs` | Fail-closed TCP/UDP peer listener & accept closure wiring | W5 | 170 |
+| `src/session/actor.rs` | Single-owner `current_thread` `select!` loop (`4` no-await rules) | W5 | 215 |
+| `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 215 |
+| `src/seams_tests.rs` | Unit tests: `EngineSeams`, `PrivacyProfile`, and `LogRing` (`log::Log`) | W2 | 170 |
+| `src/disk/disk_confine_tests.rs` | Unit: `openat`, `O_NOFOLLOW`/`nlink<=1`, `F_OFD_SETLK`, `EBUSY` `.bak` | W2 | 200 |
+| `src/disk/disk_cache_tests.rs` | Unit: `4 MiB` cache flush, `FileExt` short I/O, `quotactl`, move journal | W2 | 185 |
+| `src/bandwidth/bandwidth_tests.rs` | Unit tests: token allocation, groups, midnight-crossing schedules | W2 | 180 |
+| `src/torrent/torrent_core_tests.rs` | Unit: FSM, status `0` legacy pause, `queue.json`, SHA-1 verify | W2 | 185 |
+| `src/torrent/torrent_tests.rs` | Unit tests: `set_location`, `.part` strip, limits, stats, BEP 9 assembly | W2 | 200 |
+| `src/net/bind_ip_tests.rs` | Unit: fail-closed binds, `Ipv6V6Only`, `udp_mux` `WouldBlock`, `ip-cache` | W3 | 180 |
+| `src/net/net_ssrf_tests.rs` | Unit: `DnsProcPool`, `socks5h`/`http` bypass, fail-closed proxy, self-RPC | W3 | 185 |
+| `src/net/http_tls_tests.rs` | Unit tests: CPU-floor probe, `CURL_CA_BUNDLE`+PEM, header strip, `64M` cap | W3 | 180 |
+| `src/discovery/dht_tests.rs` | Unit: split buckets, `dht.dat` `ready>=40`, `MaxNodes=300`, private gate | W3 | 195 |
+| `src/discovery/lpd_portmap_tests.rs` | Unit: LPD privacy, UPnP `controlURL` check, NAT-PMP route guard | W3 | 195 |
+| `src/discovery/tracker_tests.rs` | Unit tests: blocklist match, backoff, `&ipv4` omit, UDP/proxy matrix | W3 | 190 |
+| `src/peer/wishlist_tests.rs` | Unit tests: rarest-first, endgame, `50s` optimistic rechoke, PEX privacy | W4 | 190 |
+| `src/peer/handshake/handshake_tests.rs` | Unit: BT, 768b MSE DH, RC4, rx `usize<=512` pad bounds | W4 | 185 |
+| `src/peer/wire/wire_tests.rs` | Unit tests: private BEP 27 block, `12M` upload cap, and `piece_io` | W4 | 195 |
+| `src/peer/utp/utp_tests.rs` | Unit tests: uTP SYN/FIN, reorder, LEDBAT, variable SACK, drain, `12M` cap | W4 | 195 |
+| `src/view/view_tests.rs` | Unit tests: attempt-3 sync snapshot (`200`) and all `62` + `80` fields | W5 | 170 |
+| `src/session/session_core_tests.rs` | Unit: `init`, `<=8s` stop + `ConfigLock`, timers, `env_clear` | W5 | 185 |
+| `src/session/session_tests.rs` | Unit: `SessionActor` inbox, `cmd_torrent`, `on_io`/`on_peer` mediators | W5 | 200 |
+| `tests/disk_cross_open.rs` | Integ tests: confined `openat`, `F_OFD_SETLK`, `.move.pending`, `EBUSY` | W2 | 180 |
+| `tests/tracker_local.rs` | Integ tests: local HTTP/TLS/UDP tracker & `socks5h` mock | W3 | 190 |
+| `tests/dht_local.rs` | Integ tests: local 40-node DHT bootstrap, `dht.dat` save, BEP 27 | W3 | 175 |
+| `tests/portmap_ssrf.rs` | Integ tests: spoofed SSDP `controlURL` & NAT-PMP tunnel rejection | W3 | 180 |
+| `tests/webseed_redirect.rs` | Integ tests: `net::http_fetch` `Range` fetch + `3xx` SSRF/downgrade | W3 | 175 |
+| `tests/peer_handshake_mse.rs` | Integ tests: loopback TCP & MSE peer piece exchange & rechoke | W4 | 190 |
+| `tests/utp_loopback.rs` | Integ tests: loopback uTP transfer & variable SACK recovery | W4 | 185 |
+| `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
+| `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
+| `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
+| **Total (`118`)** | **`89` src (`16,445`L) + `19` unit (`3,565`L) + `10` integ (`1,815`L)** | **W2–W5** | **21,825** |
+
+- `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
+  `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
+  bounds match `upstream/libtransmission/handshake.h:145-148,241-252` & `handshake.cc:80-81,386-387`
+  (`UB-handshake-101/102`); `ltep_state.rs` private `ut_metadata` reject/drop matches `peer-msgs.cc:1388-1391` unparsed.

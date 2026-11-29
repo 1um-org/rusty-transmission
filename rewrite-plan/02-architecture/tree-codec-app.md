@@ -1,0 +1,193 @@
+# 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
+
+**SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
+`crates/tr-harness`, and `fuzz/` (`139` `.rs` files, `22,795`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,825`L) and the Grand Workspace Rollup (`257` `.rs` / `44,620`L), see [tree-engine.md](tree-engine.md).
+For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
+
+## Line Budget Policy & `>300`L Split Protocol
+
+- **Planned target**: **`<=225`L** per planned `.rs` file (`>=75`L below the `300`L CI fail gate).
+- **CI gates**: warning at **`>260`L**, hard fail at **`>300`L** (`xtask check`; see
+  [enforcement-budgets.md](enforcement-budgets.md)).
+- **`>300`L split protocol**: if any `.rs` exceeds `300`L during implementation, the owning task implementer
+  splits cohesive helpers into a sibling `<=220`L file in the same module and wave, updates the parent
+  `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
+  `cargo xtask check` + `cargo xtask check-dag`.
+
+## 1. `crates/tr-codec` (`38` src + `10` unit + `10` integ = `58` `.rs`, `10,060`L, `W1`)
+
+`tests/` (`10` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
+accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
+needing assets omit `mod common;` to satisfy `dead-code-ban`).
+
+| Path (`crates/tr-codec/...`) | Responsibility | LOC |
+|---|---|---:|
+| `src/lib.rs` | Crate root (`#![forbid(unsafe_code)]`), module exports, zero I/O deps | 65 |
+| `src/error.rs` | Typed `CodecError` (`Truncated`, `Invalid`, `TooDeep`, `TooLarge`, `Unsupported`) | 115 |
+| `src/types.rs` | `InfoHash`, `InfoHashV2`, `PeerId`, `SocketAddr4/6`, `IpCidr` (`~40`L `std`), `Piece`/`Block` | 215 |
+| `src/bitfield.rs` | Piece `Bitfield` with `have_all`/`none` hints and `UB-bitfield-001`/`BUG-05` guards | 205 |
+| `src/geometry.rs` | `BlockInfo` piece/block spans and `UB-file_piece_map-001` safe offset mapping | 165 |
+| `src/wildmat.rs` | Wildmat `?`, `*`, `[]`, `[^...]` matcher with `ABORT` quadratic guard | 120 |
+| `src/psl.rs` | Registrable domain matcher over embedded `public_suffix_list.dat` | 175 |
+| `src/tzif.rs` | Pure-Rust TZif v1-3 binary timezone parser and `LocalZone` offset resolver | 160 |
+| `src/tzif_posix.rs` | POSIX `TZ` rule parser and DST transition resolver (injectable, no global env) | 115 |
+| `src/url.rs` | `web-utils.cc:200-215` `ValidChars` URL parser (`userinfo`) & `tracker_log_name` | 205 |
+| `src/gzip.rs` | Bounded RFC 1952 gzip/gunzip via `miniz_oxide` + CRC-32 IEEE (`64M` HTTP/`256M` bl) | 160 |
+| `src/upnp_xml.rs` | Bounded non-recursive UPnP SSDP/SOAP XML tag scanner (zero `quick-xml`) | 125 |
+| `src/settings_schema.rs` | All `87` settings keys (`61+14+7+5`), defaults, type checks, legacy aliases | 195 |
+| `src/rpc_types.rs` | Typed JSON-RPC 2.0 envelopes, `24` methods, `80` `torrent_get`, `62` `session_get` | 220 |
+| `src/bencode/mod.rs` | `BencValue` AST, depth limits (`512`/`32`/`8`), and cursor API | 135 |
+| `src/bencode/decode.rs` | Iterative depth-bounded bencode decoder (duplicate dict key last-wins) | 205 |
+| `src/bencode/encode.rs` | Canonical sorted-key bencode encoder | 130 |
+| `src/json/mod.rs` | `serde_json` (`float_roundtrip`, `UB-rpc-402` null), batch `[] -> -32600` | 185 |
+| `src/json/state_files.rs` | `settings.json` (4-sp sorted), `bandwidth-groups.json` (`UB-session-552`), `queue` | 220 |
+| `src/compat/mod.rs` | `Style::{Tr4, Tr5}` incoming/outgoing/jsonrpc translator & `guess_error_code` | 185 |
+| `src/compat/rpc_keys.rs` | Sorted `212`-pair `RPC_KEYS` Tr4/Tr5 lookup table (`api-compat.cc`) | 225 |
+| `src/compat/session_keys.rs` | Sorted `139`-pair `SESSION_KEYS` + encryption/`wanted`/error value mappings | 175 |
+| `src/crypto/mod.rs` | `sha1`/`sha256` helpers, 768b DH (`crypto-bigint` `D-177`), const-time `ssha1` | 150 |
+| `src/crypto/stream.rs` | Safe RC4 (+`drop1024`), Castagnoli CRC32C (BEP 40), `xoshiro256**` PRNG | 135 |
+| `src/metainfo/mod.rs` | `TorrentMetainfo`, v1/hybrid hash, `sanitize_subpath` (`_`/`_.`/`_..`) + dup check | 155 |
+| `src/metainfo/torrent.rs` | Streaming `.torrent` decode, webseed insert fix, `makemeta` builder | 220 |
+| `src/metainfo/magnet.rs` | Magnet URI (`btih` hex/base32 LUT guard, `btmh` v2) & BEP 9 metadata parser | 195 |
+| `src/resume/mod.rs` | `ResumeData` structs, bitmasks, legacy 16-hex & `paused` migration | 150 |
+| `src/resume/codec.rs` | `.resume` decode/encode & `BUG-28`/`UB-resume-150` corrupt-field guards | 220 |
+| `src/blocklist.rs` | Blocklist `.bin` v3 + PeerGuardian/DAT/CIDR (`types::IpCidr`) & range merge | 195 |
+| `src/clients/mod.rs` | `identify_peer(&[u8;20])`, `decode_shad0w`, `decode_bitcomet` dispatch | 155 |
+| `src/clients/table.rs` | `ClientRule`, `FormatterKind`, `131`-entry sorted `CLIENTS` table (`F-7` split) | 175 |
+| `src/clients/formatters.rs` | `base62`, `ut_suffix`, `4` generic + `25` custom peer-ID formatters | 220 |
+| `src/wire/mod.rs` | Wire frame caps (`1M` LTEP, `32M` metadata) & codec exports | 85 |
+| `src/wire/bt_msg.rs` | BitTorrent peer wire frame codec (BEP 3/6/fast-ext) | 210 |
+| `src/wire/ltep.rs` | LTEP handshake, `ut_pex`, and `ut_metadata` codecs | 210 |
+| `src/wire/handshake_frame.rs` | 68-byte BT handshake + MSE crypto-provide select (`usize` pad bounds) | 150 |
+| `src/wire/tracker_dht.rs` | BEP 15 UDP tracker & BEP 5/32 DHT KRPC message codecs | 220 |
+| `src/types_tests.rs` | Unit tests for `InfoHash`, `PeerId` mod-36, `CompactAddr`, `IpCidr`, and errors | 185 |
+| `src/crypto_tests.rs` | KAT vectors for SHA1/256, 768b DH, SSHA1 `ct_eq`, RC4, CRC32C, PRNG | 175 |
+| `src/misc_tests.rs` | Unit tests for `bitfield`, `geometry`, `wildmat`, `psl`, `tzif`, and `tzif_posix` | 180 |
+| `src/url_gzip_tests.rs` | Unit tests for `url`, `tracker_log_name`, `gzip` (CRC-32 IEEE), and `upnp_xml` | 170 |
+| `src/compat_tests.rs` | Unit tests for `87` settings, `212`/`139` compat tables, and RPC dialects | 185 |
+| `src/resume_blocklist_tests.rs` | Unit tests for `.resume` round-trip, corrupt guards, and blocklist merge | 190 |
+| `src/json/bencode_json_tests.rs` | Unit tests for bencode depth/sort and JSON float/batch/state codecs | 195 |
+| `src/metainfo/metainfo_tests.rs` | Unit tests for `.torrent` sanitization, webseeds, makemeta, and magnets | 195 |
+| `src/clients/clients_tests.rs` | Unit tests covering all `131` client IDs, Shad0w, BitComet, BitSpirit | 185 |
+| `src/wire/wire_tests.rs` | Unit tests for BT, LTEP, handshake, BEP 15, and KRPC round-trips | 185 |
+| `tests/common/mod.rs` | Universal `asset(name)`/`fixture(name)` readers only (suite helpers in `<suite>.rs`) | 160 |
+| `tests/bencode_json.rs` | Upstream `benc-test`, `variant-test`, `json-test`, `serializer-tests` parity | 175 |
+| `tests/metainfo.rs` | Upstream `torrent-metainfo-test`, `torrent-files-test`, `makemeta-test` parity | 175 |
+| `tests/magnet.rs` | Upstream `magnet-metainfo-test` parity suite | 155 |
+| `tests/resume.rs` | Upstream `resume-test` & `api-compat-test` binary fixtures (`include_bytes!`) | 170 |
+| `tests/compat.rs` | Upstream `api-compat-test`, `settings-test`, `quark-test`, `rpc-test` parity | 180 |
+| `tests/blocklist.rs` | Upstream `blocklist-test` binary v3 and text range parity | 155 |
+| `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
+| `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
+| `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
+| **Subtotal (`58` files)** | **`38` src (`6,545`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,060** |
+
+## 2. `crates/transmission-daemon` (`25` src + `5` unit + `6` integ = `36` `.rs`, `6,490`L, `W6`)
+
+Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
+
+| Path (`crates/transmission-daemon/...`) | Responsibility | LOC |
+|---|---|---:|
+| `src/lib.rs` | `#![forbid(unsafe_code)]`, public mods + `#[doc(hidden)] {config_load,signals,watchdir,run}` | 70 |
+| `src/main.rs` | Binary entry calling `transmission_daemon::DaemonApp::run` | 85 |
+| `src/cli.rs` | All `47` upstream flags (incl. `-d`) + `4` hardening flags (`--privacy-profile`, etc.) | 220 |
+| `src/entrypoint.rs` | PUID/PGID exit 1, 10-key init, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600`, `exec` | 215 |
+| `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
+| `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
+| `src/watchdir.rs` | `#[cfg(linux)]` `inotify`+`1000ms` rescan, `.torrent`/`.magnet`, `.added`/del, strict skip | 205 |
+| `src/config_load.rs` | Config dir discovery, `settings.json` load/save (`0o600` with secrets), `.bad` backup | 195 |
+| `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
+| `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 115 |
+| `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` bind (`A05-B12` `<108B`, `CLOEXEC`, `0o750`, fail-closed) | 215 |
+| `src/rpc/auth.rs` | Basic Auth, const-time `ssha1` (`A12-B8`), `4096`-IP LRU `300s` decay | 205 |
+| `src/rpc/acl.rs` | IP `wildmat` + IPv4-mapped norm (`rpc-server.cc:409-419`), `Host` check (`unix:` bypass) | 175 |
+| `src/rpc/csrf.rs` | `X-Transmission-Session-Id` 48-char `3600s` token rotation | 135 |
+| `src/rpc/gate.rs` | 5-stage gate, `301` `{url}web/`, CSP/SAMEORIGIN, `A05-B10` HTML-escaped `404` URI | 205 |
+| `src/rpc/dispatch.rs` | Sync/async `24`-method router, batch (`256` cap), and `204` notification | 205 |
+| `src/rpc/codec.rs` | `16K` head (`431`), `32M` body (`413`), Tr4 compat, `miniz_oxide` gzip | 195 |
+| `src/rpc/methods/mod.rs` | Method context, `PrivacyProfile` checks, and `RpcError` mapping | 110 |
+| `src/rpc/methods/session.rs` | `session_{get,set,stats,close}` (`VpnStrict` locks discovery/blocklist/scripts) | 220 |
+| `src/rpc/methods/torrent_get.rs` | `torrent_get` `80`-field selection & `table`/`object` format (always `200`) | 205 |
+| `src/rpc/methods/torrent_add.rs` | `15` args, `ftp`/`sftp` reject, `VpnStrict` `AddSource::Path` (`DIFF-49`) | 210 |
+| `src/rpc/methods/torrent_set.rs` | `torrent_set` `25` args & limit validation | 220 |
+| `src/rpc/methods/torrent_ops.rs` | Start/now, stop, verify, remove, `set_location`, `rename_path` | 200 |
+| `src/rpc/methods/queue_group.rs` | `queue_move_{top,up,down,bottom}` & `group_{get,set}` (`>=0` check) | 175 |
+| `src/rpc/methods/net_ops.rs` | `free_space`, `blocklist_update` (`256M` cap), `port_test` (`VpnStrict` off) | 165 |
+| `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 190 |
+| `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
+| `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 165 |
+| `src/rpc/rpc_gate_tests.rs` | Unit tests: per-IP LRU, v4-mapped ACL, `401`/`403`/`409`/`421`, `301`, `404` XSS | 205 |
+| `src/rpc/methods/methods_tests.rs` | Unit tests: all `24` RPC methods, `VpnStrict` locks, negative limits | 200 |
+| `tests/cli_flags.rs` | Integration tests: `-d`, `-g`, `-x`, `--version`, invalid positional arg | 155 |
+| `tests/entrypoint.rs` | Integration tests: `PUID`/`PGID`, bind-mount `EBUSY`, `TR_SETTING_*`, `0o600` | 180 |
+| `tests/healthcheck.rs` | Integration tests: TCP/IPv6/`unix:` `401`/`200`/`409` healthcheck probes | 170 |
+| `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
+| `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
+| `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
+| **Subtotal (`36` files)** | **`25` src (`4,485`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,490** |
+
+## 3. `xtask` (`11` src + `2` unit + `0` integ = `13` `.rs`, `2,135`L, `W0` & `W6`)
+
+| Path (`xtask/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/main.rs` | CLI (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`) | W0 | 130 |
+| `src/check.rs` | Policy gate + `tier <t0\|t1\|t2\|t3> [--card <ID>]` (`current_exe()` dispatch) | W0 | 175 |
+| `src/lexer.rs` | Shared Rust lexer (strips comments/strings, emits tokens/paths; `W0-B1`) | W0 | 135 |
+| `src/rules_lines.rs` | Enforce `<=300`L `.rs`, `<=300`L/`<=120`c `.md`, `31`-file non-Rust allowlist | W0 | 145 |
+| `src/rules_dag.rs` | Enforce `13`-mod `ENGINE_RULES` DAG, `lib.rs` exports, `tr-codec` purity via `lexer` | W0 | 155 |
+| `src/rules_safety.rs` | Enforce `forbid(unsafe)`, `fuzz/`, `clippy::disallowed_*`, `build.rs`, stubs | W0 | 195 |
+| `src/check_dag.rs` | Validate `task-dag.json`: acyclic, `ENGINE_RULES`, `0` overlap, 100% partition | W0 | 155 |
+| `src/audit.rs` | `audit`: dep allowlist, no `rt-multi-thread`, offline `cargo-deny`, cap, `vendor/` | W0 | 170 |
+| `src/tls_floor.rs` | W0 probe (incl. `fuzz/`) + `amd64`/`arm64` QEMU `rustls-graviola` floor test | W0 | 160 |
+| `src/check_tests.rs` | Unit tests: line, unsafe, `clippy-allow-audit`, `"phase-a"`, `build.rs`, non-Rust | W0 | 165 |
+| `src/rules_tests.rs` | Unit tests: `ENGINE_RULES` DAG, codec purity, `audit`, and `task-dag.json` | W0 | 180 |
+| `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
+| `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
+| **Subtotal (`13` files)** | **`11` src (`1,790`: W0 `1,420` + W6 `370`) + `2` unit (`345`)** | **W0/W6** | **2,135** |
+
+## 4. `crates/tr-harness` (`16` src + `3` unit + `0` integ = `19` `.rs`, `3,325`L, `W7` & `W8`)
+
+CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
+
+| Path (`crates/tr-harness/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/lib.rs` | QA harness crate root (`#![forbid(unsafe_code)]`), module exports | W7 | 65 |
+| `src/main.rs` | QA harness binary entry | W7 | 65 |
+| `src/cli.rs` | `difftest`, `rpc-diff`, `disk-compat`, `swarm`, `docker-smoke`, `privacy-netns`, W8 cmds | W7 | 130 |
+| `src/oracle.rs` | Non-mutating C++ 4.1.4 `RelWithDebInfo` oracle launcher (`--entrypoint`) | W7 | 185 |
+| `src/udp_relay.rs` | Unprivileged userspace UDP drop/reorder/jitter relay (zero `CAP_NET_ADMIN`) | W7 | 215 |
+| `src/rpc_diff.rs` | Dual-profile `2,944`-req RPC differential runner + `--inject-diff` gate | W7 | 220 |
+| `src/disk_compat.rs` | Bidirectional `.resume`/`.torrent`/`settings`/`dht.dat` (`0`&`>=40`) oracle parity | W7 | 195 |
+| `src/difftest.rs` | `difftest-{parsers,peer,lib}` covering `58` suites & post-MSE wire | W7 | 215 |
+| `src/swarm.rs` | `52`-scenario swarm runner + `hyper` `7`-method RPC client parity (`RUSTY_SHARED_DIR`) | W7 | 205 |
+| `src/swarm_servers.rs` | In-process HTTP/UDP tracker, webseed, and DHT bootstrap fixtures | W7 | 210 |
+| `src/docker_smoke.rs` | Container smoke suite (Steps `1..9`, `1b`/`5b`/`5c`, `amd64`/`arm64`, `404` XSS) | W7 | 195 |
+| `src/privacy_netns.rs` | Linux `unshare` user+net + unbound `AF_PACKET` (`#[cfg(linux)]`) | W7 | 205 |
+| `src/netns_pcap.rs` | Pure-Rust Ethernet/IP/TCP/UDP frame decoder & `V1..V8` leak matcher | W7 | 185 |
+| `src/udp_relay_tests.rs` | Unit tests for deterministic PRNG drop/reorder replay | W7 | 150 |
+| `src/rpc_diff_tests.rs` | Unit tests for JSON normalizer & exact pointer allowlist (no wildcard pointers) | W7 | 155 |
+| `src/netns_pcap_tests.rs` | Unit tests for `V1..V8` leak detection & `AF_PACKET` frame parsing | W7 | 165 |
+| `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
+| `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
+| `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
+| **Subtotal (`19` files)** | **`16` src (`2,855`: W7 `2,290` + W8 `565`) + `3` unit (`470`)** | **W7/W8** | **3,325** |
+
+## 5. `fuzz/` (`tr-fuzz`, `13` `.rs`, `785`L, `W8`, excluded `edition = "2021"`)
+
+| Path (`fuzz/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `fuzz_targets/bencode.rs` | Fuzz `tr_codec::bencode` decode/encode round-trip | W8 | 55 |
+| `fuzz_targets/metainfo.rs` | Fuzz `.torrent` parser, subpath sanitize, and makemeta | W8 | 65 |
+| `fuzz_targets/magnet.rs` | Fuzz magnet URI and BEP 9 metadata codecs | W8 | 55 |
+| `fuzz_targets/resume.rs` | Fuzz `.resume` decoder and corrupt-field migration | W8 | 60 |
+| `fuzz_targets/json_rpc.rs` | Fuzz JSON-RPC 2.0 single/batch/state JSON codecs | W8 | 65 |
+| `fuzz_targets/compat.rs` | Fuzz Tr4 <-> Tr5 key/value translator | W8 | 65 |
+| `fuzz_targets/bt_wire.rs` | Fuzz BitTorrent peer wire frame codec | W8 | 60 |
+| `fuzz_targets/ltep.rs` | Fuzz LTEP handshake, `ut_pex`, and `ut_metadata` codecs | W8 | 65 |
+| `fuzz_targets/tracker_udp.rs` | Fuzz BEP 15 UDP tracker packet decoder | W8 | 55 |
+| `fuzz_targets/dht_msg.rs` | Fuzz BEP 5/32 DHT KRPC message codec | W8 | 60 |
+| `fuzz_targets/blocklist.rs` | Fuzz blocklist `.bin` v3 and text range parsers | W8 | 55 |
+| `fuzz_targets/clients.rs` | Fuzz 20-byte peer-ID client identification | W8 | 50 |
+| `fuzz_targets/wildmat_url.rs` | Fuzz `wildmat`, `tzif`, `psl`, `upnp_xml`, and `url` parsers | W8 | 75 |
+| **Subtotal (`13` files)** | **`13` fuzz targets (`edition = "2021"`, excluded workspace)** | **W8** | **785** |
