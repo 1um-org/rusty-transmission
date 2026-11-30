@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 264,
-    "loc_budget": 46175,
+    "rs_files": 265,
+    "loc_budget": 46275,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -702,6 +702,10 @@
         {
           "path": "crates/tr-codec/tests/metainfo.rs",
           "loc": 175
+        },
+        {
+          "path": "crates/tr-codec/tests/metainfo/show.rs",
+          "loc": 100
         },
         {
           "path": "crates/tr-codec/tests/magnet.rs",
