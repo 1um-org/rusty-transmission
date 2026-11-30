@@ -1,256 +1,146 @@
-use core::fmt::Write;
+use std::io::Write;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormatterKind {
-    FourDigit,
-    ThreeDigit,
-    TwoMajorTwoMinor,
-    NoVersion,
-    Mainline,
-    Custom(u8),
-}
+mod formatters;
+mod table;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ClientRule {
-    pub prefix: &'static [u8],
-    pub name: &'static str,
-    pub formatter: FormatterKind,
-}
+pub use formatters::{base62_str, base62_value, ut_suffix};
+pub use table::{CLIENTS, ClientRule, FormatterKind};
 
-const FMT_TR: u8 = 0;
-const FMT_UT: u8 = 1;
+#[cfg(test)]
+mod clients_tests;
 
-const RULES: &[ClientRule] = &[
-    ClientRule {
-        prefix: b"-AZ",
-        name: "Azureus / Vuze",
-        formatter: FormatterKind::FourDigit,
-    },
-    ClientRule {
-        prefix: b"-BC",
-        name: "BitComet",
-        formatter: FormatterKind::TwoMajorTwoMinor,
-    },
-    ClientRule {
-        prefix: b"-BI",
-        name: "BiglyBT",
-        formatter: FormatterKind::FourDigit,
-    },
-    ClientRule {
-        prefix: b"-BT",
-        name: "BitTorrent",
-        formatter: FormatterKind::Custom(FMT_UT),
-    },
-    ClientRule {
-        prefix: b"-DE",
-        name: "Deluge",
-        formatter: FormatterKind::FourDigit,
-    },
-    ClientRule {
-        prefix: b"-LT",
-        name: "libtorrent (Rasterbar)",
-        formatter: FormatterKind::ThreeDigit,
-    },
-    ClientRule {
-        prefix: b"-TR",
-        name: "Transmission",
-        formatter: FormatterKind::Custom(FMT_TR),
-    },
-    ClientRule {
-        prefix: b"-UT",
-        name: "\u{b5}Torrent",
-        formatter: FormatterKind::Custom(FMT_UT),
-    },
-    ClientRule {
-        prefix: b"-WS",
-        name: "HTTP Seed",
-        formatter: FormatterKind::NoVersion,
-    },
-    ClientRule {
-        prefix: b"-qB",
-        name: "qBittorrent",
-        formatter: FormatterKind::ThreeDigit,
-    },
-    ClientRule {
-        prefix: b"M",
-        name: "BitTorrent",
-        formatter: FormatterKind::Mainline,
-    },
-    ClientRule {
-        prefix: b"Q",
-        name: "Queen Bee",
-        formatter: FormatterKind::Mainline,
-    },
-    ClientRule {
-        prefix: b"TIX",
-        name: "Tixati",
-        formatter: FormatterKind::TwoMajorTwoMinor,
-    },
-];
-
-pub fn base62_value(ch: u8) -> Option<u8> {
-    match ch {
-        b'0'..=b'9' => Some(ch - b'0'),
-        b'A'..=b'Z' => Some(ch - b'A' + 10),
-        b'a'..=b'z' => Some(ch - b'a' + 36),
-        _ => None,
-    }
-}
-
-pub fn base62_str(ch: u8) -> &'static str {
-    const TABLE: [&str; 62] = [
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31",
-        "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46",
-        "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61",
-    ];
-    base62_value(ch)
-        .and_then(|v| TABLE.get(usize::from(v)).copied())
-        .unwrap_or("x")
-}
-
-pub fn ut_suffix(ch: u8) -> &'static str {
-    match ch {
-        b'b' | b'B' => " (Beta)",
-        b'd' => " (Debug)",
-        b'x' | b'X' | b'Z' => " (Dev)",
-        _ => "",
-    }
-}
-
-pub fn identify_peer(peer_id: &[u8; 20]) -> String {
-    if let [0, ver, b'B', b'S', ..] = *peer_id {
-        let v = if ver == 0 { 1 } else { ver };
-        return format!("BitSpirit {v}");
-    }
-    if let Some(rule) = RULES.iter().find(|r| peer_id.starts_with(r.prefix)) {
-        return format_client(rule.name, rule.formatter, peer_id);
-    }
-    if let [b'-', c0, c1, v0, v1, v2, v3, b'-', ..] = *peer_id
-        && c0.is_ascii_alphabetic()
-        && c1.is_ascii_alphabetic()
-        && [v0, v1, v2, v3].iter().all(|&b| base62_value(b).is_some())
-    {
-        return format!(
-            "{}{} {}.{}.{}.{}",
-            char::from(c0),
-            char::from(c1),
-            base62_str(v0),
-            base62_str(v1),
-            base62_str(v2),
-            base62_str(v3),
-        );
-    }
-    ascii_prefix(peer_id)
-}
-
-fn parse_radix(bytes: &[u8], radix: u32) -> u32 {
-    bytes
+fn shad0w_digit(ch: u8) -> Option<u8> {
+    const ALPHABET: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-";
+    ALPHABET
         .iter()
-        .try_fold(0u32, |acc, &b| {
-            char::from(b)
-                .to_digit(radix)
-                .map(|d| acc.saturating_mul(radix).saturating_add(d))
-        })
-        .unwrap_or(0)
+        .position(|&c| c == ch)
+        .and_then(|pos| u8::try_from(pos).ok())
 }
 
-fn format_client(name: &str, kind: FormatterKind, id: &[u8; 20]) -> String {
-    let [_, _, _, d0, d1, d2, d3, d4, ..] = *id;
-    match kind {
-        FormatterKind::FourDigit => format!(
-            "{name} {}.{}.{}.{}",
-            base62_str(d0),
-            base62_str(d1),
-            base62_str(d2),
-            base62_str(d3)
-        ),
-        FormatterKind::ThreeDigit => {
-            format!(
-                "{name} {}.{}.{}",
-                base62_str(d0),
-                base62_str(d1),
-                base62_str(d2)
-            )
+fn decode_shad0w(id: &[u8; 20], out: &mut Vec<u8>) -> bool {
+    if id.get(6..9) != Some(b"---") {
+        return false;
+    }
+    let mut peer_id = id.get(0..9).unwrap_or(&[]);
+    while let Some((&b'-', rest)) = peer_id.split_last() {
+        peer_id = rest;
+    }
+    let Some((&first, version_bytes)) = peer_id.split_first() else {
+        return false;
+    };
+    if version_bytes.iter().any(|&b| shad0w_digit(b).is_none()) {
+        return false;
+    }
+    let name = match first {
+        b'A' => "ABC",
+        b'O' => "Osprey",
+        b'Q' => "BTQueue",
+        b'R' => "Tribler",
+        b'S' => "Shad0w",
+        b'T' => "BitTornado",
+        b'U' => "UPnP NAT Bit Torrent",
+        _ => return false,
+    };
+    out.extend_from_slice(name.as_bytes());
+    for (idx, &b) in version_bytes.iter().enumerate() {
+        if let Some(val) = shad0w_digit(b) {
+            let sep = if idx == 0 { ' ' } else { '.' };
+            let _ = write!(out, "{sep}{val}");
         }
-        FormatterKind::TwoMajorTwoMinor => {
-            format!(
-                "{name} {}.{:02}",
-                parse_radix(&[d0, d1], 10),
-                parse_radix(&[d2, d3], 10)
-            )
+    }
+    true
+}
+
+fn decode_bitcomet(id: &[u8; 20], out: &mut Vec<u8>) -> bool {
+    let mod_str = match id.get(0..4) {
+        Some(b"exbc") => "",
+        Some(b"FUTB") => "(Solidox Mod) ",
+        Some(b"xUTB") => "(Mod 2) ",
+        _ => return false,
+    };
+    let name = if id.get(6..10) == Some(b"LORD") {
+        "BitLord"
+    } else {
+        "BitComet"
+    };
+    let major = id.get(4).copied().unwrap_or(0);
+    let minor = id.get(5).copied().unwrap_or(0);
+    let _ = write!(out, "{name} {mod_str}{major}.{minor:02}");
+    true
+}
+
+fn key_for_rule(id: &[u8; 20], prefix_len: usize) -> &[u8] {
+    id.get(..prefix_len).unwrap_or(id.as_slice())
+}
+
+fn cmp_client_lt_key(client: &ClientRule, id: &[u8; 20]) -> bool {
+    client.prefix < key_for_rule(id, client.prefix.len())
+}
+
+fn cmp_key_lt_client(id: &[u8; 20], client: &ClientRule) -> bool {
+    key_for_rule(id, client.prefix.len()) < client.prefix
+}
+
+fn lower_bound_prefix(mut first: usize, last: usize, id: &[u8; 20]) -> usize {
+    let mut len = last.saturating_sub(first);
+    while len > 0 {
+        let half = len / 2;
+        let mid = first + half;
+        if let Some(c) = CLIENTS.get(mid)
+            && cmp_client_lt_key(c, id)
+        {
+            first = mid + 1;
+            len = len - half - 1;
+        } else {
+            len = half;
         }
-        FormatterKind::NoVersion => name.to_owned(),
-        FormatterKind::Mainline => match *id {
-            [_, m, _, y, b'-', z, b'-', ..] => format!(
-                "{name} {}.{}.{}",
-                char::from(m),
-                char::from(y),
-                char::from(z)
-            ),
-            [_, m, _, y0, y1, b'-', z, ..] => format!(
-                "{name} {}.{}{}.{}",
-                char::from(m),
-                char::from(y0),
-                char::from(y1),
-                char::from(z)
-            ),
-            _ => name.to_owned(),
-        },
-        FormatterKind::Custom(FMT_TR) => format_transmission(name, [d0, d1, d2, d3]),
-        FormatterKind::Custom(FMT_UT) => format_utorrent(name, [d0, d1, d2, d3, d4]),
-        FormatterKind::Custom(_) => name.to_owned(),
     }
+    first
 }
 
-fn format_transmission(name: &str, [d0, d1, d2, d3]: [u8; 4]) -> String {
-    if [d0, d1, d2] == *b"000" {
-        format!("{name} 0.{}", char::from(d3))
-    } else if [d0, d1] == *b"00" {
-        format!("{name} 0.{:02}", parse_radix(&[d2, d3], 10))
-    } else if d0 <= b'3' {
-        format!(
-            "{name} {}.{:02}{}",
-            base62_str(d0),
-            parse_radix(&[d1, d2], 10),
-            ut_suffix(d3)
-        )
-    } else {
-        format!(
-            "{name} {}.{}.{}{}",
-            base62_str(d0),
-            base62_str(d1),
-            base62_str(d2),
-            ut_suffix(d3)
-        )
+fn equal_range_lookup(id: &[u8; 20]) -> Option<&'static ClientRule> {
+    let mut first = 0usize;
+    let mut len = CLIENTS.len();
+    while len > 0 {
+        let half = len / 2;
+        let mid = first + half;
+        let client = CLIENTS.get(mid)?;
+        if cmp_client_lt_key(client, id) {
+            first = mid + 1;
+            len = len - half - 1;
+        } else if cmp_key_lt_client(id, client) {
+            len = half;
+        } else {
+            let eq_begin = lower_bound_prefix(first, mid, id);
+            return CLIENTS.get(eq_begin);
+        }
     }
+    None
 }
 
-fn format_utorrent(name: &str, [d0, d1, d2, d3, d4]: [u8; 5]) -> String {
-    let (maj, min) = (parse_radix(&[d0], 16), parse_radix(&[d1], 16));
-    if d4 == b'-' {
-        format!(
-            "{name} {maj}.{min}.{}{}",
-            parse_radix(&[d2], 16),
-            ut_suffix(d3)
-        )
-    } else {
-        format!(
-            "{name} {maj}.{min}.{}{}",
-            parse_radix(&[d2, d3], 10),
-            ut_suffix(d4)
-        )
-    }
-}
-
-fn ascii_prefix(peer_id: &[u8; 20]) -> String {
-    let mut out = String::with_capacity(24);
-    for &b in peer_id.iter().take(8) {
-        if matches!(b, b' '..=b'~') {
-            out.push(char::from(b));
+fn ascii_prefix(id: &[u8; 20], out: &mut Vec<u8>) {
+    for &b in id.iter().take(8) {
+        if matches!(b, 0x20..=0x7E) {
+            out.push(b);
         } else {
             let _ = write!(out, "%{b:02X}");
         }
     }
-    out
+}
+
+pub fn identify_peer(peer_id: &[u8; 20]) -> String {
+    let mut out = Vec::with_capacity(32);
+    if decode_shad0w(peer_id, &mut out) || decode_bitcomet(peer_id, &mut out) {
+        // decoded into `out`
+    } else if let [0, ver, b'B', b'S', ..] = *peer_id {
+        let v = if ver == 0 { 1 } else { ver };
+        let _ = write!(out, "BitSpirit {v}");
+    } else if let Some(rule) = equal_range_lookup(peer_id) {
+        formatters::format_client(rule.name, rule.formatter, peer_id, &mut out);
+    } else {
+        ascii_prefix(peer_id, &mut out);
+    }
+    let end = out.iter().position(|&b| b == 0).unwrap_or(out.len());
+    let out_slice = out.get(..end).unwrap_or(&[]);
+    String::from_utf8_lossy(out_slice).into_owned()
 }
