@@ -4,12 +4,19 @@ use std::path::PathBuf;
 
 use tr_codec::InfoHash;
 
+pub mod cache;
 pub mod confined_fs;
 pub mod inout;
 pub mod lock;
 pub mod open_files;
+mod pool;
 pub mod prealloc;
+pub mod relocate;
+mod relocate_fs;
+mod relocate_journal;
 
+#[cfg(test)]
+mod disk_cache_tests;
 #[cfg(test)]
 mod disk_confine_tests;
 
