@@ -1,0 +1,247 @@
+#![allow(clippy::disallowed_types)]
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use log::{Level, LevelFilter, Log, Metadata, Record, SetLoggerError};
+use tr_codec::tzif::LocalZone;
+use tr_codec::url::tracker_log_name;
+
+pub const LOG_CAPACITY: usize = 10_000;
+const MAX_REPEAT: u8 = 30;
+const REPEAT_NOTICE: &str =
+    "Too many messages like this! I won't log this message anymore this session.";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogEntry {
+    pub timestamp: String,
+    pub level: Level,
+    pub target: String,
+    pub message: String,
+}
+
+struct Queue {
+    level: LevelFilter,
+    enabled: bool,
+    entries: VecDeque<LogEntry>,
+    repeat_counts: BTreeMap<(String, u32), u8>,
+}
+
+struct Shared {
+    zone: LocalZone,
+    time_override: Option<SystemTime>,
+    queue: Mutex<Queue>,
+}
+
+#[derive(Clone)]
+pub struct LogRing(Arc<Shared>);
+
+impl LogRing {
+    pub fn new(zone: LocalZone, time_override: Option<SystemTime>) -> Self {
+        Self(Arc::new(Shared {
+            zone,
+            time_override,
+            queue: Mutex::new(Queue {
+                level: LevelFilter::Error,
+                enabled: false,
+                entries: VecDeque::new(),
+                repeat_counts: BTreeMap::new(),
+            }),
+        }))
+    }
+
+    pub fn register(&self) -> Result<(), SetLoggerError> {
+        log::set_boxed_logger(Box::new(self.clone()))?;
+        log::set_max_level(LevelFilter::Trace);
+        Ok(())
+    }
+
+    pub fn set_level(&self, level: LevelFilter) {
+        self.queue().level = level;
+    }
+
+    pub fn set_queue_enabled(&self, enabled: bool) {
+        self.queue().enabled = enabled;
+    }
+
+    pub fn snapshot(&self) -> Vec<LogEntry> {
+        self.queue().entries.iter().cloned().collect()
+    }
+
+    pub fn drain(&self) -> Vec<LogEntry> {
+        self.queue().entries.drain(..).collect()
+    }
+
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.0
+            .queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn timestamp(&self) -> String {
+        let now = self
+            .0
+            .time_override
+            .map_or_else(SystemTime::now, |time| time);
+        let elapsed = match now.duration_since(UNIX_EPOCH) {
+            Ok(duration) => duration.as_millis() as i128,
+            Err(error) => -(error.duration().as_millis() as i128),
+        };
+        let secs = match i64::try_from(elapsed.div_euclid(1000)) {
+            Ok(secs) => secs,
+            Err(_) if elapsed.is_negative() => i64::MIN,
+            Err(_) => i64::MAX,
+        };
+        let subsec = u16::try_from(elapsed.rem_euclid(1000)).map_or(0, |subsec| subsec);
+        self.0.zone.format_log_ts(secs, subsec)
+    }
+}
+
+impl Default for LogRing {
+    fn default() -> Self {
+        Self::new(LocalZone::utc(), None)
+    }
+}
+
+impl Log for LogRing {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.level() <= self.queue().level
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let entry = LogEntry {
+            timestamp: self.timestamp(),
+            level: record.level(),
+            target: sanitize(record.target()),
+            message: sanitize(&record.args().to_string()),
+        };
+        let mut queue = self.queue();
+        if entry.level > queue.level {
+            return;
+        }
+        let mut last_repeat = false;
+        if entry.level <= Level::Warn
+            && let (Some(file), Some(line)) = (record.file(), record.line())
+        {
+            let repeats = queue
+                .repeat_counts
+                .entry((file.to_owned(), line))
+                .or_default();
+            if *repeats >= MAX_REPEAT {
+                return;
+            }
+            *repeats += 1;
+            last_repeat = *repeats == MAX_REPEAT;
+        }
+        let notice = last_repeat.then(|| LogEntry {
+            message: REPEAT_NOTICE.into(),
+            ..entry.clone()
+        });
+        if queue.enabled {
+            for entry in std::iter::once(entry).chain(notice) {
+                if queue.entries.len() == LOG_CAPACITY {
+                    queue.entries.pop_front();
+                }
+                queue.entries.push_back(entry);
+            }
+        } else {
+            drop(queue);
+            let mut stderr = io::stderr().lock();
+            for entry in std::iter::once(entry).chain(notice) {
+                let _ = writeln!(
+                    stderr,
+                    "{} {} {}: {}",
+                    entry.timestamp, entry.level, entry.target, entry.message
+                );
+            }
+        }
+    }
+
+    fn flush(&self) {
+        let _ = io::stderr().lock().flush();
+    }
+}
+
+fn sanitize(input: &str) -> String {
+    let mut text = String::with_capacity(input.len());
+    let mut chars = input.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => match chars.next() {
+                Some('[') => skip_csi(&mut chars),
+                Some(']' | 'P' | 'X' | '^' | '_') => skip_control_string(&mut chars),
+                Some('\x20'..='\x2f') => {
+                    for ch in chars.by_ref() {
+                        if !matches!(ch, '\x20'..='\x2f') {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\u{009b}' => skip_csi(&mut chars),
+            '\u{0090}' | '\u{0098}' | '\u{009d}' | '\u{009e}' | '\u{009f}' => {
+                skip_control_string(&mut chars);
+            }
+            ch if !ch.is_control() => text.push(ch),
+            _ => {}
+        }
+    }
+
+    let lower = text.to_ascii_lowercase();
+    if [
+        "authorization",
+        "cookie",
+        "rpc_password",
+        "rpc-password",
+        "rpc password",
+        "password:",
+        "password=",
+    ]
+    .iter()
+    .any(|name| lower.contains(name))
+        || text.split('{').skip(1).any(|tail| {
+            tail.as_bytes()
+                .get(..40)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+        })
+    {
+        return "[redacted]".into();
+    }
+
+    let mut safe = String::with_capacity(text.len());
+    for token in text.split_inclusive(char::is_whitespace) {
+        if token.contains("://") {
+            let url = token.trim_end_matches(char::is_whitespace);
+            safe.push_str(&tracker_log_name(url));
+            safe.push_str(token.get(url.len()..).map_or("", |space| space));
+        } else {
+            safe.push_str(token);
+        }
+    }
+    safe
+}
+
+fn skip_csi(chars: &mut std::str::Chars<'_>) {
+    for ch in chars.by_ref() {
+        if matches!(ch, '\x40'..='\x7e') {
+            break;
+        }
+    }
+}
+
+fn skip_control_string(chars: &mut std::str::Chars<'_>) {
+    let mut escape = false;
+    for ch in chars.by_ref() {
+        if matches!(ch, '\x07' | '\u{009c}') || (escape && ch == '\\') {
+            break;
+        }
+        escape = ch == '\x1b';
+    }
+}

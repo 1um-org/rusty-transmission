@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/tr-codec"]
+members = ["xtask", "crates/tr-codec", "crates/tr-engine"]
 exclude = ["fuzz"]
 
 [workspace.package]

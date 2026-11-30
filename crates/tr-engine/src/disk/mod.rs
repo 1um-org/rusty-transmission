@@ -1,0 +1,41 @@
+//! Descriptor-relative storage and durable state files.
+
+use std::path::PathBuf;
+
+use tr_codec::InfoHash;
+
+pub mod confined_fs;
+pub mod lock;
+
+pub use crate::spawner::DiskJobKind;
+pub use confined_fs::{ConfinedDir, FileIdentity, FileOpenOptions};
+
+/// Durable relocation state shared by the storage and torrent state machines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveJournal {
+    pub info_hash: InfoHash,
+    pub source_root: PathBuf,
+    pub destination_root: PathBuf,
+    pub files: Vec<MoveFileEntry>,
+    pub phase: MovePhase,
+}
+
+impl MoveJournal {
+    pub fn file_name(&self) -> String {
+        format!("{}.move.pending", self.info_hash.to_hex())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveFileEntry {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+    pub expected_len: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovePhase {
+    Copying,
+    Verifying,
+    UnlinkingSource,
+}
