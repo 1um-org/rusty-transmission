@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`141` `.rs` files, `23,330`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,880`L) and the Grand Workspace Rollup (`259` `.rs` / `45,210`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`142` `.rs` files, `23,510`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`260` `.rs` / `45,390`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,7 +16,7 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`39` src + `10` unit + `10` integ = `59` `.rs`, `10,330`L, `W1`)
+## 1. `crates/tr-codec` (`40` src + `10` unit + `10` integ = `60` `.rs`, `10,510`L, `W1`)
 
 `tests/` (`10` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
@@ -44,7 +44,8 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/bencode/encode.rs` | Canonical sorted-key bencode encoder | 130 |
 | `src/json/mod.rs` | `serde_json` (`float_roundtrip`, `UB-rpc-402` null), batch `[] -> -32600` | 185 |
 | `src/json/state_files.rs` | `settings.json` (4-sp sorted), `bandwidth-groups.json` (`UB-session-552`), `queue` | 220 |
-| `src/compat/mod.rs` | `Style::{Tr4, Tr5}` incoming/outgoing/jsonrpc translator & `guess_error_code` | 185 |
+| `src/compat/mod.rs` | `Style::{Tr4, Tr5}` key/bencode translator, `State`, and `guess_error_code` | 175 |
+| `src/compat/jsonrpc.rs` | JSON-RPC 2.0 <-> Tr4 envelope, error, encryption, and `wanted` translator | 190 |
 | `src/compat/rpc_keys.rs` | Sorted `212`-pair `RPC_KEYS` Tr4/Tr5 lookup table (`api-compat.cc`) | 225 |
 | `src/compat/session_keys.rs` | Sorted `139`-pair `SESSION_KEYS` + encryption/`wanted`/error value mappings | 175 |
 | `src/crypto/mod.rs` | `sha1`/`sha256`, `pub mod dh768` (768b `crypto-bigint` `D-177`), const-time `ssha1` | 150 |
@@ -83,7 +84,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
-| **Subtotal (`59` files)** | **`39` src (`6,815`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,330** |
+| **Subtotal (`60` files)** | **`40` src (`6,995`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,510** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
