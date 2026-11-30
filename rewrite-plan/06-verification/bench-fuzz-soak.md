@@ -10,29 +10,37 @@ ceilings, see [../02-architecture/enforcement-budgets.md](../02-architecture/enf
 ## 1. Dual-Arch Comparative `bench` (`amd64` + `arm64`)
 
 `tr-harness bench` (`crates/tr-harness/src/bench.rs`) measures `transmission-daemon` against **BOTH required
-release-blocking baselines** on `linux/amd64` and `linux/arm64` with **`0` architecture skips**:
+release-blocking baselines** natively on **`linux/amd64` and `linux/arm64` hosts** (never under QEMU emulation; QEMU
+is strictly for `W0` `tls-floor`) with **`0` architecture skips**:
 1. C++ `4.1.4` oracle (`rusty-transmission/reference:4.1.4`, `RelWithDebInfo`, `-DNDEBUG`, `--entrypoint`).
-2. Pinned `port` (`rusty-transmission/port@sha256:<digest>`, built from a `detached git worktree` of `ab9000611` with
-   `upstream/` at `a6d907d9e` — since `port:docker/daemon/Dockerfile` copies `upstream/{third-party,web/public_html}`
-   and `upstream` is a gitlink — so `W6` never clobbers it, or pre-loaded oracle).
+2. Pinned `port` (`rusty-transmission/port:ab9000611`), built in `W0-B5`'s online phase from a `detached git worktree`
+   of `ab9000611` with `upstream/` @ `a6d907d9e` (since `port:docker/daemon/Dockerfile` copies
+   `upstream/{third-party,web/public_html}` and `upstream` is a gitlink) via `docker build --build-arg`
+   `GIT_COMMIT=ab90006112d72e49cbbc2ffedbdd89f549486b93 --build-arg GIT_DIRTY=false -f docker/daemon/Dockerfile`
+   `-t rusty-transmission/port:ab9000611 .`.
 
-- **Required `--port-image` & `--waive-port-bench` (`Q-09`)**: Both `cargo xtask tier t3` and `tr-harness bench`
-  require `--port-image <ref|digest>` (failing on missing flag) UNLESS `--waive-port-bench` is explicitly passed under
-  a recorded `Q-09` user release waiver ([risks-questions.md](../07-decisions-risks/risks-questions.md); mutually
-  exclusive with missing `--port-image` error).
+- **`--port-image` Default, OCI Verification & `--waive-port-bench` (`Q-09`)**: `--port-image <ref>` defaults to
+  `rusty-transmission/port:ab9000611` in both `cargo xtask tier t3` and `tr-harness bench`; `bench` verifies OCI label
+  `org.opencontainers.image.revision == ab90006112d72e49cbbc2ffedbdd89f549486b93` and records the local OCI digest in
+  stdout/JSON report. Passing `--waive-port-bench` (valid only under a pre-`W9` recorded `Q-09` user release waiver,
+  [risks-questions.md](../07-decisions-risks/risks-questions.md)) skips ONLY `port@ab9000611` comparison columns — C++
+  `4.1.4` and all absolute thresholds remain binding on both `amd64` & `arm64` (`0` arch skips) — emits a
+  `PORT_BENCH_WAIVED` notice referencing `Q-09` in stdout/JSON (`0` files written in `W9-C1`), and exits **`0`** when
+  all remaining bars pass.
 - **Execution Protocol**: `1` untimed warmup + `7` rotating runs alternating C++ `4.1.4` / `port@ab9000611` / rewrite,
   pinned limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}` sampling.
 - **Stability Gate**: If coefficient of variation **`CV > 5%`** on any primary metric, `bench` aborts and reruns all
-  `7` runs.
-- **Provisional Targets & RSS Reconciliation**: All thresholds below are provisional W0/W7-measured targets.
-  Steady-state `<= 66 MiB` peak RSS (`4 MiB` active `cache_size_mbytes` default) is distinct from the `64+12+12 MiB`
-  (`64 MiB` `BlockPool` + `12 MiB` uTP in-flight + `12 MiB` upload credit) worst-case burst allocation ceilings.
+  `7` runs up to **max `3` attempts** (hard-fail exit `1` after 3 noisy attempts).
+- **Final Binding Acceptance Bars & RSS Reconciliation**: All numeric thresholds below are **final binding acceptance
+  bars**. Steady-state `12 / 44 / 66 MiB` RSS caps (`4 MiB` active `cache_size_mbytes` default; Scenario B = `50`
+  active torrents, steady transfer, `4 MiB` cache) are distinct from the `64+12+12 MiB` (`64 MiB` `BlockPool` +
+  `12 MiB` uTP in-flight + `12 MiB` upload credit) worst-case burst allocation ceilings.
 
-| Metric | Scenario / Scope | Binding Pass Threshold (Provisional `amd64` & `arm64`) |
+| Metric | Scenario / Scope | Final Binding Acceptance Bar (`amd64` & `arm64`) |
 |---|---|---|
-| **RSS (Idle)** | Scenario A (idle daemon, `0` torrents) | `<= 12 MiB` AND `<= 1.00x` `port@ab9000611` |
-| **RSS (Active)** | Scenario B (steady transfer, `4 MiB` cache) | `<= 44 MiB` AND `<= 1.00x` `port@ab9000611` |
-| **RSS (Peak)** | Scenario C (`100` tor, `200` peers) | `<= 66 MiB` (`64+12+12M`) AND `<= 1.00x` `port@ab9000611` |
+| **RSS (Idle)** | Scenario A (idle daemon, `0` torrents) | `<= 12 MiB` AND `<= 1.05x` `port@ab9000611` |
+| **RSS (Active)** | Scenario B (`50` active tor, steady, `4 MiB` cache) | `<= 44 MiB` AND `<= 1.05x` `port@ab9000611` |
+| **RSS (Peak)** | Scenario C (`100` tor, `200` peers) | `<= 66 MiB` (`64+12+12M`) AND `<= 1.05x` `port@ab9000611` |
 | **OS Threads** | All scenarios (`/proc/<pid>/status`) | `<= 6` (`1` reactor + `3` `DiskPool` + `2` `DnsProcPool`) |
 | **Open FDs** | All scenarios (`/proc/<pid>/fd`) | `<= 346` (`200+7+64+32+32+11`) |
 | **CPU Time** | Active transfer & RPC workload | `<= 1.15x` C++ `4.1.4` AND `<= 1.10x` `port@ab9000611` |
@@ -51,13 +59,13 @@ release-blocking baselines** on `linux/amd64` and `linux/arm64` with **`0` archi
 
 - **Pure-Rust Runner (`cargo xtask tier t3`, `xtask/src/check.rs`)**: Runs all `13` targets sequentially with pinned
   **`nightly-2026-11-10`**, deterministic **`-seed=20261115`**, and **`>= 1,000,000` runs** per target (`0`
-  crashes/OOMs/timeouts), identical to [ci-gates.md](./ci-gates.md). The runner captures each target's exit status and
-  output, parses libFuzzer's final `Done <N> runs in ...` summary line, **hard-fails if exit status != 0 OR summary
-  missing OR `N < 1_000_000`** (catching early `-max_total_time` termination), and **propagates every failure across all
-  `13` targets** (unit-tested in `xtask/src/check_tests.rs`):
+  crashes/OOMs/timeouts), identical to [ci-gates.md](./ci-gates.md). `xtask/src/check.rs` captures each target's exit
+  status and **`stderr`**, parses libFuzzer's final `Done <N> runs in ...` summary line from **`stderr`**, **hard-fails
+  if exit status != 0 OR summary missing OR `N < 1_000_000`** (catching early `-max_total_time` termination), and
+  **propagates every failure across all `13` targets** (unit-tested in `xtask/src/check_tests.rs`):
 
 ```sh
-cargo xtask tier t3 [--port-image <ref|digest> | --waive-port-bench]
+cargo xtask tier t3 [--port-image <ref> | --waive-port-bench]
 # Invokes per target across all 13 targets sequentially:
 cargo +nightly-2026-11-10 fuzz run <target> -- -seed=20261115 -runs=1000000 \
   -max_total_time=3600 -timeout=5 -rss_limit_mb=1024 -max_len=16777217
@@ -92,7 +100,7 @@ cargo +nightly-2026-11-10 fuzz run <target> -- -seed=20261115 -runs=1000000 \
   deterministic fault injection every **`15m`** (UDP drop/reorder/jitter, tracker timeouts, verify/pause/resume,
   speed/group limit shifts, `set_location`), sampled every **`10s`**.
 
-| Signal | Pass Criterion (Provisional W7) | Hard-Fail Threshold |
+| Signal | Final Binding Acceptance Bar | Hard-Fail Threshold |
 |---|---|---|
 | **RSS Linear Slope** | `<= 0.20 MiB/h` (least-squares over 24h & tail 6h) | `> 0.25 MiB/h` |
 | **RSS Start-to-End Delta** | `<= 8 MiB` | `> 8 MiB` |

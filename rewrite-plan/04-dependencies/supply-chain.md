@@ -79,11 +79,11 @@ measured at `W0-C1`; `xtask tier t0 --card ID` fails if `0` tests ran):
 - **Direct-Dep Allowlist & Runtime Gate**: Verifies every `Cargo.toml` direct dependency sits inside the fixed
   allowlist and rejects `tokio` feature `rt-multi-thread`.
 - **Provisional W0 Crate & `vendor/` Unsafe Caps**: Targets **`<=65`** product transitive external crates (`amd64` +
-  `arm64`, excluding dev-only `nix/{sched,mount}` in `tr-harness`—`mount` enables `uio` with `0` new external crates
-  while product `tr-engine` omits `uio`/`sched`/`mount`; `memoffset 0.9.1` is pulled by product `nix/socket`),
-  **`<=5,500`L** external `unsafe` across `vendor/`, **`0`** `-sys` crates on Linux, **`0` first-party `build.rs`**
-  files (noting `nix`/`libc`/`serde`/`serde_json`/`thiserror`/`memoffset` ship standard upstream Rust `build.rs` in
-  `vendor/`, with **`0` Linux `-sys` C/C++ build scripts**), and **`0`** first-party `unsafe` blocks.
+  `arm64`; `tr-harness` uses ONLY `nix 0.31.3` `["socket","net"]` already in product `nix`—`0` extra `nix` features
+  and `0` `uio` anywhere; `memoffset 0.9.1` is pulled by product `nix/socket`), **`<=5,500`L** external `unsafe`
+  across `vendor/`, **`0`** `-sys` crates on Linux, **`0` first-party `build.rs`** files (noting
+  `nix`/`libc`/`serde`/`serde_json`/`thiserror`/`memoffset` ship standard upstream Rust `build.rs` in `vendor/`, with
+  **`0` Linux `-sys` C/C++ build scripts**), and **`0`** first-party `unsafe` blocks.
 
 ## 4. `xtask image`, `xtask sbom [--check]`, `DT_NEEDED` & Binary Caps
 

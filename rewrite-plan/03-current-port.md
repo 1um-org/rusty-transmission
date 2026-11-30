@@ -31,7 +31,7 @@ determine what the pure-Rust rewrite keeps, hardens, or replaces. Detailed specs
   contract, all `UB-*` bug fixes, and the proving rigor of `difftest`/`rpc-diff`/`disk-compat`/`swarm`/`real-torrent`.
 - **Changed / Hardened:** Pure-Rust `5+1` workspace (`tr-codec`, `tr-engine`, `transmission-daemon`, `xtask`,
   `tr-harness`, `tr-fuzz`), `#![forbid(unsafe_code)]`, `0` `-sys` crates (see [04-dependencies.md](04-dependencies.md)),
-  `DIFF-01..DIFF-76` hardening (see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)), and opt-in `VpnStrict`
+  `DIFF-01..DIFF-77` hardening (see [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md)), and opt-in `VpnStrict`
   zero-leak profile behind `rusty-vpn-sidecar` (see [privacy-hardening.md](02-architecture/privacy-hardening.md)).
 
 ---
@@ -74,8 +74,8 @@ determine what the pure-Rust rewrite keeps, hardens, or replaces. Detailed specs
 ### 3.2 Rejected `port` Patterns & Scope Omissions
 
 - **Line-by-line C++ structure (`port:PLAN.md`/`port:RULEBOOK.md`) — Rejected:** Drops `//@`/`//|` line mapping,
-  `279k` LOC bloat, and C++ class graphs for `5+1` acyclic crates: **`257` `.rs` (`212` product / `38,375`L + `45`
-  tooling/QA/fuzz / `6,245`L = `44,620` LOC)**, max `225`L (`<=300`L hard cap), and a single-owner `tokio`
+  `279k` LOC bloat, and C++ class graphs for `5+1` acyclic crates: **`258` `.rs` (`212` product / `38,430`L + `46`
+  tooling/QA/fuzz / `6,510`L = `44,940` LOC)**, max `240`L (`<=300`L hard cap), and a single-owner `tokio`
   `current_thread` actor.
 - **`tr-<lib>-sys` FFI crates (`11` crates) — Rejected (`0` `-sys`):** `xtask check` (`build-rs-ban`) enforces **`0`
   first-party `build.rs`** (`0` `-sys` crates on Linux); replaced by pure-Rust `tr-codec`/`tr-engine`,

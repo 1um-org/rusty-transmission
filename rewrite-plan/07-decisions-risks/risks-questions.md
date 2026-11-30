@@ -27,15 +27,15 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   them and runs `amd64` + `arm64` QEMU at-floor and below-floor tests (`0` `SIGILL`, clean `EngineError::TlsCpuFloor`).
   Fallback to `ring 0.17.14` (`>=0.17.12`) requires an explicit W0 ADR waiver (`Q-02`), which amends the 0-C audit gate
   only if triggered at W0 `tls-floor`. Gate: `W0-B5/C1` (`T2`), [ci-gates.md](../06-verification/ci-gates.md).
-- **R-02 (Provisional W0 caps & `xtask audit`):** Caps (`<=65` product external crates, `<=5,500`L `vendor/` `unsafe`)
-  are provisional W0-measured targets until `W0-B5` lock (`<=8.5 MiB` bin / `<=95 MiB` image / `66 MiB` steady-state
-  RSS w/ `4 MiB` cache vs `64+12+12 MiB` burst ceilings are provisional W7-measured targets); `sha1`/`sha2` switch to
-  `force-soft` or safe in-tree SHA (`~140`L each) if exceeded. `xtask audit` enforces direct-dep allowlist + `0`
-  `rt-multi-thread` at `W0-B4`, then runs full offline `cargo-deny`, `vendor/` audit, and active Linux release graph
-  filtering (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` for `0` `-sys`/`windows-sys`, separately
-  inventorying `Cargo.lock` target-gated `windows-sys` in `tokio 1.54.1`) from `W0-C1` after `W0-B5`, staging
-  `tools/advisory-db` (`233155b4025b854c68a4b199c0e32d7fd53291a2`) into `advisory-db-3157b0e258782691`. Gate:
-  `W0-B4/C1`, [supply-chain.md](../04-dependencies/supply-chain.md).
+- **R-02 (Provisional W0 caps & `xtask audit`):** Provisional `W0`-measured targets (`<=65` product external crates,
+  `<=5,500`L `vendor/` `unsafe`) lock at `W0-B5`, whereas `<=8.5 MiB` bin / `<=95 MiB` image / `<=12/44/66 MiB` RSS
+  (steady-state w/ `4 MiB` cache vs `64+12+12 MiB` burst ceilings) are final binding bars (not provisional);
+  `sha1`/`sha2` switch to `force-soft` or safe in-tree SHA (`~140`L each) if `W0` targets are exceeded. `xtask audit`
+  enforces direct-dep allowlist + `0` `rt-multi-thread` at `W0-B4`, then runs full offline `cargo-deny`, `vendor/`
+  audit, and active Linux release graph filtering (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` for `0`
+  `-sys`/`windows-sys`, separately inventorying `Cargo.lock` target-gated `windows-sys` in `tokio 1.54.1`) from `W0-C1`
+  after `W0-B5`, staging `tools/advisory-db` (`233155b4025b854c68a4b199c0e32d7fd53291a2`) into
+  `advisory-db-3157b0e258782691`. Gate: `W0-B4/C1`, [supply-chain.md](../04-dependencies/supply-chain.md).
 - **R-03 (Parser/uTP/HTTP):** Covers `bencode`, `tzif`, `url`, `upnp_xml`, `mse`, `utp` (`1402`/`1232` MTU, variable
   peer SACK `utp_internal.cpp:1993`), and `hyper` HTTP/1.1. Gated by `W1-C1/C2`, `W4-C1` (`utp_loopback`), `difftest`,
   and `W8` build -> `W9-C1` `13`-target fuzzing (`>=1M` runs each). See
@@ -44,13 +44,12 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   `ports:`, sets `cap_drop: [ALL]`). `ToSocketAddrs` family filter (`DnsProcPool(2)`) controls connect-time dials
   (`V4Only`/SSRF); `socks5h://`/`http(s)://` delegates target DNS to the proxy; untouched `rusty-vpn-sidecar` owns OS
   DNS egress and route kill-switch; `nix::sys::socket::sockopt::Ipv6V6Only` prevents dual-stack leaks. Test-only
-  `privacy-netns` (`netns_pcap`) uses one unprivileged `CLONE_NEWUSER` owning TWO `CLONE_NEWNET` namespaces
-  (`netns-daemon`: `CLONE_NEWNS` bind-mounted `/etc/resolv.conf`, `veth-d`, daemon, `AF_PACKET` bound to `veth-d` via
-  `nix::ifaddrs::getifaddrs`; `netns-stub`: `veth-s` moved via `IFLA_NET_NS_FD`, stubs `:53`/`:1080`/`:8080`,
-  eliminating `RT_TABLE_LOCAL` `lo` hairpinning), requires mandatory positive-control preflight (`0` frames -> fail),
-  and enforces `V7` `RTM_DELROUTE`/link-down tunnel/route-loss fail-closed checks. Gates: `W3-C1`, `W5-C1`
-  (`privacy_profiles`), `W7-C1` (`T2` `privacy-netns` `V1..V8`,
-  [swarm-smoke-privacy.md](../06-verification/swarm-smoke-privacy.md)).
+  `privacy-netns` (`netns_pcap`) uses KISS 2-network Docker isolation (`net-vpn` + `net-phys`): unmodified daemon
+  (`--cap-drop ALL`), `privacy_stubs.rs` (`--stub-worker`) serving stubs `:53`/`:1080`/`:8080`, and observer
+  (`--network container:<daemon>` `--cap-add NET_RAW`) capturing `AF_PACKET` via `getifaddrs`/`if_nametoindex`, gated
+  by `UpstreamCompat`-first `<=15s` per-class preflight + stub probe (`0` frames -> fail) and `V7`
+  `docker network disconnect net-vpn` with `net-phys` up. Gates: `W3-C1`, `W5-C1` (`privacy_profiles`), `W7-C1` (`T2`
+  `privacy-netns` `V1..V8`, [swarm-smoke-privacy.md](../06-verification/swarm-smoke-privacy.md)).
 - **R-05 (Confined FS & bind mounts):** `nix` `F_OFD_SETLK` and `quotactl` compile under `#[cfg(target_os = "linux")]`
   with macOS stubs; `openat` enforces `O_DIRECTORY | O_CLOEXEC` on dirs (adding `O_NOFOLLOW` in `VpnStrict`, NO
   `st_nlink` on dirs), while opened regular files enforce `S_ISREG` + `st_nlink <= 1` in `VpnStrict` only. Bind-mounted
@@ -64,11 +63,11 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   [concurrency-storage.md](../02-architecture/concurrency-storage.md) §4/§5.2 (`10s` `stop_grace_period`). Gates:
   `W2-C1`, `W5-C1` (sync `#[test]` in `shutdown_barrier.rs`), `W9-C1`.
 - **R-07 (`arm64` vs `amd64` & dual `bench` baselines):** Avoids `c_char` signedness via `[u8]`/`u8` and
-  `#![forbid(unsafe_code)]`; enforces identical native `amd64` and `arm64` `T1..T3` gates (`0` skips) and `CV<=5%` in
-  `bench` against BOTH C++ `4.1.4` AND `port@ab9000611` numeric baselines (`<=1.15x`/`<=1.10x` CPU, `>=0.85x`/`>=0.95x`
-  rate, `<=12/44/66M` steady-state RSS w/ `4 MiB` cache vs `64+12+12M` burst ceilings & `<=1.00x` `port` RSS,
-  `<=15ms` & `<=1.10x` `port` p95), built/cached by immutable OCI digest at `W0-B5`/`W0-C1` (`Q-09`). See
-  [06-verification.md](../06-verification.md).
+  `#![forbid(unsafe_code)]`; enforces identical native `amd64` and `arm64` `T1..T3` gates (`0` skips) and `CV<=5%`
+  (max `3` `CV > 5%` reruns) in `bench` against BOTH C++ `4.1.4` AND `port@ab9000611` (`<=1.15x`/`<=1.10x` CPU,
+  `>=0.85x`/`>=0.95x` rate, `<=12/44/66M` steady-state RSS w/ `4 MiB` cache vs `64+12+12M` burst ceilings &
+  `<=1.05x` `port` RSS, `<=15ms` & `<=1.10x` `port` p95), using `rusty-transmission/port:ab9000611` built in `W0-B5`
+  online setup (`org.opencontainers.image.revision` check, `Q-09`). See [06-verification.md](../06-verification.md).
 - **R-08 (`allowlist.json` drift):** Dual-profile `2,944`-req `rpc-diff` enforces bar `0` plus pointer-scoped `also`
   (`F-3`). Stale entries fail CI, `T1` runs `--inject-diff` (`exit 1`), and new entries require reviewed-commit
   literals (`F-16`, never regenerated by gates). Gates: `T1`, `W7-C1` (`T2`),
@@ -98,7 +97,7 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
 | **Q-06** | `rpc_bind_address` def? | **`"0.0.0.0"`** compat / **`"127.0.0.1"`** | `TR_SETTING_RPC_BIND_ADDRESS` |
 | **Q-07** | Empty `bind_address_*`? | v4 `""` route; v6 `""` compat / **off** | Explicit IP bind (fail-closed) |
 | **Q-08** | `F-26` defaults & fetch? | Compat defaults on; LAN fetch on | `--allow-private-fetch` / `--allow-any-*` |
-| **Q-09** | `port@ab9000611` `bench`? | **Required** (`port@sha256:<digest>`) | `--waive-port-bench` (user waiver) |
+| **Q-09** | `port` `bench`? | **Required** (`rusty-transmission/port:ab9000611`) | `--waive-port-bench` (user waiver) |
 
 ### Assumed Defaults & Override Details (`Q-01..Q-09`)
 
@@ -126,7 +125,9 @@ Canonical risk register (`R-01..R-10`) and open questions with assumed defaults 
   `--allow-any-fetch-target` disables target-IP and self-RPC filters ONLY (keeping the `10`-hop cap, `Cookie`/`Auth`
   strip, no `Referer`, and `https->http` downgrade guard); `TR_ALLOWED_REDIRECT_ORIGINS` overrides downgrade/private
   redirect origins.
-- **`Q-09` (`port@ab9000611` `bench` Baseline):** **Required** numeric release gate (`--port-image <ref|digest>`
-  required by default; cached `rusty-transmission/port@sha256:<digest>` at `W0-B5`/`W0-C1`; fails `tier t3` if
-  missing). Pass `--waive-port-bench` on `cargo xtask tier t3` / `tr-harness bench` only under an explicit `Q-09` user
-  release waiver to override a missing `--port-image <ref|digest>` block.
+- **`Q-09` (`port@ab9000611` `bench` Baseline):** **Required** numeric release gate; `--port-image` defaults to
+  `rusty-transmission/port:ab9000611` (built in `W0-B5` online setup, checking
+  `org.opencontainers.image.revision == ab90006112d72e49cbbc2ffedbdd89f549486b93`, recording local OCI digest in
+  report; fails `tier t3` if missing). Pass `--waive-port-bench` only under an explicit `Q-09` user waiver: it skips
+  ONLY `port` comparison columns (C++ `4.1.4` & absolute bars remain binding), emits `PORT_BENCH_WAIVED` referencing
+  `Q-09` (`0` files written), and exits `0` when remaining bars pass.

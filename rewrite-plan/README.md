@@ -3,7 +3,7 @@
 Single-source execution plan for the pure-Rust Linux/Docker drop-in rewrite of `transmission-daemon 4.1.4`
 (`upstream/` @ `a6d907d9e` / `port` @ `ab9000611`) on branch `final-rusty-rewrite`. Serves HTTP JSON-RPC 2.0 only
 (omitting `public_html` WebUI and `utils/` CLI binaries), ships **`UpstreamCompat`** as the default drop-in profile
-with `DIFF-01..76` hardening/safety fixes, and provides opt-in **`VpnStrict`** zero-leak mode behind the external,
+with `DIFF-01..77` hardening/safety fixes, and provides opt-in **`VpnStrict`** zero-leak mode behind the external,
 out-of-scope **`rusty-vpn-sidecar`** (never modified).
 
 **Priority Hierarchy**:
@@ -13,7 +13,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
 
 - **Topology**: `5+1` crates (`tr-codec`, `tr-engine`, `transmission-daemon`, `xtask`, `tr-harness`, excl. `tr-fuzz`) —
   [02-architecture.md](02-architecture.md)
-- **Source & LOC**: `257` `.rs` / `44,620`L (`<=225`L target, fail `>300`L; `.md <=300`L/`<=120`c) —
+- **Source & LOC**: `258` `.rs` / `44,940`L (`<=225`L target, max `240`L, fail `>300`L; `.md <=300`L/`<=120`c) —
   [tree-engine.md](02-architecture/tree-engine.md)
 - **Non-Rust**: `31` closed non-Rust files (`0` `.sh`/`.py`/`.jq`) + `5` immutable dir exemptions —
   [supply-chain.md](04-dependencies/supply-chain.md)
@@ -21,9 +21,9 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
   [05-waves.md](05-waves.md)
 - **Safety & Deps**: `0` first-party `unsafe`, `0` Linux `-sys`, `0` first-party `build.rs`, provisional W0 `<=65` prod
   crates (`<=5.5k` unsafe) — [enforcement-budgets.md](02-architecture/enforcement-budgets.md)
-- **Gates**: `DIFF-01..76` (`1` delta/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
+- **Gates**: `DIFF-01..77` (`1` delta group/row), `12` `xtask check` rules, `7` `xtask` cmds, `4` tiers (`T0..T3`) —
   [06-verification.md](06-verification.md)
-- **Runtime Caps (provisional W7)**: `<=6` threads, `<=12/44/66 MiB` steady-state RSS, `<=346` FDs, `<=8.5 MiB` bin /
+- **Runtime Caps**: `<=6` threads, `<=12/44/66 MiB` steady-state RSS, `<=346` FDs, `<=8.5 MiB` bin /
   `<=95 MiB` img, `<=8.0s` stop — [bench-fuzz-soak.md](06-verification/bench-fuzz-soak.md)
 
 ## Complete `rewrite-plan/` File Index (`44` Files: `43` `.md` + `task-dag.json`)
@@ -42,7 +42,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
 - **02 — Target Architecture (`8`)**:
   - [02-architecture.md](02-architecture.md) — `5+1` crate DAG, `13`-mod `ENGINE_RULES` DAG, crate APIs.
   - [tree-codec-app.md](02-architecture/tree-codec-app.md) — SSOT: `tr-codec`, daemon, `xtask`, harness, fuzz.
-  - [tree-engine.md](02-architecture/tree-engine.md) — SSOT `.rs` tree/LOC: `tr-engine` (`118`) + Grand Rollup (`257`).
+  - [tree-engine.md](02-architecture/tree-engine.md) — SSOT `.rs` tree/LOC: `tr-engine` (`118`) + Grand Rollup (`258`).
   - [concurrency-storage.md](02-architecture/concurrency-storage.md) — `current_thread`, pools, `openat`, `F_OFD_SETLK`.
   - [seams-errors-logs.md](02-architecture/seams-errors-logs.md) — `EngineSeams`, `thiserror`, `LogRing`, newtypes.
   - [rpc-daemon.md](02-architecture/rpc-daemon.md) — `hyper` + `unix:`, 5-stage gate (`404` XSS), `entrypoint`, probe.
@@ -51,7 +51,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
 - **03 — Current Port & Deltas (`3`)**:
   - [03-current-port.md](03-current-port.md) — Port assessment, kept vs changed, item-by-item plan impact.
   - [image-rpc-contract.md](03-current-port/image-rpc-contract.md) — SSOT: container `10`-key/`0o600` & RPC.
-  - [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md) — SSOT: `DIFF-01..76`, `port` anti-patterns, `UB-*`.
+  - [deltas-and-bugs.md](03-current-port/deltas-and-bugs.md) — SSOT: `DIFF-01..77`, `port` anti-patterns, `UB-*`.
 - **04 — Dependencies & Supply Chain (`3`)**:
   - [04-dependencies.md](04-dependencies.md) — SSOT: toolchain, cache, dep matrix, `rustls-graviola`, `nix`.
   - [upstream-replacements.md](04-dependencies/upstream-replacements.md) — `18+2` `third-party` & OS replacements.
@@ -59,7 +59,7 @@ out-of-scope **`rusty-vpn-sidecar`** (never modified).
 - **05 — Wave Plan & Task DAG (`11`)**:
   - [05-waves.md](05-waves.md) — Wave index (`W0..W9`), stubless Phase `A->B->C`, crate x wave rollup.
   - [task-dag.md](05-waves/task-dag.md) — SSOT: Schema v2 (`0` `scaffolds`), `5` `check-dag` rules, widths.
-  - [task-dag.json](05-waves/task-dag.json) — Machine-checkable JSON DAG (`65` cards, `257` `.rs`, `31` non-Rust).
+  - [task-dag.json](05-waves/task-dag.json) — Machine-checkable JSON DAG (`65` cards, `258` `.rs`, `31` non-Rust).
   - [wave-00.md](05-waves/wave-00.md) — `W0`: `xtask`, `audit`, `tls-floor`, `vendor/`, lockfiles, oracle.
   - [wave-01.md](05-waves/wave-01.md) — `W1`: `tr-codec` pure sync codecs, `10` `tests/`, `tests/fixtures/`.
   - [wave-02.md](05-waves/wave-02.md) — `W2`: `tr-engine` `#1..#6,#8,#9` (`disk`, `bandwidth`, `torrent`).

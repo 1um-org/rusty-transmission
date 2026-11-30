@@ -14,7 +14,7 @@ questions (`Q-01..Q-09`), clean external/port glossary, and peer governance logs
 ## 1. Executive ADR Index (`ADR-01..ADR-16`)
 
 - [ADR-01](07-decisions-risks/decisions-adrs.md#adr-01-crate-topology):
-  `5+1` crates, `257` `.rs` / `44,620`L (`>=2` callers or test/safety boundary).
+  `5+1` crates, `258` `.rs` / `44,940`L (`>=2` callers or test/safety boundary).
 - [ADR-02](07-decisions-risks/decisions-adrs.md#adr-02-engine-module-dag):
   `13`-mod `ENGINE_RULES` DAG (`discovery` < `peer`), `#[doc(hidden)]` exports, `peer::utp` isolated.
 - [ADR-03](07-decisions-risks/decisions-adrs.md#adr-03-concrete-engineseams--clone-newtypes):
@@ -25,7 +25,8 @@ questions (`Q-01..Q-09`), clean external/port glossary, and peer governance logs
 - [ADR-05](07-decisions-risks/decisions-adrs.md#adr-05-pure-rust-tls--ca-store):
   `rustls-graviola` + `TlsCpuFloor`, `pem::PemObject` CA (`CURL_CA_BUNDLE` / system PEM).
 - [ADR-06](07-decisions-risks/decisions-adrs.md#adr-06-linux-syscalls-via-nix--fileext):
-  `nix 0.31.3` (`net`/`user`/dev `sched,mount`) + `memoffset` + `FileExt::{read_at,write_at}`.
+  `nix 0.31.3` (`net`/`user`; `tr-harness` `["socket","net"]`, `0` extra `nix` features) + `memoffset` +
+  `FileExt::{read_at,write_at}`.
 - [ADR-07](07-decisions-risks/decisions-adrs.md#adr-07-gzip-via-miniz-oxide):
   `miniz_oxide` (`simd` off) + `adler2` + `#![forbid(unsafe_code)]` `gzip.rs` (`256M`/`64M` caps).
 - [ADR-08](07-decisions-risks/decisions-adrs.md#adr-08-crypto-primitives--dh):
@@ -37,7 +38,7 @@ questions (`Q-01..Q-09`), clean external/port glossary, and peer governance logs
 - [ADR-11](07-decisions-risks/decisions-adrs.md#adr-11-family-filtered-tosocketaddrs-dns):
   `ToSocketAddrs` `V4Only` dial filter, proxy DNS bypass, sidecar OS DNS & kill-switch boundary.
 - [ADR-12](07-decisions-risks/decisions-adrs.md#adr-12-clippy-bans--xtask-gates):
-  `7` `xtask` cmds, `clippy.toml`, `12` rules (`engine-boundary`, raw-text `no-stubs`), non-zero `tier t0` (`12` inline
+  `7` `xtask` cmds, `clippy.toml`, `12` rules (`engine-boundary`, raw-text `no-stubs`), non-zero `tier t0` (`13` inline
   `#[cfg(test)]` files), `--filter-platform`, `advisory-db`, `--through-card`.
 - [ADR-13](07-decisions-risks/decisions-adrs.md#adr-13-pure-rust-daemon-ops):
   Rust `entrypoint`/`--healthcheck`/`sbom`, `{<40-hex><salt>}`, `0o600` secrets, `ConfigLock` + `EBUSY` `.bak`,
@@ -61,7 +62,7 @@ Full triggers, likelihood/impact, and gates live in [risks-questions.md](07-deci
 | `R-04` | `VpnStrict` DNS, bind, or sidecar leak | `compose.vpn.yaml`, `ToSocketAddrs` family filter, `V1..V8` |
 | `R-05` | `openat` / `F_OFD_SETLK` / `EBUSY` bind mount | `S_ISREG` `nlink<=1`, locked `.bak` restore/`ConfigCorrupt` |
 | `R-06` | `<=8.0s` stop overrun on DNS stall | `DiskPool(3)` drain + `shutdown_timeout`, `shutdown_barrier` |
-| `R-07` | `arm64`/`amd64` ABI & dual `bench` | `<=1.15x` C++/`<=1.10x` `port` CPU, `<=66M`/`<=1.00x` `port` RSS |
+| `R-07` | `arm64`/`amd64` ABI & dual `bench` | `<=1.15x` C++/`<=1.10x` `port` CPU, `<=66M`/`<=1.05x` `port` RSS |
 | `R-08` | `allowlist.json` drift across dual profiles | Pointer `also` (`F-3`), reviewed commits, `--inject-diff` |
 | `R-09` | `UdpMode::Relay` soak vs `Kernel` UDP parity | `swarm` (`52` scens) & `utp_loopback` use `Kernel` UDP |
 | `R-10` | `W9-C1` `T3` soak/fuzz & `HK-60` variance | Isolated `W9-C1` `T3`; manual Sintel (`NEVER` CI, `HK-60`) |
@@ -80,7 +81,7 @@ All `9` open items carry deterministic assumed defaults in [risks-questions.md](
 | `Q-06` | `rpc_bind_address` first boot | `"0.0.0.0"` (`UpstreamCompat`); `"127.0.0.1"` (`VpnStrict` unauth) |
 | `Q-07` | Empty bind (`""`) behavior | IPv4 `""` route selection; IPv6 `""` off in `VpnStrict` |
 | `Q-08` | `F-26` fetch defaults | LAN on (`--allow-private-fetch`); override flags/env below |
-| `Q-09` | `port@ab9000611` `bench` gate | Required numeric (`rusty-transmission/port@sha256:<digest>` / waiver) |
+| `Q-09` | `port@ab9000611` `bench` gate | Required (`rusty-transmission/port:ab9000611` / `--waive-port-bench`) |
 
 `Q-08` overrides: `--allow-private-fetch`, `--allow-any-fetch-target`, and `TR_ALLOWED_REDIRECT_ORIGINS` (`F-26`).
 
@@ -120,7 +121,7 @@ All `9` open items carry deterministic assumed defaults in [risks-questions.md](
   cap; `K-89` OFD/POSIX `<config>/lock` (`F_OFD_SETLK`); `K-90`/`R-24` `debian:trixie-slim` glibc + `/bin/sh` for
   `#!/bin/sh` user scripts (`F-15` runs hooks via `env_clear()` + `execvp`).
 - `RUSTSEC-*`: RustSec advisory IDs gated by offline `tools/advisory-db/` (`cargo-deny` `0` ignored advisories).
-- `DIFF-01..76`: Deliberate 1-focused-delta-per-row deltas vs upstream 4.1.4/`port` (`DIFF-11` omits `Referer`,
+- `DIFF-01..77`: Deliberate `1-focused-delta-group-per-row` deltas vs upstream 4.1.4/`port` (`DIFF-11` omits `Referer`,
   `MaxRedirects=10` is parity; `DIFF-17` removes `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`,
   `TR_CURL_VERBOSE`).
 - `V1..V8`: Linux `privacy-netns` `AF_PACKET` zero-leak vectors (`LPD`, `UPnP`, `NAT-PMP`, `DHT`, `Proxy`, `DNS`,

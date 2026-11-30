@@ -10,7 +10,7 @@
 
 - **Options:** `1` crate (`daemon` only); `2` product (`tr-codec` + `daemon`); `13` micro-crates; `5+1` workspace.
 - **Choice:** `5+1` topology: `tr-codec`, `tr-engine`, `transmission-daemon`, `xtask`, `tr-harness`, plus excluded
-  `tr-fuzz` (`257` `.rs`, `44,620`L).
+  `tr-fuzz` (`258` `.rs`, `44,940`L).
 - **Rationale:** Every crate satisfies `>=2` callers or a safety/test boundary: `tr-codec` (`4` callers, `0` I/O),
   `tr-engine` (`2` callers, actor/state), `xtask` (`serde_json`-only, provisional `<1s` at `W0-C1`), `tr-harness` (QA),
   `tr-fuzz` (excluded `ed=2021` isolating C++ `libfuzzer-sys`). Rejects `1`/`2`-crate coupling and `13`-crate drift.
@@ -67,9 +67,10 @@
 ### ADR-06: Linux Syscalls via Nix & FileExt
 
 - **Options:** Raw `libc`; `rustix 1.1.6`; `nix 0.31.3` + `std::os::unix::fs::FileExt`.
-- **Choice:** `nix 0.31.3` (`fs,dir,inotify,process,quota,socket,net,user`; dev `sched,mount` for `unshare` + fixture
-  `/etc/resolv.conf` bind mount, `0` new crates) + `memoffset 0.9.1`, plus `FileExt::{read_at,write_at}` dropping
-  `nix/uio`; `openat`, `F_OFD_SETLK`, `quotactl`, `Ipv6V6Only`, `prctl(PR_SET_DUMPABLE,0)`.
+- **Choice:** `nix 0.31.3` (`fs,dir,inotify,process,quota,socket,net,user`; `tr-harness` uses ONLY `["socket","net"]`
+  for `getifaddrs`/`if_nametoindex`/`AF_PACKET`; `0` kernel namespace/bind-mount syscalls) + `memoffset 0.9.1`, plus
+  `FileExt::{read_at,write_at}` dropping `nix/uio`; `openat`, `F_OFD_SETLK`, `quotactl`, `Ipv6V6Only`,
+  `prctl(PR_SET_DUMPABLE,0)`.
 - **Rationale:** `rustix` lacks `F_OFD_SETLK` and `quotactl`; `nix/net` adds `Ipv6V6Only` + `AF_PACKET` (`0` extra
   crates beyond `memoffset`), and `FileExt` avoids `nix/uio`. Linux calls gate on `#[cfg(target_os = "linux")]`. See
   [04-dependencies.md](../04-dependencies.md).
@@ -104,7 +105,7 @@
 ### ADR-10: Profiles & Sidecar Mode
 
 - **Options:** `VpnStrict` default (`claude-codex`); `UpstreamCompat` drop-in default + opt-in `VpnStrict`.
-- **Choice:** `UpstreamCompat` default (`compose.yaml`, `DIFF-01..DIFF-76`); opt-in `VpnStrict` + standalone
+- **Choice:** `UpstreamCompat` default (`compose.yaml`, `DIFF-01..DIFF-77`); opt-in `VpnStrict` + standalone
   `compose.vpn.yaml` (`network_mode: "container:${VPN_SIDECAR_CONTAINER:-rusty-vpn-sidecar}"`, untouched). Fail-closed
   `socks5h`/`http(s)`, `UpstreamCompat` UDP trackers unaffected by `proxy_url` vs `VpnStrict` off, UPnP IP check,
   NAT-PMP route guard, `BEP 27` (fixing `peer-msgs.cc:1388-1391` unparsed drop), `4+4` CLI/env overrides (`F-25`/
@@ -129,7 +130,7 @@
 - **Choice:** `7` `xtask` subcommands (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`),
   `clippy.toml` `disallowed-*`, `12` `xtask check` rules (`F-5`/`F-19`/`F-20`, adding `engine-boundary` + raw-text
   `no-stubs`), `0` first-party `build.rs`, `0` optional features; `tier t0 --card <ID>` fails on `0` tests executed
-  (provisional `T0` `<5s` / `xtask` `<1s` at `W0-C1`), backed by `12` modules (`xtask/src/rules_lines.rs` + `11`
+  (provisional `T0` `<5s` / `xtask` `<1s` at `W0-C1`), backed by `13` modules (`xtask/src/rules_lines.rs` + `12`
   other `xtask`/`tr-harness` files) carrying inline `#[cfg(test)] mod tests` (`<=225`L). `xtask audit` checks direct-dep
   allowlist + no-`rt-multi-thread` at `W0-B4`, then from `W0-C1+` runs full offline `cargo-deny`, `vendor/` audit, and
   `cargo metadata --filter-platform` (`x86_64`/`aarch64-unknown-linux-gnu`: `0` Linux `-sys`/`windows-sys`, separate
@@ -146,9 +147,10 @@
 - **Options:** Keep `.sh`/`jq`/`utils/` + `rust-toolchain.toml` + `*_FILE`; pure-Rust daemon ops.
 - **Choice:** `transmission-daemon {entrypoint,--healthcheck}` + `xtask {sbom,image}` (piped runtime `dpkg-query`, `0`
   `.sh`/`jq`/`utils/`), `PUID`/`PGID` exit `1`, `10`-key init, pre-salted `{<40-hex><salt>}` before write, `0o600`
-  start+secret rewrite, `ConfigLock` (`recover_settings_backup` + `write_settings_atomic`, `EBUSY` `0o600` `.bak` +
-  `dirfd` `fsync`, locked pre-default/pre-RPC restore, fail-closed `ConfigCorrupt` on dual-corrupt superseding `K-85`),
-  no `rust-toolchain.toml`, no `*_FILE`.
+  start+secret rewrite, `ConfigLock` (ONE `recover_settings_backup` caller/process: `entrypoint.rs` pre-`execvp`,
+  `run.rs` in daemon; `config_load.rs`/`session/init.rs` do not call it; `write_settings_atomic`, `EBUSY` `0o600`
+  `.bak` + `dirfd` `fsync`, fail-closed `ConfigCorrupt` on dual-corrupt superseding `K-85`, `DIFF-77`), no
+  `rust-toolchain.toml`, no `*_FILE`.
 - **Rationale:** Eliminates shell/`jq` surface while honoring `port:docker/daemon/` (`0o600`, bind mounts, `401` probe)
   and preventing macOS offline toolchain errors. See [image-rpc-contract.md](../03-current-port/image-rpc-contract.md).
 
@@ -169,21 +171,22 @@
 - **Choice:** `UdpMode::Relay` `24h` soak (`W9-C1` `T3`) vs `Kernel` UDP `swarm` (`W7-C1` `T2`); `58` suites,
   `difftest`, dual-profile `rpc-diff` (`normalise.json` masks `12`-char peer-ID tails keeping `-TR4140-`; `allowlist`
   `also` `F-3` + reviewed commits `F-16`), `disk-compat` `--entrypoint /usr/local/bin/transmission-daemon` (`F-17`),
-  status `0` paused-load parity (`torrent.cc:1031-1043`, `F-4`), `dht.dat` `>=40` save guard, dual release-blocking
-  `bench` baselines (C++ `4.1.4` + `port@ab9000611`, `Q-09`), and `tier t3` `>=1M` libFuzzer verification.
+  status `0` paused-load parity (`torrent.cc:1031-1043`, `F-4`), `dht.dat` `>=40` save guard, binding `bench`
+  thresholds against C++ `4.1.4` + `port@ab9000611` (`rusty-transmission/port:ab9000611`, `Q-09`), and `tier t3`
+  `>=1M` libFuzzer verification.
 - **Rationale:** Runs deterministic unprivileged soak while proving kernel UDP, dual-profile RPC, paused-load parity,
   `dht.dat` integrity, and numeric `4.1.4` + `port@ab9000611` parity. See [06-verification.md](../06-verification.md).
 
 ### ADR-16: Plan DAG & Supply Chain
 
 - **Options:** `82`-file `16`-wave plan (`claude`) or `08-audit/` (`claude-codex`); `43` `.md` + `task-dag.json`.
-- **Choice:** `43` `.md` + `task-dag.json`, `10` waves (`W0..W9`) with `65` stubless Phase A->B->C cards (`9A+45B+11C`;
-  `W0-A1` sets `[workspace] exclude = ["fuzz"]` in root `Cargo.toml`, `W2-A1` holds full `tr-engine` deps, `W2-B4`
-  (`torrent/{state,lifecycle,queue,verify}`) depends on `W2-B1` (`disk/{inout,open_files}`); `W8` builds `fuzz/` `13`
-  targets + `tr-harness/{soak,bench,real_torrent}` + `W8-C1` compile/smoke; `W9` `W9-C1` is validation-only `0`-edit
-  `tier t3` (`13`x`>=1M` libFuzzer, `24h` `soak`, dual `4.1.4`/`port@ab9000611` `bench` per `Q-09`) + manual Sintel),
-  acyclic Phase B sub-layers (`0` `scaffolds`), `31`-file non-Rust manifest, `tools/advisory-db/` offline `cargo-deny`,
-  `fuzz/` (`ed=2021`).
+- **Choice:** `43` `.md` + `task-dag.json`, `10` waves (`W0..W9`), `65` stubless Phase A->B->C cards (`9A+45B+11C`;
+  `258` `.rs` / `44,940`L): `W0-A1` sets `[workspace] exclude = ["fuzz"]` in root `Cargo.toml`, `W2-A1` holds full
+  `tr-engine` deps, `W2-B4` (`torrent/{state,lifecycle,queue,verify}`) depends on `W2-B1` (`disk/{inout,open_files}`),
+  `W7` includes `privacy_stubs.rs` (`175`L), `W8` builds `fuzz/` `13` targets + `tr-harness/{soak,bench,real_torrent}`
+  + `W8-C1` compile/smoke, and `W9` `W9-C1` is validation-only `0`-edit `tier t3` (`13`x`>=1M` libFuzzer, `24h`
+  `soak`, dual `4.1.4`/`port@ab9000611` `bench` per `Q-09` + manual Sintel); acyclic Phase B sub-layers (`0`
+  `scaffolds`), `31`-file non-Rust manifest, `tools/advisory-db/` offline `cargo-deny`, `fuzz/` (`ed=2021`).
 - **Rationale:** Eliminates cross-file duplication, guarantees conflict-free parallel Phase-B work aligned to
   `ENGINE_RULES`, and enforces offline supply-chain checks. See [05-waves.md](../05-waves.md) and
   [supply-chain.md](../04-dependencies/supply-chain.md).

@@ -83,9 +83,10 @@
   - `crates/tr-engine/src/session/settings.rs` (`205`L)
   - `crates/tr-engine/src/session/timers.rs` (`185`L)
   - `crates/tr-engine/src/session/scripts.rs` (`185`L)
-- **Objective & Edge Cases**: `init.rs` verifies/recovers settings cleanly via `recover_settings_backup` (never
-  silently defaults corrupt `settings.json`, failing closed `EngineError::ConfigCorrupt`), loads
-  groups/queue/`.resume`, and recovers `<hash>.move.pending`.
+- **Objective & Edge Cases**: `init.rs` verifies `settings.json` parses cleanly (never silently defaulting non-empty
+  corrupt JSON, failing closed `EngineError::ConfigCorrupt` per `DIFF-77`; `recover_settings_backup` already ran once
+  in `run.rs` under `ConfigLock` before `Engine::start`), loads groups/queue/`.resume`, and recovers
+  `<hash>.move.pending`.
   `shutdown.rs` runs `<=8.0s` save-first `Engine::close(deadline) -> (CloseReport, ConfigLock)` (`DIFF-01`): flushes
   `4 MiB` cache, stops torrents in descending downloaded-byte order, saves `dht.dat` (`ready>=40`) + `stats.json`
   (`tr_codec::json::state_files`), emits `stopped` announces, runs `<=2.0s` portmap unmap, drains `DiskPool(3)`,
@@ -117,8 +118,9 @@
   - `crates/tr-engine/src/session/session_core_tests.rs` (`185`L)
 - **Objective & Edge Cases**: `on_io.rs` dispatches `DiskPool(3)` read/write/verify/relocate completions
   (`UB-completion-001` + `verify_gen` barrier). `on_peer.rs` attaches handshakes, handles piece/metadata completions,
-  and disconnects slow peers on full outbound queues. `mediators.rs` wires bounded discovery channels (DHT, LPD,
-  trackers, portmap, blocklist). `listeners.rs` binds fail-closed TCP/UDP peer listeners. `session_core_tests.rs`
+  and disconnects slow peers on full outbound queues. `mediators.rs` bridges the `DhtEvent` found-peer channel
+  (`mpsc::Sender<DhtEvent>`) alongside bounded discovery channels (DHT, LPD, trackers, portmap, blocklist).
+  `listeners.rs` binds fail-closed TCP/UDP peer listeners. `session_core_tests.rs`
   tests `init`, the `<=8.0s` `Engine::close` + stalled-DNS shutdown lifecycle in
   [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2, settings, timers, and `env_clear` hooks.
 - **Verify (T0)**: `cargo test -p tr-engine session_core_tests --offline`

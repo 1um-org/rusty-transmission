@@ -91,17 +91,18 @@
   [concurrency-storage.md](../02-architecture/concurrency-storage.md),
   [image-rpc-contract.md](../03-current-port/image-rpc-contract.md),
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
-- **Objective & Edge Cases**: `entrypoint.rs` acquires `ConfigLock`, runs `recover_settings_backup` +
-  `config_load(&lock)` + `write_settings_atomic`, passes non-flag `$1` via `execvp` (dropping `ConfigLock` BEFORE
-  `execvp`), validates `nix` `getuid`/`getgid` vs `PUID`/`PGID` (`exit 1` pointing to `--user`), checks writable
-  `/config`, seeds `0o600` `10`-key `settings.json` (`0.0.0.0` vs `VpnStrict` `127.0.0.1`), enforces `0o600` on start &
-  secret rewrite (`DIFF-04`, tolerating RO bind mount), applies `TR_SETTING_<UPPER>` (accepting `str|null` for
-  `proxy_url` and `TR_SETTING_PREFERRED_TRANSPORTS` `DIFF-55`, clearing aliases, warn-skipping `tr_setting_*`),
-  converts `settings.json` keys via `tr_codec::json::state_files` + `tr_codec::compat`, rejects unpaired
-  `TRANSMISSION_RPC_*` (`0` `*_FILE`), pre-salts `{<40-hex><salt>}` before write, and uses `write_settings_atomic` for
-  `EBUSY`-safe pinned-inode `.bak` rewrites. `config_load.rs` takes caller-held `&ConfigLock` (never calls
-  `acquire_config_lock` internally, avoiding `F_OFD_SETLK` non-reentrant self-contention) and calls
-  `tr_engine::{recover_settings_backup, write_settings_atomic}` before defaults/merges; `entrypoint_tests.rs` tests
+- **Objective & Edge Cases**: `entrypoint.rs` calls `acquire_config_lock -> recover_settings_backup ->`
+  `config_load(&lock) -> write_settings_atomic -> drop(ConfigLock)` before `execvp`, passes non-flag `$1` via `execvp`,
+  validates `nix` `getuid`/`getgid` vs `PUID`/`PGID` (`exit 1` pointing to `--user`), checks writable `/config`, seeds
+  `0o600` `10`-key `settings.json` (`0.0.0.0` vs `VpnStrict` `127.0.0.1`), enforces `0o600` on start & secret rewrite
+  (`DIFF-04`, tolerating RO bind mount), applies `TR_SETTING_<UPPER>` (accepting `str|null` for `proxy_url` and
+  `TR_SETTING_PREFERRED_TRANSPORTS` `DIFF-55`, clearing aliases, warn-skipping `tr_setting_*`), converts `settings.json`
+  keys via `tr_codec::json::state_files` + `tr_codec::compat`, rejects unpaired `TRANSMISSION_RPC_*` (`0` `*_FILE`),
+  pre-salts `{<40-hex><salt>}` before write, and uses `write_settings_atomic` for `EBUSY`-safe pinned-inode `.bak`
+  rewrites. `config_load.rs` accepts caller-held `&ConfigLock` (never calls `acquire_config_lock` or
+  `recover_settings_backup` — process-entry `entrypoint.rs`/`run.rs` already ran `recover_settings_backup` once),
+  treats `0`-byte/missing `settings.json` without `.bak` as fresh seed, fails closed `EngineError::ConfigCorrupt` on
+  non-empty corrupt JSON (`DIFF-77`), and uses `write_settings_atomic` for secret rewrites; `entrypoint_tests.rs` tests
   interrupted `EBUSY` write recovery into same pinned inode before defaults/merges and dual-corrupt fail-closed exit `1`
   (`0` defaults). `--healthcheck` probes TCP/IPv6/`unix:` `session_get` (`<=1` `409` retry; `401` exits `0` ONLY when
   env creds absent), and exports `{entrypoint, healthcheck, #[doc(hidden)] config_load}` in `lib.rs`.

@@ -1,13 +1,14 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`139` `.rs` files, `22,795`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,825`L) and the Grand Workspace Rollup (`257` `.rs` / `44,620`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`140` `.rs` files, `23,060`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`258` `.rs` / `44,940`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
 
-- **Planned target**: **`<=225`L** per planned `.rs` file (`>=75`L below the `300`L CI fail gate).
+- **Planned target**: **`<=225`L** per planned `.rs` file (`max 240`L in `tr-engine/src/disk/lock.rs`, `>=60`L below
+  the `300`L CI fail gate).
 - **CI gates**: warning at **`>260`L**, hard fail at **`>300`L** (`xtask check`; see
   [enforcement-budgets.md](enforcement-budgets.md)).
 - **`>300`L split protocol**: if any `.rs` exceeds `300`L during implementation, the owning task implementer
@@ -99,7 +100,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
 | `src/watchdir.rs` | `watch_dir_force_generic` (`inotify`/`1000ms` poll), `.added`/del, symlink strict skip | 205 |
-| `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `.bak` restore, fail-closed corrupt | 195 |
+| `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `&ConfigLock` load/`EBUSY`, fail-closed | 195 |
 | `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
 | `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 115 |
 | `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` (`A05-B12`, `rpc_socket_mode` `0o750`, `64` conn `DIFF-49`) | 215 |
@@ -130,26 +131,26 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
 | **Subtotal (`36` files)** | **`25` src (`4,485`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,490** |
 
-## 3. `xtask` (`11` src + `2` unit + `0` integ = `13` `.rs`, `2,135`L, `W0` & `W6`)
+## 3. `xtask` (`11` src + `2` unit + `0` integ = `13` `.rs`, `2,210`L, `W0` & `W6`)
 
 | Path (`xtask/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
 | `src/main.rs` | CLI (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`) | W0 | 130 |
-| `src/check.rs` | Gate + `tier <t0\|t1\|t2\|t3> [--card <ID>] [--milestone <w0\|w2..w7>]` (`current_exe`) | W0 | 175 |
+| `src/check.rs` | Gate + `tier <t0\|t1\|t2\|t3> [--card <ID>] [--milestone <w0\|w2..w7>]` (`current_exe`) | W0 | 215 |
 | `src/lexer.rs` | Shared Rust lexer (strips comments/strings, emits tokens/paths; `W0-B1`) | W0 | 135 |
 | `src/rules_lines.rs` | Enforce `<=300`L `.rs`, `<=300`L/`<=120`c `.md`, `31`-file non-Rust allowlist | W0 | 145 |
 | `src/rules_dag.rs` | Enforce `13`-mod `ENGINE_RULES` DAG, `lib.rs` exports, `tr-codec` purity via `lexer` | W0 | 155 |
 | `src/rules_safety.rs` | Enforce `forbid(unsafe)`, `fuzz/`, `clippy::disallowed_*`, `build.rs`, stubs | W0 | 195 |
 | `src/check_dag.rs` | Validate `task-dag.json`: acyclic, `ENGINE_RULES`, `0` overlap, 100% partition | W0 | 155 |
 | `src/audit.rs` | `audit`: dep allowlist, no `rt-multi-thread`, offline `cargo-deny`, cap, `vendor/` | W0 | 170 |
-| `src/tls_floor.rs` | W0 probe (incl. `fuzz/`) + `amd64`/`arm64` QEMU `rustls-graviola` floor test | W0 | 160 |
+| `src/tls_floor.rs` | W0 probe (incl. `fuzz/`) + `amd64`/`arm64` QEMU `rustls-graviola` floor test | W0 | 195 |
 | `src/check_tests.rs` | Unit: line/unsafe, clippy-allow-audit, "phase-a", build.rs, non-Rust, tier t3 fuzz | W0 | 165 |
 | `src/rules_tests.rs` | Unit tests: `ENGINE_RULES` DAG, codec purity, `audit`, and `task-dag.json` | W0 | 180 |
 | `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
-| **Subtotal (`13` files)** | **`11` src (`1,790`: W0 `1,420` + W6 `370`) + `2` unit (`345`)** | **W0/W6** | **2,135** |
+| **Subtotal (`13` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `2` unit (`345`)** | **W0/W6** | **2,210** |
 
-## 4. `crates/tr-harness` (`16` src + `3` unit + `0` integ = `19` `.rs`, `3,325`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`17` src + `3` unit + `0` integ = `20` `.rs`, `3,515`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -166,7 +167,8 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/swarm.rs` | `52`-scenario swarm runner + `hyper` `7`-method RPC client parity (`RUSTY_SHARED_DIR`) | W7 | 205 |
 | `src/swarm_servers.rs` | In-process HTTP/UDP tracker, webseed, and DHT bootstrap fixtures | W7 | 210 |
 | `src/docker_smoke.rs` | Container smoke suite (Steps `1..9`, `1b`/`5b`/`5c`, `amd64`/`arm64`, `404` XSS) | W7 | 195 |
-| `src/privacy_netns.rs` | Linux `unshare` user+mnt+net, `AF_NETLINK` veth, `AF_PACKET` (`#[cfg(linux)]`) | W7 | 205 |
+| `src/privacy_netns.rs` | Docker CLI 2-net (`net-vpn`/`net-phys`) & `AF_PACKET` observer (0 netlink) | W7 | 220 |
+| `src/privacy_stubs.rs` | `--stub-worker` `:53`/`:1080`/`:8080`, mcast/SSDP/NAT-PMP, probe (`cfg(test)`) | W7 | 175 |
 | `src/netns_pcap.rs` | Pure-Rust Ethernet/IP/TCP/UDP frame decoder & `V1..V8` leak matcher | W7 | 185 |
 | `src/udp_relay_tests.rs` | Unit tests for deterministic PRNG drop/reorder replay | W7 | 150 |
 | `src/rpc_diff_tests.rs` | Unit tests for JSON normalizer & exact pointer allowlist (no wildcard pointers) | W7 | 155 |
@@ -174,7 +176,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
 | `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
-| **Subtotal (`19` files)** | **`16` src (`2,855`: W7 `2,290` + W8 `565`) + `3` unit (`470`)** | **W7/W8** | **3,325** |
+| **Subtotal (`20` files)** | **`17` src (`3,045`: W7 `2,480` + W8 `565`) + `3` unit (`470`)** | **W7/W8** | **3,515** |
 
 ## 5. `fuzz/` (`tr-fuzz`, `13` `.rs`, `785`L, `W8`, excluded `edition = "2021"`)
 

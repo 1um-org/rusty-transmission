@@ -54,14 +54,15 @@ crates, and provisional W0 caps. All `11` `port:crates/tr-<lib>-sys` wrappers ar
    `rustls-pemfile`**). Startup CPU probe returns clean `EngineError::TlsCpuFloor` (zero `SIGILL`). **Fallback
    (`Q-02`)**: `ring 0.17.14` (`>=0.17.12`, C+asm) is permitted ONLY via an explicit W0 ADR waiver (explicitly amending
    the `0`-C audit gate only if triggered at W0 `xtask tls-floor`) if target CPUs fail `graviola`.
-4. **POSIX locks, `openat`, quota, `socket`, `net`, `user`, `prctl`, netns `[4]`**: `nix 0.31.3` product features
-   `["fs","dir","inotify","process","quota","socket","net","user"]` + `memoffset 0.9.1` (pulled by `nix/socket`); dev
-   `tr-harness` adds `sched,mount` (`unshare` + bind-mounting temp `/etc/resolv.conf` inside test-only `CLONE_NEWNS`;
-   `nix/mount` enables `nix/uio` internally with **`0` new crates**, strictly dev-only in `tr-harness`; `AF_PACKET`
-   uses product `net`/`socket`). `Ipv6V6Only` requires `net` (`nix-0.31.3/src/sys/socket/sockopt.rs:1169-1178`);
-   `getuid`/`getgid` requires `user` (`src/unistd.rs:1760,1780`). `disk/inout.rs` uses
-   `std::os::unix::fs::FileExt::{read_at, write_at}` (no `nix/uio` in product). Linux-only syscalls gate on
-   `#[cfg(target_os = "linux")]`. Rejects `rustix 1.1.6` (verified `0` `F_OFD_SETLK` and `0` `quotactl` wrappers).
+4. **POSIX locks, `openat`, quota, `socket`, `net`, `user`, `prctl` `[4]`**: `nix 0.31.3` product features
+   `["fs","dir","inotify","process","quota","socket","net","user"]` + `memoffset 0.9.1` (pulled by `nix/socket`).
+   `tr-harness` uses ONLY `nix 0.31.3` `["socket","net"]` (already in product `nix`—`0` extra features, `0` `uio`,
+   `0` kernel netns/namespace/netlink syscalls, `0` host `/etc/resolv.conf` overrides); `privacy_netns` uses Docker
+   CLI + `nix` `["socket","net"]` (`getifaddrs`/`if_nametoindex`/`AF_PACKET`). `Ipv6V6Only` requires `net`
+   (`nix-0.31.3/src/sys/socket/sockopt.rs:1169-1178`); `getuid`/`getgid` requires `user` (`src/unistd.rs:1760,1780`).
+   `disk/inout.rs` uses `std::os::unix::fs::FileExt::{read_at, write_at}` (no `nix/uio` in product). Linux-only
+   syscalls gate on `#[cfg(target_os = "linux")]`. Rejects `rustix 1.1.6` (verified `0` `F_OFD_SETLK` and `0`
+   `quotactl` wrappers).
 5. **JSON RPC & state `[5]`**: `serde 1.0.229` (`std,derive`), `serde_json 1.0.154` (`std,float_roundtrip`;
    `zmij 1.0.23` has `70` `unsafe` + `7` `asm!`). Pure-Rust float roundtrip avoids global C `LC_ALL` mutation
    (`port:crates/libtransmission/src/shim/locale.rs:65`, eliminating `RUST_TEST_THREADS=1`) and fixes `UB-rpc-402`
@@ -111,8 +112,7 @@ crates, and provisional W0 caps. All `11` `port:crates/tr-<lib>-sys` wrappers ar
   ship standard upstream Rust build scripts in `vendor/`, with **`0` Linux native C/C++ `-sys` build scripts**; all
   non-Rust files are closed under the `31`-file manifest in [supply-chain.md](./04-dependencies/supply-chain.md).
 - **Provisional W0-Measured Targets (`xtask audit` + `xtask tls-floor`, locked at `W0-B5`/`W0-C1`)**:
-  - Product transitive external crates: **`<=65`** provisional target (`amd64` + `arm64`, excluding dev-only
-    `nix/{sched,mount}` in `tr-harness`).
+  - Product transitive external crates: **`<=65`** provisional target (`amd64` + `arm64`).
   - External `unsafe`: **`<=5,500`L** provisional target across `vendor/` (switch `sha1`/`sha2` to `force-soft` or safe
     in-tree if exceeded).
   - Native `-sys` crates in product build: **`0`**. First-party `unsafe`: **`0`** (`#![forbid(unsafe_code)]`).

@@ -2,7 +2,7 @@
 
 Pure-Rust `transmission-daemon 4.1.4` uses an acyclic `5+1` workspace topology (`edition = "2024"`,
 `rust-version = "1.89"`, `resolver = "2"`; `fuzz/` excluded with `edition = "2021"`). For `.rs`
-manifests and the `257`-file / `44,620`L rollup, see [tree-codec-app.md](02-architecture/tree-codec-app.md)
+manifests and the `258`-file / `44,940`L rollup, see [tree-codec-app.md](02-architecture/tree-codec-app.md)
 and [tree-engine.md](02-architecture/tree-engine.md).
 
 ## Sub-Document Index
@@ -10,7 +10,7 @@ and [tree-engine.md](02-architecture/tree-engine.md).
 - [tree-codec-app.md](02-architecture/tree-codec-app.md) — **SSOT**: `.rs` manifest & LOC for `tr-codec`,
   `transmission-daemon`, `xtask`, `tr-harness`, `fuzz/`, plus `>300`L split rule.
 - [tree-engine.md](02-architecture/tree-engine.md) — **SSOT**: `.rs` manifest & LOC for `tr-engine` (`118`
-  `.rs` / `21,825`L) + Grand Workspace Rollup (`257` `.rs` / `44,620`L).
+  `.rs` / `21,880`L) + Grand Workspace Rollup (`258` `.rs` / `44,940`L).
 - [concurrency-storage.md](02-architecture/concurrency-storage.md) — `current_thread` + `DiskPool(3)` /
   `DnsProcPool(2)`, `<=8.0s` stop, `openat`, `F_OFD_SETLK` (`ConfigLock`), `FileExt`, `.move.pending`,
   `quotactl`.
@@ -64,7 +64,8 @@ See [04-dependencies.md](04-dependencies.md) and [task-dag.md](05-waves/task-dag
   `#[doc(hidden)] {signals, watchdir, run}`).
 - **`xtask`** (`xtask`, dev bin, `publish = false`): Workspace deps: *(none)* (`serde_json` only). `7` cmds:
   `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`,
-  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref|digest>|--waive-port-bench]`.
+  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref>|--waive-port-bench]`
+  (default `rusty-transmission/port:ab9000611`).
 - **`tr-harness`** (`crates/tr-harness`, dev bin+lib, `publish = false`): Workspace deps: `tr-codec`,
   `tr-engine`. Oracle runner, `difftest`, dual-profile `rpc-diff`/`disk-compat`, `swarm` (covers
   tracker/webseed/dhtlab — no separate `tracker`/`webseed`/`dhtlab`/`smoke` cmds), `docker-smoke`,
@@ -116,7 +117,8 @@ Putting **`discovery`** (`#10`) strictly before **`peer`** (`#11`) eliminates an
   `settings_schema::SettingsSchema`, `rpc_types`.
 - Wire, crypto & formats: `bencode::{BencValue, decode, decode_prefix, encode}`, `json::{parse_rpc,
   encode_rpc, state_files}`, `compat::{Style, convert_incoming, convert_outgoing, convert_jsonrpc}`,
-  `crypto::{sha1_digest, sha256_digest, dh768 (from crypto/mod.rs), ssha1, rc4, crc32c, Xoshiro256}`,
+  `crypto::{sha1_digest, sha256_digest, ssha1, rc4, crc32c, Xoshiro256}` + `crypto::dh768` (inline `pub mod dh768`
+  inside `crates/tr-codec/src/crypto/mod.rs`),
   `metainfo::{TorrentMetainfo, parse_torrent, parse_magnet, makemeta, sanitize_subpath}`, `resume::{ResumeData,
   decode, encode}`, `blocklist::{Range, parse_v3, parse_text, lookup}`, `clients::identify_peer`, `wire::{bt_msg,
   ltep, handshake_frame, tracker_dht}`.
@@ -158,7 +160,7 @@ and [tree-engine.md](02-architecture/tree-engine.md)):
   - `pub fn convert_incoming(val: &mut Value, style: Style)`
   - `pub fn convert_outgoing(val: &mut Value, style: Style)`
   - `pub fn convert_jsonrpc(env: Value, style: Style) -> Result<Value, CodecError>`
-- **`tr_codec::crypto::dh768::Dh768` (exported from `crypto/mod.rs`)**:
+- **`tr_codec::crypto::dh768::Dh768` (inline `pub mod dh768` inside `crates/tr-codec/src/crypto/mod.rs`)**:
   - `pub fn from_private(priv_key: [u8; 20]) -> Self`
   - `pub fn public_key(&self) -> [u8; 96]`
   - `pub fn shared_secret(&self, peer_pub: &[u8; 96]) -> Result<[u8; 96], CodecError>`

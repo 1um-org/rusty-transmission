@@ -46,8 +46,9 @@
   dispatching inbound UDP packets by prefix/range to DHT `'d'`, tracker `len>=8 && [0..3]==0..=3`, and uTP, plus
   `try_send_to` drop on `WouldBlock` with zero `.await` and `issue_deferred_acks`; §4.1
   `upstream/libtransmission/tr-udp.cc:86-156`), `net::ip_cache` (active in `UpstreamCompat`, returns
-  `EngineError::PrivacyBlocked` with `0` packets in `VpnStrict`, `DIFF-67`), and `discovery::blocklist` (reloads via
-  `tr-codec::blocklist`, `256 MiB` gunzip cap, `DIFF-40`).
+  `EngineError::PrivacyBlocked` with `0` packets in `VpnStrict`, `DIFF-67`), `discovery/mod.rs` (exporting `DhtEvent`
+  for the found-peer event channel consumed by `session/mediators.rs`, per [02-architecture.md](../02-architecture.md)
+  §2.5), and `discovery::blocklist` (reloads via `tr-codec::blocklist`, `256 MiB` gunzip cap, `DIFF-40`).
 - **Verify (T0)**: `cargo check -p tr-engine --tests --offline`
 
 ### `W3-B1` — `DnsProcPool(2)` Filter, Fail-Closed Proxy Dialer & `10`-Hop SSRF Guard
@@ -115,9 +116,11 @@
 - **Objective & Edge Cases**: Depends on `W3-A1, W3-B1` so `discovery/dht.rs` resolves `dht.transmissionbt.com:6881`
   directly via `net/dns.rs` (`MaxW` stays `2` because `W3-B2` || `W3-B3`->`W3-B4`). Every `dht*.rs` file is `<=205`L.
   Implements `MAX(max_count/2, 8)` split buckets, `30`-day `20`B ID (`IdTtl`), `400`-token bucket, `dht.bootstrap` +
-  `dht.transmissionbt.com:6881`, `dht.dat` (`id`, `id_timestamp`, `nodes`, `nodes6`, `MaxNodes=300` per family, saving
-  only when `may_write && ready>=40`), enforces `V4Only` at its `SocketAddr` gate (dropping `nodes6` when `v6=""` in
-  `VpnStrict`), BEP 27 private suppression, and `UB-tr_dht-001/2`. `is_ready()` checks BOTH families
+  `dht.transmissionbt.com:6881`, emits `DhtEvent` found-peer events via `mpsc::Sender<DhtEvent>` to
+  `session/mediators.rs` (per [02-architecture.md](../02-architecture.md) §2.5), `dht.dat` (`id`, `id_timestamp`,
+  `nodes`, `nodes6`, `MaxNodes=300` per family, saving only when `may_write && ready>=40`), enforces `V4Only` at its
+  `SocketAddr` gate (dropping `nodes6` when `v6=""` in `VpnStrict`), BEP 27 private suppression, and
+  `UB-tr_dht-001/2`. `is_ready()` checks BOTH families
   (`tr-dht.cc:274-277`), so with IPv6 off (`VpnStrict` `v6=""` or IPv4-only host) bootstrap walks its entire
   queue—preserving upstream IPv4-only behavior (citing
   `upstream/third-party/dht/dht.c:165-213,270-340,785-792,918-955,1053-1426,1519-1611,1789,1897-2020`,

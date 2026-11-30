@@ -1,7 +1,7 @@
 # Privacy Profiles & Zero-Leak Hardening (SSOT)
 
 Single source of truth for the dual `PrivacyProfile` contract, external `rusty-vpn-sidecar` boundary, `12`-row
-hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-01..DIFF-76`, see
+hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-01..DIFF-77`, see
 [../03-current-port/deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md).
 
 ## 1. Dual-Profile Contract & External Sidecar Boundary
@@ -13,7 +13,7 @@ hardening matrix, and canonical `4` new CLI flags / `4` new env vars. For `DIFF-
   port-53 and proxy traffic independently).
 - **`UpstreamCompat` (Shipped Default)**: Drop-in default for `docker/daemon/compose.yaml` (`port` parity: `init: true`,
   `127.0.0.1:9091:9091`, inherits `USER 1000:1000` with no `user:` field) while retaining mandatory memory/process/SSRF
-  safety fixes (`DIFF-01..DIFF-56`).
+  safety fixes (`DIFF-01..DIFF-56, DIFF-77`).
 - **`VpnStrict` (Opt-In Zero-Leak)**: Enabled via `--privacy-profile vpn-strict` or `TR_PRIVACY_PROFILE=vpn-strict` and
   paired with standalone `docker/daemon/compose.vpn.yaml` (`DIFF-57..DIFF-76`):
   - `network_mode: "container:${VPN_SIDECAR_CONTAINER:-rusty-vpn-sidecar}"`

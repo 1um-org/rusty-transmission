@@ -37,7 +37,8 @@
   [deltas-and-bugs.md](../03-current-port/deltas-and-bugs.md)
 - **Objective & Edge Cases**: Register `crates/tr-codec` in root `Cargo.toml` and re-resolve `Cargo.lock` offline
   against `vendor/`. Implement `CodecError`, validated newtypes (`InfoHash`, `InfoHashV2`, `PeerId` mod-36, `IpCidr`
-  `~40`L `std`), depth-bounded iterative `bencode`, `crypto` (`crypto-bigint` `U768` DH fixing `D-177`, const-time
+  `~40`L `std`), depth-bounded iterative `bencode`, `crypto` (`tr_codec::crypto::dh768` inline submodule `pub mod dh768`
+  inside `crates/tr-codec/src/crypto/mod.rs` using `crypto-bigint` `U768` DH fixing `D-177`, const-time
   `{<40-hex><salt>}` `ssha1` `8`-char write / `>=0` verify, RC4 `+drop1024`, CRC32C, `Xoshiro256`), `json`
   (`float_roundtrip`, `UB-rpc-402`), module contracts, and `tests/common/mod.rs` (strictly universal `asset(name)`
   reader used by every `mod common;` importer; suites without assets omit `mod common;` and suite-specific helpers

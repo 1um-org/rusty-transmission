@@ -110,7 +110,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
 | Item / Area | Verdict | Target / Replacement |
 |---|---|---|
 | `A05-B10/11/12`, `A12-B8`, `tracker_log_name`, `Child::wait()` hooks | **Kept** | `rpc-daemon.md`, `spawner.rs` |
-| `--entrypoint` oracle, `udp_relay`, pure-Rust `privacy_netns` | **Kept** | `tr-harness` (`oracle`, `netns_pcap`) |
+| `--entrypoint`, `udp_relay`, `privacy_netns` | **Kept** | `tr-harness` (`oracle`, `netns_pcap`, `privacy_stubs`) |
 | `2,944`-req / `52`-scen corpora & `ValidChars` `url` check | **Kept** | `rpc_diff.rs`, `swarm.rs`, `url.rs` |
 | `VpnStrict` as default (breaking `port` drop-in) | **Dropped** | `UpstreamCompat` default (`Q-01`) |
 | `08-audit/` outside §3, relaxed bars, skipped default parity | **Dropped** | SSOT layout; bar `0` + `also` allowlist |
@@ -131,7 +131,7 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
 | `W8`/`W9` split | Coupled build + `T3` edits | `W8` builds `fuzz/`+`soak`; `W9` `0`-edit `T3`; `--through-card` |
 | Phase A/B | `"phase-a"` stubs, `#[allow(dead_code)]` | Stubless Phase A/B sub-layers; `#[doc(hidden)] pub mod` |
 | `EngineSeams` | `EngineSeams<C,U,H>`, `FsSeam`, bare `Arc` | `0`-generic; `4` `tr-engine` + `rpc/gate.rs` (`5`) |
-| POSIX & `nix` | `nix/uio` FFI; no `net`/`user` | `nix 0.31.3` `net,socket,user` (`sched,mount` dev); `std` `FileExt` |
+| POSIX & `nix` | `nix/uio` | `nix` `net,user`, `tr-harness` `["socket","net"]` (`0` extra `nix` features); `FileExt` |
 | DNS & CIDR | `235`L RFC 1035 DNS; external `ipnet` | `~95`L `ToSocketAddrs` family-filtered; `~40`L `std` `IpCidr` |
 | TLS CA trust | `webpki-roots` + `rustls-pemfile` | `rustls-pki-types` `std` PEM on `CURL_CA_BUNDLE`/system CA |
 | `xtask`/Clippy | `14` rules; separate `daemon/src/log.rs` | `clippy.toml` `14->12`; `tier`/`audit`; `1` `LogRing` |
@@ -152,8 +152,8 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
     `TR_CURL_SSL_NO_VERIFY`, `TR_CURL_PROXY_SSL_NO_VERIFY`, and `TR_CURL_VERBOSE`.
 - **`D-12` / `v2.1` Refinements**:
   - **Gates & timing**: `14->12` `xtask check` rules (adding `engine-boundary` + raw-text `no-stubs`); `tier t0 --card`
-    fails on `0` tests executed, backed by `12` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` +
-    `11` other `xtask`/`tr-harness` files, `<=225`L); `T0` & `T1` both run `xtask check-dag --through-card <ID>`
+    fails on `0` tests executed, backed by `13` inline `#[cfg(test)] mod tests` modules (`xtask/src/rules_lines.rs` +
+    `12` other `xtask`/`tr-harness` files, `<=225`L); `T0` & `T1` both run `xtask check-dag --through-card <ID>`
     (`W0..W8-B4` prefix, `W8-C1+` `1:1`; `T1` also checks `W0` manifest); `xtask audit` checks allowlist /
     no-`rt-multi-thread` at `W0-B4` and runs full offline `cargo-deny`/`vendor/`/`--filter-platform` from `W0-C1+`;
     provisional `T0` `<5s` and `xtask` `<1s` are measured at `W0-C1`.
@@ -161,10 +161,10 @@ effective fixed baseline `f4587bc79` + `fix-list.md` `F-1..F-26`, `reply-8.2.md`
     `tr-engine` deps, and `W2-B4` (`torrent/{state,lifecycle,queue,verify}`) adds dependency on `W2-B1`
     (`disk/{inout,open_files}`); `docker-smoke` subcommand normalization (replacing `smoke`) and dropping unused
     `tracker` / `webseed` / `dhtlab` subcommands; `normalise.json` masks `12`-char peer-ID tails (keeping `-TR4140-`).
-  - **Lifecycle & parity**: `DIFF-01..76` (`v2.1` strict 1-delta-per-row split); single-owner `ConfigLock(OwnedFd)`
-    lifecycle ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2); `--allow-any-fetch-target`
-    disables target-IP/self-RPC filters ONLY (preserving `10`-hop cap, `Cookie`/`Auth` strip, no `Referer`,
-    `https->http` downgrade guard); `BEP 27` fixes `peer-msgs.cc:1388-1391` unparsed drop.
+  - **Lifecycle & parity**: `DIFF-01..77` (`v2.1` strict 1-delta-group-per-row split); single-owner
+    `ConfigLock(OwnedFd)` lifecycle ([concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.2);
+    `--allow-any-fetch-target` disables target-IP/self-RPC filters ONLY (preserving `10`-hop cap, `Cookie`/`Auth` strip,
+    no `Referer`, `https->http` downgrade guard); `BEP 27` fixes `peer-msgs.cc:1388-1391` unparsed drop.
 
 See [seams-errors-logs.md](../02-architecture/seams-errors-logs.md), [04-dependencies.md](../04-dependencies.md), and
 [wave-07-09.md](../05-waves/wave-07-09.md).

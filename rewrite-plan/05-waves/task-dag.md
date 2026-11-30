@@ -15,7 +15,7 @@ created files sit in `owns_rs` or `owns_non_rust`.
 - **Top-level keys**:
   - `"schema_version"`: integer `2`.
   - `"waves"`: `["W0", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9"]` (`10` waves; `W9` is validation-only).
-  - `"totals"`: `{"rs_files": 257, "loc_budget": 44620, "non_rust_files": 31, "cards": 65}`.
+  - `"totals"`: `{"rs_files": 258, "loc_budget": 44940, "non_rust_files": 31, "cards": 65}`.
   - `"cards"`: `65` card objects ordered `W0-A1..W9-C1`.
 - **Card keys (exact `11` keys per object)**:
   - `"id"`: unique `Wn-<A|B|C><k>` identifier (`W0-A1..W9-C1`).
@@ -28,8 +28,8 @@ created files sit in `owns_rs` or `owns_non_rust`.
   - `"read_only"`: array of existing `rewrite-plan/.../*.md` SSOT paths required by that card (no bare wave numbers
     or card IDs), plus any upstream/ paths and line ranges cited in the card, read-only, for behavior only (zero
     guesswork).
-  - `"owns_rs"`: array of `{"path": "<repo-rel>", "loc": <int>}` matching `02-architecture/tree-*.md` `1:1` (`<=225`L
-    planned, `<=300`L hard gate).
+  - `"owns_rs"`: array of `{"path": "<repo-rel>", "loc": <int>}` matching `02-architecture/tree-*.md` `1:1`
+    (`<=240L planned`: `<=225L` target, max `240`L in `disk/lock.rs`, `<=300L` hard gate).
   - `"owns_non_rust"`: array of repo-relative paths matching the `31`-file allowlist in
     [supply-chain.md](../04-dependencies/supply-chain.md) (excludes immutable dir exemptions `vendor/`,
     `tools/advisory-db/`, `upstream/`, `rewrite-plan/`, and `crates/tr-codec/tests/fixtures/`).
@@ -51,12 +51,12 @@ first-party `build.rs` (`build-rs-ban`) and zero `T1`/`T2` overlap (`T1` runs `-
 2. **Disjoint Concurrency & Ancestor `modifies`**: Any two concurrent cards (neither is an ancestor of the other in
    `depends_on`) have **`0` overlap** across `owns_rs U owns_non_rust U modifies`. Every `modifies` target must appear
    in a strict ancestor's `owns_rs U owns_non_rust`.
-3. **Full Declared Manifest (`W0+`)**: Union of `owns_rs` equals exact `257` `.rs` files (`44,620`L, each `<=300`L);
-   union of `owns_non_rust` equals exact `31` non-Rust allowlist; `totals` matches (`257`/`44620`/`31`/`65`).
+3. **Full Declared Manifest (`W0+`)**: Union of `owns_rs` equals exact `258` `.rs` files (`44,940`L, each `<=300`L);
+   union of `owns_non_rust` equals exact `31` non-Rust allowlist; `totals` matches (`258`/`44940`/`31`/`65`).
 4. **Progressive On-Disk Presence (`--through-card <ID>`, `W0..W8-B4`)**: Every file in `owns_rs U owns_non_rust` for
    `<ID>` and its topological ancestors exists on disk mid-stream without requiring future-wave files yet.
 5. **Full `1:1` On-Disk Equality (`W8-C1+`)**: At `W8` close (`W8-C1`) and `W9-C1`, tracked on-disk `.rs` and non-Rust
-   files outside immutable exemptions equal the exact `257` `.rs` + `31` non-Rust union `1:1`.
+   files outside immutable exemptions equal the exact `258` `.rs` + `31` non-Rust union `1:1`.
 
 ## 3. `ENGINE_RULES` Wave Alignment & Concurrency Widths
 
@@ -66,14 +66,14 @@ Each wave introduces only `ENGINE_RULES` modules whose allowed `crate::` imports
 
 | Wave | Scope (`ENGINE_RULES` / Crate) | A+B+C | MaxW | .rs | LOC | NR | Doc |
 |---|---|---|---:|---:|---:|---:|---|
-| **W0** | `xtask`, `audit`, `tls-floor`, locks | 1+5+1 | 1 | 11 | 1,765 | 14 | [wave-00.md](wave-00.md) |
+| **W0** | `xtask`, `audit`, `tls-floor`, locks | 1+5+1 | 1 | 11 | 1,840 | 14 | [wave-00.md](wave-00.md) |
 | **W1** | `tr-codec` (`10` `tests/`, `fixtures/`) | 1+8+2 | 5 | 58 | 10,060 | 3 | [wave-01.md](wave-01.md) |
-| **W2** | `tr-engine` `#1..6,#8,#9` (disk/bw/tor) | 1+5+1 | 3 | 36 | 6,530 | 1 | [wave-02.md](wave-02.md) |
+| **W2** | `tr-engine` `#1..6,#8,#9` (disk/bw/tor) | 1+5+1 | 3 | 36 | 6,585 | 1 | [wave-02.md](wave-02.md) |
 | **W3** | `tr-engine` `#7,#10` (`net` \|\| `discovery`) | 1+5+1 | 2 | 33 | 6,095 | 0 | [wave-03.md](wave-03.md) |
 | **W4** | `tr-engine` `#11` (`peer`/MSE/wire/uTP) | 1+5+1 | 4 | 27 | 5,045 | 0 | [wave-04.md](wave-04.md) |
 | **W5** | `tr-engine` `#12,#13` (`view` \|\| `session`) | 1+4+1 | 2 | 22 | 4,155 | 0 | [wave-05.md](wave-05.md) |
 | **W6** | `transmission-daemon`, `sbom`, `image` | 1+5+1 | 3 | 38 | 6,860 | 6 | [wave-06.md](wave-06.md) |
-| **W7** | `tr-harness` (`rpc-diff`/`swarm`/`netns`) | 1+4+1 | 1 | 16 | 2,760 | 5 | [wave-07-09.md](wave-07-09.md) |
+| **W7** | `tr-harness` (`rpc-diff`/`swarm`/`netns`) | 1+4+1 | 1 | 17 | 2,950 | 5 | [wave-07-09.md](wave-07-09.md) |
 | **W8** | `tr-fuzz` (`13`) \|\| `soak`/`bench` | 1+4+1 | 2 | 16 | 1,350 | 2 | [wave-07-09.md](wave-07-09.md) |
 | **W9** | Validation-only `T3` (`W9-C1`: `0` edits) | 0+0+1 | 1 | 0 | 0 | 0 | [wave-07-09.md](wave-07-09.md) |
-| **ALL** | **Total (W0..W9)** | **9+45+11** | **5** | **257** | **44,620** | **31** | [05-waves.md](../05-waves.md) |
+| **ALL** | **Total (W0..W9)** | **9+45+11** | **5** | **258** | **44,940** | **31** | [05-waves.md](../05-waves.md) |

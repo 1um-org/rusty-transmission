@@ -8,12 +8,12 @@ details, see [../04-dependencies/supply-chain.md](../04-dependencies/supply-chai
 ## 1. `xtask` Subcommands (`7`), Safety & Clippy Configuration
 
 - **Exact `7` `xtask` Subcommands**: `check`, `check-dag`, `audit`, `tls-floor`, `sbom [--check]`, `image`, and
-  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref|digest>|--waive-port-bench]`
-  (provisional W0-measured targets: `<5s` T0 / `<1s` `check` at `W0-C1`).
+  `tier <t0|t1|t2|t3> [--card <ID>] [--milestone <w0|w2..w7>] [--port-image <ref>|--waive-port-bench]`
+  (default `rusty-transmission/port:ab9000611`; W0-measured targets: `<5s` T0 / `<1s` `check` at `W0-C1`).
   `.cargo/config.toml` sets `[alias] xtask = "run --package xtask --locked --offline --"` in phase-2 (phase-1 omits
   `--locked --offline` before `vendor/` exists).
 - **`tier t0 --card <ID>` Zero-Test Fail**: Fails if **`0` tests executed** on a `cargo test` card (`W0-A1/B*`:
-  `rules_lines.rs` in `W0-A1` + `11` modules across `W0-B*`, `W6-B1`, `W7-B2`, `W7-B3`, `W8-B1` = `12` inline
+  `rules_lines.rs` in `W0-A1` + `12` modules across `W0-B*`, `W6-B1`, `W7-B2`, `W7-B3`, `W7-B4`, `W8-B1` = `13` inline
   `#[cfg(test)] mod tests`).
 - **Progressive `xtask check-dag`**: Verifies full manifest ownership at `W0`, progressive on-disk presence via
   `--through-card <ID>` through **`W8-B4`** (`W0..W8-B4`), and full `1:1` on-disk equality at **`W8-C1+`** (`10`
@@ -93,23 +93,23 @@ details, see [../04-dependencies/supply-chain.md](../04-dependencies/supply-chai
   of `deny.toml`/`fuzz/deny.toml`) for clean-cache offline:
   `cargo deny --config <temp>/deny.toml --offline --locked check advisories bans licenses`
   (**`0` ignored advisories**, `chrono` banned in `deny.toml`).
-- **Provisional W0/W7-Measured Targets (`audit` & `Q-02`)**: **`<=65`** product transitive external crates (`amd64` +
+- **Provisional W0-Measured Targets (`audit` & `Q-02`)**: **`<=65`** product transitive external crates (`amd64` +
   `arm64`) and **`<=5,500`L** external `unsafe` across `vendor/` (prefer `sha1/2` `force-soft` or safe in-tree SHA if
   exceeded). **`Q-02` waiver**: `ring` fallback explicitly amends the `0`-C audit gate ONLY if triggered at W0
   `tls-floor`.
-- **Artifact & `DT_NEEDED` Caps (Provisional W0/W7 Targets)**: Stripped binary **`<=8.5 MiB`**; `DT_NEEDED` strictly
+- **Artifact & `DT_NEEDED` Caps (Final Binding Bars)**: Stripped binary **`<=8.5 MiB`**; `DT_NEEDED` strictly
   glibc-only (`libc.so.6`, `libm.so.6`, `libgcc_s.so.1`, `ld-linux-*.so.*`); `debian:trixie-slim` image **`<=95 MiB`**.
   See [../04-dependencies/supply-chain.md](../04-dependencies/supply-chain.md) for the `31`-file list and SBOM flow.
 
-## 4. Runtime Resource & Hot-Path Budgets (Provisional W0/W7-Measured Targets)
+## 4. Runtime Resource & Hot-Path Budgets (Final Binding Acceptance Bars)
 
-All RSS, thread, FD, timing, and buffer ceilings below are **provisional W0/W7-measured targets** verified by `T3`
+All RSS, thread, FD, timing, and buffer ceilings below are **final binding acceptance bars** verified by `T3`
 comparative `bench` and `24h` `soak` (see
 [../06-verification/bench-fuzz-soak.md](../06-verification/bench-fuzz-soak.md)):
 
-| Budget | Provisional Target | Allocation / Enforcement Mechanism |
+| Budget | Binding Bar | Allocation / Enforcement Mechanism |
 |---|---:|---|
-| **RSS (Idle/50t/100t)** | `12 / 44 / 66 MiB` | `0`/`50`/`100` tor & `200` peers; `4M` cache, `64` q, `4096` LRU |
+| **RSS (Idle/50t/100t)** | `12 / 44 / 66 MiB` | `0`t idle; `50`t steady xfer (`4M` cache); `100`t/`200`p |
 | **OS Threads** | `<= 6` | `1` `current_thread` Tokio reactor + `DiskPool(3)` + `DnsProcPool(2)` |
 | **Open FDs** | `<= 346` | `32` `OpenFiles` LRU + `200` peer + `7` listen + `64` RPC + `32` HTTP + `11` base |
 | **Cache / BlockPool** | `4 MiB` / `64 MiB` | `4 MiB` steady cache; `64 MiB` non-simultaneous burst `BlockPool` cap |

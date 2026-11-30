@@ -166,7 +166,7 @@
   timeout, trailing-`/` URL join, `UB-webseed-001`) via `net::http_fetch` SSRF/proxy guards (citing
   `upstream/libtransmission/peer-io.cc:204-223,278-295,455-479,755`,
   `upstream/libtransmission/webseed.cc:151-184,348,422-474`). `T0` passes non-zero `peer::` unit tests (`W4-B1..B4`),
-  keeping the exact `12` inline `#[cfg(test)]` modules in `xtask` + `tr-harness` unchanged.
+  keeping the exact `13` inline `#[cfg(test)]` modules in `xtask` + `tr-harness` unchanged.
 - **Verify (T0)**: `cargo test -p tr-engine peer:: --offline`
 
 ### `W4-C1` — Wave 4 Loopback Integration Suites (TCP/MSE Peer Exchange & uTP Transfer)

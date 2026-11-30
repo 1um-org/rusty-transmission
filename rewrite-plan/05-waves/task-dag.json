@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 257,
-    "loc_budget": 44620,
+    "rs_files": 258,
+    "loc_budget": 44940,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -41,7 +41,7 @@
         },
         {
           "path": "xtask/src/check.rs",
-          "loc": 175
+          "loc": 215
         },
         {
           "path": "xtask/src/rules_lines.rs",
@@ -193,7 +193,7 @@
       "owns_rs": [
         {
           "path": "xtask/src/tls_floor.rs",
-          "loc": 160
+          "loc": 195
         }
       ],
       "owns_non_rust": [
@@ -795,7 +795,7 @@
         },
         {
           "path": "crates/tr-engine/src/disk/lock.rs",
-          "loc": 185
+          "loc": 240
         },
         {
           "path": "crates/tr-engine/src/bandwidth/mod.rs",
@@ -2337,7 +2337,11 @@
         },
         {
           "path": "crates/tr-harness/src/privacy_netns.rs",
-          "loc": 205
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-harness/src/privacy_stubs.rs",
+          "loc": 175
         },
         {
           "path": "crates/tr-harness/src/netns_pcap.rs",
@@ -2355,7 +2359,7 @@
         "crates/tr-harness/src/main.rs",
         "xtask/src/check.rs"
       ],
-      "verify_t0": "cargo test -p tr-harness netns_pcap_tests --offline"
+      "verify_t0": "cargo test -p tr-harness netns_pcap_tests --offline && cargo test -p tr-harness privacy_stubs --offline"
     },
     {
       "id": "W7-C1",
@@ -2604,7 +2608,7 @@
       "owns_rs": [],
       "owns_non_rust": [],
       "modifies": [],
-      "verify_t0": "cargo xtask tier t3 --port-image <ref|digest>"
+      "verify_t0": "cargo xtask tier t3"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Deliberate Deltas, `port` Anti-Patterns & Preserved Bug Fixes (SSOT)
 
-Single source of truth for deliberate behavioral deltas (`DIFF-01..DIFF-76`), `port` anti-patterns eliminated in the
+Single source of truth for deliberate behavioral deltas (`DIFF-01..DIFF-77`), `port` anti-patterns eliminated in the
 pure-Rust rewrite, and preserved `UPSTREAM_BUGS.md` / `DECISIONS.md` / `DEVIATIONS.md` findings (`port` @ `ab9000611`,
 `GATE-F123` `aa3121a94` on code `58b65ed`, `upstream` `4.1.4` @ `a6d907d9e`). For `VpnStrict` 8-vector controls, see
 [privacy-hardening.md](../02-architecture/privacy-hardening.md). For RPC parity, see
@@ -8,11 +8,11 @@ pure-Rust rewrite, and preserved `UPSTREAM_BUGS.md` / `DECISIONS.md` / `DEVIATIO
 
 ---
 
-## 1. Deliberate Delta Table (`DIFF-01..DIFF-76`, Active Beyond Stock `4.1.4`)
+## 1. Deliberate Delta Table (`DIFF-01..DIFF-77`, Active Beyond Stock `4.1.4`)
 
-`1` focused behavioral delta + `1` restore rule per row (`56` `Both` + `20` `VpnStrict` = `76`). Container `entrypoint`
-setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy paused torrent status `0` match
-`port`/`upstream` directly (parity, not deltas).
+`1` focused behavioral delta group + `1` restore rule per row (`57` `Both` + `20` `VpnStrict` = `77`). Container
+`entrypoint` setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy paused torrent status
+`0` match `port`/`upstream` directly (parity, not deltas).
 
 | ID | Old (`4.1.4` / `port`) | New (Rewrite) | Profile | Restore |
 |---|---|---|---|---|
@@ -92,6 +92,7 @@ setting `settings.json` to `0o600` on start, positional-arg `exit 1`, and legacy
 | `DIFF-74` | `0.0.0.0` unauth RPC seed allowed | Seeds `127.0.0.1`; no unauth `0.0.0.0` | VpnStrict | Auth/ACL/omit |
 |`DIFF-75`|Configured hooks run w/o CLI/root gate|Blocked sans `--allow-scripts`+hook root*|VpnStrict|Flag+root*/omit|
 | `DIFF-76` | `session_set` edits script settings | `session_set` locks script settings | VpnStrict | Omit profile |
+|`DIFF-77`|`session.cc:517-523` bad cfg; `utils.cc:186-233`*|Locked `.bak`+`fsync`; corrupt->`exit 1`*|Both|None|
 
 *\*Row expansions:* `DIFF-06`: `Child::wait()` in `DnsProcPool(2)` replaces global `signal(SIGCHLD)`/`waitpid(-1)`
 reaping (zero `SIGCHLD` stealing, no `tokio/process`; `execvp` parity kept). `DIFF-08`: unparsable `rpc_bind_address`
@@ -118,7 +119,9 @@ without parsing. `DIFF-30`: `<108B` (`rpc-server.cc:101-108`) and `0o750` (`rpc-
 (`5, 10 .. 50s`) then runs without RPC; rewrite fails closed at startup. `DIFF-51`:
 `upstream/libtransmission/session.cc:455` + `ip-cache.cc:201` fall back to `0.0.0.0`/`::` ONLY on unparsable bind
 addresses (not unavailable sockets); rewrite fails closed (`BindFailed`) on unparsable or unavailable explicit v4/v6
-peer bind. `DIFF-53`: upstream curl already forces HTTP/1.1 for buggy curl versions (`web.cc:451,668-670`) and RPC is
+peer bind. `DIFF-52`: `upstream/libtransmission/web.cc:652-653` passes `CURLOPT_PROXY, nullptr`, allowing libcurl to
+read `HTTP(S)_PROXY`/`ALL_PROXY` env vars; rewrite fails closed if proxy env vars are set. `DIFF-53`: upstream curl
+already forces HTTP/1.1 for buggy curl versions (`web.cc:451,668-670`) and RPC is
 HTTP/1.1 in both; rewrite uses HTTP/1.1 exclusively (`hyper` `http1`). `DIFF-54`: `DnsCacheTimeoutSecs = 60 * 60`
 (`3600s`) at `upstream/libtransmission/web.cc:445,576`. `DIFF-55`:
 `SettingsSchema` accepts `TR_SETTING_PREFERRED_TRANSPORTS` despite `session.cc:489` erasing `preferred_transports` from
@@ -130,7 +133,11 @@ HTTP/1.1 in both; rewrite uses HTTP/1.1 exclusively (`hyper` `http1`). `DIFF-54`
 incomplete, watch]` + `TR_ALLOWED_FILE_ROOTS`, blocking `/config` escapes); `DIFF-72` locks discovery
 (`dht`/`lpd`/`portmap`) and `DIFF-73` locks `blocklist_url` in `session_set`; `DIFF-75`/`76` (`session.h:441-443`
 initializes hooks to `false`) block configured hooks without `--allow-scripts` + `TR_TORRENT_HOOK_ROOT` and lock
-script settings in `VpnStrict` (`DIFF-05` has no restore).
+script settings in `VpnStrict` (`DIFF-05` has no restore). `DIFF-77`: `upstream/libtransmission/session.cc:517-523,`
+`548-552` silently skip bad `settings.json` (falling back to defaults), and `upstream/libtransmission/utils.cc:186-233`
+omit `EBUSY` bind-mount handling and `fsync`; rewrite uses locked `0o600` `.bak` restore + `dirfd` `fsync`, treats
+`0`-byte `settings.json` without `.bak` as a fresh/no-settings seed (NOT corrupt), and fails closed `exit 1` on
+non-empty corrupt `settings.json` without a valid `.bak`.
 
 ---
 

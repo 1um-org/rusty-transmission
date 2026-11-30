@@ -102,13 +102,15 @@ security headers are attached:
     pinned-inode `.bak` + `dirfd` `fsync`). Full contract in
     [../03-current-port/image-rpc-contract.md](../03-current-port/image-rpc-contract.md).
 - **Locked Config Restore & `F_OFD_SETLK` Ownership (`entrypoint.rs`, `config_load.rs`, `run.rs`)**:
-  - `entrypoint.rs` (`W6-B3`) acquires `ConfigLock`, runs `recover_settings_backup`, passes `&ConfigLock` to
-    `config_load(&lock)` + `write_settings_atomic`, and drops `ConfigLock` BEFORE `execvp`.
-  - `config_load.rs` (`W6-B3`) accepts caller-held `&ConfigLock` (NEVER calls `acquire_config_lock` internally,
-    avoiding Linux `F_OFD_SETLK` non-reentrant self-contention).
-  - `run.rs` (`W6-B5`) owns the daemon lifecycle: `acquire_config_lock -> recover_settings_backup ->`
-    `config_load(&lock) -> Engine::start(..., lock) -> Engine::close -> runtime.shutdown_timeout ->`
-    `drop(ConfigLock)`, failing closed on `EngineError::ConfigCorrupt` (exit `1`, zero defaults, zero RPC bind).
+  - **One `recover_settings_backup` caller per process**: `entrypoint.rs` (`W6-B3`) acquires `ConfigLock`, runs
+    `recover_settings_backup`, passes `&ConfigLock` to `config_load(&lock)` / `write_settings_atomic`, and drops
+    `ConfigLock` BEFORE `execvp`; in the daemon process, `run.rs` (`W6-B5`) owns `acquire_config_lock ->`
+    `recover_settings_backup -> config_load(&lock) -> Engine::start(..., lock) -> Engine::close ->`
+    `runtime.shutdown_timeout -> drop(ConfigLock)`.
+  - `config_load.rs` (`W6-B3`) accepts caller-held `&ConfigLock` and NEVER calls `acquire_config_lock` or
+    `recover_settings_backup` (avoiding Linux `F_OFD_SETLK` self-contention and duplicate recovery). `0`-byte
+    `settings.json` without `.bak` is a fresh/no-settings bind-mount seed, whereas non-empty corrupt `settings.json`
+    without valid `.bak` fails closed (`EngineError::ConfigCorrupt`, exit `1`, `DIFF-77`; zero defaults/RPC bind).
 - **Pure-Rust `--healthcheck` (`healthcheck.rs`)**: Replaces `port:docker/daemon/healthcheck.sh` and
   `transmission-remote` under `HEALTHCHECK` (`30s` interval, `10s` timeout, `20s` start-period, `3` retries):
   - Reads `rpc-port`/`rpc_port`, `rpc-url`/`rpc_url`, `rpc-bind-address`/`rpc_bind_address`
