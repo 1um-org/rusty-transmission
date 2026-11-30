@@ -4,10 +4,14 @@
 mod audit;
 mod check;
 mod check_dag;
+#[cfg(test)]
+mod check_tests;
 mod lexer;
 mod rules_dag;
 mod rules_lines;
 mod rules_safety;
+#[cfg(test)]
+mod rules_tests;
 mod tls_floor;
 
 use std::path::{Path, PathBuf};
