@@ -1,14 +1,20 @@
 #![forbid(unsafe_code)]
 
 pub mod bencode;
+pub mod bitfield;
 pub mod clients;
 pub mod crypto;
 pub mod error;
+pub mod geometry;
 pub mod ip;
 pub mod json;
 pub mod metainfo;
+pub mod psl;
 pub mod resume;
 pub mod types;
+pub mod tzif;
+pub mod tzif_posix;
+pub mod wildmat;
 pub mod wire;
 
 pub use error::CodecError;
@@ -19,5 +25,7 @@ pub use types::{
 
 #[cfg(test)]
 mod crypto_tests;
+#[cfg(test)]
+mod misc_tests;
 #[cfg(test)]
 mod types_tests;
