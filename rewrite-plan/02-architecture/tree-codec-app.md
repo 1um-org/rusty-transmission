@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`142` `.rs` files, `23,510`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,880`L) and the Grand Workspace Rollup (`260` `.rs` / `45,390`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`146` `.rs` files, `24,295`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`264` `.rs` / `46,175`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,7 +16,7 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`40` src + `10` unit + `10` integ = `60` `.rs`, `10,510`L, `W1`)
+## 1. `crates/tr-codec` (`43` src + `11` unit + `10` integ = `64` `.rs`, `11,295`L, `W1`)
 
 `tests/` (`10` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
@@ -61,9 +61,12 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/clients/formatters.rs` | `base62`, `ut_suffix`, `4` generic + `25` custom peer-ID formatters | 220 |
 | `src/wire/mod.rs` | Wire frame caps (`1M` LTEP, `32M` metadata) & codec exports | 85 |
 | `src/wire/bt_msg.rs` | BitTorrent peer wire frame codec (BEP 3/6/fast-ext) | 210 |
-| `src/wire/ltep.rs` | LTEP handshake, `ut_pex`, and `ut_metadata` codecs | 210 |
+| `src/wire/ltep.rs` | LTEP handshake and `ut_metadata` codecs (re-exports `pex::*`) | 220 |
+| `src/wire/pex.rs` | BEP 11 `ut_pex` encode/decode codec (`ltep.rs` `>300`L split) | 125 |
 | `src/wire/handshake_frame.rs` | Owns stateless 68B BT+MSE encode/decode (`PadA..D`; `handshake::bt` = FSM) | 150 |
-| `src/wire/tracker_dht.rs` | BEP 15 UDP tracker & BEP 5/32 DHT KRPC message codecs | 220 |
+| `src/wire/tracker_dht.rs` | BEP 15 UDP tracker codec (re-exports `krpc::*`) | 195 |
+| `src/wire/krpc.rs` | BEP 5/32 DHT KRPC types & encoder (`tracker_dht.rs` `>300`L split) | 205 |
+| `src/wire/krpc_decode.rs` | BEP 5/32 DHT KRPC decoder & `PARSE_*` helpers (`krpc.rs` split) | 205 |
 | `src/types_tests.rs` | Unit tests for `InfoHash`, `PeerId` mod-36, `CompactAddr`, `IpCidr`, and errors | 185 |
 | `src/crypto_tests.rs` | KAT vectors for SHA1/256, 768b DH, SSHA1 `ct_eq`, RC4, CRC32C, PRNG | 175 |
 | `src/misc_tests.rs` | Unit tests for `bitfield`, `geometry`, `wildmat`, `psl`, `tzif`, and `tzif_posix` | 180 |
@@ -73,7 +76,8 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/json/bencode_json_tests.rs` | Unit tests for bencode depth/sort and JSON float/batch/state codecs | 195 |
 | `src/metainfo/metainfo_tests.rs` | Unit tests for `.torrent` sanitization, webseeds, makemeta, and magnets | 195 |
 | `src/clients/clients_tests.rs` | Unit tests covering all `131` client IDs, Shad0w, BitComet, BitSpirit | 185 |
-| `src/wire/wire_tests.rs` | Unit tests for BT, LTEP, handshake, BEP 15, and KRPC round-trips | 185 |
+| `src/wire/wire_tests.rs` | Unit tests for BT, LTEP, `ut_pex`, `ut_metadata`, and BT/MSE handshakes | 225 |
+| `src/wire/tracker_dht_tests.rs` | Unit tests for BEP 15 UDP tracker and DHT KRPC (`wire_tests.rs` split) | 225 |
 | `tests/common/mod.rs` | Universal `asset(name)`/`fixture(name)` readers only (suite helpers in `<suite>.rs`) | 160 |
 | `tests/bencode_json.rs` | Upstream `benc-test`, `variant-test`, `json-test`, `serializer-tests` parity | 175 |
 | `tests/metainfo.rs` | Upstream `torrent-metainfo-test`, `torrent-files-test`, `makemeta-test` parity | 175 |
@@ -84,7 +88,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
-| **Subtotal (`60` files)** | **`40` src (`6,995`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,510** |
+| **Subtotal (`64` files)** | **`43` src (`7,515`L) + `11` unit (`2,110`L) + `10` integ (`1,670`L)** | **11,295** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.

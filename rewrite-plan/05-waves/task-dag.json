@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 260,
-    "loc_budget": 45390,
+    "rs_files": 264,
+    "loc_budget": 46175,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -639,7 +639,11 @@
         },
         {
           "path": "crates/tr-codec/src/wire/ltep.rs",
-          "loc": 210
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-codec/src/wire/pex.rs",
+          "loc": 125
         },
         {
           "path": "crates/tr-codec/src/wire/handshake_frame.rs",
@@ -647,11 +651,23 @@
         },
         {
           "path": "crates/tr-codec/src/wire/tracker_dht.rs",
-          "loc": 220
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-codec/src/wire/krpc.rs",
+          "loc": 205
+        },
+        {
+          "path": "crates/tr-codec/src/wire/krpc_decode.rs",
+          "loc": 205
         },
         {
           "path": "crates/tr-codec/src/wire/wire_tests.rs",
-          "loc": 185
+          "loc": 225
+        },
+        {
+          "path": "crates/tr-codec/src/wire/tracker_dht_tests.rs",
+          "loc": 225
         }
       ],
       "owns_non_rust": [],

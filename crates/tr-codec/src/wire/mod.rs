@@ -1,4 +1,21 @@
-//! BitTorrent peer-wire, MSE/PE, and LTEP protocol constants and message IDs.
+//! BitTorrent peer-wire, MSE/PE, LTEP, BEP 15 UDP tracker, and DHT KRPC codecs.
+//!
+//! `MAX_LTEP_FRAME_LEN` (1 MiB) bounds the BT frame length of an `Ltep` message
+//! (1B BT ID + 1B LTEP ext ID + payload). `MAX_METADATA_SIZE` (32 MiB) bounds
+//! BEP 9 `metadata_size` / `total_size`.
+
+pub mod bt_msg;
+pub mod handshake_frame;
+pub mod krpc;
+mod krpc_decode;
+pub mod ltep;
+pub mod pex;
+pub mod tracker_dht;
+
+#[cfg(test)]
+mod tracker_dht_tests;
+#[cfg(test)]
+mod wire_tests;
 
 use crate::CodecError;
 
