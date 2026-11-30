@@ -2,6 +2,7 @@
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 mod check;
+mod check_dag;
 mod lexer;
 mod rules_dag;
 mod rules_lines;
@@ -29,7 +30,9 @@ fn dispatch() -> Result<(), String> {
     match cmd.as_str() {
         "check" => reject_extra(args).and_then(|()| check::run_check(&root)),
         "tier" => check::run_tier(&root, parse_tier(args)?),
-        "check-dag" => parse_opt(args, "--through-card").and(Err("check-dag: W0-B3".into())),
+        "check-dag" => {
+            parse_opt(args, "--through-card").and_then(|c| check_dag::run(&root, c.as_deref()))
+        }
         "audit" => reject_extra(args).and(Err("audit: W0-B4".into())),
         "tls-floor" => parse_flag(args, "--build-oracle").and(Err("tls-floor: W0-B5".into())),
         "sbom" => parse_flag(args, "--check").and(Err("sbom: W6-B1".into())),

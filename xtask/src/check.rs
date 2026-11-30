@@ -84,22 +84,25 @@ fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         )?;
     }
     run_check(r)?;
-    let dag = format!("check-dag --through-card {id}");
-    self_if(r, "xtask/src/check_dag.rs", &dag).map(|_| ())
+    crate::check_dag::run(r, Some(id))
 }
 
 fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
     sh(r, "fmt --all -- --check", false, false)?;
     run_check(r)?;
-    let d = card.map_or("check-dag".into(), |i| {
-        format!("check-dag --through-card {i}")
-    });
-    self_if(r, "xtask/src/check_dag.rs", &d)?;
-    self_if(r, "xtask/src/audit.rs", "audit")?;
+    if crate::check_dag::card_reached(r, card, "W0-B3")? {
+        crate::check_dag::run(r, card)?;
+    }
+    if crate::check_dag::card_reached(r, card, "W0-B4")? {
+        run_self(r, "xtask/src/audit.rs", "audit")?;
+    }
     let cl = "clippy --workspace --all-targets -- -D warnings";
     sh(r, cl, off, false)?;
     sh(r, "test --workspace --lib --bins", off, true)?;
-    if r.join("crates/tr-codec/tests").exists() {
+    if crate::check_dag::card_reached(r, card, "W1-C1")? {
+        if !r.join("crates/tr-codec/tests").is_dir() {
+            return Err("missing `crates/tr-codec/tests`".into());
+        }
         sh(r, "test -p tr-codec --tests", off, true)?;
     }
     Ok(())
@@ -108,26 +111,40 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
 fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let (all, mut ran) = (ms.is_none(), 0usize);
     if all || ms == Some("w0") {
-        let w0 = "tls-floor --build-oracle";
-        ran += usize::from(self_if(r, "xtask/src/tls_floor.rs", w0)?);
+        run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
+        ran += 1;
     }
     for spec in T2_SUITES.split('|') {
         let mut p = spec.split(':');
         if let (Some(tag), Some(pkg), Some(ts)) = (p.next(), p.next(), p.next())
-            && let Some(first) = ts.split_whitespace().nth(1)
             && (all || ms == Some(tag))
-            && r.join(format!("crates/{pkg}/tests/{first}.rs")).exists()
         {
+            check_t2_suites(r, pkg, ts)?;
             sh(r, &format!("test -p {pkg} {ts}"), off, true)?;
             ran += 1;
         }
     }
     if all || ms == Some("w6") {
-        ran += usize::from(self_if(r, "xtask/src/image.rs", "image")?);
-        ran += usize::from(self_if(r, "xtask/src/sbom.rs", "sbom --check")?);
+        run_self(r, "xtask/src/image.rs", "image")?;
+        run_self(r, "xtask/src/sbom.rs", "sbom --check")?;
+        ran += 2;
     }
     if ran == 0 {
         return Err(format!("tier t2 matched 0 gates (milestone={ms:?})"));
+    }
+    Ok(())
+}
+
+fn check_t2_suites(r: &Path, pkg: &str, ts: &str) -> Result<(), String> {
+    let mut it = ts.split_whitespace();
+    while let Some(tok) = it.next() {
+        if tok == "--test" {
+            let name = it.next().ok_or("bad T2_SUITES")?;
+            let p = format!("crates/{pkg}/tests/{name}.rs");
+            if !r.join(&p).is_file() {
+                return Err(format!("missing `{p}`"));
+            }
+        }
     }
     Ok(())
 }
@@ -151,9 +168,9 @@ fn lookup_verify_t0(r: &Path, id: &str) -> Result<String, String> {
     Err(format!("card `{id}` missing verify_t0"))
 }
 
-fn self_if(r: &Path, path: &str, cmd: &str) -> Result<bool, String> {
-    if !r.join(path).exists() {
-        return Ok(false);
+fn run_self(r: &Path, path: &str, cmd: &str) -> Result<(), String> {
+    if !r.join(path).is_file() {
+        return Err(format!("missing `{path}` for `xtask {cmd}`"));
     }
     let exe = std::env::current_exe().map_err(|e| format!("{e}"))?;
     let mut c = Command::new(exe);
@@ -161,7 +178,7 @@ fn self_if(r: &Path, path: &str, cmd: &str) -> Result<bool, String> {
     if !st.map_err(|e| format!("{e}"))?.success() {
         return Err(format!("xtask {cmd} failed"));
     }
-    Ok(true)
+    Ok(())
 }
 
 fn spawn(r: &Path, cmd: &str, off: bool) -> Result<Output, String> {
@@ -204,4 +221,41 @@ fn sh(r: &Path, cmd: &str, off: bool, chk: bool) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    struct Tmp(PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    #[test]
+    fn fail_closed_gates_and_card_gating() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("xtask_chk_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("crates/tr-engine/tests")).map_err(|e| format!("{e}"))?;
+        let t = Tmp(dir);
+        assert!(run_self(&t.0, "xtask/src/audit.rs", "audit").is_err());
+        assert!(run_t2(&t.0, Some("w0"), false).is_err());
+        fs::write(t.0.join("crates/tr-engine/tests/a.rs"), "").map_err(|e| format!("{e}"))?;
+        assert!(check_t2_suites(&t.0, "tr-engine", "--test a --test b").is_err());
+        fs::write(t.0.join("crates/tr-engine/tests/b.rs"), "").map_err(|e| format!("{e}"))?;
+        check_t2_suites(&t.0, "tr-engine", "--test a --test b")?;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("r")?;
+        assert!(crate::check_dag::card_reached(
+            root,
+            Some("W0-B3"),
+            "W0-B3"
+        )?);
+        assert!(!crate::check_dag::card_reached(
+            root,
+            Some("W0-B3"),
+            "W0-B4"
+        )?);
+        Ok(())
+    }
 }
