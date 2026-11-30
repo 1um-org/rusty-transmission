@@ -8,6 +8,7 @@ mod lexer;
 mod rules_dag;
 mod rules_lines;
 mod rules_safety;
+mod tls_floor;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -35,7 +36,7 @@ fn dispatch() -> Result<(), String> {
             parse_opt(args, "--through-card").and_then(|c| check_dag::run(&root, c.as_deref()))
         }
         "audit" => reject_extra(args).and_then(|()| audit::run(&root)),
-        "tls-floor" => parse_flag(args, "--build-oracle").and(Err("tls-floor: W0-B5".into())),
+        "tls-floor" => parse_flag(args, "--build-oracle").and_then(|b| tls_floor::run(&root, b)),
         "sbom" => parse_flag(args, "--check").and(Err("sbom: W6-B1".into())),
         "image" => reject_extra(args).and(Err("image: W6-B1".into())),
         "-h" | "--help" | "help" => {

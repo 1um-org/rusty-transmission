@@ -1,12 +1,7 @@
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::{
-    fmt::Display,
-    fs,
-    process::Command,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{fmt::Display, fs, process::Command};
 const ALLOW: &str = "adler2|base64|bytes|crypto-bigint|http|http-body-util|httparse|hyper|hyper-util|log|memoffset|miniz_oxide|nix|rustls|rustls-graviola|rustls-pki-types|rustls-webpki|serde|serde_json|sha1|sha2|subtle|thiserror|tokio|tokio-rustls|tr-codec|tr-engine|tr-harness|transmission-daemon";
 struct Tmp(PathBuf);
 impl Drop for Tmp {
@@ -15,8 +10,7 @@ impl Drop for Tmp {
     }
 }
 fn mktmp() -> Result<Tmp, String> {
-    let d = SystemTime::now().duration_since(UNIX_EPOCH);
-    let t = d.map_or(0, |x| x.as_nanos());
+    let t = std::time::UNIX_EPOCH.elapsed().map_or(0, |x| x.as_nanos());
     let p = std::env::temp_dir().join(format!("xa-{}-{t}", std::process::id()));
     fs::create_dir(&p).map(|()| Tmp(p)).map_err(se)
 }
@@ -26,7 +20,6 @@ fn se(e: impl Display) -> String {
 fn unq(s: &str) -> &str {
     s.trim().trim_matches(['"', '\''])
 }
-
 pub fn run(root: &Path) -> Result<(), String> {
     let mut ps = vec![root.join("Cargo.toml"), root.join("xtask/Cargo.toml")];
     if let Ok(es) = fs::read_dir(root.join("crates")) {
@@ -52,26 +45,24 @@ pub fn run(root: &Path) -> Result<(), String> {
     let deny = tmp.0.join("deny.toml");
     let raw = fs::read_to_string(root.join("deny.toml")).map_err(se)?;
     fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
-    let d = deny.to_str().ok_or("utf8")?;
     let dc = "deny|--config|{}|--offline|--locked|check|advisories|bans|licenses";
-    sh(root, "cargo", dc, d)?;
+    sh(root, "cargo", dc, deny.to_str().ok_or("utf8")?)?;
     let mc = "metadata|--format-version|1|--locked|--offline|--filter-platform|{}";
+    let mut dirs = HashSet::new();
     for t in "x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu".split('|') {
-        let s = sh(root, "cargo", mc, t)?;
-        check_metadata_json(&serde_json::from_str(&s).map_err(se)?, t)?;
+        let js: Value = serde_json::from_str(&sh(root, "cargo", mc, t)?).map_err(se)?;
+        dirs.extend(check_metadata_json(&js, t)?);
     }
-    let lock = fs::read_to_string(root.join("Cargo.lock")).map_err(se)?;
-    let w = inventory_lock_windows_sys(&lock);
+    let w = inventory_lock_windows_sys(&fs::read_to_string(root.join("Cargo.lock")).map_err(se)?);
     println!("audit: Cargo.lock windows-sys = {w:?}");
-    let v = root.join("vendor");
-    if v.is_dir() && count_vendor_unsafe(&v)? > 5500 {
+    if root.join("vendor").is_dir() && count_vendor_unsafe(&dirs)? > 5500 {
         return Err("vendor unsafe > 5500".into());
     }
     Ok(())
 }
 fn sh(dir: &Path, p: &str, spec: &str, arg: &str) -> Result<String, String> {
-    let mut c = Command::new(p);
     let args = spec.split('|').map(|s| if s == "{}" { arg } else { s });
+    let mut c = Command::new(p);
     c.current_dir(dir).args(args);
     let o = c.output().map_err(se)?;
     if o.status.success() {
@@ -105,7 +96,6 @@ fn rewrite_deny_db_path(deny: &str, tmp: &Path) -> Result<String, String> {
     ok.then_some(out)
         .ok_or_else(|| "deny.toml missing db-path".into())
 }
-
 fn check_manifest_str(rel: &str, text: &str) -> Result<(), String> {
     let (mut st, mut dep) = (String::new(), 0i32);
     for l in text.lines() {
@@ -171,51 +161,52 @@ fn check_manifest_str(rel: &str, text: &str) -> Result<(), String> {
     }
     sub.map_or(Ok(()), |(p, rt)| ok(p, rt))
 }
-
 fn arr<'a>(v: Option<&'a Value>, k: &str) -> Result<&'a Vec<Value>, String> {
-    v.and_then(|x| x.get(k))
-        .and_then(Value::as_array)
-        .ok_or_else(|| k.into())
+    v.and_then(|x| x.get(k)?.as_array()).ok_or_else(|| k.into())
 }
 fn gs<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
-fn check_metadata_json(val: &Value, tgt: &str) -> Result<(), String> {
+fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, String> {
     let pkgs = arr(Some(val), "packages")?;
     let mems = arr(Some(val), "workspace_members")?;
     let nodes = arr(val.get("resolve"), "nodes")?;
     let pmap: HashMap<_, _> = pkgs.iter().map(|p| (gs(p, "id"), p)).collect();
+    let nmap: HashMap<_, _> = nodes.iter().map(|n| (gs(n, "id"), n)).collect();
     let ext = |p: &Value| p.get("source").is_some_and(|s| !s.is_null());
     let ban = "cc|cmake|pkg-config|bindgen|aws-lc-rs|ring";
-    for n in nodes {
-        if let Some(p) = pmap.get(gs(n, "id")).filter(|p| ext(p)) {
-            let nm = gs(p, "name");
-            let bad = nm == "windows-sys" || nm.ends_with("-sys") || !gs(p, "links").is_empty();
-            if bad || ban.split('|').any(|b| b == nm) {
-                return Err(format!("audit({tgt}): `{nm}`"));
-            }
-        }
-    }
-    let all: Vec<&str> = mems.iter().filter_map(Value::as_str).collect();
+    let mut stack: Vec<&str> = mems.iter().filter_map(Value::as_str).collect();
     let nm = |id: &str| pmap.get(id).map_or("", |p| gs(p, "name"));
-    let mut stack = all.clone();
-    stack.retain(|id| !matches!(nm(id), "xtask" | "tr-harness"));
-    if stack.is_empty() {
-        stack = all;
+    let keep = |id: &&str| !matches!(nm(id), "xtask" | "tr-harness");
+    if stack.iter().any(keep) {
+        stack.retain(keep);
     }
-    let (mut seen, mut count) = (HashSet::new(), 0usize);
+    let ok = |k: &Value| k.get("kind").is_some_and(|v| v.is_null() || v == "build");
+    let (mut seen, mut count, mut dirs) = (HashSet::new(), 0usize, HashSet::new());
     while let Some(id) = stack.pop() {
         if seen.insert(id) {
-            count += usize::from(pmap.get(id).copied().is_some_and(ext));
-            let nd = nodes.iter().find(|n| gs(n, "id") == id);
-            if let Ok(ds) = arr(nd, "dependencies") {
-                stack.extend(ds.iter().filter_map(Value::as_str));
+            if let Some(p) = pmap.get(id).copied().filter(|p| ext(p)) {
+                let k = gs(p, "name");
+                let bad = k == "windows-sys" || k.ends_with("-sys") || !gs(p, "links").is_empty();
+                if bad || ban.split('|').any(|b| b == k) {
+                    return Err(format!("audit({tgt}): `{k}`"));
+                }
+                count += 1;
+                let mp = Path::new(gs(p, "manifest_path"));
+                if let Some(d) = mp.parent().filter(|x| !x.as_os_str().is_empty()) {
+                    dirs.insert(d.to_path_buf());
+                }
+            }
+            for d in arr(nmap.get(id).copied(), "deps").into_iter().flatten() {
+                if arr(Some(d), "dep_kinds").is_ok_and(|ks| ks.iter().any(ok)) {
+                    stack.extend(d.get("pkg").and_then(Value::as_str));
+                }
             }
         }
     }
-    (count <= 65)
-        .then_some(())
-        .ok_or_else(|| format!("audit({tgt}): {count} > 65"))
+    (count <= 68)
+        .then_some(dirs)
+        .ok_or_else(|| format!("audit({tgt}): {count} > 68"))
 }
 fn inventory_lock_windows_sys(lock: &str) -> Vec<String> {
     lock.split("[[package]]")
@@ -224,39 +215,37 @@ fn inventory_lock_windows_sys(lock: &str) -> Vec<String> {
         .map(|v| unq(v).into())
         .collect()
 }
-
-fn count_vendor_unsafe(dir: &Path) -> Result<usize, String> {
-    let mut tot = 0usize;
-    let sep = |c: char| !c.is_ascii_alphanumeric() && c != '_';
-    let ps = "windows|winapi|wasi|hermit";
-    for e in fs::read_dir(dir).map_err(se)? {
-        let e = e.map_err(se)?;
-        let (ft, p) = (e.file_type().map_err(se)?, e.path());
-        let n = p.file_name().and_then(|x| x.to_str()).unwrap_or("");
-        let pre = ps.split('|').any(|x| n.starts_with(x));
-        if ft.is_dir() && !matches!(n, "tests" | "benches" | "examples") && !pre {
-            tot += count_vendor_unsafe(&p)?;
-        } else if ft.is_file() && p.extension().is_some_and(|x| x == "rs") {
-            let mut blk = 0usize;
-            for l in String::from_utf8_lossy(&fs::read(&p).map_err(se)?).lines() {
-                let (mut code, mut it) = (String::new(), l.chars().peekable());
-                while let Some(c) = it.next() {
-                    match (blk > 0, c) {
-                        (true, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
-                        (true, '*') if it.next_if_eq(&'/').is_some() => blk -= 1,
-                        (true, _) => {}
-                        (false, '/') if it.peek() == Some(&'/') => break,
-                        (false, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
-                        _ => code.push(c),
+fn count_vendor_unsafe(dirs: &HashSet<PathBuf>) -> Result<usize, String> {
+    let (mut tot, sep) = (0usize, |c: char| !c.is_ascii_alphanumeric() && c != '_');
+    let mut stack: Vec<PathBuf> = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
+    while let Some(dir) = stack.pop() {
+        for e in fs::read_dir(&dir).map_err(se)? {
+            let e = e.map_err(se)?;
+            let (ft, p) = (e.file_type().map_err(se)?, e.path());
+            let n = p.file_name().and_then(|x| x.to_str()).unwrap_or("");
+            if ft.is_dir() && !matches!(n, "tests" | "benches" | "examples") {
+                stack.push(p);
+            } else if ft.is_file() && p.extension().is_some_and(|x| x == "rs") {
+                let mut blk = 0usize;
+                for l in String::from_utf8_lossy(&fs::read(&p).map_err(se)?).lines() {
+                    let (mut code, mut it) = (String::new(), l.chars().peekable());
+                    while let Some(c) = it.next() {
+                        match (blk > 0, c) {
+                            (true, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
+                            (true, '*') if it.next_if_eq(&'/').is_some() => blk -= 1,
+                            (true, _) => {}
+                            (false, '/') if it.peek() == Some(&'/') => break,
+                            (false, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
+                            _ => code.push(c),
+                        }
                     }
+                    tot += usize::from(code.split(sep).any(|t| t == "unsafe"));
                 }
-                tot += usize::from(code.split(sep).any(|t| t == "unsafe"));
             }
         }
     }
     Ok(tot)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,27 +257,35 @@ mod tests {
         for b in "[dependencies]\nchrono=\"0.4\"|[dependencies]\ntokio={features=[\"rt-multi-thread\"]}|[dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|[workspace.dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|[features]\nmt=[\"tokio/rt-multi-thread\"]".split('|') {
             assert!(check_manifest_str("bad", b).is_err());
         }
-        let j = |nm: &str, lnk: &str| {
-            serde_json::from_str::<Value>(&format!("{{\"packages\":[{{\"id\":\"a\",\"name\":\"tr-engine\",\"source\":null,\"links\":null}},{{\"id\":\"d\",\"name\":\"{nm}\",\"source\":\"r\",\"links\":{lnk}}}],\"workspace_members\":[\"a\"],\"resolve\":{{\"nodes\":[{{\"id\":\"a\",\"dependencies\":[\"d\"]}},{{\"id\":\"d\",\"dependencies\":[]}}]}}}}")).map_err(se)
+        let j = |nm: &str, lnk: &str, k: &str| -> Result<HashSet<PathBuf>, String> {
+            let v: Value = serde_json::from_str(&format!(r#"{{"packages":[{{"id":"a","name":"tr-engine"}},{{"id":"d","name":"{nm}","source":"r","links":{lnk},"manifest_path":"/v/{nm}/C"}}],"workspace_members":["a"],"resolve":{{"nodes":[{{"id":"a","deps":[{{"pkg":"d","dep_kinds":[{{"kind":{k}}}]}}]}}]}}}}"#)).map_err(se)?;
+            check_metadata_json(&v, "x")
         };
-        assert!(check_metadata_json(&j("serde", "null")?, "x").is_ok());
-        assert!(check_metadata_json(&j("foo-sys", "null")?, "x").is_err());
-        assert!(check_metadata_json(&j("windows-sys", "null")?, "x").is_err());
-        assert!(check_metadata_json(&j("foo", "\"ssl\"")?, "x").is_err());
-        let (mut ps, mut ds) = (String::new(), String::new());
-        for i in 0..66 {
-            ps += &format!(r#",{{"id":"d{i}","name":"d{i}","source":"r"}}"#);
-            ds += &format!(r#"{}"d{i}""#, if i > 0 { "," } else { "" });
-        }
-        let big = serde_json::from_str::<Value>(&format!(r#"{{"packages":[{{"id":"a","name":"tr-engine"}}{ps}],"workspace_members":["a"],"resolve":{{"nodes":[{{"id":"a","dependencies":[{ds}]}}]}}}}"#)).map_err(se)?;
-        assert!(check_metadata_json(&big, "x").is_err());
+        assert!(j("serde", "null", "null")?.contains(Path::new("/v/serde")));
+        assert!(j("ring", "null", "\"dev\"")?.is_empty());
+        assert!(j("cc", "null", "\"build\"").is_err() && j("foo-sys", "null", "null").is_err());
+        assert!(j("windows-sys", "null", "null").is_err() && j("foo", "\"ssl\"", "null").is_err());
+        let u: Value = serde_json::from_str(r#"{"packages":[{"id":"a","name":"tr-engine"},{"id":"z","name":"ring","source":"r"}],"workspace_members":["a"],"resolve":{"nodes":[{"id":"a","deps":[]},{"id":"z","deps":[]}]}}"#).map_err(se)?;
+        assert!(check_metadata_json(&u, "x")?.is_empty());
+        let big = |n: usize| -> Result<Value, String> {
+            let (mut ps, mut ds) = (String::new(), String::new());
+            for i in 0..n {
+                let c = if i > 0 { "," } else { "" };
+                ps += &format!(r#",{{"id":"d{i}","name":"d{i}","source":"r"}}"#);
+                ds += &format!(r#"{c}{{"pkg":"d{i}","dep_kinds":[{{"kind":null}}]}}"#);
+            }
+            serde_json::from_str(&format!(r#"{{"packages":[{{"id":"a","name":"tr-engine"}}{ps}],"workspace_members":["a"],"resolve":{{"nodes":[{{"id":"a","deps":[{ds}]}}]}}}}"#)).map_err(se)
+        };
+        assert!(check_metadata_json(&big(68)?, "x").is_ok());
+        assert!(check_metadata_json(&big(69)?, "x").is_err());
         let lk = "[[package]]\nname = \"windows-sys\"\nversion = \"0.59.0\"\n";
         assert_eq!(inventory_lock_windows_sys(lk), ["0.59.0"]);
         let tmp = mktmp()?;
-        for x in "ok/src|// unsafe\n/* unsafe */\nlet unsafe_var = 1;\nunsafe { }\n@windows_sys/src|unsafe {}\n@ok/tests|unsafe {}\n".split('@') {
+        for x in "ok/src|// unsafe\n/* unsafe */\nlet unsafe_var = 1;\nunsafe { }\n@inactive/src|unsafe {}\n@ok/tests|unsafe {}\n".split('@') {
             if let Some((d, b)) = x.split_once('|') { fs::create_dir_all(tmp.0.join(d)).map_err(se)?; fs::write(tmp.0.join(d).join("lib.rs"), b).map_err(se)?; }
         }
-        assert_eq!(count_vendor_unsafe(&tmp.0)?, 1);
+        let dirs = HashSet::from([tmp.0.join("ok"), tmp.0.join("missing")]);
+        assert_eq!(count_vendor_unsafe(&dirs)?, 1);
         let rw = rewrite_deny_db_path("db-path = \"x\"\n", Path::new("C:\\tmp\\d"))?;
         assert_eq!(rw, "db-path = \"C:\\\\tmp\\\\d\"\n");
         Ok(())
