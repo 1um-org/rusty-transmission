@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
-use crate::rules_lines;
+use crate::{rules_dag, rules_lines};
 
 const T2_SUITES: &str = "w2:tr-engine:--test disk_cross_open|\
     w3:tr-engine:--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect|\
@@ -22,7 +22,18 @@ pub struct TierArgs {
 }
 
 pub fn run_check(r: &Path) -> Result<(), String> {
-    rules_lines::run(r)
+    let mut errs = Vec::new();
+    if let Err(e) = rules_lines::run(r) {
+        errs.push(e);
+    }
+    if let Err(e) = rules_dag::run(r) {
+        errs.push(e);
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs.join("\n"))
+    }
 }
 
 pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {

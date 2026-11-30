@@ -2,6 +2,8 @@
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 mod check;
+mod lexer;
+mod rules_dag;
 mod rules_lines;
 
 use std::path::{Path, PathBuf};
