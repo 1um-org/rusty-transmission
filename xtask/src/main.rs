@@ -5,6 +5,7 @@ mod check;
 mod lexer;
 mod rules_dag;
 mod rules_lines;
+mod rules_safety;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

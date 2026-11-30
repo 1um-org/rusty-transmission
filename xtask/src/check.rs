@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 use serde_json::Value;
 
-use crate::{rules_dag, rules_lines};
+use crate::{rules_dag, rules_lines, rules_safety};
 
 const T2_SUITES: &str = "w2:tr-engine:--test disk_cross_open|\
     w3:tr-engine:--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect|\
@@ -27,6 +27,9 @@ pub fn run_check(r: &Path) -> Result<(), String> {
         errs.push(e);
     }
     if let Err(e) = rules_dag::run(r) {
+        errs.push(e);
+    }
+    if let Err(e) = rules_safety::run(r) {
         errs.push(e);
     }
     if errs.is_empty() {
