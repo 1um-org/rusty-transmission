@@ -1,5 +1,7 @@
 use crate::CodecError;
 
+pub mod state_files;
+
 pub type Value = serde_json::Value;
 
 pub const MAX_JSON_DEPTH: usize = 63;
@@ -100,6 +102,8 @@ pub fn encode_rpc(val: &Value) -> Result<String, CodecError> {
     serde_json::to_string(val).map_err(CodecError::from)
 }
 
+#[cfg(test)]
+mod bencode_json_tests;
 #[cfg(test)]
 mod tests {
     use serde_json::json;
