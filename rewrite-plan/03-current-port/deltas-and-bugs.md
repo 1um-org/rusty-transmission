@@ -92,7 +92,7 @@ pure-Rust rewrite, and preserved `UPSTREAM_BUGS.md` / `DECISIONS.md` / `DEVIATIO
 | `DIFF-74` | `0.0.0.0` unauth RPC seed allowed | Seeds `127.0.0.1`; no unauth `0.0.0.0` | VpnStrict | Auth/ACL/omit |
 |`DIFF-75`|Configured hooks run w/o CLI/root gate|Blocked sans `--allow-scripts`+hook root*|VpnStrict|Flag+root*/omit|
 | `DIFF-76` | `session_set` edits script settings | `session_set` locks script settings | VpnStrict | Omit profile |
-|`DIFF-77`|`session.cc:517-523` bad cfg; `utils.cc:186-233`*|Locked `.bak`+`fsync`; corrupt->`exit 1`*|Both|None|
+|`DIFF-77`|`session.cc:517-523` ignores corrupt; `utils.cc` no EBUSY/fsync*|`.bak`+`fsync`; bad->`exit 1`*|Both|None|
 
 *\*Row expansions:* `DIFF-06`: `Child::wait()` in `DnsProcPool(2)` replaces global `signal(SIGCHLD)`/`waitpid(-1)`
 reaping (zero `SIGCHLD` stealing, no `tokio/process`; `execvp` parity kept). `DIFF-08`: unparsable `rpc_bind_address`

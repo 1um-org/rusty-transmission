@@ -30,7 +30,7 @@ is strictly for `W0` `tls-floor`) with **`0` architecture skips**:
 - **Execution Protocol**: `1` untimed warmup + `7` rotating runs alternating C++ `4.1.4` / `port@ab9000611` / rewrite,
   pinned limits `--cpus 2 --ram-mib 2048`, `1 Hz` `/proc/<pid>/{status,stat,fd}` sampling.
 - **Stability Gate**: If coefficient of variation **`CV > 5%`** on any primary metric, `bench` aborts and reruns all
-  `7` runs up to **max `3` attempts** (hard-fail exit `1` after 3 noisy attempts).
+  `7` runs — max 3 CV > 5% reruns (4 total attempts; hard-fail exit 1 if 4th attempt exceeds CV > 5%).
 - **Final Binding Acceptance Bars & RSS Reconciliation**: All numeric thresholds below are **final binding acceptance
   bars**. Steady-state `12 / 44 / 66 MiB` RSS caps (`4 MiB` active `cache_size_mbytes` default; Scenario B = `50`
   active torrents, steady transfer, `4 MiB` cache) are distinct from the `64+12+12 MiB` (`64 MiB` `BlockPool` +

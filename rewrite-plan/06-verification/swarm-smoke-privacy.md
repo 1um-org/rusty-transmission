@@ -93,26 +93,39 @@ both `linux/amd64` and `linux/arm64` over an internal Docker network. Helpers (`
 ## 3. Two-Network Docker Zero-Leak Audit (`privacy-netns`)
 
 `tr-harness privacy-netns` (`crates/tr-harness/src/{privacy_netns,privacy_stubs,netns_pcap,netns_pcap_tests}.rs`)
-executes during `W7-C1` (`T2`) on Linux (`#[cfg(target_os = "linux")]`). Pure-Rust `privacy_netns.rs` (`220`L) invokes
-Docker CLI (`std::process::Command::new("docker")`, same CI prerequisite as `swarm` & `docker-smoke`: `0`
-`--security-opt seccomp=unconfined`, `0` `CAP_SYS_ADMIN`, `0` userns/AppArmor failure, `0` netlink, `0` rootfs overlays,
-`0` new non-Rust files) using ONLY `nix 0.31.3` `["socket","net"]` (zero process/ns/fs features). Frame decoding and
-`V1..V8` matchers are unit-tested cross-platform in `netns_pcap_tests.rs`.
+executes during `W7-C1` (`T2`) on Linux (`#[cfg(target_os = "linux")]`). `T2` Docker gates (`swarm`, `docker-smoke`,
+`privacy-netns`) run on a Docker-capable Linux CI runner (or `rust:1.100.0-trixie` container with mounted
+`/var/run/docker.sock`) — no userns/seccomp override needed. Pure-Rust `privacy_netns.rs` (`220`L) invokes Docker CLI
+(`std::process::Command::new("docker")`, `0` `--security-opt seccomp=unconfined`, `0` `CAP_SYS_ADMIN`, `0`
+userns/AppArmor failure, `0` netlink, `0` rootfs overlays, `0` new non-Rust files) using ONLY `nix 0.31.3`
+`["socket","net"]` (zero process/ns/fs features). `privacy_stubs.rs` (`175`L) reuses `swarm_servers.rs`'s HTTP
+tracker/webseed fixture (`W7-B4` depends on `W7-B3`), and `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs`
+subnet-to-interface mapper + `V1..V8` frame matchers driving `privacy_netns.rs` (`W7-B4` `T0` already owns
+`netns_pcap_tests` + `privacy_stubs`).
 
 - **Ephemeral `--internal` Dual-Stack Networks**:
-  - `net-vpn` (`10.200.1.0/24`, `fd00:200:1::/64`, VPN tunnel interface `eth-vpn`).
-  - `net-phys` (`10.200.2.0/24`, `fd00:200:2::/64`, physical fallback interface `eth-phys`).
+  - `docker network create --internal --ipv6 --subnet 10.200.1.0/24 --subnet fd00:200:1::/64 net-vpn` (logical
+    `vpn_iface`).
+  - `docker network create --internal --ipv6 --subnet 10.200.2.0/24 --subnet fd00:200:2::/64 net-phys` (logical
+    `phys_iface`).
 - **Three-Container Fixture Topology (`network_namespaces(7)`/`packet(7)`)**:
-  - **Stub container** (`tr-harness privacy-netns --stub-worker`, in `crates/tr-harness/src/privacy_stubs.rs`, `175`L,
-    inline `#[cfg(test)]` `<=225`L): attached to `net-vpn` (`10.200.1.10` / `fd00:200:1::10`) + passive listener on
-    `net-phys` (`10.200.2.10` / `fd00:200:2::10`), serving UDP+TCP DNS `:53` (`A`+`AAAA`), SOCKS5h/HTTP CONNECT `:1080`,
-    HTTP tracker/webseed `:8080`, multicast/SSDP/NAT-PMP listener, and harness probe sender.
+  - **Stub container** (`tr-harness privacy-netns --stub-worker`, `privacy_stubs.rs` `175`L, inline `#[cfg(test)]`
+    `<=225`L): fixed IPs `10.200.1.10` / `fd00:200:1::10` on `net-vpn` and `10.200.2.10` / `fd00:200:2::10` on
+    `net-phys`, serving UDP+TCP DNS `:53` (`A`+`AAAA`), SOCKS5h/HTTP CONNECT `:1080`, HTTP tracker/webseed `:8080`,
+    multicast/SSDP/NAT-PMP listener, and harness probe sender.
   - **Daemon container**: unmodified production `transmission-daemon` image (`--cap-drop ALL`, `--read-only`,
-    `--security-opt no-new-privileges`, `Dumpable: 0`), attached to BOTH `net-vpn` and `net-phys`, `--dns 10.200.1.10`.
+    `--security-opt no-new-privileges`, `Dumpable: 0`), attached to `net-vpn` (`--ip 10.200.1.20 --ip6 fd00:200:1::20`)
+    and `net-phys` (`--ip 10.200.2.20 --ip6 fd00:200:2::20`) with `--dns 10.200.1.10`.
   - **Observer container** (`tr-harness privacy-netns --capture-worker`): shares daemon's netns via
     `--network container:<daemon_cid>` (`network_namespaces(7)`/`packet(7)`) with **test-only `--cap-add NET_RAW`**
-    (NEVER on product daemon), capturing `AF_PACKET` (`ETH_P_ALL`) tagged by `eth-vpn` vs `eth-phys` via
-    `nix::ifaddrs::getifaddrs()`/`if_nametoindex()`, decoded by `netns_pcap.rs`.
+    (NEVER on product daemon). Docker names attached container interfaces `eth0`/`eth1` in attach order; the observer
+    maps each interface (`eth0`/`eth1`) to logical `vpn_iface`/`phys_iface` by subnet via
+    `nix::ifaddrs::getifaddrs()` + `if_nametoindex()` (subnet-mapper helper in `netns_pcap.rs`, unit-tested in
+    `netns_pcap_tests.rs`) and captures `AF_PACKET` (`ETH_P_ALL`).
+  - **Docker `--dns` & `lo` capture behavior**: With `--dns 10.200.1.10`, Docker's embedded resolver listens on
+    `127.0.0.11:53` (`lo`) and forwards upstream DNS over `vpn_iface` to `10.200.1.10:53`; `netns_pcap` captures on
+    `vpn_iface` + `phys_iface` (observing forwarded `:53` queries to `10.200.1.10:53`, plus checks `lo` excluding RPC
+    traffic for `0` `127.0.0.11:53` DNS queries in `V6` proxy mode).
   - **Worker staging**: `privacy_netns.rs` stages the `tr-harness` binary into `debian:trixie-slim` worker containers
     via `docker create` + `docker cp` + `docker start` (`0` `-v` host overlays, `0` new non-Rust files).
 - **Sidecar boundary (`rusty-vpn-sidecar` untouched)**: `netns_pcap` independently observes **both DNS resolver traffic
@@ -123,30 +136,50 @@ Docker CLI (`std::process::Command::new("docker")`, same CI prerequisite as `swa
   `1` harness-injected probe frame from the stub container; requires **`>= 1` decoded frame per class** (harness probe,
   DNS `:53`, proxy `:1080`, LPD `:6771`, SSDP `:1900`, DHT KRPC, IPv6) within **`<= 15s`** before accepting ANY
   `VpnStrict` silence assertion (missing any class -> immediate **exit `1`** naming the missing class). Because
-  `--internal` networks omit default routes, preflight sets `bind_address_ipv4` / `IP_MULTICAST_IF` to the daemon's
-  `eth-vpn` IP (`0` `CAP_NET_ADMIN`) so LPD `:6771` and SSDP `:1900` multicast `sendto()` egress cleanly without
-  `ENETUNREACH`.
+  `--internal` networks omit default routes, preflight sets **`bind_address_ipv4 = "10.200.1.20"` only** (upstream
+  derives `IP_MULTICAST_IF` from `bind_address_ipv4` at `upstream/libtransmission/tr-lpd.cc:385,427`) so LPD `:6771` and
+  SSDP `:1900` multicast `sendto()` egress cleanly without `ENETUNREACH`. Note positive control omits NAT-PMP (UDP
+  `:5351`); `V3`'s `tun*`/`wg*`/`ppp*`/CGNAT route-guard control is proved by `W3-C1` `portmap_ssrf` tests (Docker
+  containers expose `eth*`), while `privacy-netns` `V3` proves `0` UDP/5351 packets in `VpnStrict`.
 
 | Vec | Probe / Control | `UpstreamCompat` (Control) | `VpnStrict` (Zero-Leak) | Exit |
 |---|---|---|---|---:|
-| `V1` | LPD (`BEP 14`) | `239.192.152.143:6771` emitted | `0` multicast LPD packets | `10` |
+| `V1` | LPD (`BEP 14`) | `239.192.152.143:6771` emitted | `lpd_enabled=true` -> `0` LPD packets | `10` |
 | `V2` | UPnP SSDP (`F-25`) | SSDP ok; spoofed `controlURL` blocked | `0` SSDP `1900`; spoof blocked | `11` |
-| `V3` | NAT-PMP route | Rejects `tun*`/`wg*`/`ppp*`/CGNAT | `0` UDP/5351; route guard ok | `12` |
-| `V4` | DHT & `BEP 27` | DHT ok; `0` private `DhtPort`/metadata | `0` DHT KRPC & `0` private leak | `13` |
+| `V3` | NAT-PMP route | `W3-C1` `portmap_ssrf` (`eth*` here) | `0` UDP/5351 (guard: `W3-C1`) | `12` |
+| `V4` | DHT & `BEP 27` | DHT ok; `0` private `DhtPort`/metadata | `dht_enabled=true`+`BEP 27` `0` leak | `13` |
 | `V5` | Proxy/SSRF (`F-1`/`F-26`) | `ip-cache`+LAN ok; `socks4/5` fail | `ip-cache`/`port_test` `0`; `--allow` | `14` |
-| `V6` | `DnsProcPool` & `:53` | `ToSocketAddrs` A/AAAA; proxy no `:53` | `V4Only` AAAA+v6 (`v6=""`), `0` `:53` | `15` |
-| `V7` | Binds, auth, route loss | Bad bind; `disconnect net-vpn` ok | `""` v6 off; `eth-phys` `0`-leak stop | `16` |
+| `V6` | `DnsProcPool` `:53` | `ToSocketAddrs`; proxy `0` `:53` | `V4Only` `v6=""`; proxy `0` `:53`/`lo` | `15` |
+| `V7` | Binds/route loss | Bad bind; `v4=""` `.2.10` `<=15s` | `bind=.1.20` `0` `phys_iface` `35s` | `16` |
 | `V8` | OS / FS / hooks | `Dumpable: 0`, `0o600`, `env_clear` | `O_NOFOLLOW`, `S_ISREG` `st_nlink<=1` | `17` |
 
-- **Vector coverage notes**: `V5` verifies `--allow-private-fetch` / `--allow-any-fetch-target` (`F-26`) and
-  fail-closed `socks4/4a/5` (`F-1`); `V6` probes both `DnsProcPool` AAAA and literal IPv6 dials; `V7` covers scoped
-  binds/unauth `0.0.0.0` rejection AND **real two-interface tunnel/route-loss** (during `VpnStrict` active
-  transfer/announce, runs **`docker network disconnect net-vpn <daemon_cid>`** while **`net-phys` stays up and
-  routable**, verifying **`0` fallback dials, `0` DNS `:53`, `0` IPv6, and `0` multicast packets on `eth-phys`**, clean
-  dial failure without retry storm, and `SIGTERM` completion in `<= 8.0s`); `V8` enforces `Dumpable: 0`, `0o600` secret
-  `settings.json`, `rpc_socket_mode` `0o750` default (`unix:` `<108B`/`CLOEXEC`), `VpnStrict` `O_NOFOLLOW` on dirs &
-  files + regular-file `S_ISREG` `st_nlink <= 1` (nested dirs `st_nlink >= 2` accepted), watchdir symlink skip, and
-  `/config` escape `PathEscape` on `AddSource::Path`, `torrent_add.download_dir`, and
-  `session_set.{download_dir, incomplete_dir}`.
+- **Vector coverage notes**:
+  - `V1`/`V4` active probes in `VpnStrict`: `V1` sets `lpd_enabled=true`; `V4` sets `dht_enabled=true` + explicit bind +
+    private `BEP 27` torrent + `session_set` attempts — proving `0`-packet silence comes from active daemon enforcement,
+    not default-off settings.
+  - `V5` verifies `--allow-private-fetch=false` (default RFC1918 block), `--allow-private-fetch` /
+    `--allow-any-fetch-target` (`F-26`), and fail-closed `socks4/4a/5` (`F-1`).
+  - `V6` splits BOTH active `VpnStrict` probes: (a) direct (`proxy_url=""`, `bind_address_ipv6=""`) `V4Only`
+    `DnsProcPool(2)` + `SocketAddr` gates rejecting AAAA and literal IPv6 dials, and (b) `proxy_url`
+    (`socks5h://`/`http://`) skipping `DnsProcPool(2)` with `0` `:53` on `vpn_iface`/`phys_iface` and `0`
+    `127.0.0.11:53` on `lo` (excluding RPC).
+  - `V7` scoped binds, unauth `0.0.0.0` rejection, and **`DIFF-51` tunnel/route-loss proof**: `V7` runs `VpnStrict` with
+    explicit `bind_address_ipv4 = "10.200.1.20"` (daemon's fixed `net-vpn` IP) and passes **`--allow-private-fetch`**
+    (while `V5` tests `--allow-private-fetch=false` separately) so `DIFF-57`'s RFC1918 guard on `10.200.2.10` does not
+    block before `http_client.rs` attempts the `10.200.1.20` bind (with empty `bind_address_ipv4 = ""`, the route
+    kill-switch belongs to untouched external `rusty-vpn-sidecar` in
+    [privacy-hardening.md](../02-architecture/privacy-hardening.md) and cannot be tested by this fixture). After
+    `docker network disconnect net-vpn <daemon_cid>` (with `net-phys` up), the observer container adds stub's `net-phys`
+    tracker **`http://10.200.2.10:8080/announce`** via RPC (`torrent_set` `tracker_add` over `127.0.0.1`) and triggers
+    `torrent_reannounce`: the **`UpstreamCompat` control run** (`bind_address_ipv4 = ""`) MUST emit **`>= 1` frame to
+    `10.200.2.10:8080` on `phys_iface` within `<= 15s`** (proving path + physical capture), while the **`VpnStrict`
+    run** (`bind_address_ipv4 = "10.200.1.20"`) MUST assert **`BindFailed`** (not SSRF block), **`0` frames on
+    `phys_iface` over a `35s` observation window** (longer than the first announce retry), zero retry storm, and
+    `SIGTERM` in `<= 8.0s` (a broken `0.0.0.0` fallback would reach `10.200.2.10:8080` and emit a frame on
+    `phys_iface`).
+  - `V8` enforces `Dumpable: 0`, `0o600` secret `settings.json`, `rpc_socket_mode` `0o750` default (`unix:`
+    `<108B`/`CLOEXEC`), `VpnStrict` `O_NOFOLLOW` on dirs & files + regular-file `S_ISREG` `st_nlink <= 1` (nested dirs
+    `st_nlink >= 2` accepted), watchdir symlink skip, and `/config` escape `PathEscape` on `AddSource::Path`,
+    `torrent_add.download_dir`, and `session_set.{download_dir, incomplete_dir}`.
 - **Exit codes**: `0` (all `V1..V8` pass across both profiles), `10..=17` (exact failing vector `V1..=V8`), `1`
   (Docker/network setup or positive-control preflight failure).

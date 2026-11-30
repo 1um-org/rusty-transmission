@@ -85,10 +85,10 @@ ownership. All gates run via **`cargo xtask tier <t0|t1|t2|t3> [--card <ID>] [--
     (`nightly-2026-11-10`, `-seed=20261115`, `-runs=1000000`, `0` crashes), where `xtask/src/check.rs` parses
     libFuzzer `stderr` for `Done <N> runs >= 1_000_000` (exit status `0`, multi-target failure propagation across all
     `13` targets); `24h` in-process `tr-engine` `soak` over `UdpMode::Relay`; and `7`-run native `amd64`+`arm64`
-    host `bench` (max `3` `CV > 5%` reruns) against **final binding acceptance bars** for C++ `4.1.4` (`<=1.15x`
-    CPU, `>=0.85x` rate) AND `port` @ `ab9000611` (`<=1.10x` CPU, `>=0.95x` rate, `<=1.05x` RSS, `<=1.10x` RPC
-    `p95`), plus `12/44/66 MiB` steady-state RSS (`4 MiB` active cache vs `64+12+12 MiB` worst-case burst
-    ceilings), `<=6` threads, and `<=346` FDs.
+    host `bench` — max 3 CV > 5% reruns (4 total attempts; hard-fail exit 1 if 4th attempt exceeds CV > 5%) — against
+    **final binding acceptance bars** for C++ `4.1.4` (`<=1.15x` CPU, `>=0.85x` rate) AND `port` @ `ab9000611`
+    (`<=1.10x` CPU, `>=0.95x` rate, `<=1.05x` RSS, `<=1.10x` RPC `p95`), plus `12/44/66 MiB` steady-state RSS
+    (`4 MiB` active cache vs `64+12+12 MiB` worst-case burst ceilings), `<=6` threads, and `<=346` FDs.
   - Manual user-only `tr-harness real-torrent` (`sintel.torrent`, `129,302,391` B) is **`NEVER` executed in CI**.
 
 ## 6.2 Single-Tier Non-Duplicated Invariant Ownership Table

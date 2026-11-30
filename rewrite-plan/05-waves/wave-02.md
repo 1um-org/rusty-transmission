@@ -45,15 +45,11 @@
   `PrivacyProfile::{UpstreamCompat, VpnStrict}`, `spawner.rs` (`JoinSet` + `DiskPool(3)`/`DnsProcPool(2)`). `openat`
   `ConfinedDir` enforces `O_DIRECTORY|O_CLOEXEC` (plus `O_NOFOLLOW` on dirs/files in `VpnStrict`; NO `st_nlink` on
   dirs) and opened regular files enforce `S_ISREG` + `st_nlink <= 1` in `VpnStrict` only. `ConfigLock(OwnedFd)` uses
-  `#[cfg(linux)]` `F_OFD_SETLK`. `write_settings_atomic` + `recover_settings_backup` enforce `DIFF-77` fail-closed
-  `EngineError::ConfigCorrupt` and the 6-case `settings.json`/`.bak`/`.tmp` state machine: (1) `0`-byte
-  `settings.json` without `.bak` = fresh/no-settings seed (NOT corrupt); (2) non-empty corrupt `settings.json`
-  without valid `.bak` (or dual-corrupt) -> `EngineError::ConfigCorrupt`; (3) `ENOENT` or corrupt `settings.json` +
-  valid `.bak` -> restore `.bak` into pinned inode + unlink `.bak`; (4) valid `settings.json` + stale
-  `.bak`/`.tmp`/`.bak.tmp` -> stale cleanup; (5) `EBUSY` save w/ valid prior JSON snapshots prior JSON into `0o600`
-  `.bak.tmp` -> `fsync` -> `renameat` `.bak` -> `fsync` `config_dir` `dirfd` before `O_WRONLY|O_TRUNC` pinned
-  `settings.json` -> `fsync` -> unlink `.bak`/`.tmp`; (6) `EBUSY` save w/ empty or corrupt existing `settings.json`
-  snapshots the new payload to `.bak.tmp` before overwrite.
+  `#[cfg(linux)]` `F_OFD_SETLK`. `write_settings_atomic` + `recover_settings_backup` enforce canonical `Cases 1..8`
+  in [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.3 (`Cases 1..2` fresh/empty seed,
+  `Case 3` pinned-inode/`Case 4` `ENOENT` `.bak` restore, `Case 5` stale cleanup, `Case 6` `DIFF-77` fail-closed
+  `EngineError::ConfigCorrupt`, and `Cases 7..8` `EBUSY` valid vs empty/corrupt snapshots -> `0o600` `.bak.tmp` ->
+  `fsync` -> `renameat` `.bak` -> `fsync` `config_dir` before `O_WRONLY|O_TRUNC` -> `fsync` -> unlink).
 - **Verify (T0)**: `cargo test -p tr-engine seams_tests --offline`
 
 ### `W2-B1` (`W2` / Phase B | Role: `Engine` | LoE: `high`)
@@ -71,11 +67,10 @@
   fixes `UB-utils-114`/`UB-inout-001`), sparse/full `prealloc.rs` (`#[cfg(linux)]` `min(quotactl USRQUOTA, fstatvfs)`),
   and `disk_confine_tests.rs` (explicitly testing: ordinary nested directory `st_nlink >= 2` accepted in `VpnStrict`,
   multiply linked regular file `st_nlink > 1` rejected with `EngineError::PathEscape` in `VpnStrict` / permitted in
-  `UpstreamCompat`, interrupted `EBUSY` write recovery across all 6 `settings.json`/`.bak`/`.tmp` states (`0`-byte
-  without `.bak` = fresh/no-settings seed, NOT corrupt; corrupt existing `settings.json` on `EBUSY` save snapshots new
-  payload to `.bak.tmp`; `ENOENT` + `.bak` restore into same pinned `(st_dev, st_ino)` preserving auth; stale
-  `.bak`/`.tmp`/`.bak.tmp` cleanup; and `DIFF-77` dual-corrupt / unrecoverable corrupt fail-closed
-  `EngineError::ConfigCorrupt`).
+  `UpstreamCompat`, and `settings.json`/`.bak`/`.tmp` recovery across canonical `Cases 1..8` in
+  [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.3: `Cases 1..2` fresh/empty seed, `Case 3`
+  pinned-inode/`Case 4` `ENOENT` `.bak` restore (auth kept), `Case 5` stale cleanup, `Case 6` `DIFF-77` fail-closed
+  `EngineError::ConfigCorrupt`, and `Cases 7..8` `EBUSY` valid vs empty/corrupt snapshots).
 - **Verify (T0)**: `cargo test -p tr-engine disk_confine_tests --offline`
 
 ### `W2-B2` (`W2` / Phase B | Role: `Engine` | LoE: `high`)
@@ -144,8 +139,8 @@
 - **Objective & Edge Cases**: Land `tests/disk_cross_open.rs` exercising real confined `openat` (`UpstreamCompat`
   symlinks and `st_nlink > 1` vs `VpnStrict` `O_NOFOLLOW`, ordinary nested directory `st_nlink >= 2` accepted, multiply
   linked regular file `st_nlink > 1` -> `EngineError::PathEscape`), `F_OFD_SETLK` contention, `<hash>.move.pending`
-  cross-FS moves, and all 6 `settings.json`/`.bak`/`.tmp` states (`0`-byte without `.bak` = fresh/no-settings seed, NOT
-  corrupt; corrupt existing `settings.json` on `EBUSY` save snapshots new payload to `.bak.tmp`; `ENOENT` + `.bak`
-  restore into same pinned `(st_dev, st_ino)` preserving auth; stale `.bak`/`.tmp`/`.bak.tmp` cleanup; and `DIFF-77`
-  fail-closed `EngineError::ConfigCorrupt`); pass `W2` `T1` + `T2` exit gates.
+  cross-FS moves, and canonical `Cases 1..8` in [concurrency-storage.md](../02-architecture/concurrency-storage.md)
+  §5.3 (`Cases 1..2` fresh/empty seed, `Case 3` pinned-inode/`Case 4` `ENOENT` `.bak` restore (auth kept), `Case 5`
+  stale cleanup, `Case 6` `DIFF-77` fail-closed `EngineError::ConfigCorrupt`, `Cases 7..8` `EBUSY` valid vs
+  empty/corrupt snapshots); pass `W2` `T1` + `T2` exit gates.
 - **Verify (T0)**: `cargo test -p tr-engine --test disk_cross_open --offline`

@@ -178,6 +178,10 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
 | **Subtotal (`20` files)** | **`17` src (`3,045`: W7 `2,480` + W8 `565`) + `3` unit (`470`)** | **W7/W8** | **3,515** |
 
+- `privacy_stubs.rs` (`175`L) reuses `swarm_servers.rs`'s HTTP tracker/webseed fixture (`W7-B4` depends on `W7-B3`), and
+  `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers
+  driving `privacy_netns.rs` (`W7-B4` `T0` owns `netns_pcap_tests` + `privacy_stubs`).
+
 ## 5. `fuzz/` (`tr-fuzz`, `13` `.rs`, `785`L, `W8`, excluded `edition = "2021"`)
 
 | Path (`fuzz/...`) | Responsibility | Wave | LOC |

@@ -139,23 +139,26 @@ sequence:
   `sync_all`/`sync_data` (`fsync`, `clippy-allow-audit` allowlisted in `disk/{lock,relocate}.rs`), `renameat` inside
   `config_dir` `ConfinedDir`, and `fsync` `config_dir` `dirfd`.
 - **`EBUSY` pinned-inode rewrite (`settings.json`)**: Single-file bind mounts return `EBUSY` on `renameat`. On
-  `EBUSY`, `write_settings_atomic` snapshots prior valid JSON bytes into `settings.json.bak.tmp` (`0o600`), or—if
-  existing `settings.json` is empty or corrupt (**Case 6**)—snapshots the new validated payload (NEVER corrupt bytes).
-  It runs `fsync` -> `renameat` to `settings.json.bak` -> **`fsync` `config_dir` `dirfd`** BEFORE `O_WRONLY | O_TRUNC`
-  write + `fsync` on pinned `settings.json` (preserving `(st_dev, st_ino)` and `0o600`, tolerating RO bind-mount
-  `chmod`), then unlinks `.bak`/`.tmp` and `fsync`s `config_dir`.
+  `EBUSY`, `write_settings_atomic` snapshots prior valid JSON bytes into `settings.json.bak.tmp` (`0o600`, **Case 7**),
+  or—if existing `settings.json` is empty or corrupt (**Case 8**)—snapshots the new validated payload (NEVER corrupt
+  bytes). It runs `fsync` -> `renameat` to `settings.json.bak` -> **`fsync` `config_dir` `dirfd`** BEFORE
+  `O_WRONLY | O_TRUNC` write + `fsync` on pinned `settings.json` (preserving `(st_dev, st_ino)` and `0o600`, tolerating
+  RO bind-mount `chmod`), then unlinks `.bak`/`.tmp` and `fsync`s `config_dir`.
 - **Startup/save state matrix (`recover_settings_backup` & `write_settings_atomic`, under `ConfigLock` pre-RPC)**:
 
-| Case | `settings.json` & `.bak`/`.tmp` State | Action & Outcome |
+| Case | `settings.json` & `.bak`/`.tmp` | Action & Outcome |
 |---:|---|---|
-| 1 | `0`-byte + NO `.bak` | **No settings yet** (fresh bind-mount seed/defaults), NOT corrupt |
-| 2 | `0`-byte + `.bak` | `O_TRUNC` crash: restore (`0o600`, `fsync`, dir); bad `.bak` -> `ConfigCorrupt` (`DIFF-77`) |
-| 3 | `ENOENT` + valid `.bak` | Restore (`0o600`, `fsync`, dir); invalid `.bak` -> `ConfigCorrupt` (`DIFF-77`) |
-| 4 | Valid + `.bak`/`.tmp`/`.bak.tmp` | Unlink stale `.bak`/`.tmp`/`.bak.tmp` + `fsync` dir (keep `settings.json`) |
-| 5 | Corrupt non-empty + bad/no `.bak` | Fail closed (`ConfigCorrupt`, exit `1`, `DIFF-77`); keep files, no RPC |
-| 6 | Corrupt at `EBUSY` save time | Snapshot validated payload (not corrupt) -> `.bak.tmp` -> `.bak` -> `fsync` dir |
+| 1 | `ENOENT` + NO `.bak` | First start (no settings): seed `10`-key `0o600` (`entrypoint`) or defaults (`daemon`) |
+| 2 | `0`-byte + NO `.bak` | Fresh empty bind-mount (no settings yet): seed/defaults, NOT corrupt |
+| 3 | 0-B/corrupt + valid `.bak` | Restore `.bak`->pinned `(st_dev,st_ino)` (0o600, fsync), unlink `.bak`, dir fsync |
+| 4 | `ENOENT` + valid `.bak` | Interrupted write: restore `.bak` -> `settings.json` (`0o600`, `fsync`, dir `fsync`) |
+| 5 | Valid + stale `.bak`/`.tmp`/`.bak.tmp` | Unlink stale `.bak`/`.tmp`/`.bak.tmp` + dir `fsync` (keep valid) |
+| 6 | Corrupt+no/bad `.bak`; 0-B/ENOENT+bad `.bak` | `ConfigCorrupt` (`exit 1`,`DIFF-77`); keep files, no defaults/RPC |
+| 7 | `EBUSY` (valid) | Prior->`.bak.tmp` (`0o600`) fsync -> `.bak`+dir fsync -> `O_TRUNC`+fsync -> unlink+dir fsync |
+| 8 | `EBUSY` (empty/corrupt) | New->`.bak.tmp` (`0o600`) fsync->`.bak`+dir fsync->`O_TRUNC`+fsync->unlink+dir fsync |
 
-  Case 2 preserves the pinned `(st_dev, st_ino)` inode and unlinks `.bak`; Case 5 never applies defaults or binds RPC.
+  **Case 3** preserves the pinned `(st_dev, st_ino)` inode and unlinks `.bak`; **Case 6** fails closed
+  (`EngineError::ConfigCorrupt`) and never applies defaults or binds RPC.
 - **Cross-FS relocation (`src/disk/relocate.rs`)**: Same `st_dev` uses atomic `dirfd` `renameat` after cache flush
   and FD eviction. Cross-FS moves persist `<hash>.move.pending` in `config_dir` (`.tmp` + `fsync` + `renameat`),
   copy via confined `openat` + `fsync`, verify destination sizes, unlink sources, and remove `<hash>.move.pending`.

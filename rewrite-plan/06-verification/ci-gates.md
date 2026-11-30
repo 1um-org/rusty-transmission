@@ -67,6 +67,9 @@ cargo test -p tr-harness soak --locked --offline                       # W8-C1+
 
 ### `T2` (`2-8m`, Targeted Subsystem / Wave Gate on `amd64` + `arm64` — Zero T1/T2 Overlap)
 
+`T2` Docker gates (`swarm`, `docker-smoke`, `privacy-netns`) run on a Docker-capable Linux CI runner (or
+`rust:1.100.0-trixie` container with mounted `/var/run/docker.sock`) — no userns/seccomp override needed.
+
 Unified trigger: `cargo xtask tier t2 [--milestone <w0|w2..w7>]` (all `--locked --offline`):
 
 | Trigger (`W0..W7` / Subsystem) | Exact Gate Commands |

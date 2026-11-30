@@ -101,11 +101,13 @@
   pre-salts `{<40-hex><salt>}` before write, and uses `write_settings_atomic` for `EBUSY`-safe pinned-inode `.bak`
   rewrites. `config_load.rs` accepts caller-held `&ConfigLock` (never calls `acquire_config_lock` or
   `recover_settings_backup` — process-entry `entrypoint.rs`/`run.rs` already ran `recover_settings_backup` once),
-  treats `0`-byte/missing `settings.json` without `.bak` as fresh seed, fails closed `EngineError::ConfigCorrupt` on
-  non-empty corrupt JSON (`DIFF-77`), and uses `write_settings_atomic` for secret rewrites; `entrypoint_tests.rs` tests
-  interrupted `EBUSY` write recovery into same pinned inode before defaults/merges and dual-corrupt fail-closed exit `1`
-  (`0` defaults). `--healthcheck` probes TCP/IPv6/`unix:` `session_get` (`<=1` `409` retry; `401` exits `0` ONLY when
-  env creds absent), and exports `{entrypoint, healthcheck, #[doc(hidden)] config_load}` in `lib.rs`.
+  enforces canonical `Cases 1..8` in [concurrency-storage.md](../02-architecture/concurrency-storage.md) §5.3
+  (`Cases 1..2` fresh seed, `Case 5` stale cleanup, `Case 6` `DIFF-77` fail-closed `EngineError::ConfigCorrupt`),
+  and uses `write_settings_atomic` (`Cases 7..8`) for secret rewrites; `entrypoint_tests.rs` covers `Cases 1..8`
+  (`Cases 1..2` fresh seed, `Case 3` pinned-inode/`Case 4` `ENOENT` `.bak` restore before defaults/merges, `Case 5`
+  stale cleanup, `Case 6` fail-closed `EngineError::ConfigCorrupt` `exit 1` with `0` defaults/RPC bind, `Cases 7..8`
+  `EBUSY` snapshots). `--healthcheck` probes TCP/IPv6/`unix:` `session_get` (`<=1` `409` retry; `401` exits `0`
+  ONLY when env creds absent), and exports `{entrypoint, healthcheck, #[doc(hidden)] config_load}` in `lib.rs`.
 - **Verify (`T0`)**: `cargo test -p transmission-daemon entrypoint_tests --offline`
 
 ### `W6-B4` — `hyper` HTTP/1.1 + `unix:` RPC Server & 5-Stage Security Gate
@@ -169,10 +171,11 @@
   [image-rpc-contract.md](../03-current-port/image-rpc-contract.md),
   [06-verification.md](../06-verification.md), [ci-gates.md](../06-verification/ci-gates.md)
 - **Objective & Edge Cases**: Prove end-to-end `-d`/positional-arg `exit 1`, `PUID`/`PGID`, `TR_SETTING_*`, `0o600`,
-  `tests/entrypoint.rs` interrupted `EBUSY` write recovery before defaults/RPC AND dual-corrupt fail-closed exit `1`
-  with `0` RPC port bind, TCP/IPv6/`unix:` `401`/`409`/`200` healthcheck, Tr4/Tr5 batch/`gzip`, `unix:`
-  `<108B`/per-IP LRU/`404` XSS, `SIGHUP`/`<=8.0s` `SIGTERM`, plus `T2` `cargo xtask image` (`<=95M`/`<=8.5M`,
-  `DT_NEEDED`) and `sbom`.
+  `tests/entrypoint.rs` canonical `Cases 1..8` in [concurrency-storage.md](../02-architecture/concurrency-storage.md)
+  §5.3 (`Cases 1..2` fresh seed, `Case 3` pinned-inode/`Case 4` `ENOENT` `.bak` restore before defaults/RPC, `Case 5`
+  stale cleanup, `Case 6` fail-closed `EngineError::ConfigCorrupt` `exit 1` with `0` defaults/RPC bind, `Cases 7..8`
+  `EBUSY` snapshots), TCP/IPv6/`unix:` `401`/`409`/`200` healthcheck, Tr4/Tr5 batch/`gzip`, `unix:` `<108B`/per-IP
+  LRU/`404` XSS, `SIGHUP`/`<=8.0s` `SIGTERM`, plus `T2` `cargo xtask image` (`<=95M`/`<=8.5M`, `DT_NEEDED`) and `sbom`.
 - **Verify (`T0`)**:
 ```sh
 cargo test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --offline &&
