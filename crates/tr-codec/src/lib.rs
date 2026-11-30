@@ -6,6 +6,7 @@ pub mod clients;
 pub mod crypto;
 pub mod error;
 pub mod geometry;
+pub mod gzip;
 pub mod ip;
 pub mod json;
 pub mod metainfo;
@@ -14,6 +15,8 @@ pub mod resume;
 pub mod types;
 pub mod tzif;
 pub mod tzif_posix;
+pub mod upnp_xml;
+pub mod url;
 pub mod wildmat;
 pub mod wire;
 
@@ -29,3 +32,5 @@ mod crypto_tests;
 mod misc_tests;
 #[cfg(test)]
 mod types_tests;
+#[cfg(test)]
+mod url_gzip_tests;
