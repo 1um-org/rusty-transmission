@@ -199,7 +199,7 @@ const MIME_TYPES: &[(&str, &str)] = &[
     ("mp4", "video/mp4"),
     ("mkv", "video/x-matroska"),
     ("avi", "video/x-msvideo"),
-    ("flac", "audio/flac"),
+    ("flac", "audio/x-flac"),
     ("ogg", "audio/ogg"),
     ("wav", "audio/x-wav"),
     ("iso", "application/x-iso9660-image"),
