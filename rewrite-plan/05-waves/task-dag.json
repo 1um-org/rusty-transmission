@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 267,
-    "loc_budget": 46510,
+    "rs_files": 268,
+    "loc_budget": 46610,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -882,6 +882,10 @@
         {
           "path": "crates/tr-engine/src/disk/disk_confine_tests.rs",
           "loc": 200
+        },
+        {
+          "path": "crates/tr-engine/src/disk/disk_confine_io_tests.rs",
+          "loc": 100
         }
       ],
       "owns_non_rust": [],

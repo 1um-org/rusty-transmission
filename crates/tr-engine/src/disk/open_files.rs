@@ -1,0 +1,185 @@
+#![allow(clippy::disallowed_types)]
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::path::Path;
+use std::sync::Arc;
+
+use nix::errno::Errno;
+use nix::fcntl::OFlag;
+
+use super::confined_fs::single_component;
+use super::prealloc::Preallocation;
+use super::{ConfinedDir, FileIdentity, FileOpenOptions};
+use crate::error::EngineError;
+use crate::seams::PrivacyProfile;
+
+pub const MAX_OPEN_FILES: usize = 32;
+
+/// An open file shared for the duration of a positioned I/O operation.
+#[derive(Debug, Clone)]
+pub struct SharedFd(Arc<File>);
+
+impl SharedFd {
+    pub fn as_file(&self) -> &File {
+        &self.0
+    }
+}
+
+impl AsFd for SharedFd {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+pub struct OpenFileRequest<'a> {
+    pub root: &'a ConfinedDir,
+    pub path: &'a Path,
+    pub writable: bool,
+    pub expected_len: u64,
+    pub preallocation: Preallocation,
+    pub profile: PrivacyProfile,
+}
+
+type Key = (u64, u32);
+
+#[derive(Debug)]
+struct Entry {
+    key: Key,
+    file: SharedFd,
+    writable: bool,
+}
+
+/// The storage owner's bounded cache, ordered from least to most recently used.
+#[derive(Debug, Default)]
+pub struct OpenFiles {
+    entries: VecDeque<Entry>,
+}
+
+impl OpenFiles {
+    pub fn new() -> Self {
+        Self {
+            entries: VecDeque::with_capacity(MAX_OPEN_FILES),
+        }
+    }
+
+    pub fn get_cached(&mut self, torrent_id: u64, index: u32, writable: bool) -> Option<SharedFd> {
+        let key = (torrent_id, index);
+        let position = self.position(key)?;
+        let entry = self.entries.remove(position)?;
+        let file = (!writable || entry.writable).then(|| entry.file.clone());
+        self.entries.push_back(entry);
+        file
+    }
+
+    pub fn get_or_open(
+        &mut self,
+        torrent_id: u64,
+        index: u32,
+        request: OpenFileRequest<'_>,
+    ) -> Result<SharedFd, EngineError> {
+        if let Some(file) = self.get_cached(torrent_id, index, request.writable) {
+            return Ok(file);
+        }
+        self.close_file(torrent_id, index);
+        let (file, writable) = open_file(request)?;
+        let file = SharedFd(Arc::new(file));
+        if self.entries.len() == MAX_OPEN_FILES {
+            self.entries.pop_front();
+        }
+        self.entries.push_back(Entry {
+            key: (torrent_id, index),
+            file: file.clone(),
+            writable,
+        });
+        Ok(file)
+    }
+
+    pub fn close_file(&mut self, torrent_id: u64, index: u32) {
+        if let Some(position) = self.position((torrent_id, index)) {
+            self.entries.remove(position);
+        }
+    }
+
+    pub fn close_torrent(&mut self, torrent_id: u64) {
+        self.entries.retain(|entry| entry.key.0 != torrent_id);
+    }
+
+    pub fn close_all(&mut self) {
+        self.entries.clear();
+    }
+
+    fn position(&self, key: Key) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.key == key)
+    }
+}
+
+fn options(flags: OFlag) -> FileOpenOptions {
+    FileOpenOptions::new(flags, 0o666)
+}
+
+fn open_file(request: OpenFileRequest<'_>) -> Result<(File, bool), EngineError> {
+    let OpenFileRequest {
+        root,
+        path,
+        writable,
+        expected_len,
+        preallocation,
+        profile,
+    } = request;
+    if !writable {
+        let (file, identity) = root.open_file(path, options(OFlag::O_RDONLY), profile)?;
+        if file.metadata()?.len() <= expected_len {
+            return Ok((file, false));
+        }
+        let (file, reopened) = root.open_file(path, options(OFlag::O_RDWR), profile)?;
+        if identity != reopened {
+            return Err(EngineError::PathEscape(path.into()));
+        }
+        file.set_len(expected_len)?;
+        return Ok((file, true));
+    }
+
+    let parent = path
+        .parent()
+        .ok_or_else(|| EngineError::PathEscape(path.into()))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| EngineError::PathEscape(path.into()))?;
+    if path.as_os_str().as_encoded_bytes().ends_with(b"/") {
+        return Err(EngineError::PathEscape(path.into()));
+    }
+    let name = single_component(Path::new(name))?;
+    let parent_dir = (!parent.as_os_str().is_empty())
+        .then(|| root.create_subdir_all(parent, profile))
+        .transpose()?;
+    let dir = parent_dir.as_ref().unwrap_or(root);
+    let create = OFlag::O_RDWR | OFlag::O_CREAT;
+    match dir.open_file(name, options(create | OFlag::O_EXCL), profile) {
+        Ok((file, identity)) => {
+            if let Err(error) = preallocation.apply(&file, expected_len) {
+                discard_created(dir, name, identity);
+                return Err(error.into());
+            }
+            Ok((file, true))
+        }
+        Err(EngineError::Io(error)) if error.raw_os_error() == Some(Errno::EEXIST as i32) => {
+            let (file, _) = dir.open_file(name, options(create), profile)?;
+            if file.metadata()?.len() > expected_len {
+                file.set_len(expected_len)?;
+            }
+            Ok((file, true))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn discard_created(dir: &ConfinedDir, name: &std::ffi::OsStr, identity: FileIdentity) {
+    // Leave a replacement entry alone if another process changed the name.
+    if let Ok(stat) = dir.stat_entry(name, false)
+        && FileIdentity::from(&stat) == identity
+    {
+        let _ = dir.unlink(name);
+    }
+}

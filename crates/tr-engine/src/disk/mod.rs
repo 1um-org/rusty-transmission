@@ -5,7 +5,13 @@ use std::path::PathBuf;
 use tr_codec::InfoHash;
 
 pub mod confined_fs;
+pub mod inout;
 pub mod lock;
+pub mod open_files;
+pub mod prealloc;
+
+#[cfg(test)]
+mod disk_confine_tests;
 
 pub use crate::spawner::DiskJobKind;
 pub use confined_fs::{ConfinedDir, FileIdentity, FileOpenOptions};
