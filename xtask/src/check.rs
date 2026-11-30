@@ -98,7 +98,12 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
     }
     let cl = "clippy --workspace --all-targets -- -D warnings";
     sh(r, cl, off, false)?;
-    sh(r, "test --workspace --lib --bins", off, true)?;
+    let tc = if r.join("crates/tr-codec/src/lib.rs").exists() || r.join("src/lib.rs").exists() {
+        "test --workspace --lib --bins"
+    } else {
+        "test --workspace --bins"
+    };
+    sh(r, tc, off, true)?;
     if crate::check_dag::card_reached(r, card, "W1-C1")? {
         if !r.join("crates/tr-codec/tests").is_dir() {
             return Err("missing `crates/tr-codec/tests`".into());
