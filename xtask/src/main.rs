@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+mod audit;
 mod check;
 mod check_dag;
 mod lexer;
@@ -33,7 +34,7 @@ fn dispatch() -> Result<(), String> {
         "check-dag" => {
             parse_opt(args, "--through-card").and_then(|c| check_dag::run(&root, c.as_deref()))
         }
-        "audit" => reject_extra(args).and(Err("audit: W0-B4".into())),
+        "audit" => reject_extra(args).and_then(|()| audit::run(&root)),
         "tls-floor" => parse_flag(args, "--build-oracle").and(Err("tls-floor: W0-B5".into())),
         "sbom" => parse_flag(args, "--check").and(Err("sbom: W6-B1".into())),
         "image" => reject_extra(args).and(Err("image: W6-B1".into())),
