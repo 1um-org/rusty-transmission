@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`147` `.rs` files, `24,395`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,880`L) and the Grand Workspace Rollup (`265` `.rs` / `46,275`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`148` `.rs` files, `24,570`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`266` `.rs` / `46,450`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,9 +16,9 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`43` src + `11` unit + `11` integ = `65` `.rs`, `11,395`L, `W1`)
+## 1. `crates/tr-codec` (`43` src + `11` unit + `12` integ = `66` `.rs`, `11,570`L, `W1`)
 
-`tests/` (`11` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
+`tests/` (`12` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
 needing assets omit `mod common;` to satisfy `dead-code-ban`).
 
@@ -85,11 +85,12 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/magnet.rs` | Upstream `magnet-metainfo-test` parity suite | 155 |
 | `tests/resume.rs` | Upstream `resume-test` & `api-compat-test` binary fixtures (`include_bytes!`) | 170 |
 | `tests/compat.rs` | Upstream `api-compat-test`, `settings-test`, `quark-test`, `rpc-test` parity | 180 |
+| `tests/compat/rpc_vectors.rs` | Upstream JSON-RPC compat & error vectors (`compat.rs` `>300`L split) | 175 |
 | `tests/blocklist.rs` | Upstream `blocklist-test` binary v3 and text range parity | 155 |
 | `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
-| **Subtotal (`65` files)** | **`43` src (`7,515`L) + `11` unit (`2,110`L) + `11` integ (`1,770`L)** | **11,395** |
+| **Subtotal (`66` files)** | **`43` src (`7,515`L) + `11` unit (`2,110`L) + `12` integ (`1,945`L)** | **11,570** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.

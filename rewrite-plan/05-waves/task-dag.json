@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 265,
-    "loc_budget": 46275,
+    "rs_files": 266,
+    "loc_budget": 46450,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -740,6 +740,10 @@
         {
           "path": "crates/tr-codec/tests/compat.rs",
           "loc": 180
+        },
+        {
+          "path": "crates/tr-codec/tests/compat/rpc_vectors.rs",
+          "loc": 175
         },
         {
           "path": "crates/tr-codec/tests/blocklist.rs",
