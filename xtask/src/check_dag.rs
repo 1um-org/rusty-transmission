@@ -66,14 +66,26 @@ fn reach_map(arr: &[Value]) -> Result<Reach<'_>, String> {
     Ok((idx, anc, deps))
 }
 
-fn run_with(root: &Path, thru: Option<&str>, exp: [u64; 4]) -> Result<(), String> {
+fn run_with(root: &Path, thru: Option<&str>, bounds: [u64; 4]) -> Result<(), String> {
     let v = read_dag(root)?;
-    let (t, arr, [er, el, en, ec]) = (v.get("totals").ok_or("totals")?, arr_f(&v, "cards")?, exp);
-    let ks = ["rs_files", "loc_budget", "non_rust_files", "cards"];
+    let (t, arr, [min_rs, min_loc, exact_nr, exact_cards]) = (
+        v.get("totals").ok_or("totals")?,
+        arr_f(&v, "cards")?,
+        bounds,
+    );
+    let (Ok(hdr_rs), Ok(hdr_loc)) = (u64_f(t, "rs_files"), u64_f(t, "loc_budget")) else {
+        return Err("rule 3: header/totals".into());
+    };
     let hdr = u64_f(&v, "schema_version")? == 2
         && str_vec(&v, "waves")? == WAVES
-        && ks.iter().zip(exp).all(|(k, e)| u64_f(t, k) == Ok(e));
-    req!(hdr && arr.len() as u64 == ec, "rule 3: header/totals");
+        && hdr_rs >= min_rs
+        && hdr_loc >= min_loc
+        && u64_f(t, "non_rust_files") == Ok(exact_nr)
+        && u64_f(t, "cards") == Ok(exact_cards);
+    req!(
+        hdr && arr.len() as u64 == exact_cards,
+        "rule 3: header/totals"
+    );
     let n = arr.len();
     let (idx, anc, deps) = reach_map(arr)?;
     let (mut cards, mut rs, mut nr, mut locs) = (vec![], HashSet::new(), HashSet::new(), 0u64);
@@ -100,7 +112,7 @@ fn run_with(root: &Path, thru: Option<&str>, exp: [u64; 4]) -> Result<(), String
         tc.extend(mods.iter().copied());
         cards.push((id, wave, ph, mods, ow, tc));
     }
-    let ok3 = [rs.len() as u64, locs, nr.len() as u64] == [er, el, en];
+    let ok3 = [rs.len() as u64, locs, nr.len() as u64] == [hdr_rs, hdr_loc, exact_nr];
     req!(ok3, "rule 3: manifest totals");
     for (i, (ds, &(id, w, ph, ..))) in deps.iter().zip(&cards).enumerate() {
         let ok0 = (ph == "A" && ds.is_empty() && id == "W0-A1") || !ds.is_empty();
@@ -220,6 +232,13 @@ mod tests {
         fs::write(d.join("rewrite-plan/05-waves/task-dag.json"), j).map_err(|e| format!("{e}"))?;
         Ok(Tmp(d))
     }
+    fn err_has(res: Result<(), String>, needle: &str) -> Result<(), String> {
+        let err = res.err().ok_or_else(|| format!("expected `{needle}`"))?;
+        if !err.contains(needle) {
+            return Err(format!("expected `{needle}` in `{err}`"));
+        }
+        Ok(())
+    }
     #[test]
     fn real_dag_and_rules() -> Result<(), String> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("r")?;
@@ -238,8 +257,28 @@ mod tests {
         f([1, 10, 0, 1], "A0|{'path':'vendor/a.rs','loc':10}||");
         f([0, 0, 1, 1], "A0||'bad.sh'|");
         f([0, 0, 2, 1], "A0||'Cargo.toml'|");
-        let bt = mk([0, 0, 0, 1], "A0|||")?;
-        assert!(run_with(&bt.0, Some("W0-A1"), [0, 0, 1, 1]).is_err());
+        const HDR: &str = "rule 3: header/totals";
+        const TOT: &str = "rule 3: manifest totals";
+        const A_9: &str = "A0|{'path':'a.rs','loc':9}||";
+        const A_10: &str = "A0|{'path':'a.rs','loc':10}||";
+        for (tot, spec, bounds, needle) in [
+            ([0, 0, 0, 1], "A0|||", [0, 0, 1, 1], HDR),
+            ([0, 10, 0, 1], "A0|||", [1, 10, 0, 1], HDR),
+            ([1, 9, 0, 1], A_9, [1, 10, 0, 1], HDR),
+            ([2, 10, 0, 1], A_10, [1, 10, 0, 1], TOT),
+            ([1, 20, 0, 1], A_10, [1, 10, 0, 1], TOT),
+        ] {
+            let td = mk(tot, spec)?;
+            err_has(run_with(&td.0, Some("W0-A1"), bounds), needle)?;
+        }
+        let grow = mk(
+            [2, 20, 0, 1],
+            "A0|{'path':'a.rs','loc':10},{'path':'b.rs','loc':10}||",
+        )?;
+        fs::write(grow.0.join("a.rs"), "").map_err(|e| format!("{e}"))?;
+        fs::write(grow.0.join("b.rs"), "").map_err(|e| format!("{e}"))?;
+        run_with(&grow.0, Some("W0-A1"), [1, 10, 0, 1])?;
+        run_with(&grow.0, None, [1, 10, 0, 1])?;
         let sd = "A1;W0-B1|W0|B|'W0-A1'|||;W0-C1|W0|C|'W0-B1'||'Cargo.toml'|;W8-C1|W8|C|'W0-C1'|||";
         let d = mk([1, 10, 1, 4], sd)?;
         let chk = |c| run_with(&d.0, c, [1, 10, 1, 4]);

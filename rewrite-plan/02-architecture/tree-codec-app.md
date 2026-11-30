@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`140` `.rs` files, `23,060`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,880`L) and the Grand Workspace Rollup (`258` `.rs` / `44,940`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`141` `.rs` files, `23,330`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`259` `.rs` / `45,210`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,7 +16,7 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`38` src + `10` unit + `10` integ = `58` `.rs`, `10,060`L, `W1`)
+## 1. `crates/tr-codec` (`39` src + `10` unit + `10` integ = `59` `.rs`, `10,330`L, `W1`)
 
 `tests/` (`10` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
@@ -26,7 +26,8 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 |---|---|---:|
 | `src/lib.rs` | Crate root (`#![forbid(unsafe_code)]`), module exports, zero I/O deps | 65 |
 | `src/error.rs` | Typed `CodecError` (`Truncated`, `Invalid`, `TooDeep`, `TooLarge`, `Unsupported`) | 115 |
-| `src/types.rs` | `InfoHash`, `InfoHashV2`, `PeerId`, `SocketAddr4/6`, `IpCidr` (`~40`L `std`), `Piece`/`Block` | 215 |
+| `src/types.rs` | `InfoHash`, `InfoHashV2`, `PeerId`, `Port`, `CompactAddr`, `BoundedBody`, `Style` | 260 |
+| `src/ip.rs` | `IpAddr`, `SocketAddr4/6`, `IpCidr`, IPv4/IPv6 parsers (`~40`L, pure Rust) | 225 |
 | `src/bitfield.rs` | Piece `Bitfield` with `have_all`/`none` hints and `UB-bitfield-001`/`BUG-05` guards | 205 |
 | `src/geometry.rs` | `BlockInfo` piece/block spans and `UB-file_piece_map-001` safe offset mapping | 165 |
 | `src/wildmat.rs` | Wildmat `?`, `*`, `[]`, `[^...]` matcher with `ABORT` quadratic guard | 120 |
@@ -82,7 +83,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
-| **Subtotal (`58` files)** | **`38` src (`6,545`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,060** |
+| **Subtotal (`59` files)** | **`39` src (`6,815`L) + `10` unit (`1,845`L) + `10` integ (`1,670`L)** | **10,330** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.

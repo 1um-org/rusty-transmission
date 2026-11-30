@@ -1,24 +1,24 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
 **SSOT** for the `crates/tr-engine` `.rs` manifest (`118` `.rs` files, `21,880`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`258` `.rs` files, `44,940`L). For the `>300`L split protocol and non-engine crate
+Rollup across all `5+1` crates (`259` `.rs` files, `45,210`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `258` `.rs` Files, `44,940`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `259` `.rs` Files, `45,210`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
-| `tr-codec` | `crates/tr-codec` | Product lib | 38 | 10 | 10 | 58 | 10,060 |
+| `tr-codec` | `crates/tr-codec` | Product lib | 39 | 10 | 10 | 59 | 10,330 |
 | `tr-engine` | `crates/tr-engine` | Product lib | 89 | 19 | 10 | 118 | 21,880 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
-| **Product Subtotal** | — | — | **152** | **34** | **26** | **212** | **38,430** |
+| **Product Subtotal** | — | — | **153** | **34** | **26** | **213** | **38,700** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 2 | 0 | 13 | 2,210 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **5** | **0** | **46** | **6,510** |
-| **Grand Total** | — | **5+1 crates** | **193** | **39** | **26** | **258** | **44,940** |
+| **Grand Total** | — | **5+1 crates** | **194** | **39** | **26** | **259** | **45,210** |
 
 ## 2. `crates/tr-engine` (`89` src + `19` unit + `10` integ = `118` `.rs`, `21,880`L, `W2..W5`)
 

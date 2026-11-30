@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 258,
-    "loc_budget": 44940,
+    "rs_files": 259,
+    "loc_budget": 45210,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -270,7 +270,11 @@
         },
         {
           "path": "crates/tr-codec/src/types.rs",
-          "loc": 215
+          "loc": 260
+        },
+        {
+          "path": "crates/tr-codec/src/ip.rs",
+          "loc": 225
         },
         {
           "path": "crates/tr-codec/src/types_tests.rs",
