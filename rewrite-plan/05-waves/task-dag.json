@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 266,
-    "loc_budget": 46450,
+    "rs_files": 267,
+    "loc_budget": 46510,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -166,6 +166,10 @@
         {
           "path": "xtask/src/audit.rs",
           "loc": 170
+        },
+        {
+          "path": "xtask/src/audit_tests.rs",
+          "loc": 60
         }
       ],
       "owns_non_rust": [],

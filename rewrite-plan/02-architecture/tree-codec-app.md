@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`148` `.rs` files, `24,570`L total). For `crates/tr-engine` (`118`
-`.rs` / `21,880`L) and the Grand Workspace Rollup (`266` `.rs` / `46,450`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`149` `.rs` files, `24,630`L total). For `crates/tr-engine` (`118`
+`.rs` / `21,880`L) and the Grand Workspace Rollup (`267` `.rs` / `46,510`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -139,7 +139,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
 | **Subtotal (`36` files)** | **`25` src (`4,485`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,490** |
 
-## 3. `xtask` (`11` src + `2` unit + `0` integ = `13` `.rs`, `2,210`L, `W0` & `W6`)
+## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 
 | Path (`xtask/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -154,9 +154,10 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/tls_floor.rs` | W0 probe (incl. `fuzz/`) + `amd64`/`arm64` QEMU `rustls-graviola` floor test | W0 | 195 |
 | `src/check_tests.rs` | Unit: line/unsafe, clippy-allow-audit, "phase-a", build.rs, non-Rust, tier t3 fuzz | W0 | 165 |
 | `src/rules_tests.rs` | Unit tests: `ENGINE_RULES` DAG, codec purity, `audit`, and `task-dag.json` | W0 | 180 |
+| `src/audit_tests.rs` | Unit tests: manifest allowlist, weak/active optional metadata, unsafe count | W0 | 60 |
 | `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
-| **Subtotal (`13` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `2` unit (`345`)** | **W0/W6** | **2,210** |
+| **Subtotal (`14` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `3` unit (`405`)** | **W0/W6** | **2,270** |
 
 ## 4. `crates/tr-harness` (`17` src + `3` unit + `0` integ = `20` `.rs`, `3,515`L, `W7` & `W8`)
 

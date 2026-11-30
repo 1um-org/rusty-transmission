@@ -167,6 +167,28 @@ fn arr<'a>(v: Option<&'a Value>, k: &str) -> Result<&'a Vec<Value>, String> {
 fn gs<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
+fn edge_active(p: &Value, n: &Value, dn: &str) -> bool {
+    let mut ks = Vec::new();
+    for x in arr(Some(p), "dependencies").into_iter().flatten() {
+        if gs(x, "name") == dn && x.get("kind").is_some_and(|v| v.is_null() || v == "build") {
+            if x.get("optional") != Some(&Value::Bool(true)) {
+                return true;
+            }
+            ks.push(x.get("rename").and_then(Value::as_str).unwrap_or(dn));
+        }
+    }
+    let fs = |v, k| arr(v, k).into_iter().flatten().filter_map(Value::as_str);
+    let hit = |k: &str, t: &str| {
+        t == k
+            || t.strip_prefix("dep:") == Some(k)
+            || t.strip_prefix(k).is_some_and(|r| r.starts_with('/'))
+    };
+    ks.is_empty()
+        || fs(Some(n), "features").any(|f| {
+            ks.iter()
+                .any(|&k| f == k || fs(p.get("features"), f).any(|t| hit(k, t)))
+        })
+}
 fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, String> {
     let pkgs = arr(Some(val), "packages")?;
     let mems = arr(Some(val), "workspace_members")?;
@@ -197,8 +219,10 @@ fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, Strin
                     dirs.insert(d.to_path_buf());
                 }
             }
+            let pn = pmap.get(id).zip(nmap.get(id));
             for d in arr(nmap.get(id).copied(), "deps").into_iter().flatten() {
-                if arr(Some(d), "dep_kinds").is_ok_and(|ks| ks.iter().any(ok)) {
+                let act = pn.is_none_or(|(p, n)| edge_active(p, n, nm(gs(d, "pkg"))));
+                if act && arr(Some(d), "dep_kinds").is_ok_and(|ks| ks.iter().any(ok)) {
                     stack.extend(d.get("pkg").and_then(Value::as_str));
                 }
             }
@@ -247,47 +271,5 @@ fn count_vendor_unsafe(dirs: &HashSet<PathBuf>) -> Result<usize, String> {
     Ok(tot)
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn audit_checks() -> Result<(), String> {
-        let ok = "[dependencies]\nserde=\"1\"\ntokio={features=[\"rt\"]}\n[target.'cfg(unix)'.dependencies]\nnix=\"0.31\"\n[dependencies.j]\npackage=\"serde_json\"\n";
-        assert!(check_manifest_str("ok", ok).is_ok());
-        for b in "[dependencies]\nchrono=\"0.4\"|[dependencies]\ntokio={features=[\"rt-multi-thread\"]}|[dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|[workspace.dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|[features]\nmt=[\"tokio/rt-multi-thread\"]".split('|') {
-            assert!(check_manifest_str("bad", b).is_err());
-        }
-        let j = |nm: &str, lnk: &str, k: &str| -> Result<HashSet<PathBuf>, String> {
-            let v: Value = serde_json::from_str(&format!(r#"{{"packages":[{{"id":"a","name":"tr-engine"}},{{"id":"d","name":"{nm}","source":"r","links":{lnk},"manifest_path":"/v/{nm}/C"}}],"workspace_members":["a"],"resolve":{{"nodes":[{{"id":"a","deps":[{{"pkg":"d","dep_kinds":[{{"kind":{k}}}]}}]}}]}}}}"#)).map_err(se)?;
-            check_metadata_json(&v, "x")
-        };
-        assert!(j("serde", "null", "null")?.contains(Path::new("/v/serde")));
-        assert!(j("ring", "null", "\"dev\"")?.is_empty());
-        assert!(j("cc", "null", "\"build\"").is_err() && j("foo-sys", "null", "null").is_err());
-        assert!(j("windows-sys", "null", "null").is_err() && j("foo", "\"ssl\"", "null").is_err());
-        let u: Value = serde_json::from_str(r#"{"packages":[{"id":"a","name":"tr-engine"},{"id":"z","name":"ring","source":"r"}],"workspace_members":["a"],"resolve":{"nodes":[{"id":"a","deps":[]},{"id":"z","deps":[]}]}}"#).map_err(se)?;
-        assert!(check_metadata_json(&u, "x")?.is_empty());
-        let big = |n: usize| -> Result<Value, String> {
-            let (mut ps, mut ds) = (String::new(), String::new());
-            for i in 0..n {
-                let c = if i > 0 { "," } else { "" };
-                ps += &format!(r#",{{"id":"d{i}","name":"d{i}","source":"r"}}"#);
-                ds += &format!(r#"{c}{{"pkg":"d{i}","dep_kinds":[{{"kind":null}}]}}"#);
-            }
-            serde_json::from_str(&format!(r#"{{"packages":[{{"id":"a","name":"tr-engine"}}{ps}],"workspace_members":["a"],"resolve":{{"nodes":[{{"id":"a","deps":[{ds}]}}]}}}}"#)).map_err(se)
-        };
-        assert!(check_metadata_json(&big(68)?, "x").is_ok());
-        assert!(check_metadata_json(&big(69)?, "x").is_err());
-        let lk = "[[package]]\nname = \"windows-sys\"\nversion = \"0.59.0\"\n";
-        assert_eq!(inventory_lock_windows_sys(lk), ["0.59.0"]);
-        let tmp = mktmp()?;
-        for x in "ok/src|// unsafe\n/* unsafe */\nlet unsafe_var = 1;\nunsafe { }\n@inactive/src|unsafe {}\n@ok/tests|unsafe {}\n".split('@') {
-            if let Some((d, b)) = x.split_once('|') { fs::create_dir_all(tmp.0.join(d)).map_err(se)?; fs::write(tmp.0.join(d).join("lib.rs"), b).map_err(se)?; }
-        }
-        let dirs = HashSet::from([tmp.0.join("ok"), tmp.0.join("missing")]);
-        assert_eq!(count_vendor_unsafe(&dirs)?, 1);
-        let rw = rewrite_deny_db_path("db-path = \"x\"\n", Path::new("C:\\tmp\\d"))?;
-        assert_eq!(rw, "db-path = \"C:\\\\tmp\\\\d\"\n");
-        Ok(())
-    }
-}
+#[path = "audit_tests.rs"]
+mod tests;
