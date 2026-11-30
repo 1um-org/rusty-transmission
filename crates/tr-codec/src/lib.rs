@@ -2,6 +2,7 @@
 
 pub mod bencode;
 pub mod bitfield;
+pub mod blocklist;
 pub mod clients;
 pub mod compat;
 pub mod crypto;
@@ -35,6 +36,8 @@ mod compat_tests;
 mod crypto_tests;
 #[cfg(test)]
 mod misc_tests;
+#[cfg(test)]
+mod resume_blocklist_tests;
 #[cfg(test)]
 mod types_tests;
 #[cfg(test)]

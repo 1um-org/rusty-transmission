@@ -1,4 +1,7 @@
+pub mod codec;
+
 pub use crate::Style;
+pub use codec::{decode, decode_fields, encode};
 
 /// Bitmask constants selecting which resume fields to load or save.
 pub mod fields {
@@ -39,6 +42,42 @@ pub struct ResumeShape<'a> {
     pub block_count: u32,
 }
 
+/// Per-direction speed limit settings stored in a resume file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SpeedLimitResume {
+    pub speed_bps: Option<u64>,
+    pub use_speed_limit: Option<bool>,
+    pub use_global_speed_limit: Option<bool>,
+}
+
+/// Per-torrent ratio limit settings stored in a resume file.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RatioLimitResume {
+    pub ratio_limit: Option<f64>,
+    pub ratio_mode: Option<u8>,
+}
+
+/// Per-torrent idle limit settings stored in a resume file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct IdleLimitResume {
+    pub idle_limit: Option<u16>,
+    pub idle_mode: Option<u8>,
+}
+
+/// Remembered IPv4 peer endpoint and PEX flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResumePeer4 {
+    pub addr: crate::SocketAddr4,
+    pub flags: u8,
+}
+
+/// Remembered IPv6 peer endpoint and PEX flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResumePeer6 {
+    pub addr: crate::SocketAddr6,
+    pub flags: u8,
+}
+
 /// Decoded or pending torrent resume state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResumeData {
@@ -46,12 +85,11 @@ pub struct ResumeData {
     pub uploaded: Option<u64>,
     pub corrupt: Option<u64>,
     pub paused: Option<bool>,
-    pub blocks_raw: Option<Vec<u8>>,
-    pub blocks_all: Option<bool>,
-    pub blocks_none: Option<bool>,
+    pub pieces: Option<crate::bitfield::Bitfield>,
+    pub blocks: Option<crate::bitfield::Bitfield>,
+    pub mtimes: Vec<i64>,
     pub dnd: Vec<bool>,
     pub file_priorities: Vec<i8>,
-    pub time_checked: Vec<i64>,
     pub bandwidth_priority: Option<i8>,
     pub download_dir: Option<String>,
     pub incomplete_dir: Option<String>,
@@ -67,8 +105,13 @@ pub struct ResumeData {
     pub sequential_download: Option<bool>,
     pub sequential_download_from_piece: Option<u32>,
     pub filenames: Vec<String>,
-    pub peers_v4: Vec<u8>,
-    pub peers_v6: Vec<u8>,
+    pub speed_limit_up: Option<SpeedLimitResume>,
+    pub speed_limit_down: Option<SpeedLimitResume>,
+    pub ratio_limit: Option<RatioLimitResume>,
+    pub idle_limit: Option<IdleLimitResume>,
+    pub peers_v4: Vec<ResumePeer4>,
+    pub peers_v6: Vec<ResumePeer6>,
+    pub fields_loaded: u64,
 }
 
 /// Returns the modern hash-based resume filename (`<info_hash>.resume`).
