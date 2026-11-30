@@ -1,6 +1,0 @@
-peer_msgs: test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1093 filtered out; finished in 3.80s
-handshake_test: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1103 filtered out; finished in 1.96s
-peer_msgs_test: test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1093 filtered out; finished in 3.82s
-bug09: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1107 filtered out; finished in 0.00s
-peer_io: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1107 filtered out; finished in 1.01s
-peer_socket: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1106 filtered out; finished in 0.00s

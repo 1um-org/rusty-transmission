@@ -1,5 +1,0 @@
-== building linux/arm64 -> c18-rusty-transmission/transmission:arm64 (log: ci-logs/docker-build-p5-arm64.log)
-docker-build: commit=12775c3306167208c2ebe53416007dcf471f4ad0 dirty=dirty
-c18-rusty-transmission/transmission:arm64 id=sha256:75aa420e864b3e0540a5d979ace3ec34928cb82357e67ce96f77db0ccf2fcce9 size=125465621 bytes (125.5 MB) build=45s
-latest -> c18-rusty-transmission/transmission:arm64 (host-native arm64)
-transmission-daemon 4.1.4 (0)

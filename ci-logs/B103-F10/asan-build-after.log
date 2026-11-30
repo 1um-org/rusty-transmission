@@ -1,5 +1,0 @@
-=== asan build 2026-11-22T13:19:00Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.62s
-test binaries: 51

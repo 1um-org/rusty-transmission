@@ -1,8 +1,0 @@
-4974c4974
-<         tr_session::setSettings__2(this, tr_session__Settings::new__2(settings), force);
----
->         tr_session_alt_speeds::load(std::ptr::addr_of_mut!((*this).alt_speeds_), tr_session_alt_speeds__Settings::new__2(settings));
-4978c4978
-<         tr_session_alt_speeds::load(std::ptr::addr_of_mut!((*this).alt_speeds_), tr_session_alt_speeds__Settings::new__2(settings));
----
->         tr_session::setSettings__2(this, tr_session__Settings::new__2(settings), force);

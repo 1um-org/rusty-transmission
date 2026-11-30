@@ -1,5 +1,0 @@
-== harness: 2 distinct sites, 4192 bytes
-      1 obj     4096 B  in  1 file(s)  libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
-      3 obj       96 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:605
-== rust-project: 1 distinct sites, 128 bytes
-      1 obj      128 B  in  1 file(s)  libtransmission::widget::Widget::new @ widget.rs:77

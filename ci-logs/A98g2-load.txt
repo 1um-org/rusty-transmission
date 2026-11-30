@@ -1,8 +1,0 @@
-hang start 23:46  up 81 days, 10:31, 3 users, load averages: 6.93 6.91 10.37
-hang end  1:22  up 81 days, 12:08, 3 users, load averages: 2.76 5.89 7.45
-gpe start  1:22  up 81 days, 12:08, 3 users, load averages: 2.80 5.79 7.40
-gpe end  1:27  up 81 days, 12:13, 3 users, load averages: 4.04 5.46 6.87
-grpc start  1:27  up 81 days, 12:13, 3 users, load averages: 3.64 5.33 6.81
-grpc end  1:42  up 81 days, 12:28, 3 users, load averages: 16.12 9.80 8.31
-gs start  1:42  up 81 days, 12:28, 3 users, load averages: 13.01 9.56 8.27
-gs end  3:11  up 81 days, 13:57, 3 users, load averages: 2.46 4.59 9.13

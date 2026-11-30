@@ -1,6 +1,0 @@
-RW-19d (107-C19d) unsafe booking per D-685 (scripts/count-unsafe.sh; base d55e5221 = 2322, docs/audit/batches/A106/I2-count-unsafe.log)
-group A (db97187c): tr_utp.rs 37 -> 40 (+3: restart_timer unsafe fn, allowsUTP block, utp_timer block; one block per operation, D-19062); net.rs 4, peer_io.rs 133, bandwidth.rs 4 unchanged
-group B (385e764e): session.rs 288 -> 290 (+2: getBandwidthGroup unsafe fn and its field-place block; J and K add no block), rpcimpl.rs 26 -> 27 (+1: groupSet call); torrent.rs 202 unchanged
-production total +6 (D-19062 Q1 +6 form); no merged blocks
-tests: rw19d_regress.rs +4 (0dacff0a), rw19d_model.rs +9 (4e823735)
-TOTAL 2322 -> 2341 (C19d-count-unsafe.log), SAFETY lines complete (rc 0)

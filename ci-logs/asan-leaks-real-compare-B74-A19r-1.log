@@ -1,5 +1,0 @@
-files with leaks: 60
-== harness: 6 distinct sites, 20004 bytes
-== harness-test: 2 distinct sites, 4312 bytes
-== other: 1 distinct sites, 14681 bytes
-== rust-project: 1 distinct sites, 184 bytes

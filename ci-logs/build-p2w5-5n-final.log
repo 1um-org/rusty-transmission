@@ -1,7 +1,0 @@
-# cmd: scripts/dev.sh timeout 1500 cargo build --workspace --all-targets
-   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-   Compiling utils v0.1.0 (/w/crates/utils)
-   Compiling daemon v0.1.0 (/w/crates/daemon)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.59s
-rc=0

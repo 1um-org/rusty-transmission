@@ -1,16 +1,25 @@
 [workspace]
 resolver = "2"
-# Only the Cargo crates under tools/ are members; the other tools/ dirs are python/shell (P4 D-173).
-members = ["crates/*", "tools/difftest", "tools/line-check"]
-# tr-libevent-sys: non-member crate (own [workspace] and Cargo.lock, tools/u10d form; D-10601 Q-A, RW-31f S3).
-exclude = ["crates/tr-libevent-sys"]
+members = ["xtask"]
+exclude = ["fuzz"]
 
 [workspace.package]
-edition = "2021"
-license-file = "COPYING"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-2.0-only OR GPL-3.0-only"
 publish = false
 
-[workspace.dependencies]
-bindgen = "0.72"
-cc = "1"
-pkg-config = "0.3"
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+print_stdout = "deny"
+print_stderr = "deny"

@@ -1,4 +1,0 @@
-=== asan test 2026-11-25T19:51:38Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-tests::bug86_regress	rc=1	ASAN-ERROR	no result line
-  kept /w/ci-logs/asan-fail-tests__bug86_regress-20261125T195139Z.txt
-  first panic: ==559==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfa6a70930 at pc 0xaaaadce11010 bp 0xfbff8bcaf810 sp 0xfbff8bcaf808 READ of size 8 at 0xfdbfa6a70930 thread T35 

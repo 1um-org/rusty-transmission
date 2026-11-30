@@ -1,3 +1,0 @@
-ref rc=0 -> /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B02-g2/ci-logs/ut-udp-normal-ref.log
-rs rc=0 -> /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B02-g2/ci-logs/ut-udp-normal-rs.log
-rc=0

@@ -1,15 +1,62 @@
-# cargo-deny configuration (UNS-00, PD-2). Run from the repo root: `cargo deny check advisories`.
-# Offline: the RustSec advisory DB is a vendored snapshot in tools/advisory-db (see its SNAPSHOT file);
-# db-urls = [] means nothing is fetched. Refresh the snapshot in a separate commit.
-
 [graph]
-all-features = true
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = false
 
 [advisories]
 version = 2
 db-path = "tools/advisory-db"
 db-urls = []
-# Accepted findings (each needs a reason and a revisit date). Remove the entry when the crate is replaced.
-ignore = [
-  { id = "RUSTSEC-2024-0436", reason = "paste 1.0.15 is unmaintained (archived by its author), not vulnerable; direct dependency of libtransmission; no safe upgrade. Revisit by 2027-02-17 or when paste is replaced (PD-2); see docs/audit/crates.md." },
+disable-yank-checking = true
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+    { name = "chrono" },
+    { name = "flate2" },
+    { name = "reqwest" },
+    { name = "axum" },
+    { name = "ipnet" },
+    { name = "webpki-roots" },
+    { name = "rustls-pemfile" },
+    { name = "url" },
+    { name = "publicsuffix" },
+    { name = "rc4" },
+    { name = "quick-xml" },
+    { name = "jiff" },
+    { name = "rustix" },
+    { name = "wide-integer" },
+    { name = "openssl-sys" },
+    { name = "curl-sys" },
+    { name = "aws-lc-rs" },
+    { name = "tower" },
+    { name = "tower-http" },
+    { name = "tower-service" },
+    { name = "tower-layer" },
 ]
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "GPL-2.0-only",
+    "GPL-3.0-only",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unlicense",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

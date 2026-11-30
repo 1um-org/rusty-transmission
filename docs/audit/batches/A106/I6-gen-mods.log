@@ -1,5 +1,0 @@
-uptime: 19:18  up 82 days,  6:04, 3 users, load averages: 24.02 20.66 17.84
-out of date: crates/libtransmission/src/lib.rs
-out of date: crates/libtransmission/src/tests/mod.rs
-modules: 103, test modules: 190
-rc=1

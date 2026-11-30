@@ -1,5 +1,0 @@
-waited_s=0
-start  2:05  up 79 days, 12:51, 4 users, load averages: 3.12 5.98 7.68
-05:08:32 RESULT scenario=u8-queue-verify-race status=PASS rounds=3 passed=3 duration=190.4s
-rc=0
-end  2:08  up 79 days, 12:54, 4 users, load averages: 7.81 7.18 7.85

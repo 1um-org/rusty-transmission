@@ -1,5 +1,0 @@
-# C61 round 3, W2 gates at 37f5c399 (copy root C61-gateB)
-GS: 51/51 PASS (gs-C61r3-summary.log). vs gs-V66-summary.log (port 07a54259): identical except u8-queue (V66 FAIL 2/3 twice, C61r3 PASS 3/3). vs gs-C61-summary.log (40 scenarios): all 40 PASS in both; 11 extra scenarios here (limit-*, mixed*, ref-to-ref, rs-to-rs, u8-queue, u8-remove, u8-watch).
-GA smoke: rc=1, 1 report = tr_ip_cache::new leak ip_cache.rs:498 (same as asan-C61-base-smoke.log).
-GA test: rc=123, 146 groups; vs asan-V66-full.log differences are all flakes/timeouts of the base or of this run (see report); vs asan-C61-base-test.log (742688e5): pkg:daemon rw25 x4 (known), new groups bug72_regress, rw10_webseed_golden, rw15a_regress, web, webseed (post-base test files). Rerun of announcer_udp, session_test, timer_test, quark_test, peer_msgs_test, handshake_test: all tests pass (asan-C61r3-rerun.log).
-GM: timer_test + lpd_test, SB and TB: 32 rows each, 0 UB, 26 FFI stop (function pointer through FFI), 1 fcntl 0x25 stop (lpd HelloWorld, as baseline), 5 ignored.

@@ -1,4 +1,0 @@
-git 28d910c bin=/Users/amartins/Desktop/1um/rusty-transmission/target/linux/release sha=41a0a3af87db5a14
-U11_TAG=u11p6i1b
-U11_SECONDS=900
-U11_CHAOS=altfix

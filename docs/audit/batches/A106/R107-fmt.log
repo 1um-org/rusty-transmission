@@ -1,4 +1,0 @@
-# patches: none
-# head = branch A106-J2 (1e961287)
-# load at start: 1-minute load 8.5 at 19:07 (uptime), below 20
-# cmd: scripts/dev.sh cargo fmt --all --check   (container; review RJ2). Output empty, rc=0.

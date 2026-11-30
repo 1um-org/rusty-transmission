@@ -1,3 +1,0 @@
-    19 unsafe     19 SAFETY  crates/daemon/src/daemon.rs
-    13 unsafe     13 SAFETY  crates/daemon/src/daemon_posix.rs
-TOTAL unsafe=32 SAFETY=32

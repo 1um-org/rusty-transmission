@@ -1,6 +1,0 @@
-02:18:51 # real-torrent tag=neg-infohash selftest=0 variant=both impl=both deadline=1800s keep=0
-02:18:51 # git 1cb7d26  rust: /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (3887960 Nov 15 22:51) in rusty-transmission/dev:latest  reference: rusty-transmission/reference:4.1.4 (sha256:1c38d3cb4e96)
-02:18:51 # network ua-real-neg-infohash internal=false created_by_script=yes
-02:18:52 # torrent: infohash=0bb38b28bee19cc156b837ac10094f1786519b38 name='ua-selftest' files=7 total=31659427 bytes piece=262144 announce=http://ua-tracker:6969/announce webseeds=1
-02:18:52 FAILURE: info-hash 0bb38b28bee19cc156b837ac10094f1786519b38 differs from EXPECT_INFOHASH 0000000000000000000000000000000000000000 (nothing was added)
-02:18:52 REAL-TORRENT FAIL: info-hash 0bb38b28bee19cc156b837ac10094f1786519b38 differs from EXPECT_INFOHASH 0000000000000000000000000000000000000000 (nothing was added)

@@ -1,1 +1,0 @@
-10:27:23 RESULT scenario=ref-to-rs status=PASS rounds=5 passed=5 duration=67.8s

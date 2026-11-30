@@ -1,6 +1,0 @@
-$ cmp <baseline git status --porcelain vendor/> <new-recipe git status --porcelain vendor/>
-equal (32 paths, path for path)
-$ cmp <baseline per-path kinds> <new-recipe per-path kinds>
-equal (30 comment-only, 1 comment+files unicode-ident removed tests/fst/.gitignore, 1 deletion)
-$ git checkout -- vendor/ ; git status --porcelain vendor/ | wc -l
-       0

@@ -1,9 +1,0 @@
-## fsck
-fsck rc=0
-## status short
-untracked=432 modified_tracked=0
-stderr:
-## cells B64 B60 A59 C58 B57: commits=      28 files_touched=     237 still_in_07a54259=     237 missing=0 changed_vs_HEAD=0
-## upstream submodule
-plain 'git status' stderr: fatal: bad object HEAD / 'git status --porcelain=2' failed in submodule upstream
-gitlink recorded: a6d907d9ea2313143af714d7830feb6c1b60b84c; upstream/.git -> .git/modules/upstream, its HEAD = same sha, but cat-file says object missing (module gitdir has no objects/ for it). Working tree files are present. Meaning: submodule git metadata incomplete (no object db), so git status inside it fails; harmless to tracked content; not fixed (read-only).

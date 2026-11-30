@@ -1,4 +1,0 @@
-902c902
-<         self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Box::new(move |_fd| unsafe { (*(this_addr as *mut tr_lpd_impl)).onCanRead(tr_address_type(ip_protocol)) }));
----
->         self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Box::new(move |_fd| { let _ = (this_addr, ip_protocol); }));

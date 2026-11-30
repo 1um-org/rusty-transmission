@@ -1,6 +1,0 @@
-GS start
- 9:18  up 81 days, 20:03, 3 users, load averages: 7.39 6.50 8.85
-/dev/disk3s5   460Gi   356Gi    56Gi    87%    7.1M  591M    1%   /System/Volumes/Data
-GS end
-10:45  up 81 days, 21:31, 3 users, load averages: 15.27 20.61 19.68
-/dev/disk3s5   460Gi   366Gi    46Gi    89%    7.4M  477M    2%   /System/Volumes/Data

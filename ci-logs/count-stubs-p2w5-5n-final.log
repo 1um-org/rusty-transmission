@@ -1,3 +1,0 @@
-# cmd: bash scripts/count-stubs.sh (host; 300 s alarm)
-TOTAL stub files=0 forward-stub items=0
-rc=0

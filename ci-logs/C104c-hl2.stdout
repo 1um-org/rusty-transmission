@@ -1,6 +1,0 @@
-hang-loop start 2026-11-22T09:42:36Z uptime:  09:42:36 up 4 days,  5:58,  0 users,  load average: 1.17, 0.46, 1.05
-reduced stack form (D-10302): no ptrace; proc files per thread where readable
-per-run timeout 900s; id | runs | pass | fail | hang | rc(s) of failures
-rw31e_daemon | 8 | 8 | 0 | 0 | none
-close_http | 5 | 5 | 0 | 0 | none
-hang-loop end 2026-11-22T09:50:25Z overall_rc=0 uptime:  09:50:25 up 4 days,  6:06,  0 users,  load average: 1.14, 1.06, 1.12

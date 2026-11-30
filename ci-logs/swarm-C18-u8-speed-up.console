@@ -1,3 +1,0 @@
-01:48:15 FAIL scenario=u8-speed-up payload=u8-speed-up[rs1] check=case completed detail=SwarmError: ref2: timeout after 60s waiting for have_valid >= 1
-01:48:15 FAIL scenario=u8-speed-up payload=u8-speed-up[compare] check=observations present detail=no observations recorded
-01:48:15 RESULT scenario=u8-speed-up status=FAIL rounds=3 passed=1 duration=146.4s

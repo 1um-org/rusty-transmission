@@ -1,3 +1,0 @@
-=== asan test 2026-11-19T13:21:06Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
-tests::peer_msgs_test	rc=1	LEAK-EXIT+LEAK(harness,intentional-static,rust-project)	test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 1197 filtered out; finished in 39.14s 

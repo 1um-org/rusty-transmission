@@ -1,4 +1,0 @@
-502M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak-long/data/dl/ref1
-524M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak-long/data/dl/ref2
-426M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak-long/data/dl/rs1
-525M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak-long/data/dl/rs2

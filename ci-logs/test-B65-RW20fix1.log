@@ -1,8 +1,0 @@
-FMTOK
-    Checking daemon v0.1.0 (/w/crates/daemon)
-    Checking difftest v0.1.0 (/w/tools/difftest)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.34s
-test result: ok. 99 passed; 0 failed; 1 ignored; 0 measured; 1135 filtered out; finished in 6.46s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 0.06s
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1226 filtered out; finished in 2.73s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 1.90s

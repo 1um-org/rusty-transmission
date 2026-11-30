@@ -1,6 +1,0 @@
-19:15  up 82 days,  6:01, 3 users, load averages: 19.28 14.15 15.18
-Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
-/dev/disk3s5   460Gi   329Gi    84Gi    80%    4.2M  884M    0%   /System/Volumes/Data
-19:42  up 82 days,  6:28, 3 users, load averages: 27.10 17.30 17.79
-Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
-/dev/disk3s5   460Gi   345Gi    68Gi    84%    4.3M  709M    1%   /System/Volumes/Data

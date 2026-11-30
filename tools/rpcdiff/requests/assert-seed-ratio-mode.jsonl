@@ -1,6 +1,0 @@
-{"id": "assert-seed-ratio-mode.0001.setup-add", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "/dl"}, "id": 101}, "settle": true}
-{"id": "assert-seed-ratio-mode.0002.probe-ratio-mode-3", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_mode": 3}, "id": 102}, "timeout": 6}
-{"op": "sleep", "s": 0.3}
-{"id": "assert-seed-ratio-mode.0003.probe-ratio-mode-neg1", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_mode": -1}, "id": 103}, "timeout": 6}
-{"op": "sleep", "s": 0.3}
-{"id": "assert-seed-ratio-mode.0004.alive-check", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 104}, "timeout": 4}

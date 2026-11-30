@@ -1,3 +1,0 @@
-BUG-55b before: not run as a test log. The new c40_bug55b_* tests call tr_peerMgrTorrentAvailability(&tr_torrent, &mut [i8]) and
-tr_peerMgrAddPex(tor, from, &[tr_pex]); against the old pointer signatures (*const tr_torrent, *mut i8, u32) / (.., *const tr_pex, usize)
-they fail to compile (E0308/E0061). Old behaviour: tr_peerMgrTorrentAvailability(tor, null, 0) reached from_raw_parts_mut(null, 0) from safe code.

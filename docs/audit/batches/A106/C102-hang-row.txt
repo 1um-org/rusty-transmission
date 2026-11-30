@@ -1,5 +1,0 @@
-# proposed hang-loop row for the drop-sequence tests (OWNER adds it; same form as BUG-99-hang-row.txt)
-"bug102_regress|libtransmission|tests::bug102_regress|--lib|15|8|"
-# timing: one pass of tests::bug102_regress takes about 16 s plain (C102-f102a-head.log: 15.89 s; T5 alone about 7 s expected, its bound 60 s); check the 15|8 columns against an ASan pass (C102-asan.log) before adding
-# S5 (RC102), C102c: not checked yet: no ASan pass time exists (C102-asan.log has none; the C102c code is unbuilt). Check both rows against the timed ASan run before adding.
-# proposed (addendum sec. 6): "bug102b_regress|libtransmission|tests::bug102b_regress|--lib|15|8|"

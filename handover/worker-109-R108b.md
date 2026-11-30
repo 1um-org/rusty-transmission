@@ -1,6 +1,0 @@
-# worker 109-R108b handover (BUG-108 run, stopped early)
-Stopped at the plan's STOP condition: head (A106-D108) shows UB for part 3's Mutex test with 64 seeds at rate 0.02 (seed 55, SB and TB): logs R108-miri-p23-head-FAIL-{sb,tb}-seed55.log. Needs an OWNER ruling.
-Done: Miri base/head default-seed SB+TB for all three parts; many-seeds base part 1 (SB+TB), part 2 (SB, TB; rate 0.02, 64 then 128 seeds); head many-seeds part 1 (0..64, clean) and parts 2+3 (fails, mutex).
-Not done: native runs, module tests, fmt, line-check, devcheck, count-unsafe, PLAN status line, base many-seeds for part 3 (default seed already shows it).
-Build recipe: uncommitted `git apply` of docs/audit/batches/A106/BUG-95-locked-lines.patch and S4-locked-lines.patch (both needed for the test tree to compile); base = conc.rs from `git show <test commit>:crates/libtransmission/src/shim/conc.rs` (part1 cf27c03d, part2 5d1bf609, part3 60924a3a); reverting the fix commits with git apply -R fails (0deb334d touched conc.rs). Revert all before committing.
-Gotcha: scratch/ms.sh (untracked) runs many-seeds per flavor; many-seeds runs seeds in parallel, only the FAILING SEED line names the failing seed. miri.sh appends to ci-logs/miri-p4.log (revert it).

@@ -1,5 +1,0 @@
-waited_s=180
-start  0:55  up 79 days, 11:41, 4 users, load averages: 19.83 24.89 32.45
-04:02:29 RESULT scenario=u8-queue status=PASS rounds=3 passed=3 duration=413.2s
-rc=0
-end  1:02  up 79 days, 11:48, 4 users, load averages: 9.22 16.66 25.61

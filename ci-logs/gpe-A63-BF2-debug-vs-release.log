@@ -1,1 +1,0 @@
-debug_vs_release_differ=0 of 3029 (bitfield corpus, direct driver runs via tools/difftest/run_driver.py, batch 500, debug and release difftest-peer; byte-identical outputs:  10265764 bytes, 0 crash/hang, empty stderr both)

@@ -1,4 +1,0 @@
-{"id": "hang-alt_speed_time_end-60.0001.before", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_begin", "alt_speed_time_end"]}, "id": 101}}
-{"id": "hang-alt_speed_time_end-60.0002.session_set-alt_speed_time_end", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"alt_speed_time_end": -60}, "id": 102}, "note": "upstream hang probe", "timeout": 8}
-{"id": "hang-alt_speed_time_end-60.0003.session_get-after", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_end"]}, "id": 103}, "timeout": 4}
-{"id": "hang-alt_speed_time_end-60.0004.session_stats-after", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 104}, "timeout": 4}

@@ -1,6 +1,0 @@
-hang-loop start 2026-11-22T14:26:51Z uptime:  14:26:51 up 4 days, 10:42,  0 users,  load average: 8.82, 9.19, 8.09
-reduced stack form (D-10302): no ptrace; proc files per thread where readable
-per-run timeout 120s; id | runs | pass | fail | hang | rc(s) of failures
-hk38_alone | 200 | 200 | 0 | 0 | none
-hk38_module | 100 | 98 | 2 | 0 | rc101#50 rc101#62
-hang-loop end 2026-11-22T14:31:57Z overall_rc=1 uptime:  14:31:57 up 4 days, 10:47,  0 users,  load average: 9.18, 8.24, 7.92

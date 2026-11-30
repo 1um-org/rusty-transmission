@@ -1,8 +1,0 @@
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
-     Running `target/linux/debug/line-check`
-line-check: no input files
-usage:
-  line-check [--upstream <dir>] <file.rs>...
-  line-check scaffold [--upstream <dir>] <upstream path>...
-
-  --upstream <dir>  upstream checkout (default: upstream)

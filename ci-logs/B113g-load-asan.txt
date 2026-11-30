@@ -1,2 +1,0 @@
-12:26  up 83 days, 23:12, 3 users, load averages: 10.97 4.84 3.76
-12:34  up 83 days, 23:20, 3 users, load averages: 25.42 26.26 17.61

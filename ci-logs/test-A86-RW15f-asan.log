@@ -1,9 +1,0 @@
-scripts/asan.sh test tests::rw15b_regress (holds rw15c/d/e/f: tests::rw15b_regress::rw15f_regress is its child module, so a separate 'tests::rw15f_regress' group does not exist); plus groups tests::rw15a_regress tests::c40_regress tests::peer_mgr_wishlist_test; RW-15f code change final form, uncommitted on df37efbd
-18:45  up 80 days,  5:30, 3 users, load averages: 21.94 14.34 10.69
-=== asan test 2026-11-20T21:45:08Z: 4 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-tests::rw15a_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1457 filtered out; finished in 1.33s 
-tests::peer_mgr_wishlist_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 1418 filtered out; finished in 3.97s 
-tests::c40_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1455 filtered out; finished in 5.13s 
-tests::rw15b_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 37.00s 
-script rc=0
-18:45  up 80 days,  5:31, 3 users, load averages: 21.76 15.41 11.25

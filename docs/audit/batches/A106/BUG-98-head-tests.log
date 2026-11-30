@@ -1,9 +1,0 @@
-running 179 tests
-test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... ok
-test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... ok
-test tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start ... ok
-test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... ok
-test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
-test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... ok
-test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... ok
-test result: ok. 177 passed; 0 failed; 2 ignored; 0 measured; 1984 filtered out; finished in 51.56s

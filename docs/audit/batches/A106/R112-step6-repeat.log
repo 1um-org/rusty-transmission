@@ -1,6 +1,0 @@
-# R112 step 6 repeat script at head 460910a4 (in container)
-# uncommitted patches: BUG-95, S4, RW-19d, HK-46 locked-lines patches
-# uptime start: 19:33  up 82 days,  6:19, 3 users, load averages: 12.83 16.26 19.31
-bug112_regress: 20 of 20 passed
-# rc=0
-# uptime end: 19:33  up 82 days,  6:19, 3 users, load averages: 14.19 16.26 19.22

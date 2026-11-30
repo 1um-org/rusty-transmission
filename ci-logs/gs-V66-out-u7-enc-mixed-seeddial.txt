@@ -1,1 +1,0 @@
-10:58:19 RESULT scenario=u7-enc-mixed-seeddial status=PASS rounds=18 passed=18 duration=281.2s

@@ -1,1 +1,0 @@
-11:32:17 RESULT scenario=u8-move status=PASS rounds=3 passed=3 duration=187.9s

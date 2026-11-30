@@ -1,5 +1,0 @@
-   Compiling line-check v0.1.0 (/w/tools/line-check)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.12s
-OK crates/libtransmission/src/api_compat.rs (2 sections, 1059 lines)
-OK crates/libtransmission/src/rpc_server.rs (2 sections, 1257 lines)
-OK crates/libtransmission/src/tests/api_compat_test.rs (1 sections, 1364 lines)

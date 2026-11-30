@@ -1,7 +1,0 @@
-# rerun: script at B01-HK-11 on tree c8ad543 (Rust side at worklist generation), --generated-on 2026-11-16
-upstream-watch 4.1.4(a6d907d9ea23) -> origin/4.1.x(53ae3d6a2e07): 50 files (applies 22, defer 0, new 0, out-of-scope 26, not-ported-at-baseline 0, build 2, assets 0); 82 hunks, 0 unmapped; wrote docs/upstream-watch/worklist-4.1.x.md and docs/upstream-watch/worklist-4.1.x.csv
-cmp md: identical
-cmp csv: identical
-# same script, current HEAD Rust tree (crates/ and LEDGER.csv at 660dd5b), --generated-on 2026-11-16:
-upstream-watch 4.1.4(a6d907d9ea23) -> origin/4.1.x(53ae3d6a2e07): 50 files (applies 22, defer 0, new 0, out-of-scope 26, not-ported-at-baseline 0, build 2, assets 0); 82 hunks, 0 unmapped; wrote docs/upstream-watch/worklist-4.1.x.md and docs/upstream-watch/worklist-4.1.x.csv
-# md diff vs committed worklist: 18 changed lines (Rust line numbers shifted by Phase 6 edits)

@@ -1,8 +1,0 @@
-BIN=target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269
-/w/target/loop-u19.sh: line 3:   460 Segmentation fault      ./$BIN torrent_magnet > /tmp/o 2>&1
-/w/target/loop-u19.sh: line 3:   505 Segmentation fault      ./$BIN torrent_magnet > /tmp/o 2>&1
-/w/target/loop-u19.sh: line 3:   528 Segmentation fault      ./$BIN torrent_magnet > /tmp/o 2>&1
-/w/target/loop-u19.sh: line 3:   540 Aborted                 ./$BIN torrent_magnet > /tmp/o 2>&1
-thread '<unnamed>' (549) panicked at crates/libtransmission/src/torrent.rs:6017:18:
-/w/target/loop-u19.sh: line 3:   607 Segmentation fault      ./$BIN torrent_magnet > /tmp/o 2>&1
-FAILED_RUNS 5 of 30

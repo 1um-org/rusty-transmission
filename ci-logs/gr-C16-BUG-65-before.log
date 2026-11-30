@@ -1,6 +1,0 @@
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 27s
-  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
-RUN 1 FAILED
-thread 'tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent' (5035) panicked at crates/libtransmission/src/tests/test_fixtures.rs:742:13:
-stress: 60 runs, 1 failed

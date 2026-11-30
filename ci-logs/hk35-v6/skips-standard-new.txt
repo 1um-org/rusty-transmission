@@ -1,2 +1,0 @@
-a48: no IPv4-mapped connection to a listener on `::`, skipped
-test tests::rw31d_web_listener::w19_busy_port_is_retried_until_free ... w18: skipped, this host has no IPv6 loopback

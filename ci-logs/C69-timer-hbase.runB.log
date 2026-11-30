@@ -1,6 +1,0 @@
-awk: line 5: syntax error at or near >
-# HISTOGRAM tag=hbase lateness = delay - interval, 10 ms buckets (bucket -10 = early)
-## call 1 (first 200 ms single-shot)
-## calls 1+3 (all 200 ms single-shots)
-awk: line 5: syntax error at or near >
-## failed runs: 0  of 200

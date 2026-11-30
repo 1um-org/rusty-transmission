@@ -1,3 +1,0 @@
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.29s
-  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)

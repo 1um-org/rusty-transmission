@@ -1,7 +1,0 @@
-prechecks start 15:37 15:37  up 80 days,  2:23, 3 users, load averages: 11.98 11.58 14.55
-prechecks end 15:37 15:37  up 80 days,  2:23, 3 users, load averages: 16.38 12.56 14.84
-G0 start 15:37 15:37  up 80 days,  2:23, 3 users, load averages: 17.63 12.96 14.96
-G0 end 15:53 15:53  up 80 days,  2:39, 3 users, load averages: 40.36 28.24 21.04
-unsafe start 15:54 15:54  up 80 days,  2:39, 3 users, load averages: 35.84 28.09 21.22
-unsafe end 15:54  ASan start 15:54  up 80 days,  2:40, 3 users, load averages: 37.38 28.54 21.42
-ASan end 16:02 16:02  up 80 days,  2:47, 3 users, load averages: 26.39 44.32 35.57

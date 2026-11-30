@@ -1,8 +1,0 @@
-[package]
-name = "line-check"
-version = "0.1.0"
-description = "Checks that the original-line sections of translated Rust match the pinned upstream C++ (D-005)"
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]

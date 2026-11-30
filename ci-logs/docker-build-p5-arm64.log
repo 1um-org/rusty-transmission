@@ -1,548 +1,0 @@
-docker-build: commit=d2f21dd1747a8c4c59ec2a1ca31588a835b58f5b dirty=dirty
-#0 building with "orbstack" instance using docker driver
-
-#1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile: 7.59kB done
-#1 DONE 0.0s
-
-#2 [internal] load metadata for docker.io/library/debian:trixie-slim
-#2 DONE 0.0s
-
-#3 [internal] load metadata for docker.io/library/rust:1.100.0-trixie
-#3 DONE 0.9s
-
-#4 [stage-1  1/11] FROM docker.io/library/debian:trixie-slim
-#4 CACHED
-
-#5 [builder  1/14] FROM docker.io/library/rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254
-#5 resolve docker.io/library/rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 0.1s done
-#5 CACHED
-
-#6 [internal] load build context
-#6 transferring context: 3.97MB 0.1s
-#6 transferring context: 4.29MB 0.2s done
-#6 DONE 0.2s
-
-#7 [builder  2/14] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential cmake ninja-build clang libclang-dev pkg-config       libssl-dev libcurl4-openssl-dev python3 ca-certificates jq  && rm -rf /var/lib/apt/lists/*
-#7 0.397 Hit:1 http://deb.debian.org/debian trixie InRelease
-#7 0.411 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
-#7 0.428 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
-#7 0.473 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
-#7 2.006 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
-#7 2.036 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [312 kB]
-#7 2.734 Fetched 10.0 MB in 2s (4203 kB/s)
-#7 2.734 Reading package lists...
-#7 3.116 Reading package lists...
-#7 3.415 Building dependency tree...
-#7 3.498 Reading state information...
-#7 3.612 libssl-dev is already the newest version (3.5.9-1~deb13u1).
-#7 3.612 libcurl4-openssl-dev is already the newest version (8.14.1-2+deb13u7).
-#7 3.612 python3 is already the newest version (3.13.5-1).
-#7 3.612 python3 set to manually installed.
-#7 3.612 ca-certificates is already the newest version (20250419+deb13u1).
-#7 3.612 The following additional packages will be installed:
-#7 3.612   clang-19 cmake-data libarchive13t64 libclang-19-dev libclang-common-19-dev
-#7 3.612   libclang-cpp19 libclang1-19 libgc1 libjq1 libjsoncpp26 libllvm19
-#7 3.613   libobjc-14-dev libobjc4 libonig5 librhash1 libuv1t64 libz3-4
-#7 3.613   llvm-19-linker-tools
-#7 3.613 Suggested packages:
-#7 3.613   clang-19-doc wasi-libc cmake-doc cmake-format elpa-cmake-mode lrzip
-#7 3.613 Recommended packages:
-#7 3.613   llvm-19-dev clang-tools-19 libclang-rt-19-dev
-#7 3.740 The following NEW packages will be installed:
-#7 3.740   build-essential clang clang-19 cmake cmake-data jq libarchive13t64
-#7 3.740   libclang-19-dev libclang-common-19-dev libclang-cpp19 libclang-dev
-#7 3.740   libclang1-19 libgc1 libjq1 libjsoncpp26 libllvm19 libobjc-14-dev libobjc4
-#7 3.740   libonig5 librhash1 libuv1t64 libz3-4 llvm-19-linker-tools ninja-build
-#7 3.741   pkg-config
-#7 3.871 0 upgraded, 25 newly installed, 0 to remove and 4 not upgraded.
-#7 3.871 Need to get 93.0 MB of archives.
-#7 3.871 After this operation, 654 MB of additional disk space will be used.
-#7 3.871 Get:1 http://deb.debian.org/debian trixie/main arm64 build-essential arm64 12.12 [4624 B]
-#7 3.879 Get:2 http://deb.debian.org/debian trixie/main arm64 libz3-4 arm64 4.13.3-1 [7507 kB]
-#7 4.657 Get:3 http://deb.debian.org/debian trixie/main arm64 libllvm19 arm64 1:19.1.7-3+b1 [23.3 MB]
-#7 ...
-
-#8 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
-#8 0.361 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
-#8 0.397 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
-#8 0.410 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
-#8 0.445 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
-#8 1.420 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
-#8 1.445 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [312 kB]
-#8 2.139 Fetched 10.2 MB in 2s (5603 kB/s)
-#8 2.139 Reading package lists...
-#8 2.478 Reading package lists...
-#8 2.778 Building dependency tree...
-#8 2.867 Reading state information...
-#8 2.994 tzdata is already the newest version (2026f-0+deb13u1).
-#8 2.994 tzdata set to manually installed.
-#8 2.994 The following additional packages will be installed:
-#8 2.994   libbrotli1 libcom-err2 libffi8 libgnutls30t64 libgssapi-krb5-2 libidn2-0
-#8 2.994   libjq1 libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2
-#8 2.994   libnghttp2-14 libnghttp3-9 libonig5 libp11-kit0 libpsl5t64 librtmp1
-#8 2.994   libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6 libunistring5 openssl
-#8 2.995   openssl-provider-legacy
-#8 2.995 Suggested packages:
-#8 2.995   gnutls-bin krb5-doc krb5-user
-#8 2.995 Recommended packages:
-#8 2.995   krb5-locales libldap-common publicsuffix libsasl2-modules
-#8 3.131 The following NEW packages will be installed:
-#8 3.131   ca-certificates jq libbrotli1 libcom-err2 libcurl4t64 libffi8 libgnutls30t64
-#8 3.131   libgssapi-krb5-2 libidn2-0 libjq1 libk5crypto3 libkeyutils1 libkrb5-3
-#8 3.131   libkrb5support0 libldap2 libnghttp2-14 libnghttp3-9 libonig5 libp11-kit0
-#8 3.131   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
-#8 3.131   libunistring5 openssl
-#8 3.132 The following packages will be upgraded:
-#8 3.132   libssl3t64 openssl-provider-legacy
-#8 3.174 2 upgraded, 27 newly installed, 0 to remove and 7 not upgraded.
-#8 3.174 Need to get 9550 kB of archives.
-#8 3.174 After this operation, 19.5 MB of additional disk space will be used.
-#8 3.174 Get:1 http://deb.debian.org/debian trixie/main arm64 openssl-provider-legacy arm64 3.5.9-1~deb13u1 [320 kB]
-#8 3.236 Get:2 http://deb.debian.org/debian trixie/main arm64 libssl3t64 arm64 3.5.9-1~deb13u1 [2775 kB]
-#8 3.454 Get:3 http://deb.debian.org/debian trixie/main arm64 openssl arm64 3.5.9-1~deb13u1 [1484 kB]
-#8 3.542 Get:4 http://deb.debian.org/debian trixie/main arm64 ca-certificates all 20250419+deb13u1 [161 kB]
-#8 3.545 Get:5 http://deb.debian.org/debian trixie/main arm64 libonig5 arm64 6.9.9-1+b1 [181 kB]
-#8 3.547 Get:6 http://deb.debian.org/debian trixie/main arm64 libjq1 arm64 1.7.1-6+deb13u4 [152 kB]
-#8 3.550 Get:7 http://deb.debian.org/debian trixie/main arm64 jq arm64 1.7.1-6+deb13u4 [78.4 kB]
-#8 3.551 Get:8 http://deb.debian.org/debian trixie/main arm64 libbrotli1 arm64 1.1.0-2+deb13u1 [294 kB]
-#8 3.556 Get:9 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
-#8 3.567 Get:10 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
-#8 3.568 Get:11 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
-#8 3.569 Get:12 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
-#8 3.597 Get:13 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
-#8 3.646 Get:14 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
-#8 3.647 Get:15 http://deb.debian.org/debian trixie/main arm64 libunistring5 arm64 1.3-2 [453 kB]
-#8 3.661 Get:16 http://deb.debian.org/debian trixie/main arm64 libidn2-0 arm64 2.3.8-2 [107 kB]
-#8 3.661 Get:17 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
-#8 3.662 Get:18 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
-#8 3.675 Get:19 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
-#8 3.678 Get:20 http://deb.debian.org/debian trixie/main arm64 libnghttp2-14 arm64 1.64.0-1.1+deb13u2 [71.6 kB]
-#8 3.721 Get:21 http://deb.debian.org/debian trixie/main arm64 libnghttp3-9 arm64 1.8.0-1 [63.2 kB]
-#8 3.723 Get:22 http://deb.debian.org/debian trixie/main arm64 libpsl5t64 arm64 0.21.2-1.1+b1 [57.1 kB]
-#8 3.724 Get:23 http://deb.debian.org/debian trixie/main arm64 libffi8 arm64 3.4.8-2 [21.3 kB]
-#8 3.742 Get:24 http://deb.debian.org/debian trixie/main arm64 libp11-kit0 arm64 0.25.5-3 [409 kB]
-#8 3.816 Get:25 http://deb.debian.org/debian trixie/main arm64 libtasn1-6 arm64 4.20.0-2+deb13u1 [47.3 kB]
-#8 3.816 Get:26 http://deb.debian.org/debian trixie/main arm64 libgnutls30t64 arm64 3.8.9-3+deb13u4 [1379 kB]
-#8 3.826 Get:27 http://deb.debian.org/debian trixie/main arm64 librtmp1 arm64 2.4+20151223.gitfa8646d.1-2+b5 [56.8 kB]
-#8 3.826 Get:28 http://deb.debian.org/debian trixie/main arm64 libssh2-1t64 arm64 1.11.1-1+deb13u2 [236 kB]
-#8 3.864 Get:29 http://deb.debian.org/debian trixie/main arm64 libcurl4t64 arm64 8.14.1-2+deb13u7 [361 kB]
-#8 3.977 debconf: unable to initialize frontend: Dialog
-#8 3.977 debconf: (TERM is not set, so the dialog frontend is not usable.)
-#8 3.977 debconf: falling back to frontend: Readline
-#8 3.977 debconf: unable to initialize frontend: Readline
-#8 3.977 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 29.)
-#8 3.977 debconf: falling back to frontend: Teletype
-#8 3.979 debconf: unable to initialize frontend: Teletype
-#8 3.979 debconf: (This frontend requires a controlling tty.)
-#8 3.979 debconf: falling back to frontend: Noninteractive
-#8 4.300 Preconfiguring packages ...
-#8 4.355 Fetched 9550 kB in 1s (13.1 MB/s)
-#8 4.368 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4948 files and directories currently installed.)
-#8 4.390 Preparing to unpack .../openssl-provider-legacy_3.5.9-1~deb13u1_arm64.deb ...
-#8 4.637 Unpacking openssl-provider-legacy (3.5.9-1~deb13u1) over (3.5.7-1~deb13u3) ...
-#8 4.681 Setting up openssl-provider-legacy (3.5.9-1~deb13u1) ...
-#8 4.715 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4948 files and directories currently installed.)
-#8 4.717 Preparing to unpack .../libssl3t64_3.5.9-1~deb13u1_arm64.deb ...
-#8 4.727 Unpacking libssl3t64:arm64 (3.5.9-1~deb13u1) over (3.5.7-1~deb13u3) ...
-#8 4.861 Setting up libssl3t64:arm64 (3.5.9-1~deb13u1) ...
-#8 4.889 Selecting previously unselected package openssl.
-#8 4.889 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4948 files and directories currently installed.)
-#8 4.891 Preparing to unpack .../00-openssl_3.5.9-1~deb13u1_arm64.deb ...
-#8 4.894 Unpacking openssl (3.5.9-1~deb13u1) ...
-#8 4.976 Selecting previously unselected package ca-certificates.
-#8 4.977 Preparing to unpack .../01-ca-certificates_20250419+deb13u1_all.deb ...
-#8 4.980 Unpacking ca-certificates (20250419+deb13u1) ...
-#8 5.016 Selecting previously unselected package libonig5:arm64.
-#8 5.017 Preparing to unpack .../02-libonig5_6.9.9-1+b1_arm64.deb ...
-#8 5.020 Unpacking libonig5:arm64 (6.9.9-1+b1) ...
-#8 5.050 Selecting previously unselected package libjq1:arm64.
-#8 5.051 Preparing to unpack .../03-libjq1_1.7.1-6+deb13u4_arm64.deb ...
-#8 5.054 Unpacking libjq1:arm64 (1.7.1-6+deb13u4) ...
-#8 5.078 Selecting previously unselected package jq.
-#8 5.079 Preparing to unpack .../04-jq_1.7.1-6+deb13u4_arm64.deb ...
-#8 5.081 Unpacking jq (1.7.1-6+deb13u4) ...
-#8 5.108 Selecting previously unselected package libbrotli1:arm64.
-#8 5.109 Preparing to unpack .../05-libbrotli1_1.1.0-2+deb13u1_arm64.deb ...
-#8 5.113 Unpacking libbrotli1:arm64 (1.1.0-2+deb13u1) ...
-#8 5.149 Selecting previously unselected package libcom-err2:arm64.
-#8 5.149 Preparing to unpack .../06-libcom-err2_1.47.2-3+b12_arm64.deb ...
-#8 5.153 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
-#8 5.175 Selecting previously unselected package libkrb5support0:arm64.
-#8 5.176 Preparing to unpack .../07-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
-#8 5.179 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
-#8 5.203 Selecting previously unselected package libk5crypto3:arm64.
-#8 5.204 Preparing to unpack .../08-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
-#8 5.207 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
-#8 5.234 Selecting previously unselected package libkeyutils1:arm64.
-#8 5.234 Preparing to unpack .../09-libkeyutils1_1.6.3-6_arm64.deb ...
-#8 5.238 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
-#8 5.263 Selecting previously unselected package libkrb5-3:arm64.
-#8 5.264 Preparing to unpack .../10-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
-#8 5.267 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
-#8 5.313 Selecting previously unselected package libgssapi-krb5-2:arm64.
-#8 5.314 Preparing to unpack .../11-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
-#8 5.316 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
-#8 5.349 Selecting previously unselected package libunistring5:arm64.
-#8 5.350 Preparing to unpack .../12-libunistring5_1.3-2_arm64.deb ...
-#8 5.354 Unpacking libunistring5:arm64 (1.3-2) ...
-#8 5.400 Selecting previously unselected package libidn2-0:arm64.
-#8 5.402 Preparing to unpack .../13-libidn2-0_2.3.8-2_arm64.deb ...
-#8 5.404 Unpacking libidn2-0:arm64 (2.3.8-2) ...
-#8 5.427 Selecting previously unselected package libsasl2-modules-db:arm64.
-#8 5.427 Preparing to unpack .../14-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
-#8 5.430 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
-#8 5.453 Selecting previously unselected package libsasl2-2:arm64.
-#8 5.453 Preparing to unpack .../15-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
-#8 5.456 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
-#8 5.485 Selecting previously unselected package libldap2:arm64.
-#8 5.485 Preparing to unpack .../16-libldap2_2.6.10+dfsg-1_arm64.deb ...
-#8 5.488 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
-#8 5.520 Selecting previously unselected package libnghttp2-14:arm64.
-#8 5.521 Preparing to unpack .../17-libnghttp2-14_1.64.0-1.1+deb13u2_arm64.deb ...
-#8 5.524 Unpacking libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
-#8 5.550 Selecting previously unselected package libnghttp3-9:arm64.
-#8 5.551 Preparing to unpack .../18-libnghttp3-9_1.8.0-1_arm64.deb ...
-#8 5.554 Unpacking libnghttp3-9:arm64 (1.8.0-1) ...
-#8 5.580 Selecting previously unselected package libpsl5t64:arm64.
-#8 5.580 Preparing to unpack .../19-libpsl5t64_0.21.2-1.1+b1_arm64.deb ...
-#8 5.583 Unpacking libpsl5t64:arm64 (0.21.2-1.1+b1) ...
-#8 5.608 Selecting previously unselected package libffi8:arm64.
-#8 5.608 Preparing to unpack .../20-libffi8_3.4.8-2_arm64.deb ...
-#8 5.611 Unpacking libffi8:arm64 (3.4.8-2) ...
-#8 5.634 Selecting previously unselected package libp11-kit0:arm64.
-#8 5.634 Preparing to unpack .../21-libp11-kit0_0.25.5-3_arm64.deb ...
-#8 5.637 Unpacking libp11-kit0:arm64 (0.25.5-3) ...
-#8 5.674 Selecting previously unselected package libtasn1-6:arm64.
-#8 5.674 Preparing to unpack .../22-libtasn1-6_4.20.0-2+deb13u1_arm64.deb ...
-#8 5.677 Unpacking libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
-#8 5.701 Selecting previously unselected package libgnutls30t64:arm64.
-#8 5.701 Preparing to unpack .../23-libgnutls30t64_3.8.9-3+deb13u4_arm64.deb ...
-#8 5.704 Unpacking libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
-#8 5.772 Selecting previously unselected package librtmp1:arm64.
-#8 5.772 Preparing to unpack .../24-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_arm64.deb ...
-#8 5.776 Unpacking librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
-#8 5.799 Selecting previously unselected package libssh2-1t64:arm64.
-#8 5.799 Preparing to unpack .../25-libssh2-1t64_1.11.1-1+deb13u2_arm64.deb ...
-#8 5.802 Unpacking libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
-#8 5.847 Selecting previously unselected package libcurl4t64:arm64.
-#8 5.848 Preparing to unpack .../26-libcurl4t64_8.14.1-2+deb13u7_arm64.deb ...
-#8 5.851 Unpacking libcurl4t64:arm64 (8.14.1-2+deb13u7) ...
-#8 5.889 Setting up libkeyutils1:arm64 (1.6.3-6) ...
-#8 5.897 Setting up libbrotli1:arm64 (1.1.0-2+deb13u1) ...
-#8 5.905 Setting up libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
-#8 5.915 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
-#8 5.922 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
-#8 5.930 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
-#8 5.935 Setting up libunistring5:arm64 (1.3-2) ...
-#8 5.940 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
-#8 5.945 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
-#8 5.950 Setting up libnghttp3-9:arm64 (1.8.0-1) ...
-#8 5.955 Setting up libffi8:arm64 (3.4.8-2) ...
-#8 5.960 Setting up libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
-#8 5.965 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
-#8 5.970 Setting up libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
-#8 5.975 Setting up openssl (3.5.9-1~deb13u1) ...
-#8 5.983 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
-#8 5.988 Setting up libonig5:arm64 (6.9.9-1+b1) ...
-#8 5.994 Setting up libjq1:arm64 (1.7.1-6+deb13u4) ...
-#8 6.000 Setting up libidn2-0:arm64 (2.3.8-2) ...
-#8 6.004 Setting up ca-certificates (20250419+deb13u1) ...
-#8 6.035 debconf: unable to initialize frontend: Dialog
-#8 6.035 debconf: (TERM is not set, so the dialog frontend is not usable.)
-#8 6.035 debconf: falling back to frontend: Readline
-#8 6.035 debconf: unable to initialize frontend: Readline
-#8 6.035 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
-#8 6.035 debconf: falling back to frontend: Teletype
-#8 6.037 debconf: unable to initialize frontend: Teletype
-#8 6.037 debconf: (This frontend requires a controlling tty.)
-#8 6.037 debconf: falling back to frontend: Noninteractive
-#8 6.181 Updating certificates in /etc/ssl/certs...
-#8 6.372 148 added, 0 removed; done.
-#8 6.394 Setting up libp11-kit0:arm64 (0.25.5-3) ...
-#8 6.403 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
-#8 6.411 Setting up jq (1.7.1-6+deb13u4) ...
-#8 6.419 Setting up libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
-#8 6.429 Setting up libpsl5t64:arm64 (0.21.2-1.1+b1) ...
-#8 6.438 Setting up librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
-#8 6.447 Setting up libcurl4t64:arm64 (8.14.1-2+deb13u7) ...
-#8 6.459 Processing triggers for libc-bin (2.41-12+deb13u4) ...
-#8 6.514 Processing triggers for ca-certificates (20250419+deb13u1) ...
-#8 6.518 Updating certificates in /etc/ssl/certs...
-#8 6.665 0 added, 0 removed; done.
-#8 6.665 Running hooks in /etc/ca-certificates/update.d...
-#8 6.666 done.
-#8 ...
-
-#7 [builder  2/14] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential cmake ninja-build clang libclang-dev pkg-config       libssl-dev libcurl4-openssl-dev python3 ca-certificates jq  && rm -rf /var/lib/apt/lists/*
-#7 6.792 Get:4 http://deb.debian.org/debian trixie/main arm64 libclang-cpp19 arm64 1:19.1.7-3+b1 [12.0 MB]
-#7 ...
-
-#8 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
-#8 DONE 6.9s
-
-#7 [builder  2/14] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential cmake ninja-build clang libclang-dev pkg-config       libssl-dev libcurl4-openssl-dev python3 ca-certificates jq  && rm -rf /var/lib/apt/lists/*
-#7 7.628 Get:5 http://deb.debian.org/debian trixie/main arm64 libgc1 arm64 1:8.2.8-1 [241 kB]
-#7 7.631 Get:6 http://deb.debian.org/debian trixie/main arm64 libobjc4 arm64 14.2.0-19 [39.4 kB]
-#7 7.645 Get:7 http://deb.debian.org/debian trixie/main arm64 libobjc-14-dev arm64 14.2.0-19 [166 kB]
-#7 7.683 Get:8 http://deb.debian.org/debian trixie/main arm64 libclang-common-19-dev arm64 1:19.1.7-3+b1 [740 kB]
-#7 7.740 Get:9 http://deb.debian.org/debian trixie/main arm64 llvm-19-linker-tools arm64 1:19.1.7-3+b1 [1100 kB]
-#7 7.818 Get:10 http://deb.debian.org/debian trixie/main arm64 libclang1-19 arm64 1:19.1.7-3+b1 [6866 kB]
-#7 8.225 Get:11 http://deb.debian.org/debian trixie/main arm64 clang-19 arm64 1:19.1.7-3+b1 [113 kB]
-#7 8.228 Get:12 http://deb.debian.org/debian trixie/main arm64 clang arm64 1:19.0-63 [6244 B]
-#7 8.250 Get:13 http://deb.debian.org/debian trixie/main arm64 cmake-data all 3.31.6-2 [2268 kB]
-#7 8.399 Get:14 http://deb.debian.org/debian trixie/main arm64 libarchive13t64 arm64 3.7.4-4+deb13u1 [324 kB]
-#7 8.427 Get:15 http://deb.debian.org/debian trixie/main arm64 libjsoncpp26 arm64 1.9.6-3 [72.9 kB]
-#7 8.431 Get:16 http://deb.debian.org/debian trixie/main arm64 librhash1 arm64 1.4.5-1 [129 kB]
-#7 8.431 Get:17 http://deb.debian.org/debian trixie/main arm64 libuv1t64 arm64 1.50.0-2 [148 kB]
-#7 8.431 Get:18 http://deb.debian.org/debian trixie/main arm64 cmake arm64 3.31.6-2 [9906 kB]
-#7 9.074 Get:19 http://deb.debian.org/debian trixie/main arm64 libonig5 arm64 6.9.9-1+b1 [181 kB]
-#7 9.135 Get:20 http://deb.debian.org/debian trixie/main arm64 libjq1 arm64 1.7.1-6+deb13u4 [152 kB]
-#7 9.147 Get:21 http://deb.debian.org/debian trixie/main arm64 jq arm64 1.7.1-6+deb13u4 [78.4 kB]
-#7 9.147 Get:22 http://deb.debian.org/debian trixie/main arm64 libclang-19-dev arm64 1:19.1.7-3+b1 [27.5 MB]
-#7 10.89 Get:23 http://deb.debian.org/debian trixie/main arm64 libclang-dev arm64 1:19.0-63 [5828 B]
-#7 10.89 Get:24 http://deb.debian.org/debian trixie/main arm64 ninja-build arm64 1.12.1-1+b1 [130 kB]
-#7 10.89 Get:25 http://deb.debian.org/debian trixie/main arm64 pkg-config arm64 1.8.1-4 [14.0 kB]
-#7 11.02 debconf: unable to initialize frontend: Dialog
-#7 11.02 debconf: (TERM is not set, so the dialog frontend is not usable.)
-#7 11.02 debconf: falling back to frontend: Readline
-#7 11.02 debconf: unable to initialize frontend: Readline
-#7 11.02 debconf: (This frontend requires a controlling tty.)
-#7 11.02 debconf: falling back to frontend: Teletype
-#7 11.02 debconf: unable to initialize frontend: Teletype
-#7 11.02 debconf: (This frontend requires a controlling tty.)
-#7 11.02 debconf: falling back to frontend: Noninteractive
-#7 11.34 Fetched 93.0 MB in 7s (13.0 MB/s)
-#7 11.42 Selecting previously unselected package build-essential.
-#7 11.42 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 26154 files and directories currently installed.)
-#7 11.53 Preparing to unpack .../00-build-essential_12.12_arm64.deb ...
-#7 11.54 Unpacking build-essential (12.12) ...
-#7 11.56 Selecting previously unselected package libz3-4:arm64.
-#7 11.56 Preparing to unpack .../01-libz3-4_4.13.3-1_arm64.deb ...
-#7 11.57 Unpacking libz3-4:arm64 (4.13.3-1) ...
-#7 11.90 Selecting previously unselected package libllvm19:arm64.
-#7 11.90 Preparing to unpack .../02-libllvm19_1%3a19.1.7-3+b1_arm64.deb ...
-#7 11.91 Unpacking libllvm19:arm64 (1:19.1.7-3+b1) ...
-#7 12.45 Selecting previously unselected package libclang-cpp19.
-#7 12.46 Preparing to unpack .../03-libclang-cpp19_1%3a19.1.7-3+b1_arm64.deb ...
-#7 12.46 Unpacking libclang-cpp19 (1:19.1.7-3+b1) ...
-#7 12.80 Selecting previously unselected package libgc1:arm64.
-#7 12.80 Preparing to unpack .../04-libgc1_1%3a8.2.8-1_arm64.deb ...
-#7 12.80 Unpacking libgc1:arm64 (1:8.2.8-1) ...
-#7 12.83 Selecting previously unselected package libobjc4:arm64.
-#7 12.83 Preparing to unpack .../05-libobjc4_14.2.0-19_arm64.deb ...
-#7 12.83 Unpacking libobjc4:arm64 (14.2.0-19) ...
-#7 12.85 Selecting previously unselected package libobjc-14-dev:arm64.
-#7 12.85 Preparing to unpack .../06-libobjc-14-dev_14.2.0-19_arm64.deb ...
-#7 12.85 Unpacking libobjc-14-dev:arm64 (14.2.0-19) ...
-#7 12.88 Selecting previously unselected package libclang-common-19-dev:arm64.
-#7 12.88 Preparing to unpack .../07-libclang-common-19-dev_1%3a19.1.7-3+b1_arm64.deb ...
-#7 12.89 Unpacking libclang-common-19-dev:arm64 (1:19.1.7-3+b1) ...
-#7 12.95 Selecting previously unselected package llvm-19-linker-tools.
-#7 12.96 Preparing to unpack .../08-llvm-19-linker-tools_1%3a19.1.7-3+b1_arm64.deb ...
-#7 12.96 Unpacking llvm-19-linker-tools (1:19.1.7-3+b1) ...
-#7 13.04 Selecting previously unselected package libclang1-19.
-#7 13.04 Preparing to unpack .../09-libclang1-19_1%3a19.1.7-3+b1_arm64.deb ...
-#7 13.04 Unpacking libclang1-19 (1:19.1.7-3+b1) ...
-#7 13.31 Selecting previously unselected package clang-19.
-#7 13.32 Preparing to unpack .../10-clang-19_1%3a19.1.7-3+b1_arm64.deb ...
-#7 13.32 Unpacking clang-19 (1:19.1.7-3+b1) ...
-#7 13.34 Selecting previously unselected package clang.
-#7 13.34 Preparing to unpack .../11-clang_1%3a19.0-63_arm64.deb ...
-#7 13.35 Unpacking clang (1:19.0-63) ...
-#7 13.38 Selecting previously unselected package cmake-data.
-#7 13.38 Preparing to unpack .../12-cmake-data_3.31.6-2_all.deb ...
-#7 13.39 Unpacking cmake-data (3.31.6-2) ...
-#7 13.57 Selecting previously unselected package libarchive13t64:arm64.
-#7 13.57 Preparing to unpack .../13-libarchive13t64_3.7.4-4+deb13u1_arm64.deb ...
-#7 13.57 Unpacking libarchive13t64:arm64 (3.7.4-4+deb13u1) ...
-#7 13.61 Selecting previously unselected package libjsoncpp26:arm64.
-#7 13.61 Preparing to unpack .../14-libjsoncpp26_1.9.6-3_arm64.deb ...
-#7 13.61 Unpacking libjsoncpp26:arm64 (1.9.6-3) ...
-#7 13.64 Selecting previously unselected package librhash1:arm64.
-#7 13.65 Preparing to unpack .../15-librhash1_1.4.5-1_arm64.deb ...
-#7 13.65 Unpacking librhash1:arm64 (1.4.5-1) ...
-#7 13.69 Selecting previously unselected package libuv1t64:arm64.
-#7 13.70 Preparing to unpack .../16-libuv1t64_1.50.0-2_arm64.deb ...
-#7 13.70 Unpacking libuv1t64:arm64 (1.50.0-2) ...
-#7 13.73 Selecting previously unselected package cmake.
-#7 13.73 Preparing to unpack .../17-cmake_3.31.6-2_arm64.deb ...
-#7 13.74 Unpacking cmake (3.31.6-2) ...
-#7 14.10 Selecting previously unselected package libonig5:arm64.
-#7 14.10 Preparing to unpack .../18-libonig5_6.9.9-1+b1_arm64.deb ...
-#7 14.10 Unpacking libonig5:arm64 (6.9.9-1+b1) ...
-#7 14.13 Selecting previously unselected package libjq1:arm64.
-#7 14.13 Preparing to unpack .../19-libjq1_1.7.1-6+deb13u4_arm64.deb ...
-#7 14.14 Unpacking libjq1:arm64 (1.7.1-6+deb13u4) ...
-#7 14.16 Selecting previously unselected package jq.
-#7 14.16 Preparing to unpack .../20-jq_1.7.1-6+deb13u4_arm64.deb ...
-#7 14.17 Unpacking jq (1.7.1-6+deb13u4) ...
-#7 14.19 Selecting previously unselected package libclang-19-dev.
-#7 14.19 Preparing to unpack .../21-libclang-19-dev_1%3a19.1.7-3+b1_arm64.deb ...
-#7 14.19 Unpacking libclang-19-dev (1:19.1.7-3+b1) ...
-#7 15.37 Selecting previously unselected package libclang-dev.
-#7 15.38 Preparing to unpack .../22-libclang-dev_1%3a19.0-63_arm64.deb ...
-#7 15.38 Unpacking libclang-dev (1:19.0-63) ...
-#7 15.41 Selecting previously unselected package ninja-build.
-#7 15.41 Preparing to unpack .../23-ninja-build_1.12.1-1+b1_arm64.deb ...
-#7 15.41 Unpacking ninja-build (1.12.1-1+b1) ...
-#7 15.44 Selecting previously unselected package pkg-config:arm64.
-#7 15.45 Preparing to unpack .../24-pkg-config_1.8.1-4_arm64.deb ...
-#7 15.45 Unpacking pkg-config:arm64 (1.8.1-4) ...
-#7 15.48 Setting up libclang-common-19-dev:arm64 (1:19.1.7-3+b1) ...
-#7 15.49 Setting up libuv1t64:arm64 (1.50.0-2) ...
-#7 15.50 Setting up ninja-build (1.12.1-1+b1) ...
-#7 15.51 Setting up libz3-4:arm64 (4.13.3-1) ...
-#7 15.51 Setting up libjsoncpp26:arm64 (1.9.6-3) ...
-#7 15.52 Setting up pkg-config:arm64 (1.8.1-4) ...
-#7 15.53 Setting up libgc1:arm64 (1:8.2.8-1) ...
-#7 15.54 Setting up build-essential (12.12) ...
-#7 15.55 Setting up cmake-data (3.31.6-2) ...
-#7 15.56 Setting up librhash1:arm64 (1.4.5-1) ...
-#7 15.57 Setting up libarchive13t64:arm64 (3.7.4-4+deb13u1) ...
-#7 15.58 Setting up libonig5:arm64 (6.9.9-1+b1) ...
-#7 15.59 Setting up libllvm19:arm64 (1:19.1.7-3+b1) ...
-#7 15.59 Setting up libclang1-19 (1:19.1.7-3+b1) ...
-#7 15.60 Setting up libjq1:arm64 (1.7.1-6+deb13u4) ...
-#7 15.61 Setting up libobjc4:arm64 (14.2.0-19) ...
-#7 15.61 Setting up libobjc-14-dev:arm64 (14.2.0-19) ...
-#7 15.62 Setting up jq (1.7.1-6+deb13u4) ...
-#7 15.63 Setting up cmake (3.31.6-2) ...
-#7 15.63 Setting up llvm-19-linker-tools (1:19.1.7-3+b1) ...
-#7 15.64 Setting up libclang-19-dev (1:19.1.7-3+b1) ...
-#7 15.64 Setting up libclang-cpp19 (1:19.1.7-3+b1) ...
-#7 15.65 Setting up libclang-dev (1:19.0-63) ...
-#7 15.66 Setting up clang-19 (1:19.1.7-3+b1) ...
-#7 15.66 Setting up clang (1:19.0-63) ...
-#7 15.69 Processing triggers for libc-bin (2.41-12+deb13u5) ...
-#7 DONE 17.9s
-
-#9 [builder  3/14] WORKDIR /src
-#9 DONE 0.1s
-
-#10 [builder  4/14] COPY Cargo.toml Cargo.lock COPYING ./
-#10 DONE 0.1s
-
-#11 [builder  5/14] COPY .cargo ./.cargo
-#11 DONE 0.1s
-
-#12 [builder  6/14] COPY vendor ./vendor
-#12 DONE 1.3s
-
-#13 [builder  7/14] COPY crates ./crates
-#13 DONE 0.2s
-
-#14 [builder  8/14] COPY tools ./tools
-#14 DONE 0.1s
-
-#15 [builder  9/14] COPY upstream/third-party ./upstream/third-party
-#15 DONE 0.2s
-
-#16 [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html
-#16 DONE 0.1s
-
-#17 [builder 11/14] COPY docker/daemon/copy-sources.txt docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh docker/daemon/sbom.jq ./docker/daemon/
-#17 DONE 0.1s
-
-#18 [builder 12/14] RUN { find $(grep -v -e '^#' -e '^tools$' -e '^upstream/third-party$' docker/daemon/copy-sources.txt) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*'       | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1; } > /src-hash.txt  && echo "source-hash $(cat /src-hash.txt)"
-#18 0.232 source-hash 5c626e0ee5a9b64ae5018862a93e4c4782f0f0a395d3bf6ba6e5ef8144ef48a6
-#18 DONE 0.3s
-
-#19 [builder 13/14] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     --mount=type=cache,target=/src/target     find crates tools -type f -exec touch {} +  && cargo build --release --locked --offline -p daemon -p utils  && mkdir -p /out  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do       install -m 0755 -s "target/release/$b" "/out/$b";     done
-#19 0.972    Compiling find-msvc-tools v0.1.15
-#19 0.972    Compiling shlex v2.0.1
-#19 0.972    Compiling proc-macro2 v1.0.107
-#19 0.972    Compiling unicode-ident v1.0.27
-#19 0.972    Compiling quote v1.0.47
-#19 0.973    Compiling glob v0.3.4
-#19 0.973    Compiling pkg-config v0.3.34
-#19 0.974    Compiling libc v0.2.191
-#19 0.975    Compiling prettyplease v0.2.37
-#19 0.975    Compiling vcpkg v0.2.15
-#19 1.313    Compiling regex-syntax v0.8.11
-#19 1.341    Compiling cfg-if v1.0.5
-#19 1.391    Compiling cc v1.11.2
-#19 1.451    Compiling minimal-lexical v0.2.1
-#19 1.458    Compiling memchr v2.8.3
-#19 1.518    Compiling clang-sys v1.9.1
-#19 1.572    Compiling libloading v0.8.9
-#19 1.674    Compiling nom v7.1.3
-#19 1.693    Compiling bindgen v0.72.1
-#19 1.694    Compiling either v1.19.0
-#19 1.706    Compiling shlex v1.3.0
-#19 1.745    Compiling bitflags v2.13.2
-#19 1.777    Compiling itertools v0.13.0
-#19 1.795    Compiling rustc-hash v2.1.3
-#19 1.805    Compiling log v0.4.35
-#19 1.895    Compiling crc32fast v1.5.5
-#19 1.934    Compiling openssl v0.10.82
-#19 2.052    Compiling syn v2.0.119
-#19 2.059    Compiling foreign-types-shared v0.1.1
-#19 2.078    Compiling simd-adler32 v0.3.10
-#19 2.094    Compiling regex-automata v0.4.18
-#19 2.112    Compiling curl v0.4.51
-#19 2.239    Compiling paste v1.0.15
-#19 2.390    Compiling adler2 v2.0.1
-#19 2.418    Compiling socket2 v0.6.5
-#19 2.459    Compiling mio v1.2.5
-#19 2.481    Compiling miniz_oxide v0.9.1
-#19 2.550    Compiling cexpr v0.6.0
-#19 2.582    Compiling libz-sys v1.1.33
-#19 2.586    Compiling curl-sys v0.4.91+curl-8.22.0
-#19 2.616    Compiling openssl-sys v0.9.118
-#19 2.888    Compiling regex v1.13.1
-#19 2.889    Compiling foreign-types v0.3.2
-#19 2.927    Compiling libtransmission v0.1.0 (/src/crates/libtransmission)
-#19 3.077    Compiling base64 v0.22.1
-#19 3.102    Compiling errno v0.3.14
-#19 3.208    Compiling flate2 v1.1.11
-#19 3.282    Compiling signal-hook v0.3.18
-#19 3.311    Compiling signal-hook-registry v1.4.8
-#19 3.457    Compiling signal-hook-mio v0.2.5
-#19 3.715    Compiling openssl-macros v0.1.1
-#19 5.237    Compiling tr-dht-sys v0.1.0 (/src/crates/tr-dht-sys)
-#19 5.237    Compiling tr-libutp-sys v0.1.0 (/src/crates/tr-libutp-sys)
-#19 5.238    Compiling tr-miniupnpc-sys v0.1.0 (/src/crates/tr-miniupnpc-sys)
-#19 11.28    Compiling utils v0.1.0 (/src/crates/utils)
-#19 11.28    Compiling daemon v0.1.0 (/src/crates/daemon)
-#19 15.30     Finished `release` profile [optimized] target(s) in 14.91s
-#19 DONE 15.6s
-
-#20 [builder 14/14] RUN cargo metadata --offline --locked --format-version 1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" > /tmp/metadata.json  && awk '/^\[\[package\]\]/{n="";v="";s=""} /^name = /{gsub(/"/,"",$3);n=$3} /^version = /{gsub(/"/,"",$3);v=$3} /^source = /{gsub(/"/,"",$3);s=$3} /^checksum = /{gsub(/"/,"",$3);print n,v,s,$3}' Cargo.lock > /tmp/locks.txt  && jq -f docker/daemon/sbom.jq --rawfile locks /tmp/locks.txt /tmp/metadata.json > /sbom.cdx.json  && echo "sbom components: $(jq '.components | length' /sbom.cdx.json)"
-#20 0.204 sbom components: 35
-#20 DONE 0.2s
-
-#21 [stage-1  3/11] COPY --from=builder /src-hash.txt /usr/share/doc/transmission/source-hash.txt
-#21 DONE 0.1s
-
-#22 [stage-1  4/11] COPY --from=builder /sbom.cdx.json /usr/share/doc/transmission/sbom.cdx.json
-#22 DONE 0.1s
-
-#23 [stage-1  5/11] COPY --from=builder /src/docker/daemon/sbom.jq /tmp/sbom.jq
-#23 DONE 0.1s
-
-#24 [stage-1  6/11] RUN dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' | LC_ALL=C sort > /tmp/debs.txt  && jq -f /tmp/sbom.jq --rawfile debs /tmp/debs.txt /usr/share/doc/transmission/sbom.cdx.json > /tmp/sbom.out  && mv /tmp/sbom.out /usr/share/doc/transmission/sbom.cdx.json  && chmod 0644 /usr/share/doc/transmission/sbom.cdx.json  && rm -f /tmp/sbom.jq /tmp/debs.txt
-#24 DONE 0.2s
-
-#25 [stage-1  7/11] COPY --from=builder /out/ /usr/local/bin/
-#25 DONE 0.1s
-
-#26 [stage-1  8/11] COPY --from=builder /src/upstream/web/public_html /usr/share/transmission/public_html
-#26 DONE 0.1s
-
-#27 [stage-1  9/11] COPY --from=builder /src/COPYING /usr/share/doc/transmission/COPYING
-#27 DONE 0.1s
-
-#28 [stage-1 10/11] COPY docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh /usr/local/bin/
-#28 DONE 0.1s
-
-#29 [stage-1 11/11] RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
-#29 DONE 0.2s
-
-#30 exporting to image
-#30 exporting layers
-#30 exporting layers 0.2s done
-#30 writing image sha256:3b501f97cfae73905e8552f9ada4ecf940746da0aa422fe465a214cdc42d54c8 done
-#30 naming to docker.io/rusty-transmission/transmission:arm64 done
-#30 DONE 0.2s
-docker-build: rusty-transmission/transmission:arm64 id=sha256:3b501f97cfae73905e8552f9ada4ecf940746da0aa422fe465a214cdc42d54c8 size=134191063 bytes (134.2 MB) build=40s

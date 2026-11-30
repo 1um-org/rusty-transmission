@@ -1,9 +1,0 @@
-# sys build scripts golden (round 2): cargo build -vv with CC_ENABLE_DEBUG_OUTPUT=1 of tr-miniupnpc-sys tr-libutp-sys tr-libpsl-sys tr-crcany-sys tr-wildmat-sys, before = e4353bef, after = working tree; target dir and hashes normalised
-miniupnpc bindings.rs identical (   17400 bytes)
-libutp bindings.rs identical (    8831 bytes)
-libpsl bindings.rs identical (    1802 bytes)
-crcany bindings.rs identical (     169 bytes)
-wildmat bindings.rs identical (     215 bytes)
-cc commands, defines and build-script lines (stable-sorted per crate because the five builds interleave):      626 lines before,      626 after
-cc-lines: cmp identical
-header(path) in crcany and wildmat: bindings.rs byte-identical, kept

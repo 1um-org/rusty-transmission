@@ -1,8 +1,0 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
-     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
-
-running 1 test
-test tests::rw31d_web_listener::rw31d_session_close_reply_is_flushed_before_the_server_is_freed ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2252 filtered out; finished in 48.28s
-

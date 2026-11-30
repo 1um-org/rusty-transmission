@@ -1,5 +1,0 @@
-bash -n ok scripts/asan.sh
-bash -n ok scripts/difftest-parsers.sh
-bash -n ok scripts/disk-compat.sh
-bash -n ok scripts/rpc-diff.sh
-bash -n ok scripts/swarm.sh

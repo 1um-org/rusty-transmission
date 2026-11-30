@@ -1,4 +1,0 @@
-test tests::bug38_regress::bug38_short_name_read_message_uses_expected_length ... ok
-test tests::bug38_regress::bug38_stackbuffer_compaction_keeps_content ... ok
-test tests::bug38_regress::bug38_stackbuffer_slice_api_roundtrip ... ok
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 928 filtered out; finished in 9.09s

@@ -1,8 +1,0 @@
-bin=/w/target/linux/debug/build/libtransmission/77a6fafff227c9fb/out/libtransmission-77a6fafff227c9fb
-=== run 1 06:07:44
-run 1 rc=0 test result: ok. 1221 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 456.48s
-=== run 2 06:15:24
-run 2 rc=0 test result: ok. 1221 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 466.03s
-=== run 3 06:23:15
-HANG run 3 pid 50721
-HANG

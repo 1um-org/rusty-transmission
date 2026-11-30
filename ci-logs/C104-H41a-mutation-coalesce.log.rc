@@ -1,4 +1,0 @@
-run1 (mutation 1) 0 survived
-runs 2-5 (mutation 1) 0 0 0 0 survived
-scratch counts run (mutation 1, all rounds printed) 101 killed: [100,100,100,100,100]
-mutation 2 (always wake) 101 killed

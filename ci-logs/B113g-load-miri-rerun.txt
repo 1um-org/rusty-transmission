@@ -1,7 +1,0 @@
-before (13:49:18 local): 13:49  up 84 days, 35 mins, 3 users, load averages: 24.22 29.22 28.71
-before (13:49:11): 13:49  up 84 days, 34 mins, 3 users, load averages: 28.67 30.31 29.07
-after: Miri NOT started; 1-min load 25.81 (>=20), polling only spanned ~7s, 30-min wait not achievable without sleep
-13:49  up 84 days, 35 mins, 3 users, load averages: 24.70 28.90 28.60
-13:52  up 84 days, 38 mins, 3 users, load averages: 19.04 25.17 27.18
-13:53  up 84 days, 39 mins, 3 users, load averages: 15.62 23.26 26.35
-14:20  up 84 days,  1:06, 3 users, load averages: 20.20 19.04 20.37

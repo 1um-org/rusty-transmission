@@ -1,9 +1,0 @@
-# BUG-24 test hunks + B10 rest (A39-UDP)
-
-Files: crates/libtransmission/src/tests/announcer_udp_test.rs, crates/libtransmission/src/announcer_udp.rs.
-
-- B12 / MIRI-M-02 test half: `AnnouncerUdpTest__SharedAnnouncer` (`Rc<RefCell<Box<dyn tr_announcer_udp>>>`, implements `tr_announcer_udp`, borrows per call). The upkeep timer callback and the test body hold clones; the old `*mut Option<Box<..>>` captured by the timer (an alias of the `&mut` the test body used) is gone. The mock mediator is `Rc<MockShared>` behind two handles (`new()` for the test, `handle()` for `create`), so the test no longer forms `&mut mediator` after `create` took the raw pointer (the other half of the SB rows). `waitForAnnouncerToSendMessage` and `createUpkeepTimer` take `&mediator`.
-- B10 rest: the mock implements `dns_resolver` (shared `mock_dns_lookup`, `Send + Sync` Arc fn); `dns_lookup` kept (same fn). announcer_udp.rs upkeep: the `shim::SendPtr` mediator-pointer lookup fallback is removed. A mediator without a resolver now gets the trait's default lookup (`tr_announcer_udp__Mediator__dns_lookup`) on owned inputs, identical to the provided `dns_lookup` body; session.rs's mediator already returns a resolver (session.rs:335). No other mediator overrides `dns_lookup`.
-- B11: `sendError` passes `arr[..response_size].as_ptr()` (slice with the right provenance). DEFERRED: announcer.rs:341 `tr_announcer_udp::handle_message` still takes raw `*const u8` (trait in announcer.rs, not in this PART).
-- Unsafe (grep -c unsafe, before -> after): announcer_udp.rs 136 -> 135, tests/announcer_udp_test.rs 34 -> 33. No test removed or weakened (same assertions).
-- Tests: `cargo test -p libtransmission --lib announce`: 72 passed, 0 failed, 1 ignored before and after (ci-logs/gr-A39-BUG-24-before.log is the 20x baseline loop, gr-A39-BUG-24-after.log the run after). Miri not run (libevent FFI; cell gate GM).

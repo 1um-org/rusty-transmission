@@ -1,4 +1,0 @@
-E1 test=SFile seed=1005 pid=161 sandbox=/tmp/transmission-test-Wk1ZHt to_file=true exists=true len=197 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFileExpiredId seed=1005 pid=161 sandbox=/tmp/transmission-test-b4rMbc to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFile seed=1005 pid=161 sandbox=/tmp/transmission-test-jbSstx to_file=true exists=true len=197 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFileExpiredId seed=1005 pid=161 sandbox=/tmp/transmission-test-adTyAu to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=

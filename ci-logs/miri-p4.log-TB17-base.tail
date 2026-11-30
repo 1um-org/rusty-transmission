@@ -1,6 +1,0 @@
-=== miri.sh 2026-11-18T04:54:24Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=3000s
-miri 0.1.0 (ac8310ba64 2026-11-09)
-tests::buffer_test::BufferTest_Numbers	ffi: `OPENSSL_init_ssl`
-=== summary
-      1 ffi
-=== miri run: failing rows=0 known=0 xargs_rc=0

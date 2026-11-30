@@ -1,7 +1,0 @@
-A47 HKGATE SBOM determinism (2026-11-18 15:17:50)
-base commit 530e502fa5188d5c7e7900b0fc25a18d0075dab2; builder host arm64; amd64 built under emulation
-sha256 sbom-amd64.cdx.json d718a42649e2c90c77169c6fd40b46c15768926958a7d66d83a1785987fea663 components=132 crate-components=19
-sha256 sbom-arm64a.cdx.json c43fe61d304aa657c2b4f937657e4e84337761429fb8f7d9f8d5b782f99a41bc components=132 crate-components=19
-sha256 sbom-arm64b.cdx.json c43fe61d304aa657c2b4f937657e4e84337761429fb8f7d9f8d5b782f99a41bc components=132 crate-components=19
-cmp arm64a vs arm64b (full file): IDENTICAL
-cmp crate-components amd64 vs arm64a: IDENTICAL

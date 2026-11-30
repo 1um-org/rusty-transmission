@@ -1,4 +1,0 @@
-5549c5549
-<             tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p);
----
->             unsafe { tr_session::queue_session_thread(session_p.get(), move || { tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p); }); }

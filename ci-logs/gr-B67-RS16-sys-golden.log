@@ -1,4 +1,0 @@
-# sys build.rs golden, before (HEAD 84896813) vs after: cargo build -vv with CC_ENABLE_DEBUG_OUTPUT=1; target dirs normalised
-bindings.rs cmp: natpmp, wildmat, crcany identical (7929/215/169 bytes)
-cc commands + build-script lines: 293 lines each, cmp identical; defines seen: -DENABLE_STRNATPMPERR -DNATPMP_STATICLIB (cc and bindgen)
-tr-libevent-sys: EV_ET/EV_CLEAR/EV_SIGNAL deletion changed bindings.rs (pub const EV_SIGNAL, EV_ET dropped), so it was reverted: SKIPPED

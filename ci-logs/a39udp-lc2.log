@@ -1,9 +1,0 @@
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
-OK crates/libtransmission/src/tests/announcer_test.rs (1 sections, 309 lines)
-checked 1763 DEV rows, 186 WITHDRAWN, active 1577, findings 0
-  a-id/dup/withdrawn: 0
-  b-category: 0
-  c-anchor: 0
-  d-orphan-tag: 0
-  e-locator: 0
-  f-reason: 0

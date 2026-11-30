@@ -1,5 +1,0 @@
-MISSING tr-crcany-sys/link [tests/link.rs] crc32c_check_value
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] tests::session_test::SessionTest_honorsSettings
-base=2147 new=2166 missing=1 not_ok=3

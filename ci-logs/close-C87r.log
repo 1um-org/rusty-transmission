@@ -1,9 +1,0 @@
-
-running 1 test
-test rw31e_session_close_always_answers_200 has been running for over 60 seconds
-rw31e_session_close_always_answers_200: 0 of 300 rounds failed
-test rw31e_session_close_always_answers_200 ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 338.95s
-
-CLOSE rc=0 END 2026-11-21T18:04:16Z  18:04:16 up 3 days, 14:20,  0 users,  load average: 0.43, 0.73, 0.92

@@ -1,4 +1,0 @@
-6090c6090
-<         let d = (*session).alt_speeds_.set_weekdays_decide(days);
----
->         let d: Option<bool> = { let _ = (*session).alt_speeds_.set_weekdays_decide(days); None };

@@ -1,2 +1,0 @@
-rc=0
-test result: ok. 216 passed; 0 failed; 0 ignored; 0 measured; 1937 filtered out; finished in 95.99s

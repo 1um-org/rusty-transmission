@@ -1,1 +1,0 @@
-container exit 0 (script does not aggregate); one failing run: serial run=72 rw31e_daemon rc=101 (see hang-A114g2-daemon-fail-serial-72-rw31e_daemon-c.log); 389/390 rc=0

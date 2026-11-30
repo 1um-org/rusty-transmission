@@ -1,7 +1,0 @@
-hang-loop start 2026-11-22T16:00:23Z uptime:  16:00:23 up 4 days, 12:16,  0 users,  load average: 5.06, 5.35, 5.91
-reduced stack form (D-10302): no ptrace; proc files per thread where readable
-per-run timeout 120s; id | runs | pass | fail | hang | rc(s) of failures
-hk41_alone | 200 | 200 | 0 | 0 | none
-hk41_module | 100 | 100 | 0 | 0 | none
-HK-41 test ev_loop_waker_coalesces_cross_thread_activations: ok 300, FAILED 0, no-coalesce panics 0
-hang-loop end 2026-11-22T16:05:27Z overall_rc=0 uptime:  16:05:27 up 4 days, 12:21,  0 users,  load average: 2.13, 3.48, 4.94

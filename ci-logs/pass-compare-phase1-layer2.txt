@@ -1,4 +1,0 @@
-file                                             expected passed failed missing  extra
-tests/libtransmission/bitfield-test.cc                  9      9      0       0      0
-tests/libtransmission/error-test.cc                     1      1      0       0      0
-TOTAL                                                  10     10      0       0      0

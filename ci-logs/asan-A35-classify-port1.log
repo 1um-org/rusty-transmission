@@ -1,6 +1,0 @@
-=== asan test 2026-11-18T13:27:46Z: 5 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-tests::getopt_test	rc=1	test-failed+LEAK(harness)	test result: FAILED. 18 passed; 2 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 0.02s 
-shim	rc=1	test-failed+LEAK(harness)	test result: FAILED. 122 passed; 2 failed; 2 ignored; 0 measured; 902 filtered out; finished in 0.10s 
-tests::announce_list_test	rc=1	test-failed+LEAK(harness)	test result: FAILED. 31 passed; 2 failed; 0 ignored; 0 measured; 995 filtered out; finished in 0.13s 
-tests::torrents_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1023 filtered out; finished in 2.12s 
-libtransmission:non-lib	rc=1	test-failed+LEAK(harness)	test result: FAILED. 1008 passed; 8 failed; 12 ignored; 0 measured; 0 filtered out; finished in 79.40s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measure

@@ -1,4 +1,0 @@
-test peer_socket::handle_tests::move_leaves_none_and_closes_once ... ok
-
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1218 filtered out; finished in 0.00s
-

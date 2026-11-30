@@ -1,9 +1,0 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
-
-running 2 tests
-test tests::bug80_regress::SessionTest_bug80OffThreadSetterLeavesServerWeakCountAlone ... ok
-test tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig ... ok
-
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1240 filtered out; finished in 2.94s
-

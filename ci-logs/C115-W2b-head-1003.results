@@ -1,6 +1,0 @@
-=== miri.sh 2026-11-24T18:11:17Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so  -Zmiri-seed=1003' timeout=400s
-tests::dht_test::DhtTest_loadsStateFromStateFile	clean
-tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId	clean
-tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough	clean
-=== summary
-=== miri run: failing rows=0 known=0 xargs_rc=0

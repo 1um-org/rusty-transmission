@@ -1,6 +1,0 @@
-lib tests (--lib -- --list): 1292
-per-module groups: 137
-union of per-module group lists: 1292
-in full but in NO group (covered only by the old non-lib run):
-in union but not in full:
-tests without '::' (no group filter would match): 0

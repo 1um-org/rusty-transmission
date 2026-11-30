@@ -1,2 +1,0 @@
-rc=101
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 0.99s

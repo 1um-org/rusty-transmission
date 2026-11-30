@@ -1,5 +1,0 @@
-=== asan test 2026-11-22T16:11:51Z: 3 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-tests::bug99_web_fetch_regress	rc=0	clean	1 passed; 0 failed; 0 ignored (1 result lines)
-tests::bug99_regress	rc=1	LEAK-EXIT+LEAK(harness)	4 passed; 0 failed; 0 ignored (1 result lines)
-tests::bug102_regress	rc=1	LEAK-EXIT+LEAK(harness)	5 passed; 0 failed; 0 ignored (1 result lines)
-asan rc=0

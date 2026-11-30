@@ -1,2 +1,0 @@
-fatal: not a git repository (or any of the parent directories): .git
-20:58:36 RESULT scenario=u8-move status=PASS rounds=3 passed=3 duration=188.5s

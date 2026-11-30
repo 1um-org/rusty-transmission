@@ -1,8 +1,0 @@
-G0 start 12:43  up 80 days, 23:29, 3 users, load averages: 6.84 14.44 16.52
-G0 end 13:05  up 80 days, 23:51, 3 users, load averages: 10.28 7.04 9.12
-ASan start 13:05  up 80 days, 23:51, 3 users, load averages: 13.46 7.75 9.36
-ASan end 13:13  up 80 days, 23:59, 3 users, load averages: 24.58 25.00 17.79
-W22 start 13:13  up 80 days, 23:59, 3 users, load averages: 26.23 25.33 17.99
-W22 end 13:14  up 81 days, 0 sec, 3 users, load averages: 20.33 23.91 17.85
-GRPC start 13:14  up 81 days, 0 sec, 3 users, load averages: 17.66 23.23 17.67
-GRPC end 13:29  up 81 days, 15 mins, 3 users, load averages: 3.33 6.06 10.44

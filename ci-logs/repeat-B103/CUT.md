@@ -1,1 +1,0 @@
-Runs on port 34b6d4e3 (ASan): parallel 300 runs, 0 failures; serial 207 of the planned 300 runs, 0 failures; the serial series was cut at 207 by an API usage limit that ended the runner (103-R2) at about 15:55 local; recorded as cut (COORD 103 choice), not redone: the cause was shown by e1-e3 and the OWNER allowed 100+100 on port.

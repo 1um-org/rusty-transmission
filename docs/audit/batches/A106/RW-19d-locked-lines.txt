@@ -1,5 +1,0 @@
-# applied on A106-RB a065c3443 (RW-19d-locked-lines.patch, git apply)
-# RW-19d (A106, worker 107-C19d) call line in an existing test file, locked until the rebase onto the test cell (D-647 grant, D-19062 Q2: session_test.rs:985 only; :383 is not needed under the +6 form). Patch: RW-19d-locked-lines.patch.
-# Reason: tr_session::getBandwidthGroup takes a raw receiver (DEV session.625); `session` there is already `*mut tr_session` (session_test.rs:978). Call line only, no assertion line changes.
-# Format: file new-line-start,count (post-patch lines).
-session_test.rs +985

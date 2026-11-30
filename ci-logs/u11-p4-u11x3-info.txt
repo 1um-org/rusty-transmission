@@ -1,5 +1,0 @@
-git 90d687c bin=/Users/amartins/Desktop/1um/rusty-transmission/target/u11-bin-t100 sha=db18125e26670da3
-U11_TAG=u11x3
-LEECH_LOG_LEVEL=debug
-U11_SECONDS=1500
-U11_CHAOS=altfix

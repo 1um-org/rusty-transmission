@@ -1,1 +1,0 @@
-11:24:07 RESULT scenario=u7-trk-rs-to-rs status=PASS rounds=4 passed=4 duration=53.0s

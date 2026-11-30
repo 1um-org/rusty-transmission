@@ -1,8 +1,0 @@
-hang-loop start 2026-11-22T13:07:03Z uptime:  13:07:03 up 4 days,  9:22,  0 users,  load average: 2.39, 1.40, 1.39
-reduced stack form (D-10302), mode parallel: no ptrace; proc files per thread where readable
-per-run timeout 900s; id | runs | pass | fail | hang | rc(s) of failures
-rw10 | 8 | 8 | 0 | 0 | none
-rw13a | 8 | 8 | 0 | 0 | none
-a91_r3 | 7 | 7 | 0 | 0 | none
-bug72_regress | 7 | 7 | 0 | 0 | none
-hang-loop end 2026-11-22T13:13:53Z overall_rc=0 uptime:  13:13:53 up 4 days,  9:29,  0 users,  load average: 2.33, 2.18, 1.77

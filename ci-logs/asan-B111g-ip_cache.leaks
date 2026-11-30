@@ -1,2 +1,0 @@
-== rust-project: 1 distinct sites, 184 bytes
-      1 obj      184 B  in  1 file(s)  <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:495

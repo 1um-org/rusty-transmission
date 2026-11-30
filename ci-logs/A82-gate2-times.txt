@@ -1,8 +1,0 @@
-GRPC start 11:54:57 11:54  up 79 days, 22:40, 3 users, load averages: 52.04 69.87 70.96
-GRPC end 12:16:35 12:16  up 79 days, 23:02, 3 users, load averages: 71.89 58.91 58.77
-GPe wait begins 12:16:48
-GPe start 12:49:15 12:49  up 79 days, 23:34, 3 users, load averages: 83.24 80.35 73.67
-GPe end 12:54:28 12:54  up 79 days, 23:40, 3 users, load averages: 103.27 89.40 79.18
-GS wait begins 12:54:34
-GS start 13:08:49 13:08  up 79 days, 23:54, 3 users, load averages: 20.44 56.34 73.82
-GS end 14:34:10 14:34  up 80 days,  1:19, 3 users, load averages: 4.02 3.60 3.60

@@ -1,4 +1,3 @@
-# CI (D-011): all steps run inside the dev container via scripts/ci.sh.
 name: CI
 
 on:
@@ -6,13 +5,15 @@ on:
   pull_request:
 
 jobs:
-  ci:
+  tier-t1:
     runs-on: ubuntu-latest
+    container:
+      image: rust:1.100.0-trixie
     steps:
-      - name: Checkout (with upstream submodule)
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Run CI
-        run: scripts/ci.sh
+      - name: Run T1 gate
+        run: cargo xtask tier t1

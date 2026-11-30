@@ -1,4 +1,0 @@
-395M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-soak/target/a29soak/dl/ref1
-579M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-soak/target/a29soak/dl/ref2
-477M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-soak/target/a29soak/dl/rs1
-634M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-soak/target/a29soak/dl/rs2

@@ -1,4 +1,0 @@
-562M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-cell/target/a29soakl2-long/data/dl/ref1
-602M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-cell/target/a29soakl2-long/data/dl/ref2
-518M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-cell/target/a29soakl2-long/data/dl/rs1
-505M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-cell/target/a29soakl2-long/data/dl/rs2

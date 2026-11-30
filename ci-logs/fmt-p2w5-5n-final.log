@@ -1,2 +1,0 @@
-# cmd: scripts/dev.sh timeout 600 cargo fmt --all --check
-rc=0

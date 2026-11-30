@@ -1,8 +1,0 @@
-903c903
-<             st.sched.wake_needed(true, None)
----
->             st.sched.wake_needed(true, None) || st.sched.polling
-926c926
-<                     st.sched.wake_needed(true, None)
----
->                     st.sched.wake_needed(true, None) || st.sched.polling

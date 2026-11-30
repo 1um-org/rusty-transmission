@@ -1,8 +1,0 @@
-{"modules": {
-  "p_low": {"test": false, "wave": 1, "deps": []},
-  "p_high": {"test": false, "wave": 4, "deps": []},
-  "t_a": {"test": true, "wave": 0, "deps": ["t_b"]},
-  "t_b": {"test": true, "wave": 0, "deps": ["t_c", "p_low"]},
-  "t_c": {"test": true, "wave": 0, "deps": ["p_high"]}
- },
- "expect": {"t_c": 4, "t_b": 4, "t_a": 4}}

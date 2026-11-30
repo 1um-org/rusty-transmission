@@ -1,5 +1,0 @@
-bin=/w/target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694
-failures 0 / 150
-
-test result: ok. 72 passed; 0 failed; 1 ignored; 0 measured; 990 filtered out; finished in 2.74s
-

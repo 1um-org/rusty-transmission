@@ -1,9 +1,0 @@
-OK crates/libtransmission/src/tests/resume_test.rs (1 sections, 472 lines)
-lc=0
-checked 15 DEV rows, 1 WITHDRAWN, active 14, findings 0
-  a-id/dup/withdrawn: 0
-  b-category: 0
-  c-anchor: 0
-  d-orphan-tag: 0
-  e-locator: 0
-  f-reason: 0

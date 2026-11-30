@@ -1,5 +1,0 @@
-{"id": "assert-stalled-minutes.0001.probe-stalled-neg1", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"queue_stalled_minutes": -1}, "id": 101}, "timeout": 6}
-{"op": "sleep", "s": 0.3}
-{"id": "assert-stalled-minutes.0002.probe-stalled-zero", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"queue_stalled_minutes": 0}, "id": 102}, "timeout": 6}
-{"op": "sleep", "s": 0.3}
-{"id": "assert-stalled-minutes.0003.alive-check", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 103}, "timeout": 4}

@@ -1,2 +1,0 @@
-$ scripts/dev.sh cargo fmt --all --check
-rc=0

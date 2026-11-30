@@ -1,8 +1,0 @@
-set -e
-B=/opt/transmission-build
-INC="-I/opt/transmission-src -isystem /opt/transmission-src/third-party/fmt/include -isystem /opt/transmission-src/third-party/small/include -isystem /opt/transmission-src/third-party/fast_float/include -isystem /opt/transmission-src/third-party/utfcpp/source -isystem /opt/transmission-src/third-party/rapidjson/include -isystem /opt/transmission-src/third-party/wide-integer -isystem $B/third-party/libevent.bld/pfx/include -isystem $B/third-party/libdeflate.bld/pfx/include -isystem $B/third-party/libpsl.bld/pfx/include"
-DEFS="-DFMT_HEADER_ONLY=1 -DFMT_USE_EXCEPTIONS=0 -DSMALL_DISABLE_EXCEPTIONS=1 -DWIDE_INTEGER_DISABLE_FLOAT_INTEROP -DWIDE_INTEGER_DISABLE_IOSTREAM -DWIDE_INTEGER_HAS_LIMB_TYPE_UINT64 -DRAPIDJSON_HAS_STDSTRING=1 -DWITH_OPENSSL -DWITH_UTP -DPOSIX -D__TRANSMISSION__"
-for s in signed unsigned; do
-  c++ -DNDEBUG $DEFS $INC -std=gnu++17 -O1 -f$s-char /w/ci-logs/src-A44-CHAR-clients.cc /opt/transmission-src/libtransmission/clients.cc -o /tmp/char-$s -Wl,--allow-multiple-definition $B/libtransmission/libtransmission.a $B/third-party/libevent.bld/pfx/lib/libevent.a $B/third-party/libdeflate.bld/pfx/lib/libdeflate.a -lcurl $B/third-party/libpsl.bld/pfx/lib/libpsl.a $B/third-party/dht.bld/pfx/lib/libdht.a $B/third-party/libutp.bld/libutp.a $B/third-party/libb64.bld/src/libb64.a $B/third-party/libnatpmp.bld/pfx/lib/libnatpmp.a $B/third-party/miniupnp/miniupnpc.bld/pfx/lib/libminiupnpc.a $B/third-party/wildmat/libwildmat.a $B/third-party/madler-crcany/libMadlerCrcany.a -lssl -lcrypto -lpthread -lm
-  /tmp/char-$s > /w/ci-logs/cpp-A44-CHAR-clients-$s.txt
-done

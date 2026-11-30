@@ -1,5 +1,0 @@
-=== asan test 2026-11-19T22:39:30Z: 3 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
-libtransmission:non-lib	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
-  allowed rust-project (asan-allow.txt): <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
-ip_cache	rc=1	LEAK-EXIT+LEAK(rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1291 filtered out; finished in 0.00s 
-tests::quark_test	rc=1	LEAK-EXIT+LEAK(harness,harness-test:1)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1282 filtered out; finished in 79.64s 

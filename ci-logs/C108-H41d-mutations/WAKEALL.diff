@@ -1,8 +1,0 @@
-903c903
-<             st.sched.wake_needed(true, None)
----
->             { let _ = st.sched.wake_needed(true, None); true } // MUT WAKEALL
-926c926
-<                     st.sched.wake_needed(true, None)
----
->                     { let _ = st.sched.wake_needed(true, None); true } // MUT WAKEALL

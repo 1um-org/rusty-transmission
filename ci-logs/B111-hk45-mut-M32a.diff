@@ -1,6 +1,0 @@
-388,390c388
-<         self.settings_.use_on_these_weekdays = days.0 as usize;
-< //|         update_scheduler();
-<         self.update_scheduler()
----
->         let d = self.update_scheduler(); self.settings_.use_on_these_weekdays = days.0 as usize; d

@@ -1,7 +1,0 @@
-
-thread 'main' (10) panicked at crates/utils/src/edit.rs:329:71:
-null reference produced
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-thread caused non-unwinding panic. aborting.
-edit rc=134
-bash: line 6:    10 Aborted                 /tmp/te -d http://tracker.example/anno s2.torrent

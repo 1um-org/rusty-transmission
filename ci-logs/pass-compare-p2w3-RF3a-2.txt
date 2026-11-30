@@ -1,6 +1,0 @@
-file                                             expected passed failed missing  extra
-tests/libtransmission/buffer-test.cc                    3      3      0       0      0
-tests/libtransmission/ip-cache-test.cc                  4      4      0       0      1
-tests/libtransmission/serializer-tests.cc              15     15      0       0      0
-tests/libtransmission/subprocess-test.cc                6      6      0       0      0
-TOTAL                                                  28     28      0       0      1

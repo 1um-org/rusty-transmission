@@ -1,6 +1,0 @@
-   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
-   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
-   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
-    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 22s
-rc=0

@@ -1,5 +1,0 @@
-MISSING tr-dht-sys/tr_dht_sys [unittests src/lib.rs] crc32c_check_value
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
-NOT-OK ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw31d_web_listener::rw31d_session_close_reply_is_flushed_before_the_server_is_freed
-base=2166 new=2231 missing=1 not_ok=3

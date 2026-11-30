@@ -1,5 +1,0 @@
-MISSING tr-crcany-sys/tr_crcany_sys [unittests src/lib.rs] crc32c_check_value
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
-NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
-base=1673 new=1696 missing=1 not_ok=2
-NOTE F-1: MISSING crc32c_check_value is a base-log parse artifact: ci-A85.log:1743 has the "Running" word of the tests/link.rs header cut off (interleaved), new log ci-B83r.log:1865 shows "test crc32c_check_value ... ok" under tr-crcany-sys tests/link.rs. Not missing. shim::strings::write_tests NOT-OK are the known warn-only names (D-8703).

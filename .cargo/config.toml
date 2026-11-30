@@ -1,18 +1,2 @@
-# Upstream runs each gtest case in its own process (gtest_discover_tests). The Rust harness runs
-# every case of a test binary in one process, and JSONTest changes the process-wide locale
-# (tr_locale_set_global, restored in TearDown). One test at a time keeps that state isolated.
-# [deviation: json_test.001]
-# force = true: a RUST_TEST_THREADS set in the caller's environment must not override this (BUG-49, A12-B18).
-[env]
-RUST_TEST_THREADS = { value = "1", force = true }
-
-# Supply-chain gate (PD-2, UNS-00): crates.io sources come from the vendored copy in vendor/
-# (regenerate with `cargo vendor --locked --sync crates/tr-libevent-sys/Cargo.toml vendor` after any Cargo.lock change
-# (root or tr-libevent-sys), same commit; the `--sync` keeps the crates of the non-member tr-libevent-sys, e.g. cmake).
-# cargo 1.100 artefact (D-10611): either recipe adds a "$comment" key to 31 .cargo-checksum.json files and drops
-# vendor/unicode-ident/tests/fst/.gitignore; no crate source changes. vendor/ is kept as committed until a refresh.
-[source.crates-io]
-replace-with = "vendored-sources"
-
-[source.vendored-sources]
-directory = "vendor"
+[alias]
+xtask = "run --package xtask --"

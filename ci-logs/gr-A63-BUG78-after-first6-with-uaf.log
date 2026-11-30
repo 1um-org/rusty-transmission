@@ -1,7 +1,0 @@
-exe=/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f args=--skip tests::quark_test
-run 1 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 149.32s t=150s
-run 2 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 164.94s t=165s
-run 3 rc=1 natpmp_ok=1 bug21_ok=1  t=120s
-run 4 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 178.40s t=179s
-run 5 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 150.86s t=151s
-run 6 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 141.56s t=142s

@@ -1,8 +1,0 @@
-=== h23 flags [] seeds 0..64 rate 0.02 tests: tests::bug108_condvar_regress::bug108_condvar_freed_after_wait tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any tests::bug108_mutex_regress::bug108_mutex_freed_after_release
-rc=1
-FAILING SEED: 55
-test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... error: Undefined Behavior: not granting access to tag <1251957> because that would remove [SharedReadOnly for <1256539>] which is strongly protected (i.e. it is in use as a function argumen
-=== h23 flags [-Zmiri-tree-borrows] seeds 0..64 rate 0.02 tests: tests::bug108_condvar_regress::bug108_condvar_freed_after_wait tests::bug108_condvar_regress::bug108_condvar_freed_after_wait_any tests::bug108_mutex_regress::bug108_mutex_freed_after_release
-rc=1
-FAILING SEED: 55
-test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... error: Undefined Behavior: deallocation through <1209529> at alloc3967891[0x6] is forbidden

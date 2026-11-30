@@ -1,7 +1,0 @@
- 0:34  up 79 days, 11:20, 4 users, load averages: 34.58 52.55 49.04
-OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
-line-check rc=0
-fmt rc=1
-clippy rc=0
-rc=0
-fmt rc=0

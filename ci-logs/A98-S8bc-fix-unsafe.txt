@@ -1,5 +1,0 @@
-# scripts/count-unsafe.sh rc 0 (host, worktree A98-S8); base = S8a review fixes 8d6369c8 / review e4a5396d (prod 1158, tests 784)
-production: 1158 -> 1158 (0): rpcimpl.rs 26 -> 26 (find_live_torrent: 0 unsafe), torrent.rs 202 -> 202 (texts only)
-tests: 784 -> 786 (+2): cache_session_thread_test.rs 22 -> 24 (G27r cacheS8RpcSequentialErrorStopsInline: two statement-scoped torrent reads)
-TOTAL unsafe=1944 SAFETY=2001
-split: path under src/tests/ (or *_test.rs) = tests, else production

@@ -1,4 +1,0 @@
-   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.42s
-  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)

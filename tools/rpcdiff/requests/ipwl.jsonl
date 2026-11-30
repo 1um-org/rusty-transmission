@@ -1,3 +1,0 @@
-{"id": "ipwl.0001.ip-not-whitelisted", "http": {"method": "POST", "path": "/transmission/rpc", "headers": {}, "sid": "none"}, "raw": "{\"jsonrpc\":\"2.0\",\"method\":\"session_get\",\"params\":{\"fields\":[\"version\"]},\"id\":1}"}
-{"id": "ipwl.0002.ip-not-whitelisted-with-sid", "http": {"method": "POST", "path": "/transmission/rpc", "headers": {}, "sid": "auto"}, "raw": "{\"jsonrpc\":\"2.0\",\"method\":\"session_get\",\"params\":{\"fields\":[\"version\"]},\"id\":1}"}
-{"id": "ipwl.0003.web-not-whitelisted", "http": {"method": "GET", "path": "/transmission/web/", "headers": {}, "sid": "auto", "nobody": true}, "raw": ""}

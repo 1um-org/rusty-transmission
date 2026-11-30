@@ -1,2 +1,0 @@
-MISMATCH libtransmission/libtransmission [unittests src/lib.rs]: tool ok/failed/ignored=[1320, 0, 12] result-line=[1322, 0, 12]
-totals tool ok/failed/ignored=[1528, 0, 12] result-lines passed/failed/ignored=[1530, 0, 12] mismatched_binaries=1

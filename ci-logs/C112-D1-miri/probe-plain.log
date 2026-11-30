@@ -1,7 +1,0 @@
-E1 test=SFile seed=1001 pid=161 sandbox=/tmp/transmission-test-664SjS to_file=true exists=true len=197 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFileExpiredId seed=1001 pid=161 sandbox=/tmp/transmission-test-oSjbFz to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFile seed=1005 pid=223 sandbox=/tmp/transmission-test-u6SOIl to_file=true exists=true len=197 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFileExpiredId seed=1005 pid=223 sandbox=/tmp/transmission-test-bnp8mV to_file=true exists=true len=188 parse=ok parse_err=(0 ) file_id=1e723c70708da584b688f3fa960c7644c4ddd4d1 mock_id=aa75fd0ab735411d401a6c3cca50932b847de1f8 RESULT=PASS queue=
-E1post E1 test=SFileExpiredId seed=1005 pid=223 sandbox=/tmp/transmission-test-bnp8mV to_file=true exists=true len=188 parse=ok parse_err=(0 ) file_id=1e723c70708da584b688f3fa960c7644c4ddd4d1 pinged=0/10
-E1 test=SFile seed=1003 pid=285 sandbox=/tmp/transmission-test-Hk73BS to_file=true exists=true len=197 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=
-E1 test=SFileExpiredId seed=1003 pid=285 sandbox=/tmp/transmission-test-lzfCIm to_file=true exists=true len=188 parse=none parse_err=(84 Malformed benc? invalid bencoded text) file_id= RESULT=FAIL-before-create queue=

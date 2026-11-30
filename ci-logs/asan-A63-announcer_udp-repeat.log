@@ -1,8 +1,0 @@
-## a63-gate-copy-2b
-announcer_udp	rc=101	test-failed	test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1209 filtered out; finished in 0.04s 
-## a63-gate-copy-2
-announcer_udp	rc=101	test-failed	test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1226 filtered out; finished in 0.03s 
-## a63-gate-copy-2b
-announcer_udp	rc=101	test-failed	test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1209 filtered out; finished in 0.03s 
-## a63-gate-copy-2
-announcer_udp	rc=0	clean	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1226 filtered out; finished in 0.03s 

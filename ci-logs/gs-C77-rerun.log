@@ -1,2 +1,0 @@
-06:24:30 RESULT scenario=u7-enc-control-seeddial status=PASS rounds=18 passed=18 duration=280.5s
-06:25:32 RESULT scenario=u7-magnet-rs-to-ref status=PASS rounds=4 passed=4 duration=58.5s

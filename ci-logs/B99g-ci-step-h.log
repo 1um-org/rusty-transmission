@@ -1,4 +1,0 @@
-==> [h] cargo deny check advisories (offline; RustSec snapshot in tools/advisory-db, UNS-00/PD-2)
-advisories ok
-
-CI PASSED

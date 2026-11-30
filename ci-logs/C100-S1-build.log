@@ -1,5 +1,0 @@
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-   Compiling utils v0.1.0 (/w/crates/utils)
-   Compiling daemon v0.1.0 (/w/crates/daemon)
-   Compiling difftest v0.1.0 (/w/tools/difftest)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.55s

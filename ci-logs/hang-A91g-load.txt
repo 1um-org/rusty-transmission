@@ -1,5 +1,0 @@
- 6:42  up 81 days, 17:28, 3 users, load averages: 6.43 4.47 6.75
-end
- 7:02  up 81 days, 17:48, 3 users, load averages: 4.44 4.57 5.99
- 7:02  up 81 days, 17:48, 3 users, load averages: 4.44 4.57 5.99
- 7:09  up 81 days, 17:55, 3 users, load averages: 3.11 3.50 4.88

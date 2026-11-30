@@ -1,8 +1,0 @@
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-   Compiling daemon v0.1.0 (/w/crates/daemon)
-   Compiling difftest v0.1.0 (/w/tools/difftest)
-   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.33s
-    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
-    Checking difftest v0.1.0 (/w/tools/difftest)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.06s

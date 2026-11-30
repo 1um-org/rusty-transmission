@@ -1,4 +1,0 @@
-70c70
-<     FdWatch::new(base, sock, Box::new(move |fd| unsafe { on_readable(session_addr as *mut tr_session, fd) }))
----
->     FdWatch::new(base, sock, Box::new(move |fd| { let _ = (session_addr, fd); }))
