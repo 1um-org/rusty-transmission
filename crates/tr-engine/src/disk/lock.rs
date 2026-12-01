@@ -23,6 +23,12 @@ const LOCK_FILE: &str = "lock";
 #[derive(Debug)]
 pub struct ConfigLock(OwnedFd);
 
+impl ConfigLock {
+    pub(crate) fn try_clone(&self) -> std::io::Result<Self> {
+        self.0.try_clone().map(Self)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsRecovery {
     NeedsSeed,

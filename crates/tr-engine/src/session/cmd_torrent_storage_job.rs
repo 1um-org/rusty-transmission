@@ -1,0 +1,248 @@
+#![forbid(unsafe_code)]
+
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
+use bytes::Bytes;
+use tr_codec::geometry::BlockInfo;
+use tr_codec::metainfo::TorrentMetainfo;
+use tr_codec::resume::resume_filename;
+
+use crate::disk::ConfinedDir;
+use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
+use crate::disk::open_files::OpenFiles;
+use crate::disk::prealloc::Preallocation;
+use crate::error::{EngineError, TorrentError};
+use crate::seams::PrivacyProfile;
+use crate::session::settings;
+use crate::torrent::Torrent;
+use crate::torrent::state::TorrentEntry;
+use crate::torrent::storage_loc::{
+    file_subpath, find_file, find_torrent_file, refresh_current_dir, rename_path, with_part_suffix,
+};
+
+use super::{EngineConfig, command_error, invalid, validate_storage};
+
+pub(super) type Blocks = Vec<(u32, Bytes)>;
+
+pub(super) struct RemovalWork {
+    pub(super) snapshot: TorrentEntry,
+    pub(super) blocks: Blocks,
+}
+
+pub(super) struct RemovalDirs {
+    pub(super) torrents: ConfinedDir,
+    pub(super) resume: ConfinedDir,
+}
+
+impl RemovalWork {
+    pub(super) fn run(
+        &self,
+        config: &EngineConfig,
+        dirs: &RemovalDirs,
+        delete: bool,
+    ) -> Result<(), EngineError> {
+        validate_entry_locations(&self.snapshot, config)?;
+        if delete {
+            delete_files(&self.snapshot, config)?;
+        } else if !self.blocks.is_empty() {
+            flush_blocks(&self.snapshot, &self.blocks, config)?;
+        }
+        let name = self.snapshot.store_filename();
+        let hash = self.snapshot.torrent.info_hash;
+        unlink_if_exists(&dirs.torrents, Path::new(&name))?;
+        unlink_if_exists(&dirs.resume, Path::new(&resume_filename(&hash)))
+    }
+}
+
+pub(super) fn snapshot(entry: &TorrentEntry) -> TorrentEntry {
+    let t = &entry.torrent;
+    let mut torrent = Torrent::from_magnet(t.id, t.info_hash);
+    torrent.metainfo = t.metainfo.as_ref().map(|meta| TorrentMetainfo {
+        files: meta.files.clone(),
+        ..TorrentMetainfo::default()
+    });
+    torrent.file_pieces.clone_from(&t.file_pieces);
+    let mut snapshot = TorrentEntry::new(torrent, String::new(), None, 0);
+    let prior = &entry.resume;
+    snapshot.resume.download_dir.clone_from(&prior.download_dir);
+    snapshot
+        .resume
+        .incomplete_dir
+        .clone_from(&prior.incomplete_dir);
+    snapshot.resume.filenames.clone_from(&prior.filenames);
+    snapshot.resume.name.clone_from(&prior.name);
+    snapshot
+}
+
+pub(super) fn rename_data(
+    entry: &mut TorrentEntry,
+    config: &EngineConfig,
+    old: &str,
+    new: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    validate_entry_locations(entry, config)?;
+    let profile = config.profile;
+    let base = refresh_current_dir(entry, profile)
+        .map_err(command_error)?
+        .ok_or_else(|| invalid("missing torrent data directory"))?;
+    validate_storage(config, &base)?;
+    let root = ConfinedDir::open_root(&base, profile)?;
+    rename_path(entry, &root, old, new, profile, now)
+        .map(|_| ())
+        .map_err(|error| match error {
+            TorrentError::Storage(EngineError::Io(error))
+                if error.raw_os_error() == Some(nix::errno::Errno::EINVAL as i32) =>
+            {
+                invalid("invalid torrent path")
+            }
+            other => command_error(other),
+        })
+}
+
+fn flush_blocks(
+    entry: &TorrentEntry,
+    blocks: &Blocks,
+    config: &EngineConfig,
+) -> Result<(), EngineError> {
+    let profile = config.profile;
+    let base = refresh_current_dir(entry, profile)
+        .map_err(command_error)?
+        .ok_or_else(|| invalid("missing torrent data directory"))?;
+    validate_storage(config, &base)?;
+    let root = match ConfinedDir::open_root(&base, profile) {
+        Ok(root) => root,
+        Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+            let root = Path::new("/");
+            let relative = base
+                .strip_prefix(root)
+                .map_err(|_| EngineError::PathEscape(base.clone()))?;
+            ConfinedDir::open_root(root, profile)?.create_subdir_all(relative, profile)?
+        }
+        Err(error) => return Err(error),
+    };
+    let count = entry
+        .torrent
+        .metainfo
+        .as_ref()
+        .map_or(0, |meta| meta.files.len());
+    let partial = settings::flag(&config.raw_settings, "rename_partial_files", true);
+    let paths = file_paths(entry, &root, count, partial, profile)?;
+    let pieces = entry
+        .torrent
+        .file_pieces
+        .as_ref()
+        .ok_or_else(|| invalid("missing torrent file layout"))?;
+    let id = entry.torrent.id.0;
+    let preallocation = match settings::number(&config.raw_settings, "preallocation", 1) {
+        1 => Preallocation::Sparse,
+        2 => Preallocation::Full,
+        _ => Preallocation::None,
+    };
+    let mut open_files = OpenFiles::new();
+    let mut io = TorrentDiskIo {
+        open_files: &mut open_files,
+        resolve: |key| {
+            (key == id).then_some(TorrentFileLayout {
+                root: &root,
+                file_pieces: pieces,
+                paths: &paths,
+                preallocation,
+                profile,
+            })
+        },
+    };
+    for (index, bytes) in blocks {
+        io.write_torrent_bytes(
+            id,
+            u64::from(*index) * u64::from(BlockInfo::BLOCK_SIZE),
+            bytes,
+        )?;
+    }
+    Ok(())
+}
+
+fn file_paths(
+    entry: &TorrentEntry,
+    root: &ConfinedDir,
+    count: usize,
+    partial: bool,
+    profile: PrivacyProfile,
+) -> Result<Vec<PathBuf>, EngineError> {
+    let mut paths = Vec::with_capacity(count);
+    for index in 0..count {
+        let path = Path::new(
+            file_subpath(entry, index).ok_or_else(|| invalid("missing torrent file path"))?,
+        );
+        let existing = find_file(root, path, profile).map_err(command_error)?;
+        paths.push(existing.unwrap_or_else(|| {
+            if partial {
+                with_part_suffix(path)
+            } else {
+                path.to_path_buf()
+            }
+        }));
+    }
+    Ok(paths)
+}
+
+fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), EngineError> {
+    let profile = config.profile;
+    let count = entry
+        .torrent
+        .metainfo
+        .as_ref()
+        .map_or(0, |meta| meta.files.len());
+    let mut files = Vec::new();
+    for index in 0..count {
+        let Some((base, path)) = find_torrent_file(entry, index, profile).map_err(command_error)?
+        else {
+            continue;
+        };
+        validate_storage(config, &base)?;
+        let mut dir = ConfinedDir::open_root(base, profile)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| invalid("missing file parent"))?;
+        for component in parent.components() {
+            let Component::Normal(name) = component else {
+                return Err(EngineError::PathEscape(path));
+            };
+            dir = dir.open_subdir(name, profile)?;
+        }
+        let name = path
+            .file_name()
+            .ok_or_else(|| invalid("missing file name"))?
+            .to_owned();
+        files.push((dir, name));
+    }
+    for (dir, name) in files {
+        unlink_if_exists(&dir, Path::new(&name))?;
+    }
+    Ok(())
+}
+
+fn unlink_if_exists(dir: &ConfinedDir, name: &Path) -> Result<(), EngineError> {
+    match dir.unlink(name) {
+        Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+fn validate_entry_locations(
+    entry: &TorrentEntry,
+    config: &EngineConfig,
+) -> Result<(), EngineError> {
+    for text in [
+        entry.resume.download_dir.as_deref(),
+        entry.resume.incomplete_dir.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|text| !text.is_empty())
+    {
+        validate_storage(config, Path::new(text))?;
+    }
+    Ok(())
+}

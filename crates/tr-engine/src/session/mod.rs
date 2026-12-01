@@ -1,5 +1,7 @@
 //! Session command and reactor ownership contracts.
 
+mod actor;
+mod cmd_torrent;
 pub mod init;
 pub mod listeners;
 pub mod mediators;
@@ -12,6 +14,8 @@ pub mod timers;
 
 #[cfg(test)]
 mod session_core_tests;
+#[cfg(test)]
+mod session_tests;
 
 use std::io;
 use std::path::PathBuf;
@@ -24,7 +28,8 @@ use tr_codec::json::Value;
 use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
 use crate::log::{LogEntry, LogRing};
-use crate::seams::{EngineSeams, PrivacyProfile, StorageRoots, load_local_zone};
+use crate::seams::{EngineSeams, PrivacyProfile, StorageRoots};
+use crate::spawner::ReactorTasks;
 use crate::view::{
     TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, TorrentGetResult, ViewCursor,
 };
@@ -200,6 +205,7 @@ pub struct CloseReport {
 pub struct EngineInbox {
     pub config: EngineConfig,
     pub state: init::StartupState,
+    restored: Vec<crate::torrent::TorrentId>,
     pub seams: EngineSeams,
     pub commands: mpsc::Receiver<EngineCommand>,
     pub events: broadcast::Sender<EngineEvent>,
@@ -213,46 +219,17 @@ pub struct Engine {
     events: broadcast::Sender<EngineEvent>,
     died: watch::Receiver<Option<String>>,
     close: oneshot::Sender<Instant>,
-    inbox: Option<EngineInbox>,
+    task: ReactorTasks<actor::SessionActor>,
     lock: ConfigLock,
 }
 
 impl Engine {
     pub async fn start(
-        mut cfg: EngineConfig,
+        cfg: EngineConfig,
         seams: EngineSeams,
         lock: ConfigLock,
     ) -> Result<Self, EngineError> {
-        settings::normalize(&mut cfg.raw_settings)?;
-        let state = init::StartupState::load(&cfg, &seams)?;
-        let log = LogRing::new(load_local_zone(&seams.env), None);
-        let (handle, commands) = EngineHandle::channel();
-        let (events, _) = broadcast::channel(ENGINE_EVENT_CAPACITY);
-        let (failure, died) = watch::channel(None);
-        let (close, shutdown) = oneshot::channel();
-        let inbox = EngineInbox {
-            config: cfg,
-            state,
-            seams,
-            commands,
-            events: events.clone(),
-            failure,
-            close: shutdown,
-        };
-        Ok(Self {
-            handle,
-            log,
-            events,
-            died,
-            close,
-            inbox: Some(inbox),
-            lock,
-        })
-    }
-
-    /// Transfer the receiving ends and startup configuration to the reactor once.
-    pub fn take_inbox(&mut self) -> Option<EngineInbox> {
-        self.inbox.take()
+        actor::spawn_actor(cfg, seams, lock)
     }
 
     pub fn handle(&self) -> EngineHandle {
@@ -272,23 +249,6 @@ impl Engine {
     }
 
     pub async fn close(self, deadline: Duration) -> (CloseReport, ConfigLock) {
-        let deadline = Instant::now() + deadline.min(MAX_CLOSE_TIME);
-        let _ = self.close.send(deadline);
-        let report = if let Some(inbox) = self.inbox {
-            drop(inbox.commands);
-            shutdown::close_session(
-                inbox.state,
-                &inbox.config,
-                &inbox.seams,
-                &self.lock,
-                shutdown::ShutdownIo::default(),
-                deadline,
-                |_| std::future::ready(()),
-            )
-            .await
-        } else {
-            CloseReport::default()
-        };
-        (report, self.lock)
+        actor::close_actor(self, deadline).await
     }
 }

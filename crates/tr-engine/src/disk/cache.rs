@@ -137,15 +137,52 @@ impl BlockCache {
         self.flush_range(pool, lo..hi, store)
     }
 
+    /// Transfers all cached blocks for one torrent without changing their pool charge.
+    pub(crate) fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
+        self.blocks
+            .drain(self.torrent_range(torrent_id))
+            .map(|entry| (entry.block, entry.data))
+            .collect()
+    }
+
+    /// Restores blocks whose pool charge was retained during a disk job.
+    pub(crate) fn restore_torrent_blocks(
+        &mut self,
+        torrent_id: u64,
+        blocks: Vec<(u32, Bytes)>,
+        pool: &mut BlockPool,
+    ) {
+        for (block, data) in blocks {
+            match self
+                .blocks
+                .binary_search_by_key(&(torrent_id, block), entry_key)
+            {
+                Ok(_) => pool.reclaim(data),
+                Err(index) => self.blocks.insert(
+                    index,
+                    CacheEntry {
+                        torrent_id,
+                        block,
+                        data,
+                    },
+                ),
+            }
+        }
+    }
+
     pub fn flush_torrent(
         &mut self,
         pool: &mut BlockPool,
         id: u64,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        let lo = self.blocks.partition_point(|e| e.torrent_id < id);
-        let hi = self.blocks.partition_point(|e| e.torrent_id <= id);
-        self.flush_range(pool, lo..hi, store)
+        self.flush_range(pool, self.torrent_range(id), store)
+    }
+
+    fn torrent_range(&self, id: u64) -> Range<usize> {
+        let start = self.blocks.partition_point(|entry| entry.torrent_id < id);
+        let end = self.blocks.partition_point(|entry| entry.torrent_id <= id);
+        start..end
     }
 
     pub fn flush_all(

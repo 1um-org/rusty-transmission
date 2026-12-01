@@ -72,9 +72,30 @@ pub async fn close_session<F: Future<Output = ()>>(
     config: &EngineConfig,
     seams: &EngineSeams,
     lock: &ConfigLock,
-    mut io: ShutdownIo,
+    io: ShutdownIo,
     deadline: Instant,
     stopped: impl FnOnce(Vec<InfoHash>) -> F,
+) -> CloseReport {
+    close_session_with_dns(
+        state,
+        config,
+        seams,
+        lock,
+        io,
+        deadline,
+        async move |active, _| stopped(active).await,
+    )
+    .await
+}
+
+pub(crate) async fn close_session_with_dns(
+    state: StartupState,
+    config: &EngineConfig,
+    seams: &EngineSeams,
+    lock: &ConfigLock,
+    mut io: ShutdownIo,
+    deadline: Instant,
+    stopped: impl AsyncFnOnce(Vec<InfoHash>, &mut DnsProcPool),
 ) -> CloseReport {
     let start = Instant::now();
     let mut report = CloseReport::default();
@@ -121,7 +142,7 @@ pub async fn close_session<F: Future<Output = ()>>(
             .await
             .is_some_and(|result| result.unwrap_or(false));
     }
-    let _ = timeout_at(deadline, stopped(active)).await;
+    let _ = timeout_at(deadline, stopped(active, &mut io.dns)).await;
     for peer in io.peers {
         let _ = peer.try_send(PeerIoCommand::Close);
     }
