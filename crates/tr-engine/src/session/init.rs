@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io::{self, Read};
-use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use nix::dir::Dir;
 use nix::fcntl::OFlag;
+use nix::sys::stat::Mode;
 use tr_codec::blocklist::{encode_v3, merge_ranges};
 use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
@@ -164,8 +164,8 @@ fn load_blocklist(dir: &ConfinedDir, cfg: &EngineConfig) -> Result<Blocklist, En
 }
 
 fn names(dir: &ConfinedDir) -> Result<Vec<PathBuf>, EngineError> {
-    let fd = dir.as_fd().try_clone_to_owned()?;
-    let mut entries = Dir::from_fd(fd).map_err(errno)?;
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC;
+    let mut entries = Dir::openat(dir, ".", flags, Mode::empty()).map_err(errno)?;
     let mut files = Vec::new();
     for entry in entries.iter() {
         let entry = entry.map_err(errno)?;

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 330,
-    "loc_budget": 61530,
+    "rs_files": 332,
+    "loc_budget": 61980,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2114,12 +2114,20 @@
           "loc": 175
         },
         {
+          "path": "crates/tr-engine/tests/verify_resume/legacy.rs",
+          "loc": 150
+        },
+        {
           "path": "crates/tr-engine/tests/shutdown_barrier.rs",
           "loc": 160
         },
         {
           "path": "crates/tr-engine/tests/privacy_profiles.rs",
           "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/tests/privacy_profiles/session.rs",
+          "loc": 300
         }
       ],
       "owns_non_rust": [],

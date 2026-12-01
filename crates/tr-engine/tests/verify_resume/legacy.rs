@@ -1,0 +1,146 @@
+#![forbid(unsafe_code)]
+
+use std::fs;
+use std::io;
+use std::time::Duration;
+use tokio::time::Instant;
+use tr_codec::bencode::{self, BencValue};
+use tr_codec::compat::Style;
+use tr_codec::crypto::sha1_digest;
+use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
+use tr_codec::resume::{ResumeShape, decode, legacy_resume_filename, resume_filename};
+use tr_engine::net::{FamilyPolicy, udp_mux::UdpTx};
+use tr_engine::peer::utp::Mux;
+use tr_engine::session::init::StartupState;
+use tr_engine::session::timers::{SAVE_INTERVAL, SessionTimers};
+use tr_engine::torrent::TorrentState;
+use tr_engine::{EngineSeams, RngMode};
+
+use super::{Fixture, TestResult};
+
+#[test]
+fn legacy_status_zero_uses_paused_and_missing_blocks_reloads_cleanly() -> TestResult {
+    let fixture = Fixture::new("legacy")?;
+    let config = fixture.config()?;
+    let seams = EngineSeams::default();
+    let mut state = StartupState::load(&config, &seams)?;
+    let mut hashes = Vec::new();
+    for (name, paused) in [("paused", true), ("running", false)] {
+        let bytes = makemeta(&MakemetaInput {
+            name,
+            files: &[(name, 4)],
+            piece_size: 16_384,
+            piece_hashes: &[sha1_digest(name.as_bytes())],
+            ..MakemetaInput::default()
+        })?;
+        let hash = parse_torrent(&bytes)?
+            .info_hash
+            .ok_or_else(|| io::Error::other("missing hash"))?;
+        let progress =
+            BencValue::Dict([(b"pieces".to_vec(), BencValue::Bytes(b"all".to_vec()))].into());
+        let legacy = BencValue::Dict(
+            [
+                (b"status".to_vec(), BencValue::Int(0)),
+                (b"paused".to_vec(), BencValue::Int(i64::from(paused))),
+                (b"progress".to_vec(), progress),
+            ]
+            .into(),
+        );
+        let resume = config
+            .config_dir
+            .join("resume")
+            .join(legacy_resume_filename(name, &hash));
+        fs::write(resume, bencode::encode(&legacy))?;
+        fs::write(
+            config
+                .config_dir
+                .join("torrents")
+                .join(format!("{}.torrent", hash.to_hex())),
+            bytes,
+        )?;
+        hashes.push((hash, paused));
+    }
+    assert_eq!(state.load_torrents(&config, &seams, false)?, 2);
+    for (hash, paused) in &hashes {
+        let id = state
+            .torrents
+            .id_by_hash(hash)
+            .ok_or_else(|| io::Error::other("missing loaded hash"))?;
+        let entry = state
+            .torrents
+            .torrents
+            .get_mut(&id)
+            .ok_or_else(|| io::Error::other("missing loaded torrent"))?;
+        assert_eq!(entry.resume.paused, Some(*paused));
+        let expected = if *paused {
+            TorrentState::Stopped
+        } else {
+            TorrentState::Running
+        };
+        assert_eq!(entry.torrent.state, expected);
+        assert!(!entry.torrent.completed_blocks.test(0));
+        assert!(!entry.torrent.checked_pieces.test(0));
+        entry.mark_edited(10);
+    }
+    let (tx, _packets) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(71));
+    let origin = Instant::now();
+    let mut timer = SessionTimers::new(origin, &mut mux)?;
+    assert_eq!(SAVE_INTERVAL, Duration::from_secs(360));
+    assert!(
+        !timer
+            .advance(origin + Duration::from_secs(359), &mut mux)?
+            .save
+    );
+    assert!(timer.advance(origin + SAVE_INTERVAL, &mut mux)?.save);
+    assert_eq!(
+        state
+            .torrents
+            .save_if_dirty(&state.dirs.config, &state.dirs.resume, Style::Tr5)?,
+        2
+    );
+    assert!(
+        !timer
+            .advance(origin + Duration::from_secs(361), &mut mux)?
+            .save
+    );
+    assert_eq!(
+        state
+            .torrents
+            .save_if_dirty(&state.dirs.config, &state.dirs.resume, Style::Tr5)?,
+        0
+    );
+    let shape = ResumeShape {
+        file_sizes: &[4],
+        piece_count: 1,
+        block_count: 1,
+    };
+    for (hash, paused) in &hashes {
+        let name = resume_filename(hash);
+        let modern = fs::read(config.config_dir.join("resume").join(name))?;
+        let decoded = decode(&modern, Some(shape))?;
+        assert_eq!(decoded.paused, Some(*paused));
+        assert!(
+            decoded
+                .blocks
+                .as_ref()
+                .is_some_and(|blocks| blocks.has_none())
+        );
+    }
+    let mut reloaded = StartupState::load(&config, &seams)?;
+    assert_eq!(reloaded.load_torrents(&config, &seams, false)?, 2);
+    for (hash, paused) in hashes {
+        let id = reloaded
+            .torrents
+            .id_by_hash(&hash)
+            .ok_or_else(|| io::Error::other("missing saved hash"))?;
+        let entry = reloaded
+            .torrents
+            .torrents
+            .get(&id)
+            .ok_or_else(|| io::Error::other("missing saved torrent"))?;
+        assert_eq!(entry.resume.paused, Some(paused));
+        assert!(!entry.torrent.checked_pieces.test(0));
+    }
+    Ok(())
+}
