@@ -52,7 +52,8 @@ fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
         return None;
     }
     let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
-    let mut chunks = encoded.as_bytes().chunks_exact(4).peekable();
+    let (chunks, _) = encoded.as_bytes().as_chunks::<4>();
+    let mut chunks = chunks.iter().peekable();
     while let Some([a, b, c, d]) = chunks.next() {
         let a = digit(*a)?;
         let b = digit(*b)?;

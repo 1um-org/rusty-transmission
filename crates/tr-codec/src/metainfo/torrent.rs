@@ -224,9 +224,8 @@ impl BencVisitor for Parser<'_> {
                         if !b.len().is_multiple_of(20) {
                             return Err(inv(format!("invalid 'pieces' size: {}", b.len())));
                         }
-                        let it = b.chunks_exact(20);
-                        let arr = it.filter_map(|c| <[u8; 20]>::try_from(c).ok());
-                        t.pieces.extend(arr);
+                        let (chunks, _) = b.as_chunks::<20>();
+                        t.pieces.extend_from_slice(chunks);
                     }
                     (2, Some(b"magnet-info"), Some(b"display-name")) => {
                         if t.name.is_empty() {

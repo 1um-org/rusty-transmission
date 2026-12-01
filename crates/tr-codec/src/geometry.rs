@@ -289,8 +289,5 @@ fn non_zero_rem(total: u64, divisor: u32) -> u32 {
 }
 
 fn sat_u32(val: u64) -> u32 {
-    match u32::try_from(val) {
-        Ok(n) => n,
-        Err(_) => u32::MAX,
-    }
+    u32::try_from(val).unwrap_or(u32::MAX)
 }

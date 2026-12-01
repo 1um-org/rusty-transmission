@@ -59,7 +59,8 @@ pub fn parse_v3(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
         ));
     }
     let mut out = Vec::with_capacity(rest.len() / BIN_V3_RECORD_LEN);
-    for chunk in rest.chunks_exact(BIN_V3_RECORD_LEN) {
+    let (chunks, _) = rest.as_chunks::<BIN_V3_RECORD_LEN>();
+    for chunk in chunks {
         let (first_buf, second_buf) = chunk
             .split_at_checked(20)
             .ok_or(CodecError::Truncated("blocklist v3 record"))?;

@@ -82,10 +82,7 @@ impl LogRing {
     }
 
     fn timestamp(&self) -> String {
-        let now = self
-            .0
-            .time_override
-            .map_or_else(SystemTime::now, |time| time);
+        let now = self.0.time_override.unwrap_or_else(SystemTime::now);
         let elapsed = match now.duration_since(UNIX_EPOCH) {
             Ok(duration) => duration.as_millis() as i128,
             Err(error) => -(error.duration().as_millis() as i128),
@@ -95,7 +92,7 @@ impl LogRing {
             Err(_) if elapsed.is_negative() => i64::MIN,
             Err(_) => i64::MAX,
         };
-        let subsec = u16::try_from(elapsed.rem_euclid(1000)).map_or(0, |subsec| subsec);
+        let subsec = u16::try_from(elapsed.rem_euclid(1000)).unwrap_or(0);
         self.0.zone.format_log_ts(secs, subsec)
     }
 }

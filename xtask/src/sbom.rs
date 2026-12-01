@@ -44,10 +44,12 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&(data.len() as u64).wrapping_mul(8).to_be_bytes());
     let mut h = INIT;
-    for chunk in msg.chunks_exact(64) {
+    let (chunks, _) = msg.as_chunks::<64>();
+    for chunk in chunks {
         let mut w = [0u32; 64];
-        for (d, s) in w.iter_mut().zip(chunk.chunks_exact(4)) {
-            *d = <[u8; 4]>::try_from(s).map_or(0, u32::from_be_bytes);
+        let (words, _) = chunk.as_chunks::<4>();
+        for (d, &s) in w.iter_mut().zip(words) {
+            *d = u32::from_be_bytes(s);
         }
         for i in 16..64usize {
             let g = |o: usize| w.get(i.wrapping_sub(o)).copied().unwrap_or(0);

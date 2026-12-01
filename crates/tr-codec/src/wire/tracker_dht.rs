@@ -130,7 +130,9 @@ impl UdpResponse {
                     return Err(CodecError::Truncated("udp scrape"));
                 }
                 let mut entries = Vec::new();
-                for mut r in buf.chunks_exact(12) {
+                let (chunks, _) = buf.as_chunks::<12>();
+                for chunk in chunks {
+                    let mut r = chunk.as_slice();
                     let s = take_u32(&mut r, "udp scrape")?;
                     let c = take_u32(&mut r, "udp scrape")?;
                     let l = take_u32(&mut r, "udp scrape")?;

@@ -19,10 +19,9 @@ impl fmt::Display for IpAddr {
             Self::V4([a, b, c, d]) => write!(f, "{a}.{b}.{c}.{d}"),
             Self::V6(bytes) => {
                 let mut g = [0u16; 8];
-                for (dst, p) in g.iter_mut().zip(bytes.chunks_exact(2)) {
-                    if let &[hi, lo] = p {
-                        *dst = u16::from_be_bytes([hi, lo]);
-                    }
+                let (pairs, _) = bytes.as_chunks::<2>();
+                for (dst, &p) in g.iter_mut().zip(pairs) {
+                    *dst = u16::from_be_bytes(p);
                 }
                 let (mut bs, mut bl, mut cs, mut cl) = (0usize, 0usize, 0usize, 0usize);
                 for (i, &v) in g.iter().enumerate() {
@@ -150,8 +149,9 @@ pub fn parse_ipv6(s: &str) -> Result<[u8; 16], CodecError> {
         groups = parsed;
     }
     let mut out = [0u8; 16];
-    for (dst, &g) in out.chunks_exact_mut(2).zip(groups.iter()) {
-        dst.copy_from_slice(&g.to_be_bytes());
+    let (pairs, _) = out.as_chunks_mut::<2>();
+    for (dst, &g) in pairs.iter_mut().zip(groups.iter()) {
+        *dst = g.to_be_bytes();
     }
     Ok(out)
 }

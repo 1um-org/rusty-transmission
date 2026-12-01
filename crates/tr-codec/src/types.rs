@@ -37,10 +37,8 @@ fn parse_hex<const N: usize>(s: &str) -> Result<[u8; N], CodecError> {
         _ => None,
     };
     let mut out = [0u8; N];
-    for (dst, p) in out.iter_mut().zip(s.as_bytes().chunks_exact(2)) {
-        let &[hi, lo] = p else {
-            return Err(inv("bad hex"));
-        };
+    let (pairs, _) = s.as_bytes().as_chunks::<2>();
+    for (dst, &[hi, lo]) in out.iter_mut().zip(pairs) {
         let (Some(h), Some(l)) = (nib(hi), nib(lo)) else {
             return Err(inv("invalid hex"));
         };
@@ -214,16 +212,12 @@ impl CompactAddr {
         if !bytes.len().is_multiple_of(6) {
             return Err(inv("compact v4 len"));
         }
-        Ok(bytes
-            .chunks_exact(6)
-            .filter_map(|c| {
-                let &[a, b, c2, d, p0, p1] = c else {
-                    return None;
-                };
-                Some(SocketAddr4 {
-                    ip: [a, b, c2, d],
-                    port: u16::from_be_bytes([p0, p1]),
-                })
+        let (chunks, _) = bytes.as_chunks::<6>();
+        Ok(chunks
+            .iter()
+            .map(|&[a, b, c2, d, p0, p1]| SocketAddr4 {
+                ip: [a, b, c2, d],
+                port: u16::from_be_bytes([p0, p1]),
             })
             .collect())
     }
@@ -237,8 +231,9 @@ impl CompactAddr {
         if !bytes.len().is_multiple_of(18) {
             return Err(inv("compact v6 len"));
         }
-        Ok(bytes
-            .chunks_exact(18)
+        let (chunks, _) = bytes.as_chunks::<18>();
+        Ok(chunks
+            .iter()
             .filter_map(|c| {
                 let (ip_s, p_s) = c.split_at_checked(16)?;
                 Some(SocketAddr6 {

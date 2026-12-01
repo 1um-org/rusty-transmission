@@ -53,7 +53,7 @@ impl ClockMode {
 }
 
 fn millis(elapsed: Duration) -> i64 {
-    i64::try_from(elapsed.as_millis()).map_or(i64::MAX, |value| value)
+    i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
 }
 
 #[derive(Clone, Debug)]
@@ -74,11 +74,15 @@ impl ManualClock {
 
     pub fn advance(&self, elapsed: Duration) {
         let step = millis(elapsed);
-        let _ = self
-            .0
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |now| {
-                Some(now.saturating_add(step))
-            });
+        let mut now = self.0.load(Ordering::Relaxed);
+        while let Err(actual) = self.0.compare_exchange_weak(
+            now,
+            now.saturating_add(step),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            now = actual;
+        }
     }
 }
 

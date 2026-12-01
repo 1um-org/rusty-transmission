@@ -71,7 +71,7 @@ impl SessionStats {
 
     pub fn current(&self, clock: &ClockMode) -> StatsData {
         let elapsed = clock.now_unix().saturating_sub(self.started_at);
-        let seconds_active = u64::try_from(elapsed).map_or(0, |secs| secs);
+        let seconds_active = u64::try_from(elapsed).unwrap_or(0);
         StatsData {
             seconds_active,
             ..self.current
