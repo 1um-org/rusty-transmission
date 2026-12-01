@@ -5,6 +5,8 @@ pub mod difftest;
 pub mod disk_compat;
 pub mod oracle;
 pub mod rpc_diff;
+pub mod swarm;
+pub mod swarm_servers;
 pub mod udp_relay;
 
 #[cfg(test)]

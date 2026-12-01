@@ -1,0 +1,291 @@
+//! Scope Docker operations to a uniquely named internal Compose project.
+
+use std::ffi::OsStr;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use tr_codec::compat::{Style, convert_outgoing};
+
+use super::matrix::Node;
+use super::{Data, FIXTURE, Result, ensure, fail};
+
+const WORKER: &str = "/tmp/tr-harness";
+pub(super) const DOWNLOADS: &str = "/downloads/complete";
+const STOP: Duration = Duration::from_secs(8);
+
+pub(super) struct Swarm {
+    name: String,
+    compose_file: PathBuf,
+    platform: String,
+    work: PathBuf,
+    fixture: String,
+    daemons: Vec<(Node, String)>,
+    finished: bool,
+}
+
+impl Swarm {
+    pub(super) fn setup(
+        name: &str,
+        work: &Path,
+        nodes: impl IntoIterator<Item = Node>,
+    ) -> Result<Self> {
+        let platform =
+            std::env::var("TR_SWARM_HELPER_PLATFORM").unwrap_or_else(|_| "linux/arm64".into());
+        let worker = std::env::var_os("TR_HARNESS_LINUX")
+            .map_or_else(std::env::current_exe, |value| Ok(PathBuf::from(value)))?;
+        validate_worker(&worker, &platform)?;
+        let compose_file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docker/swarm/compose.yaml")
+            .canonicalize()?;
+        let mut swarm = Self {
+            name: name.to_owned(),
+            compose_file,
+            platform,
+            work: work.to_owned(),
+            fixture: String::new(),
+            daemons: Vec::new(),
+            finished: false,
+        };
+        let mut services = vec!["fixture"];
+        let nodes: Vec<_> = nodes.into_iter().collect();
+        for &node in &nodes {
+            if !services.contains(&node.service()) {
+                services.push(node.service());
+            }
+        }
+        swarm
+            .compose()
+            .args(["up", "--no-start", "--pull", "never"])
+            .args(&services)
+            .output()
+            .map_err(crate::HarnessError::from)
+            .and_then(|out| checked("compose up", out))?;
+        swarm.fixture = swarm.id("fixture")?;
+        copy(&worker, format!("{}:{WORKER}", swarm.fixture))?;
+        copy(work, format!("{}:/tmp/swarm", swarm.fixture))?;
+        for node in nodes {
+            if !swarm.daemons.iter().any(|(existing, _)| *existing == node) {
+                swarm.daemons.push((node, swarm.id(node.service())?));
+            }
+        }
+        docker(&["start", &swarm.fixture])?;
+        Ok(swarm)
+    }
+
+    fn compose(&self) -> Command {
+        let mut cmd = Command::new("docker");
+        cmd.arg("compose")
+            .arg("-f")
+            .arg(&self.compose_file)
+            .args(["-p", &self.name])
+            .env("TR_SWARM_HELPER_PLATFORM", &self.platform);
+        cmd
+    }
+
+    fn id(&self, service: &str) -> Result<String> {
+        let output = self
+            .compose()
+            .args(["ps", "--all", "--quiet", service])
+            .output()?;
+        let id = as_text(checked("compose ps", output)?)?;
+        ensure(!id.is_empty(), format!("missing Compose service {service}"))?;
+        Ok(id)
+    }
+
+    pub(super) fn stage(
+        &self,
+        node: Node,
+        mut settings: Value,
+        data: Option<&Data>,
+        bootstrap: Option<&str>,
+    ) -> Result<()> {
+        let config = self.work.join(format!("{}.json", node.service()));
+        convert_outgoing(&mut settings, Style::Tr4);
+        fs::write(
+            &config,
+            serde_json::to_vec(&settings).map_err(io::Error::other)?,
+        )?;
+        self.push(node, &config, "/config/settings.json")?;
+        if let Some(source) = bootstrap {
+            let path = self.work.join("bootstrap");
+            fs::write(&path, source)?;
+            self.push(node, &path, "/config/dht.bootstrap")?;
+        }
+        if data.is_some() {
+            self.push(node, &self.work.join("payload/."), DOWNLOADS)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn start(&self, node: Node) -> Result<()> {
+        docker(&["start", self.daemon(node)?])?;
+        wait(Duration::from_secs(30), || {
+            Ok(self
+                .rpc(node, "session_get", &serde_json::json!({}))
+                .is_ok())
+        })
+    }
+
+    pub(super) fn rpc(&self, node: Node, method: &str, args: &Value) -> Result<Value> {
+        let cmd = if node.reference() {
+            "--legacy-rpc"
+        } else {
+            "--rpc"
+        };
+        let value = docker(&[
+            "exec",
+            &self.fixture,
+            WORKER,
+            "swarm",
+            cmd,
+            &format!("{}:9091", node.ip()),
+            method,
+            &args.to_string(),
+        ])?;
+        serde_json::from_slice(&value).map_err(|error| io::Error::other(error).into())
+    }
+
+    pub(super) fn http(&self, port: u16, path: &str) -> Result<Value> {
+        let value = docker(&[
+            "exec",
+            &self.fixture,
+            WORKER,
+            "swarm",
+            "--http",
+            &format!("{FIXTURE}:{port}"),
+            path,
+        ])?;
+        serde_json::from_slice(&value).map_err(|error| io::Error::other(error).into())
+    }
+
+    pub(super) fn push(&self, node: Node, local: &Path, remote: &str) -> Result<()> {
+        copy(local, format!("{}:{remote}", self.daemon(node)?))
+    }
+
+    pub(super) fn pull(&self, node: Node, remote: &str, local: &Path) -> Result<()> {
+        copy(format!("{}:{remote}", self.daemon(node)?), local)
+    }
+
+    pub(super) fn exec(&self, node: Node, args: &[&str]) -> Result<Vec<u8>> {
+        let mut command = Command::new("docker");
+        command.args(["exec", self.daemon(node)?]).args(args);
+        checked("docker exec", command.output()?)
+    }
+
+    fn daemon(&self, node: Node) -> Result<&str> {
+        self.daemons
+            .iter()
+            .find(|(candidate, _)| *candidate == node)
+            .map(|(_, id)| id.as_str())
+            .ok_or_else(|| fail("daemon is not part of this scenario"))
+    }
+
+    pub(super) fn stop(&self, node: Node) -> Result<()> {
+        let id = self.daemon(node)?;
+        let start = Instant::now();
+        docker(&["stop", "--time", "8", id])?;
+        ensure(
+            start.elapsed() <= STOP,
+            format!("{} exceeded its eight-second stop bound", node.service()),
+        )?;
+        ensure(
+            as_text(docker(&["inspect", "--format", "{{.State.ExitCode}}", id])?)? == "0",
+            format!("{} did not stop cleanly", node.service()),
+        )
+    }
+
+    pub(super) fn stop_all(&self) -> Result<()> {
+        for &(node, _) in &self.daemons {
+            self.stop(node)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(mut self) -> Result<()> {
+        checked(
+            "compose down",
+            self.compose()
+                .args(["down", "--volumes", "--remove-orphans"])
+                .output()?,
+        )?;
+        self.finished = true;
+        Ok(())
+    }
+}
+
+impl Drop for Swarm {
+    fn drop(&mut self) {
+        if !self.finished {
+            let _ = self
+                .compose()
+                .args(["down", "--volumes", "--remove-orphans"])
+                .output();
+        }
+    }
+}
+
+pub(super) fn wait(timeout: Duration, mut ready: impl FnMut() -> Result<bool>) -> Result<()> {
+    let started = Instant::now();
+    loop {
+        if ready()? {
+            return Ok(());
+        }
+        ensure(started.elapsed() < timeout, "swarm condition timed out")?;
+        thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn copy(source: impl AsRef<OsStr>, destination: impl AsRef<OsStr>) -> Result<()> {
+    checked(
+        "docker cp",
+        Command::new("docker")
+            .arg("cp")
+            .arg(source)
+            .arg(destination)
+            .output()?,
+    )?;
+    Ok(())
+}
+
+fn docker(args: &[&str]) -> Result<Vec<u8>> {
+    checked("docker", Command::new("docker").args(args).output()?)
+}
+
+fn checked(action: &str, output: Output) -> Result<Vec<u8>> {
+    ensure(
+        output.status.success(),
+        format!("{action}: {}", String::from_utf8_lossy(&output.stderr)),
+    )?;
+    Ok(output.stdout)
+}
+
+fn as_text(output: Vec<u8>) -> Result<String> {
+    Ok(String::from_utf8(output)
+        .map_err(io::Error::other)?
+        .trim()
+        .to_owned())
+}
+
+fn validate_worker(path: &Path, platform: &str) -> Result<()> {
+    let machine = match platform {
+        "linux/arm64" => 183u16,
+        "linux/amd64" => 62,
+        _ => {
+            return Err(fail(
+                "TR_SWARM_HELPER_PLATFORM must be linux/arm64 or linux/amd64",
+            ));
+        }
+    };
+    let mut header = [0; 20];
+    fs::File::open(path)?.read_exact(&mut header)?;
+    ensure(
+        header.starts_with(b"\x7fELF\x02\x01")
+            && header.get(18..20) == Some(machine.to_le_bytes().as_slice()),
+        "TR_HARNESS_LINUX must point to a Linux ELF tr-harness for the selected helper platform",
+    )
+}

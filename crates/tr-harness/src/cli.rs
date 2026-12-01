@@ -14,6 +14,7 @@ pub const HELP: &str = "Usage: tr-harness <command> [options]
   rpc-diff [--profiles both|compat|strict] [--inject-diff] [--port]
   disk-compat
   difftest [--all|--parsers|--peer|--lib] [--seed N] [--count N] [--session-count N] [--oracle]
+  swarm [--list | SCENARIO ...]
   udp-relay --engine ADDR --peer ADDR [--peer ADDR ...] [--listen ADDR]
             [--seed N] [--drop-per-mille N] [--reorder-per-mille N]
             [--reorder-delay-ms N] [--jitter-ms N]
@@ -26,6 +27,7 @@ pub enum Command {
     RpcDiff(rpc_diff::Options),
     DiskCompat,
     Difftest(difftest::Options),
+    Swarm(crate::swarm::Command),
 }
 
 pub struct RelayArgs {
@@ -56,6 +58,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
             };
             difftest::Options::parse(suite, args).map(Command::Difftest)
         }
+        Some("swarm") => crate::swarm::parse(args).map(Command::Swarm),
         Some("udp-relay") => parse_relay(args).map(Command::Relay),
         _ => Err(argument("unknown harness command (see --help)")),
     }

@@ -27,6 +27,7 @@ fn run() -> Result<(), HarnessError> {
         Command::RpcDiff(options) => rpc_diff::run(&options, &EnvMode::Process),
         Command::DiskCompat => disk_compat::run(&EnvMode::Process),
         Command::Difftest(options) => difftest::run(&options, &EnvMode::Process),
+        Command::Swarm(command) => tr_harness::swarm::run(command),
         Command::Relay(args) => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?

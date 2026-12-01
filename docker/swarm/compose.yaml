@@ -1,0 +1,91 @@
+x-daemon: &daemon
+  entrypoint: ["/usr/local/bin/transmission-daemon"]
+  command: ["-f", "-g", "/config", "-w", "/downloads/complete"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 8s
+
+x-product: &product
+  <<: *daemon
+  image: "${TR_IMAGE:-rusty-transmission/transmission:latest}"
+  platform: "${TR_SWARM_PRODUCT_PLATFORM:-linux/amd64}"
+
+x-reference: &reference
+  <<: *daemon
+  image: "${SWARM_REFERENCE_IMAGE:-rusty-transmission/reference:4.1.4}"
+  platform: "${TR_SWARM_HELPER_PLATFORM:-linux/arm64}"
+
+services:
+  fixture:
+    image: "${SWARM_FIXTURE_IMAGE:-rusty-transmission/reference:4.1.4}"
+    platform: "${TR_SWARM_HELPER_PLATFORM:-linux/arm64}"
+    entrypoint: ["/tmp/tr-harness"]
+    command: ["swarm", "--serve", "/tmp/swarm"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      disable: true
+    networks:
+      swarm:
+        ipv4_address: 10.202.0.10
+
+  product-1:
+    <<: *product
+    volumes:
+      - product-1-config:/config
+      - product-1-downloads:/downloads
+      - product-1-watch:/watch
+    networks:
+      swarm:
+        ipv4_address: 10.202.0.20
+
+  product-2:
+    <<: *product
+    volumes:
+      - product-2-config:/config
+      - product-2-downloads:/downloads
+      - product-2-watch:/watch
+    networks:
+      swarm:
+        ipv4_address: 10.202.0.21
+
+  reference-1:
+    <<: *reference
+    volumes:
+      - reference-1-config:/config
+      - reference-1-downloads:/downloads
+      - reference-1-watch:/watch
+    networks:
+      swarm:
+        ipv4_address: 10.202.0.30
+
+  reference-2:
+    <<: *reference
+    volumes:
+      - reference-2-config:/config
+      - reference-2-downloads:/downloads
+      - reference-2-watch:/watch
+    networks:
+      swarm:
+        ipv4_address: 10.202.0.31
+
+networks:
+  swarm:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.202.0.0/24
+
+volumes:
+  product-1-config:
+  product-1-downloads:
+  product-1-watch:
+  product-2-config:
+  product-2-downloads:
+  product-2-watch:
+  reference-1-config:
+  reference-1-downloads:
+  reference-1-watch:
+  reference-2-config:
+  reference-2-downloads:
+  reference-2-watch:

@@ -1,12 +1,12 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
 **SSOT** for the `crates/tr-engine` `.rs` manifest (`184` `.rs` files, `37,430`L, `W2..W6`) and the Grand Workspace
-Rollup across all `5+1` crates (`353` `.rs` files, `66,532`L). For the `>300`L split protocol and non-engine crate
+Rollup across all `5+1` crates (`363` `.rs` files, `69,348`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md). [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown
 files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `353` `.rs` Files, `66,532`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `363` `.rs` Files, `69,348`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -15,10 +15,10 @@ files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 30 | 10 | 7 | 47 | 8,362 |
 | **Product Subtotal** | — | — | **202** | **57** | **38** | **297** | **57,362** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
-| `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 26 | 3 | 0 | 29 | 6,115 |
+| `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 36 | 3 | 0 | 39 | 8,931 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
-| **Tooling/QA/Fuzz Subtotal** | — | — | **50** | **6** | **0** | **56** | **9,170** |
-| **Grand Total** | — | **5+1 crates** | **252** | **63** | **38** | **353** | **66,532** |
+| **Tooling/QA/Fuzz Subtotal** | — | — | **60** | **6** | **0** | **66** | **11,986** |
+| **Grand Total** | — | **5+1 crates** | **262** | **63** | **38** | **363** | **69,348** |
 
 ## 2. `crates/tr-engine` (`129` src + `36` unit + `19` integ = `184` `.rs`, `37,430`L, `W2..W6`)
 

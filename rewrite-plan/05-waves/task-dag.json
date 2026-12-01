@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 353,
-    "loc_budget": 66532,
+    "rs_files": 363,
+    "loc_budget": 69348,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2696,11 +2696,51 @@
       "owns_rs": [
         {
           "path": "crates/tr-harness/src/swarm.rs",
-          "loc": 205
+          "loc": 299
         },
         {
           "path": "crates/tr-harness/src/swarm_servers.rs",
-          "loc": 210
+          "loc": 256
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_matrix.rs",
+          "loc": 256
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_rates.rs",
+          "loc": 238
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_rpc.rs",
+          "loc": 297
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_run_transfer.rs",
+          "loc": 295
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_runtime.rs",
+          "loc": 291
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_storage.rs",
+          "loc": 234
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_tracker.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_tracker_udp.rs",
+          "loc": 229
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_dht.rs",
+          "loc": 268
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_webseed.rs",
+          "loc": 268
         }
       ],
       "owns_non_rust": [
