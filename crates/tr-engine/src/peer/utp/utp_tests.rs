@@ -1,0 +1,206 @@
+use std::net::SocketAddr;
+
+use bytes::Bytes;
+use tr_codec::CodecError;
+
+use crate::peer::utp::congestion::{Congestion, MtuSearch};
+use crate::peer::utp::pkt::{HEADER_LEN, Header, IPV4_MTU, IPV6_MTU, Packet, PacketKind, udp_mtu};
+use crate::peer::utp::reorder::{RECEIVE_WINDOW, ReceiveQueue, SendQueue, SentPacket};
+
+#[path = "utp_mux_tests.rs"]
+mod mux_tests;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+const A: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6001);
+const B: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6002);
+
+fn header(kind: PacketKind, connection_id: u16, seq: u16, ack: u16) -> Header {
+    Header {
+        kind,
+        connection_id,
+        seq,
+        ack,
+        timestamp: 17,
+        timestamp_delta: 23,
+        window: RECEIVE_WINDOW as u32,
+    }
+}
+
+fn frame(header: Header, payload: &[u8]) -> Result<Vec<u8>, CodecError> {
+    Packet {
+        header,
+        sack: &[],
+        payload,
+    }
+    .encode(IPV4_MTU)
+}
+
+#[test]
+fn packet_wire_header_mtu_and_variable_sack() -> TestResult {
+    let sack = [0, 0, 0, 0, 1, 0, 0];
+    let packet = Packet {
+        header: header(PacketKind::State, 0x1234, 0xabcd, 0xffff),
+        sack: &sack,
+        payload: b"x",
+    };
+    let bytes = packet.encode(IPV4_MTU)?;
+    assert_eq!(
+        bytes.get(..HEADER_LEN),
+        Some(
+            [
+                0x21, 1, 0x12, 0x34, 0, 0, 0, 17, 0, 0, 0, 23, 0, 4, 0, 0, 0xab, 0xcd, 0xff, 0xff
+            ]
+            .as_slice()
+        )
+    );
+    assert_eq!(Packet::decode(&bytes)?, packet);
+    assert!(packet.acknowledges(33));
+    assert!(!packet.acknowledges(32));
+    assert!(!packet.acknowledges(34));
+    assert!(Packet::decode(bytes.get(..25).ok_or("truncated SACK")?).is_err());
+    let mut broken = bytes.clone();
+    *broken.first_mut().ok_or("version byte")? = 0x22;
+    assert!(Packet::decode(&broken).is_err());
+    *broken.first_mut().ok_or("type byte")? = 0x51;
+    assert!(Packet::decode(&broken).is_err());
+    assert_eq!(udp_mtu(A), 1402);
+    assert_eq!(udp_mtu("[::1]:6001".parse()?), 1232);
+    let body = vec![0; IPV4_MTU - HEADER_LEN];
+    let max = Packet {
+        header: header(PacketKind::Data, 1, 0, 0),
+        sack: &[],
+        payload: &body,
+    };
+    assert_eq!(max.encode(IPV4_MTU)?.len(), IPV4_MTU);
+    assert!(max.encode(IPV6_MTU).is_err());
+    Ok(())
+}
+
+#[test]
+fn reorder_sack_and_receive_window_follow_delivered_chunks() {
+    let mut rx = ReceiveQueue::new(u16::MAX);
+    rx.insert(0, b"second", false, RECEIVE_WINDOW);
+    assert_eq!(rx.ack(), u16::MAX - 1);
+    assert_eq!(rx.sack(), [1, 0, 0, 0]);
+    rx.insert(u16::MAX, b"first", false, RECEIVE_WINDOW);
+    assert_eq!(rx.ack(), 0);
+    assert_eq!(rx.sack(), [0; 4]);
+    let mut ordered = Vec::new();
+    assert!(rx.deliver(|bytes| {
+        ordered.push(bytes.clone());
+        true
+    }));
+    assert_eq!(
+        ordered,
+        [Bytes::from_static(b"first"), Bytes::from_static(b"second")]
+    );
+    assert_eq!(rx.window(), RECEIVE_WINDOW - 11);
+    assert!(rx.read_drained(1));
+    assert_eq!(rx.window(), RECEIVE_WINDOW - 6);
+    assert!(rx.read_drained(0));
+    assert_eq!(rx.window(), RECEIVE_WINDOW);
+    assert!(!rx.read_drained(0));
+}
+
+#[test]
+fn selective_ack_marks_loss_after_three_later_segments() -> TestResult {
+    let mut tx = SendQueue::new(10);
+    for seq in 10..=14 {
+        let payload = Bytes::from_static(b"x");
+        tx.push(payload.clone());
+        tx.remember(SentPacket {
+            kind: PacketKind::Data,
+            seq,
+            payload,
+            at: 0,
+            tries: 0,
+            mtu_probe: false,
+            fast_resend: false,
+        });
+    }
+    let ack = Packet {
+        header: header(PacketKind::State, 0, 0, 9),
+        sack: &[0b0000_0111, 0, 0, 0, 1],
+        payload: &[],
+    };
+    assert_eq!(tx.acknowledge(ack, 10).ok_or("valid ACK")?.bytes, 3);
+    assert_eq!(tx.bytes(), 2);
+    assert!(
+        tx.sent
+            .front()
+            .is_some_and(|pkt| pkt.seq == 10 && pkt.fast_resend)
+    );
+    assert!(
+        tx.sent
+            .back()
+            .is_some_and(|pkt| pkt.seq == 14 && !pkt.fast_resend)
+    );
+    Ok(())
+}
+
+#[test]
+fn ledbat_rtt_and_mtu_response_to_delay_and_loss() {
+    let mut control = Congestion::new(1000, 0);
+    assert_eq!(control.rto(), 3000);
+    control.full(1);
+    control.acknowledge(1000, 1000, Some(100), 1000, 2);
+    assert_eq!(control.rto(), 1000);
+    let grown = control.window();
+    assert!(grown > 1000);
+    for now in 3..=6 {
+        control.acknowledge(1000, 250_000, None, 1000, now);
+    }
+    assert!(control.window() < grown * 2);
+    control.timeout(800, 10);
+    assert_eq!(control.window(), 800);
+    assert_eq!(control.rto(), 2000);
+    let mut mtu = MtuSearch::new(IPV4_MTU, 0);
+    for _ in 0..12 {
+        let probe = mtu.candidate();
+        if probe <= 1200 {
+            mtu.acknowledged(probe);
+        } else {
+            mtu.failed(probe);
+        }
+    }
+    assert!((1184..=1200).contains(&mtu.candidate()));
+    assert_eq!(mtu.floor(), mtu.candidate());
+    mtu.tick(30 * 60 * 1000);
+    assert_eq!(mtu.floor(), 576);
+}
+
+#[test]
+fn inbound_datagrams_can_exceed_local_outbound_mtu() -> TestResult {
+    use crate::net::{FamilyPolicy, udp_mux::UdpTx};
+    use crate::peer::utp::{Mux, UtpEvent, UtpMux};
+    use crate::seams::RngMode;
+
+    let (udp, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(udp, FamilyPolicy::DualStack, RngMode::Seeded(8));
+    for remote in [A, "[::1]:6001".parse()?] {
+        assert!(mux.handle_packet(remote, &frame(header(PacketKind::Syn, 10, 0, 0), &[])?, 0));
+        let mut stream = mux
+            .drain_events()
+            .into_iter()
+            .find_map(|event| match event {
+                UtpEvent::Connected { stream, .. } => Some(stream),
+                _ => None,
+            })
+            .ok_or("incoming stream")?;
+        let response = output.try_recv()?;
+        let ack = Packet::decode(&response.payload)?
+            .header
+            .seq
+            .wrapping_sub(1);
+        let body = vec![5; udp_mtu(remote) + 1 - HEADER_LEN];
+        let data = Packet {
+            header: header(PacketKind::Data, 11, 1, ack),
+            sack: &[],
+            payload: &body,
+        };
+        let bytes = data.encode(udp_mtu(remote) + 1)?;
+        assert!(mux.handle_packet(remote, &bytes, 1));
+        assert_eq!(stream.try_recv()?.as_ref(), body.as_slice());
+    }
+    Ok(())
+}

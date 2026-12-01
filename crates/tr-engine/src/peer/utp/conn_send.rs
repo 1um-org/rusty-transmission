@@ -1,0 +1,219 @@
+use bytes::Bytes;
+
+use crate::net::udp_mux::UdpTx;
+use crate::peer::utp::conn::{Connection, Outcome, Phase};
+use crate::peer::utp::pkt::{HEADER_LEN, Header, Packet, PacketKind, timestamp, udp_mtu};
+use crate::peer::utp::reorder::SentPacket;
+
+const KEEPALIVE_MS: u64 = 29_000;
+const ZERO_WINDOW_MS: u64 = 15_000;
+const MAX_SEND_PER_TICK: usize = 4;
+
+impl Connection {
+    pub(in crate::peer::utp) fn issue_ack(&mut self, udp: &UdpTx, now: u64, room: usize) {
+        let reopened = self.last_window == Some(0) && self.rx.window().min(room) > 0;
+        if self.ack_pending || (reopened && !matches!(self.phase, Phase::SynSent(_))) {
+            self.send(udp, PacketKind::State, self.tx.next, &[], now, room);
+        }
+    }
+
+    pub(in crate::peer::utp) fn tick(&mut self, udp: &UdpTx, now: u64, room: usize) -> Outcome {
+        if self.feed.is_closed() {
+            self.close(now);
+        }
+        match self.phase {
+            Phase::SynSent(deadline)
+            | Phase::SynReceived(deadline)
+            | Phase::Closing(Some(deadline))
+                if now >= deadline =>
+            {
+                return Outcome::TimedOut;
+            }
+            Phase::Linger(deadline) if now >= deadline => return Outcome::Closed,
+            Phase::SynSent(_) if self.tx.sent.is_empty() => {
+                self.send_new(udp, PacketKind::Syn, Bytes::new(), false, now, room);
+                return Outcome::Active;
+            }
+            _ => {}
+        }
+        self.mtu.tick(now);
+        if self.retransmit(udp, now, room) == Outcome::TimedOut {
+            return Outcome::TimedOut;
+        }
+        for _ in 0..MAX_SEND_PER_TICK {
+            if !self.send_data(udp, now, room) {
+                break;
+            }
+        }
+        if self.phase == Phase::Closing(None)
+            && self.tx.bytes() == 0
+            && self.send_new(udp, PacketKind::Fin, Bytes::new(), false, now, room)
+        {
+            self.phase = Phase::FinSent;
+        }
+        if self.phase == Phase::Established && now.saturating_sub(self.last_sent) >= KEEPALIVE_MS {
+            self.ack_pending = true;
+        }
+        self.issue_ack(udp, now, room);
+        Outcome::Active
+    }
+
+    fn send_data(&mut self, udp: &UdpTx, now: u64, room: usize) -> bool {
+        if !matches!(
+            self.phase,
+            Phase::SynReceived(_) | Phase::Established | Phase::Closing(_)
+        ) {
+            return false;
+        }
+        let probe_pending = self.tx.sent.iter().any(|packet| packet.mtu_probe);
+        let mtu = if probe_pending {
+            self.mtu.floor()
+        } else {
+            self.mtu.candidate()
+        };
+        let window = if self
+            .zero_since
+            .is_some_and(|since| now.saturating_sub(since) >= ZERO_WINDOW_MS)
+        {
+            self.mtu.floor()
+        } else {
+            self.remote_window
+        };
+        let cap = self
+            .congestion
+            .window()
+            .min(window)
+            .saturating_sub(self.tx.in_flight());
+        if self.tx.bytes() > self.tx.in_flight() && cap < mtu - HEADER_LEN {
+            self.congestion.full(now);
+        }
+        let Some(payload) = self.tx.next_payload(cap.min(mtu - HEADER_LEN)) else {
+            return false;
+        };
+        let probe = payload.len() + HEADER_LEN > self.mtu.floor();
+        self.send_new(udp, PacketKind::Data, payload, probe, now, room)
+    }
+
+    fn send_new(
+        &mut self,
+        udp: &UdpTx,
+        kind: PacketKind,
+        payload: Bytes,
+        mtu_probe: bool,
+        now: u64,
+        room: usize,
+    ) -> bool {
+        let seq = self.tx.next;
+        if !self.send(udp, kind, seq, &payload, now, room) {
+            return false;
+        }
+        self.tx.remember(SentPacket {
+            kind,
+            seq,
+            payload,
+            at: now,
+            tries: 0,
+            mtu_probe,
+            fast_resend: false,
+        });
+        true
+    }
+
+    fn retransmit(&mut self, udp: &UdpTx, now: u64, room: usize) -> Outcome {
+        let rto = self.congestion.rto();
+        let mut timed_out = false;
+        for _ in 0..MAX_SEND_PER_TICK {
+            let position = self
+                .tx
+                .sent
+                .iter()
+                .position(|packet| packet.fast_resend || now.saturating_sub(packet.at) >= rto);
+            let Some((index, packet)) =
+                position.and_then(|index| self.tx.sent.get(index).map(|packet| (index, packet)))
+            else {
+                break;
+            };
+            let (kind, seq, payload, fast, probe) = (
+                packet.kind,
+                packet.seq,
+                packet.payload.clone(),
+                packet.fast_resend,
+                packet.mtu_probe,
+            );
+            if packet.tries >= if kind == PacketKind::Syn { 2 } else { 4 } {
+                return Outcome::TimedOut;
+            }
+            if !self.send(udp, kind, seq, &payload, now, room) {
+                break;
+            }
+            if let Some(packet) = self.tx.sent.get_mut(index) {
+                packet.at = now;
+                packet.tries += 1;
+                packet.fast_resend = false;
+                packet.mtu_probe = false;
+            }
+            if probe {
+                self.mtu.failed(payload.len() + HEADER_LEN);
+            } else if fast {
+                self.congestion.loss(now);
+            } else {
+                timed_out = true;
+            }
+        }
+        if timed_out {
+            self.congestion
+                .timeout(self.mtu.candidate() - HEADER_LEN, now);
+        }
+        Outcome::Active
+    }
+
+    fn send(
+        &mut self,
+        udp: &UdpTx,
+        kind: PacketKind,
+        seq: u16,
+        payload: &[u8],
+        now: u64,
+        room: usize,
+    ) -> bool {
+        let sack = self.rx.sack();
+        let sack = if kind == PacketKind::State && sack != [0; 4] {
+            sack.as_slice()
+        } else {
+            &[]
+        };
+        let window = self.rx.window().min(room);
+        let header = Header {
+            kind,
+            connection_id: if kind == PacketKind::Syn {
+                self.recv_cid
+            } else {
+                self.send_cid
+            },
+            timestamp: timestamp(now),
+            timestamp_delta: self.reply_delay,
+            window: window as u32,
+            seq,
+            ack: if kind == PacketKind::Syn {
+                0
+            } else {
+                self.rx.ack()
+            },
+        };
+        let packet = Packet {
+            header,
+            sack,
+            payload,
+        };
+        if !packet
+            .encode(udp_mtu(self.remote))
+            .is_ok_and(|bytes| udp.try_send(self.remote, &bytes))
+        {
+            return false;
+        }
+        self.last_sent = now;
+        self.last_window = Some(window);
+        self.ack_pending = false;
+        true
+    }
+}

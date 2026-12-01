@@ -1,28 +1,28 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`138` `.rs` files, `25,945`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`287` `.rs` files, `50,575`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`140` `.rs` files, `26,440`L, `W2..W5`) and the Grand Workspace
+Rollup across all `5+1` crates (`289` `.rs` files, `51,070`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `287` `.rs` Files, `50,575`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `289` `.rs` Files, `51,070`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 96 | 27 | 15 | 138 | 25,945 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 97 | 28 | 15 | 140 | 26,440 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
-| **Product Subtotal** | — | — | **164** | **43** | **33** | **240** | **44,005** |
+| **Product Subtotal** | — | — | **165** | **44** | **33** | **242** | **44,500** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **205** | **49** | **33** | **287** | **50,575** |
+| **Grand Total** | — | **5+1 crates** | **206** | **50** | **33** | **289** | **51,070** |
 
-## 2. `crates/tr-engine` (`96` src + `27` unit + `15` integ = `138` `.rs`, `25,945`L, `W2..W5`)
+## 2. `crates/tr-engine` (`97` src + `28` unit + `15` integ = `140` `.rs`, `26,440`L, `W2..W5`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `29` (`5,335`L), `W5` = `22` (`4,155`L). Max file
+Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `31` (`5,830`L), `W5` = `22` (`4,155`L). Max file
 budget is `240`L (`dht*` and `utp*` all `<=205`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -102,6 +102,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/utp/mod.rs` | Pure-Rust uTP subsystem & `12 MiB` global in-flight cap | W4 | 140 |
 | `src/peer/utp/mux.rs` | UDP CID demux (`25..75ms`); owns `drain_events()` / `utp_read_drained(conn_id)` | W4 | 195 |
 | `src/peer/utp/conn.rs` | uTP SYN/FIN/RESET state machine & retransmit timer | W4 | 205 |
+| `src/peer/utp/conn_send.rs` | uTP TX scheduling, retransmit loop, and packet emission (`CD-51`) | W4 | 220 |
 | `src/peer/utp/reorder.rs` | uTP RX sequence reorder queue & SACK generation (`utp/conn` split) | W4 | 180 |
 | `src/peer/utp/congestion.rs` | LEDBAT delay-based cwnd, RTT estimator, and binary MTU probe | W4 | 185 |
 | `src/peer/utp/pkt.rs` | uTP v1 header, variable-length peer SACK (`1993`), `1402`/`1232` MTU | W4 | 175 |
@@ -147,6 +148,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/wire/wire_outbound_tests.rs` | Unit: global `12 MiB` `UploadCredit` & zero-copy flush (`CD-44`) | W4 | 100 |
 | `src/peer/wire/wire_piece_tests.rs` | Unit: `PieceIo` boundary assembly & `BlockPool` (`CD-44`) | W4 | 190 |
 | `src/peer/utp/utp_tests.rs` | Unit tests: uTP SYN/FIN, reorder, LEDBAT, variable SACK, drain, `12M` cap | W4 | 195 |
+| `src/peer/utp/utp_mux_tests.rs` | Unit: `Mux` round-trip, reset, zero-window drain, `>3000` cap (`CD-44`) | W4 | 275 |
 | `src/view/view_tests.rs` | Unit tests: attempt-3 sync snapshot (`200`) and all `62` + `80` fields | W5 | 170 |
 | `src/session/session_core_tests.rs` | Unit: `init`, `<=8s` stop + `ConfigLock`, timers, `env_clear` | W5 | 185 |
 | `src/session/session_tests.rs` | Unit: `SessionActor` inbox, `cmd_torrent`, `on_io`/`on_peer` mediators | W5 | 200 |
@@ -165,7 +167,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
-| **Total (`138`)** | **96 src (18,085L) + 27 unit (5,090L) + 15 integ (2,770L)** | **W2–W5** | **25,945** |
+| **Total (`140`)** | **97 src (18,305L) + 28 unit (5,365L) + 15 integ (2,770L)** | **W2–W5** | **26,440** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx

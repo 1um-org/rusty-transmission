@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 287,
-    "loc_budget": 50575,
+    "rs_files": 289,
+    "loc_budget": 51070,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1642,6 +1642,10 @@
           "loc": 205
         },
         {
+          "path": "crates/tr-engine/src/peer/utp/conn_send.rs",
+          "loc": 220
+        },
+        {
           "path": "crates/tr-engine/src/peer/utp/reorder.rs",
           "loc": 180
         },
@@ -1656,6 +1660,10 @@
         {
           "path": "crates/tr-engine/src/peer/utp/utp_tests.rs",
           "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/utp_mux_tests.rs",
+          "loc": 275
         }
       ],
       "owns_non_rust": [],

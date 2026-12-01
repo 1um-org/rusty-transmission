@@ -1,5 +1,16 @@
 //! Channels and ownership boundaries for the session's uTP multiplexer.
 
+pub mod congestion;
+mod conn;
+pub mod mux;
+pub mod pkt;
+mod reorder;
+
+#[cfg(test)]
+mod utp_tests;
+
+pub use mux::Mux;
+
 use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -36,6 +47,7 @@ pub struct UtpCommand {
 
 pub type UtpCommandTx = mpsc::Sender<UtpCommand>;
 pub type UtpCommandRx = mpsc::Receiver<UtpCommand>;
+pub type UtpStreamFeed = mpsc::Sender<Bytes>;
 
 pub fn command_channel() -> (UtpCommandTx, UtpCommandRx) {
     mpsc::channel(UTP_COMMAND_CAPACITY)
@@ -50,7 +62,7 @@ pub struct UtpStream {
 }
 
 impl UtpStream {
-    pub fn channel(conn_id: UtpConnectionId, cmd_tx: UtpCommandTx) -> (Self, mpsc::Sender<Bytes>) {
+    pub fn channel(conn_id: UtpConnectionId, cmd_tx: UtpCommandTx) -> (Self, UtpStreamFeed) {
         let (tx, rx) = mpsc::channel(UTP_STREAM_CAPACITY);
         (
             Self {
@@ -78,7 +90,7 @@ impl UtpStream {
         self.send(UtpStreamCmd::Write(bytes))
     }
 
-    /// Signal after delivering rate-limited data to the application, not when first buffering it.
+    /// Acknowledge chunks after their rate-limited delivery. Retry a full command queue.
     pub fn read_drained(&self) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
         self.send(UtpStreamCmd::ReadDrained)
     }
