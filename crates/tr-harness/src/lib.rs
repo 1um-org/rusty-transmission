@@ -3,7 +3,13 @@
 pub mod cli;
 pub mod difftest;
 pub mod disk_compat;
+pub mod docker_smoke;
+pub mod netns_pcap;
+#[cfg(test)]
+mod netns_pcap_tests;
 pub mod oracle;
+pub mod privacy_netns;
+mod privacy_stubs;
 pub mod rpc_diff;
 pub mod swarm;
 pub mod swarm_servers;
@@ -14,10 +20,14 @@ mod udp_relay_tests;
 
 #[derive(Debug, thiserror::Error)]
 pub enum HarnessError {
+    #[error("privacy vector V{vector}: {detail}")]
+    Privacy { vector: u8, detail: String },
     #[error("{0}")]
     Argument(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Engine(#[from] tr_engine::EngineError),
     #[error("{program} exited with {status}")]
     Child {
         program: &'static str,

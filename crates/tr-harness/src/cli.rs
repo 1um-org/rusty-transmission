@@ -6,10 +6,13 @@ use std::net::SocketAddr;
 use crate::HarnessError;
 use crate::difftest::{self, Suite};
 use crate::oracle::{LaunchOptions, Target};
+use crate::privacy_netns::Worker;
 use crate::rpc_diff;
 use crate::udp_relay::Faults;
 
 pub const HELP: &str = "Usage: tr-harness <command> [options]
+  docker-smoke [--local-selftest]
+  privacy-netns
   oracle <reference|product|port> [--image REF] [-- DAEMON_ARGS...]
   rpc-diff [--profiles both|compat|strict] [--inject-diff] [--port]
   disk-compat
@@ -22,6 +25,8 @@ pub const HELP: &str = "Usage: tr-harness <command> [options]
 
 pub enum Command {
     Help,
+    DockerSmoke { local_selftest: bool },
+    PrivacyNetns(Option<Worker>),
     Oracle(Target, LaunchOptions),
     Relay(RelayArgs),
     RpcDiff(rpc_diff::Options),
@@ -45,6 +50,15 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
     };
     match name.to_str() {
         Some("--help" | "-h" | "help") => Ok(Command::Help),
+        Some("docker-smoke") => {
+            let local_selftest = match args.next().as_deref() {
+                None => false,
+                Some(flag) if flag == "--local-selftest" && args.next().is_none() => true,
+                _ => return Err(argument("unexpected docker-smoke option")),
+            };
+            Ok(Command::DockerSmoke { local_selftest })
+        }
+        Some("privacy-netns") => parse_privacy(args).map(Command::PrivacyNetns),
         Some("oracle") => parse_oracle(args),
         Some("rpc-diff") => rpc_diff::Options::parse(args).map(Command::RpcDiff),
         Some("disk-compat") if args.next().is_none() => Ok(Command::DiskCompat),
@@ -62,6 +76,58 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
         Some("udp-relay") => parse_relay(args).map(Command::Relay),
         _ => Err(argument("unknown harness command (see --help)")),
     }
+}
+
+fn parse_privacy(mut args: impl Iterator<Item = OsString>) -> Result<Option<Worker>, HarnessError> {
+    let Some(mode) = args.next() else {
+        return Ok(None);
+    };
+    let missing = || argument("invalid privacy fixture worker arguments");
+    let mut next = || args.next().ok_or_else(missing);
+    let worker = match mode.to_str() {
+        Some("--stub-worker") => Worker::Stub(
+            args.next()
+                .map(|v| number(&v, "peer address"))
+                .transpose()?,
+        ),
+        Some("--capture-worker") => {
+            let seconds = number(&next()?, "capture duration")?;
+            if !(1..=60).contains(&seconds) {
+                return Err(missing());
+            }
+            let hash = args
+                .next()
+                .map(|value| number(&value, "private torrent hash"))
+                .transpose()?;
+            Worker::Capture(seconds, hash)
+        }
+        Some("--probe-worker") => Worker::Probe(number(&next()?, "probe address")?),
+        Some("--http-worker") => {
+            let address = number(&next()?, "HTTP address")?;
+            let path = next()?.into_string().map_err(|_| missing())?;
+            let body = args
+                .next()
+                .map(OsString::into_string)
+                .transpose()
+                .map_err(|_| missing())?;
+            let auth = args
+                .next()
+                .map(OsString::into_string)
+                .transpose()
+                .map_err(|_| missing())?;
+            Worker::Http {
+                address,
+                path,
+                body,
+                auth,
+            }
+        }
+        _ => return Err(missing()),
+    };
+    if args.next().is_some() {
+        return Err(missing());
+    }
+    Ok(Some(worker))
 }
 
 fn parse_oracle(mut args: impl Iterator<Item = OsString>) -> Result<Command, HarnessError> {

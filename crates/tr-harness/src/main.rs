@@ -5,14 +5,23 @@ use std::process::ExitCode;
 
 use tr_engine::EnvMode;
 use tr_harness::cli::{self, Command, RelayArgs};
-use tr_harness::{HarnessError, difftest, disk_compat, oracle, rpc_diff, udp_relay::UdpRelay};
+use tr_harness::{
+    HarnessError, difftest, disk_compat, docker_smoke, oracle, privacy_netns, rpc_diff,
+    udp_relay::UdpRelay,
+};
 
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
-            ExitCode::FAILURE
+            match error {
+                HarnessError::Privacy {
+                    vector: vector @ 1..=8,
+                    ..
+                } => ExitCode::from(vector + 9),
+                _ => ExitCode::FAILURE,
+            }
         }
     }
 }
@@ -23,6 +32,14 @@ fn run() -> Result<(), HarnessError> {
             print!("{}", cli::HELP);
             Ok(())
         }
+        Command::DockerSmoke {
+            local_selftest: true,
+        } => docker_smoke::local_selftest(),
+        Command::DockerSmoke {
+            local_selftest: false,
+        } => docker_smoke::run(),
+        Command::PrivacyNetns(Some(worker)) => privacy_netns::worker(worker),
+        Command::PrivacyNetns(None) => privacy_netns::run(),
         Command::Oracle(target, options) => oracle::launch(target, &options, &EnvMode::Process),
         Command::RpcDiff(options) => rpc_diff::run(&options, &EnvMode::Process),
         Command::DiskCompat => disk_compat::run(&EnvMode::Process),

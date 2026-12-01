@@ -110,6 +110,13 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         }
         sh(r, "test -p tr-codec --tests", off, true)?;
     }
+    if crate::check_dag::card_reached(r, card, "W7-B4")? {
+        sh(r, "run -p tr-harness -- difftest --all", off, false)?;
+        let failure = spawn(r, "run -p tr-harness -- rpc-diff --inject-diff", off)?;
+        if failure.status.code() != Some(1) {
+            return Err("rpc-diff --inject-diff must exit 1".into());
+        }
+    }
     Ok(())
 }
 
@@ -133,6 +140,18 @@ fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
         run_self(r, "xtask/src/image.rs", "image")?;
         run_self(r, "xtask/src/sbom.rs", "sbom --check")?;
         ran += 2;
+    }
+    if all || ms == Some("w7") {
+        for cmd in [
+            "rpc-diff --profiles both",
+            "disk-compat",
+            "swarm",
+            "docker-smoke",
+            "privacy-netns",
+        ] {
+            sh(r, &format!("run -p tr-harness -- {cmd}"), off, false)?;
+            ran += 1;
+        }
     }
     if ran == 0 {
         return Err(format!("tier t2 matched 0 gates (milestone={ms:?})"));

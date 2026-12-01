@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 363,
-    "loc_budget": 69348,
+    "rs_files": 368,
+    "loc_budget": 70603,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2788,6 +2788,26 @@
         {
           "path": "crates/tr-harness/src/netns_pcap_tests.rs",
           "loc": 165
+        },
+        {
+          "path": "crates/tr-harness/src/docker_smoke_settings.rs",
+          "loc": 220
+        },
+        {
+          "path": "crates/tr-harness/src/docker_smoke_transfer.rs",
+          "loc": 290
+        },
+        {
+          "path": "crates/tr-harness/src/privacy_netns_docker.rs",
+          "loc": 280
+        },
+        {
+          "path": "crates/tr-harness/src/privacy_netns_http.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/tr-harness/src/privacy_netns_vectors.rs",
+          "loc": 300
         }
       ],
       "owns_non_rust": [],

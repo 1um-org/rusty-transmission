@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`179` `.rs` files, `31,918`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`363` `.rs` / `69,348`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`184` `.rs` files, `33,173`L total). For `crates/tr-engine` (`184`
+`.rs` / `37,430`L) and the Grand Workspace Rollup (`368` `.rs` / `70,603`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -170,7 +170,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
 | **Subtotal (`14` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `3` unit (`405`)** | **W0/W6** | **2,270** |
 
-## 4. `crates/tr-harness` (`36` src + `3` unit + `0` integ = `39` `.rs`, `8,931`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`41` src + `3` unit + `0` integ = `44` `.rs`, `10,186`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -182,6 +182,8 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/oracle.rs` | Non-mutating C++ 4.1.4 `RelWithDebInfo` oracle launcher (`--entrypoint`) | W7 | 185 |
 | `src/udp_relay.rs` | Unprivileged userspace UDP drop/reorder/jitter relay (zero `CAP_NET_ADMIN`) | W7 | 215 |
 | `src/rpc_diff.rs` | Dual-profile `2,944`-req RPC differential runner + `--inject-diff` gate | W7 | 220 |
+| `src/rpc_diff_compare.rs` | Structural comparison, reviewed JSON pointer pairs and stale-rule detection | W7 | 300 |
+| `src/rpc_diff_http.rs` | Bounded HTTP exchange, session retry and gzip decoding | W7 | 190 |
 | `src/rpc_diff_live.rs` | Isolated Docker profile pairs, mounts and runner | W7 | 275 |
 | `src/disk_compat.rs` | Bidirectional daemon disk matrix and lock contract | W7 | 300 |
 | `src/disk_compat_compare.rs` | Structural snapshots and persisted state comparison | W7 | 255 |
@@ -204,7 +206,12 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/swarm_dht.rs` | Twelve BEP 5 fixture nodes and bound announce statistics | W7 | 268 |
 | `src/swarm_webseed.rs` | BEP 17/19 range responses and per-client statistics | W7 | 268 |
 | `src/docker_smoke.rs` | Container smoke suite (Steps `1..9`, `1b`/`5b`/`5c`, `amd64`/`arm64`, `404` XSS) | W7 | 195 |
+| `src/docker_smoke_settings.rs` | Settings env, authentication, and pinned-inode smoke checks (`CD-78`) | W7 | 220 |
+| `src/docker_smoke_transfer.rs` | Isolated image transfer and in-process SHA-256 selftest (`CD-78`) | W7 | 290 |
 | `src/privacy_netns.rs` | Docker CLI 2-net (`net-vpn`/`net-phys`) & `AF_PACKET` observer (0 netlink) | W7 | 220 |
+| `src/privacy_netns_docker.rs` | Docker fixtures, worker staging, RPC control, and cleanup (`CD-78`) | W7 | 280 |
+| `src/privacy_netns_http.rs` | Worker entry points and bounded HTTP probe (`CD-78`) | W7 | 165 |
+| `src/privacy_netns_vectors.rs` | Privacy controls, route-loss observation, and OS checks (`CD-78`) | W7 | 300 |
 | `src/privacy_stubs.rs` | `--stub-worker` `:53`/`:1080`/`:8080`, mcast/SSDP/NAT-PMP, probe (`cfg(test)`) | W7 | 175 |
 | `src/netns_pcap.rs` | Pure-Rust Ethernet/IP/TCP/UDP frame decoder & `V1..V8` leak matcher | W7 | 185 |
 | `src/udp_relay_tests.rs` | Unit tests for deterministic PRNG drop/reorder replay | W7 | 150 |
@@ -213,9 +220,9 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
 | `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
-| **Subtotal (`39` files)** | **`36` src (`8,421`: W7 `7,856` + W8 `565`) + `3` unit (`510`)** | **W7/W8** | **8,931** |
+| **Subtotal (`44` files)** | **`41` src (`9,676`: W7 `9,111`+W8 `565`) + `3` unit (`510`)** | **W7/W8** | **10,186** |
 
-- `privacy_stubs.rs` (`175`L) reuses `swarm_servers.rs`'s HTTP tracker/webseed fixture (`W7-B4` depends on `W7-B3`), and
+- `privacy_stubs.rs` (`175`L) is self-contained (`0` `swarm_servers` imports), and
   `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers
   driving `privacy_netns.rs` (`W7-B4` `T0` owns `netns_pcap_tests` + `privacy_stubs`).
 
