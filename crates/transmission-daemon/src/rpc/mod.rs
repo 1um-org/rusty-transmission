@@ -2,6 +2,19 @@
 
 pub mod methods;
 
+mod acl;
+mod auth;
+mod codec;
+mod csrf;
+mod dispatch;
+mod gate;
+mod server;
+
+#[cfg(test)]
+mod rpc_gate_tests;
+
+pub use server::BoundRpcServer;
+
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;

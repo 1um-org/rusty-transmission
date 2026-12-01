@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 338,
-    "loc_budget": 63020,
+    "rs_files": 340,
+    "loc_budget": 63290,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2394,6 +2394,14 @@
         {
           "path": "crates/transmission-daemon/src/rpc/rpc_gate_tests.rs",
           "loc": 205
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/rpc_codec_tests.rs",
+          "loc": 165
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/rpc_listener_tests.rs",
+          "loc": 105
         }
       ],
       "owns_non_rust": [],

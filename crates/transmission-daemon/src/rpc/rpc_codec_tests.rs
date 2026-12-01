@@ -1,0 +1,162 @@
+use bytes::Bytes;
+use http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH};
+use http::{HeaderMap, HeaderValue, Request, StatusCode};
+use http_body_util::{BodyExt as _, Full};
+use serde_json::{Value, json};
+use tr_codec::rpc_types::{RpcErrorCode, RpcMethod};
+
+use crate::rpc::{HttpFailure, RpcError, codec, dispatch};
+
+use super::TestResult;
+
+async fn value(response: codec::HttpResponse) -> TestResult<Value> {
+    let bytes = response.into_body().collect().await?.to_bytes();
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+#[test]
+fn header_and_declared_body_limits() -> TestResult {
+    let request = |len| {
+        Request::builder()
+            .method("POST")
+            .uri("/rpc")
+            .header("x-example", "z".repeat(len))
+            .body(())
+    };
+    let empty = request(0)?;
+    let overhead =
+        empty.method().as_str().len() + "/rpc".len() + "HTTP/1.1".len() + "x-example".len() + 10;
+    let maximum = codec::HEADER_LIMIT - overhead;
+    assert!(codec::headers_fit(&request(maximum)?));
+    assert!(!codec::headers_fit(&request(maximum + 1)?));
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_LENGTH, HeaderValue::from_static("33554432"));
+    assert_eq!(codec::check_declared_length(&headers), Ok(()));
+    headers.insert(CONTENT_LENGTH, HeaderValue::from_static("33554433"));
+    assert_eq!(
+        codec::check_declared_length(&headers),
+        Err(StatusCode::PAYLOAD_TOO_LARGE)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn framed_body_rejects_over_limit_without_declared_length() -> TestResult {
+    let exact = Bytes::from(vec![b'x'; 32 * 1024 * 1024]);
+    assert_eq!(codec::read_body(Full::new(exact.clone())).await, Ok(exact));
+    let excess = Bytes::from(vec![b'x'; 32 * 1024 * 1024 + 1]);
+    assert_eq!(
+        codec::read_body(Full::new(excess)).await,
+        Err(StatusCode::PAYLOAD_TOO_LARGE)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn tr4_single_and_tr5_batch_share_the_method_catalog() -> TestResult {
+    let tr4 = dispatch::dispatch_with(
+        br#"{"method":"torrent-get","arguments":{"fields":["downloadDir"]},"tag":17}"#,
+        false,
+        |method, args| async move {
+            assert_eq!(method, RpcMethod::TorrentGet);
+            assert_eq!(args.get("fields"), Some(&json!(["download_dir"])));
+            Ok(json!({"torrents":[{"download_dir":"/downloads"}]}))
+        },
+    )
+    .await;
+    assert_eq!(tr4.status(), StatusCode::OK);
+    assert_eq!(
+        value(tr4).await?,
+        json!({"result":"success","tag":17,"arguments":{"torrents":[{"downloadDir":"/downloads"}]}})
+    );
+
+    let mut invoked = Vec::new();
+    let tr5 = dispatch::dispatch_with(
+        br#"[
+          {"jsonrpc":"2.0","method":"session_get"},
+          {"jsonrpc":"2.0","method":"torrent_stop"},
+          {"jsonrpc":"2.0","method":"torrent_get","id":"a"},
+          {"jsonrpc":"2.0","method":"unknown","id":null},
+          {"method":"torrent-get"}
+        ]"#,
+        false,
+        |method, _| {
+            invoked.push(method);
+            async { Ok(json!({})) }
+        },
+    )
+    .await;
+    assert_eq!(invoked, [RpcMethod::TorrentStop, RpcMethod::TorrentGet]);
+    let tr5 = value(tr5).await?;
+    assert_eq!(tr5.pointer("/0/id"), Some(&json!("a")));
+    assert_eq!(tr5.pointer("/1/error/code"), Some(&json!(-32601)));
+    assert_eq!(tr5.pointer("/2/error/code"), Some(&json!(-32600)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn batch_limits_bad_ids_parse_errors_and_notifications() -> TestResult {
+    let count = |n| serde_json::to_vec(&vec![json!({"jsonrpc":"2.0","method":"session_get"}); n]);
+    for (body, code) in [
+        (b"[".to_vec(), -32700),
+        (b"[]".to_vec(), -32600),
+        (count(257)?, -32600),
+        (
+            br#"{"jsonrpc":"2.0","method":"session_get","id":true}"#.to_vec(),
+            -32600,
+        ),
+    ] {
+        let response =
+            dispatch::dispatch_with(&body, false, |_, _| async { Ok(Value::Null) }).await;
+        let result = value(response).await?;
+        assert_eq!(result.pointer("/error/code"), Some(&json!(code)));
+        assert_eq!(result.get("id"), Some(&Value::Null));
+    }
+    let body = count(256)?;
+    let response = dispatch::dispatch_with(&body, false, |_, _| async { Ok(Value::Null) }).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(response.headers().get(CONTENT_ENCODING).is_none());
+    assert!(response.into_body().collect().await?.to_bytes().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn busy_status_and_response_only_gzip() -> TestResult {
+    let call = br#"{"jsonrpc":"2.0","method":"torrent_get","id":1}"#;
+    let response = dispatch::dispatch_with(call, false, |_, _| async {
+        Err(RpcError::transport(
+            RpcErrorCode::InternalError,
+            HttpFailure::ServiceUnavailable,
+        ))
+    })
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        value(response).await?.pointer("/error/code"),
+        Some(&json!(-32603))
+    );
+
+    let mut headers = HeaderMap::new();
+    for (input, expected) in [
+        ("br, gzip;q=0", false),
+        ("GZip; q=0.5, br", true),
+        ("*", false),
+    ] {
+        headers.insert(ACCEPT_ENCODING, HeaderValue::from_static(input));
+        assert_eq!(codec::accepts_gzip(&headers), expected);
+    }
+    let plain = codec::json_response(StatusCode::OK, json!(null), true);
+    assert!(plain.headers().get(CONTENT_ENCODING).is_none());
+
+    let long = json!({"payload":"tests".repeat(5000),"nonfinite":f64::NAN});
+    let encoded = codec::json_response(StatusCode::OK, long.clone(), true);
+    assert_eq!(
+        encoded.headers().get(CONTENT_ENCODING),
+        Some(&HeaderValue::from_static("gzip"))
+    );
+    let bytes = encoded.into_body().collect().await?.to_bytes();
+    let decoded = tr_codec::gzip::decode_capped(&bytes, 30_000)?;
+    assert_eq!(serde_json::from_slice::<Value>(&decoded)?, long);
+    assert_eq!(long.get("nonfinite"), Some(&Value::Null));
+    Ok(())
+}

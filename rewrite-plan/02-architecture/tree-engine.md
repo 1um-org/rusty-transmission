@@ -1,24 +1,24 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
 **SSOT** for the `crates/tr-engine` `.rs` manifest (`183` `.rs` files, `37,350`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`338` `.rs` files, `63,020`L). For the `>300`L split protocol and non-engine crate
+Rollup across all `5+1` crates (`340` `.rs` files, `63,290`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `338` `.rs` Files, `63,020`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `340` `.rs` Files, `63,290`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
 | `tr-engine` | `crates/tr-engine` | Product lib | 128 | 36 | 19 | 183 | 37,350 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 28 | 8 | 6 | 42 | 7,530 |
-| **Product Subtotal** | — | — | **199** | **55** | **37** | **291** | **56,450** |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 28 | 10 | 6 | 44 | 7,800 |
+| **Product Subtotal** | — | — | **199** | **57** | **37** | **293** | **56,720** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **240** | **61** | **37** | **338** | **63,020** |
+| **Grand Total** | — | **5+1 crates** | **240** | **63** | **37** | **340** | **63,290** |
 
 ## 2. `crates/tr-engine` (`128` src + `36` unit + `19` integ = `183` `.rs`, `37,350`L, `W2..W5`)
 

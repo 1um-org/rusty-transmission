@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`155` `.rs` files, `25,670`L total). For `crates/tr-engine` (`183`
-`.rs` / `37,350`L) and the Grand Workspace Rollup (`338` `.rs` / `63,020`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`157` `.rs` files, `25,940`L total). For `crates/tr-engine` (`183`
+`.rs` / `37,350`L) and the Grand Workspace Rollup (`340` `.rs` / `63,290`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -95,7 +95,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`28` src + `8` unit + `6` integ = `42` `.rs`, `7,530`L, `W6`)
+## 2. `crates/transmission-daemon` (`28` src + `10` unit + `6` integ = `44` `.rs`, `7,800`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -134,6 +134,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/healthcheck_tests.rs` | Unit: TCP/v6/`unix:` healthcheck probe, `401`/`409`/`200` (`CD-44`) | 125 |
 | `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 165 |
 | `src/rpc/rpc_gate_tests.rs` | Unit tests: per-IP LRU, v4-mapped ACL, `401`/`403`/`409`/`421`, `301`, `404` XSS | 205 |
+| `src/rpc/rpc_codec_tests.rs` | Unit tests: 16K/32M caps, Tr4/Tr5 batch, 256 limit, `503`, gzip (`CD-44`) | 165 |
+| `src/rpc/rpc_listener_tests.rs` | Unit tests: 64-conn cap, `unix:` mode, conflict bind, healthcheck (`CD-44`) | 105 |
 | `src/rpc/methods/methods_tests.rs` | Unit tests: all `24` RPC methods, `VpnStrict` locks, negative limits | 290 |
 | `src/rpc/methods/methods_contract_tests.rs` | Unit tests: RPC method registry, error codes, Tr4/Tr5 (`CD-44`) | 280 |
 | `src/rpc/methods/methods_async_tests.rs` | Unit tests: HTTP add/blocklist & tracker edits (`CD-44`) | 130 |
@@ -143,7 +145,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
 | `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
-| **Subtotal (`42` files)** | **`28` src (`4,900`L) + `8` unit (`1,580`L) + `6` integ (`1,050`L)** | **7,530** |
+| **Subtotal (`44` files)** | **`28` src (`4,900`L) + `10` unit (`1,850`L) + `6` integ (`1,050`L)** | **7,800** |
 
 ## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 
