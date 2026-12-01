@@ -99,6 +99,8 @@ mod linux {
                 | AddWatchFlags::IN_CREATE
                 | AddWatchFlags::IN_ONLYDIR,
         )?;
+        // InotifyFd owns OwnedFd; #![forbid(unsafe_code)] precludes unsafe AsyncFd::register
+        #[allow(deprecated)]
         AsyncFd::new(InotifyFd(inotify))
     }
 

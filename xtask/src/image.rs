@@ -9,6 +9,7 @@ use crate::sbom::{self, DOC_DIR, dk, image_arch_and_debs, run_spec, se, sha256_h
 
 const MAX_BIN_BYTES: u64 = 8_912_896;
 const MAX_IMAGE_BYTES: u64 = 95 * 1024 * 1024;
+const PLAT: &str = "--platform|linux/amd64";
 const LABELS: &str = "org.rusty-transmission.git-commit=|org.rusty-transmission.git-dirty=|\
 org.rusty-transmission.source-hash-file=/usr/share/doc/transmission/source-hash.txt|\
 org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json|\
@@ -26,18 +27,19 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
     let (tag, (commit, dirty)) = (sbom::target_image(tag_opt), git_meta(root));
     let base = format!("{tag}-base");
     let ba = format!("--build-arg|GIT_COMMIT={commit}|--build-arg|GIT_DIRTY={dirty}");
-    let build = format!("build|--target|runtime-base|-f|docker/daemon/Dockerfile|{ba}|-t|{base}|.");
+    let build =
+        format!("build|{PLAT}|--target|runtime-base|-f|docker/daemon/Dockerfile|{ba}|-t|{base}|.");
     dk(root, &build)?;
     let ns = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
     let tmp = TmpDir(env::temp_dir().join(format!("xtask-img-{}-{ns}", std::process::id())));
     fs::create_dir_all(&tmp.0).map_err(se)?;
     let bin = tmp.0.join("transmission-daemon");
-    let cid = dk(root, &format!("create|{base}"))?.trim().to_owned();
-    let cp_cmd = format!(
-        "cp|{cid}:/usr/local/bin/transmission-daemon|{}",
-        bin.display()
-    );
-    let cp = dk(root, &cp_cmd);
+    let cid = dk(root, &format!("create|{PLAT}|{base}"))?
+        .trim()
+        .to_owned();
+    let bd = bin.display();
+    let c = format!("cp|{cid}:/usr/local/bin/transmission-daemon|{bd}");
+    let cp = dk(root, &c);
     let _ = dk(root, &format!("rm|-f|{cid}"));
     cp?;
     let bin_bytes = fs::read(&bin).map_err(se)?;
@@ -54,12 +56,12 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
          RUN chmod 0644 {DOC_DIR}/source-hash.txt {DOC_DIR}/sbom.cdx.json\nUSER 1000:1000\n"
     );
     fs::write(tmp.0.join("Dockerfile"), df).map_err(se)?;
-    dk(&tmp.0, &format!("build|-f|Dockerfile|-t|{tag}|."))?;
+    dk(&tmp.0, &format!("build|{PLAT}|-f|Dockerfile|-t|{tag}|."))?;
     let _ = dk(root, &format!("rmi|{base}"));
     let ins_cmd = format!("image|inspect|{tag}|--format|{{{{json .}}}}");
     validate_image_inspect(&dk(root, &ins_cmd)?)?;
     for f in ["COPYING", "PSL-LICENSE", "source-hash.txt", "sbom.cdx.json"] {
-        let cmd = format!("run|--rm|--entrypoint|test|{tag}|-s|{DOC_DIR}/{f}");
+        let cmd = format!("run|--rm|{PLAT}|--entrypoint|test|{tag}|-s|{DOC_DIR}/{f}");
         dk(root, &cmd)?;
     }
     println!("image ok: {tag} (bin={}B)", bin_bytes.len());
@@ -240,9 +242,7 @@ mod tests {
         buf.splice(0x3c..0x3e, 3u16.to_le_bytes());
         buf.splice(doff..soff, dy);
         buf.splice(soff..sh, ds);
-        let mut w = |o: usize, v: &[u8]| {
-            buf.splice(o..o + v.len(), v.iter().copied());
-        };
+        let mut w = |o: usize, v: &[u8]| drop(buf.splice(o..o + v.len(), v.iter().copied()));
         w(sh + 68, &6u32.to_le_bytes());
         w(sh + 88, &(doff as u64).to_le_bytes());
         w(sh + 96, &((soff - doff) as u64).to_le_bytes());
