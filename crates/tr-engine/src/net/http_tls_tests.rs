@@ -62,6 +62,7 @@ fn client(policy: &SsrfPolicy) -> HttpClient<'_> {
         tls: None,
         proxy: None,
         policy,
+        bind: None,
         ipv6_enabled: false,
         timeout: Duration::from_secs(2),
     }

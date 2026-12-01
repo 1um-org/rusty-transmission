@@ -86,6 +86,7 @@ async fn tracker_http_announce_roundtrip_against_loopback() -> TestResult {
         tls: None,
         proxy: None,
         policy: &policy,
+        bind: None,
         ipv6_enabled: false,
         timeout: Duration::from_secs(2),
     };

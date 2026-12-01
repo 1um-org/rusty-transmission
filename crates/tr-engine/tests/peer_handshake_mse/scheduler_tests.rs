@@ -104,6 +104,7 @@ async fn http_webseed_assembles_files_and_rejects_mismatched_content_ranges() ->
         tls: None,
         proxy: None,
         policy: &policy,
+        bind: None,
         ipv6_enabled: false,
         timeout: TIMEOUT,
     };

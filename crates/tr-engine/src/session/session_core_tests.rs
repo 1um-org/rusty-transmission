@@ -225,6 +225,7 @@ async fn strict_mediator_blocks_blocklist_download_and_global_ip() -> TestResult
         tls: None,
         proxy: None,
         policy: &ssrf,
+        bind: None,
         ipv6_enabled: false,
         timeout: Duration::from_secs(1),
     };

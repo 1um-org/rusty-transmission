@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::io;
 
-use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
@@ -12,6 +11,7 @@ use tr_codec::wire::bt_msg::BtMsg;
 use tr_codec::wire::ltep::{LtepExtIds, LtepHandshake};
 
 use crate::error::EngineError;
+use crate::net::bind::connect_tcp;
 use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::HandshakeAttempt;
@@ -93,14 +93,15 @@ impl SessionActor {
 
     pub(super) fn dial_tcp(&mut self, peer: PeerAddr, hash: InfoHash) -> Result<(), EngineError> {
         let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
-        let family = self.network.discovery.policy.family_policy();
+        let binds = self.network.discovery.policy.binds();
+        let family = binds.family_policy();
         let endpoint = peer.socket_addr();
         let attempt = handshake_attempt(peer, TransportKind::Tcp, Some(hash));
         if let Some(proxy) = self.network.dial.proxy.clone() {
             return self.dial_proxy(proxy, attempt, deadline);
         }
         self.schedule_handshake(attempt, deadline, None, async move {
-            let stream = TcpStream::connect(endpoint).await?;
+            let stream = connect_tcp(endpoint, Some(binds)).await?;
             PeerTransport::tcp(stream, peer, family)
         })
     }
@@ -121,24 +122,26 @@ impl SessionActor {
         };
         let (abort, aborted) = oneshot::channel();
         self.work.http_abort = Some(abort);
-        let family = self.network.discovery.policy.family_policy();
+        let binds = self.network.discovery.policy.binds();
+        let family = binds.family_policy();
         let env = self.inbox.seams.env.clone();
         self.work.spawn(async move {
             let operation = async {
                 let tls = (proxy.scheme() == ProxyScheme::Https)
                     .then(|| SharedTlsConfig::from_env(&env))
                     .transpose()?;
-                let address = attempt.peer.socket_addr();
-                let host = address.ip().to_string();
+                let addr = attempt.peer.socket_addr();
                 let transport = PeerTransport::dial_tcp(
                     &mut pool,
-                    &host,
-                    address.port(),
+                    &addr.ip().to_string(),
+                    addr.port(),
                     family,
                     Some(&proxy),
                     tls.as_ref(),
-                );
-                context.run(transport.await?, attempt, None).await
+                    Some(binds),
+                )
+                .await?;
+                context.run(transport, attempt, None).await
             };
             let result = tokio::select! {
                 biased;
@@ -169,10 +172,8 @@ impl SessionActor {
         let mut present = Bitfield::new(data.blocks.piece_count() as usize);
         for piece in 0..data.blocks.piece_count() {
             let span = data.blocks.block_span_for_piece(piece);
-            let has_data = data
-                .completed_blocks
-                .count_range(span.begin as usize, span.end as usize)
-                == (span.end - span.begin) as usize;
+            let (begin, end) = (span.begin as usize, span.end as usize);
+            let has_data = data.completed_blocks.count_range(begin, end) == end - begin;
             present.set(
                 piece as usize,
                 has_data && data.checked_pieces.test(piece as usize),
@@ -180,8 +181,7 @@ impl SessionActor {
         }
         let interested = present.percent() < 1.0;
         let bitfield = present.raw();
-        let options = self.wire_options();
-        let now = self.now_utp();
+        let (options, now) = (self.wire_options(), self.now_utp());
         let state = &mut self.inbox.state;
         let network = &mut self.network;
         let mut control = PeerControl {

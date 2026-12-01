@@ -270,6 +270,7 @@ impl SessionActor {
             cookies: self.inbox.state.cookies.clone(),
             raw_proxy: proxy.map(str::to_owned),
             profile: config.profile,
+            bind: self.network.discovery.policy.binds(),
             ipv6: family != Some(IpFamily::V4)
                 && self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack,
             now: self.inbox.seams.clock.now_unix(),

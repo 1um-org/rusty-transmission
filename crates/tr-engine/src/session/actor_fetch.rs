@@ -9,6 +9,7 @@ use tokio::sync::oneshot;
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
+use crate::net::bind::BindAddresses;
 use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::ip_cache::IpQuery;
@@ -47,7 +48,10 @@ pub(super) enum Operation {
 impl Operation {
     fn reject(self, error: EngineError, actor: &mut SessionActor) {
         let reply = match self {
-            Self::Tracker(job) => return actor.tracker_failed(job),
+            Self::Tracker(job) => {
+                log::warn!("Tracker request failed: {error}");
+                return actor.tracker_failed(job);
+            }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
             Self::Metainfo(_, reply) | Self::Port(_, reply) | Self::Blocklist(reply) => reply,
         };
@@ -63,6 +67,7 @@ pub(super) struct FetchJob {
     pub(super) env: EnvMode,
     pub(super) policy: SsrfPolicy,
     pub(super) profile: PrivacyProfile,
+    pub(super) bind: BindAddresses,
     pub(super) ipv6: bool,
     pub(super) now: i64,
 }
@@ -82,6 +87,7 @@ impl FetchJob {
             tls: tls.as_ref(),
             proxy: proxy.as_ref(),
             policy: &self.policy,
+            bind: Some(self.bind),
             ipv6_enabled: self.ipv6,
             timeout: Duration::from_secs(20),
         };

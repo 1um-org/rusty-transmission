@@ -147,6 +147,29 @@ pub fn bind_tcp(
     Ok(socket.listen(backlog)?)
 }
 
+pub async fn connect_tcp(
+    target: SocketAddr,
+    bind: Option<BindAddresses>,
+) -> Result<tokio::net::TcpStream, EngineError> {
+    if let Some(binds) = bind {
+        let family = IpFamily::of(target.ip());
+        let local = binds
+            .addr(family, 0)
+            .ok_or_else(|| EngineError::PrivacyBlocked("IPv6 is disabled".into()))?;
+        if !local.ip().is_unspecified() {
+            let socket = match family {
+                IpFamily::V4 => TcpSocket::new_v4()?,
+                IpFamily::V6 => TcpSocket::new_v6()?,
+            };
+            socket
+                .bind(local)
+                .map_err(|err| io::Error::new(err.kind(), format!("BindFailed: {local}: {err}")))?;
+            return Ok(socket.connect(target).await?);
+        }
+    }
+    Ok(tokio::net::TcpStream::connect(target).await?)
+}
+
 /// An unregistered non-blocking socket used by the UDP mux and local route probes.
 pub(super) fn bind_udp_std(
     addr: SocketAddr,

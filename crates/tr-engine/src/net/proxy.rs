@@ -9,6 +9,7 @@ use tr_codec::url::percent_decode;
 use crate::error::EngineError;
 use crate::seams::EnvMode;
 
+use super::bind::{BindAddresses, connect_tcp};
 use super::{FamilyPolicy, IpFamily};
 
 const MAX_CONNECT_HEADER: usize = 16 * 1024;
@@ -95,21 +96,18 @@ impl ProxyConfig {
         self.port
     }
 
-    /// Connect only to the proxy address pinned by the caller's resolver and family policy.
     pub async fn connect_proxy(
         &self,
         resolved: SocketAddr,
         policy: FamilyPolicy,
+        bind: Option<BindAddresses>,
     ) -> Result<TcpStream, EngineError> {
         policy.require(IpFamily::of(resolved.ip()))?;
-        let wrong_literal = self
-            .host
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip != resolved.ip());
-        if resolved.port() != self.port || wrong_literal {
+        let host_ip = self.host.parse::<IpAddr>();
+        if resolved.port() != self.port || host_ip.is_ok_and(|ip| ip != resolved.ip()) {
             return Err(rejected("proxy address does not match configuration"));
         }
-        Ok(TcpStream::connect(resolved).await?)
+        connect_tcp(resolved, bind).await
     }
 
     pub async fn handshake(

@@ -10,7 +10,7 @@ use crate::error::EngineError;
 use crate::seams::{PrivacyProfile, UdpMode};
 use crate::spawner::ReactorTasks;
 
-use super::bind::{BindAddresses, SocketOptions, bind_tcp, bind_udp};
+use super::bind::{BindAddresses, SocketOptions, bind_tcp, bind_udp, connect_tcp};
 use super::ip_cache::{IP_CHECK_V4_URL, IP_CHECK_V6_URL, IpCache, parse_global_response};
 use super::udp_mux::{
     DualUdpSockets, UDP_TX_CAPACITY, UdpMux, UdpProtocol, UdpTx, classify, decode_relay_frame,
@@ -225,6 +225,33 @@ fn ip_cache_compat_uses_local_route_and_strict_refuses_probe() -> TestResult {
     ));
     assert!(matches!(
         blocked.set_global_addr(public),
+        Err(EngineError::PrivacyBlocked(_))
+    ));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn connect_tcp_binds_explicit_ip_and_rejects_unassignable_bind() -> TestResult {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let target = listener.local_addr()?;
+    let ok_binds = BindAddresses::parse("127.0.0.1", "", PrivacyProfile::VpnStrict)?;
+    let (stream, accepted) = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::try_join!(connect_tcp(target, Some(ok_binds)), async {
+            listener.accept().await.map_err(EngineError::from)
+        })
+    })
+    .await??;
+    assert_eq!(stream.local_addr()?.ip(), Ipv4Addr::LOCALHOST);
+    assert_eq!(accepted.1.ip(), Ipv4Addr::LOCALHOST);
+
+    let missing = BindAddresses::parse("203.0.113.254", "", PrivacyProfile::VpnStrict)?;
+    let err = connect_tcp(target, Some(missing))
+        .await
+        .err()
+        .ok_or("missing bind IP succeeded")?;
+    assert!(err.to_string().contains("BindFailed: 203.0.113.254:0:"));
+    assert!(matches!(
+        connect_tcp("[::1]:80".parse()?, Some(ok_binds)).await,
         Err(EngineError::PrivacyBlocked(_))
     ));
     Ok(())

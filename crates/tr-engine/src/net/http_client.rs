@@ -12,10 +12,10 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
 use tr_codec::{BoundedBody, CodecError};
 
 use super::FamilyPolicy;
+use super::bind::{BindAddresses, connect_tcp};
 use super::dns::{check_socket_addr, resolve};
 use super::proxy::{ProxyConfig, ProxyScheme};
 use super::ssrf::{AllowedUrl, SsrfPolicy, sanitize_fetch_headers};
@@ -32,6 +32,7 @@ pub struct HttpClient<'a> {
     pub tls: Option<&'a SharedTlsConfig>,
     pub proxy: Option<&'a ProxyConfig>,
     pub policy: &'a SsrfPolicy,
+    pub bind: Option<BindAddresses>,
     pub ipv6_enabled: bool,
     pub timeout: Duration,
 }
@@ -75,7 +76,7 @@ impl HttpClient<'_> {
                 .await?
         } else {
             let address = self.direct_address(pool, url, redirected).await?;
-            Box::new(TcpStream::connect(address).await?) as Transport
+            Box::new(connect_tcp(address, self.bind).await?) as Transport
         };
         if target.scheme == "https" {
             Ok(Box::new(
@@ -140,7 +141,7 @@ impl HttpClient<'_> {
             .into_iter()
             .next()
             .ok_or_else(|| EngineError::ProxyRejected("no proxy address".into()))?;
-        let mut stream = proxy.connect_proxy(first, family).await?;
+        let mut stream = proxy.connect_proxy(first, family, self.bind).await?;
         if proxy.scheme() == ProxyScheme::Https {
             let mut stream = self.tls()?.connect(proxy.host(), stream).await?;
             proxy.handshake_tls(&mut stream, host, port).await?;

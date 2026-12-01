@@ -103,6 +103,10 @@ impl DiscoveryPolicy {
         self.binds.family_policy()
     }
 
+    pub const fn binds(self) -> BindAddresses {
+        self.binds
+    }
+
     pub const fn settings_locked(self) -> bool {
         self.profile.is_strict()
     }

@@ -14,6 +14,7 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::Sleep;
 
 use crate::error::EngineError;
+use crate::net::bind::{BindAddresses, connect_tcp};
 use crate::net::dns;
 use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
@@ -78,6 +79,7 @@ impl PeerTransport {
         family: FamilyPolicy,
         proxy: Option<&ProxyConfig>,
         tls: Option<&SharedTlsConfig>,
+        bind: Option<BindAddresses>,
     ) -> Result<Self, EngineError> {
         if port == 0 {
             return Err(
@@ -98,7 +100,7 @@ impl PeerTransport {
                 .into_iter()
                 .next()
                 .ok_or_else(no_dial_target)?;
-            let mut stream = proxy.connect_proxy(address, family).await?;
+            let mut stream = proxy.connect_proxy(address, family, bind).await?;
             if proxy.scheme() == ProxyScheme::Https {
                 let tls = tls.ok_or_else(|| {
                     EngineError::ProxyRejected("HTTPS proxy TLS is unavailable".into())
@@ -117,9 +119,10 @@ impl PeerTransport {
                 .and_then(|peer| peer.require_family(family))
                 .is_ok()
             {
-                match TcpStream::connect(address).await {
+                match connect_tcp(address, bind).await {
                     Ok(stream) => return Ok(Self::tcp_stream(stream)),
-                    Err(failed) => error = failed,
+                    Err(EngineError::Io(failed)) => error = failed,
+                    Err(failed) => return Err(failed),
                 }
             }
         }

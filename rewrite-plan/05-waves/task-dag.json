@@ -2731,7 +2731,22 @@
         "crates/tr-harness/src/lib.rs",
         "crates/tr-harness/src/cli.rs",
         "crates/tr-harness/src/main.rs",
-        "xtask/src/check.rs"
+        "xtask/src/check.rs",
+        "crates/tr-engine/src/discovery/mod.rs",
+        "crates/tr-engine/src/discovery/tracker_transport_tests.rs",
+        "crates/tr-engine/src/net/bind.rs",
+        "crates/tr-engine/src/net/bind_ip_tests.rs",
+        "crates/tr-engine/src/net/http_client.rs",
+        "crates/tr-engine/src/net/http_tls_tests.rs",
+        "crates/tr-engine/src/net/proxy.rs",
+        "crates/tr-engine/src/peer/io_transport.rs",
+        "crates/tr-engine/src/session/actor_dial.rs",
+        "crates/tr-engine/src/session/actor_fetch.rs",
+        "crates/tr-engine/src/session/actor_settings.rs",
+        "crates/tr-engine/src/session/session_core_tests.rs",
+        "crates/tr-engine/tests/peer_handshake_mse/scheduler_tests.rs",
+        "crates/tr-engine/tests/tracker_local.rs",
+        "crates/tr-engine/tests/webseed_redirect.rs"
       ],
       "verify_t0": "cargo test -p tr-harness netns_pcap_tests --offline && cargo test -p tr-harness privacy_stubs --offline"
     },
