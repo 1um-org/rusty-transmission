@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`159` `.rs` files, `26,137`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`343` `.rs` / `63,567`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`160` `.rs` files, `26,502`L total). For `crates/tr-engine` (`184`
+`.rs` / `37,430`L) and the Grand Workspace Rollup (`344` `.rs` / `63,932`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -95,7 +95,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`30` src + `10` unit + `6` integ = `46` `.rs`, `7,997`L, `W6`)
+## 2. `crates/transmission-daemon` (`30` src + `10` unit + `7` integ = `47` `.rs`, `8,362`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -142,12 +142,13 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/methods_contract_tests.rs` | Unit tests: RPC method registry, error codes, Tr4/Tr5 (`CD-44`) | 280 |
 | `src/rpc/methods/methods_async_tests.rs` | Unit tests: HTTP add/blocklist & tracker edits (`CD-44`) | 130 |
 | `tests/cli_flags.rs` | Integration tests: `-d`, `-g`, `-x`, `--version`, invalid positional arg | 155 |
-| `tests/entrypoint.rs` | Integration tests: `PUID`/`PGID`, bind-mount `EBUSY`, `TR_SETTING_*`, `0o600` | 180 |
-| `tests/healthcheck.rs` | Integration tests: TCP/IPv6/`unix:` `401`/`200`/`409` healthcheck probes | 170 |
+| `tests/entrypoint.rs` | Integration: PUID/PGID, env, 0600, and settings recovery cases 1–8 | 275 |
+| `tests/healthcheck.rs` | Integration tests: TCP/IPv6/`unix:` `401`/`200`/`409` healthcheck probes | 180 |
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
-| `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
+| `tests/rpc_security.rs` | Integration tests: `unix:` path and mode, Host/IP ACL, gate order, and escaped `404` | 195 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
-| **Subtotal (`46` files)** | **`30` src (`5,097`L) + `10` unit (`1,850`L) + `6` integ (`1,050`L)** | **7,997** |
+| `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 250 |
+| **Subtotal (`47` files)** | **`30` src (`5,097`L) + `10` unit (`1,850`L) + `7` integ (`1,415`L)** | **8,362** |
 
 ## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 

@@ -162,9 +162,9 @@
 ### `W6-C1` — `transmission-daemon` Integration Suites & Container/SBOM Gates
 
 - **Wave/Phase**: `W6` / `C` | **Role**: `QA` | **LoE**: `med` | **Depends On**: `W6-B1`, `W6-B5`
-- **Owns (`.rs`)**: `crates/transmission-daemon/tests/cli_flags.rs` (`155`), `tests/entrypoint.rs` (`180`),
-  `tests/healthcheck.rs` (`170`), `tests/rpc_compat.rs` (`195`), `tests/rpc_security.rs` (`185`),
-  `tests/signals.rs` (`165`)
+- **Owns (`.rs`)**: `crates/transmission-daemon/tests/cli_flags.rs` (`155`), `tests/entrypoint.rs` (`275`),
+  `tests/healthcheck.rs` (`180`), `tests/rpc_compat.rs` (`195`), `tests/rpc_security.rs` (`195`),
+  `tests/signals.rs` (`165`), `tests/common/mod.rs` (`250`)
 - **Owns (non-Rust)**: *(none)*
 - **Modifies**: *(none)*
 - **Read-Only Inputs**: [concurrency-storage.md](../02-architecture/concurrency-storage.md),

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 343,
-    "loc_budget": 63567,
+    "rs_files": 344,
+    "loc_budget": 63932,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2494,11 +2494,11 @@
         },
         {
           "path": "crates/transmission-daemon/tests/entrypoint.rs",
-          "loc": 180
+          "loc": 275
         },
         {
           "path": "crates/transmission-daemon/tests/healthcheck.rs",
-          "loc": 170
+          "loc": 180
         },
         {
           "path": "crates/transmission-daemon/tests/rpc_compat.rs",
@@ -2506,11 +2506,15 @@
         },
         {
           "path": "crates/transmission-daemon/tests/rpc_security.rs",
-          "loc": 185
+          "loc": 195
         },
         {
           "path": "crates/transmission-daemon/tests/signals.rs",
           "loc": 165
+        },
+        {
+          "path": "crates/transmission-daemon/tests/common/mod.rs",
+          "loc": 250
         }
       ],
       "owns_non_rust": [],
