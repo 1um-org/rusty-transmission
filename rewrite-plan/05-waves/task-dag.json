@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 293,
-    "loc_budget": 52090,
+    "rs_files": 295,
+    "loc_budget": 52590,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1743,8 +1743,16 @@
           "loc": 190
         },
         {
+          "path": "crates/tr-engine/tests/peer_handshake_mse/scheduler_tests.rs",
+          "loc": 230
+        },
+        {
           "path": "crates/tr-engine/tests/utp_loopback.rs",
           "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/tests/utp_loopback/network.rs",
+          "loc": 270
         }
       ],
       "owns_non_rust": [],
