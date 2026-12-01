@@ -1,0 +1,201 @@
+//! BEP 11 `ut_pex` diff engine (`90s`, `50`-peer cap, `!ipv6` drop, BEP 27 private suppression).
+
+use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
+
+use tr_codec::wire::pex::{MAX_PEX_PEERS, PexPeer4, PexPeer6, UtPex};
+use tr_codec::{SocketAddr4, SocketAddr6};
+
+use crate::discovery::blocklist::Blocklist;
+use crate::error::EngineError;
+use crate::net::{FamilyPolicy, IpFamily};
+use crate::peer::PeerAddr;
+
+pub const SEND_PEX_INTERVAL: Duration = Duration::from_secs(90);
+pub const MAX_PEX_PEER_COUNT: usize = MAX_PEX_PEERS;
+
+pub const PEX_FLAG_PREFERS_ENCRYPTION: u8 = 0x01;
+pub const PEX_FLAG_IS_UPLOAD_ONLY: u8 = 0x02;
+pub const PEX_FLAG_SUPPORTS_UTP: u8 = 0x04;
+pub const PEX_FLAG_SUPPORTS_HOLEPUNCH: u8 = 0x08;
+pub const PEX_FLAG_IS_REACHABLE: u8 = 0x10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PexPeerInfo {
+    pub addr: PeerAddr,
+    pub flags: u8,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct PexPeerState {
+    last_sent_ms: Option<i64>,
+    sent_v4: BTreeMap<SocketAddr4, u8>,
+    sent_v6: BTreeMap<SocketAddr6, u8>,
+}
+
+impl PexPeerState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        self.last_sent_ms
+            .is_none_or(|prev| now_ms.saturating_sub(prev) >= SEND_PEX_INTERVAL.as_millis() as i64)
+    }
+
+    /// Computes a `<=50`-entry `ut_pex` diff, suppressing private torrents and IPv6 when disabled.
+    pub fn build_diff(
+        &mut self,
+        peers: &[PexPeerInfo],
+        policy: FamilyPolicy,
+        is_private: bool,
+        pex_enabled: bool,
+        now_ms: i64,
+    ) -> Option<UtPex> {
+        if is_private || !pex_enabled {
+            return None;
+        }
+        self.last_sent_ms = Some(now_ms);
+
+        let allow_v6 = policy.allows(IpFamily::V6);
+        let mut next_v4 = BTreeMap::new();
+        let mut next_v6 = BTreeMap::new();
+
+        for peer in peers {
+            match peer.addr.socket_addr() {
+                SocketAddr::V4(v4) => {
+                    if next_v4.len() < MAX_PEX_PEER_COUNT {
+                        next_v4.insert(
+                            SocketAddr4 {
+                                ip: v4.ip().octets(),
+                                port: v4.port(),
+                            },
+                            peer.flags,
+                        );
+                    }
+                }
+                SocketAddr::V6(v6) if allow_v6 => {
+                    if next_v6.len() < MAX_PEX_PEER_COUNT {
+                        next_v6.insert(
+                            SocketAddr6 {
+                                ip: v6.ip().octets(),
+                                port: v6.port(),
+                            },
+                            peer.flags,
+                        );
+                    }
+                }
+                SocketAddr::V6(_) => {}
+            }
+        }
+
+        let added: Vec<_> = next_v4
+            .iter()
+            .filter(|(addr, _)| !self.sent_v4.contains_key(addr))
+            .take(MAX_PEX_PEER_COUNT)
+            .map(|(&addr, &flags)| PexPeer4 { addr, flags })
+            .collect();
+        let dropped: Vec<_> = self
+            .sent_v4
+            .keys()
+            .filter(|addr| !next_v4.contains_key(addr))
+            .take(MAX_PEX_PEER_COUNT)
+            .copied()
+            .collect();
+
+        let (added6, dropped6) = if allow_v6 {
+            let a6: Vec<_> = next_v6
+                .iter()
+                .filter(|(addr, _)| !self.sent_v6.contains_key(addr))
+                .take(MAX_PEX_PEER_COUNT)
+                .map(|(&addr, &flags)| PexPeer6 { addr, flags })
+                .collect();
+            let d6: Vec<_> = self
+                .sent_v6
+                .keys()
+                .filter(|addr| !next_v6.contains_key(addr))
+                .take(MAX_PEX_PEER_COUNT)
+                .copied()
+                .collect();
+            (a6, d6)
+        } else {
+            self.sent_v6.clear();
+            (Vec::new(), Vec::new())
+        };
+
+        if added.is_empty() && dropped.is_empty() && added6.is_empty() && dropped6.is_empty() {
+            return None;
+        }
+
+        self.sent_v4 = next_v4;
+        self.sent_v6 = next_v6;
+
+        Some(UtPex {
+            added,
+            dropped,
+            added6,
+            dropped6,
+        })
+    }
+
+    pub fn encode_diff(
+        &mut self,
+        peers: &[PexPeerInfo],
+        policy: FamilyPolicy,
+        is_private: bool,
+        pex_enabled: bool,
+        now_ms: i64,
+    ) -> Option<Vec<u8>> {
+        self.build_diff(peers, policy, is_private, pex_enabled, now_ms)
+            .map(|pex| pex.encode())
+    }
+}
+
+/// Decodes `ut_pex` payload; suppresses without parsing when private or disabled, drops v6 if `!ipv6_enabled`.
+pub fn decode_ut_pex(
+    bytes: &[u8],
+    policy: FamilyPolicy,
+    is_private: bool,
+    pex_enabled: bool,
+    blocklist: &Blocklist,
+) -> Result<Vec<PexPeerInfo>, EngineError> {
+    if is_private || !pex_enabled {
+        return Ok(Vec::new());
+    }
+    let decoded = UtPex::decode(bytes)?;
+    Ok(extract_pex_peers(&decoded, policy, blocklist))
+}
+
+pub fn extract_pex_peers(
+    pex: &UtPex,
+    policy: FamilyPolicy,
+    blocklist: &Blocklist,
+) -> Vec<PexPeerInfo> {
+    let mut out = Vec::new();
+    for p in pex.added.iter().take(MAX_PEX_PEER_COUNT) {
+        let sa = SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port);
+        if let Ok(addr) = PeerAddr::new(sa)
+            && !blocklist.is_blocked(sa.ip())
+        {
+            out.push(PexPeerInfo {
+                addr,
+                flags: p.flags,
+            });
+        }
+    }
+    if policy.allows(IpFamily::V6) {
+        for p in pex.added6.iter().take(MAX_PEX_PEER_COUNT) {
+            let sa = SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port);
+            if let Ok(addr) = PeerAddr::new(sa)
+                && !blocklist.is_blocked(sa.ip())
+            {
+                out.push(PexPeerInfo {
+                    addr,
+                    flags: p.flags,
+                });
+            }
+        }
+    }
+    out
+}

@@ -1,8 +1,15 @@
 //! Peer endpoints and single-owner socket task interfaces.
 
+pub mod choke;
 pub mod handshake;
+pub mod mgr;
+pub mod pex;
 pub mod utp;
 pub mod wire;
+pub mod wishlist;
+
+#[cfg(test)]
+mod wishlist_tests;
 
 use std::future::Future;
 use std::io;
