@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 336,
-    "loc_budget": 62830,
+    "rs_files": 338,
+    "loc_budget": 63020,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2327,8 +2327,16 @@
           "loc": 195
         },
         {
+          "path": "crates/transmission-daemon/src/config_credentials.rs",
+          "loc": 65
+        },
+        {
           "path": "crates/transmission-daemon/src/entrypoint_tests.rs",
           "loc": 195
+        },
+        {
+          "path": "crates/transmission-daemon/src/healthcheck_tests.rs",
+          "loc": 125
         }
       ],
       "owns_non_rust": [],

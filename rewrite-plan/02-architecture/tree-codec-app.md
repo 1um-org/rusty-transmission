@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`153` `.rs` files, `25,480`L total). For `crates/tr-engine` (`183`
-`.rs` / `37,350`L) and the Grand Workspace Rollup (`336` `.rs` / `62,830`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`155` `.rs` files, `25,670`L total). For `crates/tr-engine` (`183`
+`.rs` / `37,350`L) and the Grand Workspace Rollup (`338` `.rs` / `63,020`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -95,7 +95,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`27` src + `7` unit + `6` integ = `40` `.rs`, `7,340`L, `W6`)
+## 2. `crates/transmission-daemon` (`28` src + `8` unit + `6` integ = `42` `.rs`, `7,530`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -111,6 +111,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
 | `src/watchdir.rs` | `watch_dir_force_generic` (`inotify`/`1000ms` poll), `.added`/del, symlink strict skip | 205 |
 | `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `&ConfigLock` load/`EBUSY`, fail-closed | 195 |
+| `src/config_credentials.rs` | RPC credential env overrides and `{<40-hex><salt>}` hashing (`CD-64`) | 65 |
 | `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
 | `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 115 |
 | `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` (`A05-B12`, `rpc_socket_mode` `0o750`, `64` conn `DIFF-49`) | 215 |
@@ -130,6 +131,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/net_ops.rs` | `free_space`, `blocklist_update` (`256M` cap), `port_test` (`VpnStrict` off) | 165 |
 | `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 190 |
 | `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
+| `src/healthcheck_tests.rs` | Unit: TCP/v6/`unix:` healthcheck probe, `401`/`409`/`200` (`CD-44`) | 125 |
 | `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 165 |
 | `src/rpc/rpc_gate_tests.rs` | Unit tests: per-IP LRU, v4-mapped ACL, `401`/`403`/`409`/`421`, `301`, `404` XSS | 205 |
 | `src/rpc/methods/methods_tests.rs` | Unit tests: all `24` RPC methods, `VpnStrict` locks, negative limits | 290 |
@@ -141,7 +143,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
 | `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
-| **Subtotal (`40` files)** | **`27` src (`4,835`L) + `7` unit (`1,455`L) + `6` integ (`1,050`L)** | **7,340** |
+| **Subtotal (`42` files)** | **`28` src (`4,900`L) + `8` unit (`1,580`L) + `6` integ (`1,050`L)** | **7,530** |
 
 ## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 

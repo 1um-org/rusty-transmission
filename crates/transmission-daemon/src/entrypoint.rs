@@ -1,0 +1,180 @@
+//! Container startup and exec passthrough.
+
+use std::convert::Infallible;
+use std::ffi::{CString, OsStr, OsString};
+use std::io;
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::path::Path;
+
+use nix::unistd::{AccessFlags, access, execvp, getgid, getuid};
+use serde_json::{Map, Value};
+use tr_codec::compat::{Style, convert_outgoing};
+use tr_codec::json::state_files::encode_settings;
+use tr_engine::{
+    EngineError, EnvMode, PrivacyProfile, RngMode, acquire_config_lock, recover_settings_backup,
+    write_settings_atomic,
+};
+
+use crate::DaemonError;
+use crate::cli::{Cli, CliError};
+use crate::config_load::{apply_overrides, config_load_with, open_settings, salt_password};
+
+const CONFIG_DIR: &str = "/config";
+const DAEMON: &str = "transmission-daemon";
+
+/// Prepare the container settings and replace this process with the requested command.
+pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<Infallible, DaemonError> {
+    let args: Vec<_> = args.into_iter().collect();
+    let directory = Path::new(CONFIG_DIR);
+    let (command, daemon) = command_args(directory, args);
+    let encoded: Vec<_> = command
+        .iter()
+        .map(|arg| CString::new(arg.as_bytes()).map_err(|_| CliError::Invalid("command argument")))
+        .collect::<Result<_, _>>()?;
+    let program = encoded.first().ok_or(CliError::Missing("command"))?;
+    if daemon {
+        let env = EnvMode::Process;
+        validate_ids(&env, getuid().as_raw(), getgid().as_raw())?;
+        let cli = Cli::parse(
+            command
+                .iter()
+                .skip(1)
+                .map(|arg| arg.to_str().ok_or(CliError::Invalid("daemon argument")))
+                .collect::<Result<Vec<_>, _>>()?,
+        )?;
+        prepare_config(directory, &cli, &env, &mut RngMode::Os)?;
+    }
+
+    execvp(program, &encoded).map_err(|error| CliError::Io(io::Error::from(error)).into())
+}
+
+pub(crate) fn command_args(directory: &Path, args: Vec<OsString>) -> (Vec<OsString>, bool) {
+    if args
+        .first()
+        .is_some_and(|arg| !arg.as_bytes().starts_with(b"-"))
+    {
+        return (args, false);
+    }
+    let mut command: Vec<_> = [
+        OsStr::new(DAEMON),
+        OsStr::new("-f"),
+        OsStr::new("-g"),
+        directory.as_os_str(),
+    ]
+    .into_iter()
+    .map(OsStr::to_os_string)
+    .collect();
+    command.extend(args);
+    (command, true)
+}
+
+pub(crate) fn validate_ids(env: &EnvMode, uid: u32, gid: u32) -> Result<(), DaemonError> {
+    let read_id = |name, current| {
+        env.var_os(name)
+            .filter(|value| !value.is_empty())
+            .map_or(Ok(current), |value| {
+                value
+                    .to_str()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or(CliError::Invalid(name))
+            })
+    };
+    let expected_uid = read_id("PUID", uid)?;
+    let expected_gid = read_id("PGID", gid)?;
+    if (expected_uid, expected_gid) != (uid, gid) {
+        return Err(DaemonError::UidGidMismatch {
+            expected_uid,
+            expected_gid,
+            uid,
+            gid,
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn prepare_config(
+    directory: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+    rng: &mut RngMode,
+) -> Result<(), DaemonError> {
+    if !directory.is_dir() || access(directory, AccessFlags::W_OK | AccessFlags::X_OK).is_err() {
+        return Err(DaemonError::ConfigUnwritable(directory.into()));
+    }
+    let lock = acquire_config_lock(directory)?;
+    let profile = cli.profile(env)?;
+    recover_settings_backup(directory, &lock, profile)?;
+    let (_, (changed, persisted)) =
+        config_load_with(directory, &lock, cli, env, rng, |existing, profile, rng| {
+            let mut persisted = existing.clone().unwrap_or_else(|| seed(profile));
+            apply_overrides(&mut persisted, env, rng)?;
+            salt_password(&mut persisted, rng)?;
+            let changed = existing.as_ref() != Some(&persisted);
+            Ok((persisted.clone(), (changed, persisted)))
+        })?;
+    if !changed && enforce_mode(directory, profile)? {
+        return Ok(());
+    }
+    let payload = encode_for_disk(persisted, env)?;
+    write_settings_atomic(directory, &lock, profile, payload.as_bytes(), true)?;
+    Ok(())
+}
+
+/// An unchanged read-only mount can remain active. A symlink with incorrect mode is
+/// replaced by the atomic writer, which leaves the link target untouched.
+fn enforce_mode(directory: &Path, profile: PrivacyProfile) -> Result<bool, DaemonError> {
+    let file = match open_settings(directory, profile, true) {
+        Ok(Some(file)) => file,
+        Ok(None) => return Ok(false),
+        Err(DaemonError::Engine(EngineError::PathEscape(_))) if !profile.is_strict() => {
+            return Ok(false);
+        }
+        Err(error) => return Err(error),
+    };
+    if file.metadata().map_err(EngineError::from)?.mode() & 0o7777 == 0o600 {
+        return Ok(true);
+    }
+    match file.set_permissions(std::fs::Permissions::from_mode(0o600)) {
+        Ok(()) => Ok(true),
+        Err(error) if error.raw_os_error() == Some(nix::errno::Errno::EROFS as i32) => Ok(true),
+        Err(error) => Err(EngineError::from(error).into()),
+    }
+}
+
+fn seed(profile: PrivacyProfile) -> Map<String, Value> {
+    let bind = if profile.is_strict() {
+        "127.0.0.1"
+    } else {
+        "0.0.0.0"
+    };
+    [
+        ("rpc_bind_address", Value::from(bind)),
+        ("rpc_whitelist_enabled", false.into()),
+        ("rpc_host_whitelist_enabled", false.into()),
+        ("download_dir", "/downloads/complete".into()),
+        ("incomplete_dir", "/downloads/incomplete".into()),
+        ("incomplete_dir_enabled", true.into()),
+        ("watch_dir", "/watch".into()),
+        ("watch_dir_enabled", true.into()),
+        ("peer_port", 51413.into()),
+        ("umask", "002".into()),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.into(), value))
+    .collect()
+}
+
+fn encode_for_disk(settings: Map<String, Value>, env: &EnvMode) -> Result<String, EngineError> {
+    let style = if env.var("TR_SAVE_VERSION_FORMAT").as_deref() == Some("5") {
+        Style::Tr5
+    } else {
+        Style::Tr4
+    };
+    let mut value = Value::Object(settings);
+    convert_outgoing(&mut value, style);
+    let Value::Object(settings) = value else {
+        return Err(EngineError::ConfigCorrupt);
+    };
+    Ok(encode_settings(&settings)?)
+}

@@ -1,16 +1,24 @@
 #![forbid(unsafe_code)]
 
 pub mod cli;
+#[doc(hidden)]
+pub mod config_load;
+pub mod entrypoint;
+pub mod healthcheck;
 pub mod rpc;
 
 #[cfg(test)]
 mod cli_tests;
+#[cfg(test)]
+mod entrypoint_tests;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DaemonError {
     #[error(transparent)]
     Cli(#[from] cli::CliError),
-    #[error("expected user {expected_uid}:{expected_gid} but running as {uid}:{gid}")]
+    #[error(
+        "expected user {expected_uid}:{expected_gid} but running as {uid}:{gid}. Use docker run --user {expected_uid}:{expected_gid}"
+    )]
     UidGidMismatch {
         expected_uid: u32,
         expected_gid: u32,
