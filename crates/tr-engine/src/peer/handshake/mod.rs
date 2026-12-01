@@ -1,5 +1,11 @@
 //! Shared handshake admission, lookup, and stream handoff contracts.
 
+pub mod bt;
+pub mod mse;
+
+#[cfg(test)]
+mod handshake_tests;
+
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::io;
