@@ -1,0 +1,251 @@
+//! Semantic comparisons of persisted state from independently launched daemons.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use tr_codec::bencode::{BencValue, encode};
+use tr_codec::blocklist::parse_v3;
+use tr_codec::compat::convert_incoming;
+use tr_codec::crypto::{sha1_digest, sha256_digest, ssha1};
+use tr_codec::json::state_files::{
+    parse_bandwidth_groups, parse_queue_json, parse_settings, parse_stats_json,
+};
+use tr_codec::metainfo::{parse_magnet, parse_torrent};
+use tr_codec::{InfoHash, Style};
+
+use crate::HarnessError;
+use crate::oracle::Target;
+
+use super::{ensure, failure};
+
+pub(super) fn dht_seed() -> Vec<u8> {
+    encode(&BencValue::Dict(BTreeMap::from([
+        (b"id".to_vec(), BencValue::Bytes(vec![0; 20])),
+        (b"nodes".to_vec(), BencValue::Bytes(Vec::new())),
+        (b"id_timestamp".to_vec(), BencValue::Int(1_700_000_000)),
+    ])))
+}
+
+pub(super) fn clone_state(source: &Path, destination: &Path) -> Result<(), HarnessError> {
+    fs::create_dir(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = destination.join(entry.file_name());
+        if kind.is_dir() {
+            clone_state(&entry.path(), &target)?;
+        } else {
+            ensure(kind.is_file(), "unexpected staged disk file type")?;
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct Snapshot {
+    views: [Value; 3],
+    files: BTreeMap<PathBuf, String>,
+}
+
+impl Snapshot {
+    pub(super) fn scan(
+        stage: &Path,
+        writer: Target,
+        mut views: [Value; 3],
+    ) -> Result<Self, HarnessError> {
+        for view in &mut views {
+            if let Some(torrents) = view.get_mut("torrents").and_then(Value::as_array_mut) {
+                torrents.sort_by_key(|torrent| {
+                    torrent
+                        .get("hash_string")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                });
+            }
+        }
+        let mut files = BTreeMap::new();
+        collect(stage, stage, writer, &mut files)?;
+        Ok(Self { views, files })
+    }
+
+    pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
+        ensure(
+            self.views == other.views,
+            format!(
+                "{label}: RPC state differs\nleft: {:?}\nright: {:?}",
+                self.views, other.views
+            ),
+        )?;
+        let changed: Vec<_> = self
+            .files
+            .keys()
+            .chain(other.files.keys())
+            .filter(|path| self.files.get(*path) != other.files.get(*path))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        ensure(
+            changed.is_empty(),
+            format!("{label}: persisted files differ: {changed:?}"),
+        )
+    }
+}
+
+fn collect(
+    root: &Path,
+    directory: &Path,
+    writer: Target,
+    output: &mut BTreeMap<PathBuf, String>,
+) -> Result<(), HarnessError> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file = entry.path();
+        let rel = file.strip_prefix(root).map_err(failure)?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            collect(root, &file, writer, output)?;
+            continue;
+        }
+        ensure(
+            kind.is_file(),
+            format!("unexpected disk object {}", rel.display()),
+        )?;
+        let stat = entry.metadata()?;
+        ensure(
+            stat.len() <= 4 * 1024 * 1024,
+            format!("disk fixture too large {}", rel.display()),
+        )?;
+        ensure(
+            stat.uid() == fs::metadata(root)?.uid(),
+            format!("unexpected owner {}", rel.display()),
+        )?;
+        let bytes = fs::read(&file)?;
+        let repr = semantic(rel, &bytes, stat.mode() & 0o777, writer)?;
+        output.insert(rel.into(), repr);
+    }
+    Ok(())
+}
+
+fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessError> {
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    let digest = || InfoHash::from_bytes(sha1_digest(bytes)).to_hex();
+    if writer == Target::Product
+        && matches!(name, "stats.json" | "queue.json" | "bandwidth-groups.json")
+    {
+        ensure(
+            mode == 0o664,
+            format!("{} should honor umask 002", path.display()),
+        )?;
+    }
+    match name {
+        "settings.json" => settings(bytes, mode, writer),
+        "dht.dat" => {
+            ensure(
+                bytes == dht_seed(),
+                "isolated DHT unexpectedly replaced its zero-node seed",
+            )?;
+            Ok(digest())
+        }
+        "queue.json" => Ok(format!("{:?}", parse_queue_json(bytes).map_err(failure)?)),
+        "stats.json" => {
+            let mut state = Value::Object(parse_settings(bytes).map_err(failure)?);
+            convert_incoming(&mut state, Style::Tr5);
+            let stats = parse_stats_json(state.to_string().as_bytes()).map_err(failure)?;
+            Ok(format!(
+                "{}/{}/{}",
+                stats.files_added, stats.downloaded_bytes, stats.uploaded_bytes
+            ))
+        }
+        "bandwidth-groups.json" => Ok(format!(
+            "{:?}",
+            parse_bandwidth_groups(bytes).map_err(failure)?
+        )),
+        _ if path.starts_with("config/torrents")
+            && name.ends_with(".torrent")
+            && name != "ignored.torrent" =>
+        {
+            let meta = parse_torrent(bytes).map_err(failure)?;
+            Ok(format!("{:?}/{:?}", meta.info_hash, meta.files))
+        }
+        _ if path.starts_with("config/torrents") && name.ends_with(".magnet") => {
+            let raw = std::str::from_utf8(bytes).map_err(failure)?;
+            Ok(format!("{:?}", parse_magnet(raw.trim()).map_err(failure)?))
+        }
+        _ if path.starts_with("config/resume") && name.ends_with(".resume") => {
+            match tr_codec::resume::decode(bytes, None) {
+                Ok(mut resume) => {
+                    resume.added_date = None;
+                    resume.activity_date = None;
+                    resume.done_date = None;
+                    resume.mtimes.clear();
+                    resume.fields_loaded = 0;
+                    Ok(format!("{resume:?}"))
+                }
+                Err(_) => Ok(digest()),
+            }
+        }
+        _ if path.starts_with("config/blocklists") && name.ends_with(".bin") => {
+            Ok(format!("{:?}", parse_v3(bytes).map_err(failure)?))
+        }
+        _ => Ok(format!("{:?}", sha256_digest(bytes))),
+    }
+}
+
+fn settings(bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessError> {
+    let mut value = Value::Object(parse_settings(bytes).map_err(failure)?);
+    convert_incoming(&mut value, Style::Tr5);
+    let password = value
+        .get("rpc_password")
+        .and_then(Value::as_str)
+        .ok_or_else(|| failure("no persisted RPC password"))?;
+    let salt = password
+        .strip_prefix('{')
+        .and_then(|value| value.get(40..))
+        .ok_or_else(|| failure("RPC password lacks salted SHA-1 form"))?;
+    ensure(
+        salt.len() == 8
+            && salt.bytes().all(|byte| ssha1::SALT_CHARS.contains(&byte))
+            && ssha1::verify(password, "fixture"),
+        "persisted salted RPC password",
+    )?;
+    if writer == Target::Product {
+        ensure(
+            mode == 0o600,
+            "product settings with a password must use mode 0600",
+        )?;
+    }
+    let settings = value
+        .as_object_mut()
+        .ok_or_else(|| failure("settings must be an object"))?;
+    settings.insert("rpc_password".into(), "verified fixture password".into());
+    if settings.get("peer_port_random_on_start") == Some(&Value::Bool(true))
+        && let Some(port) = settings.get_mut("peer_port").filter(|port| port.is_u64())
+    {
+        *port = 0.into();
+    }
+    Ok(value.to_string())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(super) fn check_ofd(dir: &Path) -> Result<(), HarnessError> {
+    use nix::fcntl::{FcntlArg, fcntl};
+    let competitor = fs::OpenOptions::new().write(true).open(dir.join("lock"))?;
+    let request = nix::libc::flock {
+        l_type: nix::libc::F_WRLCK as _,
+        l_whence: nix::libc::SEEK_SET as _,
+        l_start: 0,
+        l_len: 0,
+        l_pid: 0,
+    };
+    assert!(matches!(
+        fcntl(&competitor, FcntlArg::F_OFD_SETLK(&request)),
+        Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EACCES)
+    ));
+    Ok(())
+}

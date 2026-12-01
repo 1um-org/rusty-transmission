@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 347,
-    "loc_budget": 64737,
+    "rs_files": 353,
+    "loc_budget": 66532,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2640,11 +2640,35 @@
       "owns_rs": [
         {
           "path": "crates/tr-harness/src/disk_compat.rs",
-          "loc": 195
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/disk_compat_compare.rs",
+          "loc": 255
+        },
+        {
+          "path": "crates/tr-harness/src/disk_compat_docker.rs",
+          "loc": 285
+        },
+        {
+          "path": "crates/tr-harness/src/disk_compat_fixtures.rs",
+          "loc": 295
         },
         {
           "path": "crates/tr-harness/src/difftest.rs",
-          "loc": 215
+          "loc": 260
+        },
+        {
+          "path": "crates/tr-harness/src/difftest_lib.rs",
+          "loc": 285
+        },
+        {
+          "path": "crates/tr-harness/src/difftest_parsers.rs",
+          "loc": 225
+        },
+        {
+          "path": "crates/tr-harness/src/difftest_peer.rs",
+          "loc": 300
         }
       ],
       "owns_non_rust": [],

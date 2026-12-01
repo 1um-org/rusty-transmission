@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`163` `.rs` files, `27,307`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`347` `.rs` / `64,737`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`169` `.rs` files, `29,102`L total). For `crates/tr-engine` (`184`
+`.rs` / `37,430`L) and the Grand Workspace Rollup (`353` `.rs` / `66,532`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -170,7 +170,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
 | **Subtotal (`14` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `3` unit (`405`)** | **W0/W6** | **2,270** |
 
-## 4. `crates/tr-harness` (`20` src + `3` unit + `0` integ = `23` `.rs`, `4,320`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`26` src + `3` unit + `0` integ = `29` `.rs`, `6,115`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -185,8 +185,14 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/rpc_diff_compare.rs` | Structural comparison, reviewed JSON pointer pairs and stale-rule detection | W7 | 300 |
 | `src/rpc_diff_http.rs` | Bounded HTTP exchange, session retry and gzip decoding | W7 | 190 |
 | `src/rpc_diff_live.rs` | Isolated Docker profile pairs, mounts and runner | W7 | 275 |
-| `src/disk_compat.rs` | Bidirectional `.resume`/`.torrent`/`settings`/`dht.dat` (`0`&`>=40`) oracle parity | W7 | 195 |
-| `src/difftest.rs` | `difftest-{parsers,peer,lib}` covering `58` suites & post-MSE wire | W7 | 215 |
+| `src/disk_compat.rs` | Bidirectional daemon disk matrix and lock contract | W7 | 300 |
+| `src/disk_compat_compare.rs` | Structural snapshots and persisted state comparison | W7 | 255 |
+| `src/disk_compat_docker.rs` | Isolated daemon staging, RPC, and shutdown | W7 | 285 |
+| `src/disk_compat_fixtures.rs` | Prepared and cold fixtures, 0/40-node DHT persistence | W7 | 295 |
+| `src/difftest.rs` | Deterministic interop driver and debug/release comparison | W7 | 260 |
+| `src/difftest_lib.rs` | Library, constants, daemon CLI and RPC envelope contracts | W7 | 285 |
+| `src/difftest_parsers.rs` | Four parser modes and embedded upstream assets | W7 | 225 |
+| `src/difftest_peer.rs` | Eight peer modes and post-MSE wire equality | W7 | 300 |
 | `src/swarm.rs` | `52`-scenario swarm runner + `hyper` `7`-method RPC client parity (`RUSTY_SHARED_DIR`) | W7 | 205 |
 | `src/swarm_servers.rs` | In-process HTTP/UDP tracker, webseed, and DHT bootstrap fixtures | W7 | 210 |
 | `src/docker_smoke.rs` | Container smoke suite (Steps `1..9`, `1b`/`5b`/`5c`, `amd64`/`arm64`, `404` XSS) | W7 | 195 |
@@ -199,7 +205,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
 | `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
-| **Subtotal (`23` files)** | **`20` src (`3,810`: W7 `3,245` + W8 `565`) + `3` unit (`510`)** | **W7/W8** | **4,320** |
+| **Subtotal (`29` files)** | **`26` src (`5,605`: W7 `5,040` + W8 `565`) + `3` unit (`510`)** | **W7/W8** | **6,115** |
 
 - `privacy_stubs.rs` (`175`L) reuses `swarm_servers.rs`'s HTTP tracker/webseed fixture (`W7-B4` depends on `W7-B3`), and
   `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers

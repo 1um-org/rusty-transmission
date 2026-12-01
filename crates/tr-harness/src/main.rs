@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use tr_engine::EnvMode;
 use tr_harness::cli::{self, Command, RelayArgs};
-use tr_harness::{HarnessError, oracle, rpc_diff, udp_relay::UdpRelay};
+use tr_harness::{HarnessError, difftest, disk_compat, oracle, rpc_diff, udp_relay::UdpRelay};
 
 fn main() -> ExitCode {
     match run() {
@@ -25,6 +25,8 @@ fn run() -> Result<(), HarnessError> {
         }
         Command::Oracle(target, options) => oracle::launch(target, &options, &EnvMode::Process),
         Command::RpcDiff(options) => rpc_diff::run(&options, &EnvMode::Process),
+        Command::DiskCompat => disk_compat::run(&EnvMode::Process),
+        Command::Difftest(options) => difftest::run(&options, &EnvMode::Process),
         Command::Relay(args) => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?

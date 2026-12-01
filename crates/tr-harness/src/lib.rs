@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod cli;
+pub mod difftest;
+pub mod disk_compat;
 pub mod oracle;
 pub mod rpc_diff;
 pub mod udp_relay;

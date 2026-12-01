@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::net::SocketAddr;
 
 use crate::HarnessError;
+use crate::difftest::{self, Suite};
 use crate::oracle::{LaunchOptions, Target};
 use crate::rpc_diff;
 use crate::udp_relay::Faults;
@@ -11,6 +12,8 @@ use crate::udp_relay::Faults;
 pub const HELP: &str = "Usage: tr-harness <command> [options]
   oracle <reference|product|port> [--image REF] [-- DAEMON_ARGS...]
   rpc-diff [--profiles both|compat|strict] [--inject-diff] [--port]
+  disk-compat
+  difftest [--all|--parsers|--peer|--lib] [--seed N] [--count N] [--session-count N] [--oracle]
   udp-relay --engine ADDR --peer ADDR [--peer ADDR ...] [--listen ADDR]
             [--seed N] [--drop-per-mille N] [--reorder-per-mille N]
             [--reorder-delay-ms N] [--jitter-ms N]
@@ -21,6 +24,8 @@ pub enum Command {
     Oracle(Target, LaunchOptions),
     Relay(RelayArgs),
     RpcDiff(rpc_diff::Options),
+    DiskCompat,
+    Difftest(difftest::Options),
 }
 
 pub struct RelayArgs {
@@ -40,6 +45,17 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
         Some("--help" | "-h" | "help") => Ok(Command::Help),
         Some("oracle") => parse_oracle(args),
         Some("rpc-diff") => rpc_diff::Options::parse(args).map(Command::RpcDiff),
+        Some("disk-compat") if args.next().is_none() => Ok(Command::DiskCompat),
+        Some("disk-compat") => Err(argument("disk-compat takes no flags")),
+        Some(name @ ("difftest" | "difftest-parsers" | "difftest-peer" | "difftest-lib")) => {
+            let suite = match name {
+                "difftest-parsers" => Suite::Parsers,
+                "difftest-peer" => Suite::Peer,
+                "difftest-lib" => Suite::Library,
+                _ => Suite::All,
+            };
+            difftest::Options::parse(suite, args).map(Command::Difftest)
+        }
         Some("udp-relay") => parse_relay(args).map(Command::Relay),
         _ => Err(argument("unknown harness command (see --help)")),
     }
