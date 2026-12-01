@@ -1,0 +1,240 @@
+#![forbid(unsafe_code)]
+
+use std::error::Error;
+use std::io;
+use std::time::Duration;
+
+use http::HeaderMap;
+use http::header::{AUTHORIZATION, REFERER};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tokio::time::timeout;
+use tr_codec::{BoundedBody, CodecError};
+use tr_engine::EngineError;
+use tr_engine::net::http_client::HttpClient;
+use tr_engine::net::http_fetch::{ByteRange, FetchOptions, fetch, parse_cookies_txt};
+use tr_engine::net::ssrf::{AllowedUrl, MAX_REDIRECTS, SsrfPolicy};
+use tr_engine::seams::{EnvMode, PrivacyProfile};
+use tr_engine::spawner::DnsProcPool;
+
+type TestResult = Result<(), Box<dyn Error>>;
+const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
+const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+fn policy(allow_private: Option<bool>, rpc_port: u16) -> Result<SsrfPolicy, EngineError> {
+    SsrfPolicy::new(
+        COMPAT,
+        allow_private,
+        false,
+        rpc_port,
+        &EnvMode::Fixed(Default::default()),
+    )
+}
+
+fn client(policy: &SsrfPolicy) -> HttpClient<'_> {
+    HttpClient {
+        tls: None,
+        proxy: None,
+        policy,
+        ipv6_enabled: false,
+        timeout: TIMEOUT,
+    }
+}
+
+fn options(url: &str) -> FetchOptions<'_> {
+    FetchOptions {
+        url,
+        headers: HeaderMap::new(),
+        range: None,
+        cookies: &[],
+        profile: COMPAT,
+        now_unix: 1,
+    }
+}
+
+async fn serve(listener: &TcpListener, response: &[u8]) -> io::Result<String> {
+    let (stream, _) = listener.accept().await?;
+    let mut stream = BufReader::new(stream);
+    let mut request = String::new();
+    loop {
+        let before = request.len();
+        if stream.read_line(&mut request).await? == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        if request.get(before..) == Some("\r\n") {
+            stream.get_mut().write_all(response).await?;
+            return Ok(request.to_ascii_lowercase());
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn range_survives_redirect_but_cookie_authorization_and_referer_do_not() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/webseed/start", listener.local_addr()?);
+    let policy = policy(None, 9091)?;
+    let client = client(&policy);
+    let cookies = parse_cookies_txt("127.0.0.1\tFALSE\t/webseed\tFALSE\t0\tfixture\tyes");
+    let mut options = options(&url);
+    options.range = Some(ByteRange {
+        start: 9,
+        end_inclusive: 11,
+    });
+    options.cookies = &cookies;
+    options
+        .headers
+        .insert(AUTHORIZATION, "Basic fixture".parse()?);
+    options
+        .headers
+        .insert(REFERER, "https://referer.invalid/sensitive".parse()?);
+    let server = async {
+        let first = serve(&listener, b"HTTP/1.1 302 Found\r\nLocation: chunk\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
+        let second = serve(&listener, b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 9-11/32\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc").await?;
+        Ok::<_, io::Error>((first, second))
+    };
+    let mut dns = DnsProcPool::new(2);
+    let (result, requests) = timeout(TIMEOUT, async {
+        tokio::join!(fetch(&client, &mut dns, options), server)
+    })
+    .await?;
+    let (first, second) = requests?;
+    assert!(first.starts_with("get /webseed/start http/1.1\r\n"));
+    assert!(second.starts_with("get /webseed/chunk http/1.1\r\n"));
+    for request in [&first, &second] {
+        assert!(request.contains("\r\nrange: bytes=9-11\r\n"));
+        assert!(request.contains("\r\naccept-encoding: identity\r\n"));
+        assert!(!request.contains("\r\nreferer:"));
+    }
+    assert!(first.contains("\r\ncookie: fixture=yes\r\n"));
+    assert!(first.contains("\r\nauthorization: basic fixture\r\n"));
+    assert!(!second.contains("\r\ncookie:"));
+    assert!(!second.contains("\r\nauthorization:"));
+    let response = result?;
+    assert_eq!(response.status(), 206);
+    assert_eq!(response.body().as_slice(), b"abc");
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn redirect_to_local_rpc_is_refused_before_dialing() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let rpc = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/begin", listener.local_addr()?);
+    let target = rpc.local_addr()?;
+    let policy = policy(None, target.port())?;
+    let client = client(&policy);
+    let redirect = format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://{target}/file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    let mut dns = DnsProcPool::new(2);
+    let (result, request) = timeout(TIMEOUT, async {
+        tokio::join!(
+            fetch(&client, &mut dns, options(&url)),
+            serve(&listener, redirect.as_bytes())
+        )
+    })
+    .await?;
+    assert!(request?.starts_with("get /begin "));
+    assert!(
+        matches!(result, Err(EngineError::PrivacyBlocked(message)) if message.contains("local RPC"))
+    );
+    Ok(())
+}
+
+#[test]
+fn private_redirect_policy_and_downgrade_exceptions_are_origin_scoped() -> TestResult {
+    let origin = AllowedUrl::parse("https://source.invalid/file")?;
+    let cleartext = AllowedUrl::parse("http://127.0.0.1:50123/file")?;
+    let private = AllowedUrl::parse("https://192.168.1.10/file")?;
+    let link_local = AllowedUrl::parse("https://169.254.0.1/file")?;
+    let target = |url: &AllowedUrl| {
+        url.literal_socket_addr()
+            .ok_or_else(|| io::Error::other("expected a literal URL"))
+    };
+    let policy = SsrfPolicy::new(
+        STRICT,
+        Some(false),
+        false,
+        9091,
+        &EnvMode::Fixed(Default::default()),
+    )?;
+    assert!(matches!(
+        policy.check_redirect(&origin, &cleartext, 0),
+        Err(EngineError::PrivacyBlocked(_))
+    ));
+    for blocked in [&private, &link_local] {
+        assert!(matches!(
+            policy.check_redirect_target(blocked, target(blocked)?),
+            Err(EngineError::PrivacyBlocked(_))
+        ));
+    }
+    let env = EnvMode::Fixed(
+        [(
+            "TR_ALLOWED_REDIRECT_ORIGINS".into(),
+            "http://127.0.0.1:50123".into(),
+        )]
+        .into(),
+    );
+    let policy = SsrfPolicy::new(STRICT, Some(false), false, 9091, &env)?;
+    policy.check_redirect(&origin, &cleartext, 0)?;
+    policy.check_redirect_target(&cleartext, target(&cleartext)?)?;
+    let adjacent = AllowedUrl::parse("http://127.0.0.1:50124/file")?;
+    assert!(matches!(
+        policy.check_redirect(&origin, &adjacent, 0),
+        Err(EngineError::PrivacyBlocked(_))
+    ));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn fetch_stops_after_ten_redirects() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/redirect", listener.local_addr()?);
+    let policy = policy(None, 9091)?;
+    let client = client(&policy);
+    let mut dns = DnsProcPool::new(2);
+    let server = async {
+        for _ in 0..=MAX_REDIRECTS {
+            let request = serve(&listener, b"HTTP/1.1 302 Found\r\nLocation: /redirect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
+            assert!(request.starts_with("get /redirect "));
+        }
+        Ok::<(), io::Error>(())
+    };
+    let (result, server) = timeout(TIMEOUT, async {
+        tokio::join!(fetch(&client, &mut dns, options(&url)), server)
+    })
+    .await?;
+    server?;
+    assert!(
+        matches!(result, Err(EngineError::PrivacyBlocked(message)) if message.contains("redirect limit"))
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn fetch_refuses_a_declared_body_above_sixty_four_mib() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/large", listener.local_addr()?);
+    let policy = policy(None, 9091)?;
+    let client = client(&policy);
+    let mut dns = DnsProcPool::new(2);
+    let limit = BoundedBody::MAX_HTTP_BODY;
+    assert_eq!(limit, 64 * 1024 * 1024);
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        limit + 1
+    );
+    let (result, request) = timeout(TIMEOUT, async {
+        tokio::join!(
+            fetch(&client, &mut dns, options(&url)),
+            serve(&listener, header.as_bytes())
+        )
+    })
+    .await?;
+    assert!(request?.starts_with("get /large "));
+    assert!(
+        matches!(result, Err(EngineError::Codec(CodecError::TooLarge { max })) if max == limit)
+    );
+    Ok(())
+}

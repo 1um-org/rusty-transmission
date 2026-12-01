@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 282,
-    "loc_budget": 49715,
+    "rs_files": 285,
+    "loc_budget": 50285,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1413,11 +1413,23 @@
       "owns_rs": [
         {
           "path": "crates/tr-engine/tests/tracker_local.rs",
-          "loc": 190
+          "loc": 230
+        },
+        {
+          "path": "crates/tr-engine/tests/tracker_local/tls_tests.rs",
+          "loc": 105
+        },
+        {
+          "path": "crates/tr-engine/tests/tracker_local/udp_tests.rs",
+          "loc": 150
         },
         {
           "path": "crates/tr-engine/tests/dht_local.rs",
-          "loc": 175
+          "loc": 245
+        },
+        {
+          "path": "crates/tr-engine/tests/dht_local/privacy_tests.rs",
+          "loc": 140
         },
         {
           "path": "crates/tr-engine/tests/portmap_ssrf.rs",
@@ -1425,7 +1437,7 @@
         },
         {
           "path": "crates/tr-engine/tests/webseed_redirect.rs",
-          "loc": 175
+          "loc": 240
         }
       ],
       "owns_non_rust": [],

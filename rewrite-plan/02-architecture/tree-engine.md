@@ -1,28 +1,28 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`133` `.rs` files, `25,085`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`282` `.rs` files, `49,715`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`136` `.rs` files, `25,655`L, `W2..W5`) and the Grand Workspace
+Rollup across all `5+1` crates (`285` `.rs` files, `50,285`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `282` `.rs` Files, `49,715`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `285` `.rs` Files, `50,285`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 96 | 25 | 12 | 133 | 25,085 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 96 | 25 | 15 | 136 | 25,655 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
-| **Product Subtotal** | — | — | **164** | **41** | **30** | **235** | **43,145** |
+| **Product Subtotal** | — | — | **164** | **41** | **33** | **238** | **43,715** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **205** | **47** | **30** | **282** | **49,715** |
+| **Grand Total** | — | **5+1 crates** | **205** | **47** | **33** | **285** | **50,285** |
 
-## 2. `crates/tr-engine` (`96` src + `25` unit + `12` integ = `133` `.rs`, `25,085`L, `W2..W5`)
+## 2. `crates/tr-engine` (`96` src + `25` unit + `15` integ = `136` `.rs`, `25,655`L, `W2..W5`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `37` (`7,025`L), `W4` = `27` (`5,045`L), `W5` = `22` (`4,155`L). Max file
+Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `27` (`5,045`L), `W5` = `22` (`4,155`L). Max file
 budget is `240`L (`dht*` and `utp*` all `<=205`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -151,16 +151,19 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `tests/disk_cross_open.rs` | Integ: openat, F_OFD_SETLK, .move.pending, EBUSY .bak/dirfd, ConfigCorrupt | W2 | 180 |
 | `tests/disk_cross_open/relocate.rs` | Integ: Linux `/dev/shm` cross-FS, `relocate_cross_fs`, journal | W2 | 180 |
 | `tests/disk_cross_open/settings.rs` | Integ: settings recovery `Cases 1..8` & `EBUSY` pinned inode | W2 | 205 |
-| `tests/tracker_local.rs` | Integ tests: local HTTP/TLS/UDP tracker & `socks5h` mock | W3 | 190 |
-| `tests/dht_local.rs` | Integ tests: local 40-node DHT bootstrap, `dht.dat` save, BEP 27 | W3 | 175 |
+| `tests/tracker_local.rs` | Integ tests: local HTTP tracker & `socks5h` mock (`CD-44`) | W3 | 230 |
+| `tests/tracker_local/tls_tests.rs` | Integ tests: HTTPS tracker & `VpnStrict` IP omit (`CD-44`) | W3 | 105 |
+| `tests/tracker_local/udp_tests.rs` | Integ tests: BEP 15 UDP tracker & proxy block (`CD-44`) | W3 | 150 |
+| `tests/dht_local.rs` | Integ tests: local 40-node DHT bootstrap & `dht.dat` save | W3 | 245 |
+| `tests/dht_local/privacy_tests.rs` | Integ tests: BEP 27 suppression & `VpnStrict` (`CD-44`) | W3 | 140 |
 | `tests/portmap_ssrf.rs` | Integ tests: spoofed SSDP `controlURL` & NAT-PMP tunnel rejection | W3 | 180 |
-| `tests/webseed_redirect.rs` | Integ tests: `net::http_fetch` `Range` fetch + `3xx` SSRF/downgrade | W3 | 175 |
+| `tests/webseed_redirect.rs` | Integ tests: `net::http_fetch` `Range` fetch + `3xx` SSRF/downgrade | W3 | 240 |
 | `tests/peer_handshake_mse.rs` | Integ tests: loopback TCP & MSE peer piece exchange & rechoke | W4 | 190 |
 | `tests/utp_loopback.rs` | Integ tests: loopback uTP transfer & variable SACK recovery | W4 | 185 |
 | `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
-| **Total (`133`)** | **`96` src (`18,085`L) + `25` unit (`4,800`L) + `12` integ (`2,200`L)** | **W2–W5** | **25,085** |
+| **Total (`136`)** | **96 src (18,085L) + 25 unit (4,800L) + 15 integ (2,770L)** | **W2–W5** | **25,655** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
