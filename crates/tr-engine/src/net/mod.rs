@@ -1,12 +1,17 @@
 pub mod bind;
 pub mod dns;
+pub mod http_client;
+pub mod http_fetch;
 pub mod ip_cache;
 pub mod proxy;
 pub mod ssrf;
+pub mod tls;
 pub mod udp_mux;
 
 #[cfg(test)]
 mod bind_ip_tests;
+#[cfg(test)]
+mod http_tls_tests;
 #[cfg(test)]
 mod net_ssrf_tests;
 
