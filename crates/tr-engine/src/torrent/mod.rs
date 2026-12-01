@@ -1,10 +1,17 @@
+pub mod completion;
 pub mod lifecycle;
+pub mod limits;
+pub mod magnet_dl;
+pub mod peers_stats;
 pub mod queue;
 pub mod state;
+pub mod storage_loc;
 pub mod verify;
 
 #[cfg(test)]
 mod torrent_core_tests;
+#[cfg(test)]
+mod torrent_tests;
 
 use tr_codec::InfoHash;
 use tr_codec::bitfield::Bitfield;
@@ -47,6 +54,8 @@ pub struct Torrent {
     pub checked_pieces: Bitfield,
     pub verify_generation: u64,
     pub dirty: bool,
+    date_edited: i64,
+    date_changed: i64,
 }
 
 impl Torrent {
@@ -62,6 +71,8 @@ impl Torrent {
             checked_pieces: Bitfield::default(),
             verify_generation: 0,
             dirty: true,
+            date_edited: 0,
+            date_changed: 0,
         }
     }
 
@@ -93,7 +104,82 @@ impl Torrent {
         Ok(())
     }
 
+    pub const fn date_edited(&self) -> i64 {
+        self.date_edited
+    }
+
+    pub const fn date_changed(&self) -> i64 {
+        self.date_changed
+    }
+
+    pub fn mark_changed(&mut self, now: i64) {
+        self.date_changed = self.date_changed.max(now);
+    }
+
     pub fn has_metadata(&self) -> bool {
         self.metainfo.is_some()
+    }
+}
+
+impl state::TorrentEntry {
+    pub fn mark_edited(&mut self, now: i64) {
+        self.torrent.date_edited = self.torrent.date_edited.max(now);
+        self.torrent.mark_changed(now);
+        self.flags.mark_dirty(&mut self.torrent);
+    }
+
+    pub fn limits(&self, defaults: limits::SessionLimitValues) -> limits::TorrentLimits {
+        limits::TorrentLimits::from_resume(&self.resume, defaults)
+    }
+
+    pub fn update_limits(&mut self, limits: limits::TorrentLimits) -> bool {
+        let changed = limits.update_resume(&mut self.resume);
+        if changed {
+            self.flags.mark_dirty(&mut self.torrent);
+        }
+        changed
+    }
+
+    pub fn seed_limit_state(
+        &self,
+        stopping: bool,
+        done: bool,
+        size_when_done: u64,
+        now_unix: i64,
+    ) -> limits::SeedLimitState {
+        let running = self.torrent.state == TorrentState::Running;
+        let activity = match (running, done) {
+            (true, true) => state::Activity::Seed,
+            (true, false) => state::Activity::Download,
+            (false, _) => state::Activity::Stopped,
+        };
+        let idle_seconds = queue::idle_seconds(
+            activity,
+            self.date_started,
+            self.resume.activity_date.unwrap_or(0),
+            now_unix,
+        )
+        .and_then(|seconds| u64::try_from(seconds).ok());
+        limits::SeedLimitState {
+            running,
+            stopping,
+            done,
+            uploaded_ever: self.resume.uploaded.unwrap_or(0),
+            size_when_done,
+            idle_seconds,
+        }
+    }
+
+    pub fn restart_after_ratio_limit(
+        &mut self,
+        defaults: limits::SessionLimitValues,
+        global_ratio: Option<f64>,
+        state: limits::SeedLimitState,
+    ) -> bool {
+        let mut torrent_limits = self.limits(defaults);
+        if !torrent_limits.allow_manual_restart(global_ratio, state) {
+            return false;
+        }
+        self.update_limits(torrent_limits)
     }
 }
