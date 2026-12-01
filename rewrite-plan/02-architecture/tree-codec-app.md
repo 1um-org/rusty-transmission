@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`149` `.rs` files, `24,630`L total). For `crates/tr-engine` (`136`
-`.rs` / `25,655`L) and the Grand Workspace Rollup (`285` `.rs` / `50,285`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`149` `.rs` files, `24,630`L total). For `crates/tr-engine` (`138`
+`.rs` / `25,945`L) and the Grand Workspace Rollup (`287` `.rs` / `50,575`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol

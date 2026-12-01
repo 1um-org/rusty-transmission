@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 285,
-    "loc_budget": 50285,
+    "rs_files": 287,
+    "loc_budget": 50575,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1599,6 +1599,14 @@
         {
           "path": "crates/tr-engine/src/peer/wire/wire_tests.rs",
           "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/wire_outbound_tests.rs",
+          "loc": 100
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/wire_piece_tests.rs",
+          "loc": 190
         }
       ],
       "owns_non_rust": [],

@@ -1,6 +1,14 @@
 //! Peer-wire state, owned frame events, and session-wide upload reservations.
 
-use std::collections::BTreeMap;
+pub mod inbound;
+pub mod ltep_state;
+pub mod outbound;
+pub mod piece_io;
+
+#[cfg(test)]
+mod wire_tests;
+
+use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -17,6 +25,12 @@ pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(100);
 pub const DEFAULT_PEER_REQUEST_LIMIT: usize = 500;
 pub const PEER_IO_COMMAND_CAPACITY: usize = 32;
 pub const PEER_IO_EVENT_CAPACITY: usize = 256;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WireOptions {
+    pub dht_enabled: bool,
+    pub pex_enabled: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlockRequest {
@@ -68,6 +82,7 @@ pub struct PeerWire {
     pub last_received_ms: u64,
     pub last_sent_ms: u64,
     private: bool,
+    metadata_requests: VecDeque<u32>,
 }
 
 impl PeerWire {
@@ -83,11 +98,15 @@ impl PeerWire {
             last_received_ms: now_ms,
             last_sent_ms: now_ms,
             private,
+            metadata_requests: VecDeque::new(),
         }
     }
 
     pub fn set_private(&mut self, private: bool) {
         self.private = private;
+        if private {
+            self.metadata_requests.clear();
+        }
     }
 
     pub const fn allows_dht(&self, dht_enabled: bool) -> bool {
