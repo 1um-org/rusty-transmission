@@ -3,8 +3,11 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 
+use bytes::Bytes;
+use http::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tr_codec::compat::{Style as WireStyle, convert_outgoing};
 use tr_engine::EnvMode;
 
 use crate::HarnessError;
@@ -12,11 +15,11 @@ use crate::HarnessError;
 #[path = "rpc_diff_compare.rs"]
 mod compare;
 #[path = "rpc_diff_http.rs"]
-mod http;
+mod http_client;
 #[path = "rpc_diff_live.rs"]
 mod live;
 
-use compare::{Allowlist, Comparison, Normalise};
+use compare::Comparison;
 
 #[cfg(test)]
 #[path = "rpc_diff_tests.rs"]
@@ -38,6 +41,7 @@ pub struct Options {
     profiles: Vec<Profile>,
     inject_diff: bool,
     port: bool,
+    group: Option<String>,
 }
 
 impl Options {
@@ -45,10 +49,18 @@ impl Options {
         let mut profiles = vec![Profile::Compat, Profile::Strict];
         let mut inject_diff = false;
         let mut port = false;
+        let mut group = None;
         while let Some(arg) = args.next() {
             match arg.to_str() {
                 Some("--inject-diff") => inject_diff = true,
                 Some("--port") => port = true,
+                Some("--group") => {
+                    group = Some(
+                        args.next()
+                            .and_then(|v| v.into_string().ok())
+                            .ok_or_else(|| error("--group requires a UTF-8 name"))?,
+                    );
+                }
                 Some("--profiles") => {
                     profiles = match args.next().as_deref().and_then(|arg| arg.to_str()) {
                         Some("both") => vec![Profile::Compat, Profile::Strict],
@@ -64,6 +76,7 @@ impl Options {
             profiles,
             inject_diff,
             port,
+            group,
         })
     }
 }
@@ -76,7 +89,13 @@ struct Case {
     style: Style,
     request: Value,
     case: Option<String>,
+    profile: Option<Profile>,
     transport: Option<Transport>,
+    path: Option<String>,
+    pad_header_bytes: Option<usize>,
+    pad_body_bytes: Option<usize>,
+    timeout_ms: Option<u64>,
+    settle: Option<bool>,
 }
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq)]
@@ -92,6 +111,86 @@ enum Transport {
     Options,
     Head,
     Get,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Normalise {
+    peer_id_prefix: String,
+    peer_id_tail_chars: usize,
+    type_only_fields: BTreeSet<String>,
+    type_only_pointers: BTreeSet<String>,
+    ignored_headers: BTreeSet<String>,
+    presence_only_headers: BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Allowlist {
+    historical_classes: Vec<HistoricalClass>,
+    entries: Vec<Allowance>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HistoricalClass {
+    kind: String,
+    path: String,
+    count: usize,
+}
+
+#[derive(Deserialize)]
+struct Allowance {
+    profile: Profile,
+    case: String,
+    #[serde(flatten)]
+    primary: Pair,
+    also: Vec<Pair>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pair {
+    pointer: String,
+    reference: Expected,
+    product: Expected,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Expected {
+    Absent,
+    Object,
+    Value(Value),
+    ArrayLen(usize),
+    Prefix(String),
+}
+
+impl Case {
+    fn wire_request(&self) -> Result<(Method, &str, Option<String>, Bytes), HarnessError> {
+        let mut payload = self.request.clone();
+        if self.style == Style::Legacy {
+            convert_outgoing(&mut payload, WireStyle::Tr4);
+        }
+        let (method, default_path) = match self.transport {
+            Some(Transport::Options) => (Method::OPTIONS, "/transmission/rpc"),
+            Some(Transport::Head) => (Method::HEAD, "/transmission/rpc"),
+            Some(Transport::Get) => (Method::GET, "/transmission/web/missing"),
+            None => (Method::POST, "/transmission/rpc"),
+        };
+        let path = self.path.as_deref().unwrap_or(default_path);
+        let pad_header = self.pad_header_bytes.map(|n| "a".repeat(n));
+        let bytes = if let Some(pad) = self.pad_body_bytes {
+            let mut buf = vec![b' '; pad];
+            buf.extend(serde_json::to_vec(&payload).map_err(error)?);
+            Bytes::from(buf)
+        } else if method == Method::POST {
+            Bytes::from(serde_json::to_vec(&payload).map_err(error)?)
+        } else {
+            Bytes::new()
+        };
+        Ok((method, path, pad_header, bytes))
+    }
 }
 
 struct Inputs {
@@ -155,7 +254,7 @@ fn injected(inputs: &Inputs) -> Result<(), HarnessError> {
         &json!({"body":{"result":{"fixture":1}}}),
         &json!({"body":{"result":{"fixture":2}}}),
     );
-    comparison.finish()
+    comparison.finish(true)
 }
 
 fn error(message: impl std::fmt::Display) -> HarnessError {

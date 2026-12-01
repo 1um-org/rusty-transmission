@@ -158,6 +158,829 @@
         "value": ""
       },
       "also": []
+    },
+    {
+      "profile": "strict",
+      "case": "diff-68-port-test",
+      "pointer": "/body/error/code",
+      "reference": {
+        "value": 8
+      },
+      "product": {
+        "value": -32602
+      },
+      "also": [
+        {
+          "pointer": "/body/error/data/error_string",
+          "reference": {
+            "value": "Couldn't test port: No Response (0)"
+          },
+          "product": {
+            "value": "blocked by the privacy profile: port testing is disabled"
+          }
+        },
+        {
+          "pointer": "/body/error/message",
+          "reference": {
+            "value": "HTTP error from backend service"
+          },
+          "product": {
+            "value": "Invalid params"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-72-strict-dht-lock",
+      "pointer": "/body/result",
+      "reference": {
+        "value": {}
+      },
+      "product": "absent",
+      "also": [
+        {
+          "pointer": "/body/error",
+          "reference": "absent",
+          "product": {
+            "value": {
+              "code": -32602,
+              "data": {
+                "error_string": "blocked by the privacy profile: session setting dht_enabled is locked"
+              },
+              "message": "Invalid params"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-73-strict-blocklist-lock",
+      "pointer": "/body/result",
+      "reference": {
+        "value": {}
+      },
+      "product": "absent",
+      "also": [
+        {
+          "pointer": "/body/error",
+          "reference": "absent",
+          "product": {
+            "value": {
+              "code": -32602,
+              "data": {
+                "error_string": "blocked by the privacy profile: session setting blocklist_url is locked"
+              },
+              "message": "Invalid params"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-76-strict-script-lock",
+      "pointer": "/body/result",
+      "reference": {
+        "value": {}
+      },
+      "product": "absent",
+      "also": [
+        {
+          "pointer": "/body/error",
+          "reference": "absent",
+          "product": {
+            "value": {
+              "code": -32602,
+              "data": {
+                "error_string": "blocked by the privacy profile: session setting script_torrent_done_enabled is locked"
+              },
+              "message": "Invalid params"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-23-ftp-add",
+      "pointer": "/body/error/data/error_string",
+      "reference": {
+        "value": "Couldn't fetch torrent: No Response (0)"
+      },
+      "product": {
+        "value": "unsupported URL scheme: ftp"
+      },
+      "also": []
+    },
+    {
+      "profile": "compat",
+      "case": "diff-23-sftp-add",
+      "pointer": "/body/error/data/error_string",
+      "reference": {
+        "value": "Couldn't fetch torrent: No Response (0)"
+      },
+      "product": {
+        "value": "unsupported URL scheme: sftp"
+      },
+      "also": []
+    },
+    {
+      "profile": "compat",
+      "case": "diff-bandwidth-priority-invalid",
+      "pointer": "/body/result",
+      "reference": {
+        "value": {}
+      },
+      "product": "absent",
+      "also": [
+        {
+          "pointer": "/body/error",
+          "reference": "absent",
+          "product": {
+            "value": {
+              "code": -32602,
+              "data": {
+                "error_string": "invalid argument: invalid bandwidth_priority"
+              },
+              "message": "Invalid params"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-bandwidth-priority-invalid-legacy",
+      "pointer": "/body/result",
+      "reference": {
+        "value": "success"
+      },
+      "product": {
+        "value": "invalid argument: invalid bandwidth_priority"
+      },
+      "also": []
+    },
+    {
+      "profile": "compat",
+      "case": "diff-36-empty-batch",
+      "pointer": "/status",
+      "reference": {
+        "value": 0
+      },
+      "product": {
+        "value": 200
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": {
+            "value": "timeout"
+          },
+          "product": {
+            "value": {
+              "error": {
+                "code": -32600,
+                "data": {
+                  "error_string": "batch must not be empty"
+                },
+                "message": "Invalid Request"
+              },
+              "id": null,
+              "jsonrpc": "2.0"
+            }
+          }
+        },
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": "absent",
+          "product": {
+            "value": "frame-ancestors 'self'"
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": "absent",
+          "product": {
+            "value": "application/json; charset=UTF-8"
+          }
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": "absent",
+          "product": {
+            "value": "Transmission"
+          }
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": "absent",
+          "product": {
+            "value": "SAMEORIGIN"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-35-batch-257",
+      "pointer": "/body",
+      "reference": {
+        "array_len": 257
+      },
+      "product": {
+        "value": {
+          "error": {
+            "code": -32600,
+            "data": {
+              "error_string": "batch exceeds 256 requests"
+            },
+            "message": "Invalid Request"
+          },
+          "id": null,
+          "jsonrpc": "2.0"
+        }
+      },
+      "also": []
+    },
+    {
+      "profile": "compat",
+      "case": "diff-42-negative-group-limit",
+      "pointer": "/body/error",
+      "reference": "absent",
+      "product": {
+        "value": {
+          "code": -32602,
+          "data": {
+            "error_string": "speed_limit_down must be a nonnegative integer"
+          },
+          "message": "Invalid params"
+        }
+      },
+      "also": [
+        {
+          "pointer": "/body/result",
+          "reference": {
+            "value": {}
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-http-options",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>200: OK</h1>"
+      },
+      "product": {
+        "value": null
+      },
+      "also": [
+        {
+          "pointer": "/headers/access-control-allow-headers",
+          "reference": "absent",
+          "product": {
+            "value": "Authorization, Content-Type, X-Transmission-Session-Id"
+          }
+        },
+        {
+          "pointer": "/headers/access-control-allow-methods",
+          "reference": "absent",
+          "product": {
+            "value": "GET, POST, OPTIONS"
+          }
+        },
+        {
+          "pointer": "/headers/access-control-allow-origin",
+          "reference": "absent",
+          "product": {
+            "value": "*"
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-44-web-missing",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>404: Not Found</h1>/usr/local/share/transmission/public_html/missing (No such file or directory)"
+      },
+      "product": {
+        "value": "<h1>404: Not Found</h1>/transmission/web/missing"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": {
+            "value": "text/html; charset=UTF-8"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "a05-b10-web-xss",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>404: Not Found</h1>/usr/local/share/transmission/public_html/missing (No such file or directory)"
+      },
+      "product": {
+        "value": "<h1>404: Not Found</h1>/transmission/web/missing?q=&#39;a&#39;&amp;b=c"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": {
+            "value": "text/html; charset=UTF-8"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-33-header-16k",
+      "pointer": "/status",
+      "reference": {
+        "value": 200
+      },
+      "product": {
+        "value": 431
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": "object",
+          "product": {
+            "value": null
+          }
+        },
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": {
+            "value": "frame-ancestors 'self'"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "application/json; charset=UTF-8"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": {
+            "value": "Transmission"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": {
+            "value": "SAMEORIGIN"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-34-body-32m",
+      "pointer": "/status",
+      "reference": {
+        "value": 200
+      },
+      "product": {
+        "value": 413
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": "object",
+          "product": {
+            "value": null
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "application/json; charset=UTF-8"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-23-ftp-add",
+      "pointer": "/body/error/data/error_string",
+      "reference": {
+        "value": "Couldn't fetch torrent: No Response (0)"
+      },
+      "product": {
+        "value": "unsupported URL scheme: ftp"
+      },
+      "also": []
+    },
+    {
+      "profile": "strict",
+      "case": "diff-23-sftp-add",
+      "pointer": "/body/error/data/error_string",
+      "reference": {
+        "value": "Couldn't fetch torrent: No Response (0)"
+      },
+      "product": {
+        "value": "unsupported URL scheme: sftp"
+      },
+      "also": []
+    },
+    {
+      "profile": "strict",
+      "case": "diff-bandwidth-priority-invalid",
+      "pointer": "/body/result",
+      "reference": {
+        "value": {}
+      },
+      "product": "absent",
+      "also": [
+        {
+          "pointer": "/body/error",
+          "reference": "absent",
+          "product": {
+            "value": {
+              "code": -32602,
+              "data": {
+                "error_string": "invalid argument: invalid bandwidth_priority"
+              },
+              "message": "Invalid params"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-bandwidth-priority-invalid-legacy",
+      "pointer": "/body/result",
+      "reference": {
+        "value": "success"
+      },
+      "product": {
+        "value": "invalid argument: invalid bandwidth_priority"
+      },
+      "also": []
+    },
+    {
+      "profile": "strict",
+      "case": "diff-36-empty-batch",
+      "pointer": "/status",
+      "reference": {
+        "value": 0
+      },
+      "product": {
+        "value": 200
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": {
+            "value": "timeout"
+          },
+          "product": {
+            "value": {
+              "error": {
+                "code": -32600,
+                "data": {
+                  "error_string": "batch must not be empty"
+                },
+                "message": "Invalid Request"
+              },
+              "id": null,
+              "jsonrpc": "2.0"
+            }
+          }
+        },
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": "absent",
+          "product": {
+            "value": "frame-ancestors 'self'"
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": "absent",
+          "product": {
+            "value": "application/json; charset=UTF-8"
+          }
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": "absent",
+          "product": {
+            "value": "Transmission"
+          }
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": "absent",
+          "product": {
+            "value": "SAMEORIGIN"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-35-batch-257",
+      "pointer": "/body",
+      "reference": {
+        "array_len": 257
+      },
+      "product": {
+        "value": {
+          "error": {
+            "code": -32600,
+            "data": {
+              "error_string": "batch exceeds 256 requests"
+            },
+            "message": "Invalid Request"
+          },
+          "id": null,
+          "jsonrpc": "2.0"
+        }
+      },
+      "also": []
+    },
+    {
+      "profile": "strict",
+      "case": "diff-42-negative-group-limit",
+      "pointer": "/body/error",
+      "reference": "absent",
+      "product": {
+        "value": {
+          "code": -32602,
+          "data": {
+            "error_string": "speed_limit_down must be a nonnegative integer"
+          },
+          "message": "Invalid params"
+        }
+      },
+      "also": [
+        {
+          "pointer": "/body/result",
+          "reference": {
+            "value": {}
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-http-options",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>200: OK</h1>"
+      },
+      "product": {
+        "value": null
+      },
+      "also": [
+        {
+          "pointer": "/headers/access-control-allow-headers",
+          "reference": "absent",
+          "product": {
+            "value": "Authorization, Content-Type, X-Transmission-Session-Id"
+          }
+        },
+        {
+          "pointer": "/headers/access-control-allow-methods",
+          "reference": "absent",
+          "product": {
+            "value": "GET, POST, OPTIONS"
+          }
+        },
+        {
+          "pointer": "/headers/access-control-allow-origin",
+          "reference": "absent",
+          "product": {
+            "value": "*"
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-44-web-missing",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>404: Not Found</h1>/usr/local/share/transmission/public_html/missing (No such file or directory)"
+      },
+      "product": {
+        "value": "<h1>404: Not Found</h1>/transmission/web/missing"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": {
+            "value": "text/html; charset=UTF-8"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "a05-b10-web-xss",
+      "pointer": "/body",
+      "reference": {
+        "value": "<h1>404: Not Found</h1>/usr/local/share/transmission/public_html/missing (No such file or directory)"
+      },
+      "product": {
+        "value": "<h1>404: Not Found</h1>/transmission/web/missing?q=&#39;a&#39;&amp;b=c"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "text/html; charset=ISO-8859-1"
+          },
+          "product": {
+            "value": "text/html; charset=UTF-8"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-33-header-16k",
+      "pointer": "/status",
+      "reference": {
+        "value": 200
+      },
+      "product": {
+        "value": 431
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": "object",
+          "product": {
+            "value": null
+          }
+        },
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": {
+            "value": "frame-ancestors 'self'"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "application/json; charset=UTF-8"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": {
+            "value": "Transmission"
+          },
+          "product": "absent"
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": {
+            "value": "SAMEORIGIN"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-34-body-32m",
+      "pointer": "/status",
+      "reference": {
+        "value": 200
+      },
+      "product": {
+        "value": 413
+      },
+      "also": [
+        {
+          "pointer": "/body",
+          "reference": "object",
+          "product": {
+            "value": null
+          }
+        },
+        {
+          "pointer": "/headers/content-type",
+          "reference": {
+            "value": "application/json; charset=UTF-8"
+          },
+          "product": "absent"
+        }
+      ]
+    },
+    {
+      "profile": "compat",
+      "case": "diff-http-head",
+      "pointer": "/headers/content-type",
+      "reference": {
+        "value": "text/html"
+      },
+      "product": {
+        "value": "text/html; charset=UTF-8"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": "absent",
+          "product": {
+            "value": "frame-ancestors 'self'"
+          }
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": "absent",
+          "product": {
+            "value": "Transmission"
+          }
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": "absent",
+          "product": {
+            "value": "SAMEORIGIN"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "diff-http-head",
+      "pointer": "/headers/content-type",
+      "reference": {
+        "value": "text/html"
+      },
+      "product": {
+        "value": "text/html; charset=UTF-8"
+      },
+      "also": [
+        {
+          "pointer": "/headers/content-security-policy",
+          "reference": "absent",
+          "product": {
+            "value": "frame-ancestors 'self'"
+          }
+        },
+        {
+          "pointer": "/headers/server",
+          "reference": "absent",
+          "product": {
+            "value": "Transmission"
+          }
+        },
+        {
+          "pointer": "/headers/x-frame-options",
+          "reference": "absent",
+          "product": {
+            "value": "SAMEORIGIN"
+          }
+        }
+      ]
     }
   ]
 }

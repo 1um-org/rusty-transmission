@@ -49,7 +49,7 @@ fn reviewed_pairs_are_exact_and_additional_pointers_are_independent() -> TestRes
         "reference":{"value":"cpp"}, "product":{"value":"rust"},
         "also":[{"pointer":"/body/result/added", "reference":"absent", "product":{"value":null}}]
     }))?;
-    inputs.allowlist.entries.push(rule);
+    inputs.allowlist.entries = vec![rule];
     let case = inputs
         .cases
         .iter()
@@ -59,13 +59,13 @@ fn reviewed_pairs_are_exact_and_additional_pointers_are_independent() -> TestRes
     let product = json!({"body":{"result":{"core":"rust","added":null,"a/b~c":0}}});
     let mut comparison = Comparison::new(&inputs, Profile::Compat, true);
     comparison.add(case, &reference, &product);
-    comparison.finish()?;
+    comparison.finish(true)?;
 
     let mut comparison = Comparison::new(&inputs, Profile::Compat, true);
     let product = json!({"body":{"result":{"core":"rust","added":null,"a/b~c":1}}});
     comparison.add(case, &reference, &product);
     let error = comparison
-        .finish()
+        .finish(true)
         .err()
         .ok_or_else(|| io::Error::other("extra path was accepted"))?;
     assert!(error.to_string().contains("/body/result/a~1b~0c"));
@@ -80,7 +80,7 @@ fn reviewed_pairs_are_exact_and_additional_pointers_are_independent() -> TestRes
         &json!({"body":{"result":{"core":"rust","a/b~c":0}}}),
     );
     let message = comparison
-        .finish()
+        .finish(true)
         .err()
         .ok_or_else(|| io::Error::other("missing also was accepted"))?;
     assert!(message.to_string().contains("/body/result/core"));
@@ -89,7 +89,11 @@ fn reviewed_pairs_are_exact_and_additional_pointers_are_independent() -> TestRes
 
 #[test]
 fn stale_rules_and_unreviewed_literals_are_rejected() -> TestResult {
-    let inputs = Inputs::load()?;
+    let mut inputs = Inputs::load()?;
+    inputs
+        .allowlist
+        .entries
+        .retain(|r| r.case == "strict-default-blocklist");
     let case = inputs
         .cases
         .iter()
@@ -99,7 +103,7 @@ fn stale_rules_and_unreviewed_literals_are_rejected() -> TestResult {
     let mut comparison = Comparison::new(&inputs, Profile::Strict, true);
     comparison.add(case, &reference, &reference);
     let failure = comparison
-        .finish()
+        .finish(true)
         .err()
         .ok_or_else(|| io::Error::other("stale rule was accepted"))?;
     assert!(
@@ -109,7 +113,7 @@ fn stale_rules_and_unreviewed_literals_are_rejected() -> TestResult {
     );
     let product = json!({"body":{"result":{"blocklist_url":"unexpected"}}});
     comparison.add(case, &reference, &product);
-    assert!(comparison.finish().is_err());
+    assert!(comparison.finish(true).is_err());
     Ok(())
 }
 
@@ -123,7 +127,7 @@ fn peer_id_normalisation_preserves_the_prefix_and_value_type() -> TestResult {
     let compare = |left: Value, right: Value| {
         let mut comparison = Comparison::new(&inputs, Profile::Compat, false);
         comparison.add(case, &left, &right);
-        comparison.finish()
+        comparison.finish(true)
     };
     let left = json!({"body":{"result":{"peer_id":"-TR4140-0123456789ab","session_id":"left"}}});
     assert!(
@@ -172,6 +176,7 @@ fn docker_arguments_pin_images_platforms_and_loopback() -> TestResult {
             target,
             &options,
             "1000:1000",
+            platform,
             &EnvMode::Fixed(Default::default()),
         )?;
         let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
@@ -186,5 +191,51 @@ fn docker_arguments_pin_images_platforms_and_loopback() -> TestResult {
         );
         assert!(args.contains(&image));
     }
+    Ok(())
+}
+
+#[test]
+fn table_format_normalises_dynamic_columns_by_header_name() -> TestResult {
+    let inputs = Inputs::load()?;
+    let case = inputs
+        .cases
+        .first()
+        .ok_or_else(|| io::Error::other("no fixture"))?;
+    let mut comparison = Comparison::new(&inputs, Profile::Compat, false);
+    let left = json!({"body":{"result":{"torrents":[["id","added_date","rate_download","name"],[1,100,0,"a"]]}}});
+    let right = json!({"body":{"result":{"torrents":[["id","added_date","rate_download","name"],[1,999,42,"a"]]}}});
+    comparison.add(case, &left, &right);
+    comparison.finish(true)?;
+
+    let mut mismatch = Comparison::new(&inputs, Profile::Compat, false);
+    let bad = json!({"body":{"result":{"torrents":[["id","added_date","rate_download","name"],[2,999,42,"a"]]}}});
+    mismatch.add(case, &left, &bad);
+    assert!(mismatch.finish(true).is_err());
+
+    let mut isolated = Inputs::load()?;
+    isolated
+        .allowlist
+        .entries
+        .retain(|r| r.profile == Profile::Compat && r.case == "diff-34-body-32m");
+    let big_body = isolated
+        .cases
+        .iter()
+        .find(|c| c.case.as_deref() == Some("diff-34-body-32m"))
+        .ok_or_else(|| io::Error::other("no diff-34-body-32m fixture"))?;
+    let mut cmp = Comparison::new(&isolated, Profile::Compat, true);
+    cmp.add(
+        big_body,
+        &json!({"status":200,"headers":{"content-type":"application/json; charset=UTF-8"},"body":{"result":{"seconds_active":1}}}),
+        &json!({"status":413,"headers":{},"body":null}),
+    );
+    cmp.finish(true)?;
+    assert_eq!(
+        isolated
+            .cases
+            .iter()
+            .find(|c| c.case.as_deref() == Some("diff-68-port-test"))
+            .and_then(|c| c.profile),
+        Some(Profile::Strict)
+    );
     Ok(())
 }

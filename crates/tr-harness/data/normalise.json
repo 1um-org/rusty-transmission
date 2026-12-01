@@ -26,7 +26,8 @@
     "seconds_downloading",
     "seconds_seeding",
     "seconds_active",
-    "download_dir_free_space"
+    "download_dir_free_space",
+    "files_added"
   ],
   "type_only_pointers": [
     "/body/result/size_bytes",
