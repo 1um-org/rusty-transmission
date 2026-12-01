@@ -6,11 +6,17 @@ mod dht_krpc;
 mod dht_persist;
 mod dht_search;
 mod dht_table;
+pub mod lpd;
+pub mod natpmp;
+pub mod portmap;
+pub mod upnp;
 
 #[cfg(test)]
 mod dht_tests;
+#[cfg(test)]
+mod lpd_portmap_tests;
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use tr_codec::InfoHash;
 
@@ -78,6 +84,10 @@ impl DiscoveryPolicy {
 
     pub(super) const fn profile(self) -> PrivacyProfile {
         self.profile
+    }
+
+    pub(super) fn bind_address(self, family: IpFamily) -> Option<IpAddr> {
+        self.binds.addr(family, 0).map(|addr| addr.ip())
     }
 
     pub const fn enabled(self) -> DiscoveryToggles {

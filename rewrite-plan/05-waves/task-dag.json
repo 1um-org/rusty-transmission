@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 279,
-    "loc_budget": 49060,
+    "rs_files": 280,
+    "loc_budget": 49180,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1319,6 +1319,10 @@
         {
           "path": "crates/tr-engine/src/discovery/lpd.rs",
           "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/lpd_socket.rs",
+          "loc": 120
         },
         {
           "path": "crates/tr-engine/src/discovery/portmap.rs",
