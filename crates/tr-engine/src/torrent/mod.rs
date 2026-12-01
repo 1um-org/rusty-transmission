@@ -1,3 +1,11 @@
+pub mod lifecycle;
+pub mod queue;
+pub mod state;
+pub mod verify;
+
+#[cfg(test)]
+mod torrent_core_tests;
+
 use tr_codec::InfoHash;
 use tr_codec::bitfield::Bitfield;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};

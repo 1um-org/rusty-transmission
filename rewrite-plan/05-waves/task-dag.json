@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 273,
-    "loc_budget": 47660,
+    "rs_files": 274,
+    "loc_budget": 47895,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1021,6 +1021,10 @@
         {
           "path": "crates/tr-engine/src/torrent/torrent_core_tests.rs",
           "loc": 185
+        },
+        {
+          "path": "crates/tr-engine/src/torrent/torrent_core_verify_tests.rs",
+          "loc": 235
         }
       ],
       "owns_non_rust": [],
