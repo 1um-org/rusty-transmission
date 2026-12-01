@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 340,
-    "loc_budget": 63290,
+    "rs_files": 343,
+    "loc_budget": 63567,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2443,12 +2443,31 @@
         {
           "path": "crates/transmission-daemon/src/watchdir_tests.rs",
           "loc": 165
+        },
+        {
+          "path": "crates/transmission-daemon/src/run_logging.rs",
+          "loc": 85
+        },
+        {
+          "path": "crates/transmission-daemon/src/watchdir_backend.rs",
+          "loc": 112
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_reload.rs",
+          "loc": 80
         }
       ],
       "owns_non_rust": [],
       "modifies": [
         "crates/transmission-daemon/src/lib.rs",
-        "crates/transmission-daemon/src/main.rs"
+        "crates/transmission-daemon/src/main.rs",
+        "crates/tr-engine/src/session/mod.rs",
+        "crates/tr-engine/src/session/init.rs",
+        "crates/tr-engine/src/session/actor.rs",
+        "crates/tr-engine/src/session/actor_commands.rs",
+        "crates/tr-engine/src/session/actor_persist.rs",
+        "crates/tr-engine/src/session/actor_settings.rs",
+        "crates/tr-engine/src/session/session_tests.rs"
       ],
       "verify_t0": "cargo test -p transmission-daemon watchdir_tests --offline"
     },

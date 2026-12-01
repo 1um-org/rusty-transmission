@@ -1,29 +1,29 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`183` `.rs` files, `37,350`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`340` `.rs` files, `63,290`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`184` `.rs` files, `37,430`L, `W2..W6`) and the Grand Workspace
+Rollup across all `5+1` crates (`343` `.rs` files, `63,567`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
-[../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
-[enforcement-budgets.md](enforcement-budgets.md).
+[../02-architecture.md](../02-architecture.md). [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown
+files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `340` `.rs` Files, `63,290`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `343` `.rs` Files, `63,567`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 128 | 36 | 19 | 183 | 37,350 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 28 | 10 | 6 | 44 | 7,800 |
-| **Product Subtotal** | — | — | **199** | **57** | **37** | **293** | **56,720** |
+| `tr-engine` | `crates/tr-engine` | Product lib | 129 | 36 | 19 | 184 | 37,430 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 30 | 10 | 6 | 46 | 7,997 |
+| **Product Subtotal** | — | — | **202** | **57** | **37** | **296** | **56,997** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **240** | **63** | **37** | **340** | **63,290** |
+| **Grand Total** | — | **5+1 crates** | **243** | **63** | **37** | **343** | **63,567** |
 
-## 2. `crates/tr-engine` (`128` src + `36` unit + `19` integ = `183` `.rs`, `37,350`L, `W2..W5`)
+## 2. `crates/tr-engine` (`129` src + `36` unit + `19` integ = `184` `.rs`, `37,430`L, `W2..W6`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L). Max file
-budget is `240`L (`dht*` and `utp*` all `<=205`L).
+Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
+and `W6` = `1` (`80`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -141,6 +141,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/session/actor_network.rs` | Reactor network startup, UDP/DHT ingress & reap (`actor` split) | W5 | 300 |
 | `src/session/actor_peer.rs` | TCP/uTP accept, handshake scheduling & attach (`actor` split) | W5 | 300 |
 | `src/session/actor_persist.rs` | Bounded reactor disk/DNS/HTTP worker pool (`actor` split) | W5 | 295 |
+| `src/session/actor_reload.rs` | Locked settings reload and local blocklist replacement (`CD-66`) | W6 | 80 |
 | `src/session/actor_settings.rs` | Live session settings validation & listener rebind (`actor` split) | W5 | 300 |
 | `src/session/actor_transfer.rs` | Upload disk reads, piece staging & completion (`actor` split) | W5 | 300 |
 | `src/session/actor_verify.rs` | Piece SHA-1 verification & layout workers (`actor` split) | W5 | 300 |
@@ -210,7 +211,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
 | `tests/privacy_profiles/session.rs` | Integ: VpnStrict session/hooks/confinement audit (`CD-44`) | W5 | 300 |
-| **Total (`183`)** | **128 src (26,480L) + 36 unit (7,150L) + 19 integ (3,720L)** | **W2–W5** | **37,350** |
+| **Total (`184`)** | **129 src (26,560L) + 36 unit (7,150L) + 19 integ (3,720L)** | **W2–W6** | **37,430** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx

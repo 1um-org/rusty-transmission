@@ -8,7 +8,7 @@ use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
-use crate::session::{EngineConfig, Reply, settings};
+use crate::session::{Reply, settings};
 
 use super::actor_commands::{object, respond, udp_announce};
 use super::{Completion, SessionActor};
@@ -23,26 +23,6 @@ impl SessionActor {
             session_id: &self.session_id,
             tcp_enabled: self.network.port.is_some(),
         }
-    }
-
-    pub(super) fn reload(&mut self, mut config: EngineConfig) -> Result<(), EngineError> {
-        let prior = &self.inbox.config;
-        if config.config_dir != prior.config_dir
-            || config.profile != prior.profile
-            || config.roots.roots() != prior.roots.roots()
-        {
-            return Err(EngineError::PrivacyBlocked(
-                "startup configuration differs".into(),
-            ));
-        }
-        settings::normalize(&mut config.raw_settings)?;
-        let change = settings::SettingsChange {
-            rebind: config.raw_settings.get("peer_port") != prior.raw_settings.get("peer_port"),
-            raw: config.raw_settings.clone(),
-        };
-        self.apply_settings(change)?;
-        self.inbox.config = config;
-        Ok(())
     }
 }
 

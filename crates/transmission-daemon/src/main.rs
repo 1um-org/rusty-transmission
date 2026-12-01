@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
 use std::io::{self, Write as _};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use tr_engine::{EnvMode, VERSION};
+use tr_engine::{EnvMode, LogRing, VERSION};
 use transmission_daemon::DaemonError;
 use transmission_daemon::cli::{Cli, CliError, Mode, usage};
+use transmission_daemon::run::{DaemonApp, run_healthcheck};
 
 fn main() -> ExitCode {
     match run() {
@@ -18,17 +20,34 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), DaemonError> {
-    let args = std::env::args_os()
-        .skip(1)
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.next_if(|arg| arg == "entrypoint").is_some() {
+        let ring = LogRing::default();
+        ring.set_level(log::LevelFilter::Warn);
+        ring.register()
+            .map_err(io::Error::other)
+            .map_err(CliError::from)?;
+        return transmission_daemon::entrypoint::run(args).map(|never| match never {});
+    }
+    let mut args = args
         .map(|arg| {
             arg.into_string()
                 .map_err(|_| CliError::Message("argument is not UTF-8".into()))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if matches!(args.as_slice(), [flag] if flag == "--healthcheck") {
-        return Err(DaemonError::HealthcheckFailed(
-            "daemon RPC healthcheck inactive".into(),
-        ));
+    let env = EnvMode::Process;
+    if let Some(position) = args.iter().position(|arg| arg == "--healthcheck") {
+        args.remove(position);
+        let cli = Cli::parse(args)?;
+        let directory = cli
+            .config_dir
+            .or_else(|| {
+                env.var_os("TRANSMISSION_HOME")
+                    .filter(|dir| !dir.is_empty())
+                    .map(PathBuf::from)
+            })
+            .unwrap_or_else(|| PathBuf::from("/config"));
+        return run_healthcheck(&directory, &env);
     }
 
     let cli = Cli::parse(&args)?;
@@ -37,19 +56,13 @@ fn run() -> Result<(), DaemonError> {
         Mode::Version => writeln!(io::stderr().lock(), "transmission-daemon {VERSION}")
             .map_err(CliError::from)?,
         Mode::DumpSettings => {
-            let env = EnvMode::Process;
             let vars = std::env::vars_os().filter_map(|(key, value)| {
                 Some((key.into_string().ok()?, value.into_string().ok()?))
             });
             let json = cli.dump_settings(&env, vars)?;
             writeln!(io::stdout().lock(), "{json}").map_err(CliError::from)?;
         }
-        Mode::Run => {
-            return Err(CliError::Message(
-                "daemon event loop not active without runtime runner".into(),
-            )
-            .into());
-        }
+        Mode::Run => return DaemonApp::run(cli),
     }
     Ok(())
 }

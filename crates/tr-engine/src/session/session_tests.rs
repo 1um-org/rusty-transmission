@@ -160,3 +160,53 @@ async fn session_handle_rejects_the_sixty_fifth_pending_command() -> TestResult 
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn reload_replaces_local_blocklists_in_both_privacy_profiles() -> TestResult {
+    for profile in [PrivacyProfile::UpstreamCompat, PrivacyProfile::VpnStrict] {
+        let fixture = Fixture::new()?;
+        let mut config = fixture.config(profile)?;
+        let settings = config
+            .raw_settings
+            .as_object_mut()
+            .ok_or_else(|| io::Error::other("missing settings object"))?;
+        settings.remove("peer_port");
+        let lock = crate::acquire_config_lock(&fixture.config)?;
+        let engine = crate::Engine::start(config.clone(), fixture.seams(), lock).await?;
+        let handle = engine.handle();
+        let fields = vec!["blocklist_size".into(), "blocklist_enabled".into()];
+        let blocklist = fixture.config.join("blocklists/local.txt");
+
+        fs::write(
+            &blocklist,
+            "fixture:192.0.2.1-192.0.2.4\nfixture:198.51.100.1-198.51.100.2\n",
+        )?;
+        config
+            .raw_settings
+            .as_object_mut()
+            .ok_or_else(|| io::Error::other("missing settings object"))?
+            .insert("blocklist_enabled".into(), true.into());
+        handle.reload(config.clone()).await?;
+        assert_eq!(
+            handle.session_get(Some(fields.clone())).await?,
+            obj([
+                ("blocklist_size", 2.into()),
+                ("blocklist_enabled", true.into())
+            ])
+        );
+
+        fs::remove_file(blocklist)?;
+        handle.reload(config).await?;
+        assert_eq!(
+            handle.session_get(Some(fields)).await?,
+            obj([
+                ("blocklist_size", 0.into()),
+                ("blocklist_enabled", true.into())
+            ])
+        );
+        let (report, _lock) = engine.close(std::time::Duration::from_secs(2)).await;
+        assert!(report.disk_pool_drained);
+        assert!(!report.timed_out);
+    }
+    Ok(())
+}

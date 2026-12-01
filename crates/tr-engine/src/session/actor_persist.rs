@@ -108,6 +108,7 @@ impl SessionActor {
         }
         while self.work.dns.is_none()
             || self.work.pending_moves != 0
+            || self.work.reloading_blocklist
             || !self.work.pending_adds.is_empty()
             || !self.work.torrent_jobs.is_empty()
             || self.work.saving
@@ -179,7 +180,7 @@ pub(super) enum Completion {
         Result<Box<crate::session::cmd_torrent::PreparedAdd>, EngineError>,
     ),
     Blocklist(
-        Reply<tr_codec::json::Value>,
+        super::actor_reload::BlocklistReply,
         Result<crate::discovery::blocklist::Blocklist, EngineError>,
     ),
     Http(Box<super::actor_fetch::HttpDone>),
@@ -219,6 +220,8 @@ pub(super) struct Work {
     pub(super) completed: mpsc::Receiver<Completion>,
     pub(super) pending: usize,
     pub(super) pending_moves: usize,
+    pub(super) reloading_blocklist: bool,
+    pub(super) blocklist_updates: usize,
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
     pub(super) verifying: Option<(TorrentId, u64)>,
@@ -240,6 +243,8 @@ impl Work {
             completed,
             pending: 0,
             pending_moves: 0,
+            reloading_blocklist: false,
+            blocklist_updates: 0,
             torrent_jobs: BTreeSet::new(),
             pending_adds: BTreeSet::new(),
             verifying: None,

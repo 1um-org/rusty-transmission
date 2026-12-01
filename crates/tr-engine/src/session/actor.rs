@@ -44,6 +44,8 @@ mod actor_network;
 mod actor_peer;
 #[path = "actor_persist.rs"]
 mod actor_persist;
+#[path = "actor_reload.rs"]
+mod actor_reload;
 #[path = "actor_settings.rs"]
 mod actor_settings;
 #[path = "actor_transfer.rs"]

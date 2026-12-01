@@ -232,6 +232,10 @@ impl Engine {
         actor::spawn_actor(cfg, seams, lock)
     }
 
+    pub fn config_lock(&self) -> &ConfigLock {
+        &self.lock
+    }
+
     pub fn handle(&self) -> EngineHandle {
         self.handle.clone()
     }

@@ -141,7 +141,10 @@ impl StartupState {
     }
 }
 
-fn load_blocklist(dir: &ConfinedDir, cfg: &EngineConfig) -> Result<Blocklist, EngineError> {
+pub(super) fn load_blocklist(
+    dir: &ConfinedDir,
+    cfg: &EngineConfig,
+) -> Result<Blocklist, EngineError> {
     let enabled = settings::flag(&cfg.raw_settings, "blocklist_enabled", false);
     let mut result = Blocklist::new(enabled);
     let mut ranges = Vec::new();

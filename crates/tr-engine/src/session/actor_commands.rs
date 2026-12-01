@@ -9,6 +9,7 @@ use tr_codec::CodecError;
 use tr_codec::json::Value;
 use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 
+use super::actor_reload::BlocklistReply;
 use super::actor_verify::{layout_spec, open_layout};
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
@@ -75,10 +76,7 @@ impl SessionActor {
             EngineCommand::BlocklistUpdate(reply) => self.update_blocklist(reply),
             EngineCommand::PortTest(args, reply) => self.port_test(args, reply),
             EngineCommand::FreeSpace(path, reply) => self.query_space(path, reply),
-            EngineCommand::Reload(new, reply) => {
-                let result = self.reload(new);
-                let _ = reply.send(result);
-            }
+            EngineCommand::Reload(new, reply) => self.reload(new, reply),
             EngineCommand::Settings(reply) => {
                 respond(reply, Ok(self.inbox.config.raw_settings.clone()))
             }
@@ -142,6 +140,9 @@ impl SessionActor {
         bytes: Vec<u8>,
         reply: Reply<tr_codec::json::Value>,
     ) {
+        if self.work.reloading_blocklist {
+            return respond(reply, Err(busy("blocklist reload is pending")));
+        }
         let state = &self.inbox.state;
         let prepared = self
             .work
@@ -155,7 +156,7 @@ impl SessionActor {
             }
         };
         let enabled = state.blocklist.is_enabled();
-        let _ = self.work.disk(
+        let submitted = self.work.disk(
             DiskJobKind::DurableWrite,
             move || {
                 let mut blocklist = crate::discovery::blocklist::Blocklist::new(enabled);
@@ -168,27 +169,16 @@ impl SessionActor {
                 )?;
                 Ok(blocklist)
             },
-            |result| Completion::Blocklist(reply, result.and_then(std::convert::identity)),
+            |result| {
+                Completion::Blocklist(
+                    BlocklistReply::Update(reply),
+                    result.and_then(std::convert::identity),
+                )
+            },
         );
-    }
-
-    pub(super) fn finish_blocklist(
-        &mut self,
-        reply: Reply<tr_codec::json::Value>,
-        result: Result<crate::discovery::blocklist::Blocklist, EngineError>,
-    ) {
-        let result = result.map(|mut blocklist| {
-            blocklist.set_enabled(self.inbox.state.blocklist.is_enabled());
-            let blocked = self.network.manager.prune_blocked(&blocklist);
-            for peer in blocked {
-                self.disconnect(peer);
-            }
-            let count = blocklist.ranges().len();
-            self.inbox.state.blocklist = blocklist;
-            self.publish(crate::session::EngineEvent::SessionChanged);
-            object([("blocklist_size", count.into())])
-        });
-        let _ = reply.send(result);
+        if submitted.is_ok() {
+            self.work.blocklist_updates += 1;
+        }
     }
 }
 
