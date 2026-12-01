@@ -32,10 +32,14 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new(label: &str) -> IoResult<Self> {
+        Self::new_in(&std::env::temp_dir().canonicalize()?, label)
+    }
+
+    fn new_in(base: &Path, label: &str) -> IoResult<Self> {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(IoError::other)?;
-        let path = std::env::temp_dir().canonicalize()?.join(format!(
+        let path = base.canonicalize()?.join(format!(
             "tr-engine-{label}-{}-{}",
             std::process::id(),
             stamp.as_nanos(),
@@ -72,6 +76,9 @@ impl Drop for TempDir {
 
 #[test]
 fn strict_directory_walk_and_regular_file_links() -> TestResult {
+    #[cfg(target_os = "linux")]
+    let temp = TempDir::new_in(Path::new("/dev/shm"), "confined")?;
+    #[cfg(not(target_os = "linux"))]
     let temp = TempDir::new("confined")?;
     let root = ConfinedDir::open_root(temp.path(), STRICT)?;
     let nested = root.create_subdir_all("top/child", STRICT)?;

@@ -31,6 +31,10 @@ impl TempDir {
     }
 
     fn at(base: &Path, label: &str) -> io::Result<Self> {
+        Self::new_in(base, label)
+    }
+
+    fn new_in(base: &Path, label: &str) -> io::Result<Self> {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?;
@@ -57,6 +61,9 @@ impl Drop for TempDir {
 
 #[test]
 fn strict_walk_accepts_nested_directories_and_tracks_open_inode() -> TestResult {
+    #[cfg(target_os = "linux")]
+    let temp = TempDir::new_in(Path::new("/dev/shm"), "walk")?;
+    #[cfg(not(target_os = "linux"))]
     let temp = TempDir::new("walk")?;
     let root = ConfinedDir::open_root(temp.path(), STRICT)?;
     let nested = root.create_subdir_all("one/two", STRICT)?;
