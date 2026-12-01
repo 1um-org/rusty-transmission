@@ -1,0 +1,264 @@
+#![forbid(unsafe_code)]
+
+use bytes::Bytes;
+use tr_codec::wire::bt_msg::BtMsg;
+
+use crate::error::EngineError;
+use crate::peer::pex::PexPeerInfo;
+use crate::peer::wire::WireOptions;
+use crate::peer::wire::ltep_state::LtepFrame;
+use crate::peer::wire::outbound::{FlushStatus, QueueStatus};
+use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::torrent::TorrentId;
+
+use super::{PeerBook, PeerControl};
+
+impl PeerBook {
+    pub fn queue(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        msg: BtMsg<'_>,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        let status = peer
+            .outbound
+            .enqueue(&peer.wire, &mut self.credit, options, msg)?;
+        Ok(status == QueueStatus::Queued && self.flush(control, id, options, now))
+    }
+
+    pub fn queue_extension(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        frame: &LtepFrame,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        let status =
+            peer.outbound
+                .enqueue_extension(&peer.wire, &mut self.credit, options, frame)?;
+        Ok(status == QueueStatus::Queued && self.flush(control, id, options, now))
+    }
+
+    pub fn queue_upload(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        request: BlockRequest,
+        bytes: &Bytes,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        if !peer.uploads.contains(&request) || bytes.len() != request.length as usize {
+            return Ok(false);
+        }
+        let status =
+            peer.outbound
+                .enqueue_piece(&mut self.credit, request.piece, request.offset, bytes)?;
+        if status != QueueStatus::Queued {
+            return Ok(false);
+        }
+        peer.uploads.remove(&request);
+        Ok(self.flush(control, id, options, now))
+    }
+
+    pub(super) fn flush(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        options: WireOptions,
+        now: u64,
+    ) -> bool {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return false;
+        };
+        loop {
+            match peer.outbound.flush_one(
+                &mut peer.wire,
+                &mut self.credit,
+                options,
+                &peer.mailbox,
+                now,
+            ) {
+                FlushStatus::Sent => {}
+                FlushStatus::Empty => return true,
+                FlushStatus::Backpressure | FlushStatus::Closed => {
+                    self.disconnect(control, id);
+                    return false;
+                }
+            }
+        }
+    }
+
+    pub fn broadcast_have(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        torrent: TorrentId,
+        piece: u32,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<(), EngineError> {
+        let ids: Vec<_> = self
+            .peers
+            .values()
+            .filter(|peer| peer.connection.torrent == torrent)
+            .map(|peer| peer.connection.id)
+            .collect();
+        for id in ids {
+            self.queue(control, id, BtMsg::Have(piece), options, now)?;
+        }
+        Ok(())
+    }
+
+    pub fn send_pex(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        peers: &[PexPeerInfo],
+        options: WireOptions,
+        now_ms: i64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        if !peer.pex.is_due(now_ms)
+            || !peer.wire.allows_pex()
+            || peer.wire.remote_extensions.ut_pex.is_none()
+        {
+            return Ok(false);
+        }
+        let diff = peer.pex.build_diff(
+            peers,
+            control.manager.family_policy,
+            false,
+            options.pex_enabled,
+            now_ms,
+        );
+        let frame = diff.and_then(|diff| peer.wire.encode_pex(&diff, options));
+        match frame {
+            Some(frame) => self.queue_extension(control, id, &frame, options, now_ms.max(0) as u64),
+            None => Ok(false),
+        }
+    }
+
+    pub fn request_download(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        request: BlockRequest,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        if !peer.pieces.track(&peer.wire, request, now)? {
+            return Ok(false);
+        }
+        let BlockRequest {
+            piece: index,
+            offset,
+            length,
+        } = request;
+        let accepted = self.queue(
+            control,
+            id,
+            BtMsg::Request {
+                index,
+                offset,
+                length,
+            },
+            options,
+            now,
+        );
+        if !matches!(accepted, Ok(true))
+            && let Some(peer) = self.peers.get_mut(&id)
+        {
+            peer.pieces.cancel(request);
+        }
+        accepted
+    }
+
+    pub fn cancel_download_block(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        torrent: TorrentId,
+        block: u32,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<(), EngineError> {
+        let mut canceled = Vec::new();
+        for peer in self
+            .peers
+            .values_mut()
+            .filter(|peer| peer.connection.torrent == torrent)
+        {
+            let id = peer.connection.id;
+            canceled.extend(
+                peer.pieces
+                    .discard_block(block, control.pool)
+                    .into_iter()
+                    .map(|r| (id, r)),
+            );
+        }
+        for (
+            id,
+            BlockRequest {
+                piece: index,
+                offset,
+                length,
+            },
+        ) in canceled
+        {
+            self.queue(
+                control,
+                id,
+                BtMsg::Cancel {
+                    index,
+                    offset,
+                    length,
+                },
+                options,
+                now,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn reject(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        request: BlockRequest,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let BlockRequest {
+            piece: index,
+            offset,
+            length,
+        } = request;
+        self.queue(
+            control,
+            id,
+            BtMsg::FextReject {
+                index,
+                offset,
+                length,
+            },
+            options,
+            now,
+        )
+    }
+}

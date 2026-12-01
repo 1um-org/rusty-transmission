@@ -1,10 +1,17 @@
 //! Session command and reactor ownership contracts.
 
 pub mod init;
+pub mod listeners;
+pub mod mediators;
+pub mod on_io;
+pub mod on_peer;
 pub mod scripts;
 pub mod settings;
 pub mod shutdown;
 pub mod timers;
+
+#[cfg(test)]
+mod session_core_tests;
 
 use std::io;
 use std::path::PathBuf;

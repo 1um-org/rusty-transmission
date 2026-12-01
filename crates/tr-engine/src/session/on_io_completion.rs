@@ -1,0 +1,177 @@
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+
+use tr_codec::crypto::Sha1Hasher;
+use tr_codec::geometry::BlockInfo;
+
+use crate::disk::ConfinedDir;
+use crate::disk::open_files::OpenFiles;
+use crate::disk::relocate::RelocateOutcome;
+use crate::error::{EngineError, TorrentError};
+use crate::peer::wire::piece_io::PieceStorage;
+use crate::seams::EngineSeams;
+use crate::session::EngineConfig;
+use crate::session::scripts::{HookResult, ScriptEvent, submit_hook};
+use crate::spawner::DnsProcPool;
+use crate::torrent::completion::{self, CompletionIo, PieceCompletion};
+use crate::torrent::state::TorrentEntry;
+use crate::torrent::storage_loc::{LocationIo, LocationRequest, set_location};
+use crate::torrent::verify::apply_piece_result;
+
+use super::invalid;
+
+pub use crate::torrent::completion::recheck_completeness as completion_actions;
+
+pub fn on_block_received(entry: &mut TorrentEntry, block: u32) -> Result<Vec<u32>, TorrentError> {
+    let geometry = entry.torrent.blocks;
+    if block >= geometry.block_count() {
+        return Err(invalid("disk result has an invalid block index"));
+    }
+    let index = block as usize;
+    if entry.torrent.completed_blocks.test(index) {
+        return Ok(Vec::new());
+    }
+    entry.torrent.completed_blocks.set(index, true);
+    entry.flags.mark_dirty(&mut entry.torrent);
+    entry.resume.downloaded = Some(
+        entry
+            .resume
+            .downloaded
+            .unwrap_or_default()
+            .saturating_add(u64::from(geometry.block_size_at(block))),
+    );
+    let first = geometry.block_loc(block).piece;
+    let last = geometry.block_last_loc(block).piece;
+    Ok((first..=last)
+        .filter(|&piece| piece_ready(entry, piece))
+        .collect())
+}
+
+fn piece_ready(entry: &TorrentEntry, piece: u32) -> bool {
+    let torrent = &entry.torrent;
+    let span = torrent.blocks.block_span_for_piece(piece);
+    piece < torrent.blocks.piece_count()
+        && span.begin < span.end
+        && torrent
+            .completed_blocks
+            .count_range(span.begin as usize, span.end as usize)
+            == (span.end - span.begin) as usize
+}
+
+pub fn check_piece(
+    entry: &TorrentEntry,
+    piece: u32,
+    storage: &mut PieceStorage<'_>,
+) -> Result<bool, TorrentError> {
+    let torrent = &entry.torrent;
+    let expected = torrent
+        .metainfo
+        .as_ref()
+        .and_then(|m| m.pieces.get(piece as usize))
+        .ok_or_else(|| invalid("piece has no expected hash"))?;
+    let mut block = [0; BlockInfo::BLOCK_SIZE as usize];
+    let mut hasher = Sha1Hasher::new();
+    let span = torrent.blocks.byte_span_for_piece(piece);
+    let mut offset = span.begin;
+    while offset < span.end {
+        let loc = torrent.blocks.byte_loc(offset);
+        let available = torrent
+            .blocks
+            .block_size_at(loc.block)
+            .saturating_sub(loc.block_offset);
+        let len = (span.end - offset).min(u64::from(available)) as usize;
+        let chunk = block
+            .get_mut(..len)
+            .filter(|slice| !slice.is_empty())
+            .ok_or_else(|| invalid("piece hash made no progress"))?;
+        storage.cache.read_block(
+            torrent.id.0,
+            loc.block,
+            loc.block_offset,
+            chunk,
+            storage.files,
+        )?;
+        hasher.update(chunk);
+        offset += len as u64;
+    }
+    Ok(&hasher.finalize() == expected)
+}
+
+pub fn on_piece_failed(entry: &mut TorrentEntry, piece: u32, now: i64) -> Result<(), TorrentError> {
+    if piece >= entry.torrent.blocks.piece_count() {
+        return Err(invalid("failed hash has an invalid piece index"));
+    }
+    let size = u64::from(entry.torrent.blocks.piece_size_at(piece));
+    entry.resume.corrupt = Some(
+        entry
+            .resume
+            .corrupt
+            .unwrap_or_default()
+            .saturating_add(size),
+    );
+    entry.resume.downloaded = Some(
+        entry
+            .resume
+            .downloaded
+            .unwrap_or_default()
+            .saturating_sub(size),
+    );
+    apply_piece_result(&mut entry.torrent, piece, false);
+    entry.torrent.mark_changed(now);
+    entry.flags.mark_dirty(&mut entry.torrent);
+    Ok(())
+}
+
+pub fn on_piece_completed(
+    entry: &mut TorrentEntry,
+    piece: u32,
+    files: &mut OpenFiles,
+    io: CompletionIo<'_>,
+    flush: impl FnOnce() -> Result<(), TorrentError>,
+) -> Result<PieceCompletion, TorrentError> {
+    if !piece_ready(entry, piece) {
+        return Err(invalid("cannot complete a piece with missing blocks"));
+    }
+    let now = io.now;
+    let result = completion::on_piece_completed(entry, piece, files, io, flush)?;
+    entry.torrent.mark_changed(now);
+    Ok(result)
+}
+
+pub fn on_verified_files(entry: &TorrentEntry, files: &mut OpenFiles, io: &CompletionIo<'_>) {
+    files.close_torrent(entry.torrent.id.0);
+    completion::refresh_file_paths_after_verify(entry, io);
+}
+
+pub fn move_completed(
+    entry: &mut TorrentEntry,
+    target: &Path,
+    config: &EngineConfig,
+    config_dir: &ConfinedDir,
+    io: LocationIo<'_>,
+    now: i64,
+) -> Result<Option<RelocateOutcome>, TorrentError> {
+    set_location(
+        entry,
+        LocationRequest {
+            target,
+            move_data: true,
+            config_dir,
+            profile: config.profile,
+            roots: Some(&config.roots),
+            now,
+        },
+        Some(io),
+    )
+}
+
+pub fn run_done_hook(
+    pool: &mut DnsProcPool,
+    config: &EngineConfig,
+    seams: &EngineSeams,
+    entry: &TorrentEntry,
+    current_dir: &Path,
+) -> Result<Option<HookResult>, EngineError> {
+    submit_hook(pool, config, seams, ScriptEvent::Done, entry, current_dir)
+}
