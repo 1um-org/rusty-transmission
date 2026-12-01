@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 344,
-    "loc_budget": 63932,
+    "rs_files": 347,
+    "loc_budget": 64737,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2595,8 +2595,20 @@
           "loc": 220
         },
         {
+          "path": "crates/tr-harness/src/rpc_diff_compare.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/rpc_diff_http.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/tr-harness/src/rpc_diff_live.rs",
+          "loc": 275
+        },
+        {
           "path": "crates/tr-harness/src/rpc_diff_tests.rs",
-          "loc": 155
+          "loc": 195
         }
       ],
       "owns_non_rust": [

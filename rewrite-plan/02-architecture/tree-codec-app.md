@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`160` `.rs` files, `26,502`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`344` `.rs` / `63,932`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`163` `.rs` files, `27,307`L total). For `crates/tr-engine` (`184`
+`.rs` / `37,430`L) and the Grand Workspace Rollup (`347` `.rs` / `64,737`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -170,7 +170,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
 | **Subtotal (`14` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `3` unit (`405`)** | **W0/W6** | **2,270** |
 
-## 4. `crates/tr-harness` (`17` src + `3` unit + `0` integ = `20` `.rs`, `3,515`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`20` src + `3` unit + `0` integ = `23` `.rs`, `4,320`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -182,6 +182,9 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/oracle.rs` | Non-mutating C++ 4.1.4 `RelWithDebInfo` oracle launcher (`--entrypoint`) | W7 | 185 |
 | `src/udp_relay.rs` | Unprivileged userspace UDP drop/reorder/jitter relay (zero `CAP_NET_ADMIN`) | W7 | 215 |
 | `src/rpc_diff.rs` | Dual-profile `2,944`-req RPC differential runner + `--inject-diff` gate | W7 | 220 |
+| `src/rpc_diff_compare.rs` | Structural comparison, reviewed JSON pointer pairs and stale-rule detection | W7 | 300 |
+| `src/rpc_diff_http.rs` | Bounded HTTP exchange, session retry and gzip decoding | W7 | 190 |
+| `src/rpc_diff_live.rs` | Isolated Docker profile pairs, mounts and runner | W7 | 275 |
 | `src/disk_compat.rs` | Bidirectional `.resume`/`.torrent`/`settings`/`dht.dat` (`0`&`>=40`) oracle parity | W7 | 195 |
 | `src/difftest.rs` | `difftest-{parsers,peer,lib}` covering `58` suites & post-MSE wire | W7 | 215 |
 | `src/swarm.rs` | `52`-scenario swarm runner + `hyper` `7`-method RPC client parity (`RUSTY_SHARED_DIR`) | W7 | 205 |
@@ -191,12 +194,12 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/privacy_stubs.rs` | `--stub-worker` `:53`/`:1080`/`:8080`, mcast/SSDP/NAT-PMP, probe (`cfg(test)`) | W7 | 175 |
 | `src/netns_pcap.rs` | Pure-Rust Ethernet/IP/TCP/UDP frame decoder & `V1..V8` leak matcher | W7 | 185 |
 | `src/udp_relay_tests.rs` | Unit tests for deterministic PRNG drop/reorder replay | W7 | 150 |
-| `src/rpc_diff_tests.rs` | Unit tests for JSON normalizer & exact pointer allowlist (no wildcard pointers) | W7 | 155 |
+| `src/rpc_diff_tests.rs` | Unit tests for JSON normalizer & exact pointer allowlist (no wildcard pointers) | W7 | 195 |
 | `src/netns_pcap_tests.rs` | Unit tests for `V1..V8` leak detection & `AF_PACKET` frame parsing | W7 | 165 |
 | `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
 | `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
-| **Subtotal (`20` files)** | **`17` src (`3,045`: W7 `2,480` + W8 `565`) + `3` unit (`470`)** | **W7/W8** | **3,515** |
+| **Subtotal (`23` files)** | **`20` src (`3,810`: W7 `3,245` + W8 `565`) + `3` unit (`510`)** | **W7/W8** | **4,320** |
 
 - `privacy_stubs.rs` (`175`L) reuses `swarm_servers.rs`'s HTTP tracker/webseed fixture (`W7-B4` depends on `W7-B3`), and
   `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers

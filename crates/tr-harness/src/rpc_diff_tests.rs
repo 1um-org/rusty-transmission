@@ -1,0 +1,190 @@
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::io;
+
+use serde_json::{Value, json};
+use tr_engine::EnvMode;
+
+use crate::oracle::{LaunchOptions, PORT_IMAGE, PRODUCT_IMAGE, REFERENCE_IMAGE, Target};
+
+use super::compare::{Allowance, Comparison, valid_pointer};
+use super::{Inputs, Options, Profile, injected, live};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn corpus_and_profiles_are_checked_without_docker() -> TestResult {
+    let inputs = Inputs::load()?;
+    assert_eq!(inputs.cases.len(), 2944);
+    assert_eq!(
+        inputs
+            .cases
+            .iter()
+            .map(|case| &case.group)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        39
+    );
+    assert_eq!(inputs.allowlist.historical_count(), 29);
+    let options = Options::parse(
+        ["--profiles", "strict", "--port"]
+            .into_iter()
+            .map(OsString::from),
+    )?;
+    assert_eq!(options.profiles, vec![Profile::Strict]);
+    assert!(options.port);
+    assert!(Options::parse(["--profiles", "unknown"].into_iter().map(OsString::from)).is_err());
+    let error = injected(&inputs)
+        .err()
+        .ok_or_else(|| io::Error::other("injected diff was accepted"))?;
+    assert!(error.to_string().contains("/body/result/fixture"));
+    Ok(())
+}
+
+#[test]
+fn reviewed_pairs_are_exact_and_additional_pointers_are_independent() -> TestResult {
+    let mut inputs = Inputs::load()?;
+    let rule: Allowance = serde_json::from_value(json!({
+        "profile":"compat", "case":"strict-default-blocklist", "pointer":"/body/result/core",
+        "reference":{"value":"cpp"}, "product":{"value":"rust"},
+        "also":[{"pointer":"/body/result/added", "reference":"absent", "product":{"value":null}}]
+    }))?;
+    inputs.allowlist.entries.push(rule);
+    let case = inputs
+        .cases
+        .iter()
+        .find(|case| case.case.as_deref() == Some("strict-default-blocklist"))
+        .ok_or_else(|| io::Error::other("no reviewed fixture"))?;
+    let reference = json!({"body":{"result":{"core":"cpp","a/b~c":0}}});
+    let product = json!({"body":{"result":{"core":"rust","added":null,"a/b~c":0}}});
+    let mut comparison = Comparison::new(&inputs, Profile::Compat, true);
+    comparison.add(case, &reference, &product);
+    comparison.finish()?;
+
+    let mut comparison = Comparison::new(&inputs, Profile::Compat, true);
+    let product = json!({"body":{"result":{"core":"rust","added":null,"a/b~c":1}}});
+    comparison.add(case, &reference, &product);
+    let error = comparison
+        .finish()
+        .err()
+        .ok_or_else(|| io::Error::other("extra path was accepted"))?;
+    assert!(error.to_string().contains("/body/result/a~1b~0c"));
+    assert!(!error.to_string().contains("/body/result/added"));
+    assert!(!valid_pointer("/body/*/core"));
+    assert!(!valid_pointer("/body/~2"));
+    assert!(valid_pointer("/body/a~1b~0c"));
+    let mut comparison = Comparison::new(&inputs, Profile::Compat, true);
+    comparison.add(
+        case,
+        &reference,
+        &json!({"body":{"result":{"core":"rust","a/b~c":0}}}),
+    );
+    let message = comparison
+        .finish()
+        .err()
+        .ok_or_else(|| io::Error::other("missing also was accepted"))?;
+    assert!(message.to_string().contains("/body/result/core"));
+    Ok(())
+}
+
+#[test]
+fn stale_rules_and_unreviewed_literals_are_rejected() -> TestResult {
+    let inputs = Inputs::load()?;
+    let case = inputs
+        .cases
+        .iter()
+        .find(|case| case.case.as_deref() == Some("strict-default-blocklist"))
+        .ok_or_else(|| io::Error::other("no reviewed fixture"))?;
+    let reference = json!({"body":{"result":{"blocklist_url":"http://www.example.com/blocklist"}}});
+    let mut comparison = Comparison::new(&inputs, Profile::Strict, true);
+    comparison.add(case, &reference, &reference);
+    let failure = comparison
+        .finish()
+        .err()
+        .ok_or_else(|| io::Error::other("stale rule was accepted"))?;
+    assert!(
+        failure
+            .to_string()
+            .contains("stale rules [\"strict-default-blocklist\"]")
+    );
+    let product = json!({"body":{"result":{"blocklist_url":"unexpected"}}});
+    comparison.add(case, &reference, &product);
+    assert!(comparison.finish().is_err());
+    Ok(())
+}
+
+#[test]
+fn peer_id_normalisation_preserves_the_prefix_and_value_type() -> TestResult {
+    let inputs = Inputs::load()?;
+    let case = inputs
+        .cases
+        .first()
+        .ok_or_else(|| io::Error::other("no fixture"))?;
+    let compare = |left: Value, right: Value| {
+        let mut comparison = Comparison::new(&inputs, Profile::Compat, false);
+        comparison.add(case, &left, &right);
+        comparison.finish()
+    };
+    let left = json!({"body":{"result":{"peer_id":"-TR4140-0123456789ab","session_id":"left"}}});
+    assert!(
+        compare(
+            left.clone(),
+            json!({"body":{"result":{"peer_id":"-TR4140-abcdefghijkl","session_id":"right"}}})
+        )
+        .is_ok()
+    );
+    assert!(
+        compare(
+            left.clone(),
+            json!({"body":{"result":{"peer_id":"-TR4150-abcdefghijkl","session_id":"right"}}})
+        )
+        .is_err()
+    );
+    assert!(
+        compare(
+            left.clone(),
+            json!({"body":{"result":{"peer_id":"-TR4140-short","session_id":"right"}}})
+        )
+        .is_err()
+    );
+    assert!(
+        compare(
+            left,
+            json!({"body":{"result":{"peer_id":"-TR4140-abcdefghijkl","session_id":5}}})
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn docker_arguments_pin_images_platforms_and_loopback() -> TestResult {
+    for (target, platform, image) in [
+        (Target::Reference, "linux/arm64", REFERENCE_IMAGE),
+        (Target::Product, "linux/amd64", PRODUCT_IMAGE),
+        (Target::Port, "linux/arm64", PORT_IMAGE),
+    ] {
+        let options = LaunchOptions {
+            network: Some("fixture-net".into()),
+            ..LaunchOptions::default()
+        };
+        let command = live::launch_command(
+            target,
+            &options,
+            "1000:1000",
+            &EnvMode::Fixed(Default::default()),
+        )?;
+        let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+        assert!(args.windows(2).any(|pair| pair == ["--platform", platform]));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--network", "fixture-net"])
+        );
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--publish", "127.0.0.1::9091"])
+        );
+        assert!(args.contains(&image));
+    }
+    Ok(())
+}

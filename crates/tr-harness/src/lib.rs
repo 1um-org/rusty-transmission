@@ -2,6 +2,7 @@
 
 pub mod cli;
 pub mod oracle;
+pub mod rpc_diff;
 pub mod udp_relay;
 
 #[cfg(test)]

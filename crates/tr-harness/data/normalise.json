@@ -1,0 +1,49 @@
+{
+  "peer_id_prefix": "-TR4140-",
+  "peer_id_tail_chars": 12,
+  "type_only_fields": [
+    "session_id",
+    "activity_date",
+    "added_date",
+    "start_date",
+    "done_date",
+    "edit_date",
+    "manual_announce_time",
+    "last_announce_time",
+    "last_announce_start_time",
+    "next_announce_time",
+    "last_scrape_time",
+    "last_scrape_start_time",
+    "next_scrape_time",
+    "rate_download",
+    "rate_upload",
+    "rate_to_client",
+    "rate_to_peer",
+    "download_speed",
+    "upload_speed",
+    "eta",
+    "eta_idle",
+    "seconds_downloading",
+    "seconds_seeding",
+    "seconds_active",
+    "download_dir_free_space"
+  ],
+  "type_only_pointers": [
+    "/body/result/size_bytes",
+    "/body/result/total_size",
+    "/body/arguments/size-bytes",
+    "/body/arguments/total_size"
+  ],
+  "ignored_headers": [
+    "date",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "content-encoding",
+    "vary"
+  ],
+  "presence_only_headers": [
+    "x-transmission-session-id"
+  ]
+}

@@ -5,10 +5,12 @@ use std::net::SocketAddr;
 
 use crate::HarnessError;
 use crate::oracle::{LaunchOptions, Target};
+use crate::rpc_diff;
 use crate::udp_relay::Faults;
 
 pub const HELP: &str = "Usage: tr-harness <command> [options]
   oracle <reference|product|port> [--image REF] [-- DAEMON_ARGS...]
+  rpc-diff [--profiles both|compat|strict] [--inject-diff] [--port]
   udp-relay --engine ADDR --peer ADDR [--peer ADDR ...] [--listen ADDR]
             [--seed N] [--drop-per-mille N] [--reorder-per-mille N]
             [--reorder-delay-ms N] [--jitter-ms N]
@@ -18,6 +20,7 @@ pub enum Command {
     Help,
     Oracle(Target, LaunchOptions),
     Relay(RelayArgs),
+    RpcDiff(rpc_diff::Options),
 }
 
 pub struct RelayArgs {
@@ -36,6 +39,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
     match name.to_str() {
         Some("--help" | "-h" | "help") => Ok(Command::Help),
         Some("oracle") => parse_oracle(args),
+        Some("rpc-diff") => rpc_diff::Options::parse(args).map(Command::RpcDiff),
         Some("udp-relay") => parse_relay(args).map(Command::Relay),
         _ => Err(argument("unknown harness command (see --help)")),
     }

@@ -1,0 +1,163 @@
+{
+  "historical_classes": [
+    {
+      "kind": "missing-in-rust",
+      "path": "R",
+      "count": 44
+    },
+    {
+      "kind": "extra-in-rust",
+      "path": "error",
+      "count": 44
+    },
+    {
+      "kind": "value",
+      "path": "R.alt_speed_down",
+      "count": 10
+    },
+    {
+      "kind": "value",
+      "path": "R.alt_speed_time_begin",
+      "count": 4
+    },
+    {
+      "kind": "value",
+      "path": "R.alt_speed_time_day",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.alt_speed_up",
+      "count": 2
+    },
+    {
+      "kind": "value",
+      "path": "R.anti_brute_force_threshold",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.cache_size_mib",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.download_queue_size",
+      "count": 2
+    },
+    {
+      "kind": "value",
+      "path": "R.idle_seeding_limit",
+      "count": 4
+    },
+    {
+      "kind": "value",
+      "path": "R.peer_limit_global",
+      "count": 7
+    },
+    {
+      "kind": "value",
+      "path": "R.peer_limit_per_torrent",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.peer_port",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.queue_stalled_minutes",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.reqq",
+      "count": 4
+    },
+    {
+      "kind": "value",
+      "path": "R.seed_queue_size",
+      "count": 4
+    },
+    {
+      "kind": "value",
+      "path": "R.torrents/array-item.download_limit",
+      "count": 4
+    },
+    {
+      "kind": "value",
+      "path": "R.torrents/array-item.upload_limit",
+      "count": 2
+    },
+    {
+      "kind": "value",
+      "path": "R.torrents/array-item.peer_limit",
+      "count": 6
+    },
+    {
+      "kind": "value",
+      "path": "R.torrents/array-item.queue_position",
+      "count": 192
+    },
+    {
+      "kind": "value",
+      "path": "R.torrents/array-item.seed_idle_limit",
+      "count": 2
+    },
+    {
+      "kind": "value",
+      "path": "error.code",
+      "count": 1
+    },
+    {
+      "kind": "value",
+      "path": "error.data.error_string",
+      "count": 1
+    },
+    {
+      "kind": "value",
+      "path": "error.message",
+      "count": 1
+    },
+    {
+      "kind": "value",
+      "path": "R",
+      "count": 34
+    },
+    {
+      "kind": "transport",
+      "path": "",
+      "count": 8
+    },
+    {
+      "kind": "type",
+      "path": "id",
+      "count": 2
+    },
+    {
+      "kind": "value",
+      "path": "id",
+      "count": 2
+    },
+    {
+      "kind": "body-text",
+      "path": "",
+      "count": 9
+    }
+  ],
+  "entries": [
+    {
+      "profile": "strict",
+      "case": "strict-default-blocklist",
+      "pointer": "/body/result/blocklist_url",
+      "reference": {
+        "value": "http://www.example.com/blocklist"
+      },
+      "product": {
+        "value": ""
+      },
+      "also": []
+    }
+  ]
+}
