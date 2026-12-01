@@ -1,5 +1,11 @@
 //! Session command and reactor ownership contracts.
 
+pub mod init;
+pub mod scripts;
+pub mod settings;
+pub mod shutdown;
+pub mod timers;
+
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -186,6 +192,7 @@ pub struct CloseReport {
 
 pub struct EngineInbox {
     pub config: EngineConfig,
+    pub state: init::StartupState,
     pub seams: EngineSeams,
     pub commands: mpsc::Receiver<EngineCommand>,
     pub events: broadcast::Sender<EngineEvent>,
@@ -205,13 +212,12 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(
-        cfg: EngineConfig,
+        mut cfg: EngineConfig,
         seams: EngineSeams,
         lock: ConfigLock,
     ) -> Result<Self, EngineError> {
-        if !cfg.raw_settings.is_object() {
-            return Err(EngineError::ConfigCorrupt);
-        }
+        settings::normalize(&mut cfg.raw_settings)?;
+        let state = init::StartupState::load(&cfg, &seams)?;
         let log = LogRing::new(load_local_zone(&seams.env), None);
         let (handle, commands) = EngineHandle::channel();
         let (events, _) = broadcast::channel(ENGINE_EVENT_CAPACITY);
@@ -219,6 +225,7 @@ impl Engine {
         let (close, shutdown) = oneshot::channel();
         let inbox = EngineInbox {
             config: cfg,
+            state,
             seams,
             commands,
             events: events.clone(),
@@ -260,6 +267,21 @@ impl Engine {
     pub async fn close(self, deadline: Duration) -> (CloseReport, ConfigLock) {
         let deadline = Instant::now() + deadline.min(MAX_CLOSE_TIME);
         let _ = self.close.send(deadline);
-        (CloseReport::default(), self.lock)
+        let report = if let Some(inbox) = self.inbox {
+            drop(inbox.commands);
+            shutdown::close_session(
+                inbox.state,
+                &inbox.config,
+                &inbox.seams,
+                &self.lock,
+                shutdown::ShutdownIo::default(),
+                deadline,
+                |_| std::future::ready(()),
+            )
+            .await
+        } else {
+            CloseReport::default()
+        };
+        (report, self.lock)
     }
 }

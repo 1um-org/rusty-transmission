@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 299,
-    "loc_budget": 53355,
+    "rs_files": 300,
+    "loc_budget": 53555,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1866,6 +1866,10 @@
           "loc": 205
         },
         {
+          "path": "crates/tr-engine/src/session/init_torrents.rs",
+          "loc": 200
+        },
+        {
           "path": "crates/tr-engine/src/session/shutdown.rs",
           "loc": 185
         },
@@ -1884,7 +1888,8 @@
       ],
       "owns_non_rust": [],
       "modifies": [
-        "crates/tr-engine/src/session/mod.rs"
+        "crates/tr-engine/src/session/mod.rs",
+        "crates/tr-engine/src/spawner.rs"
       ],
       "verify_t0": "cargo check -p tr-engine --tests --offline"
     },

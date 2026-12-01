@@ -210,6 +210,10 @@ impl DnsProcPool {
         self.0.active()
     }
 
+    pub fn queued(&self) -> usize {
+        self.0.pending.len()
+    }
+
     /// Drops unstarted operations and reports the still-running blocking tasks.
     pub fn drop_queued_and_count_active(&mut self) -> usize {
         self.0.pending.clear();
