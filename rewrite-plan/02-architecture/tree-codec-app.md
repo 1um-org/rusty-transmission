@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`149` `.rs` files, `24,630`L total). For `crates/tr-engine` (`183`
-`.rs` / `37,350`L) and the Grand Workspace Rollup (`332` `.rs` / `61,980`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`151` `.rs` files, `24,980`L total). For `crates/tr-engine` (`183`
+`.rs` / `37,350`L) and the Grand Workspace Rollup (`334` `.rs` / `62,330`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -95,7 +95,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`25` src + `5` unit + `6` integ = `36` `.rs`, `6,490`L, `W6`)
+## 2. `crates/transmission-daemon` (`27` src + `5` unit + `6` integ = `38` `.rs`, `6,840`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -104,6 +104,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/lib.rs` | `#![forbid(unsafe_code)]`, public mods + `#[doc(hidden)] {config_load,signals,watchdir,run}` | 70 |
 | `src/main.rs` | Binary entry calling `transmission_daemon::DaemonApp::run` | 85 |
 | `src/cli.rs` | All `47` upstream flags (incl. `-d`) + `4` hardening flags (`--privacy-profile`, etc.) | 220 |
+| `src/cli_flags.rs` | Upstream option table and longest-match lookup (`cli.rs` `CD-62` split) | 190 |
+| `src/cli_settings.rs` | Upstream settings defaults and CLI/file/env merge (`cli.rs` `CD-62` split) | 160 |
 | `src/entrypoint.rs` | PUID/PGID exit 1, 10-key init, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600`, `exec` | 215 |
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
@@ -137,7 +139,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
 | `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
-| **Subtotal (`36` files)** | **`25` src (`4,485`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,490** |
+| **Subtotal (`38` files)** | **`27` src (`4,835`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,840** |
 
 ## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 

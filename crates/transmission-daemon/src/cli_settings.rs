@@ -1,0 +1,158 @@
+//! Upstream settings defaults and the CLI/file/environment merge.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+use tr_codec::compat::{Style, convert_incoming};
+use tr_codec::json::state_files::{encode_settings, parse_settings};
+use tr_codec::settings_schema::{SettingDefault, SettingsSchema};
+use tr_engine::EnvMode;
+
+use super::{Cli, CliError, Edit};
+
+const OVERRIDE_PREFIX: &str = "TR_SETTING_";
+
+impl Cli {
+    pub fn config_path(&self, env: &EnvMode) -> PathBuf {
+        self.config_dir
+            .clone()
+            .or_else(|| {
+                env.var_os("TRANSMISSION_HOME")
+                    .filter(|dir| !dir.is_empty())
+                    .map(PathBuf::from)
+            })
+            .unwrap_or_else(|| default_config_dir(env))
+    }
+
+    pub fn merged_settings(
+        &self,
+        file: Map<String, Value>,
+        env: impl IntoIterator<Item = (String, String)>,
+        download_dir: &Path,
+    ) -> Result<Map<String, Value>, CliError> {
+        let schema = SettingsSchema::canonical();
+        let mut settings: Map<_, _> = schema
+            .specs()
+            .iter()
+            .filter(|spec| spec.key != "preferred_transports")
+            .filter_map(|spec| {
+                let value = match spec.effective_default(true) {
+                    SettingDefault::RuntimeXdgDownloads => {
+                        Value::from(download_dir.to_string_lossy().into_owned())
+                    }
+                    default => default.to_json()?,
+                };
+                Some((spec.key.to_owned(), value))
+            })
+            .collect();
+        let mut file = Value::Object(file);
+        convert_incoming(&mut file, Style::Tr5);
+        if let Value::Object(file) = file {
+            settings.extend(file);
+        }
+        apply_environment(&mut settings, env)?;
+        for edit in &self.edits {
+            match edit {
+                Edit::Set(key, value) => {
+                    settings.insert((*key).to_owned(), value.clone());
+                }
+                Edit::Utp(enable) => adjust_utp(&mut settings, *enable),
+            }
+        }
+        Ok(settings)
+    }
+
+    pub fn dump_settings(
+        &self,
+        env: &EnvMode,
+        overrides: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<String, CliError> {
+        let file = match fs::read(self.config_path(env).join("settings.json")) {
+            Ok(bytes) if !bytes.is_empty() => parse_settings(&bytes)?,
+            Ok(_) => Map::new(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Map::new(),
+            Err(error) => return Err(error.into()),
+        };
+        let settings = self.merged_settings(file, overrides, &default_download_dir(env))?;
+        Ok(encode_settings(&settings)?)
+    }
+}
+
+pub fn default_config_dir(env: &EnvMode) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let directory = home(env).join("Library/Application Support");
+    #[cfg(not(target_os = "macos"))]
+    let directory = xdg_config(env);
+    directory.join("transmission-daemon")
+}
+
+pub fn default_download_dir(env: &EnvMode) -> PathBuf {
+    let home = home(env);
+    let config = xdg_config(env).join("user-dirs.dirs");
+    if let Ok(content) = fs::read_to_string(config)
+        && let Some((_, value)) = content.split_once("XDG_DOWNLOAD_DIR=\"")
+        && let Some((value, _)) = value.split_once('"')
+        && !value.is_empty()
+    {
+        return PathBuf::from(value.replacen("$HOME", &home.to_string_lossy(), 1));
+    }
+    home.join("Downloads")
+}
+
+fn home(env: &EnvMode) -> PathBuf {
+    env.var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| PathBuf::from("."), PathBuf::from)
+}
+
+fn xdg_config(env: &EnvMode) -> PathBuf {
+    env.var_os("XDG_CONFIG_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| home(env).join(".config"), PathBuf::from)
+}
+
+pub fn apply_environment(
+    settings: &mut Map<String, Value>,
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<(), CliError> {
+    let schema = SettingsSchema::canonical();
+    for (name, value) in env {
+        if let Some(key) = name.strip_prefix(OVERRIDE_PREFIX) {
+            let (key, value) = schema
+                .validate_env(key, &value)
+                .map_err(|_| CliError::Environment(name))?;
+            if let Some(spec) = schema.lookup(key) {
+                settings.remove(spec.legacy_key);
+            }
+            settings.remove(&key.replace('_', "-"));
+            settings.insert(key.to_owned(), value);
+        } else if name.to_ascii_uppercase().starts_with(OVERRIDE_PREFIX) {
+            log::warn!("Ignoring mixed-case setting environment name {name:?}");
+        }
+    }
+    Ok(())
+}
+
+fn adjust_utp(settings: &mut Map<String, Value>, enable: bool) {
+    const KEY: &str = "preferred_transports";
+    if settings
+        .get(KEY)
+        .and_then(Value::as_str)
+        .is_some_and(|protocol| enable != (protocol == "utp"))
+    {
+        settings.remove(KEY);
+    }
+    let Some(transports) = settings.get_mut(KEY).and_then(Value::as_array_mut) else {
+        settings.insert("utp_enabled".to_owned(), enable.into());
+        return;
+    };
+    if enable {
+        if transports.iter().all(|value| value.as_str() != Some("utp")) {
+            transports.insert(0, "utp".into());
+        }
+    } else {
+        transports.retain(|transport| transport.as_str() != Some("utp"));
+    }
+}

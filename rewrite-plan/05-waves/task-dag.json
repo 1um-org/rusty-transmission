@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 332,
-    "loc_budget": 61980,
+    "rs_files": 334,
+    "loc_budget": 62330,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2162,6 +2162,14 @@
         {
           "path": "crates/transmission-daemon/src/cli.rs",
           "loc": 220
+        },
+        {
+          "path": "crates/transmission-daemon/src/cli_flags.rs",
+          "loc": 190
+        },
+        {
+          "path": "crates/transmission-daemon/src/cli_settings.rs",
+          "loc": 160
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests.rs",
