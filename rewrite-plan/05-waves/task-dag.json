@@ -2520,7 +2520,8 @@
       "owns_non_rust": [],
       "modifies": [
         "crates/transmission-daemon/src/watchdir_backend.rs",
-        "xtask/src/image.rs"
+        "xtask/src/image.rs",
+        "Cargo.toml"
       ],
       "verify_t0": "cargo test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --offline && cargo test -p transmission-daemon --test rpc_compat --test rpc_security --test signals --offline"
     },
