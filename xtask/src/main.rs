@@ -6,12 +6,14 @@ mod check;
 mod check_dag;
 #[cfg(test)]
 mod check_tests;
+mod image;
 mod lexer;
 mod rules_dag;
 mod rules_lines;
 mod rules_safety;
 #[cfg(test)]
 mod rules_tests;
+mod sbom;
 mod tls_floor;
 
 use std::path::{Path, PathBuf};
@@ -41,8 +43,8 @@ fn dispatch() -> Result<(), String> {
         }
         "audit" => reject_extra(args).and_then(|()| audit::run(&root)),
         "tls-floor" => parse_flag(args, "--build-oracle").and_then(|b| tls_floor::run(&root, b)),
-        "sbom" => parse_flag(args, "--check").and(Err("sbom: W6-B1".into())),
-        "image" => reject_extra(args).and(Err("image: W6-B1".into())),
+        "sbom" => sbom::run(&root, args),
+        "image" => parse_opt(args, "--tag").and_then(|t| image::run(&root, t.as_deref())),
         "-h" | "--help" | "help" => {
             println!("{}", usage());
             Ok(())

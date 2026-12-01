@@ -1,0 +1,26 @@
+# Rusty Transmission daemon (VpnStrict standalone sidecar profile).
+# Attaches exclusively to the external rusty-vpn-sidecar network namespace.
+
+services:
+  transmission:
+    image: rusty-transmission/transmission:latest
+    container_name: transmission
+    restart: unless-stopped
+    init: true
+    network_mode: "container:${VPN_SIDECAR_CONTAINER:-rusty-vpn-sidecar}"
+    cap_drop:
+      - ALL
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./config:/config
+      - ./downloads:/downloads
+      - ./watch:/watch
+    environment:
+      TR_PRIVACY_PROFILE: vpn-strict
+      TRANSMISSION_RPC_USERNAME: ${TRANSMISSION_RPC_USERNAME:-}
+      TRANSMISSION_RPC_PASSWORD: ${TRANSMISSION_RPC_PASSWORD:-}
+      TZ: ${TZ:-UTC}

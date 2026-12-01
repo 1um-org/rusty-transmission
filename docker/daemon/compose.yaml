@@ -1,0 +1,25 @@
+# Rusty Transmission daemon (UpstreamCompat default).
+# Create host mount dirs first (chown -R 1000:1000 on Linux):
+#   mkdir -p config downloads/complete downloads/incomplete watch
+
+services:
+  transmission:
+    build:
+      context: ../..
+      dockerfile: docker/daemon/Dockerfile
+    image: rusty-transmission/transmission:latest
+    container_name: transmission
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:9091:9091"
+      - "51413:51413/tcp"
+      - "51413:51413/udp"
+    volumes:
+      - ./config:/config
+      - ./downloads:/downloads
+      - ./watch:/watch
+    environment:
+      TRANSMISSION_RPC_USERNAME: ${TRANSMISSION_RPC_USERNAME:-}
+      TRANSMISSION_RPC_PASSWORD: ${TRANSMISSION_RPC_PASSWORD:-}
+      TZ: ${TZ:-UTC}

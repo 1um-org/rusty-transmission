@@ -1,0 +1,12 @@
+# Deterministic source-hash inputs for docker/daemon/Dockerfile (read by xtask image & xtask sbom --check).
+Cargo.toml
+Cargo.lock
+COPYING
+.cargo
+vendor
+crates
+xtask/Cargo.toml
+xtask/src/main.rs
+docker/daemon/Dockerfile
+docker/daemon/Dockerfile.dockerignore
+docker/daemon/copy-sources.txt
