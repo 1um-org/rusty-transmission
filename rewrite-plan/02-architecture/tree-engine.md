@@ -1,28 +1,28 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`146` `.rs` files, `27,960`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`295` `.rs` files, `52,590`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`150` `.rs` files, `28,725`L, `W2..W5`) and the Grand Workspace
+Rollup across all `5+1` crates (`299` `.rs` files, `53,355`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `295` `.rs` Files, `52,590`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `299` `.rs` Files, `53,355`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 99 | 30 | 17 | 146 | 27,960 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 101 | 32 | 17 | 150 | 28,725 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
-| **Product Subtotal** | — | — | **167** | **46** | **35** | **248** | **46,020** |
+| **Product Subtotal** | — | — | **169** | **48** | **35** | **252** | **46,785** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **208** | **52** | **35** | **295** | **52,590** |
+| **Grand Total** | — | **5+1 crates** | **210** | **54** | **35** | **299** | **53,355** |
 
-## 2. `crates/tr-engine` (`99` src + `30` unit + `17` integ = `146` `.rs`, `27,960`L, `W2..W5`)
+## 2. `crates/tr-engine` (`101` src + `32` unit + `17` integ = `150` `.rs`, `28,725`L, `W2..W5`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `22` (`4,155`L). Max file
+Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `26` (`4,920`L). Max file
 budget is `240`L (`dht*` and `utp*` all `<=205`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -114,6 +114,8 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/view/session_view.rs` | `62`-key `SessionSnapshot` & `session_stats` projection | W5 | 205 |
 | `src/view/torrent_scalars.rs` | Scalar `torrent_get` fields projection | W5 | 215 |
 | `src/view/torrent_nested.rs` | Nested `files`/`file_stats`/`peers`/`peers_from`/`trackers` views | W5 | 215 |
+| `src/view/torrent_progress.rs` | Progress, availability, ETA, ratio, and duration helpers | W5 | 115 |
+| `src/view/torrent_trackers.rs` | Tracker list, tracker metadata, and per-tier stat projection | W5 | 200 |
 | `src/session/mod.rs` | `Engine`, `EngineHandle` (`cap=64`), `20` `EngineCommand`s, `EngineEvent` | W5 | 140 |
 | `src/session/init.rs` | Settings/groups/queue/resume, ConfigLock, `<hash>.move.pending`, ConfigCorrupt | W5 | 205 |
 | `src/session/shutdown.rs` | `<=8.0s` `DiskPool(3)` drain -> `(CloseReport, ConfigLock)` pre-`shutdown` | W5 | 185 |
@@ -154,6 +156,8 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/utp/utp_tests.rs` | Unit tests: uTP SYN/FIN, reorder, LEDBAT, variable SACK, drain, `12M` cap | W4 | 195 |
 | `src/peer/utp/utp_mux_tests.rs` | Unit: `Mux` round-trip, reset, zero-window drain, `>3000` cap (`CD-44`) | W4 | 275 |
 | `src/view/view_tests.rs` | Unit tests: attempt-3 sync snapshot (`200`) and all `62` + `80` fields | W5 | 170 |
+| `src/view/view_session_tests.rs` | Unit tests: 62-key session snapshot, stats, and group limits | W5 | 170 |
+| `src/view/view_torrent_tests.rs` | Unit tests: 80-field torrent object/table and magnet sentinels | W5 | 280 |
 | `src/session/session_core_tests.rs` | Unit: `init`, `<=8s` stop + `ConfigLock`, timers, `env_clear` | W5 | 185 |
 | `src/session/session_tests.rs` | Unit: `SessionActor` inbox, `cmd_torrent`, `on_io`/`on_peer` mediators | W5 | 200 |
 | `tests/disk_cross_open.rs` | Integ: openat, F_OFD_SETLK, .move.pending, EBUSY .bak/dirfd, ConfigCorrupt | W2 | 180 |
@@ -173,7 +177,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
-| **Total (`146`)** | **99 src (18,805L) + 30 unit (5,885L) + 17 integ (3,270L)** | **W2–W5** | **27,960** |
+| **Total (`150`)** | **101 src (19,120L) + 32 unit (6,335L) + 17 integ (3,270L)** | **W2–W5** | **28,725** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
