@@ -1,6 +1,14 @@
 pub mod bind;
+pub mod dns;
 pub mod ip_cache;
+pub mod proxy;
+pub mod ssrf;
 pub mod udp_mux;
+
+#[cfg(test)]
+mod bind_ip_tests;
+#[cfg(test)]
+mod net_ssrf_tests;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
