@@ -3,11 +3,15 @@
 #[doc(hidden)]
 pub mod bandwidth;
 #[doc(hidden)]
+pub mod discovery;
+#[doc(hidden)]
 pub mod disk;
 #[doc(hidden)]
 pub mod error;
 #[doc(hidden)]
 pub mod log;
+#[doc(hidden)]
+pub mod net;
 #[doc(hidden)]
 pub mod seams;
 #[doc(hidden)]
