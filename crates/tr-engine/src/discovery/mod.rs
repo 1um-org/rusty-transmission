@@ -1,5 +1,6 @@
 //! Discovery policy shared by DHT, LPD, and tracker integration.
 
+pub mod announcer;
 pub mod blocklist;
 pub mod dht;
 mod dht_krpc;
@@ -9,12 +10,16 @@ mod dht_table;
 pub mod lpd;
 pub mod natpmp;
 pub mod portmap;
+pub mod tracker_http;
+pub mod tracker_udp;
 pub mod upnp;
 
 #[cfg(test)]
 mod dht_tests;
 #[cfg(test)]
 mod lpd_portmap_tests;
+#[cfg(test)]
+mod tracker_tests;
 
 use std::net::{IpAddr, SocketAddr};
 
