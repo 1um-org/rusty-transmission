@@ -17,11 +17,15 @@ pub mod peer;
 #[doc(hidden)]
 pub mod seams;
 #[doc(hidden)]
+pub mod session;
+#[doc(hidden)]
 pub mod spawner;
 #[doc(hidden)]
 pub mod stats;
 #[doc(hidden)]
 pub mod torrent;
+#[doc(hidden)]
+pub mod view;
 
 #[cfg(test)]
 mod seams_tests;
@@ -36,3 +40,8 @@ pub use seams::{
     ClockMode, EngineSeams, EnvMode, HookInvocation, HookMode, HookRecorder, ManualClock,
     PrivacyProfile, RngMode, StorageRoots, UdpMode, VERSION, ValidatedRootPath, load_local_zone,
 };
+
+pub use session::{
+    CloseReport, Engine, EngineConfig, EngineEvent, EngineHandle, EngineHandleError, TorrentAction,
+};
+pub use view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetReq, TorrentGetResult};
