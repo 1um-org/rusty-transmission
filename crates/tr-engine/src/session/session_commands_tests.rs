@@ -94,6 +94,21 @@ async fn reactor_dispatches_engine_commands_and_hands_back_the_config_lock() -> 
             ("tracker_list", "https://tracker.example/announce".into()),
         ]))
         .await?;
+    handle
+        .torrent_set(obj([("ids", id.into()), ("upload_limit", 64.into())]))
+        .await?;
+    let err = handle
+        .torrent_set(obj([
+            ("ids", id.into()),
+            (
+                "tracker_add",
+                Value::from(vec!["https://tracker.example/announce"]),
+            ),
+        ]))
+        .await
+        .err()
+        .ok_or_else(|| io::Error::other("expected unchanged announce list error"))?;
+    assert!(err.to_string().contains("error setting announce list"));
     let stored = fs::read(
         fixture
             .config

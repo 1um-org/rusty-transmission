@@ -23,6 +23,7 @@ pub(super) struct TrackerEdits {
     remove: Vec<u32>,
     replace: Vec<(u32, String)>,
     list: Option<AnnounceList>,
+    incremental: bool,
 }
 
 impl TrackerEdits {
@@ -75,11 +76,15 @@ impl TrackerEdits {
                 Ok(list)
             })
             .transpose()?;
+        let incremental = ["tracker_add", "tracker_remove", "tracker_replace"]
+            .iter()
+            .any(|key| args.get(*key).is_some());
         Ok(Self {
             add,
             remove,
             replace,
             list,
+            incremental,
         })
     }
 
@@ -148,7 +153,7 @@ impl TrackerWrite {
         edits: &TrackerEdits,
         entry: &TorrentEntry,
         magnet: Option<&MagnetMetainfo>,
-    ) -> Option<Self> {
+    ) -> Result<Option<Self>, EngineError> {
         let (current, target) = if let Some(meta) = &entry.torrent.metainfo {
             (
                 &meta.announce_list,
@@ -158,16 +163,24 @@ impl TrackerWrite {
                 },
             )
         } else {
-            let magnet = magnet?;
+            let Some(magnet) = magnet else {
+                return Ok(None);
+            };
             (&magnet.announce_list, TrackerTarget::Magnet(magnet.clone()))
         };
         let list = edits.apply(current);
-        (list != *current).then_some(Self {
+        if list == *current {
+            if edits.incremental && edits.list.is_none() {
+                return Err(invalid("error setting announce list"));
+            }
+            return Ok(None);
+        }
+        Ok(Some(Self {
             id: entry.torrent.id,
             hash: entry.torrent.info_hash,
             list,
             target,
-        })
+        }))
     }
 
     pub(super) fn persist(

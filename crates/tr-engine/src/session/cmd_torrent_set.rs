@@ -47,7 +47,7 @@ impl TorrentCommands<'_> {
                 &edits,
                 entry,
                 self.state.magnets.get(&entry.torrent.info_hash),
-            ) {
+            )? {
                 writes.push(write);
             }
         }

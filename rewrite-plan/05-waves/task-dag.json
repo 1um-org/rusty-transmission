@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 334,
-    "loc_budget": 62330,
+    "rs_files": 336,
+    "loc_budget": 62830,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2277,12 +2277,23 @@
         },
         {
           "path": "crates/transmission-daemon/src/rpc/methods/methods_tests.rs",
-          "loc": 200
+          "loc": 290
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/methods_contract_tests.rs",
+          "loc": 280
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/methods/methods_async_tests.rs",
+          "loc": 130
         }
       ],
       "owns_non_rust": [],
       "modifies": [
-        "crates/transmission-daemon/src/rpc/methods/mod.rs"
+        "crates/transmission-daemon/src/rpc/methods/mod.rs",
+        "crates/tr-engine/src/session/cmd_torrent_trackers.rs",
+        "crates/tr-engine/src/session/cmd_torrent_set.rs",
+        "crates/tr-engine/src/session/session_commands_tests.rs"
       ],
       "verify_t0": "cargo test -p transmission-daemon methods_tests --offline"
     },

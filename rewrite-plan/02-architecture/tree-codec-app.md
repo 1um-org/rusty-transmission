@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`151` `.rs` files, `24,980`L total). For `crates/tr-engine` (`183`
-`.rs` / `37,350`L) and the Grand Workspace Rollup (`334` `.rs` / `62,330`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`153` `.rs` files, `25,480`L total). For `crates/tr-engine` (`183`
+`.rs` / `37,350`L) and the Grand Workspace Rollup (`336` `.rs` / `62,830`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -95,7 +95,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`27` src + `5` unit + `6` integ = `38` `.rs`, `6,840`L, `W6`)
+## 2. `crates/transmission-daemon` (`27` src + `7` unit + `6` integ = `40` `.rs`, `7,340`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -132,14 +132,16 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
 | `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 165 |
 | `src/rpc/rpc_gate_tests.rs` | Unit tests: per-IP LRU, v4-mapped ACL, `401`/`403`/`409`/`421`, `301`, `404` XSS | 205 |
-| `src/rpc/methods/methods_tests.rs` | Unit tests: all `24` RPC methods, `VpnStrict` locks, negative limits | 200 |
+| `src/rpc/methods/methods_tests.rs` | Unit tests: all `24` RPC methods, `VpnStrict` locks, negative limits | 290 |
+| `src/rpc/methods/methods_contract_tests.rs` | Unit tests: RPC method registry, error codes, Tr4/Tr5 (`CD-44`) | 280 |
+| `src/rpc/methods/methods_async_tests.rs` | Unit tests: HTTP add/blocklist & tracker edits (`CD-44`) | 130 |
 | `tests/cli_flags.rs` | Integration tests: `-d`, `-g`, `-x`, `--version`, invalid positional arg | 155 |
 | `tests/entrypoint.rs` | Integration tests: `PUID`/`PGID`, bind-mount `EBUSY`, `TR_SETTING_*`, `0o600` | 180 |
 | `tests/healthcheck.rs` | Integration tests: TCP/IPv6/`unix:` `401`/`200`/`409` healthcheck probes | 170 |
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
 | `tests/rpc_security.rs` | Integration tests: `unix:` len, per-IP brute-force, Host/IP ACL, `404` XSS | 185 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
-| **Subtotal (`38` files)** | **`27` src (`4,835`L) + `5` unit (`955`L) + `6` integ (`1,050`L)** | **6,840** |
+| **Subtotal (`40` files)** | **`27` src (`4,835`L) + `7` unit (`1,455`L) + `6` integ (`1,050`L)** | **7,340** |
 
 ## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
 
