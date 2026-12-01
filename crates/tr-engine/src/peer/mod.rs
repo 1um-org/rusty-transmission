@@ -2,9 +2,11 @@
 
 pub mod choke;
 pub mod handshake;
+pub mod io;
 pub mod mgr;
 pub mod pex;
 pub mod utp;
+pub mod webseed;
 pub mod wire;
 pub mod wishlist;
 
@@ -12,7 +14,7 @@ pub mod wishlist;
 mod wishlist_tests;
 
 use std::future::Future;
-use std::io;
+use std::io::Error as IoError;
 use std::net::SocketAddr;
 
 use bytes::Bytes;
@@ -21,6 +23,7 @@ use crate::error::EngineError;
 use crate::net::{FamilyPolicy, IpFamily};
 use crate::torrent::TorrentId;
 
+pub use webseed::{HttpWebseedFetch, Webseed, WebseedKind};
 pub use wire::{
     BlockRequest, PeerIoChannels, PeerIoEventSender, PeerIoEvents, PeerIoMailbox, peer_io_channels,
     peer_io_event_channel,
@@ -38,7 +41,7 @@ impl PeerAddr {
             || matches!(address, SocketAddr::V6(addr) if addr.ip().to_ipv4_mapped().is_some())
         {
             return Err(
-                io::Error::new(io::ErrorKind::InvalidInput, "invalid peer endpoint").into(),
+                IoError::new(std::io::ErrorKind::InvalidInput, "invalid peer endpoint").into(),
             );
         }
         Ok(Self(address))
@@ -101,6 +104,10 @@ pub enum PeerIoCommand {
         upload_credit: usize,
     },
     ReadAllowance(usize),
+    Bandwidth {
+        read: usize,
+        write: usize,
+    },
     Close,
 }
 
@@ -109,13 +116,18 @@ pub enum PeerIoEvent {
         peer: PeerConnectionId,
         bytes: Bytes,
     },
+    Written {
+        peer: PeerConnectionId,
+        bytes: usize,
+        upload_credit: usize,
+    },
     UploadReleased {
         peer: PeerConnectionId,
         bytes: usize,
     },
     Closed {
         peer: PeerConnectionId,
-        error: Option<io::Error>,
+        error: Option<IoError>,
     },
 }
 

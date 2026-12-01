@@ -1,28 +1,28 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`143` `.rs` files, `27,170`L, `W2..W5`) and the Grand Workspace
-Rollup across all `5+1` crates (`292` `.rs` files, `51,800`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`144` `.rs` files, `27,460`L, `W2..W5`) and the Grand Workspace
+Rollup across all `5+1` crates (`293` `.rs` files, `52,090`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md); for CI line-cap gates (`<=300`L / warn `>260`L), see
 [enforcement-budgets.md](enforcement-budgets.md).
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `292` `.rs` Files, `51,800`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `293` `.rs` Files, `52,090`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 98 | 30 | 15 | 143 | 27,170 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 99 | 30 | 15 | 144 | 27,460 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 25 | 5 | 6 | 36 | 6,490 |
-| **Product Subtotal** | — | — | **166** | **46** | **33** | **245** | **45,230** |
+| **Product Subtotal** | — | — | **167** | **46** | **33** | **246** | **45,520** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 17 | 3 | 0 | 20 | 3,515 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **41** | **6** | **0** | **47** | **6,570** |
-| **Grand Total** | — | **5+1 crates** | **207** | **52** | **33** | **292** | **51,800** |
+| **Grand Total** | — | **5+1 crates** | **208** | **52** | **33** | **293** | **52,090** |
 
-## 2. `crates/tr-engine` (`98` src + `30` unit + `15` integ = `143` `.rs`, `27,170`L, `W2..W5`)
+## 2. `crates/tr-engine` (`99` src + `30` unit + `15` integ = `144` `.rs`, `27,460`L, `W2..W5`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `34` (`6,560`L), `W5` = `22` (`4,155`L). Max file
+Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `35` (`6,850`L), `W5` = `22` (`4,155`L). Max file
 budget is `240`L (`dht*` and `utp*` all `<=205`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -108,6 +108,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `src/peer/utp/congestion.rs` | LEDBAT delay-based cwnd, RTT estimator, and binary MTU probe | W4 | 185 |
 | `src/peer/utp/pkt.rs` | uTP v1 header, variable-length peer SACK (`1993`), `1402`/`1232` MTU | W4 | 175 |
 | `src/peer/io.rs` | TCP/MSE/uTP pump; calls `utp_read_drained` post rate drain (`UB-peer_io-001..003`) | W4 | 215 |
+| `src/peer/io_transport.rs` | Peer transport enum & direct/proxy dialer (`CD-53`) | W4 | 290 |
 | `src/peer/webseed.rs` | HTTP BEP 17/19 `Range` webseed downloader via `http_fetch` SSRF guard | W4 | 215 |
 | `src/view/mod.rs` | Revision-checked RPC projection cursor (attempt 3 sync snapshot -> `200`) | W5 | 145 |
 | `src/view/session_view.rs` | `62`-key `SessionSnapshot` & `session_stats` projection | W5 | 205 |
@@ -170,7 +171,7 @@ budget is `240`L (`dht*` and `utp*` all `<=205`L).
 | `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
-| **Total (`143`)** | **98 src (18,515L) + 30 unit (5,885L) + 15 integ (2,770L)** | **W2–W5** | **27,170** |
+| **Total (`144`)** | **99 src (18,805L) + 30 unit (5,885L) + 15 integ (2,770L)** | **W2–W5** | **27,460** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
