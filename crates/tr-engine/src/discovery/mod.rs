@@ -1,6 +1,14 @@
 //! Discovery policy shared by DHT, LPD, and tracker integration.
 
 pub mod blocklist;
+pub mod dht;
+mod dht_krpc;
+mod dht_persist;
+mod dht_search;
+mod dht_table;
+
+#[cfg(test)]
+mod dht_tests;
 
 use std::net::SocketAddr;
 
@@ -66,6 +74,10 @@ impl DiscoveryPolicy {
             binds,
             enabled,
         }
+    }
+
+    pub(super) const fn profile(self) -> PrivacyProfile {
+        self.profile
     }
 
     pub const fn enabled(self) -> DiscoveryToggles {

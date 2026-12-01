@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 278,
-    "loc_budget": 48785,
+    "rs_files": 279,
+    "loc_budget": 49060,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1280,6 +1280,10 @@
         {
           "path": "crates/tr-engine/src/discovery/dht_krpc.rs",
           "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_search.rs",
+          "loc": 275
         },
         {
           "path": "crates/tr-engine/src/discovery/dht_persist.rs",
