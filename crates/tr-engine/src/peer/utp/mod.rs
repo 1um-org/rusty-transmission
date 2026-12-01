@@ -1,0 +1,129 @@
+//! Channels and ownership boundaries for the session's uTP multiplexer.
+
+use std::io;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use bytes::Bytes;
+use tokio::sync::mpsc;
+
+use crate::seams::RngMode;
+
+pub const UTP_IN_FLIGHT_LIMIT: usize = 12 * 1024 * 1024;
+pub const MAX_UTP_CONNECTIONS: usize = 3000;
+pub const UTP_INTERVAL: Duration = Duration::from_millis(50);
+pub const UTP_MIN_TICK: Duration = Duration::from_millis(25);
+pub const UTP_MAX_TICK: Duration = Duration::from_millis(75);
+pub const UTP_COMMAND_CAPACITY: usize = 256;
+pub const UTP_STREAM_CAPACITY: usize = 32;
+
+/// Assigned by the mux. Independent of the remote peer's 16-bit wire connection ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct UtpConnectionId(pub u64);
+
+#[derive(Debug)]
+pub enum UtpStreamCmd {
+    Write(Bytes),
+    ReadDrained,
+    Close,
+}
+
+#[derive(Debug)]
+pub struct UtpCommand {
+    pub conn_id: UtpConnectionId,
+    pub command: UtpStreamCmd,
+}
+
+pub type UtpCommandTx = mpsc::Sender<UtpCommand>;
+pub type UtpCommandRx = mpsc::Receiver<UtpCommand>;
+
+pub fn command_channel() -> (UtpCommandTx, UtpCommandRx) {
+    mpsc::channel(UTP_COMMAND_CAPACITY)
+}
+
+/// Peer I/O owns this stream half. The mux owns the receive-data sender.
+#[derive(Debug)]
+pub struct UtpStream {
+    conn_id: UtpConnectionId,
+    rx: mpsc::Receiver<Bytes>,
+    cmd_tx: UtpCommandTx,
+}
+
+impl UtpStream {
+    pub fn channel(conn_id: UtpConnectionId, cmd_tx: UtpCommandTx) -> (Self, mpsc::Sender<Bytes>) {
+        let (tx, rx) = mpsc::channel(UTP_STREAM_CAPACITY);
+        (
+            Self {
+                conn_id,
+                rx,
+                cmd_tx,
+            },
+            tx,
+        )
+    }
+
+    pub const fn id(&self) -> UtpConnectionId {
+        self.conn_id
+    }
+
+    pub async fn recv(&mut self) -> Option<Bytes> {
+        self.rx.recv().await
+    }
+
+    pub fn try_recv(&mut self) -> Result<Bytes, mpsc::error::TryRecvError> {
+        self.rx.try_recv()
+    }
+
+    pub fn try_write(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
+        self.send(UtpStreamCmd::Write(bytes))
+    }
+
+    /// Signal after delivering rate-limited data to the application, not when first buffering it.
+    pub fn read_drained(&self) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
+        self.send(UtpStreamCmd::ReadDrained)
+    }
+
+    pub fn close(&self) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
+        self.send(UtpStreamCmd::Close)
+    }
+
+    fn send(&self, command: UtpStreamCmd) -> Result<(), mpsc::error::TrySendError<UtpCommand>> {
+        self.cmd_tx.try_send(UtpCommand {
+            conn_id: self.conn_id,
+            command,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub enum UtpEvent {
+    Connected {
+        stream: UtpStream,
+        remote: SocketAddr,
+        incoming: bool,
+    },
+    Readable(UtpConnectionId),
+    Reset(UtpConnectionId),
+    TimedOut(UtpConnectionId),
+    Closed(UtpConnectionId),
+}
+
+/// Implemented by the protocol mux. All methods run synchronously on the session actor.
+pub trait UtpMux {
+    fn tick(&mut self, now_ms: u64);
+    fn drain_events(&mut self) -> Vec<UtpEvent>;
+    fn utp_read_drained(&mut self, conn_id: UtpConnectionId);
+
+    fn next_tick_delay(rng: &mut RngMode) -> io::Result<Duration>
+    where
+        Self: Sized,
+    {
+        next_tick_delay(rng)
+    }
+}
+
+/// Draw a fresh delay for each single-shot tick.
+pub fn next_tick_delay(rng: &mut RngMode) -> io::Result<Duration> {
+    let offset = rng.next_u64()? % 51;
+    Ok(UTP_MIN_TICK + Duration::from_millis(offset))
+}

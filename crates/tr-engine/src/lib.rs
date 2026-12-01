@@ -13,6 +13,8 @@ pub mod log;
 #[doc(hidden)]
 pub mod net;
 #[doc(hidden)]
+pub mod peer;
+#[doc(hidden)]
 pub mod seams;
 #[doc(hidden)]
 pub mod spawner;
