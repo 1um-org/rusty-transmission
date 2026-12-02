@@ -77,3 +77,31 @@ path = "fuzz_targets/tracker_udp.rs"
 doc = false
 test = false
 bench = false
+
+[[bin]]
+name = "dht_msg"
+path = "fuzz_targets/dht_msg.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "blocklist"
+path = "fuzz_targets/blocklist.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "clients"
+path = "fuzz_targets/clients.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "wildmat_url"
+path = "fuzz_targets/wildmat_url.rs"
+doc = false
+test = false
+bench = false
