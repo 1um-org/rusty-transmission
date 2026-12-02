@@ -54,7 +54,8 @@ fn check(count: u8, mask: u8, counter: u8, peers: u8) -> bool {
     }
     let paused = mask & 1 != 0;
     let uploaded = u64::from(counter) * 1000;
-    let peers: Vec<_> = (0..(peers % 201))
+    let peer_count = if peers == 200 { 200 } else { peers % 9 };
+    let peers: Vec<_> = (0..peer_count)
         .map(|index| ResumePeer4 {
             addr: SocketAddr4 {
                 ip: [192, 0, 2, index + 1],

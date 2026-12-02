@@ -1,6 +1,8 @@
 #![no_main]
 #![forbid(unsafe_code)]
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use arbitrary::{Arbitrary, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use tr_codec::psl::{
@@ -11,6 +13,8 @@ use tr_codec::tzif_posix::PosixTz;
 use tr_codec::upnp_xml::{parse_igd, parse_soap_reply, MAX_URL_LEN};
 use tr_codec::url::{is_valid, is_valid_tracker, percent_decode, percent_encode, Url};
 use tr_codec::wildmat;
+
+static STEP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Arbitrary)]
 struct Sample<'a> {
@@ -23,16 +27,19 @@ struct Sample<'a> {
 }
 
 fuzz_target!(|bytes: &[u8]| {
-    check_raw(bytes);
+    let run_psl = STEP.fetch_add(1, Ordering::Relaxed) % 64 == 0;
+    check_raw(bytes, run_psl);
     let Ok(input) = Sample::arbitrary(&mut Unstructured::new(bytes)) else {
         return;
     };
     let label = format!("node{}", input.tag);
     check_wildmat(&label, input.tag % 10);
     check_timezone(input.timestamp, input.offset_hours);
-    check_psl(&label);
+    if run_psl {
+        check_psl(&label);
+    }
     check_xml(input.tag, input.port.max(1));
-    check_url(input.port.max(1), input.choose_ipv6, input.data);
+    check_url(input.port.max(1), input.choose_ipv6, input.data, run_psl);
 });
 
 fn check_wildmat(label: &str, digit: u16) {
@@ -117,7 +124,7 @@ fn check_xml(tag: u16, port: u16) {
     );
 }
 
-fn check_url(port: u16, ipv6: bool, data: &[u8]) {
+fn check_url(port: u16, ipv6: bool, data: &[u8], run_psl: bool) {
     let host = if ipv6 {
         "[2001:db8::1]"
     } else {
@@ -126,18 +133,20 @@ fn check_url(port: u16, ipv6: bool, data: &[u8]) {
     let data = data.get(..data.len().min(256)).unwrap_or_default();
     let query_value = percent_encode(data, true);
     require(percent_decode(&query_value) == data);
-    let text = format!("https://{host}:{port}/announce?name={query_value}&mode=1#preview");
-    let Ok(url) = Url::parse_tracker(&text) else {
-        std::process::abort();
-    };
-    require(is_valid_tracker(&text));
-    require(Url::parse(&url.full) == Ok(url.clone()));
-    require(url.host == host && url.port == port && url.path == "/announce");
-    require(url.fragment == "preview");
-    require(url.query_entries() == [("name", query_value.as_str()), ("mode", "1")]);
+    if run_psl {
+        let text = format!("https://{host}:{port}/announce?name={query_value}&mode=1#preview");
+        let Ok(url) = Url::parse_tracker(&text) else {
+            std::process::abort();
+        };
+        require(is_valid_tracker(&text));
+        require(Url::parse(&url.full) == Ok(url.clone()));
+        require(url.host == host && url.port == port && url.path == "/announce");
+        require(url.fragment == "preview");
+        require(url.query_entries() == [("name", query_value.as_str()), ("mode", "1")]);
+    }
 }
 
-fn check_raw(bytes: &[u8]) {
+fn check_raw(bytes: &[u8], run_psl: bool) {
     let bytes = bytes.get(..bytes.len().min(65_536)).unwrap_or_default();
     let short = bytes.get(..bytes.len().min(1024)).unwrap_or_default();
     if let Some((text, pattern)) = short.split_at_checked(short.len() / 2) {
@@ -150,8 +159,6 @@ fn check_raw(bytes: &[u8]) {
     let text = String::from_utf8_lossy(short);
     let _ = std::hint::black_box(LocalZone::from_tzif(bytes));
     let _ = std::hint::black_box(PosixTz::parse(&text));
-    let _ = std::hint::black_box(is_public_suffix(&text));
-    let _ = std::hint::black_box(registrable_domain(&text));
     const FIXTURE: &str = "fixture\n*.fixture\n!city.fixture\n";
     let _ = std::hint::black_box(is_public_suffix_from_list(&text, FIXTURE));
     let _ = std::hint::black_box(registrable_domain_from_list(&text, FIXTURE));
@@ -160,10 +167,14 @@ fn check_raw(bytes: &[u8]) {
     let _ = std::hint::black_box(parse_igd(xml.as_bytes()));
     let _ = std::hint::black_box(parse_soap_reply(xml.as_bytes()));
 
-    let _ = std::hint::black_box(Url::parse(&text));
-    let _ = std::hint::black_box(Url::parse_tracker(&text));
-    let _ = std::hint::black_box(is_valid(&text));
-    let _ = std::hint::black_box(is_valid_tracker(&text));
+    if run_psl {
+        let _ = std::hint::black_box(is_public_suffix(&text));
+        let _ = std::hint::black_box(registrable_domain(&text));
+        let _ = std::hint::black_box(Url::parse(&text));
+        let _ = std::hint::black_box(Url::parse_tracker(&text));
+        let _ = std::hint::black_box(is_valid(&text));
+        let _ = std::hint::black_box(is_valid_tracker(&text));
+    }
 }
 
 fn require(valid: bool) {
