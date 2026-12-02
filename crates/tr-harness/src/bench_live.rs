@@ -109,13 +109,7 @@ impl Daemon {
             id: 0,
             legacy: launch.target == Target::Reference,
         };
-        daemon.port = docker(Command::new("docker").args(["port", &daemon.name, "9091/tcp"]))?
-            .parse()
-            .map_err(error)?;
-        ensure(
-            daemon.port.ip().is_loopback(),
-            "daemon published RPC outside loopback",
-        )?;
+        daemon.port = super::peers::rpc_endpoint(&daemon.name)?;
         let until = tokio::time::Instant::now() + Duration::from_secs(30);
         loop {
             match daemon

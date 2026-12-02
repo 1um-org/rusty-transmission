@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write as _;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -260,4 +260,30 @@ fn endpoint(daemon: &Daemon) -> Result<SocketAddrV4, HarnessError> {
         "seeder is outside the private fixture bridge",
     )?;
     Ok(SocketAddrV4::new(address, 51413))
+}
+
+pub(super) fn rpc_endpoint(name: &str) -> Result<SocketAddr, HarnessError> {
+    if let Ok(raw) = docker(Command::new("docker").args(["port", name, "9091/tcp"]))
+        && let Some(first) = raw.lines().next()
+        && let Ok(addr) = first.trim().parse::<SocketAddr>()
+    {
+        ensure(
+            addr.ip().is_loopback(),
+            "daemon published RPC outside loopback",
+        )?;
+        return Ok(addr);
+    }
+    let ip: IpAddr = docker(Command::new("docker").args([
+        "inspect",
+        "--format",
+        "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+        name,
+    ]))?
+    .parse()
+    .map_err(error)?;
+    ensure(
+        !ip.is_unspecified() && !ip.is_multicast(),
+        "daemon container IP is unusable",
+    )?;
+    Ok(SocketAddr::new(ip, 9091))
 }
