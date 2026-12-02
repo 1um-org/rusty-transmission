@@ -101,7 +101,7 @@ pub mod ssha1 {
 
 /// Oakley Group 1 768-bit Diffie-Hellman key exchange for BitTorrent MSE/PE.
 pub mod dh768 {
-    use crypto_bigint::{U768, const_monty_params, modular::ConstMontyForm};
+    use crypto_bigint::{U192, U768, const_monty_params, modular::ConstMontyForm};
 
     use super::Sha1Hasher;
     use crate::CodecError;
@@ -113,6 +113,7 @@ pub mod dh768 {
     );
 
     type Monty768 = ConstMontyForm<OakleyPrime, { U768::LIMBS }>;
+    const GEN_2: Monty768 = Monty768::new(&U768::from_u8(2));
 
     /// 768-bit DH keypair backed by a 160-bit private exponent.
     #[derive(Clone)]
@@ -127,20 +128,20 @@ pub mod dh768 {
             Self { priv_key }
         }
 
-        fn priv_exp(&self) -> U768 {
-            let mut padded_priv = [0u8; 96];
-            if let Some(tail) = padded_priv.get_mut(76..) {
+        fn priv_exp(&self) -> U192 {
+            let mut padded_priv = [0u8; 24];
+            if let Some(tail) = padded_priv.get_mut(4..) {
                 tail.copy_from_slice(&self.priv_key);
             }
-            U768::from_be_slice(&padded_priv)
+            U192::from_be_slice(&padded_priv)
         }
 
         /// Computes `2^priv_key mod P` as 96 big-endian bytes.
         #[must_use]
         pub fn public_key(&self) -> [u8; 96] {
             let exp = self.priv_exp();
-            Monty768::new(&U768::from_u8(2))
-                .pow(&exp)
+            GEN_2
+                .pow_bounded_exp(&exp, 160)
                 .retrieve()
                 .to_be_bytes()
                 .into()
@@ -154,7 +155,7 @@ pub mod dh768 {
             let base = U768::from_be_slice(peer_pub);
             let exp = self.priv_exp();
             Ok(Monty768::new(&base)
-                .pow(&exp)
+                .pow_bounded_exp(&exp, 160)
                 .retrieve()
                 .to_be_bytes()
                 .into())
