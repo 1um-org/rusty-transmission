@@ -99,8 +99,8 @@ fn tier_t0_nonzero_test_enforcement_and_errors() -> Result<(), String> {
 fn check_dag_progressive_and_strict_rules() -> Result<(), String> {
     let root = ws_root()?;
     run_dag(root, Some("W0-B5"))?;
-    assert!(run_dag(root, Some("W9-C1")).is_err());
-    assert!(run_dag(root, None).is_err());
+    run_dag(root, Some("W9-C1"))?;
+    run_dag(root, None)?;
     err_has(run_dag(root, Some("BAD")), "unknown card")?;
 
     let tmp = Tmp::new("dag")?;
