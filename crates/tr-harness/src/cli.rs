@@ -209,3 +209,41 @@ fn number<T: std::str::FromStr>(value: &OsString, flag: &str) -> Result<T, Harne
 fn argument(message: impl Into<String>) -> HarnessError {
     HarnessError::Argument(message.into())
 }
+
+/// Duration for the in-process soak.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoakOpts {
+    pub hours: u64,
+}
+
+impl Default for SoakOpts {
+    fn default() -> Self {
+        Self { hours: 24 }
+    }
+}
+
+/// Sample count and optional port-baseline selection for the benchmark.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BenchOpts {
+    pub runs: u32,
+    /// An explicit override. The runner selects the pinned baseline by default.
+    pub port_image: Option<OsString>,
+    pub waive_port_bench: bool,
+}
+
+impl Default for BenchOpts {
+    fn default() -> Self {
+        Self {
+            runs: 7,
+            port_image: None,
+            waive_port_bench: false,
+        }
+    }
+}
+
+/// A user-supplied torrent path or a request for the isolated selftest.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RealTorrentOpts {
+    pub torrent: Option<std::path::PathBuf>,
+    pub local_selftest: bool,
+}

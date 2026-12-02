@@ -1,0 +1,23 @@
+[package]
+name = "tr-fuzz"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-2.0-only OR GPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+tr-codec = { version = "0.1.0", path = "../crates/tr-codec" }
+libfuzzer-sys = "=0.4.13"
+arbitrary = { version = "=1.5.0", features = ["derive"] }
+
+[[bin]]
+name = "bencode"
+path = "fuzz_targets/bencode.rs"
+doc = false
+test = false
+bench = false

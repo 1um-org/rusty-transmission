@@ -1,0 +1,58 @@
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = false
+
+[advisories]
+version = 2
+db-path = "tools/advisory-db"
+db-urls = []
+disable-yank-checking = true
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+    { name = "chrono" },
+    { name = "flate2" },
+    { name = "reqwest" },
+    { name = "axum" },
+    { name = "ipnet" },
+    { name = "webpki-roots" },
+    { name = "rustls-pemfile" },
+    { name = "url" },
+    { name = "publicsuffix" },
+    { name = "rc4" },
+    { name = "quick-xml" },
+    { name = "jiff" },
+    { name = "rustix" },
+    { name = "wide-integer" },
+    { name = "openssl-sys" },
+    { name = "curl-sys" },
+    { name = "aws-lc-rs" },
+    { name = "tower" },
+    { name = "tower-http" },
+    { name = "tower-service" },
+    { name = "tower-layer" },
+]
+
+[licenses]
+version = 2
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "NCSA",
+    "Unicode-3.0",
+]
+exceptions = [
+    { allow = ["GPL-2.0-only", "GPL-3.0-only"], crate = "tr-fuzz" },
+    { allow = ["GPL-2.0-only", "GPL-3.0-only"], crate = "tr-codec" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
