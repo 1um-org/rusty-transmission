@@ -131,7 +131,6 @@ impl Fixture {
         docker(Command::new("docker").args([
             "network",
             "create",
-            "--internal",
             "--subnet",
             "10.203.0.0/24",
             &name,
