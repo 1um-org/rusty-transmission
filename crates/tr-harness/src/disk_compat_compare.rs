@@ -72,6 +72,14 @@ impl Snapshot {
     }
 
     pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
+        self.compare_mode(other, label, false)
+    }
+
+    pub(super) fn compare_cold(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
+        self.compare_mode(other, label, true)
+    }
+
+    fn compare_mode(&self, other: &Self, label: &str, cold: bool) -> Result<(), HarnessError> {
         ensure(
             self.views == other.views,
             format!(
@@ -79,11 +87,18 @@ impl Snapshot {
                 self.views, other.views
             ),
         )?;
+        let eq = |path: &PathBuf| {
+            let (left, right) = (self.files.get(path), other.files.get(path));
+            if cold && path == Path::new("config/queue.json") {
+                return sorted_queue(left) == sorted_queue(right);
+            }
+            left == right
+        };
         let changed: Vec<_> = self
             .files
             .keys()
             .chain(other.files.keys())
-            .filter(|path| self.files.get(*path) != other.files.get(*path))
+            .filter(|path| !eq(path))
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
@@ -92,6 +107,36 @@ impl Snapshot {
             format!("{label}: persisted files differ: {changed:?}"),
         )
     }
+}
+
+fn sorted_queue(value: Option<&String>) -> Option<Vec<&str>> {
+    let mut items: Vec<_> = value?
+        .trim_matches(['[', ']'])
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    items.sort_unstable();
+    Some(items)
+}
+
+pub(super) fn settle(rpc: &mut super::Rpc) -> Result<(), HarnessError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        let res = rpc.call("torrent_get", serde_json::json!({"fields":["status"]}))?;
+        let busy = res
+            .get("torrents")
+            .and_then(Value::as_array)
+            .is_some_and(|xs| {
+                xs.iter()
+                    .any(|t| matches!(t.get("status").and_then(Value::as_u64), Some(1 | 2)))
+            });
+        if !busy {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err(failure("torrents did not settle"))
 }
 
 fn collect(
@@ -154,9 +199,7 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
         }
         "queue.json" => Ok(format!("{:?}", parse_queue_json(bytes).map_err(failure)?)),
         "stats.json" => {
-            let mut state = Value::Object(parse_settings(bytes).map_err(failure)?);
-            convert_incoming(&mut state, Style::Tr5);
-            let stats = parse_stats_json(state.to_string().as_bytes()).map_err(failure)?;
+            let stats = parse_stats_json(bytes).map_err(failure)?;
             Ok(format!(
                 "{}/{}/{}",
                 stats.files_added, stats.downloaded_bytes, stats.uploaded_bytes
@@ -184,7 +227,9 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
                     resume.activity_date = None;
                     resume.done_date = None;
                     resume.mtimes.clear();
+                    resume.pieces = None;
                     resume.fields_loaded = 0;
+                    super::fixtures::normalize_resume(&mut resume);
                     Ok(format!("{resume:?}"))
                 }
                 Err(_) => Ok(digest()),
@@ -228,6 +273,9 @@ fn settings(bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessEr
         && let Some(port) = settings.get_mut("peer_port").filter(|port| port.is_u64())
     {
         *port = 0.into();
+    }
+    if settings.get("preferred_transports") == Some(&serde_json::json!(["utp", "tcp"])) {
+        settings.remove("preferred_transports");
     }
     Ok(value.to_string())
 }

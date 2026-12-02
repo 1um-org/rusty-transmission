@@ -6,10 +6,57 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::matrix::{Kind, Node, Trace};
+use super::matrix::{Case, Kind, Node, Round, Trace};
 use super::runtime::{DOWNLOADS, Swarm, wait};
 use super::transfer::{entry, verify_files};
 use super::{Data, FIXTURE, Result, ensure, fail};
+
+pub(super) fn stage_fixture(work: &Path, case: Case, round: Round) -> Result<()> {
+    if case.kind == Kind::Blocklist {
+        fs::write(
+            work.join("payload/blocklist.txt"),
+            b"test-fixture:192.0.2.10-192.0.2.20\n",
+        )?;
+    }
+    let mut routes = serde_json::Map::new();
+    match round.trace {
+        Trace::FaultedUdp => fs::write(
+            work.join("tracker-faults"),
+            br#"{"seed":7,"drop_per_mille":35,"reorder_per_mille":200,"reorder_delay_ms":25,"jitter_ms":12}"#,
+        )?,
+        Trace::Encryption { .. } | Trace::Transport { .. } => {
+            let seed_dials = matches!(round.trace, Trace::Encryption { seed_dials: true, .. });
+            let (dials, accepts) = if seed_dials {
+                (round.seeders, round.leechers)
+            } else {
+                (round.leechers, round.seeders)
+            };
+            for node in dials {
+                routes.insert(
+                    node.ip().into(),
+                    json!(accepts.iter().map(|node| node.ip()).collect::<Vec<_>>()),
+                );
+            }
+        }
+        _ if case.kind == Kind::Pex => {
+            if let [bridge, leaf] = round.leechers {
+                routes.insert(
+                    bridge.ip().into(),
+                    json!(round.seeders.iter().map(|node| node.ip()).collect::<Vec<_>>()),
+                );
+                routes.insert(leaf.ip().into(), json!([bridge.ip()]));
+            }
+        }
+        _ => {}
+    }
+    if !routes.is_empty() {
+        fs::write(
+            work.join("tracker-routes.json"),
+            serde_json::to_vec(&routes).map_err(std::io::Error::other)?,
+        )?;
+    }
+    Ok(())
+}
 
 pub(super) fn configure(kind: Kind, trace: Trace, settings: &mut Value) {
     if matches!(kind, Kind::Queue | Kind::QueueVerify) {
@@ -60,19 +107,43 @@ pub(super) fn before_start(
     Ok(())
 }
 
+pub(super) fn apply_started(swarm: &Swarm, node: Node, trace: Trace, seed: bool) -> Result<()> {
+    if let Trace::Transport { seeder, leecher } = trace {
+        let pref = if seed { seeder } else { leecher };
+        swarm.rpc(node, "session_set", &json!({"preferred_transports": pref}))?;
+    } else if let Trace::Webseed(with_peer) = trace
+        && !seed
+    {
+        swarm.http(
+            8080,
+            if with_peer {
+                "/_admin/set?rate=150000"
+            } else {
+                "/_admin/set?rate=0"
+            },
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn watch_add(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
     swarm.push(node, &data.torrent, "/tmp/watch.torrent")?;
     swarm.exec(node, &["cp", "/tmp/watch.torrent", "/watch/.incoming"])?;
     swarm.exec(node, &["mv", "/watch/.incoming", "/watch/fixture.torrent"])?;
-    wait(Duration::from_secs(45), || {
-        let row = entry(swarm, node, data, &["status"])?;
-        Ok(row
+    let status = || -> Result<Option<u64>> {
+        Ok(entry(swarm, node, data, &["status"])?
             .get("status")
-            .and_then(Value::as_u64)
-            .is_some_and(|value| value != 1 && value != 2))
+            .and_then(Value::as_u64))
+    };
+    wait(Duration::from_secs(45), || {
+        Ok(status()?.is_some_and(|v| v != 1 && v != 2))
     })?;
     action(swarm, node, data, "torrent_stop")?;
-    action(swarm, node, data, "torrent_start")
+    wait(Duration::from_secs(15), || Ok(status()? == Some(0)))?;
+    action(swarm, node, data, "torrent_start")?;
+    wait(Duration::from_secs(15), || {
+        Ok(status()?.is_some_and(|v| v != 0))
+    })
 }
 
 pub(super) fn after_transfer(
@@ -128,26 +199,17 @@ pub(super) fn after_transfer(
             })?;
         }
         Kind::Remove => {
-            swarm.rpc(
-                node,
-                "torrent_remove",
-                &json!({"ids":[data.hash],"delete_local_data":false}),
-            )?;
+            let keep = json!({"ids":[data.hash],"delete_local_data":false});
+            swarm.rpc(node, "torrent_remove", &keep)?;
             ensure(
                 entry(swarm, node, data, &["name"])?.is_null(),
                 "remove retained torrent",
             )?;
             verify_files(swarm, node, work, DOWNLOADS, data)?;
-            swarm.rpc(
-                node,
-                "torrent_add",
-                &json!({"filename":"/tmp/fixture.torrent","paused":true}),
-            )?;
-            swarm.rpc(
-                node,
-                "torrent_remove",
-                &json!({"ids":[data.hash],"delete_local_data":true}),
-            )?;
+            let add = json!({"filename":"/tmp/fixture.torrent","paused":true});
+            swarm.rpc(node, "torrent_add", &add)?;
+            let purge = json!({"ids":[data.hash],"delete_local_data":true});
+            swarm.rpc(node, "torrent_remove", &purge)?;
             swarm.exec(
                 node,
                 &["test", "!", "-e", &format!("{DOWNLOADS}/{}", data.root)],

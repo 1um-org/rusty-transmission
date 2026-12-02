@@ -48,9 +48,10 @@ impl SessionActor {
         if let Err(error) = self.start_verify() {
             log::debug!("Verify could not start: {error}");
         }
+        let now_unix = self.inbox.seams.clock.now_unix();
+        self.promote_queued(now_unix);
         self.pulse_peer_bandwidth();
         self.dial_peers();
-        let now_unix = self.inbox.seams.clock.now_unix();
         let (due, expired) = self.network.discovery.upkeep(now_unix, now.into_std());
         for outcome in expired {
             self.tracker_udp_result(outcome);

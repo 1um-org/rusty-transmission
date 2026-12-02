@@ -83,6 +83,7 @@ fn write(mailbox: &PeerIoMailbox, bytes: Bytes) -> TestResult {
         PeerIoCommand::Write {
             data: bytes,
             upload_credit: 0,
+            is_piece: false,
         },
     )?;
     Ok(())

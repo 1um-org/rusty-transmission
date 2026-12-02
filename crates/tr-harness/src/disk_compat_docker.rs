@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
@@ -20,6 +20,8 @@ use crate::HarnessError;
 use crate::oracle::{self, BindMount, LaunchOptions, Target};
 
 use super::{ensure, failure};
+
+const IP_FMT: &str = "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}";
 
 pub(super) struct Sandbox {
     pub(super) root: PathBuf,
@@ -44,7 +46,7 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
-        cleanup(&["network", "rm", &self.network]);
+        let _ = docker(&["network", "rm", &self.network]);
         let _ = fs::remove_dir_all(&self.root);
     }
 }
@@ -90,22 +92,15 @@ impl Daemon {
         let user = format!("{}:{}", stat.uid(), stat.gid());
         let platform = image_platform(target, &options, env)?;
         if let Err(error) = output(command(target, &options, &user, &platform, env)?) {
-            cleanup(&["rm", "--force", &name]);
+            let _ = docker(&["rm", "--force", &name]);
             return Err(error);
         }
         Ok(Self { name })
     }
 
     pub(super) fn connect(&self) -> Result<Rpc, HarnessError> {
-        let endpoint: SocketAddr = docker(&["port", &self.name, "9091/tcp"])?
-            .parse()
-            .map_err(failure)?;
-        ensure(
-            endpoint.ip().is_loopback(),
-            "disk fixture RPC must stay on loopback",
-        )?;
         let mut rpc = Rpc {
-            endpoint,
+            endpoint: container_endpoint(&self.name)?,
             id: 0,
             token: None,
         };
@@ -135,7 +130,7 @@ impl Daemon {
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        cleanup(&["rm", "--force", &self.name]);
+        let _ = docker(&["rm", "--force", &self.name]);
     }
 }
 
@@ -145,14 +140,9 @@ pub(super) fn image_platform(
     env: &EnvMode,
 ) -> Result<String, HarnessError> {
     let img = options.image.clone().unwrap_or_else(|| target.image(env));
-    let image = img.to_string_lossy();
-    let platform = docker(&[
-        "image",
-        "inspect",
-        "--format",
-        "{{.Os}}/{{.Architecture}}",
-        &image,
-    ])?;
+    let img = img.to_string_lossy();
+    let args = ["image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", &img];
+    let platform = docker(&args)?;
     ensure(
         platform.contains('/'),
         format!("unexpected Docker platform: {platform}"),
@@ -177,9 +167,8 @@ pub(super) fn command(
         user,
         "--publish",
         "127.0.0.1::9091",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
     ]);
+    command.args(["--cap-drop=ALL", "--security-opt=no-new-privileges"]);
     // Keep the stopped container until its exit status has been checked.
     command.args(base.get_args().skip(1).filter(|arg| *arg != "--rm"));
     Ok(command)
@@ -202,10 +191,7 @@ impl Rpc {
         let (mut status, mut token, mut bytes) = runtime.block_on(self.exchange(body.clone()))?;
         if status == StatusCode::CONFLICT {
             self.token = token.take();
-            ensure(
-                self.token.is_some(),
-                "missing disk fixture RPC session token",
-            )?;
+            ensure(self.token.is_some(), "missing RPC session token")?;
             (status, _, bytes) = runtime.block_on(self.exchange(body))?;
         }
         ensure(
@@ -227,7 +213,7 @@ impl Rpc {
         &self,
         body: Bytes,
     ) -> Result<(StatusCode, Option<String>, Bytes), HarnessError> {
-        let response = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::time::timeout(Duration::from_secs(4), async {
             let socket = TcpStream::connect(self.endpoint).await?;
             let (mut sender, connection) =
                 hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -263,15 +249,32 @@ impl Rpc {
                 result = connection => { result.map_err(failure)?; read.await }
             }
         })
-        .await;
-        response.map_err(failure)?
+        .await
+        .map_err(failure)?
     }
 }
 
+fn container_endpoint(name: &str) -> Result<SocketAddr, HarnessError> {
+    if let Ok(raw) = docker(&["port", name, "9091/tcp"])
+        && let Some(first) = raw.lines().next()
+        && let Ok(addr) = first.trim().parse::<SocketAddr>()
+    {
+        ensure(addr.ip().is_loopback(), "disk RPC must stay on loopback")?;
+        return Ok(addr);
+    }
+    let raw = docker(&["inspect", "--format", IP_FMT, name])?;
+    let ip: IpAddr = raw.trim().parse().map_err(failure)?;
+    ensure(
+        !ip.is_unspecified() && !ip.is_multicast(),
+        "bad container IP",
+    )?;
+    Ok(SocketAddr::new(ip, 9091))
+}
+
 fn docker(args: &[&str]) -> Result<String, HarnessError> {
-    let mut command = Command::new("docker");
-    command.args(args);
-    output(command)
+    let mut cmd = Command::new("docker");
+    cmd.args(args);
+    output(cmd)
 }
 
 fn output(mut command: Command) -> Result<String, HarnessError> {
@@ -281,16 +284,6 @@ fn output(mut command: Command) -> Result<String, HarnessError> {
         result.status.success(),
         format!("Docker exited {}: {}", result.status, stderr.trim()),
     )?;
-    Ok(String::from_utf8(result.stdout)
-        .map_err(failure)?
-        .trim()
-        .to_owned())
-}
-
-fn cleanup(args: &[&str]) {
-    let _ = Command::new("docker")
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    let stdout = String::from_utf8(result.stdout).map_err(failure)?;
+    Ok(stdout.trim().to_owned())
 }

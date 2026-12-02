@@ -18,14 +18,14 @@ use super::failure;
 pub(super) fn prepare(stage: &Path) -> Result<(), HarnessError> {
     let config = stage.join("config");
     let downloads = stage.join("downloads");
-    for directory in [
-        config.join("torrents"),
-        config.join("resume"),
-        config.join("blocklists"),
-        downloads.join("incomplete"),
-        downloads.join("multi"),
+    for dir in [
+        "config/torrents",
+        "config/resume",
+        "config/blocklists",
+        "downloads/incomplete",
+        "downloads/multi",
     ] {
-        fs::create_dir_all(directory)?;
+        fs::create_dir_all(stage.join(dir))?;
     }
     write_json(
         &config.join("settings.json"),
@@ -114,7 +114,7 @@ pub(super) fn cold(stage: &Path, index: u8) -> Result<(), HarnessError> {
             let mut value = Value::Object(parse_settings(&fs::read(&path)?).map_err(failure)?);
             let settings = value
                 .as_object_mut()
-                .ok_or_else(|| failure("expected settings object"))?;
+                .ok_or_else(|| failure("bad settings"))?;
             settings.insert("speed-limit-down".into(), 91.into());
             if index == 2 {
                 settings.extend([
@@ -139,15 +139,12 @@ pub(super) fn cold(stage: &Path, index: u8) -> Result<(), HarnessError> {
             )?;
             fs::write(catalog.join("ignored.torrent"), b"fixture text")?;
             if index == 4 {
-                fs::write(
-                    config.join("resume/0000000000000000000000000000000000000001.resume"),
-                    b"de",
-                )?;
-                fs::write(
-                    config.join("resume/0000000000000000000000000000000000000002.resume"),
-                    b"d",
-                )?;
-                fs::write(config.join("resume/ignored.resume"), b"fixture text")?;
+                let r = config.join("resume");
+                let bad =
+                    |n: u8| r.join(format!("000000000000000000000000000000000000000{n}.resume"));
+                fs::write(bad(1), b"de")?;
+                fs::write(bad(2), b"d")?;
+                fs::write(r.join("ignored.resume"), b"fixture text")?;
                 fs::write(config.join("stats.json"), b"{")?;
                 fs::write(config.join("bandwidth-groups.json"), b"{")?;
             }
@@ -157,21 +154,43 @@ pub(super) fn cold(stage: &Path, index: u8) -> Result<(), HarnessError> {
     Ok(())
 }
 
+pub(super) fn normalize_resume(r: &mut tr_codec::resume::ResumeData) {
+    use tr_codec::resume::SpeedLimitResume;
+    r.downloaded = r.downloaded.filter(|&v| v != 0);
+    r.uploaded = r.uploaded.filter(|&v| v != 0);
+    r.corrupt = r.corrupt.filter(|&v| v != 0);
+    r.seconds_downloading = r.seconds_downloading.filter(|&v| v != 0);
+    r.seconds_seeding = r.seconds_seeding.filter(|&v| v != 0);
+    r.bandwidth_priority = r.bandwidth_priority.filter(|&v| v != 0);
+    r.max_peers = r.max_peers.filter(|&v| v != 50);
+    r.sequential_download = r.sequential_download.filter(|&v| v);
+    r.sequential_download_from_piece = r.sequential_download_from_piece.filter(|&v| v != 0);
+    r.group = r.group.take().filter(|g| !g.is_empty());
+    r.dnd.retain(|d| *d);
+    r.file_priorities.retain(|p| *p != 0);
+    r.filenames.clear();
+    let sl = |s: Option<SpeedLimitResume>| {
+        s.filter(|v| (v.use_speed_limit, v.use_global_speed_limit) != (Some(false), Some(true)))
+    };
+    (r.speed_limit_down, r.speed_limit_up) = (sl(r.speed_limit_down), sl(r.speed_limit_up));
+    r.ratio_limit = r
+        .ratio_limit
+        .filter(|v| (v.ratio_limit, v.ratio_mode) != (Some(2.0), Some(0)));
+    r.idle_limit = r
+        .idle_limit
+        .filter(|v| (v.idle_limit, v.idle_mode) != (Some(30), Some(0)));
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-    use std::net::SocketAddr;
-    use std::path::PathBuf;
-    use std::time::Duration;
-
+    use std::{collections::BTreeSet, net::SocketAddr, path::PathBuf, time::Duration};
     use tr_codec::bencode::{BencValue, MAX_DEPTH_TRACKER, decode};
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
     use tr_codec::{CompactAddr, Port};
     use tr_engine::discovery::dht::{DhtConfig, DhtHandle};
     use tr_engine::discovery::{DiscoveryPolicy, DiscoveryToggles};
     use tr_engine::disk::confined_fs::ConfinedDir;
-    use tr_engine::net::bind::BindAddresses;
-    use tr_engine::net::udp_mux::{UdpOutPacket, UdpTx};
+    use tr_engine::net::{bind::BindAddresses, udp_mux::UdpTx};
     use tr_engine::spawner::{DnsProcPool, ReactorTasks};
     use tr_engine::{ClockMode, EngineSeams, ManualClock, PrivacyProfile, RngMode};
 
@@ -187,7 +206,7 @@ mod tests {
         let dir = ConfinedDir::open_root(temp.path(), profile).map_err(failure)?;
         let state = temp.path().join("dht.dat");
         fs::write(&state, dht_seed())?;
-        let config = || -> Result<DhtConfig, HarnessError> {
+        let cfg = || -> Result<DhtConfig, HarnessError> {
             Ok(DhtConfig {
                 port: Port::new(6881).map_err(failure)?,
                 bootstrap_file: PathBuf::new(),
@@ -210,16 +229,9 @@ mod tests {
             ..EngineSeams::default()
         };
         let mut start = |tx| {
-            DhtHandle::start(
-                config()?,
-                &seams,
-                policy,
-                tx,
-                peers.clone(),
-                &mut tasks,
-                &mut dns,
-            )
-            .map_err(failure)
+            let c = cfg()?;
+            DhtHandle::start(c, &seams, policy, tx, peers.clone(), &mut tasks, &mut dns)
+                .map_err(failure)
         };
         let empty = start(udp.clone())?;
         assert!(!empty.shutdown_save(&dir, true).await.map_err(failure)?);
@@ -229,30 +241,27 @@ mod tests {
             .map(|index| SocketAddr::from(([127, 0, 0, 1], 6100 + index)))
             .collect();
         let handle = start(udp)?;
-        for &addr in &expected {
-            handle.add_node(addr);
-        }
+        expected.iter().for_each(|&addr| handle.add_node(addr));
         tokio::time::timeout(Duration::from_secs(5), async {
             let mut heard = BTreeSet::new();
             while heard != expected {
-                let UdpOutPacket {
-                    destination,
-                    payload,
-                } = outgoing
+                let pkt = outgoing
                     .recv()
                     .await
-                    .ok_or_else(|| failure("DHT transport stopped"))?;
-                let query = KrpcMessage::decode(&payload).map_err(failure)?;
-                let id = u8::try_from(destination.port().saturating_sub(6100)).map_err(failure)?;
+                    .ok_or_else(|| failure("DHT stopped"))?;
+                let query = KrpcMessage::decode(&pkt.payload).map_err(failure)?;
+                let id =
+                    u8::try_from(pkt.destination.port().saturating_sub(6100)).map_err(failure)?;
+                let body = KrpcBody::Reply(KrpcReply {
+                    id: [id; 20],
+                    ..KrpcReply::default()
+                });
                 let reply = KrpcMessage {
                     tid: query.tid,
-                    body: KrpcBody::Reply(KrpcReply {
-                        id: [id; 20],
-                        ..KrpcReply::default()
-                    }),
+                    body,
                 };
-                handle.handle_packet(destination, &reply.encode().map_err(failure)?);
-                heard.insert(destination);
+                handle.handle_packet(pkt.destination, &reply.encode().map_err(failure)?);
+                heard.insert(pkt.destination);
             }
             Ok::<(), HarnessError>(())
         })
@@ -266,13 +275,11 @@ mod tests {
             .ok_or_else(|| failure("no saved nodes"))?;
         let saved = CompactAddr::decode_v4(nodes).map_err(failure)?;
         assert!(saved.len() <= 300);
-        assert_eq!(
-            saved
-                .iter()
-                .map(|node| SocketAddr::from((node.ip, node.port)))
-                .collect::<BTreeSet<_>>(),
-            expected
-        );
+        let got: BTreeSet<_> = saved
+            .iter()
+            .map(|n| SocketAddr::from((n.ip, n.port)))
+            .collect();
+        assert_eq!(got, expected);
 
         let (fresh_udp, mut fresh_outgoing) = UdpTx::channel();
         let reloaded = start(fresh_udp)?;

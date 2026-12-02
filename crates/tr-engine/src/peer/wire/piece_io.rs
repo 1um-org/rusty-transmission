@@ -94,6 +94,10 @@ impl PieceIo {
         self.requests.len()
     }
 
+    pub fn is_pending(&self, request: &BlockRequest) -> bool {
+        self.requests.contains_key(request)
+    }
+
     /// A storage block can straddle two pieces. Each wire request stays within one piece.
     pub fn requests_for_block(&self, block: u32) -> impl Iterator<Item = BlockRequest> {
         let start = self.geometry.block_loc(block);

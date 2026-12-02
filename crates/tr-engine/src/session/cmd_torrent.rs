@@ -152,6 +152,12 @@ impl TorrentCommands<'_> {
             }
             changed.push(id);
         }
+        for (qid, qhash) in lifecycle.promote_queued(now) {
+            self.discovery
+                .announcer
+                .queue_event(qhash, AnnounceEvent::Started, now);
+            changed.push(qid);
+        }
         Ok(TorrentReply::changed(changed))
     }
 }

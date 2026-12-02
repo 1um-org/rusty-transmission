@@ -119,6 +119,12 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
             config.roots.validate(path)?;
         }
         rebind |= key == "peer_port" && values.get(key) != Some(value);
+        if key == "preferred_transports" && !patch.contains_key("utp_enabled") {
+            let has_utp = value
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("utp")));
+            values.insert("utp_enabled".to_owned(), Value::Bool(has_utp));
+        }
         values.insert(key.to_owned(), value.clone());
     }
     Ok(SettingsChange { raw, rebind })
@@ -222,6 +228,17 @@ pub fn apply(
         upload: state.alt_speeds.active_limit(Direction::Upload, ordinary),
     };
     config.raw_settings = raw;
+    sync_alt_speeds(config, state);
+}
+
+pub(crate) fn sync_alt_speeds(config: &mut EngineConfig, state: &mut StartupState) {
+    let active = state.alt_speeds.is_active();
+    if flag(&config.raw_settings, "alt_speed_enabled", false) != active
+        && let Some(map) = config.raw_settings.as_object_mut()
+    {
+        map.insert("alt_speed_enabled".into(), Value::Bool(active));
+        state.settings_dirty = true;
+    }
 }
 
 pub fn queue_config(raw: &Value) -> QueueConfig {

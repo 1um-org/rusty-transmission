@@ -3,7 +3,10 @@
 use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
+use bytes::Bytes;
 use http::HeaderMap;
+use tr_codec::geometry::{BlockInfo, FilePieceMap};
+use tr_codec::metainfo::TorrentFile;
 use tr_codec::{InfoHash, Port};
 
 use crate::discovery::announcer::{Announcer, Upkeep, filter_tracker_peers};
@@ -17,13 +20,16 @@ use crate::discovery::{DhtEvent, DiscoveryPolicy};
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{FetchOptions, fetch};
+use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::ip_cache::IpCache;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
+use crate::peer::BlockRequest;
 use crate::peer::utp::Mux;
+use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind, WebseedTicket};
 use crate::seams::PrivacyProfile;
 use crate::session::listeners::UdpIngress;
 use crate::spawner::DnsProcPool;
+use crate::torrent::TorrentId;
 
 pub struct DiscoveryMediator {
     pub policy: DiscoveryPolicy,
@@ -196,4 +202,69 @@ pub async fn pulse_portmap(
     portmap.pulse(gateway.as_ref()).await;
     let advertised = portmap.advertised_port();
     (portmap, advertised)
+}
+
+pub struct WebseedTask {
+    pub torrent: TorrentId,
+    pub url_idx: usize,
+    pub url: String,
+    pub ticket: WebseedTicket,
+    pub geometry: BlockInfo,
+    pub layout: FilePieceMap,
+    pub files: Vec<TorrentFile>,
+    pub blocks: Vec<(u32, BlockRequest)>,
+}
+
+pub async fn run_webseed_batch(
+    client: &HttpClient<'_>,
+    dns: &mut DnsProcPool,
+    task: &WebseedTask,
+    cookies: &[CookieEntry],
+    profile: PrivacyProfile,
+    now_unix: i64,
+) -> Result<Vec<u8>, EngineError> {
+    let seed = Webseed::new(WebseedKind::Bep19GetRight, &task.url)?;
+    let mut fetcher = HttpWebseedFetch {
+        seed: &seed,
+        client,
+        dns,
+        profile,
+        cookies,
+        now_unix,
+    };
+    let mut out = Vec::new();
+    for &(idx, req) in &task.blocks {
+        let data = fetcher
+            .fetch_block(task.geometry, &task.layout, &task.files, req)
+            .await?;
+        let len = u32::try_from(data.len()).map_err(|_| invalid_ws("webseed block too large"))?;
+        out.extend_from_slice(&idx.to_le_bytes());
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&data);
+    }
+    Ok(out)
+}
+
+fn invalid_ws(msg: &str) -> EngineError {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, msg).into()
+}
+
+pub fn decode_webseed_batch(mut buf: &[u8]) -> Result<Vec<(u32, Bytes)>, EngineError> {
+    let mut blocks = Vec::new();
+    while !buf.is_empty() {
+        let (head, rest) = buf
+            .split_at_checked(8)
+            .ok_or_else(|| invalid_ws("short webseed header"))?;
+        let (idx_b, len_b) = head
+            .split_at_checked(4)
+            .ok_or_else(|| invalid_ws("short index"))?;
+        let idx = u32::from_le_bytes(idx_b.try_into().map_err(|_| invalid_ws("bad index"))?);
+        let len = u32::from_le_bytes(len_b.try_into().map_err(|_| invalid_ws("bad len"))?) as usize;
+        let (data, tail) = rest
+            .split_at_checked(len)
+            .ok_or_else(|| invalid_ws("short webseed body"))?;
+        blocks.push((idx, Bytes::copy_from_slice(data)));
+        buf = tail;
+    }
+    Ok(blocks)
 }

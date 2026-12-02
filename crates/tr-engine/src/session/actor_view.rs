@@ -40,9 +40,8 @@ impl SessionActor {
                 .unwrap_or(u16::MAX),
         };
         let dir = self.inbox.config.config_dir.join("torrents");
-        let views: Vec<_> = state
-            .torrents
-            .torrents
+        let torrents = &state.torrents.torrents;
+        let views: Vec<_> = torrents
             .values()
             .map(|entry| {
                 let scope = BandwidthScope::Torrent(TorrentKey::from(entry.torrent.id));
@@ -53,6 +52,15 @@ impl SessionActor {
                     torrent_dir: &dir,
                     metrics: TorrentMetrics {
                         magnet: state.magnets.get(&entry.torrent.info_hash),
+                        swarm: {
+                            let mut s = self
+                                .network
+                                .book
+                                .swarm_stats(&self.network.manager, entry.torrent.id);
+                            s.webseeds_sending_to_us =
+                                self.work.webseeds.sending_to(entry.torrent.id);
+                            s
+                        },
                         queue_position: state.torrents.queue.get_pos(entry.torrent.id),
                         rate_download: self.rate(scope, Direction::Download),
                         rate_upload: self.rate(scope, Direction::Upload),
@@ -94,7 +102,7 @@ impl SessionActor {
             .state
             .bandwidth
             .rates(scope, direction, self.inbox.seams.clock.now_millis())
-            .map_or(0, |rates| rates.piece_bytes_per_second)
+            .map_or(0, |r| r.piece_bytes_per_second)
     }
 }
 

@@ -1,13 +1,8 @@
 //! Local discovery and port mapping workers.
 
-use super::actor_commands::object;
-use crate::bandwidth::GroupUpdate;
-use crate::session::EngineEvent;
 use std::collections::BTreeMap;
-use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
-use tr_codec::json::Value;
 
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout};
@@ -25,6 +20,7 @@ use super::{Completion, SessionActor, accepts_wire};
 
 #[derive(Default)]
 pub(super) struct LocalDiscovery {
+    pub(super) generation: u64,
     lpd_due: BTreeMap<InfoHash, i64>,
     portmap_cancel: Option<oneshot::Sender<()>>,
     portmap_busy: bool,
@@ -51,10 +47,10 @@ impl LocalDiscovery {
 }
 
 pub(super) enum LocalCompletion {
-    Lpd(Lpd, Option<(SocketAddr, Vec<u8>)>),
+    Lpd(u64, Lpd, Option<(SocketAddr, Vec<u8>)>),
     IpRoute(Option<super::actor_view::IpRouteDone>),
-    Gateway(Portmap, Result<Option<Gateway>, EngineError>),
-    Portmap(Portmap),
+    Gateway(u64, Portmap, Result<Option<Gateway>, EngineError>),
+    Portmap(u64, Portmap),
 }
 
 impl SessionActor {
@@ -70,11 +66,13 @@ impl SessionActor {
         {
             return;
         }
+        let generation = self.network.local.generation;
         if let Some(portmap) = self.network.discovery.portmap.take() {
             let queued = self
                 .work
-                .disk(DiskJobKind::Read, discover_gateway, |result| {
+                .disk(DiskJobKind::Read, discover_gateway, move |result| {
                     Completion::Local(Box::new(LocalCompletion::Gateway(
+                        generation,
                         portmap,
                         result.and_then(std::convert::identity),
                     )))
@@ -119,28 +117,30 @@ impl SessionActor {
                 .lpd_due
                 .insert(hash, now.saturating_add(LPD_TORRENT_INTERVAL_SECS));
         }
+        let generation = self.network.local.generation;
         let _ = self.work.spawn(async move {
             let packet = timeout(Duration::from_millis(500), lpd.recv())
                 .await
                 .ok()
                 .and_then(Result::ok);
-            Completion::Local(Box::new(LocalCompletion::Lpd(lpd, packet)))
+            Completion::Local(Box::new(LocalCompletion::Lpd(generation, lpd, packet)))
         });
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
+        let current = self.network.local.generation;
         match done {
             LocalCompletion::IpRoute(Some(done)) => self.finish_ip_route(done),
             LocalCompletion::IpRoute(None) => {}
-            LocalCompletion::Lpd(lpd, packet) => {
+            LocalCompletion::Lpd(generation, lpd, packet) if generation == current => {
                 self.network.discovery.lpd = Some(lpd);
                 if let Some((source, bytes)) = packet {
                     self.lpd_peers(source, &bytes);
                 }
             }
-            LocalCompletion::Gateway(mut portmap, gateway) => {
+            LocalCompletion::Gateway(generation, mut portmap, gateway) if generation == current => {
                 if self.work.closing || gateway.is_err() {
-                    self.finish_local(LocalCompletion::Portmap(portmap));
+                    self.finish_local(LocalCompletion::Portmap(generation, portmap));
                     return;
                 }
                 let gateway = gateway.ok().flatten();
@@ -152,14 +152,17 @@ impl SessionActor {
                         _ = cancelled => {}
                         () = portmap.pulse(gateway.as_ref()) => {}
                     }
-                    Completion::Local(Box::new(LocalCompletion::Portmap(portmap)))
+                    Completion::Local(Box::new(LocalCompletion::Portmap(generation, portmap)))
                 });
             }
-            LocalCompletion::Portmap(portmap) => {
+            LocalCompletion::Portmap(generation, portmap) if generation == current => {
                 self.network.discovery.portmap = Some(portmap);
                 self.network.local.portmap_cancel = None;
                 self.network.local.portmap_busy = false;
             }
+            LocalCompletion::Lpd(..)
+            | LocalCompletion::Gateway(..)
+            | LocalCompletion::Portmap(..) => {}
         }
     }
 
@@ -217,6 +220,51 @@ impl SessionActor {
             dht.announce_torrent(entry.torrent.info_hash, port, private);
         }
     }
+
+    pub(super) fn wire_options(&self) -> crate::peer::wire::WireOptions {
+        crate::peer::wire::WireOptions {
+            dht_enabled: self.network.discovery.dht.is_some(),
+            pex_enabled: super::settings::flag(
+                &self.inbox.config.raw_settings,
+                "pex_enabled",
+                true,
+            ),
+        }
+    }
+
+    pub(super) fn pulse_peer_bandwidth(&mut self) {
+        use crate::bandwidth::{BANDWIDTH_PERIOD_MS, Direction};
+        use crate::peer::io::grant_bandwidth;
+
+        let bandwidth = &mut self.inbox.state.bandwidth;
+        for dir in [Direction::Download, Direction::Upload] {
+            bandwidth.allocate(dir, BANDWIDTH_PERIOD_MS, &mut self.inbox.seams.rng);
+        }
+        let drop_peers: Vec<_> = self
+            .network
+            .peers_by_id
+            .keys()
+            .copied()
+            .filter(|&peer| {
+                self.network.book.mailbox(peer).is_none_or(|mailbox| {
+                    grant_bandwidth(bandwidth, peer, mailbox, u64::MAX, u64::MAX).is_err()
+                })
+            })
+            .collect();
+        drop_peers.into_iter().for_each(|p| self.disconnect(p));
+        let (options, now_ms) = (self.wire_options(), self.inbox.seams.clock.now_millis());
+        let state = &mut self.inbox.state;
+        let mut control = crate::session::on_peer::PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        let torrents = &state.torrents.torrents;
+        self.network
+            .book
+            .broadcast_pex(&mut control, torrents, options, now_ms);
+        self.pump_http();
+    }
 }
 
 pub(super) fn shutdown_peers(network: &super::Network) -> Vec<crate::peer::PeerIoMailbox> {
@@ -225,50 +273,6 @@ pub(super) fn shutdown_peers(network: &super::Network) -> Vec<crate::peer::PeerI
         .keys()
         .filter_map(|&id| network.book.mailbox(id).cloned())
         .collect()
-}
-
-impl SessionActor {
-    pub(super) fn group_set(&mut self, args: &Value) -> Result<Value, EngineError> {
-        let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
-        let update = GroupUpdate {
-            download_limit: args.get("speed_limit_down").and_then(Value::as_i64),
-            upload_limit: args.get("speed_limit_up").and_then(Value::as_i64),
-            download_limited: args
-                .get("speed_limit_down_enabled")
-                .and_then(Value::as_bool),
-            upload_limited: args.get("speed_limit_up_enabled").and_then(Value::as_bool),
-            honors_session_limits: args.get("honors_session_limits").and_then(Value::as_bool),
-        };
-        self.inbox
-            .state
-            .bandwidth
-            .update_group(name, update)
-            .map_err(io::Error::other)?;
-        self.publish(EngineEvent::SessionChanged);
-        Ok(object([]))
-    }
-}
-
-impl SessionActor {
-    pub(super) fn activate_restored(&mut self, paused: bool) -> Result<usize, EngineError> {
-        let ids = std::mem::take(&mut self.inbox.restored);
-        let now = self.inbox.seams.clock.now_unix();
-        for &id in &ids {
-            if paused {
-                self.inbox
-                    .state
-                    .torrents
-                    .stop(id, now, true)
-                    .map_err(io::Error::other)?;
-            }
-            self.prepare_layout(id);
-        }
-        if !ids.is_empty() {
-            self.register_torrents();
-            self.touch_view();
-        }
-        Ok(ids.len())
-    }
 }
 
 pub(super) fn discover_ip_routes(

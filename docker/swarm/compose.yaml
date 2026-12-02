@@ -14,6 +14,19 @@ x-reference: &reference
   <<: *daemon
   image: "${SWARM_REFERENCE_IMAGE:-rusty-transmission/reference:4.1.4}"
   platform: "${TR_SWARM_HELPER_PLATFORM:-linux/arm64}"
+  stop_grace_period: 20s
+  cap_add: ["NET_ADMIN"]
+  entrypoint: ["/bin/sh", "-c"]
+  command:
+    - >-
+      python3 -c 'import socket,struct,sys;
+      gw=socket.inet_aton("10.202.0.10");
+      b=struct.pack("BBBBBBBBI",2,0,0,0,254,3,0,1,0)+struct.pack("HH",8,5)+gw;
+      h=struct.pack("IHHII",16+len(b),24,0x605,1,0);
+      s=socket.socket(16,3,0); s.bind((0,0)); s.send(h+b);
+      err=struct.unpack("i",s.recv(4096)[16:20])[0];
+      sys.exit(0 if err in (0,-17) else 1)' &&
+      exec /usr/local/bin/transmission-daemon -f -g /config -w /downloads/complete
 
 services:
   fixture:

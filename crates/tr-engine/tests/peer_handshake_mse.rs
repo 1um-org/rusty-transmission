@@ -155,6 +155,7 @@ fn write(mailbox: &PeerIoMailbox, message: BtMsg<'_>) -> TestResult {
         PeerIoCommand::Write {
             data: Bytes::from(data),
             upload_credit: 0,
+            is_piece: false,
         },
     )?)
 }

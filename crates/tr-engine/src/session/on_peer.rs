@@ -23,11 +23,12 @@ use crate::peer::wire::piece_io::PieceIo;
 use crate::peer::wire::{PeerWire, UploadCredit, WireEvent, WireOptions};
 use crate::peer::{
     BlockRequest, PeerConnection, PeerConnectionId, PeerIoCommand, PeerIoEvent, PeerIoEventSender,
-    PeerIoMailbox, peer_io_channels,
+    PeerIoMailbox, PeerSource, peer_io_channels,
 };
 use crate::spawner::ReactorTasks;
-use crate::torrent::TorrentState;
+use crate::torrent::peers_stats::{PeerSourceCounts, SwarmStats};
 use crate::torrent::state::TorrentEntry;
+use crate::torrent::{TorrentId, TorrentState};
 
 #[path = "on_peer_outbound.rs"]
 mod on_peer_outbound;
@@ -50,7 +51,7 @@ pub struct ActivePeer {
     pub pieces: PieceIo,
     input: BytesMut,
     outbound: Outbound,
-    uploads: BTreeSet<BlockRequest>,
+    pub(crate) uploads: BTreeSet<BlockRequest>,
     pex: PexPeerState,
     mailbox: PeerIoMailbox,
     abort: Box<dyn FnOnce() + Send>,
@@ -158,6 +159,10 @@ impl PeerBook {
         true
     }
 
+    pub fn peer_upload_backlog(&self, id: PeerConnectionId) -> usize {
+        self.credit.peer_used(id)
+    }
+
     pub fn on_event(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -209,6 +214,54 @@ impl PeerBook {
         self.flush(control, id, options, now);
         Ok(events)
     }
+
+    pub fn swarm_stats(&self, manager: &PeerManager, id: TorrentId) -> SwarmStats {
+        let Some(swarm) = manager.swarm(id) else {
+            return SwarmStats::default();
+        };
+        let (mut peers_from, mut known_peers_from) =
+            (PeerSourceCounts::default(), PeerSourceCounts::default());
+        for src in swarm.ever_from.values() {
+            record_source(&mut peers_from, *src);
+        }
+        for cand in swarm.candidates.values() {
+            record_source(&mut known_peers_from, cand.source);
+        }
+        let (mut sending, mut getting) = (0u16, 0u16);
+        for pid in swarm.connected.keys() {
+            if let Some(peer) = self.peers.get(pid) {
+                if peer.pieces.pending() > 0 {
+                    sending = sending.saturating_add(1);
+                }
+                if !peer.uploads.is_empty()
+                    || (!peer.wire.local_choking && peer.wire.remote_interested)
+                {
+                    getting = getting.saturating_add(1);
+                }
+            }
+        }
+        SwarmStats {
+            peers_connected: u16::try_from(swarm.connected.len()).unwrap_or(u16::MAX),
+            peers_sending_to_us: sending,
+            peers_getting_from_us: getting,
+            webseeds_sending_to_us: 0,
+            peers_from,
+            known_peers_from,
+        }
+    }
+}
+
+fn record_source(counts: &mut PeerSourceCounts, source: PeerSource) {
+    let slot = match source {
+        PeerSource::Incoming => &mut counts.incoming,
+        PeerSource::Lpd => &mut counts.lpd,
+        PeerSource::Tracker => &mut counts.tracker,
+        PeerSource::Dht => &mut counts.dht,
+        PeerSource::Pex => &mut counts.pex,
+        PeerSource::Resume => &mut counts.resume,
+        PeerSource::Ltep => &mut counts.ltep,
+    };
+    *slot = slot.saturating_add(1);
 }
 
 fn private(entry: &TorrentEntry) -> bool {

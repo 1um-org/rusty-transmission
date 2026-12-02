@@ -8,15 +8,11 @@ use std::task::{Context, Poll};
 
 use bytes::{Buf, Bytes};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::sync::mpsc::error::TrySendError;
 
-use crate::bandwidth::{BandwidthTree, Direction, PeerKey};
+pub use super::{account_io, grant_bandwidth};
 use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome};
-use crate::peer::wire::{UPLOAD_CREDIT_LIMIT, UploadCredit};
-use crate::peer::{
-    PeerConnection, PeerConnectionId, PeerIoChannels, PeerIoCommand, PeerIoEvent,
-    PeerIoEventSender, PeerIoMailbox,
-};
+use crate::peer::wire::UPLOAD_CREDIT_LIMIT;
+use crate::peer::{PeerConnection, PeerIoChannels, PeerIoCommand, PeerIoEvent, PeerIoEventSender};
 use crate::spawner::ReactorTasks;
 
 #[path = "io_transport.rs"]
@@ -24,7 +20,7 @@ mod io_transport;
 use io_transport::IO_CHUNK;
 pub use io_transport::PeerTransport;
 
-const MAX_PENDING_WRITES: usize = 128;
+const MAX_PENDING_WRITES: usize = 256;
 
 pub struct PeerIo {
     connection: PeerConnection,
@@ -42,6 +38,7 @@ pub struct PeerIo {
 struct QueuedWrite {
     data: Bytes,
     credit: usize,
+    is_piece: bool,
 }
 
 enum Progress {
@@ -127,8 +124,17 @@ impl PeerIo {
                             send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                         }
                         Progress::Write(bytes) => {
-                            let credit = self.commit_write(bytes);
-                            send_event(&self.channels.events, PeerIoEvent::Written { peer, bytes, upload_credit: credit }).await?;
+                            let (upload_credit, piece_bytes) = self.commit_write(bytes);
+                            send_event(
+                                &self.channels.events,
+                                PeerIoEvent::Written {
+                                    peer,
+                                    bytes,
+                                    upload_credit,
+                                    piece_bytes,
+                                },
+                            )
+                            .await?;
                         }
                         Progress::Eof => return Ok(()),
                     }
@@ -147,6 +153,7 @@ impl PeerIo {
             PeerIoCommand::Write {
                 mut data,
                 upload_credit,
+                is_piece,
             } => {
                 if upload_credit > data.len()
                     || data.len() > UPLOAD_CREDIT_LIMIT - self.queued_bytes
@@ -165,6 +172,7 @@ impl PeerIo {
                     self.outbound.push_back(QueuedWrite {
                         data,
                         credit: upload_credit,
+                        is_piece,
                     });
                 }
             }
@@ -173,19 +181,20 @@ impl PeerIo {
         Ok(())
     }
 
-    fn commit_write(&mut self, bytes: usize) -> usize {
+    fn commit_write(&mut self, bytes: usize) -> (usize, usize) {
         let Some(front) = self.outbound.front_mut() else {
-            return 0;
+            return (0, 0);
         };
         front.data.advance(bytes);
         let credit = front.credit.min(bytes);
+        let piece_bytes = if front.is_piece { bytes } else { 0 };
         front.credit -= credit;
         if front.data.is_empty() {
             self.outbound.pop_front();
         }
         self.queued_bytes -= bytes;
         self.write_allowance -= bytes;
-        credit
+        (credit, piece_bytes)
     }
 }
 
@@ -246,54 +255,4 @@ fn cipher_bytes(bytes: Bytes, cipher: &mut tr_codec::crypto::Rc4) -> Bytes {
         .unwrap_or_else(|shared| bytes::BytesMut::from(shared.as_ref()));
     cipher.apply(&mut mutable);
     mutable.freeze()
-}
-
-pub fn grant_bandwidth(
-    tree: &BandwidthTree,
-    peer: PeerConnectionId,
-    mailbox: &PeerIoMailbox,
-    read: u64,
-    write: u64,
-) -> Result<(), TrySendError<PeerIoCommand>> {
-    let peer = PeerKey(peer.0);
-    let read = usize::try_from(tree.clamp(peer, Direction::Download, read)).unwrap_or(usize::MAX);
-    let write = usize::try_from(tree.clamp(peer, Direction::Upload, write)).unwrap_or(usize::MAX);
-    mailbox.try_send(PeerIoCommand::Bandwidth { read, write })
-}
-
-pub fn account_io(
-    tree: &mut BandwidthTree,
-    credit: &mut UploadCredit,
-    event: &PeerIoEvent,
-    now_ms: i64,
-) {
-    match event {
-        PeerIoEvent::Read { peer, bytes } => tree.consume(
-            PeerKey(peer.0),
-            Direction::Download,
-            bytes.len() as u64,
-            false,
-            now_ms,
-        ),
-        PeerIoEvent::Written {
-            peer,
-            bytes,
-            upload_credit,
-        } => {
-            tree.consume(
-                PeerKey(peer.0),
-                Direction::Upload,
-                *bytes as u64,
-                false,
-                now_ms,
-            );
-            credit.release(*peer, *upload_credit);
-        }
-        PeerIoEvent::UploadReleased { peer, bytes } => {
-            credit.release(*peer, *bytes);
-        }
-        PeerIoEvent::Closed { peer, .. } => {
-            credit.release_peer(*peer);
-        }
-    }
 }

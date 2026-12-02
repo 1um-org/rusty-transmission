@@ -62,6 +62,7 @@ fn fixture(id: u32, changed: i64) -> TestResult<TorrentEntry> {
     let mut entry = TorrentEntry::new(torrent, "/downloads".into(), None, 100);
     entry.mark_edited(changed);
     entry.torrent.completed_blocks.set(0, true);
+    entry.torrent.checked_pieces.set(0, true);
     entry.resume.dnd = vec![false, true];
     entry.resume.file_priorities = vec![-1, 1];
     entry.resume.uploaded = Some(32_768);

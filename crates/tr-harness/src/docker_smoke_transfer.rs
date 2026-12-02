@@ -66,7 +66,8 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
     attach(&stub, "10.201.2.20:9091")?;
     wait_for(Duration::from_secs(60), || {
         completed(&stub, "10.201.2.20:9091")
-    })?;
+    })
+    .map_err(|e| fail(format!("smoke seeder completed: {e}")))?;
 
     for (address, product) in [("10.201.2.21", false), ("10.201.2.22", true)] {
         let leech = if product {
@@ -92,10 +93,12 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
         let endpoint = format!("{address}:9091");
         wait_for(Duration::from_secs(20), || {
             Ok(rpc(&stub, &endpoint, "session_get", json!({})).is_ok())
-        })?;
+        })
+        .map_err(|e| fail(format!("smoke leecher {address} session_get: {e}")))?;
         fixture.copy(&metainfo, &format!("{leech}:/tmp/fixture.torrent"))?;
         attach(&stub, &endpoint)?;
-        wait_for(Duration::from_secs(90), || completed(&stub, &endpoint))?;
+        wait_for(Duration::from_secs(90), || completed(&stub, &endpoint))
+            .map_err(|e| fail(format!("smoke leecher {address} completed: {e}")))?;
         for &(name, expected) in FILES {
             let remote = format!("/downloads/complete/{ROOT}/{name}");
             let local = fixture.temporary(&format!("{address}-{name}"));
@@ -133,7 +136,8 @@ fn attach(worker: &str, addr: &str) -> Result<()> {
     )?)?;
     wait_for(Duration::from_secs(60), || {
         Ok(torrent_stat(worker, addr, "status")? == Some(0))
-    })?;
+    })
+    .map_err(|e| fail(format!("smoke attach {addr} paused: {e}")))?;
     result(rpc(worker, addr, "torrent_start_now", json!({}))?)?;
     Ok(())
 }

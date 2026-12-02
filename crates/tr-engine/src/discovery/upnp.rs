@@ -41,7 +41,7 @@ pub fn validate_control_url(url: &str, responder: IpAddr) -> Result<ControlEndpo
         return Err(blocked("UPnP URL must use plain HTTP without a fragment"));
     }
     let mut path = if url.path.is_empty() {
-        "/".to_owned()
+        "/".into()
     } else {
         url.path.clone()
     };
@@ -88,6 +88,7 @@ impl UpnpClient {
             ));
         }
         let socket = UdpSocket::bind(SocketAddrV4::new(local, 0)).await?;
+        super::lpd::lpd_socket::bind_ssdp_device(&socket, local)?;
         socket.send_to(SEARCH, SSDP_ADDR).await?;
         let search = async {
             let mut packet = [0; 4096];

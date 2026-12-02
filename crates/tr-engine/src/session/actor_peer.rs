@@ -21,8 +21,8 @@ use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 
-use super::actor_dial::handshake_attempt;
 use super::actor_network::HandshakeReady;
+use super::actor_settings::handshake_attempt;
 use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
 
 impl SessionActor {

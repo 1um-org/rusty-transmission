@@ -23,8 +23,8 @@ use crate::session::cmd_torrent::AddRequest;
 use crate::spawner::DnsProcPool;
 
 use super::actor_commands::invalid;
-use super::actor_view::IpRouteDone;
 use super::{Completion, SessionActor, busy};
+use crate::session::mediators::{WebseedTask, run_webseed_batch};
 
 pub(super) struct HttpDone {
     pub(super) pool: DnsProcPool,
@@ -33,8 +33,8 @@ pub(super) struct HttpDone {
 }
 
 pub(super) struct HttpWork {
-    operation: Operation,
-    job: FetchJob,
+    pub(super) operation: Operation,
+    pub(super) job: FetchJob,
 }
 
 pub(super) enum Operation {
@@ -43,6 +43,7 @@ pub(super) enum Operation {
     Metainfo(AddRequest, Reply<Value>),
     Port(Option<IpFamily>, Reply<Value>),
     Blocklist(Reply<Value>),
+    Webseed(WebseedTask),
 }
 
 impl Operation {
@@ -53,6 +54,7 @@ impl Operation {
                 return actor.tracker_failed(job);
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
+            Self::Webseed(task) => return actor.finish_webseed(task, Err(error)),
             Self::Metainfo(_, reply) | Self::Port(_, reply) | Self::Blocklist(reply) => reply,
         };
         let _ = reply.send(Err(error));
@@ -73,7 +75,11 @@ pub(super) struct FetchJob {
 }
 
 impl FetchJob {
-    pub(super) async fn run(self, pool: &mut DnsProcPool) -> Result<Vec<u8>, EngineError> {
+    pub(super) async fn run_op(
+        self,
+        pool: &mut DnsProcPool,
+        webseed: Option<&WebseedTask>,
+    ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let url = AllowedUrl::parse(&self.url)?;
         let secure = url.as_url().scheme == "https"
@@ -89,8 +95,12 @@ impl FetchJob {
             policy: &self.policy,
             bind: Some(self.bind),
             ipv6_enabled: self.ipv6,
-            timeout: Duration::from_secs(20),
+            timeout: Duration::from_secs(if webseed.is_some() { 30 } else { 20 }),
         };
+        if let Some(task) = webseed {
+            let (c, p, n) = (&self.cookies, self.profile, self.now);
+            return run_webseed_batch(&client, pool, task, c, p, n).await;
+        }
         let response = fetch(
             &client,
             pool,
@@ -121,17 +131,32 @@ impl SessionActor {
     ) {
         let mut headers = HeaderMap::new();
         if let Some(cookies) = cookies.filter(|_| !self.inbox.config.profile.is_strict()) {
-            match cookies.parse() {
-                Ok(value) => {
-                    headers.insert(COOKIE, value);
-                }
-                Err(_) => {
-                    let _ = reply.send(Err(invalid("invalid cookie header")));
-                    return;
-                }
-            }
+            let Ok(value) = cookies.parse() else {
+                let _ = reply.send(Err(invalid("invalid cookie header")));
+                return;
+            };
+            headers.insert(COOKIE, value);
         }
         self.http(Operation::Metainfo(request, reply), url, headers, None);
+    }
+
+    pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
+        let layouts = &self.network.layouts;
+        let task = self.work.webseeds.next_task(
+            &self.inbox.state.torrents.torrents,
+            |id| layouts.contains_key(&id),
+            std::time::Instant::now(),
+        )?;
+        match self.fetch_job(task.url.clone(), HeaderMap::new(), None) {
+            Ok(job) => Some(HttpWork {
+                operation: Operation::Webseed(task),
+                job,
+            }),
+            Err(error) => {
+                self.finish_webseed(task, Err(error));
+                None
+            }
+        }
     }
 
     pub(super) fn update_blocklist(&mut self, reply: Reply<Value>) {
@@ -141,51 +166,39 @@ impl SessionActor {
             .and_then(Value::as_str)
             .unwrap_or_default();
         match self.network.discovery.blocklist_download_url(url) {
-            Ok("") => {
-                let _ = reply.send(Err(invalid("blocklist URL is empty")));
-            }
+            Ok("") => _ = reply.send(Err(invalid("blocklist URL is empty"))),
             Ok(url) => self.http(
                 Operation::Blocklist(reply),
                 url.to_owned(),
                 HeaderMap::new(),
                 None,
             ),
-            Err(error) => {
-                let _ = reply.send(Err(error));
-            }
+            Err(error) => _ = reply.send(Err(error)),
         }
     }
 
     pub(super) fn port_test(&mut self, args: Value, reply: Reply<Value>) {
         if self.inbox.config.profile.is_strict() {
-            let _ = reply.send(Err(EngineError::PrivacyBlocked(
+            return drop(reply.send(Err(EngineError::PrivacyBlocked(
                 "port testing is disabled".into(),
-            )));
-            return;
+            ))));
         }
+        let disc = &self.network.discovery;
         let family = match args.get("ip_protocol").and_then(Value::as_str) {
             Some("ipv4") => Some(IpFamily::V4),
-            Some("ipv6")
-                if self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack =>
-            {
+            Some("ipv6") if disc.policy.family_policy() == FamilyPolicy::DualStack => {
                 Some(IpFamily::V6)
             }
             None if args.get("ip_protocol").is_none() => None,
-            _ => {
-                let _ = reply.send(Err(invalid("invalid or disabled IP protocol")));
-                return;
-            }
+            _ => return drop(reply.send(Err(invalid("invalid or disabled IP protocol")))),
         };
-        let Some(port) = self
-            .network
-            .discovery
+        let Some(port) = disc
             .portmap
             .as_ref()
-            .and_then(|map| map.advertised_port())
+            .and_then(|m| m.advertised_port())
             .or(self.network.port)
         else {
-            let _ = reply.send(Err(invalid("peer listener is disabled")));
-            return;
+            return drop(reply.send(Err(invalid("peer listener is disabled"))));
         };
         self.http(
             Operation::Port(family, reply),
@@ -202,11 +215,11 @@ impl SessionActor {
         headers: HeaderMap,
         family: Option<IpFamily>,
     ) {
-        let queued = self
+        let mut job = match self
             .work
             .reserve()
-            .and_then(|()| self.fetch_job(url, headers, family));
-        let mut job = match queued {
+            .and_then(|()| self.fetch_job(url, headers, family))
+        {
             Ok(job) => job,
             Err(error) => return operation.reject(error, self),
         };
@@ -228,7 +241,12 @@ impl SessionActor {
         {
             return;
         }
-        let Some(HttpWork { operation, job }) = self.work.http_queue.pop_front() else {
+        let Some(HttpWork { operation, job }) = self
+            .work
+            .http_queue
+            .pop_front()
+            .or_else(|| self.next_webseed_work())
+        else {
             return;
         };
         let Some(mut pool) = self.work.dns.take() else {
@@ -240,13 +258,9 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = aborted => Err(crate::session::EngineHandleError::Closed.into()),
-                result = job.run(&mut pool) => result,
+                result = job.run_op(&mut pool, match &operation { Operation::Webseed(t) => Some(t), _ => None }) => result,
             };
-            Completion::Http(Box::new(HttpDone {
-                pool,
-                operation,
-                result,
-            }))
+            Completion::Http(Box::new(HttpDone { pool, operation, result }))
         }) {
             log::warn!("HTTP work could not start: {error}");
         }
@@ -260,6 +274,9 @@ impl SessionActor {
     }
 
     fn apply_http_result(&mut self, operation: Operation, result: Result<Vec<u8>, EngineError>) {
+        if let Operation::Webseed(task) = operation {
+            return self.finish_webseed(task, result);
+        }
         let bytes = match result {
             Ok(bytes) => bytes,
             Err(error) => return operation.reject(error, self),
@@ -274,23 +291,7 @@ impl SessionActor {
                 let _ = reply.send(Ok(super::actor_view::port_result(family, &bytes)));
             }
             Operation::Blocklist(reply) => self.replace_blocklist(bytes, reply),
-        }
-    }
-}
-
-impl SessionActor {
-    pub(super) fn finish_ip_route(&mut self, done: IpRouteDone) {
-        if self.network.port != Some(done.port) {
-            return;
-        }
-        self.network.discovery.ip_cache = done.cache;
-        for query in done.queries {
-            self.http(
-                super::actor_fetch::Operation::GlobalIp(done.port, query),
-                query.url.into(),
-                http::HeaderMap::new(),
-                Some(query.family),
-            );
+            Operation::Webseed(_) => {}
         }
     }
 }

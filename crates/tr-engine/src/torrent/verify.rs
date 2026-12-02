@@ -289,5 +289,5 @@ pub fn apply_piece_result(torrent: &mut Torrent, piece: u32, passed: bool) {
         torrent.completed_blocks.set_span(begin, end, passed);
         torrent.dirty = true;
     }
-    torrent.checked_pieces.set(piece as usize, true);
+    torrent.checked_pieces.set(piece as usize, passed);
 }

@@ -63,9 +63,15 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     pub(crate) fn new() -> Result<Self> {
-        let binary = std::env::var_os("TR_HARNESS_LINUX")
-            .map(PathBuf::from)
-            .map_or_else(std::env::current_exe, Ok)?;
+        let fallback =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/tr-harness-arm64");
+        let binary = match std::env::var_os("TR_HARNESS_LINUX") {
+            Some(value) => PathBuf::from(value),
+            None => std::env::current_exe()
+                .ok()
+                .filter(|exe| executable_platform(exe).is_ok() || !fallback.is_file())
+                .unwrap_or(fallback),
+        };
         let platform = executable_platform(&binary)?;
         let product_platform = docker(&[
             "image",

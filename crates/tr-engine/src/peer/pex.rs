@@ -21,6 +21,28 @@ pub const PEX_FLAG_SUPPORTS_UTP: u8 = 0x04;
 pub const PEX_FLAG_SUPPORTS_HOLEPUNCH: u8 = 0x08;
 pub const PEX_FLAG_IS_REACHABLE: u8 = 0x10;
 
+pub fn pex_info(
+    addr: SocketAddr,
+    inbound: bool,
+    utp: bool,
+    encrypted: bool,
+    listen_port: Option<u16>,
+) -> Option<PexPeerInfo> {
+    let mut sa = addr;
+    if inbound {
+        sa.set_port(listen_port?);
+    }
+    let addr = PeerAddr::new(sa).ok()?;
+    let mut flags = PEX_FLAG_IS_REACHABLE;
+    if encrypted {
+        flags |= PEX_FLAG_PREFERS_ENCRYPTION;
+    }
+    if utp {
+        flags |= PEX_FLAG_SUPPORTS_UTP;
+    }
+    Some(PexPeerInfo { addr, flags })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PexPeerInfo {
     pub addr: PeerAddr,
@@ -56,7 +78,6 @@ impl PexPeerState {
         if is_private || !pex_enabled {
             return None;
         }
-        self.last_sent_ms = Some(now_ms);
 
         let allow_v6 = policy.allows(IpFamily::V6);
         let mut next_v4 = BTreeMap::new();
@@ -128,6 +149,7 @@ impl PexPeerState {
             return None;
         }
 
+        self.last_sent_ms = Some(now_ms);
         self.sent_v4 = next_v4;
         self.sent_v6 = next_v6;
 

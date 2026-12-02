@@ -253,10 +253,10 @@ pub(super) fn negative(kind: Kind, trace: Trace) -> Option<Duration> {
 
 pub(super) fn assert_route(
     swarm: &Swarm,
-    node: Node,
     data: &Data,
     kind: Kind,
     trace: Trace,
+    peers_from: &Value,
 ) -> Result<()> {
     if let Trace::Webseed(with_peer) = trace {
         let minimum = if with_peer { 1 } else { data.size };
@@ -276,12 +276,12 @@ pub(super) fn assert_route(
         Kind::Pex => "from_pex",
         _ => return Ok(()),
     };
-    let row = entry(swarm, node, data, &["peers_from"])?;
     ensure(
-        row.pointer(&format!("/peers_from/{field}"))
+        peers_from
+            .get(field)
             .and_then(Value::as_u64)
             .is_some_and(|count| count > 0),
-        format!("expected {field}: {row}"),
+        format!("expected {field}: {peers_from}"),
     )
 }
 

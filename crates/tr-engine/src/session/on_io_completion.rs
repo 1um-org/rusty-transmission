@@ -175,3 +175,113 @@ pub fn run_done_hook(
 ) -> Result<Option<HookResult>, EngineError> {
     submit_hook(pool, config, seams, ScriptEvent::Done, entry, current_dir)
 }
+
+pub struct MetadataServeDone {
+    pub peer: crate::peer::PeerConnectionId,
+    pub torrent: crate::torrent::TorrentId,
+    pub piece: u32,
+    pub total_size: u32,
+    pub bytes: Result<Option<bytes::Bytes>, EngineError>,
+}
+
+impl MetadataServeDone {
+    pub fn into_msg(&self) -> tr_codec::wire::ltep::UtMetadata<'_> {
+        match &self.bytes {
+            Ok(Some(data)) => tr_codec::wire::ltep::UtMetadata::Data {
+                piece: self.piece,
+                total_size: self.total_size as usize,
+                data,
+            },
+            _ => tr_codec::wire::ltep::UtMetadata::Reject { piece: self.piece },
+        }
+    }
+}
+
+pub fn can_serve_metadata(entry: &TorrentEntry) -> bool {
+    entry.torrent.state == crate::torrent::TorrentState::Running
+        && !entry.flags.is_deleting
+        && !entry
+            .torrent
+            .metainfo
+            .as_ref()
+            .is_some_and(|m| m.is_private)
+}
+
+pub fn prepare_metadata_serve(
+    entry: &TorrentEntry,
+    dir: &ConfinedDir,
+    piece: u32,
+) -> Result<
+    Option<(
+        ConfinedDir,
+        tr_codec::InfoHash,
+        tr_codec::metainfo::TorrentMetainfo,
+        u32,
+    )>,
+    EngineError,
+> {
+    use tr_codec::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
+    let Some(meta) =
+        entry.torrent.metainfo.as_ref().filter(|m| {
+            !m.is_private && m.info_dict_size > 0 && m.info_dict_size <= MAX_METADATA_SIZE
+        })
+    else {
+        return Ok(None);
+    };
+    let Ok(total_size) = u32::try_from(meta.info_dict_size) else {
+        return Ok(None);
+    };
+    if (piece as usize) > (meta.info_dict_size - 1) / METADATA_PIECE_SIZE {
+        return Ok(None);
+    }
+    Ok(Some((
+        dir.try_clone()?,
+        entry.torrent.info_hash,
+        meta.clone(),
+        total_size,
+    )))
+}
+
+pub fn read_metadata_piece(
+    dir: &ConfinedDir,
+    hash: tr_codec::InfoHash,
+    meta: &tr_codec::metainfo::TorrentMetainfo,
+    piece: u32,
+    profile: crate::seams::PrivacyProfile,
+) -> Result<Option<bytes::Bytes>, EngineError> {
+    let name = format!("{}.torrent", hash.to_hex());
+    let Some(raw) = crate::session::init::read_optional(
+        dir,
+        &name,
+        profile,
+        tr_codec::wire::MAX_METADATA_SIZE,
+    )?
+    else {
+        return Ok(None);
+    };
+    Ok(
+        crate::torrent::magnet_dl::metadata_piece(&raw, meta, piece as usize)
+            .map(bytes::Bytes::copy_from_slice),
+    )
+}
+
+pub fn transport_prefs(raw: &tr_codec::json::Value) -> (bool, bool, bool) {
+    let utp_flag = raw
+        .get("utp_enabled")
+        .and_then(tr_codec::json::Value::as_bool)
+        .unwrap_or(true);
+    let Some(items) = raw
+        .get("preferred_transports")
+        .and_then(tr_codec::json::Value::as_array)
+    else {
+        return (utp_flag, true, true);
+    };
+    let utp_pos = items.iter().position(|v| v.as_str() == Some("utp"));
+    let tcp_pos = items.iter().position(|v| v.as_str() == Some("tcp"));
+    let utp_first = match (utp_pos, tcp_pos) {
+        (Some(u), Some(t)) => u <= t,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    (utp_flag && utp_pos.is_some(), tcp_pos.is_some(), utp_first)
+}

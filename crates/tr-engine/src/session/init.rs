@@ -96,11 +96,17 @@ impl StartupState {
         let queue_order = read(QUEUE_FILENAME)?
             .as_deref()
             .map_or_else(Vec::new, TorrentQueue::from_json_bytes);
-        let stats = SessionStats::load(
+        let stats = match SessionStats::load(
             read("stats.json")?.as_deref(),
             read("stats.benc")?.as_deref(),
             &seams.clock,
-        )?;
+        ) {
+            Ok(stats) => stats,
+            Err(error) => {
+                log::warn!("Ignoring invalid session stats: {error}");
+                SessionStats::load(None, None, &seams.clock)?
+            }
+        };
         let move_destinations = recover_moves(&dirs.config, cfg)?;
         let cookies = if cfg.profile.is_strict() {
             Vec::new()
@@ -110,8 +116,10 @@ impl StartupState {
             })
         };
         let mut bandwidth = BandwidthTree::default();
-        if let Some(groups) = read("bandwidth-groups.json")? {
-            bandwidth.decode_groups(&groups).map_err(io::Error::other)?;
+        if let Some(groups) = read("bandwidth-groups.json")?
+            && let Err(error) = bandwidth.decode_groups(&groups)
+        {
+            log::warn!("Ignoring invalid bandwidth groups: {error}");
         }
         let mut alt_speeds = AltSpeeds::from_env(&seams.env);
         alt_speeds.load(settings::alt_settings(&cfg.raw_settings), &seams.clock);

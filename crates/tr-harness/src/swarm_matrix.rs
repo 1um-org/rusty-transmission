@@ -199,6 +199,7 @@ impl Case {
             Limit | Light => &[payload(Payload::Multi)],
             Udp | Utp => &[Trace::Udp, Trace::HttpNoncompact, Trace::FaultedUdp],
             Magnet => &[Trace::Magnet],
+            Pex => &[payload(Payload::Piece8)],
             Trackers => &[payload(Payload::One), Trace::HttpNoncompact, Trace::Udp],
             Webseed => &[Trace::Webseed(false), Trace::Webseed(true)],
             SpeedDown | SpeedUp => return super::rates::rounds(self.kind),

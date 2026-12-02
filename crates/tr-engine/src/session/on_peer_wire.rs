@@ -115,6 +115,10 @@ impl PeerBook {
             WireEvent::MetadataRequest(_) | WireEvent::MetadataReject(_) if private => {
                 Ok(PeerAction::Ignored)
             }
+            WireEvent::MetadataRequest(piece) => {
+                peer.wire.pop_metadata_request();
+                Ok(PeerAction::Forward(WireEvent::MetadataRequest(piece)))
+            }
 
             WireEvent::PeerExchange(pex) => {
                 if !private && options.pex_enabled {
@@ -201,6 +205,51 @@ impl PeerBook {
         }
         for id in rejected {
             self.disconnect(control, id);
+        }
+    }
+
+    pub fn broadcast_pex(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        torrents: &std::collections::BTreeMap<crate::torrent::TorrentId, TorrentEntry>,
+        options: WireOptions,
+        now_ms: i64,
+    ) {
+        use crate::peer::{PeerDirection, TransportKind, pex::pex_info};
+        if !options.pex_enabled {
+            return;
+        }
+        let mut by_tor: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
+        let mut targets = Vec::new();
+        for (&id, p) in &self.peers {
+            let c = &p.connection;
+            if let Some(info) = pex_info(
+                c.addr.socket_addr(),
+                c.direction == PeerDirection::Inbound,
+                c.transport == TransportKind::Utp,
+                p.encrypted,
+                p.wire.remote_listen_port,
+            ) {
+                by_tor.entry(c.torrent).or_default().push((id, info));
+            }
+            if p.pex.is_due(now_ms)
+                && p.wire.allows_pex()
+                && p.wire.remote_extensions.ut_pex.is_some()
+            {
+                targets.push((id, c.torrent));
+            }
+        }
+        for (id, tid) in targets {
+            if torrents.get(&tid).is_none_or(private) {
+                continue;
+            }
+            let others: Vec<_> = by_tor.get(&tid).map_or(Vec::new(), |list| {
+                list.iter()
+                    .filter(|&&(oid, _)| oid != id)
+                    .map(|&(_, info)| info)
+                    .collect()
+            });
+            let _ = self.send_pex(control, id, &others, options, now_ms);
         }
     }
 }

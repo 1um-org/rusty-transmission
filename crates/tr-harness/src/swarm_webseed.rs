@@ -6,6 +6,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::net::IpAddr;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http::{HeaderValue, Method, StatusCode, header};
@@ -13,6 +14,7 @@ use serde::Serialize;
 use serde_json::json as object;
 use tokio::net::TcpListener;
 use tr_codec::url::percent_decode;
+use tr_engine::spawner::ReactorTasks;
 
 use super::{HttpEvent, Reply, empty, http_channel, http_server, json, response};
 
@@ -24,9 +26,24 @@ pub async fn serve(listener: TcpListener, root: &Path) -> io::Result<()> {
     let (sender, mut receiver) = http_channel();
     let requests = async {
         let mut server = Webseed::new(root)?;
-        while let Some(event) = receiver.recv().await {
-            let reply = server.answer(&event);
-            let _ = event.reply.send(reply);
+        let (mut tasks, mut active) = (ReactorTasks::default(), 0usize);
+        loop {
+            tokio::select! {
+                _ = tasks.join_next(), if active != 0 => active -= 1,
+                msg = receiver.recv() => {
+                    let Some(event) = msg else { break };
+                    let mut delay = Duration::ZERO;
+                    let reply = server.answer(&event, &mut delay);
+                    if delay.is_zero() {
+                        let _ = event.reply.send(reply);
+                    } else if tasks.spawn(async move {
+                        tokio::time::sleep(delay).await;
+                        let _ = event.reply.send(reply);
+                    }).is_ok() {
+                        active += 1;
+                    }
+                }
+            }
         }
         Err::<(), _>(io::Error::other("webseed listener stopped"))
     };
@@ -44,6 +61,7 @@ struct Counts {
 struct Webseed {
     root: PathBuf,
     piece_size: u64,
+    rate: u64,
     counters: Counts,
     clients: BTreeMap<IpAddr, Counts>,
     paths: BTreeMap<String, u64>,
@@ -65,6 +83,7 @@ impl Webseed {
         Ok(Self {
             root,
             piece_size,
+            rate: 0,
             counters: Counts::default(),
             clients: BTreeMap::new(),
             paths: BTreeMap::new(),
@@ -72,9 +91,20 @@ impl Webseed {
         })
     }
 
-    fn answer(&mut self, event: &HttpEvent) -> Reply {
+    fn answer(&mut self, event: &HttpEvent, delay: &mut Duration) -> Reply {
         let request = &event.request;
         let path = request.uri().path();
+        if path == "/_admin/set" {
+            let q = request.uri().query().unwrap_or_default();
+            if let Some(rate) = q
+                .split('&')
+                .filter_map(|p| p.split_once('='))
+                .find_map(|(k, v)| (k == "rate").then(|| v.parse::<u64>().ok()).flatten())
+            {
+                self.rate = rate;
+            }
+            return json(&object!({"rate": self.rate}));
+        }
         if path == "/_stats" {
             return json(
                 &object!({"bytes":self.counters.bytes,"requests":self.counters.requests,"ranges":self.counters.ranges,"clients":self.clients,"paths":self.paths,"missing":self.missing}),
@@ -97,8 +127,8 @@ impl Webseed {
                 Some(header) => header
                     .to_str()
                     .ok()
-                    .and_then(|text| range_for_file(text, length))
-                    .map(|span| vec![span]),
+                    .and_then(|t| range_for_file(t, length))
+                    .map(|s| vec![s]),
                 None => Some(std::iter::once(0..length).collect()),
             }
         };
@@ -107,10 +137,7 @@ impl Webseed {
             set_content_range(&mut reply, format!("bytes */{length}"));
             return reply;
         };
-        let total = ranges
-            .iter()
-            .map(|range| range.end - range.start)
-            .sum::<u64>();
+        let total = ranges.iter().map(|r| r.end - r.start).sum::<u64>();
         if total > MAX_REPLY {
             return empty(StatusCode::PAYLOAD_TOO_LARGE);
         }
@@ -129,6 +156,9 @@ impl Webseed {
             total
         };
         self.record(event.source.ip(), path, piece || partial, sent);
+        if self.rate > 0 && sent > 0 {
+            *delay = Duration::from_secs_f64(sent as f64 / self.rate as f64);
+        }
         let mut reply = response(status, "application/octet-stream", Bytes::from(bytes));
         reply
             .headers_mut()

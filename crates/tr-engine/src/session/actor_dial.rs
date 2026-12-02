@@ -18,7 +18,7 @@ use crate::peer::handshake::HandshakeAttempt;
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::UtpConnectionId;
 use crate::peer::wire::WireOptions;
-use crate::peer::{PeerAddr, PeerConnectionId, PeerDirection, TransportKind};
+use crate::peer::{PeerAddr, PeerConnectionId, TransportKind};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
 use crate::session::on_peer::PeerControl;
 use crate::spawner::DnsProcPool;
@@ -67,26 +67,30 @@ impl SessionActor {
             .network
             .manager
             .next_dial_candidates(now, 8, 30, &state.blocklist);
+        let (utp_ok, tcp_ok, utp_first) =
+            crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         for (id, peer, _) in pick {
-            let Some(entry) = self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .get(&id)
-                .filter(|entry| accepts_wire(entry))
-            else {
+            let torrents = &self.inbox.state.torrents.torrents;
+            let Some(entry) = torrents.get(&id).filter(|e| accepts_wire(e)) else {
                 continue;
             };
             let hash = entry.torrent.info_hash;
-            if self.network.dial.proxy.is_none()
-                && let Ok(connection) = self.network.utp.connect(peer.socket_addr(), self.now_utp())
+            let try_utp = utp_ok && self.network.dial.proxy.is_none();
+            if utp_first
+                && try_utp
+                && let Ok(conn) = self.network.utp.connect(peer.socket_addr(), self.now_utp())
             {
-                self.network.dial.waiting.insert(connection, (hash, peer));
+                self.network.dial.waiting.insert(conn, (hash, peer));
                 continue;
             }
-            if let Err(error) = self.dial_tcp(peer, hash) {
-                log::debug!("Peer dial admission failed: {error}");
+            if tcp_ok {
+                if let Err(error) = self.dial_tcp(peer, hash) {
+                    log::debug!("Peer dial admission failed: {error}");
+                }
+            } else if try_utp
+                && let Ok(conn) = self.network.utp.connect(peer.socket_addr(), self.now_utp())
+            {
+                self.network.dial.waiting.insert(conn, (hash, peer));
             }
         }
     }
@@ -96,7 +100,8 @@ impl SessionActor {
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
         let endpoint = peer.socket_addr();
-        let attempt = handshake_attempt(peer, TransportKind::Tcp, Some(hash));
+        let attempt =
+            super::actor_settings::handshake_attempt(peer, TransportKind::Tcp, Some(hash));
         if let Some(proxy) = self.network.dial.proxy.clone() {
             return self.dial_proxy(proxy, attempt, deadline);
         }
@@ -181,6 +186,16 @@ impl SessionActor {
         }
         let interested = present.percent() < 1.0;
         let bitfield = present.raw();
+        let metadata_size = entry
+            .torrent
+            .metainfo
+            .as_ref()
+            .filter(|meta| {
+                !meta.is_private
+                    && meta.info_dict_size > 0
+                    && meta.info_dict_size <= tr_codec::wire::MAX_METADATA_SIZE
+            })
+            .map(|meta| meta.info_dict_size);
         let (options, now) = (self.wire_options(), self.now_utp());
         let state = &mut self.inbox.state;
         let network = &mut self.network;
@@ -202,6 +217,7 @@ impl SessionActor {
         let handshake = LtepHandshake {
             listen_port: network.port.map(|port| port.get()),
             client_version: Some(crate::seams::VERSION.into()),
+            metadata_size,
             extensions: LtepExtIds {
                 ut_pex: Some(1),
                 ut_metadata: Some(2),
@@ -259,7 +275,10 @@ impl SessionActor {
             .map(|n| cursor.wrapping_add(n) % count)
             .filter(|&b| !entry.torrent.completed_blocks.test(b as usize))
             .flat_map(|b| active.pieces.requests_for_block(b))
-            .filter(|request| active.inbound.availability().test(request.piece as usize))
+            .filter(|request| {
+                !active.pieces.is_pending(request)
+                    && active.inbound.availability().test(request.piece as usize)
+            })
             .take(take)
             .collect();
         *cursor = cursor
@@ -277,23 +296,5 @@ impl SessionActor {
                 .request_download(&mut control, peer, request, options, now);
         }
         self.prune_utp_orphans();
-    }
-}
-
-pub(super) fn handshake_attempt(
-    peer: PeerAddr,
-    transport: TransportKind,
-    hash: Option<InfoHash>,
-) -> HandshakeAttempt {
-    let direction = if hash.is_some() {
-        PeerDirection::Outbound
-    } else {
-        PeerDirection::Inbound
-    };
-    HandshakeAttempt {
-        peer,
-        transport,
-        direction,
-        expected_hash: hash,
     }
 }

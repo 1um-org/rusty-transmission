@@ -282,4 +282,19 @@ impl SessionActor {
             }
         }
     }
+
+    pub(super) fn finish_ip_route(&mut self, done: super::actor_view::IpRouteDone) {
+        if self.network.port != Some(done.port) {
+            return;
+        }
+        self.network.discovery.ip_cache = done.cache;
+        for query in done.queries {
+            self.http(
+                super::actor_fetch::Operation::GlobalIp(done.port, query),
+                query.url.into(),
+                http::HeaderMap::new(),
+                Some(query.family),
+            );
+        }
+    }
 }

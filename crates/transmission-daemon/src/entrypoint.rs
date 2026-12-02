@@ -123,7 +123,7 @@ pub(crate) fn prepare_config(
 
 /// An unchanged read-only mount can remain active. A symlink with incorrect mode is
 /// replaced by the atomic writer, which leaves the link target untouched.
-fn enforce_mode(directory: &Path, profile: PrivacyProfile) -> Result<bool, DaemonError> {
+pub(crate) fn enforce_mode(directory: &Path, profile: PrivacyProfile) -> Result<bool, DaemonError> {
     let file = match open_settings(directory, profile, true) {
         Ok(Some(file)) => file,
         Ok(None) => return Ok(false),

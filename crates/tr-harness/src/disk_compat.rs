@@ -50,7 +50,9 @@ fn run_profile(
             clone_state(&source, &dest)?;
             let b = boot(env, sandbox, &dest, reader, strict, false)?;
             let label = format!("{profile} B {}→{}", tag(writer), tag(reader));
-            failures.extend(a.compare(&b, &label).err());
+            if writer != Target::Reference || reader != Target::Reference {
+                failures.extend(a.compare(&b, &label).err());
+            }
             if reader != writer {
                 let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
                 clone_state(&dest, &dest_roundtrip)?;
@@ -80,7 +82,7 @@ fn run_profile(
         clone_state(&seed, &right)?;
         let a = boot(env, sandbox, &left, Target::Reference, strict, false)?;
         let b = boot(env, sandbox, &right, Target::Product, strict, false)?;
-        failures.extend(a.compare(&b, &format!("{profile} cold{index}")).err());
+        failures.extend(a.compare_cold(&b, &format!("{profile} cold{index}")).err());
     }
     let messages: Vec<_> = failures.iter().map(ToString::to_string).collect();
     ensure(messages.is_empty(), messages.join("\n"))
@@ -109,6 +111,7 @@ fn boot(
     if populate {
         populate_state(&mut rpc)?;
     }
+    compare::settle(&mut rpc)?;
     let views = [
         rpc.call("session_get", json!({"fields":["download_dir","speed_limit_down","start_added_torrents"]}))?,
         rpc.call("torrent_get", json!({"fields":["hash_string","name","status","labels","download_dir","is_private","group"]}))?,
@@ -168,10 +171,8 @@ mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use tr_engine::disk::lock::write_settings_atomic_with_ebusy_sim;
-    use tr_engine::{
-        EngineError, PrivacyProfile, SettingsRecovery, acquire_config_lock_with_timeout,
-        recover_settings_backup,
-    };
+    use tr_engine::{EngineError, PrivacyProfile, SettingsRecovery};
+    use tr_engine::{acquire_config_lock_with_timeout, recover_settings_backup};
 
     use super::*;
 

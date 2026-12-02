@@ -10,15 +10,11 @@ use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
 use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
-use crate::session::on_io::{on_piece_failed, run_done_hook};
-use crate::session::on_peer::PeerControl;
-use crate::session::settings;
+use crate::session::{mediators::WebseedTask, on_peer::PeerControl, scripts, settings};
 use crate::torrent::TorrentId;
-use crate::torrent::state::is_complete;
-use crate::torrent::verify::apply_piece_result;
 
-use super::actor_peer::torrent_changed;
-use super::actor_verify::{PieceCheck, layout_spec, open_layout};
+use super::actor_reload::PieceCheck;
+use super::actor_verify::{layout_spec, open_layout};
 use super::actor_wire::StagedWrites;
 use super::{Completion, SessionActor, accepts_wire};
 
@@ -29,48 +25,73 @@ impl SessionActor {
         torrent: TorrentId,
         request: BlockRequest,
     ) {
-        let state = &self.inbox.state;
-        let Some(entry) = state.torrents.torrents.get(&torrent) else {
-            return;
-        };
-        let Ok(spec) = layout_spec(entry) else {
-            return;
-        };
-        let profile = self.inbox.config.profile;
-        let offset = entry
-            .torrent
-            .blocks
-            .byte_span_for_piece(request.piece)
-            .begin
-            + u64::from(request.offset);
-        let submitted = self.work.disk(
-            DiskJobKind::Read,
-            move || -> Result<Bytes, EngineError> {
-                let layout = open_layout(spec, profile)?;
-                let mut files = OpenFiles::new();
-                let mut store = TorrentDiskIo {
-                    open_files: &mut files,
-                    resolve: |_| {
-                        Some(TorrentFileLayout {
-                            root: &layout.root,
-                            file_pieces: &layout.file_pieces,
-                            paths: &layout.paths,
-                            preallocation: layout.preallocation,
-                            profile,
-                        })
-                    },
-                };
-                let mut buf = vec![0; request.length as usize];
-                store.read_torrent_bytes(torrent.0, offset, &mut buf)?;
-                Ok(Bytes::from(buf))
-            },
-            move |result| {
-                Completion::Upload(peer, request, result.and_then(std::convert::identity))
-            },
-        );
-        if submitted.is_err() {
-            self.disconnect(peer);
+        if self.work.upload_queue.len() >= 4096 {
+            return self.disconnect(peer);
         }
+        self.work.upload_queue.push_back((peer, torrent, request));
+        self.pump_uploads();
+    }
+
+    pub(super) fn pump_uploads(&mut self) {
+        let mut deferred = Vec::new();
+        while !self.work.closing && self.work.pending + 8 < super::WORK_CAPACITY {
+            let Some((peer, torrent, request)) = self.work.upload_queue.pop_front() else {
+                break;
+            };
+            if self.network.book.peer_upload_backlog(peer) >= 1024 * 1024 {
+                deferred.push((peer, torrent, request));
+                continue;
+            }
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&torrent) else {
+                continue;
+            };
+            let ok = self.network.peers_by_id.get(&peer) == Some(&torrent)
+                && self
+                    .network
+                    .book
+                    .get(peer)
+                    .is_some_and(|a| a.uploads.contains(&request));
+            let Ok(spec) = (if ok { layout_spec(entry) } else { continue }) else {
+                continue;
+            };
+            let profile = self.inbox.config.profile;
+            let offset = entry
+                .torrent
+                .blocks
+                .byte_span_for_piece(request.piece)
+                .begin
+                + u64::from(request.offset);
+            let submitted = self.work.disk(
+                DiskJobKind::Read,
+                move || -> Result<Bytes, EngineError> {
+                    let layout = open_layout(spec, profile)?;
+                    let mut files = OpenFiles::new();
+                    let mut store = TorrentDiskIo {
+                        open_files: &mut files,
+                        resolve: |_| {
+                            Some(TorrentFileLayout {
+                                root: &layout.root,
+                                file_pieces: &layout.file_pieces,
+                                paths: &layout.paths,
+                                preallocation: layout.preallocation,
+                                profile,
+                            })
+                        },
+                    };
+                    let mut buf = vec![0; request.length as usize];
+                    store.read_torrent_bytes(torrent.0, offset, &mut buf)?;
+                    Ok(Bytes::from(buf))
+                },
+                move |result| {
+                    Completion::Upload(peer, request, result.and_then(std::convert::identity))
+                },
+            );
+            if submitted.is_err() {
+                self.work.upload_queue.push_front((peer, torrent, request));
+                break;
+            }
+        }
+        self.work.upload_queue.extend(deferred);
     }
 
     pub(super) fn finish_upload(
@@ -82,35 +103,25 @@ impl SessionActor {
         let Some(id) = self.network.peers_by_id.get(&peer) else {
             return;
         };
-        if !self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(id)
-            .is_some_and(accepts_wire)
-        {
-            self.disconnect(peer);
-            return;
+        let torrents = &self.inbox.state.torrents.torrents;
+        if !torrents.get(id).is_some_and(accepts_wire) {
+            return self.disconnect(peer);
         }
         let Ok(bytes) = result else {
-            self.disconnect(peer);
-            return;
+            return self.disconnect(peer);
         };
-        let options = self.wire_options();
-        let now = self.now_utp();
+        let (options, now) = (self.wire_options(), self.now_utp());
         let state = &mut self.inbox.state;
         let mut control = PeerControl {
             manager: &mut self.network.manager,
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
-        if self
-            .network
-            .book
-            .queue_upload(&mut control, peer, request, &bytes, options, now)
-            .is_err()
-        {
+        let queued =
+            self.network
+                .book
+                .queue_upload(&mut control, peer, request, &bytes, options, now);
+        if queued.is_err() {
             self.disconnect(peer);
         }
         self.prune_utp_orphans();
@@ -141,12 +152,30 @@ impl SessionActor {
             state.blocks.reserve_bytes(copied)?;
         }
         let ids: BTreeSet<_> = writes.0.iter().map(|&(id, _, _)| id).chain([id]).collect();
-        let mut layouts = BTreeMap::new();
-        for &id in &ids {
-            if let Some(entry) = state.torrents.torrents.get(&id) {
-                layouts.insert(id, layout_spec(entry)?);
+        if ids.iter().any(|tid| self.work.torrent_jobs.contains(tid)) {
+            for (tid, block, data) in writes.0 {
+                state
+                    .cache
+                    .restore_torrent_blocks(tid.0, vec![(block, data)], &mut state.blocks);
             }
+            let queue = self.work.pending_pieces.entry(id).or_default();
+            for piece in pieces {
+                if !queue.contains(&piece) {
+                    queue.push(piece);
+                }
+            }
+            return Ok(());
         }
+        let layouts: BTreeMap<_, _> = ids
+            .iter()
+            .filter_map(|&id| {
+                state
+                    .torrents
+                    .torrents
+                    .get(&id)
+                    .map(|e| Ok((id, layout_spec(e)?)))
+            })
+            .collect::<Result<_, EngineError>>()?;
         let raw = &self.inbox.config.raw_settings;
         let mut check = None;
         if !pieces.is_empty()
@@ -162,7 +191,7 @@ impl SessionActor {
                     .cache
                     .take_torrent_blocks(id.0)
                     .into_iter()
-                    .map(|(block, data)| (id, block, data)),
+                    .map(|(b, d)| (id, b, d)),
             );
         }
         let profile = self.inbox.config.profile;
@@ -173,17 +202,17 @@ impl SessionActor {
                 let result = (|| {
                     let layouts: BTreeMap<_, _> = layouts
                         .into_iter()
-                        .map(|(id, spec)| open_layout(spec, profile).map(|layout| (id, layout)))
+                        .map(|(id, spec)| open_layout(spec, profile).map(|l| (id, l)))
                         .collect::<Result<_, _>>()?;
                     let mut files = OpenFiles::new();
                     let mut store = TorrentDiskIo {
                         open_files: &mut files,
                         resolve: |id| {
-                            layouts.get(&TorrentId(id)).map(|layout| TorrentFileLayout {
-                                root: &layout.root,
-                                file_pieces: &layout.file_pieces,
-                                paths: &layout.paths,
-                                preallocation: layout.preallocation,
+                            layouts.get(&TorrentId(id)).map(|l| TorrentFileLayout {
+                                root: &l.root,
+                                file_pieces: &l.file_pieces,
+                                paths: &l.paths,
+                                preallocation: l.preallocation,
                                 profile,
                             })
                         },
@@ -204,9 +233,9 @@ impl SessionActor {
             .map_err(super::busy)?;
         self.work.torrent_jobs.extend(&ids);
         self.work.spawn(async move {
-            let (result, writes) = tx.await.unwrap_or_else(|error| {
-                (Err(io::Error::other(error).into()), StagedWrites::default())
-            });
+            let (result, writes) = tx
+                .await
+                .unwrap_or_else(|e| (Err(io::Error::other(e).into()), StagedWrites::default()));
             Completion::WireDisk(Box::new(WireDiskDone {
                 ids,
                 writes,
@@ -216,85 +245,55 @@ impl SessionActor {
     }
 
     pub(super) fn finish_wire_disk(&mut self, done: WireDiskDone) {
-        for id in done.ids {
+        let ids = done.ids;
+        for &id in &ids {
             self.work.torrent_jobs.remove(&id);
         }
         let state = &mut self.inbox.state;
         match done.result {
             Ok(pieces) => {
-                for (_, _, data) in done.writes.0 {
-                    state.blocks.reclaim(data);
+                for (_, _, d) in done.writes.0 {
+                    state.blocks.reclaim(d);
                 }
-                for piece in pieces {
-                    self.commit_piece(piece);
-                }
+                pieces.into_iter().for_each(|p| self.commit_piece(p));
             }
             Err(error) => {
-                for (id, block, data) in done.writes.0 {
-                    state.cache.restore_torrent_blocks(
-                        id.0,
-                        vec![(block, data)],
-                        &mut state.blocks,
-                    );
+                for (id, b, d) in done.writes.0 {
+                    state
+                        .cache
+                        .restore_torrent_blocks(id.0, vec![(b, d)], &mut state.blocks);
                 }
                 log::warn!("Peer disk write failed: {error}");
             }
         }
-    }
-
-    fn commit_piece(&mut self, checked: super::actor_verify::CheckedPiece) {
-        let now = self.inbox.seams.clock.now_unix();
-        let options = self.wire_options();
-        let ms = self.now_utp();
-        let state = &mut self.inbox.state;
-        let Some(entry) = state
-            .torrents
-            .torrents
-            .get_mut(&checked.id)
-            .filter(|entry| accepts_wire(entry))
-        else {
-            return;
-        };
-        if !checked.passed {
-            let _ = on_piece_failed(entry, checked.piece, now);
-            return;
-        }
-        apply_piece_result(&mut entry.torrent, checked.piece, true);
-        for file in checked.files {
-            entry
-                .resume
-                .mtimes
-                .resize(entry.resume.mtimes.len().max(file + 1), 0);
-            if let Some(mtime) = entry.resume.mtimes.get_mut(file) {
-                *mtime = now;
+        if !self.work.closing {
+            for id in ids {
+                if let Some(p) = self.work.pending_pieces.remove(&id) {
+                    let _ = self.stage_pieces(id, p, StagedWrites::default());
+                }
             }
         }
-        entry.flags.mark_dirty(&mut entry.torrent);
-        entry.torrent.mark_changed(now);
-        if is_complete(&entry.torrent)
-            && entry.resume.done_date.is_none()
-            && let Some(dns) = self.work.dns.as_mut()
-            && let Some(dir) = entry.resume.download_dir.as_deref()
-        {
-            entry.resume.done_date = Some(now);
-            let _ = run_done_hook(
-                dns,
-                &self.inbox.config,
-                &self.inbox.seams,
-                entry,
-                std::path::Path::new(dir),
-            );
+    }
+
+    pub(super) fn finish_webseed(
+        &mut self,
+        task: WebseedTask,
+        result: Result<Vec<u8>, EngineError>,
+    ) {
+        let t = (self.wire_options(), self.inbox.seams.clock.now_millis());
+        let has = self.network.layouts.contains_key(&task.torrent);
+        let net = (&mut self.network.manager, &mut self.inbox.state, has);
+        let applied = scripts::apply_webseed_blocks(
+            task,
+            result,
+            &mut self.work.webseeds,
+            &mut self.network.book,
+            net,
+            t,
+        );
+        if let Some((id, p, w)) = applied {
+            let _ = self.stage_pieces(id, p, StagedWrites(w));
+            self.touch_view();
         }
-        let mut control = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        let _ =
-            self.network
-                .book
-                .broadcast_have(&mut control, checked.id, checked.piece, options, ms);
-        self.prune_utp_orphans();
-        self.publish(torrent_changed(checked.id));
     }
 }

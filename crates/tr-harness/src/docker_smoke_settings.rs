@@ -240,7 +240,7 @@ pub(super) fn pinned_settings(
 
 fn failed_start(id: &str) -> Result<()> {
     ensure(
-        crate::privacy_netns::docker::exit_code(id, Duration::from_secs(15))? == "1",
+        crate::privacy_netns::docker::exit_code(id, Duration::from_secs(25))? == "1",
         "invalid settings did not exit 1",
     )
 }

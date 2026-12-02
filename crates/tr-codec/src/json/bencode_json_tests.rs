@@ -266,6 +266,12 @@ fn bandwidth_groups_and_stats_codecs() -> Result<(), CodecError> {
         }
     );
     assert_eq!(parse_stats_json(b"[]")?, StatsData::default());
+    assert_eq!(
+        parse_stats_json(
+            br#"{"downloaded-bytes":10,"files-added":2,"seconds-active":30,"session-count":4,"uploaded-bytes":20}"#
+        )?,
+        StatsData { downloaded_bytes: 10, files_added: 2, seconds_active: 30, session_count: 4, uploaded_bytes: 20 }
+    );
 
     let tr4 = b"d16:downloaded-bytesi10e11:files-addedi2e14:seconds-activei30e13:session-counti4e14:uploaded-bytesi20ee";
     assert_eq!(

@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 
-use tr_codec::crypto::crc32c;
-
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
 use crate::net::{FamilyPolicy, IpFamily};
@@ -36,6 +34,7 @@ pub struct SwarmState {
     pub is_done: bool,
     pub connected: BTreeMap<PeerConnectionId, PeerConnection>,
     pub candidates: BTreeMap<SocketAddr, Candidate>,
+    pub ever_from: BTreeMap<SocketAddr, PeerSource>,
 }
 
 #[derive(Debug, Default)]
@@ -161,6 +160,18 @@ impl PeerManager {
             transport,
             direction,
         };
+        let src = if direction == PeerDirection::Inbound {
+            PeerSource::Incoming
+        } else {
+            s.candidates
+                .get(&peer.socket_addr())
+                .map_or(PeerSource::Incoming, |c| c.source)
+        };
+        if s.ever_from.len() < s.peer_limit.saturating_mul(4)
+            || s.ever_from.contains_key(&peer.socket_addr())
+        {
+            s.ever_from.insert(peer.socket_addr(), src);
+        }
         s.connected.insert(id, conn);
         self.next_id = id.0.saturating_add(1);
         self.by_conn.insert(id, tor);
@@ -261,39 +272,7 @@ pub fn validate_peer_addr(
     Ok(peer)
 }
 
-/// BEP 40 canonical peer priority (`crc32c` over masked sorted IP pair, or port pair on equal IP).
-pub fn bep40_priority(local: SocketAddr, remote: SocketAddr) -> u32 {
-    match (local.ip(), remote.ip()) {
-        (a, b) if a == b => {
-            let (a, b) = (local.port(), remote.port());
-            let (lo, hi) = (a.min(b), a.max(b));
-            crc32c(&[(lo >> 8) as u8, lo as u8, (hi >> 8) as u8, hi as u8])
-        }
-        (IpAddr::V4(a), IpAddr::V4(b)) => masked_crc(&a.octets(), &b.octets(), 2),
-        (IpAddr::V6(a), IpAddr::V6(b)) => masked_crc(&a.octets(), &b.octets(), 6),
-        _ => 0,
-    }
-}
-
-fn masked_crc(a: &[u8], b: &[u8], base: usize) -> u32 {
-    let (first, second) = if a <= b { (a, b) } else { (b, a) };
-    let start = first
-        .iter()
-        .zip(second)
-        .position(|(x, y)| x != y)
-        .map_or(first.len(), |m| base.max(m + 1));
-    let (mut buf, n) = ([0u8; 32], first.len());
-    for (i, (&x, &y)) in first.iter().zip(second).enumerate() {
-        let mask = if i >= start { 0x55 } else { 0xff };
-        if let Some(d) = buf.get_mut(i) {
-            *d = x & mask;
-        }
-        if let Some(d) = buf.get_mut(n + i) {
-            *d = y & mask;
-        }
-    }
-    buf.get(..n * 2).map_or(0, crc32c)
-}
+pub use super::bep40_priority;
 
 fn io_err(kind: ErrorKind, msg: &str) -> EngineError {
     io::Error::new(kind, msg).into()

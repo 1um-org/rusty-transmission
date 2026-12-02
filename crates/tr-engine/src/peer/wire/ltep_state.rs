@@ -149,6 +149,9 @@ impl PeerWire {
         if let Some(limit) = handshake.reqq {
             self.remote_request_limit = limit as usize;
         }
+        if let Some(port) = handshake.listen_port.filter(|&port| port != 0) {
+            self.remote_listen_port = Some(port);
+        }
         if self.allows_metadata() {
             if let Some(id) = handshake.extensions.ut_metadata {
                 self.remote_extensions.ut_metadata = (id != 0).then_some(id);

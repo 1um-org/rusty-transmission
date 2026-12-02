@@ -116,7 +116,7 @@ impl Network {
             }
             None => (mpsc::channel(1).1, None),
         };
-        let utp_enabled = kernel_udp && settings::flag(raw, "utp_enabled", true);
+        let utp_enabled = kernel_udp && crate::session::on_io::transport_prefs(raw).0;
         let udp = match port.filter(|_| kernel_udp) {
             Some(port) => start_udp(
                 addresses,

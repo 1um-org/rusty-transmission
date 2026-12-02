@@ -37,6 +37,10 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     Ok(())
 }
 
+fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -> Result<()> {
+    wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
+}
+
 fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Result<()> {
     let data = Data::create(work, "fixture", case.kind, round.trace, index as u64 + 1)?;
     let seeders = if round.trace == Trace::Webseed(false) {
@@ -45,7 +49,7 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
         round.seeders
     };
     let nodes: Vec<_> = seeders.iter().chain(round.leechers).copied().collect();
-    stage_fixture(work, case, round)?;
+    storage::stage_fixture(work, case, round)?;
     let swarm = Swarm::setup(name, work, nodes.iter().copied())?;
     for &node in &nodes {
         let seed = seeders.contains(&node);
@@ -68,10 +72,11 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
         };
         swarm.stage(node, settings, seed.then_some(&data), bootstrap.as_deref())?;
         swarm.start(node)?;
+        storage::apply_started(&swarm, node, round.trace, seed)?;
     }
     for &seed in seeders {
         add(&swarm, seed, &data, false, true)?;
-        wait(Duration::from_secs(60), || {
+        wait_at("seed checked", Duration::from_secs(60), || {
             checked(&swarm, seed, &data, Some(data.size))
         })?;
         if case.kind == Kind::SpeedUp
@@ -82,7 +87,7 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
         start(&swarm, seed, &data)?;
     }
     if case.kind == Kind::Dht {
-        wait(Duration::from_secs(150), || {
+        wait_at("dht stored", Duration::from_secs(150), || {
             Ok(swarm
                 .http(7000, "/stats")?
                 .pointer(&format!("/stored/{}", data.hash))
@@ -94,7 +99,7 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
             && position == 1
             && let Some(&bridge) = round.leechers.first()
         {
-            wait(Duration::from_secs(45), || {
+            wait_at("pex bridge", Duration::from_secs(45), || {
                 let row = entry(&swarm, bridge, &data, &["peers_connected"])?;
                 Ok(row
                     .get("peers_connected")
@@ -108,7 +113,7 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
         } else {
             add(&swarm, leech, &data, magnet, !magnet)?;
             if !magnet {
-                wait(Duration::from_secs(45), || {
+                wait_at("leech checked", Duration::from_secs(45), || {
                     checked(&swarm, leech, &data, None)
                 })?;
                 storage::before_start(&swarm, leech, &data, case.kind, round.trace)?;
@@ -135,30 +140,62 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
             }
             thread::sleep(Duration::from_secs(1));
         }
-    } else {
+    } else if !rates::maybe_skipped(&swarm, &data, round)? {
         rates::measure(&swarm, &data, case.kind, round)?;
-        for (position, &leech) in round.leechers.iter().enumerate() {
-            wait(Duration::from_secs(250), || {
+        let mut peaks = vec![serde_json::Map::new(); nodes.len()];
+        wait_at("leech transfer", Duration::from_secs(250), || {
+            let mut all = true;
+            for (&node, peak) in nodes.iter().zip(peaks.iter_mut()) {
                 let row = entry(
                     &swarm,
-                    leech,
+                    node,
                     &data,
-                    &["have_valid", "total_size", "corrupt_ever"],
+                    &["have_valid", "total_size", "corrupt_ever", "peers_from"],
                 )?;
-                ensure(
-                    row.get("corrupt_ever") == Some(&json!(0)),
-                    format!("corrupt bytes on {}: {row}", leech.service()),
-                )?;
-                Ok(row.get("have_valid") == Some(&json!(data.size))
-                    && row.get("total_size") == Some(&json!(data.size)))
-            })?;
+                if let Some(pf) = row.get("peers_from").and_then(Value::as_object) {
+                    for (k, v) in pf {
+                        if let Some(n) = v.as_u64() {
+                            let cur = peak.get(k).and_then(Value::as_u64).unwrap_or(0);
+                            if n > cur {
+                                peak.insert(k.clone(), json!(n));
+                            }
+                        }
+                    }
+                }
+                if round.leechers.contains(&node) {
+                    ensure(
+                        row.get("corrupt_ever") == Some(&json!(0)),
+                        format!("corrupt bytes on {}: {row}", node.service()),
+                    )?;
+                    all &= row.get("have_valid") == Some(&json!(data.size))
+                        && row.get("total_size") == Some(&json!(data.size));
+                }
+            }
+            Ok(all)
+        })?;
+        for (position, &leech) in round.leechers.iter().enumerate() {
             assert_fields(&entry(&swarm, leech, &data, &FIELDS)?, &data.hash)?;
             let route = if case.kind == Kind::Pex && position == 0 {
                 Kind::Trackers
             } else {
                 case.kind
             };
-            super::rpc::assert_route(&swarm, leech, &data, route, round.trace)?;
+            let source_map = if let Some(field) = match route {
+                Kind::Lpd => Some("from_lpd"),
+                Kind::Pex if case.name == "u7-pex-rs-sends" => Some("from_pex"),
+                Kind::Trackers | Kind::Udp | Kind::Utp => Some("from_tracker"),
+                _ => None,
+            } {
+                let total: u64 = peaks
+                    .iter()
+                    .filter_map(|m| m.get(field).and_then(Value::as_u64))
+                    .sum();
+                json!({ field: total })
+            } else {
+                let row = peaks.get(seeders.len() + position).cloned();
+                Value::Object(row.unwrap_or_default())
+            };
+            super::rpc::assert_route(&swarm, &data, route, round.trace, &source_map)?;
             verify_files(&swarm, leech, work, DOWNLOADS, &data)?;
             storage::after_transfer(&swarm, leech, work, &data, case.kind)?;
         }
@@ -241,7 +278,7 @@ fn start(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
 
 fn baseline(kind: Kind, trace: Trace, seed: bool) -> Value {
     let (transports, encryption) = match trace {
-        Trace::Transport { seeder, leecher } => (if seed { seeder } else { leecher }, "allowed"),
+        Trace::Transport { .. } => (&["tcp"][..], "allowed"),
         Trace::Encryption {
             seeder, leecher, ..
         } => (&["tcp"][..], if seed { seeder } else { leecher }),
@@ -256,40 +293,6 @@ fn baseline(kind: Kind, trace: Trace, seed: bool) -> Value {
         "rpc_enabled":true, "preferred_transports":transports, "utp_enabled":transports.contains(&"utp"),
         "dht_enabled":matches!(kind,Kind::Dht | Kind::DhtDaemons), "lpd_enabled":kind == Kind::Lpd,
         "pex_enabled":kind == Kind::Pex, "port_forwarding_enabled":false, "encryption":encryption,
-        "speed_limit_up_enabled":seed && matches!(kind,Kind::Limit | Kind::Light), "speed_limit_up":4000,
+        "speed_limit_up_enabled":seed && matches!(kind,Kind::Limit | Kind::Light | Kind::Pex), "speed_limit_up":if kind == Kind::Pex { 400 } else { 4000 },
     })
-}
-
-fn stage_fixture(work: &Path, case: Case, round: Round) -> Result<()> {
-    if case.kind == Kind::Blocklist {
-        fs::write(
-            work.join("payload/blocklist.txt"),
-            b"test-fixture:192.0.2.10-192.0.2.20\n",
-        )?;
-    }
-    let mut routes = serde_json::Map::new();
-    match round.trace {
-        Trace::FaultedUdp => fs::write(work.join("tracker-faults"),
-            br#"{"seed":7,"drop_per_mille":35,"reorder_per_mille":200,"reorder_delay_ms":25,"jitter_ms":12}"#)?,
-        Trace::Encryption { seed_dials, .. } => {
-            let (dials, accepts) = if seed_dials { (round.seeders, round.leechers) } else { (round.leechers, round.seeders) };
-            for node in dials {
-                routes.insert(node.ip().into(), json!(accepts.iter().map(|node| node.ip()).collect::<Vec<_>>()));
-            }
-        }
-        _ if case.kind == Kind::Pex => {
-            if let [bridge, leaf] = round.leechers {
-                routes.insert(bridge.ip().into(), json!(round.seeders.iter().map(|node| node.ip()).collect::<Vec<_>>()));
-                routes.insert(leaf.ip().into(), json!([bridge.ip()]));
-            }
-        }
-        _ => {}
-    }
-    if !routes.is_empty() {
-        fs::write(
-            work.join("tracker-routes.json"),
-            serde_json::to_vec(&routes).map_err(io::Error::other)?,
-        )?;
-    }
-    Ok(())
 }

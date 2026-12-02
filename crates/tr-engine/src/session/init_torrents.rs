@@ -11,6 +11,7 @@ use tr_codec::resume::{decode, legacy_resume_filename, resume_filename};
 use tr_codec::{CodecError, InfoHash};
 
 use crate::disk::ConfinedDir;
+use crate::disk::lock::write_state_atomic;
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::EngineSeams;
@@ -75,6 +76,15 @@ impl StartupState {
         if self.torrents.id_by_hash(&hash).is_some() {
             return Ok(false);
         }
+        if magnet.is_none() {
+            let canonical = format!("{}.torrent", hash.to_hex());
+            if path != Path::new(&canonical)
+                && read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE)?
+                    .is_none()
+            {
+                write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+            }
+        }
         let name = meta
             .as_ref()
             .map(|m| m.name.as_str())
@@ -99,6 +109,8 @@ impl StartupState {
                 cfg.roots.validate(Path::new(path))?;
             }
         }
+        let has_meta = magnet.is_none();
+        let cold_no_resume = resume.is_none() && has_meta;
         let now = seams.clock.now_unix();
         let id = self
             .torrents
@@ -116,6 +128,12 @@ impl StartupState {
                 has_local_data_override: None,
             })
             .map_err(torrent_error)?;
+        if cold_no_resume {
+            let _ = self
+                .torrents
+                .request_verify(id, now)
+                .map_err(torrent_error)?;
+        }
         if paused {
             self.torrents.stop(id, now, true).map_err(torrent_error)?;
         }

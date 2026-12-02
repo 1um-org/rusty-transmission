@@ -8,6 +8,7 @@ use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
+use crate::session::on_io::transport_prefs;
 use crate::session::{Reply, settings};
 
 use super::actor_commands::{object, respond, udp_announce};
@@ -15,13 +16,14 @@ use super::{Completion, SessionActor};
 
 impl SessionActor {
     pub(super) fn session_view(&self) -> crate::view::session_view::SessionView<'_> {
+        let tcp_pref = transport_prefs(&self.inbox.config.raw_settings).1;
         crate::view::session_view::SessionView {
             settings: &self.inbox.config.raw_settings,
             config_dir: &self.inbox.config.config_dir,
             download_dir_free_space: self.work.free_space,
             blocklist_size: self.inbox.state.blocklist.ranges().len(),
             session_id: &self.session_id,
-            tcp_enabled: self.network.port.is_some(),
+            tcp_enabled: self.network.port.is_some() && tcp_pref,
         }
     }
 }
@@ -39,7 +41,9 @@ impl SessionActor {
                 .dns
                 .as_mut()
                 .ok_or_else(|| super::busy("DNS/process pool is busy"))?;
-            let next = super::Network::start(&config, &self.inbox.state, &self.inbox.seams, dns)?;
+            let mut next =
+                super::Network::start(&config, &self.inbox.state, &self.inbox.seams, dns)?;
+            next.local.generation = self.network.local.generation.wrapping_add(1);
             let current: Vec<_> = self.network.peers_by_id.keys().copied().collect();
             for peer in current {
                 self.disconnect(peer);
@@ -47,12 +51,12 @@ impl SessionActor {
             self.network = next;
             self.register_torrents();
         }
-        settings::apply(
-            &mut self.inbox.config,
-            &mut self.inbox.state,
-            change,
-            &self.inbox.seams.clock,
-        );
+        let raw = &mut self.inbox.config;
+        let clock = &self.inbox.seams.clock;
+        settings::apply(raw, &mut self.inbox.state, change, clock);
+        let utp_ok = transport_prefs(&self.inbox.config.raw_settings).0;
+        let has_port = self.network.port.is_some();
+        self.network.utp.set_enabled(utp_ok && has_port);
         self.publish(crate::session::EngineEvent::SessionChanged);
         Ok(())
     }
@@ -187,7 +191,7 @@ impl StoppedAnnouncements {
             for job in jobs {
                 match job {
                     StopJob::Http(job) => {
-                        let _ = job.run(dns).await;
+                        let _ = job.run_op(dns, None).await;
                     }
                     StopJob::Udp(url, request) => {
                         let stop = self.send_udp(&url, request, dns, &mut udp);
@@ -275,5 +279,20 @@ impl SessionActor {
                 && self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack,
             now: self.inbox.seams.clock.now_unix(),
         })
+    }
+}
+
+pub(super) fn handshake_attempt(
+    peer: crate::peer::PeerAddr,
+    transport: crate::peer::TransportKind,
+    hash: Option<tr_codec::InfoHash>,
+) -> crate::peer::handshake::HandshakeAttempt {
+    use crate::peer::PeerDirection::{Inbound, Outbound};
+    let direction = if hash.is_some() { Outbound } else { Inbound };
+    crate::peer::handshake::HandshakeAttempt {
+        peer,
+        transport,
+        direction,
+        expected_hash: hash,
     }
 }

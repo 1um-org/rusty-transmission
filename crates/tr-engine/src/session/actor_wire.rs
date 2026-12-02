@@ -9,7 +9,6 @@ use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{PeerConnectionId, PeerIoEvent};
 use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
-use crate::session::settings;
 use crate::torrent::TorrentId;
 use crate::torrent::magnet_dl::MagnetDownload;
 
@@ -25,10 +24,6 @@ impl SessionActor {
         options: WireOptions,
         now: u64,
     ) -> Result<(), EngineError> {
-        if self.work.torrent_jobs.contains(&torrent) {
-            self.disconnect(peer);
-            return Ok(());
-        }
         if let WireEvent::MetadataData {
             piece,
             total_size,
@@ -74,6 +69,7 @@ impl SessionActor {
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
+        let before_dl = entry.resume.downloaded.unwrap_or_default();
         let applied = self.network.book.apply_wire(
             &mut control,
             peer,
@@ -88,6 +84,16 @@ impl SessionActor {
             options,
             now,
         );
+        let delta_dl = state
+            .torrents
+            .torrents
+            .get(&torrent)
+            .and_then(|e| e.resume.downloaded)
+            .unwrap_or_default()
+            .saturating_sub(before_dl);
+        if delta_dl > 0 {
+            state.stats.add_downloaded(delta_dl);
+        }
         let applied = match applied {
             Ok(applied) => applied,
             Err(error) => {
@@ -111,29 +117,27 @@ impl SessionActor {
             PeerAction::Forward(WireEvent::ExtensionHandshake(_)) => {
                 self.request_metadata(peer, torrent, options, now)?
             }
+            PeerAction::Forward(WireEvent::MetadataRequest(piece)) => {
+                self.serve_metadata(peer, torrent, piece, options, now)?
+            }
             _ => {}
         }
         Ok(())
     }
 
     pub(super) fn on_peer_event(&mut self, event: PeerIoEvent) -> Result<(), EngineError> {
-        let peer = match &event {
-            PeerIoEvent::Read { peer, .. }
-            | PeerIoEvent::Written { peer, .. }
-            | PeerIoEvent::UploadReleased { peer, .. }
-            | PeerIoEvent::Closed { peer, .. } => *peer,
+        let (peer, drained, piece_bytes) = match &event {
+            PeerIoEvent::Read { peer, .. } | PeerIoEvent::Closed { peer, .. } => (*peer, false, 0),
+            PeerIoEvent::Written {
+                peer, piece_bytes, ..
+            } => (*peer, true, *piece_bytes as u64),
+            PeerIoEvent::UploadReleased { peer, .. } => (*peer, true, 0),
         };
         let Some(&torrent) = self.network.peers_by_id.get(&peer) else {
             return Ok(());
         };
-        let ok = self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&torrent)
-            .is_some_and(accepts_wire);
-        if self.work.torrent_jobs.contains(&torrent) || !ok {
+        let torrents = &self.inbox.state.torrents.torrents;
+        if !torrents.get(&torrent).is_some_and(accepts_wire) {
             self.disconnect(peer);
             return Ok(());
         }
@@ -147,6 +151,19 @@ impl SessionActor {
             pool: &mut state.blocks,
         };
         let events = net.book.on_event(&mut control, event, options, now);
+        if piece_bytes > 0 {
+            state.stats.add_uploaded(piece_bytes);
+            if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
+                let total = entry
+                    .resume
+                    .uploaded
+                    .unwrap_or_default()
+                    .saturating_add(piece_bytes);
+                entry.resume.uploaded = Some(total);
+                entry.flags.mark_dirty(&mut entry.torrent);
+                entry.torrent.mark_changed(now / 1000);
+            }
+        }
         if self.network.book.get(peer).is_none() {
             self.disconnect(peer);
             return Ok(());
@@ -162,39 +179,11 @@ impl SessionActor {
             }
         }
         self.refill_peer(peer, torrent, options, now.max(0) as u64);
+        if drained {
+            self.pump_uploads();
+        }
         self.touch_view();
         Ok(())
-    }
-
-    pub(super) fn wire_options(&self) -> WireOptions {
-        WireOptions {
-            dht_enabled: self.network.discovery.dht.is_some(),
-            pex_enabled: settings::flag(&self.inbox.config.raw_settings, "pex_enabled", true),
-        }
-    }
-
-    pub(super) fn pulse_peer_bandwidth(&mut self) {
-        use crate::bandwidth::{BANDWIDTH_PERIOD_MS, Direction};
-        use crate::peer::io::grant_bandwidth;
-
-        let bandwidth = &mut self.inbox.state.bandwidth;
-        for dir in [Direction::Download, Direction::Upload] {
-            bandwidth.allocate(dir, BANDWIDTH_PERIOD_MS, &mut self.inbox.seams.rng);
-        }
-        for peer in self
-            .network
-            .peers_by_id
-            .keys()
-            .copied()
-            .filter(|&peer| {
-                self.network.book.mailbox(peer).is_none_or(|mailbox| {
-                    grant_bandwidth(bandwidth, peer, mailbox, u64::MAX, u64::MAX).is_err()
-                })
-            })
-            .collect::<Vec<_>>()
-        {
-            self.disconnect(peer);
-        }
     }
 
     pub(super) fn rechoke(&mut self) {
@@ -262,8 +251,11 @@ impl SessionActor {
     }
 
     pub(super) fn retry_utp_tcp(&mut self, id: crate::peer::utp::UtpConnectionId) {
+        let (_, tcp_ok, _) =
+            crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         if let Some((hash, peer)) = self.network.dial.waiting.remove(&id)
             && !self.work.closing
+            && tcp_ok
         {
             let _ = self.dial_tcp(peer, hash);
         }

@@ -25,9 +25,22 @@ pub(super) struct Channel {
 impl Channel {
     pub(super) fn bind(ip: IpAddr) -> Result<Self, EngineError> {
         let family = IpFamily::of(ip);
-        let iface = (!ip.is_unspecified())
-            .then(|| interface_for(ip))
-            .transpose()?;
+        let (iface, join_v4) = if !ip.is_unspecified() {
+            let found = interface_for(ip)?;
+            let v4 = match ip {
+                IpAddr::V4(v4) => v4,
+                IpAddr::V6(_) => Ipv4Addr::UNSPECIFIED,
+            };
+            (Some(found), v4)
+        } else if let Some((name, index, found_ip)) = default_interface(family) {
+            let v4 = match found_ip {
+                IpAddr::V4(v4) => v4,
+                IpAddr::V6(_) => Ipv4Addr::UNSPECIFIED,
+            };
+            (Some((name, index)), v4)
+        } else {
+            (None, Ipv4Addr::UNSPECIFIED)
+        };
         let index = iface.as_ref().map_or(0, |(_, index)| *index);
         let group = multicast_addr(family, index);
         let rx = listener(family)?;
@@ -36,16 +49,23 @@ impl Channel {
             rx.bind_device(Some(name.as_bytes()))?;
         }
         let src = match ip {
-            IpAddr::V4(ip) => {
-                rx.join_multicast_v4(V4, ip)?;
-                SocketAddrV4::new(ip, 0).into()
+            IpAddr::V4(_) => {
+                rx.join_multicast_v4(V4, join_v4)?;
+                SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0).into()
             }
             IpAddr::V6(ip) => {
                 rx.join_multicast_v6(&V6, index)?;
                 SocketAddrV6::new(ip, 0, 0, index).into()
             }
         };
-        let tx = bind_udp(src, SocketOptions::default())?;
+        let tx = bind_udp(
+            if ip.is_unspecified() {
+                src
+            } else {
+                SocketAddr::new(ip, 0)
+            },
+            SocketOptions::default(),
+        )?;
         #[cfg(target_os = "linux")]
         if let Some((name, _)) = iface {
             tx.bind_device(Some(name.as_bytes()))?;
@@ -66,6 +86,48 @@ pub(super) fn multicast_addr(family: IpFamily, index: u32) -> SocketAddr {
         IpFamily::V4 => SocketAddrV4::new(V4, PORT).into(),
         IpFamily::V6 => SocketAddrV6::new(V6, PORT, 0, index).into(),
     }
+}
+
+pub(in crate::discovery) fn bind_ssdp_device(
+    socket: &UdpSocket,
+    local: Ipv4Addr,
+) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    if !local.is_unspecified() {
+        let (name, _) = interface_for(IpAddr::V4(local))?;
+        socket.bind_device(Some(name.as_bytes()))?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = local;
+    socket.set_multicast_ttl_v4(2)
+}
+
+fn default_interface(family: IpFamily) -> Option<(String, u32, IpAddr)> {
+    let mut fallback = None;
+    let ifaddrs = getifaddrs().ok()?;
+    for interface in ifaddrs {
+        let addr = interface.address.and_then(|addr| match family {
+            IpFamily::V4 => addr.as_sockaddr_in().map(|v4| IpAddr::V4(v4.ip())),
+            IpFamily::V6 => addr.as_sockaddr_in6().map(|v6| IpAddr::V6(v6.ip())),
+        });
+        let Some(ip) = addr.filter(|ip| !ip.is_loopback() && !ip.is_unspecified()) else {
+            continue;
+        };
+        let Ok(index) = if_nametoindex(interface.interface_name.as_str()) else {
+            continue;
+        };
+        let link_local = match ip {
+            IpAddr::V4(v4) => v4.is_link_local(),
+            IpAddr::V6(v6) => v6.is_unicast_link_local(),
+        };
+        if !link_local {
+            return Some((interface.interface_name, index, ip));
+        }
+        if fallback.is_none() {
+            fallback = Some((interface.interface_name, index, ip));
+        }
+    }
+    fallback
 }
 
 fn interface_for(ip: IpAddr) -> io::Result<(String, u32)> {

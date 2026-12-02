@@ -6,7 +6,7 @@ use super::state::{TorrentEntry, is_complete};
 use super::storage_loc::{file_subpath, file_wanted, find_file, parent_dir, with_part_suffix};
 use super::{Torrent, TorrentState};
 use crate::disk::ConfinedDir;
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::error::TorrentError;
 use crate::seams::PrivacyProfile;
 
@@ -171,6 +171,27 @@ pub fn on_file_completed(
     let file_index =
         u32::try_from(file).map_err(|error| TorrentError::InvalidArgument(error.to_string()))?;
     files.close_file(entry.torrent.id.0, file_index);
+    let empty = entry
+        .torrent
+        .file_pieces
+        .as_ref()
+        .and_then(|map| map.byte_span_for_file(file))
+        .is_some_and(|span| span.begin == span.end);
+    if empty && file_wanted(entry, file) {
+        files.get_or_open(
+            entry.torrent.id.0,
+            file_index,
+            OpenFileRequest {
+                root: io.root,
+                path: Path::new(path),
+                writable: true,
+                expected_len: 0,
+                preallocation: Default::default(),
+                profile: io.profile,
+            },
+        )?;
+        files.close_file(entry.torrent.id.0, file_index);
+    }
     update_file_path(
         io.root,
         Path::new(path),

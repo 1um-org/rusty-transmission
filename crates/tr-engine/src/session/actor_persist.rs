@@ -11,6 +11,7 @@ use tr_codec::resume::{encode, resume_filename};
 use crate::disk::DiskJobKind;
 use crate::disk::lock::{ConfigLock, write_state_atomic};
 use crate::error::EngineError;
+use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::shutdown::{CacheLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::TorrentId;
@@ -213,6 +214,9 @@ pub(super) struct Work {
     pub(super) disk: DiskPool,
     pub(super) dns: Option<DnsProcPool>,
     pub(super) http_queue: VecDeque<HttpWork>,
+    pub(super) webseeds: crate::session::timers::WebseedState,
+    pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
+    pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
     pub(super) http_abort: Option<oneshot::Sender<()>>,
     pub(super) closing: bool,
     pub(super) tasks: ReactorTasks<()>,
@@ -236,6 +240,9 @@ impl Work {
             disk: DiskPool::new(WORK_CAPACITY),
             dns: Some(DnsProcPool::new(WORK_CAPACITY)),
             http_queue: VecDeque::new(),
+            webseeds: crate::session::timers::WebseedState::default(),
+            upload_queue: VecDeque::new(),
+            pending_pieces: BTreeMap::new(),
             http_abort: None,
             closing: false,
             tasks: ReactorTasks::default(),
@@ -277,13 +284,9 @@ impl Work {
     ) -> Result<(), EngineError> {
         self.reserve()?;
         let rx = self.disk.try_submit(kind, job).map_err(busy)?;
-        self.spawn(async move {
-            reply(
-                rx.await
-                    .map_err(io::Error::other)
-                    .map_err(EngineError::from),
-            )
-        })
+        self.spawn(
+            async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) },
+        )
     }
 
     pub(super) fn reserve(&self) -> Result<(), EngineError> {

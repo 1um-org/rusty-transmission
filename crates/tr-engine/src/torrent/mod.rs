@@ -183,3 +183,23 @@ impl state::TorrentEntry {
         self.update_limits(torrent_limits)
     }
 }
+
+impl lifecycle::TorrentLifecycle {
+    pub fn promote_queued(&mut self, now: i64) -> Vec<(TorrentId, InfoHash)> {
+        let mut out = Vec::new();
+        let (cands, cfg) = (self.queue_candidates(now), self.queue_cfg);
+        for dir in [state::QueueDirection::Down, state::QueueDirection::Up] {
+            for id in self.queue.next_queued_torrents(dir, &cfg, &cands) {
+                if let Some(e) = self.torrents.get_mut(&id)
+                    && e.torrent.state == TorrentState::Queued
+                    && state::set_state(&mut e.torrent.state, TorrentState::Running).is_ok()
+                {
+                    e.mark_started(now);
+                    e.torrent.mark_changed(now);
+                    out.push((id, e.torrent.info_hash));
+                }
+            }
+        }
+        out
+    }
+}

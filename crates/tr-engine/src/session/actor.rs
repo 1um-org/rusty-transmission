@@ -68,6 +68,7 @@ pub(super) fn spawn_actor(
 ) -> Result<Engine, EngineError> {
     settings::normalize(&mut config.raw_settings)?;
     let mut state = StartupState::load(&config, &seams)?;
+    settings::sync_alt_speeds(&mut config, &mut state);
     state.load_torrents(&config, &seams, false)?;
     let restored = state.torrents.torrents.keys().copied().collect();
     let log = LogRing::new(load_local_zone(&seams.env), None);
@@ -174,6 +175,7 @@ impl SessionActor {
                 Some(event) = self.work.completed.recv() => {
                     self.work.pending = self.work.pending.saturating_sub(1);
                     self.on_completion(event);
+                    self.pump_uploads();
                     Ok(())
                 }
                 Some(packet) = self.network.udp.packets.recv() => self.on_udp(packet),
@@ -229,6 +231,7 @@ impl SessionActor {
         }
         while self.work.tasks.try_join_next().is_some() {}
         self.pump_http();
+        self.pump_uploads();
         self.network.reap();
         if pulse.maintenance {
             self.maintenance(now)?;

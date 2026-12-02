@@ -32,7 +32,7 @@ impl Progress {
                 let span = map.file_span_for_piece(piece);
                 (span.begin..span.end).any(|file| file_wanted(entry, file))
             });
-            if completed == size {
+            if completed == size && torrent.checked_pieces.test(piece as usize) {
                 progress.pieces.set(piece as usize, true);
                 progress.valid += completed;
             }

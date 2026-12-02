@@ -48,6 +48,23 @@ impl PeerBook {
         Ok(status == QueueStatus::Queued && self.flush(control, id, options, now))
     }
 
+    pub fn queue_metadata(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        msg: tr_codec::wire::ltep::UtMetadata<'_>,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get(&id) else {
+            return Ok(false);
+        };
+        let Some(frame) = peer.wire.encode_metadata(msg)? else {
+            return Ok(true);
+        };
+        self.queue_extension(control, id, &frame, options, now)
+    }
+
     pub fn queue_upload(
         &mut self,
         control: &mut PeerControl<'_>,

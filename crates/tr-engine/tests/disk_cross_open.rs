@@ -35,17 +35,27 @@ impl TempDir {
     }
 
     fn new_in(base: &Path, label: &str) -> io::Result<Self> {
+        let base = base.canonicalize()?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?;
-        let name = format!(
-            "tr-disk-cross-{label}-{}-{}",
-            std::process::id(),
-            stamp.as_nanos()
-        );
-        let path = base.canonicalize()?.join(name);
-        fs::create_dir(&path)?;
-        Ok(Self(path))
+        for seq in 0..1024u128 {
+            let name = format!(
+                "tr-disk-cross-{label}-{}-{}",
+                std::process::id(),
+                stamp.as_nanos().saturating_add(seq)
+            );
+            let path = base.join(name);
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(err) if err.kind() == ErrorKind::AlreadyExists && seq + 1 < 1024 => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(io::Error::new(
+            ErrorKind::AlreadyExists,
+            "temp dir exhausted",
+        ))
     }
 
     fn path(&self) -> &Path {

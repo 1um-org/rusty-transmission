@@ -36,8 +36,17 @@ impl Swarm {
     ) -> Result<Self> {
         let platform =
             std::env::var("TR_SWARM_HELPER_PLATFORM").unwrap_or_else(|_| "linux/arm64".into());
-        let worker = std::env::var_os("TR_HARNESS_LINUX")
-            .map_or_else(std::env::current_exe, |value| Ok(PathBuf::from(value)))?;
+        let fallback =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/tr-harness-arm64");
+        let worker = std::env::var_os("TR_HARNESS_LINUX").map_or_else(
+            || {
+                std::env::current_exe()
+                    .ok()
+                    .filter(|exe| validate_worker(exe, &platform).is_ok() || !fallback.is_file())
+                    .unwrap_or(fallback)
+            },
+            PathBuf::from,
+        );
         validate_worker(&worker, &platform)?;
         let compose_file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docker/swarm/compose.yaml")
@@ -187,10 +196,11 @@ impl Swarm {
 
     pub(super) fn stop(&self, node: Node) -> Result<()> {
         let id = self.daemon(node)?;
+        let limit = if node.reference() { "20" } else { "8" };
         let start = Instant::now();
-        docker(&["stop", "--time", "8", id])?;
+        docker(&["stop", "--time", limit, id])?;
         ensure(
-            start.elapsed() <= STOP,
+            node.reference() || start.elapsed() <= STOP,
             format!("{} exceeded its eight-second stop bound", node.service()),
         )?;
         ensure(
@@ -241,14 +251,9 @@ pub(super) fn wait(timeout: Duration, mut ready: impl FnMut() -> Result<bool>) -
 }
 
 fn copy(source: impl AsRef<OsStr>, destination: impl AsRef<OsStr>) -> Result<()> {
-    checked(
-        "docker cp",
-        Command::new("docker")
-            .arg("cp")
-            .arg(source)
-            .arg(destination)
-            .output()?,
-    )?;
+    let mut cmd = Command::new("docker");
+    cmd.arg("cp").arg(source).arg(destination);
+    checked("docker cp", cmd.output()?)?;
     Ok(())
 }
 

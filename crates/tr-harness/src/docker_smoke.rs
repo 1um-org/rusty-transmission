@@ -114,11 +114,14 @@ pub fn run() -> Result<()> {
         "Unix RPC socket mode mismatch",
     )?;
     remove(&unix)?;
-    credentials(&mut fixture, &image, &platform, &network, &worker)?;
-    start_errors(&mut fixture, &image, &platform)?;
-    pinned_settings(&mut fixture, &image, &platform, &network)?;
+    credentials(&mut fixture, &image, &platform, &network, &worker)
+        .map_err(|e| fail(format!("credentials: {e}")))?;
+    start_errors(&mut fixture, &image, &platform)
+        .map_err(|e| fail(format!("start_errors: {e}")))?;
+    pinned_settings(&mut fixture, &image, &platform, &network)
+        .map_err(|e| fail(format!("pinned_settings: {e}")))?;
     local_selftest()?;
-    transfer::run(&mut fixture, &image, &platform)?;
+    transfer::run(&mut fixture, &image, &platform).map_err(|e| fail(format!("transfer: {e}")))?;
     compose_policy()
 }
 
@@ -180,9 +183,14 @@ fn sbom(image: &str, id: &str) -> Result<()> {
     )?;
     for required in ["transmission-daemon", "libc6"] {
         ensure(
-            components
-                .iter()
-                .any(|entry| entry.get("name").and_then(Value::as_str) == Some(required)),
+            components.iter().any(|entry| {
+                entry
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| {
+                        name == required || name.starts_with(&format!("{required}:"))
+                    })
+            }),
             format!("SBOM has no {required} component"),
         )?;
     }

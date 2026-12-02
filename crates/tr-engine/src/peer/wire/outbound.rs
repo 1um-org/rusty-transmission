@@ -204,10 +204,12 @@ impl Outbound {
             let header = PeerIoCommand::Write {
                 upload_credit: frame.header.len(),
                 data: frame.header,
+                is_piece: false,
             };
             let piece = (!frame.piece.is_empty()).then(|| PeerIoCommand::Write {
                 upload_credit: frame.piece.len(),
                 data: frame.piece,
+                is_piece: true,
             });
             for (permit, message) in permits.zip(std::iter::once(header).chain(piece)) {
                 permit.send(message);

@@ -23,7 +23,7 @@ use crate::peer::{PeerConnectionId, PeerIoCommand, PeerIoEvent};
 pub const UPLOAD_CREDIT_LIMIT: usize = 12 * 1024 * 1024;
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(100);
 pub const DEFAULT_PEER_REQUEST_LIMIT: usize = 500;
-pub const PEER_IO_COMMAND_CAPACITY: usize = 32;
+pub const PEER_IO_COMMAND_CAPACITY: usize = 256;
 pub const PEER_IO_EVENT_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -78,6 +78,7 @@ pub struct PeerWire {
     pub remote_interested: bool,
     pub remote_flags: BtHandshakeFlags,
     pub remote_extensions: LtepExtIds,
+    pub remote_listen_port: Option<u16>,
     pub remote_request_limit: usize,
     pub last_received_ms: u64,
     pub last_sent_ms: u64,
@@ -94,6 +95,7 @@ impl PeerWire {
             remote_interested: false,
             remote_flags,
             remote_extensions: LtepExtIds::default(),
+            remote_listen_port: None,
             remote_request_limit: DEFAULT_PEER_REQUEST_LIMIT,
             last_received_ms: now_ms,
             last_sent_ms: now_ms,
@@ -136,6 +138,10 @@ pub struct UploadCredit {
 impl UploadCredit {
     pub const fn used(&self) -> usize {
         self.used
+    }
+
+    pub fn peer_used(&self, peer: PeerConnectionId) -> usize {
+        self.by_peer.get(&peer).copied().unwrap_or(0)
     }
 
     pub const fn available(&self) -> usize {

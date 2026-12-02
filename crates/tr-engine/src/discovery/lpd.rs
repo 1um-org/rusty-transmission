@@ -11,7 +11,7 @@ use crate::net::IpFamily;
 use crate::seams::RngMode;
 
 #[path = "lpd_socket.rs"]
-mod lpd_socket;
+pub(super) mod lpd_socket;
 use lpd_socket::{Channel, multicast_addr};
 
 pub const LPD_MAX_DATAGRAM: usize = 1400;
@@ -97,11 +97,10 @@ impl Lpd {
     pub fn announce(&mut self, now: i64, running: &[LpdTorrent]) -> Vec<InfoHash> {
         if self
             .last_announce
-            .is_some_and(|last| now < last.saturating_add(60))
+            .is_some_and(|last| now < last.saturating_add(5))
         {
             return Vec::new();
         }
-        self.last_announce = Some(now);
         let mut sent = Vec::new();
         for (family, channel) in [(IpFamily::V4, &self.v4), (IpFamily::V6, &self.v6)] {
             if let Some(channel) = channel
@@ -114,6 +113,9 @@ impl Lpd {
                     }
                 }
             }
+        }
+        if !sent.is_empty() {
+            self.last_announce = Some(now);
         }
         sent
     }

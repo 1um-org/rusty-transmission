@@ -3,7 +3,6 @@
 //! Finish a BEP 9 exchange without moving live torrent state into a worker.
 
 use crate::peer::wire::WireOptions;
-use crate::session::on_peer::PeerControl;
 use bytes::Bytes;
 use tr_codec::InfoHash;
 use tr_codec::metainfo::TorrentMetainfo;
@@ -13,6 +12,8 @@ use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
 use crate::session::cmd_torrent::command_error;
+use crate::session::on_io::MetadataServeDone;
+use crate::session::on_peer::PeerControl;
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::torrent::{Torrent, TorrentId};
@@ -22,7 +23,7 @@ use super::actor_persist::Completion;
 use super::{SessionActor, accepts_wire};
 
 #[derive(Clone, Copy)]
-struct MetadataKey {
+pub(super) struct MetadataKey {
     peer: PeerConnectionId,
     torrent: TorrentId,
     hash: InfoHash,
@@ -30,12 +31,17 @@ struct MetadataKey {
     size: u32,
 }
 
-pub(super) struct MetadataDiskDone {
+pub(super) struct MetadataInstallDone {
     key: MetadataKey,
     result: Result<MetadataResult, EngineError>,
 }
 
-struct MetadataResult {
+pub(super) enum MetadataDiskDone {
+    Install(Box<MetadataInstallDone>),
+    Serve(MetadataServeDone),
+}
+
+pub(super) struct MetadataResult {
     download: MagnetDownload,
     metainfo: Result<TorrentMetainfo, TorrentError>,
 }
@@ -54,13 +60,10 @@ impl SessionActor {
         {
             return Ok(false);
         }
-        let Some(entry) = self
-            .inbox
-            .state
-            .torrents
-            .torrents
+        let torrents = &self.inbox.state.torrents.torrents;
+        let Some(entry) = torrents
             .get(&torrent)
-            .filter(|entry| accepts_wire(entry) && !entry.torrent.has_metadata())
+            .filter(|e| accepts_wire(e) && !e.torrent.has_metadata())
         else {
             return Ok(false);
         };
@@ -99,7 +102,10 @@ impl SessionActor {
         let submitted = self.work.disk(
             DiskJobKind::DurableWrite,
             move || finalize(download, key, &dir),
-            move |result| Completion::Metadata(Box::new(MetadataDiskDone { key, result })),
+            move |result| {
+                let done = MetadataInstallDone { key, result };
+                Completion::Metadata(Box::new(MetadataDiskDone::Install(Box::new(done))))
+            },
         );
         if let Err(error) = submitted {
             log::debug!("metadata finalization deferred: {error}");
@@ -111,7 +117,13 @@ impl SessionActor {
     }
 
     pub(super) fn finish_metadata(&mut self, done: MetadataDiskDone) {
-        let MetadataDiskDone { key, result } = done;
+        let MetadataDiskDone::Install(install) = done else {
+            if let MetadataDiskDone::Serve(done) = done {
+                self.finish_serve_metadata(done);
+            }
+            return;
+        };
+        let MetadataInstallDone { key, result } = *install;
         self.work.torrent_jobs.remove(&key.torrent);
         let active = self
             .inbox
@@ -119,7 +131,7 @@ impl SessionActor {
             .torrents
             .torrents
             .get(&key.torrent)
-            .is_some_and(|entry| current_metadata(entry, key));
+            .is_some_and(|e| current_metadata(e, key));
         if !active {
             return;
         }
@@ -169,23 +181,18 @@ impl SessionActor {
             .network
             .peers_by_id
             .iter()
-            .filter_map(|(&peer, &torrent)| (torrent == key.torrent).then_some(peer))
+            .filter_map(|(&p, &t)| (t == key.torrent).then_some(p))
             .collect();
-        for peer in peers {
-            self.disconnect(peer);
-        }
+        peers.into_iter().for_each(|p| self.disconnect(p));
+        let mgr = &mut self.network.manager;
         if is_private {
-            self.network.manager.remove_torrent(key.torrent);
+            mgr.remove_torrent(key.torrent);
         }
-        self.network
-            .manager
-            .register_torrent(key.torrent, peer_limit);
-        self.network
-            .manager
-            .set_torrent_state(key.torrent, true, done);
-        let announcer = &mut self.network.discovery.announcer;
-        announcer.register(key.hash, &trackers, now);
-        announcer.queue_event(
+        mgr.register_torrent(key.torrent, peer_limit);
+        mgr.set_torrent_state(key.torrent, true, done);
+        let ann = &mut self.network.discovery.announcer;
+        ann.register(key.hash, &trackers, now);
+        ann.queue_event(
             key.hash,
             crate::discovery::announcer::AnnounceEvent::Started,
             now,
@@ -209,11 +216,8 @@ fn finalize(mut download: MagnetDownload, key: MetadataKey, dir: &ConfinedDir) -
     let torrent = Torrent::from_magnet(key.torrent, key.hash);
     let mut entry = TorrentEntry::new(torrent, String::new(), None, 0);
     let metainfo = download.finish(&mut entry, dir).and_then(|()| {
-        entry
-            .torrent
-            .metainfo
-            .take()
-            .ok_or_else(|| TorrentError::InvalidMetadata("missing completed metainfo".into()))
+        let missing = || TorrentError::InvalidMetadata("missing completed metainfo".into());
+        entry.torrent.metainfo.take().ok_or_else(missing)
     });
     MetadataResult { download, metainfo }
 }
@@ -227,6 +231,29 @@ fn current_metadata(entry: &TorrentEntry, key: MetadataKey) -> bool {
 }
 
 impl SessionActor {
+    pub(super) fn send_metadata_msg(
+        &mut self,
+        peer: PeerConnectionId,
+        msg: UtMetadata<'_>,
+        options: WireOptions,
+        now: u64,
+    ) -> Result<(), EngineError> {
+        let s = &mut self.inbox.state;
+        let mut ctl = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut s.bandwidth,
+            pool: &mut s.blocks,
+        };
+        let sent = self
+            .network
+            .book
+            .queue_metadata(&mut ctl, peer, msg, options, now)?;
+        if !sent {
+            self.disconnect(peer);
+        }
+        Ok(())
+    }
+
     pub(super) fn request_metadata(
         &mut self,
         peer: PeerConnectionId,
@@ -235,50 +262,28 @@ impl SessionActor {
         now: u64,
     ) -> Result<(), EngineError> {
         let current = self.inbox.seams.clock.now_unix();
-        let Some((_, download)) = self.network.metadata.get_mut(&torrent) else {
+        let Some((_, dl)) = self.network.metadata.get_mut(&torrent) else {
             return Ok(());
         };
-        let Some(piece) = download
-            .next_request(current)
-            .and_then(|p| u32::try_from(p).ok())
-        else {
+        let Some(piece) = dl.next_request(current).and_then(|p| u32::try_from(p).ok()) else {
             return Ok(());
         };
-        let Some(active) = self.network.book.get(peer) else {
-            return Ok(());
-        };
-        let Some(frame) = active.wire.encode_metadata(UtMetadata::Request { piece })? else {
-            return Ok(());
-        };
-        let state = &mut self.inbox.state;
-        let mut control = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        if !self
-            .network
-            .book
-            .queue_extension(&mut control, peer, &frame, options, now)?
-        {
-            self.disconnect(peer);
-        }
-        Ok(())
+        self.send_metadata_msg(peer, UtMetadata::Request { piece }, options, now)
     }
 }
 
 #[cfg(test)]
 mod metadata_session_tests {
-    use crate::torrent::TorrentState;
-
     use super::*;
+    use crate::torrent::TorrentState;
 
     #[test]
     fn completion_is_current_only_for_the_matching_running_generation() {
+        let (peer, hash) = (PeerConnectionId(1), InfoHash::from_bytes([7; 20]));
         let key = MetadataKey {
-            peer: PeerConnectionId(1),
+            peer,
             torrent: TorrentId(4),
-            hash: InfoHash::from_bytes([7; 20]),
+            hash,
             generation: 9,
             size: 16,
         };

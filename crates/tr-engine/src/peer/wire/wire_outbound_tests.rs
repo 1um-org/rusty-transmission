@@ -73,11 +73,12 @@ fn shared_upload_credit_limits_all_peers_and_flush_keeps_zero_copy_payloads() ->
         ));
     }
     assert!(
-        matches!(task.commands.try_recv()?, PeerIoCommand::Write { data, upload_credit } if data.len() == header_size && upload_credit == header_size)
+        matches!(task.commands.try_recv()?, PeerIoCommand::Write { data, upload_credit, .. } if data.len() == header_size && upload_credit == header_size)
     );
     let PeerIoCommand::Write {
         data,
         upload_credit,
+        ..
     } = task.commands.try_recv()?
     else {
         return Err(io::Error::other("missing queued piece").into());

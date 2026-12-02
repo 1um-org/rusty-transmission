@@ -1,19 +1,14 @@
 //! Single-threaded daemon runtime and shutdown ownership.
 
-use std::fs;
 use std::future::{Future, pending};
-use std::io;
-use std::path::Path;
-use std::pin::Pin;
 use std::time::{Duration, Instant};
+use std::{fs, io, path::Path, pin::Pin};
 
 use log::LevelFilter;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
-use tr_engine::{
-    ConfigLock, Engine, EngineError, EngineSeams, EnvMode, acquire_config_lock,
-    recover_settings_backup,
-};
+use tr_engine::{ConfigLock, Engine, EngineError, EngineSeams, EnvMode};
+use tr_engine::{acquire_config_lock, recover_settings_backup};
 
 use crate::DaemonError;
 use crate::cli::Cli;
@@ -242,7 +237,11 @@ pub(crate) fn prepare(cli: &Cli, env: &EnvMode) -> Result<(LoadedConfig, ConfigL
     fs::create_dir_all(&directory).map_err(EngineError::from)?;
     let lock = acquire_config_lock(&directory)?;
     recover_settings_backup(&directory, &lock, profile)?;
-    Ok((config_load(&directory, &lock, cli, env)?, lock))
+    let loaded = config_load(&directory, &lock, cli, env)?;
+    if loaded.secret_mode {
+        crate::entrypoint::enforce_mode(&directory, profile)?;
+    }
+    Ok((loaded, lock))
 }
 
 pub(crate) fn finish_runtime(runtime: Runtime, lock: ConfigLock, deadline: Instant) {

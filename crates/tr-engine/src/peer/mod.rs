@@ -18,9 +18,12 @@ use std::io::Error as IoError;
 use std::net::SocketAddr;
 
 use bytes::Bytes;
+use tokio::sync::mpsc::error::TrySendError;
 
+use crate::bandwidth::{BandwidthTree, Direction, PeerKey};
 use crate::error::EngineError;
 use crate::net::{FamilyPolicy, IpFamily};
+use crate::peer::wire::UploadCredit;
 use crate::torrent::TorrentId;
 
 pub use webseed::{HttpWebseedFetch, Webseed, WebseedKind};
@@ -102,6 +105,7 @@ pub enum PeerIoCommand {
     Write {
         data: Bytes,
         upload_credit: usize,
+        is_piece: bool,
     },
     ReadAllowance(usize),
     Bandwidth {
@@ -120,6 +124,7 @@ pub enum PeerIoEvent {
         peer: PeerConnectionId,
         bytes: usize,
         upload_credit: usize,
+        piece_bytes: usize,
     },
     UploadReleased {
         peer: PeerConnectionId,
@@ -146,4 +151,99 @@ pub trait WebseedSource {
         &mut self,
         request: WebseedRequest<'_>,
     ) -> impl Future<Output = Result<Bytes, EngineError>> + Send;
+}
+
+pub fn grant_bandwidth(
+    tree: &BandwidthTree,
+    peer: PeerConnectionId,
+    mailbox: &PeerIoMailbox,
+    read: u64,
+    write: u64,
+) -> Result<(), TrySendError<PeerIoCommand>> {
+    let peer = PeerKey(peer.0);
+    let read = usize::try_from(tree.clamp(peer, Direction::Download, read)).unwrap_or(usize::MAX);
+    let write = usize::try_from(tree.clamp(peer, Direction::Upload, write)).unwrap_or(usize::MAX);
+    mailbox.try_send(PeerIoCommand::Bandwidth { read, write })
+}
+
+pub fn account_io(
+    tree: &mut BandwidthTree,
+    credit: &mut UploadCredit,
+    event: &PeerIoEvent,
+    now_ms: i64,
+) {
+    match event {
+        PeerIoEvent::Read { peer, bytes } => tree.consume(
+            PeerKey(peer.0),
+            Direction::Download,
+            bytes.len() as u64,
+            false,
+            now_ms,
+        ),
+        PeerIoEvent::Written {
+            peer,
+            bytes,
+            upload_credit,
+            piece_bytes,
+        } => {
+            tree.consume(
+                PeerKey(peer.0),
+                Direction::Upload,
+                *bytes as u64,
+                false,
+                now_ms,
+            );
+            if *piece_bytes > 0 {
+                tree.consume(
+                    PeerKey(peer.0),
+                    Direction::Upload,
+                    *piece_bytes as u64,
+                    true,
+                    now_ms,
+                );
+            }
+            credit.release(*peer, *upload_credit);
+        }
+        PeerIoEvent::UploadReleased { peer, bytes } => {
+            credit.release(*peer, *bytes);
+        }
+        PeerIoEvent::Closed { peer, .. } => {
+            credit.release_peer(*peer);
+        }
+    }
+}
+
+/// BEP 40 canonical peer priority (`crc32c` over masked sorted IP pair, or port pair on equal IP).
+pub fn bep40_priority(local: std::net::SocketAddr, remote: std::net::SocketAddr) -> u32 {
+    use std::net::IpAddr;
+    match (local.ip(), remote.ip()) {
+        (a, b) if a == b => {
+            let (a, b) = (local.port(), remote.port());
+            let (lo, hi) = (a.min(b), a.max(b));
+            tr_codec::crypto::crc32c(&[(lo >> 8) as u8, lo as u8, (hi >> 8) as u8, hi as u8])
+        }
+        (IpAddr::V4(a), IpAddr::V4(b)) => masked_crc(&a.octets(), &b.octets(), 2),
+        (IpAddr::V6(a), IpAddr::V6(b)) => masked_crc(&a.octets(), &b.octets(), 6),
+        _ => 0,
+    }
+}
+
+fn masked_crc(a: &[u8], b: &[u8], base: usize) -> u32 {
+    let (first, second) = if a <= b { (a, b) } else { (b, a) };
+    let start = first
+        .iter()
+        .zip(second)
+        .position(|(x, y)| x != y)
+        .map_or(first.len(), |m| base.max(m + 1));
+    let (mut buf, n) = ([0u8; 32], first.len());
+    for (i, (&x, &y)) in first.iter().zip(second).enumerate() {
+        let mask = if i >= start { 0x55 } else { 0xff };
+        if let Some(d) = buf.get_mut(i) {
+            *d = x & mask;
+        }
+        if let Some(d) = buf.get_mut(n + i) {
+            *d = y & mask;
+        }
+    }
+    buf.get(..n * 2).map_or(0, tr_codec::crypto::crc32c)
 }

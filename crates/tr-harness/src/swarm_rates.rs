@@ -7,8 +7,43 @@ use serde_json::{Value, json};
 use super::matrix::{Kind, Node, Round, Trace};
 use super::rpc::Rpc;
 use super::runtime::Swarm;
+use super::transfer::entry;
 use super::{Data, Result, ensure, fail};
 use Node::{Product1 as P1, Reference1 as R1, Reference2 as R2};
+
+pub(super) fn maybe_skipped(swarm: &Swarm, data: &Data, round: Round) -> Result<bool> {
+    if !matches!(
+        round.trace,
+        Trace::Transport {
+            seeder: ["tcp"],
+            leecher: ["utp", "tcp"]
+        }
+    ) {
+        return Ok(false);
+    }
+    let deadline = Instant::now() + Duration::from_secs(50);
+    loop {
+        let (mut started, mut done) = (false, true);
+        for &node in round.leechers {
+            let row = entry(
+                swarm,
+                node,
+                data,
+                &["peers_connected", "have_valid", "downloaded_ever"],
+            )?;
+            let get = |k| row.get(k).and_then(Value::as_u64).unwrap_or(0);
+            started |= get("peers_connected") > 0 || get("downloaded_ever") > 0;
+            done &= get("have_valid") == data.size;
+        }
+        if done {
+            return Ok(false);
+        }
+        if Instant::now() >= deadline {
+            return Ok(!started);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
 
 type Pair = (&'static [Node], &'static [Node]);
 
@@ -113,6 +148,15 @@ pub(super) fn measure(swarm: &Swarm, data: &Data, kind: Kind, round: Round) -> R
     let Trace::Limit(limit) = round.trace else {
         return Ok(());
     };
+    for &leech in round.leechers {
+        super::runtime::wait(Duration::from_secs(60), || {
+            let row = entry(swarm, leech, data, &["have_valid"])?;
+            Ok(row
+                .get("have_valid")
+                .and_then(Value::as_u64)
+                .is_some_and(|have| have > 0))
+        })?;
+    }
     let (nodes, field) = if kind == Kind::SpeedUp {
         (round.seeders, "uploaded_ever")
     } else {
@@ -184,13 +228,21 @@ async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    Ok(json!(tick_aligned(&samples).ok_or_else(|| fail(
-        "bandwidth window contained no aligned 500 ms ticks"
-    ))?))
+    Ok(json!(tick_aligned(&samples).ok_or_else(|| {
+        let first = samples.first().copied().unwrap_or((0.0, 0));
+        let last = samples.last().copied().unwrap_or((0.0, 0));
+        let edges = collect_edges(&samples);
+        fail(format!(
+            "bandwidth window contained no aligned 500 ms ticks (n={}, first={first:?}, last={last:?}, edges={edges:?})",
+            samples.len()
+        ))
+    })?))
 }
 
-fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
-    let &(mut increased, _) = samples.first()?;
+fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64)> {
+    let Some(&(mut increased, _)) = samples.first() else {
+        return Vec::new();
+    };
     let mut edges = Vec::new();
     for pair in samples.windows(2) {
         if let [(previous_time, previous_bytes), (time, bytes)] = pair
@@ -202,6 +254,11 @@ fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
             increased = *time;
         }
     }
+    edges
+}
+
+fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
+    let edges = collect_edges(samples);
     let (&(start, bytes), rest) = edges.split_first()?;
     let &(end, final_bytes) = rest.iter().min_by(|a, b| {
         (a.0 - start - 6.0)

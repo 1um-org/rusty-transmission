@@ -175,11 +175,13 @@ pub fn encode_bandwidth_groups(
     to_pretty_json(&out)
 }
 
-fn json_u64(map: &serde_json::Map<String, Value>, key: &str) -> u64 {
-    map.get(key)
-        .and_then(Value::as_number)
-        .and_then(|n| n.as_u64().or_else(|| n.as_i64().map(|v| v as u64)))
-        .unwrap_or(0)
+fn json_u64(map: &serde_json::Map<String, Value>, tr5: &str, tr4: &str) -> u64 {
+    let pick = |key| {
+        map.get(key)
+            .and_then(Value::as_number)
+            .and_then(|n| n.as_u64().or_else(|| n.as_i64().map(|v| v as u64)))
+    };
+    pick(tr5).or_else(|| pick(tr4)).unwrap_or(0)
 }
 
 pub fn parse_stats_json(bytes: &[u8]) -> Result<StatsData, CodecError> {
@@ -187,11 +189,11 @@ pub fn parse_stats_json(bytes: &[u8]) -> Result<StatsData, CodecError> {
         return Ok(StatsData::default());
     };
     Ok(StatsData {
-        downloaded_bytes: json_u64(&map, "downloaded_bytes"),
-        files_added: json_u64(&map, "files_added"),
-        seconds_active: json_u64(&map, "seconds_active"),
-        session_count: json_u64(&map, "session_count"),
-        uploaded_bytes: json_u64(&map, "uploaded_bytes"),
+        downloaded_bytes: json_u64(&map, "downloaded_bytes", "downloaded-bytes"),
+        files_added: json_u64(&map, "files_added", "files-added"),
+        seconds_active: json_u64(&map, "seconds_active", "seconds-active"),
+        session_count: json_u64(&map, "session_count", "session-count"),
+        uploaded_bytes: json_u64(&map, "uploaded_bytes", "uploaded-bytes"),
     })
 }
 

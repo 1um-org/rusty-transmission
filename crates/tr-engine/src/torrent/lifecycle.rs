@@ -182,10 +182,10 @@ impl TorrentLifecycle {
                 e.flags.set_is_queued(&mut e.torrent, true);
                 TorrentState::Queued
             } else {
-                e.date_started = now;
                 TorrentState::Running
             };
             set_state(&mut e.torrent.state, next)?;
+            (e.torrent.state == TorrentState::Running).then(|| e.mark_started(now));
         }
         self.promote_next_verify();
         Ok(true)
