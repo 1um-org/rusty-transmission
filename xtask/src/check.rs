@@ -17,8 +17,10 @@ pub struct TierArgs {
     pub tier: &'static str,
     pub card: Option<String>,
     pub milestone: Option<String>,
+    pub image: Option<String>,
     pub port_image: Option<String>,
     pub waive_port_bench: bool,
+    pub with_soak: bool,
 }
 
 pub fn run_check(r: &Path) -> Result<(), String> {
@@ -46,7 +48,7 @@ pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
         "t0" => run_t0(r, args.card.as_deref(), off),
         "t1" => run_t1(r, args.card.as_deref(), off),
         "t2" => run_t2(r, args.milestone.as_deref(), off),
-        "t3" => run_t3(r, &args, off),
+        "t3" => crate::tier_t3::run_t3(r, &args, off),
         other => Err(format!("unknown tier `{other}`")),
     }
 }
@@ -117,10 +119,19 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
             return Err("rpc-diff --inject-diff must exit 1".into());
         }
     }
+    if crate::check_dag::card_reached(r, card, "W8-C1")? {
+        sh(r, "check --manifest-path fuzz/Cargo.toml", true, false)?;
+        crate::audit::run_deny(
+            r,
+            &r.join("fuzz/deny.toml"),
+            Some(Path::new("fuzz/Cargo.toml")),
+        )?;
+        sh(r, "test -p tr-harness soak", true, true)?;
+    }
     Ok(())
 }
 
-fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
+pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let (all, mut ran) = (ms.is_none(), 0usize);
     if all || ms == Some("w0") {
         run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
@@ -159,7 +170,7 @@ fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn check_t2_suites(r: &Path, pkg: &str, ts: &str) -> Result<(), String> {
+pub(crate) fn check_t2_suites(r: &Path, pkg: &str, ts: &str) -> Result<(), String> {
     let mut it = ts.split_whitespace();
     while let Some(tok) = it.next() {
         if tok == "--test" {
@@ -171,11 +182,6 @@ fn check_t2_suites(r: &Path, pkg: &str, ts: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn run_t3(_r: &Path, args: &TierArgs, _off: bool) -> Result<(), String> {
-    let _ = (&args.port_image, args.waive_port_bench);
-    Err("tier t3 is scheduled for card W8-B1".to_owned())
 }
 
 fn lookup_verify_t0(r: &Path, id: &str) -> Result<String, String> {
@@ -192,7 +198,7 @@ fn lookup_verify_t0(r: &Path, id: &str) -> Result<String, String> {
     Err(format!("card `{id}` missing verify_t0"))
 }
 
-fn run_self(r: &Path, path: &str, cmd: &str) -> Result<(), String> {
+pub(crate) fn run_self(r: &Path, path: &str, cmd: &str) -> Result<(), String> {
     if !r.join(path).is_file() {
         return Err(format!("missing `{path}` for `xtask {cmd}`"));
     }
@@ -245,41 +251,4 @@ fn sh(r: &Path, cmd: &str, off: bool, chk: bool) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-    struct Tmp(PathBuf);
-    impl Drop for Tmp {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-    #[test]
-    fn fail_closed_gates_and_card_gating() -> Result<(), String> {
-        let dir = std::env::temp_dir().join(format!("xtask_chk_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("crates/tr-engine/tests")).map_err(|e| format!("{e}"))?;
-        let t = Tmp(dir);
-        assert!(run_self(&t.0, "xtask/src/audit.rs", "audit").is_err());
-        assert!(run_t2(&t.0, Some("w0"), false).is_err());
-        fs::write(t.0.join("crates/tr-engine/tests/a.rs"), "").map_err(|e| format!("{e}"))?;
-        assert!(check_t2_suites(&t.0, "tr-engine", "--test a --test b").is_err());
-        fs::write(t.0.join("crates/tr-engine/tests/b.rs"), "").map_err(|e| format!("{e}"))?;
-        check_t2_suites(&t.0, "tr-engine", "--test a --test b")?;
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("r")?;
-        assert!(crate::check_dag::card_reached(
-            root,
-            Some("W0-B3"),
-            "W0-B3"
-        )?);
-        assert!(!crate::check_dag::card_reached(
-            root,
-            Some("W0-B3"),
-            "W0-B4"
-        )?);
-        Ok(())
-    }
 }

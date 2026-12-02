@@ -6,8 +6,8 @@ use std::process::ExitCode;
 use tr_engine::EnvMode;
 use tr_harness::cli::{self, Command, RelayArgs};
 use tr_harness::{
-    HarnessError, difftest, disk_compat, docker_smoke, oracle, privacy_netns, rpc_diff,
-    udp_relay::UdpRelay,
+    HarnessError, bench, difftest, disk_compat, docker_smoke, oracle, privacy_netns, real_torrent,
+    rpc_diff, soak, udp_relay::UdpRelay,
 };
 
 fn main() -> ExitCode {
@@ -45,6 +45,10 @@ fn run() -> Result<(), HarnessError> {
         Command::DiskCompat => disk_compat::run(&EnvMode::Process),
         Command::Difftest(options) => difftest::run(&options, &EnvMode::Process),
         Command::Swarm(command) => tr_harness::swarm::run(command),
+        Command::Soak(options) => soak::run(&options),
+        Command::BenchTracker(seeders) => bench::tracker_worker(seeders),
+        Command::Bench(options) => bench::run(&options, &EnvMode::Process),
+        Command::RealTorrent(options) => real_torrent::run(&options, &EnvMode::Process),
         Command::Relay(args) => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?

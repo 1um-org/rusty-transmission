@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`184` `.rs` files, `33,173`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`368` `.rs` / `70,603`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`193` `.rs` files, `35,458`L total). For `crates/tr-engine` (`184`
+`.rs` / `37,430`L) and the Grand Workspace Rollup (`377` `.rs` / `72,888`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -150,12 +150,13 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 250 |
 | **Subtotal (`47` files)** | **`30` src (`5,097`L) + `10` unit (`1,850`L) + `7` integ (`1,415`L)** | **8,362** |
 
-## 3. `xtask` (`11` src + `3` unit + `0` integ = `14` `.rs`, `2,270`L, `W0` & `W6`)
+## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 
 | Path (`xtask/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
 | `src/main.rs` | CLI (`check`, `check-dag`, `audit`, `tls-floor`, `sbom`, `image`, `tier`) | W0 | 130 |
 | `src/check.rs` | Gate + `tier <t0\|t1\|t2\|t3> [--card <ID>] [--milestone <w0\|w2..w7>]` (`current_exe`) | W0 | 215 |
+| `src/tier_t3.rs` | Bounded codec property runs, result aggregation, bench and optional soak | W8 | 200 |
 | `src/lexer.rs` | Shared Rust lexer (strips comments/strings, emits tokens/paths; `W0-B1`) | W0 | 135 |
 | `src/rules_lines.rs` | Enforce `<=300`L `.rs`, `<=300`L/`<=120`c `.md`, `31`-file non-Rust allowlist | W0 | 145 |
 | `src/rules_dag.rs` | Enforce `13`-mod `ENGINE_RULES` DAG, `lib.rs` exports, `tr-codec` purity via `lexer` | W0 | 155 |
@@ -168,9 +169,9 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/audit_tests.rs` | Unit tests: manifest allowlist, weak/active optional metadata, unsafe count | W0 | 60 |
 | `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
-| **Subtotal (`14` files)** | **`11` src (`1,865`: W0 `1,495` + W6 `370`) + `3` unit (`405`)** | **W0/W6** | **2,270** |
+| **Subtotal (`15` files)** | **`12` src (`2,065`L) + `3` unit (`405`L)** | **W0/W6/W8** | **2,470** |
 
-## 4. `crates/tr-harness` (`41` src + `3` unit + `0` integ = `44` `.rs`, `10,186`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`49` src + `3` unit + `0` integ = `52` `.rs`, `12,271`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -179,6 +180,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/lib.rs` | QA harness crate root (`#![forbid(unsafe_code)]`), module exports | W7 | 65 |
 | `src/main.rs` | QA harness binary entry | W7 | 65 |
 | `src/cli.rs` | `difftest`, `rpc-diff`, `disk-compat`, `swarm`, `docker-smoke`, `privacy-netns`, W8 cmds | W7 | 130 |
+| `src/cli_w8.rs` | Validated `soak`, `bench` and `real-torrent` options | W8 | 160 |
 | `src/oracle.rs` | Non-mutating C++ 4.1.4 `RelWithDebInfo` oracle launcher (`--entrypoint`) | W7 | 185 |
 | `src/udp_relay.rs` | Unprivileged userspace UDP drop/reorder/jitter relay (zero `CAP_NET_ADMIN`) | W7 | 215 |
 | `src/rpc_diff.rs` | Dual-profile `2,944`-req RPC differential runner + `--inject-diff` gate | W7 | 220 |
@@ -220,7 +222,14 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/soak.rs` | `24h` in-process `tr-engine` soak (`UdpMode::Relay`, `100` tor, `200` peer, `16` RPC) | W8 | 210 |
 | `src/bench.rs` | `amd64`/`arm64` 7-run bench vs C++ 4.1.4 & `port` (RSS, CPU, DH768, stop) | W8 | 210 |
 | `src/real_torrent.rs` | Manual user-only Sintel `129.3M` download & per-file SHA-256 parity | W8 | 145 |
-| **Subtotal (`44` files)** | **`41` src (`9,676`: W7 `9,111`+W8 `565`) + `3` unit (`510`)** | **W7/W8** | **10,186** |
+| `src/real_torrent_live.rs` | Manual daemon comparison and local fixture webseed | W8 | 300 |
+| `src/bench_proc.rs` | Docker lifecycle and Linux process metrics for benchmark runs | W8 | 300 |
+| `src/bench_live.rs` | Native daemon benchmark scenarios, workload and RPC rates | W8 | 300 |
+| `src/soak_workload.rs` | Bounded in-process transfer workload and soak accounting | W8 | 300 |
+| `src/soak_relay.rs` | Local UDP fixture traffic and seeded relay rotation | W8 | 225 |
+| `src/bench_peers.rs` | Private torrent setup, two reference seeders and tracker lifecycle | W8 | 300 |
+| `src/bench_tracker.rs` | Native private tracker worker and Docker staging | W8 | 200 |
+| **Subtotal (`52` files)** | **`49` src (`11,761`: `9,111`+`2,650`) + `3` unit (`510`)** | **W7/W8** | **12,271** |
 
 - `privacy_stubs.rs` (`175`L) is self-contained (`0` `swarm_servers` imports), and
   `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers

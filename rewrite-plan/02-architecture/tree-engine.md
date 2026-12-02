@@ -1,12 +1,12 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
 **SSOT** for the `crates/tr-engine` `.rs` manifest (`184` `.rs` files, `37,430`L, `W2..W6`) and the Grand Workspace
-Rollup across all `5+1` crates (`368` `.rs` files, `70,603`L). For the `>300`L split protocol and non-engine crate
+Rollup across all `5+1` crates (`377` `.rs` files, `72,888`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md). [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown
 files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `368` `.rs` Files, `70,603`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `377` `.rs` Files, `72,888`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -14,11 +14,11 @@ files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260
 | `tr-engine` | `crates/tr-engine` | Product lib | 129 | 36 | 19 | 184 | 37,430 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 30 | 10 | 7 | 47 | 8,362 |
 | **Product Subtotal** | — | — | **202** | **57** | **38** | **297** | **57,362** |
-| `xtask` | `xtask` | Tooling (`publish=false`) | 11 | 3 | 0 | 14 | 2,270 |
-| `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 41 | 3 | 0 | 44 | 10,186 |
+| `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
+| `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
-| **Tooling/QA/Fuzz Subtotal** | — | — | **65** | **6** | **0** | **71** | **13,241** |
-| **Grand Total** | — | **5+1 crates** | **267** | **63** | **38** | **368** | **70,603** |
+| **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
+| **Grand Total** | — | **5+1 crates** | **276** | **63** | **38** | **377** | **72,888** |
 
 ## 2. `crates/tr-engine` (`129` src + `36` unit + `19` integ = `184` `.rs`, `37,430`L, `W2..W6`)
 

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 368,
-    "loc_budget": 70603,
+    "rs_files": 377,
+    "loc_budget": 72888,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2982,6 +2982,42 @@
         {
           "path": "crates/tr-harness/src/real_torrent.rs",
           "loc": 145
+        },
+        {
+          "path": "xtask/src/tier_t3.rs",
+          "loc": 200
+        },
+        {
+          "path": "crates/tr-harness/src/soak_workload.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/bench_live.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/bench_proc.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/real_torrent_live.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/cli_w8.rs",
+          "loc": 160
+        },
+        {
+          "path": "crates/tr-harness/src/soak_relay.rs",
+          "loc": 225
+        },
+        {
+          "path": "crates/tr-harness/src/bench_peers.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-harness/src/bench_tracker.rs",
+          "loc": 200
         }
       ],
       "owns_non_rust": [],
@@ -2990,7 +3026,9 @@
         "crates/tr-harness/src/cli.rs",
         "crates/tr-harness/src/main.rs",
         "xtask/src/check.rs",
-        "xtask/src/check_tests.rs"
+        "xtask/src/check_tests.rs",
+        "xtask/src/main.rs",
+        "xtask/src/audit.rs"
       ],
       "verify_t0": "cargo test -p tr-harness soak --offline && cargo test -p xtask check_tests --offline"
     },

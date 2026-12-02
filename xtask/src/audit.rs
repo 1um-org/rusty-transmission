@@ -35,18 +35,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         println!("audit: pre-lock manifests ok");
         return Ok(());
     }
-    let tmp = mktmp()?;
-    let adv = tmp.0.join("advisory-db-3157b0e258782691");
-    copy_skip_git(&root.join("tools/advisory-db"), &adv)?;
-    let a = adv.to_str().ok_or("utf8")?;
-    for c in "init|-q|-b|main;add|-A;-c|user.name=ci|-c|user.email=ci@localhost|commit|-qm|x;remote|add|origin|{};fetch|-q|origin|main".split(';') {
-        sh(&adv, "git", c, a)?;
-    }
-    let deny = tmp.0.join("deny.toml");
-    let raw = fs::read_to_string(root.join("deny.toml")).map_err(se)?;
-    fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
-    let dc = "deny|--config|{}|--offline|--locked|check|advisories|bans|licenses";
-    sh(root, "cargo", dc, deny.to_str().ok_or("utf8")?)?;
+    run_deny(root, &root.join("deny.toml"), None)?;
     let mc = "metadata|--format-version|1|--locked|--offline|--filter-platform|{}";
     let mut dirs = HashSet::new();
     for t in "x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu".split('|') {
@@ -59,6 +48,38 @@ pub fn run(root: &Path) -> Result<(), String> {
         return Err("vendor unsafe > 5500".into());
     }
     Ok(())
+}
+pub(crate) fn run_deny(
+    root: &Path,
+    deny_toml: &Path,
+    manifest_path: Option<&Path>,
+) -> Result<(), String> {
+    let tmp = mktmp()?;
+    let adv = tmp.0.join("advisory-db-3157b0e258782691");
+    copy_skip_git(&root.join("tools/advisory-db"), &adv)?;
+    let a = adv.to_str().ok_or("utf8")?;
+    for c in "init|-q|-b|main;add|-A;-c|user.name=ci|-c|user.email=ci@localhost|commit|-qm|x;remote|add|origin|{};fetch|-q|origin|main".split(';') {
+        sh(&adv, "git", c, a)?;
+    }
+    let deny = tmp.0.join("deny.toml");
+    let raw = fs::read_to_string(deny_toml).map_err(se)?;
+    fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
+    let mut command = Command::new("cargo");
+    command.current_dir(root).arg("deny");
+    if let Some(manifest) = manifest_path {
+        command.arg("--manifest-path").arg(manifest);
+    }
+    let status = command
+        .arg("--config")
+        .arg(deny)
+        .args(["--offline", "--locked", "check"])
+        .args(["advisories", "bans", "licenses"])
+        .status()
+        .map_err(se)?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("cargo deny: {status}"))
 }
 fn sh(dir: &Path, p: &str, spec: &str, arg: &str) -> Result<String, String> {
     let args = spec.split('|').map(|s| if s == "{}" { arg } else { s });

@@ -4,7 +4,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::check::{TierArgs, run_check, run_tier};
+use crate::check::{TierArgs, check_t2_suites, run_check, run_self, run_t2, run_tier};
 use crate::check_dag::{card_reached, run as run_dag};
 
 const MINI_TOML: &str = "[package]\nname = \"mini\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
@@ -55,8 +55,10 @@ fn targs(tier: &'static str, card: Option<&str>, milestone: Option<&str>) -> Tie
         tier,
         card: card.map(str::to_owned),
         milestone: milestone.map(str::to_owned),
+        image: None,
         port_image: None,
         waive_port_bench: false,
+        with_soak: false,
     }
 }
 
@@ -74,7 +76,6 @@ fn tier_t0_nonzero_test_enforcement_and_errors() -> Result<(), String> {
     let r = &tmp.0;
     err_has(run_tier(r, targs("t0", None, None)), "--card")?;
     err_has(run_tier(r, targs("t9", None, None)), "unknown tier")?;
-    err_has(run_tier(r, targs("t3", None, None)), "W8-B1")?;
     wr(r, "Cargo.toml", MINI_TOML)?;
     let dag = r#"{"cards":[{"id":"W0-A1","verify_t0":"cargo test -p mini"}]}"#;
     wr(r, DAG_REL, dag)?;
@@ -186,7 +187,11 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     }
 
     let raw = fs::read_to_string(root.join(DAG_REL)).map_err(|e| format!("{e}"))?;
-    wr(r, "Cargo.toml", MINI_TOML)?;
+    wr(
+        r,
+        "Cargo.toml",
+        &MINI_TOML.replace("\"mini\"", "\"mini-gating\""),
+    )?;
     wr(r, "xtask/Cargo.toml", XT_TOML)?;
     wr(r, "src/lib.rs", LIB_OK)?;
     wr(r, "rewrite-plan/a.md", "ok\n")?;
@@ -215,5 +220,62 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     run_check(r)?;
     run_tier(r, targs("t1", Some("W0-B2"), None))?;
     err_has(run_tier(r, targs("t1", Some("W0-C1"), None)), "rule 4")?;
+    Ok(())
+}
+
+#[test]
+fn fail_closed_gates_and_card_gating() -> Result<(), String> {
+    let tmp = Tmp::new("inline")?;
+    let root = &tmp.0;
+    err_has(run_self(root, "xtask/src/audit.rs", "audit"), "audit.rs")?;
+    err_has(run_t2(root, Some("w0"), false), "tls_floor.rs")?;
+    wr(root, "crates/tr-engine/tests/a.rs", "")?;
+    err_has(
+        check_t2_suites(root, "tr-engine", "--test a --test b"),
+        "b.rs",
+    )?;
+    wr(root, "crates/tr-engine/tests/b.rs", "")?;
+    check_t2_suites(root, "tr-engine", "--test a --test b")?;
+    let workspace = ws_root()?;
+    assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
+    assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
+    Ok(())
+}
+
+#[test]
+fn t3_flags_and_completion_validation() -> Result<(), String> {
+    use crate::tier_t3::{collect_failures, validate_result};
+    let parse = |args: &[&str]| crate::parse_tier(args.iter().map(|arg| (*arg).to_owned()));
+    assert!(!parse(&["t3"])?.with_soak);
+    assert!(parse(&["t3", "--with-soak", "--waive-port-bench"])?.with_soak);
+    assert_eq!(
+        parse(&["t3", "--image", "product:arm64"])?.image.as_deref(),
+        Some("product:arm64")
+    );
+    assert!(parse(&["t1", "--with-soak"]).is_err());
+    assert!(parse(&["t3", "--with-soak", "--with-soak"]).is_err());
+
+    let result =
+        |target, success, stderr| validate_result(target, success, "exit status 1", stderr);
+    result(
+        "bencode",
+        true,
+        "INFO: fixture\nDone 1000000 runs in 8 second(s)\n",
+    )?;
+    result("bencode", true, "Done 1000010 runs in 8 second(s)\n")?;
+    let error = collect_failures([
+        result("json_rpc", true, "Done 999999 runs in 8 second(s)"),
+        result("bencode", true, "INFO: fixture"),
+        result("ltep", false, "Done 1000000 runs in 8 second(s)"),
+    ])
+    .err()
+    .ok_or("expected failures")?;
+    for expected in [
+        "json_rpc: completed 999999",
+        "bencode: missing",
+        "ltep: exit status 1",
+    ] {
+        assert!(error.contains(expected), "{error}");
+    }
     Ok(())
 }

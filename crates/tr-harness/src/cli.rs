@@ -10,6 +10,11 @@ use crate::privacy_netns::Worker;
 use crate::rpc_diff;
 use crate::udp_relay::Faults;
 
+#[path = "cli_w8.rs"]
+mod cli_w8;
+pub use cli_w8::{BenchOpts, RealTorrentOpts, SoakOpts};
+use cli_w8::{parse_bench, parse_real_torrent, parse_soak};
+
 pub const HELP: &str = "Usage: tr-harness <command> [options]
   docker-smoke [--local-selftest]
   privacy-netns
@@ -21,6 +26,9 @@ pub const HELP: &str = "Usage: tr-harness <command> [options]
   udp-relay --engine ADDR --peer ADDR [--peer ADDR ...] [--listen ADDR]
             [--seed N] [--drop-per-mille N] [--reorder-per-mille N]
             [--reorder-delay-ms N] [--jitter-ms N]
+  soak [--hours N]
+  bench [--runs N] [--image REF] [--port-image REF | --waive-port-bench]
+  real-torrent (--torrent PATH | --local-selftest)
 ";
 
 pub enum Command {
@@ -33,6 +41,10 @@ pub enum Command {
     DiskCompat,
     Difftest(difftest::Options),
     Swarm(crate::swarm::Command),
+    Soak(SoakOpts),
+    Bench(BenchOpts),
+    BenchTracker([std::net::SocketAddrV4; 2]),
+    RealTorrent(RealTorrentOpts),
 }
 
 pub struct RelayArgs {
@@ -74,6 +86,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Harnes
         }
         Some("swarm") => crate::swarm::parse(args).map(Command::Swarm),
         Some("udp-relay") => parse_relay(args).map(Command::Relay),
+        Some("soak") => parse_soak(args).map(Command::Soak),
+        Some("bench") => parse_bench(args),
+        Some("real-torrent") => parse_real_torrent(args).map(Command::RealTorrent),
         _ => Err(argument("unknown harness command (see --help)")),
     }
 }
@@ -208,42 +223,4 @@ fn number<T: std::str::FromStr>(value: &OsString, flag: &str) -> Result<T, Harne
 
 fn argument(message: impl Into<String>) -> HarnessError {
     HarnessError::Argument(message.into())
-}
-
-/// Duration for the in-process soak.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SoakOpts {
-    pub hours: u64,
-}
-
-impl Default for SoakOpts {
-    fn default() -> Self {
-        Self { hours: 24 }
-    }
-}
-
-/// Sample count and optional port-baseline selection for the benchmark.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BenchOpts {
-    pub runs: u32,
-    /// An explicit override. The runner selects the pinned baseline by default.
-    pub port_image: Option<OsString>,
-    pub waive_port_bench: bool,
-}
-
-impl Default for BenchOpts {
-    fn default() -> Self {
-        Self {
-            runs: 7,
-            port_image: None,
-            waive_port_bench: false,
-        }
-    }
-}
-
-/// A user-supplied torrent path or a request for the isolated selftest.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct RealTorrentOpts {
-    pub torrent: Option<std::path::PathBuf>,
-    pub local_selftest: bool,
 }

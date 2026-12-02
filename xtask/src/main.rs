@@ -14,6 +14,7 @@ mod rules_safety;
 #[cfg(test)]
 mod rules_tests;
 mod sbom;
+mod tier_t3;
 mod tls_floor;
 
 use std::path::{Path, PathBuf};
@@ -108,8 +109,10 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
         tier,
         card: None,
         milestone: None,
+        image: None,
         port_image: None,
         waive_port_bench: false,
+        with_soak: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -121,8 +124,16 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
                 }
                 out.milestone = Some(m);
             }
+            "--image" if tier == "t3" && out.image.is_none() => {
+                out.image = Some(
+                    args.next()
+                        .filter(|value| !value.is_empty() && !value.starts_with('-'))
+                        .ok_or("--image requires a product image reference")?,
+                );
+            }
             "--port-image" => out.port_image = Some(args.next().ok_or("missing --port-image")?),
             "--waive-port-bench" => out.waive_port_bench = true,
+            "--with-soak" if tier == "t3" && !out.with_soak => out.with_soak = true,
             other => return Err(format!("unknown tier flag `{other}`")),
         }
     }
@@ -133,5 +144,5 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
 }
 
 fn usage() -> String {
-    "usage: cargo xtask <check|check-dag|audit|tls-floor|sbom|image|tier> [args]".into()
+    "usage: cargo xtask <check|check-dag|audit|tls-floor|sbom|image|tier> [args]\n       cargo xtask tier t3 [--image REF] [--port-image REF | --waive-port-bench] [--with-soak]".into()
 }

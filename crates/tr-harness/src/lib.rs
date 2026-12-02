@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod bench;
 pub mod cli;
 pub mod difftest;
 pub mod disk_compat;
@@ -10,7 +11,9 @@ mod netns_pcap_tests;
 pub mod oracle;
 pub mod privacy_netns;
 mod privacy_stubs;
+pub mod real_torrent;
 pub mod rpc_diff;
+pub mod soak;
 pub mod swarm;
 pub mod swarm_servers;
 pub mod udp_relay;
