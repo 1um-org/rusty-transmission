@@ -21,3 +21,31 @@ path = "fuzz_targets/bencode.rs"
 doc = false
 test = false
 bench = false
+
+[[bin]]
+name = "metainfo"
+path = "fuzz_targets/metainfo.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "magnet"
+path = "fuzz_targets/magnet.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "resume"
+path = "fuzz_targets/resume.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "json_rpc"
+path = "fuzz_targets/json_rpc.rs"
+doc = false
+test = false
+bench = false
