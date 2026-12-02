@@ -155,7 +155,7 @@ impl Image {
             !name.is_empty() && !name.as_encoded_bytes().starts_with(b"-"),
             "invalid image reference",
         )?;
-        let format = "{{.Architecture}} {{.Id}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}";
+        let format = "{{.Architecture}} {{.Id}} {{with .Config.Labels}}{{index . \"org.opencontainers.image.revision\"}}{{end}}";
         let output = live::docker(
             std::process::Command::new("docker")
                 .args(["image", "inspect", "--format", format])
