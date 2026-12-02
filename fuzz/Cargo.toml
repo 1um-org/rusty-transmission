@@ -49,3 +49,31 @@ path = "fuzz_targets/json_rpc.rs"
 doc = false
 test = false
 bench = false
+
+[[bin]]
+name = "compat"
+path = "fuzz_targets/compat.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "bt_wire"
+path = "fuzz_targets/bt_wire.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "ltep"
+path = "fuzz_targets/ltep.rs"
+doc = false
+test = false
+bench = false
+
+[[bin]]
+name = "tracker_udp"
+path = "fuzz_targets/tracker_udp.rs"
+doc = false
+test = false
+bench = false
