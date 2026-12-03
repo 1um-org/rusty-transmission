@@ -168,6 +168,11 @@ impl SessionActor {
                 Some(event) = self.work.completed.recv() => {
                     self.work.pending = self.work.pending.saturating_sub(1);
                     self.on_completion(event);
+                    self.work.disk.pump();
+                    self.pump_uploads();
+                    Ok(())
+                }
+                _ = self.work.disk.wait_next(), if self.work.disk.has_active() => {
                     self.pump_uploads();
                     Ok(())
                 }

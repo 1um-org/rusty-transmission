@@ -68,6 +68,10 @@ pub struct PeerBook {
 }
 
 impl PeerBook {
+    pub fn upload_credit_available(&self) -> usize {
+        self.credit.available()
+    }
+
     pub fn get(&self, id: PeerConnectionId) -> Option<&ActivePeer> {
         self.peers.get(&id)
     }

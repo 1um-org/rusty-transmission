@@ -154,6 +154,10 @@ impl<const LIMIT: usize> BlockingPool<LIMIT> {
         }
     }
 
+    fn has_active(&self) -> bool {
+        !self.joins.is_empty()
+    }
+
     fn active(&mut self) -> usize {
         self.reap();
         self.active
@@ -166,6 +170,10 @@ pub struct DiskPool(BlockingPool<3>);
 impl DiskPool {
     pub fn new(capacity: usize) -> Self {
         Self(BlockingPool::new(capacity))
+    }
+
+    pub fn has_active(&self) -> bool {
+        self.0.has_active()
     }
 
     pub fn try_submit<T: Send + 'static>(
@@ -226,6 +234,10 @@ pub struct DnsProcPool(BlockingPool<2>);
 impl DnsProcPool {
     pub fn new(capacity: usize) -> Self {
         Self(BlockingPool::new(capacity))
+    }
+
+    pub fn has_active(&self) -> bool {
+        self.0.has_active()
     }
 
     pub fn try_submit<T: Send + 'static>(

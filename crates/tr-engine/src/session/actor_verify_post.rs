@@ -35,6 +35,8 @@ impl SessionActor {
         req: BlockRequest,
         res: Result<Bytes, EngineError>,
     ) {
+        self.work
+            .sub_upload_inflight(peer, 13 + req.length as usize);
         let Some(&id) = self.network.peers_by_id.get(&peer) else {
             return;
         };
@@ -65,8 +67,15 @@ impl SessionActor {
         // A request still held by the peer was neither sent nor released; drop the peer so
         // the upload slot cannot leak.
         let held = book.get(peer).is_some_and(|a| a.uploads.contains(&req));
-        if queued.is_err() || held {
+        let gone = book.get(peer).is_none();
+        if queued.is_err() || gone {
             self.disconnect(peer);
+        } else if held {
+            if self.work.upload_queue.len() < 4096 {
+                self.work.upload_queue.push_front((peer, id, req));
+            } else {
+                self.disconnect(peer);
+            }
         }
         self.prune_utp_orphans();
     }

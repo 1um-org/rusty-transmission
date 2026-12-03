@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
 use bytes::Bytes;
 use tokio::time::Instant;
 
@@ -31,20 +32,25 @@ impl SessionActor {
             let Some((peer, torrent, req)) = self.work.upload_queue.pop_front() else {
                 break;
             };
-            if self.network.book.peer_upload_backlog(peer) >= 1024 * 1024 {
-                deferred.push((peer, torrent, req));
-                continue;
-            }
             let ok = self.network.peers_by_id.get(&peer) == Some(&torrent)
                 && self
                     .network
                     .book
                     .get(peer)
                     .is_some_and(|a| a.uploads.contains(&req));
-            let Some(entry) = ok
-                .then(|| self.inbox.state.torrents.torrents.get(&torrent))
-                .flatten()
-            else {
+            if !ok {
+                continue;
+            }
+            let frame_len = 13 + req.length as usize;
+            let peer_used = (self.network.book.peer_upload_backlog(peer))
+                .saturating_add(self.work.upload_inflight_for(peer));
+            let global_avail = (self.network.book.upload_credit_available())
+                .saturating_sub(self.work.upload_inflight_total());
+            if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || global_avail < frame_len {
+                deferred.push((peer, torrent, req));
+                continue;
+            }
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&torrent) else {
                 continue;
             };
             let Ok(spec) = layout_spec(entry) else {
@@ -81,6 +87,7 @@ impl SessionActor {
                 self.work.upload_queue.push_front((peer, torrent, req));
                 break;
             }
+            self.work.add_upload_inflight(peer, frame_len);
         }
         self.work.upload_queue.extend(deferred);
     }

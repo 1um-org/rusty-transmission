@@ -39,3 +39,20 @@ async fn full_queue_rejects_and_dropped_receiver_cancels() -> TestResult {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn disk_pool_wait_next_drains_queue_without_timer() -> TestResult {
+    let mut pool = crate::spawner::DiskPool::new(16);
+    let mut jobs = Vec::new();
+    for i in 0..8u32 {
+        jobs.push(pool.try_submit(crate::spawner::DiskJobKind::Read, move || i)?);
+    }
+    while pool.has_active() {
+        pool.wait_next().await;
+    }
+    for (i, job) in jobs.into_iter().enumerate() {
+        assert_eq!(job.await?, i as u32);
+    }
+    assert!(!pool.has_active());
+    Ok(())
+}

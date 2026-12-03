@@ -63,6 +63,7 @@ pub(super) struct Work {
     pub(super) http_queue: VecDeque<HttpWork>,
     pub(super) webseeds: crate::session::timers::WebseedState,
     pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
+    pub(super) upload_inflight: BTreeMap<PeerConnectionId, usize>,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
     pub(super) closing: bool,
     pub(super) tasks: ReactorTasks<()>,
@@ -92,6 +93,7 @@ impl Work {
             http_queue: VecDeque::new(),
             webseeds: crate::session::timers::WebseedState::default(),
             upload_queue: VecDeque::new(),
+            upload_inflight: BTreeMap::new(),
             pending_pieces: BTreeMap::new(),
             closing: false,
             tasks: ReactorTasks::default(),
@@ -110,6 +112,32 @@ impl Work {
             disk_flush: None,
             free_space: 0,
         }
+    }
+
+    pub(super) fn add_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) {
+        *self.upload_inflight.entry(peer).or_default() += bytes;
+    }
+
+    pub(super) fn sub_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) {
+        if let Some(v) = self.upload_inflight.get_mut(&peer) {
+            *v = v.saturating_sub(bytes);
+            if *v == 0 {
+                self.upload_inflight.remove(&peer);
+            }
+        }
+    }
+
+    pub(super) fn clear_peer_uploads(&mut self, peer: PeerConnectionId) {
+        self.upload_inflight.remove(&peer);
+        self.upload_queue.retain(|(p, ..)| *p != peer);
+    }
+
+    pub(super) fn upload_inflight_for(&self, peer: PeerConnectionId) -> usize {
+        self.upload_inflight.get(&peer).copied().unwrap_or(0)
+    }
+
+    pub(super) fn upload_inflight_total(&self) -> usize {
+        self.upload_inflight.values().sum()
     }
 
     pub(super) fn close_torrent_files(&mut self, id: TorrentId) {

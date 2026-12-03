@@ -243,6 +243,7 @@ impl SessionActor {
     }
 
     pub(super) fn disconnect(&mut self, peer: PeerConnectionId) {
+        self.work.clear_peer_uploads(peer);
         let state = &mut self.inbox.state;
         let mut control = PeerControl {
             manager: &mut self.network.manager,
