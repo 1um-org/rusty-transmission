@@ -94,6 +94,7 @@ async fn download(
             platform,
             network: "bridge",
             public_swarm: true,
+            seeder: false,
         },
         env,
     )

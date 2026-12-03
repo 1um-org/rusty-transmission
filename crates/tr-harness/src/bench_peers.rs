@@ -20,7 +20,7 @@ use super::{Daemon, Launch, RunDirectory, ensure, error};
 use crate::HarnessError;
 use crate::oracle::Target;
 
-const PIECE_SIZE: usize = 128 * 1024;
+const PIECE_SIZE: usize = 256 * 1024;
 const PIECES: usize = 4096;
 const PAYLOAD_SIZE: u64 = (PIECE_SIZE * PIECES) as u64;
 pub(super) const STEADY_TORRENTS: usize = 50;
@@ -61,6 +61,7 @@ impl Swarms {
                     platform,
                     network,
                     public_swarm: false,
+                    seeder: true,
                 },
                 env,
             )
@@ -201,7 +202,14 @@ async fn add_and_start(
         )?;
         sleep(Duration::from_millis(200)).await;
     }
-    daemon.call("torrent_start_now", json!({"ids":ids})).await?;
+    for chunk in ids.chunks(10) {
+        daemon
+            .call("torrent_start_now", json!({"ids": chunk}))
+            .await?;
+        if !seeder {
+            sleep(Duration::from_millis(300)).await;
+        }
+    }
     Ok(())
 }
 

@@ -162,6 +162,7 @@ impl Fixture {
                 platform,
                 network: &self.network.0,
                 public_swarm: false,
+                seeder: false,
             },
             env,
         )

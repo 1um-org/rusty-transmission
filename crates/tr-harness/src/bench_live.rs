@@ -55,6 +55,7 @@ pub(crate) struct Launch<'a> {
     pub(crate) platform: &'a str,
     pub(crate) network: &'a str,
     pub(crate) public_swarm: bool,
+    pub(crate) seeder: bool,
 }
 
 impl Daemon {
@@ -73,9 +74,9 @@ impl Daemon {
             "rpc-host-whitelist-enabled":false,"dht-enabled":launch.public_swarm,
             "lpd-enabled":false,"port-forwarding-enabled":false,"pex-enabled":launch.public_swarm,
             "download-queue-enabled":false,"seed-queue-enabled":false,"watch-dir-enabled":false,
-            "cache-size-mb":4,
-            "peer-port":51413,"peer-limit-global":200,
-            "peer-limit-per-torrent":if launch.public_swarm {50} else {2},
+            "cache-size-mb":4,"utp-enabled":launch.public_swarm,
+            "peer-port":51413,"peer-limit-global":if launch.seeder {500} else {200},
+            "peer-limit-per-torrent":if launch.public_swarm {50} else if launch.seeder {8} else {2},
             "encryption":if launch.public_swarm {1} else {0}
         });
         fs::write(config.join("settings.json"), settings.to_string())?;
