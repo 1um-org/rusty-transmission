@@ -10,14 +10,11 @@ use tr_codec::json::Value;
 use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 
 use super::actor_reload::BlocklistReply;
-use super::actor_verify::layout_spec;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::EngineCommand;
 use crate::session::Reply;
 use crate::session::cmd_torrent::{AddRequest, read_metainfo_path};
-use crate::session::on_io::{ReadyLayout, resolve_layout};
-use crate::torrent::TorrentId;
 use crate::view::session_view::group_get;
 
 use super::{Completion, SessionActor};
@@ -198,35 +195,6 @@ impl SessionActor {
     }
 }
 
-impl SessionActor {
-    pub(super) fn prepare_layout(&mut self, id: TorrentId) {
-        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
-            return;
-        };
-        self.network
-            .manager
-            .register_torrent(id, entry.resume.max_peers.map(usize::from));
-        self.network.manager.set_torrent_state(
-            id,
-            self.accepts_handshake(entry),
-            crate::torrent::state::is_complete(&entry.torrent),
-        );
-        let Ok(spec) = layout_spec(entry) else {
-            return;
-        };
-        let profile = self.inbox.config.profile;
-        let epoch = self.network.local.reserve_layout(id);
-        self.network.layouts.remove(&id);
-        let _ = self.work.disk(
-            DiskJobKind::Read,
-            move || resolve_layout(spec, profile),
-            move |result| {
-                super::Completion::Layout(id, epoch, result.and_then(std::convert::identity))
-            },
-        );
-    }
-}
-
 pub(super) fn respond<T>(reply: Reply<T>, result: Result<T, EngineError>) {
     let _ = reply.send(result);
 }
@@ -255,32 +223,6 @@ pub(super) fn udp_announce(request: &AnnounceRequest<'_>) -> UdpAnnounceReq {
 }
 
 impl SessionActor {
-    pub(super) fn finish_layout(
-        &mut self,
-        id: crate::torrent::TorrentId,
-        epoch: u64,
-        result: Result<ReadyLayout, EngineError>,
-    ) {
-        let pending = &mut self.network.local.layout_pending;
-        let torrents = &self.inbox.state.torrents.torrents;
-        if pending.get(&id) == Some(&epoch) {
-            pending.remove(&id);
-            let active = torrents.get(&id).is_some_and(|e| {
-                !matches!(e.torrent.state, crate::torrent::TorrentState::Relocating(_))
-            });
-            if active
-                && !self.work.torrent_jobs.contains(&id)
-                && let Ok(layout) = result
-            {
-                self.network.layouts.insert(id, layout);
-                let (opts, now) = (self.wire_options(), self.now_utp());
-                for p in self.network.book.torrent_peers(id).to_vec() {
-                    self.refill_peer(p, id, opts, now);
-                }
-            }
-        }
-    }
-
     pub(super) fn finish_ip_route(&mut self, done: super::actor_view::IpRouteDone) {
         if self.network.port != Some(done.port) {
             return;

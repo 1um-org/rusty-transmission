@@ -1,0 +1,100 @@
+//! Bounded layout preparation: queued, dispatched, and pumped on completion.
+
+use crate::disk::DiskJobKind;
+use crate::error::EngineError;
+use crate::session::on_io::{ReadyLayout, resolve_layout};
+use crate::torrent::TorrentId;
+
+use super::actor_verify::layout_spec;
+use super::{Completion, SessionActor};
+
+impl SessionActor {
+    pub(super) fn prepare_layout(&mut self, id: TorrentId) {
+        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+            return;
+        };
+        self.network
+            .manager
+            .register_torrent(id, entry.resume.max_peers.map(usize::from));
+        self.network.manager.set_torrent_state(
+            id,
+            self.accepts_handshake(entry),
+            crate::torrent::state::is_complete(&entry.torrent),
+        );
+        if layout_spec(entry).is_err() {
+            return;
+        }
+        // A newer request supersedes any queued or in-flight preparation.
+        self.network.layouts.remove(&id);
+        self.network.layout_queue.remove(id);
+        self.network.local.reserve_layout(id);
+        self.network.layout_queue.enqueue(id);
+        self.pump_layouts();
+    }
+
+    /// Dispatches queued layouts while fewer than the in-flight cap are running.
+    pub(super) fn pump_layouts(&mut self) {
+        let profile = self.inbox.config.profile;
+        while let Some(id) = self.network.layout_queue.pop_ready() {
+            let epoch = self.network.local.layout_pending.get(&id).copied();
+            let spec = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .and_then(|entry| layout_spec(entry).ok());
+            let (Some(epoch), Some(spec)) = (epoch, spec) else {
+                self.network.layout_queue.remove(id);
+                self.network.local.layout_pending.remove(&id);
+                continue;
+            };
+            let submitted = self.work.disk(
+                DiskJobKind::Read,
+                move || resolve_layout(spec, profile),
+                move |result| {
+                    Completion::Layout(id, epoch, result.and_then(std::convert::identity))
+                },
+            );
+            if submitted.is_err() {
+                // Pool is busy: keep it queued and retry on the next pump.
+                self.network.layout_queue.complete(id);
+                self.network.layout_queue.enqueue(id);
+                break;
+            }
+        }
+    }
+
+    pub(super) fn finish_layout(
+        &mut self,
+        id: TorrentId,
+        epoch: u64,
+        result: Result<ReadyLayout, EngineError>,
+    ) {
+        let pending = &mut self.network.local.layout_pending;
+        if pending.get(&id) == Some(&epoch) {
+            pending.remove(&id);
+            self.network.layout_queue.complete(id);
+            let active = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .is_some_and(|e| {
+                    !matches!(e.torrent.state, crate::torrent::TorrentState::Relocating(_))
+                });
+            if active
+                && !self.work.torrent_jobs.contains(&id)
+                && let Ok(layout) = result
+            {
+                self.network.layouts.insert(id, layout);
+                let (opts, now) = (self.wire_options(), self.now_utp());
+                for p in self.network.book.torrent_peers(id).to_vec() {
+                    self.refill_peer(p, id, opts, now);
+                }
+            }
+        }
+        self.pump_layouts();
+    }
+}

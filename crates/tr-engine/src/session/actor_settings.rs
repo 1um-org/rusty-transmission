@@ -38,40 +38,6 @@ impl SessionActor {
     }
 }
 
-impl SessionActor {
-    pub(super) fn apply_settings(
-        &mut self,
-        change: settings::SettingsChange,
-    ) -> Result<(), EngineError> {
-        if change.rebind {
-            let mut config = self.inbox.config.clone();
-            config.raw_settings = change.raw.clone();
-            let dns = self
-                .work
-                .dns
-                .as_mut()
-                .ok_or_else(|| super::busy("DNS/process pool is busy"))?;
-            let mut next =
-                super::Network::start(&config, &self.inbox.state, &self.inbox.seams, dns)?;
-            next.local.generation = self.network.local.generation.wrapping_add(1);
-            let current: Vec<_> = self.network.peers_by_id.keys().copied().collect();
-            for peer in current {
-                self.disconnect(peer);
-            }
-            self.network = next;
-            self.register_torrents();
-        }
-        let raw = &mut self.inbox.config;
-        let clock = &self.inbox.seams.clock;
-        settings::apply(raw, &mut self.inbox.state, change, clock);
-        let utp_ok = transport_prefs(&self.inbox.config.raw_settings).0;
-        let has_port = self.network.port.is_some();
-        self.network.utp.set_enabled(utp_ok && has_port);
-        self.publish(crate::session::EngineEvent::SessionChanged);
-        Ok(())
-    }
-}
-
 pub(super) struct SettingsDone {
     reply: Reply<Value>,
     prior: Value,

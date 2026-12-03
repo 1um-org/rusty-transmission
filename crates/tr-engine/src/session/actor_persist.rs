@@ -1,31 +1,25 @@
 //! Send snapshots and verify chunks to the disk worker pool.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::future::Future;
-use std::io;
+use std::collections::BTreeMap;
 
-use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, timeout_at};
-use tr_codec::json::Value;
 
 use crate::disk::lock::ConfigLock;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
-use crate::peer::{BlockRequest, PeerConnectionId};
-use crate::session::cmd_torrent::{AddRequest, MoveResult, MoveTicket, PreparedAdd};
-use crate::session::on_io::ReadyLayout;
-use crate::session::shutdown::{CacheLayout, ShutdownIo, close_session_with_dns};
+use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::TorrentId;
 
-use super::actor_fetch::HttpWork;
-use super::{SessionActor, WORK_CAPACITY, busy};
-use crate::session::cmd_torrent::DiskWorker;
-use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
+use super::{SessionActor, busy};
+
+pub(super) use super::actor_work::Completion;
 
 pub(super) struct SaveCompletion {
     returned: Option<Reply<()>>,
     result: Result<(), EngineError>,
+    /// Digest of each resume payload written; flags clear only if it is still current.
+    written: Vec<(TorrentId, u64)>,
 }
 
 impl SessionActor {
@@ -44,23 +38,39 @@ impl SessionActor {
     }
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
-        let job =
+        let (job, written) =
             crate::session::listeners::prepare_snapshot(&self.inbox.state, &self.inbox.seams)?;
         let returned = returned.take();
         self.work.disk(DiskJobKind::DurableWrite, job, |r| {
             super::Completion::Save(SaveCompletion {
                 returned,
                 result: r.and_then(|x| x),
+                written,
             })
         })
     }
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
+        if finished.result.is_ok() {
+            self.clear_written_dirty(&finished.written);
+        }
         if let Some(returned) = finished.returned {
             let _ = returned.send(finished.result);
         } else if let Err(error) = finished.result {
             log::warn!("Periodic session save failed: {error}");
+        }
+    }
+
+    /// Clears dirty flags only where nothing mutated the torrent while the write was in flight.
+    fn clear_written_dirty(&mut self, written: &[(TorrentId, u64)]) {
+        let style = settings::save_style(&self.inbox.seams.env);
+        for &(id, digest) in written {
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
+                && crate::session::listeners::resume_digest(&e.snapshot_resume(), style) == digest
+            {
+                (e.flags.dirty_resume, e.torrent.dirty) = (false, false);
+            }
         }
     }
 
@@ -99,23 +109,35 @@ impl SessionActor {
         drop(inbox.commands);
         work.disk_workers.clear();
         let profile = inbox.config.profile;
-        let layouts = std::mem::take(&mut network.layouts)
-            .into_iter()
-            .filter(|(id, _)| inbox.state.cache.has_torrent_blocks(id.0))
-            .filter_map(|(id, r)| {
-                let root = ConfinedDir::open_root(&r.root_path, profile).ok()?;
-                let (file_pieces, paths, preallocation) = (r.file_pieces, r.paths, r.preallocation);
-                Some((
-                    id,
-                    CacheLayout {
-                        root,
-                        file_pieces,
-                        paths,
-                        preallocation,
-                    },
-                ))
-            })
-            .collect();
+        let mut roots: Vec<ConfinedDir> = Vec::new();
+        let mut index: BTreeMap<std::path::PathBuf, usize> = BTreeMap::new();
+        let mut layouts = BTreeMap::new();
+        for (id, r) in std::mem::take(&mut network.layouts) {
+            if !inbox.state.cache.has_torrent_blocks(id.0) {
+                continue;
+            }
+            let slot = match index.get(&r.root_path) {
+                Some(&slot) => slot,
+                None => {
+                    let Ok(root) = ConfinedDir::open_root(&r.root_path, profile) else {
+                        continue;
+                    };
+                    roots.push(root);
+                    let slot = roots.len() - 1;
+                    index.insert(r.root_path.clone(), slot);
+                    slot
+                }
+            };
+            layouts.insert(
+                id,
+                SharedLayout {
+                    root: slot,
+                    file_pieces: r.file_pieces,
+                    paths: r.paths,
+                    preallocation: r.preallocation,
+                },
+            );
+        }
         let peers = super::actor_local::shutdown_peers(&network);
         let _ = timeout_at(deadline, network.handshakes.shutdown()).await;
         let Some(dns) = work.dns.take() else {
@@ -131,6 +153,7 @@ impl SessionActor {
             portmap: network.discovery.portmap.take(),
             tasks: network.tasks,
             peers,
+            roots,
             layouts,
             may_write_config: true,
         };
@@ -144,143 +167,5 @@ impl SessionActor {
             async move |active, dns| stopped.run(active, dns, network.udp).await,
         )
         .await
-    }
-}
-
-pub(super) enum Completion {
-    Settings(Box<super::actor_settings::SettingsDone>),
-    Dial(Box<super::actor_dial::DialDone>),
-    Metadata(Box<super::actor_metadata::MetadataDiskDone>),
-    WireDisk(Box<super::actor_transfer::WireDiskDone>),
-    Local(Box<super::actor_local::LocalCompletion>),
-    AddRequest(Reply<Value>, Result<Box<AddRequest>, EngineError>),
-    TorrentDisk(Box<super::actor_mutation::DiskDone>),
-    Add(
-        tr_codec::InfoHash,
-        Reply<Value>,
-        Result<Box<PreparedAdd>, EngineError>,
-    ),
-    Blocklist(
-        super::actor_reload::BlocklistReply,
-        Result<crate::discovery::blocklist::Blocklist, EngineError>,
-    ),
-    Http(Box<super::actor_fetch::HttpDone>),
-    Metainfo(Box<AddRequest>, Reply<Value>, Result<Vec<u8>, EngineError>),
-    Move(
-        Vec<MoveTicket>,
-        Reply<Value>,
-        Result<Vec<MoveResult>, EngineError>,
-    ),
-    Save(SaveCompletion),
-    Space(Reply<Value>, Result<Value, EngineError>),
-    Upload(
-        PeerConnectionId,
-        BlockRequest,
-        Result<bytes::Bytes, EngineError>,
-    ),
-    Verify(super::actor_verify::VerifyCompletion),
-    ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
-    Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
-}
-
-pub(super) struct Work {
-    pub(super) disk: DiskPool,
-    pub(super) disk_workers: Vec<DiskWorker>,
-    pub(super) dns: Option<DnsProcPool>,
-    pub(super) http_queue: VecDeque<HttpWork>,
-    pub(super) webseeds: crate::session::timers::WebseedState,
-    pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
-    pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
-    pub(super) http_abort: Option<oneshot::Sender<()>>,
-    pub(super) closing: bool,
-    pub(super) tasks: ReactorTasks<()>,
-    pub(super) completion: mpsc::Sender<Completion>,
-    pub(super) completed: mpsc::Receiver<Completion>,
-    pub(super) pending: usize,
-    pub(super) wire_disk_active: usize,
-    pub(super) pending_moves: usize,
-    pub(super) reloading_blocklist: bool,
-    pub(super) blocklist_updates: usize,
-    pub(super) torrent_jobs: BTreeSet<TorrentId>,
-    pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
-    pub(super) verifying: super::actor_verify::VerifySlot,
-    pub(super) saving: bool,
-    pub(super) pool_throttled: bool,
-    pub(super) disk_flush: Option<tokio::time::Instant>,
-    pub(super) free_space: i64,
-}
-
-impl Work {
-    pub(super) fn new() -> Self {
-        let (completion, completed) = mpsc::channel(WORK_CAPACITY);
-        Self {
-            disk: DiskPool::new(WORK_CAPACITY),
-            disk_workers: Vec::new(),
-            dns: Some(DnsProcPool::new(WORK_CAPACITY)),
-            http_queue: VecDeque::new(),
-            webseeds: crate::session::timers::WebseedState::default(),
-            upload_queue: VecDeque::new(),
-            pending_pieces: BTreeMap::new(),
-            http_abort: None,
-            closing: false,
-            tasks: ReactorTasks::default(),
-            completion,
-            completed,
-            pending: 0,
-            wire_disk_active: 0,
-            pending_moves: 0,
-            reloading_blocklist: false,
-            blocklist_updates: 0,
-            torrent_jobs: BTreeSet::new(),
-            pending_adds: BTreeSet::new(),
-            verifying: Default::default(),
-            saving: false,
-            pool_throttled: false,
-            disk_flush: None,
-            free_space: 0,
-        }
-    }
-
-    pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
-        for worker in &mut self.disk_workers {
-            worker.close_torrent(id.0);
-        }
-    }
-
-    pub(super) fn spawn(
-        &mut self,
-        job: impl Future<Output = Completion> + Send + 'static,
-    ) -> Result<(), EngineError> {
-        self.reserve()?;
-        let tx = self.completion.clone();
-        self.tasks
-            .spawn(async move {
-                let result = job.await;
-                let _ = tx.try_send(result);
-            })
-            .map_err(io::Error::other)?;
-        self.pending += 1;
-        Ok(())
-    }
-
-    pub(super) fn disk<T: Send + 'static>(
-        &mut self,
-        kind: DiskJobKind,
-        job: impl FnOnce() -> T + Send + 'static,
-        reply: impl FnOnce(Result<T, EngineError>) -> Completion + Send + 'static,
-    ) -> Result<(), EngineError> {
-        self.reserve()?;
-        let rx = self.disk.try_submit(kind, job).map_err(busy)?;
-        self.spawn(
-            async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) },
-        )
-    }
-
-    pub(super) fn reserve(&self) -> Result<(), EngineError> {
-        if self.pending < WORK_CAPACITY {
-            Ok(())
-        } else {
-            Err(busy("session work queue is full"))
-        }
     }
 }

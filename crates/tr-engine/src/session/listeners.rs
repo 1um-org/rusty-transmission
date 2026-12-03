@@ -1,15 +1,14 @@
 //! Bound peer sockets and bounded queues on the session ingress path.
 
 use std::collections::BTreeMap;
-use std::future::{Future, pending};
+use std::future::pending;
 use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio::task::JoinError;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::Instant;
 use tr_codec::resume::{encode, resume_filename};
 
 use crate::discovery::DhtEvent;
@@ -23,11 +22,17 @@ use crate::seams::{EngineSeams, UdpMode};
 use crate::session::init::StartupState;
 use crate::session::settings;
 use crate::spawner::ReactorTasks;
+use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
 
-pub const PENDING_HANDSHAKE_CAPACITY: usize = 64;
+#[path = "listeners_pending.rs"]
+mod listeners_pending;
+pub use listeners_pending::{
+    HANDSHAKE_TIMEOUT, PENDING_HANDSHAKE_CAPACITY, PENDING_PER_IP, PendingHandshakes,
+};
+
 pub const INGRESS_CAPACITY: usize = 256;
-pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 
 pub struct TcpPeerListeners {
     v4: Option<TcpListener>,
@@ -71,9 +76,21 @@ impl TcpPeerListeners {
         tasks
             .spawn(async move {
                 loop {
-                    let (stream, remote) = tokio::select! {
-                        result = self.accept() => result?,
+                    let accepted = tokio::select! {
+                        result = self.accept() => result,
                         () = sender.closed() => return Ok(()),
+                    };
+                    let (stream, remote) = match accepted {
+                        Ok(pair) => pair,
+                        Err(error) => {
+                            // EMFILE/ENFILE and other transient errors: back off, keep listening.
+                            log::warn!("TCP accept failed: {error}");
+                            tokio::select! {
+                                () = tokio::time::sleep(ACCEPT_BACKOFF) => {}
+                                () = sender.closed() => return Ok(()),
+                            }
+                            continue;
+                        }
                     };
                     let peer = AcceptedPeer {
                         stream,
@@ -174,67 +191,16 @@ impl UdpMux for Ingress {
     }
 }
 
-pub struct PendingHandshakes<T> {
-    tasks: ReactorTasks<Result<T, EngineError>>,
-    count: usize,
-}
-
-impl<T: Send + 'static> Default for PendingHandshakes<T> {
-    fn default() -> Self {
-        Self {
-            tasks: ReactorTasks::default(),
-            count: 0,
-        }
-    }
-}
-
-impl<T: Send + 'static> PendingHandshakes<T> {
-    pub fn is_full(&self) -> bool {
-        self.count >= PENDING_HANDSHAKE_CAPACITY
-    }
-
-    pub fn try_start(
-        &mut self,
-        handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
-    ) -> Result<bool, EngineError> {
-        self.try_start_until(Instant::now() + HANDSHAKE_TIMEOUT, handshake)
-    }
-
-    pub fn try_start_until(
-        &mut self,
-        expires: Instant,
-        handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
-    ) -> Result<bool, EngineError> {
-        if self.is_full() || Instant::now() >= expires {
-            return Ok(false);
-        }
-        self.tasks
-            .spawn(async move {
-                timeout_at(expires, handshake)
-                    .await
-                    .map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))?
-            })
-            .map_err(io::Error::other)?;
-        self.count += 1;
-        Ok(true)
-    }
-
-    pub async fn join_next(&mut self) -> Option<Result<Result<T, EngineError>, JoinError>> {
-        let result = self.tasks.join_next().await?;
-        self.count -= 1;
-        Some(result)
-    }
-
-    pub async fn shutdown(&mut self) {
-        self.tasks.shutdown().await;
-        self.count = 0;
-    }
-}
-
 pub(super) fn prepare_snapshot(
     state: &StartupState,
     seams: &EngineSeams,
-) -> Result<impl FnOnce() -> Result<(), EngineError> + Send + 'static, EngineError> {
+) -> Result<
+    (
+        impl FnOnce() -> Result<(), EngineError> + Send + 'static,
+        Vec<(TorrentId, u64)>,
+    ),
+    EngineError,
+> {
     let (config, resumes) = (
         state.dirs.config.try_clone()?,
         state.dirs.resume.try_clone()?,
@@ -252,19 +218,16 @@ pub(super) fn prepare_snapshot(
         .to_json_string(|id| names.get(&id).map(String::as_str))?;
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
     let stats = state.stats.snapshot(&seams.clock).encode()?;
-    let resume: Vec<_> = state
-        .torrents
-        .torrents
-        .values()
-        .filter(|e| e.flags.dirty_resume || e.torrent.dirty)
-        .map(|e| {
-            (
-                resume_filename(&e.torrent.info_hash),
-                encode(&e.snapshot_resume(), style),
-            )
-        })
-        .collect();
-    Ok(move || -> Result<(), EngineError> {
+    let mut resume = Vec::new();
+    let mut written = Vec::new();
+    for (&id, e) in &state.torrents.torrents {
+        if e.flags.dirty_resume || e.torrent.dirty {
+            let bytes = encode(&e.snapshot_resume(), style);
+            written.push((id, digest(&bytes)));
+            resume.push((resume_filename(&e.torrent.info_hash), bytes));
+        }
+    }
+    let job = move || -> Result<(), EngineError> {
         write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
         write_state_atomic(&config, "bandwidth-groups.json", groups.as_bytes(), false)?;
         write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
@@ -275,7 +238,19 @@ pub(super) fn prepare_snapshot(
             resumes.sync_dir()?;
         }
         Ok(())
-    })
+    };
+    Ok((job, written))
+}
+
+fn digest(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub(super) fn resume_digest(resume: &tr_codec::resume::ResumeData, style: tr_codec::Style) -> u64 {
+    digest(&encode(resume, style))
 }
 
 pub(super) fn apply_utp_command(

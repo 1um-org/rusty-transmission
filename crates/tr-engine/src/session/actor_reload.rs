@@ -93,18 +93,19 @@ impl SessionActor {
             rebind: config.raw_settings.get("peer_port") != prior.raw_settings.get("peer_port"),
             raw: config.raw_settings.clone(),
         };
-        if let Err(error) = self.apply_settings(change) {
-            return respond(reply, Err(error));
-        }
-        self.inbox.config = config.clone();
-        let disk_res = self
-            .work
-            .disk
-            .try_submit(DiskJobKind::Read, move || load_blocklist(&dir, &config));
+        // Submit first so a busy pool rejects the reload before any state mutates.
+        let load_config = config.clone();
+        let disk_res = self.work.disk.try_submit(DiskJobKind::Read, move || {
+            load_blocklist(&dir, &load_config)
+        });
         let work = match disk_res {
             Ok(work) => work,
             Err(error) => return respond(reply, Err(busy(error))),
         };
+        if let Err(error) = self.apply_settings(change) {
+            return respond(reply, Err(error));
+        }
+        self.inbox.config = config;
         let fut = async move {
             let res = work
                 .await

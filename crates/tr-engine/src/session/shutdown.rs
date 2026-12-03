@@ -7,7 +7,6 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant as StdInstant;
 
-use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 use tr_codec::geometry::FilePieceMap;
 use tr_codec::resume::{encode, resume_filename};
@@ -25,7 +24,6 @@ use crate::session::{CloseReport, EngineConfig, init::StartupState, settings};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
-use crate::torrent::state::Activity;
 
 pub struct CacheLayout {
     pub root: ConfinedDir,
@@ -34,20 +32,31 @@ pub struct CacheLayout {
     pub preallocation: Preallocation,
 }
 
+/// Layout whose root is an index into the deduplicated [`ShutdownIo::roots`].
+pub struct SharedLayout {
+    pub root: usize,
+    pub file_pieces: FilePieceMap,
+    pub paths: Vec<PathBuf>,
+    pub preallocation: Preallocation,
+}
+
 pub struct ShutdownIo {
+    /// One handle per distinct root path, shared by every torrent under it.
+    pub roots: Vec<ConfinedDir>,
     pub disk: DiskPool,
     pub dns: DnsProcPool,
     pub dht: Option<DhtHandle>,
     pub portmap: Option<Portmap>,
     pub tasks: ReactorTasks<()>,
     pub peers: Vec<PeerIoMailbox>,
-    pub layouts: BTreeMap<TorrentId, CacheLayout>,
+    pub layouts: BTreeMap<TorrentId, SharedLayout>,
     pub may_write_config: bool,
 }
 
 impl Default for ShutdownIo {
     fn default() -> Self {
         Self {
+            roots: Vec::new(),
             disk: DiskPool::new(64),
             dns: DnsProcPool::new(64),
             dht: None,
@@ -59,6 +68,10 @@ impl Default for ShutdownIo {
         }
     }
 }
+
+#[path = "shutdown_util.rs"]
+mod shutdown_util;
+use shutdown_util::{active_torrents, await_disk, report_save};
 
 #[derive(Default)]
 struct Saved {
@@ -112,10 +125,12 @@ pub(crate) async fn close_session_with_dns(
         let now = seams.clock.now_unix();
         let clock = seams.clock.clone();
         let layouts = std::mem::take(&mut io.layouts);
+        let roots = std::mem::take(&mut io.roots);
         if Instant::now() < deadline
             && let Ok(reply) = io.disk.try_submit(DiskJobKind::DurableWrite, move || {
                 save_session(
                     state,
+                    &roots,
                     &layouts,
                     style,
                     profile,
@@ -159,27 +174,10 @@ pub(crate) async fn close_session_with_dns(
     report
 }
 
-fn active_torrents(state: &StartupState) -> Vec<InfoHash> {
-    let queue = &state.torrents.queue_cfg;
-    let mut active: Vec<_> = state
-        .torrents
-        .torrents
-        .values()
-        .filter(|entry| matches!(entry.activity(queue), Activity::Download | Activity::Seed))
-        .map(|entry| {
-            (
-                Reverse(entry.resume.downloaded.unwrap_or(0)),
-                entry.torrent.info_hash,
-            )
-        })
-        .collect();
-    active.sort_unstable();
-    active.into_iter().map(|(_, hash)| hash).collect()
-}
-
 fn save_session(
     mut state: StartupState,
-    layouts: &BTreeMap<TorrentId, CacheLayout>,
+    roots: &[ConfinedDir],
+    layouts: &BTreeMap<TorrentId, SharedLayout>,
     style: Style,
     profile: crate::seams::PrivacyProfile,
     now: i64,
@@ -222,8 +220,9 @@ fn save_session(
         let mut cache_io = TorrentDiskIo {
             open_files: &mut state.open_files,
             resolve: |id| {
-                layouts.get(&TorrentId(id)).map(|layout| TorrentFileLayout {
-                    root: &layout.root,
+                let layout = layouts.get(&TorrentId(id))?;
+                Some(TorrentFileLayout {
+                    root: roots.get(layout.root)?,
                     file_pieces: &layout.file_pieces,
                     paths: &layout.paths,
                     preallocation: layout.preallocation,
@@ -270,31 +269,7 @@ fn save_session(
                 .map_err(EngineError::from)
                 .and_then(|b| write_state_atomic(config, "stats.json", b.as_bytes(), false)),
         );
+        let _ = config.sync_dir();
     }
     saved
-}
-
-fn report_save(result: Result<(), EngineError>) -> bool {
-    result
-        .inspect_err(|e| log::warn!("Saving session state failed: {e}"))
-        .is_ok()
-}
-
-async fn await_disk<T>(
-    disk: &mut DiskPool,
-    mut reply: oneshot::Receiver<T>,
-    deadline: Instant,
-) -> Option<T> {
-    timeout_at(deadline, async {
-        loop {
-            tokio::select! {
-                biased;
-                result = &mut reply => return result.ok(),
-                progress = disk.wait_next() => if !progress { return reply.await.ok(); },
-            }
-        }
-    })
-    .await
-    .ok()
-    .flatten()
 }

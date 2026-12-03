@@ -23,6 +23,8 @@ mod actor_dial;
 mod actor_discovery;
 #[path = "actor_fetch.rs"]
 mod actor_fetch;
+#[path = "actor_layout.rs"]
+mod actor_layout;
 #[path = "actor_local.rs"]
 mod actor_local;
 #[path = "actor_metadata.rs"]
@@ -35,6 +37,8 @@ mod actor_network;
 mod actor_peer;
 #[path = "actor_persist.rs"]
 mod actor_persist;
+#[path = "actor_rebind.rs"]
+mod actor_rebind;
 #[path = "actor_reload.rs"]
 mod actor_reload;
 #[path = "actor_settings.rs"]
@@ -47,11 +51,21 @@ mod actor_verify;
 mod actor_view;
 #[path = "actor_wire.rs"]
 mod actor_wire;
+#[path = "actor_work.rs"]
+mod actor_work;
 
 pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
-use actor_persist::{Completion, Work};
+use actor_work::{Completion, Work};
+
+/// Single-peer or socket errors are logged; they never tear down the reactor.
+fn survive(what: &str, result: Result<(), EngineError>) -> Result<(), EngineError> {
+    if let Err(error) = result {
+        log::warn!("Dropping failed {what} event: {error}");
+    }
+    Ok(())
+}
 
 pub(super) fn accepts_wire(entry: &TorrentEntry) -> bool {
     entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
@@ -147,12 +161,20 @@ impl SessionActor {
                     Ok(())
                 }
                 () = &mut timer => self.on_timer(),
-                Some(event) = self.network.peers.recv() => self.on_peer_batch(event),
-                Some(packet) = self.network.udp.packets.recv() => self.on_udp(packet),
-                Some(command) = self.network.utp_commands.recv() => self.on_utp_command(command),
-                Some(result) = self.network.handshakes.join_next() => self.on_handshake(result),
-                Some(peer) = self.network.tcp.recv() => self.on_tcp(peer),
-                Some(event) = self.network.dht.recv() => self.on_dht(event),
+                Some(event) = self.network.peers.recv() => {
+                    survive("peer batch", self.on_peer_batch(event))
+                }
+                Some(packet) = self.network.udp.packets.recv() => {
+                    survive("udp", self.on_udp(packet))
+                }
+                Some(command) = self.network.utp_commands.recv() => {
+                    survive("utp command", self.on_utp_command(command))
+                }
+                Some(result) = self.network.handshakes.join_next() => {
+                    survive("handshake", self.on_handshake(result))
+                }
+                Some(peer) = self.network.tcp.recv() => survive("tcp", self.on_tcp(peer)),
+                Some(event) = self.network.dht.recv() => survive("dht", self.on_dht(event)),
             };
             if let Err(error) = result {
                 self.inbox.failure.send_replace(Some(error.to_string()));
@@ -199,8 +221,9 @@ impl SessionActor {
             return Ok(());
         }
         let pulse = self.network.timers.advance(now, &mut self.network.utp)?;
-        self.on_utp_events(pulse.utp_events)?;
+        survive("utp events", self.on_utp_events(pulse.utp_events))?;
         self.work.disk.pump();
+        self.pump_layouts();
         if let Some(dns) = &mut self.work.dns {
             dns.pump();
         }
@@ -241,6 +264,8 @@ impl SessionActor {
         if let super::EngineEvent::TorrentRemoved(id) = event {
             self.removed.push(id, now);
             let tid = crate::torrent::TorrentId(id.into());
+            self.network.layout_queue.remove(tid);
+            self.network.local.layout_pending.remove(&tid);
             for peer in self.network.manager.remove_torrent(tid) {
                 self.disconnect(peer);
             }

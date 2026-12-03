@@ -1,0 +1,159 @@
+//! Completion events and the bounded work pools they come from.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::future::Future;
+use std::io;
+
+use tokio::sync::{mpsc, oneshot};
+use tr_codec::json::Value;
+
+use crate::disk::DiskJobKind;
+use crate::error::EngineError;
+use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::session::Reply;
+use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
+use crate::session::on_io::ReadyLayout;
+use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
+use crate::torrent::TorrentId;
+
+use super::actor_fetch::HttpWork;
+use super::actor_persist::SaveCompletion;
+use super::{WORK_CAPACITY, busy};
+
+pub(super) enum Completion {
+    Settings(Box<super::actor_settings::SettingsDone>),
+    Dial(Box<super::actor_dial::DialDone>),
+    Metadata(Box<super::actor_metadata::MetadataDiskDone>),
+    WireDisk(Box<super::actor_transfer::WireDiskDone>),
+    Local(Box<super::actor_local::LocalCompletion>),
+    AddRequest(Reply<Value>, Result<Box<AddRequest>, EngineError>),
+    TorrentDisk(Box<super::actor_mutation::DiskDone>),
+    Add(
+        tr_codec::InfoHash,
+        Reply<Value>,
+        Result<Box<PreparedAdd>, EngineError>,
+    ),
+    Blocklist(
+        super::actor_reload::BlocklistReply,
+        Result<crate::discovery::blocklist::Blocklist, EngineError>,
+    ),
+    Http(Box<super::actor_fetch::HttpDone>),
+    Metainfo(Box<AddRequest>, Reply<Value>, Result<Vec<u8>, EngineError>),
+    Move(
+        Vec<MoveTicket>,
+        Reply<Value>,
+        Result<Vec<MoveResult>, EngineError>,
+    ),
+    Save(SaveCompletion),
+    Space(Reply<Value>, Result<Value, EngineError>),
+    Upload(
+        PeerConnectionId,
+        BlockRequest,
+        Result<bytes::Bytes, EngineError>,
+    ),
+    Verify(super::actor_verify::VerifyCompletion),
+    ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
+    Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
+}
+
+pub(super) struct Work {
+    pub(super) disk: DiskPool,
+    pub(super) disk_workers: Vec<DiskWorker>,
+    pub(super) dns: Option<DnsProcPool>,
+    pub(super) http_queue: VecDeque<HttpWork>,
+    pub(super) webseeds: crate::session::timers::WebseedState,
+    pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
+    pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
+    pub(super) http_abort: Option<oneshot::Sender<()>>,
+    pub(super) closing: bool,
+    pub(super) tasks: ReactorTasks<()>,
+    pub(super) completion: mpsc::Sender<Completion>,
+    pub(super) completed: mpsc::Receiver<Completion>,
+    pub(super) pending: usize,
+    pub(super) wire_disk_active: usize,
+    pub(super) pending_moves: usize,
+    pub(super) reloading_blocklist: bool,
+    pub(super) blocklist_updates: usize,
+    pub(super) torrent_jobs: BTreeSet<TorrentId>,
+    pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
+    pub(super) verifying: super::actor_verify::VerifySlot,
+    pub(super) saving: bool,
+    pub(super) pool_throttled: bool,
+    pub(super) disk_flush: Option<tokio::time::Instant>,
+    pub(super) free_space: i64,
+}
+
+impl Work {
+    pub(super) fn new() -> Self {
+        let (completion, completed) = mpsc::channel(WORK_CAPACITY);
+        Self {
+            disk: DiskPool::new(WORK_CAPACITY),
+            disk_workers: Vec::new(),
+            dns: Some(DnsProcPool::new(WORK_CAPACITY)),
+            http_queue: VecDeque::new(),
+            webseeds: crate::session::timers::WebseedState::default(),
+            upload_queue: VecDeque::new(),
+            pending_pieces: BTreeMap::new(),
+            http_abort: None,
+            closing: false,
+            tasks: ReactorTasks::default(),
+            completion,
+            completed,
+            pending: 0,
+            wire_disk_active: 0,
+            pending_moves: 0,
+            reloading_blocklist: false,
+            blocklist_updates: 0,
+            torrent_jobs: BTreeSet::new(),
+            pending_adds: BTreeSet::new(),
+            verifying: Default::default(),
+            saving: false,
+            pool_throttled: false,
+            disk_flush: None,
+            free_space: 0,
+        }
+    }
+
+    pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
+        for worker in &mut self.disk_workers {
+            worker.close_torrent(id.0);
+        }
+    }
+
+    pub(super) fn spawn(
+        &mut self,
+        job: impl Future<Output = Completion> + Send + 'static,
+    ) -> Result<(), EngineError> {
+        self.reserve()?;
+        let tx = self.completion.clone();
+        self.tasks
+            .spawn(async move {
+                let result = job.await;
+                let _ = tx.try_send(result);
+            })
+            .map_err(io::Error::other)?;
+        self.pending += 1;
+        Ok(())
+    }
+
+    pub(super) fn disk<T: Send + 'static>(
+        &mut self,
+        kind: DiskJobKind,
+        job: impl FnOnce() -> T + Send + 'static,
+        reply: impl FnOnce(Result<T, EngineError>) -> Completion + Send + 'static,
+    ) -> Result<(), EngineError> {
+        self.reserve()?;
+        let rx = self.disk.try_submit(kind, job).map_err(busy)?;
+        self.spawn(
+            async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) },
+        )
+    }
+
+    pub(super) fn reserve(&self) -> Result<(), EngineError> {
+        if self.pending < WORK_CAPACITY {
+            Ok(())
+        } else {
+            Err(busy("session work queue is full"))
+        }
+    }
+}

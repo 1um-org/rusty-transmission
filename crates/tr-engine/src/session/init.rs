@@ -10,7 +10,6 @@ use nix::dir::Dir;
 use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
 use tr_codec::blocklist::{encode_v3, merge_ranges};
-use tr_codec::geometry::FilePieceMap;
 use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::parse_settings;
@@ -21,19 +20,20 @@ use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::cache::{BlockCache, BlockPool};
 use crate::disk::open_files::OpenFiles;
-use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, parse_cookies_txt};
 use crate::seams::{EngineSeams, PrivacyProfile};
-use crate::session::on_io::LayoutSpec;
-use crate::session::shutdown::CacheLayout;
 use crate::session::{EngineConfig, settings};
 use crate::stats::SessionStats;
 use crate::torrent::lifecycle::TorrentLifecycle;
 use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
-use crate::torrent::storage_loc::find_file;
 
+#[path = "init_layout.rs"]
+mod init_layout;
+pub(in crate::session) use init_layout::{
+    ReadyLayout, open_layout, open_layout_checked, resolve_layout,
+};
 #[path = "init_torrents.rs"]
 pub(super) mod init_torrents;
 
@@ -90,17 +90,23 @@ pub struct StartupState {
     pub cache: BlockCache,
     pub blocks: BlockPool,
     pub open_files: OpenFiles,
-    queue_order: Vec<String>,
+    queue_order: BTreeMap<String, usize>,
     move_destinations: BTreeMap<InfoHash, PathBuf>,
+    move_failures: BTreeMap<InfoHash, String>,
 }
 
 impl StartupState {
     pub fn load(cfg: &EngineConfig, seams: &EngineSeams) -> Result<Self, EngineError> {
         let (dirs, settings_dirty) = ConfigDirs::open(cfg)?;
         let read = |name| read_optional(&dirs.config, name, cfg.profile, MAX_STATE_FILE);
-        let queue_order = read(QUEUE_FILENAME)?
+        let queue_order: BTreeMap<String, usize> = read(QUEUE_FILENAME)?
             .as_deref()
-            .map_or_else(Vec::new, TorrentQueue::from_json_bytes);
+            .map_or_else(Vec::new, TorrentQueue::from_json_bytes)
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| (name, index))
+            .rev()
+            .collect();
         let stats = match SessionStats::load(
             read("stats.json")?.as_deref(),
             read("stats.benc")?.as_deref(),
@@ -112,7 +118,7 @@ impl StartupState {
                 SessionStats::load(None, None, &seams.clock)?
             }
         };
-        let move_destinations = recover_moves(&dirs.config, cfg)?;
+        let (move_destinations, move_failures) = recover_moves(&dirs.config, cfg)?;
         let cookies = if cfg.profile.is_strict() {
             Vec::new()
         } else {
@@ -150,6 +156,7 @@ impl StartupState {
             open_files: OpenFiles::new(),
             queue_order,
             move_destinations,
+            move_failures,
         })
     }
 }
@@ -165,7 +172,19 @@ pub(super) fn load_blocklist(
         if path.extension().and_then(OsStr::to_str) == Some("tmp") {
             continue;
         }
-        if let Some(bytes) = read_optional(dir, path, cfg.profile, MAX_BLOCKLIST_BODY)? {
+        let bytes = match read_optional(dir, &path, cfg.profile, MAX_BLOCKLIST_BODY) {
+            Ok(bytes) => bytes,
+            Err(EngineError::Codec(CodecError::TooLarge { max })) => {
+                log::warn!("Skipping oversized blocklist {path:?} (cap {max} bytes)");
+                continue;
+            }
+            Err(error) => {
+                log::warn!("Skipping unreadable blocklist {path:?}: {error}");
+                continue;
+            }
+        };
+        // One file at a time: its bytes are dropped before the next is read.
+        if let Some(bytes) = bytes {
             let mut part = Blocklist::new(enabled);
             if part.reload(&bytes).is_ok() {
                 ranges.extend_from_slice(part.ranges());
@@ -217,78 +236,4 @@ pub fn read_optional(
 
 fn errno(error: nix::errno::Errno) -> io::Error {
     io::Error::from_raw_os_error(error as i32)
-}
-
-#[derive(Clone)]
-pub(in crate::session) struct ReadyLayout {
-    pub(in crate::session) root_path: PathBuf,
-    pub(in crate::session) file_pieces: FilePieceMap,
-    pub(in crate::session) paths: Vec<PathBuf>,
-    pub(in crate::session) preallocation: Preallocation,
-}
-
-pub(in crate::session) fn resolve_layout(
-    spec: LayoutSpec,
-    profile: PrivacyProfile,
-) -> Result<ReadyLayout, EngineError> {
-    let (root_path, l, _) = resolve_with_root(spec, profile)?;
-    let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
-    Ok(ReadyLayout {
-        root_path,
-        file_pieces,
-        paths,
-        preallocation,
-    })
-}
-
-pub(in crate::session) fn open_layout(
-    spec: LayoutSpec,
-    profile: PrivacyProfile,
-) -> Result<CacheLayout, EngineError> {
-    open_layout_checked(spec, profile).map(|(layout, _)| layout)
-}
-
-pub(in crate::session) fn open_layout_checked(
-    spec: LayoutSpec,
-    profile: PrivacyProfile,
-) -> Result<(CacheLayout, bool), EngineError> {
-    resolve_with_root(spec, profile).map(|(_, layout, found)| (layout, found))
-}
-
-fn resolve_with_root(
-    spec: LayoutSpec,
-    profile: PrivacyProfile,
-) -> Result<(PathBuf, CacheLayout, bool), EngineError> {
-    let probe = |dir: &ConfinedDir, p: &PathBuf| find_file(dir, p, profile).ok().flatten();
-    let dl = spec.download_dir.as_deref().and_then(|d| {
-        ConfinedDir::open_root(d, profile)
-            .ok()
-            .map(|f| (d.to_path_buf(), f))
-    });
-    let (rp, root) = match dl {
-        Some((dp, fd)) if spec.paths.iter().any(|p| probe(&fd, p).is_some()) => (dp, fd),
-        _ => (
-            spec.base.clone(),
-            ConfinedDir::open_root(&spec.base, profile)?,
-        ),
-    };
-    let mut any_found = false;
-    let paths = spec
-        .paths
-        .into_iter()
-        .map(|p| match probe(&root, &p) {
-            Some(found) => {
-                any_found = true;
-                found
-            }
-            None => p,
-        })
-        .collect();
-    let layout = CacheLayout {
-        root,
-        file_pieces: spec.pieces,
-        paths,
-        preallocation: Default::default(),
-    };
-    Ok((rp, layout, any_found))
 }

@@ -1,0 +1,89 @@
+//! Apply settings changes, rebinding listeners in place when the port changes.
+
+use std::mem::{swap, take};
+
+use tr_codec::json::Value;
+
+use super::Network;
+use super::SessionActor;
+use crate::error::EngineError;
+use crate::session::on_io::transport_prefs;
+use crate::session::settings;
+
+/// Settings that decide where torrent data lives; only these invalidate layouts.
+const STORAGE_KEYS: [&str; 3] = ["download_dir", "incomplete_dir", "incomplete_dir_enabled"];
+
+impl SessionActor {
+    pub(super) fn apply_settings(
+        &mut self,
+        change: settings::SettingsChange,
+    ) -> Result<(), EngineError> {
+        if change.rebind {
+            self.rebind_network(change.raw.clone())?;
+        }
+        let paths_changed = STORAGE_KEYS
+            .iter()
+            .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
+        let raw = &mut self.inbox.config;
+        let clock = &self.inbox.seams.clock;
+        settings::apply(raw, &mut self.inbox.state, change, clock);
+        if paths_changed {
+            let ids: Vec<_> = self.inbox.state.torrents.torrents.keys().copied().collect();
+            for id in ids {
+                self.prepare_layout(id);
+            }
+        }
+        let utp_ok = transport_prefs(&self.inbox.config.raw_settings).0;
+        let has_port = self.network.port.is_some();
+        self.network.utp.set_enabled(utp_ok && has_port);
+        self.publish(crate::session::EngineEvent::SessionChanged);
+        Ok(())
+    }
+
+    /// Swap listeners (TCP/UDP/LPD/portmap/DHT) while keeping layouts, metadata and announcer.
+    fn rebind_network(&mut self, raw: Value) -> Result<(), EngineError> {
+        let mut config = self.inbox.config.clone();
+        config.raw_settings = raw;
+        let dns = self
+            .work
+            .dns
+            .as_mut()
+            .ok_or_else(|| super::busy("DNS/process pool is busy"))?;
+        // Fallible bind happens before anything is torn down.
+        let mut next = Network::start(&config, &self.inbox.state, &self.inbox.seams, dns)?;
+        next.local.generation = self.network.local.generation.wrapping_add(1);
+        let current: Vec<_> = self.network.peers_by_id.keys().copied().collect();
+        for peer in current {
+            self.disconnect(peer);
+        }
+        let mut old = std::mem::replace(&mut self.network, next);
+        let net = &mut self.network;
+        net.layouts = take(&mut old.layouts);
+        net.metadata = take(&mut old.metadata);
+        net.tracker_jobs = take(&mut old.tracker_jobs);
+        net.active_webseeds = take(&mut old.active_webseeds);
+        net.layout_queue = std::mem::replace(
+            &mut old.layout_queue,
+            crate::session::layout_queue::LayoutQueue::new(64),
+        );
+        net.layout_gen = take(&mut old.layout_gen);
+        net.layout_epoch = old.layout_epoch;
+        swap(&mut net.http_in_flight, &mut old.http_in_flight);
+        swap(&mut net.http_cancel, &mut old.http_cancel);
+        swap(&mut net.tls, &mut old.tls);
+        swap(&mut net.strikes, &mut old.strikes);
+        swap(&mut net.dns, &mut old.dns);
+        for &id in old.local.layout_pending.keys() {
+            net.layout_queue.remove(id);
+            net.local.reserve_layout(id);
+            net.layout_queue.enqueue(id);
+        }
+        self.register_torrents();
+        swap(
+            &mut self.network.discovery.announcer,
+            &mut old.discovery.announcer,
+        );
+        self.pump_layouts();
+        Ok(())
+    }
+}
