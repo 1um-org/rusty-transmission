@@ -1,23 +1,14 @@
 //! RPC listener admission, HTTP/1.1 connection ownership, and shutdown.
 
-use std::fs;
+use std::collections::BTreeMap;
 use std::io;
-use std::net::SocketAddr;
-use std::os::fd::{AsRawFd as _, OwnedFd};
-use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
-use std::path::{Path, PathBuf};
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use http::{Request, StatusCode};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
-#[cfg(not(target_os = "linux"))]
-use nix::fcntl::{FcntlArg, FdFlag, fcntl};
-use nix::sys::socket::{
-    AddressFamily, Backlog, SockFlag, SockType, SockaddrIn6, UnixAddr, bind, listen, setsockopt,
-    socket, sockopt::Ipv6V6Only,
-};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
 use tokio::sync::watch;
@@ -30,7 +21,16 @@ use crate::rpc::dispatch;
 use crate::rpc::gate::{Gate, RequestPeer};
 use crate::rpc::{MethodCtx, RpcBind, RpcServer, bind_failed};
 
+mod bind;
+#[cfg(test)]
+mod tests;
+mod timeout_io;
+
+use bind::{SocketPath, bind_tcp, bind_unix};
+use timeout_io::TimeoutIo;
+
 const CONNECTION_LIMIT: usize = 64;
+const PER_IP_LIMIT: usize = 8;
 const HEADER_DEADLINE: Duration = Duration::from_secs(30);
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(8);
 
@@ -77,7 +77,27 @@ impl RpcServer {
     }
 }
 
+/// Drop one connection from `ip`'s count, forgetting the entry at zero.
+fn release(per_ip: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
+    if let Some(count) = per_ip.get_mut(&ip) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            per_ip.remove(&ip);
+        }
+    }
+}
+
 impl BoundRpcServer {
+    /// Runs blocking work (large reads, compression) off the single-threaded reactor.
+    #[allow(clippy::disallowed_methods)]
+    pub(crate) async fn run_blocking<T: Send + 'static>(
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> io::Result<T> {
+        tokio::task::spawn_blocking(job)
+            .await
+            .map_err(io::Error::other)
+    }
+
     pub fn local_bind(&self) -> Option<RpcBind> {
         match self.listener.as_ref()? {
             Listener::Tcp(listener) => listener.local_addr().ok().map(RpcBind::Tcp),
@@ -91,14 +111,30 @@ impl BoundRpcServer {
             wait_for_shutdown(&mut self.shutdown).await;
             return Ok(());
         };
-        let mut connections = JoinSet::new();
+        let mut connections: JoinSet<Option<IpAddr>> = JoinSet::new();
+        let mut per_ip: BTreeMap<IpAddr, usize> = BTreeMap::new();
         while !*self.shutdown.borrow() {
             tokio::select! {
                 biased;
                 _ = self.shutdown.changed() => break,
-                _ = connections.join_next(), if !connections.is_empty() => {}
+                done = connections.join_next(), if !connections.is_empty() => {
+                    if let Some(Ok(Some(ip))) = done {
+                        release(&mut per_ip, ip);
+                    }
+                }
                 accepted = listener.accept(), if has_capacity(connections.len()) => {
                     let accepted = accepted.map_err(DaemonError::BindFailed)?;
+                    let ip = match &accepted {
+                        Accepted::Tcp(_, addr) => Some(addr.ip().to_canonical()),
+                        Accepted::Unix(_) => None,
+                    };
+                    if let Some(ip) = ip {
+                        let count = per_ip.get(&ip).copied().unwrap_or(0);
+                        if !self.gate.admits(ip) || count >= PER_IP_LIMIT {
+                            continue;
+                        }
+                        per_ip.insert(ip, count.saturating_add(1));
+                    }
                     let gate = self.gate.clone();
                     let methods = self.methods.clone();
                     let shutdown = self.shutdown.clone();
@@ -107,6 +143,7 @@ impl BoundRpcServer {
                             Accepted::Tcp(stream, addr) => serve(stream, RequestPeer::Tcp(addr.ip()), gate, methods, shutdown).await,
                             Accepted::Unix(stream) => serve(stream, RequestPeer::Unix, gate, methods, shutdown).await,
                         }
+                        ip
                     });
                 }
             }
@@ -149,76 +186,6 @@ impl Listener {
     }
 }
 
-struct SocketPath {
-    path: PathBuf,
-    device: u64,
-    inode: u64,
-}
-
-impl SocketPath {
-    fn new(path: &Path) -> io::Result<Self> {
-        let meta = fs::symlink_metadata(path)?;
-        if !meta.file_type().is_socket() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "RPC path is not a socket",
-            ));
-        }
-        Ok(Self {
-            path: path.into(),
-            device: meta.dev(),
-            inode: meta.ino(),
-        })
-    }
-}
-
-impl Drop for SocketPath {
-    fn drop(&mut self) {
-        if fs::symlink_metadata(&self.path).is_ok_and(|meta| {
-            meta.file_type().is_socket() && meta.dev() == self.device && meta.ino() == self.inode
-        }) {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-}
-
-fn bind_tcp(addr: SocketAddr) -> io::Result<TcpListener> {
-    let listener = match addr {
-        SocketAddr::V4(_) => std::net::TcpListener::bind(addr)?,
-        SocketAddr::V6(addr) => {
-            let fd = stream_socket(AddressFamily::Inet6)?;
-            setsockopt(&fd, Ipv6V6Only, &true)?;
-            bind(fd.as_raw_fd(), &SockaddrIn6::from(addr))?;
-            listen(&fd, Backlog::MAXCONN)?;
-            std::net::TcpListener::from(fd)
-        }
-    };
-    listener.set_nonblocking(true)?;
-    TcpListener::from_std(listener)
-}
-
-fn bind_unix(path: &Path, mode: u32) -> io::Result<Listener> {
-    let fd = stream_socket(AddressFamily::Unix)?;
-    bind(fd.as_raw_fd(), &UnixAddr::new(path)?)?;
-    let path = SocketPath::new(path)?;
-    fs::set_permissions(&path.path, fs::Permissions::from_mode(mode))?;
-    listen(&fd, Backlog::MAXCONN)?;
-    let listener = std::os::unix::net::UnixListener::from(fd);
-    listener.set_nonblocking(true)?;
-    Ok(Listener::Unix(UnixListener::from_std(listener)?, path))
-}
-
-fn stream_socket(family: AddressFamily) -> io::Result<OwnedFd> {
-    #[cfg(target_os = "linux")]
-    let flags = SockFlag::SOCK_CLOEXEC;
-    #[cfg(not(target_os = "linux"))]
-    let flags = SockFlag::empty();
-    let fd = socket(family, SockType::Stream, flags, None)?;
-    #[cfg(not(target_os = "linux"))]
-    fcntl(&fd, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC))?;
-    Ok(fd)
-}
-
 async fn wait_for_shutdown(shutdown: &mut watch::Receiver<bool>) {
     while !*shutdown.borrow() {
         if shutdown.changed().await.is_err() {
@@ -245,7 +212,7 @@ async fn serve<Io>(
         .header_read_timeout(HEADER_DEADLINE)
         .max_headers(4096)
         .max_buf_size(codec::HEADER_LIMIT);
-    let connection = protocol.serve_connection(TokioIo::new(io), service);
+    let connection = protocol.serve_connection(TokioIo::new(TimeoutIo::new(io)), service);
     tokio::pin!(connection);
     tokio::select! {
         biased;
@@ -267,11 +234,16 @@ async fn serve_request(
         codec::empty(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
     } else if let Some(response) = gate.check(peer, &request) {
         return response;
-    } else if let Err(status) = codec::check_declared_length(request.headers()) {
+    } else if let Err(status) =
+        codec::check_declared_length_capped(request.headers(), codec::TORRENT_ADD_LIMIT)
+    {
         codec::empty(status)
     } else {
         let gzip = codec::accepts_gzip(request.headers());
-        match codec::read_body(request.into_body()).await {
+        let body = codec::read_body_capped(request.into_body(), codec::TORRENT_ADD_LIMIT)
+            .await
+            .and_then(|body| codec::enforce_body_class(&body).map(|()| body));
+        match body {
             Ok(body) => {
                 let session = gate
                     .session_id()

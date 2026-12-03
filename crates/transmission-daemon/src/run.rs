@@ -1,10 +1,8 @@
 //! Single-threaded daemon runtime and shutdown ownership.
 
-use std::future::{Future, pending};
 use std::time::{Duration, Instant};
-use std::{fs, io, path::Path, pin::Pin};
+use std::{fs, io, path::Path};
 
-use log::LevelFilter;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tr_engine::{ConfigLock, Engine, EngineError, EngineSeams, EnvMode};
@@ -17,9 +15,19 @@ use crate::rpc::{BoundRpcServer, MethodCtx, RpcServer, RpcShutdown};
 use crate::signals::{self, PidFile, SignalEvent, Signals};
 use crate::watchdir::Watchdir;
 
+#[path = "run_helper.rs"]
+mod run_helper;
 #[path = "run_logging.rs"]
 mod run_logging;
 
+use run_helper::{
+    ReloadFuture, Reloaded, boot_load_torrents, close_engine, optional, reject_empty_settings,
+    start_paused, watch_with_logs,
+};
+
+#[cfg(test)]
+#[path = "run_boot_tests.rs"]
+mod run_boot_tests;
 use run_logging::{LogOutput, log_level};
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(8);
@@ -69,6 +77,7 @@ impl DaemonApp {
         let _pidfile = PidFile::from_config(&loaded.engine).map_err(EngineError::from)?;
         let level = log_level(&loaded.engine);
         let methods = (loaded.engine.roots.clone(), loaded.engine.profile);
+        let start_paused = start_paused(&loaded.engine.raw_settings);
         let engine = Engine::start(
             loaded.engine,
             EngineSeams {
@@ -78,6 +87,15 @@ impl DaemonApp {
             lock,
         )
         .await?;
+        if let Err(error) = boot_load_torrents(&engine.handle(), start_paused).await {
+            let deadline = Instant::now() + SHUTDOWN_GRACE;
+            let lock = close_engine(engine, deadline).await;
+            return Ok(Exit {
+                result: Err(error.into()),
+                lock,
+                deadline,
+            });
+        }
         let result = logs
             .register(engine.log_ring(), level)
             .map_err(EngineError::from)
@@ -206,6 +224,9 @@ impl DaemonApp {
 
     async fn reload(&self, engine: &Engine) -> Result<Reloaded, DaemonError> {
         let directory = self.cli.config_path(&self.env);
+        let profile = self.cli.profile(&self.env)?;
+        recover_settings_backup(&directory, engine.config_lock(), profile)?;
+        reject_empty_settings(&directory)?;
         let loaded = config_load(&directory, engine.config_lock(), &self.cli, &self.env)?;
         let watcher = Watchdir::from_config(&loaded.engine)?;
         let level = log_level(&loaded.engine);
@@ -261,38 +282,4 @@ fn runtime() -> io::Result<Runtime> {
         .enable_all()
         .max_blocking_threads(5)
         .build()
-}
-
-type Reloaded = (LevelFilter, Option<Watchdir>);
-type ReloadFuture<'a> = Pin<Box<dyn Future<Output = Result<Reloaded, DaemonError>> + 'a>>;
-
-async fn optional<T>(future: Option<impl Future<Output = T>>) -> T {
-    match future {
-        Some(future) => future.await,
-        None => pending().await,
-    }
-}
-
-async fn watch_with_logs(
-    scan: impl Future<Output = Result<(), EngineError>>,
-    tick: &mut tokio::time::Interval,
-    logs: &mut LogOutput,
-) -> Result<(), EngineError> {
-    tokio::pin!(scan);
-    loop {
-        tokio::select! {
-            result = &mut scan => return result,
-            _ = tick.tick() => logs.flush(),
-        }
-    }
-}
-
-async fn close_engine(engine: Engine, deadline: Instant) -> ConfigLock {
-    let (report, lock) = engine
-        .close(deadline.saturating_duration_since(Instant::now()))
-        .await;
-    if report.timed_out {
-        log::warn!("Session shutdown reached its deadline");
-    }
-    lock
 }

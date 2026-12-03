@@ -181,7 +181,7 @@ async fn invalid_inputs_are_retried_and_trash_removes_only_completed_inputs() ->
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn strict_skips_links_while_compat_follows_regular_symlink_targets() -> TestResult {
+async fn both_profiles_reject_symlinked_inputs() -> TestResult {
     for profile in [COMPAT, STRICT] {
         let fixture = Fixture::new("links")?;
         let target = fixture.watch.join("fixture.data");
@@ -195,8 +195,8 @@ async fn strict_skips_links_while_compat_follows_regular_symlink_targets() -> Te
             Watchdir::from_config(&config)?.ok_or_else(|| io::Error::other("missing watcher"))?;
         watch.next(&handle).await?;
         let added = fixture.watch.join("link.torrent.added");
-        assert_eq!(alias.is_symlink(), profile.is_strict());
-        assert_eq!(added.is_symlink(), !profile.is_strict());
+        assert!(alias.is_symlink());
+        assert!(!added.exists() && !added.is_symlink());
         assert!(target.is_file());
         close(engine).await;
     }

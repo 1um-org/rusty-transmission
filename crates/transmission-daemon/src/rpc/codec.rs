@@ -9,8 +9,16 @@ use http_body_util::{BodyExt as _, Full, LengthLimitError, Limited};
 use hyper::body::Body;
 use serde_json::Value;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) const HEADER_LIMIT: usize = 16 * 1024;
-const BODY_LIMIT: usize = 32 * 1024 * 1024;
+/// Default cap for general RPC request bodies.
+pub(crate) const BODY_LIMIT: usize = 32 * 1024 * 1024;
+/// Large enough for a base64 `.torrent` in `torrent-add` (up to ~36 MiB) plus envelope.
+pub(crate) const TORRENT_ADD_LIMIT: usize = 48 * 1024 * 1024;
+pub(crate) const GZIP_MIN: usize = 4 * 1024;
+const GZIP_OFF_REACTOR: usize = 64 * 1024;
 const BODY_DEADLINE: Duration = Duration::from_secs(15);
 
 pub(crate) type HttpResponse = Response<Full<Bytes>>;
@@ -31,7 +39,15 @@ pub(crate) fn headers_fit<B>(request: &Request<B>) -> bool {
         <= HEADER_LIMIT
 }
 
+#[cfg(test)]
 pub(crate) fn check_declared_length(headers: &HeaderMap) -> Result<(), StatusCode> {
+    check_declared_length_capped(headers, BODY_LIMIT)
+}
+
+pub(crate) fn check_declared_length_capped(
+    headers: &HeaderMap,
+    cap: usize,
+) -> Result<(), StatusCode> {
     let Some(value) = headers.get(CONTENT_LENGTH) else {
         return Ok(());
     };
@@ -40,18 +56,49 @@ pub(crate) fn check_declared_length(headers: &HeaderMap) -> Result<(), StatusCod
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .ok_or(StatusCode::BAD_REQUEST)?;
-    if length > BODY_LIMIT as u64 {
+    if length > cap as u64 {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) async fn read_body<B>(body: B) -> Result<Bytes, StatusCode>
 where
     B: Body + Send,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    let collected = tokio::time::timeout(BODY_DEADLINE, Limited::new(body, BODY_LIMIT).collect())
+    read_body_capped(body, BODY_LIMIT).await
+}
+
+/// True when `body` names `torrent-add` / `torrent_add` (single or batch).
+pub(crate) fn is_torrent_add(body: &[u8]) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Call {
+        method: Option<String>,
+    }
+    let named = |call: &Call| matches!(call.method.as_deref(), Some("torrent-add" | "torrent_add"));
+    match serde_json::from_slice::<Call>(body) {
+        Ok(call) => named(&call),
+        Err(_) => serde_json::from_slice::<Vec<Call>>(body)
+            .is_ok_and(|calls| !calls.is_empty() && calls.iter().all(named)),
+    }
+}
+
+/// Enforces the 32 MiB default unless the body is a `torrent-add` (48 MiB).
+pub(crate) fn enforce_body_class(body: &[u8]) -> Result<(), StatusCode> {
+    if body.len() > BODY_LIMIT && !is_torrent_add(body) {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    Ok(())
+}
+
+pub(crate) async fn read_body_capped<B>(body: B, cap: usize) -> Result<Bytes, StatusCode>
+where
+    B: Body + Send,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let collected = tokio::time::timeout(BODY_DEADLINE, Limited::new(body, cap).collect())
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|error| {
@@ -96,13 +143,57 @@ pub(crate) fn empty(status: StatusCode) -> HttpResponse {
     response
 }
 
+#[cfg(test)]
 pub(crate) fn json_response(status: StatusCode, value: Value, gzip: bool) -> HttpResponse {
     let Ok(plain) = serde_json::to_vec(&value) else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let compressed = gzip
-        .then(|| tr_codec::gzip::encode(&plain))
+    let compressed = (gzip && plain.len() > GZIP_MIN)
+        .then(|| gzip_level1(&plain))
         .filter(|bytes| bytes.len() < plain.len());
+    finish(status, plain, compressed)
+}
+
+/// Gzip member (10-byte header, deflate level 1, CRC32 + ISIZE trailer).
+pub(crate) fn gzip_level1(input: &[u8]) -> Vec<u8> {
+    const HEADER: [u8; 10] = [0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF];
+    let deflated = miniz_oxide::deflate::compress_to_vec(input, 1);
+    let mut out = Vec::with_capacity(HEADER.len() + deflated.len() + 8);
+    out.extend_from_slice(&HEADER);
+    out.extend_from_slice(&deflated);
+    out.extend_from_slice(&tr_codec::gzip::crc32_ieee(input).to_le_bytes());
+    out.extend_from_slice(&(input.len() as u32).to_le_bytes());
+    out
+}
+
+/// Encodes a JSON response; gzip applies only above 4 KiB and large bodies compress off-reactor.
+pub(crate) async fn json_response_async(
+    status: StatusCode,
+    value: Value,
+    gzip: bool,
+) -> HttpResponse {
+    let Ok(plain) = serde_json::to_vec(&value) else {
+        return empty(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    if !gzip || plain.len() <= GZIP_MIN {
+        return finish(status, plain, None);
+    }
+    if plain.len() <= GZIP_OFF_REACTOR {
+        let compressed = Some(gzip_level1(&plain)).filter(|b| b.len() < plain.len());
+        return finish(status, plain, compressed);
+    }
+    match crate::rpc::BoundRpcServer::run_blocking(move || {
+        let compressed = Some(gzip_level1(&plain)).filter(|b| b.len() < plain.len());
+        (plain, compressed)
+    })
+    .await
+    {
+        Ok((plain, compressed)) => finish(status, plain, compressed),
+        Err(_) => empty(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
+fn finish(status: StatusCode, plain: Vec<u8>, compressed: Option<Vec<u8>>) -> HttpResponse {
     let encoding = compressed
         .is_some()
         .then_some(HeaderValue::from_static("gzip"));

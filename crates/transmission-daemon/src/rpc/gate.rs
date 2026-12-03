@@ -15,13 +15,16 @@ use http::header::{
 use http::{HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::Full;
 use tr_codec::rpc_types::RPC_VERSION_SEMVER;
-use tr_codec::tzif::LocalZone;
 use tr_engine::{ClockMode, EngineError, RngMode};
 
 use super::RpcSettings;
 use super::acl::Whitelist;
 use super::auth::{Attempts, Credentials};
 use super::csrf::{self, RPC_VERSION, SESSION_ID, Tokens};
+
+mod date;
+
+use date::http_date;
 
 type GateResponse = Response<Full<Bytes>>;
 
@@ -108,6 +111,16 @@ impl Gate {
         headers.insert(DATE, http_date(self.clock.now_unix()));
     }
 
+    /// Accept-time check: does the address whitelist admit this peer at all?
+    pub(super) fn admits(&self, address: IpAddr) -> bool {
+        self.state.lock().is_ok_and(|state| {
+            state
+                .addresses
+                .as_ref()
+                .is_none_or(|acl| acl.allows_ip(address.to_canonical()))
+        })
+    }
+
     pub(super) fn session_id(&self) -> Result<HeaderValue, EngineError> {
         let now = self.clock.now_unix();
         let mut state = self
@@ -147,9 +160,6 @@ impl State {
         if !matches!(*method, Method::GET | Method::POST | Method::OPTIONS) {
             return Some(html(StatusCode::NOT_IMPLEMENTED, ""));
         }
-        if method == Method::OPTIONS {
-            return Some(preflight());
-        }
 
         let headers = request.headers();
         if let Some(credentials) = &self.credentials
@@ -169,6 +179,9 @@ impl State {
         }
         if let Some(address) = address {
             self.attempts.succeeded(address);
+        }
+        if method == Method::OPTIONS {
+            return Some(preflight());
         }
 
         let location = request
@@ -265,26 +278,4 @@ fn not_found<B>(request: &Request<B>) -> GateResponse {
         }
     }
     html(StatusCode::NOT_FOUND, &location)
-}
-
-fn http_date(now: i64) -> HeaderValue {
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let date = LocalZone::utc().local_parts(now.clamp(-11_644_473_600, 253_402_300_799));
-    let day = DAYS
-        .get(usize::from(date.weekday))
-        .copied()
-        .unwrap_or("Thu");
-    let month = MONTHS
-        .get(usize::from(date.month.saturating_sub(1)))
-        .copied()
-        .unwrap_or("Jan");
-    format!(
-        "{day}, {:02} {month} {:04} {:02}:{:02}:{:02} GMT",
-        date.day, date.year, date.hour, date.minute, date.second
-    )
-    .parse()
-    .unwrap_or_else(|_| HeaderValue::from_static("Thu, 01 Jan 1970 00:00:00 GMT"))
 }

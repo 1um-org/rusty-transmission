@@ -82,6 +82,26 @@ fn digit(byte: u8) -> Option<u8> {
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{Attempts, IpAddr};
+
+    #[test]
+    fn ipv6_failures_share_a_64_bucket() {
+        let mut attempts = Attempts::default();
+        let a: IpAddr = "2001:db8:1:2::1".parse().unwrap_or(IpAddr::from([0; 4]));
+        let b: IpAddr = "2001:db8:1:2:ffff::9"
+            .parse()
+            .unwrap_or(IpAddr::from([0; 4]));
+        let other: IpAddr = "2001:db8:1:3::1".parse().unwrap_or(IpAddr::from([0; 4]));
+        attempts.failed(a, 0);
+        attempts.failed(b, 0);
+        assert!(attempts.blocked(a, 2, 1));
+        assert!(attempts.blocked(b, 2, 1));
+        assert!(!attempts.blocked(other, 2, 1));
+    }
+}
+
 struct Failure {
     count: u64,
     expires: i64,
@@ -93,8 +113,17 @@ pub(super) struct Attempts {
     recency: VecDeque<IpAddr>,
 }
 
+/// IPv6 peers share one failure bucket per /64; IPv4 stays per-address.
+fn bucket(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) & (u128::MAX << 64)).into()),
+        v4 => v4,
+    }
+}
+
 impl Attempts {
     pub(super) fn blocked(&mut self, address: IpAddr, threshold: u64, now: i64) -> bool {
+        let address = bucket(address);
         let count = self.count(address, now);
         if count > 0 {
             self.touch(address);
@@ -103,6 +132,7 @@ impl Attempts {
     }
 
     pub(super) fn failed(&mut self, address: IpAddr, now: i64) {
+        let address = bucket(address);
         let count = self.count(address, now);
         if count == 0
             && self.failures.len() == MAX_TRACKED_IPS
@@ -121,6 +151,7 @@ impl Attempts {
     }
 
     pub(super) fn succeeded(&mut self, address: IpAddr) {
+        let address = bucket(address);
         if self.failures.remove(&address).is_some()
             && let Some(index) = self.recency.iter().position(|&recent| recent == address)
         {

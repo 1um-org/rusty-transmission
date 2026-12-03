@@ -21,6 +21,10 @@ use crate::rpc::{RpcBind, RpcSettings};
 #[path = "config_credentials.rs"]
 mod credentials;
 
+#[cfg(test)]
+#[path = "config_wildcard_tests.rs"]
+mod wildcard_tests;
+
 use credentials::apply_rpc_environment;
 pub(crate) use credentials::salt_password;
 
@@ -250,15 +254,28 @@ fn validate_hook_root(root: PathBuf) -> Result<PathBuf, EngineError> {
         .ok_or(EngineError::PathEscape(root))
 }
 
+/// True for ACL entries that admit every address: `*`, `*.*`, `**`, `*:*`, `::ffff:*`, ...
+fn is_wildcard_entry(entry: &str) -> bool {
+    let lower = entry.to_ascii_lowercase();
+    let rest = lower.strip_prefix("::ffff:").unwrap_or(&lower);
+    !rest.is_empty() && rest.contains('*') && rest.chars().all(|c| matches!(c, '*' | '.' | ':'))
+}
+
 fn check_rpc_bind(profile: PrivacyProfile, rpc: &RpcSettings) -> Result<(), EngineError> {
     let RpcBind::Tcp(addr) = rpc.bind else {
         return Ok(());
     };
-    if profile.is_strict() && rpc.enabled && addr.ip().is_unspecified() {
+    let ip = addr.ip();
+    let wildcard = ip.is_unspecified()
+        || match ip {
+            std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| v4.is_unspecified()),
+            std::net::IpAddr::V4(_) => false,
+        };
+    if profile.is_strict() && rpc.enabled && wildcard {
         let mut entries = rpc.whitelist.split([',', ';']).map(str::trim);
         let restricted_acl = rpc.whitelist_enabled
             && entries.clone().any(|entry| !entry.is_empty())
-            && !entries.any(|entry| matches!(entry, "*" | "*.*.*.*"));
+            && !entries.any(is_wildcard_entry);
         let credentials =
             rpc.authentication_required && !rpc.username.is_empty() && !rpc.password.is_empty();
         if !credentials && !restricted_acl {

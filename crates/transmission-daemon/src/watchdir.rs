@@ -1,8 +1,9 @@
 //! Watch-directory ingestion with descriptor-relative acquisition and finalization.
 
-use std::ffi::OsStr;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path};
@@ -11,16 +12,21 @@ use nix::dir::Dir;
 use nix::fcntl::{AT_FDCWD, AtFlags, OFlag, openat, renameat};
 use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tr_codec::CodecError;
-use tr_codec::metainfo::parse_magnet;
 use tr_codec::wire::MAX_METADATA_SIZE;
 use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError};
 
 #[path = "watchdir_backend.rs"]
 mod watchdir_backend;
+#[path = "watchdir_input.rs"]
+mod watchdir_input;
+
+#[cfg(test)]
+mod cache_tests;
 
 use watchdir_backend::Backend;
+use watchdir_input::{Input, read_input};
 
 pub struct Watchdir {
     dir: OwnedFd,
@@ -29,6 +35,7 @@ pub struct Watchdir {
     backend: Backend,
     initial: bool,
     retry: bool,
+    failed: HashMap<OsString, FailKey>,
 }
 
 impl Watchdir {
@@ -59,6 +66,7 @@ impl Watchdir {
             backend,
             initial: true,
             retry: false,
+            failed: HashMap::new(),
         }))
     }
 
@@ -77,23 +85,37 @@ impl Watchdir {
         matches!(self.backend, Backend::Poll(_))
     }
 
-    async fn scan(&self, engine: &EngineHandle) -> Result<bool, EngineError> {
+    async fn scan(&mut self, engine: &EngineHandle) -> Result<bool, EngineError> {
         let entries = Dir::openat(&self.dir, ".", directory_flags(), Mode::empty())
             .map_err(io::Error::from)?;
         let mut retry = false;
+        let mut seen = HashSet::new();
         for entry in entries {
             let entry = entry.map_err(io::Error::from)?;
             let name = OsStr::from_bytes(entry.file_name().to_bytes());
             let Some(kind) = Input::from_name(name) else {
                 continue;
             };
+            seen.insert(name.to_owned());
             if let Err(error) = self.ingest(name, kind, engine).await {
                 if EngineHandleError::from_engine_error(&error) == Some(EngineHandleError::Closed) {
                     return Err(error);
                 }
-                retry = true;
+                match self.stat(name) {
+                    Ok(stat) => {
+                        if self
+                            .failed
+                            .insert(name.to_owned(), fail_key(&stat))
+                            .is_none()
+                        {
+                            retry = true;
+                        }
+                    }
+                    Err(_) => retry = true,
+                }
             }
         }
+        self.failed.retain(|name, _| seen.contains(name));
         Ok(retry)
     }
 
@@ -107,21 +129,33 @@ impl Watchdir {
         if !regular(&before, self.strict) {
             return Ok(());
         }
-        let mut flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
-        if self.strict {
-            flags |= OFlag::O_NOFOLLOW;
+        if self.failed.get(name) == Some(&fail_key(&before)) {
+            return Ok(());
         }
+        if u64::try_from(before.st_size).map_or(true, |len| len > MAX_METADATA_SIZE as u64) {
+            return Err(CodecError::TooLarge {
+                max: MAX_METADATA_SIZE,
+            }
+            .into());
+        }
+        let flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK | OFlag::O_NOFOLLOW;
         let fd = openat(&self.dir, name, flags, Mode::empty()).map_err(io::Error::from)?;
         let actual = fstat(&fd).map_err(io::Error::from)?;
         if !regular(&actual, self.strict) || !unchanged(&before, &actual) {
             return Err(changed());
         }
         let mut file = File::from(fd);
-        let bytes = read_input(&mut file).await?;
-        if !unchanged(&before, &fstat(&file).map_err(io::Error::from)?) {
-            return Err(changed());
-        }
-        let result = engine.torrent_add(kind.arguments(&bytes)?).await?;
+        let arguments = crate::rpc::BoundRpcServer::run_blocking(move || {
+            let bytes = read_input(&mut file)?;
+            let after = fstat(&file).map_err(io::Error::from)?;
+            if !unchanged(&actual, &after) {
+                return Err(changed());
+            }
+            kind.arguments(&bytes)
+        })
+        .await
+        .map_err(io::Error::other)??;
+        let result = engine.torrent_add(arguments).await?;
         if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
             return Err(io::Error::other("missing watchdir add result").into());
         }
@@ -139,12 +173,7 @@ impl Watchdir {
     }
 
     fn stat(&self, name: &OsStr) -> io::Result<FileStat> {
-        let flags = if self.strict {
-            AtFlags::AT_SYMLINK_NOFOLLOW
-        } else {
-            AtFlags::empty()
-        };
-        fstatat(&self.dir, name, flags).map_err(io::Error::from)
+        fstatat(&self.dir, name, AtFlags::AT_SYMLINK_NOFOLLOW).map_err(io::Error::from)
     }
 }
 
@@ -189,83 +218,12 @@ fn changed() -> EngineError {
     io::Error::other("watch input changed while being processed").into()
 }
 
-async fn read_input(file: &mut File) -> Result<Vec<u8>, EngineError> {
-    let mut file = file.take(MAX_METADATA_SIZE as u64 + 1);
-    let mut buffer = vec![0; 64 * 1024];
-    let mut bytes = Vec::new();
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        if bytes.len() + count > MAX_METADATA_SIZE {
-            return Err(CodecError::TooLarge {
-                max: MAX_METADATA_SIZE,
-            }
-            .into());
-        }
-        let read = buffer
-            .get(..count)
-            .ok_or_else(|| io::Error::other("invalid watch read"))?;
-        bytes.extend_from_slice(read);
-        tokio::task::yield_now().await;
-    }
-    Ok(bytes)
-}
+type FailKey = (i128, i128, i128);
 
-enum Input {
-    Torrent,
-    Magnet,
-}
-
-impl Input {
-    fn from_name(name: &OsStr) -> Option<Self> {
-        if name.as_encoded_bytes().starts_with(b".") {
-            return None;
-        }
-        let extension = Path::new(name).extension()?.to_str()?;
-        if extension.eq_ignore_ascii_case("torrent") {
-            Some(Self::Torrent)
-        } else if extension.eq_ignore_ascii_case("magnet") {
-            Some(Self::Magnet)
-        } else {
-            None
-        }
-    }
-
-    fn arguments(self, bytes: &[u8]) -> Result<Value, EngineError> {
-        match self {
-            Self::Torrent => Ok(json!({"metainfo": base64(bytes)})),
-            Self::Magnet => {
-                let link = std::str::from_utf8(bytes).map_err(io::Error::other)?.trim();
-                parse_magnet(link)?;
-                Ok(json!({"filename": link}))
-            }
-        }
-    }
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let [first, rest @ ..] = chunk else {
-            continue;
-        };
-        let second = rest.first().copied();
-        let third = rest.get(1).copied();
-        let values = [
-            Some(first >> 2),
-            Some(((first & 3) << 4) | (second.unwrap_or_default() >> 4)),
-            second.map(|second| ((second & 15) << 2) | (third.unwrap_or_default() >> 6)),
-            third.map(|third| third & 63),
-        ];
-        for value in values {
-            let digit = value
-                .and_then(|index| DIGITS.get(usize::from(index)))
-                .copied();
-            encoded.push(digit.map_or('=', char::from));
-        }
-    }
-    encoded
+fn fail_key(stat: &FileStat) -> FailKey {
+    (
+        i128::from(stat.st_mtime),
+        i128::from(stat.st_mtime_nsec),
+        i128::from(stat.st_size),
+    )
 }

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 use tr_codec::InfoHash;
 use tr_codec::rpc_types::is_torrent_get_field;
@@ -6,6 +8,7 @@ use tr_engine::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetReq};
 use super::{Args, MethodCtx, RpcError, invalid};
 
 pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> {
+    let mut seen_fields = BTreeSet::new();
     let fields: Vec<_> = args
         .get("fields")
         .and_then(Value::as_array)
@@ -13,6 +16,7 @@ pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> 
         .flatten()
         .filter_map(Value::as_str)
         .filter(|field| is_torrent_get_field(field))
+        .filter(|field| seen_fields.insert(*field))
         .map(str::to_owned)
         .collect();
     if fields.is_empty() {
@@ -48,7 +52,17 @@ pub(super) fn ids(input: Option<&Value>) -> TorrentGetIds {
     let members = input
         .as_array()
         .map_or_else(|| std::slice::from_ref(input), Vec::as_slice);
-    TorrentGetIds::Selected(members.iter().filter_map(id).collect())
+    let (mut numbers, mut hashes, mut recent) = (BTreeSet::new(), BTreeSet::new(), false);
+    let selected = members
+        .iter()
+        .filter_map(id)
+        .filter(|member| match member {
+            TorrentGetId::Id(id) => numbers.insert(*id),
+            TorrentGetId::Hash(hash) => hashes.insert(*hash),
+            _ => !std::mem::replace(&mut recent, true),
+        })
+        .collect();
+    TorrentGetIds::Selected(selected)
 }
 
 fn id(value: &Value) -> Option<TorrentGetId> {
