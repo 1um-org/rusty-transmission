@@ -11,11 +11,10 @@ use crate::session::actor::{SessionActor, accepts_wire};
 
 impl SessionActor {
     pub(in crate::session::actor) fn rechoke(&mut self) {
-        let (now, options) = (self.inbox.seams.clock.now_millis(), self.wire_options());
-        let ms = now.max(0) as u64;
+        let (ms, options) = (self.now_utp(), self.wire_options());
+        let now = i64::try_from(ms).unwrap_or(i64::MAX);
         let unix = self.inbox.seams.clock.now_unix();
         self.network.strikes.prune(unix);
-        self.tick_peers(options, ms);
         let n = &self.network;
         let torrents = &self.inbox.state.torrents.torrents;
         let peers: Vec<_> = n
@@ -56,7 +55,14 @@ impl SessionActor {
         self.prune_utp_orphans();
     }
 
-    /// Request expiry, keepalives, idle drops, metadata pruning and DND sync.
+    /// Once-per-second upkeep: expiry, keepalives, idle drops, metadata pruning and DND sync.
+    pub(in crate::session::actor) fn tick_peers_now(&mut self) {
+        let (ms, options) = (self.now_utp(), self.wire_options());
+        let unix = self.inbox.seams.clock.now_unix();
+        self.network.strikes.prune(unix);
+        self.tick_peers(options, ms);
+    }
+
     fn tick_peers(&mut self, options: WireOptions, ms: u64) {
         let (net, state) = (&mut self.network, &mut self.inbox.state);
         let mut control = PeerControl {
@@ -86,8 +92,7 @@ impl SessionActor {
 
     /// Cancels requests for DND pieces and refreshes `Interested` for every peer of `id`.
     pub(in crate::session::actor) fn sync_peer_dnd(&mut self, id: TorrentId) {
-        let (options, ms) = (self.wire_options(), self.inbox.seams.clock.now_millis());
-        let ms = ms.max(0) as u64;
+        let (options, ms) = (self.wire_options(), self.now_utp());
         let (net, state) = (&mut self.network, &mut self.inbox.state);
         let Some(entry) = state.torrents.torrents.get(&id) else {
             return;

@@ -4,11 +4,11 @@ use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
+use crate::session::Reply;
 use crate::session::cmd_torrent::{
     AddRequest, AddSource, TorrentCommands, TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan,
     TorrentReply, prepare_add,
 };
-use crate::session::{EngineEvent, Reply};
 
 use super::{Completion, SessionActor};
 
@@ -78,17 +78,7 @@ impl SessionActor {
     ) {
         let result = self.with_context(apply).and_then(|reply| {
             for event in reply.events {
-                match event {
-                    EngineEvent::TorrentAdded(id) | EngineEvent::TorrentChanged(id) => {
-                        self.prepare_layout(crate::torrent::TorrentId(u64::from(id)))
-                    }
-                    EngineEvent::TorrentRemoved(id) => {
-                        let tid = crate::torrent::TorrentId(u64::from(id));
-                        self.network.layouts.remove(&tid);
-                        self.work.close_torrent_files(tid);
-                    }
-                    EngineEvent::SessionChanged => {}
-                }
+                self.apply_event_effects(&event);
                 self.publish(event);
             }
             reply.error.map_or(Ok(reply.result), Err)

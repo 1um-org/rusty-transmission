@@ -27,7 +27,7 @@ impl SessionActor {
     fn admission_blocked(&self, ip: std::net::IpAddr, incoming: bool) -> bool {
         let unix = self.inbox.seams.clock.now_unix();
         let manager = &self.network.manager;
-        self.network.handshakes.is_full()
+        self.network.handshakes.is_full_for(incoming)
             || (incoming && manager.total_connected() >= manager.global_limit)
             || self.inbox.state.blocklist.is_blocked(ip)
             || self.network.strikes.is_banned(ip, unix)
@@ -126,12 +126,12 @@ impl SessionActor {
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<(), EngineError> {
         let context = self.handshake_context()?;
-        let queued = self
-            .network
-            .handshakes
-            .try_start_until(expires, async move {
-                context.run(transport.await?, attempt, utp).await
-            })?;
+        let queued = self.network.handshakes.try_start_peer(
+            attempt.peer.socket_addr().ip(),
+            attempt.expected_hash.is_none(),
+            expires,
+            async move { context.run(transport.await?, attempt, utp).await },
+        )?;
         if !queued && let Some(id) = utp {
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);

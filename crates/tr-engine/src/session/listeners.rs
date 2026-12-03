@@ -191,16 +191,13 @@ impl UdpMux for Ingress {
     }
 }
 
+pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<(), EngineError> + Send>;
+pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>);
+
 pub(super) fn prepare_snapshot(
     state: &StartupState,
     seams: &EngineSeams,
-) -> Result<
-    (
-        impl FnOnce() -> Result<(), EngineError> + Send + 'static,
-        Vec<(TorrentId, u64)>,
-    ),
-    EngineError,
-> {
+) -> Result<SnapshotBundle, EngineError> {
     let (config, resumes) = (
         state.dirs.config.try_clone()?,
         state.dirs.resume.try_clone()?,
@@ -239,7 +236,7 @@ pub(super) fn prepare_snapshot(
         }
         Ok(())
     };
-    Ok((job, written))
+    Ok((Box::new(job), written))
 }
 
 fn digest(bytes: &[u8]) -> u64 {

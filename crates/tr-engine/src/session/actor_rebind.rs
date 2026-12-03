@@ -24,6 +24,9 @@ impl SessionActor {
         let paths_changed = STORAGE_KEYS
             .iter()
             .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
+        let cache_mib = |v: &Value| settings::number(v, "cache_size_mib", 4).min(64) as usize;
+        let new_cache = cache_mib(&change.raw);
+        let cache_changed = new_cache != cache_mib(&self.inbox.config.raw_settings);
         let raw = &mut self.inbox.config;
         let clock = &self.inbox.seams.clock;
         settings::apply(raw, &mut self.inbox.state, change, clock);
@@ -32,6 +35,13 @@ impl SessionActor {
             for id in ids {
                 self.prepare_layout(id);
             }
+        }
+        if cache_changed {
+            self.inbox
+                .state
+                .cache
+                .set_max_bytes(new_cache * 1024 * 1024);
+            self.flush_wire_disk_if_needed(true);
         }
         let utp_ok = transport_prefs(&self.inbox.config.raw_settings).0;
         let has_port = self.network.port.is_some();

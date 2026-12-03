@@ -17,6 +17,7 @@ use crate::torrent::{TorrentId, TorrentState};
 use super::mediators::{WebseedTask, decode_webseed_batch};
 
 pub const MAINTENANCE_INTERVAL: Duration = Duration::from_millis(500);
+pub const PEER_TICK_INTERVAL: Duration = Duration::from_secs(1);
 pub const RECHOKE_INTERVAL: Duration = Duration::from_secs(10);
 pub const PEER_INFO_INTERVAL: Duration = Duration::from_secs(60);
 pub const SAVE_INTERVAL: Duration = Duration::from_secs(360);
@@ -25,6 +26,7 @@ pub const SAVE_INTERVAL: Duration = Duration::from_secs(360);
 pub struct TimerPulse {
     pub utp_events: Vec<UtpEvent>,
     pub maintenance: bool,
+    pub peer_tick: bool,
     pub rechoke: bool,
     pub peer_info: bool,
     pub save: bool,
@@ -33,6 +35,7 @@ pub struct TimerPulse {
 pub struct SessionTimers {
     utp: Instant,
     maintenance: Instant,
+    peer_tick: Instant,
     rechoke: Instant,
     peer_info: Instant,
     save: Instant,
@@ -44,6 +47,7 @@ impl SessionTimers {
         Ok(Self {
             utp: now + mux.tick_delay()?,
             maintenance: now + MAINTENANCE_INTERVAL,
+            peer_tick: now + PEER_TICK_INTERVAL,
             rechoke: now + RECHOKE_INTERVAL,
             peer_info: now + PEER_INFO_INTERVAL,
             save: now + SAVE_INTERVAL,
@@ -54,6 +58,7 @@ impl SessionTimers {
     pub fn deadline(&self) -> Instant {
         self.utp
             .min(self.maintenance)
+            .min(self.peer_tick)
             .min(self.rechoke)
             .min(self.peer_info)
             .min(self.save)
@@ -75,6 +80,7 @@ impl SessionTimers {
         Ok(TimerPulse {
             utp_events,
             maintenance: due(&mut self.maintenance, now, MAINTENANCE_INTERVAL),
+            peer_tick: due(&mut self.peer_tick, now, PEER_TICK_INTERVAL),
             rechoke: due(&mut self.rechoke, now, RECHOKE_INTERVAL),
             peer_info: due(&mut self.peer_info, now, PEER_INFO_INTERVAL),
             save: due(&mut self.save, now, SAVE_INTERVAL),

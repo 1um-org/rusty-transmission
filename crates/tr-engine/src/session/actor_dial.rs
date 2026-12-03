@@ -2,7 +2,6 @@
 
 use std::io;
 
-use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
 use tr_codec::wire::bt_msg::BtMsg;
@@ -28,10 +27,11 @@ use actor_dial_pieces::wants_more;
 
 pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
+use crate::spawner::DnsProcPool;
 
 impl SessionActor {
     pub(super) fn dial_peers(&mut self) {
-        if self.network.port.is_none() || self.network.handshakes.is_full() {
+        if self.network.port.is_none() || self.network.handshakes.is_full_for(false) {
             return;
         }
         let state = &self.inbox.state;
@@ -104,11 +104,8 @@ impl SessionActor {
         }
         self.work.reserve()?;
         let context = self.handshake_context()?;
-        let Some(mut pool) = self.work.dns.take() else {
-            return Ok(());
-        };
-        let (abort, aborted) = oneshot::channel();
-        self.work.http_abort = Some(abort);
+        let mut pool = DnsProcPool::new(4);
+        let mut aborted = self.network.http_cancel.subscribe();
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
         let env = self.inbox.seams.env.clone();
@@ -121,16 +118,14 @@ impl SessionActor {
             };
             let result = tokio::select! {
                 biased;
-                _ = aborted => Err(crate::session::EngineHandleError::Closed.into()),
+                _ = aborted.wait_for(|c| *c) => Err(crate::session::EngineHandleError::Closed.into()),
                 result = timeout_at(deadline, operation) => result.unwrap_or_else(|e| Err(io::Error::other(e).into())),
             };
-            Completion::Dial(Box::new(DialDone { pool, result }))
+            Completion::Dial(Box::new(DialDone { result }))
         })
     }
 
     pub(super) fn finish_dial(&mut self, done: DialDone) {
-        self.work.dns = Some(done.pool);
-        self.work.http_abort = None;
         if !self.work.closing {
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();

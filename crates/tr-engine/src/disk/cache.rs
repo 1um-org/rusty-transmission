@@ -40,6 +40,11 @@ impl BlockCache {
         self.blocks.len()
     }
 
+    /// Changes the ceiling without flushing; the next trim pass evicts any excess.
+    pub fn set_max_bytes(&mut self, max_bytes: usize) {
+        self.max_blocks = max_bytes / BLOCK_SIZE;
+    }
+
     pub fn set_limit(
         &mut self,
         pool: &mut BlockPool,

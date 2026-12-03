@@ -88,15 +88,7 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         let recent = req.ids == TorrentGetIds::RecentlyActive;
         let removed_of = |page: &mut TorrentGetPage| {
-            let mut ids: Vec<u32> = self
-                .removed
-                .iter()
-                .filter(|(_, at)| *at >= cutoff)
-                .map(|(id, _)| *id)
-                .collect();
-            ids.sort_unstable();
-            ids.dedup();
-            page.removed = ids;
+            page.removed = self.removed.since(cutoff);
         };
         // `matched` is already pre-filtered by `req.ids`; page building must not
         // filter again, or duplicate Selected IDs would multiply rows.

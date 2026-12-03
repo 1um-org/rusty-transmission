@@ -100,8 +100,10 @@ pub(super) fn splice_tracker_list(
         if key == b"announce" || key == b"announce-list" {
             continue;
         }
-        while let Some((_, raw)) = extras.pop_front_if(|e| e.0 < key) {
-            out.extend_from_slice(&raw);
+        while extras.front().is_some_and(|e| e.0 < key) {
+            if let Some((_, raw)) = extras.pop_front() {
+                out.extend_from_slice(&raw);
+            }
         }
         out.extend_from_slice(entry);
     }

@@ -16,8 +16,9 @@ impl SessionActor {
         options: WireOptions,
         now: u64,
     ) {
+        let ceiling = self.wire_pool_ceiling();
         let state = &mut self.inbox.state;
-        if state.blocks.used_bytes() >= crate::session::actor::actor_transfer::WIRE_POOL_CEILING {
+        if state.blocks.used_bytes() >= ceiling {
             self.work.pool_throttled = true;
             return;
         }

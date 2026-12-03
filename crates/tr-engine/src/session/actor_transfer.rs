@@ -18,7 +18,6 @@ use super::actor_verify::{layout_spec, open_layout};
 use super::{Completion, SessionActor, accepts_wire};
 use crate::session::io_faults::IoFault;
 
-pub(super) const WIRE_POOL_CEILING: usize = 6 * 1024 * 1024;
 #[path = "actor_transfer_done.rs"]
 mod done;
 

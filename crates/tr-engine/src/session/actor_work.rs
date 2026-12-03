@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::io;
 
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
@@ -64,7 +64,6 @@ pub(super) struct Work {
     pub(super) webseeds: crate::session::timers::WebseedState,
     pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
-    pub(super) http_abort: Option<oneshot::Sender<()>>,
     pub(super) closing: bool,
     pub(super) tasks: ReactorTasks<()>,
     pub(super) completion: mpsc::Sender<Completion>,
@@ -94,7 +93,6 @@ impl Work {
             webseeds: crate::session::timers::WebseedState::default(),
             upload_queue: VecDeque::new(),
             pending_pieces: BTreeMap::new(),
-            http_abort: None,
             closing: false,
             tasks: ReactorTasks::default(),
             completion,

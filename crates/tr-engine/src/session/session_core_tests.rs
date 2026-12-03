@@ -191,17 +191,22 @@ fn timers_coalesce_during_delays_and_redraw_utp_jitter() -> TestResult {
 async fn pending_handshake_limit_and_timeout_recover_capacity() -> TestResult {
     let start = Instant::now();
     let mut pending = PendingHandshakes::<()>::default();
-    for _ in 0..PENDING_HANDSHAKE_CAPACITY {
-        assert!(pending.try_start(std::future::pending())?);
+    let expires = start + HANDSHAKE_TIMEOUT;
+    for i in 0..PENDING_HANDSHAKE_CAPACITY {
+        let ip = std::net::Ipv4Addr::new(10, 0, 0, u8::try_from(i)?).into();
+        assert!(pending.try_start_peer(ip, i % 2 == 0, expires, std::future::pending())?);
     }
-    assert!(!pending.try_start(std::future::ready(Ok(())))?);
+    assert!(pending.is_full_for(true) && pending.is_full_for(false));
+    let extra = std::net::Ipv4Addr::new(10, 0, 1, 1).into();
+    assert!(!pending.try_start_peer(extra, true, expires, std::future::ready(Ok(())))?);
     let result = pending.join_next().await.ok_or("missing handshake")??;
     assert!(matches!(result, Err(EngineError::Io(e)) if e.kind() == ErrorKind::TimedOut));
     let window = HANDSHAKE_TIMEOUT..=HANDSHAKE_TIMEOUT + Duration::from_millis(1);
     assert!(window.contains(&start.elapsed()));
-    assert!(pending.try_start(std::future::ready(Ok(())))?);
+    let later = Instant::now() + HANDSHAKE_TIMEOUT;
+    assert!(pending.try_start_peer(extra, true, later, std::future::ready(Ok(())))?);
     pending.shutdown().await;
-    assert!(!pending.is_full());
+    assert!(!pending.is_full_for(true) && !pending.is_full_for(false));
     Ok(())
 }
 

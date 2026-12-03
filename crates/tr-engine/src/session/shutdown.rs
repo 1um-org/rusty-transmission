@@ -122,7 +122,6 @@ pub(crate) async fn close_session_with_dns(
         }
         let style = settings::save_style(&seams.env);
         let profile = config.profile;
-        let now = seams.clock.now_unix();
         let clock = seams.clock.clone();
         let layouts = std::mem::take(&mut io.layouts);
         let roots = std::mem::take(&mut io.roots);
@@ -134,7 +133,6 @@ pub(crate) async fn close_session_with_dns(
                     &layouts,
                     style,
                     profile,
-                    now,
                     &clock,
                     deadline.into_std(),
                 )
@@ -180,10 +178,10 @@ fn save_session(
     layouts: &BTreeMap<TorrentId, SharedLayout>,
     style: Style,
     profile: crate::seams::PrivacyProfile,
-    now: i64,
     clock: &crate::seams::ClockMode,
     deadline: StdInstant,
 ) -> Saved {
+    let now = clock.now_unix();
     if StdInstant::now() >= deadline {
         return Saved::default();
     }

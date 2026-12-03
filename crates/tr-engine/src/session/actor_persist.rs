@@ -77,10 +77,8 @@ impl SessionActor {
     pub(super) async fn settle_jobs(&mut self, deadline: Instant) {
         self.work.closing = true;
         self.work.http_queue.clear();
+        let _ = self.network.http_cancel.send(true);
         self.network.local.cancel_portmap();
-        if let Some(abort) = self.work.http_abort.take() {
-            let _ = abort.send(());
-        }
         while self.work.dns.is_none()
             || self.work.pending_moves != 0
             || self.work.reloading_blocklist

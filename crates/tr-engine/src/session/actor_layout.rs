@@ -32,8 +32,29 @@ impl SessionActor {
         self.pump_layouts();
     }
 
+    /// Layout and peer-state side effects of a torrent event, before it is published.
+    pub(super) fn apply_event_effects(&mut self, event: &crate::session::EngineEvent) {
+        use crate::session::EngineEvent;
+        let tid = |id: u32| crate::torrent::TorrentId(u64::from(id));
+        match *event {
+            EngineEvent::TorrentAdded(id) => self.prepare_layout(tid(id)),
+            EngineEvent::TorrentChanged(id) => {
+                self.prepare_layout(tid(id));
+                self.sync_peer_dnd(tid(id));
+            }
+            EngineEvent::TorrentRemoved(id) => {
+                self.network.layouts.remove(&tid(id));
+                self.work.close_torrent_files(tid(id));
+            }
+            EngineEvent::SessionChanged => {}
+        }
+    }
+
     /// Dispatches queued layouts while fewer than the in-flight cap are running.
     pub(super) fn pump_layouts(&mut self) {
+        if self.network.layout_queue.is_empty() {
+            return;
+        }
         let profile = self.inbox.config.profile;
         while let Some(id) = self.network.layout_queue.pop_ready() {
             let epoch = self.network.local.layout_pending.get(&id).copied();

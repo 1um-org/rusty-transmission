@@ -21,11 +21,11 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 type Slot = Option<(IpAddr, bool)>;
 
 /// Releases its slot when the task finishes, panics, or is aborted.
-struct SlotGuard(Slot, mpsc::UnboundedSender<Slot>);
+struct SlotGuard(Slot, mpsc::Sender<Slot>);
 
 impl Drop for SlotGuard {
     fn drop(&mut self) {
-        let _ = self.1.send(self.0);
+        let _ = self.1.try_send(self.0);
     }
 }
 
@@ -35,13 +35,13 @@ pub struct PendingHandshakes<T> {
     inbound: usize,
     outbound: usize,
     per_ip: BTreeMap<IpAddr, usize>,
-    release_tx: mpsc::UnboundedSender<Slot>,
-    release_rx: mpsc::UnboundedReceiver<Slot>,
+    release_tx: mpsc::Sender<Slot>,
+    release_rx: mpsc::Receiver<Slot>,
 }
 
 impl<T: Send + 'static> Default for PendingHandshakes<T> {
     fn default() -> Self {
-        let (release_tx, release_rx) = mpsc::unbounded_channel();
+        let (release_tx, release_rx) = mpsc::channel(PENDING_HANDSHAKE_CAPACITY * 2);
         Self {
             tasks: ReactorTasks::default(),
             count: 0,
@@ -55,8 +55,7 @@ impl<T: Send + 'static> Default for PendingHandshakes<T> {
 }
 
 impl<T: Send + 'static> PendingHandshakes<T> {
-    /// Compat: true when the combined pool is exhausted.
-    pub fn is_full(&self) -> bool {
+    fn is_full(&self) -> bool {
         self.count >= PENDING_HANDSHAKE_CAPACITY
     }
 
@@ -67,22 +66,6 @@ impl<T: Send + 'static> PendingHandshakes<T> {
             self.outbound
         };
         self.is_full() || used >= PENDING_PER_DIRECTION
-    }
-
-    pub fn try_start(
-        &mut self,
-        handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
-    ) -> Result<bool, EngineError> {
-        self.try_start_until(Instant::now() + HANDSHAKE_TIMEOUT, handshake)
-    }
-
-    /// Compat: untracked by IP, counted against the outbound partition.
-    pub fn try_start_until(
-        &mut self,
-        expires: Instant,
-        handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
-    ) -> Result<bool, EngineError> {
-        self.start(expires, None, handshake)
     }
 
     pub fn try_start_peer(

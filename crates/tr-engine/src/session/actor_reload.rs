@@ -22,7 +22,6 @@ use crate::session::on_io::{on_piece_failed, run_done_hook};
 use crate::session::on_peer::PeerControl;
 use crate::session::scripts::CheckedPiece;
 use crate::session::{EngineConfig, EngineEvent, Reply, settings};
-use crate::spawner::DnsProcPool;
 use crate::torrent::state::is_complete;
 use crate::torrent::verify::apply_piece_result;
 
@@ -54,7 +53,6 @@ impl DialState {
 }
 
 pub(super) struct DialDone {
-    pub(super) pool: DnsProcPool,
     pub(super) result: Result<HandshakeReady, EngineError>,
 }
 

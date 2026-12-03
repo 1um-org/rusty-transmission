@@ -93,6 +93,17 @@ impl RemovedLog {
         }
     }
 
+    /// Sorted, deduplicated ids removed at or after `cutoff`.
+    pub(super) fn since(&self, cutoff: i64) -> Vec<u32> {
+        let mut ids: Vec<u32> = self
+            .by_age
+            .range((cutoff, 0)..)
+            .map(|&(_, id)| id)
+            .collect();
+        ids.dedup();
+        ids
+    }
+
     fn push(&mut self, id: u32, at: i64) {
         self.by_age.insert((at, id));
         self.flat.push((id, at));
@@ -233,6 +244,9 @@ impl SessionActor {
         self.network.reap();
         if pulse.maintenance {
             self.maintenance(now)?;
+        }
+        if pulse.peer_tick {
+            self.tick_peers_now();
         }
         if pulse.rechoke {
             self.rechoke();
