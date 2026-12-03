@@ -33,6 +33,18 @@ use crate::session::timers::SessionTimers;
 use crate::session::{EngineConfig, init::StartupState, settings};
 use crate::spawner::{DnsProcPool, ReactorTasks};
 
+#[path = "actor_network_ingress.rs"]
+mod actor_network_ingress;
+
+#[derive(Default)]
+pub(super) struct HttpInFlight {
+    pub(super) total: usize,
+    pub(super) tracker: usize,
+    pub(super) webseed: usize,
+    pub(super) metainfo: usize,
+    pub(super) other: usize,
+}
+
 pub(super) struct HandshakeReady {
     pub(super) outcome: HandshakeOutcome,
     pub(super) transport: PeerTransport,
@@ -65,6 +77,17 @@ pub(super) struct Network {
     pub(super) tracker_jobs: BTreeMap<u32, super::actor_discovery::TrackerJob>,
     pub(super) choker: crate::peer::choke::ChokeScheduler,
     pub(super) peer_id: PeerId,
+    pub(super) dns: crate::seams::DnsHandle,
+    pub(super) tls: Option<crate::net::tls::SharedTlsConfig>,
+    pub(super) http_in_flight: HttpInFlight,
+    pub(super) http_cancel: tokio::sync::watch::Sender<bool>,
+    pub(super) layout_queue: crate::session::layout_queue::LayoutQueue,
+    pub(super) layout_gen: BTreeMap<crate::torrent::TorrentId, u64>,
+    pub(super) layout_epoch: u64,
+    pub(super) strikes: crate::session::peer_strikes::PeerStrikes,
+    pub(super) active_webseeds: std::collections::BTreeSet<crate::torrent::TorrentId>,
+    pub(super) dht_cursor: Option<crate::torrent::TorrentId>,
+    pub(super) mse_index: crate::peer::handshake::mse::Req2Index,
 }
 
 impl Network {
@@ -110,6 +133,7 @@ impl Network {
                 let bound = TcpPeerListeners::bind(addresses, port, SocketOptions::default())?;
                 let actual = bound
                     .local_addr(IpFamily::V4)?
+                    .or(bound.local_addr(IpFamily::V6)?)
                     .ok_or_else(|| io::Error::other("missing TCP listener"))?
                     .port();
                 (bound.start(&mut sockets)?, Some(Port::new(actual)?))
@@ -139,7 +163,7 @@ impl Network {
                     bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
                     max_nodes: 300,
                     state_dir: state.dirs.config.try_clone()?,
-                    v4_enabled: true,
+                    v4_enabled: addresses.ipv4_enabled,
                     v6_enabled: addresses.ipv6.is_some(),
                 },
                 seams,
@@ -158,7 +182,7 @@ impl Network {
                 .ok()
         });
         let portmap = port
-            .filter(|_| policy.allows_portmap(IpFamily::V4))
+            .filter(|_| policy.allows_portmap(IpFamily::V4) || policy.allows_portmap(IpFamily::V6))
             .map(|port| crate::discovery::portmap::Portmap::new(policy, port, &mut rng))
             .transpose()?;
         let peer_id = make_peer_id(&mut rng)?;
@@ -203,6 +227,17 @@ impl Network {
             tracker_jobs: BTreeMap::new(),
             choker,
             peer_id,
+            dns: crate::seams::DnsHandle::new(4, 64),
+            tls: None,
+            http_in_flight: HttpInFlight::default(),
+            http_cancel: tokio::sync::watch::channel(false).0,
+            layout_queue: crate::session::layout_queue::LayoutQueue::new(64),
+            layout_gen: BTreeMap::new(),
+            layout_epoch: 0,
+            strikes: Default::default(),
+            active_webseeds: Default::default(),
+            dht_cursor: None,
+            mse_index: Default::default(),
         })
     }
 
@@ -219,29 +254,6 @@ impl Network {
 }
 
 impl super::SessionActor {
-    pub(super) fn on_udp(
-        &mut self,
-        packet: crate::session::listeners::UdpIngress,
-    ) -> Result<(), EngineError> {
-        use crate::peer::utp::UtpMux as _;
-
-        let now = self.now_utp();
-        let state = &self.inbox.state;
-        let net = &mut self.network;
-        if let Some(outcome) = net.discovery.udp_packet(
-            packet,
-            &net.udp.tx,
-            &mut net.utp,
-            &state.blocklist,
-            std::time::Instant::now(),
-            now,
-        ) {
-            self.tracker_udp_result(outcome);
-        }
-        let events = self.network.utp.drain_events();
-        self.on_utp_events(events)
-    }
-
     pub(super) fn register_torrents(&mut self) {
         let now = self.inbox.seams.clock.now_unix();
         let net = &mut self.network;
@@ -252,6 +264,14 @@ impl super::SessionActor {
                     .announcer
                     .register(torrent.info_hash, &meta.announce_list, now);
             }
+            if torrent
+                .metainfo
+                .as_ref()
+                .is_some_and(|m| !m.webseeds.is_empty())
+            {
+                net.active_webseeds.insert(torrent.id);
+            }
+            net.mse_index.insert(torrent.info_hash);
             net.manager
                 .register_torrent(torrent.id, entry.resume.max_peers.map(usize::from));
             net.manager.set_torrent_state(
@@ -260,41 +280,5 @@ impl super::SessionActor {
                 crate::torrent::state::is_complete(torrent),
             );
         }
-    }
-}
-
-impl super::SessionActor {
-    pub(super) fn on_dht(&mut self, event: DhtEvent) -> Result<(), EngineError> {
-        let state = &self.inbox.state;
-        let public = |hash| {
-            state
-                .torrents
-                .id_by_hash(&hash)
-                .and_then(|id| state.torrents.torrents.get(&id))
-                .is_some_and(|entry| {
-                    super::accepts_wire(entry)
-                        && !entry
-                            .torrent
-                            .metainfo
-                            .as_ref()
-                            .is_some_and(|meta| meta.is_private)
-                })
-        };
-        if let Some(event) = self
-            .network
-            .discovery
-            .dht_peers(event, public, &state.blocklist)
-            && let Some(id) = state.torrents.id_by_hash(&event.info_hash)
-        {
-            for peer in event.peers {
-                let _ = self.network.manager.add_candidate(
-                    id,
-                    peer,
-                    crate::peer::PeerSource::Dht,
-                    &state.blocklist,
-                );
-            }
-        }
-        Ok(())
     }
 }

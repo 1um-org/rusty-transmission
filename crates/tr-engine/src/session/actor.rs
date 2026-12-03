@@ -2,27 +2,19 @@
 
 //! Own the session state on a single reactor task.
 
-use std::io;
-use std::time::Duration;
-
-use tokio::sync::{broadcast, oneshot, watch};
-use tokio::time::{Instant, sleep_until, timeout_at};
+use tokio::time::{Instant, sleep_until};
 
 use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
 use crate::log::LogRing;
-use crate::seams::{EngineSeams, load_local_zone};
-use crate::spawner::ReactorTasks;
 use crate::torrent::TorrentState;
 use crate::torrent::state::TorrentEntry;
 
-use super::init::StartupState;
+use super::EngineInbox;
 use super::settings;
-use super::{
-    CloseReport, ENGINE_EVENT_CAPACITY, Engine, EngineConfig, EngineHandle, EngineInbox,
-    MAX_CLOSE_TIME,
-};
 
+#[path = "actor_boot.rs"]
+mod actor_boot;
 #[path = "actor_commands.rs"]
 mod actor_commands;
 #[path = "actor_dial.rs"]
@@ -56,76 +48,41 @@ mod actor_view;
 #[path = "actor_wire.rs"]
 mod actor_wire;
 
+pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
 use actor_persist::{Completion, Work};
 
-pub(super) fn spawn_actor(
-    mut config: EngineConfig,
-    seams: EngineSeams,
-    lock: ConfigLock,
-) -> Result<Engine, EngineError> {
-    settings::normalize(&mut config.raw_settings)?;
-    let mut state = StartupState::load(&config, &seams)?;
-    settings::sync_alt_speeds(&mut config, &mut state);
-    state.load_torrents(&config, &seams, false)?;
-    let restored = state.torrents.torrents.keys().copied().collect();
-    let log = LogRing::new(load_local_zone(&seams.env), None);
-    let (handle, commands) = EngineHandle::channel();
-    let (events, _) = broadcast::channel(ENGINE_EVENT_CAPACITY);
-    let ((failure, died), (close, shutdown)) = (watch::channel(None), oneshot::channel());
-    let inbox = EngineInbox {
-        config,
-        state,
-        restored,
-        seams,
-        commands,
-        events: events.clone(),
-        failure,
-        close: shutdown,
-    };
-    let actor = SessionActor::new(inbox, log.clone(), lock.try_clone()?)?;
-    let mut task = ReactorTasks::default();
-    task.spawn(actor.run()).map_err(io::Error::other)?;
-    Ok(Engine {
-        handle,
-        log,
-        events,
-        died,
-        close,
-        task,
-        lock,
-    })
-}
-
-pub(super) async fn close_actor(
-    mut engine: Engine,
-    duration: Duration,
-) -> (CloseReport, ConfigLock) {
-    let start = Instant::now();
-    let deadline = start + duration.min(MAX_CLOSE_TIME);
-    let _ = engine.close.send(deadline);
-    let mut report = match timeout_at(deadline, engine.task.join_next()).await {
-        Ok(Some(Ok(actor))) => actor.shutdown(&engine.lock, deadline).await,
-        Ok(Some(Err(error))) => {
-            log::warn!("Session reactor stopped before shutdown: {error}");
-            CloseReport::default()
-        }
-        Ok(None) => CloseReport::default(),
-        Err(_) => {
-            engine.task.shutdown().await;
-            CloseReport {
-                timed_out: true,
-                ..CloseReport::default()
-            }
-        }
-    };
-    report.elapsed = start.elapsed();
-    (report, engine.lock)
-}
-
 pub(super) fn accepts_wire(entry: &TorrentEntry) -> bool {
     entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
+}
+
+#[derive(Default)]
+pub(super) struct RemovedLog {
+    by_age: std::collections::BTreeSet<(i64, u32)>,
+    flat: Vec<(u32, i64)>,
+}
+
+impl std::ops::Deref for RemovedLog {
+    type Target = [(u32, i64)];
+    fn deref(&self) -> &Self::Target {
+        &self.flat
+    }
+}
+
+impl RemovedLog {
+    /// Drops entries recorded at or before `cutoff`.
+    fn prune(&mut self, cutoff: i64) {
+        if self.by_age.first().is_some_and(|&(at, _)| at <= cutoff) {
+            self.by_age.retain(|&(at, _)| at > cutoff);
+            self.flat.retain(|&(_, at)| at > cutoff);
+        }
+    }
+
+    fn push(&mut self, id: u32, at: i64) {
+        self.by_age.insert((at, id));
+        self.flat.push((id, at));
+    }
 }
 
 pub(super) struct SessionActor {
@@ -135,7 +92,7 @@ pub(super) struct SessionActor {
     network: Network,
     work: Work,
     revision: u64,
-    removed: Vec<(u32, i64)>,
+    removed: RemovedLog,
     session_id: String,
 }
 
@@ -155,7 +112,7 @@ impl SessionActor {
             network,
             work,
             revision: 0,
-            removed: Vec::new(),
+            removed: RemovedLog::default(),
             session_id,
         })
     }
@@ -280,9 +237,9 @@ impl SessionActor {
     fn publish(&mut self, event: super::EngineEvent) {
         let now = self.inbox.seams.clock.now_unix();
         self.removed
-            .retain(|&(_, at)| now.saturating_sub(at) < crate::view::RECENTLY_ACTIVE_SECONDS);
+            .prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
         if let super::EngineEvent::TorrentRemoved(id) = event {
-            self.removed.push((id, now));
+            self.removed.push(id, now);
             let tid = crate::torrent::TorrentId(id.into());
             for peer in self.network.manager.remove_torrent(tid) {
                 self.disconnect(peer);

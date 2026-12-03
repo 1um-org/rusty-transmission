@@ -30,7 +30,7 @@ pub const INGRESS_CAPACITY: usize = 256;
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct TcpPeerListeners {
-    v4: TcpListener,
+    v4: Option<TcpListener>,
     v6: Option<TcpListener>,
 }
 
@@ -40,8 +40,14 @@ impl TcpPeerListeners {
         port: u16,
         options: SocketOptions,
     ) -> Result<Self, EngineError> {
-        let v4 = bind_tcp(SocketAddr::new(addresses.ipv4.into(), port), options, 64)?;
-        let port = v4.local_addr()?.port();
+        let v4 = addresses
+            .addr(IpFamily::V4, port)
+            .map(|addr| bind_tcp(addr, options, 64))
+            .transpose()?;
+        let port = match &v4 {
+            Some(listener) => listener.local_addr()?.port(),
+            None => port,
+        };
         let v6 = addresses
             .addr(IpFamily::V6, port)
             .map(|addr| bind_tcp(addr, options, 64))
@@ -51,7 +57,7 @@ impl TcpPeerListeners {
 
     pub fn local_addr(&self, family: IpFamily) -> io::Result<Option<SocketAddr>> {
         match family {
-            IpFamily::V4 => self.v4.local_addr().map(Some),
+            IpFamily::V4 => self.v4.as_ref().map(TcpListener::local_addr).transpose(),
             IpFamily::V6 => self.v6.as_ref().map(TcpListener::local_addr).transpose(),
         }
     }
@@ -82,16 +88,17 @@ impl TcpPeerListeners {
     }
 
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        let accept_v6 = async {
-            match &self.v6 {
-                Some(listener) => listener.accept().await,
-                None => pending().await,
-            }
-        };
         tokio::select! {
-            result = self.v4.accept() => result,
-            result = accept_v6 => result,
+            result = accept_on(&self.v4) => result,
+            result = accept_on(&self.v6) => result,
         }
+    }
+}
+
+async fn accept_on(listener: &Option<TcpListener>) -> io::Result<(TcpStream, SocketAddr)> {
+    match listener {
+        Some(listener) => listener.accept().await,
+        None => pending().await,
     }
 }
 

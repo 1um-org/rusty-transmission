@@ -3,10 +3,13 @@
 mod actor;
 mod cmd_torrent;
 pub mod init;
+mod io_faults;
+mod layout_queue;
 pub mod listeners;
 pub mod mediators;
 pub mod on_io;
 pub mod on_peer;
+mod peer_strikes;
 pub mod scripts;
 pub mod settings;
 pub mod shutdown;
@@ -205,7 +208,7 @@ pub struct CloseReport {
 pub struct EngineInbox {
     pub config: EngineConfig,
     pub state: init::StartupState,
-    restored: Vec<crate::torrent::TorrentId>,
+    restored: std::collections::BTreeSet<crate::torrent::TorrentId>,
     pub seams: EngineSeams,
     pub commands: mpsc::Receiver<EngineCommand>,
     pub events: broadcast::Sender<EngineEvent>,
