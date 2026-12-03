@@ -1,0 +1,197 @@
+//! Webseed scheduling over a bounded candidate set, at piece granularity.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Unbounded};
+use std::time::Instant as StdInstant;
+
+use crate::peer::BlockRequest;
+use crate::peer::webseed::Webseed;
+use crate::session::mediators::WebseedTask;
+use crate::torrent::state::TorrentEntry;
+use crate::torrent::{TorrentId, TorrentState};
+
+const SCAN_PER_CALL: usize = 64;
+const PIECES_PER_CALL: u32 = 512;
+const BLOCKS_PER_TASK: usize = 32;
+
+fn eligible(e: &TorrentEntry) -> bool {
+    e.torrent.state == TorrentState::Running
+        && !e.flags.is_deleting
+        && e.torrent.has_metadata()
+        && !e.torrent.completed_blocks.has_all()
+        && e.torrent
+            .metainfo
+            .as_ref()
+            .is_some_and(|m| !m.webseeds.is_empty())
+}
+
+#[derive(Default)]
+pub struct WebseedState {
+    entries: BTreeMap<TorrentId, (Vec<String>, Vec<Webseed>, usize)>,
+    in_flight: BTreeSet<(TorrentId, u32)>,
+    active: BTreeMap<TorrentId, u16>,
+    piece_cursor: BTreeMap<TorrentId, u32>,
+    scan_cursor: Option<TorrentId>,
+    rr_cursor: Option<TorrentId>,
+}
+
+impl WebseedState {
+    pub fn sending_to(&self, id: TorrentId) -> u16 {
+        self.active.get(&id).copied().unwrap_or(0).min(1)
+    }
+
+    /// Bounded incremental refresh of the candidate set: at most `SCAN_PER_CALL` torrents.
+    pub fn refresh(
+        &mut self,
+        torrents: &BTreeMap<TorrentId, TorrentEntry>,
+        candidates: &mut BTreeSet<TorrentId>,
+    ) {
+        candidates.retain(|id| torrents.contains_key(id));
+        self.entries.retain(|id, _| candidates.contains(id));
+        self.piece_cursor.retain(|id, _| candidates.contains(id));
+        let lower = self.scan_cursor.map_or(Unbounded, Excluded);
+        let (mut last, mut seen) = (None, 0);
+        for (&id, entry) in torrents.range((lower, Unbounded)).take(SCAN_PER_CALL) {
+            if eligible(entry) {
+                candidates.insert(id);
+            } else {
+                candidates.remove(&id);
+            }
+            (last, seen) = (Some(id), seen + 1);
+        }
+        self.scan_cursor = if seen < SCAN_PER_CALL { None } else { last };
+    }
+
+    pub fn next_task(
+        &mut self,
+        torrents: &BTreeMap<TorrentId, TorrentEntry>,
+        candidates: &BTreeSet<TorrentId>,
+        ready: impl Fn(TorrentId) -> bool,
+        now: StdInstant,
+    ) -> Option<WebseedTask> {
+        let ids: Vec<TorrentId> = match self.rr_cursor {
+            Some(c) => candidates
+                .range((Excluded(c), Unbounded))
+                .chain(candidates.range(..=c))
+                .copied()
+                .collect(),
+            None => candidates.iter().copied().collect(),
+        };
+        for id in ids {
+            if !ready(id) {
+                continue;
+            }
+            if let Some(task) = self.task_for(torrents, id, now) {
+                self.rr_cursor = Some(id);
+                return Some(task);
+            }
+        }
+        None
+    }
+
+    fn task_for(
+        &mut self,
+        torrents: &BTreeMap<TorrentId, TorrentEntry>,
+        id: TorrentId,
+        now: StdInstant,
+    ) -> Option<WebseedTask> {
+        let entry = torrents.get(&id).filter(|e| eligible(e))?;
+        let meta = entry.torrent.metainfo.as_ref()?;
+        let layout = entry.torrent.file_pieces.as_ref()?;
+        let state = self.entries.entry(id).or_default();
+        if state.0 != meta.webseeds {
+            state.0.clone_from(&meta.webseeds);
+            state.1 = meta
+                .webseeds
+                .iter()
+                .filter_map(|u| Webseed::from_url(u.clone()).ok())
+                .collect();
+            state.2 = 0;
+        }
+        let seed_start = state.2.checked_rem(state.1.len())?;
+        let (url_idx, ticket, url) = (0..state.1.len()).find_map(|off| {
+            let idx = (seed_start + off) % state.1.len();
+            let ticket = state.1.get_mut(idx)?.try_start(now)?;
+            Some((idx, ticket, meta.webseeds.get(idx).cloned()?))
+        })?;
+        state.2 = url_idx.wrapping_add(1);
+        let geometry = entry.torrent.blocks;
+        let pieces = geometry.piece_count();
+        let first = self.piece_cursor.get(&id).copied().unwrap_or(0);
+        let mut blocks: Vec<(u32, BlockRequest)> = Vec::new();
+        let mut next = first;
+        for step in 0..pieces.min(PIECES_PER_CALL) {
+            let piece = first.wrapping_add(step).checked_rem(pieces).unwrap_or(0);
+            next = piece.wrapping_add(1);
+            let span = layout.file_span_for_piece(piece);
+            let wanted = entry.resume.dnd.is_empty()
+                || (span.begin..span.end)
+                    .any(|f| !entry.resume.dnd.get(f).copied().unwrap_or(false));
+            if !wanted {
+                continue;
+            }
+            let range = geometry.block_span_for_piece(piece);
+            for b in range.begin..range.end {
+                let (loc, len) = (geometry.block_loc(b), geometry.block_size_at(b));
+                if entry.torrent.completed_blocks.test(b as usize)
+                    || self.in_flight.contains(&(id, b))
+                    || u64::from(loc.piece_offset) + u64::from(len)
+                        > u64::from(geometry.piece_size_at(loc.piece))
+                {
+                    continue;
+                }
+                let (piece, offset, length) = (loc.piece, loc.piece_offset, len);
+                blocks.push((
+                    b,
+                    BlockRequest {
+                        piece,
+                        offset,
+                        length,
+                    },
+                ));
+            }
+            if blocks.len() >= BLOCKS_PER_TASK {
+                break;
+            }
+        }
+        self.piece_cursor
+            .insert(id, next.checked_rem(pieces).unwrap_or(0));
+        if blocks.is_empty() {
+            if let Some(seed) = self.entries.get_mut(&id).and_then(|s| s.1.get_mut(url_idx)) {
+                seed.cancel(ticket);
+            }
+            return None;
+        }
+        for &(b, _) in &blocks {
+            self.in_flight.insert((id, b));
+        }
+        *self.active.entry(id).or_default() += 1;
+        Some(WebseedTask {
+            torrent: id,
+            url_idx,
+            url,
+            ticket,
+            geometry,
+            layout: layout.clone(),
+            files: meta.files.clone(),
+            blocks,
+        })
+    }
+
+    pub fn finish_task(&mut self, task: &WebseedTask, ok: bool, now: StdInstant) {
+        if let Some(count) = self.active.get_mut(&task.torrent) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.active.remove(&task.torrent);
+            }
+        }
+        for &(b, _) in &task.blocks {
+            self.in_flight.remove(&(task.torrent, b));
+        }
+        if let Some((_, seeds, _)) = self.entries.get_mut(&task.torrent)
+            && let Some(seed) = seeds.get_mut(task.url_idx)
+        {
+            seed.finish(task.ticket, ok, now);
+        }
+    }
+}

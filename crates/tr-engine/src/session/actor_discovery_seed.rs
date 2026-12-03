@@ -1,0 +1,76 @@
+//! Monotonic seed-limit enforcement (ratio / idle) in bounded maintenance slices.
+
+use std::ops::Bound::{Excluded, Unbounded};
+
+use super::SessionActor;
+use crate::discovery::announcer::AnnounceEvent;
+use crate::session::settings;
+use crate::torrent::limits::SessionLimitValues;
+use crate::torrent::state::is_complete;
+use crate::torrent::{TorrentId, TorrentState};
+
+const SEED_SCAN_PER_CALL: usize = 256;
+
+impl SessionActor {
+    /// Stops at most one slice of seeding torrents that reached their ratio or idle limit.
+    pub(super) fn enforce_seed_limits(&mut self, now_unix: i64) {
+        self.announce_dht_page();
+        let raw = &self.inbox.config.raw_settings;
+        let defaults = SessionLimitValues {
+            download_bps: 0,
+            upload_bps: 0,
+            seed_ratio: raw
+                .get("ratio_limit")
+                .and_then(tr_codec::json::Value::as_f64)
+                .unwrap_or(2.0),
+            seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))
+                .unwrap_or(u16::MAX),
+        };
+        let ratio =
+            settings::flag(raw, "ratio_limit_enabled", false).then_some(defaults.seed_ratio);
+        let idle = settings::flag(raw, "idle_seeding_limit_enabled", false)
+            .then_some(defaults.seed_idle_minutes);
+        let lower = self.network.local.seed_cursor.map_or(Unbounded, Excluded);
+        let slice: Vec<TorrentId> = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .range((lower, Unbounded))
+            .take(SEED_SCAN_PER_CALL)
+            .map(|(&id, _)| id)
+            .collect();
+        self.network.local.seed_cursor = (slice.len() == SEED_SCAN_PER_CALL)
+            .then(|| slice.last().copied())
+            .flatten();
+        for id in slice {
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+                continue;
+            };
+            if entry.torrent.state != TorrentState::Running || !is_complete(&entry.torrent) {
+                continue;
+            }
+            let size = entry.torrent.blocks.total_size();
+            let state = entry.seed_limit_state(false, true, size, now_unix);
+            if entry
+                .limits(defaults)
+                .stop_seed_reason(ratio, idle, state)
+                .is_none()
+            {
+                continue;
+            }
+            let hash = entry.torrent.info_hash;
+            if self.inbox.state.torrents.stop(id, now_unix, false).is_err() {
+                continue;
+            }
+            if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                entry.torrent.mark_changed(now_unix);
+            }
+            self.network
+                .discovery
+                .announcer
+                .queue_event(hash, AnnounceEvent::Stopped, now_unix);
+            self.touch_view();
+        }
+    }
+}

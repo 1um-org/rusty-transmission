@@ -15,13 +15,16 @@ use crate::discovery::tracker_http::{announce_url, scrape_url};
 use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpOutcome};
 use crate::error::EngineError;
 use crate::net::FamilyPolicy;
-use crate::net::dns::submit_lookup;
+use crate::net::dns::resolve_cached;
 use crate::net::ip_cache::IpQuery;
 use crate::peer::PeerSource;
 
 use super::actor_fetch::Operation;
 use super::actor_wire::compact_addr;
 use super::{Completion, SessionActor};
+
+#[path = "actor_discovery_seed.rs"]
+mod actor_discovery_seed;
 
 pub(super) enum TrackerJob {
     Announce(DueAnnounce),
@@ -65,6 +68,7 @@ impl SessionActor {
             self.dispatch_tracker(job);
         }
         self.pulse_local(now);
+        self.enforce_seed_limits(now_unix);
         Ok(())
     }
 
@@ -111,19 +115,15 @@ impl SessionActor {
         if self.work.reserve().is_err() {
             return self.tracker_failed(job);
         }
-        let Some(pool) = self.work.dns.as_mut() else {
-            return self.tracker_failed(job);
-        };
         let dual = self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack;
-        let Ok(reply) = submit_lookup(pool, &url.host_wo_brackets, url.port, dual) else {
-            return self.tracker_failed(job);
-        };
+        let (dns, host, port) = (
+            self.network.dns.clone(),
+            url.host_wo_brackets.clone(),
+            url.port,
+        );
         let _ = self.work.spawn(async move {
-            let endpoint = reply
+            let endpoint = resolve_cached(&dns, &host, port, dual)
                 .await
-                .map_err(io::Error::other)
-                .map_err(EngineError::from)
-                .and_then(std::convert::identity)
                 .and_then(|addresses| {
                     addresses
                         .into_iter()

@@ -18,6 +18,9 @@ use crate::torrent::state::is_complete;
 
 use super::{Completion, SessionActor, accepts_wire};
 
+#[path = "actor_local_dht.rs"]
+mod actor_local_dht;
+
 #[derive(Default)]
 pub(super) struct LocalDiscovery {
     pub(super) generation: u64,
@@ -25,6 +28,9 @@ pub(super) struct LocalDiscovery {
     portmap_cancel: Option<oneshot::Sender<()>>,
     portmap_busy: bool,
     layout_epoch: u64,
+    lpd_next: i64,
+    pub(super) seed_cursor: Option<crate::torrent::TorrentId>,
+    pub(super) dht_sweeping: bool,
     pub(super) layout_pending: BTreeMap<crate::torrent::TorrentId, u64>,
 }
 
@@ -89,6 +95,21 @@ impl SessionActor {
             return;
         };
         let now = self.inbox.seams.clock.now_unix();
+        if now >= self.network.local.lpd_next {
+            self.network.local.lpd_next = now.saturating_add(5);
+            self.announce_lpd_torrents(&mut lpd, now);
+        }
+        let generation = self.network.local.generation;
+        let _ = self.work.spawn(async move {
+            let packet = timeout(Duration::from_millis(500), lpd.recv())
+                .await
+                .ok()
+                .and_then(Result::ok);
+            Completion::Local(Box::new(LocalCompletion::Lpd(generation, lpd, packet)))
+        });
+    }
+
+    fn announce_lpd_torrents(&mut self, lpd: &mut Lpd, now: i64) {
         let due = &self.network.local.lpd_due;
         let torrents: Vec<_> = self
             .inbox
@@ -117,14 +138,6 @@ impl SessionActor {
                 .lpd_due
                 .insert(hash, now.saturating_add(LPD_TORRENT_INTERVAL_SECS));
         }
-        let generation = self.network.local.generation;
-        let _ = self.work.spawn(async move {
-            let packet = timeout(Duration::from_millis(500), lpd.recv())
-                .await
-                .ok()
-                .and_then(Result::ok);
-            Completion::Local(Box::new(LocalCompletion::Lpd(generation, lpd, packet)))
-        });
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
@@ -196,28 +209,6 @@ impl SessionActor {
                     &state.blocklist,
                 );
             }
-        }
-    }
-
-    pub(super) fn announce_dht(&mut self) {
-        self.refresh_global_ip();
-        let (Some(dht), Some(port)) = (&self.network.discovery.dht, self.network.port) else {
-            return;
-        };
-        for entry in self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .values()
-            .filter(|entry| self.accepts_handshake(entry))
-        {
-            let private = entry
-                .torrent
-                .metainfo
-                .as_ref()
-                .is_some_and(|meta| meta.is_private);
-            dht.announce_torrent(entry.torrent.info_hash, port, private);
         }
     }
 

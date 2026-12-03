@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use http::header::COOKIE;
 use http::{HeaderMap, StatusCode};
-use tokio::sync::oneshot;
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
@@ -23,11 +22,14 @@ use crate::session::cmd_torrent::AddRequest;
 use crate::spawner::DnsProcPool;
 
 use super::actor_commands::invalid;
-use super::{Completion, SessionActor, busy};
+use super::{SessionActor, busy};
+
+#[path = "actor_fetch_pump.rs"]
+mod actor_fetch_pump;
 use crate::session::mediators::{WebseedTask, run_webseed_batch};
 
 pub(super) struct HttpDone {
-    pub(super) pool: DnsProcPool,
+    category: actor_fetch_pump::Category,
     operation: Operation,
     result: Result<Vec<u8>, EngineError>,
 }
@@ -80,15 +82,27 @@ impl FetchJob {
         pool: &mut DnsProcPool,
         webseed: Option<&WebseedTask>,
     ) -> Result<Vec<u8>, EngineError> {
+        self.run_op_tls(pool, None, webseed).await
+    }
+
+    pub(super) async fn run_op_tls(
+        self,
+        pool: &mut DnsProcPool,
+        shared_tls: Option<&SharedTlsConfig>,
+        webseed: Option<&WebseedTask>,
+    ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let url = AllowedUrl::parse(&self.url)?;
         let secure = url.as_url().scheme == "https"
             || proxy
                 .as_ref()
                 .is_some_and(|p| p.scheme() == crate::net::proxy::ProxyScheme::Https);
-        let tls = secure
-            .then(|| SharedTlsConfig::from_env(&self.env))
-            .transpose()?;
+        let tls = match shared_tls {
+            Some(tls) => Some(tls.clone()),
+            None => secure
+                .then(|| SharedTlsConfig::from_env(&self.env))
+                .transpose()?,
+        };
         let client = HttpClient {
             tls: tls.as_ref(),
             proxy: proxy.as_ref(),
@@ -142,8 +156,13 @@ impl SessionActor {
 
     pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
         let layouts = &self.network.layouts;
+        let torrents = &self.inbox.state.torrents.torrents;
+        self.work
+            .webseeds
+            .refresh(torrents, &mut self.network.active_webseeds);
         let task = self.work.webseeds.next_task(
-            &self.inbox.state.torrents.torrents,
+            torrents,
+            &self.network.active_webseeds,
             |id| layouts.contains_key(&id),
             std::time::Instant::now(),
         )?;
@@ -230,46 +249,6 @@ impl SessionActor {
             return operation.reject(busy("HTTP work queue is full"), self);
         }
         self.work.http_queue.push_back(HttpWork { operation, job });
-        self.pump_http();
-    }
-
-    pub(super) fn pump_http(&mut self) {
-        if self.work.closing
-            || !self.work.pending_adds.is_empty()
-            || self.work.reserve().is_err()
-            || self.work.dns.is_none()
-        {
-            return;
-        }
-        let Some(HttpWork { operation, job }) = self
-            .work
-            .http_queue
-            .pop_front()
-            .or_else(|| self.next_webseed_work())
-        else {
-            return;
-        };
-        let Some(mut pool) = self.work.dns.take() else {
-            return;
-        };
-        let (abort, aborted) = oneshot::channel();
-        self.work.http_abort = Some(abort);
-        if let Err(error) = self.work.spawn(async move {
-            let result = tokio::select! {
-                biased;
-                _ = aborted => Err(crate::session::EngineHandleError::Closed.into()),
-                result = job.run_op(&mut pool, match &operation { Operation::Webseed(t) => Some(t), _ => None }) => result,
-            };
-            Completion::Http(Box::new(HttpDone { pool, operation, result }))
-        }) {
-            log::warn!("HTTP work could not start: {error}");
-        }
-    }
-
-    pub(super) fn finish_http(&mut self, done: HttpDone) {
-        self.work.dns = Some(done.pool);
-        self.work.http_abort = None;
-        self.apply_http_result(done.operation, done.result);
         self.pump_http();
     }
 
