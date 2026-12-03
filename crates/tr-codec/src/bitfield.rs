@@ -20,12 +20,12 @@ impl Bitfield {
     }
 
     pub fn set_has_all(&mut self) {
-        self.flags.clear();
+        self.flags = Vec::new();
         (self.true_count, self.have_all_hint, self.have_none_hint) = (self.bit_count, true, false);
     }
 
     pub fn set_has_none(&mut self) {
-        self.flags.clear();
+        self.flags = Vec::new();
         (self.true_count, self.have_all_hint, self.have_none_hint) = (0, false, true);
     }
 
@@ -264,10 +264,13 @@ impl Bitfield {
         self.have_all_hint = self.bit_count > 0 && n == self.bit_count;
         self.have_none_hint = self.bit_count > 0 && n == 0;
         if self.has_all() || self.has_none() {
-            self.flags.clear();
+            self.flags = Vec::new();
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 fn pop_bytes(buf: &[u8]) -> usize {
     buf.iter().map(|&b| b.count_ones() as usize).sum()

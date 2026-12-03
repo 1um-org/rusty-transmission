@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
 
 use crate::CodecError;
-use crate::url::Url;
 
+#[cfg(test)]
+mod announce_cap_tests;
+mod announce_list;
+pub use announce_list::AnnounceList;
 pub mod magnet;
 #[cfg(test)]
 mod metainfo_tests;
@@ -29,95 +32,7 @@ pub struct AnnounceEntry {
     pub id: u32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AnnounceList {
-    trackers: Vec<AnnounceEntry>,
-}
-
-impl AnnounceList {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn from_tiers(tiers: &[Vec<String>]) -> Self {
-        let mut list = Self::new();
-        for (tier_idx, urls) in tiers.iter().enumerate() {
-            let tier = u32::try_from(tier_idx).unwrap_or(u32::MAX);
-            for url in urls {
-                let id = u32::try_from(list.trackers.len()).unwrap_or(u32::MAX);
-                list.push(AnnounceEntry {
-                    announce: url.clone(),
-                    scrape: None,
-                    tier,
-                    id,
-                });
-            }
-        }
-        list
-    }
-
-    pub fn push(&mut self, entry: AnnounceEntry) {
-        self.trackers.push(entry);
-    }
-    pub fn entries(&self) -> &[AnnounceEntry] {
-        &self.trackers
-    }
-    pub fn len(&self) -> usize {
-        self.trackers.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.trackers.is_empty()
-    }
-    pub fn next_tier(&self) -> u32 {
-        self.trackers.last().map_or(0, |t| t.tier.saturating_add(1))
-    }
-
-    pub fn add(&mut self, announce_url: &str, tier: u32) -> bool {
-        let Ok(parsed) = Url::parse_tracker(announce_url) else {
-            return false;
-        };
-        let mut sibling_tier = None;
-        for t in &self.trackers {
-            if let Ok(p) = Url::parse(&t.announce) {
-                if (
-                    p.scheme.as_str(),
-                    p.host.as_str(),
-                    p.port,
-                    p.path.as_str(),
-                    p.query.as_str(),
-                ) == (
-                    parsed.scheme.as_str(),
-                    parsed.host.as_str(),
-                    parsed.port,
-                    parsed.path.as_str(),
-                    parsed.query.as_str(),
-                ) {
-                    return false;
-                }
-                if sibling_tier.is_none() && p.host == parsed.host && p.path == parsed.path {
-                    sibling_tier = Some(t.tier);
-                }
-            }
-        }
-        let id = self
-            .trackers
-            .iter()
-            .map(|t| t.id)
-            .max()
-            .map_or(0, |m| m.saturating_add(1));
-        let entry = AnnounceEntry {
-            announce: announce_url.to_owned(),
-            scrape: announce_to_scrape(announce_url),
-            tier: sibling_tier.unwrap_or(tier),
-            id,
-        };
-        let pos = self
-            .trackers
-            .partition_point(|t| (t.tier, &t.announce) < (entry.tier, &entry.announce));
-        self.trackers.insert(pos, entry);
-        true
-    }
-}
+pub const MAX_ANNOUNCE_ENTRIES: usize = 256;
 
 fn announce_to_scrape(announce: &str) -> Option<String> {
     if let Some(pos) = announce.rfind('/')

@@ -1,6 +1,9 @@
 use core::ops::Range;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod tests;
+
 use super::{AnnounceList, TorrentFile, TorrentMetainfo};
 use super::{convert_utf8, ensure_unique_paths, sanitize_subpath};
 use crate::bencode::BencValue::{Bytes, Dict, Int, List};
@@ -190,7 +193,10 @@ impl BencVisitor for Parser<'_> {
                 let u = u64::try_from(v).map_err(|_| inv("negative length"));
                 match (sk, d) {
                     (Some(b"creation date"), _) => self.tm.date_created = v,
-                    (Some(b"piece length"), _) => self.piece_size = v as u32,
+                    (Some(b"piece length"), _) => {
+                        self.piece_size =
+                            u32::try_from(v).map_err(|_| inv("piece length out of range"))?;
+                    }
                     (Some(b"private"), 2) => self.tm.is_private = v != 0,
                     (Some(b"length"), 2) => self.single_length = u?,
                     _ if in_files && d == 4 && key_at(st, 3) == Some(b"length") => {
