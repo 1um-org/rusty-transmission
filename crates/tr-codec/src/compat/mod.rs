@@ -1,6 +1,9 @@
 mod jsonrpc;
 pub mod rpc_keys;
+mod rpc_keys_legacy;
 pub mod session_keys;
+#[cfg(test)]
+mod table_tests;
 
 use serde_json::{Map, Value};
 
@@ -98,6 +101,12 @@ pub(super) fn convert_keys(val: &mut Value, st: State, style: Style, key: Option
         Value::String(s) => {
             if let Some(ns) = convert_str(st, style, key, s) {
                 *s = ns;
+            }
+        }
+        Value::Array(xs) if key == Some("torrents") && xs.first().is_some_and(Value::is_array) => {
+            // Tr4 `table` format: only the header row holds key names; data rows are values.
+            for (i, row) in xs.iter_mut().enumerate() {
+                convert_keys(row, st, style, if i == 0 { key } else { None });
             }
         }
         Value::Array(xs) => xs.iter_mut().for_each(|v| convert_keys(v, st, style, key)),

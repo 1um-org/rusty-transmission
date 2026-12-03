@@ -1,10 +1,21 @@
 //! Iterative streaming and DOM Bencode decoder.
 
 use core::ops::Range;
-use std::collections::BTreeMap;
 
 use super::BencValue;
 use crate::CodecError;
+use builder::ValueBuilder;
+use scalar::{parse_bytes, parse_int};
+
+#[cfg(test)]
+mod budget_tests;
+mod builder;
+mod scalar;
+
+/// Node budget for local `.torrent` files (and the compat default).
+pub const MAX_NODES_LOCAL: usize = 2_000_000;
+/// Node budget for network payloads (tracker/DHT/peer messages).
+pub const MAX_NODES_NETWORK: usize = 65_536;
 
 const MAX_STR_LEN: usize = 128 * 1024 * 1024;
 
@@ -62,6 +73,17 @@ pub fn decode_stream(
     max_depth: usize,
     visitor: &mut dyn BencVisitor,
 ) -> Result<usize, CodecError> {
+    decode_stream_budget(bytes, max_depth, MAX_NODES_LOCAL, visitor)
+}
+
+/// Like [`decode_stream`] but fails once more than `max_nodes` nodes are seen.
+pub fn decode_stream_budget(
+    bytes: &[u8],
+    max_depth: usize,
+    max_nodes: usize,
+    visitor: &mut dyn BencVisitor,
+) -> Result<usize, CodecError> {
+    let mut nodes = 0usize;
     let mut pos = 0;
     let mut stack: Vec<ContainerFrame> = Vec::new();
     loop {
@@ -93,6 +115,7 @@ pub fn decode_stream(
                 if !b.is_ascii_digit() {
                     return Err(bencode_err("dict key must be byte string"));
                 }
+                count_node(&mut nodes, max_nodes)?;
                 let (key, next_pos) = parse_bytes(bytes, pos)?;
                 visitor.on_event(BencEvent::DictKey(key), pos..next_pos)?;
                 *expect_key = false;
@@ -100,6 +123,9 @@ pub fn decode_stream(
                 continue;
             }
             *expect_key = true;
+        }
+        if matches!(b, b'i' | b'l' | b'd' | b'0'..=b'9') {
+            count_node(&mut nodes, max_nodes)?;
         }
         match b {
             b'i' | b'0'..=b'9' => {
@@ -140,13 +166,27 @@ pub fn decode_stream(
     Ok(pos)
 }
 
+fn count_node(nodes: &mut usize, max: usize) -> Result<(), CodecError> {
+    *nodes += 1;
+    if *nodes > max {
+        return Err(CodecError::TooLarge { max });
+    }
+    Ok(())
+}
+
 /// Decodes a single Bencode prefix value (duplicate dict keys: last-wins).
 pub fn decode_prefix(bytes: &[u8], max_depth: usize) -> Result<(BencValue, usize), CodecError> {
-    let mut builder = ValueBuilder {
-        stack: Vec::new(),
-        root: None,
-    };
-    let consumed = decode_stream(bytes, max_depth, &mut builder)?;
+    decode_prefix_budget(bytes, max_depth, MAX_NODES_LOCAL)
+}
+
+/// [`decode_prefix`] with an explicit node budget.
+pub fn decode_prefix_budget(
+    bytes: &[u8],
+    max_depth: usize,
+    max_nodes: usize,
+) -> Result<(BencValue, usize), CodecError> {
+    let mut builder = ValueBuilder::new();
+    let consumed = decode_stream_budget(bytes, max_depth, max_nodes, &mut builder)?;
     let val = builder
         .root
         .ok_or_else(|| bencode_err("missing bencode root value"))?;
@@ -155,145 +195,20 @@ pub fn decode_prefix(bytes: &[u8], max_depth: usize) -> Result<(BencValue, usize
 
 /// Decodes a complete Bencode payload, rejecting any trailing bytes.
 pub fn decode(bytes: &[u8], max_depth: usize) -> Result<BencValue, CodecError> {
-    let (val, consumed) = decode_prefix(bytes, max_depth)?;
+    decode_budget(bytes, max_depth, MAX_NODES_LOCAL)
+}
+
+/// [`decode`] with an explicit node budget.
+pub fn decode_budget(
+    bytes: &[u8],
+    max_depth: usize,
+    max_nodes: usize,
+) -> Result<BencValue, CodecError> {
+    let (val, consumed) = decode_prefix_budget(bytes, max_depth, max_nodes)?;
     if consumed < bytes.len() {
         return Err(CodecError::TrailingBytes {
             count: bytes.len() - consumed,
         });
     }
     Ok(val)
-}
-
-fn parse_int(bytes: &[u8], start: usize) -> Result<(i64, usize), CodecError> {
-    let mut pos = start + 1;
-    let neg = byte_at(bytes, pos, "unterminated integer")? == b'-';
-    if neg {
-        pos += 1;
-    }
-    let first = byte_at(bytes, pos, "unterminated integer")?;
-    if !first.is_ascii_digit() {
-        return Err(bencode_err("invalid integer"));
-    }
-    if first == b'0' {
-        pos += 1;
-        if byte_at(bytes, pos, "unterminated integer")? != b'e' {
-            return Err(bencode_err("leading zero in integer"));
-        }
-        return if neg {
-            Err(bencode_err("negative zero integer"))
-        } else {
-            Ok((0, pos + 1))
-        };
-    }
-    let mut acc: i64 = 0;
-    loop {
-        let b = byte_at(bytes, pos, "unterminated integer")?;
-        if b == b'e' {
-            return Ok((acc, pos + 1));
-        }
-        if !b.is_ascii_digit() {
-            return Err(bencode_err("invalid integer digit"));
-        }
-        let d = i64::from(b - b'0');
-        acc = acc
-            .checked_mul(10)
-            .and_then(|v| {
-                if neg {
-                    v.checked_sub(d)
-                } else {
-                    v.checked_add(d)
-                }
-            })
-            .ok_or_else(|| bencode_err("integer overflow"))?;
-        pos += 1;
-    }
-}
-
-fn parse_bytes(bytes: &[u8], start: usize) -> Result<(&[u8], usize), CodecError> {
-    let mut pos = start;
-    let mut acc: usize = 0;
-    loop {
-        let b = byte_at(bytes, pos, "unterminated byte string length")?;
-        if b == b':' {
-            pos += 1;
-            break;
-        }
-        if !b.is_ascii_digit() {
-            return Err(bencode_err("invalid byte string length"));
-        }
-        if pos == start + 1 && acc == 0 {
-            return Err(bencode_err("leading zero in byte string length"));
-        }
-        acc = acc
-            .checked_mul(10)
-            .and_then(|v| v.checked_add(usize::from(b - b'0')))
-            .ok_or(CodecError::TooLarge { max: MAX_STR_LEN })?;
-        if acc > MAX_STR_LEN {
-            return Err(CodecError::TooLarge { max: MAX_STR_LEN });
-        }
-        pos += 1;
-    }
-    let end = pos
-        .checked_add(acc)
-        .ok_or(CodecError::TooLarge { max: MAX_STR_LEN })?;
-    let slice = bytes
-        .get(pos..end)
-        .ok_or(CodecError::UnexpectedEof("truncated byte string"))?;
-    Ok((slice, end))
-}
-
-enum BuildFrame {
-    List(Vec<BencValue>),
-    Dict(BTreeMap<Vec<u8>, BencValue>, Option<Vec<u8>>),
-}
-
-struct ValueBuilder {
-    stack: Vec<BuildFrame>,
-    root: Option<BencValue>,
-}
-
-impl ValueBuilder {
-    fn push_value(&mut self, val: BencValue) -> Result<(), CodecError> {
-        match self.stack.last_mut() {
-            Some(BuildFrame::List(items)) => items.push(val),
-            Some(BuildFrame::Dict(map, key)) => {
-                let k = key.take().ok_or_else(|| bencode_err("missing dict key"))?;
-                map.insert(k, val);
-            }
-            None => self.root = Some(val),
-        }
-        Ok(())
-    }
-}
-
-impl BencVisitor for ValueBuilder {
-    fn on_event(&mut self, event: BencEvent<'_>, _span: Range<usize>) -> Result<(), CodecError> {
-        match event {
-            BencEvent::Int(n) => self.push_value(BencValue::Int(n)),
-            BencEvent::Bytes(b) => self.push_value(BencValue::Bytes(b.to_vec())),
-            BencEvent::StartList => {
-                self.stack.push(BuildFrame::List(Vec::new()));
-                Ok(())
-            }
-            BencEvent::EndList => match self.stack.pop() {
-                Some(BuildFrame::List(items)) => self.push_value(BencValue::List(items)),
-                _ => Err(bencode_err("unexpected end of list")),
-            },
-            BencEvent::StartDict => {
-                self.stack.push(BuildFrame::Dict(BTreeMap::new(), None));
-                Ok(())
-            }
-            BencEvent::DictKey(k) => match self.stack.last_mut() {
-                Some(BuildFrame::Dict(_, key)) => {
-                    *key = Some(k.to_vec());
-                    Ok(())
-                }
-                _ => Err(bencode_err("unexpected dict key")),
-            },
-            BencEvent::EndDict => match self.stack.pop() {
-                Some(BuildFrame::Dict(map, None)) => self.push_value(BencValue::Dict(map)),
-                _ => Err(bencode_err("unexpected end of dict")),
-            },
-        }
-    }
 }

@@ -6,6 +6,8 @@ use crate::bencode::{BencValue as V, MAX_DEPTH_DEFAULT};
 use crate::{CodecError, SocketAddr4, SocketAddr6, Style, bitfield::Bitfield};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod stream;
+
 type Dict = BTreeMap<Vec<u8>, V>;
 type Res<T> = Result<T, CodecError>;
 macro_rules! dict {
@@ -174,10 +176,6 @@ pub fn encode(d: &ResumeData, style: Style) -> Vec<u8> {
         b"priority" => vlist(&d.file_priorities, |&p| V::Int(p.into())); b"name" => vs(&d.name);
         b"peers2" => vlist(&d.peers_v4, |p| ep(&p.addr.ip, p.addr.port, p.flags));
         b"peers2_6" => vlist(&d.peers_v6, |p| ep(&p.addr.ip, p.addr.port, p.flags));
-        b"progress" => has_p.then(|| dict! {
-            b"mtimes" => vlist(&d.mtimes, |&t| V::Int(t));
-            b"pieces" => d.pieces.as_ref().map(b2b); b"blocks" => d.blocks.as_ref().map(b2b)
-        });
         b"ratio_limit" => d.ratio_limit.map(|r| dict! {
             b"ratio_limit" => r.ratio_limit.filter(|x| x.is_finite()).map(fmt6);
             b"ratio_mode" => vi(r.ratio_mode)
@@ -187,7 +185,12 @@ pub fn encode(d: &ResumeData, style: Style) -> Vec<u8> {
         })
     };
     crate::compat::convert_benc_outgoing(&mut val, style);
-    crate::bencode::encode(&val)
+    let progress = has_p.then_some(stream::Progress {
+        mtimes: &d.mtimes,
+        pieces: d.pieces.as_ref(),
+        blocks: d.blocks.as_ref(),
+    });
+    stream::encode_with_progress(&val, progress)
 }
 fn g<'a>(d: &'a Dict, k: &[u8]) -> Option<&'a V> {
     d.get(k)
@@ -238,14 +241,6 @@ fn raw_to_bf(n: Option<usize>, v: Option<&V>, kw: bool) -> Res<Option<Bitfield>>
         }
     }
     Ok(Some(bf))
-}
-fn b2b(bf: &Bitfield) -> V {
-    let b = match (bf.has_none(), bf.has_all(), bf.is_empty()) {
-        (true, _, _) | (_, false, true) => b"none".to_vec(),
-        (_, true, _) => b"all".to_vec(),
-        _ => bf.raw(),
-    };
-    V::Bytes(b)
 }
 fn tc_item(val: &V, cap: usize) -> Res<i64> {
     let Some(ll) = val.as_list() else {
