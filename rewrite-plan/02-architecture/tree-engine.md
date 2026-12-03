@@ -1,26 +1,26 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`227` `.rs` files, `41,093`L, `W2..W6`) and the Grand Workspace
-Rollup across all `5+1` crates (`440` `.rs` files, `77,946`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`256` `.rs` files, `44,214`L, `W2..W6`) and the Grand Workspace
+Rollup across all `5+1` crates (`469` `.rs` files, `81,067`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md). [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown
 files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `440` `.rs` Files, `77,946`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `469` `.rs` Files, `81,067`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 12 | 76 | 12,274 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 155 | 53 | 19 | 227 | 41,093 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 54 | 19 | 256 | 44,214 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 7 | 57 | 9,053 |
-| **Product Subtotal** | — | — | **238** | **84** | **38** | **360** | **62,420** |
+| **Product Subtotal** | — | — | **266** | **85** | **38** | **389** | **65,541** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **312** | **90** | **38** | **440** | **77,946** |
+| **Grand Total** | — | **5+1 crates** | **340** | **91** | **38** | **469** | **81,067** |
 
-## 2. `crates/tr-engine` (`155` src + `53` unit + `19` integ = `227` `.rs`, `41,093`L, `W2..W6`)
+## 2. `crates/tr-engine` (`183` src + `54` unit + `19` integ = `256` `.rs`, `44,214`L, `W2..W6`)
 
 Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
 and `W6` = `1` (`80`L).
@@ -254,7 +254,36 @@ and `W6` = `1` (`80`L).
 | `src/peer/mgr/tests.rs` | Unit: 14B counts & 950 troll strikes (H1) | W4 | 84 |
 | `src/peer/wire/slow_peer_tests.rs` | Unit: 12 slow peers vs UploadCredit (H1) | W4 | 49 |
 | `src/peer/utp/mux/tests.rs` | Unit: uTP throughput & 48-peer ooo (H1) | W4 | 214 |
-| **Total (`227`)** | **155 src (28,659L) + 53 unit (8,714L) + 19 integ (3,720L)** | **W2–W6** | **41,093** |
+| `src/session/actor_boot.rs` | H2 session split (H2) | W5 | 87 |
+| `src/session/actor_dial_pieces.rs` | H2 session split (H2) | W5 | 30 |
+| `src/session/actor_dial_refill.rs` | H2 session split (H2) | W5 | 123 |
+| `src/session/actor_discovery_seed.rs` | H2 session split (H2) | W5 | 76 |
+| `src/session/actor_fetch_pump.rs` | H2 session split (H2) | W5 | 142 |
+| `src/session/actor_layout.rs` | H2 session split (H2) | W5 | 121 |
+| `src/session/actor_local_dht.rs` | H2 session split (H2) | W5 | 50 |
+| `src/session/actor_network_ingress.rs` | H2 session split (H2) | W5 | 66 |
+| `src/session/actor_peer_catalog.rs` | H2 session split (H2) | W5 | 86 |
+| `src/session/actor_rebind.rs` | H2 session split (H2) | W5 | 99 |
+| `src/session/actor_transfer_done.rs` | H2 session split (H2) | W5 | 151 |
+| `src/session/actor_verify_post.rs` | H2 session split (H2) | W5 | 103 |
+| `src/session/actor_view_row.rs` | H2 session split (H2) | W5 | 100 |
+| `src/session/actor_view_tests.rs` | Unit: torrent_get chunk, O(1) left, rate, DND (H2) | W5 | 266 |
+| `src/session/actor_view_tracker.rs` | H2 session split (H2) | W5 | 71 |
+| `src/session/actor_wire_choke.rs` | H2 session split (H2) | W5 | 172 |
+| `src/session/actor_work.rs` | H2 session split (H2) | W5 | 157 |
+| `src/session/cmd_torrent_trackers_splice.rs` | H2 session split (H2) | W5 | 115 |
+| `src/session/cmd_torrent_wire_job.rs` | H2 session split (H2) | W5 | 122 |
+| `src/session/init_hash.rs` | H2 session split (H2) | W5 | 84 |
+| `src/session/init_layout.rs` | H2 session split (H2) | W5 | 87 |
+| `src/session/io_faults.rs` | H2 session split (H2) | W5 | 41 |
+| `src/session/layout_queue.rs` | H2 session split (H2) | W5 | 53 |
+| `src/session/listeners_pending.rs` | H2 session split (H2) | W5 | 157 |
+| `src/session/on_peer_tick.rs` | H2 session split (H2) | W5 | 214 |
+| `src/session/peer_strikes.rs` | H2 session split (H2) | W5 | 41 |
+| `src/session/scripts_cache.rs` | H2 session split (H2) | W5 | 55 |
+| `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
+| `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
+| **Total (`256`)** | **183 src (31,514L) + 54 unit (8,980L) + 19 integ (3,720L)** | **W2–W6** | **44,214** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx

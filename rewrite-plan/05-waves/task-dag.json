@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 440,
-    "loc_budget": 77946,
+    "rs_files": 469,
+    "loc_budget": 81067,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2294,6 +2294,122 @@
         {
           "path": "crates/tr-engine/src/session/session_privacy_tests.rs",
           "loc": 75
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_boot.rs",
+          "loc": 87
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_dial_pieces.rs",
+          "loc": 30
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_dial_refill.rs",
+          "loc": 123
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_discovery_seed.rs",
+          "loc": 76
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_fetch_pump.rs",
+          "loc": 142
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_layout.rs",
+          "loc": 121
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_local_dht.rs",
+          "loc": 50
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_network_ingress.rs",
+          "loc": 66
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_peer_catalog.rs",
+          "loc": 86
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_rebind.rs",
+          "loc": 99
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_transfer_done.rs",
+          "loc": 151
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_verify_post.rs",
+          "loc": 103
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_view_row.rs",
+          "loc": 100
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_view_tests.rs",
+          "loc": 266
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_view_tracker.rs",
+          "loc": 71
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_wire_choke.rs",
+          "loc": 172
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_work.rs",
+          "loc": 157
+        },
+        {
+          "path": "crates/tr-engine/src/session/cmd_torrent_trackers_splice.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-engine/src/session/cmd_torrent_wire_job.rs",
+          "loc": 122
+        },
+        {
+          "path": "crates/tr-engine/src/session/init_hash.rs",
+          "loc": 84
+        },
+        {
+          "path": "crates/tr-engine/src/session/init_layout.rs",
+          "loc": 87
+        },
+        {
+          "path": "crates/tr-engine/src/session/io_faults.rs",
+          "loc": 41
+        },
+        {
+          "path": "crates/tr-engine/src/session/layout_queue.rs",
+          "loc": 53
+        },
+        {
+          "path": "crates/tr-engine/src/session/listeners_pending.rs",
+          "loc": 157
+        },
+        {
+          "path": "crates/tr-engine/src/session/on_peer_tick.rs",
+          "loc": 214
+        },
+        {
+          "path": "crates/tr-engine/src/session/peer_strikes.rs",
+          "loc": 41
+        },
+        {
+          "path": "crates/tr-engine/src/session/scripts_cache.rs",
+          "loc": 55
+        },
+        {
+          "path": "crates/tr-engine/src/session/shutdown_util.rs",
+          "loc": 55
+        },
+        {
+          "path": "crates/tr-engine/src/session/timers_webseed.rs",
+          "loc": 197
         }
       ],
       "owns_non_rust": [],
