@@ -60,10 +60,7 @@ pub(super) async fn boot_load_torrents(
     handle: &tr_engine::EngineHandle,
     paused: bool,
 ) -> Result<usize, EngineError> {
-    handle
-        .load_torrents(paused)
-        .await
-        .map_err(EngineError::from)
+    handle.load_torrents(paused).await
 }
 
 /// A zero-byte `settings.json` is a torn write; reload must not reset to defaults.

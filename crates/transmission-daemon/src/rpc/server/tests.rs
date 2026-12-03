@@ -14,7 +14,7 @@ use super::{CONNECTION_LIMIT, PER_IP_LIMIT, has_capacity, release};
 #[test]
 fn per_ip_cap_is_eight_and_total_cap_bounds_accepts() {
     assert_eq!(PER_IP_LIMIT, 8);
-    assert!(PER_IP_LIMIT < CONNECTION_LIMIT);
+    const { assert!(PER_IP_LIMIT < CONNECTION_LIMIT) };
     assert!(has_capacity(CONNECTION_LIMIT - 1));
     assert!(!has_capacity(CONNECTION_LIMIT));
 }
