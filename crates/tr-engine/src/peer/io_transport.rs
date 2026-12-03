@@ -1,17 +1,13 @@
 //! TCP, proxy and uTP stream adapters for handshakes and peer I/O.
 
-use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use bytes::Bytes;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::error::TrySendError;
-use tokio::time::Sleep;
 
 use crate::error::EngineError;
 use crate::net::bind::{BindAddresses, connect_tcp};
@@ -19,12 +15,15 @@ use crate::net::dns;
 use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
 use crate::net::{FamilyPolicy, IpFamily};
-use crate::peer::utp::{UtpCommand, UtpStream};
+use crate::peer::utp::UtpStream;
 use crate::peer::{PeerAddr, TransportKind};
 use crate::spawner::DnsProcPool;
 
+#[path = "io_utp.rs"]
+mod io_utp;
+use io_utp::UtpIo;
+
 pub(super) const IO_CHUNK: usize = 64 * 1024;
-const UTP_RETRY: Duration = Duration::from_millis(5);
 
 trait TcpIo: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> TcpIo for T {}
@@ -140,6 +139,19 @@ impl PeerTransport {
         }
     }
 
+    /// Zero-copy write of a shared buffer; uTP slices it, TCP writes the slice.
+    pub(super) fn poll_write_bytes(
+        &mut self,
+        cx: &mut Context<'_>,
+        bytes: &Bytes,
+    ) -> Poll<io::Result<usize>> {
+        match &mut self.0 {
+            Transport::Tcp(s) => Pin::new(s).poll_write(cx, bytes),
+            Transport::Proxy(s) => Pin::new(s).poll_write(cx, bytes),
+            Transport::Utp(s) => s.poll_write_bytes(cx, bytes),
+        }
+    }
+
     pub(super) fn poll_drained(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         match &mut self.0 {
             Transport::Utp(io) => io.poll_drained(cx),
@@ -196,105 +208,5 @@ impl AsyncWrite for PeerTransport {
                 s.write_retry.poll_result(cx, result)
             }
         }
-    }
-}
-
-#[derive(Default)]
-struct Retry(Option<Pin<Box<Sleep>>>);
-
-impl Retry {
-    fn waiting(&mut self, cx: &mut Context<'_>) -> bool {
-        let busy = self
-            .0
-            .as_mut()
-            .is_some_and(|d| d.as_mut().poll(cx).is_pending());
-        if !busy {
-            self.0 = None;
-        }
-        busy
-    }
-
-    fn poll_result(
-        &mut self,
-        cx: &mut Context<'_>,
-        result: Result<(), TrySendError<UtpCommand>>,
-    ) -> Poll<io::Result<()>> {
-        match result {
-            Ok(()) => Poll::Ready(Ok(())),
-            Err(TrySendError::Closed(_)) => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
-            Err(TrySendError::Full(_)) => {
-                let delay = self
-                    .0
-                    .get_or_insert_with(|| Box::pin(tokio::time::sleep(UTP_RETRY)));
-                if delay.as_mut().poll(cx).is_ready() {
-                    self.0 = None;
-                    cx.waker().wake_by_ref();
-                }
-                Poll::Pending
-            }
-        }
-    }
-}
-
-struct UtpIo {
-    stream: UtpStream,
-    chunk: Bytes,
-    drained: bool,
-    drain_retry: Retry,
-    write_retry: Retry,
-}
-
-impl UtpIo {
-    fn new(stream: UtpStream) -> Self {
-        Self {
-            stream,
-            chunk: Bytes::new(),
-            drained: false,
-            drain_retry: Retry::default(),
-            write_retry: Retry::default(),
-        }
-    }
-
-    fn poll_drained(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        if !self.drained {
-            return Poll::Ready(Ok(()));
-        }
-        if self.drain_retry.waiting(cx) {
-            return Poll::Pending;
-        }
-        let result = self.drain_retry.poll_result(cx, self.stream.read_drained());
-        if matches!(result, Poll::Ready(Ok(()))) {
-            self.drained = false;
-        }
-        result
-    }
-
-    fn poll_read(&mut self, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
-        if buf.remaining() == 0 {
-            return Poll::Ready(Ok(()));
-        }
-        std::task::ready!(self.poll_drained(cx))?;
-        if self.chunk.is_empty() {
-            let next = std::pin::pin!(self.stream.recv());
-            let Some(chunk) = std::task::ready!(next.poll(cx)) else {
-                return Poll::Ready(Ok(()));
-            };
-            self.chunk = chunk;
-        }
-        let len = self.chunk.len().min(buf.remaining());
-        buf.put_slice(&self.chunk.split_to(len));
-        self.drained = self.chunk.is_empty();
-        Poll::Ready(Ok(()))
-    }
-
-    fn poll_write(&mut self, cx: &mut Context<'_>, bytes: &[u8]) -> Poll<io::Result<usize>> {
-        if self.write_retry.waiting(cx) {
-            return Poll::Pending;
-        }
-        let part = bytes.get(..bytes.len().min(IO_CHUNK)).unwrap_or_default();
-        let write = self.stream.try_write(Bytes::copy_from_slice(part));
-        self.write_retry
-            .poll_result(cx, write)
-            .map_ok(|()| part.len())
     }
 }

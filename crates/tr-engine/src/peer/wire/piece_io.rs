@@ -5,16 +5,18 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use tr_codec::CodecError;
-use tr_codec::geometry::{BlockInfo, Location};
+use tr_codec::geometry::BlockInfo;
 
 use crate::disk::cache::{BlockCache, BlockPool, BlockStorage};
 use crate::error::EngineError;
 use crate::torrent::TorrentId;
 
 use super::ltep_state::CLIENT_REQUEST_LIMIT;
+use super::piece_geom::{block_requests, copy_fragment, invalid, request_location};
 use super::{BlockRequest, PeerWire};
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
+const MAX_PARTIAL_BLOCKS: usize = 64;
 const REQUEST_TIMEOUT_MS: u64 = REQUEST_TIMEOUT.as_secs() * 1_000;
 
 /// One reactor's shared block budget, cache and access to the torrent's files.
@@ -127,6 +129,15 @@ impl PieceIo {
         Ok(true)
     }
 
+    /// A remote choke drops every outstanding request unless Fast Extension keeps them alive.
+    /// Returns the dropped requests so the caller can re-plan them.
+    pub fn on_remote_choke(&mut self, wire: &PeerWire) -> Vec<BlockRequest> {
+        if wire.remote_flags.fext {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.requests).into_keys().collect()
+    }
+
     pub fn cancel(&mut self, request: BlockRequest) -> bool {
         self.requests.remove(&request).is_some()
     }
@@ -211,6 +222,9 @@ impl PieceIo {
             pool.release_bytes(block_size as usize);
             combined.freeze()
         } else {
+            if self.partial.len() >= MAX_PARTIAL_BLOCKS {
+                return Err(invalid().into());
+            }
             pool.reserve_bytes(data.len())?;
             self.partial
                 .insert(loc.block, Fragment(loc.block_offset, data));
@@ -253,42 +267,4 @@ impl PieceIo {
         }
         self.requests.clear();
     }
-}
-
-fn request_location(geometry: BlockInfo, r: BlockRequest) -> Result<Location, CodecError> {
-    let end = r.offset.checked_add(r.length).ok_or_else(invalid)?;
-    if r.length == 0 || r.length > BlockInfo::BLOCK_SIZE || end > geometry.piece_size_at(r.piece) {
-        return Err(invalid());
-    }
-    Ok(geometry.piece_loc(r.piece, r.offset, 0))
-}
-
-fn copy_fragment(dst: &mut [u8], offset: u32, data: &[u8]) -> Result<(), CodecError> {
-    let start = offset as usize;
-    let range = start..start.saturating_add(data.len());
-    dst.get_mut(range)
-        .ok_or_else(invalid)?
-        .copy_from_slice(data);
-    Ok(())
-}
-
-fn block_requests(geometry: BlockInfo, block: u32) -> [Option<BlockRequest>; 2] {
-    let (start, total) = (geometry.block_loc(block), geometry.block_size_at(block));
-    let cap = geometry
-        .piece_size_at(start.piece)
-        .saturating_sub(start.piece_offset);
-    let (first, rest) = (total.min(cap), total - total.min(cap));
-    let req = |p, o, l| BlockRequest {
-        piece: p,
-        offset: o,
-        length: l,
-    };
-    [
-        (first != 0).then_some(req(start.piece, start.piece_offset, first)),
-        (rest != 0).then_some(req(start.piece.saturating_add(1), 0, rest)),
-    ]
-}
-
-fn invalid() -> CodecError {
-    CodecError::Invalid("invalid piece block range".into())
 }

@@ -11,9 +11,15 @@ use crate::peer::utp::conn::{Connection, Outcome};
 use crate::peer::utp::pkt::{Header, Packet, PacketKind};
 use crate::peer::utp::{
     MAX_UTP_CONNECTIONS, UTP_IN_FLIGHT_LIMIT, UtpCommand, UtpCommandRx, UtpCommandTx,
-    UtpConnectionId, UtpEvent, UtpMux, UtpStream, command_channel,
+    UtpConnectionId, UtpEvent, UtpMux as _, UtpStream, command_channel,
 };
 use crate::seams::RngMode;
+
+mod helper;
+mod mux_trait;
+#[cfg(test)]
+mod tests;
+use helper::{ResetLimiter, endpoint_valid};
 
 struct Slot {
     connection: Connection,
@@ -31,6 +37,8 @@ pub struct Mux {
     routes: BTreeMap<(SocketAddr, u16), UtpConnectionId>,
     events: Vec<UtpEvent>,
     readable: BTreeSet<UtpConnectionId>,
+    dirty: BTreeSet<UtpConnectionId>,
+    resets: ResetLimiter,
     next_id: u64,
     buffered: usize,
     now: u64,
@@ -49,6 +57,8 @@ impl Mux {
             routes: BTreeMap::new(),
             events: Vec::new(),
             readable: BTreeSet::new(),
+            dirty: BTreeSet::new(),
+            resets: ResetLimiter::default(),
             next_id: 0,
             buffered: 0,
             now: 0,
@@ -105,8 +115,13 @@ impl Mux {
                     _ => slot.connection.recv_cid == cid,
                 });
             if accepts {
-                let outcome =
-                    self.apply(id, |conn, _, now, room| conn.on_packet(packet, now, room));
+                let outcome = self.apply(id, |conn, udp, now, room| {
+                    let outcome = conn.on_packet(packet, now, room);
+                    if outcome == Outcome::Active {
+                        conn.pump(udp, now, room);
+                    }
+                    outcome
+                });
                 self.report(id, outcome.unwrap_or(Outcome::Closed));
                 return true;
             }
@@ -121,7 +136,7 @@ impl Mux {
                 }
             }
             PacketKind::Syn | PacketKind::Reset => {}
-            _ if self.enabled => {
+            _ if self.enabled && self.resets.allow(self.now) => {
                 self.udp
                     .try_send(source, &Packet::reset_for(packet.header, self.now));
             }
@@ -132,8 +147,14 @@ impl Mux {
 
     pub fn issue_deferred_acks(&mut self) {
         let room = UTP_IN_FLIGHT_LIMIT - self.buffered;
-        for slot in self.connections.values_mut() {
+        for id in std::mem::take(&mut self.dirty) {
+            let Some(slot) = self.connections.get_mut(&id) else {
+                continue;
+            };
             slot.connection.issue_ack(&self.udp, self.now, room);
+            if slot.connection.ack_wanted() {
+                self.dirty.insert(id);
+            }
         }
     }
 
@@ -145,8 +166,8 @@ impl Mux {
         self.now = self.now.max(now);
         let id = command.conn_id;
         let result = self
-            .apply(id, |conn, _, now, room| {
-                conn.command(&command.command, now, room)
+            .apply(id, |conn, udp, now, room| {
+                conn.command(&command.command, udp, now, room)
             })
             .unwrap_or_else(|| Err(io::ErrorKind::NotConnected.into()));
         if let Err(error) = result {
@@ -166,12 +187,7 @@ impl Mux {
     }
 
     fn valid(&self, remote: SocketAddr) -> bool {
-        self.family.allows_addr(remote)
-            && remote.port() != 0
-            && !remote.ip().is_unspecified()
-            && !remote.ip().is_multicast()
-            && !matches!(remote, SocketAddr::V6(addr) if addr.ip().to_ipv4_mapped().is_some())
-            && !matches!(remote, SocketAddr::V4(addr) if addr.ip().is_broadcast())
+        self.family.allows_addr(remote) && endpoint_valid(remote)
     }
 
     fn routes_free(&self, remote: SocketAddr, cid: u16) -> bool {
@@ -246,6 +262,9 @@ impl Mux {
                 if slot.connection.deliver() {
                     self.readable.insert(id);
                 }
+                if slot.connection.ack_wanted() {
+                    self.dirty.insert(id);
+                }
             }
             return;
         }
@@ -255,6 +274,7 @@ impl Mux {
             self.routes.remove(&(conn.remote, conn.send_cid));
             self.buffered -= conn.buffered();
             self.readable.remove(&id);
+            self.dirty.remove(&id);
             self.events.push(match outcome {
                 Outcome::Reset => UtpEvent::Reset(id),
                 Outcome::TimedOut => UtpEvent::TimedOut(id),
@@ -267,31 +287,5 @@ impl Mux {
         if let Some(outcome) = self.apply(id, Connection::tick) {
             self.report(id, outcome);
         }
-    }
-}
-
-impl UtpMux for Mux {
-    fn tick(&mut self, now_ms: u64) {
-        self.now = self.now.max(now_ms);
-        let ids: Vec<_> = self.connections.keys().copied().collect();
-        for id in ids {
-            self.tick_connection(id);
-        }
-    }
-
-    fn drain_events(&mut self) -> Vec<UtpEvent> {
-        let mut events = std::mem::take(&mut self.events);
-        events.extend(
-            std::mem::take(&mut self.readable)
-                .into_iter()
-                .map(UtpEvent::Readable),
-        );
-        events
-    }
-
-    fn utp_read_drained(&mut self, conn_id: UtpConnectionId) {
-        self.apply(conn_id, |conn, _, _, _| conn.read_drained());
-        self.report(conn_id, Outcome::Active);
-        self.apply(conn_id, Connection::issue_ack);
     }
 }

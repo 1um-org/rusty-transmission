@@ -7,13 +7,22 @@ use crate::peer::utp::reorder::SentPacket;
 
 const KEEPALIVE_MS: u64 = 29_000;
 const ZERO_WINDOW_MS: u64 = 15_000;
-const MAX_SEND_PER_TICK: usize = 4;
+const MAX_SEND_PER_TICK: usize = 32;
 
 impl Connection {
     pub(in crate::peer::utp) fn issue_ack(&mut self, udp: &UdpTx, now: u64, room: usize) {
         let reopened = self.last_window == Some(0) && self.rx.window().min(room) > 0;
         if self.ack_pending || (reopened && !matches!(self.phase, Phase::SynSent(_))) {
             self.send(udp, PacketKind::State, self.tx.next, &[], now, room);
+        }
+    }
+
+    /// Send queued data immediately, bounded by cwnd, remote window and a per-call burst.
+    pub(in crate::peer::utp) fn pump(&mut self, udp: &UdpTx, now: u64, room: usize) {
+        for _ in 0..MAX_SEND_PER_TICK {
+            if !self.send_data(udp, now, room) {
+                break;
+            }
         }
     }
 
@@ -182,7 +191,11 @@ impl Connection {
         } else {
             &[]
         };
-        let window = self.rx.window().min(room);
+        let window = self
+            .rx
+            .window()
+            .min(room)
+            .min(self.rx_cap().saturating_sub(self.rx.bytes()));
         let header = Header {
             kind,
             connection_id: if kind == PacketKind::Syn {

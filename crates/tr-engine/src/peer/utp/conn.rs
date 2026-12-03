@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 
 use bytes::Bytes;
 
+use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::congestion::{Congestion, MtuSearch};
 use crate::peer::utp::pkt::{HEADER_LEN, Header, Packet, PacketKind, timestamp, udp_mtu};
 use crate::peer::utp::reorder::{ReceiveQueue, SendQueue};
@@ -12,6 +13,9 @@ use crate::peer::utp::{UtpStreamCmd, UtpStreamFeed};
 
 #[path = "conn_send.rs"]
 mod conn_send;
+
+const PRE_HANDSHAKE_RX_CAP: usize = 64 * 1024;
+const POST_HANDSHAKE_RX_CAP: usize = 256 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -48,6 +52,8 @@ pub(super) struct Connection {
     reply_delay: u32,
     ack_pending: bool,
     last_window: Option<usize>,
+    /// Set once the three-way handshake completed; gates Linger packet handling.
+    established: bool,
 }
 
 impl Connection {
@@ -97,6 +103,21 @@ impl Connection {
             reply_delay,
             ack_pending: incoming.is_some(),
             last_window: None,
+            established: false,
+        }
+    }
+
+    /// True while an ACK or window update is still owed to the peer.
+    pub fn ack_wanted(&self) -> bool {
+        self.ack_pending || self.last_window == Some(0)
+    }
+
+    /// Per-connection receive budget: small until the peer completes the handshake.
+    fn rx_cap(&self) -> usize {
+        if matches!(self.phase, Phase::SynReceived(_)) {
+            PRE_HANDSHAKE_RX_CAP
+        } else {
+            POST_HANDSHAKE_RX_CAP
         }
     }
 
@@ -104,9 +125,19 @@ impl Connection {
         self.rx.bytes() + self.tx.bytes()
     }
 
-    pub fn command(&mut self, command: &UtpStreamCmd, now: u64, room: usize) -> io::Result<()> {
+    pub fn command(
+        &mut self,
+        command: &UtpStreamCmd,
+        udp: &UdpTx,
+        now: u64,
+        room: usize,
+    ) -> io::Result<()> {
         match command {
-            UtpStreamCmd::Write(bytes) => return self.write(bytes.clone(), room),
+            UtpStreamCmd::Write(bytes) => {
+                self.write(bytes.clone(), room)?;
+                self.pump(udp, now, room);
+                return Ok(());
+            }
             UtpStreamCmd::Close => self.close(now),
             UtpStreamCmd::ReadDrained => self.read_drained(),
         }
@@ -155,6 +186,10 @@ impl Connection {
             }
             _ => {}
         }
+        // A closed-before-handshake lingering entry accepts nothing but Reset/Syn.
+        if matches!(self.phase, Phase::Linger(_)) && !self.established {
+            return Outcome::Active;
+        }
         if matches!(self.phase, Phase::SynSent(_)) {
             if header.kind != PacketKind::State
                 || self.tx.sent.front().is_none_or(|syn| syn.seq != header.ack)
@@ -163,18 +198,24 @@ impl Connection {
             }
             self.rx = ReceiveQueue::new(header.seq);
             self.phase = Phase::Established;
+            self.established = true;
             self.on_ack(packet, now);
             return Outcome::Connected;
         }
         let before = self.tx.bytes();
         let acked = self.on_ack(packet, now);
         match self.phase {
-            Phase::SynReceived(_) if acked => self.phase = Phase::Established,
+            Phase::SynReceived(_) if acked => {
+                self.phase = Phase::Established;
+                self.established = true;
+            }
             Phase::Closing(Some(_)) if acked => self.phase = Phase::Closing(None),
             Phase::SynReceived(_) | Phase::Closing(Some(_)) => return Outcome::Active,
             _ => {}
         }
-        let room = room.saturating_add(before - self.tx.bytes());
+        let room = room
+            .saturating_add(before - self.tx.bytes())
+            .min(self.rx_cap().saturating_sub(self.rx.bytes()));
         if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
             self.rx.insert(
                 header.seq,

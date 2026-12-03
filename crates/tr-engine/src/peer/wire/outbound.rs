@@ -2,18 +2,25 @@
 
 use std::collections::VecDeque;
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use tokio::sync::mpsc::error::TrySendError;
 use tr_codec::CodecError;
 use tr_codec::wire::MAX_LTEP_FRAME_LEN;
-use tr_codec::wire::bt_msg::{BLOCK_SIZE, BtMsg, encode};
+use tr_codec::wire::bt_msg::{BtMsg, encode};
 
 use crate::peer::{PeerConnectionId, PeerIoCommand, PeerIoMailbox};
 
-use super::ltep_state::{ExtensionKind, LtepFrame};
+use super::delivery::{Delivery, check_piece_length, invalid};
+use super::ltep_state::LtepFrame;
+use super::queued::QueuedFrame;
 use super::{PeerWire, UploadCredit, WireOptions};
 
 pub const MAX_QUEUED_FRAMES: usize = 64;
+/// Per-peer cap on piece bytes across `Outbound` and in-flight transport writes.
+/// Control frames are never charged, so a capped peer cannot block them.
+pub const PEER_UPLOAD_CAP: usize = 256 * 1024;
+const CONTROL_RESERVE: usize = 32;
+const STALL_DROP_MS: u64 = 30_000;
 const MAX_QUEUED_BYTES: usize = 2 * MAX_LTEP_FRAME_LEN;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,44 +38,13 @@ pub enum FlushStatus {
     Closed,
 }
 
-#[derive(Clone, Copy)]
-enum Delivery {
-    Normal,
-    Choke(bool),
-    Interested(bool),
-    Dht,
-    Fast,
-    Extension(u8, ExtensionKind),
-}
-
-impl Delivery {
-    fn allowed(self, wire: &PeerWire, options: WireOptions) -> bool {
-        match self {
-            Self::Dht => wire.allows_dht(options.dht_enabled),
-            Self::Fast => wire.remote_flags.fext,
-            Self::Extension(id, kind) => kind.allowed(id, wire, options),
-            _ => true,
-        }
-    }
-}
-
-struct QueuedFrame {
-    header: Bytes,
-    piece: Bytes,
-    delivery: Delivery,
-}
-
-impl QueuedFrame {
-    fn len(&self) -> usize {
-        self.header.len() + self.piece.len()
-    }
-}
-
-/// Session-side FIFO. The shared ledger accounts for wire bytes queued here and in the transport.
+/// Session-side FIFO. Piece bytes queued here and in the transport are charged to the shared ledger.
 pub struct Outbound {
     peer: PeerConnectionId,
     queued: VecDeque<QueuedFrame>,
     bytes: usize,
+    credited_bytes: usize,
+    blocked_since: Option<u64>,
 }
 
 impl Outbound {
@@ -77,7 +53,15 @@ impl Outbound {
             peer,
             queued: VecDeque::new(),
             bytes: 0,
+            credited_bytes: 0,
+            blocked_since: None,
         }
+    }
+
+    /// True when the transport mailbox has refused frames for `STALL_DROP_MS`.
+    pub fn stalled(&self, now_ms: u64) -> bool {
+        self.blocked_since
+            .is_some_and(|since| now_ms.saturating_sub(since) >= STALL_DROP_MS)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -199,30 +183,40 @@ impl Outbound {
         while let Some(frame) = self.queued.front() {
             if !frame.delivery.allowed(wire, options) {
                 if let Some(frame) = self.pop() {
-                    credit.release(self.peer, frame.len());
+                    credit.release(self.peer, frame.credit_len());
                 }
                 continue;
             }
-            let permits = match mailbox.try_reserve_many(1 + usize::from(!frame.piece.is_empty())) {
+            // Pieces send header and payload as two adjacent writes; the payload `Bytes`
+            // is never copied. Both permits are held so the pair is never split.
+            let mut permits = match mailbox.try_reserve_many(1) {
                 Ok(permits) => permits,
-                Err(TrySendError::Full(())) => return FlushStatus::Backpressure,
+                Err(TrySendError::Full(())) => {
+                    self.blocked_since.get_or_insert(now_ms);
+                    return FlushStatus::Backpressure;
+                }
                 Err(TrySendError::Closed(())) => return FlushStatus::Closed,
             };
+            self.blocked_since = None;
             let Some(frame) = self.pop() else {
                 return FlushStatus::Empty;
             };
-            let header = PeerIoCommand::Write {
-                upload_credit: frame.header.len(),
-                data: frame.header,
-                is_piece: false,
+            let is_piece = frame.credited();
+            let credit_len = frame.credit_len();
+            let data = if is_piece {
+                let mut joined = BytesMut::with_capacity(frame.len());
+                joined.extend_from_slice(&frame.header);
+                joined.extend_from_slice(&frame.piece);
+                joined.freeze()
+            } else {
+                frame.header
             };
-            let piece = (!frame.piece.is_empty()).then(|| PeerIoCommand::Write {
-                upload_credit: frame.piece.len(),
-                data: frame.piece,
-                is_piece: true,
-            });
-            for (permit, message) in permits.zip(std::iter::once(header).chain(piece)) {
-                permit.send(message);
+            if let Some(permit) = permits.next() {
+                permit.send(PeerIoCommand::Write {
+                    data,
+                    upload_credit: credit_len,
+                    is_piece,
+                });
             }
             match frame.delivery {
                 Delivery::Choke(choking) => wire.local_choking = choking,
@@ -236,9 +230,10 @@ impl Outbound {
     }
 
     pub fn discard_pending(&mut self, credit: &mut UploadCredit) {
-        credit.release(self.peer, self.bytes);
+        credit.release(self.peer, self.credited_bytes);
         self.queued.clear();
         self.bytes = 0;
+        self.credited_bytes = 0;
     }
 
     fn enqueue_control(
@@ -270,6 +265,7 @@ impl Outbound {
     fn pop(&mut self) -> Option<QueuedFrame> {
         let frame = self.queued.pop_front()?;
         self.bytes -= frame.len();
+        self.credited_bytes -= frame.credit_len();
         Some(frame)
     }
 
@@ -278,23 +274,20 @@ impl Outbound {
     }
 
     fn push(&mut self, credit: &mut UploadCredit, frame: QueuedFrame) -> QueueStatus {
-        if !self.has_room(frame.len()) || !credit.try_reserve(self.peer, frame.len()) {
+        let charge = frame.credit_len();
+        // Control frames keep a reserve of slots so full piece queues never starve them.
+        let limit = MAX_QUEUED_FRAMES + if charge == 0 { CONTROL_RESERVE } else { 0 };
+        if self.queued.len() >= limit
+            || frame.len() > MAX_QUEUED_BYTES - self.bytes
+            || (charge != 0 && !self.has_room(frame.len()))
+            || charge > PEER_UPLOAD_CAP.saturating_sub(credit.peer_used(self.peer))
+            || !credit.try_reserve(self.peer, charge)
+        {
             return QueueStatus::Backpressure;
         }
         self.bytes += frame.len();
+        self.credited_bytes += charge;
         self.queued.push_back(frame);
         QueueStatus::Queued
     }
-}
-
-fn check_piece_length(len: usize) -> Result<(), CodecError> {
-    match len {
-        0 => Err(invalid("empty piece")),
-        1..=BLOCK_SIZE => Ok(()),
-        _ => Err(CodecError::TooLarge { max: BLOCK_SIZE }),
-    }
-}
-
-fn invalid(message: &str) -> CodecError {
-    CodecError::Invalid(message.into())
 }

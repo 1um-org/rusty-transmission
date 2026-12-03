@@ -1,10 +1,16 @@
 //! Peer-wire state, owned frame events, and session-wide upload reservations.
 
+mod delivery;
 pub mod inbound;
 pub mod ltep_state;
 pub mod outbound;
+mod piece_geom;
 pub mod piece_io;
+mod queued;
+pub mod rates;
 
+#[cfg(test)]
+mod slow_peer_tests;
 #[cfg(test)]
 mod wire_tests;
 

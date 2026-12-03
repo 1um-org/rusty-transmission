@@ -71,8 +71,9 @@ impl PeerIo {
             channels,
             crypto: handshake.crypto,
             prefetched: handshake.buffered,
-            read_allowance: 0,
-            write_allowance: 0,
+            // Initial burst so the first exchange does not wait for a bandwidth grant.
+            read_allowance: IO_CHUNK,
+            write_allowance: IO_CHUNK,
             queued_bytes: 0,
             outbound: VecDeque::new(),
             flushing: false,
@@ -106,10 +107,12 @@ impl PeerIo {
                 }
                 self.command(cmd)?;
             }
-            let output = self
-                .outbound
-                .front()
-                .and_then(|entry| entry.data.get(..entry.data.len().min(self.write_allowance)));
+            let front = self.outbound.front().map(|entry| {
+                entry
+                    .data
+                    .slice(..entry.data.len().min(self.write_allowance))
+            });
+            let output = front.as_ref();
             tokio::select! {
                 command = self.channels.commands.recv() => match command {
                     None | Some(PeerIoCommand::Close) => return Ok(()),
@@ -216,7 +219,7 @@ fn poll_progress(
     flushing: &mut bool,
     read_buf: &mut BytesMut,
     read: usize,
-    output: Option<&[u8]>,
+    output: Option<&Bytes>,
 ) -> Poll<io::Result<Progress>> {
     if let Poll::Ready(Err(error)) = transport.poll_drained(cx) {
         return Poll::Ready(Err(error));
@@ -227,7 +230,7 @@ fn poll_progress(
     }
     if !*flushing
         && let Some(output) = output.filter(|bytes| !bytes.is_empty())
-        && let Poll::Ready(result) = Pin::new(&mut *transport).poll_write(cx, output)
+        && let Poll::Ready(result) = transport.poll_write_bytes(cx, output)
     {
         let bytes = result?;
         if bytes == 0 {
@@ -239,11 +242,9 @@ fn poll_progress(
     let size = read.min(IO_CHUNK);
     if size != 0 {
         if let Some(stream) = transport.tcp_stream_mut() {
-            return poll_tcp_burst(stream, cx, size);
+            return poll_tcp_burst(stream, cx, size, read_buf);
         }
-        if read_buf.capacity() < size {
-            *read_buf = BytesMut::with_capacity(IO_CHUNK);
-        }
+        read_buf.reserve(IO_CHUNK);
         let mut reader = (&mut *transport).take(size as u64);
         let fut = std::pin::pin!(reader.read_buf(read_buf));
         if let Poll::Ready(result) = fut.poll(cx) {
@@ -251,7 +252,6 @@ fn poll_progress(
                 return Poll::Ready(Ok(Progress::Eof));
             }
             let bytes = read_buf.split().freeze();
-            *read_buf = BytesMut::new();
             return Poll::Ready(Ok(Progress::Read(bytes)));
         }
     }
@@ -262,14 +262,15 @@ fn poll_tcp_burst(
     stream: &mut tokio::net::TcpStream,
     cx: &mut Context<'_>,
     limit: usize,
+    buf: &mut BytesMut,
 ) -> Poll<io::Result<Progress>> {
     loop {
         std::task::ready!(stream.poll_read_ready(cx))?;
-        let mut buf = BytesMut::with_capacity(limit);
+        buf.reserve(limit);
         let mut eof = false;
         while buf.len() < limit {
             let rem = limit - buf.len();
-            let mut dst = (&mut buf).limit(rem);
+            let mut dst = (&mut *buf).limit(rem);
             match stream.try_read_buf(&mut dst) {
                 Ok(0) => {
                     eof = true;
@@ -281,7 +282,7 @@ fn poll_tcp_burst(
             }
         }
         if !buf.is_empty() {
-            return Poll::Ready(Ok(Progress::Read(buf.freeze())));
+            return Poll::Ready(Ok(Progress::Read(buf.split().freeze())));
         }
         if eof {
             return Poll::Ready(Ok(Progress::Eof));
