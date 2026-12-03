@@ -23,15 +23,16 @@ use crate::peer::wire::piece_io::PieceIo;
 use crate::peer::wire::{PeerWire, UploadCredit, WireEvent, WireOptions};
 use crate::peer::{
     BlockRequest, PeerConnection, PeerConnectionId, PeerIoCommand, PeerIoEvent, PeerIoEventSender,
-    PeerIoMailbox, PeerSource, peer_io_channels,
+    PeerIoMailbox, peer_io_channels,
 };
 use crate::spawner::ReactorTasks;
-use crate::torrent::peers_stats::{PeerSourceCounts, SwarmStats};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::{TorrentId, TorrentState};
 
 #[path = "on_peer_outbound.rs"]
 mod on_peer_outbound;
+#[path = "on_peer_tick.rs"]
+mod on_peer_tick;
 #[path = "on_peer_wire.rs"]
 mod on_peer_wire;
 pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
@@ -52,6 +53,7 @@ pub struct ActivePeer {
     input: BytesMut,
     outbound: Outbound,
     pub(crate) uploads: BTreeSet<BlockRequest>,
+    pub(crate) rates: on_peer_tick::PeerRates,
     pex: PexPeerState,
     mailbox: PeerIoMailbox,
     abort: Box<dyn FnOnce() + Send>,
@@ -143,6 +145,7 @@ impl PeerBook {
                 pex: PexPeerState::new(),
                 mailbox,
                 uploads: BTreeSet::new(),
+                rates: Default::default(),
                 abort: Box::new(move || abort.abort()),
             },
         );
@@ -186,6 +189,16 @@ impl PeerBook {
         now_ms: i64,
     ) -> Result<Vec<WireEvent>, EngineError> {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
+        if let PeerIoEvent::Written {
+            peer, piece_bytes, ..
+        } = &event
+            && let Some(active) = self.peers.get_mut(peer)
+        {
+            active
+                .rates
+                .up
+                .add(*piece_bytes as u64, now_ms.max(0) as u64);
+        }
         let PeerIoEvent::Read { peer: id, bytes } = event else {
             if let PeerIoEvent::Closed { peer, .. } = event {
                 self.disconnect(control, peer);
@@ -196,6 +209,7 @@ impl PeerBook {
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(Vec::new());
         };
+        peer.rates.down.add(bytes.len() as u64, now);
         if peer.input.is_empty() {
             match bytes.try_into_mut() {
                 Ok(buf) => peer.input = buf,
@@ -243,53 +257,6 @@ impl PeerBook {
         }
         Ok(events)
     }
-
-    pub fn swarm_stats(&self, manager: &PeerManager, id: TorrentId) -> SwarmStats {
-        let Some(swarm) = manager.swarm(id) else {
-            return SwarmStats::default();
-        };
-        let (mut peers_from, mut known_peers_from) = Default::default();
-        for src in swarm.ever_from.values() {
-            record_source(&mut peers_from, *src);
-        }
-        for cand in swarm.candidates.values() {
-            record_source(&mut known_peers_from, cand.source);
-        }
-        let (mut sending, mut getting) = (0u16, 0u16);
-        for pid in swarm.connected.keys() {
-            if let Some(peer) = self.peers.get(pid) {
-                if peer.pieces.pending() > 0 {
-                    sending = sending.saturating_add(1);
-                }
-                if !peer.uploads.is_empty()
-                    || (!peer.wire.local_choking && peer.wire.remote_interested)
-                {
-                    getting = getting.saturating_add(1);
-                }
-            }
-        }
-        SwarmStats {
-            peers_connected: u16::try_from(swarm.connected.len()).unwrap_or(u16::MAX),
-            peers_sending_to_us: sending,
-            peers_getting_from_us: getting,
-            webseeds_sending_to_us: 0,
-            peers_from,
-            known_peers_from,
-        }
-    }
-}
-
-fn record_source(counts: &mut PeerSourceCounts, source: PeerSource) {
-    let slot = match source {
-        PeerSource::Incoming => &mut counts.incoming,
-        PeerSource::Lpd => &mut counts.lpd,
-        PeerSource::Tracker => &mut counts.tracker,
-        PeerSource::Dht => &mut counts.dht,
-        PeerSource::Pex => &mut counts.pex,
-        PeerSource::Resume => &mut counts.resume,
-        PeerSource::Ltep => &mut counts.ltep,
-    };
-    *slot = slot.saturating_add(1);
 }
 
 fn private(e: &TorrentEntry) -> bool {

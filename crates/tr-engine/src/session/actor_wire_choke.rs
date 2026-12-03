@@ -1,0 +1,167 @@
+//! Choke scheduling, peer upkeep, strikes and uTP orphan cleanup.
+
+use crate::peer::PeerConnectionId;
+use crate::peer::choke::{ChokePeerInput, RechokeConfig};
+use crate::peer::wire::WireOptions;
+use crate::session::actor::actor_dial::wanted_pieces;
+use crate::session::on_peer::PeerControl;
+use crate::torrent::TorrentId;
+
+use crate::session::actor::{SessionActor, accepts_wire};
+
+impl SessionActor {
+    pub(in crate::session::actor) fn rechoke(&mut self) {
+        let (now, options) = (self.inbox.seams.clock.now_millis(), self.wire_options());
+        let ms = now.max(0) as u64;
+        let unix = self.inbox.seams.clock.now_unix();
+        self.network.strikes.prune(unix);
+        self.tick_peers(options, ms);
+        let n = &self.network;
+        let torrents = &self.inbox.state.torrents.torrents;
+        let peers: Vec<_> = n
+            .peers_by_id
+            .iter()
+            .filter_map(|(&id, tid)| {
+                let p = n.book.get(id)?;
+                let (down, up) = n.book.rates(id, ms);
+                let seeding = torrents
+                    .get(tid)
+                    .is_some_and(|e| crate::torrent::state::is_complete(&e.torrent));
+                Some(ChokePeerInput {
+                    id,
+                    rate: if seeding { up } else { down },
+                    is_interested: p.wire.remote_interested,
+                    was_choked: p.wire.local_choking,
+                    is_upload_only: p.inbound.availability().percent() == 1.0,
+                })
+            })
+            .collect();
+        let (network, state) = (&mut self.network, &mut self.inbox.state);
+        let mut control = PeerControl {
+            manager: &mut network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        let decisions = network
+            .choker
+            .rechoke_uploads(&peers, RechokeConfig::default(), now);
+        for d in decisions {
+            network
+                .book
+                .set_choke(&mut control, d.peer, d.choke, options, ms);
+            if d.choke {
+                self.work.upload_queue.retain(|(p, ..)| *p != d.peer);
+            }
+        }
+        self.prune_utp_orphans();
+    }
+
+    /// Request expiry, keepalives, idle drops, metadata pruning and DND sync.
+    fn tick_peers(&mut self, options: WireOptions, ms: u64) {
+        let (net, state) = (&mut self.network, &mut self.inbox.state);
+        let mut control = PeerControl {
+            manager: &mut net.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        for id in net.book.tick(&mut control, options, ms) {
+            log::debug!("Dropping idle peer {id:?}");
+            self.disconnect(id);
+        }
+        let torrents = &self.inbox.state.torrents.torrents;
+        self.network.metadata.retain(|id, _| {
+            torrents
+                .get(id)
+                .is_some_and(|e| accepts_wire(e) && !e.torrent.has_metadata())
+        });
+        let active: Vec<_> = torrents
+            .keys()
+            .copied()
+            .filter(|&id| !self.network.book.torrent_peers(id).is_empty())
+            .collect();
+        for id in active {
+            self.sync_peer_dnd(id);
+        }
+    }
+
+    /// Cancels requests for DND pieces and refreshes `Interested` for every peer of `id`.
+    pub(in crate::session::actor) fn sync_peer_dnd(&mut self, id: TorrentId) {
+        let (options, ms) = (self.wire_options(), self.inbox.seams.clock.now_millis());
+        let ms = ms.max(0) as u64;
+        let (net, state) = (&mut self.network, &mut self.inbox.state);
+        let Some(entry) = state.torrents.torrents.get(&id) else {
+            return;
+        };
+        let (wanted, have) = (wanted_pieces(entry), entry.torrent.checked_pieces.clone());
+        let mut control = PeerControl {
+            manager: &mut net.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        net.book
+            .sync_dnd(&mut control, id, (&wanted, &have), options, ms);
+        let peers: Vec<PeerConnectionId> = net.book.torrent_peers(id).to_vec();
+        for peer in peers {
+            self.refill_peer(peer, id, options, ms);
+        }
+    }
+
+    pub(in crate::session::actor) fn strike_peer(&mut self, peer: PeerConnectionId) {
+        let ip = self.network.book.get(peer);
+        if let Some(ip) = ip.map(|a| a.connection.addr.socket_addr().ip()) {
+            self.strike_ip(ip);
+        }
+    }
+
+    pub(in crate::session::actor) fn strike_ip(&mut self, ip: std::net::IpAddr) {
+        let now = self.inbox.seams.clock.now_unix();
+        if self.network.strikes.record_strike(ip, now) {
+            log::info!("Peer address {ip} is temporarily banned");
+        }
+    }
+
+    pub(in crate::session::actor) fn prune_utp_orphans(&mut self) {
+        if self.network.utp_ids.is_empty() {
+            return;
+        }
+        let (utp_ids, book) = (&self.network.utp_ids, &self.network.book);
+        let gone: Vec<_> = utp_ids
+            .keys()
+            .copied()
+            .filter(|&p| book.get(p).is_none())
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        let now = self.now_utp();
+        let net = &mut self.network;
+        for peer in gone {
+            net.peers_by_id.remove(&peer);
+            net.dial.cursor.remove(&peer);
+            if let Some(id) = net.utp_ids.remove(&peer) {
+                crate::session::actor::close_conn(&mut net.utp, id, now);
+            }
+        }
+        self.touch_view();
+    }
+
+    pub(in crate::session::actor) fn retry_utp_tcp(
+        &mut self,
+        id: crate::peer::utp::UtpConnectionId,
+    ) {
+        let (_, tcp_ok, _) =
+            crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
+        let Some((hash, peer)) = self.network.dial.waiting.remove(&id) else {
+            return;
+        };
+        let ip = peer.socket_addr().ip();
+        let unix = self.inbox.seams.clock.now_unix();
+        if !self.work.closing
+            && tcp_ok
+            && !self.inbox.state.blocklist.is_blocked(ip)
+            && !self.network.strikes.is_banned(ip, unix)
+        {
+            let _ = self.dial_tcp(peer, hash);
+        }
+    }
+}

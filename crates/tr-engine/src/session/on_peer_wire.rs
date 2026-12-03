@@ -17,6 +17,11 @@ use crate::torrent::state::TorrentEntry;
 
 use super::{PeerBook, PeerControl, private};
 
+/// Duplicate-request cancel scans only run this close to completion.
+const ENDGAME_BLOCKS: usize = 512;
+/// Maximum queued uploads per peer.
+const UPLOAD_QUEUE_CAP: usize = 64;
+
 pub struct WireStorage<'a> {
     pub cache: &'a mut BlockCache,
 }
@@ -83,13 +88,13 @@ impl PeerBook {
                     PieceStatus::Written(block) => {
                         let completed = on_block_received(input.entry, block)?;
                         input.entry.torrent.mark_changed((now_ms / 1000) as i64);
-                        self.cancel_download_block(
-                            control,
-                            input.entry.torrent.id,
-                            block,
-                            options,
-                            now_ms,
-                        )?;
+                        let blocks = input.entry.torrent.blocks.block_count() as usize;
+                        let left =
+                            blocks.saturating_sub(input.entry.torrent.completed_blocks.count());
+                        if left <= ENDGAME_BLOCKS {
+                            let id = input.entry.torrent.id;
+                            self.cancel_download_block(control, id, block, options, now_ms)?;
+                        }
                         Ok(if completed.is_empty() {
                             PeerAction::Ignored
                         } else {
@@ -169,7 +174,7 @@ impl PeerBook {
                 if !peer.wire.local_choking
                     && valid
                     && can_serve
-                    && peer.uploads.len() < CLIENT_REQUEST_LIMIT
+                    && peer.uploads.len() < UPLOAD_QUEUE_CAP.min(CLIENT_REQUEST_LIMIT)
                 {
                     if peer.uploads.insert(request) {
                         return Ok(PeerAction::RequestUpload(request));

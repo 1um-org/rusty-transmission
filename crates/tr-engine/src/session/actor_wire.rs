@@ -11,6 +11,9 @@ use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
 use crate::torrent::TorrentId;
 use crate::torrent::magnet_dl::MagnetDownload;
 
+#[path = "actor_wire_choke.rs"]
+mod actor_wire_choke;
+
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
@@ -88,6 +91,7 @@ impl SessionActor {
             Ok(applied) => applied,
             Err(error) => {
                 log::debug!("Peer wire work rejected: {error}");
+                self.strike_peer(peer);
                 self.disconnect(peer);
                 return Ok(());
             }
@@ -118,7 +122,9 @@ impl SessionActor {
     pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
         let options = self.wire_options();
         let now = self.inbox.seams.clock.now_millis();
-        self.on_peer_event(first, options, now)?;
+        if let Err(error) = self.on_peer_event(first, options, now) {
+            log::debug!("Peer event dropped: {error}");
+        }
         for _ in 0..15 {
             if self.work.closing {
                 break;
@@ -126,7 +132,9 @@ impl SessionActor {
             let Ok(event) = self.network.peers.try_recv() else {
                 break;
             };
-            self.on_peer_event(event, options, now)?;
+            if let Err(error) = self.on_peer_event(event, options, now) {
+                log::debug!("Peer event dropped: {error}");
+            }
         }
         self.flush_wire_disk_if_needed(false);
         Ok(())
@@ -161,7 +169,16 @@ impl SessionActor {
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
+        let ip = net
+            .book
+            .get(peer)
+            .map(|a| a.connection.addr.socket_addr().ip());
         let events = net.book.on_event(&mut control, event, o, now);
+        if let (Err(error), Some(ip)) = (&events, ip) {
+            log::debug!("Peer protocol error: {error}");
+            self.strike_ip(ip);
+        }
+        let state = &mut self.inbox.state;
         if piece_bytes > 0 {
             state.stats.add_uploaded(piece_bytes);
             if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
@@ -180,6 +197,7 @@ impl SessionActor {
             for event in events {
                 if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms) {
                     log::debug!("Peer work failed: {error}");
+                    self.strike_peer(peer);
                     self.disconnect(peer);
                     break;
                 }
@@ -192,79 +210,6 @@ impl SessionActor {
             self.pump_uploads();
         }
         Ok(())
-    }
-
-    pub(super) fn rechoke(&mut self) {
-        use crate::peer::choke::{ChokePeerInput, RechokeConfig};
-        use tr_codec::wire::bt_msg::BtMsg::{Choke, Unchoke};
-
-        let n = &self.network;
-        let peers: Vec<_> = n
-            .peers_by_id
-            .keys()
-            .filter_map(|&id| {
-                let p = n.book.get(id)?;
-                Some(ChokePeerInput {
-                    id,
-                    rate: 0,
-                    is_interested: p.wire.remote_interested,
-                    was_choked: p.wire.local_choking,
-                    is_upload_only: p.inbound.availability().percent() == 1.0,
-                })
-            })
-            .collect();
-        let (now, options) = (self.inbox.seams.clock.now_millis(), self.wire_options());
-        let (network, state) = (&mut self.network, &mut self.inbox.state);
-        let mut control = PeerControl {
-            manager: &mut network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        let decisions = network
-            .choker
-            .rechoke_uploads(&peers, RechokeConfig::default(), now);
-        let (book, ms) = (&mut network.book, now.max(0) as u64);
-        for d in decisions {
-            let msg = if d.choke { Choke } else { Unchoke };
-            let _ = book.queue(&mut control, d.peer, msg, options, ms);
-        }
-        self.prune_utp_orphans();
-    }
-
-    pub(super) fn prune_utp_orphans(&mut self) {
-        if self.network.utp_ids.is_empty() {
-            return;
-        }
-        let (utp_ids, book) = (&self.network.utp_ids, &self.network.book);
-        let gone: Vec<_> = utp_ids
-            .keys()
-            .copied()
-            .filter(|&p| book.get(p).is_none())
-            .collect();
-        if gone.is_empty() {
-            return;
-        }
-        let now = self.now_utp();
-        let net = &mut self.network;
-        for peer in gone {
-            net.peers_by_id.remove(&peer);
-            net.dial.cursor.remove(&peer);
-            if let Some(id) = net.utp_ids.remove(&peer) {
-                super::close_conn(&mut net.utp, id, now);
-            }
-        }
-        self.touch_view();
-    }
-
-    pub(super) fn retry_utp_tcp(&mut self, id: crate::peer::utp::UtpConnectionId) {
-        let (_, tcp_ok, _) =
-            crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
-        if let Some((hash, peer)) = self.network.dial.waiting.remove(&id)
-            && !self.work.closing
-            && tcp_ok
-        {
-            let _ = self.dial_tcp(peer, hash);
-        }
     }
 }
 

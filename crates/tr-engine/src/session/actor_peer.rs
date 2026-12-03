@@ -1,43 +1,54 @@
 //! Attach transports and apply peer events to current torrents.
 
 use std::future::{Future, ready};
-use std::io;
 
 use tokio::task::JoinError;
 use tokio::time::Instant;
-use tr_codec::InfoHash;
 
-use crate::discovery::DiscoveryPolicy;
 use crate::error::EngineError;
-use crate::peer::handshake::mse::{DhPool, drive_mse_handshake};
-use crate::peer::handshake::{
-    EncryptionMode, HandshakeAttempt, HandshakeMediator, HandshakeTorrent,
-};
+use crate::peer::handshake::{EncryptionMode, HandshakeAttempt, HandshakeTorrent};
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::{UtpCommand, UtpEvent, UtpMux};
 use crate::peer::{PeerAddr, PeerConnectionId};
 use crate::seams::RngMode;
 use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT};
 use crate::session::on_peer::PeerControl;
-use crate::torrent::TorrentId;
+
+#[path = "actor_peer_catalog.rs"]
+mod actor_peer_catalog;
+use actor_peer_catalog::TorrentCatalog;
+pub(super) use actor_peer_catalog::{HandshakeContext, torrent_changed};
 
 use super::actor_network::HandshakeReady;
 use super::actor_settings::handshake_attempt;
 use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
 
 impl SessionActor {
+    fn admission_blocked(&self, ip: std::net::IpAddr, incoming: bool) -> bool {
+        let unix = self.inbox.seams.clock.now_unix();
+        let manager = &self.network.manager;
+        self.network.handshakes.is_full()
+            || (incoming && manager.total_connected() >= manager.global_limit)
+            || self.inbox.state.blocklist.is_blocked(ip)
+            || self.network.strikes.is_banned(ip, unix)
+    }
+
     pub(super) fn on_tcp(&mut self, peer: AcceptedPeer) -> Result<(), EngineError> {
-        if self.network.handshakes.is_full()
-            || self.network.manager.total_connected() >= self.network.manager.global_limit
-            || self.inbox.state.blocklist.is_blocked(peer.remote.ip())
-        {
+        if self.admission_blocked(peer.remote.ip(), true) {
             return Ok(());
         }
-        let addr = PeerAddr::new(peer.remote)?;
-        let family = self.network.discovery.policy.family_policy();
-        let transport = PeerTransport::tcp(peer.stream, addr, family)?;
-        let attempt = handshake_attempt(addr, transport.kind(), None);
-        self.schedule_handshake(attempt, peer.expires, None, ready(Ok(transport)))
+        let remote = peer.remote;
+        let admitted = (|| {
+            let addr = PeerAddr::new(remote)?;
+            let family = self.network.discovery.policy.family_policy();
+            let transport = PeerTransport::tcp(peer.stream, addr, family)?;
+            let attempt = handshake_attempt(addr, transport.kind(), None);
+            self.schedule_handshake(attempt, peer.expires, None, ready(Ok(transport)))
+        })();
+        if let Err(error) = admitted {
+            log::debug!("Dropped inbound TCP peer {remote}: {error}");
+        }
+        Ok(())
     }
 
     pub(super) fn on_utp_events(&mut self, events: Vec<UtpEvent>) -> Result<(), EngineError> {
@@ -50,28 +61,26 @@ impl SessionActor {
                 } => {
                     let id = stream.id();
                     let hash = self.network.dial.waiting.get(&id).map(|dial| dial.0);
-                    let at_cap = incoming
-                        && self.network.manager.total_connected()
-                            >= self.network.manager.global_limit;
                     if (!incoming && hash.is_none())
-                        || at_cap
-                        || self.network.handshakes.is_full()
-                        || self.inbox.state.blocklist.is_blocked(remote.ip())
+                        || self.admission_blocked(remote.ip(), incoming)
                     {
                         let now = self.now_utp();
                         close_conn(&mut self.network.utp, id, now);
                         continue;
                     }
-                    let peer = PeerAddr::new(remote)?;
-                    let family = self.network.discovery.policy.family_policy();
-                    let transport = PeerTransport::utp(stream, peer, family)?;
-                    let attempt = handshake_attempt(peer, transport.kind(), hash);
-                    self.schedule_handshake(
-                        attempt,
-                        Instant::now() + HANDSHAKE_TIMEOUT,
-                        Some(id),
-                        ready(Ok(transport)),
-                    )?;
+                    let admitted = (|| {
+                        let peer = PeerAddr::new(remote)?;
+                        let family = self.network.discovery.policy.family_policy();
+                        let transport = PeerTransport::utp(stream, peer, family)?;
+                        let attempt = handshake_attempt(peer, transport.kind(), hash);
+                        let expires = Instant::now() + HANDSHAKE_TIMEOUT;
+                        self.schedule_handshake(attempt, expires, Some(id), ready(Ok(transport)))
+                    })();
+                    if let Err(error) = admitted {
+                        log::debug!("Dropped uTP peer {remote}: {error}");
+                        let now = self.now_utp();
+                        close_conn(&mut self.network.utp, id, now);
+                    }
                 }
                 UtpEvent::Closed(id) | UtpEvent::TimedOut(id) | UtpEvent::Reset(id) => {
                     self.retry_utp_tcp(id);
@@ -159,6 +168,7 @@ impl SessionActor {
         let catalog = TorrentCatalog {
             policy: self.network.discovery.policy,
             torrents,
+            index: self.network.mse_index.clone(),
         };
         let rng = match &mut self.inbox.seams.rng {
             RngMode::Os => RngMode::Os,
@@ -171,9 +181,29 @@ impl SessionActor {
         &mut self,
         ready: Result<Result<HandshakeReady, EngineError>, JoinError>,
     ) -> Result<(), EngineError> {
-        let Ok(Ok(ready)) = ready else {
-            return Ok(());
+        let ready = match ready {
+            Ok(Ok(ready)) => ready,
+            Ok(Err(error)) => {
+                log::debug!("Peer handshake failed: {error}");
+                return Ok(());
+            }
+            Err(error) => {
+                log::debug!("Peer handshake task failed: {error}");
+                return Ok(());
+            }
         };
+        let unix = self.inbox.seams.clock.now_unix();
+        if self
+            .network
+            .strikes
+            .is_banned(ready.outcome.peer.socket_addr().ip(), unix)
+        {
+            if let Some(id) = ready.utp {
+                let now = self.now_utp();
+                close_conn(&mut self.network.utp, id, now);
+            }
+            return Ok(());
+        }
         let torrent = ready.outcome.torrent.torrent;
         let state = &mut self.inbox.state;
         let tasks = (&mut self.network.tasks, self.network.peer_tx.clone());
@@ -227,73 +257,5 @@ impl SessionActor {
             close_conn(&mut self.network.utp, id, now);
         }
         self.touch_view();
-    }
-}
-
-struct TorrentCatalog {
-    policy: DiscoveryPolicy,
-    torrents: Vec<HandshakeTorrent>,
-}
-
-impl HandshakeMediator for TorrentCatalog {
-    fn lookup(&self, hash: &InfoHash) -> Option<HandshakeTorrent> {
-        self.torrents
-            .iter()
-            .copied()
-            .find(|entry| &entry.info_hash == hash)
-    }
-
-    fn lookup_obfuscated(&self, hash: &[u8; 20]) -> Option<HandshakeTorrent> {
-        self.torrents
-            .iter()
-            .copied()
-            .find(|entry| &entry.obfuscated_hash() == hash)
-    }
-
-    fn allows_dht(&self, torrent: TorrentId, peer: PeerAddr) -> bool {
-        self.torrents
-            .iter()
-            .find(|entry| entry.torrent == torrent)
-            .is_some_and(|entry| self.policy.allows_dht(entry.private, peer.family()))
-    }
-
-    fn set_utp_failed(&mut self, _hash: InfoHash, _peer: PeerAddr) {
-        // This catalog serves incoming handshakes. Only outbound uTP attempts report failures.
-    }
-}
-
-pub(super) fn torrent_changed(id: crate::torrent::TorrentId) -> crate::session::EngineEvent {
-    crate::session::EngineEvent::TorrentChanged(u32::try_from(id.0).unwrap_or(u32::MAX))
-}
-
-pub(super) struct HandshakeContext {
-    catalog: TorrentCatalog,
-    mode: EncryptionMode,
-    rng: RngMode,
-}
-
-impl HandshakeContext {
-    pub(super) async fn run(
-        mut self,
-        mut transport: PeerTransport,
-        attempt: HandshakeAttempt,
-        utp: Option<crate::peer::utp::UtpConnectionId>,
-    ) -> Result<HandshakeReady, EngineError> {
-        let outcome = drive_mse_handshake(
-            &mut transport,
-            attempt,
-            self.mode,
-            &self.catalog,
-            &mut DhPool::default(),
-            &mut self.rng,
-            false,
-        )
-        .await
-        .map_err(io::Error::other)?;
-        Ok(HandshakeReady {
-            outcome,
-            transport,
-            utp,
-        })
     }
 }
