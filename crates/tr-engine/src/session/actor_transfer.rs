@@ -16,8 +16,12 @@ use crate::torrent::TorrentId;
 
 use super::actor_verify::{layout_spec, open_layout};
 use super::{Completion, SessionActor, accepts_wire};
+use crate::session::io_faults::IoFault;
 
 pub(super) const WIRE_POOL_CEILING: usize = 6 * 1024 * 1024;
+#[path = "actor_transfer_done.rs"]
+mod done;
+
 const MAX_WIRE_DISK_JOBS: usize = 1;
 const WIRE_BATCH_PIECES: usize = 16;
 
@@ -89,7 +93,7 @@ type WireDiskItem = (
     Result<Vec<CheckedPiece>, EngineError>,
 );
 
-pub(super) struct WireDiskDone {
+pub(in crate::session) struct WireDiskDone {
     results: Vec<WireDiskItem>,
     worker: DiskWorker,
 }
@@ -202,11 +206,7 @@ impl SessionActor {
                         profile,
                     });
                 }
-                Err(_) => {
-                    let st = &mut self.inbox.state;
-                    st.cache.restore_torrent_blocks(tid, writes, &mut st.blocks);
-                    break;
-                }
+                Err(error) => self.fail_wire_disk(id, writes, IoFault::Layout, &error),
             }
         }
         self.work.disk_flush = (!self.work.pending_pieces.is_empty())
@@ -224,55 +224,6 @@ impl SessionActor {
             let (results, worker) = tx.await.unwrap_or_else(|_| (Vec::new(), DiskWorker::new()));
             Completion::WireDisk(Box::new(WireDiskDone { results, worker }))
         });
-    }
-
-    pub(super) fn finish_wire_disk(&mut self, done: WireDiskDone) {
-        self.work.wire_disk_active = self.work.wire_disk_active.saturating_sub(1);
-        if self.work.disk_workers.is_empty() {
-            self.work.disk_workers.push(done.worker);
-        }
-        for (id, writes, result) in done.results {
-            self.work.torrent_jobs.remove(&id);
-            let state = &mut self.inbox.state;
-            match result {
-                Ok(pieces) => {
-                    for (_, d) in writes {
-                        state.blocks.reclaim(d);
-                    }
-                    pieces.into_iter().for_each(|p| self.commit_piece(p));
-                }
-                Err(error) => {
-                    state
-                        .cache
-                        .restore_torrent_blocks(id.0, writes, &mut state.blocks);
-                    log::warn!("Peer disk write failed: {error}");
-                }
-            }
-        }
-        if !self.work.closing {
-            self.flush_wire_disk_if_needed(false);
-            if self.work.pool_throttled && self.inbox.state.blocks.used_bytes() < WIRE_POOL_CEILING
-            {
-                self.work.pool_throttled = false;
-                let low = (1024 / self.network.peers_by_id.len().max(1)).clamp(6, 16) / 2;
-                let opts = self.wire_options();
-                let now = self.inbox.seams.clock.now_millis().max(0) as u64;
-                let book = &self.network.book;
-                let idle: Vec<_> = self
-                    .network
-                    .peers_by_id
-                    .iter()
-                    .filter(|&(&p, _)| {
-                        book.get(p)
-                            .is_some_and(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
-                    })
-                    .map(|(&p, &t)| (p, t))
-                    .collect();
-                for (p, t) in idle {
-                    self.refill_peer(p, t, opts, now);
-                }
-            }
-        }
     }
 
     pub(super) fn finish_webseed(&mut self, task: WebseedTask, res: Result<Vec<u8>, EngineError>) {

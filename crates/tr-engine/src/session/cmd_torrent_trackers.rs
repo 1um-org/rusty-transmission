@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-
-use tr_codec::bencode::{BencValue, decode, encode_into};
 use tr_codec::json::Value;
 use tr_codec::metainfo::{AnnounceList, MagnetMetainfo};
 use tr_codec::url::Url;
@@ -16,6 +13,10 @@ use crate::torrent::state::TorrentEntry;
 use crate::torrent::{TorrentId, TorrentState};
 
 use super::{MAX_METAINFO_BYTES, TorrentCommands, invalid};
+
+#[path = "cmd_torrent_trackers_splice.rs"]
+mod splice;
+use splice::splice_tracker_list;
 
 #[derive(Default)]
 pub(super) struct TrackerEdits {
@@ -194,7 +195,7 @@ impl TrackerWrite {
                 let filename = format!("{hash}.torrent");
                 let original = read_optional(dir, &filename, profile, MAX_METAINFO_BYTES)?
                     .ok_or_else(|| invalid("stored metainfo is missing"))?;
-                let encoded = encode_tracker_list(&original, *offset, *length, &self.list)?;
+                let encoded = splice_tracker_list(&original, &self.list)?;
                 let reparsed = tr_codec::metainfo::parse_torrent(&encoded)?;
                 if reparsed.info_hash != Some(self.hash) {
                     return Err(invalid("tracker update changed the info hash"));
@@ -244,50 +245,4 @@ impl TrackerWrite {
         }
         Some(self.id)
     }
-}
-
-fn encode_tracker_list(
-    original: &[u8],
-    offset: usize,
-    length: usize,
-    trackers: &AnnounceList,
-) -> Result<Vec<u8>, EngineError> {
-    let BencValue::Dict(mut top) = decode(original, 512)? else {
-        return Err(invalid("missing metainfo dictionary"));
-    };
-    let info = original
-        .get(offset..offset.saturating_add(length))
-        .ok_or_else(|| invalid("invalid info dictionary bounds"))?;
-    top.remove(b"announce".as_slice());
-    top.remove(b"announce-list".as_slice());
-    if let Some(first) = trackers.entries().first() {
-        top.insert(b"announce".to_vec(), benc_string(&first.announce));
-        let mut tiers: BTreeMap<u32, Vec<BencValue>> = BTreeMap::new();
-        for tracker in trackers.entries() {
-            tiers
-                .entry(tracker.tier)
-                .or_default()
-                .push(benc_string(&tracker.announce));
-        }
-        top.insert(
-            b"announce-list".to_vec(),
-            BencValue::List(tiers.into_values().map(BencValue::List).collect()),
-        );
-    }
-    let mut result = vec![b'd'];
-    for (key, value) in top {
-        let raw_info = key == b"info";
-        encode_into(&BencValue::Bytes(key), &mut result);
-        if raw_info {
-            result.extend_from_slice(info);
-        } else {
-            encode_into(&value, &mut result);
-        }
-    }
-    result.push(b'e');
-    Ok(result)
-}
-
-fn benc_string(value: &str) -> BencValue {
-    BencValue::Bytes(value.as_bytes().to_vec())
 }

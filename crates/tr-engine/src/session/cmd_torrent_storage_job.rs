@@ -194,7 +194,7 @@ fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), Engin
         .metainfo
         .as_ref()
         .map_or(0, |meta| meta.files.len());
-    let mut files = Vec::new();
+    // Open one parent directory at a time so large torrents cannot exhaust descriptors.
     for index in 0..count {
         let Some((base, path)) = find_torrent_file(entry, index, profile).map_err(command_error)?
         else {
@@ -213,12 +213,8 @@ fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), Engin
         }
         let name = path
             .file_name()
-            .ok_or_else(|| invalid("missing file name"))?
-            .to_owned();
-        files.push((dir, name));
-    }
-    for (dir, name) in files {
-        unlink_if_exists(&dir, Path::new(&name))?;
+            .ok_or_else(|| invalid("missing file name"))?;
+        unlink_if_exists(&dir, Path::new(name))?;
     }
     Ok(())
 }

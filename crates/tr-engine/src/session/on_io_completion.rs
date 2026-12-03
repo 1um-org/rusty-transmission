@@ -249,20 +249,27 @@ pub fn read_metadata_piece(
     piece: u32,
     profile: crate::seams::PrivacyProfile,
 ) -> Result<Option<bytes::Bytes>, EngineError> {
+    use tr_codec::wire::METADATA_PIECE_SIZE;
     let name = format!("{}.torrent", hash.to_hex());
-    let Some(raw) = crate::session::init::read_optional(
-        dir,
-        &name,
-        profile,
-        tr_codec::wire::MAX_METADATA_SIZE,
-    )?
-    else {
-        return Ok(None);
+    let opts = crate::disk::FileOpenOptions::new(nix::fcntl::OFlag::O_RDONLY, 0);
+    let (file, _) = match dir.open_file(&name, opts, profile) {
+        Ok(opened) => opened,
+        Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
     };
-    Ok(
-        crate::torrent::magnet_dl::metadata_piece(&raw, meta, piece as usize)
-            .map(bytes::Bytes::copy_from_slice),
-    )
+    let start = (piece as usize).saturating_mul(METADATA_PIECE_SIZE);
+    let len = meta
+        .info_dict_size
+        .saturating_sub(start)
+        .min(METADATA_PIECE_SIZE);
+    let offset = meta.info_dict_offset.saturating_add(start);
+    let end = offset.saturating_add(len);
+    if len == 0 || file.metadata()?.len() < end as u64 {
+        return Ok(None);
+    }
+    let mut buf = vec![0; len];
+    crate::disk::inout::read_at_all(&file, &mut buf, offset as u64)?;
+    Ok(Some(bytes::Bytes::from(buf)))
 }
 
 pub fn transport_prefs(raw: &tr_codec::json::Value) -> (bool, bool, bool) {

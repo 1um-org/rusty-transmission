@@ -1,0 +1,103 @@
+//! Upload completion and post-verify file naming.
+
+use bytes::Bytes;
+
+use crate::disk::ConfinedDir;
+use crate::error::EngineError;
+use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::session::io_faults::{IoFault, record_io_fault};
+use crate::session::on_io::on_verified_files;
+use crate::session::on_peer::PeerControl;
+use crate::session::settings;
+use crate::torrent::TorrentId;
+use crate::torrent::completion::CompletionIo;
+use crate::torrent::storage_loc::refresh_current_dir;
+
+use super::{SessionActor, accepts_wire};
+
+impl SessionActor {
+    pub(in crate::session) fn read_upload(
+        &mut self,
+        peer: PeerConnectionId,
+        torrent: TorrentId,
+        request: BlockRequest,
+    ) {
+        if self.work.upload_queue.len() >= 4096 {
+            return self.disconnect(peer);
+        }
+        self.work.upload_queue.push_back((peer, torrent, request));
+        self.pump_uploads();
+    }
+
+    pub(in crate::session) fn finish_upload(
+        &mut self,
+        peer: PeerConnectionId,
+        req: BlockRequest,
+        res: Result<Bytes, EngineError>,
+    ) {
+        let Some(&id) = self.network.peers_by_id.get(&peer) else {
+            return;
+        };
+        let torrents = &mut self.inbox.state.torrents.torrents;
+        if !torrents.get(&id).is_some_and(accepts_wire) {
+            return self.disconnect(peer);
+        }
+        let bytes = match res {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                let now = self.inbox.seams.clock.now_unix();
+                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                    record_io_fault(entry, IoFault::Read, &error.to_string(), now);
+                }
+                self.work.close_torrent_files(id);
+                self.touch_view();
+                return self.disconnect(peer);
+            }
+        };
+        let (o, now, state) = (self.wire_options(), self.now_utp(), &mut self.inbox.state);
+        let mut c = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        let book = &mut self.network.book;
+        let queued = book.queue_upload(&mut c, peer, req, &bytes, o, now);
+        // A request still held by the peer was neither sent nor released; drop the peer so
+        // the upload slot cannot leak.
+        let held = book.get(peer).is_some_and(|a| a.uploads.contains(&req));
+        if queued.is_err() || held {
+            self.disconnect(peer);
+        }
+        self.prune_utp_orphans();
+    }
+
+    /// Restores or strips `.part` suffixes after verification and refreshes cached layouts.
+    pub(in crate::session) fn refresh_verified_paths(&mut self, id: TorrentId, now: i64) {
+        let profile = self.inbox.config.profile;
+        let rename = settings::flag(
+            &self.inbox.config.raw_settings,
+            "rename_partial_files",
+            true,
+        );
+        let state = &mut self.inbox.state;
+        let Some(entry) = state.torrents.torrents.get(&id) else {
+            return;
+        };
+        let Ok(Some(base)) = refresh_current_dir(entry, profile) else {
+            return;
+        };
+        let Ok(root) = ConfinedDir::open_root(&base, profile) else {
+            return;
+        };
+        let io = CompletionIo {
+            root: &root,
+            profile,
+            rename_partial_files: rename,
+            now,
+        };
+        on_verified_files(entry, &mut state.open_files, &io);
+        self.work.close_torrent_files(id);
+        self.network.layouts.remove(&id);
+        self.prepare_layout(id);
+    }
+}

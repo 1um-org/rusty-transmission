@@ -8,7 +8,6 @@ pub(super) enum IoFault {
     Write,
     Verify,
     Layout,
-    Disk,
 }
 
 impl IoFault {
@@ -18,7 +17,6 @@ impl IoFault {
             Self::Write => "write",
             Self::Verify => "verify",
             Self::Layout => "layout",
-            Self::Disk => "disk",
         }
     }
 }

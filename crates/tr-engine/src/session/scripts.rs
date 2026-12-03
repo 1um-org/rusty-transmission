@@ -136,7 +136,9 @@ fn torrent_env(entry: &TorrentEntry, current_dir: &Path) -> BTreeMap<OsString, O
         .collect()
 }
 
-pub(crate) type HashPrefixCache = BTreeMap<(u64, u32), (u64, tr_codec::crypto::Sha1Hasher)>;
+#[path = "scripts_cache.rs"]
+mod scripts_cache;
+pub(crate) use scripts_cache::HashPrefixCache;
 
 pub(crate) struct CheckedPiece {
     pub(crate) id: TorrentId,
@@ -282,9 +284,6 @@ pub(crate) fn absorb_piece_hashes(
         }
         let key = (id, loc.piece);
         if loc.byte == span.begin {
-            if !hashes.contains_key(&key) && hashes.len() >= 256 {
-                hashes.pop_first();
-            }
             let mut h = tr_codec::crypto::Sha1Hasher::new();
             h.update(data);
             hashes.insert(key, (end, h));

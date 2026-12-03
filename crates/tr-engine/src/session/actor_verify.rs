@@ -1,25 +1,27 @@
 //! Advance torrent verification through bounded disk jobs.
 
-use bytes::Bytes;
 use tr_codec::wire::ltep::UtMetadata;
 
 use crate::disk::DiskJobKind;
 use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
+use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
-use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::{
     MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, open_layout_checked,
     prepare_metadata_serve, read_metadata_piece,
 };
 pub(super) use crate::session::on_io::{layout_spec, open_layout};
-use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
     SessionActor, accepts_wire, actor_metadata::MetadataDiskDone, actor_persist::Completion,
 };
+
+#[path = "actor_verify_post.rs"]
+mod post;
 
 impl SessionActor {
     pub(super) fn serve_metadata(
@@ -66,52 +68,6 @@ impl SessionActor {
             let (options, now) = (self.wire_options(), self.now_utp());
             let _ = self.send_metadata_msg(done.peer, done.into_msg(), options, now);
         }
-    }
-
-    pub(super) fn read_upload(
-        &mut self,
-        peer: PeerConnectionId,
-        torrent: TorrentId,
-        request: BlockRequest,
-    ) {
-        if self.work.upload_queue.len() >= 4096 {
-            return self.disconnect(peer);
-        }
-        self.work.upload_queue.push_back((peer, torrent, request));
-        self.pump_uploads();
-    }
-
-    pub(super) fn finish_upload(
-        &mut self,
-        peer: PeerConnectionId,
-        req: BlockRequest,
-        res: Result<Bytes, EngineError>,
-    ) {
-        let torrents = &self.inbox.state.torrents.torrents;
-        let Some(id) = self.network.peers_by_id.get(&peer) else {
-            return;
-        };
-        if !torrents.get(id).is_some_and(accepts_wire) {
-            return self.disconnect(peer);
-        }
-        let Ok(bytes) = res else {
-            return self.disconnect(peer);
-        };
-        let (o, now, state) = (self.wire_options(), self.now_utp(), &mut self.inbox.state);
-        let mut c = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        if self
-            .network
-            .book
-            .queue_upload(&mut c, peer, req, &bytes, o, now)
-            .is_err()
-        {
-            self.disconnect(peer);
-        }
-        self.prune_utp_orphans();
     }
 }
 
@@ -232,7 +188,9 @@ impl SessionActor {
             Ok(v) => v,
             Err(error) => {
                 let _ = self.inbox.state.torrents.stop(id, now, false);
-                log::warn!("Verify disk job failed: {error}");
+                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                    record_io_fault(entry, IoFault::Verify, &error.to_string(), now);
+                }
                 return self.touch_view();
             }
         };
@@ -262,6 +220,7 @@ impl SessionActor {
                 VerifyResult::Finished,
                 now,
             );
+            self.refresh_verified_paths(id, now);
             self.promote_queued(now);
             self.touch_view();
             let _ = self.start_verify();
