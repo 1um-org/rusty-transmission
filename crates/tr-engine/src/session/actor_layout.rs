@@ -37,13 +37,21 @@ impl SessionActor {
         use crate::session::EngineEvent;
         let tid = |id: u32| crate::torrent::TorrentId(u64::from(id));
         match *event {
-            EngineEvent::TorrentAdded(id) => self.prepare_layout(tid(id)),
+            EngineEvent::TorrentAdded(id) => {
+                if let Some(entry) = self.inbox.state.torrents.torrents.get(&tid(id)) {
+                    self.network
+                        .mse_index
+                        .insert_for(entry.torrent.id.0, entry.torrent.info_hash);
+                }
+                self.prepare_layout(tid(id));
+            }
             EngineEvent::TorrentChanged(id) => {
                 self.prepare_layout(tid(id));
                 self.sync_peer_dnd(tid(id));
             }
             EngineEvent::TorrentRemoved(id) => {
                 self.network.layouts.remove(&tid(id));
+                self.network.mse_index.remove_for(u64::from(id));
                 self.work.close_torrent_files(tid(id));
             }
             EngineEvent::SessionChanged => {}

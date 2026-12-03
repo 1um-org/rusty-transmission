@@ -271,7 +271,7 @@ impl super::SessionActor {
             {
                 net.active_webseeds.insert(torrent.id);
             }
-            net.mse_index.insert(torrent.info_hash);
+            net.mse_index.insert_for(torrent.id.0, torrent.info_hash);
             net.manager
                 .register_torrent(torrent.id, entry.resume.max_peers.map(usize::from));
             net.manager.set_torrent_state(
