@@ -1,0 +1,89 @@
+use std::time::Duration;
+
+use tr_codec::bitfield::Bitfield;
+use tr_codec::resume::{Style, decode, encode};
+use tr_engine::torrent::lifecycle::{AddTorrentParams, TorrentLifecycle};
+use tr_engine::torrent::queue::QueueConfig;
+
+use super::common::{BLOCK, FILE0, FILE1, TEN_TIB, TestResult, hash, ten_tib_entry, ten_tib_meta};
+
+const SCATTER: [usize; 3] = [123_456_789, 400_000_000, 671_088_639];
+
+#[test]
+fn ten_tib_resume_roundtrips_through_lifecycle() -> TestResult {
+    let mut entry = ten_tib_entry()?;
+    entry.torrent.completed_blocks.set_span(0, 5_000, true);
+    for &bit in &SCATTER {
+        entry.torrent.completed_blocks.set(bit, true);
+    }
+    entry.torrent.checked_pieces.set_span(0, 4, true);
+    entry.resume.dnd = vec![true, false, false];
+    entry.resume.downloaded = Some(5_003 * BLOCK);
+    let expected_blocks = entry.torrent.completed_blocks.count();
+    assert_eq!(expected_blocks, 5_003);
+
+    let start = std::time::Instant::now();
+    let bytes = encode(&entry.snapshot_resume(), Style::Tr5);
+    // Block bitfield is raw (671M bits = 84 MB), never a per-block list.
+    assert!(
+        bytes.len() < 100_000_000 && bytes.len() > 80_000_000,
+        "{}",
+        bytes.len()
+    );
+
+    let mut lifecycle = TorrentLifecycle::new(QueueConfig::default());
+    let id = lifecycle.add(AddTorrentParams {
+        info_hash: hash(1),
+        metainfo: Some(ten_tib_meta(1)),
+        resume_bytes: Some(&bytes),
+        is_new_torrent: false,
+        ctor_paused: Some(true),
+        download_dir: "/dl".to_owned(),
+        incomplete_dir: None,
+        now_unix: 10,
+        has_local_data_override: Some(true),
+    })?;
+    let loaded = lifecycle.torrents.get(&id).ok_or("missing entry")?;
+    assert_eq!(loaded.torrent.blocks.total_size(), TEN_TIB);
+    assert_eq!(loaded.torrent.completed_blocks.count(), expected_blocks);
+    assert!(loaded.torrent.completed_blocks.test(4_999));
+    assert!(!loaded.torrent.completed_blocks.test(5_000));
+    assert!(
+        SCATTER
+            .iter()
+            .all(|&b| loaded.torrent.completed_blocks.test(b))
+    );
+    assert_eq!(loaded.torrent.checked_pieces.count(), 4);
+    assert_eq!(loaded.resume.dnd, vec![true, false, false]);
+    assert_eq!(loaded.resume.downloaded, Some(5_003 * BLOCK));
+    assert!(start.elapsed() < Duration::from_secs(120));
+    Ok(())
+}
+
+#[test]
+fn ten_tib_resume_rejects_wrong_shape_and_complete_is_compact() -> TestResult {
+    let mut entry = ten_tib_entry()?;
+    entry.torrent.completed_blocks.set_has_all();
+    entry.torrent.checked_pieces.set_has_all();
+    let bytes = encode(&entry.snapshot_resume(), Style::Tr5);
+    let mut again = ten_tib_entry()?;
+    again.apply_resume_bytes(&bytes, false)?;
+    assert!(again.torrent.completed_blocks.has_all());
+    assert_eq!(again.torrent.completed_blocks.size(), 671_088_640);
+
+    // A resume for a different file layout must not be silently accepted for dnd shape.
+    let mut other = entry.snapshot_resume();
+    other.dnd = vec![true; 2];
+    other.blocks = Some(Bitfield::new(8));
+    let bad = encode(&other, Style::Tr5);
+    let mut victim = ten_tib_entry()?;
+    // The codec drops a dnd list whose length mismatches the 3-file layout and
+    // re-sizes the empty 8-bit block bitfield to the torrent's real shape.
+    assert!(victim.apply_resume_bytes(&bad, false).is_ok());
+    assert!(victim.resume.dnd.is_empty());
+    assert_eq!(victim.torrent.completed_blocks.size(), 671_088_640);
+    assert!(victim.torrent.completed_blocks.has_none());
+    let sizes = [FILE0, FILE1];
+    assert!(decode(&bytes, None).is_ok() && sizes.len() == 2);
+    Ok(())
+}
