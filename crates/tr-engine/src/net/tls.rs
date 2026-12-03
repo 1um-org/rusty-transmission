@@ -75,6 +75,11 @@ impl SharedTlsConfig {
         Ok(Self(Arc::new(config)))
     }
 
+    /// True when both handles share one parsed configuration (the CA bundle is read once).
+    pub fn shares_config_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// The certificate is verified for the original URL hostname, even for a pinned dial.
     pub async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
         &self,

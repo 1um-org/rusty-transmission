@@ -15,21 +15,35 @@ use super::{FamilyPolicy, IpFamily};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BindAddresses {
+    /// Compat field (until H2): `UNSPECIFIED` when IPv4 is disabled; see `ipv4_enabled`.
     pub ipv4: Ipv4Addr,
+    pub ipv4_enabled: bool,
     pub ipv6: Option<Ipv6Addr>,
     pub ipv4_explicit: bool,
     pub ipv6_explicit: bool,
 }
 
 impl BindAddresses {
+    pub const fn effective_ipv4(self) -> Option<Ipv4Addr> {
+        if self.ipv4_enabled {
+            Some(self.ipv4)
+        } else {
+            None
+        }
+    }
+
     pub fn parse(ipv4: &str, ipv6: &str, profile: PrivacyProfile) -> Result<Self, EngineError> {
         let ipv4_explicit = !ipv4.is_empty();
         let ipv6_explicit = !ipv6.is_empty();
-        let ipv4 = if ipv4_explicit {
-            ipv4.parse()
-                .map_err(|_| invalid_address(IpFamily::V4, ipv4))?
+        let ipv4: Option<Ipv4Addr> = if ipv4_explicit {
+            Some(
+                ipv4.parse()
+                    .map_err(|_| invalid_address(IpFamily::V4, ipv4))?,
+            )
+        } else if profile.is_strict() && ipv6_explicit {
+            None
         } else {
-            Ipv4Addr::UNSPECIFIED
+            Some(Ipv4Addr::UNSPECIFIED)
         };
         let ipv6 = if ipv6_explicit {
             let address: Ipv6Addr = ipv6
@@ -43,7 +57,8 @@ impl BindAddresses {
             (!profile.is_strict()).then_some(Ipv6Addr::UNSPECIFIED)
         };
         Ok(Self {
-            ipv4,
+            ipv4: ipv4.unwrap_or(Ipv4Addr::UNSPECIFIED),
+            ipv4_enabled: ipv4.is_some(),
             ipv6,
             ipv4_explicit,
             ipv6_explicit,
@@ -51,16 +66,19 @@ impl BindAddresses {
     }
 
     pub const fn family_policy(self) -> FamilyPolicy {
-        if self.ipv6.is_some() {
-            FamilyPolicy::DualStack
-        } else {
-            FamilyPolicy::V4Only
+        match (self.ipv4_enabled, self.ipv6.is_some()) {
+            (false, true) => FamilyPolicy::V6Only,
+            (true, true) => FamilyPolicy::DualStack,
+            _ => FamilyPolicy::V4Only,
         }
     }
 
     pub const fn addr(self, family: IpFamily, port: u16) -> Option<SocketAddr> {
         let ip = match family {
-            IpFamily::V4 => IpAddr::V4(self.ipv4),
+            IpFamily::V4 => match self.effective_ipv4() {
+                Some(address) => IpAddr::V4(address),
+                None => return None,
+            },
             IpFamily::V6 => match self.ipv6 {
                 Some(address) => IpAddr::V6(address),
                 None => return None,
@@ -70,8 +88,32 @@ impl BindAddresses {
     }
 
     pub fn has_explicit_interface(self) -> bool {
-        (self.ipv4_explicit && !self.ipv4.is_unspecified())
+        (self.ipv4_explicit && self.ipv4_enabled && !self.ipv4.is_unspecified())
             || (self.ipv6_explicit && self.ipv6.is_some_and(|ip| !ip.is_unspecified()))
+    }
+}
+
+/// An implicit (not user-configured) socket may fail with an unsupported-family error, e.g. under
+/// `ipv6.disable=1`; that is tolerated when the peer family bound. Explicit binds always fail.
+pub fn tolerate_unsupported_family<T>(
+    result: Result<T, EngineError>,
+    explicit: bool,
+    peer_family_bound: bool,
+) -> Result<Option<T>, EngineError> {
+    match result {
+        Ok(socket) => Ok(Some(socket)),
+        Err(EngineError::Io(error))
+            if !explicit
+                && peer_family_bound
+                && matches!(
+                    error.raw_os_error(),
+                    Some(code) if code == Errno::EAFNOSUPPORT as i32
+                        || code == Errno::EPROTONOSUPPORT as i32
+                ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -155,7 +197,7 @@ pub async fn connect_tcp(
         let family = IpFamily::of(target.ip());
         let local = binds
             .addr(family, 0)
-            .ok_or_else(|| EngineError::PrivacyBlocked("IPv6 is disabled".into()))?;
+            .ok_or_else(|| FamilyPolicy::disabled(family))?;
         if !local.ip().is_unspecified() {
             let socket = match family {
                 IpFamily::V4 => TcpSocket::new_v4()?,

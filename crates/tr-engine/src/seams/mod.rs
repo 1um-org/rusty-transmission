@@ -1,21 +1,20 @@
 #![allow(clippy::disallowed_types)]
 
+mod env;
+mod hooks;
 mod privacy;
 
-use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::collections::HashMap;
+use std::io;
 use std::net::SocketAddr;
-use std::path::{Component, Path, PathBuf};
-use std::process::{Command, ExitStatus};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tr_codec::crypto::Xoshiro256;
-use tr_codec::tzif::LocalZone;
+use tokio::sync::Semaphore;
 
+pub use env::{EnvMode, RngMode, load_local_zone};
+pub use hooks::{HOOK_ENV_KEYS, HOOK_TIMEOUT, HookInvocation, HookMode};
 pub use privacy::{PrivacyProfile, StorageRoots, ValidatedRootPath};
 
 pub const VERSION: &str = "4.1.4 (0)";
@@ -87,164 +86,10 @@ impl ManualClock {
 }
 
 #[derive(Clone, Debug, Default)]
-pub enum RngMode {
-    #[default]
-    Os,
-    Seeded(u64),
-}
-
-impl RngMode {
-    pub fn fill_bytes(&mut self, bytes: &mut [u8]) -> io::Result<()> {
-        if bytes.is_empty() {
-            return Ok(());
-        }
-        match self {
-            Self::Os => File::open("/dev/urandom")?.read_exact(bytes),
-            Self::Seeded(seed) => {
-                let mut rng = Xoshiro256::from_seed(*seed);
-                *seed = rng.next_u64();
-                rng.fill_bytes(bytes);
-                Ok(())
-            }
-        }
-    }
-
-    pub fn next_u64(&mut self) -> io::Result<u64> {
-        let mut bytes = [0; 8];
-        self.fill_bytes(&mut bytes)?;
-        Ok(u64::from_le_bytes(bytes))
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub enum EnvMode {
-    #[default]
-    Process,
-    Fixed(BTreeMap<OsString, OsString>),
-}
-
-impl EnvMode {
-    pub fn var_os(&self, key: impl AsRef<OsStr>) -> Option<OsString> {
-        match self {
-            Self::Process => std::env::var_os(key),
-            Self::Fixed(vars) => vars.get(key.as_ref()).cloned(),
-        }
-    }
-
-    pub fn var(&self, key: impl AsRef<OsStr>) -> Option<String> {
-        self.var_os(key)?.into_string().ok()
-    }
-}
-
-pub fn load_local_zone(env: &EnvMode) -> LocalZone {
-    let tz = env.var("TZ");
-    if tz.as_deref() == Some("") {
-        return LocalZone::utc();
-    }
-    if let Some(zone) = tz
-        .as_deref()
-        .and_then(|spec| LocalZone::from_posix_tz(spec).ok())
-    {
-        return zone;
-    }
-    if matches!(env, EnvMode::Fixed(_)) {
-        return LocalZone::utc();
-    }
-
-    let zonefile = tz.as_deref().and_then(|spec| {
-        let path = Path::new(spec.strip_prefix(':').map_or(spec, |value| value));
-        if path.is_absolute() {
-            Some(path.to_path_buf())
-        } else if path
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        {
-            Some(Path::new("/usr/share/zoneinfo").join(path))
-        } else {
-            None
-        }
-    });
-    let bytes = zonefile
-        .as_deref()
-        .and_then(|path| fs::read(path).ok())
-        .or_else(|| fs::read("/etc/localtime").ok());
-    LocalZone::resolve(tz.as_deref(), bytes.as_deref())
-}
-
-#[derive(Clone, Debug, Default)]
-pub enum HookMode {
-    #[default]
-    Exec,
-    DryRun(HookRecorder),
-}
-
-pub const HOOK_ENV_KEYS: [&str; 10] = [
-    "TR_APP_VERSION",
-    "TR_TIME_LOCALTIME",
-    "TR_TORRENT_BYTES_DOWNLOADED",
-    "TR_TORRENT_DIR",
-    "TR_TORRENT_HASH",
-    "TR_TORRENT_ID",
-    "TR_TORRENT_LABELS",
-    "TR_TORRENT_NAME",
-    "TR_TORRENT_PRIORITY",
-    "TR_TORRENT_TRACKERS",
-];
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HookInvocation {
-    pub program: PathBuf,
-    env: BTreeMap<OsString, OsString>,
-}
-
-impl HookInvocation {
-    pub fn new(
-        program: PathBuf,
-        env: &EnvMode,
-        torrent_vars: &BTreeMap<OsString, OsString>,
-    ) -> Self {
-        let process = ["PATH", "TZ"]
-            .into_iter()
-            .filter_map(|key| env.var_os(key).map(|value| (OsString::from(key), value)));
-        let torrent = HOOK_ENV_KEYS.into_iter().filter_map(|key| {
-            torrent_vars
-                .get(OsStr::new(key))
-                .map(|value| (OsString::from(key), value.clone()))
-        });
-        Self {
-            program,
-            env: process.chain(torrent).collect(),
-        }
-    }
-
-    pub fn environment(&self) -> &BTreeMap<OsString, OsString> {
-        &self.env
-    }
-}
-
-impl HookMode {
-    /// Execute or record a prepared hook on the DNS/process pool.
-    pub fn run(&self, invocation: HookInvocation) -> io::Result<Option<ExitStatus>> {
-        match self {
-            Self::Exec => Command::new(invocation.program)
-                .env_clear()
-                .envs(invocation.env)
-                .spawn()?
-                .wait()
-                .map(Some),
-            Self::DryRun(recorder) => {
-                recorder.record(invocation)?;
-                Ok(None)
-            }
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default)]
 pub struct HookRecorder(Arc<Mutex<Vec<HookInvocation>>>);
 
 impl HookRecorder {
-    fn record(&self, invocation: HookInvocation) -> io::Result<()> {
+    pub(super) fn record(&self, invocation: HookInvocation) -> io::Result<()> {
         self.0
             .lock()
             .map_err(|_| io::Error::other("hook recorder unavailable"))?
@@ -267,3 +112,99 @@ pub enum UdpMode {
     Kernel,
     Relay(SocketAddr),
 }
+
+type DnsCacheMap = HashMap<(String, u16), (Instant, Vec<SocketAddr>)>;
+
+/// Clonable DNS submission channel: bounded queue, limited concurrency, cancellable (`Io`).
+#[derive(Clone, Debug)]
+pub struct DnsHandle {
+    permits: Arc<Semaphore>,
+    queued: Arc<AtomicUsize>,
+    capacity: usize,
+    cache: Arc<Mutex<DnsCacheMap>>,
+}
+
+pub const DNS_CACHE_ENTRIES: usize = 512;
+
+impl DnsHandle {
+    pub fn new(concurrency: usize, capacity: usize) -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(concurrency.max(1))),
+            queued: Arc::new(AtomicUsize::new(0)),
+            capacity: capacity.max(1),
+            cache: Arc::default(),
+        }
+    }
+
+    /// Unexpired cached addresses for a host and port.
+    pub fn cached(&self, host: &str, port: u16) -> Option<Vec<SocketAddr>> {
+        let cache = self.cache.lock().ok()?;
+        let (expires, addrs) = cache.get(&(host.to_ascii_lowercase(), port))?;
+        (*expires > Instant::now()).then(|| addrs.clone())
+    }
+
+    /// Caches a resolution; the TTL is clamped to 60..=300 seconds.
+    pub fn store(&self, host: &str, port: u16, addrs: Vec<SocketAddr>, ttl: Duration) {
+        let ttl = ttl.clamp(Duration::from_secs(60), Duration::from_secs(300));
+        let now = Instant::now();
+        let Ok(mut cache) = self.cache.lock() else {
+            return;
+        };
+        if cache.len() >= DNS_CACHE_ENTRIES {
+            cache.retain(|_, (expires, _)| *expires > now);
+        }
+        if cache.len() >= DNS_CACHE_ENTRIES {
+            let oldest = cache
+                .iter()
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(k, _)| k.clone());
+            if let Some(key) = oldest {
+                cache.remove(&key);
+            }
+        }
+        cache.insert((host.to_ascii_lowercase(), port), (now + ttl, addrs));
+    }
+
+    pub fn cache_len(&self) -> usize {
+        self.cache.lock().map_or(0, |cache| cache.len())
+    }
+
+    /// Jobs submitted and not yet finished.
+    pub fn pending(&self) -> usize {
+        self.queued.load(Ordering::Acquire)
+    }
+
+    /// Reserves a queue slot; `Err` when the bounded queue is full.
+    pub(crate) fn admit(&self) -> io::Result<DnsSlot> {
+        if self.queued.fetch_add(1, Ordering::AcqRel) >= self.capacity {
+            self.queued.fetch_sub(1, Ordering::AcqRel);
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "blocking work queue is full",
+            ));
+        }
+        Ok(DnsSlot {
+            permits: self.permits.clone(),
+            queued: self.queued.clone(),
+        })
+    }
+}
+
+/// An admitted DNS job: the concurrency semaphore plus the queue counter to release.
+pub(crate) struct DnsSlot {
+    permits: Arc<Semaphore>,
+    queued: Arc<AtomicUsize>,
+}
+
+impl DnsSlot {
+    pub(crate) async fn permit(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        self.permits.clone().acquire_owned().await.ok()
+    }
+
+    pub(crate) fn release(self) {
+        self.queued.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+#[cfg(test)]
+mod tests;

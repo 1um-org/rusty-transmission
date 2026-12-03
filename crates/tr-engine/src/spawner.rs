@@ -8,6 +8,37 @@ use tokio::runtime::{Handle, TryCurrentError};
 use tokio::sync::oneshot;
 use tokio::task::{AbortHandle, JoinError, JoinSet};
 
+/// Runs blocking work through the clonable DNS handle's bounded queue.
+/// Dropping the receiver before the job starts cancels it.
+pub fn submit_dns<T: Send + 'static>(
+    handle: &crate::seams::DnsHandle,
+    task: impl FnOnce() -> T + Send + 'static,
+) -> std::io::Result<oneshot::Receiver<T>> {
+    let runtime = Handle::try_current().map_err(std::io::Error::other)?;
+    let slot = handle.admit()?;
+    let (sender, receiver) = oneshot::channel();
+    #[allow(clippy::disallowed_methods)] // ENG_M: spawner.rs is the only allowed site
+    runtime.spawn(async move {
+        if let Some(permit) = slot.permit().await
+            && !sender.is_closed()
+            && let Ok(out) = tokio::task::spawn_blocking(move || {
+                let out = task();
+                drop(permit);
+                out
+            })
+            .await
+        {
+            let _ = sender.send(out);
+        }
+        slot.release();
+    });
+    Ok(receiver)
+}
+
+#[cfg(test)]
+#[path = "spawner_tests.rs"]
+mod tests;
+
 /// Reactor tasks are tracked together so shutdown can abort and reap them.
 pub struct ReactorTasks<T>(JoinSet<T>);
 
@@ -44,6 +75,8 @@ pub enum DiskJobKind {
     Read,
     Verify,
     DurableWrite,
+    /// Cancellable lookups and process work.
+    Io,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -199,7 +232,7 @@ impl DnsProcPool {
         &mut self,
         task: impl FnOnce() -> T + Send + 'static,
     ) -> Result<oneshot::Receiver<T>, PoolFull> {
-        self.0.try_submit(DiskJobKind::DurableWrite, task)
+        self.0.try_submit(DiskJobKind::Io, task)
     }
 
     pub fn pump(&mut self) {

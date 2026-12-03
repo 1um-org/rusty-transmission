@@ -25,9 +25,12 @@ const fn v6(prefix: u16, prefix_len: u8) -> IpCidr {
     }
 }
 
-const LOCAL_NETWORKS: [IpCidr; 4] = [
+const LOCAL_NETWORKS: [IpCidr; 7] = [
+    v4([0, 0, 0, 0], 8),
     v4([169, 254, 0, 0], 16),
     v4([224, 0, 0, 0], 4),
+    v4([240, 0, 0, 0], 4),
+    v4([255, 255, 255, 255], 32),
     v6(0xfe80, 10),
     v6(0xff00, 8),
 ];

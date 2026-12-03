@@ -4,7 +4,11 @@ use http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, COOKIE, LO
 use http::{HeaderMap, HeaderValue, Response};
 use tr_codec::{BoundedBody, gzip};
 
+use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, is_redirect};
+pub(super) use super::http_cookies::cookie_header;
+pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
+use super::http_pool::KeepAlive;
 use super::ssrf::AllowedUrl;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -25,110 +29,77 @@ pub struct FetchOptions<'a> {
     pub now_unix: i64,
 }
 
-/// A cookie from the session's Netscape cookie snapshot.
-#[derive(Clone, PartialEq, Eq)]
-pub struct CookieEntry {
-    domain: String,
-    subdomains: bool,
-    path: String,
-    secure: bool,
-    expires: i64,
-    name: String,
-    value: String,
-}
-
-pub fn parse_cookies_txt(text: &str) -> Vec<CookieEntry> {
-    text.lines().filter_map(parse_cookie).collect()
-}
-
-fn parse_cookie(line: &str) -> Option<CookieEntry> {
-    let line = line.strip_prefix("#HttpOnly_").unwrap_or(line);
-    let mut columns = line.split('\t');
-    let domain = columns.next()?.trim_start_matches('.');
-    let subdomains = parse_flag(columns.next()?)?;
-    let path = columns.next()?;
-    let secure = parse_flag(columns.next()?)?;
-    let expires = columns.next()?.parse().ok()?;
-    let name = columns.next()?;
-    let value = columns.next()?;
-    if domain.is_empty()
-        || domain.starts_with('#')
-        || !path.starts_with('/')
-        || !domain
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b".-_:%".contains(&byte))
-        || columns.next().is_some()
-        || name.is_empty()
-        || !name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
-        || !value.bytes().all(
-            |byte| matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e),
-        )
-    {
-        return None;
-    }
-    Some(CookieEntry {
-        domain: domain.to_ascii_lowercase(),
-        subdomains,
-        path: path.into(),
-        secure,
-        expires,
-        name: name.into(),
-        value: value.into(),
-    })
-}
-
-fn parse_flag(text: &str) -> Option<bool> {
-    match text {
-        "TRUE" => Some(true),
-        "FALSE" => Some(false),
-        _ => None,
-    }
-}
-
-pub(super) fn cookie_header(
-    entries: &[CookieEntry],
-    url: &AllowedUrl,
-    profile: PrivacyProfile,
-    now: i64,
-) -> Option<HeaderValue> {
-    if profile.is_strict() {
-        return None;
-    }
-    let url = url.as_url();
-    let host = url.host_wo_brackets.to_ascii_lowercase();
-    let path = if url.path.is_empty() { "/" } else { &url.path };
-    let cookies = entries
-        .iter()
-        .filter(|cookie| {
-            let host_matches = host == cookie.domain
-                || (cookie.subdomains
-                    && host
-                        .strip_suffix(&cookie.domain)
-                        .is_some_and(|prefix| prefix.ends_with('.')));
-            let path_matches = path.strip_prefix(&cookie.path).is_some_and(|suffix| {
-                suffix.is_empty() || suffix.starts_with('/') || cookie.path.ends_with('/')
-            });
-            host_matches
-                && path_matches
-                && (!cookie.secure || url.scheme == "https")
-                && (cookie.expires == 0 || cookie.expires > now)
-        })
-        .map(|cookie| format!("{}={}", cookie.name, cookie.value))
-        .collect::<Vec<_>>()
-        .join("; ");
-    (!cookies.is_empty())
-        .then(|| cookies.parse().ok())
-        .flatten()
-}
-
 pub async fn fetch(
     client: &HttpClient<'_>,
     pool: &mut DnsProcPool,
     options: FetchOptions<'_>,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let mut current = AllowedUrl::parse(options.url)?;
+    fetch_kind(client, pool, options, ResponseKind::General).await
+}
+
+/// Downloads a blocklist (cap 256 MiB) and writes the body to `path`.
+pub async fn fetch_to_file(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    options: FetchOptions<'_>,
+    path: &std::path::Path,
+) -> Result<u64, EngineError> {
+    let (mut current, mut headers, _) = prepare(options)?;
+    headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    let mut idle = KeepAlive::default();
+    let mut redirects = 0;
+    loop {
+        let response = client
+            .get_to_file(
+                pool,
+                &mut idle,
+                &current,
+                headers.clone(),
+                redirects > 0,
+                (path, ResponseKind::Blocklist.cap()),
+            )
+            .await?;
+        if is_redirect(response.status()) {
+            let next = next_hop(client, &current, response.headers(), redirects)?;
+            redirects += 1;
+            current = next;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(std::io::Error::other(format!(
+                "blocklist download failed with HTTP {}",
+                response.status()
+            ))
+            .into());
+        }
+        if let Some(value) = response.headers().get(CONTENT_ENCODING)
+            && !value.as_bytes().eq_ignore_ascii_case(b"identity")
+        {
+            let _ = std::fs::remove_file(path);
+            return Err(invalid("unsupported HTTP content encoding"));
+        }
+        return Ok(*response.body());
+    }
+}
+
+fn next_hop(
+    client: &HttpClient<'_>,
+    current: &AllowedUrl,
+    headers: &HeaderMap,
+    redirects: usize,
+) -> Result<AllowedUrl, EngineError> {
+    let location = headers
+        .get(LOCATION)
+        .ok_or_else(|| invalid("redirect is missing Location"))?
+        .to_str()
+        .map_err(|_| invalid("invalid redirect Location"))?;
+    let next = redirect_url(current, location)?;
+    client.policy.check_redirect(current, &next, redirects)?;
+    Ok(next)
+}
+
+fn prepare(options: FetchOptions<'_>) -> Result<(AllowedUrl, HeaderMap, bool), EngineError> {
+    let current = AllowedUrl::parse(options.url)?;
     let mut headers = options.headers;
     if let Some(range) = options.range {
         if range.end_inclusive < range.start {
@@ -151,23 +122,26 @@ pub async fn fetch(
     {
         headers.insert(COOKIE, cookie);
     }
+    Ok((current, headers, range_request))
+}
 
+/// Like `fetch`, capping the response body for the expected kind.
+pub async fn fetch_kind(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+) -> Result<Response<BoundedBody>, EngineError> {
+    let (mut current, headers, range_request) = prepare(options)?;
     let mut redirects = 0;
     loop {
         let response = client
-            .get(pool, &current, headers.clone(), redirects > 0)
+            .get_kind(pool, &current, headers.clone(), redirects > 0, kind)
             .await?;
         if !is_redirect(response.status()) {
             return decode_body(response, range_request);
         }
-        let location = response
-            .headers()
-            .get(LOCATION)
-            .ok_or_else(|| invalid("redirect is missing Location"))?
-            .to_str()
-            .map_err(|_| invalid("invalid redirect Location"))?;
-        let next = redirect_url(&current, location)?;
-        client.policy.check_redirect(&current, &next, redirects)?;
+        let next = next_hop(client, &current, response.headers(), redirects)?;
         redirects += 1;
         current = next;
     }
@@ -250,3 +224,7 @@ pub(super) fn redirect_url(
 fn invalid(reason: &str) -> EngineError {
     EngineError::InvalidUrl(reason.into())
 }
+
+#[cfg(test)]
+#[path = "http_fetch_tests.rs"]
+mod tests;

@@ -1,7 +1,11 @@
 pub mod bind;
 pub mod dns;
+mod http_body;
+pub mod http_caps;
 pub mod http_client;
+mod http_cookies;
 pub mod http_fetch;
+pub mod http_pool;
 pub mod ip_cache;
 pub mod proxy;
 pub mod ssrf;
@@ -10,6 +14,10 @@ pub mod udp_mux;
 
 #[cfg(test)]
 mod bind_ip_tests;
+#[cfg(test)]
+mod hardening_tests;
+#[cfg(test)]
+mod http_pool_tests;
 #[cfg(test)]
 mod http_tls_tests;
 #[cfg(test)]
@@ -46,11 +54,24 @@ pub enum FamilyPolicy {
     V4Only,
     #[default]
     DualStack,
+    V6Only,
 }
 
 impl FamilyPolicy {
     pub const fn allows(self, family: IpFamily) -> bool {
-        matches!(self, Self::DualStack) || matches!(family, IpFamily::V4)
+        match self {
+            Self::DualStack => true,
+            Self::V4Only => matches!(family, IpFamily::V4),
+            Self::V6Only => matches!(family, IpFamily::V6),
+        }
+    }
+
+    pub fn disabled(family: IpFamily) -> EngineError {
+        let name = match family {
+            IpFamily::V4 => "IPv4",
+            IpFamily::V6 => "IPv6",
+        };
+        EngineError::PrivacyBlocked(format!("{name} is disabled"))
     }
 
     pub const fn allows_addr(self, addr: SocketAddr) -> bool {
@@ -61,7 +82,7 @@ impl FamilyPolicy {
         if self.allows(family) {
             Ok(())
         } else {
-            Err(EngineError::PrivacyBlocked("IPv6 is disabled".into()))
+            Err(Self::disabled(family))
         }
     }
 }

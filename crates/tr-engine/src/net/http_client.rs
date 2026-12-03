@@ -5,28 +5,26 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use bytes::Bytes;
-use http::header::{CONNECTION, CONTENT_LENGTH, HOST};
-use http::{HeaderMap, Request, Response, StatusCode};
-use http_body_util::{BodyExt, Empty};
-use hyper::body::Incoming;
-use hyper::client::conn::http1;
-use hyper_util::rt::TokioIo;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tr_codec::{BoundedBody, CodecError};
+use http::header::HOST;
+use http::{HeaderMap, Request, Response};
+use http_body_util::Empty;
+use tr_codec::BoundedBody;
 
 use super::FamilyPolicy;
 use super::bind::{BindAddresses, connect_tcp};
 use super::dns::{check_socket_addr, resolve};
+#[cfg(test)]
+pub(super) use super::http_body::append_body;
+pub(super) use super::http_body::is_redirect;
+use super::http_body::{collect_response, invalid_data};
+use super::http_caps::ResponseKind;
+use super::http_pool::Live;
+pub(super) use super::http_pool::Transport;
 use super::proxy::{ProxyConfig, ProxyScheme};
 use super::ssrf::{AllowedUrl, SsrfPolicy, sanitize_fetch_headers};
 use super::tls::SharedTlsConfig;
 use crate::error::EngineError;
 use crate::spawner::DnsProcPool;
-
-const CHUNK_LIMIT: usize = 4 * 1024 * 1024;
-trait HttpIo: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> HttpIo for T {}
-type Transport = Box<dyn HttpIo>;
 
 pub struct HttpClient<'a> {
     pub tls: Option<&'a SharedTlsConfig>,
@@ -45,16 +43,29 @@ impl HttpClient<'_> {
         headers: HeaderMap,
         redirected: bool,
     ) -> Result<Response<BoundedBody>, EngineError> {
+        self.get_kind(pool, url, headers, redirected, ResponseKind::General)
+            .await
+    }
+
+    /// Like `get`, with the body capped for the kind of response expected.
+    pub async fn get_kind(
+        &self,
+        pool: &mut DnsProcPool,
+        url: &AllowedUrl,
+        headers: HeaderMap,
+        redirected: bool,
+        kind: ResponseKind,
+    ) -> Result<Response<BoundedBody>, EngineError> {
         tokio::time::timeout(self.timeout, async {
             let request = build_request(url, headers, redirected)?;
             let stream = self.connect(pool, url, redirected).await?;
-            exchange(stream, request).await
+            exchange(stream, request, kind).await
         })
         .await
         .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
     }
 
-    async fn connect(
+    pub(super) async fn connect(
         &self,
         pool: &mut DnsProcPool,
         url: &AllowedUrl,
@@ -141,6 +152,7 @@ impl HttpClient<'_> {
             .into_iter()
             .next()
             .ok_or_else(|| EngineError::ProxyRejected("no proxy address".into()))?;
+        self.policy.check_target(first)?;
         let mut stream = proxy.connect_proxy(first, family, self.bind).await?;
         if proxy.scheme() == ProxyScheme::Https {
             let mut stream = self.tls()?.connect(proxy.host(), stream).await?;
@@ -159,7 +171,7 @@ impl HttpClient<'_> {
     }
 }
 
-fn build_request(
+pub(super) fn build_request(
     url: &AllowedUrl,
     mut headers: HeaderMap,
     redirected: bool,
@@ -176,7 +188,6 @@ fn build_request(
     }
     sanitize_fetch_headers(&mut headers, redirected);
     headers.insert(HOST, url.authority.parse().map_err(invalid_data)?);
-    headers.insert(CONNECTION, http::HeaderValue::from_static("close"));
     let mut request = Request::get(resource)
         .body(Empty::new())
         .map_err(invalid_data)?;
@@ -187,79 +198,10 @@ fn build_request(
 async fn exchange(
     stream: Transport,
     request: Request<Empty<Bytes>>,
+    kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let (mut sender, connection) = http1::Builder::new()
-        .max_buf_size(CHUNK_LIMIT)
-        .handshake(TokioIo::new(stream))
+    Live::open(stream)
+        .await?
+        .request(request, |response| collect_response(response, kind))
         .await
-        .map_err(invalid_data)?;
-    let receive = async {
-        let response = sender.send_request(request).await.map_err(invalid_data)?;
-        collect_response(response).await
-    };
-    tokio::pin!(receive);
-    tokio::select! {
-        biased;
-        result = &mut receive => result,
-        driven = connection => {
-            driven.map_err(invalid_data)?;
-            receive.await
-        }
-    }
-}
-
-async fn collect_response(
-    response: Response<Incoming>,
-) -> Result<Response<BoundedBody>, EngineError> {
-    let (parts, mut body) = response.into_parts();
-    let mut data = Vec::new();
-    if !is_redirect(parts.status) {
-        if parts
-            .headers
-            .get(CONTENT_LENGTH)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok())
-            .is_some_and(|len| len > BoundedBody::MAX_HTTP_BODY as u64)
-        {
-            return Err(too_large().into());
-        }
-        while let Some(frame) = body.frame().await {
-            if let Ok(bytes) = frame.map_err(invalid_data)?.into_data() {
-                for chunk in bytes.chunks(CHUNK_LIMIT) {
-                    append_body(&mut data, chunk)?;
-                }
-            }
-        }
-    }
-    Ok(Response::from_parts(parts, BoundedBody::http(data)?))
-}
-
-pub(super) fn append_body(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), CodecError> {
-    if bytes.len() > BoundedBody::MAX_HTTP_BODY.saturating_sub(data.len()) {
-        return Err(too_large());
-    }
-    let size = data.len() + bytes.len();
-    if size > data.capacity() {
-        let capacity = size
-            .max(data.capacity().saturating_mul(2))
-            .min(BoundedBody::MAX_HTTP_BODY);
-        data.try_reserve_exact(capacity - data.len())
-            .map_err(|_| too_large())?;
-    }
-    data.extend_from_slice(bytes);
-    Ok(())
-}
-
-fn too_large() -> CodecError {
-    CodecError::TooLarge {
-        max: BoundedBody::MAX_HTTP_BODY,
-    }
-}
-
-pub(super) fn is_redirect(status: StatusCode) -> bool {
-    matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
-}
-
-fn invalid_data(error: impl ToString) -> EngineError {
-    io::Error::new(ErrorKind::InvalidData, error.to_string()).into()
 }

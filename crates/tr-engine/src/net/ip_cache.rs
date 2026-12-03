@@ -70,6 +70,7 @@ impl IpCache {
 
     /// Cache a public address reported by a tracker or by the dedicated IP check.
     pub fn set_global_addr(&mut self, addr: IpAddr) -> Result<bool, EngineError> {
+        let addr = addr.to_canonical();
         let family = IpFamily::of(addr);
         self.require(family)?;
         if !global_unicast(addr) {
@@ -211,11 +212,12 @@ pub fn parse_global_response(
     if status != 200 {
         return Err(invalid());
     }
-    let addr: IpAddr = std::str::from_utf8(body)
+    let addr = std::str::from_utf8(body)
         .map_err(|_| invalid())?
         .trim_ascii()
-        .parse()
-        .map_err(|_| invalid())?;
+        .parse::<IpAddr>()
+        .map_err(|_| invalid())?
+        .to_canonical();
     if IpFamily::of(addr) != family || !global_unicast(addr) {
         return Err(invalid());
     }
@@ -223,7 +225,7 @@ pub fn parse_global_response(
 }
 
 fn global_unicast(addr: IpAddr) -> bool {
-    match addr {
+    match addr.to_canonical() {
         IpAddr::V4(addr) => !matches!(
             addr.octets(),
             [0 | 10 | 127 | 224..=255, ..]
@@ -238,10 +240,13 @@ fn global_unicast(addr: IpAddr) -> bool {
                 | [203, 0, 113, _]
         ),
         IpAddr::V6(addr) => {
+            let [first, second, ..] = addr.segments();
             !addr.is_unspecified()
                 && !addr.is_loopback()
                 && !addr.is_multicast()
                 && !addr.is_unicast_link_local()
+                && (first & 0xfe00) != 0xfc00
+                && !(first == 0x2001 && second == 0x0db8)
         }
     }
 }

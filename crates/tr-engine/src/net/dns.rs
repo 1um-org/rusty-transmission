@@ -2,17 +2,26 @@
 
 use std::io::{self, ErrorKind};
 use std::net::{SocketAddr, ToSocketAddrs};
+use std::time::Duration;
 
 use tokio::sync::oneshot;
 
 use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
+use crate::seams::DnsHandle;
 use crate::spawner::DnsProcPool;
 
 pub type DnsReply = oneshot::Receiver<Result<Vec<SocketAddr>, EngineError>>;
 
+const DEFAULT_TTL: Duration = Duration::from_secs(60);
+
+/// Maps `::ffff:a.b.c.d` to IPv4 so family and SSRF checks see the real target.
+pub fn canonical(addr: SocketAddr) -> SocketAddr {
+    SocketAddr::new(addr.ip().to_canonical(), addr.port())
+}
+
 pub fn check_socket_addr(addr: SocketAddr, ipv6_enabled: bool) -> Result<(), EngineError> {
-    let family = IpFamily::of(addr.ip());
+    let family = IpFamily::of(addr.ip().to_canonical());
     let policy = if ipv6_enabled {
         FamilyPolicy::DualStack
     } else {
@@ -28,7 +37,7 @@ pub fn filter_addresses(
 ) -> Result<Vec<SocketAddr>, EngineError> {
     let mut permitted = Vec::new();
     let mut rejected = false;
-    for address in addresses {
+    for address in addresses.into_iter().map(canonical) {
         if check_socket_addr(address, ipv6_enabled).is_ok() {
             permitted.push(address);
         } else {
@@ -57,6 +66,30 @@ pub fn submit_lookup(
         filter_addresses((host.as_str(), port).to_socket_addrs()?, ipv6_enabled)
     })
     .map_err(|error| io::Error::new(ErrorKind::WouldBlock, error).into())
+}
+
+/// Resolves through the clonable handle, serving repeat lookups from the TTL cache.
+pub async fn resolve_cached(
+    handle: &DnsHandle,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+) -> Result<Vec<SocketAddr>, EngineError> {
+    if let Some(hit) = handle.cached(host, port) {
+        return filter_addresses(hit, ipv6_enabled);
+    }
+    let name = host.to_owned();
+    let reply = crate::spawner::submit_dns(handle, move || {
+        (name.as_str(), port)
+            .to_socket_addrs()
+            .map(Iterator::collect::<Vec<_>>)
+    })?;
+    let found = reply
+        .await
+        .map_err(|error| io::Error::new(ErrorKind::BrokenPipe, error))??;
+    let addresses = filter_addresses(found, ipv6_enabled)?;
+    handle.store(host, port, addresses.clone(), DEFAULT_TTL);
+    Ok(addresses)
 }
 
 /// Resolves a direct dial target. Proxied targets resolve at the proxy.
