@@ -62,7 +62,7 @@ pub fn submit_lookup(
     ipv6_enabled: bool,
 ) -> Result<DnsReply, EngineError> {
     let host = host.to_owned();
-    pool.try_submit(move || {
+    pool.try_submit_cancellable(move || {
         filter_addresses((host.as_str(), port).to_socket_addrs()?, ipv6_enabled)
     })
     .map_err(|error| io::Error::new(ErrorKind::WouldBlock, error).into())

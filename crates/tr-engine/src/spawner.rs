@@ -232,6 +232,14 @@ impl DnsProcPool {
         &mut self,
         task: impl FnOnce() -> T + Send + 'static,
     ) -> Result<oneshot::Receiver<T>, PoolFull> {
+        self.0.try_submit(DiskJobKind::DurableWrite, task)
+    }
+
+    /// Submits a cancellable blocking job (`DiskJobKind::Io`, skipped if receiver drops).
+    pub fn try_submit_cancellable<T: Send + 'static>(
+        &mut self,
+        task: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<oneshot::Receiver<T>, PoolFull> {
         self.0.try_submit(DiskJobKind::Io, task)
     }
 
