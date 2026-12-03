@@ -14,7 +14,7 @@ use crate::spawner::ReactorTasks;
 use super::bind::{BindAddresses, SocketOptions, bind_udp};
 use super::{FamilyPolicy, IpFamily};
 
-pub const UDP_TX_CAPACITY: usize = 256;
+pub const UDP_TX_CAPACITY: usize = 2048;
 const MAX_DATAGRAM: usize = 65_535;
 const MAX_BATCH: usize = 64;
 
