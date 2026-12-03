@@ -59,7 +59,10 @@ impl Blocklist {
     pub fn is_blocked(&self, ip: IpAddr) -> bool {
         self.enabled
             && match ip {
-                IpAddr::V4(address) => lookup(&self.ranges, CodecIp::V4(address.octets())),
+                IpAddr::V4(address) => {
+                    lookup(&self.ranges, CodecIp::V4(address.octets()))
+                        || lookup(&self.ranges, CodecIp::V6(address.to_ipv6_mapped().octets()))
+                }
                 IpAddr::V6(address) => {
                     lookup(&self.ranges, CodecIp::V6(address.octets()))
                         || address.to_ipv4_mapped().is_some_and(|mapped| {
@@ -102,4 +105,22 @@ fn parse_ranges(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
     };
     merge_ranges(&mut ranges);
     Ok(ranges)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mapped_v6_matches_v4_rule_and_back() -> Result<(), Box<dyn std::error::Error>> {
+        let mut list = Blocklist::new(true);
+        list.reload(b"bad:10.1.2.3-10.1.2.3\n")?;
+        assert!(list.is_blocked("10.1.2.3".parse()?));
+        assert!(list.is_blocked("::ffff:10.1.2.3".parse()?));
+        assert!(!list.is_blocked("::ffff:10.1.2.4".parse()?));
+        let mut mapped = Blocklist::new(true);
+        mapped.reload(b"bad:::ffff:10.9.9.9-::ffff:10.9.9.9\n")?;
+        assert!(mapped.is_blocked("10.9.9.9".parse()?));
+        Ok(())
+    }
 }

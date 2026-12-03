@@ -1,6 +1,5 @@
 use std::cmp::Reverse;
 use std::collections::VecDeque;
-use std::net::SocketAddr;
 
 use tr_codec::metainfo::AnnounceEntry;
 
@@ -9,8 +8,12 @@ use super::{
     MAX_MULTISCRAPE, SCRAPE_INTERVAL, SCRAPE_STEP, ScrapeUpdate, TierKey, TrackerCounts,
     TrackerFailure, at, round_scrape,
 };
-use crate::discovery::{DiscoveryPolicy, blocklist::Blocklist};
 use crate::seams::RngMode;
+
+#[path = "announcer_tier/util.rs"]
+mod util;
+use util::derive_scrape_url;
+pub use util::{filter_tracker_peers, retry_delay};
 
 impl Announcer {
     pub fn finish_scrape(
@@ -20,6 +23,7 @@ impl Announcer {
         now: i64,
         rng: &mut RngMode,
     ) -> usize {
+        let now = self.mono(now);
         let mut matched = 0;
         for key in &request.tiers {
             let Some(tier) = self.tiers.get_mut(key) else {
@@ -44,6 +48,9 @@ impl Announcer {
             };
             tier.scrape_at =
                 (tier.running || self.scrape_paused).then(|| round_scrape(at(now, interval)));
+        }
+        for key in &request.tiers {
+            self.reindex(*key);
         }
         if matched != 0
             && let Err(failure) = result
@@ -86,9 +93,22 @@ pub(super) struct Tier {
     pub(super) running: bool,
     pub(super) done: bool,
     pub(super) transferred: u64,
+    pub(super) due_key: Option<i64>,
 }
 
 impl Tier {
+    /// Earliest time this tier needs service; `None` while in flight or idle.
+    pub(super) fn due_at(&self) -> Option<i64> {
+        if self.announcing.is_some() || self.scraping.is_some() {
+            return None;
+        }
+        let announce = (!self.events.is_empty()).then_some(self.announce_at);
+        match (announce, self.scrape_at) {
+            (Some(a), Some(s)) => Some(a.min(s)),
+            (a, s) => a.or(s),
+        }
+    }
+
     pub(super) fn enqueue(&mut self, event: AnnounceEvent, now: i64) {
         if event == AnnounceEvent::Stopped {
             let completed = self.events.contains(&AnnounceEvent::Completed);
@@ -250,44 +270,4 @@ impl TrackerFailure<'_> {
             .iter()
             .any(|text| self.message.contains(text))
     }
-}
-
-fn derive_scrape_url(url: &str) -> Option<String> {
-    if let Some((prefix, tail)) = url.rsplit_once('/')
-        && let Some(suffix) = tail.strip_prefix("announce")
-    {
-        Some(format!("{prefix}/scrape{suffix}"))
-    } else {
-        url.starts_with("udp:").then(|| url.to_owned())
-    }
-}
-
-pub fn retry_delay(failures: u32, jitter: u64) -> u64 {
-    let jitter = jitter % 60;
-    match failures {
-        0 => 0,
-        1 => 20,
-        2 => 300 + jitter,
-        3 => 900 + jitter,
-        4 => 1800 + jitter,
-        5 => 3600 + jitter,
-        _ => 7200 + jitter,
-    }
-}
-
-pub fn filter_tracker_peers(
-    policy: DiscoveryPolicy,
-    blocklist: &Blocklist,
-    peers: impl IntoIterator<Item = SocketAddr>,
-) -> Vec<SocketAddr> {
-    peers
-        .into_iter()
-        .filter(|peer| {
-            peer.port() != 0
-                && policy.family_policy().allows_addr(*peer)
-                && !peer.ip().is_unspecified()
-                && !peer.ip().is_multicast()
-                && !blocklist.is_blocked(peer.ip())
-        })
-        .collect()
 }

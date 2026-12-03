@@ -1,6 +1,6 @@
 //! Single-owner tracker scheduler. The session dispatches each upkeep batch and reports results.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use tr_codec::InfoHash;
@@ -14,6 +14,9 @@ use crate::seams::RngMode;
 mod announcer_tier;
 use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
+mod sched;
+#[cfg(test)]
+mod tests;
 
 pub const UPKEEP_INTERVAL: Duration = Duration::from_millis(500);
 pub const MAX_ANNOUNCES_PER_TICK: usize = 20;
@@ -95,6 +98,8 @@ pub struct Upkeep {
 #[derive(Default)]
 pub struct Announcer {
     tiers: BTreeMap<TierKey, Tier>,
+    due: BTreeSet<(i64, TierKey)>,
+    clock: Option<(i64, i64)>,
     scrape_limits: BTreeMap<String, usize>,
     sequence: u64,
     scrape_paused: bool,
@@ -110,6 +115,7 @@ impl Announcer {
 
     /// Replace tracker tiers for a torrent. In-flight results from removed tiers become stale.
     pub fn register(&mut self, hash: InfoHash, trackers: &AnnounceList, now: i64) {
+        let now = self.mono(now);
         self.remove(hash);
         for entry in trackers.entries() {
             if Url::parse_tracker(&entry.announce).is_ok() {
@@ -126,22 +132,15 @@ impl Announcer {
                 }
             }
         }
-    }
-
-    pub fn remove(&mut self, hash: InfoHash) {
-        self.tiers.retain(|key, _| key.info_hash != hash);
-        self.scrape_limits.retain(|url, _| {
-            self.tiers.values().any(|tier| {
-                tier.trackers
-                    .iter()
-                    .any(|tracker| tracker.scrape.as_ref() == Some(url))
-            })
-        });
+        for key in self.keys_of(hash) {
+            self.reindex(key);
+        }
     }
 
     pub fn queue_event(&mut self, hash: InfoHash, event: AnnounceEvent, now: i64) {
-        for (key, tier) in &mut self.tiers {
-            if key.info_hash == hash {
+        let now = self.mono(now);
+        for key in self.keys_of(hash) {
+            if let Some(tier) = self.tiers.get_mut(&key) {
                 match event {
                     AnnounceEvent::Started => tier.running = true,
                     AnnounceEvent::Stopped => {
@@ -154,23 +153,29 @@ impl Announcer {
                 }
                 tier.enqueue(event, now);
             }
+            self.reindex(key);
         }
     }
 
     pub fn manual_announce(&mut self, hash: InfoHash, now: i64) -> bool {
+        let now = self.mono(now);
         let mut queued = false;
-        for (key, tier) in &mut self.tiers {
-            if key.info_hash == hash && tier.running && now >= tier.manual_at {
+        for key in self.keys_of(hash) {
+            if let Some(tier) = self.tiers.get_mut(&key)
+                && tier.running
+                && now >= tier.manual_at
+            {
                 tier.enqueue(AnnounceEvent::None, now);
                 queued = true;
             }
+            self.reindex(key);
         }
         queued
     }
 
     pub fn update_priority(&mut self, hash: InfoHash, done: bool, transferred: u64) {
-        for (key, tier) in &mut self.tiers {
-            if key.info_hash == hash {
+        for key in self.keys_of(hash) {
+            if let Some(tier) = self.tiers.get_mut(&key) {
                 tier.done = done;
                 tier.transferred = transferred;
             }
@@ -178,73 +183,13 @@ impl Announcer {
     }
 
     pub fn request_scrape(&mut self, key: TierKey, now: i64) {
+        let now = self.mono(now);
         if let Some(tier) = self.tiers.get_mut(&key)
             && (tier.running || self.scrape_paused)
         {
             tier.scrape_at = Some(round_scrape(now));
         }
-    }
-
-    pub fn tick(&mut self, now: i64) -> Upkeep {
-        let mut batch = Upkeep::default();
-        let mut eligible = Vec::new();
-        for (&key, tier) in &mut self.tiers {
-            if tier.can_scrape(now)
-                && let Some(url) = tier
-                    .trackers
-                    .front()
-                    .and_then(|tracker| tracker.scrape.as_ref())
-            {
-                let max = self
-                    .scrape_limits
-                    .get(url)
-                    .copied()
-                    .unwrap_or(MAX_MULTISCRAPE);
-                if let Some(scrape) = batch.scrapes.iter_mut().find(|req| {
-                    req.url == *url
-                        && (req.hashes.len() < max || req.hashes.contains(&key.info_hash))
-                }) {
-                    scrape.tiers.push(key);
-                    if !scrape.hashes.contains(&key.info_hash) {
-                        scrape.hashes.push(key.info_hash);
-                    }
-                    tier.scraping = Some(scrape.sequence);
-                } else if batch.scrapes.len() < MAX_SCRAPES_PER_TICK {
-                    self.sequence = self.sequence.wrapping_add(1);
-                    tier.scraping = Some(self.sequence);
-                    batch.scrapes.push(DueScrape {
-                        url: url.clone(),
-                        hashes: vec![key.info_hash],
-                        tiers: vec![key],
-                        sequence: self.sequence,
-                    });
-                }
-            }
-            if tier.can_announce(now) {
-                eligible.push((tier.priority(), key));
-            }
-        }
-        eligible.sort_unstable();
-        for (_, key) in eligible.into_iter().take(MAX_ANNOUNCES_PER_TICK) {
-            if let Some(tier) = self.tiers.get_mut(&key)
-                && let Some(tracker) = tier.trackers.front()
-                && let Some(event) = tier.events.pop_front()
-            {
-                self.sequence = self.sequence.wrapping_add(1);
-                tier.announcing = Some(self.sequence);
-                let request = DueAnnounce {
-                    tier: key,
-                    tracker_id: tracker.id,
-                    event,
-                    url: tracker.announce.clone(),
-                    tracker_token: tracker.token.clone(),
-                    sequence: self.sequence,
-                };
-                log::debug!("Announcing to {}", request.log_name());
-                batch.announces.push(request);
-            }
-        }
-        batch
+        self.reindex(key);
     }
 
     pub fn finish_announce(
@@ -254,6 +199,7 @@ impl Announcer {
         now: i64,
         rng: &mut RngMode,
     ) -> bool {
+        let now = self.mono(now);
         let Some(tier) = self.tiers.get_mut(&request.tier) else {
             return false;
         };
@@ -280,6 +226,7 @@ impl Announcer {
                 tier.manual_at = at(now, MANUAL_INTERVAL);
             }
         }
+        self.reindex(request.tier);
         true
     }
 }

@@ -5,12 +5,11 @@ use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use tr_codec::wire::tracker_dht::{
-    UdpAnnounceReq, UdpFamily, UdpResponse, encode_udp_connect, encode_udp_scrape,
-};
+use tr_codec::wire::tracker_dht::{UdpAnnounceReq, UdpFamily, UdpResponse, encode_udp_connect};
 use tr_codec::{CodecError, InfoHash};
 
 use crate::error::EngineError;
+use crate::net::ssrf::SsrfPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::net::{FamilyPolicy, IpFamily};
 use crate::seams::{PrivacyProfile, RngMode};
@@ -66,9 +65,16 @@ pub struct UdpTracker {
     connections: BTreeMap<SocketAddr, (u64, Instant)>,
     failure_v4: Option<UdpFailure>,
     failure_v6: Option<UdpFailure>,
+    ssrf: Option<SsrfPolicy>,
 }
 
 impl UdpTracker {
+    /// Enforce the SSRF policy on every tracker destination.
+    pub fn with_ssrf(mut self, policy: SsrfPolicy) -> Self {
+        self.ssrf = Some(policy);
+        self
+    }
+
     pub fn begin(
         &mut self,
         tx: &UdpTx,
@@ -84,6 +90,9 @@ impl UdpTracker {
             || matches!(destination, SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_some())
         {
             return Err(invalid("invalid UDP tracker endpoint"));
+        }
+        if let Some(policy) = &self.ssrf {
+            policy.check_target(destination)?;
         }
         match &mut request {
             TrackerRequest::Scrape(hashes) if !(1..=MAX_SCRAPE_HASHES).contains(&hashes.len()) => {
@@ -249,35 +258,9 @@ impl UdpTracker {
     }
 }
 
-impl Pending {
-    fn send_request(&mut self, tx: &UdpTx, id: u64, transaction: u32, now: Instant) -> bool {
-        self.connect_transaction = None;
-        match &mut self.request {
-            TrackerRequest::Announce(request) => {
-                request.conn_id = id;
-                request.tid = transaction;
-                self.deadline = deadline(now, ANNOUNCE_TIMEOUT);
-                tx.try_send(self.destination, &request.encode())
-            }
-            TrackerRequest::Scrape(hashes) => {
-                let mut payload = Vec::new();
-                encode_udp_scrape(id, transaction, hashes, &mut payload);
-                self.deadline = deadline(now, SCRAPE_TIMEOUT);
-                tx.try_send(self.destination, &payload)
-            }
-        }
-    }
-
-    fn matches(&self, response: &UdpResponse) -> bool {
-        match (&self.request, response) {
-            (TrackerRequest::Announce(_), UdpResponse::Announce { .. }) => true,
-            (TrackerRequest::Scrape(hashes), UdpResponse::Scrape { entries, .. }) => {
-                entries.len() == hashes.len()
-            }
-            _ => false,
-        }
-    }
-}
+mod pending;
+#[cfg(test)]
+mod ssrf_tests;
 
 impl UdpOptions {
     pub fn check_privacy(self) -> Result<(), EngineError> {

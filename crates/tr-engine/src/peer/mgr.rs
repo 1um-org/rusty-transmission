@@ -5,6 +5,13 @@ use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 
+mod counts;
+mod dial;
+#[cfg(test)]
+mod tests;
+
+pub use counts::{PeerSourceCounts, StrikeMap};
+
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
 use crate::net::{FamilyPolicy, IpFamily};
@@ -25,6 +32,7 @@ pub struct Candidate {
     pub priority: u32,
     pub last_attempt_sec: i64,
     pub banned: bool,
+    pub fail_count: u8,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -34,7 +42,9 @@ pub struct SwarmState {
     pub is_done: bool,
     pub connected: BTreeMap<PeerConnectionId, PeerConnection>,
     pub candidates: BTreeMap<SocketAddr, Candidate>,
-    pub ever_from: BTreeMap<SocketAddr, PeerSource>,
+    pub ever_from: PeerSourceCounts,
+    pub strikes: StrikeMap,
+    dial_cursor: Option<SocketAddr>,
 }
 
 #[derive(Debug, Default)]
@@ -104,6 +114,9 @@ impl PeerManager {
         }
         .map_or(0, |l| bep40_priority(l, addr));
         let s = self.swarm_mut(tor)?;
+        if s.strikes.is_banned(addr.ip()) {
+            return Ok(false);
+        }
         if let Some(c) = s.candidates.get_mut(&addr) {
             (c.source, c.priority) = (source, priority);
             return Ok(false);
@@ -113,8 +126,9 @@ impl PeerManager {
             let worst = s
                 .candidates
                 .iter()
-                .min_by_key(|(_, c)| (c.banned, c.priority));
-            let Some((&wa, _)) = worst.filter(|(_, c)| priority > c.priority) else {
+                .min_by_key(|(_, c)| (!c.banned, Reverse(c.fail_count), c.priority))
+                .map(|(&a, c)| (a, c.banned, c.priority));
+            let Some((wa, _, _)) = worst.filter(|&(_, banned, p)| banned || priority > p) else {
                 return Ok(false);
             };
             s.candidates.remove(&wa);
@@ -127,6 +141,7 @@ impl PeerManager {
                 priority,
                 last_attempt_sec: 0,
                 banned: false,
+                fail_count: 0,
             },
         );
         Ok(true)
@@ -147,7 +162,7 @@ impl PeerManager {
         if global_full || s.connected.len() >= s.peer_limit {
             return Err(io_err(ErrorKind::Other, "peer limit reached"));
         }
-        if s.candidates.get(&addr).is_some_and(|c| c.banned) {
+        if s.candidates.get(&addr).is_some_and(|c| c.banned) || s.strikes.is_banned(addr.ip()) {
             return Err(EngineError::PrivacyBlocked("peer banned".into()));
         }
         if has_ip(s, peer.socket_addr().ip()) {
@@ -167,11 +182,7 @@ impl PeerManager {
                 .get(&peer.socket_addr())
                 .map_or(PeerSource::Incoming, |c| c.source)
         };
-        if s.ever_from.len() < s.peer_limit.saturating_mul(4)
-            || s.ever_from.contains_key(&peer.socket_addr())
-        {
-            s.ever_from.insert(peer.socket_addr(), src);
-        }
+        s.ever_from.record(src);
         s.connected.insert(id, conn);
         self.next_id = id.0.saturating_add(1);
         self.by_conn.insert(id, tor);
@@ -181,51 +192,6 @@ impl PeerManager {
     pub fn disconnect(&mut self, conn_id: PeerConnectionId) -> Option<PeerConnection> {
         let tor = self.by_conn.remove(&conn_id)?;
         self.swarms.get_mut(&tor)?.connected.remove(&conn_id)
-    }
-
-    pub fn next_dial_candidates(
-        &mut self,
-        now_sec: i64,
-        max_dials: usize,
-        min_retry_sec: i64,
-        bl: &Blocklist,
-    ) -> Vec<(TorrentId, PeerAddr, u32)> {
-        let cap = (self.global_limit * INBOUND_RESERVE_PCT) / 100;
-        let budget = max_dials.min(cap.saturating_sub(self.by_conn.len()));
-        let mut scored = Vec::new();
-        for (&tor, s) in &self.swarms {
-            if !s.is_running || s.connected.len() >= s.peer_limit {
-                continue;
-            }
-            for c in s.candidates.values() {
-                if !c.banned
-                    && (c.last_attempt_sec == 0 || now_sec - c.last_attempt_sec >= min_retry_sec)
-                    && addr_ok(c.addr, self.family_policy, bl)
-                    && !has_ip(s, c.addr.socket_addr().ip())
-                {
-                    scored.push((c.last_attempt_sec, Reverse(c.priority), tor, c.addr));
-                }
-            }
-        }
-        scored.sort_unstable();
-        let mut picked = Vec::with_capacity(budget);
-        let mut used = BTreeMap::<TorrentId, usize>::new();
-        for (_, Reverse(pri), tor, addr) in scored {
-            if picked.len() >= budget {
-                break;
-            }
-            let count = used.entry(tor).or_default();
-            if let Some(s) = self.swarms.get_mut(&tor)
-                && s.connected.len() + *count < s.peer_limit
-            {
-                if let Some(c) = s.candidates.get_mut(&addr.socket_addr()) {
-                    c.last_attempt_sec = now_sec;
-                }
-                *count += 1;
-                picked.push((tor, addr, pri));
-            }
-        }
-        picked
     }
 
     pub fn prune_blocked(&mut self, bl: &Blocklist) -> Vec<PeerConnectionId> {

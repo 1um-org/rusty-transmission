@@ -1,0 +1,102 @@
+//! Outbound dial selection (cursor-rotated, O(1) when the budget is zero) and strike handling.
+
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
+use std::ops::Bound;
+
+use super::{INBOUND_RESERVE_PCT, PeerManager, addr_ok, has_ip};
+use crate::discovery::blocklist::Blocklist;
+use crate::error::EngineError;
+use crate::peer::PeerAddr;
+use crate::torrent::TorrentId;
+
+impl PeerManager {
+    /// Records a misbehaviour strike; returns `true` once the IP is banned.
+    pub fn strike_peer(&mut self, tor: TorrentId, ip: IpAddr) -> Result<bool, EngineError> {
+        let s = self.swarm_mut(tor)?;
+        let banned = s.strikes.strike(ip);
+        if banned {
+            for c in s.candidates.values_mut() {
+                if c.addr.socket_addr().ip() == ip {
+                    c.banned = true;
+                }
+            }
+        }
+        Ok(banned)
+    }
+
+    pub fn record_dial_failure(&mut self, tor: TorrentId, addr: SocketAddr) {
+        if let Some(c) = self
+            .swarms
+            .get_mut(&tor)
+            .and_then(|s| s.candidates.get_mut(&addr))
+        {
+            c.fail_count = c.fail_count.saturating_add(1);
+        }
+    }
+
+    pub fn next_dial_candidates(
+        &mut self,
+        now_sec: i64,
+        max_dials: usize,
+        min_retry_sec: i64,
+        bl: &Blocklist,
+    ) -> Vec<(TorrentId, PeerAddr, u32)> {
+        let cap = (self.global_limit * INBOUND_RESERVE_PCT) / 100;
+        let budget = max_dials.min(cap.saturating_sub(self.by_conn.len()));
+        if budget == 0 {
+            return Vec::new();
+        }
+        let scan = budget.saturating_mul(8).max(16);
+        let policy = self.family_policy;
+        let mut scored = Vec::new();
+        for (&tor, s) in &mut self.swarms {
+            if !s.is_running || s.connected.len() >= s.peer_limit {
+                continue;
+            }
+            let start = s.dial_cursor;
+            let after = start.map_or(Bound::Unbounded, Bound::Excluded);
+            let rotated = s
+                .candidates
+                .range((after, Bound::Unbounded))
+                .chain(start.into_iter().flat_map(|c| s.candidates.range(..=c)));
+            let (mut last, mut found) = (None, 0usize);
+            for (&a, c) in rotated {
+                last = Some(a);
+                if !c.banned
+                    && (c.last_attempt_sec == 0
+                        || now_sec.saturating_sub(c.last_attempt_sec) >= min_retry_sec)
+                    && addr_ok(c.addr, policy, bl)
+                    && !has_ip(s, c.addr.socket_addr().ip())
+                {
+                    scored.push((c.last_attempt_sec, Reverse(c.priority), tor, c.addr));
+                    found += 1;
+                    if found >= scan {
+                        break;
+                    }
+                }
+            }
+            s.dial_cursor = last;
+        }
+        scored.sort_unstable();
+        let mut picked = Vec::with_capacity(budget);
+        let mut used = BTreeMap::<TorrentId, usize>::new();
+        for (_, Reverse(pri), tor, addr) in scored {
+            if picked.len() >= budget {
+                break;
+            }
+            let count = used.entry(tor).or_default();
+            if let Some(s) = self.swarms.get_mut(&tor)
+                && s.connected.len() + *count < s.peer_limit
+            {
+                if let Some(c) = s.candidates.get_mut(&addr.socket_addr()) {
+                    c.last_attempt_sec = now_sec;
+                }
+                *count += 1;
+                picked.push((tor, addr, pri));
+            }
+        }
+        picked
+    }
+}

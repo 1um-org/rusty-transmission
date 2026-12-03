@@ -31,8 +31,14 @@ impl Identity {
         rng: &mut RngMode,
         now: i64,
     ) -> Result<(Self, Vec<SocketAddr>), EngineError> {
-        let state = read_optional(dir, Path::new(STATE_FILE), profile)?
-            .and_then(|bytes| bencode::decode(&bytes, MAX_DEPTH_TRACKER).ok());
+        let raw = match read_optional(dir, Path::new(STATE_FILE), profile) {
+            Err(EngineError::Codec(CodecError::TooLarge { max })) => {
+                log::warn!("Ignoring oversized {STATE_FILE} (limit {max} bytes)");
+                None
+            }
+            other => other?,
+        };
+        let state = raw.and_then(|bytes| bencode::decode(&bytes, MAX_DEPTH_TRACKER).ok());
         let mut id = [0; 20];
         rng.fill_bytes(&mut id)?;
         Ok(Self::restore(state.as_ref(), id, now))
@@ -174,6 +180,9 @@ fn read_optional(
     }
     Ok(Some(bytes))
 }
+
+#[cfg(test)]
+mod tests;
 
 pub(super) fn compact_addr(addr: SocketAddr) -> CompactAddr {
     match addr {

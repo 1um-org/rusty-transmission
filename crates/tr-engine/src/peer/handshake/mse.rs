@@ -15,6 +15,8 @@ use tr_codec::wire::handshake_frame::{
     validate_ia_len, validate_pad_len,
 };
 
+mod index;
+pub use index::Req2Index;
 pub use mse_io::MseIo;
 
 use super::bt::{BtHandshakeMachine, build_bt_frame};
