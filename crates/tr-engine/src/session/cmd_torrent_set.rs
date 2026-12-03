@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use tr_codec::bitfield::Bitfield;
 use tr_codec::json::Value;
 
 use crate::bandwidth::{BandwidthTree, Priority};
@@ -109,7 +110,13 @@ impl TorrentCommands<'_> {
             };
             check_piece(entry, sequential_piece)?;
             let files = FileOptions::parse(args, file_count(entry), false)?;
+            let before = wanted_pieces_mask(entry);
             files.apply(entry).map_err(command_error)?;
+            if wanted_pieces_mask(entry) != before {
+                // DND changed: persist it. The `TorrentChanged` event emitted below is the hook
+                // the H2 Gate uses to run `sync_peer_dnd` (interest/requests follow the mask).
+                entry.flags.mark_dirty(&mut entry.torrent);
+            }
             let resume = &mut entry.resume;
             if let Some(group) = args.get("group").and_then(Value::as_str) {
                 resume.group = (!group.is_empty()).then(|| group.to_owned());
@@ -143,6 +150,23 @@ impl TorrentCommands<'_> {
         }
         Ok(TorrentReply::changed(changed.into_iter().collect()))
     }
+}
+
+/// Pieces that overlap at least one wanted file; every piece is wanted without a file map.
+pub(in crate::session) fn wanted_pieces_mask(entry: &TorrentEntry) -> Bitfield {
+    let count = entry.torrent.blocks.piece_count() as usize;
+    let mut mask = Bitfield::new(count);
+    let Some(map) = &entry.torrent.file_pieces else {
+        mask.set_has_all();
+        return mask;
+    };
+    for file in 0..map.file_count() {
+        let dnd = entry.resume.dnd.get(file).copied().unwrap_or(false);
+        if let Some(span) = map.piece_span_for_file(file).filter(|_| !dnd) {
+            mask.set_span(span.begin as usize, span.end as usize, true);
+        }
+    }
+    mask
 }
 
 fn file_count(entry: &TorrentEntry) -> usize {

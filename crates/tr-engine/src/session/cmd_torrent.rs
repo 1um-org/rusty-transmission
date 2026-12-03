@@ -28,7 +28,7 @@ mod cmd_torrent_add;
 #[path = "cmd_torrent_move.rs"]
 mod cmd_torrent_move;
 #[path = "cmd_torrent_set.rs"]
-mod cmd_torrent_set;
+pub(in crate::session) mod cmd_torrent_set;
 #[path = "cmd_torrent_source.rs"]
 mod cmd_torrent_source;
 #[path = "cmd_torrent_storage.rs"]

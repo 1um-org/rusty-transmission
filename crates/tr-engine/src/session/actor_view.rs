@@ -5,19 +5,16 @@ use std::net::IpAddr;
 
 use tr_codec::json::Value;
 
-use super::actor_discovery::TrackerJob;
-use crate::discovery::announcer::{AnnounceUpdate, DueAnnounce, ScrapeUpdate, TrackerCounts};
-use crate::discovery::tracker_http::{AnnounceRequest, parse_announce, parse_scrape};
-use crate::net::{FamilyPolicy, IpFamily};
-use crate::torrent::state::is_complete;
-
-use crate::bandwidth::{BandwidthScope, Direction, TorrentKey};
+use crate::bandwidth::{BandwidthScope, Direction};
+use crate::discovery::announcer::DueAnnounce;
+use crate::discovery::tracker_http::AnnounceRequest;
 use crate::error::EngineError;
+use crate::net::IpFamily;
 use crate::session::settings;
 use crate::torrent::limits::SessionLimitValues;
+use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::view::session_view::SessionStatsView;
-use crate::view::torrent_scalars::{TorrentMetrics, TorrentView};
-use crate::view::{TorrentGetMode, TorrentGetPage, TorrentGetReq, torrent_get_page};
+use crate::view::{TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, torrent_get_page};
 
 use super::{SessionActor, accepts_wire};
 
@@ -64,66 +61,84 @@ impl SessionActor {
                     | "availability"
             )
         });
+        let cutoff = self
+            .inbox
+            .seams
+            .clock
+            .now_unix()
+            .saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS);
         let dir = self.inbox.config.config_dir.join("torrents");
         let torrents = &state.torrents.torrents;
-        let views: Vec<_> = torrents
-            .values()
-            .map(|entry| {
-                let id = entry.torrent.id;
-                let scope = BandwidthScope::Torrent(TorrentKey::from(id));
-                let swarm = if need_swarm {
-                    let mut s = self.network.book.swarm_stats(&self.network.manager, id);
-                    s.webseeds_sending_to_us = self.work.webseeds.sending_to(id);
-                    s
-                } else if need_pconn {
-                    let n = self
-                        .network
-                        .manager
-                        .swarm(id)
-                        .map_or(0, |s| s.connected.len());
-                    crate::torrent::peers_stats::SwarmStats {
-                        peers_connected: u16::try_from(n).unwrap_or(u16::MAX),
-                        ..Default::default()
-                    }
-                } else {
-                    Default::default()
-                };
-                TorrentView {
-                    entry,
-                    queue: &state.torrents.queue_cfg,
-                    limit_defaults,
-                    torrent_dir: &dir,
-                    metrics: TorrentMetrics {
-                        magnet: state.magnets.get(&entry.torrent.info_hash),
-                        swarm,
-                        queue_position: if need_qpos {
-                            state.torrents.queue.get_pos(id)
-                        } else {
-                            0
-                        },
-                        rate_download: if need_dl {
-                            self.rate(scope, Direction::Download)
-                        } else {
-                            0
-                        },
-                        rate_upload: if need_ul {
-                            self.rate(scope, Direction::Upload)
-                        } else {
-                            0
-                        },
-                        ..TorrentMetrics::default()
-                    },
+        let wanted = |t: &crate::torrent::Torrent| match &req.ids {
+            TorrentGetIds::All | TorrentGetIds::Selected(_) => true,
+            TorrentGetIds::RecentlyActive => t.date_changed() > cutoff,
+        };
+        let matched: Vec<&TorrentEntry> = match &req.ids {
+            TorrentGetIds::Selected(ids) => ids
+                .iter()
+                .flat_map(|id| {
+                    torrents
+                        .values()
+                        .filter(move |e| actor_view_row::matches_id(&e.torrent, id, cutoff))
+                })
+                .collect(),
+            _ => torrents.values().filter(|e| wanted(&e.torrent)).collect(),
+        };
+        let need = [need_dl, need_ul, need_qpos, need_pconn, need_swarm];
+        let now = self.inbox.seams.clock.now_unix();
+        let recent = req.ids == TorrentGetIds::RecentlyActive;
+        let removed_of = |page: &mut TorrentGetPage| {
+            let mut ids: Vec<u32> = self
+                .removed
+                .iter()
+                .filter(|(_, at)| *at >= cutoff)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            page.removed = ids;
+        };
+        // `matched` is already pre-filtered by `req.ids`; page building must not
+        // filter again, or duplicate Selected IDs would multiply rows.
+        let all = TorrentGetReq {
+            ids: TorrentGetIds::All,
+            fields: req.fields.clone(),
+            format: req.format,
+        };
+        match mode {
+            TorrentGetMode::Chunk { offset, .. } => {
+                let end = offset
+                    .saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE)
+                    .min(matched.len());
+                let has_more =
+                    matched.len() > offset.saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE);
+                let slice = matched.get(offset.min(end)..end).unwrap_or(&[]);
+                let views = self.torrent_views(slice, &dir, limit_defaults, need);
+                let mut page = torrent_get_page(
+                    &all,
+                    TorrentGetMode::SyncSnapshot,
+                    self.revision,
+                    now,
+                    &views,
+                    &[],
+                )?;
+                page.has_more = has_more;
+                if offset != 0 {
+                    page.fields.clear();
+                } else if recent {
+                    removed_of(&mut page);
                 }
-            })
-            .collect();
-        Ok(torrent_get_page(
-            req,
-            mode,
-            self.revision,
-            self.inbox.seams.clock.now_unix(),
-            &views,
-            &self.removed,
-        )?)
+                Ok(page)
+            }
+            TorrentGetMode::SyncSnapshot => {
+                let views = self.torrent_views(&matched, &dir, limit_defaults, need);
+                let mut page = torrent_get_page(&all, mode, self.revision, now, &views, &[])?;
+                if recent {
+                    removed_of(&mut page);
+                }
+                Ok(page)
+            }
+        }
     }
 
     pub(super) fn session_stats(&self) -> Value {
@@ -148,7 +163,11 @@ impl SessionActor {
         self.inbox
             .state
             .bandwidth
-            .rates(scope, direction, self.inbox.seams.clock.now_millis())
+            .rates(
+                scope,
+                direction,
+                i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+            )
             .map_or(0, |r| r.piece_bytes_per_second)
     }
 }
@@ -176,11 +195,7 @@ impl SessionActor {
             .and_then(|portmap| portmap.advertised_port())
             .or(self.network.port)
             .ok_or_else(|| io::Error::other("no peer listener"))?;
-        let blocks = entry.torrent.blocks;
-        let missing: u64 = (0..blocks.block_count())
-            .filter(|&b| !entry.torrent.completed_blocks.test(b as usize))
-            .map(|b| u64::from(blocks.block_size_at(b)))
-            .sum();
+        let missing = actor_view_row::missing_bytes(&entry.torrent);
         let ip = |fam| {
             self.network
                 .discovery
@@ -223,64 +238,14 @@ impl SessionActor {
             tracker_id: announce.tracker_token.as_deref(),
         })
     }
-
-    pub(super) fn tracker_http_result(&mut self, job: TrackerJob, bytes: Vec<u8>) {
-        match job {
-            TrackerJob::Announce(job) => {
-                let v6 = self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack;
-                let Ok(response) = parse_announce(&bytes, v6) else {
-                    return self.tracker_failed(TrackerJob::Announce(job));
-                };
-                if response.failure.is_some() {
-                    return self.tracker_failed(TrackerJob::Announce(job));
-                }
-                let counts = TrackerCounts {
-                    seeders: response.complete,
-                    leechers: response.incomplete,
-                    downloads: response.downloaded,
-                    downloaders: None,
-                };
-                self.tracker_announced(
-                    job,
-                    AnnounceUpdate {
-                        interval: response.interval.unwrap_or(1800),
-                        min_interval: response.min_interval.unwrap_or(0),
-                        counts,
-                        tracker_id: response.tracker_id,
-                    },
-                    response.peers.into_iter().chain(response.peers6),
-                );
-            }
-            TrackerJob::Scrape(job) => {
-                let Ok(response) = parse_scrape(&bytes) else {
-                    return self.tracker_failed(TrackerJob::Scrape(job));
-                };
-                if response.failure.is_some() {
-                    return self.tracker_failed(TrackerJob::Scrape(job));
-                }
-                let rows = response
-                    .files
-                    .into_iter()
-                    .map(|(hash, row)| {
-                        (
-                            hash,
-                            TrackerCounts {
-                                seeders: row.complete,
-                                leechers: row.incomplete,
-                                downloads: row.downloaded,
-                                downloaders: row.downloaders,
-                            },
-                        )
-                    })
-                    .collect();
-                self.tracker_scraped(
-                    job,
-                    ScrapeUpdate {
-                        min_interval: response.min_interval.unwrap_or(0),
-                        rows,
-                    },
-                );
-            }
-        }
-    }
 }
+
+#[path = "actor_view_tracker.rs"]
+mod actor_view_tracker;
+
+#[cfg(test)]
+#[path = "actor_view_tests.rs"]
+mod tests;
+
+#[path = "actor_view_row.rs"]
+mod actor_view_row;
