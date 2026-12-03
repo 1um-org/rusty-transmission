@@ -211,7 +211,8 @@ async fn serve<Io>(
         .timer(TokioTimer::new())
         .header_read_timeout(HEADER_DEADLINE)
         .max_headers(4096)
-        .max_buf_size(codec::HEADER_LIMIT);
+        .max_buf_size(codec::HEADER_LIMIT)
+        .half_close(true);
     let connection = protocol.serve_connection(TokioIo::new(TimeoutIo::new(io)), service);
     tokio::pin!(connection);
     tokio::select! {
