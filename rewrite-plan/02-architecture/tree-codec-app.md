@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`193` `.rs` files, `35,458`L total). For `crates/tr-engine` (`184`
-`.rs` / `37,430`L) and the Grand Workspace Rollup (`377` `.rs` / `72,888`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`213` `.rs` files, `36,853`L total). For `crates/tr-engine` (`227`
+`.rs` / `41,093`L) and the Grand Workspace Rollup (`440` `.rs` / `77,946`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,7 +16,7 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`43` src + `11` unit + `12` integ = `66` `.rs`, `11,570`L, `W1`)
+## 1. `crates/tr-codec` (`48` src + `16` unit + `12` integ = `76` `.rs`, `12,274`L, `W1`)
 
 `tests/` (`12` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
@@ -90,12 +90,22 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `tests/clients.rs` | Upstream `clients-test` golden vector parity | 165 |
 | `tests/crypto_bitfield.rs` | Upstream `crypto-test`, `bitfield-test`, `block-info-test`, `utils-test` parity | 170 |
 | `tests/wire.rs` | Upstream `peer-msgs`, `handshake`, `announcer-udp`, `dht` wire frame parity | 165 |
-| **Subtotal (`66` files)** | **`43` src (`7,515`L) + `11` unit (`2,110`L) + `12` integ (`1,945`L)** | **11,570** |
+| `src/bencode/decode/builder.rs` | Bencode decode value builder (H1) | 69 |
+| `src/bencode/decode/scalar.rs` | Bencode decode scalar parser (H1) | 80 |
+| `src/compat/rpc_keys_legacy.rs` | Const Tr4->Tr5 RPC key match table (H1) | 226 |
+| `src/metainfo/announce_list.rs` | Bounded O(log N) AnnounceList (H1) | 107 |
+| `src/resume/codec/stream.rs` | Single-buffer .resume encoder (H1) | 96 |
+| `src/bencode/decode/budget_tests.rs` | Unit: bencode node budget cap (H1) | 16 |
+| `src/bitfield/tests.rs` | Unit: bitfield flag buffer release (H1) | 19 |
+| `src/compat/table_tests.rs` | Unit: Tr4 table & key roundtrip (H1) | 50 |
+| `src/metainfo/announce_cap_tests.rs` | Unit: 256-tracker cap & dedup (H1) | 23 |
+| `src/metainfo/torrent/tests.rs` | Unit: piece length overflow guard (H1) | 18 |
+| **Subtotal (`76` files)** | **`48` src (`8,093`L) + `16` unit (`2,236`L) + `12` integ (`1,945`L)** | **12,274** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`30` src + `10` unit + `7` integ = `47` `.rs`, `8,362`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `15` unit + `7` integ = `57` `.rs`, `9,053`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -148,7 +158,17 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_security.rs` | Integration tests: `unix:` path and mode, Host/IP ACL, gate order, and escaped `404` | 195 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
 | `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 250 |
-| **Subtotal (`47` files)** | **`30` src (`5,097`L) + `10` unit (`1,850`L) + `7` integ (`1,415`L)** | **8,362** |
+| `src/rpc/gate/date.rs` | RPC gate date helper (H1) | 26 |
+| `src/rpc/server/bind.rs` | RPC server listener bind & ACL helpers (H1) | 88 |
+| `src/rpc/server/timeout_io.rs` | RPC server 15s write timeout & offloading (H1) | 77 |
+| `src/run_helper.rs` | Daemon boot load_torrents helpers (H1) | 93 |
+| `src/watchdir_input.rs` | Watchdir symlink/size/retry-cache input (H1) | 83 |
+| `src/config_wildcard_tests.rs` | Unit: wildcard bind rejection variants (H1) | 28 |
+| `src/rpc/codec/tests.rs` | Unit: RPC gzip threshold & 48M add cap (H1) | 94 |
+| `src/rpc/server/tests.rs` | Unit: RPC per-IP cap & 15s write timeout (H1) | 58 |
+| `src/run_boot_tests.rs` | Unit: boot load_torrents wiring (H1) | 63 |
+| `src/watchdir/cache_tests.rs` | Unit: watchdir symlink & mtime cache (H1) | 81 |
+| **Subtotal (`57` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `7` integ (`1,415`L)** | **9,053** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

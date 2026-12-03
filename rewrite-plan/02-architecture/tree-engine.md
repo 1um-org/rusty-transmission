@@ -1,26 +1,26 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`184` `.rs` files, `37,430`L, `W2..W6`) and the Grand Workspace
-Rollup across all `5+1` crates (`377` `.rs` files, `72,888`L). For the `>300`L split protocol and non-engine crate
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`227` `.rs` files, `41,093`L, `W2..W6`) and the Grand Workspace
+Rollup across all `5+1` crates (`440` `.rs` files, `77,946`L). For the `>300`L split protocol and non-engine crate
 manifests, see [tree-codec-app.md](tree-codec-app.md); for the `13`-module `ENGINE_RULES` DAG, see
 [../02-architecture.md](../02-architecture.md). [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown
 files at `300`L, cap Markdown lines at `120`c, and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `377` `.rs` Files, `72,888`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `440` `.rs` Files, `77,946`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
-| `tr-codec` | `crates/tr-codec` | Product lib | 43 | 11 | 12 | 66 | 11,570 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 129 | 36 | 19 | 184 | 37,430 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 30 | 10 | 7 | 47 | 8,362 |
-| **Product Subtotal** | — | — | **202** | **57** | **38** | **297** | **57,362** |
+| `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 12 | 76 | 12,274 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 155 | 53 | 19 | 227 | 41,093 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 7 | 57 | 9,053 |
+| **Product Subtotal** | — | — | **238** | **84** | **38** | **360** | **62,420** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **276** | **63** | **38** | **377** | **72,888** |
+| **Grand Total** | — | **5+1 crates** | **312** | **90** | **38** | **440** | **77,946** |
 
-## 2. `crates/tr-engine` (`129` src + `36` unit + `19` integ = `184` `.rs`, `37,430`L, `W2..W6`)
+## 2. `crates/tr-engine` (`155` src + `53` unit + `19` integ = `227` `.rs`, `41,093`L, `W2..W6`)
 
 Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
 and `W6` = `1` (`80`L).
@@ -211,7 +211,50 @@ and `W6` = `1` (`80`L).
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
 | `tests/privacy_profiles/session.rs` | Integ: VpnStrict session/hooks/confinement audit (`CD-44`) | W5 | 300 |
-| **Total (`184`)** | **129 src (26,560L) + 36 unit (7,150L) + 19 integ (3,720L)** | **W2–W6** | **37,430** |
+| `src/seams/env.rs` | Isolated env snapshot helper (H1) | W2 | 95 |
+| `src/seams/hooks.rs` | Hook script 30s timeout runner (H1) | W2 | 100 |
+| `src/disk/confined_fs/stat.rs` | ConfinedDir fstatat len helper (H1) | W2 | 28 |
+| `src/disk/open_files/layout.rs` | Worker ReadyLayout cache by gen (H1) | W2 | 46 |
+| `src/torrent/lifecycle/resume_io.rs` | Torrent lifecycle resume helpers (H1) | W2 | 34 |
+| `src/torrent/lifecycle/slots.rs` | Short-circuit queue slot check (H1) | W2 | 46 |
+| `src/torrent/queue/stall.rs` | Monotonic queue idle/stall helper (H1) | W2 | 64 |
+| `src/torrent/state/transitions.rs` | Torrent state transition helpers (H1) | W2 | 128 |
+| `src/torrent/verify/cursor.rs` | FD-reusing 1-4M verify span cursor (H1) | W2 | 164 |
+| `src/net/http_body.rs` | Bounded HTTP body & streaming helper (H1) | W3 | 137 |
+| `src/net/http_caps.rs` | Per-kind HTTP response byte caps (H1) | W3 | 55 |
+| `src/net/http_cookies.rs` | Netscape cookie parser & header (H1) | W3 | 104 |
+| `src/net/http_pool.rs` | Bounded KeepAlive HTTP/1.1 pool (H1) | W3 | 234 |
+| `src/discovery/announcer/sched.rs` | Monotonic BTreeSet announcer sched (H1) | W3 | 154 |
+| `src/discovery/announcer_tier/util.rs` | Announcer tier helpers (H1) | W3 | 43 |
+| `src/discovery/tracker_udp/pending.rs` | UDP tracker pending tx helper (H1) | W3 | 42 |
+| `src/peer/mgr/counts.rs` | 14B PeerSourceCounts & IP strikes (H1) | W4 | 87 |
+| `src/peer/mgr/dial.rs` | Cursor-rotated dial candidates (H1) | W4 | 102 |
+| `src/peer/handshake/mse/index.rs` | Incremental req2_hash MSE index (H1) | W4 | 54 |
+| `src/peer/wire/delivery.rs` | Peer wire piece delivery helpers (H1) | W4 | 40 |
+| `src/peer/wire/piece_geom.rs` | PieceIo geometry helpers (H1) | W4 | 47 |
+| `src/peer/wire/queued.rs` | Outbound QueuedFrame helper (H1) | W4 | 26 |
+| `src/peer/wire/rates.rs` | 20s peer upload/download RateWindow (H1) | W4 | 61 |
+| `src/peer/utp/mux/helper.rs` | uTP Reset rate limiter & helpers (H1) | W4 | 35 |
+| `src/peer/utp/mux/mux_trait.rs` | uTP mux transport trait split (H1) | W4 | 31 |
+| `src/peer/io_utp.rs` | Zero-copy UtpIo stream adapter (H1) | W4 | 142 |
+| `src/seams/tests.rs` | Unit: DnsHandle & 30s script timeout (H1) | W2 | 36 |
+| `src/spawner_tests.rs` | Unit: DnsProcPool concurrent submit (H1) | W2 | 41 |
+| `src/disk/confined_fs/tests.rs` | Unit: ConfinedDir stat_len (H1) | W2 | 63 |
+| `src/disk/open_files/tests.rs` | Unit: <=32 FD cap & idle evict (H1) | W2 | 102 |
+| `src/disk/prealloc/tests.rs` | Unit: 256 KiB prealloc chunk (H1) | W2 | 91 |
+| `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 105 |
+| `src/torrent/queue/tests.rs` | Unit: 10k queue ops & +10y jump (H1) | W2 | 36 |
+| `src/torrent/verify/tests.rs` | Unit: verify FD reuse & straddle (H1) | W2 | 55 |
+| `src/net/hardening_tests.rs` | Unit: bind families & SSRF ranges (H1) | W3 | 155 |
+| `src/net/http_fetch_tests.rs` | Unit: fetch_kind & streaming file (H1) | W3 | 131 |
+| `src/net/http_pool_tests.rs` | Unit: TLS cache, DNS TTL, keep-alive (H1) | W3 | 288 |
+| `src/discovery/announcer/tests.rs` | Unit: 10k tick & -1h NTP step (H1) | W3 | 62 |
+| `src/discovery/dht_persist/tests.rs` | Unit: oversized dht.dat skip (H1) | W3 | 23 |
+| `src/discovery/tracker_udp/ssrf_tests.rs` | Unit: UDP tracker SSRF block (H1) | W3 | 29 |
+| `src/peer/mgr/tests.rs` | Unit: 14B counts & 950 troll strikes (H1) | W4 | 84 |
+| `src/peer/wire/slow_peer_tests.rs` | Unit: 12 slow peers vs UploadCredit (H1) | W4 | 49 |
+| `src/peer/utp/mux/tests.rs` | Unit: uTP throughput & 48-peer ooo (H1) | W4 | 214 |
+| **Total (`227`)** | **155 src (28,659L) + 53 unit (8,714L) + 19 integ (3,720L)** | **W2–W6** | **41,093** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
