@@ -1,11 +1,13 @@
 //! Local HTTP tracker process for the benchmark's private Docker network.
 
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read as _;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::path::PathBuf;
-use std::process::Command;
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode};
@@ -16,13 +18,14 @@ use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 use tr_codec::bencode::{BencValue, encode};
+use tr_codec::crypto::dh768::Dh768;
 use tr_codec::url::{percent_decode, query_entries};
 use tr_codec::{CompactAddr, SocketAddr4};
-use tr_engine::spawner::ReactorTasks;
+use tr_engine::{EnvMode, spawner::ReactorTasks};
 
-use super::live::{cleanup, docker};
 use super::{ensure, error};
 use crate::HarnessError;
+use crate::oracle::{self, LaunchOptions, Target};
 
 const TRACKER_IP: Ipv4Addr = Ipv4Addr::new(10, 203, 0, 10);
 const TRACKER_PORT: u16 = 6969;
@@ -180,4 +183,116 @@ fn tracker_reply(peers: Vec<u8>) -> Vec<u8> {
         ]
         .into(),
     ))
+}
+
+pub(crate) struct RunDirectory(PathBuf);
+
+impl RunDirectory {
+    pub(crate) fn new(label: &str) -> Result<Self, HarnessError> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(error)?
+            .as_nanos();
+        let name = format!("tr-{label}-{}-{nanos}", std::process::id());
+        let path = std::env::temp_dir().canonicalize()?.join(name);
+        fs::DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Self(path))
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn name(&self) -> Result<&str, HarnessError> {
+        self.0
+            .file_name()
+            .and_then(OsStr::to_str)
+            .ok_or_else(|| error("invalid fixture directory name"))
+    }
+}
+
+impl Drop for RunDirectory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(super) fn daemon_command(
+    target: Target,
+    options: &LaunchOptions,
+    platform: &str,
+    uid: &str,
+    env: &EnvMode,
+    tmpfs: bool,
+) -> Result<Command, HarnessError> {
+    let base = oracle::command(target, options, env)?;
+    let mut run = Command::new(base.get_program());
+    run.args([
+        "run",
+        "--platform",
+        platform,
+        "--cpus=2",
+        "--memory=2048m",
+        "--user",
+        uid,
+    ]);
+    run.args([
+        "--publish=127.0.0.1::9091",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+    ]);
+    if tmpfs {
+        run.args(["--tmpfs", "/tmp:rw,size=1536m,mode=1777"]);
+    }
+    run.args(base.get_args().skip(1).filter(|arg| *arg != "--rm"));
+    Ok(run)
+}
+
+pub(super) fn docker(command: &mut Command) -> Result<String, HarnessError> {
+    let output = command.output()?;
+    ensure(
+        output.status.success(),
+        format!(
+            "Docker {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    )?;
+    Ok(String::from_utf8(output.stdout)
+        .map_err(error)?
+        .trim()
+        .to_owned())
+}
+
+pub(super) fn cleanup(args: &[&str]) {
+    let _ = Command::new("docker")
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+pub(super) struct Network(pub(super) String);
+
+impl Drop for Network {
+    fn drop(&mut self) {
+        cleanup(&["network", "rm", &self.0]);
+    }
+}
+
+pub(super) fn time_dh() -> Result<f64, HarnessError> {
+    let primed = Dh768::from_private([19; 20]).public_key();
+    let t0 = Instant::now();
+    for tag in 1..=128_u8 {
+        let alice = Dh768::from_private([tag; 20]);
+        std::hint::black_box(alice.public_key());
+        std::hint::black_box(alice.shared_secret(&primed).map_err(error)?);
+    }
+    Ok(t0.elapsed().as_secs_f64() * 1000.0 / 128.0)
+}
+
+pub(super) fn median(values: impl Iterator<Item = f64>) -> f64 {
+    let mut values: Vec<_> = values.collect();
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied().unwrap_or(f64::NAN)
 }

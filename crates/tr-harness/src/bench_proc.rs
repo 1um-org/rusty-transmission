@@ -2,55 +2,21 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::os::unix::fs::DirBuilderExt as _;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::process::{Child, ChildStdin, ChildStdout, Command};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tr_codec::crypto::dh768::Dh768;
 use tr_engine::EnvMode;
 
 use crate::HarnessError;
 
-use super::live::{Daemon, Launch, cleanup, docker};
-use super::{Image, Trial, peers};
+use super::live::{Daemon, Launch, docker};
+pub(crate) use super::tracker::RunDirectory;
+pub(super) use super::tracker::{median, time_dh};
+use super::{Image, Trial, peers, tracker::Network};
 
 const MIB: f64 = 1024.0 * 1024.0;
-
-pub(crate) struct RunDirectory(PathBuf);
-
-impl RunDirectory {
-    pub(crate) fn new(label: &str) -> Result<Self, HarnessError> {
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(error)?;
-        let path = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-{label}-{}-{}",
-            std::process::id(),
-            time.as_nanos()
-        ));
-        fs::DirBuilder::new().mode(0o700).create(&path)?;
-        Ok(Self(path))
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.0
-    }
-
-    pub(crate) fn name(&self) -> Result<&str, HarnessError> {
-        self.0
-            .file_name()
-            .and_then(OsStr::to_str)
-            .ok_or_else(|| error("invalid fixture directory name"))
-    }
-}
-
-impl Drop for RunDirectory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProcSample {
@@ -65,31 +31,15 @@ impl ProcSample {
         let root = std::path::PathBuf::from(format!("/proc/{pid}"));
         let status = fs::read_to_string(root.join("status"))?;
         let stat = fs::read_to_string(root.join("stat"))?;
-        let fds =
-            fs::read_dir(root.join("fd"))?.try_fold(0, |total, entry| entry.map(|_| total + 1))?;
+        let fds = fs::read_dir(root.join("fd"))?.try_fold(0, |n, e| e.map(|_| n + 1))?;
         Self::parse(&status, &stat, fds)
     }
 
-    fn read_daemon(daemon: &Daemon) -> Result<Self, HarnessError> {
-        let sample = daemon.exec(&["cat", "/proc/1/status", "/proc/1/stat"], None)?;
-        let (status, stat) = sample
-            .rsplit_once('\n')
-            .ok_or_else(|| error("missing proc status/stat"))?;
-        let list = ["ls", "-1", "/proc/1/fd"];
-        let descriptors = daemon
-            .exec(&list, None)
-            .or_else(|_| daemon.exec(&list, Some("0")))?;
-        let fds = descriptors.lines().count();
-        Self::parse(status, stat, fds)
-    }
-
     fn parse(status: &str, stat: &str, fds: usize) -> Result<Self, HarnessError> {
-        let field = |key: &str| -> Result<u64, HarnessError> {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix(key))
-                .and_then(|line| line.split_whitespace().next())
-                .ok_or_else(|| error(format!("missing {key} in proc status")))?
+        let field = |k: &str| -> Result<u64, HarnessError> {
+            let line = status.lines().find_map(|l| l.strip_prefix(k));
+            line.and_then(|l| l.split_whitespace().next())
+                .ok_or_else(|| error(format!("missing {k} in proc status")))?
                 .parse()
                 .map_err(error)
         };
@@ -113,12 +63,82 @@ impl ProcSample {
     }
 }
 
+struct ProcReader {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl Drop for ProcReader {
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl ProcReader {
+    fn open(daemon: &Daemon) -> Result<Self, HarnessError> {
+        if let Ok(mut reader) = Self::spawn(daemon, None)
+            && reader.read().is_ok()
+        {
+            return Ok(reader);
+        }
+        let mut reader = Self::spawn(daemon, Some("0"))?;
+        reader.read()?;
+        Ok(reader)
+    }
+
+    fn spawn(daemon: &Daemon, user: Option<&str>) -> Result<Self, HarnessError> {
+        let cmd = "while IFS= read -r _; do cat /proc/1/status; echo ===S===; cat /proc/1/stat; echo ===U===; cat /proc/uptime; echo ===F===; ls -1 /proc/1/fd || exit 1; echo ===E===; done";
+        let mut child = daemon.spawn_exec(&["sh", "-c", cmd], user)?;
+        let stdin = child.stdin.take().ok_or_else(|| error("missing stdin"))?;
+        let stdout = BufReader::new(child.stdout.take().ok_or_else(|| error("missing stdout"))?);
+        Ok(Self {
+            child,
+            stdin: Some(stdin),
+            stdout,
+        })
+    }
+
+    fn read(&mut self) -> Result<(ProcSample, f64), HarnessError> {
+        let stdin = self.stdin.as_mut().ok_or_else(|| error("stdin closed"))?;
+        stdin.write_all(b"\n")?;
+        stdin.flush()?;
+        let (mut raw, mut line) = (String::new(), String::new());
+        loop {
+            line.clear();
+            if self.stdout.read_line(&mut line)? == 0 {
+                return Err(error("proc reader EOF"));
+            }
+            if line.trim() == "===E===" {
+                break;
+            }
+            raw.push_str(&line);
+        }
+        let (status, rest) = part(&raw, "\n===S===\n")?;
+        let (stat, rest) = part(rest, "\n===U===\n")?;
+        let (up, fds) = part(rest, "\n===F===\n")?;
+        let uptime: f64 = up
+            .split_whitespace()
+            .next()
+            .ok_or_else(|| error("no uptime"))?
+            .parse()
+            .map_err(error)?;
+        let fd_count = fds.lines().count();
+        ensure(fd_count > 0, "empty /proc/1/fd")?;
+        Ok((ProcSample::parse(status, stat.trim(), fd_count)?, uptime))
+    }
+}
+
+fn part<'a>(s: &'a str, sep: &str) -> Result<(&'a str, &'a str), HarnessError> {
+    s.split_once(sep).ok_or_else(|| error("proc parse"))
+}
+
 pub(super) struct Fixture {
     swarm: peers::Swarms,
     network: Network,
 }
-
-struct Network(String);
 
 impl Fixture {
     pub(super) async fn start(
@@ -128,13 +148,8 @@ impl Fixture {
         env: &EnvMode,
     ) -> Result<Self, HarnessError> {
         let name = directory.name()?.to_owned();
-        docker(Command::new("docker").args([
-            "network",
-            "create",
-            "--subnet",
-            "10.203.0.0/24",
-            &name,
-        ]))?;
+        let net_args = ["network", "create", "--subnet", "10.203.0.0/24", &name];
+        docker(Command::new("docker").args(net_args))?;
         let network = Network(name);
         let swarm = peers::Swarms::start(
             directory,
@@ -153,7 +168,7 @@ impl Fixture {
         platform: &str,
         env: &EnvMode,
     ) -> Result<Trial, HarnessError> {
-        let run = RunDirectory::new("bench-trial")?;
+        let run = RunDirectory::new(&format!("bench-{:?}", image.target).to_ascii_lowercase())?;
         let mut daemon = Daemon::start(
             &run,
             Launch {
@@ -167,45 +182,45 @@ impl Fixture {
             env,
         )
         .await?;
-        let mut readings = Vec::new();
-        let mut latencies = Vec::new();
-        let idle = phase(&mut daemon, 0, &mut readings, &mut latencies).await?;
+        let mut sampler = ProcReader::open(&daemon)?;
+        let mut probe = Probe {
+            d: &mut daemon,
+            s: &mut sampler,
+            res: Vec::new(),
+            lat: Vec::new(),
+        };
+        const STEADY_SECS: usize = 25;
+        let idle = probe.phase(0, 10, false).await?;
         use peers::{PEAK_TORRENTS as PEAK, STEADY_TORRENTS as STEADY};
-        self.swarm.load(&mut daemon, &run, 0, STEADY).await?;
-        peers::await_ready(&mut daemon, STEADY).await?;
-        let transfer_before = downloaded(&mut daemon).await?;
-        let before = ProcSample::read_daemon(&daemon)?;
+        self.swarm.load(probe.d, &run, 0, STEADY).await?;
+        peers::await_ready(probe.d, STEADY).await?;
+        let (before, up0) = probe.s.read()?;
+        let transfer_before = downloaded(probe.d).await?;
         let start = Instant::now();
-        let active = phase(&mut daemon, STEADY, &mut readings, &mut latencies).await?;
-        let transfer_after = downloaded(&mut daemon).await?;
+        let active = probe.phase(STEADY, STEADY_SECS, false).await?;
+        let transfer_after = downloaded(probe.d).await?;
         let elapsed = start.elapsed().as_secs_f64();
-        let after = ProcSample::read_daemon(&daemon)?;
-        ensure(
-            transfer_after > transfer_before,
-            "benchmark steady phase transferred zero bytes",
-        )?;
-        self.swarm.load(&mut daemon, &run, STEADY, PEAK).await?;
-        peers::await_ready(&mut daemon, PEAK).await?;
-        let peak = phase(&mut daemon, PEAK, &mut readings, &mut latencies).await?;
+        let (after, up1) = probe.s.read()?;
+        let cpu_s = (up1 - up0).max(1.0);
+        ensure(transfer_after > transfer_before, "steady transferred zero")?;
+        self.swarm.load(probe.d, &run, STEADY, PEAK).await?;
+        peers::await_ready(probe.d, PEAK).await?;
+        let peak = probe.phase(PEAK, 10, true).await?;
+        let (readings, mut latencies) = (probe.res, probe.lat);
+        drop(sampler);
         let stop = daemon.stop()?;
         latencies.sort_by(f64::total_cmp);
         let rpc_p95_ms = latencies
             .get((latencies.len() * 95).div_ceil(100).saturating_sub(1))
             .copied()
             .ok_or_else(|| error("no RPC timing samples"))?;
+        let max_of = |f: fn(&ProcSample) -> usize| readings.iter().map(f).max().unwrap_or(0);
         Ok(Trial {
             rss_mib: [idle, active, peak],
-            threads: readings
-                .iter()
-                .map(|sample: &ProcSample| sample.threads)
-                .max()
-                .unwrap_or(0),
-            fds: readings
-                .iter()
-                .map(|sample: &ProcSample| sample.fds)
-                .max()
-                .unwrap_or(0),
-            cpu_ticks: after.cpu_ticks.saturating_sub(before.cpu_ticks) as f64,
+            threads: max_of(|s| s.threads),
+            fds: max_of(|s| s.fds),
+            cpu_ticks: (after.cpu_ticks.saturating_sub(before.cpu_ticks) as f64)
+                * (STEADY_SECS as f64 / cpu_s),
             rate_mib_s: transfer_after.saturating_sub(transfer_before) as f64 / MIB / elapsed,
             rpc_p95_ms,
             stop_s: stop.as_secs_f64(),
@@ -213,54 +228,55 @@ impl Fixture {
     }
 }
 
-impl Drop for Network {
-    fn drop(&mut self) {
-        cleanup(&["network", "rm", &self.0]);
-    }
+struct Probe<'a> {
+    d: &'a mut Daemon,
+    s: &'a mut ProcReader,
+    res: Vec<ProcSample>,
+    lat: Vec<f64>,
 }
 
-async fn phase(
-    daemon: &mut Daemon,
-    expected: usize,
-    resources: &mut Vec<ProcSample>,
-    latencies: &mut Vec<f64>,
-) -> Result<f64, HarnessError> {
-    let second = Duration::from_secs(1);
-    let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + second, second);
-    let mut peak = 0.0_f64;
-    for _ in 0..10 {
-        tick.tick().await;
+impl Probe<'_> {
+    async fn rpc(
+        &mut self,
+        m: &str,
+        a: serde_json::Value,
+    ) -> Result<serde_json::Value, HarnessError> {
         let start = Instant::now();
-        daemon
-            .call("session_get", json!({"fields":["speed_limit_down"]}))
-            .await?;
-        latencies.push(start.elapsed().as_secs_f64() * 1000.0);
-        let start = Instant::now();
-        let torrents = daemon
-            .call(
-                "torrent_get",
-                json!({"fields":["id","corrupt_ever","total_size","have_valid","peers_connected","status"]}),
-            )
-            .await?;
-        latencies.push(start.elapsed().as_secs_f64() * 1000.0);
-        let torrents = peers::rows(&torrents)?;
-        ensure(
-            torrents.len() == expected
-                && torrents.iter().all(|row| {
-                    peers::number(row, "corrupt_ever") == Some(0)
-                        && peers::number(row, "peers_connected") == Some(2)
-                        && (expected != peers::STEADY_TORRENTS
-                            || peers::number(row, "status") == Some(4))
-                }),
-            format!(
-                "expected {expected} torrents with two connected peers each and no corrupt bytes"
-            ),
-        )?;
-        let sample = ProcSample::read_daemon(daemon)?;
-        peak = peak.max(sample.rss_mib);
-        resources.push(sample);
+        let res = self.d.call(m, a).await?;
+        self.lat.push(start.elapsed().as_secs_f64() * 1000.0);
+        Ok(res)
     }
-    Ok(peak)
+
+    async fn phase(&mut self, exp: usize, secs: usize, peak: bool) -> Result<f64, HarnessError> {
+        let step = Duration::from_secs(1);
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + step, step);
+        let mut rss = Vec::with_capacity(secs);
+        for _ in 0..secs {
+            tick.tick().await;
+            self.rpc("session_get", json!({"fields":["speed_limit_down"]}))
+                .await?;
+            let q = json!({"fields":["id","corrupt_ever","total_size","have_valid","peers_connected","status"]});
+            let torrents = self.rpc("torrent_get", q).await?;
+            let rows = peers::rows(&torrents)?;
+            let col = |k| rows.iter().filter_map(move |r| peers::number(r, k));
+            let (min_p, max_c) = (col("peers_connected").min(), col("corrupt_ever").max());
+            let ok = rows.len() == exp
+                && (exp == 0 || (min_p == Some(2) && max_c == Some(0)))
+                && (exp != peers::STEADY_TORRENTS || col("status").all(|s| s == 4));
+            ensure(
+                ok,
+                format!("{exp}: n={} p={min_p:?} c={max_c:?}", rows.len()),
+            )?;
+            let (sample, _) = self.s.read()?;
+            rss.push(sample.rss_mib);
+            self.res.push(sample);
+        }
+        Ok(if peak {
+            rss.into_iter().fold(0.0_f64, f64::max)
+        } else {
+            median(rss.iter().skip(rss.len() / 2).copied())
+        })
+    }
 }
 
 async fn downloaded(daemon: &mut Daemon) -> Result<u64, HarnessError> {
@@ -269,23 +285,6 @@ async fn downloaded(daemon: &mut Daemon) -> Result<u64, HarnessError> {
         .pointer("/current_stats/downloaded_bytes")
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| error("benchmark session stats missing downloaded_bytes"))
-}
-
-pub(super) fn time_dh() -> Result<f64, HarnessError> {
-    let primed = Dh768::from_private([19; 20]).public_key();
-    let t0 = Instant::now();
-    for tag in 1..=128_u8 {
-        let alice = Dh768::from_private([tag; 20]);
-        std::hint::black_box(alice.public_key());
-        std::hint::black_box(alice.shared_secret(&primed).map_err(error)?);
-    }
-    Ok(t0.elapsed().as_secs_f64() * 1000.0 / 128.0)
-}
-
-pub(super) fn median(values: impl Iterator<Item = f64>) -> f64 {
-    let mut values: Vec<_> = values.collect();
-    values.sort_by(f64::total_cmp);
-    values.get(values.len() / 2).copied().unwrap_or(f64::NAN)
 }
 
 pub(crate) fn ensure(ok: bool, message: impl std::fmt::Display) -> Result<(), HarnessError> {

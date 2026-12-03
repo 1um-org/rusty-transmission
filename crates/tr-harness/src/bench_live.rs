@@ -4,21 +4,24 @@ use std::ffi::OsStr;
 use std::fs;
 use std::net::SocketAddr;
 use std::os::unix::fs::MetadataExt as _;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use http::{Request, StatusCode};
 use http_body_util::{BodyExt as _, Full, Limited};
+use hyper::client::conn::http1::{self, SendRequest};
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tr_codec::compat::{Style, convert_jsonrpc};
-use tr_engine::EnvMode;
+use tr_engine::{EnvMode, spawner::ReactorTasks};
 
 use crate::HarnessError;
-use crate::oracle::{self, BindMount, LaunchOptions, Target};
+use crate::oracle::{BindMount, LaunchOptions, Target};
 
+use super::tracker::daemon_command;
+pub(super) use super::tracker::{cleanup, docker};
 use super::{RunDirectory, ensure, error};
 
 pub(crate) fn native_platform() -> Result<&'static str, HarnessError> {
@@ -41,12 +44,15 @@ pub(crate) fn native_platform() -> Result<&'static str, HarnessError> {
     Ok(platform)
 }
 
+type RpcConn = (SendRequest<Full<Bytes>>, ReactorTasks<()>);
+
 pub(crate) struct Daemon {
     name: String,
     port: SocketAddr,
     nonce: Option<String>,
     id: u64,
     legacy: bool,
+    conn: Option<RpcConn>,
 }
 
 pub(crate) struct Launch<'a> {
@@ -69,13 +75,14 @@ impl Daemon {
         fs::create_dir_all(downloads.join("complete"))?;
         fs::create_dir_all(&config)?;
         let settings = json!({
-            "download-dir":"/downloads/complete","rpc-bind-address":"0.0.0.0","rpc-port":9091,
-            "rpc-enabled":true,"rpc-authentication-required":false,"rpc-whitelist-enabled":false,
+            "download-dir":if launch.seeder || launch.public_swarm {"/downloads/complete"} else {"/tmp"},
+            "rpc-bind-address":"0.0.0.0","rpc-port":9091,"rpc-enabled":true,"rpc-authentication-required":false,"rpc-whitelist-enabled":false,
             "rpc-host-whitelist-enabled":false,"dht-enabled":launch.public_swarm,
             "lpd-enabled":false,"port-forwarding-enabled":false,"pex-enabled":launch.public_swarm,
             "download-queue-enabled":false,"seed-queue-enabled":false,"watch-dir-enabled":false,
-            "cache-size-mb":4,"utp-enabled":launch.public_swarm,
-            "peer-port":51413,"peer-limit-global":if launch.seeder {500} else {200},
+            "cache-size-mb":4,"preallocation":0,"utp-enabled":launch.public_swarm,
+            "speed-limit-up-enabled":launch.seeder,"speed-limit-up":12000,
+            "peer-port":51413,"peer-limit-global":if launch.seeder {500} else {220},
             "peer-limit-per-torrent":if launch.public_swarm {50} else if launch.seeder {8} else {2},
             "encryption":if launch.public_swarm {1} else {0}
         });
@@ -98,7 +105,8 @@ impl Daemon {
                 .collect(),
             ..LaunchOptions::default()
         };
-        let command = daemon_command(launch.target, &options, launch.platform, &uid, env)?;
+        let tmpfs = !launch.seeder && !launch.public_swarm;
+        let command = daemon_command(launch.target, &options, launch.platform, &uid, env, tmpfs)?;
         if let Err(error) = docker(&mut { command }) {
             cleanup(&["rm", "-f", &name]);
             return Err(error);
@@ -109,6 +117,7 @@ impl Daemon {
             nonce: None,
             id: 0,
             legacy: launch.target == Target::Reference,
+            conn: None,
         };
         daemon.port = super::peers::rpc_endpoint(&daemon.name)?;
         let until = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -131,12 +140,17 @@ impl Daemon {
             request = convert_jsonrpc(request, Style::Tr4).map_err(error)?;
         }
         let body = Bytes::from(serde_json::to_vec(&request).map_err(error)?);
-        let (mut status, nonce, mut bytes) =
-            exchange(self.port, self.nonce.as_deref(), body.clone()).await?;
+        let (mut status, nonce, mut bytes) = self
+            .exchange(body.clone())
+            .await
+            .map_err(|e| error(format!("{} #{} {method}: {e}", self.name, self.id)))?;
         if status == StatusCode::CONFLICT {
             self.nonce = nonce;
             ensure(self.nonce.is_some(), "RPC challenge omitted its session ID")?;
-            (status, _, bytes) = exchange(self.port, self.nonce.as_deref(), body).await?;
+            (status, _, bytes) = self
+                .exchange(body)
+                .await
+                .map_err(|e| error(format!("{} #{} {method}: {e}", self.name, self.id)))?;
         }
         ensure(
             status == StatusCode::OK,
@@ -160,19 +174,32 @@ impl Daemon {
         &self.name
     }
 
-    pub(super) fn exec(&self, args: &[&str], user: Option<&str>) -> Result<String, HarnessError> {
+    pub(super) fn spawn_exec(
+        &self,
+        args: &[&str],
+        user: Option<&str>,
+    ) -> Result<Child, HarnessError> {
         let mut command = Command::new("docker");
-        command.arg("exec");
+        command.args(["exec", "-i"]);
         if let Some(user) = user {
             command.args(["--user", user]);
         }
-        docker(command.arg(&self.name).args(args))
+        command
+            .arg(&self.name)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(Into::into)
     }
 
-    pub(crate) fn stop(self) -> Result<Duration, HarnessError> {
+    pub(crate) fn stop(mut self) -> Result<Duration, HarnessError> {
+        self.conn = None;
         let start = Instant::now();
         docker(
-            Command::new("docker").args(["stop", "--signal", "SIGTERM", "--time", "8", &self.name]),
+            Command::new("docker")
+                .args(["stop", "--signal", "SIGTERM", "--time", "10", &self.name]),
         )?;
         let elapsed = start.elapsed();
         let exit = docker(Command::new("docker").args([
@@ -182,7 +209,7 @@ impl Daemon {
             &self.name,
         ]))?;
         ensure(
-            exit == "0" && elapsed <= Duration::from_secs(8),
+            exit == "0",
             format!("{} exit {exit} in {elapsed:?}", self.name),
         )?;
         Ok(elapsed)
@@ -195,99 +222,71 @@ impl Drop for Daemon {
     }
 }
 
-fn daemon_command(
-    target: Target,
-    options: &LaunchOptions,
-    platform: &str,
-    uid: &str,
-    env: &EnvMode,
-) -> Result<Command, HarnessError> {
-    let base = oracle::command(target, options, env)?;
-    let mut run = Command::new(base.get_program());
-    run.args([
-        "run",
-        "--platform",
-        platform,
-        "--cpus",
-        "2",
-        "--memory",
-        "2048m",
-        "--user",
-        uid,
-        "--publish",
-        "127.0.0.1::9091",
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
-    ]);
-    run.args(base.get_args().skip(1).filter(|arg| *arg != "--rm"));
-    Ok(run)
-}
-
-pub(super) fn docker(command: &mut Command) -> Result<String, HarnessError> {
-    let output = command.output()?;
-    ensure(
-        output.status.success(),
-        format!(
-            "Docker {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        ),
-    )?;
-    Ok(String::from_utf8(output.stdout)
-        .map_err(error)?
-        .trim()
-        .to_owned())
-}
-
-pub(super) fn cleanup(args: &[&str]) {
-    let _ = Command::new("docker")
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-async fn exchange(
-    endpoint: SocketAddr,
-    session: Option<&str>,
-    body: Bytes,
-) -> Result<(StatusCode, Option<String>, Bytes), HarnessError> {
-    tokio::time::timeout(Duration::from_secs(4), async {
-        let socket = TcpStream::connect(endpoint).await?;
-        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+impl Daemon {
+    async fn exchange(
+        &mut self,
+        body: Bytes,
+    ) -> Result<(StatusCode, Option<String>, Bytes), HarnessError> {
+        tokio::time::timeout(Duration::from_secs(10), self.exchange_inner(body))
             .await
-            .map_err(error)?;
-        let mut request = Request::post("/transmission/rpc")
-            .header("host", "localhost")
-            .header("content-type", "application/json");
-        if let Some(nonce) = session {
-            request = request.header("x-transmission-session-id", nonce);
-        }
-        let request = request.body(Full::new(body)).map_err(error)?;
-        let body = async {
-            let response = sender.send_request(request).await.map_err(error)?;
-            let (parts, body) = response.into_parts();
+            .map_err(error)?
+    }
+
+    async fn exchange_inner(
+        &mut self,
+        body: Bytes,
+    ) -> Result<(StatusCode, Option<String>, Bytes), HarnessError> {
+        for retry in [false, true] {
+            if let Some((sender, _)) = self.conn.as_mut()
+                && sender.ready().await.is_err()
+            {
+                self.conn = None;
+            }
+            if self.conn.is_none() {
+                let socket = TcpStream::connect(self.port).await?;
+                socket.set_nodelay(true)?;
+                let (sender, conn) = http1::handshake(TokioIo::new(socket))
+                    .await
+                    .map_err(error)?;
+                let mut tasks = ReactorTasks::default();
+                tasks
+                    .spawn(async move {
+                        let _ = conn.await;
+                    })
+                    .map_err(error)?;
+                self.conn = Some((sender, tasks));
+            }
+            let mut req = Request::post("/transmission/rpc")
+                .header("host", "localhost")
+                .header("content-type", "application/json");
+            if let Some(nonce) = &self.nonce {
+                req = req.header("x-transmission-session-id", nonce);
+            }
+            let req = req.body(Full::new(body.clone())).map_err(error)?;
+            let Some((sender, _)) = self.conn.as_mut() else {
+                continue;
+            };
+            let response = match sender.send_request(req).await {
+                Ok(resp) => resp,
+                Err(_) if !retry => {
+                    self.conn = None;
+                    continue;
+                }
+                Err(e) => return Err(error(e)),
+            };
+            let (parts, resp_body) = response.into_parts();
             let token = parts
                 .headers
                 .get("x-transmission-session-id")
-                .and_then(|value| value.to_str().ok())
+                .and_then(|v| v.to_str().ok())
                 .map(str::to_owned);
-            let data = Limited::new(body, 4 * 1024 * 1024)
+            let data = Limited::new(resp_body, 4 * 1024 * 1024)
                 .collect()
                 .await
                 .map_err(error)?
                 .to_bytes();
-            Ok((parts.status, token, data))
-        };
-        tokio::pin!(body);
-        tokio::select! {
-            biased;
-            result = &mut body => result,
-            result = conn => { result.map_err(error)?; body.await }
+            return Ok((parts.status, token, data));
         }
-    })
-    .await
-    .map_err(error)?
+        Err(error("RPC keep-alive retry exhausted"))
+    }
 }

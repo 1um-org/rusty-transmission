@@ -159,7 +159,7 @@ async fn add_and_start(
                 "torrent_add",
                 json!({
                     "filename":format!("/downloads/{file}"), "paused":true,
-                    "download_dir":"/downloads/complete"
+                    "download_dir":if seeder {"/downloads/complete"} else {"/tmp"}
                 }),
             )
             .await?;
@@ -215,15 +215,17 @@ async fn add_and_start(
 
 pub(super) async fn await_ready(daemon: &mut Daemon, torrents: usize) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(120);
+    let args = json!({"fields":["peers_connected","status","downloaded_ever"]});
     loop {
-        let stats = daemon
-            .call(
-                "torrent_get",
-                json!({"fields":["peers_connected","status"]}),
-            )
-            .await?;
+        let stats = daemon.call("torrent_get", args.clone()).await?;
         let entries = rows(&stats)?;
+        let dl: u64 = entries
+            .iter()
+            .filter_map(|r| number(r, "downloaded_ever"))
+            .sum();
+        let warmed = torrents != STEADY_TORRENTS || dl >= 192 * 1024 * 1024;
         if entries.len() == torrents
+            && warmed
             && entries.iter().all(|row| {
                 number(row, "peers_connected") == Some(2)
                     && (torrents != STEADY_TORRENTS || number(row, "status") == Some(4))
@@ -233,10 +235,7 @@ pub(super) async fn await_ready(daemon: &mut Daemon, torrents: usize) -> Result<
         }
         ensure(
             Instant::now() < deadline,
-            format!(
-                "benchmark did not reach {torrents} torrents and {} peers",
-                torrents * 2
-            ),
+            format!("bench timeout at {torrents}"),
         )?;
         sleep(Duration::from_millis(200)).await;
     }

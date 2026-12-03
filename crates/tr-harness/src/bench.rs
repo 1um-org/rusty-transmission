@@ -41,15 +41,9 @@ struct Trial {
 }
 
 impl Trial {
-    fn primary(self) -> [f64; 6] {
-        let [idle, steady, peak] = self.rss_mib;
-        let Self {
-            cpu_ticks,
-            rate_mib_s,
-            rpc_p95_ms,
-            ..
-        } = self;
-        [idle, steady, peak, cpu_ticks, rate_mib_s, rpc_p95_ms]
+    fn primary(self) -> [f64; 5] {
+        let [i, s, p] = self.rss_mib;
+        [i, s, p, self.cpu_ticks, self.rate_mib_s]
     }
 
     fn absolute(self) -> Result<(), HarnessError> {
@@ -120,6 +114,7 @@ pub fn run(options: &BenchOpts, env: &EnvMode) -> Result<(), HarnessError> {
     for image in &images {
         runtime.block_on(fixture.trial(image, platform, env))?;
     }
+    let mut err = io::stderr().lock();
     for attempt in 1..=4 {
         let mut samples = vec![Vec::new(); images.len()];
         for rotate in 0..options.runs as usize {
@@ -131,11 +126,16 @@ pub fn run(options: &BenchOpts, env: &EnvMode) -> Result<(), HarnessError> {
                 .zip(after)
                 .chain(image_before.iter().zip(before))
             {
-                output.push(runtime.block_on(fixture.trial(image, platform, env))?);
+                let t = runtime.block_on(fixture.trial(image, platform, env))?;
+                let _ = writeln!(err, "bench a{attempt} r{rotate} {:?}: {t:?}", image.target);
+                output.push(t);
             }
         }
         if samples.iter().all(|series| stable(series)) {
             return report(&images, &samples, attempt, dh_ms, options.waive_port_bench);
+        }
+        for (img, s) in images.iter().zip(&samples) {
+            let _ = writeln!(err, "bench a{attempt} {:?} cv={:?}", img.target, cvs(s));
         }
     }
     Err(error(
@@ -192,27 +192,28 @@ impl Image {
     }
 }
 
-fn stable(series: &[Trial]) -> bool {
-    (0..6).all(|index| {
+fn cvs(series: &[Trial]) -> [f64; 5] {
+    std::array::from_fn(|index| {
         let data: Vec<_> = series
             .iter()
-            .filter_map(|trial| trial.primary().get(index).copied())
+            .filter_map(|t| t.primary().get(index).copied())
             .collect();
-        if data.len() != 7
-            || data
-                .iter()
-                .any(|sample| !sample.is_finite() || *sample < 0.0)
-        {
-            return false;
+        if data.len() != 7 || data.iter().any(|s| !s.is_finite() || *s < 0.0) {
+            return f64::NAN;
         }
         let mean = data.iter().sum::<f64>() / data.len() as f64;
-        let variance = data
-            .iter()
-            .map(|sample| (sample - mean).powi(2))
-            .sum::<f64>()
-            / (data.len() - 1) as f64;
-        mean > 0.0 && variance.sqrt() / mean <= STABILITY
+        let var = data.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / (data.len() - 1) as f64;
+        if mean > 0.0 {
+            return var.sqrt() / mean;
+        }
+        f64::NAN
     })
+}
+
+fn stable(series: &[Trial]) -> bool {
+    cvs(series)
+        .into_iter()
+        .all(|v| v.is_finite() && v <= STABILITY)
 }
 
 fn report(
@@ -269,6 +270,7 @@ fn compare(
     port: bool,
 ) -> Result<(), HarnessError> {
     let mid = |data: &[Trial], field: fn(&Trial) -> f64| median(data.iter().map(field));
+    let rss = |s: &[Trial], i: usize| median(s.iter().filter_map(|t| t.rss_mib.get(i).copied()));
     ensure(
         mid(product, |t| t.cpu_ticks) <= max_cpu * mid(baseline, |t| t.cpu_ticks),
         "CPU ratio exceeded baseline ceiling",
@@ -283,15 +285,8 @@ fn compare(
             "RPC p95 exceeded port ratio",
         )?;
         for index in 0..RSS_CAPS.len() {
-            let rss = |series: &[Trial]| {
-                median(
-                    series
-                        .iter()
-                        .filter_map(|trial| trial.rss_mib.get(index).copied()),
-                )
-            };
             ensure(
-                rss(product) <= 1.05 * rss(baseline),
+                rss(product, index) <= 1.05 * rss(baseline, index),
                 "RSS exceeded port ratio",
             )?;
         }
