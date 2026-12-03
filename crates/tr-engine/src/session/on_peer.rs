@@ -35,6 +35,7 @@ mod on_peer_outbound;
 mod on_peer_tick;
 #[path = "on_peer_wire.rs"]
 mod on_peer_wire;
+pub(crate) use on_peer_wire::UPLOAD_QUEUE_CAP;
 pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
 
 pub struct PeerControl<'a> {

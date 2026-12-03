@@ -185,6 +185,7 @@ impl SessionActor {
             client_version: Some(crate::seams::VERSION.into()),
             metadata_size,
             extensions,
+            reqq: Some(crate::session::on_peer::UPLOAD_QUEUE_CAP as u32),
             ..LtepHandshake::default()
         };
         if let Some(a) = net.book.get(id)

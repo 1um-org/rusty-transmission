@@ -20,7 +20,7 @@ use super::{PeerBook, PeerControl, private};
 /// Duplicate-request cancel scans only run this close to completion.
 const ENDGAME_BLOCKS: usize = 512;
 /// Maximum queued uploads per peer.
-const UPLOAD_QUEUE_CAP: usize = 64;
+pub(crate) const UPLOAD_QUEUE_CAP: usize = 64;
 
 pub struct WireStorage<'a> {
     pub cache: &'a mut BlockCache,
