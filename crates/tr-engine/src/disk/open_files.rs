@@ -5,6 +5,7 @@ use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
@@ -14,6 +15,12 @@ use super::prealloc::Preallocation;
 use super::{ConfinedDir, FileIdentity, FileOpenOptions};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
+
+mod layout;
+#[cfg(test)]
+mod tests;
+
+pub use layout::LayoutCache;
 
 pub const MAX_OPEN_FILES: usize = 32;
 
@@ -49,13 +56,18 @@ struct Entry {
     key: Key,
     file: SharedFd,
     writable: bool,
+    last_used: Instant,
 }
+
+/// Idle duration after which an open file is evicted.
+pub const IDLE_EVICT: Duration = Duration::from_secs(60);
 
 /// The storage owner's bounded cache, ordered from least to most recently used.
 #[derive(Debug)]
 pub struct OpenFiles {
     entries: VecDeque<Entry>,
     limit: usize,
+    idle: Duration,
 }
 
 impl Default for OpenFiles {
@@ -70,11 +82,21 @@ impl OpenFiles {
     }
 
     pub fn with_limit(limit: usize) -> Self {
+        Self::with_limit_and_idle(limit, IDLE_EVICT)
+    }
+
+    pub fn with_limit_and_idle(limit: usize, idle: Duration) -> Self {
         let limit = limit.max(1);
         Self {
             entries: VecDeque::with_capacity(limit),
             limit,
+            idle,
         }
+    }
+
+    /// Periodic tick: closes files idle longer than the configured duration.
+    pub fn prune(&mut self) -> usize {
+        self.evict_idle(self.idle)
     }
 
     pub fn get_cached(&mut self, torrent_id: u64, index: u32, writable: bool) -> Option<SharedFd> {
@@ -82,6 +104,8 @@ impl OpenFiles {
         let position = self.position(key)?;
         let entry = self.entries.remove(position)?;
         let file = (!writable || entry.writable).then(|| entry.file.clone());
+        let mut entry = entry;
+        entry.last_used = Instant::now();
         self.entries.push_back(entry);
         file
     }
@@ -92,6 +116,7 @@ impl OpenFiles {
         index: u32,
         request: OpenFileRequest<'_>,
     ) -> Result<SharedFd, EngineError> {
+        self.prune();
         if let Some(file) = self.get_cached(torrent_id, index, request.writable) {
             return Ok(file);
         }
@@ -105,6 +130,7 @@ impl OpenFiles {
             key: (torrent_id, index),
             file: file.clone(),
             writable,
+            last_used: Instant::now(),
         });
         Ok(file)
     }
@@ -117,6 +143,22 @@ impl OpenFiles {
 
     pub fn close_torrent(&mut self, torrent_id: u64) {
         self.entries.retain(|entry| entry.key.0 != torrent_id);
+    }
+
+    /// Closes cached files not used within `idle`; returns how many were closed.
+    pub fn evict_idle(&mut self, idle: Duration) -> usize {
+        let before = self.entries.len();
+        self.entries
+            .retain(|entry| entry.last_used.elapsed() < idle);
+        before - self.entries.len()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 
     pub fn close_all(&mut self) {

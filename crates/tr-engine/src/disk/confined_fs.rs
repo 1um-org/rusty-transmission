@@ -13,6 +13,10 @@ use tr_codec::metainfo::is_subpath_sanitized;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 
+mod stat;
+#[cfg(test)]
+mod tests;
+
 /// A directory fd that anchors operations independently of later path changes.
 #[derive(Debug)]
 pub struct ConfinedDir(OwnedFd);

@@ -46,8 +46,13 @@ impl Preallocation {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
+const ZERO_CHUNK: usize = 256 * 1024;
+
 fn extend_with_zeroes(file: &File, length: u64) -> io::Result<()> {
-    let zeros = [0; 4096];
+    let zeros = vec![0u8; ZERO_CHUNK];
     let mut offset = file.metadata()?.len();
     while offset < length {
         let count = (length - offset).min(zeros.len() as u64) as usize;

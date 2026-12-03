@@ -1,6 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 //! Confined same-filesystem rename and journaled cross-filesystem relocation.
 
+use std::collections::BTreeMap;
 use std::io::{self, ErrorKind, Read, Write};
 
 use nix::errno::Errno;
@@ -102,35 +103,73 @@ pub fn relocate_cross_fs(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, R
             cross_fs: true,
         });
     }
-    let mut journal = MoveJournal {
+    let journal = MoveJournal {
         info_hash: req.info_hash,
         source_root: req.source_root_path.to_path_buf(),
         destination_root: req.destination_root_path.to_path_buf(),
         files: entries,
         phase: MovePhase::Copying,
     };
-    write_journal(&ctx, &journal)?;
+    run_cross_fs(&ctx, journal, &mut write_journal)
+}
+
+type Persist<'a> = dyn FnMut(&MoveCtx<'_>, &MoveJournal) -> Result<(), RelocateError> + 'a;
+
+/// Drives the copy/verify/unlink phases, persisting the journal through `persist`.
+fn run_cross_fs(
+    ctx: &MoveCtx<'_>,
+    mut journal: MoveJournal,
+    persist: &mut Persist<'_>,
+) -> Result<RelocateOutcome, RelocateError> {
+    persist(ctx, &journal)?;
 
     let mut buf = vec![0u8; COPY_BUF_SIZE];
     for entry in &journal.files {
-        if let Err(err) = copy_entry(&ctx, entry, &mut buf) {
-            let _ = cleanup_side(&ctx, ctx.dst_dir, &journal, false);
+        if let Err(err) = copy_entry(ctx, entry, &mut buf) {
+            let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
             return Err(err);
         }
     }
+    if let Err(err) = sync_dst_parents(ctx, &journal.files) {
+        let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
+        return Err(err);
+    }
     journal.phase = MovePhase::Verifying;
-    write_journal(&ctx, &journal)?;
-    if let Err(err) = verify_destinations(&ctx, &journal.files) {
-        let _ = cleanup_side(&ctx, ctx.dst_dir, &journal, false);
+    if let Err(err) = persist(ctx, &journal) {
+        let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
+        return Err(err);
+    }
+    if let Err(err) = verify_destinations(ctx, &journal.files) {
+        let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
         return Err(err);
     }
     journal.phase = MovePhase::UnlinkingSource;
-    write_journal(&ctx, &journal)?;
-    cleanup_side(&ctx, ctx.src_dir, &journal, true)?;
+    if let Err(err) = persist(ctx, &journal) {
+        let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
+        return Err(err);
+    }
+    cleanup_side(ctx, ctx.src_dir, &journal, true)?;
     Ok(RelocateOutcome::Moved {
         files_moved: journal.files.len(),
         cross_fs: true,
     })
+}
+
+/// Fsyncs each unique destination parent directory once, after all files are copied.
+fn sync_dst_parents(ctx: &MoveCtx<'_>, files: &[MoveFileEntry]) -> Result<(), RelocateError> {
+    let mut unique = BTreeMap::new();
+    for entry in files {
+        let rel = &entry.destination;
+        let (parents, _) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
+        unique.entry(parents).or_insert(rel);
+    }
+    for (parents, rel) in unique {
+        let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
+            .map_err(|e| ctx.err(rel, e))?
+            .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
+        dir.sync_dir().map_err(|e| ctx.err(rel, e))?;
+    }
+    Ok(())
 }
 
 fn copy_entry(
@@ -148,7 +187,7 @@ fn copy_entry(
         )
         .map_err(|e| ctx.err(rel, e))?;
     let (parents, _) = split_rel_path(&entry.destination).map_err(|e| ctx.err(rel, e))?;
-    let dst_parent = open_parent(ctx.dst_dir, &parents, ctx.profile, true)
+    open_parent(ctx.dst_dir, &parents, ctx.profile, true)
         .map_err(|e| ctx.err(rel, e))?
         .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
     let dst_opts = FileOpenOptions::new(OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_TRUNC, 0o666);
@@ -185,6 +224,8 @@ fn copy_entry(
     if copied != entry.expected_len {
         return Err(ctx.errno(rel, Errno::EIO));
     }
-    dst_file.sync_all().map_err(|e| ctx.err(rel, e.into()))?;
-    dst_parent.sync_dir().map_err(|e| ctx.err(rel, e))
+    dst_file.sync_all().map_err(|e| ctx.err(rel, e.into()))
 }
+
+#[cfg(test)]
+mod tests;

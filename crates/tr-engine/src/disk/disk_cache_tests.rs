@@ -95,6 +95,24 @@ fn blk(byte: u8) -> Bytes {
 }
 
 #[test]
+fn flush_file_inverted_span_is_noop() -> TestResult {
+    let mut pool = BlockPool::new();
+    let mut cache = BlockCache::new(3 * BLOCK_SIZE);
+    let mut store = MockStorage::default();
+    cache.write_block(&mut pool, 1, 5, blk(1), &mut store)?;
+    for span in [(9, 2), (4, 4)] {
+        let span = tr_codec::geometry::Span {
+            begin: span.0,
+            end: span.1,
+        };
+        cache.flush_file(&mut pool, 1, span, &mut store)?;
+    }
+    assert_eq!(cache.cached_blocks(), 1);
+    assert!(store.writes.is_empty());
+    Ok(())
+}
+
+#[test]
 fn cache_trim_tie_rule_replace_and_bounds() -> TestResult {
     let mut pool = BlockPool::new();
     let mut cache = BlockCache::new(3 * BLOCK_SIZE);

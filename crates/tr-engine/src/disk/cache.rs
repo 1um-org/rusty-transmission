@@ -1,6 +1,6 @@
 //! Write-back block cache bounded by the single-owner `BlockPool` ceiling.
 
-use std::ops::Range;
+use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use tr_codec::geometry::{BlockInfo, Span};
@@ -9,18 +9,13 @@ use super::pool::einval;
 pub use super::pool::*;
 use crate::error::EngineError;
 
-#[derive(Debug, Clone)]
-struct CacheEntry {
-    torrent_id: u64,
-    block: u32,
-    data: Bytes,
-}
+type Key = (u64, u32);
 
-/// Sorted `(TorrentId, block)` write-back cache with longest-span eviction.
+/// Ordered `(TorrentId, block)` write-back cache with longest-span eviction.
 #[derive(Debug)]
 pub struct BlockCache {
     max_blocks: usize,
-    blocks: Vec<CacheEntry>,
+    blocks: BTreeMap<Key, Bytes>,
 }
 
 impl Default for BlockCache {
@@ -33,7 +28,7 @@ impl BlockCache {
     pub fn new(max_size_bytes: usize) -> Self {
         Self {
             max_blocks: max_size_bytes / BLOCK_SIZE,
-            blocks: Vec::new(),
+            blocks: BTreeMap::new(),
         }
     }
 
@@ -66,28 +61,17 @@ impl BlockCache {
         blk: u32,
         data: Bytes,
     ) -> Result<(), EngineError> {
-        match self.blocks.binary_search_by_key(&(id, blk), entry_key) {
-            Ok(idx) => {
-                let entry = self.blocks.get_mut(idx).ok_or_else(einval)?;
-                let (old_len, new_len) = (entry.data.len(), data.len());
-                if new_len > old_len {
-                    pool.reserve_bytes(new_len - old_len)?;
-                } else {
-                    pool.release_bytes(old_len - new_len);
-                }
-                pool.recycle_buffer(std::mem::replace(&mut entry.data, data));
+        if let Some(entry) = self.blocks.get_mut(&(id, blk)) {
+            let (old_len, new_len) = (entry.len(), data.len());
+            if new_len > old_len {
+                pool.reserve_bytes(new_len - old_len)?;
+            } else {
+                pool.release_bytes(old_len - new_len);
             }
-            Err(idx) => {
-                pool.reserve_bytes(data.len())?;
-                self.blocks.insert(
-                    idx,
-                    CacheEntry {
-                        torrent_id: id,
-                        block: blk,
-                        data,
-                    },
-                );
-            }
+            pool.recycle_buffer(std::mem::replace(entry, data));
+        } else {
+            pool.reserve_bytes(data.len())?;
+            self.blocks.insert((id, blk), data);
         }
         Ok(())
     }
@@ -118,11 +102,10 @@ impl BlockCache {
         dst: &mut [u8],
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        if let Ok(idx) = self.blocks.binary_search_by_key(&(id, blk), entry_key) {
-            let entry = self.blocks.get(idx).ok_or_else(einval)?;
+        if let Some(data) = self.blocks.get(&(id, blk)) {
             let start = usize::try_from(off).map_err(|_| einval())?;
             let end = start.checked_add(dst.len()).ok_or_else(einval)?;
-            dst.copy_from_slice(entry.data.get(start..end).ok_or_else(einval)?);
+            dst.copy_from_slice(data.get(start..end).ok_or_else(einval)?);
             return Ok(());
         }
         store.read_torrent_bytes(
@@ -139,20 +122,22 @@ impl BlockCache {
         span: Span<u32>,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        let lo = self
+        if span.begin >= span.end {
+            return Ok(());
+        }
+        let keys = self
             .blocks
-            .partition_point(|e| entry_key(e) < (id, span.begin));
-        let hi = self
-            .blocks
-            .partition_point(|e| entry_key(e) < (id, span.end));
-        self.flush_range(pool, lo..hi, store)
+            .range((id, span.begin)..(id, span.end))
+            .map(|(key, _)| *key)
+            .collect();
+        self.flush_keys(pool, keys, store)
     }
 
     /// Transfers all cached blocks for one torrent without changing their pool charge.
     pub(crate) fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
-        self.blocks
-            .drain(self.torrent_range(torrent_id))
-            .map(|entry| (entry.block, entry.data))
+        let keys = self.torrent_keys(torrent_id);
+        keys.into_iter()
+            .filter_map(|key| self.blocks.remove(&key).map(|data| (key.1, data)))
             .collect()
     }
 
@@ -164,19 +149,11 @@ impl BlockCache {
         pool: &mut BlockPool,
     ) {
         for (block, data) in blocks {
-            match self
-                .blocks
-                .binary_search_by_key(&(torrent_id, block), entry_key)
-            {
-                Ok(_) => pool.reclaim(data),
-                Err(index) => self.blocks.insert(
-                    index,
-                    CacheEntry {
-                        torrent_id,
-                        block,
-                        data,
-                    },
-                ),
+            match self.blocks.entry((torrent_id, block)) {
+                std::collections::btree_map::Entry::Occupied(_) => pool.reclaim(data),
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(data);
+                }
             }
         }
     }
@@ -186,24 +163,22 @@ impl BlockCache {
     }
 
     pub(crate) fn has_torrent_blocks(&self, id: u64) -> bool {
-        !self.torrent_range(id).is_empty()
+        self.blocks.range((id, 0)..=(id, u32::MAX)).next().is_some()
     }
 
     pub(crate) fn take_evictable(
         &mut self,
         busy: impl Fn(u64) -> bool,
     ) -> Option<(u64, Vec<(u32, Bytes)>)> {
-        let (mut best, mut pos) = (None::<(u64, usize)>, 0);
-        while let Some(first) = self.blocks.get(pos) {
-            let tid = first.torrent_id;
-            let count = self
-                .blocks
-                .get(pos..)?
-                .partition_point(|e| e.torrent_id == tid);
+        let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
+        for (tid, _) in self.blocks.keys() {
+            *counts.entry(*tid).or_default() += 1;
+        }
+        let mut best = None::<(u64, usize)>;
+        for (tid, count) in counts {
             if !busy(tid) && best.is_none_or(|(_, n)| count > n) {
                 best = Some((tid, count));
             }
-            pos += count;
         }
         best.map(|(tid, _)| (tid, self.take_torrent_blocks(tid)))
     }
@@ -214,13 +189,15 @@ impl BlockCache {
         id: u64,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        self.flush_range(pool, self.torrent_range(id), store)
+        let keys = self.torrent_keys(id);
+        self.flush_keys(pool, keys, store)
     }
 
-    fn torrent_range(&self, id: u64) -> Range<usize> {
-        let start = self.blocks.partition_point(|entry| entry.torrent_id < id);
-        let end = self.blocks.partition_point(|entry| entry.torrent_id <= id);
-        start..end
+    fn torrent_keys(&self, id: u64) -> Vec<Key> {
+        self.blocks
+            .range((id, 0)..=(id, u32::MAX))
+            .map(|(key, _)| *key)
+            .collect()
     }
 
     pub fn flush_all(
@@ -228,7 +205,8 @@ impl BlockCache {
         pool: &mut BlockPool,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        self.flush_range(pool, 0..self.blocks.len(), store)
+        let keys = self.blocks.keys().copied().collect();
+        self.flush_keys(pool, keys, store)
     }
 
     pub fn cache_trim(
@@ -237,58 +215,58 @@ impl BlockCache {
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
         while self.needs_trim(pool) {
-            let Some(span) = find_biggest_span(&self.blocks) else {
+            let Some(keys) = self.biggest_span() else {
                 break;
             };
-            self.flush_range(pool, span, store)?;
+            self.flush_keys(pool, keys, store)?;
         }
         Ok(())
     }
 
-    fn flush_range(
+    fn flush_keys(
         &mut self,
         pool: &mut BlockPool,
-        range: Range<usize>,
+        keys: Vec<Key>,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        if range.is_empty() {
-            return Ok(());
+        for key in &keys {
+            let data = self.blocks.get(key).ok_or_else(einval)?;
+            store.write_torrent_bytes(key.0, block_offset_bytes(key.1), data)?;
         }
-        for entry in self.blocks.get(range.clone()).ok_or_else(einval)? {
-            store.write_torrent_bytes(
-                entry.torrent_id,
-                block_offset_bytes(entry.block),
-                &entry.data,
-            )?;
-        }
-        for entry in self.blocks.drain(range) {
-            pool.reclaim(entry.data);
+        for key in keys {
+            if let Some(data) = self.blocks.remove(&key) {
+                pool.reclaim(data);
+            }
         }
         Ok(())
     }
-}
 
-fn find_biggest_span(blocks: &[CacheEntry]) -> Option<Range<usize>> {
-    let (mut best, mut span_begin) = (0..0, 0);
-    while let Some(first) = blocks.get(span_begin) {
-        let (mut span_end, mut expected) = (span_begin + 1, first.block.checked_add(1));
-        while let (Some(next), Some(exp)) = (blocks.get(span_end), expected) {
-            if next.torrent_id != first.torrent_id || next.block != exp {
-                break;
+    /// Keys of the longest run of consecutive blocks within one torrent.
+    fn biggest_span(&self) -> Option<Vec<Key>> {
+        let mut best = (None::<Key>, 0usize);
+        let mut run = (None::<Key>, 0usize, None::<Key>);
+        for &key in self.blocks.keys() {
+            let continues = run
+                .2
+                .is_some_and(|(t, b)| t == key.0 && b.checked_add(1) == Some(key.1));
+            run = if continues {
+                (run.0, run.1 + 1, Some(key))
+            } else {
+                (Some(key), 1, Some(key))
+            };
+            if run.1 > best.1 {
+                best = (run.0, run.1);
             }
-            span_end += 1;
-            expected = exp.checked_add(1);
         }
-        if span_end - span_begin > best.len() {
-            best = span_begin..span_end;
-        }
-        span_begin = span_end;
+        let first = best.0?;
+        Some(
+            self.blocks
+                .range(first..)
+                .take(best.1)
+                .map(|(key, _)| *key)
+                .collect(),
+        )
     }
-    (!blocks.is_empty()).then_some(best)
-}
-
-fn entry_key(entry: &CacheEntry) -> (u64, u32) {
-    (entry.torrent_id, entry.block)
 }
 
 fn block_offset_bytes(block: u32) -> u64 {
