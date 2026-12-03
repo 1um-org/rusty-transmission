@@ -111,16 +111,6 @@ impl Gate {
         headers.insert(DATE, http_date(self.clock.now_unix()));
     }
 
-    /// Accept-time check: does the address whitelist admit this peer at all?
-    pub(super) fn admits(&self, address: IpAddr) -> bool {
-        self.state.lock().is_ok_and(|state| {
-            state
-                .addresses
-                .as_ref()
-                .is_none_or(|acl| acl.allows_ip(address.to_canonical()))
-        })
-    }
-
     pub(super) fn session_id(&self) -> Result<HeaderValue, EngineError> {
         let now = self.clock.now_unix();
         let mut state = self

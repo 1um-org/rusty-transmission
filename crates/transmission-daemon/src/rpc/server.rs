@@ -130,7 +130,7 @@ impl BoundRpcServer {
                     };
                     if let Some(ip) = ip {
                         let count = per_ip.get(&ip).copied().unwrap_or(0);
-                        if !self.gate.admits(ip) || count >= PER_IP_LIMIT {
+                        if count >= PER_IP_LIMIT {
                             continue;
                         }
                         per_ip.insert(ip, count.saturating_add(1));
