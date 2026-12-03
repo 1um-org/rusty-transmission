@@ -129,6 +129,8 @@ async fn kernel_udp_window_reopens_when_peer_io_gets_a_read_grant() -> TestResul
         PeerDirection::Inbound,
         &mut tasks,
     )?;
+    command(&reader, PeerIoCommand::ReadAllowance(0))?;
+    tokio::task::yield_now().await;
     let data = payload(RECEIVE_WINDOW + 16_384);
     write(&writer, data.clone())?;
     network
