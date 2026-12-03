@@ -126,11 +126,15 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> Result<(), EngineError> {
-        let ids: Vec<_> = self
-            .peers
-            .values()
-            .filter(|peer| peer.connection.torrent == torrent)
-            .map(|peer| peer.connection.id)
+        let peers = self.by_torrent.get(&torrent).map_or(&[][..], Vec::as_slice);
+        let map = &self.peers;
+        let ids: Vec<_> = peers
+            .iter()
+            .copied()
+            .filter(|id| {
+                map.get(id)
+                    .is_some_and(|p| !p.inbound.availability().test(piece as usize))
+            })
             .collect();
         for id in ids {
             self.queue(control, id, BtMsg::Have(piece), options, now)?;
@@ -207,6 +211,38 @@ impl PeerBook {
         accepted
     }
 
+    pub fn request_downloads(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        requests: &[BlockRequest],
+        options: WireOptions,
+        now: u64,
+    ) -> Result<bool, EngineError> {
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return Ok(false);
+        };
+        let mut tracked = Vec::with_capacity(requests.len());
+        for &req in requests {
+            if peer.pieces.track(&peer.wire, req, now)? {
+                tracked.push(req);
+            }
+        }
+        if tracked.is_empty() {
+            return Ok(false);
+        }
+        let queued = peer.outbound.enqueue_requests(&mut self.credit, &tracked);
+        if matches!(queued, Ok(QueueStatus::Queued)) && self.flush(control, id, options, now) {
+            return Ok(true);
+        }
+        if let Some(peer) = self.peers.get_mut(&id) {
+            for req in tracked {
+                peer.pieces.cancel(req);
+            }
+        }
+        queued.map(|_| false).map_err(Into::into)
+    }
+
     pub fn cancel_download_block(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -216,39 +252,21 @@ impl PeerBook {
         now: u64,
     ) -> Result<(), EngineError> {
         let mut canceled = Vec::new();
-        for peer in self
-            .peers
-            .values_mut()
-            .filter(|peer| peer.connection.torrent == torrent)
-        {
-            let id = peer.connection.id;
-            canceled.extend(
-                peer.pieces
-                    .discard_block(block, control.pool)
-                    .into_iter()
-                    .map(|r| (id, r)),
-            );
+        if let Some(peers) = self.by_torrent.get(&torrent) {
+            for &id in peers {
+                if let Some(peer) = self.peers.get_mut(&id) {
+                    peer.pieces
+                        .discard_block_into(block, control.pool, |r| canceled.push((id, r)));
+                }
+            }
         }
-        for (
-            id,
-            BlockRequest {
-                piece: index,
-                offset,
-                length,
-            },
-        ) in canceled
-        {
-            self.queue(
-                control,
-                id,
-                BtMsg::Cancel {
-                    index,
-                    offset,
-                    length,
-                },
-                options,
-                now,
-            )?;
+        for (id, r) in canceled {
+            let msg = BtMsg::Cancel {
+                index: r.piece,
+                offset: r.offset,
+                length: r.length,
+            };
+            self.queue(control, id, msg, options, now)?;
         }
         Ok(())
     }

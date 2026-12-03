@@ -60,14 +60,13 @@ impl SessionActor {
         reply: Reply<Value>,
         bytes: Option<Result<Vec<u8>, EngineError>>,
     ) {
-        if let Some(bytes) = bytes {
-            match bytes {
-                Ok(bytes) => request.source = AddSource::Metainfo(bytes),
-                Err(error) => {
-                    let _ = reply.send(Err(error));
-                    return;
-                }
+        match bytes {
+            Some(Ok(bytes)) => request.source = AddSource::Metainfo(bytes),
+            Some(Err(error)) => {
+                let _ = reply.send(Err(error));
+                return;
             }
+            None => {}
         }
         self.start_loaded_add(request, reply);
     }
@@ -84,9 +83,9 @@ impl SessionActor {
                         self.prepare_layout(crate::torrent::TorrentId(u64::from(id)))
                     }
                     EngineEvent::TorrentRemoved(id) => {
-                        self.network
-                            .layouts
-                            .remove(&crate::torrent::TorrentId(u64::from(id)));
+                        let tid = crate::torrent::TorrentId(u64::from(id));
+                        self.network.layouts.remove(&tid);
+                        self.work.close_torrent_files(tid);
                     }
                     EngineEvent::SessionChanged => {}
                 }
@@ -128,6 +127,9 @@ impl SessionActor {
             }
         };
         let tickets = plan.tickets;
+        for t in &tickets {
+            self.work.close_torrent_files(t.id);
+        }
         let complete = tickets.clone();
         if self
             .work
@@ -177,17 +179,20 @@ impl SessionActor {
         reply: Reply<Value>,
         prepare: impl FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentDiskPlan, EngineError>,
     ) {
-        let TorrentDiskPlan { ids, job, cancel } = match self
+        let plan = self
             .work
             .reserve()
-            .and_then(|()| self.with_context(prepare))
-        {
+            .and_then(|()| self.with_context(prepare));
+        let TorrentDiskPlan { ids, job, cancel } = match plan {
             Ok(plan) => plan,
             Err(error) => {
                 let _ = reply.send(Err(error));
                 return;
             }
         };
+        for &id in &ids {
+            self.work.close_torrent_files(id);
+        }
         let inflight = ids.iter().any(|id| self.work.torrent_jobs.contains(id));
         let worker = if inflight {
             Err(super::busy("torrent disk operation already pending"))

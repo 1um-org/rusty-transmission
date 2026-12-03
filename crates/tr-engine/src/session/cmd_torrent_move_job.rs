@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,9 @@ use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateOutcome, RelocateRequest, relocate_files};
 use crate::error::EngineError;
 use crate::seams::{PrivacyProfile, StorageRoots};
+use crate::session::on_io::{LayoutSpec, ReadyLayout, resolve_layout};
+use crate::session::scripts::{CheckedPiece, PieceCheck};
+use crate::torrent::TorrentId;
 use crate::torrent::storage_loc::{find_file, with_part_suffix};
 
 use super::{MoveResult, MoveTicket, command_error, invalid};
@@ -91,7 +95,7 @@ impl MoveWork {
     ) -> Result<Vec<Option<PathBuf>>, EngineError> {
         self.paths
             .iter()
-            .map(|path| find_file(dir, path, profile).map_err(command_error))
+            .map(|p| find_file(dir, p, profile).map_err(command_error))
             .collect()
     }
 
@@ -107,12 +111,12 @@ impl MoveWork {
             .existing_paths(dir, job.profile)?
             .into_iter()
             .zip(&self.paths)
-            .map(|(existing, path)| {
-                existing.unwrap_or_else(|| {
+            .map(|(ex, p)| {
+                ex.unwrap_or_else(|| {
                     if self.rename_partial {
-                        with_part_suffix(path)
+                        with_part_suffix(p)
                     } else {
-                        path.clone()
+                        p.clone()
                     }
                 })
             })
@@ -131,9 +135,9 @@ impl MoveWork {
                 })
             },
         };
+        let bs = u64::from(BlockInfo::BLOCK_SIZE);
         for (block, bytes) in &self.blocks {
-            let offset = u64::from(*block) * u64::from(BlockInfo::BLOCK_SIZE);
-            storage.write_torrent_bytes(id, offset, bytes)?;
+            storage.write_torrent_bytes(id, u64::from(*block) * bs, bytes)?;
         }
         Ok(())
     }
@@ -190,4 +194,107 @@ fn open_dir(path: &Path, profile: PrivacyProfile) -> Result<Option<ConfinedDir>,
         Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+pub(in crate::session) struct DiskWorker {
+    files: OpenFiles,
+    dirs: BTreeMap<PathBuf, ConfinedDir>,
+    write_buf: Vec<u8>,
+    hashes: crate::session::scripts::HashPrefixCache,
+}
+
+impl DiskWorker {
+    pub(in crate::session) fn new() -> Self {
+        Self {
+            files: OpenFiles::with_limit(56),
+            dirs: BTreeMap::new(),
+            write_buf: Vec::new(),
+            hashes: BTreeMap::new(),
+        }
+    }
+
+    pub(in crate::session) fn close_torrent(&mut self, id: u64) {
+        self.files.close_torrent(id);
+        self.hashes.retain(|&(tid, _), _| tid != id);
+    }
+}
+
+pub(in crate::session) struct WireDiskJob {
+    pub(in crate::session) id: TorrentId,
+    pub(in crate::session) layout: Option<ReadyLayout>,
+    pub(in crate::session) spec: Option<LayoutSpec>,
+    pub(in crate::session) check: Option<PieceCheck>,
+    pub(in crate::session) blocks: Option<BlockInfo>,
+    pub(in crate::session) writes: Vec<(u32, Bytes)>,
+    pub(in crate::session) profile: PrivacyProfile,
+}
+
+pub(in crate::session) type WireDiskEntry = (
+    TorrentId,
+    Vec<(u32, Bytes)>,
+    Result<Vec<CheckedPiece>, EngineError>,
+);
+
+impl WireDiskJob {
+    pub(in crate::session) fn run_batch(
+        items: Vec<Self>,
+        mut worker: DiskWorker,
+    ) -> (Vec<WireDiskEntry>, DiskWorker) {
+        let out = items.into_iter().map(|j| j.run(&mut worker)).collect();
+        (out, worker)
+    }
+
+    fn run(self, worker: &mut DiskWorker) -> WireDiskEntry {
+        let (id, writes, profile) = (self.id, self.writes, self.profile);
+        let result = (|| {
+            let ready = match self.layout {
+                Some(l) => l,
+                None => resolve_layout(
+                    self.spec.ok_or_else(|| io::Error::other("missing spec"))?,
+                    profile,
+                )?,
+            };
+            let root = worker_root(&mut worker.dirs, &ready.root_path, profile)?;
+            let resolve = |_| {
+                Some(TorrentFileLayout {
+                    root,
+                    file_pieces: &ready.file_pieces,
+                    paths: &ready.paths,
+                    preallocation: ready.preallocation,
+                    profile,
+                })
+            };
+            let (buf, hashes) = (&mut worker.write_buf, &mut worker.hashes);
+            let mut store = TorrentDiskIo {
+                open_files: &mut worker.files,
+                resolve,
+            };
+            super::write_coalesced(id.0, &writes, buf, &mut store)?;
+            let out = match self.check {
+                Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
+                None => Vec::new(),
+            };
+            if let Some(blocks) = self.blocks {
+                let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
+                crate::session::scripts::absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);
+            }
+            Ok(out)
+        })();
+        (id, writes, result)
+    }
+}
+
+fn worker_root<'a>(
+    dirs: &'a mut BTreeMap<PathBuf, ConfinedDir>,
+    path: &Path,
+    profile: PrivacyProfile,
+) -> Result<&'a ConfinedDir, EngineError> {
+    if !dirs.contains_key(path) {
+        if dirs.len() >= 8 {
+            dirs.pop_first();
+        }
+        dirs.insert(path.to_path_buf(), ConfinedDir::open_root(path, profile)?);
+    }
+    dirs.get(path)
+        .ok_or_else(|| io::Error::other("missing worker root").into())
 }

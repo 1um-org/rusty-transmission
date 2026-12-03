@@ -2,28 +2,61 @@
 
 //! Apply reload settings and read local blocklists through the disk pool.
 
+use std::collections::BTreeMap;
 use std::io;
 
+use tr_codec::InfoHash;
 use tr_codec::json::Value;
 
 use crate::bandwidth::GroupUpdate;
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::DiskJobKind;
-use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
+use crate::net::bind::BindAddresses;
+use crate::net::ip_cache::{IpCache, IpQuery};
+use crate::net::proxy::ProxyConfig;
+use crate::peer::utp::UtpConnectionId;
+use crate::peer::{PeerAddr, PeerConnectionId};
 use crate::session::init::load_blocklist;
 use crate::session::on_io::{on_piece_failed, run_done_hook};
 use crate::session::on_peer::PeerControl;
-use crate::session::shutdown::CacheLayout;
+use crate::session::scripts::CheckedPiece;
 use crate::session::{EngineConfig, EngineEvent, Reply, settings};
-use crate::torrent::TorrentId;
-use crate::torrent::state::{TorrentEntry, is_complete};
+use crate::spawner::DnsProcPool;
+use crate::torrent::state::is_complete;
 use crate::torrent::verify::apply_piece_result;
 
 use super::actor_commands::{object, respond};
+use super::actor_local::LocalCompletion;
+use super::actor_network::HandshakeReady;
 use super::actor_peer::torrent_changed;
-use super::actor_verify::CheckedPiece;
 use super::{Completion, SessionActor, accepts_wire, busy};
+
+pub(super) struct DialState {
+    pub(super) proxy: Option<ProxyConfig>,
+    pub(super) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
+    pub(super) cursor: BTreeMap<PeerConnectionId, u32>,
+}
+
+impl DialState {
+    pub(super) fn new(
+        config: &EngineConfig,
+        env: &crate::seams::EnvMode,
+    ) -> Result<Self, EngineError> {
+        let url = config.raw_settings.get("proxy_url").and_then(Value::as_str);
+        let proxy = ProxyConfig::from_settings(url, env)?;
+        Ok(Self {
+            proxy,
+            waiting: BTreeMap::new(),
+            cursor: BTreeMap::new(),
+        })
+    }
+}
+
+pub(super) struct DialDone {
+    pub(super) pool: DnsProcPool,
+    pub(super) result: Result<HandshakeReady, EngineError>,
+}
 
 pub(super) enum BlocklistReply {
     Update(Reply<Value>),
@@ -33,16 +66,14 @@ pub(super) enum BlocklistReply {
 impl SessionActor {
     pub(super) fn reload(&mut self, mut config: EngineConfig, reply: Reply<()>) {
         let prior = &self.inbox.config;
+        let err = Err(EngineError::PrivacyBlocked(
+            "startup configuration differs".into(),
+        ));
         if config.config_dir != prior.config_dir
             || config.profile != prior.profile
             || config.roots.roots() != prior.roots.roots()
         {
-            return respond(
-                reply,
-                Err(EngineError::PrivacyBlocked(
-                    "startup configuration differs".into(),
-                )),
-            );
+            return respond(reply, err);
         }
         if let Err(error) = settings::normalize(&mut config.raw_settings) {
             return respond(reply, Err(error));
@@ -50,11 +81,11 @@ impl SessionActor {
         if self.work.reloading_blocklist || self.work.blocklist_updates != 0 {
             return respond(reply, Err(busy("blocklist work is pending")));
         }
-        let dir = match self
+        let cloned = self
             .work
             .reserve()
-            .and_then(|()| self.inbox.state.dirs.blocklists.try_clone())
-        {
+            .and_then(|()| self.inbox.state.dirs.blocklists.try_clone());
+        let dir = match cloned {
             Ok(dir) => dir,
             Err(error) => return respond(reply, Err(error)),
         };
@@ -66,23 +97,22 @@ impl SessionActor {
             return respond(reply, Err(error));
         }
         self.inbox.config = config.clone();
-        let work = match self
+        let disk_res = self
             .work
             .disk
-            .try_submit(DiskJobKind::Read, move || load_blocklist(&dir, &config))
-        {
+            .try_submit(DiskJobKind::Read, move || load_blocklist(&dir, &config));
+        let work = match disk_res {
             Ok(work) => work,
             Err(error) => return respond(reply, Err(busy(error))),
         };
-        if let Err(error) = self.work.spawn(async move {
-            Completion::Blocklist(
-                BlocklistReply::Reload(reply),
-                work.await
-                    .map_err(io::Error::other)
-                    .map_err(EngineError::from)
-                    .and_then(std::convert::identity),
-            )
-        }) {
+        let fut = async move {
+            let res = work
+                .await
+                .map_err(|e| EngineError::from(io::Error::other(e)))
+                .and_then(std::convert::identity);
+            Completion::Blocklist(BlocklistReply::Reload(reply), res)
+        };
+        if let Err(error) = self.work.spawn(fut) {
             log::warn!("Blocklist reload could not start: {error}");
         } else {
             self.work.reloading_blocklist = true;
@@ -122,20 +152,17 @@ impl SessionActor {
 
     pub(super) fn group_set(&mut self, args: &Value) -> Result<Value, EngineError> {
         let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
+        let b = |k| args.get(k).and_then(Value::as_bool);
+        let i = |k| args.get(k).and_then(Value::as_i64);
         let update = GroupUpdate {
-            download_limit: args.get("speed_limit_down").and_then(Value::as_i64),
-            upload_limit: args.get("speed_limit_up").and_then(Value::as_i64),
-            download_limited: args
-                .get("speed_limit_down_enabled")
-                .and_then(Value::as_bool),
-            upload_limited: args.get("speed_limit_up_enabled").and_then(Value::as_bool),
-            honors_session_limits: args.get("honors_session_limits").and_then(Value::as_bool),
+            download_limit: i("speed_limit_down"),
+            upload_limit: i("speed_limit_up"),
+            download_limited: b("speed_limit_down_enabled"),
+            upload_limited: b("speed_limit_up_enabled"),
+            honors_session_limits: b("honors_session_limits"),
         };
-        self.inbox
-            .state
-            .bandwidth
-            .update_group(name, update)
-            .map_err(io::Error::other)?;
+        let bw = &mut self.inbox.state.bandwidth;
+        bw.update_group(name, update).map_err(io::Error::other)?;
         self.publish(EngineEvent::SessionChanged);
         Ok(object([]))
     }
@@ -145,11 +172,8 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         for &id in &ids {
             if paused {
-                self.inbox
-                    .state
-                    .torrents
-                    .stop(id, now, true)
-                    .map_err(io::Error::other)?;
+                let torrents = &mut self.inbox.state.torrents;
+                torrents.stop(id, now, true).map_err(io::Error::other)?;
             }
             self.prepare_layout(id);
         }
@@ -160,7 +184,7 @@ impl SessionActor {
         Ok(ids.len())
     }
 
-    pub(super) fn commit_piece(&mut self, checked: super::actor_verify::CheckedPiece) {
+    pub(super) fn commit_piece(&mut self, checked: CheckedPiece) {
         let now = self.inbox.seams.clock.now_unix();
         let options = self.wire_options();
         let ms = self.now_utp();
@@ -169,7 +193,7 @@ impl SessionActor {
             .torrents
             .torrents
             .get_mut(&checked.id)
-            .filter(|entry| accepts_wire(entry))
+            .filter(|e| accepts_wire(e))
         else {
             return;
         };
@@ -178,12 +202,10 @@ impl SessionActor {
             return;
         }
         apply_piece_result(&mut entry.torrent, checked.piece, true);
-        for file in checked.files {
-            entry
-                .resume
-                .mtimes
-                .resize(entry.resume.mtimes.len().max(file + 1), 0);
-            if let Some(mtime) = entry.resume.mtimes.get_mut(file) {
+        for &file in &checked.files {
+            let mtimes = &mut entry.resume.mtimes;
+            mtimes.resize(mtimes.len().max(file + 1), 0);
+            if let Some(mtime) = mtimes.get_mut(file) {
                 *mtime = now;
             }
         }
@@ -203,98 +225,73 @@ impl SessionActor {
                 std::path::Path::new(dir),
             );
         }
+        let updated: Vec<_> = checked
+            .files
+            .iter()
+            .filter_map(|&f| {
+                crate::torrent::storage_loc::file_subpath(entry, f)
+                    .map(|p| (f, std::path::PathBuf::from(p)))
+            })
+            .collect();
         let mut control = PeerControl {
             manager: &mut self.network.manager,
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
-        let _ =
-            self.network
-                .book
-                .broadcast_have(&mut control, checked.id, checked.piece, options, ms);
+        let book = &mut self.network.book;
+        let _ = book.broadcast_have(&mut control, checked.id, checked.piece, options, ms);
         self.prune_utp_orphans();
+        if !updated.is_empty() {
+            self.work.close_torrent_files(checked.id);
+            if let Some(ready) = self.network.layouts.get_mut(&checked.id) {
+                for (f, p) in updated {
+                    if let Some(slot) = ready.paths.get_mut(f) {
+                        *slot = p;
+                    }
+                }
+            }
+        }
         self.publish(torrent_changed(checked.id));
     }
+
+    pub(super) fn refresh_global_ip(&mut self) {
+        if self.inbox.config.profile.is_strict() || self.work.reserve().is_err() {
+            return;
+        }
+        let Some(port) = self.network.port else {
+            return;
+        };
+        let config = &self.inbox.config;
+        let addr = |k| {
+            config
+                .raw_settings
+                .get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+        };
+        let Ok(binds) = BindAddresses::parse(
+            addr("bind_address_ipv4"),
+            addr("bind_address_ipv6"),
+            config.profile,
+        ) else {
+            return;
+        };
+        let fresh = IpCache::new(config.profile, binds);
+        let cache = std::mem::replace(&mut self.network.discovery.ip_cache, fresh);
+        let (now, profile) = (
+            self.inbox.seams.clock.now_unix(),
+            self.network.discovery.policy.family_policy(),
+        );
+        let _ = self.work.disk(
+            DiskJobKind::Read,
+            move || super::actor_local::discover_ip_routes(cache, profile, now, port),
+            |res| Completion::Local(Box::new(LocalCompletion::IpRoute(res.ok()))),
+        );
+    }
 }
 
-pub(super) struct PieceCheck {
-    entry: TorrentEntry,
-    pieces: Vec<u32>,
-    rename: bool,
-}
-
-impl PieceCheck {
-    pub(super) fn new(
-        entry: &TorrentEntry,
-        pieces: Vec<u32>,
-        rename: bool,
-    ) -> Result<Self, EngineError> {
-        let meta = entry
-            .torrent
-            .metainfo
-            .clone()
-            .ok_or_else(|| io::Error::other("missing metadata"))?;
-        let mut snapshot = crate::torrent::Torrent::from_metainfo(entry.torrent.id, meta)
-            .map_err(io::Error::other)?;
-        snapshot.completed_blocks = entry.torrent.completed_blocks.clone();
-        snapshot.checked_pieces = entry.torrent.checked_pieces.clone();
-        let mut copy = TorrentEntry::new(snapshot, String::new(), None, 0);
-        copy.resume.name.clone_from(&entry.resume.name);
-        copy.resume.filenames.clone_from(&entry.resume.filenames);
-        copy.resume.dnd.clone_from(&entry.resume.dnd);
-        Ok(Self {
-            entry: copy,
-            pieces,
-            rename,
-        })
-    }
-
-    pub(super) fn run(
-        mut self,
-        id: TorrentId,
-        layout: &CacheLayout,
-        profile: crate::seams::PrivacyProfile,
-        store: &mut dyn crate::disk::cache::BlockStorage,
-    ) -> Result<Vec<CheckedPiece>, EngineError> {
-        use crate::disk::cache::{BlockCache, BlockPool};
-        use crate::peer::wire::piece_io::PieceStorage;
-        use crate::session::on_io::{check_piece, on_piece_completed};
-        use crate::torrent::completion::CompletionIo;
-        let mut cache = BlockCache::new(0);
-        let mut pool = BlockPool::new();
-        let mut results = Vec::new();
-        for piece in self.pieces {
-            let mut storage = PieceStorage {
-                torrent: id,
-                cache: &mut cache,
-                pool: &mut pool,
-                files: store,
-            };
-            let passed = check_piece(&self.entry, piece, &mut storage).map_err(io::Error::other)?;
-            if !passed {
-                on_piece_failed(&mut self.entry, piece, 0).map_err(io::Error::other)?;
-            }
-            results.push(CheckedPiece {
-                id,
-                piece,
-                passed,
-                files: Vec::new(),
-            });
-        }
-        store.close_torrent_files(id.0);
-        let mut files = OpenFiles::new();
-        for check in results.iter_mut().filter(|check| check.passed) {
-            let io = CompletionIo {
-                root: &layout.root,
-                profile,
-                rename_partial_files: self.rename,
-                now: 0,
-            };
-            check.files =
-                on_piece_completed(&mut self.entry, check.piece, &mut files, io, || Ok(()))
-                    .map_err(std::io::Error::other)?
-                    .completed_files;
-        }
-        Ok(results)
-    }
+pub(super) struct IpRouteDone {
+    pub(super) port: tr_codec::Port,
+    pub(super) cache: IpCache,
+    pub(super) queries: Vec<IpQuery>,
 }

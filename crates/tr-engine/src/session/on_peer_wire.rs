@@ -4,11 +4,11 @@ use tr_codec::wire::bt_msg::BLOCK_SIZE;
 
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::ConfinedDir;
-use crate::disk::cache::{BlockCache, BlockStorage};
+use crate::disk::cache::BlockCache;
 use crate::error::TorrentError;
 use crate::peer::pex::extract_pex_peers;
 use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
-use crate::peer::wire::piece_io::{PieceIo, PieceStatus, PieceStorage};
+use crate::peer::wire::piece_io::{PieceIo, PieceStatus};
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
 use crate::session::on_io::on_block_received;
@@ -19,7 +19,6 @@ use super::{PeerBook, PeerControl, private};
 
 pub struct WireStorage<'a> {
     pub cache: &'a mut BlockCache,
-    pub files: &'a mut dyn BlockStorage,
 }
 
 pub struct WireInput<'a> {
@@ -72,13 +71,14 @@ impl PeerBook {
                 if torrent.completed_blocks.test(block as usize) {
                     return Ok(PeerAction::Ignored);
                 }
-                let mut storage = PieceStorage {
-                    torrent: torrent.id,
-                    cache: storage.cache,
-                    pool: control.pool,
-                    files: storage.files,
-                };
-                let status = peer.pieces.receive(&mut storage, piece, offset, bytes)?;
+                let status = peer.pieces.receive_cached(
+                    storage.cache,
+                    control.pool,
+                    torrent.id,
+                    piece,
+                    offset,
+                    bytes,
+                )?;
                 match status {
                     PieceStatus::Written(block) => {
                         let completed = on_block_received(input.entry, block)?;
@@ -90,7 +90,11 @@ impl PeerBook {
                             options,
                             now_ms,
                         )?;
-                        Ok(PeerAction::CheckPieces(completed))
+                        Ok(if completed.is_empty() {
+                            PeerAction::Ignored
+                        } else {
+                            PeerAction::CheckPieces(completed)
+                        })
                     }
                     PieceStatus::Unrequested | PieceStatus::Buffered => Ok(PeerAction::Ignored),
                 }

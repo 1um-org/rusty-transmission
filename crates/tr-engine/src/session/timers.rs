@@ -6,13 +6,19 @@ use std::time::{Duration, Instant as StdInstant};
 
 use tokio::time::Instant;
 
+use crate::error::EngineError;
 use crate::peer::BlockRequest;
+use crate::peer::mgr::PeerManager;
 use crate::peer::utp::{Mux, UtpEvent, UtpMux};
 use crate::peer::webseed::Webseed;
+use crate::peer::wire::WireOptions;
+use crate::session::init::StartupState;
+use crate::session::on_io::on_block_received;
+use crate::session::on_peer::{PeerBook, PeerControl};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::{TorrentId, TorrentState};
 
-use super::mediators::WebseedTask;
+use super::mediators::{WebseedTask, decode_webseed_batch};
 
 pub const MAINTENANCE_INTERVAL: Duration = Duration::from_millis(500);
 pub const RECHOKE_INTERVAL: Duration = Duration::from_secs(10);
@@ -223,4 +229,59 @@ impl WebseedState {
             seed.finish(task.ticket, ok, now);
         }
     }
+}
+
+pub(crate) fn apply_webseed_blocks(
+    task: WebseedTask,
+    result: Result<Vec<u8>, EngineError>,
+    webseeds: &mut WebseedState,
+    book: &mut PeerBook,
+    net: (&mut PeerManager, &mut StartupState, bool),
+    timing: (WireOptions, i64),
+) -> Option<(TorrentId, Vec<u32>)> {
+    let (manager, state, has_layout) = net;
+    let (options, now_ms) = timing;
+    webseeds.finish_task(&task, result.is_ok(), StdInstant::now());
+    let blocks = decode_webseed_batch(&result.ok()?).ok()?;
+    let entry = state.torrents.torrents.get_mut(&task.torrent)?;
+    if entry.torrent.state != TorrentState::Running || entry.flags.is_deleting || !has_layout {
+        return None;
+    }
+    let (mut pieces, mut cancel) = (Vec::new(), Vec::new());
+    let before = entry.resume.downloaded.unwrap_or_default();
+    for (idx, data) in blocks {
+        if entry.torrent.completed_blocks.test(idx as usize) {
+            continue;
+        }
+        if state
+            .cache
+            .insert_block(&mut state.blocks, task.torrent.0, idx, data)
+            .is_err()
+        {
+            break;
+        }
+        if let Ok(ready) = on_block_received(entry, idx) {
+            pieces.extend(ready);
+            cancel.push(idx);
+        }
+    }
+    let delta = entry
+        .resume
+        .downloaded
+        .unwrap_or_default()
+        .saturating_sub(before);
+    if delta > 0 {
+        entry.torrent.mark_changed(now_ms / 1000);
+        state.stats.add_downloaded(delta);
+    }
+    let mut control = PeerControl {
+        manager,
+        bandwidth: &mut state.bandwidth,
+        pool: &mut state.blocks,
+    };
+    let now_u64 = now_ms.max(0) as u64;
+    for idx in cancel {
+        let _ = book.cancel_download_block(&mut control, task.torrent, idx, options, now_u64);
+    }
+    Some((task.torrent, pieces))
 }

@@ -23,7 +23,7 @@ use crate::peer::utp::{UtpCommand, UtpStream};
 use crate::peer::{PeerAddr, TransportKind};
 use crate::spawner::DnsProcPool;
 
-pub(super) const IO_CHUNK: usize = 16 * 1024;
+pub(super) const IO_CHUNK: usize = 64 * 1024;
 const UTP_RETRY: Duration = Duration::from_millis(5);
 
 trait TcpIo: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -32,7 +32,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> TcpIo for T {}
 pub struct PeerTransport(Transport);
 
 enum Transport {
-    Tcp(Box<dyn TcpIo>),
+    Tcp(TcpStream),
+    Proxy(Box<dyn TcpIo>),
     Utp(UtpIo),
 }
 
@@ -48,7 +49,7 @@ impl PeerTransport {
                 io::Error::new(io::ErrorKind::InvalidInput, "TCP stream endpoint differs").into(),
             );
         }
-        Ok(Self::tcp_stream(stream))
+        Ok(Self(Transport::Tcp(stream)))
     }
 
     pub fn utp(
@@ -62,13 +63,20 @@ impl PeerTransport {
 
     pub const fn kind(&self) -> TransportKind {
         match self.0 {
-            Transport::Tcp(_) => TransportKind::Tcp,
+            Transport::Tcp(_) | Transport::Proxy(_) => TransportKind::Tcp,
             Transport::Utp(_) => TransportKind::Utp,
         }
     }
 
+    pub(super) fn tcp_stream_mut(&mut self) -> Option<&mut TcpStream> {
+        match &mut self.0 {
+            Transport::Tcp(s) => Some(s),
+            _ => None,
+        }
+    }
+
     fn tcp_stream(stream: impl TcpIo + 'static) -> Self {
-        Self(Transport::Tcp(Box::new(stream)))
+        Self(Transport::Proxy(Box::new(stream)))
     }
 
     /// Resolve only the proxy when one is configured. Direct DNS results are family-filtered.
@@ -88,18 +96,15 @@ impl PeerTransport {
         }
         let host = host
             .strip_prefix('[')
-            .and_then(|inner| inner.strip_suffix(']'))
+            .and_then(|s| s.strip_suffix(']'))
             .unwrap_or(host);
         if let Ok(ip) = host.parse::<IpAddr>() {
             PeerAddr::new(SocketAddr::new(ip, port))?.require_family(family)?;
         }
         let ipv6_enabled = family.allows(IpFamily::V6);
         if let Some(proxy) = proxy {
-            let address = dns::resolve(dns_pool, proxy.host(), proxy.port(), ipv6_enabled)
-                .await?
-                .into_iter()
-                .next()
-                .ok_or_else(no_dial_target)?;
+            let addrs = dns::resolve(dns_pool, proxy.host(), proxy.port(), ipv6_enabled).await?;
+            let address = addrs.into_iter().next().ok_or_else(no_dial_target)?;
             let mut stream = proxy.connect_proxy(address, family, bind).await?;
             if proxy.scheme() == ProxyScheme::Https {
                 let tls = tls.ok_or_else(|| {
@@ -114,16 +119,16 @@ impl PeerTransport {
         }
         let addresses = dns::resolve(dns_pool, host, port, ipv6_enabled).await?;
         let mut error = no_dial_target();
-        for address in addresses {
-            if PeerAddr::new(address)
-                .and_then(|peer| peer.require_family(family))
+        let allowed = |a| {
+            PeerAddr::new(a)
+                .and_then(|p| p.require_family(family))
                 .is_ok()
-            {
-                match connect_tcp(address, bind).await {
-                    Ok(stream) => return Ok(Self::tcp_stream(stream)),
-                    Err(EngineError::Io(failed)) => error = failed,
-                    Err(failed) => return Err(failed),
-                }
+        };
+        for address in addresses.into_iter().filter(|&a| allowed(a)) {
+            match connect_tcp(address, bind).await {
+                Ok(stream) => return Ok(Self(Transport::Tcp(stream))),
+                Err(EngineError::Io(failed)) => error = failed,
+                Err(failed) => return Err(failed),
             }
         }
         Err(error.into())
@@ -138,7 +143,7 @@ impl PeerTransport {
     pub(super) fn poll_drained(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         match &mut self.0 {
             Transport::Utp(io) => io.poll_drained(cx),
-            Transport::Tcp(_) => Poll::Ready(Ok(())),
+            Transport::Tcp(_) | Transport::Proxy(_) => Poll::Ready(Ok(())),
         }
     }
 }
@@ -154,8 +159,9 @@ impl AsyncRead for PeerTransport {
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         match &mut self.0 {
-            Transport::Tcp(stream) => Pin::new(stream).poll_read(cx, buf),
-            Transport::Utp(stream) => stream.poll_read(cx, buf),
+            Transport::Tcp(s) => Pin::new(s).poll_read(cx, buf),
+            Transport::Proxy(s) => Pin::new(s).poll_read(cx, buf),
+            Transport::Utp(s) => s.poll_read(cx, buf),
         }
     }
 }
@@ -167,24 +173,27 @@ impl AsyncWrite for PeerTransport {
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         match &mut self.0 {
-            Transport::Tcp(stream) => Pin::new(stream).poll_write(cx, bytes),
-            Transport::Utp(stream) => stream.poll_write(cx, bytes),
+            Transport::Tcp(s) => Pin::new(s).poll_write(cx, bytes),
+            Transport::Proxy(s) => Pin::new(s).poll_write(cx, bytes),
+            Transport::Utp(s) => s.poll_write(cx, bytes),
         }
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         match &mut self.0 {
-            Transport::Tcp(stream) => Pin::new(stream).poll_flush(cx),
-            Transport::Utp(stream) => stream.poll_drained(cx),
+            Transport::Tcp(_) => Poll::Ready(Ok(())),
+            Transport::Proxy(s) => Pin::new(s).poll_flush(cx),
+            Transport::Utp(s) => s.poll_drained(cx),
         }
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         match &mut self.0 {
-            Transport::Tcp(stream) => Pin::new(stream).poll_shutdown(cx),
-            Transport::Utp(stream) => {
-                let result = stream.stream.close();
-                stream.write_retry.poll_result(cx, result)
+            Transport::Tcp(s) => Pin::new(s).poll_shutdown(cx),
+            Transport::Proxy(s) => Pin::new(s).poll_shutdown(cx),
+            Transport::Utp(s) => {
+                let result = s.stream.close();
+                s.write_retry.poll_result(cx, result)
             }
         }
     }
@@ -195,16 +204,14 @@ struct Retry(Option<Pin<Box<Sleep>>>);
 
 impl Retry {
     fn waiting(&mut self, cx: &mut Context<'_>) -> bool {
-        if self
+        let busy = self
             .0
             .as_mut()
-            .is_some_and(|delay| delay.as_mut().poll(cx).is_pending())
-        {
-            true
-        } else {
+            .is_some_and(|d| d.as_mut().poll(cx).is_pending());
+        if !busy {
             self.0 = None;
-            false
         }
+        busy
     }
 
     fn poll_result(
@@ -268,11 +275,8 @@ impl UtpIo {
         }
         std::task::ready!(self.poll_drained(cx))?;
         if self.chunk.is_empty() {
-            let chunk = {
-                let next = std::pin::pin!(self.stream.recv());
-                std::task::ready!(next.poll(cx))
-            };
-            let Some(chunk) = chunk else {
+            let next = std::pin::pin!(self.stream.recv());
+            let Some(chunk) = std::task::ready!(next.poll(cx)) else {
                 return Poll::Ready(Ok(()));
             };
             self.chunk = chunk;

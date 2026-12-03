@@ -63,7 +63,7 @@ impl BlockPool {
             ceiling_bytes,
             watermark_bytes: watermark_bytes.min(ceiling_bytes),
             spare: Vec::new(),
-            max_spare: DEFAULT_CACHE_BYTES / BLOCK_SIZE,
+            max_spare: 128,
         }
     }
 
@@ -105,6 +105,18 @@ impl BlockPool {
         };
         buf.resize(len, 0);
         Ok(buf)
+    }
+
+    pub fn copy_owned(&mut self, src: &[u8]) -> Bytes {
+        let mut buf = match self.spare.pop() {
+            Some(mut cached) if cached.capacity() >= src.len() => {
+                cached.clear();
+                cached
+            }
+            _ => BytesMut::with_capacity(src.len().max(BLOCK_SIZE)),
+        };
+        buf.extend_from_slice(src);
+        buf.freeze()
     }
 
     pub fn reclaim(&mut self, buf: Bytes) {

@@ -159,6 +159,12 @@ impl DiskPool {
         self.0.active()
     }
 
+    /// Returns whether the blocking queue can accept another job without waiting.
+    pub fn has_capacity(&mut self) -> bool {
+        self.0.pump();
+        self.0.pending.len() < self.0.capacity
+    }
+
     /// Drops unstarted verify work and drains the rest before the shutdown deadline.
     pub async fn drain(&mut self, deadline: Instant) -> bool {
         self.0.pending.retain(|job| job.kind != DiskJobKind::Verify);
@@ -208,6 +214,12 @@ impl DnsProcPool {
 
     pub fn active(&mut self) -> usize {
         self.0.active()
+    }
+
+    /// Returns whether the blocking queue can accept another job without waiting.
+    pub fn has_capacity(&mut self) -> bool {
+        self.0.pump();
+        self.0.pending.len() < self.0.capacity
     }
 
     pub fn queued(&self) -> usize {

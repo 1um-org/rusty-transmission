@@ -2,15 +2,20 @@
 
 //! Reactor-side application of disk results and torrent completion effects.
 
+use std::{collections::BTreeSet, io, path::PathBuf};
+
 use bytes::Bytes;
 
 use crate::disk::MoveJournal;
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::seams::PrivacyProfile;
+use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
 use crate::torrent::state::{TorrentEntry, finish_relocate, set_state};
+use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -61,13 +66,12 @@ pub fn on_disk_complete(
     now: i64,
 ) -> Result<DiskAction, TorrentError> {
     if let DiskCompletion::Verify(generation, result) = job {
-        return Ok(
-            if on_verify_result(lifecycle, id, generation, result, now)? {
-                DiskAction::VerifyApplied(result)
-            } else {
-                DiskAction::Stale
-            },
-        );
+        let applied = on_verify_result(lifecycle, id, generation, result, now)?;
+        return Ok(if applied {
+            DiskAction::VerifyApplied(result)
+        } else {
+            DiskAction::Stale
+        });
     }
     if !lifecycle.torrents.contains_key(&id) {
         return Ok(DiskAction::Stale);
@@ -115,13 +119,12 @@ pub fn on_verify_result(
     if !lifecycle.verify.is_current(id, generation) {
         return Ok(false);
     }
-    let Some(entry) = lifecycle
-        .torrents
-        .get_mut(&id)
-        .filter(|e| e.torrent.verify_generation == generation)
-    else {
+    let Some(entry) = lifecycle.torrents.get_mut(&id) else {
         return Ok(false);
     };
+    if entry.torrent.verify_generation != generation {
+        return Ok(false);
+    }
     match result {
         VerifyResult::Piece { piece, passed } => {
             if piece >= entry.torrent.blocks.piece_count() {
@@ -196,4 +199,83 @@ fn finish_move(
 
 fn invalid(message: &str) -> TorrentError {
     TorrentError::InvalidArgument(message.into())
+}
+
+pub(crate) fn finish_checked_files(
+    id: u64,
+    root: &crate::disk::ConfinedDir,
+    profile: PrivacyProfile,
+    rename: bool,
+    open: &mut OpenFiles,
+    completing: Vec<(usize, PathBuf, bool)>,
+    failed_files: &BTreeSet<usize>,
+) -> Result<Vec<usize>, EngineError> {
+    let mut files = Vec::new();
+    for (f, path, empty_wanted) in completing
+        .into_iter()
+        .filter(|(f, _, _)| !failed_files.contains(f))
+    {
+        if empty_wanted {
+            let req = OpenFileRequest {
+                root,
+                path: &path,
+                writable: true,
+                expected_len: 0,
+                preallocation: Default::default(),
+                profile,
+            };
+            open.get_or_open(id, f as u32, req)?;
+            open.close_file(id, f as u32);
+        }
+        update_file_path(root, &path, true, rename, profile);
+        files.push(f);
+    }
+    Ok(files)
+}
+
+pub(in crate::session) use super::init::{
+    ReadyLayout, open_layout, open_layout_checked, resolve_layout,
+};
+
+pub(in crate::session) struct LayoutSpec {
+    pub(in crate::session) base: PathBuf,
+    pub(in crate::session) download_dir: Option<PathBuf>,
+    pub(in crate::session) paths: Vec<PathBuf>,
+    pub(in crate::session) pieces: tr_codec::geometry::FilePieceMap,
+}
+
+pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
+    let pieces = entry
+        .torrent
+        .file_pieces
+        .clone()
+        .ok_or_else(|| io::Error::other("missing file layout"))?;
+    let done = crate::torrent::state::is_complete(&entry.torrent);
+    let inc = entry
+        .resume
+        .incomplete_dir
+        .as_deref()
+        .filter(|p| !p.is_empty() && !done);
+    let dl = entry
+        .resume
+        .download_dir
+        .as_deref()
+        .filter(|p| !p.is_empty());
+    let base = inc
+        .or(entry.resume.download_dir.as_deref())
+        .ok_or_else(|| io::Error::other("missing download dir"))?;
+    let paths = (0..pieces.file_count())
+        .map(|i| {
+            file_subpath(entry, i)
+                .map(PathBuf::from)
+                .ok_or_else(|| io::Error::other("missing path"))
+        })
+        .collect::<Result<_, _>>()?;
+    let download_dir = inc.and(dl).map(PathBuf::from);
+    Ok(LayoutSpec {
+        base: base.into(),
+        download_dir,
+        paths,
+        pieces,
+    })
 }

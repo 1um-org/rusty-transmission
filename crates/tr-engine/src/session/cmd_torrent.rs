@@ -39,7 +39,7 @@ mod cmd_torrent_storage_job;
 mod cmd_torrent_trackers;
 
 pub(super) use cmd_torrent_add::{AddPlan, PreparedAdd};
-pub(super) use cmd_torrent_move::{MoveResult, MoveTicket};
+pub(super) use cmd_torrent_move::{DiskWorker, MoveResult, MoveTicket, WireDiskJob};
 pub(super) use cmd_torrent_source::{AddRequest, AddSource, prepare_add};
 pub(super) use cmd_torrent_storage::{TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan};
 

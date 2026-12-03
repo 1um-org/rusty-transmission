@@ -17,6 +17,18 @@ pub struct CompletionIo<'a> {
     pub now: i64,
 }
 
+impl CompletionIo<'_> {
+    fn rename(&self, path: &str, ok: bool) {
+        update_file_path(
+            self.root,
+            Path::new(path),
+            ok,
+            self.rename_partial_files,
+            self.profile,
+        );
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceCompletion {
     pub piece: u32,
@@ -103,7 +115,7 @@ pub fn file_complete(torrent: &Torrent, file: usize) -> bool {
     let Some(span) = torrent
         .file_pieces
         .as_ref()
-        .and_then(|map| map.byte_span_for_file(file))
+        .and_then(|m| m.byte_span_for_file(file))
     else {
         return false;
     };
@@ -112,7 +124,9 @@ pub fn file_complete(torrent: &Torrent, file: usize) -> bool {
     }
     let begin = torrent.blocks.byte_loc(span.begin).block as usize;
     let end = torrent.blocks.byte_loc(span.end - 1).block as usize + 1;
-    torrent.completed_blocks.count_range(begin, end) == end - begin
+    let need = end - begin;
+    torrent.completed_blocks.count() >= need
+        && torrent.completed_blocks.count_range(begin, end) == need
 }
 
 fn piece_complete(torrent: &Torrent, piece: u32) -> bool {
@@ -171,12 +185,10 @@ pub fn on_file_completed(
     let file_index =
         u32::try_from(file).map_err(|error| TorrentError::InvalidArgument(error.to_string()))?;
     files.close_file(entry.torrent.id.0, file_index);
-    let empty = entry
-        .torrent
-        .file_pieces
-        .as_ref()
-        .and_then(|map| map.byte_span_for_file(file))
-        .is_some_and(|span| span.begin == span.end);
+    let map = entry.torrent.file_pieces.as_ref();
+    let empty = map
+        .and_then(|m| m.byte_span_for_file(file))
+        .is_some_and(|s| s.begin == s.end);
     if empty && file_wanted(entry, file) {
         files.get_or_open(
             entry.torrent.id.0,
@@ -192,18 +204,8 @@ pub fn on_file_completed(
         )?;
         files.close_file(entry.torrent.id.0, file_index);
     }
-    update_file_path(
-        io.root,
-        Path::new(path),
-        true,
-        io.rename_partial_files,
-        io.profile,
-    );
-    let count = entry
-        .torrent
-        .file_pieces
-        .as_ref()
-        .map_or(0, |map| map.file_count());
+    io.rename(path, true);
+    let count = map.map_or(0, |m| m.file_count());
     entry.resume.mtimes.resize(count, 0);
     if let Some(mtime) = entry.resume.mtimes.get_mut(file) {
         *mtime = io.now;
@@ -219,13 +221,7 @@ pub fn refresh_file_paths_after_verify(entry: &TorrentEntry, io: &CompletionIo<'
     };
     for file in 0..map.file_count() {
         if let Some(path) = file_subpath(entry, file) {
-            update_file_path(
-                io.root,
-                Path::new(path),
-                file_complete(&entry.torrent, file),
-                io.rename_partial_files,
-                io.profile,
-            );
+            io.rename(path, file_complete(&entry.torrent, file));
         }
     }
 }
@@ -241,7 +237,7 @@ pub fn completeness(entry: &TorrentEntry) -> Completeness {
     for index in (0..map.file_count()).filter(|&file| file_wanted(entry, file)) {
         let nonempty = map
             .byte_span_for_file(index)
-            .is_some_and(|span| span.begin < span.end);
+            .is_some_and(|s| s.begin < s.end);
         if nonempty
             && let Some(span) = map.piece_span_for_file(index)
             && !(span.begin..span.end).all(|piece| piece_complete(torrent, piece))

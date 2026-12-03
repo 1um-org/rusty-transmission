@@ -52,15 +52,28 @@ struct Entry {
 }
 
 /// The storage owner's bounded cache, ordered from least to most recently used.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct OpenFiles {
     entries: VecDeque<Entry>,
+    limit: usize,
+}
+
+impl Default for OpenFiles {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl OpenFiles {
     pub fn new() -> Self {
+        Self::with_limit(MAX_OPEN_FILES)
+    }
+
+    pub fn with_limit(limit: usize) -> Self {
+        let limit = limit.max(1);
         Self {
-            entries: VecDeque::with_capacity(MAX_OPEN_FILES),
+            entries: VecDeque::with_capacity(limit),
+            limit,
         }
     }
 
@@ -85,7 +98,7 @@ impl OpenFiles {
         self.close_file(torrent_id, index);
         let (file, writable) = open_file(request)?;
         let file = SharedFd(Arc::new(file));
-        if self.entries.len() == MAX_OPEN_FILES {
+        if self.entries.len() >= self.limit {
             self.entries.pop_front();
         }
         self.entries.push_back(Entry {
@@ -155,6 +168,16 @@ fn open_file(request: OpenFileRequest<'_>) -> Result<(File, bool), EngineError> 
         .then(|| root.create_subdir_all(parent, profile))
         .transpose()?;
     let dir = parent_dir.as_ref().unwrap_or(root);
+    match dir.open_file(name, options(OFlag::O_RDWR), profile) {
+        Ok((file, _)) => {
+            if file.metadata()?.len() > expected_len {
+                file.set_len(expected_len)?;
+            }
+            return Ok((file, true));
+        }
+        Err(EngineError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
     let create = OFlag::O_RDWR | OFlag::O_CREAT;
     match dir.open_file(name, options(create | OFlag::O_EXCL), profile) {
         Ok((file, identity)) => {

@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io;
+use std::io::{self, Read as _};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 
@@ -264,4 +264,31 @@ impl ConfinedDir {
     pub(crate) fn sync_dir(&self) -> Result<(), EngineError> {
         fsync(self).map_err(io_error)
     }
+}
+
+pub(super) fn is_errno(error: &EngineError, errno: Errno) -> bool {
+    matches!(error, EngineError::Io(inner) if inner.raw_os_error() == Some(errno as i32))
+}
+
+pub(super) fn optional<T>(result: Result<T, EngineError>) -> Result<Option<T>, EngineError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if is_errno(&error, Errno::ENOENT) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn read_existing(
+    dir: &ConfinedDir,
+    name: &str,
+    profile: PrivacyProfile,
+    flags: OFlag,
+) -> Result<Option<(File, Vec<u8>)>, EngineError> {
+    let opts = FileOpenOptions::new(flags, 0);
+    let Some((mut file, _)) = optional(dir.open_file(name, opts, profile))? else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some((file, bytes)))
 }

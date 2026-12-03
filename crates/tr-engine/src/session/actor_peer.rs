@@ -28,6 +28,7 @@ use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
 impl SessionActor {
     pub(super) fn on_tcp(&mut self, peer: AcceptedPeer) -> Result<(), EngineError> {
         if self.network.handshakes.is_full()
+            || self.network.manager.total_connected() >= self.network.manager.global_limit
             || self.inbox.state.blocklist.is_blocked(peer.remote.ip())
         {
             return Ok(());
@@ -48,9 +49,12 @@ impl SessionActor {
                     incoming,
                 } => {
                     let id = stream.id();
-                    let waiting = &self.network.dial.waiting;
-                    let hash = waiting.get(&id).map(|dial| dial.0);
+                    let hash = self.network.dial.waiting.get(&id).map(|dial| dial.0);
+                    let at_cap = incoming
+                        && self.network.manager.total_connected()
+                            >= self.network.manager.global_limit;
                     if (!incoming && hash.is_none())
+                        || at_cap
                         || self.network.handshakes.is_full()
                         || self.inbox.state.blocklist.is_blocked(remote.ip())
                     {
@@ -127,37 +131,34 @@ impl SessionActor {
     }
 
     pub(super) fn handshake_context(&mut self) -> Result<HandshakeContext, EngineError> {
-        let mode = match self
+        let enc = self
             .inbox
             .config
             .raw_settings
             .get("encryption")
-            .and_then(tr_codec::json::Value::as_str)
-        {
+            .and_then(tr_codec::json::Value::as_str);
+        let mode = match enc {
             Some("required") => EncryptionMode::EncryptionRequired,
             Some("allowed") => EncryptionMode::ClearPreferred,
             _ => EncryptionMode::EncryptionPreferred,
         };
+        let torrents = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .values()
+            .filter(|e| self.accepts_handshake(e))
+            .map(|e| HandshakeTorrent {
+                torrent: e.torrent.id,
+                info_hash: e.torrent.info_hash,
+                peer_id: self.network.peer_id,
+                private: e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private),
+            })
+            .collect();
         let catalog = TorrentCatalog {
             policy: self.network.discovery.policy,
-            torrents: self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .values()
-                .filter(|entry| self.accepts_handshake(entry))
-                .map(|entry| HandshakeTorrent {
-                    torrent: entry.torrent.id,
-                    info_hash: entry.torrent.info_hash,
-                    peer_id: self.network.peer_id,
-                    private: entry
-                        .torrent
-                        .metainfo
-                        .as_ref()
-                        .is_some_and(|meta| meta.is_private),
-                })
-                .collect(),
+            torrents,
         };
         let rng = match &mut self.inbox.seams.rng {
             RngMode::Os => RngMode::Os,
@@ -175,11 +176,12 @@ impl SessionActor {
         };
         let torrent = ready.outcome.torrent.torrent;
         let state = &mut self.inbox.state;
+        let tasks = (&mut self.network.tasks, self.network.peer_tx.clone());
         let attached = state
             .torrents
             .torrents
             .get(&torrent)
-            .filter(|entry| accepts_wire(entry))
+            .filter(|e| accepts_wire(e))
             .map(|entry| {
                 let mut control = PeerControl {
                     manager: &mut self.network.manager,
@@ -192,7 +194,7 @@ impl SessionActor {
                     ready.outcome,
                     ready.transport,
                     &state.blocklist,
-                    (&mut self.network.tasks, self.network.peer_tx.clone()),
+                    tasks,
                 )
             });
         if let Some(Ok(peer)) = attached {
@@ -212,14 +214,12 @@ impl SessionActor {
 
     pub(super) fn disconnect(&mut self, peer: PeerConnectionId) {
         let state = &mut self.inbox.state;
-        self.network.book.disconnect(
-            &mut PeerControl {
-                manager: &mut self.network.manager,
-                bandwidth: &mut state.bandwidth,
-                pool: &mut state.blocks,
-            },
-            peer,
-        );
+        let mut control = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        self.network.book.disconnect(&mut control, peer);
         self.network.peers_by_id.remove(&peer);
         self.network.dial.cursor.remove(&peer);
         if let Some(id) = self.network.utp_ids.remove(&peer) {

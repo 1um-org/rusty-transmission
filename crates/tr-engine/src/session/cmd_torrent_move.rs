@@ -4,8 +4,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
+use tr_codec::geometry::BlockInfo;
 use tr_codec::json::Value;
 
+use crate::disk::cache::BlockStorage;
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::disk::{MoveJournal, MovePhase};
@@ -21,6 +23,7 @@ use super::{TorrentCommands, TorrentReply, command_error, invalid, parse_ids, se
 #[path = "cmd_torrent_move_job.rs"]
 mod move_job;
 
+pub(in crate::session) use move_job::{DiskWorker, WireDiskJob};
 use move_job::{MoveJob, MoveWork};
 
 pub(in crate::session) struct MovePlan {
@@ -30,7 +33,7 @@ pub(in crate::session) struct MovePlan {
 
 #[derive(Clone)]
 pub(in crate::session) struct MoveTicket {
-    id: TorrentId,
+    pub(in crate::session) id: TorrentId,
     journal: MoveJournal,
     previous: TorrentState,
     blocks: Vec<(u32, Bytes)>,
@@ -252,4 +255,40 @@ impl MoveTicket {
             source,
         }
     }
+}
+
+pub(super) fn write_coalesced(
+    id: u64,
+    writes: &[(u32, Bytes)],
+    buf: &mut Vec<u8>,
+    store: &mut dyn BlockStorage,
+) -> Result<(), EngineError> {
+    const BLOCK_BYTES: u64 = BlockInfo::BLOCK_SIZE as u64;
+    let mut idx = 0;
+    while let Some((first_blk, first_data)) = writes.get(idx) {
+        buf.clear();
+        let (mut next, mut single, mut end) =
+            (first_blk.saturating_add(1), Some(first_data), idx + 1);
+        if first_data.len() == BLOCK_BYTES as usize {
+            while let Some((b, d)) = writes.get(end) {
+                let cur = single.map_or(buf.len(), Bytes::len);
+                if *b != next || cur + d.len() > 256 * 1024 {
+                    break;
+                }
+                if let Some(first) = single.take() {
+                    buf.extend_from_slice(first);
+                }
+                buf.extend_from_slice(d);
+                next = b.saturating_add(1);
+                end += 1;
+                if d.len() != BLOCK_BYTES as usize {
+                    break;
+                }
+            }
+        }
+        let slice = single.map_or(buf.as_slice(), |b| b.as_ref());
+        store.write_torrent_bytes(id, u64::from(*first_blk) * BLOCK_BYTES, slice)?;
+        idx = end;
+    }
+    Ok(())
 }

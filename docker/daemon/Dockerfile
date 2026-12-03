@@ -46,6 +46,7 @@ LABEL org.rusty-transmission.git-commit="$GIT_COMMIT" \
       org.opencontainers.image.revision="$GIT_COMMIT"
 
 ENV HOME=/config
+ENV MALLOC_ARENA_MAX=2
 VOLUME ["/config", "/downloads", "/watch"]
 EXPOSE 9091/tcp 51413/tcp 51413/udp
 

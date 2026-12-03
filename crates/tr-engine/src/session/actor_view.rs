@@ -27,6 +27,14 @@ impl SessionActor {
         req: &TorrentGetReq,
         mode: TorrentGetMode,
     ) -> Result<TorrentGetPage, EngineError> {
+        if let TorrentGetMode::Chunk {
+            expected_revision: Some(exp),
+            ..
+        } = mode
+            && exp != self.revision
+        {
+            return Ok(TorrentGetPage::changed(self.revision));
+        }
         let state = &self.inbox.state;
         let raw = &self.inbox.config.raw_settings;
         let limit_defaults = SessionLimitValues {
@@ -39,12 +47,47 @@ impl SessionActor {
             seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))
                 .unwrap_or(u16::MAX),
         };
+        let has = |name: &str| req.fields.iter().any(|f| f == name);
+        let (need_dl, need_ul, need_qpos, need_pconn) = (
+            has("rate_download"),
+            has("rate_upload"),
+            has("queue_position"),
+            has("peers_connected"),
+        );
+        let need_swarm = req.fields.iter().any(|f| {
+            matches!(
+                f.as_str(),
+                "peers_from"
+                    | "peers_sending_to_us"
+                    | "peers_getting_from_us"
+                    | "webseeds_sending_to_us"
+                    | "availability"
+            )
+        });
         let dir = self.inbox.config.config_dir.join("torrents");
         let torrents = &state.torrents.torrents;
         let views: Vec<_> = torrents
             .values()
             .map(|entry| {
-                let scope = BandwidthScope::Torrent(TorrentKey::from(entry.torrent.id));
+                let id = entry.torrent.id;
+                let scope = BandwidthScope::Torrent(TorrentKey::from(id));
+                let swarm = if need_swarm {
+                    let mut s = self.network.book.swarm_stats(&self.network.manager, id);
+                    s.webseeds_sending_to_us = self.work.webseeds.sending_to(id);
+                    s
+                } else if need_pconn {
+                    let n = self
+                        .network
+                        .manager
+                        .swarm(id)
+                        .map_or(0, |s| s.connected.len());
+                    crate::torrent::peers_stats::SwarmStats {
+                        peers_connected: u16::try_from(n).unwrap_or(u16::MAX),
+                        ..Default::default()
+                    }
+                } else {
+                    Default::default()
+                };
                 TorrentView {
                     entry,
                     queue: &state.torrents.queue_cfg,
@@ -52,18 +95,22 @@ impl SessionActor {
                     torrent_dir: &dir,
                     metrics: TorrentMetrics {
                         magnet: state.magnets.get(&entry.torrent.info_hash),
-                        swarm: {
-                            let mut s = self
-                                .network
-                                .book
-                                .swarm_stats(&self.network.manager, entry.torrent.id);
-                            s.webseeds_sending_to_us =
-                                self.work.webseeds.sending_to(entry.torrent.id);
-                            s
+                        swarm,
+                        queue_position: if need_qpos {
+                            state.torrents.queue.get_pos(id)
+                        } else {
+                            0
                         },
-                        queue_position: state.torrents.queue.get_pos(entry.torrent.id),
-                        rate_download: self.rate(scope, Direction::Download),
-                        rate_upload: self.rate(scope, Direction::Upload),
+                        rate_download: if need_dl {
+                            self.rate(scope, Direction::Download)
+                        } else {
+                            0
+                        },
+                        rate_upload: if need_ul {
+                            self.rate(scope, Direction::Upload)
+                        } else {
+                            0
+                        },
                         ..TorrentMetrics::default()
                     },
                 }
@@ -106,17 +153,8 @@ impl SessionActor {
     }
 }
 
-pub(super) fn port_result(family: Option<crate::net::IpFamily>, bytes: &[u8]) -> Value {
-    use crate::net::IpFamily::{V4, V6};
-
-    let open = ("port_is_open", bytes.starts_with(b"1").into());
-    let protocol = match family {
-        Some(V4) => "ipv4",
-        Some(V6) => "ipv6",
-        None => return super::actor_commands::object([open]),
-    };
-    super::actor_commands::object([open, ("ip_protocol", protocol.into())])
-}
+pub(super) use super::actor_reload::IpRouteDone;
+pub(super) use super::actor_wire::port_result;
 
 impl SessionActor {
     pub(super) fn announce_request<'a>(
@@ -143,28 +181,22 @@ impl SessionActor {
             .filter(|&b| !entry.torrent.completed_blocks.test(b as usize))
             .map(|b| u64::from(blocks.block_size_at(b)))
             .sum();
-        let ipv4 = self
-            .network
-            .discovery
-            .ip_cache
-            .global_addr(IpFamily::V4)
-            .ok()
-            .flatten()
-            .and_then(|ip| match ip {
-                IpAddr::V4(ip) => Some(ip),
-                _ => None,
-            });
-        let ipv6 = self
-            .network
-            .discovery
-            .ip_cache
-            .global_addr(IpFamily::V6)
-            .ok()
-            .flatten()
-            .and_then(|ip| match ip {
-                IpAddr::V6(ip) => Some(ip),
-                _ => None,
-            });
+        let ip = |fam| {
+            self.network
+                .discovery
+                .ip_cache
+                .global_addr(fam)
+                .ok()
+                .flatten()
+        };
+        let ipv4 = match ip(IpFamily::V4) {
+            Some(IpAddr::V4(ip)) => Some(ip),
+            _ => None,
+        };
+        let ipv6 = match ip(IpFamily::V6) {
+            Some(IpAddr::V6(ip)) => Some(ip),
+            _ => None,
+        };
         Ok(AnnounceRequest {
             info_hash: hash,
             peer_id: self.network.peer_id.0,
@@ -250,51 +282,5 @@ impl SessionActor {
                 );
             }
         }
-    }
-}
-
-use super::actor_local::LocalCompletion;
-use crate::disk::DiskJobKind;
-use crate::net::bind::BindAddresses;
-use crate::net::ip_cache::{IpCache, IpQuery};
-
-pub(super) struct IpRouteDone {
-    pub(super) port: tr_codec::Port,
-    pub(super) cache: IpCache,
-    pub(super) queries: Vec<IpQuery>,
-}
-
-impl SessionActor {
-    pub(super) fn refresh_global_ip(&mut self) {
-        if self.inbox.config.profile.is_strict() || self.work.reserve().is_err() {
-            return;
-        }
-        let Some(port) = self.network.port else {
-            return;
-        };
-        let config = &self.inbox.config;
-        let addr = |name| {
-            config
-                .raw_settings
-                .get(name)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-        };
-        let Ok(binds) = BindAddresses::parse(
-            addr("bind_address_ipv4"),
-            addr("bind_address_ipv6"),
-            config.profile,
-        ) else {
-            return;
-        };
-        let fresh = IpCache::new(config.profile, binds);
-        let cache = std::mem::replace(&mut self.network.discovery.ip_cache, fresh);
-        let now = self.inbox.seams.clock.now_unix();
-        let profile = self.network.discovery.policy.family_policy();
-        let _ = self.work.disk(
-            DiskJobKind::Read,
-            move || super::actor_local::discover_ip_routes(cache, profile, now, port),
-            |result| super::Completion::Local(Box::new(LocalCompletion::IpRoute(result.ok()))),
-        );
     }
 }

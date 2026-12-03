@@ -61,12 +61,17 @@ pub struct ActivePeer {
 #[derive(Default)]
 pub struct PeerBook {
     peers: BTreeMap<PeerConnectionId, ActivePeer>,
+    by_torrent: BTreeMap<TorrentId, Vec<PeerConnectionId>>,
     credit: UploadCredit,
 }
 
 impl PeerBook {
     pub fn get(&self, id: PeerConnectionId) -> Option<&ActivePeer> {
         self.peers.get(&id)
+    }
+
+    pub fn torrent_peers(&self, id: TorrentId) -> &[PeerConnectionId] {
+        self.by_torrent.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub fn mailbox(&self, id: PeerConnectionId) -> Option<&PeerIoMailbox> {
@@ -141,11 +146,21 @@ impl PeerBook {
                 abort: Box::new(move || abort.abort()),
             },
         );
+        self.by_torrent
+            .entry(torrent.id)
+            .or_default()
+            .push(connection.id);
         Ok(connection.id)
     }
 
     pub fn disconnect(&mut self, control: &mut PeerControl<'_>, id: PeerConnectionId) -> bool {
         if let Some(mut peer) = self.peers.remove(&id) {
+            if let Some(list) = self.by_torrent.get_mut(&peer.connection.torrent) {
+                list.retain(|&pid| pid != id);
+                if list.is_empty() {
+                    self.by_torrent.remove(&peer.connection.torrent);
+                }
+            }
             if peer.mailbox.try_send(PeerIoCommand::Close).is_err() {
                 (peer.abort)();
             }
@@ -181,7 +196,14 @@ impl PeerBook {
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(Vec::new());
         };
-        peer.input.extend_from_slice(&bytes);
+        if peer.input.is_empty() {
+            match bytes.try_into_mut() {
+                Ok(buf) => peer.input = buf,
+                Err(b) => peer.input.extend_from_slice(&b),
+            }
+        } else {
+            peer.input.extend_from_slice(&bytes);
+        }
         let mut events = Vec::new();
         loop {
             match peer
@@ -211,7 +233,14 @@ impl PeerBook {
                 }
             }
         }
-        self.flush(control, id, options, now);
+        if peer.input.is_empty() {
+            peer.input = BytesMut::new();
+        } else if peer.input.len() <= 256 {
+            peer.input = BytesMut::from(peer.input.as_ref());
+        }
+        if !peer.outbound.is_empty() {
+            self.flush(control, id, options, now);
+        }
         Ok(events)
     }
 
@@ -219,8 +248,7 @@ impl PeerBook {
         let Some(swarm) = manager.swarm(id) else {
             return SwarmStats::default();
         };
-        let (mut peers_from, mut known_peers_from) =
-            (PeerSourceCounts::default(), PeerSourceCounts::default());
+        let (mut peers_from, mut known_peers_from) = Default::default();
         for src in swarm.ever_from.values() {
             record_source(&mut peers_from, *src);
         }
@@ -264,10 +292,6 @@ fn record_source(counts: &mut PeerSourceCounts, source: PeerSource) {
     *slot = slot.saturating_add(1);
 }
 
-fn private(entry: &TorrentEntry) -> bool {
-    entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .is_some_and(|metainfo| metainfo.is_private)
+fn private(e: &TorrentEntry) -> bool {
+    e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
 }

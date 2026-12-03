@@ -1,5 +1,6 @@
 //! Bound peer sockets and bounded queues on the session ingress path.
 
+use std::collections::BTreeMap;
 use std::future::{Future, pending};
 use std::io;
 use std::net::SocketAddr;
@@ -9,14 +10,20 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinError;
 use tokio::time::{Instant, timeout_at};
+use tr_codec::resume::{encode, resume_filename};
 
 use crate::discovery::DhtEvent;
+use crate::disk::lock::{write_state_atomic, write_state_nosync};
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions, bind_tcp};
 use crate::net::udp_mux::{DualUdpSockets, UdpMux, UdpProtocol, UdpTx};
-use crate::seams::UdpMode;
+use crate::peer::utp::{Mux, UtpCommand, UtpConnectionId, UtpMux, UtpStreamCmd};
+use crate::seams::{EngineSeams, UdpMode};
+use crate::session::init::StartupState;
+use crate::session::settings;
 use crate::spawner::ReactorTasks;
+use crate::torrent::queue::QUEUE_FILENAME;
 
 pub const PENDING_HANDSHAKE_CAPACITY: usize = 64;
 pub const INGRESS_CAPACITY: usize = 256;
@@ -215,4 +222,72 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.tasks.shutdown().await;
         self.count = 0;
     }
+}
+
+pub(super) fn prepare_snapshot(
+    state: &StartupState,
+    seams: &EngineSeams,
+) -> Result<impl FnOnce() -> Result<(), EngineError> + Send + 'static, EngineError> {
+    let (config, resumes) = (
+        state.dirs.config.try_clone()?,
+        state.dirs.resume.try_clone()?,
+    );
+    let style = settings::save_style(&seams.env);
+    let names: BTreeMap<_, _> = state
+        .torrents
+        .torrents
+        .iter()
+        .map(|(&id, e)| (id, e.store_filename()))
+        .collect();
+    let queue = state
+        .torrents
+        .queue
+        .to_json_string(|id| names.get(&id).map(String::as_str))?;
+    let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
+    let stats = state.stats.snapshot(&seams.clock).encode()?;
+    let resume: Vec<_> = state
+        .torrents
+        .torrents
+        .values()
+        .filter(|e| e.flags.dirty_resume || e.torrent.dirty)
+        .map(|e| {
+            (
+                resume_filename(&e.torrent.info_hash),
+                encode(&e.snapshot_resume(), style),
+            )
+        })
+        .collect();
+    Ok(move || -> Result<(), EngineError> {
+        write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
+        write_state_atomic(&config, "bandwidth-groups.json", groups.as_bytes(), false)?;
+        write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
+        if !resume.is_empty() {
+            for (name, bytes) in resume {
+                write_state_nosync(&resumes, &name, &bytes)?;
+            }
+            resumes.sync_dir()?;
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn apply_utp_command(
+    mux: &mut Mux,
+    cmd: UtpCommand,
+    now: u64,
+) -> Result<(), UtpConnectionId> {
+    let id = cmd.conn_id;
+    if matches!(&cmd.command, UtpStreamCmd::ReadDrained) {
+        mux.utp_read_drained(id);
+        return Ok(());
+    }
+    mux.handle_command(cmd, now).map_err(|_| id)
+}
+
+pub(super) fn close_conn(mux: &mut Mux, id: UtpConnectionId, now: u64) {
+    let cmd = UtpCommand {
+        conn_id: id,
+        command: UtpStreamCmd::Close,
+    };
+    let _ = apply_utp_command(mux, cmd, now);
 }

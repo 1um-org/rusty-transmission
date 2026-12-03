@@ -5,12 +5,16 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use bytes::Bytes;
+use tr_codec::crypto::Sha1Hasher;
+use tr_codec::geometry::{BlockInfo, Span};
 use tr_codec::json::Value;
 use tr_codec::metainfo::{parse_magnet, parse_torrent};
 use tr_codec::resume::{decode, legacy_resume_filename, resume_filename};
 use tr_codec::{CodecError, InfoHash};
 
 use crate::disk::ConfinedDir;
+use crate::disk::cache::BlockStorage;
 use crate::disk::lock::write_state_atomic;
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
 use crate::error::{EngineError, TorrentError};
@@ -29,10 +33,10 @@ impl StartupState {
         paused: bool,
     ) -> Result<usize, EngineError> {
         let mut files = names(&self.dirs.torrents)?;
-        files.sort_by_key(|path| {
+        files.sort_by_key(|p| {
             self.queue_order
                 .iter()
-                .position(|stored| path.as_os_str() == stored.as_str())
+                .position(|s| p.as_os_str() == s.as_str())
                 .unwrap_or(usize::MAX)
         });
         let mut loaded = 0;
@@ -90,11 +94,12 @@ impl StartupState {
             .map(|m| m.name.as_str())
             .or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
         let resume = load_resume(&self.dirs.resume, cfg, hash, name)?;
+        let def_dir = cfg.raw_settings.get("download_dir").and_then(Value::as_str);
         let download_dir = self
             .move_destinations
             .get(&hash)
             .and_then(|p| p.to_str())
-            .or_else(|| cfg.raw_settings.get("download_dir").and_then(Value::as_str))
+            .or(def_dir)
             .unwrap_or_default();
         let incomplete_dir = cfg
             .raw_settings
@@ -109,9 +114,10 @@ impl StartupState {
                 cfg.roots.validate(Path::new(path))?;
             }
         }
-        let has_meta = magnet.is_none();
-        let cold_no_resume = resume.is_none() && has_meta;
+        let cold_no_resume = resume.is_none() && magnet.is_none();
         let now = seams.clock.now_unix();
+        let ctor_paused =
+            Some(paused || !settings::flag(&cfg.raw_settings, "start_added_torrents", true));
         let id = self
             .torrents
             .add(AddTorrentParams {
@@ -119,9 +125,7 @@ impl StartupState {
                 metainfo: meta,
                 resume_bytes: resume.as_deref(),
                 is_new_torrent: false,
-                ctor_paused: Some(
-                    paused || !settings::flag(&cfg.raw_settings, "start_added_torrents", true),
-                ),
+                ctor_paused,
                 download_dir: download_dir.to_owned(),
                 incomplete_dir: incomplete_dir.map(str::to_owned),
                 now_unix: now,
@@ -157,9 +161,9 @@ fn load_resume(
     hash: InfoHash,
     legacy: Option<&str>,
 ) -> Result<Option<Vec<u8>>, EngineError> {
-    for name in std::iter::once(resume_filename(&hash))
-        .chain(legacy.map(|name| legacy_resume_filename(name, &hash)))
-    {
+    let names_iter = std::iter::once(resume_filename(&hash))
+        .chain(legacy.map(|n| legacy_resume_filename(n, &hash)));
+    for name in names_iter {
         let Some(bytes) = read_optional(dir, name, cfg.profile, MAX_STATE_FILE)? else {
             continue;
         };
@@ -168,7 +172,7 @@ fn load_resume(
             for path in [data.download_dir, data.incomplete_dir]
                 .into_iter()
                 .flatten()
-                .filter(|path| !path.is_empty())
+                .filter(|p| !p.is_empty())
             {
                 cfg.roots.validate(Path::new(&path))?;
             }
@@ -184,7 +188,7 @@ pub(super) fn recover_moves(
 ) -> Result<BTreeMap<InfoHash, PathBuf>, EngineError> {
     let mut destinations = BTreeMap::new();
     for path in names(dir)? {
-        let Some(name) = path.to_str().filter(|name| name.ends_with(".move.pending")) else {
+        let Some(name) = path.to_str().filter(|n| n.ends_with(".move.pending")) else {
             continue;
         };
         let Some(bytes) = read_optional(dir, name, cfg.profile, MAX_STATE_FILE)? else {
@@ -200,11 +204,9 @@ pub(super) fn recover_moves(
         }
         let source = ConfinedDir::open_root(&journal.source_root, cfg.profile)?;
         let destination = ConfinedDir::open_root(&journal.destination_root, cfg.profile)?;
-        if matches!(
-            recover_journal(&journal, &source, &destination, dir, cfg.profile)
-                .map_err(|e| e.source)?,
-            JournalRecovery::RolledForward { .. }
-        ) {
+        let recovered = recover_journal(&journal, &source, &destination, dir, cfg.profile)
+            .map_err(|e| e.source)?;
+        if matches!(recovered, JournalRecovery::RolledForward { .. }) {
             destinations.insert(journal.info_hash, journal.destination_root);
         }
     }
@@ -216,4 +218,78 @@ fn torrent_error(error: TorrentError) -> EngineError {
         TorrentError::Storage(error) => error,
         _ => io::Error::other(error).into(),
     }
+}
+
+pub(crate) type HashItem<'a> = (
+    Span<u64>,
+    Span<u32>,
+    &'a [u8; 20],
+    Option<(u64, Sha1Hasher)>,
+);
+
+pub(crate) fn hash_piece(
+    blocks: BlockInfo,
+    item: HashItem<'_>,
+    id: u64,
+    writes: &[(u32, Bytes)],
+    scratch: &mut Vec<u8>,
+    store: &mut dyn BlockStorage,
+) -> Result<bool, EngineError> {
+    let (byte_span, block_span, expected, partial) = item;
+    let (mut hasher, skip_until) = match partial {
+        Some((n, h)) if n >= byte_span.begin && n <= byte_span.end => (h, n),
+        _ => (Sha1Hasher::new(), byte_span.begin),
+    };
+    let mut run = None::<(u64, u64)>;
+    for b in block_span.begin..block_span.end {
+        let b_start = blocks.block_loc(b).byte;
+        let b_end = b_start + u64::from(blocks.block_size_at(b));
+        let (lo, hi) = (
+            byte_span.begin.max(b_start).max(skip_until),
+            byte_span.end.min(b_end),
+        );
+        if lo >= hi {
+            continue;
+        }
+        let (off, end) = ((lo - b_start) as usize, (hi - b_start) as usize);
+        if let Ok(idx) = writes.binary_search_by_key(&b, |(blk, _)| *blk)
+            && let Some((_, buf)) = writes.get(idx)
+            && let Some(slice) = buf.get(off..end)
+        {
+            flush_read(run.take(), id, scratch, store, &mut hasher)?;
+            hasher.update(slice);
+            continue;
+        }
+        if let Some((rlo, rhi)) = run
+            && lo == rhi
+            && hi - rlo <= 256 * 1024
+        {
+            run = Some((rlo, hi));
+        } else {
+            flush_read(run.take(), id, scratch, store, &mut hasher)?;
+            run = Some((lo, hi));
+        }
+    }
+    flush_read(run, id, scratch, store, &mut hasher)?;
+    Ok(hasher.finalize() == *expected)
+}
+
+fn flush_read(
+    run: Option<(u64, u64)>,
+    id: u64,
+    scratch: &mut Vec<u8>,
+    store: &mut dyn BlockStorage,
+    hasher: &mut Sha1Hasher,
+) -> Result<(), EngineError> {
+    let Some((lo, hi)) = run else { return Ok(()) };
+    let len = usize::try_from(hi - lo).map_err(|_| io::Error::other("slice"))?;
+    if scratch.len() < len {
+        scratch.resize(len, 0);
+    }
+    let dst = scratch
+        .get_mut(..len)
+        .ok_or_else(|| io::Error::other("slice"))?;
+    store.read_torrent_bytes(id, lo, dst)?;
+    hasher.update(dst);
+    Ok(())
 }

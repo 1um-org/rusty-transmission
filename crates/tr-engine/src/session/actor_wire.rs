@@ -1,6 +1,5 @@
 //! Apply wire ingress to checked torrent state and schedule uploads.
 
-use bytes::Bytes;
 use std::io;
 use std::net::SocketAddr;
 use tr_codec::PeerId;
@@ -12,7 +11,6 @@ use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
 use crate::torrent::TorrentId;
 use crate::torrent::magnet_dl::MagnetDownload;
 
-use super::actor_transfer::BLOCK_BYTES;
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
@@ -35,10 +33,6 @@ impl SessionActor {
             }
             return Ok(());
         }
-        if matches!(event, WireEvent::Piece { .. }) && self.work.reserve().is_err() {
-            self.disconnect(peer);
-            return Ok(());
-        }
         let state = &mut self.inbox.state;
         let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {
             return Ok(());
@@ -55,14 +49,12 @@ impl SessionActor {
         {
             self.network.metadata.insert(torrent, (size, download));
         }
-        let mut files = StagedWrites::default();
         let storage = self
             .network
             .layouts
             .contains_key(&torrent)
             .then_some(WireStorage {
                 cache: &mut state.cache,
-                files: &mut files,
             });
         let mut control = PeerControl {
             manager: &mut self.network.manager,
@@ -75,7 +67,7 @@ impl SessionActor {
             peer,
             event,
             WireInput {
-                entry,
+                entry: &mut *entry,
                 storage,
                 metadata: None,
                 blocklist: &state.blocklist,
@@ -84,11 +76,9 @@ impl SessionActor {
             options,
             now,
         );
-        let delta_dl = state
-            .torrents
-            .torrents
-            .get(&torrent)
-            .and_then(|e| e.resume.downloaded)
+        let delta_dl = entry
+            .resume
+            .downloaded
             .unwrap_or_default()
             .saturating_sub(before_dl);
         if delta_dl > 0 {
@@ -103,7 +93,7 @@ impl SessionActor {
             }
         };
         match applied {
-            PeerAction::CheckPieces(pieces) => self.stage_pieces(torrent, pieces, files)?,
+            PeerAction::CheckPieces(pieces) => self.stage_pieces(torrent, pieces)?,
             PeerAction::RequestUpload(request) => self.read_upload(peer, torrent, request),
             PeerAction::Forward(WireEvent::DhtPort(port)) => {
                 if let Some(dht) = &self.network.discovery.dht
@@ -125,7 +115,30 @@ impl SessionActor {
         Ok(())
     }
 
-    pub(super) fn on_peer_event(&mut self, event: PeerIoEvent) -> Result<(), EngineError> {
+    pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
+        let options = self.wire_options();
+        let now = self.inbox.seams.clock.now_millis();
+        self.on_peer_event(first, options, now)?;
+        for _ in 0..15 {
+            if self.work.closing {
+                break;
+            }
+            let Ok(event) = self.network.peers.try_recv() else {
+                break;
+            };
+            self.on_peer_event(event, options, now)?;
+        }
+        self.flush_wire_disk_if_needed(false);
+        Ok(())
+    }
+
+    fn on_peer_event(
+        &mut self,
+        event: PeerIoEvent,
+        o: WireOptions,
+        now: i64,
+    ) -> Result<(), EngineError> {
+        let is_read = matches!(&event, PeerIoEvent::Read { .. });
         let (peer, drained, piece_bytes) = match &event {
             PeerIoEvent::Read { peer, .. } | PeerIoEvent::Closed { peer, .. } => (*peer, false, 0),
             PeerIoEvent::Written {
@@ -141,8 +154,6 @@ impl SessionActor {
             self.disconnect(peer);
             return Ok(());
         }
-        let options = self.wire_options();
-        let now = self.inbox.seams.clock.now_millis();
         let state = &mut self.inbox.state;
         let net = &mut self.network;
         let mut control = PeerControl {
@@ -150,16 +161,12 @@ impl SessionActor {
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
-        let events = net.book.on_event(&mut control, event, options, now);
+        let events = net.book.on_event(&mut control, event, o, now);
         if piece_bytes > 0 {
             state.stats.add_uploaded(piece_bytes);
             if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
-                let total = entry
-                    .resume
-                    .uploaded
-                    .unwrap_or_default()
-                    .saturating_add(piece_bytes);
-                entry.resume.uploaded = Some(total);
+                let prev = entry.resume.uploaded.unwrap_or_default();
+                entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
                 entry.flags.mark_dirty(&mut entry.torrent);
                 entry.torrent.mark_changed(now / 1000);
             }
@@ -171,44 +178,43 @@ impl SessionActor {
         if let Ok(events) = events {
             let ms = now.max(0) as u64;
             for event in events {
-                if let Err(error) = self.apply_wire_event(peer, torrent, event, options, ms) {
+                if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms) {
                     log::debug!("Peer work failed: {error}");
                     self.disconnect(peer);
                     break;
                 }
             }
         }
-        self.refill_peer(peer, torrent, options, now.max(0) as u64);
+        if is_read {
+            self.refill_peer(peer, torrent, o, now.max(0) as u64);
+        }
         if drained {
             self.pump_uploads();
         }
-        self.touch_view();
         Ok(())
     }
 
     pub(super) fn rechoke(&mut self) {
         use crate::peer::choke::{ChokePeerInput, RechokeConfig};
-        use tr_codec::wire::bt_msg::BtMsg;
+        use tr_codec::wire::bt_msg::BtMsg::{Choke, Unchoke};
 
-        let peers: Vec<_> = self
-            .network
+        let n = &self.network;
+        let peers: Vec<_> = n
             .peers_by_id
             .keys()
             .filter_map(|&id| {
-                let peer = self.network.book.get(id)?;
+                let p = n.book.get(id)?;
                 Some(ChokePeerInput {
                     id,
                     rate: 0,
-                    is_interested: peer.wire.remote_interested,
-                    was_choked: peer.wire.local_choking,
-                    is_upload_only: peer.inbound.availability().percent() == 1.0,
+                    is_interested: p.wire.remote_interested,
+                    was_choked: p.wire.local_choking,
+                    is_upload_only: p.inbound.availability().percent() == 1.0,
                 })
             })
             .collect();
-        let now = self.inbox.seams.clock.now_millis();
-        let options = self.wire_options();
-        let network = &mut self.network;
-        let state = &mut self.inbox.state;
+        let (now, options) = (self.inbox.seams.clock.now_millis(), self.wire_options());
+        let (network, state) = (&mut self.network, &mut self.inbox.state);
         let mut control = PeerControl {
             manager: &mut network.manager,
             bandwidth: &mut state.bandwidth,
@@ -219,35 +225,35 @@ impl SessionActor {
             .rechoke_uploads(&peers, RechokeConfig::default(), now);
         let (book, ms) = (&mut network.book, now.max(0) as u64);
         for d in decisions {
-            let msg = if d.choke {
-                BtMsg::Choke
-            } else {
-                BtMsg::Unchoke
-            };
+            let msg = if d.choke { Choke } else { Unchoke };
             let _ = book.queue(&mut control, d.peer, msg, options, ms);
         }
         self.prune_utp_orphans();
     }
 
     pub(super) fn prune_utp_orphans(&mut self) {
+        if self.network.utp_ids.is_empty() {
+            return;
+        }
         let (utp_ids, book) = (&self.network.utp_ids, &self.network.book);
         let gone: Vec<_> = utp_ids
             .keys()
             .copied()
             .filter(|&p| book.get(p).is_none())
             .collect();
-        if !gone.is_empty() {
-            let now = self.now_utp();
-            let net = &mut self.network;
-            for peer in gone {
-                net.peers_by_id.remove(&peer);
-                net.dial.cursor.remove(&peer);
-                if let Some(id) = net.utp_ids.remove(&peer) {
-                    super::close_conn(&mut net.utp, id, now);
-                }
-            }
-            self.touch_view();
+        if gone.is_empty() {
+            return;
         }
+        let now = self.now_utp();
+        let net = &mut self.network;
+        for peer in gone {
+            net.peers_by_id.remove(&peer);
+            net.dial.cursor.remove(&peer);
+            if let Some(id) = net.utp_ids.remove(&peer) {
+                super::close_conn(&mut net.utp, id, now);
+            }
+        }
+        self.touch_view();
     }
 
     pub(super) fn retry_utp_tcp(&mut self, id: crate::peer::utp::UtpConnectionId) {
@@ -262,20 +268,19 @@ impl SessionActor {
     }
 }
 
-#[derive(Default)]
-pub(super) struct StagedWrites(pub(super) Vec<(TorrentId, u32, Bytes)>);
+pub(super) fn port_result(
+    family: Option<crate::net::IpFamily>,
+    bytes: &[u8],
+) -> tr_codec::json::Value {
+    use crate::net::IpFamily::{V4, V6};
 
-impl crate::disk::cache::BlockStorage for StagedWrites {
-    fn read_torrent_bytes(&mut self, _: u64, _: u64, _: &mut [u8]) -> Result<(), EngineError> {
-        Err(super::busy("disk reads need a worker"))
-    }
-
-    fn write_torrent_bytes(&mut self, id: u64, offset: u64, src: &[u8]) -> Result<(), EngineError> {
-        let block = u32::try_from(offset / BLOCK_BYTES).map_err(std::io::Error::other)?;
-        self.0
-            .push((TorrentId(id), block, Bytes::copy_from_slice(src)));
-        Ok(())
-    }
+    let open = ("port_is_open", bytes.starts_with(b"1").into());
+    let protocol = match family {
+        Some(V4) => "ipv4",
+        Some(V6) => "ipv6",
+        None => return super::actor_commands::object([open]),
+    };
+    super::actor_commands::object([open, ("ip_protocol", protocol.into())])
 }
 
 pub(super) fn compact_addr(address: tr_codec::CompactAddr) -> SocketAddr {

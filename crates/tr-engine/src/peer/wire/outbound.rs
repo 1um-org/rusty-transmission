@@ -80,6 +80,10 @@ impl Outbound {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.queued.is_empty()
+    }
+
     pub fn enqueue(
         &mut self,
         wire: &PeerWire,
@@ -154,28 +158,34 @@ impl Outbound {
         block: &Bytes,
     ) -> Result<QueueStatus, CodecError> {
         check_piece_length(block.len())?;
-        let mut header = Vec::new();
-        encode(
-            &BtMsg::Piece {
-                index,
-                offset,
-                block: &[],
-            },
-            &mut header,
-        )?;
-        let length = (9 + block.len()) as u32;
-        header
-            .get_mut(..4)
-            .ok_or_else(|| invalid("missing piece header"))?
-            .copy_from_slice(&length.to_be_bytes());
-        Ok(self.push(
-            credit,
-            QueuedFrame {
-                header: header.into(),
-                piece: block.clone(),
-                delivery: Delivery::Normal,
-            },
-        ))
+        let mut header = Vec::with_capacity(13);
+        header.extend_from_slice(&((9 + block.len()) as u32).to_be_bytes());
+        header.push(7);
+        header.extend_from_slice(&index.to_be_bytes());
+        header.extend_from_slice(&offset.to_be_bytes());
+        Ok(self.push_frame(credit, header, block.clone(), Delivery::Normal))
+    }
+
+    pub fn enqueue_requests(
+        &mut self,
+        credit: &mut UploadCredit,
+        reqs: &[crate::peer::BlockRequest],
+    ) -> Result<QueueStatus, CodecError> {
+        if reqs.is_empty() {
+            return Ok(QueueStatus::Suppressed);
+        }
+        let mut data = Vec::with_capacity(reqs.len() * 17);
+        for &r in reqs {
+            encode(
+                &BtMsg::Request {
+                    index: r.piece,
+                    offset: r.offset,
+                    length: r.length,
+                },
+                &mut data,
+            )?;
+        }
+        Ok(self.push_frame(credit, data, Bytes::new(), Delivery::Normal))
     }
 
     pub fn flush_one(
@@ -239,14 +249,22 @@ impl Outbound {
     ) -> Result<QueueStatus, CodecError> {
         let mut data = Vec::new();
         encode(&msg, &mut data)?;
-        Ok(self.push(
-            credit,
-            QueuedFrame {
-                header: data.into(),
-                piece: Bytes::new(),
-                delivery,
-            },
-        ))
+        Ok(self.push_frame(credit, data, Bytes::new(), delivery))
+    }
+
+    fn push_frame(
+        &mut self,
+        credit: &mut UploadCredit,
+        header: Vec<u8>,
+        piece: Bytes,
+        delivery: Delivery,
+    ) -> QueueStatus {
+        let frame = QueuedFrame {
+            header: header.into(),
+            piece,
+            delivery,
+        };
+        self.push(credit, frame)
     }
 
     fn pop(&mut self) -> Option<QueuedFrame> {

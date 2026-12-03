@@ -59,20 +59,13 @@ impl BlockCache {
         self.cache_trim(pool, store)
     }
 
-    pub fn write_block(
+    pub(crate) fn insert_block(
         &mut self,
         pool: &mut BlockPool,
         id: u64,
         blk: u32,
         data: Bytes,
-        store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        if self.max_blocks == 0 {
-            if !self.blocks.is_empty() {
-                self.cache_trim(pool, store)?;
-            }
-            return store.write_torrent_bytes(id, block_offset_bytes(blk), &data);
-        }
         match self.blocks.binary_search_by_key(&(id, blk), entry_key) {
             Ok(idx) => {
                 let entry = self.blocks.get_mut(idx).ok_or_else(einval)?;
@@ -96,6 +89,24 @@ impl BlockCache {
                 );
             }
         }
+        Ok(())
+    }
+
+    pub fn write_block(
+        &mut self,
+        pool: &mut BlockPool,
+        id: u64,
+        blk: u32,
+        data: Bytes,
+        store: &mut dyn BlockStorage,
+    ) -> Result<(), EngineError> {
+        if self.max_blocks == 0 {
+            if !self.blocks.is_empty() {
+                self.cache_trim(pool, store)?;
+            }
+            return store.write_torrent_bytes(id, block_offset_bytes(blk), &data);
+        }
+        self.insert_block(pool, id, blk, data)?;
         self.cache_trim(pool, store)
     }
 
@@ -170,6 +181,33 @@ impl BlockCache {
         }
     }
 
+    pub(crate) fn needs_trim(&self, pool: &BlockPool) -> bool {
+        self.blocks.len() > self.max_blocks || (pool.at_watermark() && !self.blocks.is_empty())
+    }
+
+    pub(crate) fn has_torrent_blocks(&self, id: u64) -> bool {
+        !self.torrent_range(id).is_empty()
+    }
+
+    pub(crate) fn take_evictable(
+        &mut self,
+        busy: impl Fn(u64) -> bool,
+    ) -> Option<(u64, Vec<(u32, Bytes)>)> {
+        let (mut best, mut pos) = (None::<(u64, usize)>, 0);
+        while let Some(first) = self.blocks.get(pos) {
+            let tid = first.torrent_id;
+            let count = self
+                .blocks
+                .get(pos..)?
+                .partition_point(|e| e.torrent_id == tid);
+            if !busy(tid) && best.is_none_or(|(_, n)| count > n) {
+                best = Some((tid, count));
+            }
+            pos += count;
+        }
+        best.map(|(tid, _)| (tid, self.take_torrent_blocks(tid)))
+    }
+
     pub fn flush_torrent(
         &mut self,
         pool: &mut BlockPool,
@@ -198,9 +236,7 @@ impl BlockCache {
         pool: &mut BlockPool,
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
-        while self.blocks.len() > self.max_blocks
-            || (pool.at_watermark() && !self.blocks.is_empty())
-        {
+        while self.needs_trim(pool) {
             let Some(span) = find_biggest_span(&self.blocks) else {
                 break;
             };

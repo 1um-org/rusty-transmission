@@ -11,7 +11,6 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
 use crate::log::LogRing;
-use crate::peer::utp::{Mux, UtpCommand, UtpConnectionId, UtpMux, UtpStreamCmd};
 use crate::seams::{EngineSeams, load_local_zone};
 use crate::spawner::ReactorTasks;
 use crate::torrent::TorrentState;
@@ -72,10 +71,8 @@ pub(super) fn spawn_actor(
     state.load_torrents(&config, &seams, false)?;
     let restored = state.torrents.torrents.keys().copied().collect();
     let log = LogRing::new(load_local_zone(&seams.env), None);
-    let ((handle, commands), (events, _)) = (
-        EngineHandle::channel(),
-        broadcast::channel(ENGINE_EVENT_CAPACITY),
-    );
+    let (handle, commands) = EngineHandle::channel();
+    let (events, _) = broadcast::channel(ENGINE_EVENT_CAPACITY);
     let ((failure, died), (close, shutdown)) = (watch::channel(None), oneshot::channel());
     let inbox = EngineInbox {
         config,
@@ -163,9 +160,23 @@ impl SessionActor {
         })
     }
 
+    fn next_deadline(&self) -> Instant {
+        let t = self.network.timers.deadline();
+        self.work.disk_flush.map_or(t, |d| d.min(t))
+    }
+
     async fn run(mut self) -> Self {
+        let mut armed = self.next_deadline();
+        let timer = sleep_until(armed);
+        tokio::pin!(timer);
         loop {
+            let target = self.next_deadline();
+            if target != armed {
+                armed = target;
+                timer.as_mut().reset(armed);
+            }
             let result = tokio::select! {
+                biased;
                 _ = &mut self.inbox.close => break,
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
@@ -178,13 +189,13 @@ impl SessionActor {
                     self.pump_uploads();
                     Ok(())
                 }
+                () = &mut timer => self.on_timer(),
+                Some(event) = self.network.peers.recv() => self.on_peer_batch(event),
                 Some(packet) = self.network.udp.packets.recv() => self.on_udp(packet),
                 Some(command) = self.network.utp_commands.recv() => self.on_utp_command(command),
                 Some(result) = self.network.handshakes.join_next() => self.on_handshake(result),
                 Some(peer) = self.network.tcp.recv() => self.on_tcp(peer),
-                Some(event) = self.network.peers.recv() => self.on_peer_event(event),
                 Some(event) = self.network.dht.recv() => self.on_dht(event),
-                () = sleep_until(self.network.timers.deadline()) => self.on_timer(),
             };
             if let Err(error) = result {
                 self.inbox.failure.send_replace(Some(error.to_string()));
@@ -223,6 +234,13 @@ impl SessionActor {
 
     fn on_timer(&mut self) -> Result<(), EngineError> {
         let now = Instant::now();
+        if self.work.disk_flush.is_some_and(|d| d <= now) {
+            self.work.disk_flush = None;
+            self.flush_wire_disk_if_needed(true);
+        }
+        if self.network.timers.deadline() > now {
+            return Ok(());
+        }
         let pulse = self.network.timers.advance(now, &mut self.network.utp)?;
         self.on_utp_events(pulse.utp_events)?;
         self.work.disk.pump();
@@ -244,9 +262,9 @@ impl SessionActor {
             self.touch_view();
         }
         if pulse.save
-            && let Err(error) = self.save_state(&mut None)
+            && let Err(e) = self.save_state(&mut None)
         {
-            log::warn!("Periodic session save failed: {error}");
+            log::warn!("Periodic session save failed: {e}");
         }
         Ok(())
     }
@@ -270,31 +288,11 @@ impl SessionActor {
                 self.disconnect(peer);
             }
         }
-        self.touch_view();
+        if !matches!(event, super::EngineEvent::TorrentChanged(_)) {
+            self.touch_view();
+        }
         let _ = self.inbox.events.send(event);
     }
 }
 
-pub(super) fn apply_utp_command(
-    mux: &mut Mux,
-    command: UtpCommand,
-    now: u64,
-) -> Result<(), UtpConnectionId> {
-    let id = command.conn_id;
-    if matches!(&command.command, UtpStreamCmd::ReadDrained) {
-        mux.utp_read_drained(id);
-        return Ok(());
-    }
-    mux.handle_command(command, now).map_err(|_| id)
-}
-
-pub(super) fn close_conn(mux: &mut Mux, id: UtpConnectionId, now: u64) {
-    let _ = apply_utp_command(
-        mux,
-        UtpCommand {
-            conn_id: id,
-            command: UtpStreamCmd::Close,
-        },
-        now,
-    );
-}
+pub(super) use super::listeners::{apply_utp_command, close_conn};

@@ -6,19 +6,21 @@ use std::io;
 
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, timeout_at};
-use tr_codec::resume::{encode, resume_filename};
+use tr_codec::json::Value;
 
-use crate::disk::DiskJobKind;
-use crate::disk::lock::{ConfigLock, write_state_atomic};
+use crate::disk::lock::ConfigLock;
+use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::session::cmd_torrent::{AddRequest, MoveResult, MoveTicket, PreparedAdd};
+use crate::session::on_io::ReadyLayout;
 use crate::session::shutdown::{CacheLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::TorrentId;
-use crate::torrent::queue::QUEUE_FILENAME;
 
 use super::actor_fetch::HttpWork;
 use super::{SessionActor, WORK_CAPACITY, busy};
+use crate::session::cmd_torrent::DiskWorker;
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 
 pub(super) struct SaveCompletion {
@@ -42,53 +44,15 @@ impl SessionActor {
     }
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
-        let state = &self.inbox.state;
-        let config = state.dirs.config.try_clone()?;
-        let resumes = state.dirs.resume.try_clone()?;
-        let style = settings::save_style(&self.inbox.seams.env);
-        let names: BTreeMap<_, _> = state
-            .torrents
-            .torrents
-            .iter()
-            .map(|(&id, entry)| (id, entry.store_filename()))
-            .collect();
-        let queue = state
-            .torrents
-            .queue
-            .to_json_string(|id| names.get(&id).map(String::as_str))?;
-        let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
-        let stats = state.stats.snapshot(&self.inbox.seams.clock).encode()?;
-        let resume: Vec<_> = state
-            .torrents
-            .torrents
-            .values()
-            .filter(|entry| entry.flags.dirty_resume || entry.torrent.dirty)
-            .map(|entry| {
-                (
-                    resume_filename(&entry.torrent.info_hash),
-                    encode(&entry.snapshot_resume(), style),
-                )
-            })
-            .collect();
+        let job =
+            crate::session::listeners::prepare_snapshot(&self.inbox.state, &self.inbox.seams)?;
         let returned = returned.take();
-        self.work.disk(
-            DiskJobKind::DurableWrite,
-            move || -> Result<(), EngineError> {
-                write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
-                write_state_atomic(&config, "bandwidth-groups.json", groups.as_bytes(), false)?;
-                write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
-                for (name, bytes) in resume {
-                    write_state_atomic(&resumes, &name, &bytes, false)?;
-                }
-                Ok(())
-            },
-            |result| {
-                super::Completion::Save(SaveCompletion {
-                    returned,
-                    result: result.and_then(std::convert::identity),
-                })
-            },
-        )
+        self.work.disk(DiskJobKind::DurableWrite, job, |r| {
+            super::Completion::Save(SaveCompletion {
+                returned,
+                result: r.and_then(|x| x),
+            })
+        })
     }
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
@@ -133,6 +97,25 @@ impl SessionActor {
             ..
         } = self;
         drop(inbox.commands);
+        work.disk_workers.clear();
+        let profile = inbox.config.profile;
+        let layouts = std::mem::take(&mut network.layouts)
+            .into_iter()
+            .filter(|(id, _)| inbox.state.cache.has_torrent_blocks(id.0))
+            .filter_map(|(id, r)| {
+                let root = ConfinedDir::open_root(&r.root_path, profile).ok()?;
+                let (file_pieces, paths, preallocation) = (r.file_pieces, r.paths, r.preallocation);
+                Some((
+                    id,
+                    CacheLayout {
+                        root,
+                        file_pieces,
+                        paths,
+                        preallocation,
+                    },
+                ))
+            })
+            .collect();
         let peers = super::actor_local::shutdown_peers(&network);
         let _ = timeout_at(deadline, network.handshakes.shutdown()).await;
         let Some(dns) = work.dns.take() else {
@@ -148,7 +131,7 @@ impl SessionActor {
             portmap: network.discovery.portmap.take(),
             tasks: network.tasks,
             peers,
-            layouts: network.layouts,
+            layouts,
             may_write_config: true,
         };
         close_session_with_dns(
@@ -170,48 +153,39 @@ pub(super) enum Completion {
     Metadata(Box<super::actor_metadata::MetadataDiskDone>),
     WireDisk(Box<super::actor_transfer::WireDiskDone>),
     Local(Box<super::actor_local::LocalCompletion>),
-    AddRequest(
-        Reply<tr_codec::json::Value>,
-        Result<Box<crate::session::cmd_torrent::AddRequest>, EngineError>,
-    ),
+    AddRequest(Reply<Value>, Result<Box<AddRequest>, EngineError>),
     TorrentDisk(Box<super::actor_mutation::DiskDone>),
     Add(
         tr_codec::InfoHash,
-        Reply<tr_codec::json::Value>,
-        Result<Box<crate::session::cmd_torrent::PreparedAdd>, EngineError>,
+        Reply<Value>,
+        Result<Box<PreparedAdd>, EngineError>,
     ),
     Blocklist(
         super::actor_reload::BlocklistReply,
         Result<crate::discovery::blocklist::Blocklist, EngineError>,
     ),
     Http(Box<super::actor_fetch::HttpDone>),
-    Metainfo(
-        Box<crate::session::cmd_torrent::AddRequest>,
-        Reply<tr_codec::json::Value>,
-        Result<Vec<u8>, EngineError>,
-    ),
+    Metainfo(Box<AddRequest>, Reply<Value>, Result<Vec<u8>, EngineError>),
     Move(
-        Vec<crate::session::cmd_torrent::MoveTicket>,
-        Reply<tr_codec::json::Value>,
-        Result<Vec<crate::session::cmd_torrent::MoveResult>, EngineError>,
+        Vec<MoveTicket>,
+        Reply<Value>,
+        Result<Vec<MoveResult>, EngineError>,
     ),
     Save(SaveCompletion),
-    Space(
-        Reply<tr_codec::json::Value>,
-        Result<tr_codec::json::Value, EngineError>,
-    ),
+    Space(Reply<Value>, Result<Value, EngineError>),
     Upload(
-        crate::peer::PeerConnectionId,
-        crate::peer::BlockRequest,
+        PeerConnectionId,
+        BlockRequest,
         Result<bytes::Bytes, EngineError>,
     ),
     Verify(super::actor_verify::VerifyCompletion),
     ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
-    Layout(TorrentId, u64, Result<CacheLayout, EngineError>),
+    Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
 }
 
 pub(super) struct Work {
     pub(super) disk: DiskPool,
+    pub(super) disk_workers: Vec<DiskWorker>,
     pub(super) dns: Option<DnsProcPool>,
     pub(super) http_queue: VecDeque<HttpWork>,
     pub(super) webseeds: crate::session::timers::WebseedState,
@@ -223,13 +197,16 @@ pub(super) struct Work {
     pub(super) completion: mpsc::Sender<Completion>,
     pub(super) completed: mpsc::Receiver<Completion>,
     pub(super) pending: usize,
+    pub(super) wire_disk_active: usize,
     pub(super) pending_moves: usize,
     pub(super) reloading_blocklist: bool,
     pub(super) blocklist_updates: usize,
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
-    pub(super) verifying: Option<(TorrentId, u64)>,
+    pub(super) verifying: super::actor_verify::VerifySlot,
     pub(super) saving: bool,
+    pub(super) pool_throttled: bool,
+    pub(super) disk_flush: Option<tokio::time::Instant>,
     pub(super) free_space: i64,
 }
 
@@ -238,6 +215,7 @@ impl Work {
         let (completion, completed) = mpsc::channel(WORK_CAPACITY);
         Self {
             disk: DiskPool::new(WORK_CAPACITY),
+            disk_workers: Vec::new(),
             dns: Some(DnsProcPool::new(WORK_CAPACITY)),
             http_queue: VecDeque::new(),
             webseeds: crate::session::timers::WebseedState::default(),
@@ -249,14 +227,23 @@ impl Work {
             completion,
             completed,
             pending: 0,
+            wire_disk_active: 0,
             pending_moves: 0,
             reloading_blocklist: false,
             blocklist_updates: 0,
             torrent_jobs: BTreeSet::new(),
             pending_adds: BTreeSet::new(),
-            verifying: None,
+            verifying: Default::default(),
             saving: false,
+            pool_throttled: false,
+            disk_flush: None,
             free_space: 0,
+        }
+    }
+
+    pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
+        for worker in &mut self.disk_workers {
+            worker.close_torrent(id.0);
         }
     }
 

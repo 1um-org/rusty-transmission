@@ -10,12 +10,13 @@ use tr_codec::json::Value;
 use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 
 use super::actor_reload::BlocklistReply;
-use super::actor_verify::{layout_spec, open_layout};
+use super::actor_verify::layout_spec;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::EngineCommand;
 use crate::session::Reply;
 use crate::session::cmd_torrent::{AddRequest, read_metainfo_path};
+use crate::session::on_io::{ReadyLayout, resolve_layout};
 use crate::torrent::TorrentId;
 use crate::view::session_view::group_get;
 
@@ -218,7 +219,7 @@ impl SessionActor {
         self.network.layouts.remove(&id);
         let _ = self.work.disk(
             DiskJobKind::Read,
-            move || open_layout(spec, profile),
+            move || resolve_layout(spec, profile),
             move |result| {
                 super::Completion::Layout(id, epoch, result.and_then(std::convert::identity))
             },
@@ -230,7 +231,7 @@ pub(super) fn respond<T>(reply: Reply<T>, result: Result<T, EngineError>) {
     let _ = reply.send(result);
 }
 
-pub(super) const WORK_CAPACITY: usize = 64;
+pub(super) const WORK_CAPACITY: usize = 256;
 
 pub(super) fn busy(error: impl std::fmt::Display) -> EngineError {
     io::Error::new(io::ErrorKind::WouldBlock, error.to_string()).into()
@@ -258,27 +259,24 @@ impl SessionActor {
         &mut self,
         id: crate::torrent::TorrentId,
         epoch: u64,
-        result: Result<crate::session::shutdown::CacheLayout, EngineError>,
+        result: Result<ReadyLayout, EngineError>,
     ) {
         let pending = &mut self.network.local.layout_pending;
+        let torrents = &self.inbox.state.torrents.torrents;
         if pending.get(&id) == Some(&epoch) {
             pending.remove(&id);
-            if self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .get(&id)
-                .is_some_and(|entry| {
-                    !matches!(
-                        entry.torrent.state,
-                        crate::torrent::TorrentState::Relocating(_)
-                    )
-                })
+            let active = torrents.get(&id).is_some_and(|e| {
+                !matches!(e.torrent.state, crate::torrent::TorrentState::Relocating(_))
+            });
+            if active
                 && !self.work.torrent_jobs.contains(&id)
                 && let Ok(layout) = result
             {
                 self.network.layouts.insert(id, layout);
+                let (opts, now) = (self.wire_options(), self.now_utp());
+                for p in self.network.book.torrent_peers(id).to_vec() {
+                    self.refill_peer(p, id, opts, now);
+                }
             }
         }
     }

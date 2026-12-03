@@ -1,23 +1,20 @@
 //! Advance torrent verification through bounded disk jobs.
 
-use std::io;
-use std::path::PathBuf;
-
+use bytes::Bytes;
 use tr_codec::wire::ltep::UtMetadata;
 
+use crate::disk::DiskJobKind;
 use crate::disk::open_files::OpenFiles;
-use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
-use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
+use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::on_io::{
-    MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, prepare_metadata_serve,
-    read_metadata_piece,
+    MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, open_layout_checked,
+    prepare_metadata_serve, read_metadata_piece,
 };
-use crate::session::shutdown::CacheLayout;
+pub(super) use crate::session::on_io::{layout_spec, open_layout};
+use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
-use crate::torrent::state::TorrentEntry;
-use crate::torrent::storage_loc::{file_subpath, find_file};
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
@@ -46,15 +43,13 @@ impl SessionActor {
             DiskJobKind::Read,
             move || read_metadata_piece(&dir, hash, &meta, piece, profile),
             move |res| {
-                let bytes = res.and_then(std::convert::identity);
-                let done = MetadataServeDone {
+                Completion::Metadata(Box::new(MetadataDiskDone::Serve(MetadataServeDone {
                     peer,
                     torrent,
                     piece,
                     total_size,
-                    bytes,
-                };
-                Completion::Metadata(Box::new(MetadataDiskDone::Serve(done)))
+                    bytes: res.and_then(std::convert::identity),
+                })))
             },
         );
         if sent.is_err() {
@@ -65,113 +60,195 @@ impl SessionActor {
 
     pub(super) fn finish_serve_metadata(&mut self, done: MetadataServeDone) {
         let torrents = &self.inbox.state.torrents.torrents;
-        let same = self.network.peers_by_id.get(&done.peer) == Some(&done.torrent);
-        if same && torrents.get(&done.torrent).is_some_and(can_serve_metadata) {
+        if self.network.peers_by_id.get(&done.peer) == Some(&done.torrent)
+            && torrents.get(&done.torrent).is_some_and(can_serve_metadata)
+        {
             let (options, now) = (self.wire_options(), self.now_utp());
             let _ = self.send_metadata_msg(done.peer, done.into_msg(), options, now);
         }
     }
+
+    pub(super) fn read_upload(
+        &mut self,
+        peer: PeerConnectionId,
+        torrent: TorrentId,
+        request: BlockRequest,
+    ) {
+        if self.work.upload_queue.len() >= 4096 {
+            return self.disconnect(peer);
+        }
+        self.work.upload_queue.push_back((peer, torrent, request));
+        self.pump_uploads();
+    }
+
+    pub(super) fn finish_upload(
+        &mut self,
+        peer: PeerConnectionId,
+        req: BlockRequest,
+        res: Result<Bytes, EngineError>,
+    ) {
+        let torrents = &self.inbox.state.torrents.torrents;
+        let Some(id) = self.network.peers_by_id.get(&peer) else {
+            return;
+        };
+        if !torrents.get(id).is_some_and(accepts_wire) {
+            return self.disconnect(peer);
+        }
+        let Ok(bytes) = res else {
+            return self.disconnect(peer);
+        };
+        let (o, now, state) = (self.wire_options(), self.now_utp(), &mut self.inbox.state);
+        let mut c = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        if self
+            .network
+            .book
+            .queue_upload(&mut c, peer, req, &bytes, o, now)
+            .is_err()
+        {
+            self.disconnect(peer);
+        }
+        self.prune_utp_orphans();
+    }
+}
+
+#[derive(Default)]
+pub(super) enum VerifySlot {
+    #[default]
+    Idle,
+    Running,
+    Paused(TorrentId, u64, Box<VerifyWork>),
 }
 
 pub(super) struct VerifyCompletion {
     id: TorrentId,
     generation: u64,
-    result: Result<(Box<VerifyWork>, VerifyStep), EngineError>,
+    result: Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError>,
 }
 
-struct VerifyWork {
+pub(super) struct VerifyWork {
     target: VerifyTarget,
     cursor: VerifyCursor,
     files: OpenFiles,
+    buf: Vec<u8>,
 }
 
 impl VerifyWork {
-    fn chunk(mut self: Box<Self>) -> (Box<Self>, VerifyStep) {
-        let mut bytes = vec![0; VERIFY_CHUNK_SIZE];
+    fn chunk(mut self: Box<Self>) -> (Option<Box<Self>>, VerifyStep) {
         let step = self
             .cursor
-            .step_chunk(&self.target, &mut self.files, &mut bytes);
-        (self, step)
+            .step_chunk(&self.target, &mut self.files, &mut self.buf);
+        (Some(self), step)
     }
 }
 
 impl SessionActor {
+    fn dispatch_verify<F>(
+        &mut self,
+        id: TorrentId,
+        generation: u64,
+        job: F,
+    ) -> Result<(), EngineError>
+    where
+        F: FnOnce() -> Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError> + Send + 'static,
+    {
+        self.work.reserve()?;
+        self.work.disk(DiskJobKind::Verify, job, move |result| {
+            super::Completion::Verify(VerifyCompletion {
+                id,
+                generation,
+                result: result.and_then(std::convert::identity),
+            })
+        })?;
+        self.work.verifying = VerifySlot::Running;
+        Ok(())
+    }
+
     pub(super) fn start_verify(&mut self) -> Result<(), EngineError> {
         let Some((id, generation)) = self.inbox.state.torrents.verify.active() else {
             return Ok(());
         };
-        if self.work.verifying.is_some() || self.work.torrent_jobs.contains(&id) {
+        if matches!(self.work.verifying, VerifySlot::Running)
+            || self.work.torrent_jobs.contains(&id)
+        {
             return Ok(());
+        }
+        if let VerifySlot::Paused(pid, pgen, work) = std::mem::take(&mut self.work.verifying)
+            && (pid, pgen) == (id, generation)
+        {
+            if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+                self.work.verifying = VerifySlot::Paused(id, generation, work);
+                return Ok(());
+            }
+            return self.dispatch_verify(id, generation, move || Ok(work.chunk()));
         }
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return Ok(());
         };
-        let profile = self.inbox.config.profile;
-        let layout = layout_spec(entry)?;
-        let blocks = entry.torrent.blocks;
-        let piece_hashes = entry
+        let (profile, spec, blocks) = (
+            self.inbox.config.profile,
+            layout_spec(entry)?,
+            entry.torrent.blocks,
+        );
+        let hashes = entry
             .torrent
             .metainfo
             .as_ref()
-            .map_or_else(Vec::new, |meta| meta.pieces.clone());
-        self.work.disk(
-            DiskJobKind::Verify,
-            move || {
-                let layout = open_layout(layout, profile)?;
-                let work = Box::new(VerifyWork {
-                    target: VerifyTarget {
-                        torrent_id: id,
-                        verify_gen: generation,
-                        root: layout.root,
-                        profile,
-                        file_paths: layout.paths,
-                        blocks,
-                        file_pieces: layout.file_pieces,
-                        piece_hashes,
-                    },
-                    cursor: VerifyCursor::new(),
-                    files: OpenFiles::new(),
-                });
-                Ok(work.chunk())
-            },
-            move |result| {
-                super::Completion::Verify(VerifyCompletion {
-                    id,
-                    generation,
-                    result: result.and_then(std::convert::identity),
-                })
-            },
-        )?;
-        self.work.verifying = Some((id, generation));
-        Ok(())
+            .map_or_else(Vec::new, |m| m.pieces.clone());
+        self.dispatch_verify(id, generation, move || {
+            let (layout, any_found) = open_layout_checked(spec, profile)?;
+            if !any_found {
+                return Ok((None, VerifyStep::Finished));
+            }
+            let work = Box::new(VerifyWork {
+                target: VerifyTarget {
+                    torrent_id: id,
+                    verify_gen: generation,
+                    root: layout.root,
+                    profile,
+                    file_paths: layout.paths,
+                    blocks,
+                    file_pieces: layout.file_pieces,
+                    piece_hashes: hashes,
+                },
+                cursor: VerifyCursor::new(),
+                files: OpenFiles::new(),
+                buf: vec![0; VERIFY_CHUNK_SIZE],
+            });
+            Ok(work.chunk())
+        })
     }
 
-    pub(super) fn finish_verify(&mut self, complete: VerifyCompletion) {
-        self.work.verifying = None;
-        let VerifyCompletion {
-            id,
-            generation,
-            result,
-        } = complete;
-        let lifecycle = &mut self.inbox.state.torrents;
-        if !lifecycle.verify.is_current(id, generation) {
+    pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
+        self.work.verifying = VerifySlot::Idle;
+        let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
+        if !self.inbox.state.torrents.verify.is_current(id, vgen) {
             return;
         }
-        let now = self.inbox.seams.clock.now_unix();
-        let (next, step) = match result {
+        let (next, step) = match c.result {
             Ok(v) => v,
             Err(error) => {
-                let _ = lifecycle.stop(id, now, false);
+                let _ = self.inbox.state.torrents.stop(id, now, false);
                 log::warn!("Verify disk job failed: {error}");
-                self.touch_view();
-                return;
+                return self.touch_view();
             }
         };
-        if let VerifyStep::Piece(piece, passed, _) = step {
+        if next.is_none()
+            && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
+        {
+            for piece in 0..entry.torrent.blocks.piece_count() {
+                crate::torrent::verify::apply_piece_result(&mut entry.torrent, piece, false);
+            }
+            entry.torrent.mark_changed(now);
+            entry.flags.mark_dirty(&mut entry.torrent);
+        } else if let VerifyStep::Piece(piece, passed, _) = step {
             let _ = on_verify_result(
-                lifecycle,
+                &mut self.inbox.state.torrents,
                 id,
-                generation,
+                vgen,
                 VerifyResult::Piece { piece, passed },
                 now,
             );
@@ -181,30 +258,21 @@ impl SessionActor {
             let _ = on_verify_result(
                 &mut self.inbox.state.torrents,
                 id,
-                generation,
+                vgen,
                 VerifyResult::Finished,
                 now,
             );
             self.promote_queued(now);
             self.touch_view();
+            let _ = self.start_verify();
             return;
         }
-        if self
-            .work
-            .disk(
-                DiskJobKind::Verify,
-                move || next.chunk(),
-                move |r| {
-                    super::Completion::Verify(VerifyCompletion {
-                        id,
-                        generation,
-                        result: r,
-                    })
-                },
-            )
-            .is_ok()
-        {
-            self.work.verifying = Some((id, generation));
+        if let Some(work) = next {
+            if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+                self.work.verifying = VerifySlot::Paused(id, vgen, work);
+            } else {
+                let _ = self.dispatch_verify(id, vgen, move || Ok(work.chunk()));
+            }
         }
     }
 
@@ -220,80 +288,4 @@ impl SessionActor {
             self.touch_view();
         }
     }
-}
-pub(super) struct LayoutSpec {
-    base: PathBuf,
-    download_dir: Option<PathBuf>,
-    paths: Vec<PathBuf>,
-    pieces: tr_codec::geometry::FilePieceMap,
-}
-
-pub(super) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
-    let pieces = entry
-        .torrent
-        .file_pieces
-        .clone()
-        .ok_or_else(|| io::Error::other("missing file layout"))?;
-    let incomplete = entry
-        .resume
-        .incomplete_dir
-        .as_deref()
-        .filter(|path| !path.is_empty() && !crate::torrent::state::is_complete(&entry.torrent));
-    let base = incomplete
-        .or(entry.resume.download_dir.as_deref())
-        .ok_or_else(|| io::Error::other("missing download directory"))?;
-    let download_dir = incomplete
-        .and(entry.resume.download_dir.as_deref())
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from);
-    let paths = (0..pieces.file_count())
-        .map(|index| {
-            file_subpath(entry, index)
-                .map(PathBuf::from)
-                .ok_or_else(|| io::Error::other("missing torrent file path"))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(LayoutSpec {
-        base: base.into(),
-        download_dir,
-        paths,
-        pieces,
-    })
-}
-
-pub(super) fn open_layout(
-    spec: LayoutSpec,
-    profile: crate::seams::PrivacyProfile,
-) -> Result<CacheLayout, EngineError> {
-    let has_any = |dir: &ConfinedDir| {
-        spec.paths
-            .iter()
-            .any(|p| matches!(find_file(dir, p, profile), Ok(Some(_))))
-    };
-    let root = match spec
-        .download_dir
-        .as_deref()
-        .and_then(|dl| ConfinedDir::open_root(dl, profile).ok())
-    {
-        Some(dl) if has_any(&dl) => dl,
-        _ => ConfinedDir::open_root(&spec.base, profile)?,
-    };
-    let paths = spec
-        .paths
-        .into_iter()
-        .map(|p| find_file(&root, &p, profile).ok().flatten().unwrap_or(p))
-        .collect();
-    Ok(CacheLayout {
-        root,
-        file_pieces: spec.pieces,
-        paths,
-        preallocation: Default::default(),
-    })
-}
-
-pub(super) struct CheckedPiece {
-    pub(super) id: TorrentId,
-    pub(super) piece: u32,
-    pub(super) passed: bool,
-    pub(super) files: Vec<usize>,
 }

@@ -1,6 +1,5 @@
 //! Establish outbound peer links and prime the peer-wire session.
 
-use std::collections::BTreeMap;
 use std::io;
 
 use tokio::sync::oneshot;
@@ -16,45 +15,14 @@ use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::HandshakeAttempt;
 use crate::peer::io::PeerTransport;
-use crate::peer::utp::UtpConnectionId;
 use crate::peer::wire::WireOptions;
 use crate::peer::{PeerAddr, PeerConnectionId, TransportKind};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
 use crate::session::on_peer::PeerControl;
-use crate::spawner::DnsProcPool;
 use crate::torrent::TorrentId;
 
-use super::actor_network::HandshakeReady;
+pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
-
-pub(super) struct DialState {
-    proxy: Option<ProxyConfig>,
-    pub(super) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
-    pub(super) cursor: BTreeMap<PeerConnectionId, u32>,
-}
-
-impl DialState {
-    pub(super) fn new(
-        config: &crate::session::EngineConfig,
-        env: &crate::seams::EnvMode,
-    ) -> Result<Self, EngineError> {
-        let url = config
-            .raw_settings
-            .get("proxy_url")
-            .and_then(tr_codec::json::Value::as_str);
-        let proxy = ProxyConfig::from_settings(url, env)?;
-        Ok(Self {
-            proxy,
-            waiting: BTreeMap::new(),
-            cursor: BTreeMap::new(),
-        })
-    }
-}
-
-pub(super) struct DialDone {
-    pool: DnsProcPool,
-    result: Result<HandshakeReady, EngineError>,
-}
 
 impl SessionActor {
     pub(super) fn dial_peers(&mut self) {
@@ -69,28 +37,29 @@ impl SessionActor {
             .next_dial_candidates(now, 8, 30, &state.blocklist);
         let (utp_ok, tcp_ok, utp_first) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
+        let try_utp = utp_ok && self.network.dial.proxy.is_none();
         for (id, peer, _) in pick {
             let torrents = &self.inbox.state.torrents.torrents;
             let Some(entry) = torrents.get(&id).filter(|e| accepts_wire(e)) else {
                 continue;
             };
             let hash = entry.torrent.info_hash;
-            let try_utp = utp_ok && self.network.dial.proxy.is_none();
-            if utp_first
-                && try_utp
-                && let Ok(conn) = self.network.utp.connect(peer.socket_addr(), self.now_utp())
-            {
-                self.network.dial.waiting.insert(conn, (hash, peer));
+            let (now_utp, net) = (self.now_utp(), &mut self.network);
+            let mut dial_utp = || {
+                let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
+                    return false;
+                };
+                net.dial.waiting.insert(conn, (hash, peer));
+                true
+            };
+            if (utp_first && try_utp && dial_utp()) || !tcp_ok {
+                if !utp_first && !tcp_ok && try_utp {
+                    let _ = dial_utp();
+                }
                 continue;
             }
-            if tcp_ok {
-                if let Err(error) = self.dial_tcp(peer, hash) {
-                    log::debug!("Peer dial admission failed: {error}");
-                }
-            } else if try_utp
-                && let Ok(conn) = self.network.utp.connect(peer.socket_addr(), self.now_utp())
-            {
-                self.network.dial.waiting.insert(conn, (hash, peer));
+            if let Err(error) = self.dial_tcp(peer, hash) {
+                log::debug!("Peer dial admission failed: {error}");
             }
         }
     }
@@ -132,28 +101,15 @@ impl SessionActor {
         let env = self.inbox.seams.env.clone();
         self.work.spawn(async move {
             let operation = async {
-                let tls = (proxy.scheme() == ProxyScheme::Https)
-                    .then(|| SharedTlsConfig::from_env(&env))
-                    .transpose()?;
+                let tls = (proxy.scheme() == ProxyScheme::Https).then(|| SharedTlsConfig::from_env(&env)).transpose()?;
                 let addr = attempt.peer.socket_addr();
-                let transport = PeerTransport::dial_tcp(
-                    &mut pool,
-                    &addr.ip().to_string(),
-                    addr.port(),
-                    family,
-                    Some(&proxy),
-                    tls.as_ref(),
-                    Some(binds),
-                )
-                .await?;
+                let transport = PeerTransport::dial_tcp(&mut pool, &addr.ip().to_string(), addr.port(), family, Some(&proxy), tls.as_ref(), Some(binds)).await?;
                 context.run(transport, attempt, None).await
             };
             let result = tokio::select! {
                 biased;
                 _ = aborted => Err(crate::session::EngineHandleError::Closed.into()),
-                result = timeout_at(deadline, operation) => {
-                    result.unwrap_or_else(|error| Err(io::Error::other(error).into()))
-                }
+                result = timeout_at(deadline, operation) => result.unwrap_or_else(|e| Err(io::Error::other(e).into())),
             };
             Completion::Dial(Box::new(DialDone { pool, result }))
         })
@@ -176,61 +132,54 @@ impl SessionActor {
         let data = &entry.torrent;
         let mut present = Bitfield::new(data.blocks.piece_count() as usize);
         for piece in 0..data.blocks.piece_count() {
-            let span = data.blocks.block_span_for_piece(piece);
-            let (begin, end) = (span.begin as usize, span.end as usize);
-            let has_data = data.completed_blocks.count_range(begin, end) == end - begin;
-            present.set(
-                piece as usize,
-                has_data && data.checked_pieces.test(piece as usize),
-            );
+            let s = data.blocks.block_span_for_piece(piece);
+            let (b, e) = (s.begin as usize, s.end as usize);
+            let ok = data.completed_blocks.count_range(b, e) == e - b
+                && data.checked_pieces.test(piece as usize);
+            present.set(piece as usize, ok);
         }
         let interested = present.percent() < 1.0;
         let bitfield = present.raw();
-        let metadata_size = entry
-            .torrent
+        let metadata_size = data
             .metainfo
             .as_ref()
-            .filter(|meta| {
-                !meta.is_private
-                    && meta.info_dict_size > 0
-                    && meta.info_dict_size <= tr_codec::wire::MAX_METADATA_SIZE
+            .filter(|m| {
+                !m.is_private && (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(&m.info_dict_size)
             })
-            .map(|meta| meta.info_dict_size);
+            .map(|m| m.info_dict_size);
         let (options, now) = (self.wire_options(), self.now_utp());
-        let state = &mut self.inbox.state;
-        let network = &mut self.network;
+        let (state, net) = (&mut self.inbox.state, &mut self.network);
         let mut control = PeerControl {
-            manager: &mut network.manager,
+            manager: &mut net.manager,
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
         if !bitfield.is_empty() {
-            let _ = network
+            let _ = net
                 .book
                 .queue(&mut control, id, BtMsg::Bitfield(&bitfield), options, now);
         }
         if interested {
-            let _ = network
+            let _ = net
                 .book
                 .queue(&mut control, id, BtMsg::Interested, options, now);
         }
+        let extensions = LtepExtIds {
+            ut_pex: Some(1),
+            ut_metadata: Some(2),
+            ut_holepunch: None,
+        };
         let handshake = LtepHandshake {
-            listen_port: network.port.map(|port| port.get()),
+            listen_port: net.port.map(|p| p.get()),
             client_version: Some(crate::seams::VERSION.into()),
             metadata_size,
-            extensions: LtepExtIds {
-                ut_pex: Some(1),
-                ut_metadata: Some(2),
-                ut_holepunch: None,
-            },
+            extensions,
             ..LtepHandshake::default()
         };
-        if let Some(active) = network.book.get(id)
-            && let Ok(Some(frame)) = active.wire.extension_handshake(&handshake, options)
+        if let Some(a) = net.book.get(id)
+            && let Ok(Some(f)) = a.wire.extension_handshake(&handshake, options)
         {
-            let _ = network
-                .book
-                .queue_extension(&mut control, id, &frame, options, now);
+            let _ = net.book.queue_extension(&mut control, id, &f, options, now);
         }
         self.prune_utp_orphans();
     }
@@ -243,58 +192,92 @@ impl SessionActor {
         now: u64,
     ) {
         let state = &mut self.inbox.state;
-        let Some(entry) = state
-            .torrents
-            .torrents
-            .get(&torrent)
-            .filter(|entry| accepts_wire(entry))
-        else {
+        if state.blocks.used_bytes() >= super::actor_transfer::WIRE_POOL_CEILING {
+            self.work.pool_throttled = true;
+            return;
+        }
+        let torrents = &state.torrents.torrents;
+        let Some(entry) = torrents.get(&torrent).filter(|e| accepts_wire(e)) else {
             return;
         };
         let network = &mut self.network;
         let Some(active) = network.book.get(peer) else {
             return;
         };
+        let target = (1024 / network.peers_by_id.len().max(1)).clamp(6, 16);
+        let (count, pend) = (entry.torrent.blocks.block_count(), active.pieces.pending());
         if !entry.torrent.has_metadata()
             || active.wire.remote_choking
             || !network.layouts.contains_key(&torrent)
+            || count == 0
+            || entry.torrent.completed_blocks.count() >= count as usize
+            || active.inbound.availability().has_none()
+            || pend > target / 2
         {
             return;
         }
-        let count = entry.torrent.blocks.block_count();
-        if count == 0 {
-            return;
-        }
-        let cursor = network.dial.cursor.entry(peer).or_default();
         let take = active
             .wire
             .remote_request_limit
-            .min(32)
-            .saturating_sub(active.pieces.pending());
-        let requests: Vec<_> = (0..count.min(1024))
-            .map(|n| cursor.wrapping_add(n) % count)
-            .filter(|&b| !entry.torrent.completed_blocks.test(b as usize))
-            .flat_map(|b| active.pieces.requests_for_block(b))
-            .filter(|request| {
-                !active.pieces.is_pending(request)
-                    && active.inbound.availability().test(request.piece as usize)
-            })
-            .take(take)
-            .collect();
-        *cursor = cursor
-            .saturating_add(1024)
-            .checked_rem(count)
-            .unwrap_or_default();
+            .min(target)
+            .saturating_sub(pend);
+        if take == 0 {
+            return;
+        }
+        let bpp = entry.torrent.blocks.block_span_for_piece(0);
+        let step = (bpp.end - bpp.begin).max(1);
+        let c0 = (peer.0 as u32).wrapping_mul(17).wrapping_mul(step) % count;
+        let cursor = network.dial.cursor.entry(peer).or_insert(c0);
+        let peer_ids = network.book.torrent_peers(torrent);
+        let (mut last_blk, mut requests) = (None, Vec::with_capacity(take));
+        for allow_dup in [false, true] {
+            for n in 0..count {
+                if requests.len() >= take {
+                    break;
+                }
+                let b = cursor.wrapping_add(n) % count;
+                if entry.torrent.completed_blocks.test(b as usize) {
+                    continue;
+                }
+                for req in active.pieces.requests_for_block(b) {
+                    if requests.len() >= take {
+                        break;
+                    }
+                    let dup = !allow_dup
+                        && peer_ids.iter().any(|&id| {
+                            id != peer
+                                && network
+                                    .book
+                                    .get(id)
+                                    .is_some_and(|p| p.pieces.is_pending(&req))
+                        });
+                    if !dup
+                        && !active.pieces.is_pending(&req)
+                        && active.inbound.availability().test(req.piece as usize)
+                        && !requests.contains(&req)
+                    {
+                        requests.push(req);
+                        last_blk = Some(b);
+                    }
+                }
+            }
+            if !requests.is_empty() {
+                break;
+            }
+        }
+        if let Some(b) = last_blk {
+            *cursor = (b + 1) % count;
+        }
         let mut control = PeerControl {
             manager: &mut network.manager,
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
-        for request in requests {
-            let _ = network
-                .book
-                .request_download(&mut control, peer, request, options, now);
+        let _ = network
+            .book
+            .request_downloads(&mut control, peer, &requests, options, now);
+        if !self.network.utp_ids.is_empty() {
+            self.prune_utp_orphans();
         }
-        self.prune_utp_orphans();
     }
 }

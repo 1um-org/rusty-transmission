@@ -1,18 +1,28 @@
 //! Validate live configuration off the actor and commit compatible settings.
 
-use crate::net::{IpFamily, ssrf::SsrfPolicy};
-use crate::seams::EnvMode;
-use http::HeaderMap;
+use std::collections::BTreeMap;
 use std::io;
-use tr_codec::json::Value;
 
-use crate::disk::DiskJobKind;
-use crate::error::EngineError;
-use crate::session::on_io::transport_prefs;
-use crate::session::{Reply, settings};
+use http::HeaderMap;
+use tr_codec::InfoHash;
+use tr_codec::json::Value;
+use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 
 use super::actor_commands::{object, respond, udp_announce};
+use super::actor_fetch::FetchJob;
 use super::{Completion, SessionActor};
+use crate::discovery::announcer::AnnounceEvent;
+use crate::discovery::tracker_http::announce_url;
+use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpTracker};
+use crate::disk::DiskJobKind;
+use crate::error::EngineError;
+use crate::net::udp_mux::UdpProtocol;
+use crate::net::{FamilyPolicy, IpFamily, dns, ssrf::SsrfPolicy};
+use crate::seams::{EnvMode, RngMode};
+use crate::session::listeners::{UdpIngress, UdpIngressReceiver};
+use crate::session::on_io::transport_prefs;
+use crate::session::{Reply, settings};
+use crate::spawner::DnsProcPool;
 
 impl SessionActor {
     pub(super) fn session_view(&self) -> crate::view::session_view::SessionView<'_> {
@@ -102,19 +112,6 @@ impl SessionActor {
     }
 }
 
-use super::actor_fetch::FetchJob;
-use crate::discovery::announcer::AnnounceEvent;
-use crate::discovery::tracker_http::announce_url;
-use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpTracker};
-use crate::net::udp_mux::UdpProtocol;
-use crate::net::{FamilyPolicy, dns};
-use crate::seams::RngMode;
-use crate::session::listeners::{UdpIngress, UdpIngressReceiver};
-use crate::spawner::DnsProcPool;
-use std::collections::BTreeMap;
-use tr_codec::InfoHash;
-use tr_codec::wire::tracker_dht::UdpAnnounceReq;
-
 enum StopJob {
     Http(FetchJob),
     Udp(String, UdpAnnounceReq),
@@ -140,7 +137,7 @@ impl SessionActor {
             .torrents
             .torrents
             .values()
-            .filter(|entry| super::accepts_wire(entry))
+            .filter(|e| super::accepts_wire(e))
         {
             announcer.queue_event(entry.torrent.info_hash, AnnounceEvent::Stopped, now);
         }
@@ -169,11 +166,8 @@ impl SessionActor {
             };
             jobs.entry(due.tier.info_hash).or_default().push(job);
         }
-        StoppedAnnouncements {
-            jobs,
-            options,
-            rng: self.inbox.seams.rng.clone(),
-        }
+        let rng = self.inbox.seams.rng.clone();
+        StoppedAnnouncements { jobs, options, rng }
     }
 }
 
@@ -184,22 +178,29 @@ impl StoppedAnnouncements {
         dns: &mut DnsProcPool,
         mut udp: UdpIngressReceiver,
     ) {
-        for hash in active {
-            let Some(jobs) = self.jobs.remove(&hash) else {
-                continue;
-            };
-            for job in jobs {
-                match job {
-                    StopJob::Http(job) => {
-                        let _ = job.run_op(dns, None).await;
-                    }
-                    StopJob::Udp(url, request) => {
-                        let stop = self.send_udp(&url, request, dns, &mut udp);
-                        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), stop).await;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            for hash in active {
+                let Some(jobs) = self.jobs.remove(&hash) else {
+                    continue;
+                };
+                for job in jobs {
+                    let secs = std::time::Duration::from_secs(1);
+                    match job {
+                        StopJob::Http(job) => {
+                            let _ = tokio::time::timeout(secs, job.run_op(dns, None)).await;
+                        }
+                        StopJob::Udp(url, request) => {
+                            let _ = tokio::time::timeout(
+                                secs,
+                                self.send_udp(&url, request, dns, &mut udp),
+                            )
+                            .await;
+                        }
                     }
                 }
             }
-        }
+        })
+        .await;
     }
 
     async fn send_udp(
@@ -285,7 +286,7 @@ impl SessionActor {
 pub(super) fn handshake_attempt(
     peer: crate::peer::PeerAddr,
     transport: crate::peer::TransportKind,
-    hash: Option<tr_codec::InfoHash>,
+    hash: Option<InfoHash>,
 ) -> crate::peer::handshake::HandshakeAttempt {
     use crate::peer::PeerDirection::{Inbound, Outbound};
     let direction = if hash.is_some() { Outbound } else { Inbound };

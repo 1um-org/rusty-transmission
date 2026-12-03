@@ -136,10 +136,11 @@ impl Listener {
 
     async fn accept(&self) -> io::Result<Accepted> {
         match self {
-            Self::Tcp(listener) => listener
-                .accept()
-                .await
-                .map(|(stream, addr)| Accepted::Tcp(stream, addr)),
+            Self::Tcp(listener) => {
+                let (stream, addr) = listener.accept().await?;
+                let _ = stream.set_nodelay(true);
+                Ok(Accepted::Tcp(stream, addr))
+            }
             Self::Unix(listener, _) => listener
                 .accept()
                 .await

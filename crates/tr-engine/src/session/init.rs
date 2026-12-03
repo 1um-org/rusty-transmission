@@ -10,6 +10,7 @@ use nix::dir::Dir;
 use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
 use tr_codec::blocklist::{encode_v3, merge_ranges};
+use tr_codec::geometry::FilePieceMap;
 use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::parse_settings;
@@ -20,17 +21,21 @@ use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::cache::{BlockCache, BlockPool};
 use crate::disk::open_files::OpenFiles;
+use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, parse_cookies_txt};
 use crate::seams::{EngineSeams, PrivacyProfile};
+use crate::session::on_io::LayoutSpec;
+use crate::session::shutdown::CacheLayout;
 use crate::session::{EngineConfig, settings};
 use crate::stats::SessionStats;
 use crate::torrent::lifecycle::TorrentLifecycle;
 use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
+use crate::torrent::storage_loc::find_file;
 
 #[path = "init_torrents.rs"]
-mod init_torrents;
+pub(super) mod init_torrents;
 
 use init_torrents::recover_moves;
 
@@ -212,4 +217,78 @@ pub fn read_optional(
 
 fn errno(error: nix::errno::Errno) -> io::Error {
     io::Error::from_raw_os_error(error as i32)
+}
+
+#[derive(Clone)]
+pub(in crate::session) struct ReadyLayout {
+    pub(in crate::session) root_path: PathBuf,
+    pub(in crate::session) file_pieces: FilePieceMap,
+    pub(in crate::session) paths: Vec<PathBuf>,
+    pub(in crate::session) preallocation: Preallocation,
+}
+
+pub(in crate::session) fn resolve_layout(
+    spec: LayoutSpec,
+    profile: PrivacyProfile,
+) -> Result<ReadyLayout, EngineError> {
+    let (root_path, l, _) = resolve_with_root(spec, profile)?;
+    let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
+    Ok(ReadyLayout {
+        root_path,
+        file_pieces,
+        paths,
+        preallocation,
+    })
+}
+
+pub(in crate::session) fn open_layout(
+    spec: LayoutSpec,
+    profile: PrivacyProfile,
+) -> Result<CacheLayout, EngineError> {
+    open_layout_checked(spec, profile).map(|(layout, _)| layout)
+}
+
+pub(in crate::session) fn open_layout_checked(
+    spec: LayoutSpec,
+    profile: PrivacyProfile,
+) -> Result<(CacheLayout, bool), EngineError> {
+    resolve_with_root(spec, profile).map(|(_, layout, found)| (layout, found))
+}
+
+fn resolve_with_root(
+    spec: LayoutSpec,
+    profile: PrivacyProfile,
+) -> Result<(PathBuf, CacheLayout, bool), EngineError> {
+    let probe = |dir: &ConfinedDir, p: &PathBuf| find_file(dir, p, profile).ok().flatten();
+    let dl = spec.download_dir.as_deref().and_then(|d| {
+        ConfinedDir::open_root(d, profile)
+            .ok()
+            .map(|f| (d.to_path_buf(), f))
+    });
+    let (rp, root) = match dl {
+        Some((dp, fd)) if spec.paths.iter().any(|p| probe(&fd, p).is_some()) => (dp, fd),
+        _ => (
+            spec.base.clone(),
+            ConfinedDir::open_root(&spec.base, profile)?,
+        ),
+    };
+    let mut any_found = false;
+    let paths = spec
+        .paths
+        .into_iter()
+        .map(|p| match probe(&root, &p) {
+            Some(found) => {
+                any_found = true;
+                found
+            }
+            None => p,
+        })
+        .collect();
+    let layout = CacheLayout {
+        root,
+        file_pieces: spec.pieces,
+        paths,
+        preallocation: Default::default(),
+    };
+    Ok((rp, layout, any_found))
 }

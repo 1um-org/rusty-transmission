@@ -10,11 +10,12 @@ use std::time::Instant as StdInstant;
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 use tr_codec::geometry::FilePieceMap;
+use tr_codec::resume::{encode, resume_filename};
 use tr_codec::{InfoHash, Style};
 
 use crate::discovery::{dht::DhtHandle, portmap::Portmap};
 use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
-use crate::disk::lock::{ConfigLock, write_state_atomic};
+use crate::disk::lock::{ConfigLock, write_state_atomic, write_state_nosync};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
@@ -23,7 +24,6 @@ use crate::seams::EngineSeams;
 use crate::session::{CloseReport, EngineConfig, init::StartupState, settings};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::TorrentId;
-use crate::torrent::lifecycle::save_entry;
 use crate::torrent::queue::QUEUE_FILENAME;
 use crate::torrent::state::Activity;
 
@@ -247,36 +247,37 @@ fn save_session(
             return saved;
         }
         if state.torrents.stop(id, now, false).is_ok()
-            && let Some(entry) = state.torrents.torrents.get_mut(&id)
+            && let Some(e) = state.torrents.torrents.get_mut(&id)
+            && (e.torrent.dirty || e.flags.dirty_resume)
         {
-            match save_entry(entry, &state.dirs.resume, style) {
-                Ok(true) => saved.torrents += 1,
-                Ok(false) => {}
+            let payload = encode(&e.snapshot_resume(), style);
+            let name = resume_filename(&e.torrent.info_hash);
+            match write_state_nosync(&state.dirs.resume, &name, &payload) {
+                Ok(()) => {
+                    e.flags.clear_dirty(&mut e.torrent);
+                    saved.torrents += 1;
+                }
                 Err(error) => log::warn!("Saving torrent resume failed: {error}"),
             }
         }
     }
+    let _ = state.dirs.resume.sync_dir();
     if StdInstant::now() < deadline {
         let snapshot = state.stats.snapshot(clock);
         saved.stats = report_save(
             snapshot
                 .encode()
                 .map_err(EngineError::from)
-                .and_then(|bytes| {
-                    write_state_atomic(config, "stats.json", bytes.as_bytes(), false)
-                }),
+                .and_then(|b| write_state_atomic(config, "stats.json", b.as_bytes(), false)),
         );
     }
     saved
 }
 
 fn report_save(result: Result<(), EngineError>) -> bool {
-    if let Err(error) = result {
-        log::warn!("Saving session state failed: {error}");
-        false
-    } else {
-        true
-    }
+    result
+        .inspect_err(|e| log::warn!("Saving session state failed: {e}"))
+        .is_ok()
 }
 
 async fn await_disk<T>(

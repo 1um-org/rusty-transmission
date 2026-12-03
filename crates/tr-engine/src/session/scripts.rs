@@ -1,32 +1,29 @@
 //! Prepare allowlisted torrent hooks and submit them to the shared process pool.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::time::Instant;
 
 use bytes::Bytes;
 use tokio::sync::oneshot;
-use tr_codec::geometry::BlockInfo;
+use tr_codec::geometry::{BlockInfo, Span};
 use tr_codec::url::Url;
 
+use crate::disk::ConfinedDir;
 use crate::disk::cache::BlockStorage;
+use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
-use crate::peer::mgr::PeerManager;
-use crate::peer::wire::WireOptions;
-use crate::seams::{EngineSeams, HookInvocation, VERSION, load_local_zone};
+use crate::seams::{EngineSeams, HookInvocation, PrivacyProfile, VERSION, load_local_zone};
 use crate::session::EngineConfig;
-use crate::session::init::StartupState;
-use crate::session::on_io::on_block_received;
-use crate::session::on_peer::{PeerBook, PeerControl};
-use crate::session::timers::WebseedState;
+use crate::session::init::init_torrents::hash_piece;
+use crate::session::on_io::finish_checked_files;
 use crate::spawner::DnsProcPool;
+use crate::torrent::TorrentId;
+use crate::torrent::completion::file_complete;
 use crate::torrent::state::TorrentEntry;
-use crate::torrent::{TorrentId, TorrentState};
-
-use super::mediators::{WebseedTask, decode_webseed_batch};
+use crate::torrent::storage_loc::{file_subpath, file_wanted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptEvent {
@@ -65,18 +62,14 @@ pub fn submit_hook(
     current_dir: &Path,
 ) -> Result<Option<HookResult>, EngineError> {
     let (enabled, filename) = event.keys();
-    if !config.allow_scripts
-        || config.raw_settings.get(enabled).and_then(|v| v.as_bool()) != Some(true)
-    {
+    let raw = &config.raw_settings;
+    if !config.allow_scripts || raw.get(enabled).and_then(|v| v.as_bool()) != Some(true) {
         return Ok(None);
     }
     if config.profile.is_strict() && config.hook_root.is_none() {
-        return Err(EngineError::PrivacyBlocked(
-            "torrent hooks require a configured hook root".into(),
-        ));
+        return Err(EngineError::PrivacyBlocked("hook root required".into()));
     }
-    let Some(script) = config
-        .raw_settings
+    let Some(script) = raw
         .get(filename)
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
@@ -114,117 +107,192 @@ fn torrent_env(entry: &TorrentEntry, current_dir: &Path) -> BTreeMap<OsString, O
         .torrent
         .metainfo
         .as_ref()
-        .map_or_else(String::new, |meta| {
-            meta.announce_list
+        .map_or_else(String::new, |m| {
+            m.announce_list
                 .entries()
                 .iter()
-                .filter_map(|tracker| Url::parse_tracker(&tracker.announce).ok())
-                .map(|url| format!("{}:{},", url.host, url.port))
+                .filter_map(|t| Url::parse_tracker(&t.announce).ok())
+                .map(|u| format!("{}:{},", u.host, u.port))
                 .collect()
         });
-    [
-        (
-            "TR_APP_VERSION",
-            VERSION.split_whitespace().next().unwrap_or(VERSION).into(),
-        ),
-        (
-            "TR_TORRENT_BYTES_DOWNLOADED",
-            entry.resume.downloaded.unwrap_or(0).to_string().into(),
-        ),
-        ("TR_TORRENT_DIR", current_dir.as_os_str().to_owned()),
+    let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
+    let dl = entry.resume.downloaded.unwrap_or(0).to_string();
+    let dir = current_dir.as_os_str().to_owned();
+    let prio = entry.resume.bandwidth_priority.unwrap_or(0).to_string();
+    let name = entry.resume.name.as_deref().unwrap_or_default();
+    let kv: [(&str, OsString); 9] = [
+        ("TR_APP_VERSION", ver.into()),
+        ("TR_TORRENT_BYTES_DOWNLOADED", dl.into()),
+        ("TR_TORRENT_DIR", dir),
         ("TR_TORRENT_HASH", entry.torrent.info_hash.to_hex().into()),
         ("TR_TORRENT_ID", entry.torrent.id.0.to_string().into()),
         ("TR_TORRENT_LABELS", entry.resume.labels.join(",").into()),
-        (
-            "TR_TORRENT_NAME",
-            entry.resume.name.as_deref().unwrap_or_default().into(),
-        ),
-        (
-            "TR_TORRENT_PRIORITY",
-            entry
-                .resume
-                .bandwidth_priority
-                .unwrap_or(0)
-                .to_string()
-                .into(),
-        ),
+        ("TR_TORRENT_NAME", name.into()),
+        ("TR_TORRENT_PRIORITY", prio.into()),
         ("TR_TORRENT_TRACKERS", trackers.into()),
-    ]
-    .into_iter()
-    .map(|(name, value)| (OsString::from(name), value))
-    .collect()
+    ];
+    kv.into_iter()
+        .map(|(k, v)| (OsString::from(k), v))
+        .collect()
 }
 
-struct WebseedWrites(Vec<(TorrentId, u32, Bytes)>);
+pub(crate) type HashPrefixCache = BTreeMap<(u64, u32), (u64, tr_codec::crypto::Sha1Hasher)>;
 
-impl BlockStorage for WebseedWrites {
-    fn read_torrent_bytes(&mut self, _: u64, _: u64, _: &mut [u8]) -> Result<(), EngineError> {
-        Err(io::Error::other("read unsupported").into())
+pub(crate) struct CheckedPiece {
+    pub(crate) id: TorrentId,
+    pub(crate) piece: u32,
+    pub(crate) passed: bool,
+    pub(crate) files: Vec<usize>,
+}
+
+struct PieceHashItem {
+    piece: u32,
+    expected: [u8; 20],
+    byte_span: Span<u64>,
+    block_span: Span<u32>,
+    completing: Vec<(usize, PathBuf, bool)>,
+}
+
+pub(crate) struct PieceCheck {
+    blocks: BlockInfo,
+    pieces: Vec<PieceHashItem>,
+    rename: bool,
+}
+
+impl PieceCheck {
+    pub(crate) fn new(
+        entry: &TorrentEntry,
+        pieces: Vec<u32>,
+        rename: bool,
+    ) -> Result<Self, EngineError> {
+        let meta = entry
+            .torrent
+            .metainfo
+            .as_ref()
+            .ok_or_else(|| io::Error::other("missing metadata"))?;
+        let map = entry
+            .torrent
+            .file_pieces
+            .as_ref()
+            .ok_or_else(|| io::Error::other("missing file layout"))?;
+        let blocks = entry.torrent.blocks;
+        let items = pieces
+            .into_iter()
+            .map(|piece| {
+                let expected = *meta
+                    .pieces
+                    .get(piece as usize)
+                    .ok_or_else(|| io::Error::other("missing piece hash"))?;
+                let fspan = map.file_span_for_piece(piece);
+                let mut completing = Vec::new();
+                for f in fspan.begin..fspan.end {
+                    if file_complete(&entry.torrent, f) {
+                        let sub = file_subpath(entry, f)
+                            .ok_or_else(|| io::Error::other("missing file path"))?;
+                        let empty = map.byte_span_for_file(f).is_some_and(|s| s.begin == s.end)
+                            && file_wanted(entry, f);
+                        completing.push((f, PathBuf::from(sub), empty));
+                    }
+                }
+                Ok(PieceHashItem {
+                    piece,
+                    expected,
+                    byte_span: blocks.byte_span_for_piece(piece),
+                    block_span: blocks.block_span_for_piece(piece),
+                    completing,
+                })
+            })
+            .collect::<Result<Vec<_>, io::Error>>()?;
+        Ok(Self {
+            blocks,
+            pieces: items,
+            rename,
+        })
     }
 
-    fn write_torrent_bytes(&mut self, id: u64, off: u64, src: &[u8]) -> Result<(), EngineError> {
-        let block =
-            u32::try_from(off / u64::from(BlockInfo::BLOCK_SIZE)).map_err(io::Error::other)?;
-        self.0
-            .push((TorrentId(id), block, Bytes::copy_from_slice(src)));
-        Ok(())
+    pub(crate) fn run(
+        self,
+        id: TorrentId,
+        root: &ConfinedDir,
+        profile: PrivacyProfile,
+        writes: &[(u32, Bytes)],
+        scratch: (&mut Vec<u8>, &mut HashPrefixCache),
+        store: &mut dyn BlockStorage,
+    ) -> Result<Vec<CheckedPiece>, EngineError> {
+        let (scratch, hashes) = scratch;
+        let (mut failed_files, mut checked) =
+            (BTreeSet::new(), Vec::with_capacity(self.pieces.len()));
+        for item in self.pieces {
+            let partial = hashes.remove(&(id.0, item.piece));
+            let passed = hash_piece(
+                self.blocks,
+                (item.byte_span, item.block_span, &item.expected, partial),
+                id.0,
+                writes,
+                scratch,
+                store,
+            )?;
+            if !passed {
+                failed_files.extend(item.completing.iter().map(|(f, _, _)| *f));
+            }
+            checked.push((passed, item.piece, item.completing));
+        }
+        let (mut open, mut out) = (None, Vec::with_capacity(checked.len()));
+        for (passed, piece, completing) in checked {
+            let mut files = Vec::new();
+            if passed && !completing.is_empty() {
+                store.close_torrent_files(id.0);
+                let open = open.get_or_insert_with(OpenFiles::new);
+                files = finish_checked_files(
+                    id.0,
+                    root,
+                    profile,
+                    self.rename,
+                    open,
+                    completing,
+                    &failed_files,
+                )?;
+            }
+            out.push(CheckedPiece {
+                id,
+                piece,
+                passed,
+                files,
+            });
+        }
+        Ok(out)
     }
 }
 
-pub(crate) type WebseedStaged = (TorrentId, Vec<u32>, Vec<(TorrentId, u32, Bytes)>);
-
-pub(crate) fn apply_webseed_blocks(
-    task: WebseedTask,
-    result: Result<Vec<u8>, EngineError>,
-    webseeds: &mut WebseedState,
-    book: &mut PeerBook,
-    net: (&mut PeerManager, &mut StartupState, bool),
-    timing: (WireOptions, i64),
-) -> Option<WebseedStaged> {
-    let (manager, state, has_layout) = net;
-    let (options, now_ms) = timing;
-    webseeds.finish_task(&task, result.is_ok(), Instant::now());
-    let raw = result.ok()?;
-    let blocks = decode_webseed_batch(&raw).ok()?;
-    let entry = state.torrents.torrents.get_mut(&task.torrent)?;
-    if entry.torrent.state != TorrentState::Running || entry.flags.is_deleting || !has_layout {
-        return None;
-    }
-    let (mut files, mut pieces, mut cancel) = (WebseedWrites(Vec::new()), Vec::new(), Vec::new());
-    let before = entry.resume.downloaded.unwrap_or_default();
-    for (idx, data) in blocks {
-        if entry.torrent.completed_blocks.test(idx as usize) {
+pub(crate) fn absorb_piece_hashes(
+    hashes: &mut HashPrefixCache,
+    id: u64,
+    blocks: BlockInfo,
+    writes: &[(u32, Bytes)],
+    checked: &[u32],
+) {
+    for (blk, data) in writes {
+        let loc = blocks.block_loc(*blk);
+        let (span, end) = (
+            blocks.byte_span_for_piece(loc.piece),
+            loc.byte + data.len() as u64,
+        );
+        if loc.byte < span.begin || end > span.end || checked.contains(&loc.piece) {
             continue;
         }
-        if state
-            .cache
-            .write_block(&mut state.blocks, task.torrent.0, idx, data, &mut files)
-            .is_err()
+        let key = (id, loc.piece);
+        if loc.byte == span.begin {
+            if !hashes.contains_key(&key) && hashes.len() >= 256 {
+                hashes.pop_first();
+            }
+            let mut h = tr_codec::crypto::Sha1Hasher::new();
+            h.update(data);
+            hashes.insert(key, (end, h));
+        } else if let Some((next, h)) = hashes.get_mut(&key)
+            && *next == loc.byte
         {
-            break;
-        }
-        if let Ok(ready) = on_block_received(entry, idx) {
-            pieces.extend(ready);
-            cancel.push(idx);
+            h.update(data);
+            *next = end;
         }
     }
-    let delta = entry
-        .resume
-        .downloaded
-        .unwrap_or_default()
-        .saturating_sub(before);
-    if delta > 0 {
-        entry.torrent.mark_changed(now_ms / 1000);
-        state.stats.add_downloaded(delta);
-    }
-    let mut control = PeerControl {
-        manager,
-        bandwidth: &mut state.bandwidth,
-        pool: &mut state.blocks,
-    };
-    let now_u64 = now_ms.max(0) as u64;
-    for idx in cancel {
-        let _ = book.cancel_download_block(&mut control, task.torrent, idx, options, now_u64);
-    }
-    Some((task.torrent, pieces, files.0))
 }

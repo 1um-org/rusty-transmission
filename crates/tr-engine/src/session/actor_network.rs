@@ -59,7 +59,7 @@ pub(super) struct Network {
     pub(super) utp_ids: BTreeMap<PeerConnectionId, UtpConnectionId>,
     pub(super) peers_by_id: BTreeMap<PeerConnectionId, crate::torrent::TorrentId>,
     pub(super) port: Option<Port>,
-    pub(super) layouts: BTreeMap<crate::torrent::TorrentId, crate::session::shutdown::CacheLayout>,
+    pub(super) layouts: BTreeMap<crate::torrent::TorrentId, crate::session::on_io::ReadyLayout>,
     pub(super) metadata:
         BTreeMap<crate::torrent::TorrentId, (u32, crate::torrent::magnet_dl::MagnetDownload)>,
     pub(super) tracker_jobs: BTreeMap<u32, super::actor_discovery::TrackerJob>,
