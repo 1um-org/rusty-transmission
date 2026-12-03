@@ -156,6 +156,8 @@ pub fn is_valid_metadata_size(size: usize) -> bool {
 /// BEP-9 `ut_metadata` piece download state machine.
 #[derive(Debug, Clone)]
 pub struct MetadataDownload {
+    total_size: usize,
+    received: BTreeMap<usize, Vec<u8>>,
     metadata: Vec<u8>,
     pieces_needed: VecDeque<(i64, usize)>,
     piece_count: usize,
@@ -172,7 +174,9 @@ impl MetadataDownload {
         let piece_count = total_size.div_ceil(METADATA_PIECE_SIZE);
         let pieces_needed = (0..piece_count).map(|p| (0, p)).collect();
         Ok(Self {
-            metadata: vec![0; total_size],
+            total_size,
+            received: BTreeMap::new(),
+            metadata: Vec::new(),
             pieces_needed,
             piece_count,
         })
@@ -181,6 +185,7 @@ impl MetadataDownload {
     pub fn piece_count(&self) -> usize {
         self.piece_count
     }
+    /// Assembled metadata; empty until the download is complete.
     pub fn metadata(&self) -> &[u8] {
         &self.metadata
     }
@@ -191,7 +196,7 @@ impl MetadataDownload {
     pub fn piece_length(&self, piece: usize) -> Option<usize> {
         (piece < self.piece_count).then_some(())?;
         let off = piece.checked_mul(METADATA_PIECE_SIZE)?;
-        let rem = self.metadata.len().checked_sub(off)?;
+        let rem = self.total_size.checked_sub(off)?;
         Some(rem.min(METADATA_PIECE_SIZE))
     }
 
@@ -203,17 +208,16 @@ impl MetadataDownload {
         let Some(pos) = self.pieces_needed.iter().position(|n| n.1 == piece) else {
             return Ok(false);
         };
-        let off = piece.saturating_mul(METADATA_PIECE_SIZE);
-        let end = off
-            .checked_add(len)
-            .ok_or_else(|| inv("metadata overflow"))?;
-        let dst = self
-            .metadata
-            .get_mut(off..end)
-            .ok_or_else(|| inv("metadata bounds"))?;
-        dst.copy_from_slice(data);
+        self.received.insert(piece, data.to_vec());
         self.pieces_needed.remove(pos);
-        Ok(self.pieces_needed.is_empty())
+        let done = self.pieces_needed.is_empty();
+        if done {
+            self.metadata = Vec::with_capacity(self.total_size);
+            for chunk in std::mem::take(&mut self.received).into_values() {
+                self.metadata.extend_from_slice(&chunk);
+            }
+        }
+        Ok(done)
     }
 
     pub fn next_request(&mut self, now_unix: i64) -> Option<usize> {

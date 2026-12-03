@@ -101,9 +101,10 @@ fn address_policy_distinguishes_private_reserved_and_rpc_targets() -> TestResult
         private.check_target(address)?;
         compat.check_target(address)?;
     }
-    for address in ["192.0.2.1:80", "[2001:db8::1]:80"] {
+    for address in ["192.0.2.1:80", "[2606:4700::1]:80"] {
         defaults.check_target(address.parse()?)?;
     }
+    assert!(defaults.check_target("[2001:db8::1]:80".parse()?).is_err());
     Ok(())
 }
 

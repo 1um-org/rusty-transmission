@@ -25,12 +25,20 @@ const fn v6(prefix: u16, prefix_len: u8) -> IpCidr {
     }
 }
 
-const LOCAL_NETWORKS: [IpCidr; 7] = [
+const fn v6_32(hi: u16, lo: u16) -> IpCidr {
+    IpCidr {
+        addr: CodecIp::V6((((hi as u128) << 112) | ((lo as u128) << 96)).to_be_bytes()),
+        prefix_len: 32,
+    }
+}
+
+const LOCAL_NETWORKS: [IpCidr; 8] = [
     v4([0, 0, 0, 0], 8),
     v4([169, 254, 0, 0], 16),
     v4([224, 0, 0, 0], 4),
     v4([240, 0, 0, 0], 4),
     v4([255, 255, 255, 255], 32),
+    v6_32(0x2001, 0x0db8),
     v6(0xfe80, 10),
     v6(0xff00, 8),
 ];
