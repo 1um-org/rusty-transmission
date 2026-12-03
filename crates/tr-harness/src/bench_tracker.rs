@@ -242,7 +242,7 @@ pub(super) fn daemon_command(
         "--security-opt=no-new-privileges",
     ]);
     if tmpfs {
-        run.args(["--tmpfs", "/tmp:rw,size=1536m,mode=1777"]);
+        run.args(["--tmpfs", "/tmp:rw,size=1600m,mode=1777"]);
     }
     run.args(base.get_args().skip(1).filter(|arg| *arg != "--rm"));
     Ok(run)

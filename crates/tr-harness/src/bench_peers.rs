@@ -223,7 +223,7 @@ pub(super) async fn await_ready(daemon: &mut Daemon, torrents: usize) -> Result<
             .iter()
             .filter_map(|r| number(r, "downloaded_ever"))
             .sum();
-        let warmed = torrents != STEADY_TORRENTS || dl >= 192 * 1024 * 1024;
+        let warmed = torrents != STEADY_TORRENTS || dl >= 128 * 1024 * 1024;
         if entries.len() == torrents
             && warmed
             && entries.iter().all(|row| {

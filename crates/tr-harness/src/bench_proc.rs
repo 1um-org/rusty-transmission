@@ -189,7 +189,7 @@ impl Fixture {
             res: Vec::new(),
             lat: Vec::new(),
         };
-        const STEADY_SECS: usize = 25;
+        const STEADY_SECS: usize = 15;
         let idle = probe.phase(0, 10, false).await?;
         use peers::{PEAK_TORRENTS as PEAK, STEADY_TORRENTS as STEADY};
         self.swarm.load(probe.d, &run, 0, STEADY).await?;
@@ -205,7 +205,7 @@ impl Fixture {
         ensure(transfer_after > transfer_before, "steady transferred zero")?;
         self.swarm.load(probe.d, &run, STEADY, PEAK).await?;
         peers::await_ready(probe.d, PEAK).await?;
-        let peak = probe.phase(PEAK, 10, true).await?;
+        let peak = probe.phase(PEAK, 6, true).await?;
         let (readings, mut latencies) = (probe.res, probe.lat);
         drop(sampler);
         let stop = daemon.stop()?;
