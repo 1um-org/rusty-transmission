@@ -65,10 +65,13 @@ pub fn refresh_current_dir(
         .incomplete_dir
         .as_deref()
         .filter(|path| !path.is_empty());
-    if incomplete.is_some()
-        && let Some((base, _)) = find_torrent_file(entry, 0, profile)?
-    {
-        return Ok(Some(base));
+    if incomplete.is_some() {
+        // Sparse torrents may lack file 0; any existing file identifies the live directory.
+        for index in 0..file_count(entry) {
+            if let Some((base, _)) = find_torrent_file(entry, index, profile)? {
+                return Ok(Some(base));
+            }
+        }
     }
     Ok(incomplete
         .or(entry.resume.download_dir.as_deref())
@@ -213,4 +216,33 @@ fn move_files(
         set_state(&mut entry.torrent.state, TorrentState::Queued)?;
     }
     result.map_err(Into::into)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::torrent::torrent_core_tests::{TempDir, ih, meta};
+    use crate::torrent::{Torrent, TorrentId};
+
+    #[test]
+    fn refresh_finds_sparse_torrent_without_index_zero() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = TempDir::new("sparse-move")?;
+        fs::write(tmp.0.join("b.bin"), b"data")?;
+        let m = meta(
+            4,
+            "n",
+            16_384,
+            &[("a.bin", &[1u8; 8]), ("b.bin", &[2u8; 4])],
+        );
+        let torrent = Torrent::from_metainfo(TorrentId(1), m)?;
+        let mut entry = TorrentEntry::new(torrent, "/nonexistent-dl".into(), None, 0);
+        let live = tmp.0.to_string_lossy().into_owned();
+        entry.resume.incomplete_dir = Some(live.clone());
+        let found = refresh_current_dir(&entry, PrivacyProfile::UpstreamCompat)?;
+        assert_eq!(found, Some(PathBuf::from(live)));
+        assert_eq!(ih(4), entry.torrent.info_hash);
+        Ok(())
+    }
 }

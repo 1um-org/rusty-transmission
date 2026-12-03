@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use tr_codec::PeerId;
-use tr_codec::geometry::Span;
+use tr_codec::geometry::{BlockInfo, Span};
 use tr_codec::json::{Value, sanitize_non_finite_f64};
 
 use crate::peer::wire::PeerWire;
@@ -157,12 +157,38 @@ pub(super) fn completed_bytes(entry: &TorrentEntry, span: Span<u64>) -> u64 {
     }
     let first = torrent.blocks.byte_loc(span.begin).block;
     let last = torrent.blocks.byte_loc(span.end - 1).block;
-    (first..=last)
-        .filter(|&block| torrent.completed_blocks.test(block as usize))
-        .map(|block| {
-            let start = torrent.blocks.block_loc(block).byte;
-            let end = start + u64::from(torrent.blocks.block_size_at(block));
-            end.min(span.end).saturating_sub(start.max(span.begin))
-        })
-        .sum()
+    let overlap = |block: u32| -> u64 {
+        if !torrent.completed_blocks.test(block as usize) {
+            return 0;
+        }
+        let start = torrent.blocks.block_loc(block).byte;
+        let end = start + u64::from(torrent.blocks.block_size_at(block));
+        end.min(span.end).saturating_sub(start.max(span.begin))
+    };
+    if first == last {
+        return overlap(first);
+    }
+    // Interior blocks are always full-sized, so a popcount replaces the per-block loop.
+    let interior = torrent
+        .completed_blocks
+        .count_range(first as usize + 1, last as usize) as u64;
+    interior * u64::from(BlockInfo::BLOCK_SIZE) + overlap(first) + overlap(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use tr_codec::bitfield::Bitfield;
+    use tr_codec::geometry::BlockInfo;
+
+    #[test]
+    fn ten_tib_block_count_is_a_popcount_not_a_loop() {
+        let total = 10u64 << 40;
+        let Ok(info) = BlockInfo::new(total, 1 << 24) else {
+            return;
+        };
+        let mut bits = Bitfield::new(info.block_count() as usize);
+        bits.set_span(1, info.block_count() as usize - 1, true);
+        let interior = bits.count_range(2, info.block_count() as usize - 2);
+        assert_eq!(interior, info.block_count() as usize - 4);
+    }
 }

@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use tr_codec::crypto::Xoshiro256;
 
@@ -40,6 +40,10 @@ struct History(VecDeque<(i64, u64)>);
 
 impl History {
     fn add(&mut self, now_ms: i64, bytes: u64) {
+        // A backward clock step would otherwise merge every later sample into one bucket.
+        if self.0.back().is_some_and(|&(start, _)| now_ms < start) {
+            self.0.clear();
+        }
         if let Some((start, count)) = self.0.back_mut()
             && now_ms <= start.saturating_add(GRANULARITY_MS)
         {
@@ -112,10 +116,14 @@ impl BandwidthTree {
             let limit = group.limit(dir);
             group.bands.get_mut(dir).refill(limit, period_ms);
         }
-        for node in self.torrents.values_mut() {
-            node.bands
-                .get_mut(dir)
-                .refill(node.config.limits.get(dir), period_ms);
+        // Only torrents that currently own peers can grant bytes; skip the rest.
+        let active: BTreeSet<TorrentKey> = self.peers.values().map(|node| node.torrent).collect();
+        for key in &active {
+            if let Some(node) = self.torrents.get_mut(key) {
+                node.bands
+                    .get_mut(dir)
+                    .refill(node.config.limits.get(dir), period_ms);
+            }
         }
         for node in self.peers.values_mut() {
             node.bands
@@ -127,19 +135,30 @@ impl BandwidthTree {
             .then(|| rng.next_u64().ok())
             .flatten()
             .map(Xoshiro256::from_seed);
+        // Ceilings are fixed within one allocation, so compute each peer's grant once.
+        let carried: Vec<(PeerKey, Priority, u64)> = self
+            .peers
+            .iter()
+            .filter_map(|(&peer, node)| {
+                let torrent = self.torrents.get(&node.torrent)?;
+                let priority = node.config.priority.min(torrent.priority);
+                Some((peer, priority, self.clamp(peer, dir, u64::MAX)))
+            })
+            .collect();
         let mut grants = Vec::new();
         for round in [Priority::High, Priority::Normal, Priority::Low] {
             let first = grants.len();
-            grants.extend(self.peers.iter().filter_map(|(&peer, node)| {
-                let torrent = self.torrents.get(&node.torrent)?;
-                let priority = node.config.priority.min(torrent.priority);
-                (priority >= round).then(|| PeerGrant {
-                    peer,
-                    priority,
-                    round,
-                    bytes: self.clamp(peer, dir, u64::MAX),
-                })
-            }));
+            grants.extend(
+                carried
+                    .iter()
+                    .filter(|&&(_, priority, _)| priority >= round)
+                    .map(|&(peer, priority, bytes)| PeerGrant {
+                        peer,
+                        priority,
+                        round,
+                        bytes,
+                    }),
+            );
             if let (Some(bucket), Some(rng)) = (grants.get_mut(first..), &mut shuffle_rng) {
                 shuffle(bucket, rng);
             }
@@ -205,5 +224,51 @@ fn shuffle(grants: &mut [PeerGrant], rng: &mut Xoshiro256) {
     for len in (2..=grants.len()).rev() {
         let swap_with = (rng.next_u64() % len as u64) as usize;
         grants.swap(swap_with, len - 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bandwidth::{Limits, TorrentBandwidth};
+
+    #[test]
+    fn backward_hour_step_keeps_rate_bounded() {
+        let mut h = History::default();
+        let t0 = 10_000_000i64;
+        for i in 0..4 {
+            h.add(t0 + i * 100, 1_000);
+        }
+        let back = t0 - 3_600_000;
+        for i in 0..50 {
+            h.add(back + i * 10, 1_000);
+        }
+        assert!(h.0.len() <= HISTORY_BUCKETS);
+        assert!(h.speed(back + 500) <= 50_000 / 2);
+    }
+
+    #[test]
+    fn allocate_refills_only_torrents_with_peers() {
+        let mut tree = BandwidthTree::default();
+        let limited = TorrentBandwidth {
+            limits: Limits {
+                download: Some(1_000),
+                upload: None,
+            },
+            ..Default::default()
+        };
+        let (busy, idle) = (TorrentKey(1), TorrentKey(2));
+        tree.put_torrent(busy, limited.clone());
+        tree.put_torrent(idle, limited);
+        assert!(tree.set_peer_torrent(PeerKey(1), busy));
+        let grants = tree.allocate(Direction::Download, 500, &mut RngMode::Seeded(1));
+        assert!(!grants.is_empty());
+        let left = |key| {
+            tree.torrents
+                .get(&key)
+                .map(|n| n.bands.get(Direction::Download).left)
+        };
+        assert_eq!(left(busy), Some(Some(500)));
+        assert_eq!(left(idle), Some(None));
     }
 }

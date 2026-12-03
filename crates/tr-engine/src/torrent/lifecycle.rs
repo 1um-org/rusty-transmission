@@ -2,24 +2,25 @@
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::io::Read;
 
-use nix::errno::Errno;
-use nix::fcntl::OFlag;
 use tr_codec::InfoHash;
 use tr_codec::metainfo::TorrentMetainfo;
-use tr_codec::resume::{Style, encode, legacy_resume_filename, resume_filename};
+use tr_codec::resume::{Style, encode, resume_filename};
 
+use crate::disk::ConfinedDir;
 use crate::disk::lock::write_state_atomic;
-use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::{EngineError, TorrentError};
-use crate::seams::PrivacyProfile;
 use crate::torrent::queue::{QueueCandidate, QueueConfig, TorrentQueue, count_queue_free_slots};
 use crate::torrent::state::{
     Activity, TorrentEntry, VerifyState, is_complete, queue_direction, set_state,
 };
 use crate::torrent::verify::{VerifyQueue, VerifyRequest};
 use crate::torrent::{Torrent, TorrentId, TorrentState};
+
+mod resume_io;
+mod slots;
+
+pub use resume_io::read_resume_file;
 
 type TResult<T> = Result<T, TorrentError>;
 
@@ -107,7 +108,8 @@ impl TorrentLifecycle {
         now: i64,
         set_stable: bool,
     ) -> TResult<()> {
-        let (cands, cfg) = (self.queue_candidates(now), self.queue_cfg);
+        let cfg = self.queue_cfg;
+        let full = !bypass && self.start_would_queue(id, now)?;
         let e = self.entry_mut(id)?;
         if set_stable {
             e.flags.start_when_stable = true;
@@ -118,7 +120,7 @@ impl TorrentLifecycle {
                 return Ok(());
             }
             Activity::SeedWait | Activity::DownloadWait if !bypass => return Ok(()),
-            Activity::Stopped if !bypass && queue_full(&e.torrent, &cfg, &cands) => {
+            Activity::Stopped if full => {
                 set_state(&mut e.torrent.state, TorrentState::Queued)?;
                 e.flags.set_is_queued(&mut e.torrent, true);
                 return Ok(());
@@ -274,26 +276,4 @@ pub fn save_entry(e: &mut TorrentEntry, dir: &ConfinedDir, style: Style) -> TRes
     write_state_atomic(dir, &resume_filename(&e.torrent.info_hash), &payload, false)?;
     e.flags.clear_dirty(&mut e.torrent);
     Ok(true)
-}
-
-pub fn read_resume_file(
-    dir: &ConfinedDir,
-    hash: &InfoHash,
-    legacy: Option<&str>,
-    profile: PrivacyProfile,
-) -> Result<Option<Vec<u8>>, EngineError> {
-    let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
-    let extra = legacy.map(|n| legacy_resume_filename(n, hash));
-    for name in std::iter::once(resume_filename(hash)).chain(extra) {
-        match dir.open_file(&name, opts, profile) {
-            Ok((mut f, _)) => {
-                let mut b = Vec::new();
-                f.read_to_end(&mut b)?;
-                return Ok(Some(b));
-            }
-            Err(EngineError::Io(e)) if e.raw_os_error() == Some(Errno::ENOENT as i32) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(None)
 }
