@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 469,
-    "loc_budget": 81067,
+    "rs_files": 507,
+    "loc_budget": 85540,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -804,6 +804,18 @@
         {
           "path": "crates/tr-codec/tests/wire.rs",
           "loc": 165
+        },
+        {
+          "path": "crates/tr-codec/tests/hardening_codec.rs",
+          "loc": 107
+        },
+        {
+          "path": "crates/tr-codec/tests/hardening_codec/bench_budget.rs",
+          "loc": 72
+        },
+        {
+          "path": "crates/tr-codec/tests/hardening_codec/resume_compat.rs",
+          "loc": 112
         }
       ],
       "owns_non_rust": [],
@@ -2456,6 +2468,118 @@
         {
           "path": "crates/tr-engine/tests/privacy_profiles/session.rs",
           "loc": 300
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale.rs",
+          "loc": 22
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/announcer.rs",
+          "loc": 81
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/common.rs",
+          "loc": 55
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/open_files.rs",
+          "loc": 125
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/queue.rs",
+          "loc": 118
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/resume.rs",
+          "loc": 89
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/tib_refill.rs",
+          "loc": 203
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/tib_view.rs",
+          "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/tib_wishlist.rs",
+          "loc": 119
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial.rs",
+          "loc": 28
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/addr_policy.rs",
+          "loc": 158
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/engine_rst.rs",
+          "loc": 172
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/handshakes.rs",
+          "loc": 73
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/magnet.rs",
+          "loc": 133
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/peer_uploads.rs",
+          "loc": 231
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/strikes.rs",
+          "loc": 145
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/upload_credit.rs",
+          "loc": 103
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/utp_isolation.rs",
+          "loc": 74
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/utp_pair.rs",
+          "loc": 119
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/utp_throughput.rs",
+          "loc": 112
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos.rs",
+          "loc": 23
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/boot.rs",
+          "loc": 157
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/cache.rs",
+          "loc": 132
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/clock.rs",
+          "loc": 192
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/common.rs",
+          "loc": 139
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/dnd.rs",
+          "loc": 208
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/dnd_peer.rs",
+          "loc": 173
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/enospc.rs",
+          "loc": 148
         }
       ],
       "owns_non_rust": [],
@@ -2883,6 +3007,34 @@
         {
           "path": "crates/transmission-daemon/tests/common/mod.rs",
           "loc": 250
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon.rs",
+          "loc": 16
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/boot.rs",
+          "loc": 68
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/rpc_access.rs",
+          "loc": 109
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/rpc_limits.rs",
+          "loc": 130
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/sighup.rs",
+          "loc": 86
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/support.rs",
+          "loc": 157
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/watch.rs",
+          "loc": 89
         }
       ],
       "owns_non_rust": [],

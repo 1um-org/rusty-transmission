@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`213` `.rs` files, `36,853`L total). For `crates/tr-engine` (`256`
-`.rs` / `44,214`L) and the Grand Workspace Rollup (`469` `.rs` / `81,067`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`223` `.rs` files, `37,799`L total). For `crates/tr-engine` (`284`
+`.rs` / `47,741`L) and the Grand Workspace Rollup (`507` `.rs` / `85,540`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -16,9 +16,9 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
   `mod.rs`, `02-architecture/tree-*.md`, and `05-waves/task-dag.json` in the same commit, and re-runs
   `cargo xtask check` + `cargo xtask check-dag`.
 
-## 1. `crates/tr-codec` (`48` src + `16` unit + `12` integ = `76` `.rs`, `12,274`L, `W1`)
+## 1. `crates/tr-codec` (`48` src + `16` unit + `15` integ = `79` `.rs`, `12,565`L, `W1`)
 
-`tests/` (`12` `.rs`) holds `9` parity integration suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
+`tests/` (`15` `.rs`) holds `10` parity/hardening suites plus `tests/common/mod.rs` (universal `asset`/`fixture`
 accessors called by every `mod common;` importer; suite-specific helpers live in `tests/<suite>.rs`, and suites not
 needing assets omit `mod common;` to satisfy `dead-code-ban`).
 
@@ -100,12 +100,15 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/compat/table_tests.rs` | Unit: Tr4 table & key roundtrip (H1) | 50 |
 | `src/metainfo/announce_cap_tests.rs` | Unit: 256-tracker cap & dedup (H1) | 23 |
 | `src/metainfo/torrent/tests.rs` | Unit: piece length overflow guard (H1) | 18 |
-| **Subtotal (`76` files)** | **`48` src (`8,093`L) + `16` unit (`2,236`L) + `12` integ (`1,945`L)** | **12,274** |
+| `tests/hardening_codec.rs` | Integ: F-01..F-03 bitfield/piece/announce hardening (H3) | 107 |
+| `tests/hardening_codec/bench_budget.rs` | Integ: F-04 bencode decode node budget caps (H3) | 72 |
+| `tests/hardening_codec/resume_compat.rs` | Integ: F-05..F-06 10 TiB resume & Tr4 table compat (H3) | 112 |
+| **Subtotal (`79` files)** | **`48` src (`8,093`L) + `16` unit (`2,236`L) + `15` integ (`2,236`L)** | **12,565** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `15` unit + `7` integ = `57` `.rs`, `9,053`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `15` unit + `14` integ = `64` `.rs`, `9,708`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -168,7 +171,14 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/server/tests.rs` | Unit: RPC per-IP cap & 15s write timeout (H1) | 58 |
 | `src/run_boot_tests.rs` | Unit: boot load_torrents wiring (H1) | 63 |
 | `src/watchdir/cache_tests.rs` | Unit: watchdir symlink & mtime cache (H1) | 81 |
-| **Subtotal (`57` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `7` integ (`1,415`L)** | **9,053** |
+| `tests/hardening_daemon.rs` | Integ: daemon hardening suite root (H3) | 16 |
+| `tests/hardening_daemon/boot.rs` | Integ: boot load_torrents restore (H3) | 68 |
+| `tests/hardening_daemon/rpc_access.rs` | Integ: RPC ACL, per-IP cap, OPTIONS, /64 auth (H3) | 109 |
+| `tests/hardening_daemon/rpc_limits.rs` | Integ: RPC 48M add, depth/batch, gzip (H3) | 130 |
+| `tests/hardening_daemon/sighup.rs` | Integ: SIGHUP 0-byte config & peer_port rebind (H3) | 86 |
+| `tests/hardening_daemon/support.rs` | Integ: daemon hardening test harness helpers (H3) | 157 |
+| `tests/hardening_daemon/watch.rs` | Integ: watchdir symlink & failed-file cache (H3) | 89 |
+| **Subtotal (`64` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `14` integ (`2,070`L)** | **9,708** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

@@ -53,7 +53,7 @@ fn ten_thousand_torrents_with_tiers_tick_fast_and_drain() -> TestResult {
     }
     assert_eq!(seen.len(), N as usize);
     assert!(ticks > 1 && ticks < 200, "ticks={ticks}");
-    assert!(MAX_ANNOUNCES_PER_TICK < 500);
+    const { assert!(MAX_ANNOUNCES_PER_TICK < 500) };
     // Everything is now scheduled in the future: an immediate tick announces nothing.
     assert!(announcer.tick(NOW).announces.is_empty());
     assert!(
