@@ -22,6 +22,9 @@ use crate::torrent::TorrentId;
 mod actor_dial_pieces;
 #[path = "actor_dial_refill.rs"]
 mod actor_dial_refill;
+#[path = "actor_dial_select.rs"]
+mod actor_dial_select;
+pub(super) use actor_dial_pieces::WantPlan;
 pub(super) use actor_dial_pieces::wanted_pieces;
 use actor_dial_pieces::wants_more;
 

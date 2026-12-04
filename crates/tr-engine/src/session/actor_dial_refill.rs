@@ -8,7 +8,7 @@ use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 
 use super::actor_dial_pieces::with_plan;
-use crate::session::actor_dial_select::{SelectCtx, select_pieces};
+use super::actor_dial_select::{SelectCtx, select_pieces};
 use crate::session::actor::{SessionActor, accepts_wire};
 
 /// Default local `reqq` when settings do not configure one.
@@ -73,7 +73,7 @@ impl SessionActor {
         let book = &network.book;
         let sequential = (entry.resume.sequential_download == Some(true))
             .then(|| entry.resume.sequential_download_from_piece.unwrap_or(0));
-        let candidates = with_plan(torrent, entry, |plan| {
+        let candidates = with_plan(&mut network.dial.want_plans, torrent, entry, |plan| {
             if plan.wanted_blocks == 0 {
                 return Vec::new();
             }
@@ -91,11 +91,17 @@ impl SessionActor {
             select_pieces(&ctx, |p| {
                 peer_ids
                     .iter()
-                    .filter(|&&id| book.get(id).is_some_and(|o| o.inbound.availability().test(p)))
+                    .filter(|&&id| {
+                        book.get(id)
+                            .is_some_and(|o| o.inbound.availability().test(p))
+                    })
                     .count() as u32
             })
         });
         if candidates.is_empty() {
+            if pieces > 4096 {
+                *cursor = cursor.wrapping_add(4096) % pieces;
+            }
             return;
         }
         let (mut last, mut requests) = (None, Vec::with_capacity(take));

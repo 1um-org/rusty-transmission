@@ -1,6 +1,5 @@
 //! Piece-level wanted/have views used by the peer wire (no per-block scans).
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use tr_codec::bitfield::Bitfield;
@@ -45,10 +44,6 @@ pub(crate) struct WantPlan {
 
 const MAX_CACHED_PLANS: usize = 256;
 
-thread_local! {
-    static PLANS: RefCell<BTreeMap<TorrentId, WantPlan>> = const { RefCell::new(BTreeMap::new()) };
-}
-
 fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
     let torrent = &entry.torrent;
     let pieces = torrent.blocks.piece_count() as usize;
@@ -59,9 +54,18 @@ fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
             if entry.resume.dnd.get(index).copied().unwrap_or(false) || file.length == 0 {
                 continue;
             }
-            let (begin, end) = (file.begin_piece as usize, (file.end_piece as usize).min(pieces));
+            let (begin, end) = (
+                file.begin_piece as usize,
+                (file.end_piece as usize).min(pieces),
+            );
             wanted.set_span(begin, end, true);
-            let tier = match entry.resume.file_priorities.get(index).copied().unwrap_or(0) {
+            let tier = match entry
+                .resume
+                .file_priorities
+                .get(index)
+                .copied()
+                .unwrap_or(0)
+            {
                 p if p > 0 => 2,
                 p if p < 0 => 0,
                 _ => 1,
@@ -76,25 +80,35 @@ fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
         let span = torrent.blocks.block_span_for_piece(p as u32);
         wanted_blocks += u64::from(span.end.saturating_sub(span.begin));
     }
-    WantPlan { key, pieces, wanted, tiers, wanted_blocks }
+    WantPlan {
+        key,
+        pieces,
+        wanted,
+        tiers,
+        wanted_blocks,
+    }
 }
 
 /// Runs `f` over the cached plan, rebuilding only when a DND or priority epoch changed.
-pub(crate) fn with_plan<R>(id: TorrentId, entry: &TorrentEntry, f: impl FnOnce(&WantPlan) -> R) -> R {
+pub(crate) fn with_plan<R>(
+    plans: &mut BTreeMap<TorrentId, WantPlan>,
+    id: TorrentId,
+    entry: &TorrentEntry,
+    f: impl FnOnce(&WantPlan) -> R,
+) -> R {
     let key = (entry.flags.dnd_epoch, entry.flags.priority_epoch);
     let pieces = entry.torrent.blocks.piece_count() as usize;
-    PLANS.with(|cell| {
-        let mut plans = cell.borrow_mut();
-        if plans.len() > MAX_CACHED_PLANS && !plans.contains_key(&id) {
-            plans.clear();
-        }
-        let stale = plans.get(&id).is_none_or(|p| p.key != key || p.pieces != pieces);
-        if stale {
-            plans.insert(id, build_plan(entry, key));
-        }
-        match plans.get(&id) {
-            Some(plan) => f(plan),
-            None => f(&build_plan(entry, key)),
-        }
-    })
+    if plans.len() > MAX_CACHED_PLANS && !plans.contains_key(&id) {
+        plans.clear();
+    }
+    let stale = plans
+        .get(&id)
+        .is_none_or(|p| p.key != key || p.pieces != pieces);
+    if stale {
+        plans.insert(id, build_plan(entry, key));
+    }
+    match plans.get(&id) {
+        Some(plan) => f(plan),
+        None => f(&build_plan(entry, key)),
+    }
 }

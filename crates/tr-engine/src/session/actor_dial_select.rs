@@ -52,7 +52,12 @@ pub(crate) fn select_pieces(ctx: &SelectCtx<'_>, swarm_count: impl Fn(usize) -> 
         }
         let tier = ctx.tiers.get(p as usize).copied().unwrap_or(1);
         // Sort ascending: higher tier first, partial first, rarest first, then rotation.
-        let key = (2 - tier.min(2), !is_partial(ctx, p), swarm_count(p as usize), n);
+        let key = (
+            2 - tier.min(2),
+            !is_partial(ctx, p),
+            swarm_count(p as usize),
+            n,
+        );
         keyed.push((key, p));
     }
     keyed.sort_unstable();

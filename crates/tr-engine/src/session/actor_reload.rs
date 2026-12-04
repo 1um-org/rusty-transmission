@@ -2,11 +2,9 @@
 
 //! Apply reload settings and read local blocklists through the disk pool.
 
-use std::collections::BTreeMap;
-use std::io;
+use std::{collections::BTreeMap, io};
 
-use tr_codec::InfoHash;
-use tr_codec::json::Value;
+use tr_codec::{InfoHash, json::Value};
 
 use crate::bandwidth::GroupUpdate;
 use crate::discovery::blocklist::Blocklist;
@@ -15,8 +13,7 @@ use crate::error::EngineError;
 use crate::net::bind::BindAddresses;
 use crate::net::ip_cache::{IpCache, IpQuery};
 use crate::net::proxy::ProxyConfig;
-use crate::peer::utp::UtpConnectionId;
-use crate::peer::{PeerAddr, PeerConnectionId};
+use crate::peer::{PeerAddr, PeerConnectionId, utp::UtpConnectionId};
 use crate::session::init::load_blocklist;
 use crate::session::on_io::{on_piece_failed, run_done_hook};
 use crate::session::on_peer::PeerControl;
@@ -26,6 +23,7 @@ use crate::torrent::state::is_complete;
 use crate::torrent::verify::apply_piece_result;
 
 use super::actor_commands::{object, respond};
+use super::actor_dial::WantPlan;
 use super::actor_local::LocalCompletion;
 use super::actor_network::HandshakeReady;
 use super::actor_peer::torrent_changed;
@@ -35,6 +33,7 @@ pub(super) struct DialState {
     pub(super) proxy: Option<ProxyConfig>,
     pub(super) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
     pub(super) cursor: BTreeMap<PeerConnectionId, u32>,
+    pub(super) want_plans: BTreeMap<crate::torrent::TorrentId, WantPlan>,
 }
 
 impl DialState {
@@ -48,6 +47,7 @@ impl DialState {
             proxy,
             waiting: BTreeMap::new(),
             cursor: BTreeMap::new(),
+            want_plans: BTreeMap::new(),
         })
     }
 }
