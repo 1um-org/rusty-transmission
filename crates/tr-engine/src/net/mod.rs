@@ -8,6 +8,7 @@ pub mod http_fetch;
 pub mod http_pool;
 pub mod ip_cache;
 pub mod proxy;
+mod proxy_socks;
 pub mod ssrf;
 pub mod tls;
 mod udp_errors;

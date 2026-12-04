@@ -33,6 +33,9 @@ pub(super) async fn collect_response(
 ) -> Result<Response<BoundedBody>, EngineError> {
     let (parts, mut body) = response.into_parts();
     let mut data = Vec::new();
+    if kind == ResponseKind::Webseed && parts.status == StatusCode::OK {
+        return Err(invalid_data("webseed ignored the range request (HTTP 200)"));
+    }
     if !is_redirect(parts.status) {
         if declared_too_large(&parts.headers, kind.cap()) {
             return Err(too_large(kind.cap()).into());

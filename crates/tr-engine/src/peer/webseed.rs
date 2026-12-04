@@ -13,8 +13,9 @@ use tr_codec::metainfo::TorrentFile;
 use tr_codec::url::percent_encode;
 
 use crate::error::EngineError;
+use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{ByteRange, CookieEntry, FetchOptions, fetch};
+use crate::net::http_fetch::{ByteRange, CookieEntry, FetchOptions, fetch_kind};
 use crate::net::ssrf::AllowedUrl;
 use crate::seams::PrivacyProfile;
 use crate::spawner::DnsProcPool;
@@ -244,7 +245,7 @@ impl HttpWebseedFetch<'_, '_> {
             start,
             end_inclusive: end,
         };
-        let response = fetch(
+        let response = fetch_kind(
             self.client,
             self.dns,
             FetchOptions {
@@ -255,12 +256,11 @@ impl HttpWebseedFetch<'_, '_> {
                 profile: self.profile,
                 now_unix: self.now_unix,
             },
+            ResponseKind::Webseed,
         )
         .await?;
-        let content_range = response
-            .headers()
-            .get(CONTENT_RANGE)
-            .and_then(|value| value.to_str().ok());
+        let content_range = response.headers().get(CONTENT_RANGE);
+        let content_range = content_range.and_then(|value| value.to_str().ok());
         if response.status() != StatusCode::PARTIAL_CONTENT
             || response.body().len() != length as usize
             || !matches_range(content_range, range)

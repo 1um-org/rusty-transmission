@@ -86,8 +86,8 @@ impl HttpClient<'_> {
             self.connect_via_proxy(pool, proxy, &target.host_wo_brackets, target.port)
                 .await?
         } else {
-            let address = self.direct_address(pool, url, redirected).await?;
-            Box::new(connect_tcp(address, self.bind).await?) as Transport
+            let addresses = self.direct_addresses(pool, url, redirected).await?;
+            Box::new(connect_any(addresses, self.bind).await?) as Transport
         };
         if target.scheme == "https" {
             Ok(Box::new(
@@ -100,12 +100,12 @@ impl HttpClient<'_> {
         }
     }
 
-    async fn direct_address(
+    async fn direct_addresses(
         &self,
         pool: &mut DnsProcPool,
         url: &AllowedUrl,
         redirected: bool,
-    ) -> Result<SocketAddr, EngineError> {
+    ) -> Result<Vec<SocketAddr>, EngineError> {
         let addresses = match url.literal_socket_addr() {
             Some(address) => vec![address],
             None => {
@@ -119,6 +119,7 @@ impl HttpClient<'_> {
             }
         };
         let mut denied = None;
+        let mut permitted = Vec::new();
         for address in addresses {
             let check = if redirected {
                 self.policy.check_redirect_target(url, address)
@@ -126,13 +127,16 @@ impl HttpClient<'_> {
                 self.policy.check_target(address)
             };
             match check {
-                Ok(()) => return Ok(address),
+                Ok(()) => permitted.push(address),
                 Err(error) => denied = Some(error),
             }
         }
-        Err(denied.unwrap_or_else(|| {
-            io::Error::new(ErrorKind::NotFound, "no permitted HTTP address").into()
-        }))
+        if permitted.is_empty() {
+            return Err(denied.unwrap_or_else(|| {
+                io::Error::new(ErrorKind::NotFound, "no permitted HTTP address").into()
+            }));
+        }
+        Ok(permitted)
     }
 
     async fn connect_via_proxy(
@@ -147,13 +151,22 @@ impl HttpClient<'_> {
         } else {
             FamilyPolicy::V4Only
         };
-        let first = resolve(pool, proxy.host(), proxy.port(), self.ipv6_enabled)
-            .await?
-            .into_iter()
-            .next()
-            .ok_or_else(|| EngineError::ProxyRejected("no proxy address".into()))?;
-        self.policy.check_target(first)?;
-        let mut stream = proxy.connect_proxy(first, family, self.bind).await?;
+        // The configured proxy is operator-chosen: no SSRF check on its own address.
+        let addresses = resolve(pool, proxy.host(), proxy.port(), self.ipv6_enabled).await?;
+        let mut last = None;
+        let mut connected = None;
+        for address in addresses {
+            match proxy.connect_proxy(address, family, self.bind).await {
+                Ok(stream) => {
+                    connected = Some(stream);
+                    break;
+                }
+                Err(error) => last = Some(error),
+            }
+        }
+        let mut stream = connected.ok_or_else(|| {
+            last.unwrap_or_else(|| EngineError::ProxyRejected("no proxy address".into()))
+        })?;
         if proxy.scheme() == ProxyScheme::Https {
             let mut stream = self.tls()?.connect(proxy.host(), stream).await?;
             proxy.handshake_tls(&mut stream, host, port).await?;
@@ -169,6 +182,21 @@ impl HttpClient<'_> {
             io::Error::new(ErrorKind::InvalidInput, "TLS configuration is required").into()
         })
     }
+}
+
+/// Tries each address in resolver order; the last error is returned only if all fail.
+pub(super) async fn connect_any(
+    addresses: Vec<SocketAddr>,
+    bind: Option<BindAddresses>,
+) -> Result<tokio::net::TcpStream, EngineError> {
+    let mut last = None;
+    for address in addresses {
+        match connect_tcp(address, bind).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| io::Error::new(ErrorKind::NotFound, "no HTTP address").into()))
 }
 
 pub(super) fn build_request(

@@ -123,33 +123,65 @@ fn ip_cache_refuses_reserved_and_mapped_addresses() -> TestResult {
 }
 
 #[test]
-fn literal_proxy_addresses_go_through_the_ssrf_policy() -> TestResult {
-    let policy = SsrfPolicy::new(COMPAT, None, false, 9091, &empty_env())?;
+fn configured_proxy_literals_bypass_ssrf_but_targets_stay_checked() -> TestResult {
+    let policy = SsrfPolicy::new(STRICT, None, false, 9091, &empty_env())?;
+    assert!(blocked(policy.check_target("169.254.169.254:80".parse()?)));
+    assert!(blocked(policy.check_target("127.0.0.1:80".parse()?)));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .max_blocking_threads(2)
         .build()?;
     runtime.block_on(async {
-        for proxy in [
-            "http://169.254.169.254:3128",
-            "http://[::ffff:255.255.255.255]:3128",
-            "http://240.0.0.1:3128",
-        ] {
-            let label = proxy;
-            let proxy = ProxyConfig::parse(proxy)?;
-            let client = HttpClient {
-                tls: None,
-                proxy: Some(&proxy),
-                policy: &policy,
-                bind: None,
-                ipv6_enabled: true,
-                timeout: Duration::from_secs(2),
-            };
-            let url = AllowedUrl::parse("http://example.test/")?;
-            let mut pool = DnsProcPool::new(2);
-            let result = client.get(&mut pool, &url, HeaderMap::new(), false).await;
-            assert!(blocked(result), "{label}");
-        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let port = listener.local_addr()?.port();
+        let serve = async {
+            let (mut stream, _) = listener.accept().await?;
+            let mut buf = [0u8; 512];
+            let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut buf).await?;
+            tokio::io::AsyncWriteExt::write_all(&mut stream, b"HTTP/1.1 502 Bad\r\n\r\n").await
+        };
+        let proxy = ProxyConfig::parse(&format!("http://127.0.0.1:{port}"))?;
+        let client = HttpClient {
+            tls: None,
+            proxy: Some(&proxy),
+            policy: &policy,
+            bind: None,
+            ipv6_enabled: false,
+            timeout: Duration::from_secs(2),
+        };
+        let url = AllowedUrl::parse("http://example.test/")?;
+        let mut pool = DnsProcPool::new(2);
+        let joined = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(serve, client.get(&mut pool, &url, HeaderMap::new(), false))
+        })
+        .await?;
+        let (served, result) = joined;
+        served?;
+        assert!(result.is_err() && !blocked(result));
+        Ok(())
+    })
+}
+
+#[test]
+fn connect_any_falls_back_when_first_address_refuses() -> TestResult {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let dead = {
+            let tmp = std::net::TcpListener::bind("127.0.0.1:0")?;
+            tmp.local_addr()?
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let live = listener.local_addr()?;
+        let stream = super::http_client::connect_any(vec![dead, live], None).await?;
+        assert_eq!(stream.peer_addr()?, live);
+        assert!(
+            super::http_client::connect_any(vec![dead], None)
+                .await
+                .is_err()
+        );
+        assert!(super::http_client::connect_any(vec![], None).await.is_err());
         Ok(())
     })
 }

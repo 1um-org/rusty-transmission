@@ -11,8 +11,9 @@ use tr_codec::wire::tracker_dht::UdpEvent;
 use tr_codec::{BoundedBody, CodecError, CompactAddr, InfoHash};
 
 use crate::error::EngineError;
+use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
+use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind};
 use crate::seams::PrivacyProfile;
 use crate::spawner::DnsProcPool;
 
@@ -100,7 +101,7 @@ impl TrackerHttp<'_, '_> {
     }
 
     async fn fetch(&self, pool: &mut DnsProcPool, url: &str) -> Result<BoundedBody, EngineError> {
-        let response = fetch(
+        let response = fetch_kind(
             self.client,
             pool,
             FetchOptions {
@@ -111,6 +112,7 @@ impl TrackerHttp<'_, '_> {
                 profile: self.profile,
                 now_unix: self.now_unix,
             },
+            ResponseKind::Announce,
         )
         .await?;
         if response.status() != StatusCode::OK {

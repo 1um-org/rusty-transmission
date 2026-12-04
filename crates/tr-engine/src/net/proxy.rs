@@ -10,6 +10,7 @@ use crate::error::EngineError;
 use crate::seams::EnvMode;
 
 use super::bind::{BindAddresses, connect_tcp};
+use super::proxy_socks::socks5_connect;
 use super::{FamilyPolicy, IpFamily};
 
 const MAX_CONNECT_HEADER: usize = 16 * 1024;
@@ -209,10 +210,7 @@ async fn socks5h(
             return Err(rejected("SOCKS5 credentials rejected"));
         }
     }
-    let mut request = vec![5, 1, 0, 3, host.len() as u8];
-    request.extend_from_slice(host.as_bytes());
-    request.extend_from_slice(&port.to_be_bytes());
-    stream.write_all(&request).await?;
+    stream.write_all(&socks5_connect(host, port)).await?;
     stream.flush().await?;
     let mut reply = [0; 4];
     stream.read_exact(&mut reply).await?;

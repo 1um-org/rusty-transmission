@@ -129,3 +129,31 @@ fn fetch_kind_enforces_the_kind_cap() -> TestResult {
         Ok(())
     })
 }
+
+#[test]
+fn webseed_fails_fast_on_http_200_with_small_body() -> TestResult {
+    runtime()?.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://{}/small", listener.local_addr()?);
+        let serve = async {
+            let (stream, _) = listener.accept().await?;
+            let mut stream = BufReader::new(stream);
+            read_request(&mut stream).await?;
+            let head = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcd";
+            stream.get_mut().write_all(head.as_bytes()).await
+        };
+        let policy = policy()?;
+        let mut pool = DnsProcPool::new(2);
+        let http = client(&policy);
+        let (served, result) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(
+                serve,
+                fetch_kind(&http, &mut pool, options(&url), ResponseKind::Webseed)
+            )
+        })
+        .await?;
+        served?;
+        assert!(result.is_err());
+        Ok(())
+    })
+}
