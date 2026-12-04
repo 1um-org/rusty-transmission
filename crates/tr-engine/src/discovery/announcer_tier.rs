@@ -94,6 +94,7 @@ pub(super) struct Tier {
     pub(super) done: bool,
     pub(super) transferred: u64,
     pub(super) due_key: Option<i64>,
+    pub(super) last_error: Option<String>,
 }
 
 impl Tier {

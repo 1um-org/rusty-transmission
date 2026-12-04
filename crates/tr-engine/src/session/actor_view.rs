@@ -124,7 +124,10 @@ impl SessionActor {
                 let has_more =
                     matched.len() > offset.saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE);
                 let slice = matched.get(offset.min(end)..end).unwrap_or(&[]);
-                let views = self.torrent_views(slice, &dir, limit_defaults, need, lazy);
+                let scratch = self.view_scratches(slice, lazy);
+                let peers = self.peer_view_rows(&scratch);
+                let views =
+                    self.torrent_views(slice, (&scratch, &peers), &dir, limit_defaults, need, lazy);
                 let mut page = torrent_get_page(
                     &all,
                     TorrentGetMode::SyncSnapshot,
@@ -142,7 +145,16 @@ impl SessionActor {
                 Ok(page)
             }
             TorrentGetMode::SyncSnapshot => {
-                let views = self.torrent_views(&matched, &dir, limit_defaults, need, lazy);
+                let scratch = self.view_scratches(&matched, lazy);
+                let peers = self.peer_view_rows(&scratch);
+                let views = self.torrent_views(
+                    &matched,
+                    (&scratch, &peers),
+                    &dir,
+                    limit_defaults,
+                    need,
+                    lazy,
+                );
                 let mut page = torrent_get_page(&all, mode, self.revision, now, &views, &[])?;
                 if recent {
                     removed_of(&mut page);
@@ -262,3 +274,5 @@ mod tests;
 mod actor_view_metrics;
 #[path = "actor_view_row.rs"]
 mod actor_view_row;
+#[path = "actor_view_scratch.rs"]
+mod actor_view_scratch;

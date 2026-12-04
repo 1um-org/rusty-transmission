@@ -19,6 +19,12 @@ pub(super) struct Lazy {
     metadata: bool,
     finished: bool,
     peer_limit: bool,
+    pub(super) peers: bool,
+    pub(super) trackers: bool,
+    pub(super) availability: bool,
+    pub(super) error: bool,
+    pub(super) desired: bool,
+    pub(super) announce_time: bool,
 }
 
 impl Lazy {
@@ -31,6 +37,12 @@ impl Lazy {
             metadata: has(&["metadata_percent_complete"]),
             finished: has(&["is_finished"]),
             peer_limit: has(&["peer_limit", "max_connected_peers"]),
+            peers: has(&["peers"]),
+            trackers: has(&["tracker_stats"]),
+            availability: has(&["availability"]),
+            error: has(&["error", "error_string"]),
+            desired: has(&["desired_available"]),
+            announce_time: has(&["manual_announce_time"]),
         }
     }
 }

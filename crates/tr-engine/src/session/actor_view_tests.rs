@@ -263,3 +263,31 @@ async fn set_files_unwanted_updates_dnd_mask_and_emits_changed() -> TestResult {
     assert!(entry.flags.dirty_resume);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn runtime_fields_are_wired_for_idle_torrent() -> TestResult {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _dir) = actor(&clock)?;
+    add(&mut actor, 1, &[16_384, 16_384], 1)?;
+    let names = ["peers", "tracker_stats", "availability", "error_string"];
+    let fields = [
+        names.as_slice(),
+        &["desired_available", "manual_announce_time"],
+    ]
+    .concat();
+    let ids = TorrentGetIds::All;
+    let fields = fields.iter().map(|f| (*f).to_owned()).collect();
+    let get = TorrentGetReq {
+        ids,
+        fields,
+        format: TorrentGetFormat::Object,
+    };
+    let page = actor.torrent_get(&get, TorrentGetMode::SyncSnapshot)?;
+    let row = page.rows.first().ok_or("row")?;
+    assert_eq!(row.get("peers"), Some(&Value::Array(Vec::new())));
+    assert_eq!(row.get("availability"), Some(&Value::from(vec![0, 0])));
+    assert_eq!(row.get("desired_available"), Some(&Value::from(0u64)));
+    assert_eq!(row.get("manual_announce_time"), Some(&Value::from(0i64)));
+    assert_eq!(row.get("error_string"), Some(&Value::from("")));
+    Ok(())
+}

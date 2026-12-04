@@ -15,6 +15,7 @@ mod announcer_tier;
 use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
 mod sched;
+mod stats;
 #[cfg(test)]
 mod tests;
 
@@ -219,8 +220,12 @@ impl Announcer {
         }
         tier.announcing = None;
         match result {
-            Ok(update) => tier.announce_success(request.event, update, now, self.scrape_paused),
+            Ok(update) => {
+                tier.last_error = None;
+                tier.announce_success(request.event, update, now, self.scrape_paused);
+            }
             Err(failure) => {
+                tier.last_error = Some(failure.message.to_owned());
                 let tracker_name = request.log_name();
                 let retry = tier.fail(rng).max(failure.retry_after);
                 log::warn!("Tracker announce failed at {tracker_name}");

@@ -7,6 +7,8 @@ use crate::torrent::state::TorrentEntry;
 use crate::view::TorrentGetId;
 
 use super::actor_view_metrics::Lazy;
+use super::actor_view_scratch::Scratch;
+use crate::view::torrent_nested::PeerView;
 use crate::view::torrent_scalars::{TorrentMetrics, TorrentView};
 
 pub(super) fn matches_id(t: &crate::torrent::Torrent, id: &TorrentGetId, cutoff: i64) -> bool {
@@ -34,6 +36,7 @@ impl SessionActor {
     pub(super) fn torrent_views<'a>(
         &'a self,
         slice: &[&'a TorrentEntry],
+        extras: (&'a [Scratch], &'a [Vec<PeerView<'a>>]),
         dir: &'a std::path::Path,
         limit_defaults: SessionLimitValues,
         need: [bool; 5],
@@ -41,13 +44,17 @@ impl SessionActor {
     ) -> Vec<TorrentView<'a>> {
         slice
             .iter()
-            .map(|&entry| self.torrent_view(entry, dir, limit_defaults, need, lazy))
+            .zip(extras.0.iter().zip(extras.1))
+            .map(|(&entry, (scratch, peers))| {
+                self.torrent_view(entry, (scratch, peers), dir, limit_defaults, need, lazy)
+            })
             .collect()
     }
 
     pub(super) fn torrent_view<'a>(
         &'a self,
         entry: &'a TorrentEntry,
+        (scratch, peers): (&'a Scratch, &'a [PeerView<'a>]),
         dir: &'a std::path::Path,
         limit_defaults: SessionLimitValues,
         need: [bool; 5],
@@ -95,6 +102,7 @@ impl SessionActor {
             ..TorrentMetrics::default()
         };
         self.fill_lazy_metrics(entry, limit_defaults, lazy, &mut metrics);
+        Self::apply_scratch(scratch, peers, &mut metrics);
         TorrentView {
             entry,
             queue: &state.torrents.queue_cfg,
