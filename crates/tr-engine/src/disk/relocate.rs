@@ -2,13 +2,14 @@
 //! Confined same-filesystem rename and journaled cross-filesystem relocation.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Read, Write};
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
 
 use super::cache::{BlockCache, BlockPool, BlockStorage};
-use super::confined_fs::FileOpenOptions;
+use super::confined_fs::{ConfinedDir, FileOpenOptions};
 use super::relocate_fs::{
     MoveCtx, is_errno, open_parent, prune_empty_dirs, reloc_err, split_rel_path,
 };
@@ -49,12 +50,16 @@ pub fn relocate_files(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, Relo
     }
 
     let mut moved = 0usize;
+    let mut renamed = Vec::new();
     for (idx, rel) in req.files.iter().enumerate() {
         let Some((src_parent, dst_parent, leaf, _)) = ctx.prepare_pair(rel)? else {
             continue;
         };
         match src_parent.rename_to(leaf, &dst_parent, leaf) {
-            Ok(()) => moved += 1,
+            Ok(()) => {
+                moved += 1;
+                renamed.push((src_parent, dst_parent, leaf));
+            }
             Err(err) if is_errno(&err, Errno::EXDEV) => {
                 let tail = RelocateRequest {
                     files: req.files.get(idx..).unwrap_or_default(),
@@ -71,7 +76,10 @@ pub fn relocate_files(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, Relo
                     }),
                 };
             }
-            Err(err) => return Err(ctx.err(rel, err)),
+            Err(err) => {
+                rollback_renames(renamed);
+                return Err(ctx.err(rel, err));
+            }
         }
     }
     prune_empty_dirs(ctx.src_dir, req.files, ctx.profile);
@@ -148,11 +156,24 @@ fn run_cross_fs(
         let _ = cleanup_side(ctx, ctx.dst_dir, &journal, false);
         return Err(err);
     }
-    cleanup_side(ctx, ctx.src_dir, &journal, true)?;
+    if let Err(err) = cleanup_side(ctx, ctx.src_dir, &journal, true) {
+        // Data is already complete and verified at the destination; a failed source unlink
+        // leaves a leftover copy but must not fail the move.
+        log::warn!("Relocated files verified; source cleanup failed: {err}");
+    }
     Ok(RelocateOutcome::Moved {
         files_moved: journal.files.len(),
         cross_fs: true,
     })
+}
+
+/// Best-effort: moves already-renamed entries back from destination to source, newest first.
+fn rollback_renames(renamed: Vec<(ConfinedDir, ConfinedDir, &OsStr)>) {
+    for (src_parent, dst_parent, leaf) in renamed.into_iter().rev() {
+        if let Err(err) = dst_parent.rename_to(leaf, &src_parent, leaf) {
+            log::warn!("Rollback of relocated file failed: {err}");
+        }
+    }
 }
 
 /// Fsyncs each unique destination parent directory once, after all files are copied.
