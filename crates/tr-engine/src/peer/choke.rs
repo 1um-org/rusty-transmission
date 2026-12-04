@@ -226,3 +226,40 @@ pub const fn choke_rate(is_done: bool, is_private: bool, down_bps: u64, up_bps: 
         down_bps
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn peer(id: u64) -> ChokePeerInput {
+        ChokePeerInput {
+            id: PeerConnectionId(id),
+            rate: id,
+            is_interested: true,
+            was_choked: true,
+            is_upload_only: false,
+        }
+    }
+
+    #[test]
+    fn per_torrent_schedulers_are_independent() {
+        let cfg = RechokeConfig {
+            upload_slots: 1,
+            ..RechokeConfig::default()
+        };
+        let peers = [peer(1), peer(2), peer(3)];
+        let mut a = ChokeScheduler::new(1);
+        let mut b = ChokeScheduler::new(2);
+        let da = a.rechoke_uploads(&peers, cfg, 0);
+        assert_eq!(da.iter().filter(|d| !d.choke).count(), 2);
+        assert!(b.optimistic_peer().is_none());
+        let opt = a.optimistic_peer();
+        if let Some(id) = opt {
+            a.on_peer_disconnected(id);
+        }
+        assert!(a.optimistic_peer().is_none());
+        assert!(b.is_due(0));
+        let _ = b.rechoke_uploads(&peers, cfg, 0);
+        assert!(!b.is_due(1));
+    }
+}

@@ -77,6 +77,18 @@ impl PeerBook {
         let _ = self.queue(control, id, msg, options, now);
     }
 
+    /// Peers that are upload-only while our torrent is complete (redundant seed-to-seed links).
+    pub fn seed_to_seed_peers(
+        &self,
+        is_local_done: impl Fn(TorrentId) -> bool,
+    ) -> Vec<PeerConnectionId> {
+        let seeds = self.peers.iter();
+        let both = |p: &super::ActivePeer| {
+            is_local_done(p.connection.torrent) && p.inbound.is_upload_only()
+        };
+        seeds.filter(|(_, p)| both(p)).map(|(&id, _)| id).collect()
+    }
+
     /// Per-peer idle time (ms since last receive) for eviction scoring.
     pub fn idle_scores(&self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
         let peers = self.peers.iter();
@@ -215,4 +227,72 @@ fn record_source(counts: &mut PeerSourceCounts, source: PeerSource) {
         PeerSource::Ltep => &mut counts.ltep,
     };
     *slot = slot.saturating_add(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::BytesMut;
+    use tokio::net::{TcpListener, TcpStream};
+    use tr_codec::{InfoHash, PeerId};
+
+    use crate::net::FamilyPolicy;
+    use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
+    use crate::peer::io::PeerTransport;
+    use crate::peer::{PeerAddr, PeerDirection, TransportKind};
+    use crate::spawner::ReactorTasks;
+    use crate::torrent::state::TorrentEntry;
+    use crate::torrent::{Torrent, TorrentState};
+
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[tokio::test]
+    async fn seed_to_seed_requires_local_done_and_upload_only() -> TestResult {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let remote = listener.local_addr()?;
+        let (stream, _a) = tokio::try_join!(TcpStream::connect(remote), listener.accept())?;
+        let peer = PeerAddr::new(remote)?;
+        let tp = PeerTransport::tcp(stream, peer, FamilyPolicy::V4Only)?;
+        let (tid, hash) = (TorrentId(1), InfoHash([1; 20]));
+        let mut entry = TorrentEntry::new(Torrent::from_magnet(tid, hash), String::new(), None, 0);
+        entry.torrent.state = TorrentState::Running;
+        let hs = HandshakeOutcome {
+            torrent: HandshakeTorrent {
+                torrent: tid,
+                info_hash: hash,
+                peer_id: PeerId([2; 20]),
+                private: false,
+            },
+            peer,
+            peer_id: PeerId([2; 20]),
+            flags: Default::default(),
+            transport: TransportKind::Tcp,
+            direction: PeerDirection::Outbound,
+            crypto: HandshakeCrypto::Plaintext,
+            buffered: Default::default(),
+        };
+        let mut mgr = PeerManager::new(200, FamilyPolicy::V4Only);
+        let (mut bw, mut pool) = (Default::default(), crate::disk::cache::BlockPool::new());
+        let mut ctrl = PeerControl {
+            manager: &mut mgr,
+            bandwidth: &mut bw,
+            pool: &mut pool,
+        };
+        let mut tasks = ReactorTasks::default();
+        let (tx, _rx) = crate::peer::peer_io_event_channel();
+        let (mut book, bl) = (PeerBook::default(), Default::default());
+        let id = book.attach(&mut ctrl, &entry, hs, tp, &bl, (&mut tasks, tx))?;
+        assert!(book.seed_to_seed_peers(|_| true).is_empty());
+        let opts = WireOptions::default();
+        let active = book.peers.get_mut(&id).ok_or("peer missing")?;
+        let mut input = BytesMut::from(&[0, 0, 0, 2, 5, 0xFF][..]);
+        active
+            .inbound
+            .receive(&mut active.wire, &mut input, opts, 1)?;
+        assert_eq!(book.seed_to_seed_peers(|_| true), vec![id]);
+        assert!(book.seed_to_seed_peers(|_| false).is_empty());
+        tasks.shutdown().await;
+        Ok(())
+    }
 }

@@ -24,6 +24,7 @@ pub struct Inbound {
     piece_count: Option<usize>,
     availability: Bitfield,
     early_haves: BTreeSet<usize>,
+    remote_upload_only: bool,
 }
 
 impl Inbound {
@@ -32,7 +33,13 @@ impl Inbound {
             piece_count,
             availability: Bitfield::new(piece_count.unwrap_or_default()),
             early_haves: BTreeSet::new(),
+            remote_upload_only: false,
         }
+    }
+
+    /// True when the peer announced `upload_only` via LTEP or holds every piece.
+    pub fn is_upload_only(&self) -> bool {
+        self.remote_upload_only || (self.availability.size() > 0 && self.availability.has_all())
     }
 
     pub fn availability(&self) -> &Bitfield {
@@ -112,6 +119,9 @@ impl Inbound {
                 event.map_or(InboundFrame::Ignored, InboundFrame::Event)
             }
         };
+        if let InboundFrame::Event(WireEvent::ExtensionHandshake(hs)) = &result {
+            self.remote_upload_only = hs.upload_only == Some(true);
+        }
         wire.last_received_ms = wire.last_received_ms.max(now_ms);
         Ok(result)
     }
@@ -212,4 +222,49 @@ fn take_tail(input: &mut BytesMut, consumed: usize, prefix: usize) -> Bytes {
 
 fn invalid(message: &str) -> CodecError {
     CodecError::Invalid(message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upload_only_from_have_all_and_flag() {
+        let mut inbound = Inbound::new(Some(8));
+        assert!(!inbound.is_upload_only());
+        inbound.availability.set_has_all();
+        assert!(inbound.is_upload_only());
+        let mut flagged = Inbound::new(None);
+        assert!(!flagged.is_upload_only());
+        flagged.remote_upload_only = true;
+        assert!(flagged.is_upload_only());
+    }
+
+    #[test]
+    fn upload_only_via_ltep_handshake_receive() -> Result<(), CodecError> {
+        use tr_codec::wire::handshake_frame::BtHandshakeFlags;
+        let flags = BtHandshakeFlags {
+            dht: false,
+            ltep: true,
+            fext: false,
+        };
+        let mut wire = PeerWire::new(false, flags, 0);
+        let mut inbound = Inbound::new(None);
+        let payload = b"d1:md11:ut_metadatai9ee11:upload_onlyi1ee";
+        let mut input = BytesMut::new();
+        input.extend_from_slice(&((payload.len() + 2) as u32).to_be_bytes());
+        input.extend_from_slice(&[20, 0]);
+        input.extend_from_slice(payload);
+        let options = WireOptions {
+            dht_enabled: false,
+            pex_enabled: false,
+        };
+        let frame = inbound.receive(&mut wire, &mut input, options, 5)?;
+        assert!(matches!(
+            frame,
+            InboundFrame::Event(WireEvent::ExtensionHandshake(ref hs)) if hs.upload_only == Some(true)
+        ));
+        assert!(inbound.is_upload_only());
+        Ok(())
+    }
 }
