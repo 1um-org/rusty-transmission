@@ -241,11 +241,21 @@ impl TorrentLifecycle {
             .map(|(&i, e)| (Reverse(e.resume.downloaded.unwrap_or(0)), i))
             .collect();
         ids.sort_unstable();
+        let mut first_err: Option<TorrentError> = None;
         for &(_, id) in &ids {
             let _ = self.stop(id, now, false);
-            let _ = save_entry(self.entry_mut(id)?, res, style)?;
+            let saved = self
+                .entry_mut(id)
+                .and_then(|e| save_entry(e, res, style));
+            if let Err(err) = saved {
+                log::warn!("shutdown: failed to save a torrent: {err}");
+                first_err.get_or_insert(err);
+            }
         }
-        Ok(ids.into_iter().map(|(_, id)| id).collect())
+        match first_err {
+            Some(err) => Err(err),
+            None => Ok(ids.into_iter().map(|(_, id)| id).collect()),
+        }
     }
 
     pub fn queue_candidates(&self, now: i64) -> Vec<QueueCandidate> {

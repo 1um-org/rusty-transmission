@@ -33,6 +33,22 @@ pub fn idle_seconds_mono(act: Activity, last_active_ms: Option<u64>, now_ms: u64
     Some(i64::try_from(secs).unwrap_or(i64::MAX))
 }
 
+/// Idle seconds for queue stall checks: monotonic when a `(last_ms, now_ms)` anchor
+/// is available, so a wall-clock jump cannot flip active torrents to stalled.
+/// Falls back to wall-clock accounting only when no monotonic anchor exists.
+pub fn queue_idle_secs(
+    act: Activity,
+    started: i64,
+    active: i64,
+    wall_now: i64,
+    mono: Option<(u64, u64)>,
+) -> Option<i64> {
+    match mono {
+        Some((last_ms, now_ms)) => idle_seconds_mono(act, Some(last_ms), now_ms),
+        None => idle_seconds(act, started, active, wall_now),
+    }
+}
+
 pub fn count_queue_free_slots(
     dir: QueueDirection,
     cfg: &QueueConfig,
@@ -61,4 +77,24 @@ pub fn count_queue_free_slots(
         })
         .count();
     max_slots.saturating_sub(active)
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+
+    #[test]
+    fn wall_clock_jump_does_not_stall_active_torrent() {
+        // Monotonic anchor: active 10 s ago. Wall clock jumped forward by a day.
+        let secs = queue_idle_secs(Activity::Download, 1, 1, 1 + 86_400, Some((0, 10_000)));
+        assert_eq!(secs, Some(10));
+        assert!(!is_stalled_for_queue(secs, true, 5));
+    }
+
+    #[test]
+    fn wall_clock_fallback_when_no_monotonic_anchor() {
+        let secs = queue_idle_secs(Activity::Seed, 100, 200, 500, None);
+        assert_eq!(secs, Some(300));
+        assert_eq!(queue_idle_secs(Activity::Stopped, 1, 1, 9, Some((0, 9))), None);
+    }
 }
