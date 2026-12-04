@@ -164,7 +164,8 @@ async fn peer_book_full_mailbox_closes_utp_and_stopped_rejects_wire() -> TestRes
     for _ in 0..PEER_IO_COMMAND_CAPACITY {
         assert!(book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 3)?);
     }
-    assert!(!book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 4)? && book.get(id).is_none());
+    assert!(!book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 4)? && book.get(id).is_some());
+    assert!(!book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 30_004)? && book.get(id).is_none());
     close_conn(&mut client.mux, utp_ids.remove(&id).ok_or("orphan")?, 5);
     client.mux.tick(6);
     assert_eq!(client.recv_kind()?, PacketKind::Fin);

@@ -291,6 +291,8 @@ async fn slow_peer_saturating_mailbox_is_disconnected_without_awaiting() -> Test
         assert!(book.queue(&mut ctrl, id, ka(), opts, 0)?);
     }
     assert!(!book.queue(&mut ctrl, id, ka(), opts, 0)?);
+    assert!(book.get(id).is_some());
+    assert!(!book.queue(&mut ctrl, id, ka(), opts, 30_000)?);
     assert!(book.get(id).is_none() && ctrl.manager.disconnect(id).is_none());
     tasks.shutdown().await;
     Ok(())

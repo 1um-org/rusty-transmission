@@ -92,6 +92,12 @@ impl SessionActor {
         }
         let applied = match applied {
             Ok(applied) => applied,
+            Err(crate::error::TorrentError::Storage(error))
+                if crate::disk::cache::is_backpressure(&error) => {
+                self.work.pool_throttled = true;
+                self.flush_wire_disk_if_needed(true);
+                return Ok(());
+            }
             Err(error) => {
                 log::debug!("Peer wire work rejected: {error}");
                 self.strike_peer(peer);
@@ -201,6 +207,11 @@ impl SessionActor {
             let ms = now.max(0) as u64;
             for event in events {
                 if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms) {
+                    if crate::disk::cache::is_backpressure(&error) {
+                        self.work.pool_throttled = true;
+                        self.flush_wire_disk_if_needed(true);
+                        break;
+                    }
                     log::debug!("Peer work failed: {error}");
                     self.strike_peer(peer);
                     self.disconnect(peer);

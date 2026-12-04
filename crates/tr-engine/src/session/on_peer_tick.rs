@@ -77,6 +77,15 @@ impl PeerBook {
         let _ = self.queue(control, id, msg, options, now);
     }
 
+    /// Per-peer idle time (ms since last receive) for eviction scoring.
+    pub fn idle_scores(&self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
+        let peers = self.peers.iter();
+        let idle = |p: &super::ActivePeer| now.saturating_sub(p.wire.last_received_ms);
+        peers
+            .map(|(&id, p)| (id, p.connection.torrent, idle(p)))
+            .collect()
+    }
+
     /// Expires stale requests, sends keepalives, and returns idle peers to drop.
     pub fn tick(
         &mut self,
@@ -129,16 +138,11 @@ impl PeerBook {
             let Some(peer) = self.peers.get_mut(&id) else {
                 continue;
             };
-            let mut cancels = Vec::new();
-            if wanted.count() < wanted.size() {
-                for r in peer.pieces.expire(u64::MAX) {
-                    if wanted.test(r.piece as usize) {
-                        let _ = peer.pieces.track(&peer.wire, r, now);
-                    } else {
-                        cancels.push(r);
-                    }
-                }
-            }
+            let cancels = if wanted.count() < wanted.size() {
+                peer.pieces.cancel_unwanted(wanted)
+            } else {
+                Vec::new()
+            };
             let interested = missing && !peer.inbound.availability().has_none();
             let flip = interested != peer.wire.local_interested;
             for BlockRequest {

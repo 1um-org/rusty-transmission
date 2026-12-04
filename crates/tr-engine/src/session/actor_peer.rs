@@ -34,6 +34,7 @@ impl SessionActor {
     }
 
     pub(super) fn on_tcp(&mut self, peer: AcceptedPeer) -> Result<(), EngineError> {
+        self.evict_for_inbound();
         if self.admission_blocked(peer.remote.ip(), true) {
             return Ok(());
         }
@@ -61,6 +62,9 @@ impl SessionActor {
                     incoming,
                 } => {
                     let id = stream.id();
+                    if incoming {
+                        self.evict_for_inbound();
+                    }
                     let hash = self.network.dial.waiting.get(&id).map(|dial| dial.0);
                     if (!incoming && hash.is_none())
                         || self.admission_blocked(remote.ip(), incoming)
@@ -127,6 +131,17 @@ impl SessionActor {
         utp: Option<crate::peer::utp::UtpConnectionId>,
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
+        if self
+            .network
+            .handshakes
+            .is_full_for(attempt.expected_hash.is_none())
+        {
+            if let Some(id) = utp {
+                let now = self.now_utp();
+                close_conn(&mut self.network.utp, id, now);
+            }
+            return Ok(false);
+        }
         let context = self.handshake_context()?;
         let queued = self.network.handshakes.try_start_peer(
             attempt.peer.socket_addr().ip(),

@@ -34,6 +34,12 @@ pub struct WireInput<'a> {
     pub torrent_dir: &'a ConfinedDir,
 }
 
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
 #[derive(Debug)]
 pub enum PeerAction {
     Ignored,
@@ -87,7 +93,8 @@ impl PeerBook {
                 match status {
                     PieceStatus::Written(block) => {
                         let completed = on_block_received(input.entry, block)?;
-                        input.entry.torrent.mark_changed((now_ms / 1000) as i64);
+                        input.entry.flags.touch_activity_mono(now_ms);
+                        input.entry.torrent.mark_changed(unix_now());
                         let blocks = input.entry.torrent.blocks.block_count() as usize;
                         let left =
                             blocks.saturating_sub(input.entry.torrent.completed_blocks.count());
@@ -116,7 +123,7 @@ impl PeerBook {
                     return Ok(PeerAction::Ignored);
                 }
                 download.finish(input.entry, input.torrent_dir)?;
-                input.entry.mark_edited((now_ms / 1000) as i64);
+                input.entry.mark_edited(unix_now());
                 self.refresh_metadata(control, input.entry);
                 Ok(PeerAction::MetadataReady)
             }

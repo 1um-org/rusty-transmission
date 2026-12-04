@@ -29,6 +29,9 @@ pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
 use crate::spawner::DnsProcPool;
 
+/// Upper bound on uTP dials awaiting handshake, matching the outbound pending budget.
+const UTP_WAITING_CAP: usize = 32;
+
 impl SessionActor {
     pub(super) fn dial_peers(&mut self) {
         if self.network.port.is_none() || self.network.handshakes.is_full_for(false) {
@@ -59,6 +62,9 @@ impl SessionActor {
             let hash = entry.torrent.info_hash;
             let (now_utp, net) = (self.now_utp(), &mut self.network);
             let mut dial_utp = || {
+                if net.dial.waiting.len() >= UTP_WAITING_CAP {
+                    return false;
+                }
                 let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
                     return false;
                 };
@@ -109,7 +115,7 @@ impl SessionActor {
         attempt: HandshakeAttempt,
         deadline: Instant,
     ) -> Result<bool, EngineError> {
-        if !self.work.http_queue.is_empty() || !self.work.pending_adds.is_empty() {
+        if !self.work.http_queue.is_empty() {
             return Ok(false);
         }
         self.work.reserve()?;

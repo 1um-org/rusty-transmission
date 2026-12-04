@@ -97,9 +97,7 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> bool {
-        let Some(peer) = self.peers.get_mut(&id) else {
-            return false;
-        };
+        let Some(peer) = self.peers.get_mut(&id) else { return false };
         loop {
             match peer.outbound.flush_one(
                 &mut peer.wire,
@@ -110,6 +108,7 @@ impl PeerBook {
             ) {
                 FlushStatus::Sent => {}
                 FlushStatus::Empty => return true,
+                FlushStatus::Backpressure if !peer.outbound.stalled(now) => return false,
                 FlushStatus::Backpressure | FlushStatus::Closed => {
                     self.disconnect(control, id);
                     return false;

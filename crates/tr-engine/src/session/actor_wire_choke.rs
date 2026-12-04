@@ -111,6 +111,19 @@ impl SessionActor {
         }
     }
 
+    /// Frees a slot for an inbound peer by dropping the longest-idle peer when at a limit.
+    pub(in crate::session::actor) fn evict_for_inbound(&mut self) {
+        let now = self.now_utp();
+        let scores = self.network.book.idle_scores(now);
+        let Some(&(_, torrent, _)) = scores.iter().max_by_key(|s| s.2) else {
+            return;
+        };
+        let idle: Vec<_> = scores.iter().map(|&(id, _, ms)| (id, ms)).collect();
+        if let Some(id) = self.network.manager.evict_unproductive_peer(torrent, &idle, 30_000) {
+            self.disconnect(id);
+        }
+    }
+
     pub(in crate::session::actor) fn strike_peer(&mut self, peer: PeerConnectionId) {
         let ip = self.network.book.get(peer);
         if let Some(ip) = ip.map(|a| a.connection.addr.socket_addr().ip()) {
