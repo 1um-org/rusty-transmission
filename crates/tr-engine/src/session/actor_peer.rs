@@ -44,6 +44,7 @@ impl SessionActor {
             let transport = PeerTransport::tcp(peer.stream, addr, family)?;
             let attempt = handshake_attempt(addr, transport.kind(), None);
             self.schedule_handshake(attempt, peer.expires, None, ready(Ok(transport)))
+                .map(|_| ())
         })();
         if let Err(error) = admitted {
             log::debug!("Dropped inbound TCP peer {remote}: {error}");
@@ -75,6 +76,7 @@ impl SessionActor {
                         let attempt = handshake_attempt(peer, transport.kind(), hash);
                         let expires = Instant::now() + HANDSHAKE_TIMEOUT;
                         self.schedule_handshake(attempt, expires, Some(id), ready(Ok(transport)))
+                            .map(|_| ())
                     })();
                     if let Err(error) = admitted {
                         log::debug!("Dropped uTP peer {remote}: {error}");
@@ -124,7 +126,7 @@ impl SessionActor {
         expires: Instant,
         utp: Option<crate::peer::utp::UtpConnectionId>,
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         let context = self.handshake_context()?;
         let queued = self.network.handshakes.try_start_peer(
             attempt.peer.socket_addr().ip(),
@@ -136,7 +138,7 @@ impl SessionActor {
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);
         }
-        Ok(())
+        Ok(queued)
     }
 
     pub(super) fn handshake_context(&mut self) -> Result<HandshakeContext, EngineError> {
@@ -205,6 +207,7 @@ impl SessionActor {
             return Ok(());
         }
         let torrent = ready.outcome.torrent.torrent;
+        let outbound = ready.outcome.direction == crate::peer::PeerDirection::Outbound;
         let state = &mut self.inbox.state;
         let tasks = (&mut self.network.tasks, self.network.peer_tx.clone());
         let attached = state
@@ -235,6 +238,9 @@ impl SessionActor {
             }
             self.prime_peer(peer, torrent);
             self.touch_view();
+            if outbound && !self.work.closing {
+                self.dial_peers();
+            }
         } else if let Some(id) = ready.utp {
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);

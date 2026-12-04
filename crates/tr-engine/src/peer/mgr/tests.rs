@@ -82,3 +82,50 @@ fn source_counts_are_14_bytes() {
     assert_eq!(counts.count(PeerSource::Dht), 2);
     assert_eq!(counts.values().count(), 2);
 }
+
+#[test]
+fn next_dial_candidates_caps_per_ip_and_spreads_across_seeders() -> R {
+    let (mut m, _, bl) = manager();
+    m.local_v4 = Some(SocketAddr::from(([10, 203, 0, 4], 51413)));
+    let seeders = [
+        SocketAddr::from(([10, 203, 0, 2], 51413)),
+        SocketAddr::from(([10, 203, 0, 3], 51413)),
+    ];
+    for t in 2..=10 {
+        m.register_torrent(TorrentId(t), None);
+        m.set_torrent_state(TorrentId(t), true, false);
+    }
+    for t in 1..=10 {
+        for s in seeders {
+            m.add_candidate(TorrentId(t), s, PeerSource::Tracker, &bl)?;
+        }
+    }
+    let picked = m.next_dial_candidates(1000, 8, 30, &bl);
+    assert_eq!(picked.len(), 8);
+    for s in seeders {
+        let n = picked
+            .iter()
+            .filter(|p| p.1.socket_addr().ip() == s.ip())
+            .count();
+        assert_eq!(n, 4);
+    }
+    Ok(())
+}
+
+#[test]
+fn undo_dial_attempt_restores_deferred_candidate_without_cooldown() -> R {
+    let (mut m, tor, bl) = manager();
+    let addr = sock(9);
+    m.add_candidate(tor, addr, PeerSource::Tracker, &bl)?;
+    assert_eq!(m.next_dial_candidates(1000, 1, 30, &bl).len(), 1);
+    assert!(m.next_dial_candidates(1000, 1, 30, &bl).is_empty());
+    m.undo_dial_attempt(tor, addr, 999);
+    let stamped = m
+        .swarm(tor)
+        .and_then(|s| s.candidates.get(&addr))
+        .map(|c| c.last_attempt_sec);
+    assert_eq!(stamped, Some(1000));
+    m.undo_dial_attempt(tor, addr, 1000);
+    assert_eq!(m.next_dial_candidates(1000, 1, 30, &bl).len(), 1);
+    Ok(())
+}

@@ -65,19 +65,29 @@ impl SessionActor {
                 net.dial.waiting.insert(conn, (hash, peer));
                 true
             };
-            if (utp_first && try_utp && dial_utp()) || !tcp_ok {
-                if !utp_first && !tcp_ok && try_utp {
-                    let _ = dial_utp();
+            if utp_first && try_utp && dial_utp() {
+                continue;
+            }
+            if !tcp_ok {
+                if utp_first || !try_utp || !dial_utp() {
+                    self.network
+                        .manager
+                        .undo_dial_attempt(id, peer.socket_addr(), now);
                 }
                 continue;
             }
-            if let Err(error) = self.dial_tcp(peer, hash) {
-                log::debug!("Peer dial admission failed: {error}");
+            match self.dial_tcp(peer, hash) {
+                Ok(true) => {}
+                Ok(false) => self
+                    .network
+                    .manager
+                    .undo_dial_attempt(id, peer.socket_addr(), now),
+                Err(error) => log::debug!("Peer dial admission failed: {error}"),
             }
         }
     }
 
-    pub(super) fn dial_tcp(&mut self, peer: PeerAddr, hash: InfoHash) -> Result<(), EngineError> {
+    pub(super) fn dial_tcp(&mut self, peer: PeerAddr, hash: InfoHash) -> Result<bool, EngineError> {
         let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
@@ -98,9 +108,9 @@ impl SessionActor {
         proxy: ProxyConfig,
         attempt: HandshakeAttempt,
         deadline: Instant,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         if !self.work.http_queue.is_empty() || !self.work.pending_adds.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         self.work.reserve()?;
         let context = self.handshake_context()?;
@@ -122,7 +132,8 @@ impl SessionActor {
                 result = timeout_at(deadline, operation) => result.unwrap_or_else(|e| Err(io::Error::other(e).into())),
             };
             Completion::Dial(Box::new(DialDone { result }))
-        })
+        })?;
+        Ok(true)
     }
 
     pub(super) fn finish_dial(&mut self, done: DialDone) {

@@ -11,6 +11,9 @@ use crate::error::EngineError;
 use crate::peer::PeerAddr;
 use crate::torrent::TorrentId;
 
+/// Max concurrent outbound dials to one IP per selection round.
+pub const MAX_DIALS_PER_IP: usize = 4;
+
 impl PeerManager {
     /// Records a misbehaviour strike; returns `true` once the IP is banned.
     pub fn strike_peer(&mut self, tor: TorrentId, ip: IpAddr) -> Result<bool, EngineError> {
@@ -33,6 +36,17 @@ impl PeerManager {
             .and_then(|s| s.candidates.get_mut(&addr))
         {
             c.fail_count = c.fail_count.saturating_add(1);
+        }
+    }
+
+    pub fn undo_dial_attempt(&mut self, tor: TorrentId, addr: SocketAddr, stamped_sec: i64) {
+        if let Some(c) = self
+            .swarms
+            .get_mut(&tor)
+            .and_then(|s| s.candidates.get_mut(&addr))
+            && c.last_attempt_sec == stamped_sec
+        {
+            c.last_attempt_sec = 0;
         }
     }
 
@@ -82,9 +96,14 @@ impl PeerManager {
         scored.sort_unstable();
         let mut picked = Vec::with_capacity(budget);
         let mut used = BTreeMap::<TorrentId, usize>::new();
+        let mut per_ip = BTreeMap::<IpAddr, usize>::new();
         for (_, Reverse(pri), tor, addr) in scored {
             if picked.len() >= budget {
                 break;
+            }
+            let ip = addr.socket_addr().ip();
+            if per_ip.get(&ip).copied().unwrap_or(0) >= MAX_DIALS_PER_IP {
+                continue;
             }
             let count = used.entry(tor).or_default();
             if let Some(s) = self.swarms.get_mut(&tor)
@@ -94,6 +113,7 @@ impl PeerManager {
                     c.last_attempt_sec = now_sec;
                 }
                 *count += 1;
+                *per_ip.entry(ip).or_default() += 1;
                 picked.push((tor, addr, pri));
             }
         }
