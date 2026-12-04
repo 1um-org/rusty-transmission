@@ -75,7 +75,8 @@ pub(super) struct Network {
     pub(super) metadata:
         BTreeMap<crate::torrent::TorrentId, (u32, crate::torrent::magnet_dl::MagnetDownload)>,
     pub(super) tracker_jobs: BTreeMap<u32, super::actor_discovery::TrackerJob>,
-    pub(super) choker: crate::peer::choke::ChokeScheduler,
+    pub(super) chokers: BTreeMap<crate::torrent::TorrentId, crate::peer::choke::ChokeScheduler>,
+    pub(super) choke_seed: u64,
     pub(super) peer_id: PeerId,
     pub(super) dns: crate::seams::DnsHandle,
     pub(super) tls: Option<crate::net::tls::SharedTlsConfig>,
@@ -88,6 +89,10 @@ pub(super) struct Network {
     pub(super) active_webseeds: std::collections::BTreeSet<crate::torrent::TorrentId>,
     pub(super) dht_cursor: Option<crate::torrent::TorrentId>,
     pub(super) mse_index: crate::peer::handshake::mse::Req2Index,
+}
+
+pub(super) fn global_limit(raw: &tr_codec::json::Value) -> usize {
+    usize::try_from(settings::number(raw, "peer_limit_global", 200)).unwrap_or(usize::MAX)
 }
 
 impl Network {
@@ -196,12 +201,11 @@ impl Network {
             ip_cache: IpCache::new(config.profile, addresses),
         };
         let (peer_tx, peers) = peer_io_event_channel();
-        let choker = crate::peer::choke::ChokeScheduler::new(rng.next_u64()?);
+        let choke_seed = rng.next_u64()?;
         let (mut utp, utp_commands) = Mux::new(udp.tx.clone(), policy.family_policy(), rng);
         utp.set_enabled(utp_enabled && port.is_some());
         let timers = SessionTimers::new(tokio::time::Instant::now(), &mut utp)?;
-        let limit =
-            usize::try_from(settings::number(raw, "peer_limit_global", 200)).unwrap_or(usize::MAX);
+        let limit = global_limit(raw);
         Ok(Self {
             discovery,
             dial: super::actor_dial::DialState::new(config, &seams.env)?,
@@ -225,7 +229,8 @@ impl Network {
             layouts: BTreeMap::new(),
             metadata: BTreeMap::new(),
             tracker_jobs: BTreeMap::new(),
-            choker,
+            chokers: BTreeMap::new(),
+            choke_seed,
             peer_id,
             dns: crate::seams::DnsHandle::new(4, 64),
             tls: None,
@@ -272,8 +277,13 @@ impl super::SessionActor {
                 net.active_webseeds.insert(torrent.id);
             }
             net.mse_index.insert_for(torrent.id.0, torrent.info_hash);
-            net.manager
-                .register_torrent(torrent.id, entry.resume.max_peers.map(usize::from));
+            let cap = entry.resume.max_peers.map(usize::from);
+            net.manager.register_torrent(
+                torrent.id,
+                cap.or(Some(settings::peer_limit_per_torrent(
+                    &self.inbox.config.raw_settings,
+                ))),
+            );
             net.manager.set_torrent_state(
                 torrent.id,
                 super::accepts_wire(entry),

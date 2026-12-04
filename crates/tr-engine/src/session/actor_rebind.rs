@@ -13,13 +13,25 @@ use crate::session::settings;
 /// Settings that decide where torrent data lives; only these invalidate layouts.
 const STORAGE_KEYS: [&str; 3] = ["download_dir", "incomplete_dir", "incomplete_dir_enabled"];
 
+fn discovery_toggled(prev: &Value, next: &Value) -> bool {
+    ["dht_enabled", "lpd_enabled", "port_forwarding_enabled"]
+        .iter()
+        .any(|k| settings::flag(prev, k, false) != settings::flag(next, k, false))
+}
+
 impl SessionActor {
     pub(super) fn apply_settings(
         &mut self,
         change: settings::SettingsChange,
     ) -> Result<(), EngineError> {
-        if change.rebind {
+        let toggled = change.network_flags_changed
+            && discovery_toggled(&self.inbox.config.raw_settings, &change.raw);
+        if change.rebind || toggled {
+            // Dropping the old network tears down DHT/LPD/portmap that were disabled.
             self.rebind_network(change.raw.clone())?;
+        }
+        if change.network_flags_changed {
+            self.network.manager.global_limit = super::actor_network::global_limit(&change.raw);
         }
         let paths_changed = STORAGE_KEYS
             .iter()

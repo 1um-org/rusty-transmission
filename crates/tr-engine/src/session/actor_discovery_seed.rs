@@ -65,6 +65,7 @@ impl SessionActor {
                 continue;
             }
             if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                entry.flags.finished_by_limit = true;
                 entry.torrent.mark_changed(now_unix);
             }
             self.network

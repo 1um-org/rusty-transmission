@@ -1,10 +1,13 @@
 //! Choke scheduling, peer upkeep, strikes and uTP orphan cleanup.
 
 use crate::peer::PeerConnectionId;
-use crate::peer::choke::{ChokePeerInput, RechokeConfig};
+use std::collections::BTreeMap;
+
+use crate::peer::choke::{ChokePeerInput, ChokeScheduler, RechokeConfig};
 use crate::peer::wire::WireOptions;
 use crate::session::actor::actor_dial::wanted_pieces;
 use crate::session::on_peer::PeerControl;
+use crate::session::settings;
 use crate::torrent::TorrentId;
 
 use crate::session::actor::{SessionActor, accepts_wire};
@@ -17,14 +20,13 @@ impl SessionActor {
         self.network.strikes.prune(unix);
         let n = &self.network;
         let torrents = &self.inbox.state.torrents.torrents;
-        let peers: Vec<_> = n
-            .peers_by_id
-            .iter()
-            .filter_map(|(&id, tid)| {
+        let mut groups: BTreeMap<TorrentId, Vec<ChokePeerInput>> = BTreeMap::new();
+        for (&id, &tid) in &n.peers_by_id {
+            let input = (|| {
                 let p = n.book.get(id)?;
                 let (down, up) = n.book.rates(id, ms);
                 let seeding = torrents
-                    .get(tid)
+                    .get(&tid)
                     .is_some_and(|e| crate::torrent::state::is_complete(&e.torrent));
                 Some(ChokePeerInput {
                     id,
@@ -33,17 +35,33 @@ impl SessionActor {
                     was_choked: p.wire.local_choking,
                     is_upload_only: p.inbound.availability().percent() == 1.0,
                 })
-            })
-            .collect();
+            })();
+            if let Some(input) = input {
+                groups.entry(tid).or_default().push(input);
+            }
+        }
+        let cfg = RechokeConfig {
+            upload_slots: settings::upload_slots_per_torrent(&self.inbox.config.raw_settings),
+            ..RechokeConfig::default()
+        };
         let (network, state) = (&mut self.network, &mut self.inbox.state);
         let mut control = PeerControl {
             manager: &mut network.manager,
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
-        let decisions = network
-            .choker
-            .rechoke_uploads(&peers, RechokeConfig::default(), now);
+        network
+            .chokers
+            .retain(|id, _| state.torrents.torrents.contains_key(id));
+        let mut decisions = Vec::new();
+        for (tid, peers) in &groups {
+            let seed = network.choke_seed ^ tid.0;
+            let sched = network
+                .chokers
+                .entry(*tid)
+                .or_insert_with(|| ChokeScheduler::new(seed));
+            decisions.extend(sched.rechoke_uploads(peers, cfg, now));
+        }
         for d in decisions {
             network
                 .book
@@ -61,6 +79,16 @@ impl SessionActor {
         let unix = self.inbox.seams.clock.now_unix();
         self.network.strikes.prune(unix);
         self.tick_peers(options, ms);
+        let done = |id| {
+            let torrents = &self.inbox.state.torrents.torrents;
+            torrents
+                .get(&id)
+                .is_some_and(|e| crate::torrent::state::is_complete(&e.torrent))
+        };
+        for peer in self.network.book.seed_to_seed_peers(done) {
+            log::debug!("Dropping redundant seed-to-seed peer {peer:?}");
+            self.disconnect(peer);
+        }
     }
 
     fn tick_peers(&mut self, options: WireOptions, ms: u64) {
