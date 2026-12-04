@@ -6,7 +6,7 @@ use tr_codec::geometry::FilePieceMap;
 
 use crate::disk::ConfinedDir;
 use crate::disk::prealloc::Preallocation;
-use crate::error::EngineError;
+use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
 use crate::session::on_io::LayoutSpec;
 use crate::session::shutdown::CacheLayout;
@@ -47,31 +47,35 @@ fn resolve_with_root(
     spec: LayoutSpec,
     profile: PrivacyProfile,
 ) -> Result<(PathBuf, CacheLayout, bool), EngineError> {
-    let probe = |dir: &ConfinedDir, p: &PathBuf| find_file(dir, p, profile).ok().flatten();
-    let dl = spec.download_dir.as_deref().and_then(|d| {
-        ConfinedDir::open_root(d, profile)
-            .ok()
-            .map(|f| (d.to_path_buf(), f))
-    });
+    let probe = |dir: &ConfinedDir, p: &PathBuf| find_file(dir, p, profile);
+    let dl = match spec.download_dir.as_deref() {
+        Some(d) => match ConfinedDir::open_root(d, profile) {
+            Ok(f) => Some((d.to_path_buf(), f)),
+            Err(e) if is_fatal(&e) => return Err(e),
+            Err(_) => None,
+        },
+        None => None,
+    };
     let (rp, root) = match dl {
-        Some((dp, fd)) if spec.paths.iter().any(|p| probe(&fd, p).is_some()) => (dp, fd),
+        Some((dp, fd)) if has_any(&fd, &spec.paths, &probe)? => (dp, fd),
         _ => (
             spec.base.clone(),
             ConfinedDir::open_root(&spec.base, profile)?,
         ),
     };
     let mut any_found = false;
-    let paths = spec
-        .paths
-        .into_iter()
-        .map(|p| match probe(&root, &p) {
-            Some(found) => {
+    let mut paths = Vec::with_capacity(spec.paths.len());
+    for p in spec.paths {
+        match probe(&root, &p) {
+            Ok(Some(found)) => {
                 any_found = true;
-                found
+                paths.push(found);
             }
-            None => p,
-        })
-        .collect();
+            Ok(None) => paths.push(p),
+            Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
+            Err(_) => paths.push(p),
+        }
+    }
     let layout = CacheLayout {
         root,
         file_pieces: spec.pieces,
@@ -79,4 +83,36 @@ fn resolve_with_root(
         preallocation: Default::default(),
     };
     Ok((rp, layout, any_found))
+}
+
+fn is_fatal(e: &EngineError) -> bool {
+    match e {
+        EngineError::PathEscape(_) => true,
+        EngineError::Io(io) => io.kind() == std::io::ErrorKind::PermissionDenied,
+        _ => false,
+    }
+}
+
+fn is_fatal_torrent(e: &TorrentError) -> bool {
+    matches!(e, TorrentError::Storage(inner) if is_fatal(inner))
+}
+
+fn fatal_error(e: TorrentError) -> EngineError {
+    match e {
+        TorrentError::Storage(inner) => inner,
+        other => EngineError::Io(std::io::Error::other(other.to_string())),
+    }
+}
+
+type Probe<'a> = dyn Fn(&ConfinedDir, &PathBuf) -> Result<Option<PathBuf>, TorrentError> + 'a;
+
+fn has_any(dir: &ConfinedDir, paths: &[PathBuf], probe: &Probe<'_>) -> Result<bool, EngineError> {
+    for p in paths {
+        match probe(dir, p) {
+            Ok(Some(_)) => return Ok(true),
+            Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
+            _ => {}
+        }
+    }
+    Ok(false)
 }

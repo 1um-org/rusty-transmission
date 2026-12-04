@@ -59,7 +59,7 @@ impl SessionActor {
                             None => {}
                         }
                     }
-                    self.commit_pieces(id, pieces);
+                    self.commit_pieces(id, pieces, move_fault.is_none());
                     if let Some(err) = move_fault
                         && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
                     {
@@ -86,7 +86,7 @@ impl SessionActor {
         }
     }
 
-    fn commit_pieces(&mut self, id: TorrentId, pieces: Vec<CheckedPiece>) {
+    fn commit_pieces(&mut self, id: TorrentId, pieces: Vec<CheckedPiece>, hook: bool) {
         let torrents = &self.inbox.state.torrents.torrents;
         let before = torrents.get(&id).map(verified_completeness);
         let any = !pieces.is_empty();
@@ -102,7 +102,7 @@ impl SessionActor {
             && let Some(previous) = before
             && after.is_some_and(|a| a != previous)
         {
-            self.recheck_after_commit(id, previous);
+            self.recheck_after_commit(id, previous, hook, None);
         }
     }
 
@@ -143,12 +143,15 @@ impl SessionActor {
     pub(in crate::session) fn recheck_after_commit(
         &mut self,
         id: TorrentId,
-        previous: crate::torrent::completion::Completeness,
+        previous: Completeness,
+        allow_done_hook: bool,
+        downloaded_override: Option<u64>,
     ) {
         let now = self.inbox.seams.clock.now_unix();
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
             return;
         };
+        let dl = downloaded_override.or(entry.resume.downloaded).unwrap_or(0);
         let dir = entry
             .resume
             .incomplete_dir
@@ -156,29 +159,28 @@ impl SessionActor {
             .or(entry.resume.download_dir.as_deref())
             .unwrap_or_default()
             .to_owned();
-        let had_done_date = entry.resume.done_date.is_some();
+        let had_done = entry.resume.done_date.is_some();
         let check = CompletionCheck {
             previous,
             verify_when_complete: false,
             just_verified: true,
-            downloaded_this_session: entry.resume.downloaded.unwrap_or_default(),
+            downloaded_this_session: dl,
             current_dir: std::path::Path::new(&dir),
             now,
         };
-        let hash = entry.torrent.info_hash;
+        let (hash, mut move_to) = (entry.torrent.info_hash, None);
         let actions = recheck_completeness(entry, check);
-        let mut move_to = None;
         for action in actions {
             match action {
-                CompletionAction::CloseFiles => self.work.close_torrent_files(id),
-                CompletionAction::AnnounceCompleted => {
-                    let event = crate::discovery::announcer::AnnounceEvent::Completed;
-                    self.network
-                        .discovery
-                        .announcer
-                        .queue_event(hash, event, now);
+                CompletionAction::CloseFiles => {
+                    self.work.close_torrent_files(id);
+                    self.create_empty_files_on_done(id);
                 }
-                CompletionAction::RunDoneHook if !had_done_date => {
+                CompletionAction::AnnounceCompleted => {
+                    let ev = crate::discovery::announcer::AnnounceEvent::Completed;
+                    self.network.discovery.announcer.queue_event(hash, ev, now);
+                }
+                CompletionAction::RunDoneHook if allow_done_hook && !had_done => {
                     if let (Some(dns), Some(entry)) = (
                         self.work.dns.as_mut(),
                         self.inbox.state.torrents.torrents.get(&id),

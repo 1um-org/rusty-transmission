@@ -63,10 +63,8 @@ impl SessionActor {
                                 != crate::torrent::completion::Completeness::Leech
                     });
                 if stale {
-                    self.recheck_after_commit(
-                        tid(id),
-                        crate::torrent::completion::Completeness::Leech,
-                    );
+                    let leech = crate::torrent::completion::Completeness::Leech;
+                    self.recheck_after_commit(tid(id), leech, true, None);
                 }
             }
             EngineEvent::TorrentRemoved(id) => {
@@ -162,5 +160,21 @@ impl SessionActor {
             entry.flags.local_error = Some("No data found!".into());
             self.touch_view();
         }
+    }
+}
+
+/// Creates the given zero-byte files (and their parent dirs) under `root`.
+pub(super) fn create_empty_files<'a>(
+    root: &crate::disk::ConfinedDir,
+    profile: crate::seams::PrivacyProfile,
+    subs: impl Iterator<Item = &'a std::path::Path>,
+) {
+    let flags = nix::fcntl::OFlag::O_WRONLY | nix::fcntl::OFlag::O_CREAT;
+    let opts = crate::disk::FileOpenOptions::new(flags, 0o644);
+    for sub in subs {
+        if let Some(parent) = sub.parent().filter(|p| !p.as_os_str().is_empty()) {
+            let _ = root.create_subdir_all(parent, profile);
+        }
+        let _ = root.open_file(sub, opts, profile);
     }
 }

@@ -4,7 +4,7 @@ use tr_codec::wire::ltep::UtMetadata;
 
 use crate::disk::open_files::OpenFiles;
 
-use crate::disk::{ConfinedDir, DiskJobKind};
+use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
@@ -15,7 +15,7 @@ use crate::session::on_io::{
     prepare_metadata_serve, read_metadata_piece,
 };
 use crate::torrent::TorrentId;
-use crate::torrent::completion::{Completeness, completeness};
+use crate::torrent::completion::{Completeness, completeness, paths_equal};
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
@@ -129,6 +129,13 @@ impl SessionActor {
             layout_spec(entry)?,
             entry.torrent.blocks,
         );
+        let wanted: Vec<bool> = (0..entry
+            .torrent
+            .file_pieces
+            .as_ref()
+            .map_or(0, |m| m.file_count()))
+            .map(|f| crate::torrent::storage_loc::file_wanted(entry, f))
+            .collect();
         let hashes = entry
             .torrent
             .metainfo
@@ -139,17 +146,22 @@ impl SessionActor {
             if !any_found {
                 return Ok((None, VerifyStep::Finished));
             }
+            let target = VerifyTarget {
+                torrent_id: id,
+                verify_gen: generation,
+                root: layout.root,
+                profile,
+                file_paths: layout.paths,
+                blocks,
+                file_pieces: layout.file_pieces,
+                piece_hashes: hashes,
+            };
+            let w = |i: usize| wanted.get(i).copied().unwrap_or(false);
+            if !target.all_wanted_empty_exist(w) {
+                return Ok((None, VerifyStep::Finished));
+            }
             let work = Box::new(VerifyWork {
-                target: VerifyTarget {
-                    torrent_id: id,
-                    verify_gen: generation,
-                    root: layout.root,
-                    profile,
-                    file_paths: layout.paths,
-                    blocks,
-                    file_pieces: layout.file_pieces,
-                    piece_hashes: hashes,
-                },
+                target,
                 cursor: VerifyCursor::new(),
                 files: OpenFiles::new(),
                 buf: vec![0; VERIFY_CHUNK_SIZE],
@@ -201,12 +213,14 @@ impl SessionActor {
                 .get(&id)
                 .filter(|e| e.torrent.state == crate::torrent::TorrentState::Running)
                 .map(|e| e.torrent.info_hash);
-            let pending_move = torrents.get(&id).is_some_and(|e| {
-                let inc = e.resume.incomplete_dir.as_deref().filter(|d| !d.is_empty());
-                inc.is_some()
-                    && inc != e.resume.download_dir.as_deref()
-                    && completeness(e) != Completeness::Leech
-            });
+            let (mut pending_move, mut in_dl) = (false, false);
+            if let Some(e) = torrents.get(&id)
+                && let Some(inc) = e.resume.incomplete_dir.as_deref().filter(|d| !d.is_empty())
+                && completeness(e) != Completeness::Leech
+            {
+                let dl = e.resume.download_dir.as_deref().unwrap_or_default();
+                (pending_move, in_dl) = (!paths_equal(inc, dl), paths_equal(inc, dl));
+            }
             if finished && let Some(hash) = running {
                 let ann = &mut self.network.discovery.announcer;
                 ann.queue_event(
@@ -217,9 +231,24 @@ impl SessionActor {
             }
             if finished && pending_move {
                 self.strip_parts_inline(id);
-                self.recheck_after_commit(id, Completeness::Leech);
+                self.record_verified_mtimes(id);
+                let prev = self.previous_completeness(id);
+                self.recheck_after_commit(id, prev, false, Some(0));
             } else {
+                if finished && in_dl {
+                    let e = self.inbox.state.torrents.torrents.get_mut(&id);
+                    if let Some(e) = e {
+                        e.resume.incomplete_dir = None;
+                        e.flags.mark_dirty(&mut e.torrent);
+                    }
+                }
+                if finished {
+                    self.record_verified_mtimes(id);
+                }
                 self.refresh_verified_paths(id, now);
+                if finished {
+                    self.recheck_after_verify(id, now);
+                }
             }
             self.promote_queued(now);
             self.touch_view();
@@ -233,28 +262,6 @@ impl SessionActor {
                 let progress = work.progress();
                 let _ = self.dispatch_verify(id, vgen, progress, move || Ok(work.chunk()));
             }
-        }
-    }
-
-    fn strip_parts_inline(&mut self, id: TorrentId) {
-        use crate::torrent::{completion as c, storage_loc::refresh_current_dir};
-        let (profile, cfg) = (self.inbox.config.profile, &self.inbox.config.raw_settings);
-        let rename = crate::session::settings::flag(cfg, "rename_partial_files", true);
-        self.inbox.state.open_files.close_torrent(id.0);
-        self.work.close_torrent_files(id);
-        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
-            return;
-        };
-        let base = refresh_current_dir(entry, profile).ok().flatten();
-        if let Some(root) = base.and_then(|b| ConfinedDir::open_root(&b, profile).ok()) {
-            let (rename_partial_files, now) = (rename, 0);
-            let io = c::CompletionIo {
-                root: &root,
-                profile,
-                rename_partial_files,
-                now,
-            };
-            c::refresh_file_paths_after_verify(entry, &io);
         }
     }
 
