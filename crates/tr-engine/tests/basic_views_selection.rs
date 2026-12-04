@@ -48,7 +48,9 @@ async fn setup(
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     drop(listener);
-    let engine = env.start(&format!(r#","peer_port":{port},"bind_address_ipv6":"::1""#)).await?;
+    let engine = env
+        .start(&format!(r#","peer_port":{port},"bind_address_ipv6":"::1""#))
+        .await?;
     let names: Vec<String> = (0..files).map(|i| format!("f{i}.bin")).collect();
     let payload: Vec<(&str, Vec<u8>)> = (0..files)
         .zip(&names)

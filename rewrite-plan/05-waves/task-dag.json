@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 549,
-    "loc_budget": 89976,
+    "loc_budget": 89924,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2727,7 +2727,7 @@
         },
         {
           "path": "crates/tr-engine/tests/basic_persist_boot.rs",
-          "loc": 300
+          "loc": 248
         },
         {
           "path": "crates/tr-engine/tests/basic_net_cmds.rs",

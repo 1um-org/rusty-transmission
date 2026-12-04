@@ -49,9 +49,9 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/timing_chaos_clocks/flush.rs` | Integ: W3 failed shutdown flush restart verify | W5 | 76 |
 | `tests/timing_chaos_clocks/stall.rs` | Integ: W3 hung adds & metadata WORK_CAPACITY | W5 | 120 |
 | `tests/basic_views_selection.rs` | Integ: live wire rates, lazy views & piece selection | W5 | 298 |
-| `tests/basic_persist_boot.rs` | Integ: periodic save, restart bandwidth & mtime verify | W5 | 300 |
+| `tests/basic_persist_boot.rs` | Integ: periodic save, restart bandwidth & mtime verify | W5 | 248 |
 | `tests/basic_net_cmds.rs` | Integ: SOCKS5h/webseed caps, choke, rename/remove/set | W5 | 299 |
-| **Subtotal (`46` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **5,944** |
+| **Subtotal (`46` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **5,892** |
 
 ## 2. Basic-Workflows Hardening Session Splits (`10` `.rs`, `848`L)
 
