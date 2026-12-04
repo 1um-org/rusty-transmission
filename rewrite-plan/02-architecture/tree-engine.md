@@ -1,27 +1,27 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`284` `.rs` files, `47,741`L, `W2..W6`; H3 hardening tests in
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`286` `.rs` files, `47,843`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`507` `.rs` files, `85,540`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`509` `.rs` files, `85,642`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `507` `.rs` Files, `85,540`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `509` `.rs` Files, `85,642`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 54 | 47 | 284 | 47,741 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 184 | 55 | 47 | 286 | 47,843 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 14 | 64 | 9,708 |
-| **Product Subtotal** | — | — | **266** | **85** | **76** | **427** | **70,014** |
+| **Product Subtotal** | — | — | **267** | **86** | **76** | **429** | **70,116** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **340** | **91** | **76** | **507** | **85,540** |
+| **Grand Total** | — | **5+1 crates** | **341** | **92** | **76** | **509** | **85,642** |
 
-## 2. `crates/tr-engine` (`183` src + `54` unit + `47` integ = `284` `.rs`, `47,741`L, `W2..W6`)
+## 2. `crates/tr-engine` (`184` src + `55` unit + `47` integ = `286` `.rs`, `47,843`L, `W2..W6`)
 
 Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
 and `W6` = `1` (`80`L).
@@ -64,6 +64,7 @@ and `W6` = `1` (`80`L).
 | `src/net/mod.rs` | Network subsystem facade, socket policy & HTTP/proxy/TLS exports | W3 | 110 |
 | `src/net/bind.rs` | Fail-closed v4/v6 bind (`Ipv6V6Only`, `SO_RCVBUF`/`SO_SNDBUF`, `DIFFSERV`) | W3 | 185 |
 | `src/net/udp_mux.rs` | `DualUdpSockets` mux (`try_send_to` drop on `WouldBlock`, zero `await`) | W3 | 195 |
+| `src/net/udp_errors.rs` | Transient UDP error & family classifier | W3 | 49 |
 | `src/net/ip_cache.rs` | `ip-cache` probe & route check (blocked in `VpnStrict`; `UpstreamCompat` default) | W3 | 195 |
 | `src/net/dns.rs` | `DnsProcPool(2)`: `DIFF-21` `ToSocketAddrs`, `V4Only` v6 off `DIFF-65`; proxy `DIFF-22` | W3 | 95 |
 | `src/net/proxy.rs` | Fail-closed `socks5h://` & `http(s)://` dialer (`socks4/4a/5` fail closed) | W3 | 215 |
@@ -244,6 +245,7 @@ and `W6` = `1` (`80`L).
 | `src/disk/open_files/tests.rs` | Unit: <=32 FD cap & idle evict (H1) | W2 | 102 |
 | `src/disk/prealloc/tests.rs` | Unit: 256 KiB prealloc chunk (H1) | W2 | 91 |
 | `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 105 |
+| `src/bandwidth/limiter/tests.rs` | Unit: rate history step & grant_pulse cap | W2 | 53 |
 | `src/torrent/queue/tests.rs` | Unit: 10k queue ops & +10y jump (H1) | W2 | 36 |
 | `src/torrent/verify/tests.rs` | Unit: verify FD reuse & straddle (H1) | W2 | 55 |
 | `src/net/hardening_tests.rs` | Unit: bind families & SSRF ranges (H1) | W3 | 155 |
@@ -285,7 +287,7 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`28` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **3,527** |
-| **Total (`284`)** | **183 src (31,514L) + 54 unit (8,980L) + 47 integ (7,247L)** | **W2–W6** | **47,741** |
+| **Total (`286`)** | **184 src (31,563L) + 55 unit (9,033L) + 47 integ (7,247L)** | **W2–W6** | **47,843** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx

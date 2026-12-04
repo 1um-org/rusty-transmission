@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 507,
-    "loc_budget": 85540,
+    "rs_files": 509,
+    "loc_budget": 85642,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1056,6 +1056,10 @@
           "loc": 205
         },
         {
+          "path": "crates/tr-engine/src/bandwidth/limiter/tests.rs",
+          "loc": 53
+        },
+        {
           "path": "crates/tr-engine/src/bandwidth/groups.rs",
           "loc": 165
         },
@@ -1269,6 +1273,10 @@
         {
           "path": "crates/tr-engine/src/net/udp_mux.rs",
           "loc": 195
+        },
+        {
+          "path": "crates/tr-engine/src/net/udp_errors.rs",
+          "loc": 49
         },
         {
           "path": "crates/tr-engine/src/net/ip_cache.rs",
