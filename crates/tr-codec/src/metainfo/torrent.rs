@@ -139,10 +139,7 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
         let path = sanitize_subpath(&t.name, true);
         t.files.push(new_file(path, p.single_length));
     }
-    if t.info_dict_size == 0 {
-        req(t.info_hash.is_some(), "no info_dict found")?;
-        return Ok(p.tm);
-    }
+    req(t.info_dict_size != 0, "no info_dict found")?;
     req(!t.files.is_empty(), "no files found")?;
     req(p.piece_size != 0, "invalid 'piece length': 0")?;
     let lens: Vec<u64> = t.files.iter().map(|f| f.length).collect();
@@ -174,6 +171,7 @@ struct Parser<'a> {
     tier: u32,
     file_subpath: Vec<String>,
     file_length: u64,
+    seeds: super::webseed::WebseedSet,
 }
 impl BencVisitor for Parser<'_> {
     fn on_event(&mut self, event: BencEvent<'_>, span: Range<usize>) -> Result<(), CodecError> {
@@ -222,8 +220,8 @@ impl BencVisitor for Parser<'_> {
                     _ if sk.is_some_and(is_src) => t.source = s(),
                     (1, Some(b"announce"), _) => _ = t.announce_list.add(&s(), tier),
                     (_, Some(b"announce-list"), _) => _ = t.announce_list.add(&s(), tier),
-                    (1, Some(b"url-list"), _) => _ = t.add_webseed(&s()),
-                    (2, Some(b"url-list" | b"httpseeds"), None) => _ = t.add_webseed(&s()),
+                    (1, Some(b"url-list"), _) => _ = self.seeds.add(t, &s()),
+                    (2, Some(b"url-list" | b"httpseeds"), None) => _ = self.seeds.add(t, &s()),
                     (2, Some(b"info"), Some(b"name" | b"name.utf-8")) => t.name = s(),
                     (2, Some(b"info"), Some(b"pieces")) => {
                         req(t.pieces.is_empty(), "invalid duplicate 'pieces'")?;
@@ -247,6 +245,8 @@ impl BencVisitor for Parser<'_> {
             }
             StartList | StartDict => {
                 let is_d = matches!(event, StartDict);
+                let dup = is_d && (d, k0) == (1, Some(b"info".as_slice()));
+                req(!dup || self.tm.info_dict_size == 0, "duplicate 'info' key")?;
                 let ft = is_d && (d, k0, k1) == (2, Some(b"info"), Some(b"file tree"));
                 if no_ig && (ft || (is_d && (d, k0) == (1, Some(b"piece layers")))) {
                     self.ignore_depth = Some(d);

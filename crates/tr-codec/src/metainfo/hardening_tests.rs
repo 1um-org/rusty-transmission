@@ -1,0 +1,48 @@
+use super::*;
+
+fn tf(path: &str) -> TorrentFile {
+    TorrentFile {
+        path: path.into(),
+        length: 1,
+        begin_piece: 0,
+        end_piece: 0,
+    }
+}
+
+#[test]
+fn webseed_cap_and_dedupe() {
+    let mut t = TorrentMetainfo::default();
+    assert!(t.add_webseed("http://a.example/x"));
+    assert!(!t.add_webseed("http://a.example/x"));
+    for i in 0..400 {
+        t.add_webseed(&format!("http://h{i}.example/"));
+    }
+    assert_eq!(t.webseeds.len(), 256);
+    let mut set = webseed::WebseedSet::default();
+    let mut u = TorrentMetainfo::default();
+    assert!(set.add(&mut u, "http://a.example/x"));
+    assert!(!set.add(&mut u, "http://a.example/x"));
+}
+
+#[test]
+fn sanitize_strips_leading_slash() {
+    assert_eq!(sanitize_subpath("/etc/passwd", true), "etc/passwd");
+    assert_eq!(sanitize_subpath("//a", true), "a");
+}
+
+#[test]
+fn case_folded_duplicates_rejected() {
+    assert!(ensure_unique_paths(&[tf("Foo.txt"), tf("foo.txt")]).is_err());
+    assert!(ensure_unique_paths(&[tf("a"), tf("b")]).is_ok());
+}
+
+#[test]
+fn magnet_info_only_and_duplicate_info_rejected() {
+    let m = b"d10:magnet-infod12:display-name1:x9:info_hash20:aaaaaaaaaaaaaaaaaaaaee";
+    assert!(parse_torrent(m).is_err());
+    let one = b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+    let mut dup = one.to_vec();
+    dup.extend_from_slice(one.get(1..).unwrap_or_default());
+    dup.push(b'e');
+    assert!(parse_torrent(&dup).is_err());
+}

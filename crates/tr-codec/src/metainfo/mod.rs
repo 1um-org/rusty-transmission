@@ -6,10 +6,13 @@ use crate::CodecError;
 mod announce_cap_tests;
 mod announce_list;
 pub use announce_list::AnnounceList;
+#[cfg(test)]
+mod hardening_tests;
 pub mod magnet;
 #[cfg(test)]
 mod metainfo_tests;
 pub mod torrent;
+mod webseed;
 
 pub use magnet::{MagnetMetainfo, MetadataDownload, parse_magnet};
 pub use torrent::{
@@ -77,7 +80,10 @@ impl TorrentMetainfo {
     }
 
     pub fn add_webseed(&mut self, url: &str) -> bool {
-        if !crate::url::is_valid(url) || self.webseeds.iter().any(|w| w == url) {
+        if self.webseeds.len() >= webseed::MAX_WEBSEEDS
+            || !crate::url::is_valid(url)
+            || self.webseeds.iter().any(|w| w == url)
+        {
             return false;
         }
         self.webseeds.push(url.to_owned());
@@ -156,7 +162,7 @@ fn is_win32_reserved(comp: &str) -> bool {
 pub fn sanitize_subpath(path: &str, os_specific: bool) -> String {
     let win32 = !os_specific || cfg!(windows);
     let mut out = String::with_capacity(path.len());
-    for (i, comp) in path.split('/').enumerate() {
+    for (i, comp) in path.trim_start_matches('/').split('/').enumerate() {
         if i > 0 {
             out.push('/');
         }
@@ -190,14 +196,12 @@ pub fn is_subpath_sanitized(path: &str, os_specific: bool) -> bool {
 }
 
 pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
-    let mut paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
-    paths.sort_unstable();
-    let mut prev: Option<&str> = None;
-    for path in paths {
-        if prev == Some(path) {
+    let mut seen = std::collections::HashSet::with_capacity(files.len());
+    for f in files {
+        if !seen.insert(f.path.to_lowercase()) {
+            let path = &f.path;
             return Err(CodecError::Invalid(format!("duplicate path: {path}")));
         }
-        prev = Some(path);
     }
     Ok(())
 }

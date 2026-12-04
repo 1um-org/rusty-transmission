@@ -34,7 +34,8 @@ fn bitfield_ops_and_guards() -> Result<(), String> {
     let mut bf = Bitfield::new(10);
     assert!(bf.is_valid() && !bf.is_empty() && bf.size() == 10);
     assert!(bf.set_raw(&[0xff]).is_err());
-    bf.set_raw(&[0b1010_0000, 0b0111_1111]).map_err(err_str)?;
+    assert!(bf.set_raw(&[0b1010_0000, 0b0111_1111]).is_err());
+    bf.set_raw(&[0b1010_0000, 0b0100_0000]).map_err(err_str)?;
     assert_eq!(bf.count(), 3);
     assert!(bf.test(0) && !bf.test(1) && bf.test(2) && bf.test(9));
     assert_eq!(

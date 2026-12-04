@@ -114,7 +114,10 @@ impl Bitfield {
         if raw.len() != self.bit_count.div_ceil(8) {
             return Err(CodecError::Invalid("bitfield byte length mismatch".into()));
         }
-        self.flags = raw.to_vec();
+        let mut v = raw.to_vec();
+        mask_spare(&mut v, self.bit_count);
+        let err = || CodecError::Invalid("spare bits set".into());
+        self.flags = (v == raw).then_some(v).ok_or_else(err)?;
         self.finalize_flags();
         Ok(())
     }
