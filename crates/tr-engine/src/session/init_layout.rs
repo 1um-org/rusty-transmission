@@ -1,6 +1,8 @@
 //! Resolve torrent file layouts against the on-disk download root.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use nix::sys::stat::SFlag;
 
 use tr_codec::geometry::FilePieceMap;
 
@@ -57,7 +59,7 @@ fn resolve_with_root(
         None => None,
     };
     let (rp, root) = match dl {
-        Some((dp, fd)) if has_any(&fd, &spec.paths, &probe)? => (dp, fd),
+        Some((dp, fd)) if has_any(&fd, &spec.paths, &probe, profile)? => (dp, fd),
         _ => (
             spec.base.clone(),
             ConfinedDir::open_root(&spec.base, profile)?,
@@ -72,6 +74,11 @@ fn resolve_with_root(
                 paths.push(found);
             }
             Ok(None) => paths.push(p),
+            Err(TorrentError::Storage(EngineError::PathEscape(_)))
+                if is_plain_dir(&root, &p, profile) =>
+            {
+                paths.push(p)
+            }
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
             Err(_) => paths.push(p),
         }
@@ -106,13 +113,43 @@ fn fatal_error(e: TorrentError) -> EngineError {
 
 type Probe<'a> = dyn Fn(&ConfinedDir, &PathBuf) -> Result<Option<PathBuf>, TorrentError> + 'a;
 
-fn has_any(dir: &ConfinedDir, paths: &[PathBuf], probe: &Probe<'_>) -> Result<bool, EngineError> {
+fn has_any(
+    dir: &ConfinedDir,
+    paths: &[PathBuf],
+    probe: &Probe<'_>,
+    profile: PrivacyProfile,
+) -> Result<bool, EngineError> {
     for p in paths {
         match probe(dir, p) {
             Ok(Some(_)) => return Ok(true),
+            Err(TorrentError::Storage(EngineError::PathEscape(_)))
+                if is_plain_dir(dir, p, profile) => {}
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
             _ => {}
         }
     }
     Ok(false)
+}
+
+/// True when `p` inside `dir` is a plain (non-symlink) directory.
+fn is_plain_dir(dir: &ConfinedDir, p: &Path, profile: PrivacyProfile) -> bool {
+    let mut cur = match dir.try_clone() {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
+    let mut it = p.components().peekable();
+    while let Some(c) = it.next() {
+        let name = c.as_os_str();
+        if it.peek().is_some() {
+            cur = match cur.open_subdir(name, profile) {
+                Ok(n) => n,
+                Err(_) => return false,
+            };
+        } else {
+            return cur
+                .stat_entry(name, false)
+                .is_ok_and(|st| SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR);
+        }
+    }
+    false
 }
