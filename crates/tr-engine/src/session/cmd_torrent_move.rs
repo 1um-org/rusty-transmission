@@ -23,7 +23,7 @@ use super::{TorrentCommands, TorrentReply, command_error, invalid, parse_ids, se
 #[path = "cmd_torrent_move_job.rs"]
 mod move_job;
 
-pub(in crate::session) use move_job::{DiskWorker, WireDiskJob};
+pub(in crate::session) use move_job::{CompleteMove, DiskWorker, WireDiskItem, WireDiskJob};
 use move_job::{MoveJob, MoveWork};
 
 pub(in crate::session) struct MovePlan {

@@ -184,17 +184,25 @@ impl MoveWork {
 }
 
 fn open_or_create(job: &MoveJob, path: &Path) -> Result<ConfinedDir, EngineError> {
-    if job.profile.is_strict() {
-        job.roots.validate(path)?;
+    open_or_create_dir(path, job.profile, &job.roots)
+}
+
+pub(in crate::session) fn open_or_create_dir(
+    path: &Path,
+    profile: PrivacyProfile,
+    roots: &StorageRoots,
+) -> Result<ConfinedDir, EngineError> {
+    if profile.is_strict() {
+        roots.validate(path)?;
     }
-    if let Some(dir) = open_dir(path, job.profile)? {
+    if let Some(dir) = open_dir(path, profile)? {
         return Ok(dir);
     }
     let root = Path::new("/");
     let relative = path
         .strip_prefix(root)
         .map_err(|_| EngineError::PathEscape(path.into()))?;
-    ConfinedDir::open_root(root, job.profile)?.create_subdir_all(relative, job.profile)
+    ConfinedDir::open_root(root, profile)?.create_subdir_all(relative, profile)
 }
 
 fn open_dir(path: &Path, profile: PrivacyProfile) -> Result<Option<ConfinedDir>, EngineError> {
@@ -207,4 +215,6 @@ fn open_dir(path: &Path, profile: PrivacyProfile) -> Result<Option<ConfinedDir>,
 
 #[path = "cmd_torrent_wire_job.rs"]
 mod cmd_torrent_wire_job;
-pub(in crate::session) use cmd_torrent_wire_job::{DiskWorker, WireDiskJob};
+pub(in crate::session) use cmd_torrent_wire_job::{
+    CompleteMove, DiskWorker, WireDiskItem, WireDiskJob,
+};

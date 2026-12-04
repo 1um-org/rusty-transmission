@@ -39,7 +39,9 @@ mod cmd_torrent_storage_job;
 mod cmd_torrent_trackers;
 
 pub(super) use cmd_torrent_add::{AddPlan, PreparedAdd};
-pub(super) use cmd_torrent_move::{DiskWorker, MoveResult, MoveTicket, WireDiskJob};
+pub(super) use cmd_torrent_move::{
+    CompleteMove, DiskWorker, MoveResult, MoveTicket, WireDiskItem, WireDiskJob,
+};
 pub(super) use cmd_torrent_source::{AddRequest, AddSource, prepare_add};
 pub(super) use cmd_torrent_storage::{TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan};
 
@@ -263,12 +265,9 @@ pub(super) fn read_metainfo_path(
             .map_err(|_| EngineError::PathEscape(path.into()))?;
         (root, relative)
     } else {
-        let parent = path
-            .parent()
-            .ok_or_else(|| invalid("missing torrent file parent"))?;
-        let name = path
-            .file_name()
-            .ok_or_else(|| invalid("missing torrent file name"))?;
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(invalid("missing torrent file path"));
+        };
         (parent.to_path_buf(), Path::new(name))
     };
     let dir = ConfinedDir::open_root(root, config.profile)?;

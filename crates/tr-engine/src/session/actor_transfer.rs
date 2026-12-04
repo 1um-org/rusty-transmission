@@ -10,8 +10,8 @@ use crate::disk::DiskJobKind;
 use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
 use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
-use crate::session::cmd_torrent::{DiskWorker, WireDiskJob};
-use crate::session::scripts::{CheckedPiece, PieceCheck};
+use crate::session::cmd_torrent::{DiskWorker, WireDiskItem, WireDiskJob};
+use crate::session::scripts::PieceCheck;
 use crate::session::{mediators::WebseedTask, settings};
 use crate::torrent::TorrentId;
 
@@ -93,12 +93,6 @@ impl SessionActor {
     }
 }
 
-type WireDiskItem = (
-    TorrentId,
-    Vec<(u32, Bytes)>,
-    Result<Vec<CheckedPiece>, EngineError>,
-);
-
 pub(in crate::session) struct WireDiskDone {
     results: Vec<WireDiskItem>,
     worker: DiskWorker,
@@ -161,10 +155,15 @@ impl SessionActor {
             };
             let layout = self.network.layouts.get(&id).cloned();
             let spec = layout.is_none().then(|| layout_spec(entry)).transpose();
+            let complete_move = if !pieces.is_empty() {
+                self.prepare_complete_move(entry, &pieces)
+            } else {
+                Ok(None)
+            };
             let check = (!pieces.is_empty())
                 .then(|| PieceCheck::new(entry, pieces, rename))
                 .transpose();
-            if let (Ok(spec), Ok(check)) = (spec, check) {
+            if let (Ok(spec), Ok(check), Ok(complete_move)) = (spec, check, complete_move) {
                 let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
                 if !writes.is_empty() || check.is_some() {
                     self.work.torrent_jobs.insert(id);
@@ -176,6 +175,7 @@ impl SessionActor {
                         blocks: Some(entry.torrent.blocks),
                         writes,
                         profile,
+                        complete_move,
                     });
                 }
             }
@@ -210,6 +210,7 @@ impl SessionActor {
                         blocks,
                         writes,
                         profile,
+                        complete_move: None,
                     });
                 }
                 Err(error) => self.fail_wire_disk(id, writes, IoFault::Layout, &error),

@@ -250,7 +250,8 @@ pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec
         .file_pieces
         .clone()
         .ok_or_else(|| io::Error::other("missing file layout"))?;
-    let done = crate::torrent::state::is_complete(&entry.torrent);
+    let done = crate::torrent::state::is_complete(&entry.torrent)
+        && (entry.torrent.blocks.piece_count() == 0 || entry.torrent.checked_pieces.has_all());
     let inc = entry
         .resume
         .incomplete_dir

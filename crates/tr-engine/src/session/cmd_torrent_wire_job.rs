@@ -47,25 +47,71 @@ pub(in crate::session) struct WireDiskJob {
     pub(in crate::session) blocks: Option<BlockInfo>,
     pub(in crate::session) writes: Vec<(u32, Bytes)>,
     pub(in crate::session) profile: PrivacyProfile,
+    pub(in crate::session) complete_move: Option<CompleteMove>,
 }
 
-pub(in crate::session) type WireDiskEntry = (
-    TorrentId,
-    Vec<(u32, Bytes)>,
-    Result<Vec<CheckedPiece>, EngineError>,
-);
+pub(in crate::session) struct WireDiskItem {
+    pub(in crate::session) id: TorrentId,
+    pub(in crate::session) writes: Vec<(u32, Bytes)>,
+    pub(in crate::session) pieces: Result<Vec<CheckedPiece>, EngineError>,
+    pub(in crate::session) moved_to: Option<Result<PathBuf, EngineError>>,
+}
+
+pub(in crate::session) struct CompleteMove {
+    pub info_hash: tr_codec::InfoHash,
+    pub source_root: PathBuf,
+    pub target_root: PathBuf,
+    pub config_dir: ConfinedDir,
+    pub roots: crate::seams::StorageRoots,
+    pub paths: Vec<PathBuf>,
+}
+
+impl CompleteMove {
+    fn run(
+        self,
+        source_dir: &ConfinedDir,
+        profile: PrivacyProfile,
+    ) -> Result<PathBuf, EngineError> {
+        if profile.is_strict() {
+            self.roots.validate(&self.source_root)?;
+            self.roots.validate(&self.target_root)?;
+        }
+        let destination = super::open_or_create_dir(&self.target_root, profile, &self.roots)?;
+        let mut files = Vec::new();
+        for path in &self.paths {
+            let found = crate::torrent::storage_loc::find_file(source_dir, path, profile)
+                .map_err(|e| EngineError::Io(io::Error::other(e)))?;
+            if found.is_some() {
+                files.push(path.clone());
+            }
+        }
+        crate::disk::relocate::relocate_files(&crate::disk::relocate::RelocateRequest {
+            info_hash: self.info_hash,
+            source_root_path: &self.source_root,
+            destination_root_path: &self.target_root,
+            source_dir,
+            destination_dir: &destination,
+            config_dir: &self.config_dir,
+            files: &files,
+            profile,
+        })
+        .map_err(|e| EngineError::Io(io::Error::other(e)))?;
+        Ok(self.target_root)
+    }
+}
 
 impl WireDiskJob {
     pub(in crate::session) fn run_batch(
         items: Vec<Self>,
         mut worker: DiskWorker,
-    ) -> (Vec<WireDiskEntry>, DiskWorker) {
+    ) -> (Vec<WireDiskItem>, DiskWorker) {
         let out = items.into_iter().map(|j| j.run(&mut worker)).collect();
         (out, worker)
     }
 
-    fn run(self, worker: &mut DiskWorker) -> WireDiskEntry {
+    fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
         let (id, writes, profile) = (self.id, self.writes, self.profile);
+        let mut moved_to = None;
         let result = (|| {
             let ready = match self.layout {
                 Some(l) => l,
@@ -100,9 +146,26 @@ impl WireDiskJob {
                 let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
                 crate::session::scripts::absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);
             }
+            if let Some(mv) = self.complete_move
+                && !out.is_empty()
+                && out.iter().all(|p| p.passed)
+            {
+                if ready.root_path == mv.source_root {
+                    worker.files.close_torrent(id.0);
+                    worker.hashes.drop_torrent(id.0);
+                    moved_to = Some(mv.run(root, profile));
+                } else if ready.root_path == mv.target_root {
+                    moved_to = Some(Ok(mv.target_root));
+                }
+            }
             Ok(out)
         })();
-        (id, writes, result)
+        WireDiskItem {
+            id,
+            writes,
+            pieces: result,
+            moved_to,
+        }
     }
 }
 
