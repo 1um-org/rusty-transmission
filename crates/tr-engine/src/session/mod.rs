@@ -1,6 +1,8 @@
 //! Session command and reactor ownership contracts.
 
 mod actor;
+#[path = "actor_dial_select.rs"]
+pub(crate) mod actor_dial_select;
 mod cmd_torrent;
 pub mod init;
 mod io_faults;
