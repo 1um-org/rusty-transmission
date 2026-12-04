@@ -268,6 +268,7 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_peer_catalog.rs` | H2 session split (H2) | W5 | 86 |
 | `src/session/actor_rebind.rs` | H2 session split (H2) | W5 | 99 |
 | `src/session/actor_transfer_done.rs` | H2 session split (H2) | W5 | 151 |
+| `src/session/actor_upload.rs` | W2 upload read scheduling | W5 | 114 |
 | `src/session/actor_verify_post.rs` | H2 session split (H2) | W5 | 103 |
 | `src/session/actor_view_row.rs` | H2 session split (H2) | W5 | 100 |
 | `src/session/actor_view_tests.rs` | Unit: torrent_get chunk, O(1) left, rate, DND (H2) | W5 | 266 |
@@ -284,10 +285,11 @@ and `W6` = `1` (`80`L).
 | `src/session/on_peer_tick.rs` | H2 session split (H2) | W5 | 214 |
 | `src/session/peer_strikes.rs` | H2 session split (H2) | W5 | 41 |
 | `src/session/scripts_cache.rs` | H2 session split (H2) | W5 | 55 |
+| `src/session/shutdown_flush.rs` | W2 shutdown unflushed bit cleanup | W5 | 38 |
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`28` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **3,527** |
-| **Total (`286`)** | **184 src (31,563L) + 55 unit (9,033L) + 47 integ (7,247L)** | **W2–W6** | **47,843** |
+| **Total (`288`)** | **186 src (31,715L) + 55 unit (9,033L) + 47 integ (7,247L)** | **W2–W6** | **47,995** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
   `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
