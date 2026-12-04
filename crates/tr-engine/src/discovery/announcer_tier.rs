@@ -156,6 +156,12 @@ impl Tier {
         )
     }
 
+    /// Clear orphaned in-flight markers after a rebind drops the sockets.
+    pub(super) fn abort_udp_in_flight(&mut self) {
+        self.announcing = None;
+        self.scraping = None;
+    }
+
     pub(super) fn can_announce(&self, now: i64) -> bool {
         self.announcing.is_none()
             && self.scraping.is_none()

@@ -140,7 +140,10 @@ impl IpCache {
         now: i64,
     ) -> Result<Option<IpQuery>, EngineError> {
         let url = self.query_url(family)?;
-        let state = self.state(family);
+        let state = self.state_mut(family);
+        if state.next_check_at.saturating_sub(now) > IP_CHECK_INTERVAL_SECS {
+            state.next_check_at = now;
+        }
         if state.source.is_none() || state.pending.is_some() || now < state.next_check_at {
             return Ok(None);
         }
@@ -151,6 +154,14 @@ impl IpCache {
         let id = self.query_id;
         self.state_mut(family).pending = Some(id);
         Ok(Some(IpQuery { family, url, id }))
+    }
+
+    /// Drop an in-flight lookup so a rebind or finished actor can start a fresh one.
+    pub fn abort_pending(&mut self, query: IpQuery) {
+        let state = self.state_mut(query.family);
+        if state.pending == Some(query.id) {
+            state.pending = None;
+        }
     }
 
     pub fn finish_query(

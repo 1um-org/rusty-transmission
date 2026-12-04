@@ -97,7 +97,7 @@ impl Lpd {
     pub fn announce(&mut self, now: i64, running: &[LpdTorrent]) -> Vec<InfoHash> {
         if self
             .last_announce
-            .is_some_and(|last| now < last.saturating_add(5))
+            .is_some_and(|last| now >= last && now < last.saturating_add(5))
         {
             return Vec::new();
         }

@@ -261,7 +261,7 @@ impl RateLimit {
                 .saturating_sub(self.last_refill)
                 .saturating_mul(100)
                 .clamp(0, 400);
-            self.last_refill = now.max(self.last_refill);
+            self.last_refill = now;
         }
         if self.tokens == 0 {
             return false;

@@ -110,9 +110,9 @@ impl Webseed {
             self.paused_until = None;
         } else {
             self.failures = self.failures.saturating_add(1);
-            if self.failures >= MAX_CONNECTIONS {
-                self.paused_until = now.checked_add(TIMEOUT);
-            }
+            let secs = [5, 15, 45, 120].get(self.failures.saturating_sub(1) as usize);
+            let secs = secs.copied().unwrap_or(120);
+            self.paused_until = now.checked_add(Duration::from_secs(secs));
         }
         true
     }

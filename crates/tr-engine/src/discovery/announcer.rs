@@ -164,6 +164,7 @@ impl Announcer {
             if let Some(tier) = self.tiers.get_mut(&key)
                 && tier.running
                 && now >= tier.manual_at
+                && tier.announcing.is_none()
             {
                 tier.enqueue(AnnounceEvent::None, now);
                 queued = true;
@@ -171,6 +172,16 @@ impl Announcer {
             self.reindex(key);
         }
         queued
+    }
+
+    pub fn abort_udp_in_flight(&mut self) {
+        let keys: Vec<_> = self.tiers.keys().copied().collect();
+        for key in keys {
+            if let Some(tier) = self.tiers.get_mut(&key) {
+                tier.abort_udp_in_flight();
+            }
+            self.reindex(key);
+        }
     }
 
     pub fn update_priority(&mut self, hash: InfoHash, done: bool, transferred: u64) {

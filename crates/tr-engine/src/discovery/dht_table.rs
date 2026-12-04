@@ -25,10 +25,10 @@ pub(super) struct Node {
 impl Node {
     fn good(self, now: i64) -> bool {
         self.missed <= 2
-            && self.heard >= now.saturating_sub(GOOD_HEARD)
+            && self.heard.min(now) >= now.saturating_sub(GOOD_HEARD)
             && self
                 .reply
-                .is_some_and(|time| time >= now.saturating_sub(GOOD_REPLY))
+                .is_some_and(|time| time.min(now) >= now.saturating_sub(GOOD_REPLY))
     }
 }
 
@@ -159,6 +159,9 @@ impl Table {
             .filter(|node| node.good(now))
             .copied()
             .collect();
+        if nodes.is_empty() {
+            nodes = self.nodes().filter(|node| node.missed <= 2).copied().collect();
+        }
         nodes.sort_unstable_by_key(|node| distance(node.id, target));
         nodes.truncate(n);
         nodes
