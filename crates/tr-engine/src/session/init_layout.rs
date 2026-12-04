@@ -36,13 +36,6 @@ pub(in crate::session) fn resolve_layout(
     })
 }
 
-pub(in crate::session) fn open_layout(
-    spec: LayoutSpec,
-    profile: PrivacyProfile,
-) -> Result<CacheLayout, EngineError> {
-    open_layout_checked(spec, profile).map(|(layout, _)| layout)
-}
-
 pub(in crate::session) fn open_layout_checked(
     spec: LayoutSpec,
     profile: PrivacyProfile,

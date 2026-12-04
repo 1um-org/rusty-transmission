@@ -119,7 +119,11 @@ impl SessionActor {
             return;
         };
         let idle: Vec<_> = scores.iter().map(|&(id, _, ms)| (id, ms)).collect();
-        if let Some(id) = self.network.manager.evict_unproductive_peer(torrent, &idle, 30_000) {
+        if let Some(id) = self
+            .network
+            .manager
+            .evict_unproductive_peer(torrent, &idle, 30_000)
+        {
             self.disconnect(id);
         }
     }

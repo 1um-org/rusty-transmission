@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use tokio::time::{Instant, timeout_at};
 
-use crate::disk::lock::ConfigLock;
 use crate::disk::DiskJobKind;
+use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
 use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};

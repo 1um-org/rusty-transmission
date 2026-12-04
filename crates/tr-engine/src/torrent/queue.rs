@@ -14,6 +14,7 @@ mod stall;
 
 pub use stall::{
     count_queue_free_slots, idle_seconds, idle_seconds_mono, is_stalled_for_queue, is_stalled_stat,
+    queue_idle_secs,
 };
 
 pub const MAX_QUEUE_POSITION: usize = usize::MAX;

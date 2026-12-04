@@ -83,9 +83,7 @@ impl SessionActor {
             let _ = self.network.http_cancel.send(true);
             return;
         }
-        while self.work.reserve().is_ok()
-            && self.network.http_in_flight.total < MAX_TOTAL
-        {
+        while self.work.reserve().is_ok() && self.network.http_in_flight.total < MAX_TOTAL {
             let Some(HttpWork { operation, job }) = self.take_http_work() else {
                 return;
             };

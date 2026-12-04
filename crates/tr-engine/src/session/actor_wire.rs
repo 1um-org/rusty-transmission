@@ -93,7 +93,8 @@ impl SessionActor {
         let applied = match applied {
             Ok(applied) => applied,
             Err(crate::error::TorrentError::Storage(error))
-                if crate::disk::cache::is_backpressure(&error) => {
+                if crate::disk::cache::is_backpressure(&error) =>
+            {
                 self.work.pool_throttled = true;
                 self.flush_wire_disk_if_needed(true);
                 return Ok(());

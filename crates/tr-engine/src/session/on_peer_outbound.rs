@@ -97,7 +97,9 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> bool {
-        let Some(peer) = self.peers.get_mut(&id) else { return false };
+        let Some(peer) = self.peers.get_mut(&id) else {
+            return false;
+        };
         loop {
             match peer.outbound.flush_one(
                 &mut peer.wire,

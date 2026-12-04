@@ -31,9 +31,7 @@ use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
 
 #[path = "init_layout.rs"]
 mod init_layout;
-pub(in crate::session) use init_layout::{
-    ReadyLayout, open_layout, open_layout_checked, resolve_layout,
-};
+pub(in crate::session) use init_layout::{ReadyLayout, open_layout_checked, resolve_layout};
 #[path = "init_torrents.rs"]
 pub(super) mod init_torrents;
 

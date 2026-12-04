@@ -53,11 +53,11 @@ mod actor_wire;
 #[path = "actor_work.rs"]
 mod actor_work;
 
+pub(super) use super::timers::{accepts_wire, survive};
 pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
 use actor_work::{Completion, Work};
-pub(super) use super::timers::{accepts_wire, survive};
 
 #[derive(Default)]
 pub(super) struct RemovedLog {
@@ -211,9 +211,6 @@ impl SessionActor {
                 self.start_udp_tracker(*done)
             }
             Completion::Verify(_) | Completion::ResolvedTracker(_) => {}
-            Completion::SettingsSave(r) => {
-                drop(r.inspect_err(|e| log::warn!("Settings save failed: {e}")))
-            }
             Completion::VerifiedPaths(id) => {
                 self.work.close_torrent_files(id);
                 self.invalidate_layout(id);

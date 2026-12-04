@@ -54,7 +54,6 @@ pub(super) enum Completion {
     Verify(super::actor_verify::VerifyCompletion),
     ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
     Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
-    SettingsSave(Result<(), EngineError>),
     VerifiedPaths(TorrentId),
 }
 

@@ -233,9 +233,7 @@ pub(crate) fn finish_checked_files(
     Ok(files)
 }
 
-pub(in crate::session) use super::init::{
-    ReadyLayout, open_layout, open_layout_checked, resolve_layout,
-};
+pub(in crate::session) use super::init::{ReadyLayout, open_layout_checked, resolve_layout};
 
 pub(in crate::session) struct LayoutSpec {
     pub(in crate::session) base: PathBuf,

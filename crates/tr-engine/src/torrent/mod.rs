@@ -154,15 +154,13 @@ impl state::TorrentEntry {
             (true, false) => state::Activity::Download,
             (false, _) => state::Activity::Stopped,
         };
-        let idle = match (self.flags.last_active_mono_ms, now_mono_ms) {
-            (Some(last), Some(now)) => queue::idle_seconds_mono(activity, Some(last), now),
-            _ => queue::idle_seconds(
-                activity,
-                self.date_started,
-                self.resume.activity_date.unwrap_or(0),
-                now_unix,
-            ),
-        };
+        let idle = queue::queue_idle_secs(
+            activity,
+            self.date_started,
+            self.resume.activity_date.unwrap_or(0),
+            now_unix,
+            self.flags.last_active_mono_ms.zip(now_mono_ms),
+        );
         let idle_seconds = idle.and_then(|seconds| u64::try_from(seconds).ok());
         limits::SeedLimitState {
             running,

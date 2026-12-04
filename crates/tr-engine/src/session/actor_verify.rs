@@ -238,6 +238,22 @@ impl SessionActor {
                     .announcer
                     .queue_event(hash, started, now);
             }
+            let pending_move = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .is_some_and(|e| {
+                    let inc = e.resume.incomplete_dir.as_deref().filter(|d| !d.is_empty());
+                    inc.is_some()
+                        && inc != e.resume.download_dir.as_deref()
+                        && crate::torrent::completion::completeness(e)
+                            != crate::torrent::completion::Completeness::Leech
+                });
+            if matches!(finished, Ok(true)) && pending_move {
+                self.recheck_after_commit(id, crate::torrent::completion::Completeness::Leech);
+            }
             self.refresh_verified_paths(id, now);
             self.promote_queued(now);
             self.touch_view();
