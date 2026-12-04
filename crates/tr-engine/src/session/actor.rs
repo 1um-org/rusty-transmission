@@ -7,7 +7,6 @@ use tokio::time::{Instant, sleep_until};
 use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
 use crate::log::LogRing;
-use crate::torrent::TorrentState;
 use crate::torrent::state::TorrentEntry;
 
 use super::EngineInbox;
@@ -58,17 +57,7 @@ pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
 use actor_work::{Completion, Work};
-/// Single-peer or socket errors are logged; they never tear down the reactor.
-fn survive(what: &str, result: Result<(), EngineError>) -> Result<(), EngineError> {
-    if let Err(error) = result {
-        log::warn!("Dropping failed {what} event: {error}");
-    }
-    Ok(())
-}
-
-pub(super) fn accepts_wire(entry: &TorrentEntry) -> bool {
-    entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
-}
+pub(super) use super::timers::{accepts_wire, survive};
 
 #[derive(Default)]
 pub(super) struct RemovedLog {
@@ -159,6 +148,7 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = &mut self.inbox.close => break,
+                () = &mut timer => self.on_timer(),
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
                     self.on_command(command);
@@ -175,7 +165,6 @@ impl SessionActor {
                     self.pump_uploads();
                     Ok(())
                 }
-                () = &mut timer => self.on_timer(),
                 Some(event) = self.network.peers.recv() => {
                     survive("peer batch", self.on_peer_batch(event))
                 }
@@ -222,8 +211,13 @@ impl SessionActor {
                 self.start_udp_tracker(*done)
             }
             Completion::Verify(_) | Completion::ResolvedTracker(_) => {}
-            Completion::SettingsSave(_) => {}
-            Completion::VerifiedPaths(id) => self.invalidate_layout(id),
+            Completion::SettingsSave(r) => {
+                drop(r.inspect_err(|e| log::warn!("Settings save failed: {e}")))
+            }
+            Completion::VerifiedPaths(id) => {
+                self.work.close_torrent_files(id);
+                self.invalidate_layout(id);
+            }
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
         }
     }
@@ -258,6 +252,7 @@ impl SessionActor {
             self.rechoke();
         }
         if pulse.peer_info {
+            super::timers::apply_alt_speed_schedule(&mut self.inbox);
             self.announce_dht();
             self.touch_view();
         }

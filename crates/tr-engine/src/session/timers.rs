@@ -88,6 +88,58 @@ impl SessionTimers {
     }
 }
 
+/// Single-peer or socket errors are logged; they never tear down the reactor.
+pub(crate) fn survive(what: &str, result: Result<(), EngineError>) -> Result<(), EngineError> {
+    if let Err(error) = result {
+        log::warn!("Dropping failed {what} event: {error}");
+    }
+    Ok(())
+}
+
+pub(crate) fn accepts_wire(entry: &crate::torrent::state::TorrentEntry) -> bool {
+    entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
+}
+
+/// Per-peer `(read, write)` ceilings from one allocation pass (max across priority rounds).
+pub(crate) fn collect_grants(
+    state: &mut StartupState,
+    rng: &mut crate::seams::RngMode,
+) -> std::collections::BTreeMap<u64, (u64, u64)> {
+    use crate::bandwidth::{BANDWIDTH_PERIOD_MS, Direction};
+    let mut out = std::collections::BTreeMap::<u64, (u64, u64)>::new();
+    for dir in [Direction::Download, Direction::Upload] {
+        for grant in state.bandwidth.allocate(dir, BANDWIDTH_PERIOD_MS, rng) {
+            let slot = out.entry(grant.peer.0).or_default();
+            let side = if dir == Direction::Download {
+                &mut slot.0
+            } else {
+                &mut slot.1
+            };
+            *side = (*side).max(grant.bytes);
+        }
+    }
+    out
+}
+
+/// Re-apply effective session limits after the alt-speed scheduler flips.
+pub(crate) fn apply_alt_speed_schedule(inbox: &mut crate::session::EngineInbox) {
+    use crate::bandwidth::{Direction, Limits};
+    let (config, state) = (&mut inbox.config, &mut inbox.state);
+    if state
+        .alt_speeds
+        .check_scheduler(&inbox.seams.clock)
+        .is_none()
+    {
+        return;
+    }
+    let ordinary = crate::session::settings::speed_limits(&config.raw_settings);
+    state.bandwidth.session = Limits {
+        download: state.alt_speeds.active_limit(Direction::Download, ordinary),
+        upload: state.alt_speeds.active_limit(Direction::Upload, ordinary),
+    };
+    crate::session::settings::sync_alt_speeds(config, state);
+}
+
 fn due(deadline: &mut Instant, now: Instant, interval: Duration) -> bool {
     if *deadline > now {
         return false;

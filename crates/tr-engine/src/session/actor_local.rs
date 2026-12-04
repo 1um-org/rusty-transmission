@@ -95,7 +95,8 @@ impl SessionActor {
             return;
         };
         let now = self.inbox.seams.clock.now_unix();
-        if now >= self.network.local.lpd_next {
+        if now >= self.network.local.lpd_next || self.network.local.lpd_next > now.saturating_add(5)
+        {
             self.network.local.lpd_next = now.saturating_add(5);
             self.announce_lpd_torrents(&mut lpd, now);
         }
@@ -224,13 +225,13 @@ impl SessionActor {
     }
 
     pub(super) fn pulse_peer_bandwidth(&mut self) {
-        use crate::bandwidth::{BANDWIDTH_PERIOD_MS, Direction};
-        use crate::peer::io::grant_bandwidth;
+        use crate::peer::grant_bandwidth_amount;
+        use tokio::sync::mpsc::error::TrySendError;
 
-        let bandwidth = &mut self.inbox.state.bandwidth;
-        for dir in [Direction::Download, Direction::Upload] {
-            bandwidth.allocate(dir, BANDWIDTH_PERIOD_MS, &mut self.inbox.seams.rng);
-        }
+        let grants = crate::session::timers::collect_grants(
+            &mut self.inbox.state,
+            &mut self.inbox.seams.rng,
+        );
         let drop_peers: Vec<_> = self
             .network
             .peers_by_id
@@ -238,7 +239,11 @@ impl SessionActor {
             .copied()
             .filter(|&peer| {
                 self.network.book.mailbox(peer).is_none_or(|mailbox| {
-                    grant_bandwidth(bandwidth, peer, mailbox, u64::MAX, u64::MAX).is_err()
+                    let (read, write) = grants.get(&peer.0).copied().unwrap_or_default();
+                    matches!(
+                        grant_bandwidth_amount(mailbox, read, write),
+                        Err(TrySendError::Closed(_))
+                    )
                 })
             })
             .collect();
