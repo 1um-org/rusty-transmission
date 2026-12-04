@@ -8,11 +8,11 @@ use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
 use crate::session::io_faults::{IoFault, record_io_fault};
+pub(super) use crate::session::on_io::layout_spec;
 use crate::session::on_io::{
     MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, open_layout_checked,
     prepare_metadata_serve, read_metadata_piece,
 };
-pub(super) use crate::session::on_io::{layout_spec, open_layout};
 use crate::torrent::TorrentId;
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 

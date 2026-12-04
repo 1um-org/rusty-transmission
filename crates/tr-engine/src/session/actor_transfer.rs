@@ -2,96 +2,26 @@
 
 use std::time::Duration;
 
-use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
-use bytes::Bytes;
 use tokio::time::Instant;
 
 use crate::disk::DiskJobKind;
-use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
 use crate::session::cmd_torrent::{DiskWorker, WireDiskItem, WireDiskJob};
 use crate::session::scripts::PieceCheck;
 use crate::session::{mediators::WebseedTask, settings};
 use crate::torrent::TorrentId;
 
-use super::actor_verify::{layout_spec, open_layout};
-use super::{Completion, SessionActor, accepts_wire};
+use super::actor_verify::layout_spec;
+use super::{Completion, SessionActor, WORK_CAPACITY, accepts_wire};
 use crate::session::io_faults::IoFault;
 
 #[path = "actor_transfer_done.rs"]
 mod done;
+#[path = "actor_upload.rs"]
+mod upload;
 
 const MAX_WIRE_DISK_JOBS: usize = 1;
 const WIRE_BATCH_PIECES: usize = 16;
-
-impl SessionActor {
-    pub(super) fn pump_uploads(&mut self) {
-        let mut deferred = Vec::new();
-        while !self.work.closing && self.work.pending + 8 < super::WORK_CAPACITY {
-            let Some((peer, torrent, req)) = self.work.upload_queue.pop_front() else {
-                break;
-            };
-            let ok = self.network.peers_by_id.get(&peer) == Some(&torrent)
-                && self
-                    .network
-                    .book
-                    .get(peer)
-                    .is_some_and(|a| a.uploads.contains(&req));
-            if !ok {
-                continue;
-            }
-            let frame_len = 13 + req.length as usize;
-            let peer_used = (self.network.book.peer_upload_backlog(peer))
-                .saturating_add(self.work.upload_inflight_for(peer));
-            let global_avail = (self.network.book.upload_credit_available())
-                .saturating_sub(self.work.upload_inflight_total());
-            if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || global_avail < frame_len {
-                deferred.push((peer, torrent, req));
-                continue;
-            }
-            let Some(entry) = self.inbox.state.torrents.torrents.get(&torrent) else {
-                continue;
-            };
-            let Ok(spec) = layout_spec(entry) else {
-                continue;
-            };
-            let profile = self.inbox.config.profile;
-            let offset =
-                entry.torrent.blocks.byte_span_for_piece(req.piece).begin + u64::from(req.offset);
-            let submitted = self.work.disk(
-                DiskJobKind::Read,
-                move || -> Result<Bytes, EngineError> {
-                    let l = open_layout(spec, profile)?;
-                    let mut files = OpenFiles::new();
-                    let resolve = |_| {
-                        Some(TorrentFileLayout {
-                            root: &l.root,
-                            file_pieces: &l.file_pieces,
-                            paths: &l.paths,
-                            preallocation: l.preallocation,
-                            profile,
-                        })
-                    };
-                    let mut buf = vec![0; req.length as usize];
-                    TorrentDiskIo {
-                        open_files: &mut files,
-                        resolve,
-                    }
-                    .read_torrent_bytes(torrent.0, offset, &mut buf)?;
-                    Ok(Bytes::from(buf))
-                },
-                move |r| Completion::Upload(peer, req, r.and_then(std::convert::identity)),
-            );
-            if submitted.is_err() {
-                self.work.upload_queue.push_front((peer, torrent, req));
-                break;
-            }
-            self.work.add_upload_inflight(peer, frame_len);
-        }
-        self.work.upload_queue.extend(deferred);
-    }
-}
 
 pub(in crate::session) struct WireDiskDone {
     results: Vec<WireDiskItem>,
@@ -119,9 +49,18 @@ impl SessionActor {
         Ok(())
     }
 
+    pub(super) fn rearm_disk_flush(&mut self) {
+        if !self.work.pending_pieces.is_empty() && self.work.disk_flush.is_none() {
+            self.work.disk_flush = Some(Instant::now() + Duration::from_millis(25));
+        }
+    }
+
     pub(super) fn flush_wire_disk_if_needed(&mut self, force: bool) {
-        if self.work.closing || self.work.wire_disk_active >= MAX_WIRE_DISK_JOBS {
+        if self.work.closing {
             return;
+        }
+        if self.work.wire_disk_active >= MAX_WIRE_DISK_JOBS {
+            return self.rearm_disk_flush();
         }
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
         let pending_n: usize = self.work.pending_pieces.values().map(Vec::len).sum();
@@ -129,7 +68,7 @@ impl SessionActor {
             return;
         }
         if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
-            return;
+            return self.rearm_disk_flush();
         }
         let rename = settings::flag(
             &self.inbox.config.raw_settings,
@@ -160,10 +99,15 @@ impl SessionActor {
             } else {
                 Ok(None)
             };
+            let saved = pieces.clone();
             let check = (!pieces.is_empty())
                 .then(|| PieceCheck::new(entry, pieces, rename))
                 .transpose();
-            if let (Ok(spec), Ok(check), Ok(complete_move)) = (spec, check, complete_move) {
+            let (Ok(spec), Ok(check), Ok(complete_move)) = (spec, check, complete_move) else {
+                self.work.pending_pieces.insert(id, saved);
+                continue;
+            };
+            {
                 let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
                 if !writes.is_empty() || check.is_some() {
                     self.work.torrent_jobs.insert(id);
@@ -216,8 +160,8 @@ impl SessionActor {
                 Err(error) => self.fail_wire_disk(id, writes, IoFault::Layout, &error),
             }
         }
-        self.work.disk_flush = (!self.work.pending_pieces.is_empty())
-            .then(|| Instant::now() + Duration::from_millis(25));
+        self.work.disk_flush = None;
+        self.rearm_disk_flush();
         if items.is_empty() {
             return;
         }
@@ -234,7 +178,10 @@ impl SessionActor {
     }
 
     pub(super) fn finish_webseed(&mut self, task: WebseedTask, res: Result<Vec<u8>, EngineError>) {
-        let t = (self.wire_options(), self.inbox.seams.clock.now_millis());
+        let t = (
+            self.wire_options(),
+            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+        );
         let has = self.network.layouts.contains_key(&task.torrent);
         let net = (&mut self.network.manager, &mut self.inbox.state, has);
         let apply = crate::session::timers::apply_webseed_blocks;

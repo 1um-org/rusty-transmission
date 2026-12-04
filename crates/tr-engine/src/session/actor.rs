@@ -58,7 +58,6 @@ pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
 use actor_work::{Completion, Work};
-
 /// Single-peer or socket errors are logged; they never tear down the reactor.
 fn survive(what: &str, result: Result<(), EngineError>) -> Result<(), EngineError> {
     if let Err(error) = result {
@@ -223,7 +222,8 @@ impl SessionActor {
                 self.start_udp_tracker(*done)
             }
             Completion::Verify(_) | Completion::ResolvedTracker(_) => {}
-            Completion::SettingsSave(_) | Completion::VerifiedPaths(_) => {}
+            Completion::SettingsSave(_) => {}
+            Completion::VerifiedPaths(id) => self.invalidate_layout(id),
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
         }
     }

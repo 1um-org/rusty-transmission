@@ -6,14 +6,14 @@ use crate::disk::ConfinedDir;
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::io_faults::{IoFault, record_io_fault};
-use crate::session::on_io::on_verified_files;
 use crate::session::on_peer::PeerControl;
 use crate::session::settings;
 use crate::torrent::TorrentId;
-use crate::torrent::completion::CompletionIo;
-use crate::torrent::storage_loc::refresh_current_dir;
+use crate::torrent::completion::{file_complete, update_file_path};
+use crate::torrent::storage_loc::{file_subpath, refresh_current_dir};
 
-use super::{SessionActor, accepts_wire};
+use super::{Completion, SessionActor, accepts_wire};
+use crate::disk::DiskJobKind;
 
 impl SessionActor {
     pub(in crate::session) fn read_upload(
@@ -46,6 +46,11 @@ impl SessionActor {
         }
         let bytes = match res {
             Ok(bytes) => bytes,
+            Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                // The layout moved or is being relocated: drop this request, refresh the layout.
+                self.invalidate_layout(id);
+                return self.pump_uploads();
+            }
             Err(error) => {
                 let now = self.inbox.seams.clock.now_unix();
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
@@ -81,32 +86,46 @@ impl SessionActor {
     }
 
     /// Restores or strips `.part` suffixes after verification and refreshes cached layouts.
-    pub(in crate::session) fn refresh_verified_paths(&mut self, id: TorrentId, now: i64) {
+    pub(in crate::session) fn refresh_verified_paths(&mut self, id: TorrentId, _now: i64) {
         let profile = self.inbox.config.profile;
         let rename = settings::flag(
             &self.inbox.config.raw_settings,
             "rename_partial_files",
             true,
         );
-        let state = &mut self.inbox.state;
-        let Some(entry) = state.torrents.torrents.get(&id) else {
+        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return;
         };
         let Ok(Some(base)) = refresh_current_dir(entry, profile) else {
             return;
         };
-        let Ok(root) = ConfinedDir::open_root(&base, profile) else {
-            return;
-        };
-        let io = CompletionIo {
-            root: &root,
-            profile,
-            rename_partial_files: rename,
-            now,
-        };
-        on_verified_files(entry, &mut state.open_files, &io);
+        let renames: Vec<(std::path::PathBuf, bool)> = entry
+            .torrent
+            .file_pieces
+            .as_ref()
+            .map(|m| (0..m.file_count()).collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|f| {
+                let path = file_subpath(entry, f)?;
+                Some((
+                    std::path::PathBuf::from(path),
+                    file_complete(&entry.torrent, f),
+                ))
+            })
+            .collect();
+        self.inbox.state.open_files.close_torrent(id.0);
         self.work.close_torrent_files(id);
-        self.network.layouts.remove(&id);
-        self.prepare_layout(id);
+        let _ = self.work.disk(
+            DiskJobKind::DurableWrite,
+            move || -> Result<(), EngineError> {
+                let root = ConfinedDir::open_root(&base, profile)?;
+                for (path, complete) in &renames {
+                    update_file_path(&root, path, *complete, rename, profile);
+                }
+                Ok(())
+            },
+            move |_| Completion::VerifiedPaths(id),
+        );
     }
 }

@@ -46,6 +46,7 @@ impl SessionActor {
                     }
                     let now = self.inbox.seams.clock.now_unix();
                     let mut relocated = false;
+                    let mut move_fault = None;
                     if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                         match moved_to {
                             Some(Ok(_)) => {
@@ -54,14 +55,17 @@ impl SessionActor {
                                 self.network.layouts.remove(&id);
                                 relocated = true;
                             }
-                            Some(Err(err)) => {
-                                record_io_fault(entry, IoFault::Write, &err.to_string(), now);
-                                entry.flags.mark_dirty(&mut entry.torrent);
-                            }
+                            Some(Err(err)) => move_fault = Some(err),
                             None => {}
                         }
                     }
                     self.commit_pieces(id, pieces);
+                    if let Some(err) = move_fault
+                        && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
+                    {
+                        record_io_fault(entry, IoFault::Write, &err.to_string(), now);
+                        entry.flags.mark_dirty(&mut entry.torrent);
+                    }
                     if relocated {
                         self.prepare_layout(id);
                         self.touch_view();
@@ -71,7 +75,8 @@ impl SessionActor {
             }
         }
         if !self.work.closing {
-            self.flush_wire_disk_if_needed(false);
+            let stalled = !self.work.pending_pieces.is_empty() && self.work.disk_flush.is_none();
+            self.flush_wire_disk_if_needed(stalled);
             if self.work.pool_throttled
                 && self.inbox.state.blocks.used_bytes() < self.wire_pool_ceiling()
             {
@@ -162,6 +167,7 @@ impl SessionActor {
         };
         let hash = entry.torrent.info_hash;
         let actions = recheck_completeness(entry, check);
+        let mut move_to = None;
         for action in actions {
             match action {
                 CompletionAction::CloseFiles => self.work.close_torrent_files(id),
@@ -186,8 +192,12 @@ impl SessionActor {
                         );
                     }
                 }
+                CompletionAction::MoveTo(dest) => move_to = Some(dest),
                 _ => {}
             }
+        }
+        if let Some(dest) = move_to {
+            self.start_completion_move(hash, dest);
         }
         self.touch_view();
     }
