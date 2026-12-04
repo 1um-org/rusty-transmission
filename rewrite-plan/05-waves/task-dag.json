@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 511,
-    "loc_budget": 85794,
+    "rs_files": 512,
+    "loc_budget": 85860,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2342,6 +2342,10 @@
         {
           "path": "crates/tr-engine/src/session/actor_local_dht.rs",
           "loc": 50
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_metadata_retry.rs",
+          "loc": 66
         },
         {
           "path": "crates/tr-engine/src/session/actor_network_ingress.rs",
