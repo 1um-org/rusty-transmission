@@ -138,11 +138,11 @@ pub(super) fn watch_add(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
     wait(Duration::from_secs(45), || {
         Ok(status()?.is_some_and(|v| v != 1 && v != 2))
     })?;
-    action(swarm, node, data, "torrent_stop")?;
-    wait(Duration::from_secs(15), || Ok(status()? == Some(0)))?;
-    action(swarm, node, data, "torrent_start")?;
-    wait(Duration::from_secs(15), || {
-        Ok(status()?.is_some_and(|v| v != 0))
+    // The watched .torrent is unpaused: it must start and finish on its own.
+    wait(Duration::from_secs(150), || {
+        let row = entry(swarm, node, data, &["status", "have_valid"])?;
+        Ok(row.get("have_valid") == Some(&json!(data.size))
+            && row.get("status").and_then(Value::as_u64) != Some(0))
     })
 }
 
@@ -186,18 +186,7 @@ pub(super) fn after_transfer(
             )?;
             swarm.exec(node, &["test", "!", "-e", &format!("{DOWNLOADS}/{path}")])?;
         }
-        Kind::Verify => {
-            action(swarm, node, data, "torrent_verify")?;
-            wait(Duration::from_secs(45), || {
-                let row = entry(swarm, node, data, &["status", "have_valid", "corrupt_ever"])?;
-                Ok(row
-                    .get("status")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|value| value != 1 && value != 2)
-                    && row.get("have_valid") == Some(&json!(data.size))
-                    && row.get("corrupt_ever") == Some(&json!(0)))
-            })?;
-        }
+        Kind::Verify => super::storage_verify::verify_corrupt(swarm, node, work, data)?,
         Kind::Remove => {
             let keep = json!({"ids":[data.hash],"delete_local_data":false});
             swarm.rpc(node, "torrent_remove", &keep)?;
@@ -221,7 +210,7 @@ pub(super) fn after_transfer(
     Ok(())
 }
 
-fn action(swarm: &Swarm, node: Node, data: &Data, method: &str) -> Result<()> {
+pub(super) fn action(swarm: &Swarm, node: Node, data: &Data, method: &str) -> Result<()> {
     swarm.rpc(node, method, &json!({"ids":[data.hash]}))?;
     Ok(())
 }

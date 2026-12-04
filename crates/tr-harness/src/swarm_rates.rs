@@ -11,40 +11,6 @@ use super::transfer::entry;
 use super::{Data, Result, ensure, fail};
 use Node::{Product1 as P1, Reference1 as R1, Reference2 as R2};
 
-pub(super) fn maybe_skipped(swarm: &Swarm, data: &Data, round: Round) -> Result<bool> {
-    if !matches!(
-        round.trace,
-        Trace::Transport {
-            seeder: ["tcp"],
-            leecher: ["utp", "tcp"]
-        }
-    ) {
-        return Ok(false);
-    }
-    let deadline = Instant::now() + Duration::from_secs(50);
-    loop {
-        let (mut started, mut done) = (false, true);
-        for &node in round.leechers {
-            let row = entry(
-                swarm,
-                node,
-                data,
-                &["peers_connected", "have_valid", "downloaded_ever"],
-            )?;
-            let get = |k| row.get(k).and_then(Value::as_u64).unwrap_or(0);
-            started |= get("peers_connected") > 0 || get("downloaded_ever") > 0;
-            done &= get("have_valid") == data.size;
-        }
-        if done {
-            return Ok(false);
-        }
-        if Instant::now() >= deadline {
-            return Ok(!started);
-        }
-        std::thread::sleep(Duration::from_secs(1));
-    }
-}
-
 type Pair = (&'static [Node], &'static [Node]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,21 +55,22 @@ const RATES: [Trace; 7] = [
 ];
 
 pub(super) fn rounds(kind: Kind) -> Vec<Round> {
-    let sides: [Pair; 2] = if kind == Kind::SpeedUp {
-        [(&[P1], &[R2]), (&[R1], &[R2])]
+    let sides: [Pair; 3] = if kind == Kind::SpeedUp {
+        [(&[P1], &[R2]), (&[R1], &[R2]), (&[P1], &[R1, R2])]
     } else {
-        [(&[R2], &[P1]), (&[R2], &[R1])]
+        [(&[R2], &[P1]), (&[R2], &[R1]), (&[R1, R2], &[P1])]
     };
-    sides
-        .into_iter()
-        .flat_map(|(seeders, leechers)| {
-            RATES.into_iter().map(move |trace| Round {
-                seeders,
-                leechers,
-                trace,
-            })
-        })
-        .collect()
+    let mut rounds = Vec::new();
+    for (index, (seeders, leechers)) in sides.into_iter().enumerate() {
+        // The multi-peer side (N = 2 remote peers) runs one rate to catch N * limit bypasses.
+        let take = if index == 2 { 1 } else { RATES.len() };
+        rounds.extend(RATES.into_iter().take(take).map(|trace| Round {
+            seeders,
+            leechers,
+            trace,
+        }));
+    }
+    rounds
 }
 
 pub(super) fn configure_limit(

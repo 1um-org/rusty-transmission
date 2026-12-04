@@ -21,6 +21,8 @@ mod rpc;
 mod runtime;
 #[path = "swarm_storage.rs"]
 mod storage;
+#[path = "swarm_storage_verify.rs"]
+mod storage_verify;
 #[path = "swarm_run_transfer.rs"]
 mod transfer;
 

@@ -114,7 +114,7 @@ fn boot(
     compare::settle(&mut rpc)?;
     let views = [
         rpc.call("session_get", json!({"fields":["download_dir","speed_limit_down","start_added_torrents"]}))?,
-        rpc.call("torrent_get", json!({"fields":["hash_string","name","status","labels","download_dir","is_private","group"]}))?,
+        rpc.call("torrent_get", json!({"fields":["hash_string","name","status","labels","download_dir","is_private","group","have_valid","percent_done"]}))?,
         rpc.call("group_get", json!({}))?,
     ];
     daemon.stop()?;

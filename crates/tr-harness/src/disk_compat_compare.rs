@@ -227,7 +227,6 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
                     resume.activity_date = None;
                     resume.done_date = None;
                     resume.mtimes.clear();
-                    resume.pieces = None;
                     resume.fields_loaded = 0;
                     super::fixtures::normalize_resume(&mut resume);
                     Ok(format!("{resume:?}"))

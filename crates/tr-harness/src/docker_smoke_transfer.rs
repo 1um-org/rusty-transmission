@@ -63,7 +63,7 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
     let seed = start(fixture, image, platform, &network, "10.201.2.20", &[], &[])?;
     fixture.copy(&root.join(ROOT), &format!("{seed}:/downloads/complete/"))?;
     fixture.copy(&metainfo, &format!("{seed}:/tmp/fixture.torrent"))?;
-    attach(&stub, "10.201.2.20:9091")?;
+    attach(&stub, "10.201.2.20:9091", true)?;
     wait_for(Duration::from_secs(60), || {
         completed(&stub, "10.201.2.20:9091")
     })
@@ -96,7 +96,7 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
         })
         .map_err(|e| fail(format!("smoke leecher {address} session_get: {e}")))?;
         fixture.copy(&metainfo, &format!("{leech}:/tmp/fixture.torrent"))?;
-        attach(&stub, &endpoint)?;
+        attach(&stub, &endpoint, !product)?;
         wait_for(Duration::from_secs(90), || completed(&stub, &endpoint))
             .map_err(|e| fail(format!("smoke leecher {address} completed: {e}")))?;
         for &(name, expected) in FILES {
@@ -127,13 +127,17 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
     remove(&seed)
 }
 
-fn attach(worker: &str, addr: &str) -> Result<()> {
+fn attach(worker: &str, addr: &str, paused: bool) -> Result<()> {
     result(rpc(
         worker,
         addr,
         "torrent_add",
-        json!({"filename":"/tmp/fixture.torrent","paused":true}),
+        json!({"filename":"/tmp/fixture.torrent","paused":paused}),
     )?)?;
+    if !paused {
+        // Product leecher: "paused": false must auto-start with no torrent_start.
+        return Ok(());
+    }
     wait_for(Duration::from_secs(60), || {
         Ok(torrent_stat(worker, addr, "status")? == Some(0))
     })

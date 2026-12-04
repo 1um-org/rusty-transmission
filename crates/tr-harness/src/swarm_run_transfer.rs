@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use tr_codec::crypto::sha256_digest;
 
-use super::matrix::{Case, Kind, Node, Round, Trace};
+use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
 use super::{Data, FIXTURE, Result, ensure, fail, rates, storage};
@@ -111,8 +111,10 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
         if case.kind == Kind::Watch {
             storage::watch_add(&swarm, leech, &data)?;
         } else {
-            add(&swarm, leech, &data, magnet, !magnet)?;
-            if !magnet {
+            let auto = case.kind == Kind::Core && round.trace == Trace::Payload(Payload::Tiny);
+            // Core/tiny adds unpaused and must auto-start without torrent_start.
+            add(&swarm, leech, &data, magnet, !magnet && !auto)?;
+            if !magnet && !auto {
                 wait_at("leech checked", Duration::from_secs(45), || {
                     checked(&swarm, leech, &data, None)
                 })?;
@@ -140,7 +142,7 @@ fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Resul
             }
             thread::sleep(Duration::from_secs(1));
         }
-    } else if !rates::maybe_skipped(&swarm, &data, round)? {
+    } else {
         rates::measure(&swarm, &data, case.kind, round)?;
         let mut peaks = vec![serde_json::Map::new(); nodes.len()];
         wait_at("leech transfer", Duration::from_secs(250), || {
