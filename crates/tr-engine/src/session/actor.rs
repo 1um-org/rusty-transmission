@@ -42,6 +42,8 @@ mod actor_rebind;
 mod actor_reload;
 #[path = "actor_settings.rs"]
 mod actor_settings;
+#[path = "actor_stop_announce.rs"]
+mod actor_stop_announce;
 #[path = "actor_transfer.rs"]
 mod actor_transfer;
 #[path = "actor_verify.rs"]

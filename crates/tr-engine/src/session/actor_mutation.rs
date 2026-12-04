@@ -180,18 +180,20 @@ impl SessionActor {
             .work
             .reserve()
             .and_then(|()| self.with_context(prepare));
-        let TorrentDiskPlan { ids, job, cancel } = match plan {
+        let TorrentDiskPlan {
+            ids,
+            job,
+            cancel,
+            stopping,
+        } = match plan {
             Ok(plan) => plan,
             Err(error) => {
                 let _ = reply.send(Err(error));
                 return;
             }
         };
-        for &id in &ids {
-            self.work.close_torrent_files(id);
-        }
-        let inflight = ids.iter().any(|id| self.work.torrent_jobs.contains(id));
-        let worker = if inflight {
+        ids.iter().for_each(|&id| self.work.close_torrent_files(id));
+        let worker = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
             self.work
@@ -207,6 +209,7 @@ impl SessionActor {
                 return;
             }
         };
+        self.announce_stopped(&stopping);
         self.work.torrent_jobs.extend(&ids);
         let _ = self.work.spawn(async move {
             let result = receiver

@@ -72,7 +72,7 @@ impl SessionActor {
         Ok(())
     }
 
-    fn dispatch_tracker(&mut self, job: TrackerJob) {
+    pub(super) fn dispatch_tracker(&mut self, job: TrackerJob) {
         let Ok(url) = Url::parse_tracker(job.url()) else {
             return self.tracker_failed(job);
         };

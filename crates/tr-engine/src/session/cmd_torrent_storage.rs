@@ -21,6 +21,8 @@ pub(in crate::session) struct TorrentDiskPlan {
     pub ids: Vec<TorrentId>,
     pub job: TorrentDiskJob,
     pub cancel: Option<TorrentDiskCancel>,
+    /// Running torrents whose Stopped announce the actor sends before the commit drops their tiers.
+    pub stopping: Vec<tr_codec::InfoHash>,
 }
 
 impl TorrentCommands<'_> {
@@ -73,6 +75,7 @@ impl TorrentCommands<'_> {
             ids,
             job,
             cancel: None,
+            stopping: Vec::new(),
         })
     }
 
@@ -136,6 +139,7 @@ impl TorrentCommands<'_> {
             ids,
             job,
             cancel: None,
+            stopping: Vec::new(),
         })
     }
 
@@ -165,6 +169,12 @@ impl TorrentCommands<'_> {
                 blocks: Vec::new(),
             });
         }
+        let stopping = ids
+            .iter()
+            .filter_map(|id| self.state.torrents.torrents.get(id))
+            .filter(|e| e.torrent.state == TorrentState::Running)
+            .map(|e| e.torrent.info_hash)
+            .collect();
         let mut restore = Vec::new();
         for item in &mut work {
             let id = item.snapshot.torrent.id.0;
@@ -214,13 +224,6 @@ impl TorrentCommands<'_> {
                     let hash = entry.torrent.info_hash;
                     commands.state.magnets.remove(&hash);
                     commands.state.bandwidth.remove_torrent(id.into());
-                    if entry.torrent.state == crate::torrent::TorrentState::Running {
-                        commands.discovery.announcer.queue_event(
-                            hash,
-                            crate::discovery::announcer::AnnounceEvent::Stopped,
-                            now,
-                        );
-                    }
                     commands.discovery.announcer.remove(hash);
                     if let Some(id) = rpc_id(id) {
                         events.push(EngineEvent::TorrentRemoved(id));
@@ -237,6 +240,7 @@ impl TorrentCommands<'_> {
             ids,
             job,
             cancel: Some(cancel),
+            stopping,
         })
     }
 }

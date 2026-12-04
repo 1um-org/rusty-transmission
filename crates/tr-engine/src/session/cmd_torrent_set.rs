@@ -67,10 +67,11 @@ impl TorrentCommands<'_> {
                 .collect();
             Box::new(move |commands| {
                 let mut first_error = None;
-                let mut changed = Vec::new();
                 for change in changes {
                     match change {
-                        Ok(change) => changed.extend(change.apply(commands)),
+                        Ok(change) => {
+                            change.apply(commands);
+                        }
                         Err(error) => {
                             first_error.get_or_insert(error);
                         }
@@ -85,6 +86,7 @@ impl TorrentCommands<'_> {
             ids,
             job,
             cancel: None,
+            stopping: Vec::new(),
         })
     }
 
