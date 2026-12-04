@@ -193,6 +193,7 @@ impl SessionActor {
             now,
         );
         self.prepare_layout(key.torrent);
+        self.verify_installed(key.torrent, now);
         self.publish(torrent_changed(key.torrent));
     }
 

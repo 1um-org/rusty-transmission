@@ -174,6 +174,7 @@ impl SessionActor {
     }
 
     pub(super) fn commit_piece(&mut self, checked: CheckedPiece) {
+        let culprit = self.work.take_piece_blame(checked.id, checked.piece);
         let now = self.inbox.seams.clock.now_unix();
         let options = self.wire_options();
         let ms = self.now_utp();
@@ -188,6 +189,9 @@ impl SessionActor {
         };
         if !checked.passed {
             let _ = on_piece_failed(entry, checked.piece, now);
+            if let Some(peer) = culprit {
+                self.strike_peer(peer);
+            }
             return;
         }
         apply_piece_result(&mut entry.torrent, checked.piece, true);

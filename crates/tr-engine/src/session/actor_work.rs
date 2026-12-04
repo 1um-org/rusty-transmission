@@ -146,6 +146,31 @@ impl Work {
         self.piece_blame.retain(|_, p| *p != Some(peer));
     }
 
+    pub(super) fn record_piece_peer(&mut self, id: TorrentId, piece: u32, peer: PeerConnectionId) {
+        let slot = self.piece_blame.entry((id, piece)).or_insert(Some(peer));
+        if *slot != Some(peer) {
+            *slot = None;
+        }
+    }
+
+    /// Returns the sole contributor of a piece, if exactly one peer supplied it.
+    pub(super) fn take_piece_blame(
+        &mut self,
+        id: TorrentId,
+        piece: u32,
+    ) -> Option<PeerConnectionId> {
+        self.piece_blame.remove(&(id, piece)).flatten()
+    }
+
+    pub(super) fn clear_torrent_blame(&mut self, id: TorrentId) {
+        self.piece_blame.retain(|(t, _), _| *t != id);
+    }
+
+    pub(super) fn release_torrent(&mut self, id: TorrentId) {
+        self.close_torrent_files(id);
+        self.clear_torrent_blame(id);
+    }
+
     pub(super) fn upload_inflight_for(&self, peer: PeerConnectionId) -> usize {
         self.upload_inflight.get(&peer).copied().unwrap_or(0)
     }
@@ -187,6 +212,16 @@ impl Work {
         self.spawn(
             async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) },
         )
+    }
+
+    /// Reserve a work slot and require free disk-pool capacity before a reply is moved.
+    pub(super) fn admit(&mut self) -> Result<(), EngineError> {
+        self.reserve()?;
+        if self.disk.has_capacity() {
+            Ok(())
+        } else {
+            Err(busy("disk pool is full"))
+        }
     }
 
     pub(super) fn reserve(&self) -> Result<(), EngineError> {
@@ -240,6 +275,23 @@ impl VerifySlot {
             Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
             Self::Paused(pid, _, work) if *pid == id => work.progress().clamp(0.0, 1.0),
             _ => 0.0,
+        }
+    }
+}
+
+impl super::SessionActor {
+    /// Verify pre-existing files for freshly installed metadata, keeping the start intent.
+    pub(super) fn verify_installed(&mut self, id: TorrentId, now: i64) {
+        let torrents = &mut self.inbox.state.torrents;
+        let auto = torrents
+            .torrents
+            .get(&id)
+            .map(|e| e.flags.start_when_stable);
+        if torrents.request_verify(id, now).is_ok() {
+            if let (Some(auto), Some(e)) = (auto, torrents.torrents.get_mut(&id)) {
+                e.flags.start_when_stable = auto;
+            }
+            let _ = self.start_verify();
         }
     }
 }

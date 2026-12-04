@@ -14,7 +14,11 @@ use super::{Completion, SessionActor};
 
 impl SessionActor {
     pub(super) fn add(&mut self, args: Value, reply: Reply<Value>) {
-        if let Err(error) = self.work.reserve() {
+        if let Some(result) = self.magnet_duplicate(&args) {
+            let _ = reply.send(result);
+            return;
+        }
+        if let Err(error) = self.work.admit() {
             let _ = reply.send(Err(error));
             return;
         }
@@ -107,7 +111,7 @@ impl SessionActor {
         }
         let plan = match self
             .work
-            .reserve()
+            .admit()
             .and_then(|()| self.with_context(|ctx| ctx.prepare_move(&args)))
         {
             Ok(plan) => plan,
@@ -176,10 +180,7 @@ impl SessionActor {
         reply: Reply<Value>,
         prepare: impl FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentDiskPlan, EngineError>,
     ) {
-        let plan = self
-            .work
-            .reserve()
-            .and_then(|()| self.with_context(prepare));
+        let plan = self.work.admit().and_then(|()| self.with_context(prepare));
         let TorrentDiskPlan {
             ids,
             job,
@@ -192,7 +193,7 @@ impl SessionActor {
                 return;
             }
         };
-        ids.iter().for_each(|&id| self.work.close_torrent_files(id));
+        ids.iter().for_each(|&id| self.work.release_torrent(id));
         let worker = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
@@ -246,9 +247,7 @@ impl SessionActor {
             }
         }
     }
-}
 
-impl SessionActor {
     pub(super) fn start_loaded_add(
         &mut self,
         request: crate::session::cmd_torrent::AddRequest,
@@ -257,7 +256,7 @@ impl SessionActor {
         use crate::session::cmd_torrent::AddPlan;
         let plan = self
             .work
-            .reserve()
+            .admit()
             .and_then(|()| self.with_context(|ctx| ctx.prepare_loaded_add(request)));
         let prepared = match plan {
             Ok(AddPlan::New(prepared)) => prepared,

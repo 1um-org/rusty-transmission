@@ -3,6 +3,7 @@
 use std::io;
 use std::net::SocketAddr;
 use tr_codec::PeerId;
+use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
@@ -14,6 +15,7 @@ use crate::torrent::magnet_dl::MagnetDownload;
 #[path = "actor_wire_choke.rs"]
 mod actor_wire_choke;
 
+use super::actor_commands::object;
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
@@ -64,6 +66,10 @@ impl SessionActor {
             bandwidth: &mut state.bandwidth,
             pool: &mut state.blocks,
         };
+        let blamed = match &event {
+            WireEvent::Piece { piece, .. } => Some(*piece),
+            _ => None,
+        };
         let before_dl = entry.resume.downloaded.unwrap_or_default();
         let applied = self.network.book.apply_wire(
             &mut control,
@@ -107,6 +113,9 @@ impl SessionActor {
                 return Ok(());
             }
         };
+        if let (Some(piece), true) = (blamed, delta_dl > 0) {
+            self.work.record_piece_peer(torrent, piece, peer);
+        }
         match applied {
             PeerAction::CheckPieces(pieces) => self.stage_pieces(torrent, pieces)?,
             PeerAction::RequestUpload(request) => self.read_upload(peer, torrent, request),
@@ -258,4 +267,31 @@ pub(super) fn make_peer_id(rng: &mut crate::seams::RngMode) -> io::Result<PeerId
     let mut bytes = [0; 12];
     rng.fill_bytes(&mut bytes)?;
     Ok(PeerId::from_random_bytes(PeerId::TR4140_PREFIX, bytes))
+}
+
+impl super::SessionActor {
+    pub(super) fn magnet_duplicate(&self, args: &Value) -> Option<Result<Value, EngineError>> {
+        let url = args.get("filename")?.as_str()?;
+        if !url.starts_with("magnet:") {
+            return None;
+        }
+        let parsed = tr_codec::metainfo::magnet::parse_magnet(url).ok()?;
+        let hash = parsed.info_hash?;
+        let (t, m) = (&self.inbox.state.torrents, &self.inbox.state.magnets);
+        let Some(entry) = t.id_by_hash(&hash).and_then(|id| t.torrents.get(&id)) else {
+            let pending = self.work.pending_adds.contains(&hash);
+            return pending.then(|| Err(super::busy("torrent add already pending")));
+        };
+        let stored = entry.resume.name.clone();
+        let name = stored.or_else(|| m.get(&hash).map(|m| m.name.clone()));
+        let name = name.filter(|n| !n.is_empty());
+        let id = u32::try_from(entry.torrent.id.0).map_or(Value::Null, Value::from);
+        let (hex, name) = (hash.to_hex(), name.unwrap_or_else(|| hash.to_hex()));
+        let info = object([
+            ("id", id),
+            ("name", Value::from(name)),
+            ("hash_string", Value::from(hex)),
+        ]);
+        Some(Ok(object([("torrent_duplicate", info)])))
+    }
 }
