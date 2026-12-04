@@ -168,6 +168,7 @@ impl State {
             && !credentials.allows(headers)
         {
             if self.attempt_threshold.is_some()
+                && headers.contains_key(http::header::AUTHORIZATION)
                 && let Some(address) = address
             {
                 self.attempts.failed(address, now);

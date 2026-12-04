@@ -21,7 +21,15 @@ impl Whitelist {
     }
 
     pub(super) fn allows_ip(&self, address: IpAddr) -> bool {
-        self.matches(&address.to_canonical().to_string())
+        match address.to_canonical() {
+            IpAddr::V4(v4) => self.matches(&v4.to_string()),
+            IpAddr::V6(v6) => {
+                let segments = v6.segments();
+                self.matches(&v6.to_string())
+                    || self.matches(&segments.map(|s| format!("{s:x}")).join(":"))
+                    || self.matches(&segments.map(|s| format!("{s:04x}")).join(":"))
+            }
+        }
     }
 
     pub(super) fn allows_host(&self, headers: &HeaderMap) -> bool {

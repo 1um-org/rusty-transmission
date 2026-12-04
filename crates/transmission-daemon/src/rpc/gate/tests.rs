@@ -1,6 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use http::header::HOST;
+use http::header::{AUTHORIZATION, HOST};
 use http::{Method, Request, StatusCode};
 use serde_json::{Map, json};
 use tr_engine::{ClockMode, ManualClock, PrivacyProfile, RngMode};
@@ -25,6 +25,16 @@ fn req(method: Method) -> Result<Request<()>, http::Error> {
         .body(())
 }
 
+/// Like `req`, but carries bad Basic credentials so failures count toward lockout.
+fn bad_auth_req(method: Method) -> Result<Request<()>, http::Error> {
+    Request::builder()
+        .method(method)
+        .uri("/transmission/rpc")
+        .header(HOST, "localhost")
+        .header(AUTHORIZATION, "Basic YmFkOmNyZWRz")
+        .body(())
+}
+
 #[test]
 fn options_preflight_precedes_basic_auth() -> TestResult {
     let gate = gate(json!({"rpc_authentication_required": true, "rpc_username": "u"}))?;
@@ -43,12 +53,18 @@ fn zero_threshold_is_clamped_and_live_update_applies() -> TestResult {
         "anti_brute_force_enabled": true, "anti_brute_force_threshold": 0
     }))?;
     let peer = RequestPeer::Tcp(IpAddr::V4(Ipv4Addr::LOCALHOST));
-    let first = gate.check(peer, &req(Method::POST)?).ok_or("no reply")?;
+    let first = gate
+        .check(peer, &bad_auth_req(Method::POST)?)
+        .ok_or("no reply")?;
     assert_eq!(first.status(), StatusCode::UNAUTHORIZED);
-    let second = gate.check(peer, &req(Method::POST)?).ok_or("no reply")?;
+    let second = gate
+        .check(peer, &bad_auth_req(Method::POST)?)
+        .ok_or("no reply")?;
     assert_eq!(second.status(), StatusCode::FORBIDDEN);
     gate.set_anti_brute_force(false, 1);
-    let third = gate.check(peer, &req(Method::POST)?).ok_or("no reply")?;
+    let third = gate
+        .check(peer, &bad_auth_req(Method::POST)?)
+        .ok_or("no reply")?;
     assert_eq!(third.status(), StatusCode::UNAUTHORIZED);
     Ok(())
 }

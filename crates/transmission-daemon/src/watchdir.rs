@@ -110,6 +110,10 @@ impl Watchdir {
                 if EngineHandleError::from_engine_error(&error) == Some(EngineHandleError::Closed) {
                     return Err(error);
                 }
+                if is_transient(&error) {
+                    retry = true;
+                    continue;
+                }
                 match self.stat(name) {
                     Ok(stat) => {
                         if self
@@ -235,4 +239,10 @@ fn fail_key(stat: &FileStat) -> FailKey {
         i128::from(stat.st_mtime_nsec),
         i128::from(stat.st_size),
     )
+}
+
+/// Engine back-pressure (`Busy`/`WouldBlock`) is retried without marking the entry failed.
+fn is_transient(error: &EngineError) -> bool {
+    EngineHandleError::from_engine_error(error) == Some(EngineHandleError::Busy)
+        || matches!(error, EngineError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
 }
