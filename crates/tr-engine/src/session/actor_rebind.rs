@@ -32,6 +32,9 @@ impl SessionActor {
         }
         if change.network_flags_changed {
             self.network.manager.global_limit = super::actor_network::global_limit(&change.raw);
+            self.network
+                .manager
+                .set_torrent_limit(settings::peer_limit_per_torrent(&change.raw));
         }
         let paths_changed = STORAGE_KEYS
             .iter()
@@ -102,7 +105,10 @@ impl SessionActor {
             net.local.reserve_layout(id);
             net.layout_queue.enqueue(id);
         }
+        // register_torrents reads the live settings; expose the new ones until apply commits them.
+        let prior = std::mem::replace(&mut self.inbox.config.raw_settings, config.raw_settings);
         self.register_torrents();
+        self.inbox.config.raw_settings = prior;
         swap(
             &mut self.network.discovery.announcer,
             &mut old.discovery.announcer,

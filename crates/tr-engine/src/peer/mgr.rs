@@ -212,6 +212,13 @@ impl PeerManager {
         self.disconnect(id).map(|_| id)
     }
 
+    /// Apply a new per-torrent peer limit to every existing swarm.
+    pub fn set_torrent_limit(&mut self, limit: usize) {
+        for s in self.swarms.values_mut() {
+            s.peer_limit = limit;
+        }
+    }
+
     pub fn disconnect(&mut self, conn_id: PeerConnectionId) -> Option<PeerConnection> {
         let tor = self.by_conn.remove(&conn_id)?;
         self.swarms.get_mut(&tor)?.connected.remove(&conn_id)
