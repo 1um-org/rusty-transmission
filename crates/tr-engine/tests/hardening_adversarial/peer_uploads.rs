@@ -135,6 +135,7 @@ impl Rig {
             metadata: None,
             blocklist: &self.blocklist,
             torrent_dir: &self.dir,
+            now_unix: 0,
         };
         Ok(self
             .book

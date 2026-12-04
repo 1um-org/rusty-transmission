@@ -48,9 +48,30 @@ impl SessionActor {
             EngineEvent::TorrentChanged(id) => {
                 self.prepare_layout(tid(id));
                 self.sync_peer_dnd(tid(id));
+                let stale = self
+                    .inbox
+                    .state
+                    .torrents
+                    .torrents
+                    .get(&tid(id))
+                    .is_some_and(|e| {
+                        let inc = e.resume.incomplete_dir.as_deref().unwrap_or_default();
+                        !inc.is_empty()
+                            && Some(inc) != e.resume.download_dir.as_deref()
+                            && e.resume.done_date.is_none()
+                            && crate::torrent::completion::completeness(e)
+                                != crate::torrent::completion::Completeness::Leech
+                    });
+                if stale {
+                    self.recheck_after_commit(
+                        tid(id),
+                        crate::torrent::completion::Completeness::Leech,
+                    );
+                }
             }
             EngineEvent::TorrentRemoved(id) => {
                 self.network.layouts.remove(&tid(id));
+                self.work.dnd_synced.remove(&tid(id));
                 self.network.mse_index.remove_for(u64::from(id));
                 self.work.close_torrent_files(tid(id));
             }
@@ -137,12 +158,8 @@ impl SessionActor {
         };
         let running = entry.torrent.state == crate::torrent::TorrentState::Running;
         if running && !cached && !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
-            crate::session::io_faults::record_io_fault(
-                entry,
-                crate::session::io_faults::IoFault::Read,
-                "No data found!",
-                now,
-            );
+            let _ = entry.stop_entry(now);
+            entry.flags.local_error = Some("No data found!".into());
             self.touch_view();
         }
     }

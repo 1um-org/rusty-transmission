@@ -68,6 +68,11 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.is_full() || used >= PENDING_PER_DIRECTION
     }
 
+    pub fn can_accept_peer(&mut self, ip: IpAddr, is_inbound: bool) -> bool {
+        self.drain_released();
+        !self.is_full_for(is_inbound) && self.per_ip.get(&ip).copied().unwrap_or(0) < PENDING_PER_IP
+    }
+
     pub fn try_start_peer(
         &mut self,
         ip: IpAddr,

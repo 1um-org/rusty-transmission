@@ -250,17 +250,22 @@ pub(super) fn resume_digest(resume: &tr_codec::resume::ResumeData, style: tr_cod
     digest(&encode(resume, style))
 }
 
-pub(super) fn apply_utp_command(
-    mux: &mut Mux,
-    cmd: UtpCommand,
-    now: u64,
-) -> Result<(), UtpConnectionId> {
+pub(super) enum UtpCmdErr {
+    WouldBlock,
+    Fail(UtpConnectionId),
+}
+
+pub(super) fn apply_utp_command(mux: &mut Mux, cmd: UtpCommand, now: u64) -> Result<(), UtpCmdErr> {
     let id = cmd.conn_id;
     if matches!(&cmd.command, UtpStreamCmd::ReadDrained) {
         mux.utp_read_drained(id);
         return Ok(());
     }
-    mux.handle_command(cmd, now).map_err(|_| id)
+    mux.handle_command(cmd, now)
+        .map_err(|(_, e)| match e.kind() {
+            std::io::ErrorKind::WouldBlock => UtpCmdErr::WouldBlock,
+            _ => UtpCmdErr::Fail(id),
+        })
 }
 
 pub(super) fn close_conn(mux: &mut Mux, id: UtpConnectionId, now: u64) {

@@ -32,12 +32,7 @@ pub struct WireInput<'a> {
     pub metadata: Option<(&'a mut MagnetDownload, u32)>,
     pub blocklist: &'a Blocklist,
     pub torrent_dir: &'a ConfinedDir,
-}
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+    pub now_unix: i64,
 }
 
 #[derive(Debug)]
@@ -94,7 +89,7 @@ impl PeerBook {
                     PieceStatus::Written(block) => {
                         let completed = on_block_received(input.entry, block)?;
                         input.entry.flags.touch_activity_mono(now_ms);
-                        input.entry.torrent.mark_changed(unix_now());
+                        input.entry.torrent.mark_changed(input.now_unix);
                         let blocks = input.entry.torrent.blocks.block_count() as usize;
                         let left =
                             blocks.saturating_sub(input.entry.torrent.completed_blocks.count());
@@ -123,7 +118,7 @@ impl PeerBook {
                     return Ok(PeerAction::Ignored);
                 }
                 download.finish(input.entry, input.torrent_dir)?;
-                input.entry.mark_edited(unix_now());
+                input.entry.mark_edited(input.now_unix);
                 self.refresh_metadata(control, input.entry);
                 Ok(PeerAction::MetadataReady)
             }

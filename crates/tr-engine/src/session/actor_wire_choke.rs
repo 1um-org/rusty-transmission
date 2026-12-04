@@ -97,6 +97,11 @@ impl SessionActor {
         let Some(entry) = state.torrents.torrents.get(&id) else {
             return;
         };
+        let key = (entry.flags.dnd_epoch, entry.torrent.checked_pieces.count());
+        if self.work.dnd_synced.get(&id) == Some(&key) {
+            return;
+        }
+        self.work.dnd_synced.insert(id, key);
         let (wanted, have) = (wanted_pieces(entry), entry.torrent.checked_pieces.clone());
         let mut control = PeerControl {
             manager: &mut net.manager,

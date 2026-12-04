@@ -75,6 +75,7 @@ impl SessionActor {
                 metadata: None,
                 blocklist: &state.blocklist,
                 torrent_dir: &state.dirs.torrents,
+                now_unix: self.inbox.seams.clock.now_unix(),
             },
             options,
             now,

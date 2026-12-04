@@ -11,7 +11,7 @@ use crate::peer::io::PeerTransport;
 use crate::peer::utp::{UtpCommand, UtpEvent, UtpMux};
 use crate::peer::{PeerAddr, PeerConnectionId};
 use crate::seams::RngMode;
-use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT};
+use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT, UtpCmdErr};
 use crate::session::on_peer::PeerControl;
 
 #[path = "actor_peer_catalog.rs"]
@@ -102,7 +102,7 @@ impl SessionActor {
 
     pub(super) fn on_utp_command(&mut self, command: UtpCommand) -> Result<(), EngineError> {
         let now = self.now_utp();
-        if let Err(id) = apply_utp_command(&mut self.network.utp, command, now) {
+        if let Err(UtpCmdErr::Fail(id)) = apply_utp_command(&mut self.network.utp, command, now) {
             if let Some(peer) = self.find_utp_peer(id) {
                 self.disconnect(peer);
             } else {
@@ -131,11 +131,10 @@ impl SessionActor {
         utp: Option<crate::peer::utp::UtpConnectionId>,
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
-        if self
-            .network
-            .handshakes
-            .is_full_for(attempt.expected_hash.is_none())
-        {
+        if !self.network.handshakes.can_accept_peer(
+            attempt.peer.socket_addr().ip(),
+            attempt.expected_hash.is_none(),
+        ) {
             if let Some(id) = utp {
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
