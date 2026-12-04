@@ -1,0 +1,144 @@
+# Basic & Extreme User Workflows Contract
+
+Canonical minimum-bar workflows, extreme scaling dimensions, anti-blindspot test rules, and intentional divergences
+from upstream Transmission `4.1.4` for `transmission-daemon` / `tr-engine`. Every PR, refactor, and hardening wave
+must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is the absolute minimum.
+
+---
+
+## 1. Basic / Common User Workflows (Absolute Minimum)
+
+### 1.1 Install, Boot & Configuration
+- **Cold boot:** Empty `/config`, `/downloads/complete`, `/downloads/incomplete`, `/watch` initializes cleanly,
+  creates default `settings.json` (`0o600` when creds set), and reaches healthy RPC (`--healthcheck`) within grace.
+- **Identity & perms:** Container runs non-root UID/GID `1000`; mismatched `PUID`/`PGID` fails closed (`exit 1`).
+- **Config precedence:** Defaults <- `settings.json` <- `TR_SETTING_*` / `TRANSMISSION_RPC_*` <- CLI flags;
+  corrupt or 0-byte `settings.json` or invalid numeric CLI flags fail closed (never silently drop or partially apply).
+- **Single-instance lock:** Contended `/config/lock` fails closed; clean exit releases kernel OFD/flock lock.
+- **Hot reload (`SIGHUP`):** Reloads valid `settings.json`, coalesces bursts, rejects 0-byte/corrupt files safely.
+
+### 1.2 Adding & Starting Torrents
+- **All ingress paths (paused AND unpaused default):**
+  - RPC `torrent-add` via `filename`, base64 `metainfo`, `http(s)://` URL (with optional `cookies` in non-strict),
+    and `magnet:?xt=urn:btih:...` (40-hex and 32-base32, `tr=`, `ws=`, `dn=`).
+  - Watch directory: `.torrent` and `.magnet` (case-insensitive), `trash-original-torrent-files` delete vs `.added`
+    rename, half-written file retry, obeying `start-added-torrents`.
+- **Unpaused add (`paused` omitted or `false`):** Initial verify transitions `Verifying -> Running` and **must**
+  queue `AnnounceEvent::Started` so trackers/peers begin immediately with zero manual Stop/Start.
+- **Paused add (`paused: true`):** Stays `Stopped` (`status = 0`) until explicit `torrent-start` (queue-respecting)
+  or `torrent-start-now` (queue-bypassing).
+- **Pre-existing data:** Adding a `.torrent` whose files already exist on disk verifies and transitions to seeding
+  without overwriting existing bytes.
+- **Options honored at add time:** `download-dir`, `files-wanted`, `files-unwanted`, `priority-{high,normal,low}`,
+  `labels`, `peer-limit`, `bandwidthPriority`, `sequentialDownload`, `sequentialDownloadFromPiece` (including across
+  magnet metadata arrival).
+
+### 1.3 Downloading, Completion & Seeding
+- **Block selection:** Honors `dnd` (`files-unwanted`), file priorities (`High > Normal > Low`),
+  `sequential_download` (+ `from_piece`), partial-piece completion, and rarest-first; never wastes scans on done DND.
+- **Partial files & incomplete dir:** `rename_partial_files` writes `<file>.part` and strips `.part` on file
+  completion; `incomplete_dir_enabled` writes in `incomplete_dir` and relocates cleanly to `download_dir` on
+  completion (including completion via `torrent-verify` or marking remaining files DND).
+- **Completion side effects:** Strips `.part`, moves out of `incomplete_dir`, commits verified pieces before any
+  move fault, saves truthful `.resume`, queues `AnnounceEvent::Completed`, fires `script-torrent-done` once.
+- **Seeding & limits:** Serves verified pieces only (`checked_pieces`), disconnects redundant seed-to-seed peers
+  (LTEP `upload_only` or `HaveAll`), allocates per-torrent upload choke slots, and stops + marks `isFinished = true`
+  when `seedRatioLimit` (`seedRatioMode` 0/1/2) or `seedIdleLimit` (`seedIdleMode` 0/1/2) trips.
+
+### 1.4 User Control Operations
+- **`torrent-set`:** All fields take live effect (`[]` expands to all files for `files-wanted`/`files-unwanted`/
+  `priority-*`; canonical `ratio_limit` default; trimmed `group`; strict string `labels`; atomic tracker+field apply).
+- **`torrent-get`:** Populates live `rateDownload` / `rateUpload`, `session-stats` `downloadSpeed` / `uploadSpeed`,
+  `activityDate`, `peers`, `trackerStats`, `error`/`errorString`, `eta`/`etaIdle`, `recheckProgress`,
+  `metadataPercentComplete`, `desiredAvailable`, `availability`, `isFinished`, `isStalled`, `manualAnnounceTime`,
+  `peerLimit`; supports `ids` (all, int/hash list in `O(|ids|)`, `"recently-active"`) and `format` (`objects`/`table`).
+- **`torrent-set-location`:** `move: true` relocates data (same-fs rollback + cross-fs journal) and updates paths;
+  `move: false` repoints `download_dir` and triggers `request_verify` so stale bitfields never seed zeroes.
+- **`torrent-rename-path`:** Renames single-file, multi-file root, subdir, leaf, or `.part`; returns error
+  (`AlreadyExists`) on collision without mutating `resume.filenames`.
+- **`torrent-remove`:** Disconnects peers, queues `AnnounceEvent::Stopped`, removes `.torrent`/`.resume`/`.magnet`;
+  with `delete-local-data: true`, deletes torrent files (incl. `.part`/`incomplete_dir`) and prunes empty torrent
+  subdirs without touching unrelated user files.
+- **Queue & utility RPC:** `queue-move-{top,up,down,bottom}`, `torrent-verify`, `torrent-reannounce`,
+  `group-{set,get}`, `free-space`, `port-test`, `blocklist-update`, `session-close`.
+
+### 1.5 Bandwidth, Groups & Alt-Speed
+- **Precedence:** Session / alt-speed, group (`honorsSessionLimits`), and per-torrent limits enforce aggregate caps
+  across **all** `N >= 2` active peers (never `N * limit`).
+- **Zero means paused:** Enabled `speed-limit-{down,up} = 0` or `alt-speed-{down,up} = 0` grants `0 B/s` (paused),
+  never unlimited; disabled limit = unlimited.
+- **Scheduled alt-speed:** `alt-speed-time-enabled` toggles automatically on live minute boundaries (incl. midnight
+  wrap and weekday mask) while the daemon runs.
+- **Restart parity:** Restored torrents re-attach to `BandwidthTree` at boot so per-torrent limits, groups, and
+  priorities remain enforced immediately after restart.
+
+### 1.6 Networking, Discovery & Privacy
+- **Dual-stack & proxies:** HTTP dialing falls back `AAAA -> A` across permitted addresses; configured loopback/LAN
+  proxies (`socks5h://127.0.0.1:9050`, VPN sidecar) work for HTTP fetches in `VpnStrict` while keeping target SSRF
+  blocks; SOCKS5h emits ATYP 4 for IPv6 literals.
+- **Trackers & webseeds:** HTTP/HTTPS (redirects, query `?passkey`, gzip, chunked, compact/peers6/dict), BEP 15 UDP
+  (v4/v6), BEP 19 webseeds (multi-file ranges, `256 KiB` cap, fail-fast on `200 OK`; `4 MiB` announce cap).
+- **Discovery & transport:** DHT, LPD, PEX (private-torrent `BEP 27` gated), MSE/PE (`required`/`preferred`/
+  `allowed`), uTP + TCP fallback, O(log n) blocklist (incl. `::ffff:` IPv4-mapped).
+- **Live `session-set`:** Toggling `dht-enabled`, `lpd-enabled`, `port-forwarding-enabled`, `peer-limit-global`,
+  `peer-limit-per-torrent`, `trash-original-torrent-files`, and `anti-brute-force-*` applies live without restart.
+
+### 1.7 RPC Protocol, Auth, Persistence & Shutdown
+- **Dialects & security:** Both JSON-RPC 2.0 (`snake_case`) and Legacy Tr4 (`kebab-case`/`camelCase`); `409` CSRF
+  header, `401` Basic Auth (passwords containing `:`), `OPTIONS` CORS preflight before auth, `403` whitelist/lockout
+  (`threshold >= 1`), `421` host check, Unix socket (`unix:/path`, mode `0750`), resilient transient `accept()` retry.
+- **Truthful persistence & restart:** Periodic `360s` saves and graceful `SIGTERM` (`<= 8s`) mask/clear unflushed
+  `BlockCache` and unsettled move blocks from `.resume` so crashes never seed zeroes; boot checks file existence,
+  size, and `mtime` against `resume.mtimes` and re-verifies changed/missing files; transient unreadable `.resume` is
+  never overwritten with a blank one; `stats.json`, `queue.json`, `bandwidth-groups.json`, `dht.dat` round-trip.
+
+---
+
+## 2. Extreme Scaling Dimensions (Apply to Every Basic Workflow)
+
+- **Payload & files:** `0 B` files, `1 B` torrent, `1`-byte final block vs `10 TiB`, `100,000` files, `10,000`
+  torrents -> checked arithmetic (no overflow), streaming `256 KiB` hash, `<= 75/346` FDs, RSS `<= 66 MiB`.
+- **Pieces & cache:** `16 KiB` piece, `cache-size-mb = 0` or `1` vs `64 MiB` piece on `16 MiB` cache, `10 MiB`
+  `.torrent` -> spill/hash succeeds, off-reactor RPC JSON parse, `add_webseed` O(1) capped at `256`.
+- **Paths & names:** Unicode, spaces, depth 30, leading `/` vs case-folded `Foo.txt`/`foo.txt` (APFS), duplicate
+  `info` dict -> sanitized or cleanly rejected; zero silent inode truncation or late `PathEscape`.
+- **Bandwidth & RTT:** `0 KB/s` (pause), `1 KB/s` (`500 B`/pulse) vs `100 MiB/s`, `100 ms` RTT (high-BDP), `N >= 4`
+  peers -> `1 KB/s` completes `16 KiB` frames, `16..128` pipeline, aggregate cap holds across all `N` peers.
+- **Swarms & trolls:** `0` peers, trackerless DHT-only, 1 peer vs `950/1000` troll peers, `48+` uTP, spoofed SYNs ->
+  unproductive peers evicted; honest peers never banned on local backpressure; deferred uTP `SynReceived`.
+- **Lifecycle & crash:** Fast `Start->Stop` (`<100ms`), `SIGKILL` mid-DL vs restart mid-DL, `ENOSPC`, hung NFS, NTP
+  `-1h`/`+10y` -> truthful `.resume`, zero silent zero-seeding, bounded shutdown `<= 8s`.
+
+---
+
+## 3. Anti-Blindspot Verification Rules (Non-Negotiable)
+
+Every test suite (`tr-engine/tests`, `transmission-daemon/tests`, `tr-harness`) must obey these rules:
+1. **No `paused: true`-only coverage:** Transfer and Docker smoke suites must exercise unpaused (`paused: false` /
+   omitted) `.torrent` add AND watch-dir auto-start with **zero** manual `torrent_stop`/`torrent_start` workaround.
+2. **No `N = 1`-only bandwidth tests:** Speed-limit tests must run with `N >= 2` active peers and verify post-restart
+   enforcement of per-torrent and group limits.
+3. **No silent skip-on-stall:** Helpers like `maybe_skipped` returning `Ok` when zero bytes transferred are forbidden.
+4. **No pristine-only verify tests:** `torrent-verify` and boot `mtime` tests must corrupt/truncate bytes on disk and
+   assert detection and re-download to exact SHA-256.
+5. **No stripped `.resume` comparisons:** Disk-compat must compare piece bitfields (`pieces`), `have_valid`, and
+   `percent_done` across restarts.
+6. **No mode-only socket checks:** Unix-socket RPC tests must execute a real `session_get` over `/config/rpc.sock`.
+7. **No dead-wire unit tests:** Every engine primitive (rates, `TorrentMetrics`, `alt-speed` timer, `is_backpressure`,
+   `Outbound::stalled`, `ResponseKind::{Webseed,Announce}`, selection) must be exercised on the **live actor path**.
+
+---
+
+## 4. Intentional Divergences from Upstream `4.1.4`
+
+Documented behavioral differences (aligned with `crates/tr-harness/data/allowlist.json`):
+- **Web UI absent:** `GET /transmission/web/*` intentionally returns HTML-escaped `404` (zero static UI bundle).
+- **Hardened RPC caps:** Request headers `<= 16 KiB` (`431`), body `<= 32 MiB` (`48 MiB` for `torrent-add`, `413`),
+  batch array `<= 256` items, empty batch rejected.
+- **Strict input validation:** `ftp://`/`sftp://` URL adds rejected; invalid `bandwidth_priority`, negative group
+  limits, and non-string `labels` return errors instead of silent acceptance.
+- **Privacy profiles:** `VpnStrict` locks `dht_enabled`, `lpd_enabled`, `port_forwarding_enabled`, `blocklist_url`,
+  `script_torrent_*`, and `port-test` (returns `-32602`). Under default `UpstreamCompat`, `proxy_url` proxies HTTP
+  and TCP peers while UDP trackers/DHT/LPD remain direct (matching `4.1.4`); use `VpnStrict` for zero-leak proxying.
+- **Preallocation:** Default `Sparse` (`1`) is O(1) everywhere; `Full` (`2`) uses `posix_fallocate` on Linux and
+  synchronous zero-fill on non-Linux (macOS).
