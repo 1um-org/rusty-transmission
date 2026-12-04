@@ -11,7 +11,6 @@ use tr_codec::wire::ltep::UtMetadata;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
-use crate::session::cmd_torrent::command_error;
 use crate::session::on_io::MetadataServeDone;
 use crate::session::on_peer::PeerControl;
 use crate::torrent::magnet_dl::MagnetDownload;
@@ -81,7 +80,8 @@ impl SessionActor {
             return Ok(false);
         }
         let complete = match download.accept_piece(piece as usize, &bytes) {
-            Ok(complete) => complete,
+            // A download left complete by a refused reserve is retried on the next piece.
+            Ok(done) => done || download.percent() >= 1.0,
             Err(error) => {
                 log::debug!("metadata piece rejected: {error}");
                 self.disconnect(peer);
@@ -92,7 +92,7 @@ impl SessionActor {
             return Ok(true);
         }
         if self.work.reserve().is_err() {
-            download.reset().map_err(command_error)?;
+            // Completed metadata stays staged; the next piece or tick retries.
             return Ok(true);
         }
         let dir = self.inbox.state.dirs.torrents.try_clone()?;

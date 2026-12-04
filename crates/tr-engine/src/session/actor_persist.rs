@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use tokio::time::{Instant, timeout_at};
 
 use crate::disk::lock::ConfigLock;
-use crate::disk::{ConfinedDir, DiskJobKind};
+use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
@@ -20,6 +20,8 @@ pub(super) struct SaveCompletion {
     result: Result<(), EngineError>,
     /// Digest of each resume payload written; flags clear only if it is still current.
     written: Vec<(TorrentId, u64)>,
+    /// Settings were part of the job; they stay dirty if it failed.
+    settings: bool,
 }
 
 impl SessionActor {
@@ -28,32 +30,49 @@ impl SessionActor {
             return Err(busy("state save already pending"));
         }
         self.work.reserve()?;
-        if self.inbox.state.settings_dirty {
-            settings::save(&self.inbox.config, &self.lock, &self.inbox.seams.env)?;
-            self.inbox.state.settings_dirty = false;
-        }
         self.snapshot_state(reply)?;
         self.work.saving = true;
         Ok(())
     }
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
-        let (job, written) =
+        let (snapshot, written) =
             crate::session::listeners::prepare_snapshot(&self.inbox.state, &self.inbox.seams)?;
+        let settings_dirty = self.inbox.state.settings_dirty;
+        let pending = settings_dirty
+            .then(|| {
+                Ok::<_, EngineError>((
+                    self.inbox.config.clone(),
+                    self.lock.try_clone()?,
+                    self.inbox.seams.env.clone(),
+                ))
+            })
+            .transpose()?;
+        let job = move || {
+            if let Some((config, lock, env)) = pending {
+                settings::save(&config, &lock, &env)?;
+            }
+            snapshot()
+        };
         let returned = returned.take();
-        self.work.disk(DiskJobKind::DurableWrite, job, |r| {
+        self.work.disk(DiskJobKind::DurableWrite, job, move |r| {
             super::Completion::Save(SaveCompletion {
                 returned,
                 result: r.and_then(|x| x),
                 written,
+                settings: settings_dirty,
             })
-        })
+        })?;
+        self.inbox.state.settings_dirty = false;
+        Ok(())
     }
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
         if finished.result.is_ok() {
             self.clear_written_dirty(&finished.written);
+        } else if finished.settings {
+            self.inbox.state.settings_dirty = true;
         }
         if let Some(returned) = finished.returned {
             let _ = returned.send(finished.result);
@@ -106,26 +125,17 @@ impl SessionActor {
         } = self;
         drop(inbox.commands);
         work.disk_workers.clear();
-        let profile = inbox.config.profile;
-        let mut roots: Vec<ConfinedDir> = Vec::new();
+        let mut roots: Vec<std::path::PathBuf> = Vec::new();
         let mut index: BTreeMap<std::path::PathBuf, usize> = BTreeMap::new();
         let mut layouts = BTreeMap::new();
         for (id, r) in std::mem::take(&mut network.layouts) {
             if !inbox.state.cache.has_torrent_blocks(id.0) {
                 continue;
             }
-            let slot = match index.get(&r.root_path) {
-                Some(&slot) => slot,
-                None => {
-                    let Ok(root) = ConfinedDir::open_root(&r.root_path, profile) else {
-                        continue;
-                    };
-                    roots.push(root);
-                    let slot = roots.len() - 1;
-                    index.insert(r.root_path.clone(), slot);
-                    slot
-                }
-            };
+            let slot = *index.entry(r.root_path.clone()).or_insert_with(|| {
+                roots.push(r.root_path.clone());
+                roots.len() - 1
+            });
             layouts.insert(
                 id,
                 SharedLayout {
@@ -152,6 +162,7 @@ impl SessionActor {
             tasks: network.tasks,
             peers,
             roots,
+            unsettled_moves: std::mem::take(&mut work.pending_move_torrents),
             layouts,
             may_write_config: true,
         };

@@ -1,7 +1,7 @@
 //! Save-first close barrier with monotonic deadlines.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
@@ -41,8 +41,10 @@ pub struct SharedLayout {
 }
 
 pub struct ShutdownIo {
-    /// One handle per distinct root path, shared by every torrent under it.
-    pub roots: Vec<ConfinedDir>,
+    /// Distinct root paths; opened inside the disk job so the reactor never blocks.
+    pub roots: Vec<PathBuf>,
+    /// Torrents whose move was unsettled (blocks drained) when the barrier started.
+    pub unsettled_moves: BTreeSet<TorrentId>,
     pub disk: DiskPool,
     pub dns: DnsProcPool,
     pub dht: Option<DhtHandle>,
@@ -57,6 +59,7 @@ impl Default for ShutdownIo {
     fn default() -> Self {
         Self {
             roots: Vec::new(),
+            unsettled_moves: BTreeSet::new(),
             disk: DiskPool::new(64),
             dns: DnsProcPool::new(64),
             dht: None,
@@ -72,6 +75,8 @@ impl Default for ShutdownIo {
 #[path = "shutdown_util.rs"]
 mod shutdown_util;
 use shutdown_util::{active_torrents, await_disk, report_save};
+#[path = "shutdown_flush.rs"]
+mod shutdown_flush;
 
 #[derive(Default)]
 struct Saved {
@@ -125,22 +130,29 @@ pub(crate) async fn close_session_with_dns(
         let clock = seams.clock.clone();
         let layouts = std::mem::take(&mut io.layouts);
         let roots = std::mem::take(&mut io.roots);
-        if Instant::now() < deadline
-            && let Ok(reply) = io.disk.try_submit(DiskJobKind::DurableWrite, move || {
+        let unsettled = std::mem::take(&mut io.unsettled_moves);
+        // An empty pool guarantees the single save job below is accepted.
+        io.disk.drain(deadline.into_std()).await;
+        if Instant::now() < deadline {
+            match io.disk.try_submit(DiskJobKind::DurableWrite, move || {
                 save_session(
                     state,
                     &roots,
                     &layouts,
-                    style,
-                    profile,
+                    &unsettled,
+                    (style, profile),
                     &clock,
                     deadline.into_std(),
                 )
-            })
-            && let Some(saved) = await_disk(&mut io.disk, reply, deadline).await
-        {
-            report.torrents_saved = saved.torrents;
-            report.stats_saved = saved.stats;
+            }) {
+                Ok(reply) => {
+                    if let Some(saved) = await_disk(&mut io.disk, reply, deadline).await {
+                        report.torrents_saved = saved.torrents;
+                        report.stats_saved = saved.stats;
+                    }
+                }
+                Err(_) => log::warn!("Disk pool full at close; session save skipped"),
+            }
         }
     }
     if let Some(dht) = io.dht.take()
@@ -174,10 +186,10 @@ pub(crate) async fn close_session_with_dns(
 
 fn save_session(
     mut state: StartupState,
-    roots: &[ConfinedDir],
+    root_paths: &[PathBuf],
     layouts: &BTreeMap<TorrentId, SharedLayout>,
-    style: Style,
-    profile: crate::seams::PrivacyProfile,
+    unsettled: &BTreeSet<TorrentId>,
+    (style, profile): (Style, crate::seams::PrivacyProfile),
     clock: &crate::seams::ClockMode,
     deadline: StdInstant,
 ) -> Saved {
@@ -185,13 +197,13 @@ fn save_session(
     if StdInstant::now() >= deadline {
         return Saved::default();
     }
-    let config = &state.dirs.config;
     let queue_names: BTreeMap<_, _> = state
         .torrents
         .torrents
         .iter()
         .map(|(&id, entry)| (id, entry.store_filename()))
         .collect();
+    let config = &state.dirs.config;
     report_save(
         state
             .bandwidth
@@ -215,12 +227,20 @@ fn save_session(
     }
     state.torrents.verify.abort_all();
     if StdInstant::now() < deadline {
+        let roots: Vec<Option<ConfinedDir>> = root_paths
+            .iter()
+            .map(|path| {
+                (StdInstant::now() < deadline)
+                    .then(|| ConfinedDir::open_root(path, profile).ok())
+                    .flatten()
+            })
+            .collect();
         let mut cache_io = TorrentDiskIo {
             open_files: &mut state.open_files,
             resolve: |id| {
                 let layout = layouts.get(&TorrentId(id))?;
                 Some(TorrentFileLayout {
-                    root: roots.get(layout.root)?,
+                    root: roots.get(layout.root)?.as_ref()?,
                     file_pieces: &layout.file_pieces,
                     paths: &layout.paths,
                     preallocation: layout.preallocation,
@@ -230,6 +250,8 @@ fn save_session(
         };
         report_save(state.cache.flush_all(&mut state.blocks, &mut cache_io));
     }
+    shutdown_flush::clear_unflushed(&mut state, unsettled);
+    let config = &state.dirs.config;
     state.open_files.close_all();
     let mut order: Vec<_> = state
         .torrents

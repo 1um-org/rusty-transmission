@@ -119,6 +119,7 @@ impl SessionActor {
         let tickets = plan.tickets;
         for t in &tickets {
             self.work.close_torrent_files(t.id);
+            self.work.pending_move_torrents.insert(t.id);
         }
         let complete = tickets.clone();
         if self
@@ -138,6 +139,9 @@ impl SessionActor {
                 Ok(())
             });
         } else {
+            for t in &tickets {
+                self.work.pending_move_torrents.remove(&t.id);
+            }
             let _ = self.with_context(|ctx| {
                 ctx.cancel_move(tickets);
                 Ok(())
@@ -152,6 +156,9 @@ impl SessionActor {
         results: Result<Vec<crate::session::cmd_torrent::MoveResult>, EngineError>,
     ) {
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
+        for t in &tickets {
+            self.work.pending_move_torrents.remove(&t.id);
+        }
         self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results));
     }
 }
