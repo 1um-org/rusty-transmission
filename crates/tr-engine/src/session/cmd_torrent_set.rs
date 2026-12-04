@@ -187,7 +187,11 @@ fn check_piece(entry: &TorrentEntry, piece: Option<u32>) -> Result<(), EngineErr
     Ok(())
 }
 
-pub(super) fn set_bandwidth(tree: &mut BandwidthTree, entry: &TorrentEntry, config: &EngineConfig) {
+pub(in crate::session) fn set_bandwidth(
+    tree: &mut BandwidthTree,
+    entry: &TorrentEntry,
+    config: &EngineConfig,
+) {
     let key = entry.torrent.id.into();
     tree.put_torrent(
         key,

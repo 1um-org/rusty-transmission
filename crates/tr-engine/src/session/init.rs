@@ -83,7 +83,8 @@ pub struct StartupState {
     pub blocklist: Blocklist,
     pub cookies: Vec<CookieEntry>,
     pub stats: SessionStats,
-    pub dht_state: Option<Vec<u8>>,
+    /// Torrents whose resume file was unreadable at boot; never overwritten with a blank one.
+    pub preserve_resume: std::collections::BTreeSet<InfoHash>,
     pub settings_dirty: bool,
     pub cache: BlockCache,
     pub blocks: BlockPool,
@@ -136,7 +137,6 @@ impl StartupState {
         bandwidth.session.download = alt_speeds.active_limit(Direction::Download, ordinary);
         bandwidth.session.upload = alt_speeds.active_limit(Direction::Upload, ordinary);
         let blocklist = load_blocklist(&dirs.blocklists, cfg)?;
-        let dht_state = read_optional(&dirs.config, "dht.dat", cfg.profile, 32_768)?;
         let cache_size = settings::number(&cfg.raw_settings, "cache_size_mib", 4).min(64) as usize;
         Ok(Self {
             dirs,
@@ -147,7 +147,7 @@ impl StartupState {
             blocklist,
             cookies,
             stats,
-            dht_state,
+            preserve_resume: std::collections::BTreeSet::new(),
             settings_dirty,
             cache: BlockCache::new(cache_size * 1024 * 1024),
             blocks: BlockPool::new(),

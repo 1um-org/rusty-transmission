@@ -1,12 +1,13 @@
 //! Send snapshots and verify chunks to the disk worker pool.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use tokio::time::{Instant, timeout_at};
 
 use crate::disk::DiskJobKind;
 use crate::disk::lock::ConfigLock;
 use crate::error::EngineError;
+use crate::session::listeners::masked_resume;
 use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::TorrentId;
@@ -36,8 +37,12 @@ impl SessionActor {
     }
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
-        let (snapshot, written) =
-            crate::session::listeners::prepare_snapshot(&self.inbox.state, &self.inbox.seams)?;
+        let in_flight = self.in_flight();
+        let (snapshot, written) = crate::session::listeners::prepare_snapshot(
+            &mut self.inbox.state,
+            &self.inbox.seams,
+            &in_flight,
+        )?;
         let settings_dirty = self.inbox.state.settings_dirty;
         let pending = settings_dirty
             .then(|| {
@@ -67,6 +72,13 @@ impl SessionActor {
         Ok(())
     }
 
+    /// Torrents with a running job or queued piece writes; their unverified blocks are unsafe.
+    fn in_flight(&self) -> BTreeSet<TorrentId> {
+        let jobs = self.work.torrent_jobs.iter().copied();
+        jobs.chain(self.work.pending_pieces.keys().copied())
+            .collect()
+    }
+
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
         if finished.result.is_ok() {
@@ -84,9 +96,14 @@ impl SessionActor {
     /// Clears dirty flags only where nothing mutated the torrent while the write was in flight.
     fn clear_written_dirty(&mut self, written: &[(TorrentId, u64)]) {
         let style = settings::save_style(&self.inbox.seams.env);
+        let in_flight = self.in_flight();
         for &(id, digest) in written {
-            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
-                && crate::session::listeners::resume_digest(&e.snapshot_resume(), style) == digest
+            let state = &mut self.inbox.state;
+            if let Some(e) = state.torrents.torrents.get_mut(&id)
+                && crate::session::listeners::resume_digest(
+                    &masked_resume(e, id, &state.cache, &in_flight),
+                    style,
+                ) == digest
             {
                 (e.flags.dirty_resume, e.torrent.dirty) = (false, false);
             }

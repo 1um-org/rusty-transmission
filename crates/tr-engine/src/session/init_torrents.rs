@@ -6,8 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use tr_codec::json::Value;
+use tr_codec::metainfo::MagnetMetainfo;
 use tr_codec::metainfo::{parse_magnet, parse_torrent};
-use tr_codec::resume::{decode, legacy_resume_filename, resume_filename};
 use tr_codec::{CodecError, InfoHash};
 
 use crate::disk::ConfinedDir;
@@ -21,6 +21,11 @@ use crate::torrent::lifecycle::AddTorrentParams;
 #[path = "init_hash.rs"]
 mod init_hash;
 pub(crate) use init_hash::hash_piece;
+#[path = "init_resume.rs"]
+mod init_resume;
+use init_resume::{ResumeLoad, invalidate_stale_files, load_resume};
+
+use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
 
 use super::{MAX_STATE_FILE, StartupState, names, read_optional};
 
@@ -69,7 +74,20 @@ impl StartupState {
             let text = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
             (None, Some(parse_magnet(text.trim())?))
         } else {
-            (Some(parse_torrent(&bytes)?), None)
+            let parsed = parse_torrent(&bytes)?;
+            if parsed.has_v1_metadata() {
+                (Some(parsed), None)
+            } else {
+                // No v1 pieces: a 0-block torrent would be useless; keep it as a magnet.
+                let link = MagnetMetainfo {
+                    info_hash: parsed.info_hash,
+                    info_hash_v2: parsed.info_hash_v2,
+                    name: parsed.name,
+                    announce_list: parsed.announce_list,
+                    webseeds: parsed.webseeds,
+                };
+                (None, Some(link))
+            }
         };
         let hash = meta
             .as_ref()
@@ -92,7 +110,12 @@ impl StartupState {
             .as_ref()
             .map(|m| m.name.as_str())
             .or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
-        let resume = load_resume(&self.dirs.resume, cfg, hash, name);
+        let loaded = load_resume(&self.dirs.resume, cfg, hash, meta.as_ref(), name);
+        let (resume, preserve) = match loaded {
+            ResumeLoad::Found(bytes) => (Some(bytes), false),
+            ResumeLoad::Missing => (None, false),
+            ResumeLoad::Unreadable => (None, true),
+        };
         let def_dir = cfg.raw_settings.get("download_dir").and_then(Value::as_str);
         let download_dir = self
             .move_destinations
@@ -134,6 +157,16 @@ impl StartupState {
                 has_local_data_override: None,
             })
             .map_err(torrent_error)?;
+        let mut invalidated = false;
+        if let Some(entry) = self.torrents.torrents.get_mut(&id) {
+            if resume.is_some() {
+                invalidated = invalidate_stale_files(entry);
+            }
+            set_bandwidth(&mut self.bandwidth, entry, cfg);
+        }
+        if preserve {
+            self.preserve_resume.insert(hash);
+        }
         let failure = self.move_failures.get(&hash).cloned();
         if let Some(message) = &failure {
             // Unmounted or unreadable move root: keep the torrent, stopped, with the reason.
@@ -141,7 +174,7 @@ impl StartupState {
             if let Some(entry) = self.torrents.torrents.get_mut(&id) {
                 entry.flags.local_error = Some(message.clone());
             }
-        } else if cold_no_resume {
+        } else if cold_no_resume || invalidated {
             let _ = self
                 .torrents
                 .request_verify(id, now)
@@ -163,50 +196,6 @@ impl StartupState {
         }
         Ok(true)
     }
-}
-
-/// Resume files may be large (many pieces); cap well above ordinary state files.
-const MAX_RESUME_FILE: usize = 128 * 1024 * 1024;
-
-/// A missing, unreadable or corrupt resume file yields `None` so the torrent restarts cold.
-fn load_resume(
-    dir: &ConfinedDir,
-    cfg: &EngineConfig,
-    hash: InfoHash,
-    legacy: Option<&str>,
-) -> Option<Vec<u8>> {
-    let names_iter = std::iter::once(resume_filename(&hash))
-        .chain(legacy.map(|n| legacy_resume_filename(n, &hash)));
-    for name in names_iter {
-        let bytes = match read_optional(dir, &name, cfg.profile, MAX_RESUME_FILE) {
-            Ok(Some(bytes)) => bytes,
-            Ok(None) => continue,
-            Err(error) => {
-                log::warn!("Ignoring unreadable resume file {name}: {error}");
-                continue;
-            }
-        };
-        let data = match decode(&bytes, None) {
-            Ok(data) => data,
-            Err(error) => {
-                log::warn!("Ignoring corrupt resume file {name}: {error}");
-                continue;
-            }
-        };
-        if cfg.profile.is_strict() {
-            let outside = [data.download_dir, data.incomplete_dir]
-                .into_iter()
-                .flatten()
-                .filter(|p| !p.is_empty())
-                .find_map(|path| cfg.roots.validate(Path::new(&path)).err());
-            if let Some(error) = outside {
-                log::warn!("Ignoring resume file {name} outside allowed roots: {error}");
-                continue;
-            }
-        }
-        return Some(bytes);
-    }
-    None
 }
 
 type Recovered = (BTreeMap<InfoHash, PathBuf>, BTreeMap<InfoHash, String>);

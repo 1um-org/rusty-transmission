@@ -1,6 +1,6 @@
 //! Bound peer sockets and bounded queues on the session ingress path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::pending;
 use std::io;
 use std::net::SocketAddr;
@@ -25,6 +25,9 @@ use crate::spawner::ReactorTasks;
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
 
+#[path = "listeners_mask.rs"]
+mod listeners_mask;
+pub(in crate::session) use listeners_mask::masked_resume;
 #[path = "listeners_pending.rs"]
 mod listeners_pending;
 pub use listeners_pending::{
@@ -195,8 +198,9 @@ pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<(), EngineError> + Send>
 pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>);
 
 pub(super) fn prepare_snapshot(
-    state: &StartupState,
+    state: &mut StartupState,
     seams: &EngineSeams,
+    in_flight: &BTreeSet<TorrentId>,
 ) -> Result<SnapshotBundle, EngineError> {
     let (config, resumes) = (
         state.dirs.config.try_clone()?,
@@ -213,13 +217,17 @@ pub(super) fn prepare_snapshot(
         .torrents
         .queue
         .to_json_string(|id| names.get(&id).map(String::as_str))?;
+    state.bandwidth.prune_unused_groups();
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
     let stats = state.stats.snapshot(&seams.clock).encode()?;
     let mut resume = Vec::new();
     let mut written = Vec::new();
     for (&id, e) in &state.torrents.torrents {
-        if e.flags.dirty_resume || e.torrent.dirty {
-            let bytes = encode(&e.snapshot_resume(), style);
+        if (e.flags.dirty_resume || e.torrent.dirty)
+            && !state.preserve_resume.contains(&e.torrent.info_hash)
+        {
+            let masked = masked_resume(e, id, &state.cache, in_flight);
+            let bytes = encode(&masked, style);
             written.push((id, digest(&bytes)));
             resume.push((resume_filename(&e.torrent.info_hash), bytes));
         }
