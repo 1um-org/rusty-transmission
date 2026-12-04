@@ -1,4 +1,4 @@
-# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`43` `.rs`, `5,047`L)
+# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`53` `.rs`, `6,324`L)
 
 Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression suites under
 `crates/tr-engine/tests/`.
@@ -51,7 +51,17 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/basic_views_selection.rs` | Integ: live wire rates, lazy views & piece selection | W5 | 298 |
 | `tests/basic_persist_boot.rs` | Integ: periodic save, restart bandwidth & mtime verify | W5 | 248 |
 | `tests/basic_net_cmds.rs` | Integ: SOCKS5h/webseed caps, choke, rename/remove/set | W5 | 299 |
-| **Subtotal (`46` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **5,892** |
+| `tests/cross_seed_verify.rs` | Integ: cross-seed paused verify, hardlink & strict paths | W5 | 261 |
+| `tests/cross_seed_verify/magnet.rs` | Integ: magnet over pre-existing files verify & seed | W5 | 105 |
+| `tests/parity_swarm_queue.rs` | Integ: parity swarm/queue regression suite root | W5 | 115 |
+| `tests/parity_swarm_queue/candidate_reset.rs` | Integ: stop->start candidate cooldown & fail reset | W5 | 37 |
+| `tests/parity_swarm_queue/persist_tmp.rs` | Integ: failed save_state cleans *.tmp files | W5 | 84 |
+| `tests/parity_swarm_queue/poison_peers.rs` | Integ: poisoner block rejection & peer strike/ban | W5 | 131 |
+| `tests/parity_swarm_queue/queue_dup.rs` | Integ: 1,000x dup magnet & tracker_add in 5 stages | W5 | 155 |
+| `tests/parity_swarm_queue/queue_misc.rs` | Integ: X-07 left/numwant=0, X-08 shrink, X-16 empty dir | W5 | 148 |
+| `tests/parity_swarm_queue/seed_hook.rs` | Integ: seed limit stop invokes DoneSeeding hook once | W5 | 51 |
+| `tests/parity_swarm_queue/webseed_partial.rs` | Integ: webseeds_sending_to_us & PartialSeed skip fetch | W5 | 190 |
+| **Subtotal (`56` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,169** |
 
 ## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `983`L)
 

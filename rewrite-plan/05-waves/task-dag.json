@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 549,
-    "loc_budget": 89977,
+    "rs_files": 560,
+    "loc_budget": 91491,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2732,6 +2732,46 @@
         {
           "path": "crates/tr-engine/tests/basic_net_cmds.rs",
           "loc": 299
+        },
+        {
+          "path": "crates/tr-engine/tests/cross_seed_verify.rs",
+          "loc": 261
+        },
+        {
+          "path": "crates/tr-engine/tests/cross_seed_verify/magnet.rs",
+          "loc": 105
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue.rs",
+          "loc": 115
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/candidate_reset.rs",
+          "loc": 37
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/persist_tmp.rs",
+          "loc": 84
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/poison_peers.rs",
+          "loc": 131
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/queue_dup.rs",
+          "loc": 155
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/queue_misc.rs",
+          "loc": 148
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/seed_hook.rs",
+          "loc": 51
+        },
+        {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/webseed_partial.rs",
+          "loc": 190
         }
       ],
       "owns_non_rust": [],
@@ -3199,6 +3239,10 @@
         {
           "path": "crates/transmission-daemon/tests/basic_daemon_rpc.rs",
           "loc": 290
+        },
+        {
+          "path": "crates/transmission-daemon/tests/parity_rpc_acl.rs",
+          "loc": 237
         }
       ],
       "owns_non_rust": [],

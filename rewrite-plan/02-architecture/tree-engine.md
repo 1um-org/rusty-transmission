@@ -1,27 +1,27 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`286` `.rs` files, `47,843`L, `W2..W6`; H3 hardening tests in
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`296` `.rs` files, `49,120`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`509` `.rs` files, `85,642`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`520` `.rs` files, `87,156`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `509` `.rs` Files, `85,642`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `520` `.rs` Files, `87,156`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 184 | 55 | 47 | 286 | 47,843 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 14 | 64 | 9,708 |
-| **Product Subtotal** | — | — | **267** | **86** | **76** | **429** | **70,116** |
+| `tr-engine` | `crates/tr-engine` | Product lib | 184 | 55 | 57 | 296 | 49,120 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 15 | 65 | 9,945 |
+| **Product Subtotal** | — | — | **267** | **86** | **87** | **440** | **71,630** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **341** | **92** | **76** | **509** | **85,642** |
+| **Grand Total** | — | **5+1 crates** | **341** | **92** | **87** | **520** | **87,156** |
 
-## 2. `crates/tr-engine` (`184` src + `55` unit + `47` integ = `286` `.rs`, `47,843`L, `W2..W6`)
+## 2. `crates/tr-engine` (`184` src + `55` unit + `57` integ = `296` `.rs`, `49,120`L, `W2..W6`)
 
 Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
 and `W6` = `1` (`80`L).

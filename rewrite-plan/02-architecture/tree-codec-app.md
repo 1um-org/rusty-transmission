@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`223` `.rs` files, `37,799`L total). For `crates/tr-engine` (`284`
-`.rs` / `47,741`L) and the Grand Workspace Rollup (`507` `.rs` / `85,540`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`224` `.rs` files, `38,036`L total). For `crates/tr-engine` (`296`
+`.rs` / `49,120`L) and the Grand Workspace Rollup (`520` `.rs` / `87,156`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -110,7 +110,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `16` unit + `15` integ = `66` `.rs`, `9,906`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `16` unit + `16` integ = `67` `.rs`, `10,143`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -183,7 +183,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/hardening_daemon/watch.rs` | Integ: watchdir symlink & failed-file cache (H3) | 89 |
 | `tests/timing_daemon.rs` | Integ: W3 watchdir replacement & RPC stall isolation | 144 |
 | `tests/basic_daemon_rpc.rs` | Integ: basic RPC CORS, brute-force clamp, live settings | 290 |
-| **Subtotal (`67` files)** | **`35` src (`5,464`L) + `16` unit (`2,228`L) + `16` integ (`2,504`L)** | **10,196** |
+| `tests/parity_rpc_acl.rs` | Integ: RPC auth lockout, ::1 IPv6 ACL & watchdir Busy retry | 237 |
+| **Subtotal (`68` files)** | **`35` src (`5,464`L) + `16` unit (`2,228`L) + `17` integ (`2,741`L)** | **10,433** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 
