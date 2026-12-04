@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 533,
-    "loc_budget": 87813,
+    "rs_files": 543,
+    "loc_budget": 88534,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2340,6 +2340,10 @@
           "loc": 30
         },
         {
+          "path": "crates/tr-engine/src/session/actor_dial_select.rs",
+          "loc": 89
+        },
+        {
           "path": "crates/tr-engine/src/session/actor_dial_refill.rs",
           "loc": 123
         },
@@ -2360,6 +2364,10 @@
           "loc": 50
         },
         {
+          "path": "crates/tr-engine/src/session/actor_metadata_fail.rs",
+          "loc": 38
+        },
+        {
           "path": "crates/tr-engine/src/session/actor_metadata_retry.rs",
           "loc": 66
         },
@@ -2376,6 +2384,14 @@
           "loc": 99
         },
         {
+          "path": "crates/tr-engine/src/session/actor_restore.rs",
+          "loc": 34
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_stop_announce.rs",
+          "loc": 29
+        },
+        {
           "path": "crates/tr-engine/src/session/actor_transfer_done.rs",
           "loc": 151
         },
@@ -2386,6 +2402,10 @@
         {
           "path": "crates/tr-engine/src/session/actor_verify_post.rs",
           "loc": 103
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_view_metrics.rs",
+          "loc": 134
         },
         {
           "path": "crates/tr-engine/src/session/actor_view_row.rs",
@@ -2408,6 +2428,10 @@
           "loc": 157
         },
         {
+          "path": "crates/tr-engine/src/session/cmd_torrent_add_split.rs",
+          "loc": 27
+        },
+        {
           "path": "crates/tr-engine/src/session/cmd_torrent_trackers_splice.rs",
           "loc": 115
         },
@@ -2422,6 +2446,18 @@
         {
           "path": "crates/tr-engine/src/session/init_layout.rs",
           "loc": 87
+        },
+        {
+          "path": "crates/tr-engine/src/session/init_resume.rs",
+          "loc": 176
+        },
+        {
+          "path": "crates/tr-engine/src/session/init_stat.rs",
+          "loc": 101
+        },
+        {
+          "path": "crates/tr-engine/src/session/listeners_mask.rs",
+          "loc": 47
         },
         {
           "path": "crates/tr-engine/src/session/io_faults.rs",
@@ -3349,6 +3385,10 @@
         {
           "path": "crates/tr-harness/src/swarm_storage.rs",
           "loc": 234
+        },
+        {
+          "path": "crates/tr-harness/src/swarm_storage_verify.rs",
+          "loc": 46
         },
         {
           "path": "crates/tr-harness/src/swarm_tracker.rs",

@@ -292,7 +292,7 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`43` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **5,047** |
-| **Total (`306`)** | **189 src (31,944L) + 55 unit (9,033L) + 62 integ (8,767L)** | **W2–W6** | **49,744** |
+| **Total (`315`)** | **198 src (32,619L) + 55 unit (9,033L) + 62 integ (8,767L)** | **W2–W6** | **50,419** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match

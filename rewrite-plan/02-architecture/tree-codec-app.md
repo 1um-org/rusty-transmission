@@ -237,6 +237,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/swarm_run_transfer.rs` | Daemon roles, completed payloads, digests, and discovery evidence | W7 | 295 |
 | `src/swarm_runtime.rs` | Isolated Compose project, daemon lifecycle, and local worker staging | W7 | 291 |
 | `src/swarm_storage.rs` | Move, rename, verify, remove, queue, watchdir, and blocklist cases | W7 | 234 |
+| `src/swarm_storage_verify.rs` | Verify corruption & re-download helper | W7 | 46 |
 | `src/swarm_tracker.rs` | HTTP tracker, peer source routes, scrape, and statistics | W7 | 300 |
 | `src/swarm_tracker_udp.rs` | BEP 15 tracker and deterministic raw-datagram impairment | W7 | 229 |
 | `src/swarm_dht.rs` | Twelve BEP 5 fixture nodes and bound announce statistics | W7 | 268 |
@@ -263,7 +264,7 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/soak_relay.rs` | Local UDP fixture traffic and seeded relay rotation | W8 | 225 |
 | `src/bench_peers.rs` | Private torrent setup, two reference seeders and tracker lifecycle | W8 | 300 |
 | `src/bench_tracker.rs` | Native private tracker worker and Docker staging | W8 | 200 |
-| **Subtotal (`52` files)** | **`49` src (`11,761`: `9,111`+`2,650`) + `3` unit (`510`)** | **W7/W8** | **12,271** |
+| **Subtotal (`53` files)** | **`50` src (`11,807`: `9,157`+`2,650`) + `3` unit (`510`)** | **W7/W8** | **12,317** |
 
 - `privacy_stubs.rs` (`175`L) is self-contained (`0` `swarm_servers` imports), and
   `netns_pcap_tests.rs` unit-tests `netns_pcap.rs`'s `ifaddrs` subnet-to-interface mapper + `V1..V8` frame matchers
