@@ -11,12 +11,16 @@ use crate::discovery::tracker_http::AnnounceRequest;
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::session::settings;
+use crate::torrent::TorrentId;
 use crate::torrent::limits::SessionLimitValues;
 use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::view::session_view::SessionStatsView;
-use crate::view::{TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, torrent_get_page};
+use crate::view::{
+    TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, torrent_get_page,
+};
 
 use super::{SessionActor, accepts_wire};
+use actor_view_metrics::Lazy;
 
 impl SessionActor {
     pub(super) fn torrent_get(
@@ -51,16 +55,18 @@ impl SessionActor {
             has("queue_position"),
             has("peers_connected"),
         );
-        let need_swarm = req.fields.iter().any(|f| {
-            matches!(
-                f.as_str(),
-                "peers_from"
-                    | "peers_sending_to_us"
-                    | "peers_getting_from_us"
-                    | "webseeds_sending_to_us"
-                    | "availability"
-            )
-        });
+        let lazy = Lazy::from_fields(&req.fields);
+        let need_swarm = lazy.needs_swarm()
+            || req.fields.iter().any(|f| {
+                matches!(
+                    f.as_str(),
+                    "peers_from"
+                        | "peers_sending_to_us"
+                        | "peers_getting_from_us"
+                        | "webseeds_sending_to_us"
+                        | "availability"
+                )
+            });
         let cutoff = self
             .inbox
             .seams
@@ -76,10 +82,23 @@ impl SessionActor {
         let matched: Vec<&TorrentEntry> = match &req.ids {
             TorrentGetIds::Selected(ids) => ids
                 .iter()
-                .flat_map(|id| {
-                    torrents
-                        .values()
-                        .filter(move |e| actor_view_row::matches_id(&e.torrent, id, cutoff))
+                .flat_map(|id| -> Vec<&TorrentEntry> {
+                    match id {
+                        TorrentGetId::Id(n) => torrents
+                            .get(&TorrentId(u64::from(*n)))
+                            .into_iter()
+                            .collect(),
+                        TorrentGetId::Hash(hash) => state
+                            .torrents
+                            .id_by_hash(hash)
+                            .and_then(|tid| torrents.get(&tid))
+                            .into_iter()
+                            .collect(),
+                        TorrentGetId::RecentlyActive => torrents
+                            .values()
+                            .filter(|e| actor_view_row::matches_id(&e.torrent, id, cutoff))
+                            .collect(),
+                    }
                 })
                 .collect(),
             _ => torrents.values().filter(|e| wanted(&e.torrent)).collect(),
@@ -105,7 +124,7 @@ impl SessionActor {
                 let has_more =
                     matched.len() > offset.saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE);
                 let slice = matched.get(offset.min(end)..end).unwrap_or(&[]);
-                let views = self.torrent_views(slice, &dir, limit_defaults, need);
+                let views = self.torrent_views(slice, &dir, limit_defaults, need, lazy);
                 let mut page = torrent_get_page(
                     &all,
                     TorrentGetMode::SyncSnapshot,
@@ -123,7 +142,7 @@ impl SessionActor {
                 Ok(page)
             }
             TorrentGetMode::SyncSnapshot => {
-                let views = self.torrent_views(&matched, &dir, limit_defaults, need);
+                let views = self.torrent_views(&matched, &dir, limit_defaults, need, lazy);
                 let mut page = torrent_get_page(&all, mode, self.revision, now, &views, &[])?;
                 if recent {
                     removed_of(&mut page);
@@ -239,5 +258,7 @@ mod actor_view_tracker;
 #[path = "actor_view_tests.rs"]
 mod tests;
 
+#[path = "actor_view_metrics.rs"]
+mod actor_view_metrics;
 #[path = "actor_view_row.rs"]
 mod actor_view_row;

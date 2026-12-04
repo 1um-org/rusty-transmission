@@ -5,6 +5,8 @@ use crate::session::actor::SessionActor;
 use crate::torrent::limits::SessionLimitValues;
 use crate::torrent::state::TorrentEntry;
 use crate::view::TorrentGetId;
+
+use super::actor_view_metrics::Lazy;
 use crate::view::torrent_scalars::{TorrentMetrics, TorrentView};
 
 pub(super) fn matches_id(t: &crate::torrent::Torrent, id: &TorrentGetId, cutoff: i64) -> bool {
@@ -35,10 +37,11 @@ impl SessionActor {
         dir: &'a std::path::Path,
         limit_defaults: SessionLimitValues,
         need: [bool; 5],
+        lazy: Lazy,
     ) -> Vec<TorrentView<'a>> {
         slice
             .iter()
-            .map(|&entry| self.torrent_view(entry, dir, limit_defaults, need))
+            .map(|&entry| self.torrent_view(entry, dir, limit_defaults, need, lazy))
             .collect()
     }
 
@@ -48,6 +51,7 @@ impl SessionActor {
         dir: &'a std::path::Path,
         limit_defaults: SessionLimitValues,
         need: [bool; 5],
+        lazy: Lazy,
     ) -> TorrentView<'a> {
         let [need_dl, need_ul, need_qpos, need_pconn, need_swarm] = need;
         let state = &self.inbox.state;
@@ -70,31 +74,33 @@ impl SessionActor {
         } else {
             Default::default()
         };
+        let mut metrics = TorrentMetrics {
+            magnet: state.magnets.get(&entry.torrent.info_hash),
+            swarm,
+            queue_position: if need_qpos {
+                state.torrents.queue.get_pos(id)
+            } else {
+                0
+            },
+            rate_download: if need_dl || lazy.needs_rates() {
+                self.rate(scope, Direction::Download)
+            } else {
+                0
+            },
+            rate_upload: if need_ul || lazy.needs_rates() {
+                self.rate(scope, Direction::Upload)
+            } else {
+                0
+            },
+            ..TorrentMetrics::default()
+        };
+        self.fill_lazy_metrics(entry, limit_defaults, lazy, &mut metrics);
         TorrentView {
             entry,
             queue: &state.torrents.queue_cfg,
             limit_defaults,
             torrent_dir: dir,
-            metrics: TorrentMetrics {
-                magnet: state.magnets.get(&entry.torrent.info_hash),
-                swarm,
-                queue_position: if need_qpos {
-                    state.torrents.queue.get_pos(id)
-                } else {
-                    0
-                },
-                rate_download: if need_dl {
-                    self.rate(scope, Direction::Download)
-                } else {
-                    0
-                },
-                rate_upload: if need_ul {
-                    self.rate(scope, Direction::Upload)
-                } else {
-                    0
-                },
-                ..TorrentMetrics::default()
-            },
+            metrics,
         }
     }
 }

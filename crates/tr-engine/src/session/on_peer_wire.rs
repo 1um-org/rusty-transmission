@@ -2,6 +2,7 @@
 
 use tr_codec::wire::bt_msg::BLOCK_SIZE;
 
+use crate::bandwidth::{Direction, PeerKey};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::ConfinedDir;
 use crate::disk::cache::BlockCache;
@@ -77,6 +78,7 @@ impl PeerBook {
                 if torrent.completed_blocks.test(block as usize) {
                     return Ok(PeerAction::Ignored);
                 }
+                let piece_len = bytes.len() as u64;
                 let status = peer.pieces.receive_cached(
                     storage.cache,
                     control.pool,
@@ -87,6 +89,14 @@ impl PeerBook {
                 )?;
                 match status {
                     PieceStatus::Written(block) => {
+                        control.bandwidth.consume(
+                            PeerKey(id.0),
+                            Direction::Download,
+                            piece_len,
+                            true,
+                            now_ms as i64,
+                        );
+                        input.entry.resume.activity_date = Some(input.now_unix);
                         let completed = on_block_received(input.entry, block)?;
                         input.entry.flags.touch_activity_mono(now_ms);
                         input.entry.torrent.mark_changed(input.now_unix);
