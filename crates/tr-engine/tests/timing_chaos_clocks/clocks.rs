@@ -38,9 +38,8 @@ async fn idle_limited_seeder_survives_backward_clock_steps() -> TestResult {
     assert_eq!(handle.load_torrents(false).await?, 1);
     // Status 6 == seeding.
     assert!(wait_field(&handle, "status", 15, |s| s == 6).await?);
-    // A +10y step is NOT asserted here: a seeder with no monotonic anchor (never received a
-    // block) falls back to wall-clock idle accounting and is stopped; see the report.
-    for target in [T0_MS - HOUR_MS, T0_MS - 2 * HOUR_MS] {
+    // The monotonic anchor (start/upload) keeps the seeder running across both step directions.
+    for target in [T0_MS - HOUR_MS, T0_MS - 2 * HOUR_MS, T0_MS + TEN_YEARS_MS] {
         manual.set_millis(target);
         tokio::time::sleep(Duration::from_millis(1500)).await;
         assert_eq!(

@@ -6,7 +6,7 @@ use tr_codec::bitfield::Bitfield;
 use tr_codec::resume::{ResumeData, ResumeShape, decode};
 
 use crate::error::{EngineError, TorrentError};
-use crate::torrent::queue::{QueueCandidate, QueueConfig, idle_seconds};
+use crate::torrent::queue::{QueueCandidate, QueueConfig, queue_idle_secs};
 use crate::torrent::{Torrent, TorrentState};
 
 mod transitions;
@@ -165,6 +165,16 @@ impl TorrentEntry {
         Ok(())
     }
 
+    /// `(last_active_ms, now_ms)` on the monotonic clock; anchored on start when never touched.
+    pub fn mono_anchor(&self, now_mono_ms: Option<u64>) -> Option<(u64, u64)> {
+        let now = now_mono_ms?;
+        let last = self
+            .flags
+            .last_active_mono_ms
+            .or_else(|| self.started_mono.map(|i| now.saturating_sub(elapsed_ms(i))))?;
+        Some((last, now))
+    }
+
     pub fn mark_started(&mut self, now: i64) {
         self.flags.set_is_queued(&mut self.torrent, false);
         (self.date_started, self.started_mono) = (now, Some(Instant::now()));
@@ -203,7 +213,12 @@ impl TorrentEntry {
     pub fn to_candidate(&self, cfg: &QueueConfig, now: i64) -> QueueCandidate {
         let (is_done, activity) = (is_complete(&self.torrent), self.activity(cfg));
         let act_dt = self.resume.activity_date.unwrap_or(0);
-        let idle_secs = idle_seconds(activity, self.date_started, act_dt, now);
+        // Without a recorded rx/tx touch, a started entry idles monotonically from its start.
+        let mono = match self.flags.last_active_mono_ms {
+            None => self.started_mono.map(|i| (0, elapsed_ms(i))),
+            Some(_) => None,
+        };
+        let idle_secs = queue_idle_secs(activity, self.date_started, act_dt, now, mono);
         QueueCandidate {
             id: self.torrent.id,
             activity,
@@ -212,4 +227,8 @@ impl TorrentEntry {
             idle_secs,
         }
     }
+}
+
+fn elapsed_ms(i: Instant) -> u64 {
+    u64::try_from(i.elapsed().as_millis()).unwrap_or(u64::MAX)
 }

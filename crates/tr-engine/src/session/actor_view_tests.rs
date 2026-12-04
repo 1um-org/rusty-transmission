@@ -78,7 +78,6 @@ fn actor(clock: &ManualClock) -> TestResult<(SessionActor, Dir)> {
         [
             text("bind_address_ipv4", "127.0.0.1"),
             text("bind_address_ipv6", ""),
-            ("peer_port".to_owned(), 0.into()),
             ("dht_enabled".to_owned(), false.into()),
             ("lpd_enabled".to_owned(), false.into()),
             ("port_forwarding_enabled".to_owned(), false.into()),

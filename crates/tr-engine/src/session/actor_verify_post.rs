@@ -73,6 +73,12 @@ impl SessionActor {
         // the upload slot cannot leak.
         let held = book.get(peer).is_some_and(|a| a.uploads.contains(&req));
         let gone = book.get(peer).is_none();
+        if queued.is_ok() {
+            let mono = self.now_utp();
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                e.flags.touch_activity_mono(mono);
+            }
+        }
         if queued.is_err() || gone {
             self.disconnect(peer);
         } else if held {

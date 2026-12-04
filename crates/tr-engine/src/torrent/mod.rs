@@ -159,7 +159,7 @@ impl state::TorrentEntry {
             self.date_started,
             self.resume.activity_date.unwrap_or(0),
             now_unix,
-            self.flags.last_active_mono_ms.zip(now_mono_ms),
+            self.mono_anchor(now_mono_ms),
         );
         let idle_seconds = idle.and_then(|seconds| u64::try_from(seconds).ok());
         limits::SeedLimitState {
