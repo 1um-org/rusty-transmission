@@ -67,6 +67,7 @@ pub(super) struct Work {
     pub(super) webseeds: crate::session::timers::WebseedState,
     pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
     pub(super) upload_inflight: BTreeMap<PeerConnectionId, usize>,
+    pub(super) piece_blame: BTreeMap<(TorrentId, u32), Option<PeerConnectionId>>,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
     pub(super) dnd_synced: BTreeMap<TorrentId, (u64, usize)>,
     pub(super) closing: bool,
@@ -99,6 +100,7 @@ impl Work {
             webseeds: crate::session::timers::WebseedState::default(),
             upload_queue: VecDeque::new(),
             upload_inflight: BTreeMap::new(),
+            piece_blame: BTreeMap::new(),
             pending_pieces: BTreeMap::new(),
             dnd_synced: BTreeMap::new(),
             closing: false,
@@ -137,6 +139,11 @@ impl Work {
     pub(super) fn clear_peer_uploads(&mut self, peer: PeerConnectionId) {
         self.upload_inflight.remove(&peer);
         self.upload_queue.retain(|(p, ..)| *p != peer);
+        self.clear_peer_blame(peer);
+    }
+
+    pub(super) fn clear_peer_blame(&mut self, peer: PeerConnectionId) {
+        self.piece_blame.retain(|_, p| *p != Some(peer));
     }
 
     pub(super) fn upload_inflight_for(&self, peer: PeerConnectionId) -> usize {

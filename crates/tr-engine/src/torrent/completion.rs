@@ -248,6 +248,11 @@ pub fn completeness(entry: &TorrentEntry) -> Completeness {
     Completeness::PartialSeed
 }
 
+/// Component-wise path equality (ignores trailing slashes).
+pub fn paths_equal(a: &str, b: &str) -> bool {
+    Path::new(a).components().eq(Path::new(b).components())
+}
+
 /// Returns actor actions in execution order. Persist the returned Changed state for the next check.
 pub fn recheck_completeness(
     entry: &mut TorrentEntry,
@@ -259,6 +264,7 @@ pub fn recheck_completeness(
     }
     let running = entry.torrent.state == TorrentState::Running;
     let done = current != Completeness::Leech;
+    let recent = input.downloaded_this_session != 0;
     if done && running && input.verify_when_complete && !input.just_verified {
         return vec![CompletionAction::Verify];
     }
@@ -266,7 +272,6 @@ pub fn recheck_completeness(
     let mut actions = Vec::new();
     if done {
         actions.push(CompletionAction::CloseFiles);
-        let recent = input.downloaded_this_session != 0;
         if recent {
             actions.push(CompletionAction::AnnounceCompleted);
         }
@@ -275,7 +280,7 @@ pub fn recheck_completeness(
             entry.resume.incomplete_dir.as_deref(),
             entry.resume.download_dir.as_deref(),
         ) && input.current_dir == Path::new(incomplete)
-            && incomplete != download
+            && !paths_equal(incomplete, download)
         {
             actions.push(CompletionAction::MoveTo(download.into()));
         }
@@ -289,8 +294,7 @@ pub fn recheck_completeness(
     });
     entry.torrent.mark_changed(input.now);
     entry.flags.mark_dirty(&mut entry.torrent);
-    if done {
-        actions.extend([CompletionAction::SaveResume, CompletionAction::RunDoneHook]);
-    }
+    actions.extend(done.then_some(CompletionAction::SaveResume));
+    actions.extend((done && recent).then_some(CompletionAction::RunDoneHook));
     actions
 }

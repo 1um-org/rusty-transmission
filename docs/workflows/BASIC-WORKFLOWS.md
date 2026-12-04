@@ -142,3 +142,8 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   and TCP peers while UDP trackers/DHT/LPD remain direct (matching `4.1.4`); use `VpnStrict` for zero-leak proxying.
 - **Preallocation:** Default `Sparse` (`1`) is O(1) everywhere; `Full` (`2`) uses `posix_fallocate` on Linux and
   synchronous zero-fill on non-Linux (macOS).
+- **Paused verify:** `torrent-verify` on a paused torrent is checksum-only: it never renames to `.part` and never
+  overwrites or truncates data. Pieces spanning a missing, unreadable, or wrong-length file fail; wanted `0 B`
+  files must exist on disk.
+- **Cross-seed hardlinks:** Under `VpnStrict`, `O_RDONLY` opens accept `st_nlink > 1` (hardlinked cross-seed data);
+  every writable open still rejects `st_nlink > 1` as a path escape.

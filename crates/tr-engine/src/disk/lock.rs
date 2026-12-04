@@ -212,7 +212,10 @@ pub(crate) fn write_state_atomic(
     mode_0600: bool,
 ) -> Result<(), EngineError> {
     let temp = stage(dir, name, payload, mode_0600, true)?;
-    dir.rename_within(temp, name)?;
+    if let Err(error) = dir.rename_within(&temp, name) {
+        let _ = dir.unlink(&temp);
+        return Err(error);
+    }
     dir.sync_dir()
 }
 
@@ -222,7 +225,9 @@ pub(crate) fn write_state_nosync(
     payload: &[u8],
 ) -> Result<(), EngineError> {
     let temp = stage(dir, name, payload, false, false)?;
-    dir.rename_within(temp, name)
+    dir.rename_within(&temp, name).inspect_err(|_| {
+        let _ = dir.unlink(&temp);
+    })
 }
 
 pub fn write_settings_atomic(
@@ -281,6 +286,9 @@ fn write_settings(
             rewrite_pinned(&dir, profile, payload)?;
             sweep(&dir)
         }
-        Err(error) => Err(error),
+        Err(error) => {
+            let _ = dir.unlink(&temp);
+            Err(error)
+        }
     }
 }

@@ -113,9 +113,11 @@ fn path_error(path: impl Into<PathBuf>, error: Errno, directory: bool) -> Engine
 }
 
 fn check_regular(stat: &FileStat, profile: PrivacyProfile, path: &Path) -> Result<(), EngineError> {
-    if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG
-        || (profile.is_strict() && stat.st_nlink > 1)
-    {
+    check_regular_ro(stat, profile.is_strict(), path)
+}
+
+fn check_regular_ro(stat: &FileStat, links: bool, path: &Path) -> Result<(), EngineError> {
+    if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG || (links && stat.st_nlink > 1) {
         return Err(EngineError::PathEscape(path.into()));
     }
     Ok(())
@@ -192,6 +194,8 @@ impl ConfinedDir {
             dir = dir.open_subdir(parent, profile)?;
         }
         let truncate = opts.flags.contains(OFlag::O_TRUNC);
+        let wr = OFlag::O_WRONLY | OFlag::O_RDWR | OFlag::O_CREAT | OFlag::O_TRUNC;
+        let links = profile.is_strict() && opts.flags.intersects(wr);
         let flags = (opts.flags - OFlag::O_TRUNC)
             | OFlag::O_CLOEXEC
             | OFlag::O_NONBLOCK
@@ -199,17 +203,15 @@ impl ConfinedDir {
         let fd = match openat(&dir, *name, flags, opts.mode) {
             Ok(fd) => fd,
             Err(error) => {
-                // Opening a non-regular file may fail before fstat, as with a FIFO.
                 let follow = !flags.contains(OFlag::O_NOFOLLOW);
                 if let Ok(stat) = dir.stat_entry(name, follow) {
-                    check_regular(&stat, profile, rel)?;
+                    check_regular_ro(&stat, links, rel)?;
                 }
                 return Err(path_error(rel, error, false));
             }
         };
         let stat = fstat(&fd).map_err(io_error)?;
-        check_regular(&stat, profile, rel)?;
-        // Delay mutation until the opened inode has passed the confinement checks.
+        check_regular_ro(&stat, links, rel)?;
         if truncate {
             ftruncate(&fd, 0).map_err(io_error)?;
         }
@@ -257,8 +259,7 @@ impl ConfinedDir {
     }
 
     pub fn dev(&self) -> Result<nix::libc::dev_t, EngineError> {
-        let stat = fstat(self).map_err(io_error)?;
-        Ok(FileIdentity::from(&stat).dev)
+        Ok(FileIdentity::from(&fstat(self).map_err(io_error)?).dev)
     }
 
     pub fn try_clone(&self) -> Result<Self, EngineError> {
@@ -288,10 +289,11 @@ pub(super) fn read_existing(
     profile: PrivacyProfile,
     flags: OFlag,
 ) -> Result<Option<(File, Vec<u8>)>, EngineError> {
-    let opts = FileOpenOptions::new(flags, 0);
-    let Some((mut file, _)) = optional(dir.open_file(name, opts, profile))? else {
+    let opened = optional(dir.open_file(name, FileOpenOptions::new(flags, 0), profile))?;
+    let Some((mut file, _)) = opened else {
         return Ok(None);
     };
+    check_regular(&fstat(&file).map_err(io_error)?, profile, Path::new(name))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok(Some((file, bytes)))

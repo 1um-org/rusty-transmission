@@ -169,7 +169,7 @@ fn verify_sha1_chunked_throttle_and_gen_abort() -> TestResult {
     fs::write(tmp.0.join("a.bin"), &oversized)?;
     open.close_all();
     let over = verify_all_sync(&tgt, &mut open, &clock, 0, || false, |_, _| {}, |_| {});
-    assert_eq!(over.pieces_passed, 2);
+    assert_eq!(over.pieces_passed, 0);
     assert_eq!(
         fs::metadata(tmp.0.join("a.bin"))?.len(),
         oversized.len() as u64

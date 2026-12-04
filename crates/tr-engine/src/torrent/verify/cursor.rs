@@ -3,14 +3,15 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use nix::fcntl::OFlag;
 use tr_codec::crypto::Sha1Hasher;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
 use super::{VERIFY_SPAN_SIZE, VerifyThrottle};
-use crate::disk::ConfinedDir;
 use crate::disk::inout::read_at_all;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::prealloc::Preallocation;
+use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::seams::{ClockMode, PrivacyProfile};
 use crate::torrent::TorrentId;
 
@@ -27,6 +28,27 @@ pub struct VerifyTarget {
     pub blocks: BlockInfo,
     pub file_pieces: FilePieceMap,
     pub piece_hashes: Vec<[u8; 20]>,
+}
+
+impl VerifyTarget {
+    /// True when every wanted zero-byte file already exists on disk.
+    pub fn all_wanted_empty_exist(&self, wanted: impl Fn(usize) -> bool) -> bool {
+        self.file_paths.iter().enumerate().all(|(idx, path)| {
+            let empty = self
+                .file_pieces
+                .byte_span_for_file(idx)
+                .is_some_and(|span| span.begin == span.end);
+            !(empty && wanted(idx))
+                || matches!(
+                    self.root.open_file(
+                        path,
+                        FileOpenOptions::new(OFlag::O_RDONLY, 0),
+                        self.profile
+                    ),
+                    Ok((file, _)) if file.metadata().ok().map(|m| m.len()) == Some(0)
+                )
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +70,7 @@ pub struct VerifyCursor {
     piece: u32,
     piece_pos: u32,
     global_offset: u64,
+    piece_bad: bool,
     hasher: Sha1Hasher,
 }
 
@@ -86,7 +109,8 @@ impl VerifyCursor {
             return VerifyStep::Chunk(self.piece);
         }
         let digest = std::mem::take(&mut self.hasher).finalize();
-        let passed = tgt.piece_hashes.get(self.piece as usize) == Some(&digest);
+        let passed = !self.piece_bad && tgt.piece_hashes.get(self.piece as usize) == Some(&digest);
+        self.piece_bad = false;
         let checked = self.piece;
         self.piece = self.piece.saturating_add(1);
         self.piece_pos = 0;
@@ -114,6 +138,7 @@ impl VerifyCursor {
             && let Ok(fidx) = u32::try_from(idx)
             && let Some(slice) = buf.get_mut(..to_read)
         {
+            let expected = span.end.saturating_sub(span.begin);
             // `expected_len = u64::MAX` keeps read-only verify from ever truncating.
             let request = OpenFileRequest {
                 root: &tgt.root,
@@ -123,11 +148,17 @@ impl VerifyCursor {
                 preallocation: Preallocation::None,
                 profile: tgt.profile,
             };
-            if let Ok(fd) = open.get_or_open(tgt.torrent_id.0, fidx, request)
-                && read_at_all(fd.as_file(), slice, off).is_ok()
-            {
-                self.hasher.update(slice);
+            match open.get_or_open(tgt.torrent_id.0, fidx, request) {
+                Ok(fd)
+                    if fd.as_file().metadata().ok().map(|m| m.len()) == Some(expected)
+                        && read_at_all(fd.as_file(), slice, off).is_ok() =>
+                {
+                    self.hasher.update(slice);
+                }
+                _ => self.piece_bad = true,
             }
+        } else {
+            self.piece_bad = true;
         }
         self.global_offset = self.global_offset.saturating_add(to_read as u64);
         self.piece_pos = self.piece_pos.saturating_add(to_read as u32);

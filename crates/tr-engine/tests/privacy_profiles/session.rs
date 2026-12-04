@@ -275,10 +275,11 @@ fn confinement_distinguishes_regular_files_symlinks_and_hardlinks() -> TestResul
     for profile in [COMPAT, STRICT] {
         let root = ConfinedDir::open_root(&fixture.download, profile)?;
         assert!(root.open_file(Path::new("single"), opts, profile).is_ok());
-        for link in ["soft", "hard"] {
-            let outcome = root.open_file(Path::new(link), opts, profile);
-            assert_eq!(outcome.is_ok(), profile == COMPAT, "{link}");
-        }
+        let open = |n: &str, o| root.open_file(Path::new(n), o, profile).is_ok();
+        assert!(open("hard", opts), "hard rdonly");
+        assert_eq!(open("soft", opts), profile == COMPAT, "soft rdonly");
+        let wr = FileOpenOptions::new(OFlag::O_WRONLY, 0);
+        assert_eq!(open("hard", wr), profile == COMPAT, "hard wronly");
     }
     let config = fixture.config(STRICT)?;
     assert!(
