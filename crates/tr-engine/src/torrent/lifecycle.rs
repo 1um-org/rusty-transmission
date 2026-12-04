@@ -244,9 +244,7 @@ impl TorrentLifecycle {
         let mut first_err: Option<TorrentError> = None;
         for &(_, id) in &ids {
             let _ = self.stop(id, now, false);
-            let saved = self
-                .entry_mut(id)
-                .and_then(|e| save_entry(e, res, style));
+            let saved = self.entry_mut(id).and_then(|e| save_entry(e, res, style));
             if let Err(err) = saved {
                 log::warn!("shutdown: failed to save a torrent: {err}");
                 first_err.get_or_insert(err);

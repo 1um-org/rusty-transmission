@@ -95,6 +95,9 @@ mod stall_tests {
     fn wall_clock_fallback_when_no_monotonic_anchor() {
         let secs = queue_idle_secs(Activity::Seed, 100, 200, 500, None);
         assert_eq!(secs, Some(300));
-        assert_eq!(queue_idle_secs(Activity::Stopped, 1, 1, 9, Some((0, 9))), None);
+        assert_eq!(
+            queue_idle_secs(Activity::Stopped, 1, 1, 9, Some((0, 9))),
+            None
+        );
     }
 }

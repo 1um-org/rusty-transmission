@@ -163,8 +163,7 @@ impl state::TorrentEntry {
                 now_unix,
             ),
         };
-        let idle_seconds = idle
-        .and_then(|seconds| u64::try_from(seconds).ok());
+        let idle_seconds = idle.and_then(|seconds| u64::try_from(seconds).ok());
         limits::SeedLimitState {
             running,
             stopping,

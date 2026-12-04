@@ -160,7 +160,11 @@ impl Table {
             .copied()
             .collect();
         if nodes.is_empty() {
-            nodes = self.nodes().filter(|node| node.missed <= 2).copied().collect();
+            nodes = self
+                .nodes()
+                .filter(|node| node.missed <= 2)
+                .copied()
+                .collect();
         }
         nodes.sort_unstable_by_key(|node| distance(node.id, target));
         nodes.truncate(n);
