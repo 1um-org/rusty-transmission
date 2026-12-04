@@ -258,9 +258,10 @@ fn honoring_parent_caps_is_per_direction_and_bypass_still_accounts_upstream() {
     tree.allocate(DOWN, 500, &mut rng);
     tree.allocate(UP, 500, &mut rng);
     assert_eq!(tree.clamp(peer, DOWN, 1000), 1000);
-    assert_eq!(tree.clamp(peer, UP, 1000), 1000);
+    // Session upload Some(0) = paused (P1-8): a parent-honoring peer gets 0.
+    assert_eq!(tree.clamp(peer, UP, 1000), 0);
     tree.consume(peer, DOWN, 500, false, 1);
     assert!(tree.configure_peer(peer, PeerBandwidth::default()));
     assert_eq!(tree.clamp(peer, DOWN, 1000), 0);
-    assert_eq!(tree.clamp(peer, UP, 1000), 1000);
+    assert_eq!(tree.clamp(peer, UP, 1000), 0);
 }

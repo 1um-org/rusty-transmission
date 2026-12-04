@@ -69,6 +69,14 @@ impl GroupBandwidth {
         }
     }
 
+    fn is_default(&self) -> bool {
+        let defaults = BandwidthGroup {
+            name: self.name().to_owned(),
+            ..BandwidthGroup::default()
+        };
+        self.settings == defaults && self.honors_session == ParentLimits::both(true)
+    }
+
     pub fn honors_session_limits(&self, dir: Direction) -> bool {
         self.honors_session.get(dir)
     }
@@ -106,7 +114,36 @@ impl BandwidthTree {
     }
 
     pub fn group(&self, name: &str) -> Option<&GroupBandwidth> {
+        let name = name.trim();
         self.groups.iter().find(|group| group.name() == name)
+    }
+
+    /// Drop groups that no torrent references and that still hold default settings.
+    /// Surviving torrents get their group index remapped.
+    pub fn prune_unused_groups(&mut self) {
+        let mut referenced = vec![false; self.groups.len()];
+        for node in self.torrents.values() {
+            if let Some(slot) = node.group.and_then(|index| referenced.get_mut(index)) {
+                *slot = true;
+            }
+        }
+        let mut remap: Vec<Option<usize>> = vec![None; self.groups.len()];
+        let mut kept = Vec::with_capacity(self.groups.len());
+        for (index, group) in std::mem::take(&mut self.groups).into_iter().enumerate() {
+            let is_referenced = referenced.get(index).copied().unwrap_or(true);
+            if is_referenced || !group.is_default() {
+                if let Some(slot) = remap.get_mut(index) {
+                    *slot = Some(kept.len());
+                }
+                kept.push(group);
+            }
+        }
+        for node in self.torrents.values_mut() {
+            node.group = node
+                .group
+                .and_then(|index| remap.get(index).copied().flatten());
+        }
+        self.groups = kept;
     }
 
     pub fn update_group(&mut self, name: &str, update: GroupUpdate) -> Result<(), GroupError> {
@@ -129,6 +166,7 @@ impl BandwidthTree {
     }
 
     pub fn set_group_parent_limits(&mut self, name: &str, limits: ParentLimits) -> bool {
+        let name = name.trim();
         let Some(group) = self.groups.iter_mut().find(|group| group.name() == name) else {
             return false;
         };
@@ -185,5 +223,65 @@ impl BandwidthTree {
         let index = self.groups.len();
         self.groups.push(GroupBandwidth::new(name));
         index
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bandwidth::{TorrentBandwidth, TorrentKey};
+
+    fn limited() -> GroupUpdate {
+        GroupUpdate {
+            download_limit: Some(5),
+            download_limited: Some(true),
+            ..GroupUpdate::default()
+        }
+    }
+
+    #[test]
+    fn group_names_are_trimmed_on_insert_lookup_and_parent_limits() -> Result<(), GroupError> {
+        let mut tree = BandwidthTree::default();
+        tree.update_group("  zeta ", limited())?;
+        tree.update_group("zeta", GroupUpdate::default())?;
+        assert_eq!(tree.groups().len(), 1);
+        assert!(tree.group(" zeta").is_some());
+        assert!(tree.group("zeta  ").is_some());
+        assert!(tree.set_group_parent_limits(" zeta\t", ParentLimits::both(false)));
+        assert!(
+            !tree
+                .group("zeta")
+                .is_some_and(|g| g.honors_session_limits(Direction::Upload))
+        );
+        tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
+        assert!(tree.set_torrent_group(TorrentKey(1), "  zeta"));
+        assert_eq!(tree.groups().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn prune_keeps_referenced_and_non_default_groups_and_remaps_torrents() -> Result<(), GroupError>
+    {
+        let mut tree = BandwidthTree::default();
+        tree.update_group("a", GroupUpdate::default())?;
+        tree.update_group("b", limited())?;
+        tree.update_group("c", GroupUpdate::default())?;
+        tree.put_torrent(
+            TorrentKey(1),
+            TorrentBandwidth {
+                group: Some("c".to_owned()),
+                ..TorrentBandwidth::default()
+            },
+        );
+        tree.prune_unused_groups();
+        let names: Vec<&str> = tree.groups().iter().map(GroupBandwidth::name).collect();
+        assert_eq!(names, ["b", "c"]);
+        let index = tree
+            .torrents
+            .get(&TorrentKey(1))
+            .and_then(|node| node.group);
+        assert_eq!(index, Some(1));
+        assert_eq!(tree.group("c").map(GroupBandwidth::name), Some("c"));
+        Ok(())
     }
 }

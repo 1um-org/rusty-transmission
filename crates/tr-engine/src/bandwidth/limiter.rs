@@ -116,7 +116,8 @@ impl BandwidthTree {
         period_ms: u64,
         rng: &mut RngMode,
     ) -> Vec<PeerGrant> {
-        let limit = self.session.get(dir).filter(|&speed| speed > 0);
+        // `Some(0)` is an enabled zero limit (paused); only `None` means unlimited.
+        let limit = self.session.get(dir);
         self.bands.get_mut(dir).refill(limit, period_ms);
         for group in &mut self.groups {
             let limit = group.limit(dir);
@@ -255,3 +256,39 @@ fn shuffle(grants: &mut [PeerGrant], rng: &mut Xoshiro256) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod zero_limit_tests {
+    use super::*;
+    use crate::bandwidth::{Limits, PeerKey, TorrentBandwidth, TorrentKey};
+
+    fn one_peer(session: Limits) -> BandwidthTree {
+        let mut tree = BandwidthTree {
+            session,
+            ..Default::default()
+        };
+        tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
+        assert!(tree.set_peer_torrent(PeerKey(1), TorrentKey(1)));
+        tree
+    }
+
+    #[test]
+    fn explicit_zero_session_limit_grants_nothing() {
+        let mut tree = one_peer(Limits {
+            download: Some(0),
+            upload: None,
+        });
+        let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(1));
+        assert!(!grants.is_empty());
+        assert!(grants.iter().all(|grant| grant.bytes == 0));
+        assert_eq!(tree.bands.get(Direction::Download).left, Some(0));
+    }
+
+    #[test]
+    fn unset_session_limit_stays_unlimited() {
+        let mut tree = one_peer(Limits::default());
+        let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(1));
+        assert!(grants.iter().all(|grant| grant.bytes == u64::MAX));
+        assert_eq!(tree.bands.get(Direction::Download).left, None);
+    }
+}

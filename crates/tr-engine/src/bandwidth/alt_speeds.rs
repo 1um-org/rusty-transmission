@@ -80,7 +80,7 @@ impl AltSpeeds {
         self.settings.is_active
     }
 
-    /// Effective per-direction limit before the session layer interprets zero as unlimited.
+    /// Effective per-direction limit where Some(0) means paused.
     pub fn active_limit(&self, dir: Direction, ordinary: Limits) -> Option<u64> {
         if self.is_active() {
             let kbps = match dir {

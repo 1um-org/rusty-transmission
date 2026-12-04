@@ -176,6 +176,9 @@ pub fn grant_bandwidth_amount(
     mailbox.try_send(PeerIoCommand::Bandwidth { read, write })
 }
 
+/// Charge completed I/O to the bandwidth tree. `piece_bytes` is a subset of `bytes` already charged
+/// as raw traffic, so it goes to the piece history only (`consume(.., piece = true)` never touches
+/// `left`), which keeps the raw budget from being debited twice.
 pub fn account_io(
     tree: &mut BandwidthTree,
     credit: &mut UploadCredit,
@@ -256,4 +259,33 @@ fn masked_crc(a: &[u8], b: &[u8], base: usize) -> u32 {
         }
     }
     buf.get(..n * 2).map_or(0, tr_codec::crypto::crc32c)
+}
+
+#[cfg(test)]
+mod account_io_tests {
+    use super::*;
+    use crate::bandwidth::{Limits, PeerKey, TorrentBandwidth, TorrentKey};
+    use crate::seams::RngMode;
+
+    #[test]
+    fn piece_bytes_are_not_debited_twice_from_the_raw_budget() {
+        let mut tree = BandwidthTree::default();
+        tree.session = Limits {
+            download: Some(1_000),
+            upload: None,
+        };
+        let peer = PeerConnectionId(1);
+        tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
+        assert!(tree.set_peer_torrent(PeerKey(1), TorrentKey(1)));
+        let mut credit = UploadCredit::default();
+        tree.allocate(Direction::Download, 1_000, &mut RngMode::Seeded(1));
+        let read = PeerIoEvent::Read {
+            peer,
+            bytes: Bytes::from_static(&[0u8; 100]),
+        };
+        account_io(&mut tree, &mut credit, &read, 1);
+        assert_eq!(tree.clamp(PeerKey(1), Direction::Download, u64::MAX), 900);
+        tree.consume(PeerKey(1), Direction::Download, 40, true, 1);
+        assert_eq!(tree.clamp(PeerKey(1), Direction::Download, u64::MAX), 900);
+    }
 }

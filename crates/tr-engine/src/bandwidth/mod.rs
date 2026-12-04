@@ -33,7 +33,7 @@ pub enum Priority {
     High,
 }
 
-/// Enabled limits in bytes per second. A zero session limit is treated as unlimited on pulse.
+/// Enabled limits in bytes per second. A session limit of Some(0) means paused (0 B/s), not unlimited.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Limits {
     pub download: Option<u64>,
