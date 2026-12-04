@@ -237,6 +237,11 @@ impl SessionActor {
         headers: HeaderMap,
         family: Option<IpFamily>,
     ) {
+        let full =
+            self.work.reserve().is_err() || self.work.http_queue.len() == super::WORK_CAPACITY;
+        if full && let Operation::Tracker(job) = operation {
+            return self.defer_tracker(job);
+        }
         let mut job = match self
             .work
             .reserve()
@@ -253,6 +258,16 @@ impl SessionActor {
         }
         self.work.http_queue.push_back(HttpWork { operation, job });
         self.pump_http();
+    }
+
+    pub(super) fn defer_tracker(&mut self, job: super::actor_discovery::TrackerJob) {
+        use super::actor_discovery::TrackerJob as J;
+        let now = self.inbox.seams.clock.now_unix();
+        let ann = &mut self.network.discovery.announcer;
+        match job {
+            J::Announce(j) => drop(ann.defer_announce(&j, now)),
+            J::Scrape(j) => drop(ann.defer_scrape(&j, now)),
+        }
     }
 
     fn apply_http_result(&mut self, operation: Operation, result: Result<Vec<u8>, EngineError>) {

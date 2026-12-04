@@ -239,6 +239,7 @@ impl SessionActor {
         self.pump_http();
         self.pump_uploads();
         self.network.reap();
+        self.retry_completed_metadata();
         if pulse.maintenance {
             self.maintenance(now)?;
         }

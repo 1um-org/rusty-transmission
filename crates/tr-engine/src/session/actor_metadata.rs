@@ -21,6 +21,9 @@ use super::actor_peer::torrent_changed;
 use super::actor_persist::Completion;
 use super::{SessionActor, accepts_wire};
 
+#[path = "actor_metadata_retry.rs"]
+mod retry;
+
 #[derive(Clone, Copy)]
 pub(super) struct MetadataKey {
     peer: PeerConnectionId,
@@ -95,25 +98,7 @@ impl SessionActor {
             // Completed metadata stays staged; the next piece or tick retries.
             return Ok(true);
         }
-        let dir = self.inbox.state.dirs.torrents.try_clone()?;
-        let Some((_, download)) = self.network.metadata.remove(&torrent) else {
-            return Ok(false);
-        };
-        let submitted = self.work.disk(
-            DiskJobKind::DurableWrite,
-            move || finalize(download, key, &dir),
-            move |result| {
-                let done = MetadataInstallDone { key, result };
-                Completion::Metadata(Box::new(MetadataDiskDone::Install(Box::new(done))))
-            },
-        );
-        if let Err(error) = submitted {
-            log::debug!("metadata finalization deferred: {error}");
-            self.restart_metadata(key);
-            return Ok(true);
-        }
-        self.work.torrent_jobs.insert(torrent);
-        Ok(false)
+        self.submit_metadata(torrent, key)
     }
 
     pub(super) fn finish_metadata(&mut self, done: MetadataDiskDone) {

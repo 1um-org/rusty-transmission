@@ -113,7 +113,7 @@ impl SessionActor {
             });
         }
         if self.work.reserve().is_err() {
-            return self.tracker_failed(job);
+            return self.defer_tracker(job);
         }
         let dual = self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack;
         let (dns, host, port) = (

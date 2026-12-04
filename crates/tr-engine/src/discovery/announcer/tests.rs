@@ -60,3 +60,17 @@ fn remove_clears_due_entries() {
     announcer.remove(hash(1));
     assert_eq!(announcer.tick(10).announces.len(), 2);
 }
+
+#[test]
+fn deferred_announce_retries_in_one_second_without_failure() {
+    let now = 1_000_000;
+    let mut announcer = loaded(1, now);
+    let first = announcer.tick(now);
+    assert_eq!(first.announces.len(), 1);
+    for due in &first.announces {
+        assert!(announcer.defer_announce(due, now));
+        assert!(!announcer.defer_announce(due, now));
+    }
+    assert!(announcer.tick(now).announces.is_empty());
+    assert_eq!(announcer.tick(now + 1).announces.len(), 1);
+}
