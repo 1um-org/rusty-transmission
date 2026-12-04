@@ -1,9 +1,7 @@
 use core::ops::Range;
 use std::collections::BTreeMap;
-
 #[cfg(test)]
 mod tests;
-
 use super::{AnnounceList, TorrentFile, TorrentMetainfo};
 use super::{convert_utf8, ensure_unique_paths, sanitize_subpath};
 use crate::bencode::BencValue::{Bytes, Dict, Int, List};
@@ -74,7 +72,6 @@ pub(crate) fn add_announce_to_benc(list: &AnnounceList, map: &mut BTreeMap<Vec<u
         map.insert(b"announce-list".to_vec(), List(val));
     }
 }
-
 pub fn makemeta(input: &MakemetaInput<'_>) -> Result<Vec<u8>, CodecError> {
     let fs = input.files;
     let total = fs.iter().try_fold(0u64, |a, &(_, n)| a.checked_add(n));
@@ -139,7 +136,9 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
         let path = sanitize_subpath(&t.name, true);
         t.files.push(new_file(path, p.single_length));
     }
-    req(t.info_dict_size != 0, "no info_dict found")?;
+    if t.info_dict_size == 0 {
+        return req(t.info_hash.is_some(), "no info_dict found").map(|()| p.tm);
+    }
     req(!t.files.is_empty(), "no files found")?;
     req(p.piece_size != 0, "invalid 'piece length': 0")?;
     let lens: Vec<u64> = t.files.iter().map(|f| f.length).collect();

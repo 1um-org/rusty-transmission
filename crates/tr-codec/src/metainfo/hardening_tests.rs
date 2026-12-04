@@ -37,9 +37,11 @@ fn case_folded_duplicates_rejected() {
 }
 
 #[test]
-fn magnet_info_only_and_duplicate_info_rejected() {
-    let m = b"d10:magnet-infod12:display-name1:x9:info_hash20:aaaaaaaaaaaaaaaaaaaaee";
-    assert!(parse_torrent(m).is_err());
+fn magnet_info_only_accepted_and_bad_info_rejected() {
+    let m = b"d11:magnet-infod12:display-name1:x9:info_hash20:aaaaaaaaaaaaaaaaaaaaee";
+    assert!(parse_torrent(m).is_ok_and(|t| t.info_dict_size == 0 && t.info_hash.is_some()));
+    assert!(parse_torrent(b"d3:fooi1ee").is_err());
+    assert!(parse_torrent(b"d4:infodee").is_err());
     let one = b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
     let mut dup = one.to_vec();
     dup.extend_from_slice(one.get(1..).unwrap_or_default());
