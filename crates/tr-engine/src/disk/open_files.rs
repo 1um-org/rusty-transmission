@@ -184,16 +184,9 @@ fn open_file(request: OpenFileRequest<'_>) -> Result<(File, bool), EngineError> 
         profile,
     } = request;
     if !writable {
-        let (file, identity) = root.open_file(path, options(OFlag::O_RDONLY), profile)?;
-        if file.metadata()?.len() <= expected_len {
-            return Ok((file, false));
-        }
-        let (file, reopened) = root.open_file(path, options(OFlag::O_RDWR), profile)?;
-        if identity != reopened {
-            return Err(EngineError::PathEscape(path.into()));
-        }
-        file.set_len(expected_len)?;
-        return Ok((file, true));
+        // Read-only opens never truncate; reads are clamped to `expected_len`.
+        let (file, _) = root.open_file(path, options(OFlag::O_RDONLY), profile)?;
+        return Ok((file, false));
     }
 
     let parent = path
@@ -246,5 +239,40 @@ fn discard_created(dir: &ConfinedDir, name: &std::ffi::OsStr, identity: FileIden
         && FileIdentity::from(&stat) == identity
     {
         let _ = dir.unlink(name);
+    }
+}
+
+#[cfg(test)]
+mod read_only_tests {
+    use super::*;
+
+    #[test]
+    fn read_only_open_does_not_truncate_overlong_file() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().canonicalize()?.join(format!(
+            "tr-ro-open-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir)?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            std::fs::write(dir.join("long.bin"), vec![7u8; 10])?;
+            let root = ConfinedDir::open_root(&dir, PrivacyProfile::UpstreamCompat)?;
+            let (file, writable) = open_file(OpenFileRequest {
+                root: &root,
+                path: Path::new("long.bin"),
+                writable: false,
+                expected_len: 4,
+                preallocation: Preallocation::None,
+                profile: PrivacyProfile::UpstreamCompat,
+            })?;
+            assert!(!writable);
+            assert_eq!(file.metadata()?.len(), 10);
+            assert_eq!(std::fs::metadata(dir.join("long.bin"))?.len(), 10);
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&dir);
+        result
     }
 }

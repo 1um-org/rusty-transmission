@@ -194,9 +194,13 @@ fn rename_entry(
                 return Err(EngineError::PathEscape(source).into());
             }
         }
-        if optional(dir.stat_entry(&target, !profile.is_strict()))?.is_none() {
-            dir.rename_within(&source, &target)?;
+        if optional(dir.stat_entry(&target, !profile.is_strict()))?.is_some() {
+            let message = format!("rename target '{new}' already exists");
+            return Err(
+                EngineError::Io(std::io::Error::new(ErrorKind::AlreadyExists, message)).into(),
+            );
         }
+        dir.rename_within(&source, &target)?;
         break;
     }
     Ok(())

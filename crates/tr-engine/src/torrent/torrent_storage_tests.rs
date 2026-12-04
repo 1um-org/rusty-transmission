@@ -8,7 +8,7 @@ use tr_codec::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
 use crate::disk::cache::{BlockCache, BlockPool, TorrentDiskIo};
 use crate::disk::open_files::OpenFiles;
 use crate::disk::relocate::RelocateOutcome;
-use crate::error::TorrentError;
+use crate::error::{EngineError, TorrentError};
 use crate::seams::{PrivacyProfile, StorageRoots};
 use crate::torrent::completion::{CompletionIo, on_piece_completed, update_file_path};
 use crate::torrent::magnet_dl::{MagnetDownload, get_metadata_piece, metadata_piece};
@@ -278,5 +278,17 @@ fn rename_path_same_name_noop_and_multifile_directory_rename() -> TestResult {
         &mut entry, &dir, "boxset", "boxset", COMPAT, 4
     )?);
     assert_eq!(entry.resume.name.as_deref(), Some("boxset"));
+
+    fs::write(root.0.join("boxset/d.bin"), b"dd")?;
+    let before = entry.resume.filenames.clone();
+    let collision = rename_path(&mut entry, &dir, "boxset/c.bin", "d.bin", COMPAT, 5);
+    assert!(matches!(
+        collision,
+        Err(TorrentError::Storage(EngineError::Io(ref e)))
+            if e.kind() == std::io::ErrorKind::AlreadyExists
+    ));
+    assert_eq!(entry.resume.filenames, before);
+    assert_eq!(entry.resume.name.as_deref(), Some("boxset"));
+    assert!(root.0.join("boxset/c.bin").is_file());
     Ok(())
 }
