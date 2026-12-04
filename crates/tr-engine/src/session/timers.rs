@@ -92,7 +92,12 @@ fn due(deadline: &mut Instant, now: Instant, interval: Duration) -> bool {
     if *deadline > now {
         return false;
     }
-    *deadline = now + interval;
+    let next = *deadline + interval;
+    *deadline = if next > now + interval / 4 {
+        next
+    } else {
+        now + interval
+    };
     true
 }
 
