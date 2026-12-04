@@ -85,6 +85,11 @@ pub(super) fn validate(key: &str, value: &Value) -> bool {
                 .as_u64()
                 .is_some_and(|port| (1..=65_535).contains(&port));
         }
+        "download_dir" => {
+            return value
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty() && !s.contains('\0'));
+        }
         "encryption" => {
             return matches!(value.as_str(), Some("allowed" | "preferred" | "required"));
         }

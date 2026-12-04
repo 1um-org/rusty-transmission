@@ -96,7 +96,23 @@ impl PeerManager {
 
     pub fn set_torrent_state(&mut self, tor: TorrentId, is_running: bool, is_done: bool) {
         if let Some(s) = self.swarms.get_mut(&tor) {
+            let started = is_running && !s.is_running;
             (s.is_running, s.is_done) = (is_running, is_done);
+            if started {
+                self.reset_candidates(tor);
+            }
+        }
+    }
+
+    /// Clears retry backoff (attempt time, fail count) for every candidate, keeping bans.
+    pub fn reset_candidates(&mut self, tor: TorrentId) {
+        for c in self
+            .swarms
+            .get_mut(&tor)
+            .iter_mut()
+            .flat_map(|s| s.candidates.values_mut())
+        {
+            (c.last_attempt_sec, c.fail_count) = (0, 0);
         }
     }
 

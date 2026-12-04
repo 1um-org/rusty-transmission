@@ -10,7 +10,9 @@ use tr_codec::resume::{Style, encode, resume_filename};
 use crate::disk::ConfinedDir;
 use crate::disk::lock::write_state_atomic;
 use crate::error::{EngineError, TorrentError};
-use crate::torrent::queue::{QueueCandidate, QueueConfig, TorrentQueue, count_queue_free_slots};
+use crate::torrent::queue::{
+    QueueCandidate, QueueConfig, TorrentQueue, count_queue_free_slots, is_stalled_for_queue,
+};
 use crate::torrent::state::{
     Activity, TorrentEntry, VerifyState, is_complete, queue_direction, set_state,
 };
@@ -19,11 +21,8 @@ use crate::torrent::{Torrent, TorrentId, TorrentState};
 
 mod resume_io;
 mod slots;
-
 pub use resume_io::read_resume_file;
-
 type TResult<T> = Result<T, TorrentError>;
-
 pub struct AddTorrentParams<'a> {
     pub info_hash: InfoHash,
     pub metainfo: Option<TorrentMetainfo>,
@@ -35,7 +34,6 @@ pub struct AddTorrentParams<'a> {
     pub now_unix: i64,
     pub has_local_data_override: Option<bool>,
 }
-
 /// Single-owner registry managing all torrent lifecycles, queue order, and verify state.
 #[derive(Debug, Default)]
 pub struct TorrentLifecycle {
@@ -46,7 +44,6 @@ pub struct TorrentLifecycle {
     pub verify: VerifyQueue,
     pub queue_cfg: QueueConfig,
 }
-
 impl TorrentLifecycle {
     pub fn new(queue_cfg: QueueConfig) -> Self {
         Self {
@@ -60,7 +57,6 @@ impl TorrentLifecycle {
     fn entry_mut(&mut self, id: TorrentId) -> TResult<&mut TorrentEntry> {
         self.torrents.get_mut(&id).ok_or(TorrentError::NotFound)
     }
-
     pub fn add(&mut self, p: AddTorrentParams<'_>) -> TResult<TorrentId> {
         if self.by_hash.contains_key(&p.info_hash) {
             return Err(TorrentError::Duplicate);
@@ -99,7 +95,6 @@ impl TorrentLifecycle {
         }
         Ok(id)
     }
-
     pub fn start(
         &mut self,
         id: TorrentId,
@@ -134,7 +129,6 @@ impl TorrentLifecycle {
         e.mark_started(now);
         Ok(())
     }
-
     pub fn stop(&mut self, id: TorrentId, now: i64, clear: bool) -> TResult<()> {
         self.verify.abort_torrent(id);
         let e = self.entry_mut(id)?;
@@ -146,7 +140,6 @@ impl TorrentLifecycle {
         self.promote_next_verify();
         Ok(())
     }
-
     pub fn request_verify(&mut self, id: TorrentId, now: i64) -> TResult<u64> {
         if !self.entry_mut(id)?.torrent.has_metadata() {
             return Err(TorrentError::InvalidState("missing metadata".into()));
@@ -170,7 +163,6 @@ impl TorrentLifecycle {
         }
         Ok(vgen)
     }
-
     pub fn complete_verify(&mut self, id: TorrentId, vgen: u64, now: i64) -> TResult<bool> {
         if !self.verify.finish_if_current(id, vgen) {
             return Ok(false);
@@ -192,7 +184,6 @@ impl TorrentLifecycle {
         self.promote_next_verify();
         Ok(true)
     }
-
     fn promote_next_verify(&mut self) -> Option<TorrentId> {
         let next = self.verify.pop_next()?;
         if let Some(e) = self.torrents.get_mut(&next.torrent_id) {
@@ -200,7 +191,6 @@ impl TorrentLifecycle {
         }
         Some(next.torrent_id)
     }
-
     pub fn remove(&mut self, id: TorrentId, closing: bool, now: i64) -> TResult<TorrentEntry> {
         self.entry_mut(id)?.flags.is_deleting = true;
         let _ = self.stop(id, now, false);
@@ -211,7 +201,6 @@ impl TorrentLifecycle {
         self.by_hash.remove(&entry.torrent.info_hash);
         Ok(entry)
     }
-
     pub fn save_if_dirty(
         &mut self,
         cfg: &ConfinedDir,
@@ -225,7 +214,6 @@ impl TorrentLifecycle {
         self.save_queue(cfg)?;
         Ok(saved)
     }
-
     pub fn shutdown_stop_all(
         &mut self,
         cfg: &ConfinedDir,
@@ -250,17 +238,44 @@ impl TorrentLifecycle {
                 first_err.get_or_insert(err);
             }
         }
-        match first_err {
-            Some(err) => Err(err),
-            None => Ok(ids.into_iter().map(|(_, id)| id).collect()),
-        }
+        first_err.map_or_else(|| Ok(ids.into_iter().map(|(_, id)| id).collect()), Err)
     }
-
+    /// Demotes running torrents beyond the queue size limits back to `Queued`.
+    pub fn demote_excess_queued(&mut self, now: i64) -> Vec<(TorrentId, InfoHash)> {
+        let (c, mut out) = (self.queue_cfg, Vec::new());
+        let (mut dl, mut sd) = (0usize, 0usize);
+        for id in self.queue.ids().to_vec() {
+            let Some(e) = self.torrents.get(&id) else {
+                continue;
+            };
+            let (si, sm) = (c.queue_stalled_enabled, c.queue_stalled_minutes);
+            if is_stalled_for_queue(e.to_candidate(&c, now).idle_secs, si, sm) {
+                continue;
+            }
+            let (n, on, max) = match e.activity(&c) {
+                Activity::Download => (&mut dl, c.download_queue_enabled, c.download_queue_size),
+                Activity::Seed => (&mut sd, c.seed_queue_enabled, c.seed_queue_size),
+                _ => continue,
+            };
+            *n += 1;
+            if !on || *n <= max || self.stop(id, now, false).is_err() {
+                continue;
+            }
+            if let Some(e) = self.torrents.get_mut(&id)
+                && set_state(&mut e.torrent.state, TorrentState::Queued).is_ok()
+            {
+                e.flags.set_is_queued(&mut e.torrent, true);
+                e.flags.start_when_stable = true;
+                e.torrent.mark_changed(now);
+                out.push((id, e.torrent.info_hash));
+            }
+        }
+        out
+    }
     pub fn queue_candidates(&self, now: i64) -> Vec<QueueCandidate> {
         let (t, c) = (&self.torrents, &self.queue_cfg);
         t.values().map(|e| e.to_candidate(c, now)).collect()
     }
-
     fn save_queue(&mut self, dir: &ConfinedDir) -> Result<bool, EngineError> {
         let names: BTreeMap<_, _> = self
             .torrents
@@ -271,11 +286,9 @@ impl TorrentLifecycle {
             .save_to_dir(dir, |id| names.get(&id).map(String::as_str))
     }
 }
-
 fn queue_full(tor: &Torrent, cfg: &QueueConfig, cands: &[QueueCandidate]) -> bool {
     count_queue_free_slots(queue_direction(is_complete(tor)), cfg, cands) == 0
 }
-
 pub fn save_entry(e: &mut TorrentEntry, dir: &ConfinedDir, style: Style) -> TResult<bool> {
     if !e.torrent.dirty && !e.flags.dirty_resume {
         return Ok(false);

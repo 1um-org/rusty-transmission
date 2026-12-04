@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use tr_codec::InfoHash;
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::json::Value;
 use tr_codec::json::state_files::encode_settings;
@@ -11,6 +12,7 @@ use crate::disk::lock::{ConfigLock, write_settings_atomic};
 use crate::error::EngineError;
 use crate::seams::{ClockMode, EnvMode};
 use crate::session::{EngineConfig, init::StartupState};
+use crate::torrent::TorrentId;
 use crate::torrent::queue::QueueConfig;
 
 pub use settings_validate::WRITABLE_KEYS;
@@ -138,10 +140,11 @@ pub fn apply(
     state: &mut StartupState,
     change: SettingsChange,
     clock: &ClockMode,
-) {
+) -> Vec<(TorrentId, InfoHash)> {
     let raw = change.raw;
     state.settings_dirty |= raw != config.raw_settings;
-    state.torrents.queue_cfg = queue_config(&raw);
+    let (old_cfg, new_cfg) = (state.torrents.queue_cfg, queue_config(&raw));
+    state.torrents.queue_cfg = new_cfg;
     state
         .blocklist
         .set_enabled(flag(&raw, "blocklist_enabled", false));
@@ -157,6 +160,25 @@ pub fn apply(
     };
     config.raw_settings = raw;
     sync_alt_speeds(config, state);
+    let tightened = |on: bool, was: bool, n: usize, o: usize| on && (!was || n < o);
+    let (dl, sd) = (
+        tightened(
+            new_cfg.download_queue_enabled,
+            old_cfg.download_queue_enabled,
+            new_cfg.download_queue_size,
+            old_cfg.download_queue_size,
+        ),
+        tightened(
+            new_cfg.seed_queue_enabled,
+            old_cfg.seed_queue_enabled,
+            new_cfg.seed_queue_size,
+            old_cfg.seed_queue_size,
+        ),
+    );
+    if dl || sd {
+        return state.torrents.demote_excess_queued(clock.now_unix());
+    }
+    Vec::new()
 }
 
 pub(crate) fn sync_alt_speeds(config: &mut EngineConfig, state: &mut StartupState) {

@@ -6,9 +6,12 @@ use tr_codec::json::Value;
 
 use super::Network;
 use super::SessionActor;
+use super::actor_peer::torrent_changed;
+use crate::discovery::announcer::AnnounceEvent;
 use crate::error::EngineError;
 use crate::session::on_io::transport_prefs;
 use crate::session::settings;
+use crate::torrent::state::is_complete;
 
 /// Settings that decide where torrent data lives; only these invalidate layouts.
 const STORAGE_KEYS: [&str; 3] = ["download_dir", "incomplete_dir", "incomplete_dir_enabled"];
@@ -44,7 +47,29 @@ impl SessionActor {
         let cache_changed = new_cache != cache_mib(&self.inbox.config.raw_settings);
         let raw = &mut self.inbox.config;
         let clock = &self.inbox.seams.clock;
-        settings::apply(raw, &mut self.inbox.state, change, clock);
+        let demoted = settings::apply(raw, &mut self.inbox.state, change, clock);
+        let now = clock.now_unix();
+        for (id, hash) in &demoted {
+            let done = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(id)
+                .is_some_and(|e| is_complete(&e.torrent));
+            self.network.manager.set_torrent_state(*id, false, done);
+            self.network
+                .discovery
+                .announcer
+                .queue_event(*hash, AnnounceEvent::Stopped, now);
+            for p in self.network.book.torrent_peers(*id).to_vec() {
+                self.disconnect(p);
+            }
+            self.publish(torrent_changed(*id));
+        }
+        if !demoted.is_empty() {
+            self.touch_view();
+        }
         if paths_changed {
             let ids: Vec<_> = self.inbox.state.torrents.torrents.keys().copied().collect();
             for id in ids {
