@@ -10,6 +10,7 @@ pub mod ip_cache;
 pub mod proxy;
 pub mod ssrf;
 pub mod tls;
+mod udp_errors;
 pub mod udp_mux;
 
 #[cfg(test)]

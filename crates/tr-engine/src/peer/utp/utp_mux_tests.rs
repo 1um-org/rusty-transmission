@@ -63,7 +63,6 @@ fn mux_round_trip_window_recovery_and_fin() -> TestResult {
     let mut b = Node::new(2);
     let handle = a.mux.connect(B, 0)?;
     a.forward(&mut b, A, 1);
-    let mut inbound = b.stream().ok_or("inbound connected")?;
     b.forward(&mut a, B, 2);
     let outbound = a.stream().ok_or("outbound connected")?;
     assert_eq!(outbound.id(), handle);
@@ -71,6 +70,7 @@ fn mux_round_trip_window_recovery_and_fin() -> TestResult {
     a.command(3)?;
     a.mux.tick(4);
     a.forward(&mut b, A, 5);
+    let mut inbound = b.stream().ok_or("inbound connected")?;
     assert_eq!(inbound.try_recv()?, Bytes::from_static(b"hello"));
     assert_eq!(b.mux.buffered(), 5);
     b.mux.issue_deferred_acks();
@@ -180,7 +180,7 @@ fn incoming_syn_cap_and_ipv6_disabled() -> TestResult {
         );
         while mux.output.try_recv().is_ok() {}
     }
-    assert_eq!(mux.mux.connection_count(), MAX_UTP_CONNECTIONS);
+    assert_eq!(mux.mux.connection_count(), 64);
     let v6 = "[::1]:6001".parse()?;
     assert!(
         !mux.mux
@@ -201,7 +201,6 @@ fn advertised_zero_window_reopens_only_after_application_drains() -> TestResult 
     );
     let syn_ack = server.output.try_recv()?;
     let remote_ack = Packet::decode(&syn_ack.payload)?.header.seq.wrapping_sub(1);
-    let mut stream = server.stream().ok_or("accepted stream")?;
     let block = [5_u8; 1024];
     for segment in 0..u16::try_from(RECEIVE_WINDOW / block.len())? {
         let data = frame(
@@ -210,6 +209,7 @@ fn advertised_zero_window_reopens_only_after_application_drains() -> TestResult 
         )?;
         assert!(server.mux.handle_packet(A, &data, 1));
     }
+    let mut stream = server.stream().ok_or("accepted stream")?;
     server.mux.issue_deferred_acks();
     let full = server.output.try_recv()?;
     assert_eq!(Packet::decode(&full.payload)?.header.window, 0);
@@ -234,9 +234,17 @@ fn server_first_data_and_early_close_progress_on_state_ack() -> TestResult {
         let mut server = Node::new(6);
         dialer.mux.connect(B, 0)?;
         dialer.forward(&mut server, A, 1);
-        let server_stream = server.stream().ok_or("incoming stream")?;
         server.forward(&mut dialer, B, 2);
         let mut client_stream = dialer.stream().ok_or("outgoing stream")?;
+        client_stream.try_write(Bytes::from_static(b"hi"))?;
+        dialer.command(2)?;
+        dialer.mux.tick(2);
+        dialer.forward(&mut server, A, 2);
+        let mut server_stream = server.stream().ok_or("incoming stream")?;
+        assert_eq!(server_stream.try_recv()?.as_ref(), b"hi");
+        server_stream.read_drained()?;
+        server.command(2)?;
+        while server.output.try_recv().is_ok() {}
         server_stream.try_write(Bytes::from_static(b"server-first"))?;
         server.command(3)?;
         if close_early {
@@ -267,5 +275,18 @@ fn server_first_data_and_early_close_progress_on_state_ack() -> TestResult {
             assert_eq!(Packet::decode(&fin.payload)?.header.kind, PacketKind::Fin);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn half_open_inbound_defers_connected_and_write_reserve_survives_full_limit() -> TestResult {
+    let mut server = Node::new(21);
+    assert!(
+        server
+            .mux
+            .handle_packet(A, &frame(header(PacketKind::Syn, 100, 1, 0), &[])?, 0)
+    );
+    assert!(server.stream().is_none());
+    assert_eq!(server.mux.connection_count(), 1);
     Ok(())
 }

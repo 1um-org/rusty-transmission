@@ -179,14 +179,6 @@ fn inbound_datagrams_can_exceed_local_outbound_mtu() -> TestResult {
     let (mut mux, _commands) = Mux::new(udp, FamilyPolicy::DualStack, RngMode::Seeded(8));
     for remote in [A, "[::1]:6001".parse()?] {
         assert!(mux.handle_packet(remote, &frame(header(PacketKind::Syn, 10, 0, 0), &[])?, 0));
-        let mut stream = mux
-            .drain_events()
-            .into_iter()
-            .find_map(|event| match event {
-                UtpEvent::Connected { stream, .. } => Some(stream),
-                _ => None,
-            })
-            .ok_or("incoming stream")?;
         let response = output.try_recv()?;
         let ack = Packet::decode(&response.payload)?
             .header
@@ -200,6 +192,14 @@ fn inbound_datagrams_can_exceed_local_outbound_mtu() -> TestResult {
         };
         let bytes = data.encode(udp_mtu(remote) + 1)?;
         assert!(mux.handle_packet(remote, &bytes, 1));
+        let mut stream = mux
+            .drain_events()
+            .into_iter()
+            .find_map(|event| match event {
+                UtpEvent::Connected { stream, .. } => Some(stream),
+                _ => None,
+            })
+            .ok_or("incoming stream")?;
         assert_eq!(stream.try_recv()?.as_ref(), body.as_slice());
     }
     Ok(())

@@ -169,7 +169,12 @@ impl Connection {
                 timed_out = true;
             }
         }
-        if timed_out {
+        if timed_out
+            && self
+                .last_timeout_at
+                .is_none_or(|at| now.saturating_sub(at) >= rto)
+        {
+            self.last_timeout_at = Some(now);
             self.congestion
                 .timeout(self.mtu.candidate() - HEADER_LEN, now);
         }

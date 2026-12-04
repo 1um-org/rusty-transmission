@@ -16,6 +16,8 @@ mod conn_send;
 
 const PRE_HANDSHAKE_RX_CAP: usize = 64 * 1024;
 const POST_HANDSHAKE_RX_CAP: usize = 256 * 1024;
+/// Bytes each stream may always buffer, so a global-limit squeeze never kills it.
+const STREAM_RESERVE: usize = 64 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -54,6 +56,8 @@ pub(super) struct Connection {
     last_window: Option<usize>,
     /// Set once the three-way handshake completed; gates Linger packet handling.
     established: bool,
+    /// Start of the last RTO epoch that already penalised congestion.
+    last_timeout_at: Option<u64>,
 }
 
 impl Connection {
@@ -104,6 +108,7 @@ impl Connection {
             ack_pending: incoming.is_some(),
             last_window: None,
             established: false,
+            last_timeout_at: None,
         }
     }
 
@@ -154,7 +159,7 @@ impl Connection {
                 "uTP connection is closing",
             ));
         }
-        if data.len() > room {
+        if data.len() > room && self.tx.bytes() + data.len() > STREAM_RESERVE {
             return Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "uTP in-flight limit reached",
@@ -202,12 +207,18 @@ impl Connection {
             self.on_ack(packet, now);
             return Outcome::Connected;
         }
+        let mut connected = false;
         let before = self.tx.bytes();
         let acked = self.on_ack(packet, now);
         match self.phase {
-            Phase::SynReceived(_) if acked => {
+            Phase::SynReceived(_)
+                if acked
+                    || (matches!(header.kind, PacketKind::Data | PacketKind::State)
+                        && header.ack == self.tx.next.wrapping_sub(1)) =>
+            {
                 self.phase = Phase::Established;
                 self.established = true;
+                connected = true;
             }
             Phase::Closing(Some(_)) if acked => self.phase = Phase::Closing(None),
             Phase::SynReceived(_) | Phase::Closing(Some(_)) => return Outcome::Active,
@@ -228,7 +239,11 @@ impl Connection {
                 self.phase = Phase::Closing(None);
             }
         }
-        Outcome::Active
+        if connected {
+            Outcome::Connected
+        } else {
+            Outcome::Active
+        }
     }
 
     fn on_ack(&mut self, packet: Packet<'_>, now: u64) -> bool {

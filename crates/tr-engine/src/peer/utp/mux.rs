@@ -19,6 +19,7 @@ mod helper;
 mod mux_trait;
 #[cfg(test)]
 mod tests;
+const MAX_HALF_OPEN_UTP: usize = 64;
 use helper::{ResetLimiter, endpoint_valid};
 
 struct Slot {
@@ -127,11 +128,12 @@ impl Mux {
             }
         }
         match packet.header.kind {
-            PacketKind::Syn if self.enabled && self.routes_free(source, cid) => {
+            PacketKind::Syn
+                if self.enabled && self.routes_free(source, cid) && self.half_open_free() =>
+            {
                 if let Ok(seq) = self.rng.next_u64()
                     && let Ok(id) = self.insert(source, cid, seq as u16, Some(packet.header))
                 {
-                    self.report(id, Outcome::Connected);
                     self.apply(id, Connection::issue_ack);
                 }
             }
@@ -146,7 +148,7 @@ impl Mux {
     }
 
     pub fn issue_deferred_acks(&mut self) {
-        let room = UTP_IN_FLIGHT_LIMIT - self.buffered;
+        let room = UTP_IN_FLIGHT_LIMIT.saturating_sub(self.buffered);
         for id in std::mem::take(&mut self.dirty) {
             let Some(slot) = self.connections.get_mut(&id) else {
                 continue;
@@ -188,6 +190,13 @@ impl Mux {
 
     fn valid(&self, remote: SocketAddr) -> bool {
         self.family.allows_addr(remote) && endpoint_valid(remote)
+    }
+
+    fn half_open_free(&self) -> bool {
+        let open = self.connections.values();
+        open.filter(|slot| slot.incoming && slot.stream.is_some())
+            .count()
+            < MAX_HALF_OPEN_UTP
     }
 
     fn routes_free(&self, remote: SocketAddr, cid: u16) -> bool {
@@ -241,7 +250,7 @@ impl Mux {
             conn,
             &self.udp,
             self.now,
-            UTP_IN_FLIGHT_LIMIT - self.buffered,
+            UTP_IN_FLIGHT_LIMIT.saturating_sub(self.buffered),
         );
         self.buffered = self.buffered - before + conn.buffered();
         Some(result)

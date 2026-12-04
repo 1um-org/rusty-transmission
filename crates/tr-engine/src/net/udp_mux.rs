@@ -12,6 +12,7 @@ use crate::seams::UdpMode;
 use crate::spawner::ReactorTasks;
 
 use super::bind::{BindAddresses, SocketOptions, bind_udp};
+use super::udp_errors::{is_transient, unsupported_family};
 use super::{FamilyPolicy, IpFamily};
 
 pub const UDP_TX_CAPACITY: usize = 2048;
@@ -201,12 +202,20 @@ impl DualUdpSockets {
         let mut utp = false;
         for _ in 0..MAX_BATCH {
             match socket.poll_recv_ready(cx) {
-                Poll::Ready(ready) => ready?,
+                Poll::Ready(Ok(())) => {}
+                Poll::Ready(Err(error)) if is_transient(&error) => {
+                    log::debug!("UDP readiness error: {error}");
+                    break;
+                }
+                Poll::Ready(Err(error)) => return Err(error),
                 Poll::Pending => return Ok(utp),
             }
             let (len, source) = match socket.try_recv_from(buf) {
                 Ok(packet) => packet,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
+                Err(error) if is_transient(&error) => {
+                    log::debug!("UDP recv error: {error}");
+                    continue;
+                }
                 Err(error) => return Err(error),
             };
             if let Some(packet) = buf
@@ -237,14 +246,6 @@ impl DualUdpSockets {
         };
         (self.family.allows_addr(source) && !payload.is_empty()).then_some((source, payload))
     }
-}
-
-fn unsupported_family(error: &io::Error) -> bool {
-    use nix::errno::Errno;
-    matches!(
-        error.raw_os_error().map(Errno::from_raw),
-        Some(Errno::EAFNOSUPPORT | Errno::EPROTONOSUPPORT)
-    )
 }
 
 /// Encodes the original destination (or source on receive), followed by the raw datagram.
