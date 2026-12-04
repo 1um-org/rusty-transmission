@@ -140,7 +140,7 @@ impl SessionActor {
         }))
     }
 
-    pub(super) fn recheck_after_commit(
+    pub(in crate::session) fn recheck_after_commit(
         &mut self,
         id: TorrentId,
         previous: crate::torrent::completion::Completeness,

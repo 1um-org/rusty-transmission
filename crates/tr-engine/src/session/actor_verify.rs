@@ -216,12 +216,15 @@ impl SessionActor {
             self.touch_view();
         }
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
-            let finished = on_verify_result(
-                &mut self.inbox.state.torrents,
-                id,
-                vgen,
-                VerifyResult::Finished,
-                now,
+            let finished = matches!(
+                on_verify_result(
+                    &mut self.inbox.state.torrents,
+                    id,
+                    vgen,
+                    VerifyResult::Finished,
+                    now,
+                ),
+                Ok(true)
             );
             let running = self
                 .inbox
@@ -231,7 +234,7 @@ impl SessionActor {
                 .get(&id)
                 .filter(|e| e.torrent.state == crate::torrent::TorrentState::Running)
                 .map(|e| e.torrent.info_hash);
-            if let (Ok(true), Some(hash)) = (finished, running) {
+            if finished && let Some(hash) = running {
                 let started = crate::discovery::announcer::AnnounceEvent::Started;
                 self.network
                     .discovery
@@ -251,7 +254,7 @@ impl SessionActor {
                         && crate::torrent::completion::completeness(e)
                             != crate::torrent::completion::Completeness::Leech
                 });
-            if matches!(finished, Ok(true)) && pending_move {
+            if finished && pending_move {
                 self.recheck_after_commit(id, crate::torrent::completion::Completeness::Leech);
             }
             self.refresh_verified_paths(id, now);
