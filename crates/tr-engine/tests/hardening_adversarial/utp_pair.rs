@@ -73,14 +73,26 @@ pub fn step(a: &mut Node, b: &mut Node, now: u64) -> TestResult {
 /// Establishes a connection `client -> server` and returns both stream halves.
 pub fn connect(client: &mut Node, server: &mut Node) -> TestResult<(UtpStream, UtpStream)> {
     client.mux.connect(server.addr, 0)?;
-    let (mut out, mut inc) = (None, None);
+    let (mut out, mut inc, mut probed) = (None, None, false);
     for now in 1..200 {
         step(client, server, now)?;
         out = out.or_else(|| client.stream());
+        if let Some(stream) = &out
+            && !probed
+        {
+            // The server leaves SynReceived only once the client's first packet arrives.
+            stream.try_write(Bytes::from_static(b"\0"))?;
+            probed = true;
+        }
         inc = inc.or_else(|| server.stream());
         if out.is_some() && inc.is_some() {
             break;
         }
+    }
+    if let Some(stream) = &mut inc {
+        step(client, server, 200)?;
+        while stream.try_recv().is_ok() {}
+        let _ = stream.read_drained();
     }
     out.zip(inc)
         .ok_or_else(|| "uTP handshake did not complete".into())

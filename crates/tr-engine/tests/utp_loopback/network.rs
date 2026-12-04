@@ -4,6 +4,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bytes::Bytes;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, timeout};
@@ -240,25 +241,48 @@ impl Network {
 
     pub async fn connect(&mut self) -> TestResult<(UtpStream, UtpStream)> {
         let handle = self.left.mux.connect(self.right.address, self.now())?;
-        let (mut left, mut right) = (None, None);
+        let (mut left, mut right, mut probed) = (None, None, false);
+        let (left, mut right) = self
+            .until(|network| {
+                if left.is_none() {
+                    left = network.left.connected(network.right.address, false)?;
+                }
+                if let Some(stream) = &left
+                    && !probed
+                {
+                    // The server leaves SynReceived only on the client's first packet.
+                    stream.try_write(Bytes::from_static(b"\0"))?;
+                    probed = true;
+                }
+                if right.is_none() {
+                    right = network.right.connected(network.left.address, true)?;
+                }
+                if probed && left.is_some() && right.is_some() {
+                    Ok(left.take().zip(right.take()))
+                } else {
+                    Ok(None)
+                }
+            })
+            .await?;
+        assert_eq!(left.id(), handle);
+        // Swallow the probe so callers observe a clean stream and counters.
+        self.until(|_| {
+            if right.try_recv().is_ok() {
+                right.read_drained()?;
+                return Ok(Some(()));
+            }
+            Ok(None)
+        })
+        .await?;
         self.until(|network| {
-            if left.is_none() {
-                left = network.left.connected(network.right.address, false)?;
-            }
-            if right.is_none() {
-                right = network.right.connected(network.left.address, true)?;
-            }
-            if left.is_some() && right.is_some() {
-                Ok(left.take().zip(right.take()))
-            } else {
-                Ok(None)
-            }
+            let idle = network.right.mux.buffered() == 0 && network.left.mux.buffered() == 0;
+            Ok(idle.then_some(()))
         })
-        .await
-        .map(|(left, right)| {
-            assert_eq!(left.id(), handle);
-            (left, right)
-        })
+        .await?;
+        self.right.read_drains = 0;
+        self.left.window = None;
+        self.left.reopened = false;
+        Ok((left, right))
     }
 
     pub async fn shutdown(&mut self) {

@@ -9,7 +9,7 @@ use super::utp_pair::{Node, connect, transfer};
 const TOTAL: usize = 8 * 1024 * 1024;
 const MIB: f64 = 1024.0 * 1024.0;
 
-fn raw(kind: PacketKind, cid: u16, seq: u16) -> TestResult<Vec<u8>> {
+fn raw(kind: PacketKind, cid: u16, seq: u16, ack: u16) -> TestResult<Vec<u8>> {
     let header = Header {
         kind,
         connection_id: cid,
@@ -17,7 +17,7 @@ fn raw(kind: PacketKind, cid: u16, seq: u16) -> TestResult<Vec<u8>> {
         timestamp_delta: 0,
         window: 1 << 18,
         seq,
-        ack: 0,
+        ack,
     };
     let packet = Packet {
         header,
@@ -53,7 +53,7 @@ fn unsolicited_reset_flood_is_rate_limited_and_resets_never_echo() -> TestResult
     let now = 5_000;
     for i in 0..1_000u32 {
         let source = format!("10.7.{}.{}:9000", i / 250, i % 250 + 1).parse()?;
-        let bytes = raw(PacketKind::State, 40_000, 1)?;
+        let bytes = raw(PacketKind::State, 40_000, 1, 0)?;
         victim.mux.handle_packet(source, &bytes, now);
     }
     let mut resets = 0;
@@ -66,13 +66,13 @@ fn unsolicited_reset_flood_is_rate_limited_and_resets_never_echo() -> TestResult
     let source = "10.8.0.1:9000".parse()?;
     victim
         .mux
-        .handle_packet(source, &raw(PacketKind::Reset, 5, 1)?, now + 2_000);
+        .handle_packet(source, &raw(PacketKind::Reset, 5, 1, 0)?, now + 2_000);
     assert!(victim.output.try_recv().is_err());
     assert_eq!(victim.mux.connection_count(), 0);
     // The window re-opens once a second has passed.
     victim
         .mux
-        .handle_packet(source, &raw(PacketKind::State, 77, 1)?, now + 4_000);
+        .handle_packet(source, &raw(PacketKind::State, 77, 1, 0)?, now + 4_000);
     assert!(victim.output.try_recv().is_ok());
     Ok(())
 }
@@ -99,13 +99,33 @@ fn unestablished_linger_connections_are_dropped_on_the_next_tick() -> TestResult
     assert!(
         server
             .mux
-            .handle_packet(source, &raw(PacketKind::Syn, 100, 1)?, 10)
+            .handle_packet(source, &raw(PacketKind::Syn, 100, 1, 0)?, 10)
     );
     assert_eq!(server.mux.connection_count(), 1);
+    // Pre-established: no stream yet. A State ack from the peer completes the handshake.
+    assert!(server.stream().is_none());
+    let reply = server.output.try_recv()?;
+    let synack = Packet::decode(&reply.payload)?;
+    let ack = raw(PacketKind::State, 101, 2, synack.header.seq.wrapping_sub(1))?;
+    assert!(server.mux.handle_packet(source, &ack, 10));
     let stream = server.stream().ok_or("missing incoming stream")?;
     stream.close()?;
     server.service(11)?;
+    let mut fin = None;
+    while let Ok(out) = server.output.try_recv() {
+        let packet = Packet::decode(&out.payload)?;
+        if packet.header.kind == PacketKind::Fin {
+            fin = Some(packet.header.seq);
+        }
+    }
+    let fin = fin.ok_or("missing FIN")?;
+    assert!(
+        server
+            .mux
+            .handle_packet(source, &raw(PacketKind::State, 101, 2, fin)?, 12)
+    );
     server.service(12)?;
+    server.service(60_000)?;
     assert_eq!(server.mux.connection_count(), 0);
     assert_eq!(server.mux.buffered(), 0);
     Ok(())
