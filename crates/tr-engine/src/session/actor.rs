@@ -223,6 +223,7 @@ impl SessionActor {
                 self.start_udp_tracker(*done)
             }
             Completion::Verify(_) | Completion::ResolvedTracker(_) => {}
+            Completion::SettingsSave(_) | Completion::VerifiedPaths(_) => {}
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
         }
     }

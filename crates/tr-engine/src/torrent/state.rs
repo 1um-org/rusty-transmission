@@ -56,9 +56,17 @@ pub struct TorrentFlags {
     pub dirty_resume: bool,
     pub dirty_metadata: bool,
     pub local_error: Option<String>,
+    pub last_active_mono_ms: Option<u64>,
+    pub dnd_epoch: u64,
 }
 
 impl TorrentFlags {
+    pub fn touch_activity_mono(&mut self, now_ms: u64) {
+        self.last_active_mono_ms = Some(now_ms);
+    }
+    pub fn bump_dnd(&mut self) {
+        self.dnd_epoch = self.dnd_epoch.wrapping_add(1);
+    }
     /// Queue membership is runtime-only, so toggling it never dirties persisted state.
     pub fn set_is_queued(&mut self, _tor: &mut Torrent, queued: bool) {
         self.is_queued = queued;

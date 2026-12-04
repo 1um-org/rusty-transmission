@@ -51,7 +51,7 @@ impl SessionActor {
                 continue;
             }
             let size = entry.torrent.blocks.total_size();
-            let state = entry.seed_limit_state(false, true, size, now_unix);
+            let state = entry.seed_limit_state(false, true, size, now_unix, None);
             if entry
                 .limits(defaults)
                 .stop_seed_reason(ratio, idle, state)

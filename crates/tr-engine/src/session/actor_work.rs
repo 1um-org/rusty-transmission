@@ -54,6 +54,8 @@ pub(super) enum Completion {
     Verify(super::actor_verify::VerifyCompletion),
     ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
     Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
+    SettingsSave(Result<(), EngineError>),
+    VerifiedPaths(TorrentId),
 }
 
 pub(super) struct Work {
@@ -75,6 +77,7 @@ pub(super) struct Work {
     pub(super) reloading_blocklist: bool,
     pub(super) blocklist_updates: usize,
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
+    pub(super) pending_move_torrents: BTreeSet<TorrentId>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
     pub(super) verifying: super::actor_verify::VerifySlot,
     pub(super) saving: bool,
@@ -105,6 +108,7 @@ impl Work {
             reloading_blocklist: false,
             blocklist_updates: 0,
             torrent_jobs: BTreeSet::new(),
+            pending_move_torrents: BTreeSet::new(),
             pending_adds: BTreeSet::new(),
             verifying: Default::default(),
             saving: false,
