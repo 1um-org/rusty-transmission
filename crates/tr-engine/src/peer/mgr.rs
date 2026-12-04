@@ -189,6 +189,29 @@ impl PeerManager {
         Ok(conn)
     }
 
+    /// When the global or torrent cap is hit, drop the longest-idle peer (>= `min_idle_ms`)
+    /// from `idle_ms` scores so honest peers can be admitted.
+    pub fn evict_unproductive_peer(
+        &mut self,
+        tor: TorrentId,
+        idle_ms: &[(PeerConnectionId, u64)],
+        min_idle_ms: u64,
+    ) -> Option<PeerConnectionId> {
+        let full = self.by_conn.len() >= self.global_limit
+            || self
+                .swarms
+                .get(&tor)
+                .is_some_and(|s| s.connected.len() >= s.peer_limit);
+        if !full {
+            return None;
+        }
+        let &(id, _) = idle_ms
+            .iter()
+            .filter(|(id, idle)| *idle >= min_idle_ms && self.by_conn.contains_key(id))
+            .max_by_key(|(_, idle)| *idle)?;
+        self.disconnect(id).map(|_| id)
+    }
+
     pub fn disconnect(&mut self, conn_id: PeerConnectionId) -> Option<PeerConnection> {
         let tor = self.by_conn.remove(&conn_id)?;
         self.swarms.get_mut(&tor)?.connected.remove(&conn_id)

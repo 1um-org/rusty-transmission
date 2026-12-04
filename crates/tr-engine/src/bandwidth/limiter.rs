@@ -93,6 +93,12 @@ impl Band {
         }
     }
 
+    fn reserve(&mut self, bytes: u64) {
+        if let Some(left) = &mut self.left {
+            *left = left.saturating_sub(bytes);
+        }
+    }
+
     fn rates(&self, now_ms: i64) -> Rates {
         Rates {
             raw_bytes_per_second: self.raw.speed(now_ms),
@@ -196,17 +202,37 @@ impl BandwidthTree {
     /// Raw traffic reduces the pulse budget. Piece traffic updates a separate rate history.
     /// Consumption reaches every ancestor even when a child bypasses that ancestor's cap.
     pub fn consume(&mut self, peer: PeerKey, dir: Direction, bytes: u64, piece: bool, now_ms: i64) {
+        self.each_band(peer, dir, |band| band.consume(bytes, piece, now_ms));
+    }
+
+    /// Allocate, then reserve each grant against every ancestor so the pulse total stays under the cap.
+    pub fn grant_pulse(
+        &mut self,
+        dir: Direction,
+        period_ms: u64,
+        rng: &mut RngMode,
+    ) -> Vec<PeerGrant> {
+        let mut grants = self.allocate(dir, period_ms, rng);
+        for grant in &mut grants {
+            grant.bytes = self.clamp(grant.peer, dir, grant.bytes);
+            let bytes = grant.bytes;
+            self.each_band(grant.peer, dir, |band| band.reserve(bytes));
+        }
+        grants
+    }
+
+    fn each_band(&mut self, peer: PeerKey, dir: Direction, mut f: impl FnMut(&mut Band)) {
         let Some(peer) = self.peers.get_mut(&peer) else {
             return;
         };
-        peer.bands.get_mut(dir).consume(bytes, piece, now_ms);
+        f(peer.bands.get_mut(dir));
         if let Some(torrent) = self.torrents.get_mut(&peer.torrent) {
-            torrent.bands.get_mut(dir).consume(bytes, piece, now_ms);
+            f(torrent.bands.get_mut(dir));
             if let Some(group) = torrent.group.and_then(|index| self.groups.get_mut(index)) {
-                group.bands.get_mut(dir).consume(bytes, piece, now_ms);
+                f(group.bands.get_mut(dir));
             }
         }
-        self.bands.get_mut(dir).consume(bytes, piece, now_ms);
+        f(self.bands.get_mut(dir));
     }
 
     pub fn rates(&self, scope: BandwidthScope<'_>, dir: Direction, now_ms: i64) -> Option<Rates> {
@@ -228,47 +254,4 @@ fn shuffle(grants: &mut [PeerGrant], rng: &mut Xoshiro256) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::bandwidth::{Limits, TorrentBandwidth};
-
-    #[test]
-    fn backward_hour_step_keeps_rate_bounded() {
-        let mut h = History::default();
-        let t0 = 10_000_000i64;
-        for i in 0..4 {
-            h.add(t0 + i * 100, 1_000);
-        }
-        let back = t0 - 3_600_000;
-        for i in 0..50 {
-            h.add(back + i * 10, 1_000);
-        }
-        assert!(h.0.len() <= HISTORY_BUCKETS);
-        assert!(h.speed(back + 500) <= 50_000 / 2);
-    }
-
-    #[test]
-    fn allocate_refills_only_torrents_with_peers() {
-        let mut tree = BandwidthTree::default();
-        let limited = TorrentBandwidth {
-            limits: Limits {
-                download: Some(1_000),
-                upload: None,
-            },
-            ..Default::default()
-        };
-        let (busy, idle) = (TorrentKey(1), TorrentKey(2));
-        tree.put_torrent(busy, limited.clone());
-        tree.put_torrent(idle, limited);
-        assert!(tree.set_peer_torrent(PeerKey(1), busy));
-        let grants = tree.allocate(Direction::Download, 500, &mut RngMode::Seeded(1));
-        assert!(!grants.is_empty());
-        let left = |key| {
-            tree.torrents
-                .get(&key)
-                .map(|n| n.bands.get(Direction::Download).left)
-        };
-        assert_eq!(left(busy), Some(Some(500)));
-        assert_eq!(left(idle), Some(None));
-    }
-}
+mod tests;

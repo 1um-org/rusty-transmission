@@ -166,6 +166,16 @@ pub fn grant_bandwidth(
     mailbox.try_send(PeerIoCommand::Bandwidth { read, write })
 }
 
+pub fn grant_bandwidth_amount(
+    mailbox: &PeerIoMailbox,
+    read: u64,
+    write: u64,
+) -> Result<(), TrySendError<PeerIoCommand>> {
+    let read = usize::try_from(read).unwrap_or(usize::MAX);
+    let write = usize::try_from(write).unwrap_or(usize::MAX);
+    mailbox.try_send(PeerIoCommand::Bandwidth { read, write })
+}
+
 pub fn account_io(
     tree: &mut BandwidthTree,
     credit: &mut UploadCredit,

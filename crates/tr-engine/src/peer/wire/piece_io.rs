@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use tr_codec::CodecError;
+use tr_codec::bitfield::Bitfield;
 use tr_codec::geometry::BlockInfo;
 
 use crate::disk::cache::{BlockCache, BlockPool, BlockStorage};
@@ -140,6 +141,19 @@ impl PieceIo {
 
     pub fn cancel(&mut self, request: BlockRequest) -> bool {
         self.requests.remove(&request).is_some()
+    }
+
+    /// Drop only requests whose piece is no longer wanted; wanted requests keep their deadlines.
+    pub fn cancel_unwanted(&mut self, wanted: &Bitfield) -> Vec<BlockRequest> {
+        let mut dropped = Vec::new();
+        self.requests.retain(|request, _| {
+            let keep = wanted.test(request.piece as usize);
+            if !keep {
+                dropped.push(*request);
+            }
+            keep
+        });
+        dropped
     }
 
     /// The caller emits a Cancel for each expired request.
