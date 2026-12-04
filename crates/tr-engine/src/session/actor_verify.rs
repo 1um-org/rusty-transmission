@@ -3,6 +3,7 @@
 use tr_codec::wire::ltep::UtMetadata;
 
 use crate::disk::open_files::OpenFiles;
+
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
@@ -18,7 +19,10 @@ use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
-    SessionActor, accepts_wire, actor_metadata::MetadataDiskDone, actor_persist::Completion,
+    SessionActor, accepts_wire,
+    actor_metadata::MetadataDiskDone,
+    actor_persist::Completion,
+    actor_work::{VerifyCompletion, VerifySlot, VerifyWork},
 };
 
 #[path = "actor_verify_post.rs"]
@@ -72,41 +76,12 @@ impl SessionActor {
     }
 }
 
-#[derive(Default)]
-pub(super) enum VerifySlot {
-    #[default]
-    Idle,
-    Running,
-    Paused(TorrentId, u64, Box<VerifyWork>),
-}
-
-pub(super) struct VerifyCompletion {
-    id: TorrentId,
-    generation: u64,
-    result: Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError>,
-}
-
-pub(super) struct VerifyWork {
-    target: VerifyTarget,
-    cursor: VerifyCursor,
-    files: OpenFiles,
-    buf: Vec<u8>,
-}
-
-impl VerifyWork {
-    fn chunk(mut self: Box<Self>) -> (Option<Box<Self>>, VerifyStep) {
-        let step = self
-            .cursor
-            .step_chunk(&self.target, &mut self.files, &mut self.buf);
-        (Some(self), step)
-    }
-}
-
 impl SessionActor {
     fn dispatch_verify<F>(
         &mut self,
         id: TorrentId,
         generation: u64,
+        progress: f64,
         job: F,
     ) -> Result<(), EngineError>
     where
@@ -120,7 +95,7 @@ impl SessionActor {
                 result: result.and_then(std::convert::identity),
             })
         })?;
-        self.work.verifying = VerifySlot::Running;
+        self.work.verifying = VerifySlot::Running(id, progress);
         Ok(())
     }
 
@@ -128,7 +103,7 @@ impl SessionActor {
         let Some((id, generation)) = self.inbox.state.torrents.verify.active() else {
             return Ok(());
         };
-        if matches!(self.work.verifying, VerifySlot::Running)
+        if matches!(self.work.verifying, VerifySlot::Running(..))
             || self.work.torrent_jobs.contains(&id)
             || self.inbox.state.cache.has_torrent_blocks(id.0)
         {
@@ -143,7 +118,8 @@ impl SessionActor {
                 self.work.verifying = VerifySlot::Paused(id, generation, work);
                 return Ok(());
             }
-            return self.dispatch_verify(id, generation, move || Ok(work.chunk()));
+            let progress = work.progress();
+            return self.dispatch_verify(id, generation, progress, move || Ok(work.chunk()));
         }
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return Ok(());
@@ -158,7 +134,7 @@ impl SessionActor {
             .metainfo
             .as_ref()
             .map_or_else(Vec::new, |m| m.pieces.clone());
-        self.dispatch_verify(id, generation, move || {
+        self.dispatch_verify(id, generation, 0.0, move || {
             let (layout, any_found) = open_layout_checked(spec, profile)?;
             if !any_found {
                 return Ok((None, VerifyStep::Finished));
@@ -254,7 +230,8 @@ impl SessionActor {
             if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
             } else {
-                let _ = self.dispatch_verify(id, vgen, move || Ok(work.chunk()));
+                let progress = work.progress();
+                let _ = self.dispatch_verify(id, vgen, progress, move || Ok(work.chunk()));
             }
         }
     }

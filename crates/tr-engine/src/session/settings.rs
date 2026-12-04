@@ -2,11 +2,9 @@
 
 use std::path::Path;
 
-use tr_codec::CodecError;
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::json::Value;
 use tr_codec::json::state_files::encode_settings;
-use tr_codec::settings_schema::{SettingType, SettingsSchema};
 
 use crate::bandwidth::{AltSpeedSettings, Direction, Limits};
 use crate::disk::lock::{ConfigLock, write_settings_atomic};
@@ -15,77 +13,16 @@ use crate::seams::{ClockMode, EnvMode};
 use crate::session::{EngineConfig, init::StartupState};
 use crate::torrent::queue::QueueConfig;
 
-pub const WRITABLE_KEYS: [&str; 52] = [
-    "alt_speed_down",
-    "alt_speed_enabled",
-    "alt_speed_time_begin",
-    "alt_speed_time_day",
-    "alt_speed_time_enabled",
-    "alt_speed_time_end",
-    "alt_speed_up",
-    "anti_brute_force_enabled",
-    "anti_brute_force_threshold",
-    "blocklist_enabled",
-    "blocklist_url",
-    "cache_size_mib",
-    "default_trackers",
-    "dht_enabled",
-    "download_dir",
-    "download_queue_enabled",
-    "download_queue_size",
-    "encryption",
-    "idle_seeding_limit",
-    "idle_seeding_limit_enabled",
-    "incomplete_dir",
-    "incomplete_dir_enabled",
-    "lpd_enabled",
-    "peer_limit_global",
-    "peer_limit_per_torrent",
-    "peer_port",
-    "peer_port_random_on_start",
-    "pex_enabled",
-    "port_forwarding_enabled",
-    "preferred_transports",
-    "queue_stalled_enabled",
-    "queue_stalled_minutes",
-    "rename_partial_files",
-    "reqq",
-    "seed_ratio_limit",
-    "seed_ratio_limited",
-    "seed_queue_enabled",
-    "seed_queue_size",
-    "sequential_download",
-    "speed_limit_down",
-    "speed_limit_down_enabled",
-    "speed_limit_up",
-    "speed_limit_up_enabled",
-    "start_added_torrents",
-    "trash_original_torrent_files",
-    "utp_enabled",
-    "script_torrent_added_enabled",
-    "script_torrent_added_filename",
-    "script_torrent_done_enabled",
-    "script_torrent_done_filename",
-    "script_torrent_done_seeding_enabled",
-    "script_torrent_done_seeding_filename",
-];
+pub use settings_validate::WRITABLE_KEYS;
+use settings_validate::{LOCKED, invalid, validate};
 
-const LOCKED: [&str; 10] = [
-    "dht_enabled",
-    "lpd_enabled",
-    "port_forwarding_enabled",
-    "blocklist_url",
-    "script_torrent_added_enabled",
-    "script_torrent_added_filename",
-    "script_torrent_done_enabled",
-    "script_torrent_done_filename",
-    "script_torrent_done_seeding_enabled",
-    "script_torrent_done_seeding_filename",
-];
+#[path = "settings_validate.rs"]
+mod settings_validate;
 
 pub struct SettingsChange {
     pub raw: Value,
     pub rebind: bool,
+    pub network_flags_changed: bool,
 }
 
 pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, EngineError> {
@@ -101,7 +38,7 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
             "session setting {key} is locked"
         )));
     }
-    let mut rebind = false;
+    let (mut rebind, mut network) = (false, false);
     for (name, value) in patch {
         if !WRITABLE_KEYS.contains(&name.as_str()) {
             continue;
@@ -119,6 +56,7 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
             config.roots.validate(path)?;
         }
         rebind |= key == "peer_port" && values.get(key) != Some(value);
+        network |= NETWORK_KEYS.contains(&key) && values.get(key) != Some(value);
         if key == "preferred_transports" && !patch.contains_key("utp_enabled") {
             let has_utp = value
                 .as_array()
@@ -127,44 +65,34 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
         }
         values.insert(key.to_owned(), value.clone());
     }
-    Ok(SettingsChange { raw, rebind })
+    Ok(SettingsChange {
+        raw,
+        rebind,
+        network_flags_changed: network,
+    })
 }
 
-fn validate(key: &str, value: &Value) -> bool {
-    let Some(spec) = SettingsSchema::canonical().lookup(key) else {
-        return false;
-    };
-    match key {
-        "peer_port" => {
-            return value
-                .as_u64()
-                .is_some_and(|port| (1..=65_535).contains(&port));
-        }
-        "encryption" => {
-            return matches!(value.as_str(), Some("allowed" | "preferred" | "required"));
-        }
-        "preferred_transports" => {
-            return value.as_array().is_some_and(|items| {
-                items
-                    .iter()
-                    .all(|value| matches!(value.as_str(), Some("tcp" | "utp")))
-            });
-        }
-        _ => {}
-    }
-    match spec.ty {
-        SettingType::Bool => value.is_boolean(),
-        SettingType::Uint => value.as_u64().is_some(),
-        SettingType::Int => value.as_i64().is_some(),
-        SettingType::Double => value.as_f64().is_some_and(f64::is_finite),
-        SettingType::Str => value.is_string(),
-        SettingType::StrOrNull => value.is_string() || value.is_null(),
-        SettingType::Array => value.is_array(),
-    }
+const NETWORK_KEYS: [&str; 6] = [
+    "dht_enabled",
+    "lpd_enabled",
+    "port_forwarding_enabled",
+    "peer_limit_global",
+    "peer_limit_per_torrent",
+    "upload_slots_per_torrent",
+];
+
+pub fn has_network_changes(prev: &Value, next: &Value) -> bool {
+    NETWORK_KEYS
+        .iter()
+        .any(|key| prev.get(key) != next.get(key))
 }
 
-fn invalid(key: &str) -> EngineError {
-    CodecError::Invalid(format!("invalid value for {key}")).into()
+pub fn peer_limit_per_torrent(raw: &Value) -> usize {
+    count(raw, "peer_limit_per_torrent", 50)
+}
+
+pub fn upload_slots_per_torrent(raw: &Value) -> usize {
+    count(raw, "upload_slots_per_torrent", 14)
 }
 
 pub fn normalize(raw: &mut Value) -> Result<(), EngineError> {

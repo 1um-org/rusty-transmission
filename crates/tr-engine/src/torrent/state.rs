@@ -58,6 +58,9 @@ pub struct TorrentFlags {
     pub local_error: Option<String>,
     pub last_active_mono_ms: Option<u64>,
     pub dnd_epoch: u64,
+    pub priority_epoch: u64,
+    pub finished_by_limit: bool,
+    pub pending_seq_from: Option<u32>,
 }
 
 impl TorrentFlags {
@@ -66,6 +69,9 @@ impl TorrentFlags {
     }
     pub fn bump_dnd(&mut self) {
         self.dnd_epoch = self.dnd_epoch.wrapping_add(1);
+    }
+    pub fn bump_priority(&mut self) {
+        self.priority_epoch = self.priority_epoch.wrapping_add(1);
     }
     /// Queue membership is runtime-only, so toggling it never dirties persisted state.
     pub fn set_is_queued(&mut self, _tor: &mut Torrent, queued: bool) {
@@ -127,6 +133,28 @@ impl TorrentEntry {
         out.paused = Some(!self.flags.start_when_stable);
         out.pieces = (!t.checked_pieces.is_empty()).then(|| t.checked_pieces.clone());
         out.blocks = (!t.completed_blocks.is_empty()).then(|| t.completed_blocks.clone());
+        let (start, now) = (self.date_started, unix_now());
+        if t.state == TorrentState::Running && start > 0 {
+            let done = out.done_date.unwrap_or_default();
+            let seed = if done == 0 {
+                0
+            } else {
+                now.saturating_sub(done.max(start))
+            };
+            let down = match done {
+                0 => now.saturating_sub(start),
+                d if d > start => d.saturating_sub(start),
+                _ => 0,
+            };
+            for (dst, delta) in [
+                (&mut out.seconds_downloading, down),
+                (&mut out.seconds_seeding, seed),
+            ] {
+                if delta > 0 {
+                    *dst = Some(dst.unwrap_or(0).saturating_add(delta as u64));
+                }
+            }
+        }
         out
     }
 
@@ -227,6 +255,14 @@ impl TorrentEntry {
             idle_secs,
         }
     }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+        .unwrap_or(0)
 }
 
 fn elapsed_ms(i: Instant) -> u64 {

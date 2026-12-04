@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
+use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::Reply;
@@ -15,6 +16,7 @@ use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket
 use crate::session::on_io::ReadyLayout;
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::TorrentId;
+use crate::torrent::verify::{VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::actor_fetch::HttpWork;
 use super::actor_persist::SaveCompletion;
@@ -51,7 +53,7 @@ pub(super) enum Completion {
         BlockRequest,
         Result<bytes::Bytes, EngineError>,
     ),
-    Verify(super::actor_verify::VerifyCompletion),
+    Verify(VerifyCompletion),
     ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
     Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
     VerifiedPaths(TorrentId),
@@ -79,7 +81,7 @@ pub(super) struct Work {
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     pub(super) pending_move_torrents: BTreeSet<TorrentId>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
-    pub(super) verifying: super::actor_verify::VerifySlot,
+    pub(super) verifying: VerifySlot,
     pub(super) saving: bool,
     pub(super) pool_throttled: bool,
     pub(super) disk_flush: Option<tokio::time::Instant>,
@@ -185,6 +187,52 @@ impl Work {
             Ok(())
         } else {
             Err(busy("session work queue is full"))
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) enum VerifySlot {
+    #[default]
+    Idle,
+    Running(TorrentId, f64),
+    Paused(TorrentId, u64, Box<VerifyWork>),
+}
+
+pub(super) struct VerifyCompletion {
+    pub(super) id: TorrentId,
+    pub(super) generation: u64,
+    pub(super) result: Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError>,
+}
+
+pub(super) struct VerifyWork {
+    pub(super) target: VerifyTarget,
+    pub(super) cursor: VerifyCursor,
+    pub(super) files: OpenFiles,
+    pub(super) buf: Vec<u8>,
+}
+
+impl VerifyWork {
+    pub(super) fn chunk(mut self: Box<Self>) -> (Option<Box<Self>>, VerifyStep) {
+        let step = self
+            .cursor
+            .step_chunk(&self.target, &mut self.files, &mut self.buf);
+        (Some(self), step)
+    }
+}
+
+impl VerifyWork {
+    pub(super) fn progress(&self) -> f64 {
+        self.cursor.progress(&self.target)
+    }
+}
+
+impl VerifySlot {
+    pub(super) fn progress(&self, id: TorrentId) -> f64 {
+        match self {
+            Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
+            Self::Paused(pid, _, work) if *pid == id => work.progress().clamp(0.0, 1.0),
+            _ => 0.0,
         }
     }
 }

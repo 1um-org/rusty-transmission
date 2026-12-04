@@ -89,6 +89,10 @@ impl SessionActor {
         };
         let change = settings::SettingsChange {
             rebind: config.raw_settings.get("peer_port") != prior.raw_settings.get("peer_port"),
+            network_flags_changed: settings::has_network_changes(
+                &prior.raw_settings,
+                &config.raw_settings,
+            ),
             raw: config.raw_settings.clone(),
         };
         // Submit first so a busy pool rejects the reload before any state mutates.

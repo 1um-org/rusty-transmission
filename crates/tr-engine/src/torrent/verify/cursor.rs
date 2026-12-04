@@ -56,6 +56,17 @@ impl VerifyCursor {
         Self::default()
     }
 
+    pub fn progress(&self, tgt: &VerifyTarget) -> f64 {
+        let total = tgt.blocks.total_size();
+        if self.piece >= tgt.blocks.piece_count() {
+            1.0
+        } else if total > 0 {
+            (self.global_offset as f64 / total as f64).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
     pub fn step_chunk(
         &mut self,
         tgt: &VerifyTarget,

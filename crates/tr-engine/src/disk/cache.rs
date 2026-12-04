@@ -138,6 +138,13 @@ impl BlockCache {
         self.flush_keys(pool, keys, store)
     }
 
+    pub(crate) fn torrent_block_indices(&self, id: u64) -> Vec<u32> {
+        self.blocks
+            .range((id, 0)..=(id, u32::MAX))
+            .map(|(key, _)| key.1)
+            .collect()
+    }
+
     /// Transfers all cached blocks for one torrent without changing their pool charge.
     pub(crate) fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
         let keys = self.torrent_keys(torrent_id);
