@@ -2,6 +2,8 @@
 
 use std::path::{Component, Path};
 
+use nix::sys::stat::SFlag;
+
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -62,10 +64,18 @@ fn probe_one(root: &str, rel: &Path, suffix: &str, profile: PrivacyProfile) -> P
     let mut name = last.to_os_string();
     name.push(suffix);
     match dir.stat_entry(&name, !profile.is_strict()) {
-        Ok(stat) => Probe::Found(DiskFile::Found {
-            len: u64::try_from(stat.st_size).unwrap_or(0),
-            mtime: stat.st_mtime,
-        }),
+        Ok(stat) => {
+            // Only a plain regular file counts; strict mode also rejects multi-hardlinks.
+            if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG
+                || (profile.is_strict() && stat.st_nlink > 1)
+            {
+                return Probe::Absent;
+            }
+            Probe::Found(DiskFile::Found {
+                len: u64::try_from(stat.st_size).unwrap_or(0),
+                mtime: stat.st_mtime,
+            })
+        }
         Err(error) => classify(&error),
     }
 }
