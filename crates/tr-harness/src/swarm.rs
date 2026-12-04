@@ -170,7 +170,6 @@ impl Data {
         let shape = match trace {
             Trace::Payload(shape) => shape,
             Trace::Limit(_) => Payload::Rate,
-            Trace::Webseed(false) => Payload::One,
             Trace::Webseed(true) => Payload::Multi,
             _ => Payload::One,
         };
@@ -214,9 +213,8 @@ impl Data {
         if !piece.is_empty() {
             pieces.push(sha1_digest(&piece));
         }
-        let announce = tracker(kind, trace);
         let mut list = AnnounceList::new();
-        if let Some(announce) = announce {
+        if let Some(announce) = tracker(kind, trace) {
             list.add(&announce, 0);
         }
         let webseeds = match trace {

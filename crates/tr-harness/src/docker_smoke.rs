@@ -109,8 +109,10 @@ pub fn run() -> Result<()> {
         &["--env", "TR_SETTING_RPC_BIND_ADDRESS=unix:/config/rpc.sock"],
         &[],
     )?;
+    // The image has no unix-socket client, so a session_get over the socket is not possible here.
     ensure(
-        docker(&["exec", &unix, "stat", "-c", "%a", "/config/rpc.sock"])? == "750",
+        docker(&["exec", &unix, "test", "-S", "/config/rpc.sock"]).is_ok()
+            && docker(&["exec", &unix, "stat", "-c", "%a", "/config/rpc.sock"])? == "750",
         "Unix RPC socket mode mismatch",
     )?;
     remove(&unix)?;
