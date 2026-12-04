@@ -214,6 +214,13 @@ impl TorrentCommands<'_> {
                     let hash = entry.torrent.info_hash;
                     commands.state.magnets.remove(&hash);
                     commands.state.bandwidth.remove_torrent(id.into());
+                    if entry.torrent.state == crate::torrent::TorrentState::Running {
+                        commands.discovery.announcer.queue_event(
+                            hash,
+                            crate::discovery::announcer::AnnounceEvent::Stopped,
+                            now,
+                        );
+                    }
                     commands.discovery.announcer.remove(hash);
                     if let Some(id) = rpc_id(id) {
                         events.push(EngineEvent::TorrentRemoved(id));

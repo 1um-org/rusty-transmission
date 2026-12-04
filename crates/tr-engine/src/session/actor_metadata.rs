@@ -21,6 +21,8 @@ use super::actor_peer::torrent_changed;
 use super::actor_persist::Completion;
 use super::{SessionActor, accepts_wire};
 
+#[path = "actor_metadata_fail.rs"]
+mod fail;
 #[path = "actor_metadata_retry.rs"]
 mod retry;
 
@@ -138,7 +140,8 @@ impl SessionActor {
             Ok(metainfo) => metainfo,
             Err(error) => {
                 log::debug!("metadata installation failed: {error}");
-                if download.reset().is_ok() {
+                let abandoned = self.note_metadata_failure(key, &error);
+                if !abandoned && download.reset().is_ok() {
                     self.network
                         .metadata
                         .insert(key.torrent, (key.size, download));
@@ -163,6 +166,7 @@ impl SessionActor {
             return;
         }
         entry.resume.name = Some(name);
+        fail::on_installed(entry);
         let now = self.inbox.seams.clock.now_unix();
         entry.mark_edited(now);
         let done = is_complete(&entry.torrent);

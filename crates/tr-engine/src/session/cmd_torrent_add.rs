@@ -2,17 +2,17 @@
 
 use std::path::Path;
 
-use tr_codec::json::Value;
-use tr_codec::metainfo::{MagnetMetainfo, TorrentMetainfo, parse_torrent};
-use tr_codec::{CodecError, InfoHash};
-
 use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::{EngineError, TorrentError};
 use crate::session::{scripts, settings};
 use crate::torrent::TorrentState;
 use crate::torrent::lifecycle::AddTorrentParams;
 use crate::torrent::state::TorrentEntry;
+use tr_codec::json::Value;
+use tr_codec::metainfo::{MagnetMetainfo, TorrentMetainfo};
+use tr_codec::{CodecError, InfoHash};
 
+use super::cmd_torrent_add_split::split_v1;
 use super::cmd_torrent_set::set_bandwidth;
 use super::cmd_torrent_source::{AddRequest, AddSource, FileOptions, labels, number, priority};
 use super::{
@@ -85,11 +85,7 @@ impl TorrentCommands<'_> {
             }
             .into());
         }
-        let metadata = if magnet.is_none() {
-            Some(parse_torrent(&bytes)?)
-        } else {
-            None
-        };
+        let (metadata, magnet) = split_v1(magnet, &bytes)?;
         let hash = metadata
             .as_ref()
             .and_then(|meta| meta.info_hash)
@@ -212,8 +208,12 @@ impl TorrentCommands<'_> {
         entry.resume.labels = labels;
         entry.resume.max_peers = peer_limit;
         entry.resume.sequential_download = sequential_download;
-        entry.resume.sequential_download_from_piece =
-            sequential_piece.filter(|piece| *piece < entry.torrent.blocks.piece_count());
+        let count = entry.torrent.blocks.piece_count();
+        if entry.torrent.has_metadata() {
+            entry.resume.sequential_download_from_piece = sequential_piece.filter(|p| *p < count);
+        } else {
+            entry.flags.pending_seq_from = sequential_piece;
+        }
         entry.resume.bandwidth_priority = priority;
         if let Some(magnet) = &magnet
             && !magnet.name.is_empty()

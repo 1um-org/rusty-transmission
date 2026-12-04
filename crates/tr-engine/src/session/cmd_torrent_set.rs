@@ -76,10 +76,9 @@ impl TorrentCommands<'_> {
                         }
                     }
                 }
-                if let Some(error) = first_error {
-                    return Ok(TorrentReply::changed(changed).with_error(Some(error)));
-                }
-                commands.set(&args)
+                // Non-tracker fields still apply to every selected torrent; a tracker
+                // persistence failure is reported alongside instead of dropping them.
+                Ok(commands.set(&args)?.with_error(first_error))
             })
         });
         Ok(TorrentDiskPlan {
@@ -120,6 +119,7 @@ impl TorrentCommands<'_> {
             }
             let resume = &mut entry.resume;
             if let Some(group) = args.get("group").and_then(Value::as_str) {
+                let group = group.trim();
                 resume.group = (!group.is_empty()).then(|| group.to_owned());
             }
             if let Some(labels) = &labels {
@@ -213,7 +213,7 @@ fn defaults(config: &EngineConfig) -> SessionLimitValues {
         download_bps: settings::number(raw, "speed_limit_down", 100).saturating_mul(1000),
         upload_bps: settings::number(raw, "speed_limit_up", 100).saturating_mul(1000),
         seed_ratio: raw
-            .get("seed_ratio_limit")
+            .get("ratio_limit")
             .and_then(Value::as_f64)
             .unwrap_or(2.0),
         seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))

@@ -25,6 +25,8 @@ use super::{EngineConfig, EngineEvent, TorrentAction};
 
 #[path = "cmd_torrent_add.rs"]
 mod cmd_torrent_add;
+#[path = "cmd_torrent_add_split.rs"]
+mod cmd_torrent_add_split;
 #[path = "cmd_torrent_move.rs"]
 mod cmd_torrent_move;
 #[path = "cmd_torrent_set.rs"]

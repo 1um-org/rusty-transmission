@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use bytes::Bytes;
+use nix::unistd::{UnlinkatFlags, unlinkat};
 use tr_codec::geometry::BlockInfo;
 use tr_codec::metainfo::TorrentMetainfo;
 use tr_codec::resume::resume_filename;
@@ -201,7 +202,7 @@ fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), Engin
             continue;
         };
         validate_storage(config, &base)?;
-        let mut dir = ConfinedDir::open_root(base, profile)?;
+        let mut dir = ConfinedDir::open_root(&base, profile)?;
         let parent = path
             .parent()
             .ok_or_else(|| invalid("missing file parent"))?;
@@ -215,8 +216,34 @@ fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), Engin
             .file_name()
             .ok_or_else(|| invalid("missing file name"))?;
         unlink_if_exists(&dir, Path::new(name))?;
+        prune_parents(config.profile, &base, parent);
     }
     Ok(())
+}
+
+/// Remove now-empty torrent subdirectories, deepest first, never the root itself.
+fn prune_parents(profile: PrivacyProfile, base: &Path, parent: &Path) {
+    let names: Vec<_> = parent.components().collect();
+    for depth in (1..=names.len()).rev() {
+        let Ok(mut dir) = ConfinedDir::open_root(base, profile) else {
+            return;
+        };
+        for component in names.iter().take(depth.saturating_sub(1)) {
+            let Component::Normal(name) = component else {
+                return;
+            };
+            match dir.open_subdir(name, profile) {
+                Ok(next) => dir = next,
+                Err(_) => return,
+            }
+        }
+        let Some(Component::Normal(leaf)) = names.get(depth.saturating_sub(1)) else {
+            return;
+        };
+        if unlinkat(&dir, *leaf, UnlinkatFlags::RemoveDir).is_err() {
+            return;
+        }
+    }
 }
 
 fn unlink_if_exists(dir: &ConfinedDir, name: &Path) -> Result<(), EngineError> {

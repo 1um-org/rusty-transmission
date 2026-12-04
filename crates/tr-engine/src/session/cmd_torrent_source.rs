@@ -191,10 +191,10 @@ pub(super) fn labels(args: &Value) -> Result<Option<Vec<String>>, EngineError> {
         .ok_or_else(|| invalid("labels must be an array"))?;
     let mut labels = Vec::new();
     for value in values {
-        let label = value.as_str().map(str::trim);
-        let Some(label) = label else {
-            continue;
-        };
+        let label = value
+            .as_str()
+            .map(str::trim)
+            .ok_or_else(|| invalid("labels must be strings"))?;
         if label.is_empty() || label.contains(',') {
             return Err(invalid("invalid label"));
         }
@@ -253,9 +253,14 @@ impl FileOptions {
     pub(super) fn apply(self, entry: &mut TorrentEntry) -> Result<(), TorrentError> {
         for (edit, files) in self.0 {
             match edit {
-                FileEdit::Wanted(wanted) => set_files_wanted(entry, &files, wanted)?,
-                FileEdit::Priority(priority) => set_file_priorities(entry, &files, priority)?,
-            };
+                FileEdit::Wanted(wanted) => {
+                    set_files_wanted(entry, &files, wanted)?;
+                }
+                FileEdit::Priority(priority) => {
+                    set_file_priorities(entry, &files, priority)?;
+                    entry.flags.bump_priority();
+                }
+            }
         }
         Ok(())
     }

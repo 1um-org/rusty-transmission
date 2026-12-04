@@ -61,6 +61,7 @@ pub struct TorrentFlags {
     pub priority_epoch: u64,
     pub finished_by_limit: bool,
     pub pending_seq_from: Option<u32>,
+    pub metadata_failures: u8,
 }
 
 impl TorrentFlags {
