@@ -115,6 +115,7 @@ impl TorrentCommands<'_> {
             if wanted_pieces_mask(entry) != before {
                 // DND changed: persist it. The `TorrentChanged` event emitted below is the hook
                 // the H2 Gate uses to run `sync_peer_dnd` (interest/requests follow the mask).
+                entry.flags.bump_dnd();
                 entry.flags.mark_dirty(&mut entry.torrent);
             }
             let resume = &mut entry.resume;

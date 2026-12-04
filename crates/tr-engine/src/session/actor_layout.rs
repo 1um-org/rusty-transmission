@@ -117,6 +117,7 @@ impl SessionActor {
                 && !self.work.torrent_jobs.contains(&id)
                 && let Ok(layout) = result
             {
+                self.fail_if_no_data(id, &layout);
                 self.network.layouts.insert(id, layout);
                 let (opts, now) = (self.wire_options(), self.now_utp());
                 for p in self.network.book.torrent_peers(id).to_vec() {
@@ -125,5 +126,24 @@ impl SessionActor {
             }
         }
         self.pump_layouts();
+    }
+
+    /// A running torrent with recorded progress but no files on disk must stop, not seed zeroes.
+    fn fail_if_no_data(&mut self, id: TorrentId, layout: &ReadyLayout) {
+        let now = self.inbox.seams.clock.now_unix();
+        let cached = self.inbox.state.cache.has_torrent_blocks(id.0);
+        let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
+            return;
+        };
+        let running = entry.torrent.state == crate::torrent::TorrentState::Running;
+        if running && !cached && !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
+            crate::session::io_faults::record_io_fault(
+                entry,
+                crate::session::io_faults::IoFault::Read,
+                "No data found!",
+                now,
+            );
+            self.touch_view();
+        }
     }
 }

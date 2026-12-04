@@ -18,19 +18,21 @@ pub(in crate::session) struct ReadyLayout {
     pub(in crate::session) file_pieces: FilePieceMap,
     pub(in crate::session) paths: Vec<PathBuf>,
     pub(in crate::session) preallocation: Preallocation,
+    pub(in crate::session) any_found: bool,
 }
 
 pub(in crate::session) fn resolve_layout(
     spec: LayoutSpec,
     profile: PrivacyProfile,
 ) -> Result<ReadyLayout, EngineError> {
-    let (root_path, l, _) = resolve_with_root(spec, profile)?;
+    let (root_path, l, any_found) = resolve_with_root(spec, profile)?;
     let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
     Ok(ReadyLayout {
         root_path,
         file_pieces,
         paths,
         preallocation,
+        any_found,
     })
 }
 

@@ -129,7 +129,10 @@ impl SessionActor {
         };
         if matches!(self.work.verifying, VerifySlot::Running)
             || self.work.torrent_jobs.contains(&id)
+            || self.inbox.state.cache.has_torrent_blocks(id.0)
         {
+            // Cached blocks must reach disk first or verify would hash them as missing;
+            // the periodic tick retries once the cache is drained.
             return Ok(());
         }
         if let VerifySlot::Paused(pid, pgen, work) = std::mem::take(&mut self.work.verifying)
@@ -213,13 +216,28 @@ impl SessionActor {
             self.touch_view();
         }
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
-            let _ = on_verify_result(
+            let finished = on_verify_result(
                 &mut self.inbox.state.torrents,
                 id,
                 vgen,
                 VerifyResult::Finished,
                 now,
             );
+            let running = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .filter(|e| e.torrent.state == crate::torrent::TorrentState::Running)
+                .map(|e| e.torrent.info_hash);
+            if let (Ok(true), Some(hash)) = (finished, running) {
+                let started = crate::discovery::announcer::AnnounceEvent::Started;
+                self.network
+                    .discovery
+                    .announcer
+                    .queue_event(hash, started, now);
+            }
             self.refresh_verified_paths(id, now);
             self.promote_queued(now);
             self.touch_view();

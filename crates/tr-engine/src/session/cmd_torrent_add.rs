@@ -220,7 +220,10 @@ impl TorrentCommands<'_> {
         {
             entry.resume.name = Some(magnet.name.clone());
         }
-        file_opts.apply(entry).map_err(command_error)?;
+        if let Err(error) = file_opts.apply(entry) {
+            let _ = self.state.torrents.remove(id, false, now);
+            return Err(command_error(error));
+        }
         entry.mark_edited(now);
         set_bandwidth(&mut self.state.bandwidth, entry, self.config);
         self.state.stats.add_file_created();

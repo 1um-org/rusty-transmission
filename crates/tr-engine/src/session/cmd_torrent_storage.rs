@@ -63,6 +63,8 @@ impl TorrentCommands<'_> {
                         entry.mark_edited(now);
                         commands.state.open_files.close_torrent(id.0);
                     }
+                    // Re-verify against the new path instead of seeding zeroes.
+                    let _ = commands.state.torrents.request_verify(*id, now);
                 }
                 Ok(TorrentReply::changed(selected))
             })
