@@ -155,6 +155,9 @@ impl SessionActor {
     }
 
     pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
+        if self.inbox.state.blocks.used_bytes() >= self.wire_pool_ceiling() {
+            return None;
+        }
         let layouts = &self.network.layouts;
         let torrents = &self.inbox.state.torrents.torrents;
         self.work

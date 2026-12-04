@@ -43,6 +43,7 @@ impl SessionActor {
         self.network.local.seed_cursor = (slice.len() == SEED_SCAN_PER_CALL)
             .then(|| slice.last().copied())
             .flatten();
+        let mono = self.now_utp();
         for id in slice {
             let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
                 continue;
@@ -51,7 +52,7 @@ impl SessionActor {
                 continue;
             }
             let size = entry.torrent.blocks.total_size();
-            let state = entry.seed_limit_state(false, true, size, now_unix, None);
+            let state = entry.seed_limit_state(false, true, size, now_unix, Some(mono));
             if entry
                 .limits(defaults)
                 .stop_seed_reason(ratio, idle, state)

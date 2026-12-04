@@ -67,10 +67,12 @@ impl SessionActor {
             self.disconnect(peer);
         }
         let mut old = std::mem::replace(&mut self.network, next);
+        // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
+        old.discovery.announcer.abort_udp_in_flight();
+        old.tracker_jobs.clear();
         let net = &mut self.network;
         net.layouts = take(&mut old.layouts);
         net.metadata = take(&mut old.metadata);
-        net.tracker_jobs = take(&mut old.tracker_jobs);
         net.active_webseeds = take(&mut old.active_webseeds);
         net.layout_queue = std::mem::replace(
             &mut old.layout_queue,

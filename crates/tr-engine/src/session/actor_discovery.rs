@@ -287,14 +287,11 @@ impl SessionActor {
         }
     }
     pub(super) fn finish_ip(&mut self, port: Port, query: IpQuery, status: u16, bytes: &[u8]) {
-        if self.network.port != Some(port) {
-            return;
-        }
         let now = self.inbox.seams.clock.now_unix();
-        let _ = self
-            .network
-            .discovery
-            .ip_cache
-            .finish_query(query, status, bytes, now);
+        let cache = &mut self.network.discovery.ip_cache;
+        if self.network.port != Some(port) {
+            return cache.abort_pending(query);
+        }
+        let _ = cache.finish_query(query, status, bytes, now);
     }
 }
