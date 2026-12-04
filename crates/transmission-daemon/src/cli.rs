@@ -123,7 +123,7 @@ impl Cli {
                     self.set(key, true);
                 }
             }
-            Numeric(key, kind) => self.number(key, kind, arg),
+            Numeric(key, kind) => return self.number(key, kind, arg),
             Level => {
                 if let Some(level) = ["off", "critical", "error", "warn", "info", "debug", "trace"]
                     .iter()
@@ -145,21 +145,28 @@ impl Cli {
         Ok(())
     }
 
-    fn number(&mut self, key: &'static str, kind: Number, arg: &str) {
+    fn number(&mut self, key: &'static str, kind: Number, arg: &str) -> Result<(), CliError> {
+        let invalid = || CliError::Invalid(key);
         let value = match kind {
-            Port => arg.parse::<u16>().ok().map(Value::from),
-            Count => arg.parse::<i64>().ok().filter(|&n| n >= 0).map(Value::from),
+            Port => Value::from(arg.parse::<u16>().map_err(|_| invalid())?),
+            Count => Value::from(
+                arg.parse::<i64>()
+                    .ok()
+                    .filter(|&n| n >= 0)
+                    .ok_or_else(invalid)?,
+            ),
             Ratio => {
-                self.set("ratio_limit_enabled", true);
-                arg.parse::<f64>()
+                let ratio = arg
+                    .parse::<f64>()
                     .ok()
                     .filter(|n| n.is_finite())
-                    .map(Value::from)
+                    .ok_or_else(invalid)?;
+                self.set("ratio_limit_enabled", true);
+                Value::from(ratio)
             }
         };
-        if let Some(value) = value {
-            self.set(key, value);
-        }
+        self.set(key, value);
+        Ok(())
     }
 
     pub fn profile(&self, env: &EnvMode) -> Result<PrivacyProfile, CliError> {
@@ -213,4 +220,20 @@ pub fn usage() -> String {
         let _ = writeln!(out, "  {short}--{}{argument}", flag.1);
     }
     out
+}
+
+#[cfg(test)]
+mod numeric_tests {
+    use super::*;
+
+    #[test]
+    fn invalid_numeric_flags_are_errors() {
+        for args in [["-p", "x"], ["-p", "70000"], ["-L", "-1"], ["-gsr", "nan"]] {
+            assert!(
+                matches!(Cli::parse(args), Err(CliError::Invalid(_))),
+                "{args:?}"
+            );
+        }
+        assert!(Cli::parse(["-p", "51413"]).is_ok());
+    }
 }

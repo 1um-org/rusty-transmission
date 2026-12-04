@@ -160,3 +160,47 @@ async fn busy_status_and_response_only_gzip() -> TestResult {
     assert_eq!(long.get("nonfinite"), Some(&Value::Null));
     Ok(())
 }
+
+#[tokio::test]
+async fn large_body_parses_off_reactor_once() {
+    let pad = "x".repeat(1024 * 1024 + 16);
+    let body = format!(r#"{{"method":"session-get","arguments":{{"pad":"{pad}"}}}}"#);
+    let mut calls = 0usize;
+    let response = dispatch::dispatch_with(body.as_bytes(), false, |_, _| {
+        calls += 1;
+        async { Ok(Value::Null) }
+    })
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(calls, 1);
+}
+
+fn padded(method: &str, len: usize) -> String {
+    let pad = "A".repeat(len);
+    format!(r#"{{"method":"{method}","arguments":{{"metainfo":"{pad}"}}}}"#)
+}
+
+#[tokio::test]
+async fn large_body_is_parsed_once_off_reactor_and_classified() -> TestResult {
+    let body = padded("torrent-get", 2 * 1024 * 1024);
+    let parsed = dispatch::parse_and_enforce(body.as_bytes()).await;
+    assert!(matches!(parsed, Ok(Ok(Value::Object(_)))));
+    let over = padded("torrent-get", codec::BODY_LIMIT + 10);
+    let parsed = dispatch::parse_and_enforce(over.as_bytes()).await;
+    assert_eq!(parsed.err(), Some(StatusCode::PAYLOAD_TOO_LARGE));
+    let add = padded("torrent-add", codec::BODY_LIMIT + 10);
+    assert!(matches!(
+        dispatch::parse_and_enforce(add.as_bytes()).await,
+        Ok(Ok(_))
+    ));
+    let junk = vec![b'['; codec::BODY_LIMIT + 1];
+    assert_eq!(
+        dispatch::parse_and_enforce(&junk).await.err(),
+        Some(StatusCode::PAYLOAD_TOO_LARGE)
+    );
+    assert!(codec::value_is_torrent_add(
+        &json!([{"method":"torrent_add"}])
+    ));
+    assert!(!codec::value_is_torrent_add(&json!([])));
+    Ok(())
+}

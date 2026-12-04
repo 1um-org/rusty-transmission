@@ -15,6 +15,23 @@ mod rpc_gate_tests;
 
 pub use server::BoundRpcServer;
 
+/// Live updater for the gate's anti-brute-force threshold.
+#[derive(Clone)]
+pub struct AntiBruteForce(gate::Gate);
+
+impl AntiBruteForce {
+    pub fn apply(&self, settings: &RpcSettings) {
+        self.0.set_anti_brute_force(
+            settings.anti_brute_force_enabled,
+            settings.anti_brute_force_threshold,
+        );
+    }
+
+    pub fn set(&self, enabled: bool, threshold: u64) {
+        self.0.set_anti_brute_force(enabled, threshold);
+    }
+}
+
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -119,7 +136,7 @@ impl RpcSettings {
             host_whitelist_enabled: flag("rpc_host_whitelist_enabled", true)?,
             host_whitelist: get("rpc_host_whitelist", "")?.into(),
             anti_brute_force_enabled: flag("anti_brute_force_enabled", false)?,
-            anti_brute_force_threshold: uint("anti_brute_force_threshold", 100)?,
+            anti_brute_force_threshold: uint("anti_brute_force_threshold", 100)?.max(1),
         })
     }
 }

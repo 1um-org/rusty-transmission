@@ -137,6 +137,25 @@ fn auth_challenge_precedes_redirect_and_success_resets_failure_count() -> TestRe
     Ok(())
 }
 
+#[test]
+fn live_anti_brute_force_update_clamps_zero_threshold_to_one() -> TestResult {
+    let password = tr_codec::crypto::ssha1::hash_with_salt("pass", "testSalt");
+    let (gate, _clock) = gate(json!({
+        "rpc_authentication_required":true, "rpc_username":"user", "rpc_password":password,
+        "anti_brute_force_enabled":false, "rpc_whitelist_enabled":false
+    }))?;
+    gate.set_anti_brute_force(true, 0);
+    let peer = RequestPeer::Tcp("192.0.2.21".parse()?);
+    let mut probe = request(Method::POST, "/transmission/rpc", "localhost")?;
+    probe.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_static("Basic ZmFrZTp3cm9uZw=="),
+    );
+    denied(&gate, peer, &probe, StatusCode::UNAUTHORIZED)?;
+    denied(&gate, peer, &probe, StatusCode::FORBIDDEN)?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn path_host_csrf_and_method_stage_order() -> TestResult {
     let (gate, clock) = gate(json!({

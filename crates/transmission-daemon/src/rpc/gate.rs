@@ -23,6 +23,8 @@ use super::auth::{Attempts, Credentials};
 use super::csrf::{self, RPC_VERSION, SESSION_ID, Tokens};
 
 mod date;
+#[cfg(test)]
+mod tests;
 
 use date::http_date;
 
@@ -111,6 +113,13 @@ impl Gate {
         headers.insert(DATE, http_date(self.clock.now_unix()));
     }
 
+    /// Applies new anti-brute-force settings to the live gate.
+    pub(super) fn set_anti_brute_force(&self, enabled: bool, threshold: u64) {
+        if let Ok(mut state) = self.state.lock() {
+            state.attempt_threshold = enabled.then_some(threshold.max(1));
+        }
+    }
+
     pub(super) fn session_id(&self) -> Result<HeaderValue, EngineError> {
         let now = self.clock.now_unix();
         let mut state = self
@@ -151,6 +160,9 @@ impl State {
             return Some(html(StatusCode::NOT_IMPLEMENTED, ""));
         }
 
+        if method == Method::OPTIONS {
+            return Some(preflight());
+        }
         let headers = request.headers();
         if let Some(credentials) = &self.credentials
             && !credentials.allows(headers)
@@ -169,9 +181,6 @@ impl State {
         }
         if let Some(address) = address {
             self.attempts.succeeded(address);
-        }
-        if method == Method::OPTIONS {
-            return Some(preflight());
         }
 
         let location = request

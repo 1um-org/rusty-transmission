@@ -71,23 +71,23 @@ where
     read_body_capped(body, BODY_LIMIT).await
 }
 
-/// True when `body` names `torrent-add` / `torrent_add` (single or batch).
-pub(crate) fn is_torrent_add(body: &[u8]) -> bool {
-    #[derive(serde::Deserialize)]
-    struct Call {
-        method: Option<String>,
-    }
-    let named = |call: &Call| matches!(call.method.as_deref(), Some("torrent-add" | "torrent_add"));
-    match serde_json::from_slice::<Call>(body) {
-        Ok(call) => named(&call),
-        Err(_) => serde_json::from_slice::<Vec<Call>>(body)
-            .is_ok_and(|calls| !calls.is_empty() && calls.iter().all(named)),
+/// True when the parsed `value` names `torrent-add` / `torrent_add` (single or batch).
+pub(crate) fn value_is_torrent_add(value: &Value) -> bool {
+    let named = |call: &Value| {
+        matches!(
+            call.get("method").and_then(Value::as_str),
+            Some("torrent-add" | "torrent_add")
+        )
+    };
+    match value {
+        Value::Array(calls) => !calls.is_empty() && calls.iter().all(named),
+        other => named(other),
     }
 }
 
-/// Enforces the 32 MiB default unless the body is a `torrent-add` (48 MiB).
-pub(crate) fn enforce_body_class(body: &[u8]) -> Result<(), StatusCode> {
-    if body.len() > BODY_LIMIT && !is_torrent_add(body) {
+/// Enforces the 32 MiB default unless the parsed body is a `torrent-add` (48 MiB).
+pub(crate) fn enforce_parsed<E>(len: usize, parsed: &Result<Value, E>) -> Result<(), StatusCode> {
+    if len > BODY_LIMIT && !parsed.as_ref().is_ok_and(value_is_torrent_add) {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
     Ok(())

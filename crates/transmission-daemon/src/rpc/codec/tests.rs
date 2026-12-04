@@ -74,7 +74,8 @@ fn torrent_add_cap_is_48_mib_and_others_32_mib() -> TestResult {
         } else {
             Err(StatusCode::PAYLOAD_TOO_LARGE)
         };
-        assert_eq!(enforce_body_class(body.as_bytes()), expected);
+        let parsed = serde_json::from_slice::<Value>(body.as_bytes());
+        assert_eq!(enforce_parsed(body.len(), &parsed), expected);
     }
     Ok(())
 }

@@ -80,6 +80,15 @@ impl Watchdir {
         Ok(())
     }
 
+    pub(crate) fn set_trash(&mut self, trash: bool) {
+        self.trash = trash;
+    }
+
+    #[cfg(test)]
+    pub(super) fn trash(&self) -> bool {
+        self.trash
+    }
+
     #[cfg(test)]
     pub(super) fn is_generic(&self) -> bool {
         matches!(self.backend, Backend::Poll(_))

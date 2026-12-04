@@ -19,7 +19,7 @@ use crate::DaemonError;
 use crate::rpc::codec::{self, HttpResponse};
 use crate::rpc::dispatch;
 use crate::rpc::gate::{Gate, RequestPeer};
-use crate::rpc::{MethodCtx, RpcBind, RpcServer, bind_failed};
+use crate::rpc::{AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed};
 
 mod bind;
 #[cfg(test)]
@@ -32,6 +32,7 @@ use timeout_io::TimeoutIo;
 const CONNECTION_LIMIT: usize = 64;
 const PER_IP_LIMIT: usize = 8;
 const HEADER_DEADLINE: Duration = Duration::from_secs(30);
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(8);
 
 /// A synchronously bound RPC listener ready to run on the current Tokio runtime.
@@ -87,7 +88,25 @@ fn release(per_ip: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
     }
 }
 
+/// Accept errors that must not kill the daemon (fd exhaustion, aborted handshakes).
+pub(super) fn is_transient_accept(error: &io::Error) -> bool {
+    const EMFILE: i32 = 24;
+    const ENFILE: i32 = 23;
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::WouldBlock
+            | io::ErrorKind::Interrupted
+    ) || matches!(error.raw_os_error(), Some(EMFILE | ENFILE))
+}
+
 impl BoundRpcServer {
+    /// Handle for live gate updates after `run` consumes the server.
+    pub fn anti_brute_force_handle(&self) -> AntiBruteForce {
+        AntiBruteForce(self.gate.clone())
+    }
+
     /// Runs blocking work (large reads, compression) off the single-threaded reactor.
     #[allow(clippy::disallowed_methods)]
     pub(crate) async fn run_blocking<T: Send + 'static>(
@@ -123,7 +142,15 @@ impl BoundRpcServer {
                     }
                 }
                 accepted = listener.accept(), if has_capacity(connections.len()) => {
-                    let accepted = accepted.map_err(DaemonError::BindFailed)?;
+                    let accepted = match accepted {
+                        Ok(accepted) => accepted,
+                        Err(error) if is_transient_accept(&error) => {
+                            log::warn!("RPC accept failed transiently: {error}");
+                            tokio::time::sleep(ACCEPT_BACKOFF).await;
+                            continue;
+                        }
+                        Err(error) => return Err(DaemonError::BindFailed(error)),
+                    };
                     let ip = match &accepted {
                         Accepted::Tcp(_, addr) => Some(addr.ip().to_canonical()),
                         Accepted::Unix(_) => None,
@@ -241,9 +268,7 @@ async fn serve_request(
         codec::empty(status)
     } else {
         let gzip = codec::accepts_gzip(request.headers());
-        let body = codec::read_body_capped(request.into_body(), codec::TORRENT_ADD_LIMIT)
-            .await
-            .and_then(|body| codec::enforce_body_class(&body).map(|()| body));
+        let body = codec::read_body_capped(request.into_body(), codec::TORRENT_ADD_LIMIT).await;
         match body {
             Ok(body) => {
                 let session = gate

@@ -56,3 +56,15 @@ async fn stalled_write_stays_pending_until_deadline_and_ready_writes_pass() -> i
     assert!(matches!(resumed.poll(&mut cx), Poll::Ready(Ok(2))));
     Ok(())
 }
+
+#[test]
+fn transient_accept_errors_are_classified() {
+    use super::is_transient_accept;
+    assert!(is_transient_accept(&io::Error::from_raw_os_error(24)));
+    assert!(is_transient_accept(&io::Error::from(
+        io::ErrorKind::ConnectionAborted
+    )));
+    assert!(!is_transient_accept(&io::Error::from(
+        io::ErrorKind::PermissionDenied
+    )));
+}

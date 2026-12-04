@@ -63,6 +63,34 @@ pub(super) async fn boot_load_torrents(
     handle.load_torrents(paused).await
 }
 
+/// Pushes live `session_set` changes (trash flag, anti-brute-force) into daemon-owned state.
+pub(super) async fn sync_session(
+    handle: &tr_engine::EngineHandle,
+    watcher: Option<&mut Watchdir>,
+    abf: &crate::rpc::AntiBruteForce,
+) {
+    let fields = [
+        "trash_original_torrent_files",
+        "anti_brute_force_enabled",
+        "anti_brute_force_threshold",
+    ]
+    .map(String::from)
+    .to_vec();
+    let Ok(session) = handle.session_get(Some(fields)).await else {
+        return;
+    };
+    let flag = |key: &str| session.get(key).and_then(serde_json::Value::as_bool);
+    if let (Some(w), Some(trash)) = (watcher, flag("trash_original_torrent_files")) {
+        w.set_trash(trash);
+    }
+    let threshold = session
+        .get("anti_brute_force_threshold")
+        .and_then(serde_json::Value::as_u64);
+    if let (Some(enabled), Some(threshold)) = (flag("anti_brute_force_enabled"), threshold) {
+        abf.set(enabled, threshold.max(1));
+    }
+}
+
 /// A zero-byte `settings.json` is a torn write; reload must not reset to defaults.
 pub(super) fn reject_empty_settings(directory: &Path) -> Result<(), DaemonError> {
     match std::fs::metadata(directory.join("settings.json")) {

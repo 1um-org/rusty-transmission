@@ -5,13 +5,13 @@ use std::{fs, io, path::Path};
 
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
-use tr_engine::{ConfigLock, Engine, EngineError, EngineSeams, EnvMode};
+use tr_engine::{ConfigLock, Engine, EngineError, EngineEvent, EngineSeams, EnvMode};
 use tr_engine::{acquire_config_lock, recover_settings_backup};
 
 use crate::DaemonError;
 use crate::cli::Cli;
 use crate::config_load::{LoadedConfig, config_load};
-use crate::rpc::{BoundRpcServer, MethodCtx, RpcServer, RpcShutdown};
+use crate::rpc::{AntiBruteForce, BoundRpcServer, MethodCtx, RpcServer, RpcShutdown};
 use crate::signals::{self, PidFile, SignalEvent, Signals};
 use crate::watchdir::Watchdir;
 
@@ -22,7 +22,7 @@ mod run_logging;
 
 use run_helper::{
     ReloadFuture, Reloaded, boot_load_torrents, close_engine, optional, reject_empty_settings,
-    start_paused, watch_with_logs,
+    start_paused, sync_session, watch_with_logs,
 };
 
 #[cfg(test)]
@@ -149,7 +149,10 @@ impl DaemonApp {
         } = rpc;
         let handle = engine.handle();
         let mut died = engine.died();
+        let mut events = engine.events();
+        let mut events_open = true;
         let mut tick = tokio::time::interval(LOG_INTERVAL);
+        let abf = server.anti_brute_force_handle();
         let rpc = server.run();
         tokio::pin!(rpc);
         let mut reload: Option<ReloadFuture<'_>> = None;
@@ -162,7 +165,7 @@ impl DaemonApp {
                         logs.reopen(self.cli.logfile.as_deref());
                         log::info!("Reloading settings");
                         signals::notify(&self.env, "RELOADING=1\nSTATUS=Reloading settings");
-                        reload = Some(Box::pin(self.reload(&engine)));
+                        reload = Some(Box::pin(self.reload(&engine, &abf)));
                     }
                     SignalEvent::Reload => {}
                 },
@@ -172,6 +175,14 @@ impl DaemonApp {
                         .unwrap_or_else(|| "Session reactor stopped".into());
                     break DriveExit::Stop(Err(EngineError::from(io::Error::other(reason)).into()));
                 }
+                event = events.recv(), if events_open => match event {
+                    Ok(EngineEvent::SessionChanged)
+                    | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        sync_session(&handle, watcher.as_mut(), &abf).await;
+                    }
+                    Ok(_) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => events_open = false,
+                },
                 result = &mut rpc => break DriveExit::RpcFinished(result),
                 result = optional(reload.as_mut().map(|reload| reload.as_mut())) => {
                     reload = None;
@@ -222,13 +233,14 @@ impl DaemonApp {
         }
     }
 
-    async fn reload(&self, engine: &Engine) -> Result<Reloaded, DaemonError> {
+    async fn reload(&self, engine: &Engine, abf: &AntiBruteForce) -> Result<Reloaded, DaemonError> {
         let directory = self.cli.config_path(&self.env);
         let profile = self.cli.profile(&self.env)?;
         recover_settings_backup(&directory, engine.config_lock(), profile)?;
         reject_empty_settings(&directory)?;
         let loaded = config_load(&directory, engine.config_lock(), &self.cli, &self.env)?;
         let watcher = Watchdir::from_config(&loaded.engine)?;
+        abf.apply(&loaded.rpc);
         let level = log_level(&loaded.engine);
         engine.handle().reload(loaded.engine).await?;
         Ok((level, watcher))

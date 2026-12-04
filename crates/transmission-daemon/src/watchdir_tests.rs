@@ -274,3 +274,17 @@ async fn cancelled_waits_preserve_the_retry_deadline() -> TestResult {
     close(engine).await;
     Ok(())
 }
+
+#[tokio::test]
+async fn set_trash_updates_live_watcher_flag() -> TestResult {
+    let fixture = Fixture::new("set-trash")?;
+    let config = fixture.config(COMPAT, true, false)?;
+    let mut watch = Watchdir::from_config(&config)?
+        .ok_or_else(|| io::Error::other("watchdir should be enabled"))?;
+    assert!(!watch.trash());
+    watch.set_trash(true);
+    assert!(watch.trash());
+    watch.set_trash(false);
+    assert!(!watch.trash());
+    Ok(())
+}

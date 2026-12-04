@@ -92,13 +92,46 @@ impl Reply {
     }
 }
 
+/// Bodies above this size are scanned and parsed off the reactor, once.
+const OFF_REACTOR_PARSE: usize = 1024 * 1024;
+
+type Parsed = Result<Value, Option<&'static str>>;
+
+/// One prescan + JSON parse (off-reactor above 1 MiB) plus the body-class check.
+pub(crate) async fn parse_and_enforce(bytes: &[u8]) -> Result<Parsed, StatusCode> {
+    let parsed = parse_body(bytes).await;
+    if bytes.len() > OFF_REACTOR_PARSE {
+        codec::enforce_parsed(bytes.len(), &parsed)?;
+    }
+    Ok(parsed)
+}
+
+async fn parse_body(bytes: &[u8]) -> Parsed {
+    fn parse(bytes: &[u8]) -> Result<Value, Option<&'static str>> {
+        prescan(bytes).map_err(Some)?;
+        serde_json::from_slice::<Value>(bytes).map_err(|_| None)
+    }
+    if bytes.len() <= OFF_REACTOR_PARSE {
+        return parse(bytes);
+    }
+    let owned = bytes.to_vec();
+    match crate::rpc::BoundRpcServer::run_blocking(move || parse(&owned)).await {
+        Ok(result) => result,
+        Err(_) => Err(None),
+    }
+}
+
 pub(crate) async fn dispatch(
     ctx: &MethodCtx,
     bytes: &[u8],
     gzip: bool,
     session: Option<&str>,
 ) -> codec::HttpResponse {
-    dispatch_with(bytes, gzip, |method, params| async move {
+    let parsed = match parse_and_enforce(bytes).await {
+        Ok(parsed) => parsed,
+        Err(status) => return codec::empty(status),
+    };
+    dispatch_parsed(parsed, gzip, |method, params| async move {
         let mut value = methods::dispatch(ctx, method, params).await?;
         if method == RpcMethod::SessionGet
             && let Some(token) = session
@@ -111,8 +144,21 @@ pub(crate) async fn dispatch(
     .await
 }
 
+#[cfg(test)]
 pub(crate) async fn dispatch_with<F, Fut>(
     bytes: &[u8],
+    gzip: bool,
+    execute: F,
+) -> codec::HttpResponse
+where
+    F: FnMut(RpcMethod, Value) -> Fut,
+    Fut: Future<Output = Result<Value, RpcError>>,
+{
+    dispatch_parsed(parse_body(bytes).await, gzip, execute).await
+}
+
+pub(crate) async fn dispatch_parsed<F, Fut>(
+    parsed: Parsed,
     gzip: bool,
     mut execute: F,
 ) -> codec::HttpResponse
@@ -120,10 +166,6 @@ where
     F: FnMut(RpcMethod, Value) -> Fut,
     Fut: Future<Output = Result<Value, RpcError>>,
 {
-    let parsed = match prescan(bytes) {
-        Ok(()) => serde_json::from_slice::<Value>(bytes).map_err(|_| None),
-        Err(detail) => Err(Some(detail)),
-    };
     let reply = match parsed {
         Err(Some(detail)) => Reply::invalid(detail),
         Ok(Value::Array(batch)) if batch.is_empty() => Reply::invalid("batch must not be empty"),
