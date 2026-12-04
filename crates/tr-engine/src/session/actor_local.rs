@@ -243,7 +243,10 @@ impl SessionActor {
             })
             .collect();
         drop_peers.into_iter().for_each(|p| self.disconnect(p));
-        let (options, now_ms) = (self.wire_options(), self.inbox.seams.clock.now_millis());
+        let (options, now_ms) = (
+            self.wire_options(),
+            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+        );
         let state = &mut self.inbox.state;
         let mut control = crate::session::on_peer::PeerControl {
             manager: &mut self.network.manager,

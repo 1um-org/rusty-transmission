@@ -132,7 +132,7 @@ impl SessionActor {
     fn refill_idle_peers(&mut self) {
         let low = (1024 / self.network.peers_by_id.len().max(1)).clamp(6, 16) / 2;
         let opts = self.wire_options();
-        let now = self.inbox.seams.clock.now_millis().max(0) as u64;
+        let now = self.now_utp();
         let book = &self.network.book;
         let idle: Vec<_> = self
             .network

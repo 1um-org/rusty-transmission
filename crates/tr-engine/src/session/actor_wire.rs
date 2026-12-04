@@ -86,6 +86,9 @@ impl SessionActor {
             .saturating_sub(before_dl);
         if delta_dl > 0 {
             state.stats.add_downloaded(delta_dl);
+            entry
+                .torrent
+                .mark_changed(self.inbox.seams.clock.now_unix());
         }
         let applied = match applied {
             Ok(applied) => applied,
@@ -121,7 +124,7 @@ impl SessionActor {
 
     pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
         let options = self.wire_options();
-        let now = self.inbox.seams.clock.now_millis();
+        let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
         if let Err(error) = self.on_peer_event(first, options, now) {
             log::debug!("Peer event dropped: {error}");
         }
@@ -185,7 +188,9 @@ impl SessionActor {
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
                 entry.flags.mark_dirty(&mut entry.torrent);
-                entry.torrent.mark_changed(now / 1000);
+                entry
+                    .torrent
+                    .mark_changed(self.inbox.seams.clock.now_unix());
             }
         }
         if self.network.book.get(peer).is_none() {
