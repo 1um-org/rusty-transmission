@@ -111,6 +111,10 @@ impl SessionActor {
             Err(error) => return operation.reject(error, self),
         };
         let category = operation.category();
+        // Reserve before the future takes ownership of `operation`, so a full queue can still reject it.
+        if let Err(error) = self.work.reserve() {
+            return operation.reject(error, self);
+        }
         let mut cancel = self.network.http_cancel.subscribe();
         let spawned = self.work.spawn(async move {
             let mut pool = DnsProcPool::new(2);

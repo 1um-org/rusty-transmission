@@ -198,6 +198,9 @@ impl SessionActor {
 pub(super) use super::actor_reload::IpRouteDone;
 pub(super) use super::actor_wire::port_result;
 
+/// Nonzero `left` announced for magnets whose metadata is still unknown.
+const MAGNET_LEFT_BYTES: u64 = 16_384;
+
 impl SessionActor {
     pub(super) fn announce_request<'a>(
         &self,
@@ -218,7 +221,17 @@ impl SessionActor {
             .and_then(|portmap| portmap.advertised_port())
             .or(self.network.port)
             .ok_or_else(|| io::Error::other("no peer listener"))?;
-        let missing = actor_view_row::missing_bytes(&entry.torrent);
+        // Magnets have no metadata yet: report a nonzero `left` so trackers return seeders.
+        let missing = if entry.torrent.has_metadata() {
+            actor_view_row::missing_bytes(&entry.torrent)
+        } else {
+            MAGNET_LEFT_BYTES
+        };
+        let done = is_complete(&entry.torrent);
+        let stopping = matches!(
+            announce.event,
+            crate::discovery::announcer::AnnounceEvent::Stopped
+        );
         let ip = |fam| {
             self.network
                 .discovery
@@ -244,9 +257,9 @@ impl SessionActor {
             left: missing,
             corrupt: entry.resume.corrupt.unwrap_or_default(),
             key: u32::from(port.get()),
-            num_want: 80,
+            num_want: if stopping || done { 0 } else { 80 },
             event: announce.event,
-            partial_seed: !is_complete(&entry.torrent)
+            partial_seed: !done
                 && crate::torrent::completion::completeness(entry)
                     == crate::torrent::completion::Completeness::PartialSeed,
             require_crypto: self

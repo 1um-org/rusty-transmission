@@ -7,6 +7,7 @@ use std::time::Instant as StdInstant;
 use crate::peer::BlockRequest;
 use crate::peer::webseed::Webseed;
 use crate::session::mediators::WebseedTask;
+use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -18,6 +19,7 @@ fn eligible(e: &TorrentEntry) -> bool {
     e.torrent.state == TorrentState::Running
         && !e.flags.is_deleting
         && e.torrent.has_metadata()
+        && completeness(e) == Completeness::Leech
         && !e.torrent.completed_blocks.has_all()
         && e.torrent
             .metainfo
