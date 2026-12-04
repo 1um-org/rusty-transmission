@@ -178,12 +178,22 @@ fn watchdir_renames_repeated_drops_of_the_same_hash_without_error() -> TestResul
     result
 }
 
-fn watch_config(watch: &std::path::Path) -> TestResult<tr_engine::EngineConfig> {
+fn watch_config(root: &std::path::Path) -> TestResult<tr_engine::EngineConfig> {
+    let (config, downloads, watch) = (root.join("config"), root.join("downloads"), root.join("w"));
+    for dir in [&config, &downloads, &watch] {
+        fs::create_dir_all(dir)?;
+    }
+    let env = tr_engine::EnvMode::Fixed(Default::default());
     Ok(tr_engine::EngineConfig {
-        raw_settings: json!({"watch_dir_enabled":true, "watch_dir":watch}),
-        config_dir: watch.into(),
+        raw_settings: json!({
+            "watch_dir_enabled":true, "watch_dir":watch, "download_dir":downloads,
+            "start_added_torrents":false, "dht_enabled":false, "lpd_enabled":false,
+            "port_forwarding_enabled":false
+        }),
+        roots: tr_engine::StorageRoots::new(&downloads, None, Some(&watch), &env)?
+            .with_config_dir(&config)?,
+        config_dir: config,
         profile: tr_engine::PrivacyProfile::UpstreamCompat,
-        roots: tr_engine::StorageRoots::default(),
         allow_scripts: false,
         hook_root: None,
         allow_private_fetch: false,
@@ -194,44 +204,35 @@ fn watch_config(watch: &std::path::Path) -> TestResult<tr_engine::EngineConfig> 
 
 #[tokio::test]
 async fn watchdir_busy_engine_retries_the_same_file_without_failed_cache() -> TestResult {
-    use tr_engine::session::{EngineCommand, EngineHandle};
-    let watch = std::path::Path::new("/tmp")
+    let root = std::path::Path::new("/tmp")
         .canonicalize()?
         .join(format!("tr-aclw-busy-{}", std::process::id()));
-    fs::create_dir(&watch)?;
+    fs::create_dir(&root)?;
     let result = async {
-        let mut dir = transmission_daemon::watchdir::Watchdir::from_config(&watch_config(&watch)?)?
+        let config = watch_config(&root)?;
+        let watch = root.join("w");
+        let mut dir = transmission_daemon::watchdir::Watchdir::from_config(&config)?
             .ok_or_else(|| io::Error::other("watchdir disabled"))?;
-        let (handle, mut commands) = EngineHandle::channel();
+        let lock = tr_engine::acquire_config_lock(&root.join("config"))?;
+        let engine =
+            tr_engine::Engine::start(config, tr_engine::EngineSeams::default(), lock).await?;
+        let real_handle = engine.handle();
+        let (busy_handle, _commands) = tr_engine::EngineHandle::channel();
         for _ in 0..64 {
-            let _ = tokio::time::timeout(
-                Duration::from_millis(1),
-                handle.torrent_add(json!({"filename":MAGNET})),
-            )
-            .await;
+            let _ = tokio::time::timeout(Duration::from_millis(1), busy_handle.settings()).await;
         }
         let input = watch.join("busy.magnet");
         fs::write(&input, format!("{MAGNET}\n"))?;
-        dir.next(&handle).await?;
+        dir.next(&busy_handle).await?;
         assert!(input.exists(), "busy drop must stay unrenamed");
         assert!(!watch.join("busy.magnet.added").exists());
-        while commands.try_recv().is_ok() {}
-        let responder = async {
-            while let Some(command) = commands.recv().await {
-                if let EngineCommand::TorrentAdd(_, reply) = command {
-                    let _ = reply.send(Ok(json!({"torrent_added":{"id":1}})));
-                }
-            }
-        };
-        tokio::select! {
-            done = tokio::time::timeout(Duration::from_secs(10), dir.next(&handle)) => done??,
-            () = responder => return Err(io::Error::other("engine channel closed").into()),
-        }
+        tokio::time::timeout(Duration::from_secs(10), dir.next(&real_handle)).await??;
         assert!(watch.join("busy.magnet.added").exists());
         assert!(!input.exists());
+        engine.close(Duration::from_secs(5)).await;
         Ok(())
     }
     .await;
-    let _ = fs::remove_dir_all(&watch);
+    let _ = fs::remove_dir_all(&root);
     result
 }
