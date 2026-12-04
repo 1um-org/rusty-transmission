@@ -49,7 +49,7 @@ struct TestMux {
     addr: SocketAddr,
 }
 
-type MuxPair = (TestMux, TestMux, UtpConnectionId, UtpStream, UtpStream);
+type MuxPair = (TestMux, TestMux, UtpConnectionId, UtpStream);
 
 impl TestMux {
     fn pair(s1: u64, s2: u64) -> TestResult<MuxPair> {
@@ -68,8 +68,8 @@ impl TestMux {
         let id = client.mux.connect(server.addr, 0)?;
         client.forward(&mut server, 1);
         server.forward(&mut client, 2);
-        let (out, inc) = (client.stream()?, server.stream()?);
-        Ok((client, server, id, out, inc))
+        let out = client.stream()?;
+        Ok((client, server, id, out))
     }
 
     fn forward(&mut self, remote: &mut Self, now: u64) {
@@ -98,13 +98,14 @@ impl TestMux {
 
 #[test]
 fn actor_releases_utp_window_and_closes_when_peer_mailbox_is_full() -> TestResult {
-    let (mut client, mut server, connection, outgoing, mut incoming) = TestMux::pair(3, 4)?;
+    let (mut client, mut server, connection, outgoing) = TestMux::pair(3, 4)?;
     assert_eq!(outgoing.id(), connection);
     outgoing.try_write(Bytes::from_static(b"fixture"))?;
     let write = client.commands.try_recv()?;
     assert!(apply_utp_command(&mut client.mux, write, 3).is_ok());
     client.mux.tick(4);
     client.forward(&mut server, 5);
+    let mut incoming = server.stream()?;
     assert_eq!(server.mux.buffered(), 7);
     assert_eq!(incoming.try_recv()?, Bytes::from_static(b"fixture"));
     incoming.read_drained()?;
@@ -129,7 +130,7 @@ fn actor_releases_utp_window_and_closes_when_peer_mailbox_is_full() -> TestResul
 
 #[tokio::test(flavor = "current_thread")]
 async fn peer_book_full_mailbox_closes_utp_and_stopped_rejects_wire() -> TestResult {
-    let (mut client, server, utp_id, outgoing, _incoming) = TestMux::pair(5, 6)?;
+    let (mut client, server, utp_id, outgoing) = TestMux::pair(5, 6)?;
     let (peer, tid, hash) = (PeerAddr::new(server.addr)?, TorrentId(2), InfoHash([8; 20]));
     let mut entry = TorrentEntry::new(Torrent::from_magnet(tid, hash), String::new(), None, 0);
     entry.torrent.state = TorrentState::Running;
