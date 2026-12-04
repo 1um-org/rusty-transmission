@@ -68,6 +68,7 @@ and `W6` = `1` (`80`L).
 | `src/net/ip_cache.rs` | `ip-cache` probe & route check (blocked in `VpnStrict`; `UpstreamCompat` default) | W3 | 195 |
 | `src/net/dns.rs` | `DnsProcPool(2)`: `DIFF-21` `ToSocketAddrs`, `V4Only` v6 off `DIFF-65`; proxy `DIFF-22` | W3 | 95 |
 | `src/net/proxy.rs` | Fail-closed `socks5h://` & `http(s)://` dialer (`socks4/4a/5` fail closed) | W3 | 215 |
+| `src/net/proxy_socks.rs` | SOCKS5h ATYP `1`/`4`/`3` request encoder | W3 | 50 |
 | `src/net/ssrf.rs` | `10`-hop SSRF (`tr_codec::types::IpCidr`), self-RPC block, `https->http` guard | W3 | 190 |
 | `src/net/tls.rs` | `rustls` + `graviola` CPU probe, `SharedTlsConfig` (`Arc`), `CURL_CA_BUNDLE`/sys CA | W3 | 180 |
 | `src/net/http_client.rs` | `hyper` HTTP/1.1 client over pinned IP, proxy, `rustls` (no Happy Eyeballs) | W3 | 215 |
@@ -123,6 +124,7 @@ and `W6` = `1` (`80`L).
 | `src/session/init_torrents.rs` | Restore .torrent/.magnet/.resume & `<hash>.move.pending` (`CD-54`) | W5 | 200 |
 | `src/session/shutdown.rs` | `<=8.0s` `DiskPool(3)` drain -> `(CloseReport, ConfigLock)` pre-`shutdown` | W5 | 185 |
 | `src/session/settings.rs` | Live settings apply, bind reconfig, and `VpnStrict` policy gates | W5 | 205 |
+| `src/session/settings_validate.rs` | Settings patch & profile lock validation helpers | W5 | 113 |
 | `src/session/timers.rs` | Coalesced ticks (`500ms` bandwidth, `10s` rechoke, `1m` info, saves) | W5 | 185 |
 | `src/session/scripts.rs` | Hook runner: `env_clear()` + direct `execvp` (no `/bin/sh`) + allowlisted vars | W5 | 185 |
 | `src/session/on_io.rs` | Disk read/write/verify/relocate completion dispatch | W5 | 195 |
@@ -290,11 +292,9 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`43` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **5,047** |
-| **Total (`304`)** | **187 src (31,781L) + 55 unit (9,033L) + 62 integ (8,767L)** | **W2–W6** | **49,581** |
+| **Total (`306`)** | **189 src (31,944L) + 55 unit (9,033L) + 62 integ (8,767L)** | **W2–W6** | **49,744** |
 
-- `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave in
-  `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` constants and send/rx
-  bounds match `upstream/libtransmission/handshake.h:145-148,241-252` & `handshake.cc:80-81,386-387`
-  (`UB-handshake-101/102`); `ltep_state.rs` private `ut_metadata` reject/drop matches `peer-msgs.cc:1388-1391` unparsed.
-- `peer/utp/mux.rs` owns `drain_events()` / `utp_read_drained(conn_id)` to reopen the uTP receive window; `peer/io.rs`
-  calls it after rate-limited `can_read_wrapper` / bandwidth-pulse drains (`UB-peer_io-001..003`).
+- `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
+  in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match
+  `upstream/libtransmission/handshake.{h,cc}` (`UB-handshake-101/102`); `ltep_state.rs` private `ut_metadata` drop
+  matches `peer-msgs.cc:1388-1391`. `peer/utp/mux.rs` owns `drain_events()`/`utp_read_drained()` (`UB-peer_io`).

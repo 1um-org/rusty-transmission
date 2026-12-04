@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 528,
-    "loc_budget": 87524,
+    "rs_files": 533,
+    "loc_budget": 87813,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -620,6 +620,14 @@
         {
           "path": "crates/tr-codec/src/metainfo/torrent/tests.rs",
           "loc": 18
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/webseed.rs",
+          "loc": 24
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/hardening_tests.rs",
+          "loc": 48
         }
       ],
       "owns_non_rust": [],
@@ -1319,6 +1327,10 @@
         {
           "path": "crates/tr-engine/src/net/proxy.rs",
           "loc": 215
+        },
+        {
+          "path": "crates/tr-engine/src/net/proxy_socks.rs",
+          "loc": 50
         },
         {
           "path": "crates/tr-engine/src/net/ssrf.rs",
@@ -2108,6 +2120,10 @@
         {
           "path": "crates/tr-engine/src/session/settings.rs",
           "loc": 205
+        },
+        {
+          "path": "crates/tr-engine/src/session/settings_validate.rs",
+          "loc": 113
         },
         {
           "path": "crates/tr-engine/src/session/timers.rs",
@@ -2946,6 +2962,10 @@
         {
           "path": "crates/transmission-daemon/src/rpc/gate/date.rs",
           "loc": 26
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/gate/tests.rs",
+          "loc": 54
         },
         {
           "path": "crates/transmission-daemon/src/rpc/server/bind.rs",

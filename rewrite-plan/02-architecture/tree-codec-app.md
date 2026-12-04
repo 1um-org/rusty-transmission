@@ -100,15 +100,17 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 | `src/compat/table_tests.rs` | Unit: Tr4 table & key roundtrip (H1) | 50 |
 | `src/metainfo/announce_cap_tests.rs` | Unit: 256-tracker cap & dedup (H1) | 23 |
 | `src/metainfo/torrent/tests.rs` | Unit: piece length overflow guard (H1) | 18 |
+| `src/metainfo/webseed.rs` | O(1) bounded webseed dedup set (`256` cap) | 24 |
+| `src/metainfo/hardening_tests.rs` | Unit: metainfo DoS, case-fold dup & sanitize | 48 |
 | `tests/hardening_codec.rs` | Integ: F-01..F-03 bitfield/piece/announce hardening (H3) | 107 |
 | `tests/hardening_codec/bench_budget.rs` | Integ: F-04 bencode decode node budget caps (H3) | 72 |
 | `tests/hardening_codec/resume_compat.rs` | Integ: F-05..F-06 10 TiB resume & Tr4 table compat (H3) | 112 |
-| **Subtotal (`79` files)** | **`48` src (`8,093`L) + `16` unit (`2,236`L) + `15` integ (`2,236`L)** | **12,565** |
+| **Subtotal (`81` files)** | **`49` src (`8,117`L) + `17` unit (`2,284`L) + `15` integ (`2,236`L)** | **12,637** |
 
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `15` unit + `14` integ = `64` `.rs`, `9,708`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `16` unit + `15` integ = `66` `.rs`, `9,906`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -162,6 +164,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 165 |
 | `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 250 |
 | `src/rpc/gate/date.rs` | RPC gate date helper (H1) | 26 |
+| `src/rpc/gate/tests.rs` | Unit: OPTIONS preflight order & live ABF update | 54 |
 | `src/rpc/server/bind.rs` | RPC server listener bind & ACL helpers (H1) | 88 |
 | `src/rpc/server/timeout_io.rs` | RPC server 15s write timeout & offloading (H1) | 77 |
 | `src/run_helper.rs` | Daemon boot load_torrents helpers (H1) | 93 |
@@ -179,7 +182,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/hardening_daemon/support.rs` | Integ: daemon hardening test harness helpers (H3) | 157 |
 | `tests/hardening_daemon/watch.rs` | Integ: watchdir symlink & failed-file cache (H3) | 89 |
 | `tests/timing_daemon.rs` | Integ: W3 watchdir replacement & RPC stall isolation | 144 |
-| **Subtotal (`65` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `15` integ (`2,214`L)** | **9,852** |
+| **Subtotal (`66` files)** | **`35` src (`5,464`L) + `16` unit (`2,228`L) + `15` integ (`2,214`L)** | **9,906** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

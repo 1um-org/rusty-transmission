@@ -263,8 +263,10 @@ fn masked_crc(a: &[u8], b: &[u8], base: usize) -> u32 {
 
 #[cfg(test)]
 mod account_io_tests {
-    use super::*;
     use crate::bandwidth::{Limits, PeerKey, TorrentBandwidth, TorrentKey};
+    use crate::peer::{
+        BandwidthTree, Bytes, Direction, PeerConnectionId, PeerIoEvent, UploadCredit, account_io,
+    };
     use crate::seams::RngMode;
 
     #[test]
