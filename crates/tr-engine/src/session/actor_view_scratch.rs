@@ -1,8 +1,11 @@
 //! Owned scratch data backing the borrowed `TorrentMetrics` slices of `torrent_get` rows.
 
+use crate::discovery::announcer::TrackerRunState;
 use crate::peer::{PeerConnectionId, PeerDirection, TransportKind};
 use crate::session::actor::SessionActor;
-use crate::torrent::peers_stats::{TrackerTierStats, desired_available};
+use crate::torrent::peers_stats::{
+    TrackerOperationStats, TrackerState, TrackerTierStats, desired_available,
+};
 use crate::torrent::state::{Activity, TorrentEntry};
 use crate::view::torrent_nested::PeerView;
 use crate::view::torrent_scalars::{TorrentMetrics, TrackerError};
@@ -44,7 +47,34 @@ impl SessionActor {
             scratch.desired_available = self.desired_for(entry, &scratch.availability);
         }
         if lazy.trackers {
-            scratch.tracker_stats = announcer.tracker_stats(hash);
+            scratch.tracker_stats = announcer
+                .tracker_stats(hash)
+                .into_iter()
+                .map(|row| TrackerTierStats {
+                    id: row.id,
+                    tier: row.tier,
+                    announce_url: row.announce_url,
+                    scrape_url: row.scrape_url,
+                    host_and_port: row.host_and_port,
+                    sitename: row.sitename,
+                    backup: row.backup,
+                    announce: TrackerOperationStats {
+                        state: match row.state {
+                            TrackerRunState::Inactive => TrackerState::Inactive,
+                            TrackerRunState::Waiting => TrackerState::Waiting,
+                            TrackerRunState::Queued => TrackerState::Queued,
+                            TrackerRunState::Active => TrackerState::Active,
+                        },
+                        next_at: row.next_at,
+                        last: None,
+                    },
+                    seeders: row.seeders,
+                    leechers: row.leechers,
+                    downloads: row.downloads,
+                    downloaders: row.downloaders,
+                    ..TrackerTierStats::default()
+                })
+                .collect();
         }
         if lazy.error {
             scratch.error = announcer.tracker_error(hash).map(str::to_owned);

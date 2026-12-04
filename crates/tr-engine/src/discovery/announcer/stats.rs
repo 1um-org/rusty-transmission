@@ -4,11 +4,34 @@ use tr_codec::InfoHash;
 use tr_codec::url::Url;
 
 use super::{Announcer, TierKey};
-use crate::torrent::peers_stats::{TrackerOperationStats, TrackerState, TrackerTierStats};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TrackerRunState {
+    Inactive,
+    Waiting,
+    Queued,
+    Active,
+}
+
+pub struct TrackerRow {
+    pub id: u32,
+    pub tier: usize,
+    pub announce_url: String,
+    pub scrape_url: String,
+    pub host_and_port: String,
+    pub sitename: String,
+    pub backup: bool,
+    pub state: TrackerRunState,
+    pub next_at: Option<i64>,
+    pub seeders: Option<u32>,
+    pub leechers: Option<u32>,
+    pub downloads: Option<u32>,
+    pub downloaders: Option<u32>,
+}
 
 impl Announcer {
     /// Per-tracker stats for every tier of `hash`; the first tracker of a tier carries its counts.
-    pub fn tracker_stats(&self, hash: InfoHash) -> Vec<TrackerTierStats> {
+    pub fn tracker_stats(&self, hash: InfoHash) -> Vec<TrackerRow> {
         let mut rows = Vec::new();
         for key in self.keys_of(hash) {
             let Some(tier) = self.tiers.get(&key) else {
@@ -17,19 +40,19 @@ impl Announcer {
             let counts = self.counts(key);
             let narrow = |v: Option<u64>| v.and_then(|n| u32::try_from(n).ok());
             let state = if tier.announcing.is_some() {
-                TrackerState::Active
+                TrackerRunState::Active
             } else if !tier.events.is_empty() {
-                TrackerState::Queued
+                TrackerRunState::Queued
             } else if tier.running {
-                TrackerState::Waiting
+                TrackerRunState::Waiting
             } else {
-                TrackerState::Inactive
+                TrackerRunState::Inactive
             };
             for (index, tracker) in tier.trackers.iter().enumerate() {
                 let url = Url::parse_tracker(&tracker.announce).ok();
                 let front = index == 0;
                 let c = counts.filter(|_| front);
-                rows.push(TrackerTierStats {
+                rows.push(TrackerRow {
                     id: tracker.id,
                     tier: key.tier as usize,
                     announce_url: tracker.announce.clone(),
@@ -39,17 +62,17 @@ impl Announcer {
                         .map_or_else(String::new, |u| format!("{}:{}", u.host, u.port)),
                     sitename: url.map_or_else(String::new, |u| u.sitename),
                     backup: !front,
-                    announce: TrackerOperationStats {
-                        state: if front { state } else { TrackerState::Inactive },
-                        next_at: (front && !tier.events.is_empty())
-                            .then(|| self.to_unix(tier.announce_at)),
-                        last: None,
+                    state: if front {
+                        state
+                    } else {
+                        TrackerRunState::Inactive
                     },
+                    next_at: (front && !tier.events.is_empty())
+                        .then(|| self.to_unix(tier.announce_at)),
                     seeders: narrow(c.and_then(|c| c.seeders)),
                     leechers: narrow(c.and_then(|c| c.leechers)),
                     downloads: narrow(c.and_then(|c| c.downloads)),
                     downloaders: narrow(c.and_then(|c| c.downloaders)),
-                    ..TrackerTierStats::default()
                 });
             }
         }

@@ -53,16 +53,17 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/basic_net_cmds.rs` | Integ: SOCKS5h/webseed caps, choke, rename/remove/set | W5 | 299 |
 | **Subtotal (`46` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **5,892** |
 
-## 2. Basic-Workflows Hardening Session Splits (`10` `.rs`, `848`L)
+## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `983`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
+| `src/discovery/announcer/stats.rs` | Read-only tracker stats/error getters | W3 | 105 |
 | `src/session/actor_dial_select.rs` | Tiered sequential/rarest-first piece selection | W5 | 89 |
 | `src/session/actor_metadata_fail.rs` | Bounded metadata parse failure retry cap | W5 | 38 |
 | `src/session/actor_restore.rs` | Restored torrent activation & bandwidth re-attach | W5 | 34 |
 | `src/session/actor_stop_announce.rs` | Pre-remove `Stopped` announce dispatch | W5 | 29 |
 | `src/session/actor_view_metrics.rs` | Lazy `TorrentMetrics` field population | W5 | 134 |
-| `src/session/actor_view_scratch.rs` | Scratch buffers for borrowed `TorrentMetrics` slices | W5 | 173 |
+| `src/session/actor_view_scratch.rs` | Scratch buffers for borrowed `TorrentMetrics` slices | W5 | 203 |
 | `src/session/cmd_torrent_add_split.rs` | D-23 non-v1 metainfo to magnet split | W5 | 27 |
 | `src/session/init_resume.rs` | Resume decode shape validation & stale-file check | W5 | 176 |
 | `src/session/init_stat.rs` | Confined regular-file stat probe for boot check | W5 | 101 |

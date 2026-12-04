@@ -16,6 +16,7 @@ use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
 mod sched;
 mod stats;
+pub use stats::TrackerRunState;
 #[cfg(test)]
 mod tests;
 

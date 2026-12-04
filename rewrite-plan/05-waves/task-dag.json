@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 549,
-    "loc_budget": 89924,
+    "loc_budget": 89977,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1567,7 +1567,7 @@
         },
         {
           "path": "crates/tr-engine/src/discovery/announcer/stats.rs",
-          "loc": 82
+          "loc": 105
         },
         {
           "path": "crates/tr-engine/src/discovery/announcer/tests.rs",
@@ -2417,7 +2417,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_view_scratch.rs",
-          "loc": 173
+          "loc": 203
         },
         {
           "path": "crates/tr-engine/src/session/actor_view_tests.rs",

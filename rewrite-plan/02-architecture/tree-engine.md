@@ -229,7 +229,6 @@ and `W6` = `1` (`80`L).
 | `src/net/http_cookies.rs` | Netscape cookie parser & header (H1) | W3 | 104 |
 | `src/net/http_pool.rs` | Bounded KeepAlive HTTP/1.1 pool (H1) | W3 | 234 |
 | `src/discovery/announcer/sched.rs` | Monotonic BTreeSet announcer sched (H1) | W3 | 154 |
-| `src/discovery/announcer/stats.rs` | Read-only tracker stats/error getters | W3 | 82 |
 | `src/discovery/announcer_tier/util.rs` | Announcer tier helpers (H1) | W3 | 43 |
 | `src/discovery/tracker_udp/pending.rs` | UDP tracker pending tx helper (H1) | W3 | 42 |
 | `src/peer/mgr/counts.rs` | 14B PeerSourceCounts & IP strikes (H1) | W4 | 87 |
@@ -293,7 +292,7 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`46` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **5,892** |
-| **Total (`320`)** | **200 src (32,874L) + 55 unit (9,033L) + 65 integ (9,612L)** | **W2–W6** | **51,519** |
+| **Total (`320`)** | **200 src (32,927L) + 55 unit (9,033L) + 65 integ (9,612L)** | **W2–W6** | **51,572** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match
