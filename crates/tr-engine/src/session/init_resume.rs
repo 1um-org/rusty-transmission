@@ -8,9 +8,12 @@ use tr_codec::metainfo::TorrentMetainfo;
 use tr_codec::resume::{ResumeShape, decode, legacy_resume_filename, resume_filename};
 
 use crate::disk::ConfinedDir;
+use crate::seams::PrivacyProfile;
 use crate::session::EngineConfig;
 use crate::torrent::state::TorrentEntry;
-use crate::torrent::storage_loc::with_part_suffix;
+use crate::torrent::storage_loc::file_subpath;
+
+use super::init_stat::{DiskFile, probe_file};
 
 use super::read_optional;
 
@@ -96,7 +99,7 @@ fn clear_range(bits: &mut Bitfield, begin: usize, end: usize) {
 
 /// Unsets progress for files that are missing, resized or modified since the resume was
 /// written. Returns true when any piece lost its verified state.
-pub(super) fn invalidate_stale_files(entry: &mut TorrentEntry) -> bool {
+pub(super) fn invalidate_stale_files(entry: &mut TorrentEntry, profile: PrivacyProfile) -> bool {
     let (Some(meta), Some(map)) = (&entry.torrent.metainfo, &entry.torrent.file_pieces) else {
         return false;
     };
@@ -107,38 +110,52 @@ pub(super) fn invalidate_stale_files(entry: &mut TorrentEntry) -> bool {
     let t = &entry.torrent;
     let mut stale = Vec::new();
     for (index, file) in meta.files.iter().enumerate() {
-        let Some(span) = map.piece_span_for_file(index).filter(|s| s.begin < s.end) else {
+        let (Some(span), Some(bytes)) = (
+            map.piece_span_for_file(index),
+            map.byte_span_for_file(index),
+        ) else {
             continue;
         };
-        let (begin, end) = (span.begin as usize, span.end as usize);
-        let backed = (begin..end).any(|p| t.checked_pieces.test(p))
-            || (t.blocks.block_span_for_piece(span.begin).begin
-                ..t.blocks
-                    .block_span_for_piece(span.end.saturating_sub(1))
-                    .end)
-                .any(|b| t.completed_blocks.test(b as usize));
+        if span.begin >= span.end || bytes.begin >= bytes.end {
+            continue;
+        }
+        let first = t.blocks.byte_loc(bytes.begin);
+        let last = t.blocks.byte_loc(bytes.end - 1);
+        let pieces = first.piece..=last.piece;
+        let mut highest: u64 = 0;
+        let mut backed = false;
+        let mut complete = true;
+        for p in pieces {
+            if t.checked_pieces.test(p as usize) {
+                backed = true;
+                highest = highest.max(t.blocks.byte_span_for_piece(p).end.min(bytes.end));
+            } else {
+                complete = false;
+            }
+        }
+        for b in first.block..=last.block {
+            if t.completed_blocks.test(b as usize) {
+                backed = true;
+                let end = t.blocks.block_last_loc(b).byte.saturating_add(1);
+                highest = highest.max(end.min(bytes.end));
+            }
+        }
         if !backed {
             continue;
         }
-        let complete = (begin..end).all(|p| t.checked_pieces.test(p));
-        let found = dirs.iter().find_map(|dir| {
-            let path = Path::new(dir).join(&file.path);
-            std::fs::metadata(&path)
-                .or_else(|_| std::fs::metadata(with_part_suffix(&path)))
-                .ok()
-        });
+        let backed_len = highest.saturating_sub(bytes.begin);
+        let Some(rel) = file_subpath(entry, index) else {
+            continue;
+        };
         let recorded = entry.resume.mtimes.get(index).copied().unwrap_or(0);
-        let bad = match found {
-            None => true,
-            Some(m) => {
-                let disk = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_secs() as i64);
-                m.len() > file.length
-                    || (complete && m.len() != file.length)
-                    || (recorded > 0 && disk > recorded)
+        let bad = match probe_file(&dirs, rel, profile) {
+            DiskFile::Transient => false,
+            DiskFile::Missing => true,
+            DiskFile::Found { len, mtime } => {
+                len > file.length
+                    || (complete && len != file.length)
+                    || (!complete && len < backed_len)
+                    || (recorded > 0 && mtime > recorded)
             }
         };
         if bad {

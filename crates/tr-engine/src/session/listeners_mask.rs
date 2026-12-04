@@ -26,7 +26,11 @@ pub(in crate::session) fn masked_resume(
     for block in cache.torrent_block_indices(id.0) {
         blocks.unset(block as usize);
         if let Some(pieces) = pieces.as_mut() {
-            pieces.unset(t.blocks.block_loc(block).piece as usize);
+            let first = t.blocks.block_loc(block).piece;
+            let last = t.blocks.block_last_loc(block).piece;
+            for piece in first..=last {
+                pieces.unset(piece as usize);
+            }
         }
     }
     if in_flight.contains(&id) {

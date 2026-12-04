@@ -23,6 +23,7 @@ mod init_hash;
 pub(crate) use init_hash::hash_piece;
 #[path = "init_resume.rs"]
 mod init_resume;
+mod init_stat;
 use init_resume::{ResumeLoad, invalidate_stale_files, load_resume};
 
 use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
@@ -160,7 +161,7 @@ impl StartupState {
         let mut invalidated = false;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
             if resume.is_some() {
-                invalidated = invalidate_stale_files(entry);
+                invalidated = invalidate_stale_files(entry, cfg.profile);
             }
             set_bandwidth(&mut self.bandwidth, entry, cfg);
         }
