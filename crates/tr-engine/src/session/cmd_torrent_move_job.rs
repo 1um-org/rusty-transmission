@@ -54,7 +54,19 @@ impl MoveJob {
 }
 
 impl MoveWork {
+    /// Retries on ENOENT: a concurrent `.part` strip may rename a file between probe and move.
     fn relocate(&self, job: &MoveJob) -> MoveResult {
+        let mut result = self.relocate_once(job);
+        for _ in 0..3 {
+            match &result {
+                Err(error) if error.errno == Some(2) => result = self.relocate_once(job),
+                _ => break,
+            }
+        }
+        result
+    }
+
+    fn relocate_once(&self, job: &MoveJob) -> MoveResult {
         let target = &self.ticket.journal.destination_root;
         let destination = open_or_create(job, target).map_err(|error| self.ticket.error(error))?;
         let source = self

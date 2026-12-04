@@ -2,8 +2,8 @@
 
 use tr_codec::wire::ltep::UtMetadata;
 
-use crate::disk::DiskJobKind;
 use crate::disk::open_files::OpenFiles;
+use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
@@ -14,6 +14,7 @@ use crate::session::on_io::{
     prepare_metadata_serve, read_metadata_piece,
 };
 use crate::torrent::TorrentId;
+use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
@@ -216,48 +217,34 @@ impl SessionActor {
             self.touch_view();
         }
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
-            let finished = matches!(
-                on_verify_result(
-                    &mut self.inbox.state.torrents,
-                    id,
-                    vgen,
-                    VerifyResult::Finished,
-                    now,
-                ),
-                Ok(true)
-            );
-            let running = self
-                .inbox
-                .state
-                .torrents
-                .torrents
+            let torrents = &mut self.inbox.state.torrents;
+            let finished = on_verify_result(torrents, id, vgen, VerifyResult::Finished, now);
+            let finished = matches!(finished, Ok(true));
+            let torrents = &self.inbox.state.torrents.torrents;
+            let running = torrents
                 .get(&id)
                 .filter(|e| e.torrent.state == crate::torrent::TorrentState::Running)
                 .map(|e| e.torrent.info_hash);
+            let pending_move = torrents.get(&id).is_some_and(|e| {
+                let inc = e.resume.incomplete_dir.as_deref().filter(|d| !d.is_empty());
+                inc.is_some()
+                    && inc != e.resume.download_dir.as_deref()
+                    && completeness(e) != Completeness::Leech
+            });
             if finished && let Some(hash) = running {
-                let started = crate::discovery::announcer::AnnounceEvent::Started;
-                self.network
-                    .discovery
-                    .announcer
-                    .queue_event(hash, started, now);
+                let ann = &mut self.network.discovery.announcer;
+                ann.queue_event(
+                    hash,
+                    crate::discovery::announcer::AnnounceEvent::Started,
+                    now,
+                );
             }
-            let pending_move = self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .get(&id)
-                .is_some_and(|e| {
-                    let inc = e.resume.incomplete_dir.as_deref().filter(|d| !d.is_empty());
-                    inc.is_some()
-                        && inc != e.resume.download_dir.as_deref()
-                        && crate::torrent::completion::completeness(e)
-                            != crate::torrent::completion::Completeness::Leech
-                });
             if finished && pending_move {
-                self.recheck_after_commit(id, crate::torrent::completion::Completeness::Leech);
+                self.strip_parts_inline(id);
+                self.recheck_after_commit(id, Completeness::Leech);
+            } else {
+                self.refresh_verified_paths(id, now);
             }
-            self.refresh_verified_paths(id, now);
             self.promote_queued(now);
             self.touch_view();
             let _ = self.start_verify();
@@ -269,6 +256,28 @@ impl SessionActor {
             } else {
                 let _ = self.dispatch_verify(id, vgen, move || Ok(work.chunk()));
             }
+        }
+    }
+
+    fn strip_parts_inline(&mut self, id: TorrentId) {
+        use crate::torrent::{completion as c, storage_loc::refresh_current_dir};
+        let (profile, cfg) = (self.inbox.config.profile, &self.inbox.config.raw_settings);
+        let rename = crate::session::settings::flag(cfg, "rename_partial_files", true);
+        self.inbox.state.open_files.close_torrent(id.0);
+        self.work.close_torrent_files(id);
+        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+            return;
+        };
+        let base = refresh_current_dir(entry, profile).ok().flatten();
+        if let Some(root) = base.and_then(|b| ConfinedDir::open_root(&b, profile).ok()) {
+            let (rename_partial_files, now) = (rename, 0);
+            let io = c::CompletionIo {
+                root: &root,
+                profile,
+                rename_partial_files,
+                now,
+            };
+            c::refresh_file_paths_after_verify(entry, &io);
         }
     }
 

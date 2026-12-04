@@ -8,7 +8,7 @@ use super::common::{Env, TestResult, add, field, obj, path_value, pattern, shutd
 async fn verify_completion_with_unwanted_file_moves_data_out_of_incomplete() -> TestResult {
     let env = Env::new("done")?;
     let (a, b) = (pattern(32_768, 4), pattern(32_768, 5));
-    // Only the wanted file exists, already sitting in the incomplete dir under its final name (partial renames off).
+    // Only the wanted file exists, already sitting in the incomplete dir under its final name (default partial renames on).
     let inc = env.root.join("inc");
     env.write(&inc, "set/a.bin", &a)?;
     let torrent = env.torrent(
@@ -19,7 +19,7 @@ async fn verify_completion_with_unwanted_file_moves_data_out_of_incomplete() -> 
         &[],
     )?;
     let extra = format!(
-        r#","incomplete_dir":{:?},"incomplete_dir_enabled":true,"rename_partial_files":false"#,
+        r#","incomplete_dir":{:?},"incomplete_dir_enabled":true"#,
         inc.to_string_lossy()
     );
     let engine = env.start(&extra).await?;
@@ -48,6 +48,56 @@ async fn verify_completion_with_unwanted_file_moves_data_out_of_incomplete() -> 
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
     shutdown(engine).await;
+    assert_eq!(fs::read(landed)?, a);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn verify_completion_with_part_file_strips_suffix_and_moves_out_of_incomplete() -> TestResult
+{
+    let env = Env::new("done_part")?;
+    let (a, b) = (pattern(32_768, 4), pattern(32_768, 5));
+    // Only the wanted file exists, already sitting in the incomplete dir under its final name (default partial renames on).
+    let inc = env.root.join("inc");
+    env.write(&inc, "set/a.bin.part", &a)?;
+    let torrent = env.torrent(
+        "set",
+        &[("a.bin", a.clone()), ("b.bin", b)],
+        16_384,
+        &[],
+        &[],
+    )?;
+    let extra = format!(
+        r#","incomplete_dir":{:?},"incomplete_dir_enabled":true"#,
+        inc.to_string_lossy()
+    );
+    let engine = env.start(&extra).await?;
+    let handle = engine.handle();
+    add(
+        &handle,
+        vec![
+            ("filename", path_value(&torrent)),
+            ("download_dir", path_value(&env.download)),
+            ("incomplete_dir", path_value(&inc)),
+            ("files_unwanted", vec![1i64].into()),
+            ("paused", false.into()),
+        ],
+    )
+    .await?;
+    wait_field(&handle, "left_until_done", 30, |v| v.as_i64() == Some(0)).await?;
+    wait_field(&handle, "download_dir", 30, |v| {
+        v.as_str().is_some_and(|d| !d.contains("inc"))
+    })
+    .await?;
+    let landed = env.download.join("set/a.bin");
+    for _ in 0..200 {
+        if landed.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    shutdown(engine).await;
+    assert!(!env.download.join("set/a.bin.part").exists());
     assert_eq!(fs::read(landed)?, a);
     Ok(())
 }
