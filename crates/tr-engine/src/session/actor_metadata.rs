@@ -26,7 +26,7 @@ mod retry;
 
 #[derive(Clone, Copy)]
 pub(super) struct MetadataKey {
-    peer: PeerConnectionId,
+    peer: Option<PeerConnectionId>,
     torrent: TorrentId,
     hash: InfoHash,
     generation: u64,
@@ -70,7 +70,7 @@ impl SessionActor {
             return Ok(false);
         };
         let key = MetadataKey {
-            peer,
+            peer: Some(peer),
             torrent,
             hash: entry.torrent.info_hash,
             generation: entry.torrent.verify_generation,
@@ -128,7 +128,9 @@ impl SessionActor {
             Err(error) => {
                 log::warn!("metadata disk job failed: {error}");
                 self.restart_metadata(key);
-                self.disconnect(key.peer);
+                if let Some(p) = key.peer {
+                    self.disconnect(p);
+                }
                 return;
             }
         };
@@ -141,7 +143,9 @@ impl SessionActor {
                         .metadata
                         .insert(key.torrent, (key.size, download));
                 }
-                self.disconnect(key.peer);
+                if let Some(p) = key.peer {
+                    self.disconnect(p);
+                }
                 return;
             }
         };
@@ -153,7 +157,9 @@ impl SessionActor {
         let is_private = metainfo.is_private;
         if let Err(error) = entry.torrent.apply_metainfo(metainfo) {
             log::warn!("metadata completion could not update the torrent: {error}");
-            self.disconnect(key.peer);
+            if let Some(p) = key.peer {
+                self.disconnect(p);
+            }
             return;
         }
         entry.resume.name = Some(name);
@@ -266,7 +272,7 @@ mod metadata_session_tests {
     fn completion_is_current_only_for_the_matching_running_generation() {
         let (peer, hash) = (PeerConnectionId(1), InfoHash::from_bytes([7; 20]));
         let key = MetadataKey {
-            peer,
+            peer: Some(peer),
             torrent: TorrentId(4),
             hash,
             generation: 9,

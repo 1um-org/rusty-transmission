@@ -22,9 +22,8 @@ impl SessionActor {
             if self.work.torrent_jobs.contains(&torrent) || self.work.reserve().is_err() {
                 continue;
             }
-            let peer = (self.network.peers_by_id.iter())
-                .find_map(|(&p, &t)| (t == torrent).then_some(p))
-                .unwrap_or(PeerConnectionId(0));
+            let peer =
+                (self.network.peers_by_id.iter()).find_map(|(&p, &t)| (t == torrent).then_some(p));
             let (hash, generation) = (entry.torrent.info_hash, entry.torrent.verify_generation);
             let key = MetadataKey {
                 peer,
