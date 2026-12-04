@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 512,
-    "loc_budget": 85860,
+    "rs_files": 528,
+    "loc_budget": 87524,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2600,6 +2600,66 @@
         {
           "path": "crates/tr-engine/tests/hardening_chaos/enospc.rs",
           "loc": 148
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_a.rs",
+          "loc": 14
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_a/announce.rs",
+          "loc": 73
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_a/common.rs",
+          "loc": 174
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_a/reloc.rs",
+          "loc": 58
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_a/webseed.rs",
+          "loc": 139
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_b.rs",
+          "loc": 11
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_b/complete.rs",
+          "loc": 111
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_transfer_b/seed.rs",
+          "loc": 88
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_peers_bw.rs",
+          "loc": 186
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_net_utp.rs",
+          "loc": 184
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_chaos_clocks.rs",
+          "loc": 17
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_chaos_clocks/clocks.rs",
+          "loc": 83
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_chaos_clocks/common.rs",
+          "loc": 186
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_chaos_clocks/flush.rs",
+          "loc": 76
+        },
+        {
+          "path": "crates/tr-engine/tests/timing_chaos_clocks/stall.rs",
+          "loc": 120
         }
       ],
       "owns_non_rust": [],
@@ -3055,6 +3115,10 @@
         {
           "path": "crates/transmission-daemon/tests/hardening_daemon/watch.rs",
           "loc": 89
+        },
+        {
+          "path": "crates/transmission-daemon/tests/timing_daemon.rs",
+          "loc": 144
         }
       ],
       "owns_non_rust": [],

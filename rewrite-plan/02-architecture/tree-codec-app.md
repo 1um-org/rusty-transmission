@@ -178,7 +178,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/hardening_daemon/sighup.rs` | Integ: SIGHUP 0-byte config & peer_port rebind (H3) | 86 |
 | `tests/hardening_daemon/support.rs` | Integ: daemon hardening test harness helpers (H3) | 157 |
 | `tests/hardening_daemon/watch.rs` | Integ: watchdir symlink & failed-file cache (H3) | 89 |
-| **Subtotal (`64` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `14` integ (`2,070`L)** | **9,708** |
+| `tests/timing_daemon.rs` | Integ: W3 watchdir replacement & RPC stall isolation | 144 |
+| **Subtotal (`65` files)** | **`35` src (`5,464`L) + `15` unit (`2,174`L) + `15` integ (`2,214`L)** | **9,852** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

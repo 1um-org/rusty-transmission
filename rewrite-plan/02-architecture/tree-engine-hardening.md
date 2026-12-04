@@ -1,4 +1,4 @@
-# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`28` `.rs`, `3,527`L)
+# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`43` `.rs`, `5,047`L)
 
 Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression suites under
 `crates/tr-engine/tests/`.
@@ -33,4 +33,19 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/hardening_chaos/dnd.rs` | Integ: DND .part/completeness/seed limits (H3) | W5 | 208 |
 | `tests/hardening_chaos/dnd_peer.rs` | Integ: DND cancels reqs & drops Interested (H3) | W5 | 173 |
 | `tests/hardening_chaos/enospc.rs` | Integ: ENOSPC stops torrent & truthful resume (H3) | W5 | 148 |
-| **Subtotal (`28` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **3,527** |
+| `tests/timing_transfer_a.rs` | Integ: W3 transfer lifecycle suite A root | W5 | 14 |
+| `tests/timing_transfer_a/announce.rs` | Integ: W3 verify -> Started & periodic announces | W5 | 73 |
+| `tests/timing_transfer_a/common.rs` | Integ: W3 transfer test fixtures | W5 | 174 |
+| `tests/timing_transfer_a/reloc.rs` | Integ: W3 same-fs relocate failure rollback | W5 | 58 |
+| `tests/timing_transfer_a/webseed.rs` | Integ: W3 tail flush, setup retry & complete move | W5 | 139 |
+| `tests/timing_transfer_b.rs` | Integ: W3 transfer lifecycle suite B root | W5 | 11 |
+| `tests/timing_transfer_b/complete.rs` | Integ: W3 unwanted move & set_location reverify | W5 | 111 |
+| `tests/timing_transfer_b/seed.rs` | Integ: W3 upload layout cache & move ENOENT | W5 | 88 |
+| `tests/timing_peers_bw.rs` | Integ: W3 bandwidth caps, alt-speed, DND, backpressure | W5 | 186 |
+| `tests/timing_net_utp.rs` | Integ: W3 UDP mux survival, uTP SYN/budget, rebind | W5 | 184 |
+| `tests/timing_chaos_clocks.rs` | Integ: W3 chaos/clocks regression suite root | W5 | 17 |
+| `tests/timing_chaos_clocks/clocks.rs` | Integ: W3 NTP -1h/+10y & IpCache checks | W5 | 83 |
+| `tests/timing_chaos_clocks/common.rs` | Integ: W3 chaos/clocks test fixtures | W5 | 186 |
+| `tests/timing_chaos_clocks/flush.rs` | Integ: W3 failed shutdown flush restart verify | W5 | 76 |
+| `tests/timing_chaos_clocks/stall.rs` | Integ: W3 hung adds & metadata WORK_CAPACITY | W5 | 120 |
+| **Subtotal (`43` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **5,047** |
