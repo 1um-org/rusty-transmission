@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 543,
-    "loc_budget": 88534,
+    "rs_files": 549,
+    "loc_budget": 89976,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1566,6 +1566,10 @@
           "loc": 154
         },
         {
+          "path": "crates/tr-engine/src/discovery/announcer/stats.rs",
+          "loc": 82
+        },
+        {
           "path": "crates/tr-engine/src/discovery/announcer/tests.rs",
           "loc": 62
         },
@@ -2412,6 +2416,10 @@
           "loc": 100
         },
         {
+          "path": "crates/tr-engine/src/session/actor_view_scratch.rs",
+          "loc": 173
+        },
+        {
           "path": "crates/tr-engine/src/session/actor_view_tests.rs",
           "loc": 266
         },
@@ -2712,6 +2720,18 @@
         {
           "path": "crates/tr-engine/tests/timing_chaos_clocks/stall.rs",
           "loc": 120
+        },
+        {
+          "path": "crates/tr-engine/tests/basic_views_selection.rs",
+          "loc": 298
+        },
+        {
+          "path": "crates/tr-engine/tests/basic_persist_boot.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-engine/tests/basic_net_cmds.rs",
+          "loc": 299
         }
       ],
       "owns_non_rust": [],
@@ -3175,6 +3195,10 @@
         {
           "path": "crates/transmission-daemon/tests/timing_daemon.rs",
           "loc": 144
+        },
+        {
+          "path": "crates/transmission-daemon/tests/basic_daemon_rpc.rs",
+          "loc": 290
         }
       ],
       "owns_non_rust": [],

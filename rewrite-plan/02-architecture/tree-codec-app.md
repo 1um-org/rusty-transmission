@@ -182,7 +182,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/hardening_daemon/support.rs` | Integ: daemon hardening test harness helpers (H3) | 157 |
 | `tests/hardening_daemon/watch.rs` | Integ: watchdir symlink & failed-file cache (H3) | 89 |
 | `tests/timing_daemon.rs` | Integ: W3 watchdir replacement & RPC stall isolation | 144 |
-| **Subtotal (`66` files)** | **`35` src (`5,464`L) + `16` unit (`2,228`L) + `15` integ (`2,214`L)** | **9,906** |
+| `tests/basic_daemon_rpc.rs` | Integ: basic RPC CORS, brute-force clamp, live settings | 290 |
+| **Subtotal (`67` files)** | **`35` src (`5,464`L) + `16` unit (`2,228`L) + `16` integ (`2,504`L)** | **10,196** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 
