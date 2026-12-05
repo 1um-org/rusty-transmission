@@ -4,13 +4,10 @@
 
 use tokio::time::{Instant, sleep_until};
 
-use crate::disk::lock::ConfigLock;
-use crate::error::EngineError;
-use crate::log::LogRing;
 use crate::torrent::state::TorrentEntry;
+use crate::{disk::lock::ConfigLock, error::EngineError, log::LogRing};
 
-use super::EngineInbox;
-use super::settings;
+use super::{EngineEvent, EngineInbox, settings};
 
 #[path = "actor_boot.rs"]
 mod actor_boot;
@@ -85,11 +82,7 @@ impl RemovedLog {
 
     /// Sorted, deduplicated ids removed at or after `cutoff`.
     pub(super) fn since(&self, cutoff: i64) -> Vec<u32> {
-        let mut ids: Vec<u32> = self
-            .by_age
-            .range((cutoff, 0)..)
-            .map(|&(_, id)| id)
-            .collect();
+        let mut ids: Vec<_> = self.by_age.range((cutoff, 0)..).map(|p| p.1).collect();
         ids.dedup();
         ids
     }
@@ -115,10 +108,9 @@ impl SessionActor {
     fn new(mut inbox: EngineInbox, log: LogRing, lock: ConfigLock) -> Result<Self, EngineError> {
         let mut work = Work::new();
         work.free_space = actor_work::download_free_space(&inbox.config);
-        let dns = work
-            .dns
-            .as_mut()
-            .ok_or_else(|| busy("DNS/process pool is unavailable"))?;
+        let Some(dns) = work.dns.as_mut() else {
+            return Err(busy("DNS/process pool is unavailable"));
+        };
         let network = Network::start(&inbox.config, &inbox.state, &inbox.seams, dns)?;
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
@@ -143,11 +135,8 @@ impl SessionActor {
         let timer = sleep_until(armed);
         tokio::pin!(timer);
         loop {
-            if let Err(error) = self
-                .network
-                .timers
-                .sync_utp(Instant::now(), &mut self.network.utp)
-            {
+            let timers = &mut self.network.timers;
+            if let Err(error) = timers.sync_utp(Instant::now(), &mut self.network.utp) {
                 self.inbox.failure.send_replace(Some(error.to_string()));
                 break;
             }
@@ -176,12 +165,8 @@ impl SessionActor {
                     self.pump_uploads();
                     Ok(())
                 }
-                Some(event) = self.network.peers.recv() => {
-                    survive("peer batch", self.on_peer_batch(event))
-                }
-                Some(packet) = self.network.udp.packets.recv() => {
-                    survive("udp", self.on_udp(packet))
-                }
+                Some(event) = self.network.peers.recv() => survive("peer batch", self.on_peer_batch(event)),
+                Some(packet) = self.network.udp.packets.recv() => survive("udp", self.on_udp(packet)),
                 Some(command) = self.network.utp_commands.recv() => {
                     survive("utp command", self.on_utp_command(command))
                 }
@@ -218,9 +203,7 @@ impl SessionActor {
             Completion::Space(reply, result) => drop(reply.send(result)),
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
-            Completion::ResolvedTracker(done) if !self.work.closing => {
-                self.start_udp_tracker(*done)
-            }
+            Completion::ResolvedTracker(d) if !self.work.closing => self.start_udp_tracker(*d),
             Completion::Verify(done) => self.work.cancel_verify(done.id),
             Completion::ResolvedTracker(_) => {}
             Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
@@ -281,11 +264,11 @@ impl SessionActor {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    fn publish(&mut self, event: super::EngineEvent) {
+    fn publish(&mut self, event: EngineEvent) {
         let now = self.inbox.seams.clock.now_unix();
         self.removed
             .prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
-        if let super::EngineEvent::TorrentRemoved(id) = event {
+        if let EngineEvent::TorrentRemoved(id) = event {
             self.removed.push(id, now);
             let tid = crate::torrent::TorrentId(id.into());
             self.network.layout_queue.remove(tid);
@@ -294,7 +277,7 @@ impl SessionActor {
                 self.disconnect(peer);
             }
         }
-        if !matches!(event, super::EngineEvent::TorrentChanged(_)) {
+        if !matches!(event, EngineEvent::TorrentChanged(_)) {
             self.touch_view();
         }
         let _ = self.inbox.events.send(event);

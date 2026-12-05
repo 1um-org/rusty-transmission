@@ -2,24 +2,19 @@
 
 //! Synchronous torrent command updates on the session's owned state.
 
-use std::collections::BTreeSet;
 use std::io::{self, Read};
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use nix::fcntl::OFlag;
-use tr_codec::json::Value;
-use tr_codec::{CodecError, InfoHash};
+use tr_codec::{CodecError, InfoHash, json::Value};
 
 use crate::discovery::announcer::AnnounceEvent;
-use crate::disk::prealloc::disk_space;
-use crate::disk::{ConfinedDir, FileOpenOptions};
+use crate::disk::{ConfinedDir, FileOpenOptions, prealloc::disk_space};
 use crate::error::{EngineError, TorrentError};
-use crate::seams::EngineSeams;
-use crate::session::init::StartupState;
-use crate::session::mediators::DiscoveryMediator;
-use crate::spawner::DnsProcPool;
+use crate::session::{init::StartupState, mediators::DiscoveryMediator};
 use crate::torrent::{TorrentId, TorrentState};
 use crate::view::{RECENTLY_ACTIVE_SECONDS, TorrentGetId, TorrentGetIds};
+use crate::{seams::EngineSeams, spawner::DnsProcPool};
 
 use super::{EngineConfig, EngineEvent, TorrentAction};
 
@@ -123,9 +118,11 @@ impl TorrentCommands<'_> {
             return Ok(TorrentReply::changed(changed));
         }
 
-        let (mut changed, lifecycle) = (Vec::new(), &mut self.state.torrents);
+        let (mut changed, lc) = (Vec::new(), &mut self.state.torrents);
+        let ann = &mut self.discovery.announcer;
+        let start_now = action == TorrentAction::StartNow;
         for id in selected {
-            let Some(entry) = lifecycle.torrents.get(&id) else {
+            let Some(entry) = lc.torrents.get(&id) else {
                 continue;
             };
             let hash = entry.torrent.info_hash;
@@ -135,18 +132,17 @@ impl TorrentCommands<'_> {
                 TorrentState::Stopped | TorrentState::Queued
             ) && entry.torrent.completed_blocks.count() > 0;
             match action {
-                TorrentAction::Start | TorrentAction::StartNow => lifecycle
-                    .start(id, action == TorrentAction::StartNow, None, now, true)
+                TorrentAction::Start | TorrentAction::StartNow => lc
+                    .start(id, start_now, None, now, true)
                     .map_err(command_error)?,
-                TorrentAction::Stop => lifecycle.stop(id, now, true).map_err(command_error)?,
+                TorrentAction::Stop => lc.stop(id, now, true).map_err(command_error)?,
                 TorrentAction::Verify if entry.torrent.has_metadata() => {
-                    lifecycle.request_verify(id, now).map_err(command_error)?;
+                    lc.request_verify(id, now).map_err(command_error)?;
                 }
-                TorrentAction::Reannounce
-                    if was_running && self.discovery.announcer.manual_announce(hash, now) => {}
+                TorrentAction::Reannounce if was_running && ann.manual_announce(hash, now) => {}
                 _ => continue,
             }
-            if let Some(entry) = lifecycle.torrents.get_mut(&id) {
+            if let Some(entry) = lc.torrents.get_mut(&id) {
                 entry.torrent.mark_changed(now);
                 let running = entry.torrent.state == TorrentState::Running;
                 if idle_backed && running {
@@ -158,31 +154,25 @@ impl TorrentCommands<'_> {
                     _ => None,
                 };
                 if let Some(announce) = announce {
-                    self.discovery.announcer.queue_event(hash, announce, now);
+                    ann.queue_event(hash, announce, now);
                 }
             }
             changed.push(id);
         }
-        for (qid, qhash) in lifecycle.promote_queued(now) {
-            if let Some(e) = lifecycle.torrents.get_mut(&qid)
+        for (qid, qhash) in lc.promote_queued(now) {
+            if let Some(e) = lc.torrents.get_mut(&qid)
                 && e.torrent.completed_blocks.count() > 0
             {
                 e.flags.needs_tamper_check = true;
             }
-            self.discovery
-                .announcer
-                .queue_event(qhash, AnnounceEvent::Started, now);
+            ann.queue_event(qhash, AnnounceEvent::Started, now);
             changed.push(qid);
         }
         Ok(TorrentReply::changed(changed))
     }
 }
 
-pub(super) fn select_ids(
-    state: &StartupState,
-    selector: &TorrentGetIds,
-    now: i64,
-) -> Vec<TorrentId> {
+pub(super) fn select_ids(state: &StartupState, sel: &TorrentGetIds, now: i64) -> Vec<TorrentId> {
     let lifecycle = &state.torrents;
     let cutoff = now.saturating_sub(RECENTLY_ACTIVE_SECONDS);
     let recent = || {
@@ -193,7 +183,7 @@ pub(super) fn select_ids(
             .map(|(id, _)| *id)
     };
     let mut selected = Vec::new();
-    match selector {
+    match sel {
         TorrentGetIds::All => selected.extend(lifecycle.torrents.keys().copied()),
         TorrentGetIds::RecentlyActive => selected.extend(recent()),
         TorrentGetIds::Selected(ids) => {
@@ -201,9 +191,9 @@ pub(super) fn select_ids(
                 match id {
                     TorrentGetId::RecentlyActive => selected.extend(recent()),
                     TorrentGetId::Id(id) => {
-                        let id = TorrentId(u64::from(*id));
-                        if lifecycle.torrents.contains_key(&id) {
-                            selected.push(id);
+                        let key = TorrentId(u64::from(*id));
+                        if let Some((k, _)) = lifecycle.torrents.get_key_value(&key) {
+                            selected.push(*k);
                         }
                     }
                     TorrentGetId::Hash(hash) => selected.extend(lifecycle.id_by_hash(hash)),
@@ -217,16 +207,16 @@ pub(super) fn select_ids(
 }
 
 pub(super) fn parse_ids(value: Option<&Value>) -> TorrentGetIds {
-    let Some(value) = value else {
-        return TorrentGetIds::All;
-    };
-    if value.as_str() == Some("recently_active") {
-        return TorrentGetIds::RecentlyActive;
+    match value {
+        None => TorrentGetIds::All,
+        Some(v) if v.as_str() == Some("recently_active") => TorrentGetIds::RecentlyActive,
+        Some(v) => {
+            let keys = v
+                .as_array()
+                .map_or_else(|| std::slice::from_ref(v), Vec::as_slice);
+            TorrentGetIds::Selected(keys.iter().filter_map(parse_id).collect())
+        }
     }
-    let keys = value
-        .as_array()
-        .map_or_else(|| std::slice::from_ref(value), Vec::as_slice);
-    TorrentGetIds::Selected(keys.iter().filter_map(parse_id).collect())
 }
 
 fn parse_id(value: &Value) -> Option<TorrentGetId> {
@@ -267,12 +257,9 @@ fn validate_storage(config: &EngineConfig, path: &Path) -> Result<(), EngineErro
 
 pub(super) const MAX_METAINFO_BYTES: usize = tr_codec::wire::MAX_METADATA_SIZE;
 
-pub(super) fn read_metainfo_path(
-    config: &EngineConfig,
-    path: &Path,
-) -> Result<Vec<u8>, EngineError> {
-    let (root, relative) = if config.profile.is_strict() {
-        let validated = config.roots.validate(path)?;
+pub(super) fn read_metainfo_path(cfg: &EngineConfig, path: &Path) -> Result<Vec<u8>, EngineError> {
+    let (root, relative) = if cfg.profile.is_strict() {
+        let validated = cfg.roots.validate(path)?;
         let root = validated.root().to_path_buf();
         let relative = path
             .strip_prefix(&root)
@@ -284,15 +271,12 @@ pub(super) fn read_metainfo_path(
         };
         (parent.to_path_buf(), Path::new(name))
     };
-    let dir = ConfinedDir::open_root(root, config.profile)?;
-    let (file, _) = dir.open_file(
-        relative,
-        FileOpenOptions::new(OFlag::O_RDONLY, 0),
-        config.profile,
-    )?;
+    let dir = ConfinedDir::open_root(root, cfg.profile)?;
+    let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
+    let (file, _) = dir.open_file(relative, opts, cfg.profile)?;
     let mut bytes = Vec::new();
-    file.take(MAX_METAINFO_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)?;
+    let lim = MAX_METAINFO_BYTES as u64 + 1;
+    file.take(lim).read_to_end(&mut bytes)?;
     if bytes.len() > MAX_METAINFO_BYTES {
         return Err(CodecError::TooLarge {
             max: MAX_METAINFO_BYTES,
