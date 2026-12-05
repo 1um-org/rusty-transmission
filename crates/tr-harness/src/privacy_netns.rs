@@ -278,8 +278,11 @@ fn check(vector: u8, condition: bool, details: impl Into<String>) -> Result<()> 
 pub fn run() -> Result<()> {
     std::thread::scope(|scope| {
         let workers = (0..=2).map(|slot| scope.spawn(move || run_slot(slot))).collect::<Vec<_>>();
-        for worker in workers { worker.join().map_err(|_| fail("privacy worker panicked"))??; }
-        Ok(())
+        let mut error = None;
+        for worker in workers {
+            if let Err(err) = worker.join().map_err(|_| fail("privacy worker panicked")).and_then(|result| result) { error.get_or_insert(err); }
+        }
+        error.map_or(Ok(()), Err)
     })
 }
 
