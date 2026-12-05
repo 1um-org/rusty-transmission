@@ -225,7 +225,7 @@ impl Connection {
         };
         if !packet
             .encode(udp_mtu(self.remote))
-            .is_ok_and(|bytes| udp.try_send(self.remote, &bytes))
+            .is_ok_and(|bytes| udp.try_send_vec(self.remote, bytes))
         {
             return false;
         }

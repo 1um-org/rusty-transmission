@@ -67,7 +67,7 @@ impl Queries {
     pub fn send(&self, addr: SocketAddr, tid: Vec<u8>, body: KrpcBody) -> bool {
         KrpcMessage { tid, body }
             .encode()
-            .is_ok_and(|bytes| self.udp.try_send(addr, &bytes))
+            .is_ok_and(|bytes| self.udp.try_send_vec(addr, bytes))
     }
 
     pub fn request(

@@ -47,6 +47,17 @@ impl UdpTx {
         });
         true
     }
+
+    pub(crate) fn try_send_vec(&self, destination: SocketAddr, payload: Vec<u8>) -> bool {
+        if payload.len() > MAX_DATAGRAM {
+            return false;
+        }
+        let Ok(permit) = self.0.try_reserve() else {
+            return false;
+        };
+        permit.send(UdpOutPacket { destination, payload });
+        true
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
