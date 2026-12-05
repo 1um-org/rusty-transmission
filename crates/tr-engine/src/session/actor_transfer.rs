@@ -94,6 +94,8 @@ impl SessionActor {
         if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
             return self.rearm_disk_flush();
         }
+        let mut worker = self.work.disk_workers.pop().unwrap_or_else(DiskWorker::new);
+        worker.sync_fd_epoch(self.work.fd_epoch);
         let rename = settings::flag(
             &self.inbox.config.raw_settings,
             "rename_partial_files",
@@ -121,8 +123,10 @@ impl SessionActor {
             }) else {
                 continue;
             };
-            let layout = self.network.layouts.get(&id).cloned();
-            let spec = layout.is_none().then(|| layout_spec(entry)).transpose();
+            let layout_gen = self.network.layout_gen.get(&id).copied().unwrap_or(0);
+            let hit = worker.has_layout(id, layout_gen);
+            let layout = if hit { None } else { self.network.layouts.get(&id).cloned() };
+            let spec = (!hit && layout.is_none()).then(|| layout_spec(entry)).transpose();
             let complete_move = if !pieces.is_empty() {
                 self.prepare_complete_move(entry, &pieces)
             } else {
@@ -145,6 +149,7 @@ impl SessionActor {
                     items.push(WireDiskJob {
                         id,
                         layout,
+                        layout_gen,
                         spec,
                         check,
                         blocks: Some(entry.torrent.blocks),
@@ -166,13 +171,15 @@ impl SessionActor {
                 break;
             };
             let id = TorrentId(tid);
-            let layout = self.network.layouts.get(&id).cloned();
+            let layout_gen = self.network.layout_gen.get(&id).copied().unwrap_or(0);
+            let hit = worker.has_layout(id, layout_gen);
+            let layout = if hit { None } else { self.network.layouts.get(&id).cloned() };
             let entry = self.inbox.state.torrents.torrents.get(&id);
             let blocks = entry.map(|e| e.torrent.blocks);
-            let spec = match (&layout, entry) {
-                (Some(_), _) => Ok(None),
-                (None, Some(entry)) => layout_spec(entry).map(Some),
-                (None, None) => Err(super::busy("torrent missing")),
+            let spec = match (hit || layout.is_some(), entry) {
+                (true, _) => Ok(None),
+                (false, Some(entry)) => layout_spec(entry).map(Some),
+                (false, None) => Err(super::busy("torrent missing")),
             };
             match spec {
                 Ok(spec) => {
@@ -180,6 +187,7 @@ impl SessionActor {
                     items.push(WireDiskJob {
                         id,
                         layout,
+                        layout_gen,
                         spec,
                         check: None,
                         blocks,
@@ -194,9 +202,11 @@ impl SessionActor {
         self.work.disk_flush = None;
         self.rearm_disk_flush();
         if items.is_empty() {
+            if self.work.disk_workers.is_empty() {
+                self.work.disk_workers.push(worker);
+            }
             return;
         }
-        let worker = self.work.disk_workers.pop().unwrap_or_else(DiskWorker::new);
         let run = move || WireDiskJob::run_batch(items, worker);
         let Ok(tx) = self.work.disk.try_submit(DiskJobKind::DurableWrite, run) else {
             return;

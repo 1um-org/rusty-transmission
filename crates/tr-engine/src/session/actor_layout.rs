@@ -31,9 +31,7 @@ impl SessionActor {
             id,
             Some(effective_peer_limit(entry, &self.inbox.config.raw_settings)),
         );
-        self.network
-            .manager
-            .set_torrent_state(id, active, is_complete(&entry.torrent));
+        self.network.manager.set_torrent_state(id, active, is_complete(&entry.torrent));
     }
 
     pub(super) fn prepare_layout(&mut self, id: TorrentId) {
@@ -43,6 +41,7 @@ impl SessionActor {
         };
         if !accepts_wire(entry) && !self.inbox.state.cache.has_torrent_blocks(id.0) {
             self.network.layouts.remove(&id);
+            self.network.layout_gen.remove(&id);
             self.network.layout_queue.remove(id);
             self.network.local.layout_pending.remove(&id);
             return;
@@ -52,6 +51,7 @@ impl SessionActor {
         }
         // A newer request supersedes any queued or in-flight preparation.
         self.network.layouts.remove(&id);
+        self.network.layout_gen.remove(&id);
         self.network.layout_queue.remove(id);
         self.network.local.reserve_layout(id);
         self.network.layout_queue.enqueue(id);
@@ -65,9 +65,7 @@ impl SessionActor {
         match *event {
             EngineEvent::TorrentAdded(id) => {
                 if let Some(entry) = self.inbox.state.torrents.torrents.get(&tid(id)) {
-                    self.network
-                        .mse_index
-                        .insert_for(entry.torrent.id.0, entry.torrent.info_hash);
+                    self.network.mse_index.insert_for(entry.torrent.id.0, entry.torrent.info_hash);
                 }
                 self.prepare_layout(tid(id));
             }
@@ -83,6 +81,7 @@ impl SessionActor {
             }
             EngineEvent::TorrentRemoved(id) => {
                 self.network.layouts.remove(&tid(id));
+                self.network.layout_gen.remove(&tid(id));
                 self.work.dnd_synced.remove(&tid(id));
                 self.network.mse_index.remove_for(u64::from(id));
                 self.work.close_torrent_files(tid(id));
@@ -101,9 +100,7 @@ impl SessionActor {
             let epoch = self.network.local.layout_pending.get(&id).copied();
             let torrents = &self.inbox.state.torrents.torrents;
             let raw = &self.inbox.config.raw_settings;
-            let spec = torrents
-                .get(&id)
-                .and_then(|e| layout_spec_with(e, raw).ok());
+            let spec = torrents.get(&id).and_then(|e| layout_spec_with(e, raw).ok());
             let (Some(epoch), Some(spec)) = (epoch, spec) else {
                 self.network.layout_queue.remove(id);
                 self.network.local.layout_pending.remove(&id);
@@ -135,16 +132,13 @@ impl SessionActor {
         if pending.get(&id) == Some(&epoch) {
             pending.remove(&id);
             self.network.layout_queue.complete(id);
-            let active = self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .get(&id)
+            let active = self.inbox.state.torrents.torrents.get(&id)
                 .is_some_and(|e| !matches!(e.torrent.state, TorrentState::Relocating(_)));
             if active && !self.work.torrent_jobs.contains(&id) && let Ok(layout) = result {
                 self.fail_if_no_data(id, &layout);
                 self.network.layouts.insert(id, layout);
+                self.network.layout_epoch = self.network.layout_epoch.wrapping_add(1).max(1);
+                self.network.layout_gen.insert(id, self.network.layout_epoch);
                 let (opts, now) = (self.wire_options(), self.now_utp());
                 for p in self.network.book.torrent_peers(id).to_vec() {
                     self.refill_peer(p, id, opts, now);

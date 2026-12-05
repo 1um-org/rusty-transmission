@@ -9,7 +9,7 @@ use tr_codec::geometry::BlockInfo;
 
 use crate::disk::ConfinedDir;
 use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{LayoutCache, OpenFiles};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::on_io::{LayoutSpec, ReadyLayout, resolve_layout};
@@ -21,6 +21,8 @@ pub(in crate::session) struct DiskWorker {
     dirs: BTreeMap<PathBuf, ConfinedDir>,
     write_buf: Vec<u8>,
     hashes: HashPrefixCache,
+    layouts: LayoutCache<ReadyLayout>,
+    fd_epoch: u64,
 }
 
 impl DiskWorker {
@@ -30,18 +32,45 @@ impl DiskWorker {
             dirs: BTreeMap::new(),
             write_buf: Vec::new(),
             hashes: HashPrefixCache::new(),
+            layouts: LayoutCache::new(),
+            fd_epoch: 0,
         }
     }
 
     pub(in crate::session) fn close_torrent(&mut self, id: u64) {
         self.files.close_torrent(id);
         self.hashes.drop_torrent(id);
+        self.layouts.invalidate(id);
+        if self.files.is_empty() {
+            self.dirs.clear();
+        }
+    }
+
+    pub(in crate::session) fn has_layout(&self, id: TorrentId, layout_gen: u64) -> bool {
+        layout_gen != 0 && self.layouts.lookup(id.0, layout_gen).is_some()
+    }
+
+    pub(in crate::session) fn sync_fd_epoch(&mut self, fd_epoch: u64) {
+        if self.fd_epoch != fd_epoch {
+            self.files.close_all();
+            self.dirs.clear();
+            self.layouts.clear();
+            self.fd_epoch = fd_epoch;
+        }
+    }
+
+    pub(in crate::session) fn prune_idle(&mut self) {
+        self.files.prune();
+        if self.files.is_empty() {
+            self.dirs.clear();
+        }
     }
 }
 
 pub(in crate::session) struct WireDiskJob {
     pub(in crate::session) id: TorrentId,
     pub(in crate::session) layout: Option<ReadyLayout>,
+    pub(in crate::session) layout_gen: u64,
     pub(in crate::session) spec: Option<LayoutSpec>,
     pub(in crate::session) check: Option<PieceCheck>,
     pub(in crate::session) blocks: Option<BlockInfo>,
@@ -105,56 +134,95 @@ impl WireDiskJob {
         items: Vec<Self>,
         mut worker: DiskWorker,
     ) -> (Vec<WireDiskItem>, DiskWorker) {
+        worker.prune_idle();
         let out = items.into_iter().map(|j| j.run(&mut worker)).collect();
+        worker.prune_idle();
         (out, worker)
     }
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
-        let (id, writes, profile) = (self.id, self.writes, self.profile);
+        let (id, writes, profile, layout_gen) = (self.id, self.writes, self.profile, self.layout_gen);
         let mut moved_to = None;
         let result = (|| {
-            let ready = match self.layout {
-                Some(l) => l,
-                None => resolve_layout(
-                    self.spec.ok_or_else(|| io::Error::other("missing spec"))?,
-                    profile,
-                )?,
+            let mut owned_layout: Option<ReadyLayout> = None;
+            let ready: &ReadyLayout = if let Some(l) = self.layout {
+                if layout_gen != 0 {
+                    worker.layouts.insert(id.0, layout_gen, l);
+                    worker
+                        .layouts
+                        .lookup(id.0, layout_gen)
+                        .ok_or_else(|| io::Error::other("missing cached layout"))?
+                } else {
+                    &*owned_layout.insert(l)
+                }
+            } else if layout_gen != 0 && worker.layouts.lookup(id.0, layout_gen).is_some() {
+                worker
+                    .layouts
+                    .lookup(id.0, layout_gen)
+                    .ok_or_else(|| io::Error::other("missing cached layout"))?
+            } else {
+                let spec = self.spec.ok_or_else(|| io::Error::other("missing spec"))?;
+                let resolved = resolve_layout(spec, profile)?;
+                if layout_gen != 0 {
+                    worker.layouts.insert(id.0, layout_gen, resolved);
+                    worker
+                        .layouts
+                        .lookup(id.0, layout_gen)
+                        .ok_or_else(|| io::Error::other("missing cached layout"))?
+                } else {
+                    &*owned_layout.insert(resolved)
+                }
             };
-            let root = worker_root(&mut worker.dirs, &ready.root_path, profile)?;
-            let resolve = |_| {
-                Some(TorrentFileLayout {
-                    root,
-                    file_pieces: &ready.file_pieces,
-                    paths: &ready.paths,
-                    preallocation: ready.preallocation,
-                    profile,
-                })
+            let (out, is_source, is_target) = {
+                let root = worker_root(&mut worker.dirs, &ready.root_path, profile)?;
+                let resolve = |_| {
+                    Some(TorrentFileLayout {
+                        root,
+                        file_pieces: &ready.file_pieces,
+                        paths: &ready.paths,
+                        preallocation: ready.preallocation,
+                        profile,
+                    })
+                };
+                let (buf, hashes) = (&mut worker.write_buf, &mut worker.hashes);
+                let mut store = TorrentDiskIo {
+                    open_files: &mut worker.files,
+                    resolve,
+                };
+                crate::session::cmd_torrent::cmd_torrent_move::write_coalesced(
+                    id.0, &writes, buf, &mut store,
+                )?;
+                let out = match self.check {
+                    Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
+                    None => Vec::new(),
+                };
+                if let Some(blocks) = self.blocks {
+                    let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
+                    crate::session::scripts::absorb_piece_hashes(
+                        hashes, id.0, blocks, &writes, &done,
+                    );
+                }
+                let is_source = self
+                    .complete_move
+                    .as_ref()
+                    .is_some_and(|mv| ready.root_path == mv.source_root);
+                let is_target = self
+                    .complete_move
+                    .as_ref()
+                    .is_some_and(|mv| ready.root_path == mv.target_root);
+                (out, is_source, is_target)
             };
-            let (buf, hashes) = (&mut worker.write_buf, &mut worker.hashes);
-            let mut store = TorrentDiskIo {
-                open_files: &mut worker.files,
-                resolve,
-            };
-            crate::session::cmd_torrent::cmd_torrent_move::write_coalesced(
-                id.0, &writes, buf, &mut store,
-            )?;
-            let out = match self.check {
-                Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
-                None => Vec::new(),
-            };
-            if let Some(blocks) = self.blocks {
-                let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
-                crate::session::scripts::absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);
-            }
             if let Some(mv) = self.complete_move
                 && !out.is_empty()
                 && out.iter().all(|p| p.passed)
             {
-                if ready.root_path == mv.source_root {
+                if is_source {
                     worker.files.close_torrent(id.0);
                     worker.hashes.drop_torrent(id.0);
-                    moved_to = Some(mv.run(root, profile));
-                } else if ready.root_path == mv.target_root {
+                    worker.layouts.invalidate(id.0);
+                    let source_dir = worker_root(&mut worker.dirs, &mv.source_root, profile)?;
+                    moved_to = Some(mv.run(source_dir, profile));
+                } else if is_target {
                     moved_to = Some(Ok(mv.target_root));
                 }
             }
