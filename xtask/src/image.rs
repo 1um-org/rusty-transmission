@@ -60,10 +60,10 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
     let _ = dk(root, &format!("rmi|{base}"));
     let ins_cmd = format!("image|inspect|{tag}|--format|{{{{json .}}}}");
     validate_image_inspect(&dk(root, &ins_cmd)?)?;
-    for f in ["COPYING", "PSL-LICENSE", "source-hash.txt", "sbom.cdx.json"] {
-        let cmd = format!("run|--rm|{PLAT}|--entrypoint|test|{tag}|-s|{DOC_DIR}/{f}");
-        dk(root, &cmd)?;
-    }
+    let cmd = format!(
+        "run|--rm|{PLAT}|--entrypoint|sh|{tag}|-ec|for f in COPYING PSL-LICENSE source-hash.txt sbom.cdx.json; do test -s {DOC_DIR}/\"$f\"; done"
+    );
+    dk(root, &cmd)?;
     println!("image ok: {tag} (bin={}B)", bin_bytes.len());
     Ok(())
 }
