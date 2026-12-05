@@ -2,20 +2,15 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
-use std::fs::File;
 use std::io;
 use std::os::fd::OwnedFd;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Component, Path};
+use std::path::{Path, PathBuf};
 
-use nix::dir::Dir;
-use nix::fcntl::{AT_FDCWD, AtFlags, OFlag, openat, renameat};
-use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat};
-use nix::unistd::{UnlinkatFlags, unlinkat};
+use nix::sys::stat::{FileStat, SFlag};
 use serde_json::Value;
-use tr_codec::CodecError;
-use tr_codec::wire::MAX_METADATA_SIZE;
-use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError};
+use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError, TorrentError};
+
+use crate::rpc::BoundRpcServer;
 
 #[path = "watchdir_backend.rs"]
 mod watchdir_backend;
@@ -26,11 +21,13 @@ mod watchdir_input;
 mod cache_tests;
 
 use watchdir_backend::Backend;
-use watchdir_input::{Input, read_input};
+use watchdir_input::{Input, Prepared, finalize, open_directory, prepare, scan_dir};
 
 pub struct Watchdir {
     dir: OwnedFd,
+    path: PathBuf,
     strict: bool,
+    force_generic: bool,
     trash: bool,
     backend: Backend,
     initial: bool,
@@ -57,11 +54,14 @@ impl Watchdir {
         if strict {
             config.roots.validate(path)?;
         }
+        let force_generic = flag("watch_dir_force_generic");
         let dir = open_directory(path, strict)?;
-        let backend = Backend::new(&dir, flag("watch_dir_force_generic"));
+        let backend = Backend::new(&dir, force_generic);
         Ok(Some(Self {
             dir,
+            path: path.to_path_buf(),
             strict,
+            force_generic,
             trash: flag("trash_original_torrent_files"),
             backend,
             initial: true,
@@ -95,29 +95,36 @@ impl Watchdir {
     }
 
     async fn scan(&mut self, engine: &EngineHandle) -> Result<bool, EngineError> {
-        let entries = match Dir::openat(&self.dir, ".", directory_flags(), Mode::empty()) {
-            Ok(entries) => entries,
+        let dir = match self.dir.try_clone() {
+            Ok(dir) => dir,
             Err(error) => {
                 log::warn!("Watchdir scan failed, will retry: {error}");
                 return Ok(true);
             }
         };
+        let path = self.path.clone();
+        let strict = self.strict;
+        let scanned = match BoundRpcServer::run_blocking(move || scan_dir(&dir, &path, strict))
+            .await
+            .map_err(EngineError::from)
+            .and_then(|res| res)
+        {
+            Ok(scanned) => scanned,
+            Err(error) => {
+                log::warn!("Watchdir scan failed, will retry: {error}");
+                return Ok(true);
+            }
+        };
+        if let Some(new_dir) = scanned.reopened {
+            self.dir = new_dir;
+            self.backend = Backend::new(&self.dir, self.force_generic);
+            self.failed.clear();
+        }
         let mut retry = false;
-        let mut seen = HashSet::new();
-        for entry in entries {
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(error) => {
-                    log::warn!("Watchdir read failed, will retry: {error}");
-                    return Ok(true);
-                }
-            };
-            let name = OsStr::from_bytes(entry.file_name().to_bytes());
-            let Some(kind) = Input::from_name(name) else {
-                continue;
-            };
-            seen.insert(name.to_owned());
-            if let Err(error) = self.ingest(name, kind, engine).await {
+        let mut seen = HashSet::with_capacity(scanned.entries.len());
+        for (name, kind) in scanned.entries {
+            seen.insert(name.clone());
+            if let Err((error, stat)) = self.ingest(&name, kind, engine).await {
                 if EngineHandleError::from_engine_error(&error) == Some(EngineHandleError::Closed) {
                     return Err(error);
                 }
@@ -125,17 +132,8 @@ impl Watchdir {
                     retry = true;
                     continue;
                 }
-                match self.stat(name) {
-                    Ok(stat) => {
-                        if self
-                            .failed
-                            .insert(name.to_owned(), fail_key(&stat))
-                            .is_none()
-                        {
-                            retry = true;
-                        }
-                    }
-                    Err(_) => retry = true,
+                if stat.is_none_or(|stat| self.failed.insert(name, fail_key(&stat)).is_none()) {
+                    retry = true;
                 }
             }
         }
@@ -148,89 +146,43 @@ impl Watchdir {
         name: &OsStr,
         kind: Input,
         engine: &EngineHandle,
-    ) -> Result<(), EngineError> {
-        let before = self.stat(name)?;
-        if !regular(&before, self.strict) {
-            return Ok(());
-        }
-        if self.failed.get(name) == Some(&fail_key(&before)) {
-            return Ok(());
-        }
-        if u64::try_from(before.st_size).map_or(true, |len| len > MAX_METADATA_SIZE as u64) {
-            return Err(CodecError::TooLarge {
-                max: MAX_METADATA_SIZE,
-            }
-            .into());
-        }
-        let mut flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
-        if self.strict {
-            flags |= OFlag::O_NOFOLLOW;
-        }
-        let fd = openat(&self.dir, name, flags, Mode::empty()).map_err(io::Error::from)?;
-        let actual = fstat(&fd).map_err(io::Error::from)?;
-        if !regular(&actual, self.strict) || !unchanged(&before, &actual) {
-            return Err(changed());
-        }
-        let mut file = File::from(fd);
-        let arguments = crate::rpc::BoundRpcServer::run_blocking(move || {
-            let bytes = read_input(&mut file)?;
-            let after = fstat(&file).map_err(io::Error::from)?;
-            if !unchanged(&actual, &after) {
-                return Err(changed());
-            }
-            kind.arguments(&bytes)
+    ) -> Result<(), (EngineError, Option<FileStat>)> {
+        let dir = self
+            .dir
+            .try_clone()
+            .map_err(|e| (EngineError::from(e), None))?;
+        let entry_name = name.to_owned();
+        let strict = self.strict;
+        let cached_fail = self.failed.get(name).copied();
+        let Some(Prepared { before, arguments }) = BoundRpcServer::run_blocking(move || {
+            prepare(&dir, &entry_name, kind, strict, cached_fail)
         })
         .await
-        .map_err(io::Error::other)??;
-        let result = engine.torrent_add(arguments).await?;
-        if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
-            return Err(io::Error::other("missing watchdir add result").into());
-        }
-        if !unchanged(&before, &self.stat(name)?) {
-            return Err(changed());
-        }
-        if self.trash {
-            unlinkat(&self.dir, name, UnlinkatFlags::NoRemoveDir).map_err(io::Error::from)?;
-        } else {
-            let mut added = name.to_owned();
-            added.push(".added");
-            renameat(&self.dir, name, &self.dir, added.as_os_str()).map_err(io::Error::from)?;
-        }
-        Ok(())
-    }
-
-    fn stat(&self, name: &OsStr) -> io::Result<FileStat> {
-        let flags = if self.strict {
-            AtFlags::AT_SYMLINK_NOFOLLOW
-        } else {
-            AtFlags::empty()
+        .map_err(|e| (EngineError::from(e), None))??
+        else {
+            return Ok(());
         };
-        fstatat(&self.dir, name, flags).map_err(io::Error::from)
-    }
-}
-
-fn directory_flags() -> OFlag {
-    OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC
-}
-
-fn open_directory(path: &Path, strict: bool) -> Result<OwnedFd, EngineError> {
-    if !strict {
-        return openat(AT_FDCWD, path, directory_flags(), Mode::empty())
-            .map_err(io::Error::from)
-            .map_err(EngineError::from);
-    }
-    let flags = directory_flags() | OFlag::O_NOFOLLOW;
-    let mut dir = openat(AT_FDCWD, "/", flags, Mode::empty()).map_err(io::Error::from)?;
-    for part in path.components() {
-        match part {
-            Component::RootDir => {}
-            Component::Normal(name) => {
-                dir = openat(&dir, name, flags, Mode::empty()).map_err(io::Error::from)?;
-            }
-            _ => return Err(EngineError::PathEscape(path.into())),
+        let result = engine
+            .torrent_add(arguments)
+            .await
+            .map_err(|e| (e, Some(before)))?;
+        if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
+            return Err((
+                io::Error::other("missing watchdir add result").into(),
+                Some(before),
+            ));
         }
+        let dir = self
+            .dir
+            .try_clone()
+            .map_err(|e| (EngineError::from(e), Some(before)))?;
+        let entry_name = name.to_owned();
+        let trash = self.trash;
+        BoundRpcServer::run_blocking(move || finalize(&dir, &entry_name, &before, strict, trash))
+            .await
+            .map_err(|e| (EngineError::from(e), Some(before)))?
+            .map_err(|e| (e, Some(before)))
     }
-    Ok(dir)
 }
 
 fn regular(stat: &FileStat, strict: bool) -> bool {
@@ -244,24 +196,36 @@ fn unchanged(before: &FileStat, after: &FileStat) -> bool {
         && before.st_size == after.st_size
         && before.st_mtime == after.st_mtime
         && before.st_mtime_nsec == after.st_mtime_nsec
+        && before.st_ctime == after.st_ctime
+        && before.st_ctime_nsec == after.st_ctime_nsec
 }
 
-fn changed() -> EngineError {
-    io::Error::other("watch input changed while being processed").into()
-}
-
-type FailKey = (i128, i128, i128);
+type FailKey = (i128, i128, i128, i128, i128);
 
 fn fail_key(stat: &FileStat) -> FailKey {
     (
         i128::from(stat.st_mtime),
         i128::from(stat.st_mtime_nsec),
         i128::from(stat.st_size),
+        i128::from(stat.st_ctime),
+        i128::from(stat.st_ctime_nsec),
     )
 }
 
-/// Engine back-pressure (`Busy`/`WouldBlock`) is retried without marking the entry failed.
+/// Transient I/O and back-pressure errors retry; only permanent codec/parse/path errors are cached.
 fn is_transient(error: &EngineError) -> bool {
-    EngineHandleError::from_engine_error(error) == Some(EngineHandleError::Busy)
-        || matches!(error, EngineError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
+    match error {
+        EngineError::Io(io) => io
+            .get_ref()
+            .and_then(|source| source.downcast_ref::<TorrentError>())
+            .is_none(),
+        EngineError::Codec(_)
+        | EngineError::PathEscape(_)
+        | EngineError::InvalidUrl(_)
+        | EngineError::PrivacyBlocked(_)
+        | EngineError::ConfigCorrupt
+        | EngineError::ConfigLockContended
+        | EngineError::TlsCpuFloor
+        | EngineError::ProxyRejected(_) => false,
+    }
 }
