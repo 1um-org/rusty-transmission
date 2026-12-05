@@ -25,7 +25,7 @@ impl Pending {
                 let mut payload = Vec::new();
                 encode_udp_scrape(id, transaction, hashes, &mut payload);
                 self.deadline = deadline(now, SCRAPE_TIMEOUT);
-            tx.try_send_vec(self.destination, payload)
+                tx.try_send_vec(self.destination, payload)
             }
         }
     }

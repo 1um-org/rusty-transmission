@@ -112,7 +112,7 @@ impl ProxyConfig {
         connect_tcp(resolved, bind).await
     }
 
-    pub async fn connect_and_handshake(
+    pub(crate) async fn connect_and_handshake(
         &self,
         resolved: SocketAddr,
         policy: FamilyPolicy,

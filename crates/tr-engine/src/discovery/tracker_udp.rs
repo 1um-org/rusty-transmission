@@ -71,10 +71,6 @@ impl UdpTracker {
         self.ssrf = Some(policy);
         self
     }
-    pub fn arm_fallback(&mut self, destination: SocketAddr, request: TrackerRequest,
-        fallback: Vec<SocketAddr>) {
-        self.start_fallback = (!fallback.is_empty()).then_some((destination, request, fallback));
-    }
     pub fn begin(
         &mut self,
         tx: &UdpTx,
@@ -83,9 +79,7 @@ impl UdpTracker {
         mut request: TrackerRequest,
         options: UdpOptions,
     ) -> Result<u32, EngineError> {
-        let (fallback_request, fallback) = self.start_fallback.take()
-            .filter(|(target, _, _)| *target == destination)
-            .map_or_else(|| (request.clone(), Vec::new()), |(_, request, addresses)| (request, addresses));
+        let (fallback_request, fallback) = self.take_fallback(destination, &request);
         options.check_privacy()?;
         let family = IpFamily::of(destination.ip());
         options.family.require(family)?;
@@ -189,18 +183,7 @@ impl UdpTracker {
             }
         };
         self.set_failure(IpFamily::of(source.ip()), result.as_ref().err().copied());
-        let fallback = result
-            .as_ref()
-            .err()
-            .filter(|failure| **failure != UdpFailure::Send)
-            .and_then(|_| {
-                (!pending.fallback.is_empty()).then(|| {
-                    (
-                        pending.fallback_request.clone(),
-                        std::mem::take(&mut pending.fallback),
-                    )
-                })
-            });
+        let fallback = pending.fallback_after(result.as_ref().err().copied());
         Some(UdpOutcome {
             destination: source,
             transaction,
@@ -220,8 +203,7 @@ impl UdpTracker {
         for transaction in transactions {
             if let Some(pending) = self.pending.remove(&transaction) {
                 let destination = pending.destination;
-                let fallback = (!pending.fallback.is_empty())
-                    .then(|| (pending.fallback_request.clone(), pending.fallback));
+                let fallback = pending.fallback_timeout();
                 self.set_failure(IpFamily::of(destination.ip()), Some(UdpFailure::Timeout));
                 expired.push(UdpOutcome {
                     destination,
@@ -273,6 +255,8 @@ impl UdpTracker {
             .insert(addr, (id, deadline(now, CONNECTION_TTL)));
     }
 }
+#[path = "tracker_udp/fallback.rs"]
+mod fallback;
 mod pending;
 #[cfg(test)]
 mod ssrf_tests;
