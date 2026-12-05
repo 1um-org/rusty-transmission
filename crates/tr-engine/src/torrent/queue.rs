@@ -55,7 +55,8 @@ pub struct QueueCandidate {
 pub struct TorrentQueue {
     order: Vec<TorrentId>,
     index: BTreeMap<TorrentId, usize>,
-    dirty: bool,
+    generation: u64,
+    saved_gen: u64,
 }
 
 impl TorrentQueue {
@@ -63,7 +64,18 @@ impl TorrentQueue {
         Self::default()
     }
     pub fn is_dirty(&self) -> bool {
-        self.dirty
+        self.generation != self.saved_gen
+    }
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub fn mark_saved(&mut self, generation: u64) {
+        if generation > self.saved_gen {
+            self.saved_gen = generation.min(self.generation);
+        }
+    }
+    fn bump(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
     }
     pub fn ids(&self) -> &[TorrentId] {
         &self.order
@@ -76,7 +88,7 @@ impl TorrentQueue {
         let pos = self.order.len();
         self.order.push(id);
         self.index.insert(id, pos);
-        self.dirty = true;
+        self.bump();
         pos
     }
 
@@ -86,7 +98,7 @@ impl TorrentQueue {
         };
         self.order.remove(pos);
         self.reindex(pos, self.order.len());
-        self.dirty = true;
+        self.bump();
         true
     }
 
@@ -121,7 +133,7 @@ impl TorrentQueue {
         }
         let changed = slice.to_vec();
         self.reindex(lo, hi.saturating_add(1));
-        self.dirty = true;
+        self.bump();
         changed
     }
 
@@ -163,7 +175,7 @@ impl TorrentQueue {
         if !changed.is_empty() {
             self.order = new;
             self.reindex(0, self.order.len());
-            self.dirty = true;
+            self.bump();
         }
         changed
     }
@@ -193,16 +205,18 @@ impl TorrentQueue {
         changed
     }
 
-    pub fn to_json_string<'a>(
+    pub fn to_json_string<S: AsRef<str> + Into<String>>(
         &self,
-        mut name_for: impl FnMut(TorrentId) -> Option<&'a str>,
+        mut name_for: impl FnMut(TorrentId) -> Option<S>,
     ) -> Result<String, EngineError> {
-        let names: Vec<String> = self
-            .order
-            .iter()
-            .filter_map(|&id| name_for(id).filter(|s| !s.is_empty()))
-            .map(str::to_owned)
-            .collect();
+        let mut names = Vec::with_capacity(self.order.len());
+        for &id in &self.order {
+            if let Some(name) = name_for(id)
+                && !name.as_ref().is_empty()
+            {
+                names.push(name.into());
+            }
+        }
         Ok(encode_queue_json(&names)?)
     }
 

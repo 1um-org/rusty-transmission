@@ -24,6 +24,7 @@ use crate::session::{CloseReport, EngineConfig, init::StartupState, settings};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
+use crate::torrent::state::TorrentEntry;
 
 pub struct CacheLayout {
     pub root: ConfinedDir,
@@ -94,15 +95,9 @@ pub async fn close_session<F: Future<Output = ()>>(
     deadline: Instant,
     stopped: impl FnOnce(Vec<InfoHash>) -> F,
 ) -> CloseReport {
-    close_session_with_dns(
-        state,
-        config,
-        seams,
-        lock,
-        io,
-        deadline,
-        async move |active, _| stopped(active).await,
-    )
+    close_session_with_dns(state, config, seams, lock, io, deadline, async move |a, _| {
+        stopped(a).await
+    })
     .await
 }
 
@@ -120,11 +115,15 @@ pub(crate) async fn close_session_with_dns(
     let active = active_torrents(&state);
     let config_dir = state.dirs.config.try_clone();
     if io.may_write_config && start < deadline {
-        if state.settings_dirty
-            && let Err(error) = settings::save(config, lock, &seams.env)
-        {
-            log::warn!("Saving session settings failed: {error}");
-        }
+        let pending_settings = state
+            .settings_dirty
+            .then(|| {
+                lock.try_clone()
+                    .inspect_err(|e| log::warn!("Saving session settings failed: {e}"))
+                    .ok()
+            })
+            .flatten()
+            .map(|cloned| (config.clone(), cloned, seams.env.clone()));
         let style = settings::save_style(&seams.env);
         let profile = config.profile;
         let clock = seams.clock.clone();
@@ -135,6 +134,12 @@ pub(crate) async fn close_session_with_dns(
         io.disk.drain(deadline.into_std()).await;
         if Instant::now() < deadline {
             match io.disk.try_submit(DiskJobKind::DurableWrite, move || {
+                if let Some((cfg, lock, env)) = pending_settings
+                    && StdInstant::now() < deadline.into_std()
+                    && let Err(error) = settings::save(&cfg, &lock, &env)
+                {
+                    log::warn!("Saving session settings failed: {error}");
+                }
                 save_session(
                     state,
                     &roots,
@@ -197,33 +202,24 @@ fn save_session(
     if StdInstant::now() >= deadline {
         return Saved::default();
     }
-    let queue_names: BTreeMap<_, _> = state
-        .torrents
-        .torrents
-        .iter()
-        .map(|(&id, entry)| (id, entry.store_filename()))
-        .collect();
     let config = &state.dirs.config;
-    report_save(
-        state
-            .bandwidth
-            .encode_groups()
-            .map_err(io::Error::other)
-            .map_err(EngineError::from)
-            .and_then(|bytes| {
-                write_state_atomic(config, "bandwidth-groups.json", bytes.as_bytes(), false)
-            }),
-    );
+    let groups = state.bandwidth.encode_groups().map_err(io::Error::other);
+    report_save(groups.map_err(EngineError::from).and_then(|bytes| {
+        write_state_atomic(config, "bandwidth-groups.json", bytes.as_bytes(), false)
+    }));
     if state.torrents.queue.is_dirty() && StdInstant::now() < deadline {
+        let queue_gen = state.torrents.queue.generation();
+        let torrents = &state.torrents.torrents;
         let queue = state
             .torrents
             .queue
-            .to_json_string(|id| queue_names.get(&id).map(String::as_str));
-        report_save(
-            queue.and_then(|bytes| {
-                write_state_atomic(config, QUEUE_FILENAME, bytes.as_bytes(), false)
-            }),
+            .to_json_string(|id| torrents.get(&id).map(TorrentEntry::store_filename));
+        let ok = report_save(
+            queue.and_then(|b| write_state_atomic(config, QUEUE_FILENAME, b.as_bytes(), false)),
         );
+        if ok {
+            state.torrents.queue.mark_saved(queue_gen);
+        }
     }
     state.torrents.verify.abort_all();
     if StdInstant::now() < deadline {
@@ -283,12 +279,9 @@ fn save_session(
     }
     let _ = state.dirs.resume.sync_dir();
     if StdInstant::now() < deadline {
-        let snapshot = state.stats.snapshot(clock);
+        let stats = state.stats.snapshot(clock).encode().map_err(EngineError::from);
         saved.stats = report_save(
-            snapshot
-                .encode()
-                .map_err(EngineError::from)
-                .and_then(|b| write_state_atomic(config, "stats.json", b.as_bytes(), false)),
+            stats.and_then(|b| write_state_atomic(config, "stats.json", b.as_bytes(), false)),
         );
         let _ = config.sync_dir();
     }

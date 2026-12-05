@@ -21,6 +21,8 @@ pub(super) struct SaveCompletion {
     result: Result<(), EngineError>,
     /// Digest of each resume payload written; flags clear only if it is still current.
     written: Vec<(TorrentId, u64)>,
+    /// Queue generation encoded in this snapshot, if `queue.json` was dirty.
+    queue_gen: Option<u64>,
     /// Settings were part of the job; they stay dirty if it failed.
     settings: bool,
 }
@@ -30,7 +32,7 @@ impl SessionActor {
         if self.work.saving {
             return Err(busy("state save already pending"));
         }
-        self.work.reserve()?;
+        self.work.admit()?;
         self.snapshot_state(reply)?;
         self.work.saving = true;
         Ok(())
@@ -38,7 +40,7 @@ impl SessionActor {
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
         let in_flight = self.in_flight();
-        let (snapshot, written) = crate::session::listeners::prepare_snapshot(
+        let (snapshot, written, queue_gen) = crate::session::listeners::prepare_snapshot(
             &mut self.inbox.state,
             &self.inbox.seams,
             &in_flight,
@@ -65,6 +67,7 @@ impl SessionActor {
                 returned,
                 result: r.and_then(|x| x),
                 written,
+                queue_gen,
                 settings: settings_dirty,
             })
         })?;
@@ -83,6 +86,9 @@ impl SessionActor {
         self.work.saving = false;
         if finished.result.is_ok() {
             self.clear_written_dirty(&finished.written);
+            if let Some(generation) = finished.queue_gen {
+                self.inbox.state.torrents.queue.mark_saved(generation);
+            }
         } else if finished.settings {
             self.inbox.state.settings_dirty = true;
         }

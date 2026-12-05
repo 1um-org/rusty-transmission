@@ -1,6 +1,6 @@
 //! Bound peer sockets and bounded queues on the session ingress path.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::future::pending;
 use std::io;
 use std::net::SocketAddr;
@@ -24,6 +24,7 @@ use crate::session::settings;
 use crate::spawner::ReactorTasks;
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
+use crate::torrent::state::TorrentEntry;
 
 #[path = "listeners_mask.rs"]
 mod listeners_mask;
@@ -195,7 +196,7 @@ impl UdpMux for Ingress {
 }
 
 pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<(), EngineError> + Send>;
-pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>);
+pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>, Option<u64>);
 
 pub(super) fn prepare_snapshot(
     state: &mut StartupState,
@@ -207,16 +208,21 @@ pub(super) fn prepare_snapshot(
         state.dirs.resume.try_clone()?,
     );
     let style = settings::save_style(&seams.env);
-    let names: BTreeMap<_, _> = state
-        .torrents
-        .torrents
-        .iter()
-        .map(|(&id, e)| (id, e.store_filename()))
-        .collect();
-    let queue = state
+    let queue_gen = state
         .torrents
         .queue
-        .to_json_string(|id| names.get(&id).map(String::as_str))?;
+        .is_dirty()
+        .then(|| state.torrents.queue.generation());
+    let queue = queue_gen
+        .is_some()
+        .then(|| {
+            let torrents = &state.torrents.torrents;
+            state
+                .torrents
+                .queue
+                .to_json_string(|id| torrents.get(&id).map(TorrentEntry::store_filename))
+        })
+        .transpose()?;
     state.bandwidth.prune_unused_groups();
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
     let stats = state.stats.snapshot(&seams.clock).encode()?;
@@ -233,7 +239,9 @@ pub(super) fn prepare_snapshot(
         }
     }
     let job = move || -> Result<(), EngineError> {
-        write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
+        if let Some(queue) = queue {
+            write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
+        }
         write_state_atomic(&config, "bandwidth-groups.json", groups.as_bytes(), false)?;
         write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
         if !resume.is_empty() {
@@ -244,7 +252,7 @@ pub(super) fn prepare_snapshot(
         }
         Ok(())
     };
-    Ok((Box::new(job), written))
+    Ok((Box::new(job), written, queue_gen))
 }
 
 fn digest(bytes: &[u8]) -> u64 {
