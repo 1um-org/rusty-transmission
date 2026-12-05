@@ -122,7 +122,8 @@ impl SessionActor {
             Err(error) => return operation.reject(error, self),
         };
         let category = operation.category();
-        // Reserve before the future takes ownership of `operation`, so a full queue can still reject it.
+        // Reserve before the future takes ownership of `operation`.
+        // A full queue can still reject it.
         if let Err(error) = self.work.reserve() {
             return operation.reject(error, self);
         }
@@ -140,7 +141,9 @@ impl SessionActor {
             };
             let result = tokio::select! {
                 biased;
-                _ = cancel.wait_for(|stop| *stop) => Err(crate::session::EngineHandleError::Closed.into()),
+                _ = cancel.wait_for(|stop| *stop) => {
+                    Err(crate::session::EngineHandleError::Closed.into())
+                },
                 result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed) => result,
             };
             Completion::Http(Box::new(HttpDone { category, operation, result }))
@@ -148,6 +151,58 @@ impl SessionActor {
         match spawned {
             Ok(()) => self.network.http_in_flight.enter(category),
             Err(error) => log::warn!("HTTP work could not start: {error}"),
+        }
+    }
+
+    pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
+        if self.inbox.state.blocks.used_bytes() >= self.wire_pool_ceiling() {
+            return None;
+        }
+        let bandwidth = &self.inbox.state.bandwidth;
+        let layouts = &self.network.layouts;
+        let torrents = &self.inbox.state.torrents.torrents;
+        self.work
+            .webseeds
+            .refresh(torrents, &mut self.network.active_webseeds);
+        let task = self.work.webseeds.next_task(
+            torrents,
+            &self.network.active_webseeds,
+            |id| {
+                if !layouts.contains_key(&id) {
+                    return false;
+                }
+                let Some(limit) = bandwidth.torrent(crate::bandwidth::TorrentKey(id.0)) else {
+                    return false;
+                };
+                let group = limit
+                    .group
+                    .as_deref()
+                    .and_then(|name| bandwidth.group(name));
+                let group_limit = group
+                    .and_then(|g| g.limit(crate::bandwidth::Direction::Download));
+                let session = (limit.honors_session_limits
+                    && group.is_none_or(|g| {
+                        g.honors_session_limits(crate::bandwidth::Direction::Download)
+                    }))
+                .then_some(bandwidth.session.download)
+                .flatten();
+                [limit.limits.download, group_limit, session]
+                    .into_iter()
+                    .flatten()
+                    .min()
+                    .is_none_or(|rate| rate > 0)
+            },
+            std::time::Instant::now(),
+        )?;
+        match self.fetch_job(task.url.clone(), http::HeaderMap::new(), None) {
+            Ok(job) => Some(HttpWork {
+                operation: Operation::Webseed(task),
+                job,
+            }),
+            Err(error) => {
+                self.finish_webseed(task, Err(error));
+                None
+            }
         }
     }
 
