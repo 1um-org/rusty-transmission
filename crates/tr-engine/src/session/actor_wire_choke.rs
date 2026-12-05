@@ -89,14 +89,31 @@ impl SessionActor {
             return;
         }
         self.work.dnd_synced.insert(id, key);
-        let (wanted, have) = (wanted_pieces(entry), entry.torrent.checked_pieces.clone());
+        let (wanted, have) = (wanted_pieces(entry), &entry.torrent.checked_pieces);
         let mut control = ctl!(net, state);
         net.book
-            .sync_dnd(&mut control, id, (&wanted, &have), options, ms);
+            .sync_dnd(&mut control, id, (&wanted, have), options, ms);
         let peers: Vec<PeerConnectionId> = net.book.torrent_peers(id).to_vec();
         for peer in peers {
             self.refill_peer(peer, id, options, ms);
         }
+    }
+
+    pub(in crate::session::actor) fn sync_peer_interest(
+        &mut self,
+        peer: PeerConnectionId,
+        id: TorrentId,
+        options: WireOptions,
+        now: u64,
+    ) {
+        let (net, state) = (&mut self.network, &mut self.inbox.state);
+        let Some(entry) = state.torrents.torrents.get(&id) else {
+            return;
+        };
+        let (wanted, have) = (wanted_pieces(entry), &entry.torrent.checked_pieces);
+        let mut control = ctl!(net, state);
+        net.book
+            .sync_interest(&mut control, peer, (&wanted, have), options, now);
     }
 
     /// Frees a global slot pre-handshake when the global peer limit is reached.

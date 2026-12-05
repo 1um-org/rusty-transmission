@@ -117,6 +117,7 @@ impl SessionActor {
             self.work.record_piece_peer(torrent, piece, peer);
         }
         match applied {
+            PeerAction::AvailabilityChanged => self.sync_peer_interest(peer, torrent, options, now),
             PeerAction::CheckPieces(pieces) => self.stage_pieces(torrent, pieces)?,
             PeerAction::RequestUpload(request) => self.read_upload(peer, torrent, request),
             PeerAction::Forward(WireEvent::DhtPort(port)) => {

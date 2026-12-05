@@ -209,6 +209,9 @@ impl PeerManager {
                 .get(&peer.socket_addr())
                 .map_or(PeerSource::Incoming, |c| c.source)
         };
+        if let Some(c) = s.candidates.get_mut(&peer.socket_addr()) {
+            c.fail_count = 0;
+        }
         s.ever_from.record(src);
         s.connected.insert(id, conn);
         self.next_id = id.0.saturating_add(1);

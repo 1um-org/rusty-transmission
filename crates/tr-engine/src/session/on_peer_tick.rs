@@ -105,7 +105,7 @@ impl PeerBook {
         idle
     }
 
-    /// Cancels outstanding requests for unwanted pieces and refreshes our interest.
+    /// Cancels requests for DND pieces and refreshes our interest.
     pub fn sync_dnd(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -114,29 +114,40 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) {
-        let ids = self.by_torrent.get(&torrent).cloned().unwrap_or_default();
-        for id in ids {
+        for id in self.by_torrent.get(&torrent).cloned().unwrap_or_default() {
             let Some(peer) = self.peers.get_mut(&id) else {
                 continue;
             };
             let mut msgs = Vec::new();
             if wanted.count() < wanted.size() {
-                for r in peer.pieces.cancel_unwanted(wanted) {
-                    msgs.push(cancel_msg(r));
-                }
+                msgs.extend(
+                    peer.pieces
+                        .cancel_unwanted(wanted)
+                        .into_iter()
+                        .map(cancel_msg),
+                );
             }
-            let avail = peer.inbound.availability();
-            let interested = !avail.has_none()
-                && (0..wanted.size()).any(|p| wanted.test(p) && !have.test(p) && avail.test(p));
-            let flip = interested != peer.wire.local_interested;
-            if flip && interested {
-                msgs.push(BtMsg::Interested);
-            } else if flip {
-                msgs.push(BtMsg::NotInterested);
-            }
+            msgs.extend(interest_msg(peer, wanted, have));
             for msg in msgs {
                 let _ = self.queue(control, id, msg, options, now);
             }
+        }
+    }
+
+    pub fn sync_interest(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        (wanted, have): (&Bitfield, &Bitfield),
+        options: WireOptions,
+        now: u64,
+    ) {
+        if let Some(m) = self
+            .peers
+            .get(&id)
+            .and_then(|p| interest_msg(p, wanted, have))
+        {
+            let _ = self.queue(control, id, m, options, now);
         }
     }
 
@@ -169,6 +180,21 @@ impl PeerBook {
     }
 }
 
+fn interest_msg(
+    peer: &super::ActivePeer,
+    wanted: &Bitfield,
+    have: &Bitfield,
+) -> Option<BtMsg<'static>> {
+    let avail = peer.inbound.availability();
+    let want = !avail.has_none()
+        && (0..wanted.size()).any(|p| wanted.test(p) && !have.test(p) && avail.test(p));
+    (want != peer.wire.local_interested).then_some(if want {
+        BtMsg::Interested
+    } else {
+        BtMsg::NotInterested
+    })
+}
+
 fn cancel_msg(r: BlockRequest) -> BtMsg<'static> {
     BtMsg::Cancel {
         index: r.piece,
@@ -178,123 +204,18 @@ fn cancel_msg(r: BlockRequest) -> BtMsg<'static> {
 }
 
 fn record_source(c: &mut PeerSourceCounts, source: PeerSource) {
-    match source {
-        PeerSource::Incoming => c.incoming = c.incoming.saturating_add(1),
-        PeerSource::Lpd => c.lpd = c.lpd.saturating_add(1),
-        PeerSource::Tracker => c.tracker = c.tracker.saturating_add(1),
-        PeerSource::Dht => c.dht = c.dht.saturating_add(1),
-        PeerSource::Pex => c.pex = c.pex.saturating_add(1),
-        PeerSource::Resume => c.resume = c.resume.saturating_add(1),
-        PeerSource::Ltep => c.ltep = c.ltep.saturating_add(1),
-    }
+    let slot = match source {
+        PeerSource::Incoming => &mut c.incoming,
+        PeerSource::Lpd => &mut c.lpd,
+        PeerSource::Tracker => &mut c.tracker,
+        PeerSource::Dht => &mut c.dht,
+        PeerSource::Pex => &mut c.pex,
+        PeerSource::Resume => &mut c.resume,
+        PeerSource::Ltep => &mut c.ltep,
+    };
+    *slot = slot.saturating_add(1);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::peer::{handshake::*, io::PeerTransport, *};
-    use crate::spawner::ReactorTasks;
-    use crate::torrent::{Torrent, TorrentState, state::TorrentEntry};
-    use crate::{bandwidth::BandwidthTree, disk::cache::BlockPool, net::FamilyPolicy};
-    use bytes::{Bytes, BytesMut};
-    use tokio::net::{TcpListener, TcpStream};
-    use tr_codec::{InfoHash, PeerId};
-    type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
-    struct Ctx(PeerManager, BandwidthTree, BlockPool);
-    fn ctrl(c: &mut Ctx) -> PeerControl<'_> {
-        PeerControl {
-            manager: &mut c.0,
-            bandwidth: &mut c.1,
-            pool: &mut c.2,
-        }
-    }
-    type Rig = (PeerBook, PeerConnectionId, Ctx, ReactorTasks<()>);
-
-    async fn setup(peer_id: [u8; 20]) -> Res<Rig> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let remote = listener.local_addr()?;
-        let (stream, _a) = tokio::try_join!(TcpStream::connect(remote), listener.accept())?;
-        let peer = PeerAddr::new(remote)?;
-        let tp = PeerTransport::tcp(stream, peer, FamilyPolicy::V4Only)?;
-        let (tid, hash, peer_id) = (TorrentId(1), InfoHash([1; 20]), PeerId(peer_id));
-        let mut entry = TorrentEntry::new(Torrent::from_magnet(tid, hash), String::new(), None, 0);
-        entry.torrent.state = TorrentState::Running;
-        let hs = HandshakeOutcome {
-            torrent: HandshakeTorrent {
-                torrent: tid,
-                info_hash: hash,
-                peer_id,
-                private: false,
-            },
-            peer,
-            peer_id,
-            flags: Default::default(),
-            transport: TransportKind::Tcp,
-            direction: PeerDirection::Outbound,
-            crypto: HandshakeCrypto::Plaintext,
-            buffered: Default::default(),
-        };
-        let mgr = PeerManager::new(200, FamilyPolicy::V4Only);
-        let mut ctx = Ctx(mgr, BandwidthTree::default(), BlockPool::new());
-        let (mut tasks, mut book) = (ReactorTasks::default(), PeerBook::default());
-        let (bl, (tx, _rx)) = (Default::default(), peer_io_event_channel());
-        let id = book.attach(&mut ctrl(&mut ctx), &entry, hs, tp, &bl, (&mut tasks, tx))?;
-        Ok((book, id, ctx, tasks))
-    }
-
-    #[tokio::test]
-    async fn seed_to_seed_requires_local_done_and_upload_only() -> Res {
-        let (mut book, id, _ctx, mut tasks) = setup([2; 20]).await?;
-        assert!(book.seed_to_seed_peers(|_| true).is_empty());
-        let a = book.peers.get_mut(&id).ok_or("peer missing")?;
-        let mut buf = BytesMut::from(&[0, 0, 0, 2, 5, 0xFF][..]);
-        a.inbound
-            .receive(&mut a.wire, &mut buf, Default::default(), 1)?;
-        assert_eq!(book.seed_to_seed_peers(|_| true), vec![id]);
-        assert!(book.seed_to_seed_peers(|_| false).is_empty());
-        tasks.shutdown().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn choke_dnd_stats_and_active_torrents() -> Res {
-        let (mut book, id, mut ctx, mut tasks) = setup(*b"-TR4140-000000000000").await?;
-        let mut ctrl = ctrl(&mut ctx);
-        let opts = WireOptions::default();
-        let active: Vec<_> = book.active_torrents().collect();
-        assert_eq!(active, vec![TorrentId(1)]);
-        let peer = book.get(id).ok_or("missing")?;
-        assert_eq!(peer.client_name, "Transmission 4.1.4");
-        let w = PeerIoEvent::Written {
-            peer: id,
-            bytes: 50,
-            upload_credit: 0,
-            piece_bytes: 0,
-        };
-        let r = PeerIoEvent::Read {
-            peer: id,
-            bytes: Bytes::from_static(&[0; 4]),
-        };
-        book.on_event(&mut ctrl, w, opts, 1)?;
-        book.on_event(&mut ctrl, r, opts, 2)?;
-        let active = book.peers.get_mut(&id).ok_or("missing")?;
-        assert_eq!((active.bytes_to_peer, active.bytes_to_client), (50, 4));
-        let mut bf = BytesMut::from(&[0, 0, 0, 2, 5, 0x40][..]);
-        active.inbound.receive(&mut active.wire, &mut bf, opts, 2)?;
-        let (mut wanted, have) = (Bitfield::new(8), Bitfield::new(8));
-        for (bit, now, exp) in [(0, 3, false), (1, 4, true)] {
-            wanted.set(bit, true);
-            book.sync_dnd(&mut ctrl, TorrentId(1), (&wanted, &have), opts, now);
-            assert_eq!(book.get(id).ok_or("missing")?.wire.local_interested, exp);
-        }
-        book.set_choke(&mut ctrl, id, false, opts, 5);
-        if let Some(mb) = book.mailbox(id) {
-            while mb.try_send(PeerIoCommand::ReadAllowance(0)).is_ok() {}
-        }
-        book.set_choke(&mut ctrl, id, true, opts, 6);
-        assert!(book.get(id).ok_or("missing")?.wire.local_choking);
-        assert!(book.disconnect(&mut ctrl, id) && book.active_torrents().next().is_none());
-        tasks.shutdown().await;
-        Ok(())
-    }
-}
+#[path = "on_peer_tick_tests.rs"]
+mod tests;

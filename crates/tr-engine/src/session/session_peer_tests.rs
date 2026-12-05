@@ -195,3 +195,59 @@ fn runtime_added_torrent_uses_session_peer_limit_default() -> TestResult {
     assert_eq!(effective_peer_limit(&entry, &raw), 5);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn sync_interest_restores_interested_after_pre_bitfield_dnd_sync() -> TestResult {
+    let (_client, server, _utp_id, outgoing) = TestMux::pair(7, 8)?;
+    let (peer, tid, hash) = (PeerAddr::new(server.addr)?, TorrentId(1), InfoHash([9; 20]));
+    let mut entry = TorrentEntry::new(Torrent::from_magnet(tid, hash), String::new(), None, 0);
+    entry.torrent.state = TorrentState::Running;
+    let hs = HandshakeOutcome {
+        torrent: HandshakeTorrent {
+            torrent: tid,
+            info_hash: hash,
+            peer_id: PeerId([1; 20]),
+            private: false,
+        },
+        peer,
+        peer_id: PeerId([2; 20]),
+        flags: Default::default(),
+        transport: TransportKind::Utp,
+        direction: PeerDirection::Outbound,
+        crypto: HandshakeCrypto::Plaintext,
+        buffered: Default::default(),
+    };
+    let mut mgr = PeerManager::new(200, FamilyPolicy::V4Only);
+    let (mut bw, mut pool) = (Default::default(), BlockPool::new());
+    let mut ctrl = PeerControl {
+        manager: &mut mgr,
+        bandwidth: &mut bw,
+        pool: &mut pool,
+    };
+    let (mut tasks, (tx, _rx)) = (ReactorTasks::default(), peer_io_event_channel());
+    let (mut book, bl, opts) = (PeerBook::default(), Default::default(), Default::default());
+    let tp = PeerTransport::utp(outgoing, peer, FamilyPolicy::V4Only)?;
+    let id = book.attach(&mut ctrl, &entry, hs, tp, &bl, (&mut tasks, tx))?;
+    assert!(book.queue(&mut ctrl, id, BtMsg::Interested, opts, 1)?);
+    let (mut wanted, have) = (
+        tr_codec::bitfield::Bitfield::new(8),
+        tr_codec::bitfield::Bitfield::new(8),
+    );
+    wanted.set_has_all();
+    book.sync_dnd(&mut ctrl, tid, (&wanted, &have), opts, 2);
+    assert!(!book.get(id).ok_or("missing")?.wire.local_interested);
+    let mut bf = bytes::BytesMut::from(&[0, 0, 0, 2, 5, 0x80][..]);
+    book.on_event(
+        &mut ctrl,
+        PeerIoEvent::Read {
+            peer: id,
+            bytes: bf.split().freeze(),
+        },
+        opts,
+        3,
+    )?;
+    book.sync_interest(&mut ctrl, id, (&wanted, &have), opts, 4);
+    assert!(book.get(id).ok_or("missing")?.wire.local_interested);
+    tasks.shutdown().await;
+    Ok(())
+}
