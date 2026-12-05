@@ -18,6 +18,8 @@ mod compare;
 mod http_client;
 #[path = "rpc_diff_live.rs"]
 mod live;
+#[path = "rpc_diff_pool.rs"]
+mod pool;
 
 use compare::Comparison;
 

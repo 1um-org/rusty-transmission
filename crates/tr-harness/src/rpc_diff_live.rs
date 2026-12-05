@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -16,23 +16,23 @@ use tr_engine::EnvMode;
 use crate::HarnessError;
 use crate::oracle::{self, BindMount, LaunchOptions, Target};
 
-use super::http_client::Client;
 use super::{Case, Comparison, Inputs, Options, Profile, error};
 
 const RPC_PORT: u16 = 9091;
 
-struct Sandbox {
+pub(super) struct Sandbox {
     name: String,
     path: PathBuf,
 }
 
 impl Sandbox {
-    fn create(profile: Profile, group: usize) -> Result<Self, HarnessError> {
+    pub(super) fn create(profile: Profile, group: usize) -> Result<Self, HarnessError> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(error)?
             .as_nanos();
-        let name = format!("tr-rpc-{profile:?}-{group}-{}-{nanos}", std::process::id()).to_ascii_lowercase();
+        let name = format!("tr-rpc-{profile:?}-{group}-{}-{nanos}", std::process::id())
+            .to_ascii_lowercase();
         let path = std::env::temp_dir().canonicalize()?.join(&name);
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         if let Err(error) = docker(&["network", "create", "--internal", &name]) {
@@ -50,12 +50,12 @@ impl Drop for Sandbox {
     }
 }
 
-struct Container {
+pub(super) struct Container {
     id: String,
 }
 
 impl Container {
-    fn launch(
+    pub(super) fn launch(
         sandbox: &Sandbox,
         side: &str,
         group: usize,
@@ -121,7 +121,7 @@ impl Container {
         }
     }
 
-    fn endpoint(&self) -> Result<SocketAddr, HarnessError> {
+    pub(super) fn endpoint(&self) -> Result<SocketAddr, HarnessError> {
         let port = format!("{RPC_PORT}/tcp");
         if let Ok(published) = docker(&["port", &self.id, &port])
             && let Some(first) = published.lines().next()
@@ -233,13 +233,10 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
     };
     let ref_plat = image_platform(reference, env)?;
     let prod_plat = image_platform(product, env)?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
     let mut failures = Vec::new();
     for &profile in &options.profiles {
         let mut comparison = Comparison::new(inputs, profile, !self_test);
-        for (idx, group) in inputs
+        let groups: Vec<_> = inputs
             .cases
             .chunk_by(|a, b| a.group == b.group)
             .filter(|g| {
@@ -249,17 +246,24 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
                     .is_none_or(|w| g.first().is_some_and(|c| c.group == w))
             })
             .enumerate()
-        {
-            let name = group.first().map_or("", |c| c.group.as_str());
-            let sandbox = Sandbox::create(profile, idx)?;
-            let left =
-                Container::launch(&sandbox, "ref", idx, (reference, &ref_plat), profile, env)?;
-            let right =
-                Container::launch(&sandbox, "prod", idx, (product, &prod_plat), profile, env)?;
-            let endpoints = (left.endpoint()?, right.endpoint()?);
-            runtime
-                .block_on(compare_group(group, &mut comparison, profile, endpoints))
-                .map_err(|e| error(format!("{profile:?}/{name}: {e}")))?;
+            .collect();
+        let deltas = super::pool::run(groups.len(), |idx| {
+            let (_, group) = groups
+                .get(idx)
+                .ok_or_else(|| error("RPC group index missing"))?;
+            super::pool::execute_group(
+                group,
+                idx,
+                profile,
+                (reference, &ref_plat),
+                (product, &prod_plat),
+                env,
+            )
+        })?;
+        for delta in deltas {
+            for (case, reference, product) in delta {
+                comparison.add(case, &reference, &product);
+            }
         }
         if let Err(failure) = comparison.finish(options.group.is_none()) {
             failures.push(format!("{profile:?}: {failure}"));
@@ -270,31 +274,4 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
     } else {
         Err(error(failures.join("\n")))
     }
-}
-
-async fn compare_group(
-    group: &[Case],
-    comparison: &mut Comparison<'_>,
-    profile: Profile,
-    endpoints: (SocketAddr, SocketAddr),
-) -> Result<(), HarnessError> {
-    let (mut left, mut right) = (Client::new(endpoints.0), Client::new(endpoints.1));
-    tokio::try_join!(left.ready(), right.ready())?;
-    for case in group {
-        if case.profile.is_some_and(|p| p != profile) {
-            continue;
-        }
-        let (method, path, pad_header, bytes) = case.wire_request()?;
-        let extra = pad_header.as_deref().map(|value| ("x-pad", value));
-        let (reference, product) = tokio::try_join!(
-            left.request(&method, path, bytes.clone(), extra, case.timeout_ms),
-            right.request(&method, path, bytes, extra, case.timeout_ms)
-        )
-        .map_err(|failure| error(format!("{}/{}: {failure}", case.group, case.id)))?;
-        comparison.add(case, &reference, &product);
-        if case.settle.unwrap_or(false) {
-            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-        }
-    }
-    Ok(())
 }
