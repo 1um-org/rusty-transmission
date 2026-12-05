@@ -9,7 +9,7 @@ use super::{Data, Result, fail};
 
 pub(super) type Stage = (Node, Value, bool, Option<String>);
 
-pub(super) fn stage_all(swarm: &Swarm, stages: Vec<Stage>, data: &Data) -> Result<()> {
+pub(super) fn stage_all(swarm: &Swarm<'_, '_>, stages: Vec<Stage>, data: &Data) -> Result<()> {
     thread::scope(|scope| {
         let handles: Vec<_> = stages
             .into_iter()
@@ -28,7 +28,7 @@ pub(super) fn stage_all(swarm: &Swarm, stages: Vec<Stage>, data: &Data) -> Resul
     })
 }
 
-pub(super) fn start_all(swarm: &Swarm, nodes: &[Node]) -> Result<()> {
+pub(super) fn start_all(swarm: &Swarm<'_, '_>, nodes: &[Node]) -> Result<()> {
     thread::scope(|scope| {
         let handles: Vec<_> = nodes
             .iter()
@@ -44,7 +44,7 @@ pub(super) fn start_all(swarm: &Swarm, nodes: &[Node]) -> Result<()> {
     })
 }
 
-pub(super) fn stop_all(swarm: &Swarm, nodes: &[Node]) -> Result<()> {
+pub(super) fn stop_all(swarm: &Swarm<'_, '_>, nodes: &[Node]) -> Result<()> {
     thread::scope(|scope| {
         let handles: Vec<_> = nodes
             .iter()

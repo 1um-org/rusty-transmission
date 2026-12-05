@@ -11,7 +11,12 @@ use super::runtime::{DOWNLOADS, Swarm, wait};
 use super::transfer::{entry, verify_files};
 use super::{Data, Result, fail};
 
-pub(super) fn verify_corrupt(swarm: &Swarm, node: Node, work: &Path, data: &Data) -> Result<()> {
+pub(super) fn verify_corrupt(
+    swarm: &Swarm<'_, '_>,
+    node: Node,
+    work: &Path,
+    data: &Data,
+) -> Result<()> {
     let (path, _) = data
         .files
         .first()

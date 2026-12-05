@@ -29,7 +29,6 @@ mod webseed;
 pub use tracker::serve as serve_tracker;
 pub use webseed::serve as serve_webseed;
 
-pub const FIXTURE_IP: Ipv4Addr = Ipv4Addr::new(10, 202, 0, 10);
 pub const TRACKER_PORT: u16 = 6969;
 pub const WEBSEED_PORT: u16 = 8080;
 pub const DHT_STATS_PORT: u16 = 7000;
@@ -40,7 +39,16 @@ const REQUEST_CAPACITY: usize = 64;
 
 pub async fn serve(root: &Path) -> Result<(), HarnessError> {
     let root = root.canonicalize()?;
-    let subnet = std::env::var("TR_SWARM_SUBNET").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let subnet = match std::env::var("TR_SWARM_SUBNET") {
+        Ok(value) => value.parse::<u8>().map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "TR_SWARM_SUBNET must be an integer from 0 to 255",
+            )
+        })?,
+        Err(std::env::VarError::NotPresent) => 0,
+        Err(error) => return Err(io::Error::other(error).into()),
+    };
     let fixture_ip = Ipv4Addr::new(10, 202, subnet, 10);
     let tracker_tcp = TcpListener::bind((fixture_ip, TRACKER_PORT)).await?;
     let tracker_udp = UdpSocket::bind((fixture_ip, TRACKER_PORT)).await?;

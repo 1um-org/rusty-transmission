@@ -74,7 +74,7 @@ pub(super) fn rounds(kind: Kind) -> Vec<Round> {
 }
 
 pub(super) fn configure_limit(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     node: Node,
     data: &Data,
     limit: Limit,
@@ -111,7 +111,7 @@ pub(super) fn configure_limit(
     Ok(())
 }
 
-pub(super) fn measure(swarm: &Swarm, data: &Data, kind: Kind, round: Round) -> Result<()> {
+pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Round) -> Result<()> {
     let Trace::Limit(limit) = round.trace else {
         return Ok(());
     };

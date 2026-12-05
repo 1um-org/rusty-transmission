@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use tr_codec::compat::{Style, convert_outgoing};
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
 const STOP: Duration = Duration::from_secs(8);
-pub(super) struct Swarm {
+pub(super) struct Swarm<'scope, 'env: 'scope> {
+    teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
     name: String,
     compose_file: PathBuf,
     platform: String,
@@ -23,12 +24,13 @@ pub(super) struct Swarm {
     finished: bool,
     teardown: super::teardown::SenderTicket,
 }
-impl Swarm {
+impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
     pub(super) fn setup(
         name: &str,
         work: &Path,
         nodes: impl IntoIterator<Item = Node>,
         subnet: u8,
+        teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
         teardown: super::teardown::SenderTicket,
     ) -> Result<Self> {
         let platform =
@@ -49,6 +51,7 @@ impl Swarm {
             .join("../../docker/swarm/compose.yaml")
             .canonicalize()?;
         let mut swarm = Self {
+            teardown_scope,
             name: name.to_owned(),
             compose_file,
             platform,
@@ -232,6 +235,7 @@ impl Swarm {
         }
         self.finished = true;
         super::teardown::schedule(
+            self.teardown_scope,
             self.name.clone(),
             self.compose_file.clone(),
             self.platform.clone(),
@@ -241,7 +245,7 @@ impl Swarm {
     }
 }
 
-impl Drop for Swarm {
+impl<'scope, 'env: 'scope> Drop for Swarm<'scope, 'env> {
     fn drop(&mut self) {
         self.begin_teardown();
     }

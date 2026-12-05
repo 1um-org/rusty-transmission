@@ -16,6 +16,8 @@ mod matrix;
 mod ops;
 #[path = "swarm_pool.rs"]
 mod pool;
+#[path = "swarm_pool_job.rs"]
+mod pool_job;
 #[path = "swarm_rates.rs"]
 mod rates;
 #[path = "swarm_rpc.rs"]

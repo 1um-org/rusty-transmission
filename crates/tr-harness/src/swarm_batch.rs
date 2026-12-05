@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::matrix::Node;
-use tokio::task::JoinSet;
+use std::future::{Future, poll_fn};
+use std::task::Poll;
 
 use super::{Result, ensure, fail};
 
@@ -21,27 +22,49 @@ pub(super) struct Call {
 pub(super) async fn run(raw: &str) -> Result<()> {
     let calls: Vec<Call> = serde_json::from_str(raw).map_err(io::Error::other)?;
     ensure(!calls.is_empty(), "rpc batch cannot be empty")?;
-    let mut jobs = JoinSet::new();
-    for (index, call) in calls.into_iter().enumerate() {
-        jobs.spawn(async move {
-            let address = call.address.parse().map_err(io::Error::other)?;
-            let value = super::rates::fixture_rpc(
-                super::rpc::Rpc::new(address, call.legacy),
-                &call.method,
-                &call.params,
-            )
-            .await?;
-            Ok::<_, crate::HarnessError>((index, value))
-        });
+    let count = calls.len();
+    let mut jobs: Vec<_> = calls
+        .into_iter()
+        .enumerate()
+        .map(|(index, call)| {
+            Some(Box::pin(async move {
+                let address = call.address.parse().map_err(io::Error::other)?;
+                let value = super::rates::fixture_rpc(
+                    super::rpc::Rpc::new(address, call.legacy),
+                    &call.method,
+                    &call.params,
+                )
+                .await?;
+                Ok::<_, crate::HarnessError>((index, value))
+            }))
+        })
+        .collect();
+    let mut output: Vec<Option<Result<(usize, Value)>>> = (0..count).map(|_| None).collect();
+    poll_fn(|cx| {
+        let mut pending = false;
+        for (job, result) in jobs.iter_mut().zip(output.iter_mut()) {
+            let polled = job.as_mut().map(|future| future.as_mut().poll(cx));
+            match polled {
+                Some(Poll::Ready(value)) => {
+                    *result = Some(value);
+                    *job = None;
+                }
+                Some(Poll::Pending) => pending = true,
+                None => {}
+            }
+        }
+        if pending {
+            Poll::Pending
+        } else {
+            Poll::Ready(())
+        }
+    })
+    .await;
+    let mut values = Vec::with_capacity(count);
+    for result in output {
+        let (_, value) = result.ok_or_else(|| fail("rpc batch omitted a response"))??;
+        values.push(value);
     }
-    let mut output = Vec::new();
-    while let Some(result) = jobs.join_next().await {
-        let (index, value) = result.map_err(io::Error::other)??;
-        output.push((index, value));
-    }
-    output.sort_by_key(|(index, _)| *index);
-    let values: Vec<_> = output.into_iter().map(|(_, value)| value).collect();
-    ensure(!values.is_empty(), "rpc batch returned no results")?;
     writeln!(
         io::stdout(),
         "{}",

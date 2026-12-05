@@ -4,7 +4,12 @@ use super::runtime::{DOWNLOADS, Swarm};
 use super::{Data, Result, ensure, fail, fixture};
 use serde_json::{Value, json};
 
-pub(super) fn entry(swarm: &Swarm, node: Node, data: &Data, fields: &[&str]) -> Result<Value> {
+pub(super) fn entry(
+    swarm: &Swarm<'_, '_>,
+    node: Node,
+    data: &Data,
+    fields: &[&str],
+) -> Result<Value> {
     let reply = swarm.rpc(
         node,
         "torrent_get",
@@ -13,14 +18,19 @@ pub(super) fn entry(swarm: &Swarm, node: Node, data: &Data, fields: &[&str]) -> 
     Ok(reply.pointer("/torrents/0").cloned().unwrap_or(Value::Null))
 }
 
-pub(super) fn checked(swarm: &Swarm, node: Node, data: &Data, size: Option<u64>) -> Result<bool> {
+pub(super) fn checked(
+    swarm: &Swarm<'_, '_>,
+    node: Node,
+    data: &Data,
+    size: Option<u64>,
+) -> Result<bool> {
     let row = entry(swarm, node, data, &["status", "have_valid"])?;
     Ok(row.get("status").and_then(Value::as_u64) == Some(0)
         && size.is_none_or(|size| row.get("have_valid").and_then(Value::as_u64) == Some(size)))
 }
 
 pub(super) fn add(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     node: Node,
     data: &Data,
     magnet: bool,
@@ -52,7 +62,7 @@ pub(super) fn add(
     )
 }
 
-pub(super) fn start(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
+pub(super) fn start(swarm: &Swarm<'_, '_>, node: Node, data: &Data) -> Result<()> {
     swarm.rpc(node, "torrent_start", &json!({"ids":[data.hash]}))?;
     Ok(())
 }

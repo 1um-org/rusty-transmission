@@ -1,9 +1,8 @@
 //! Transfer real payloads between the selected daemon roles and check wire evidence.
-use std::fs;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::Path;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
@@ -12,45 +11,18 @@ use super::transfer_exec::{add, baseline, checked, start};
 use super::{Data, Result, ensure, fail, fixture, rates, storage};
 use serde_json::{Value, json};
 
-pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
-    let root = std::env::var_os("RUSTY_SHARED_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .canonicalize()?;
-    for &case in cases {
-        writeln!(io::stdout(), "swarm {}", case.name)?;
-        for (index, round) in case.rounds().into_iter().enumerate() {
-            let stamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(io::Error::other)?;
-            let name = format!("trswarm-{}-{:x}", std::process::id(), stamp.as_nanos());
-            let work = root.join(&name);
-            fs::create_dir(&work)?;
-            let (sender, receiver) = std::sync::mpsc::channel();
-            let result = run_round(&name, &work, case, round, index, 0, sender);
-            let cleanup = fs::remove_dir_all(&work);
-            let result =
-                result.map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
-            let teardown = receiver.recv().map_err(io::Error::other)?.1.map_err(fail);
-            result?;
-            teardown?;
-            cleanup?;
-        }
-    }
-    Ok(())
-}
-
 fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -> Result<()> {
     wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
 }
 
-pub(super) fn run_round(
+pub(super) fn run_round<'scope, 'env: 'scope>(
     name: &str,
     work: &Path,
     case: Case,
     round: Round,
     index: usize,
     subnet: u8,
+    teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
     teardown: super::teardown::SenderTicket,
 ) -> Result<()> {
     let data = Data::create(
@@ -68,7 +40,14 @@ pub(super) fn run_round(
     };
     let nodes: Vec<_> = seeders.iter().chain(round.leechers).copied().collect();
     storage::stage_fixture(work, case, round, subnet)?;
-    let swarm = Swarm::setup(name, work, nodes.iter().copied(), subnet, teardown)?;
+    let swarm = Swarm::setup(
+        name,
+        work,
+        nodes.iter().copied(),
+        subnet,
+        teardown_scope,
+        teardown,
+    )?;
     let stages: Vec<_> = nodes
         .iter()
         .copied()
@@ -235,7 +214,7 @@ pub(super) fn run_round(
 }
 
 pub(super) fn verify_files(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     node: Node,
     _work: &Path,
     remote: &str,

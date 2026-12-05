@@ -86,7 +86,7 @@ fn set(settings: &mut Value, extras: Value) {
 }
 
 pub(super) fn before_start(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     node: Node,
     data: &Data,
     kind: Kind,
@@ -107,7 +107,12 @@ pub(super) fn before_start(
     Ok(())
 }
 
-pub(super) fn apply_started(swarm: &Swarm, node: Node, trace: Trace, seed: bool) -> Result<()> {
+pub(super) fn apply_started(
+    swarm: &Swarm<'_, '_>,
+    node: Node,
+    trace: Trace,
+    seed: bool,
+) -> Result<()> {
     if let Trace::Transport { seeder, leecher } = trace {
         let pref = if seed { seeder } else { leecher };
         swarm.rpc(node, "session_set", &json!({"preferred_transports": pref}))?;
@@ -126,7 +131,7 @@ pub(super) fn apply_started(swarm: &Swarm, node: Node, trace: Trace, seed: bool)
     Ok(())
 }
 
-pub(super) fn watch_add(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
+pub(super) fn watch_add(swarm: &Swarm<'_, '_>, node: Node, data: &Data) -> Result<()> {
     swarm.push(node, &data.torrent, "/tmp/watch.torrent")?;
     swarm.exec(node, &["cp", "/tmp/watch.torrent", "/watch/.incoming"])?;
     swarm.exec(node, &["mv", "/watch/.incoming", "/watch/fixture.torrent"])?;
@@ -147,7 +152,7 @@ pub(super) fn watch_add(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
 }
 
 pub(super) fn after_transfer(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     node: Node,
     work: &Path,
     data: &Data,
@@ -210,12 +215,12 @@ pub(super) fn after_transfer(
     Ok(())
 }
 
-pub(super) fn action(swarm: &Swarm, node: Node, data: &Data, method: &str) -> Result<()> {
+pub(super) fn action(swarm: &Swarm<'_, '_>, node: Node, data: &Data, method: &str) -> Result<()> {
     swarm.rpc(node, method, &json!({"ids":[data.hash]}))?;
     Ok(())
 }
 
-fn queue(swarm: &Swarm, node: Node, work: &Path, data: &Data, kind: Kind) -> Result<()> {
+fn queue(swarm: &Swarm<'_, '_>, node: Node, work: &Path, data: &Data, kind: Kind) -> Result<()> {
     let first = Data::create(
         work,
         "queued-first",

@@ -252,7 +252,7 @@ pub(super) fn negative(kind: Kind, trace: Trace) -> Option<Duration> {
 }
 
 pub(super) fn assert_route(
-    swarm: &Swarm,
+    swarm: &Swarm<'_, '_>,
     data: &Data,
     kind: Kind,
     trace: Trace,
@@ -285,7 +285,7 @@ pub(super) fn assert_route(
     )
 }
 
-pub(super) fn assert_uploaded(swarm: &Swarm, seed: Node, data: &Data) -> Result<()> {
+pub(super) fn assert_uploaded(swarm: &Swarm<'_, '_>, seed: Node, data: &Data) -> Result<()> {
     let stats = entry(swarm, seed, data, &["uploaded_ever"])?;
     ensure(
         stats
