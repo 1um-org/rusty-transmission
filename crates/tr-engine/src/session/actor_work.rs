@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use tr_codec::json::Value;
 
 use crate::disk::DiskJobKind;
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{LayoutCache, OpenFiles};
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::Reply;
@@ -45,7 +45,17 @@ pub(super) enum Completion {
     FreeSpaceRefresh(i64),
 }
 
-pub(in crate::session) struct UploadWorker(pub(in crate::session) OpenFiles);
+pub(in crate::session) struct UploadWorker {
+    pub(in crate::session) files: OpenFiles,
+    pub(in crate::session) layouts: LayoutCache<ReadyLayout>,
+    pub(in crate::session) fd_epoch: u64,
+}
+
+impl UploadWorker {
+    pub(in crate::session) fn new(fd_epoch: u64) -> Self { Self { files: OpenFiles::new(), layouts: LayoutCache::new(), fd_epoch } }
+    pub(in crate::session) fn close_torrent(&mut self, id: u64, epoch: u64) { self.files.close_torrent(id); self.layouts.invalidate(id); self.fd_epoch = epoch; }
+    pub(in crate::session) fn reset_epoch(&mut self, epoch: u64) { self.files.close_all(); self.layouts.clear(); self.fd_epoch = epoch; }
+}
 
 pub(in crate::session) struct UploadBatchDone {
     pub(in crate::session) items: Vec<(PeerConnectionId, BlockRequest, Result<bytes::Bytes, EngineError>)>,
@@ -88,6 +98,7 @@ pub(super) struct Work {
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     pub(super) pending_move_torrents: BTreeSet<TorrentId>,
     pub(super) pending_verify_moves: BTreeMap<TorrentId, crate::torrent::completion::Completeness>,
+    pub(super) layout_invalidated: BTreeSet<TorrentId>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
     pub(super) verifying: VerifySlot,
     pub(super) saving: bool,
@@ -125,6 +136,7 @@ impl Work {
             torrent_jobs: BTreeSet::new(),
             pending_move_torrents: BTreeSet::new(),
             pending_verify_moves: BTreeMap::new(),
+            layout_invalidated: BTreeSet::new(),
             pending_adds: BTreeSet::new(),
             verifying: Default::default(),
             saving: false,
@@ -134,16 +146,12 @@ impl Work {
         }
     }
 
-    pub(super) fn add_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) {
-        *self.upload_inflight.entry(peer).or_default() += bytes;
-    }
+    pub(super) fn add_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) { *self.upload_inflight.entry(peer).or_default() += bytes; }
 
     pub(super) fn sub_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) {
         if let Some(v) = self.upload_inflight.get_mut(&peer) {
             *v = v.saturating_sub(bytes);
-            if *v == 0 {
-                self.upload_inflight.remove(&peer);
-            }
+            if *v == 0 { self.upload_inflight.remove(&peer); }
         }
     }
 
@@ -176,8 +184,15 @@ impl Work {
 
     pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
         self.fd_epoch = self.fd_epoch.wrapping_add(1);
-        for worker in &mut self.disk_workers { worker.close_torrent(id.0); }
-        for worker in &mut self.upload_workers { worker.0.close_torrent(id.0); }
+        self.layout_invalidated.insert(id);
+        for worker in &mut self.disk_workers { worker.close_torrent(id.0); worker.set_fd_epoch(self.fd_epoch); }
+        for worker in &mut self.upload_workers { worker.close_torrent(id.0, self.fd_epoch); }
+    }
+
+    pub(super) fn pop_upload_worker(&mut self) -> UploadWorker {
+        let mut w = self.upload_workers.pop().unwrap_or_else(|| UploadWorker::new(self.fd_epoch));
+        if w.fd_epoch != self.fd_epoch { w.reset_epoch(self.fd_epoch); }
+        w
     }
 
     pub(super) fn cancel_verify(&mut self, id: TorrentId) {
@@ -188,15 +203,13 @@ impl Work {
 
     pub(super) fn prune_idle(&mut self, open_files: &mut OpenFiles) {
         open_files.prune();
-        for worker in &mut self.upload_workers { worker.0.prune(); }
+        for worker in &mut self.upload_workers { worker.files.prune(); }
         if self.wire_disk_active == 0 && self.pending_pieces.is_empty() { self.disk_workers.clear(); }
     }
 
     pub(super) fn refresh_free_space(&mut self, config: &crate::session::EngineConfig) {
         let cfg = config.clone();
-        let _ = self.disk(DiskJobKind::Read, move || download_free_space(&cfg), |r| {
-            Completion::FreeSpaceRefresh(r.unwrap_or(-1))
-        });
+        let _ = self.disk(DiskJobKind::Read, move || download_free_space(&cfg), |r| Completion::FreeSpaceRefresh(r.unwrap_or(-1)));
     }
 
     pub(super) fn spawn(&mut self, job: impl Future<Output = Completion> + Send + 'static) -> Result<(), EngineError> {
@@ -219,14 +232,9 @@ impl Work {
     }
 
     /// Reserve a work slot and require free disk-pool capacity before a reply is moved.
-    pub(super) fn admit(&mut self) -> Result<(), EngineError> {
-        self.reserve()?;
-        self.disk.has_capacity().then_some(()).ok_or_else(|| busy("disk pool is full"))
-    }
+    pub(super) fn admit(&mut self) -> Result<(), EngineError> { self.reserve()?; self.disk.has_capacity().then_some(()).ok_or_else(|| busy("disk pool is full")) }
 
-    pub(super) fn reserve(&self) -> Result<(), EngineError> {
-        (self.pending < WORK_CAPACITY).then_some(()).ok_or_else(|| busy("session work queue is full"))
-    }
+    pub(super) fn reserve(&self) -> Result<(), EngineError> { (self.pending < WORK_CAPACITY).then_some(()).ok_or_else(|| busy("session work queue is full")) }
 }
 
 #[derive(Default)]
@@ -257,9 +265,7 @@ impl VerifyWork {
 pub(super) fn download_free_space(config: &crate::session::EngineConfig) -> i64 {
     let Some(dir) = config.raw_settings.get("download_dir").and_then(Value::as_str).filter(|p| !p.is_empty()) else { return -1; };
     crate::session::cmd_torrent::free_space(config, std::path::Path::new(dir))
-        .ok()
-        .and_then(|v| v.get("size_bytes").and_then(Value::as_u64))
-        .map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
+        .ok().and_then(|v| v.get("size_bytes").and_then(Value::as_u64)).map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
 }
 
 impl VerifySlot {

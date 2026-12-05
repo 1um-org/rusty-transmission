@@ -27,11 +27,20 @@ impl SessionActor {
         if !active && self.network.manager.swarm(id).is_none() {
             return;
         }
-        self.network.manager.register_torrent(
-            id,
-            Some(effective_peer_limit(entry, &self.inbox.config.raw_settings)),
-        );
+        self.network.manager.register_torrent(id, Some(effective_peer_limit(entry, &self.inbox.config.raw_settings)));
         self.network.manager.set_torrent_state(id, active, is_complete(&entry.torrent));
+    }
+
+    pub(super) fn sync_closed_layout_gens(&mut self) {
+        while let Some(id) = self.work.layout_invalidated.pop_first() {
+            self.network.layout_gen.remove(&id);
+        }
+    }
+
+    fn clear_layout_state(&mut self, id: TorrentId) {
+        self.network.layouts.remove(&id);
+        self.network.layout_gen.remove(&id);
+        self.work.layout_invalidated.remove(&id);
     }
 
     pub(super) fn prepare_layout(&mut self, id: TorrentId) {
@@ -40,8 +49,7 @@ impl SessionActor {
             return;
         };
         if !accepts_wire(entry) && !self.inbox.state.cache.has_torrent_blocks(id.0) {
-            self.network.layouts.remove(&id);
-            self.network.layout_gen.remove(&id);
+            self.clear_layout_state(id);
             self.network.layout_queue.remove(id);
             self.network.local.layout_pending.remove(&id);
             return;
@@ -50,8 +58,7 @@ impl SessionActor {
             return;
         }
         // A newer request supersedes any queued or in-flight preparation.
-        self.network.layouts.remove(&id);
-        self.network.layout_gen.remove(&id);
+        self.clear_layout_state(id);
         self.network.layout_queue.remove(id);
         self.network.local.reserve_layout(id);
         self.network.layout_queue.enqueue(id);
@@ -109,9 +116,7 @@ impl SessionActor {
             let submitted = self.work.disk(
                 DiskJobKind::Read,
                 move || resolve_layout(spec, profile),
-                move |result| {
-                    Completion::Layout(id, epoch, result.and_then(std::convert::identity))
-                },
+                move |result| Completion::Layout(id, epoch, result.and_then(std::convert::identity)),
             );
             if submitted.is_err() {
                 // Pool is busy: keep it queued and retry on the next pump.
@@ -122,12 +127,7 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn finish_layout(
-        &mut self,
-        id: TorrentId,
-        epoch: u64,
-        result: Result<ReadyLayout, EngineError>,
-    ) {
+    pub(super) fn finish_layout(&mut self, id: TorrentId, epoch: u64, result: Result<ReadyLayout, EngineError>) {
         let pending = &mut self.network.local.layout_pending;
         if pending.get(&id) == Some(&epoch) {
             pending.remove(&id);
@@ -137,6 +137,7 @@ impl SessionActor {
             if active && !self.work.torrent_jobs.contains(&id) && let Ok(layout) = result {
                 self.fail_if_no_data(id, &layout);
                 self.network.layouts.insert(id, layout);
+                self.work.layout_invalidated.remove(&id);
                 self.network.layout_epoch = self.network.layout_epoch.wrapping_add(1).max(1);
                 self.network.layout_gen.insert(id, self.network.layout_epoch);
                 let (opts, now) = (self.wire_options(), self.now_utp());

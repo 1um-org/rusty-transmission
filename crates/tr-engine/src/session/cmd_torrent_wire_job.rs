@@ -50,6 +50,10 @@ impl DiskWorker {
         layout_gen != 0 && self.layouts.lookup(id.0, layout_gen).is_some()
     }
 
+    pub(in crate::session) fn set_fd_epoch(&mut self, fd_epoch: u64) {
+        self.fd_epoch = fd_epoch;
+    }
+
     pub(in crate::session) fn sync_fd_epoch(&mut self, fd_epoch: u64) {
         if self.fd_epoch != fd_epoch {
             self.files.close_all();

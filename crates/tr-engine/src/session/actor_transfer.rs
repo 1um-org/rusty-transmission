@@ -94,6 +94,7 @@ impl SessionActor {
         if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
             return self.rearm_disk_flush();
         }
+        self.sync_closed_layout_gens();
         let mut worker = self.work.disk_workers.pop().unwrap_or_else(DiskWorker::new);
         worker.sync_fd_epoch(self.work.fd_epoch);
         let rename = settings::flag(
