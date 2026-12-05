@@ -122,6 +122,10 @@ impl SessionActor {
             Err(error) => return operation.reject(error, self),
         };
         let category = operation.category();
+        let webseed_ticket = match &operation {
+            Operation::Webseed(task) => Some((task.torrent, task.ticket)),
+            _ => None,
+        };
         // Reserve before the future takes ownership of `operation`.
         // A full queue can still reject it.
         if let Err(error) = self.work.reserve() {
@@ -130,6 +134,7 @@ impl SessionActor {
         let mut cancel = self.network.http_cancel.subscribe();
         let spawned = self.work.spawn(async move {
             let mut pool = DnsProcPool::new(2);
+            let mut transferred = 0;
             let webseed = match &operation {
                 Operation::Webseed(task) => Some(task),
                 _ => None,
@@ -144,13 +149,21 @@ impl SessionActor {
                 _ = cancel.wait_for(|stop| *stop) => {
                     Err(crate::session::EngineHandleError::Closed.into())
                 },
-                result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed) => result,
+                result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed, &mut transferred) => result,
             };
+            if let Operation::Webseed(task) = &mut operation {
+                task.transferred = transferred;
+            }
             Completion::Http(Box::new(HttpDone { category, operation, result }))
         });
         match spawned {
             Ok(()) => self.network.http_in_flight.enter(category),
-            Err(error) => log::warn!("HTTP work could not start: {error}"),
+            Err(error) => {
+                if let Some((torrent, ticket)) = webseed_ticket {
+                    self.abort_webseed_ticket(torrent, ticket);
+                }
+                log::warn!("HTTP work could not start: {error}");
+            }
         }
     }
 
@@ -164,22 +177,36 @@ impl SessionActor {
         self.work
             .webseeds
             .refresh(torrents, &mut self.network.active_webseeds);
-        let task = self.work.webseeds.next_task(
+        let mut task = self.work.webseeds.next_task(
             torrents,
             &self.network.active_webseeds,
             |id| {
                 if !layouts.contains_key(&id) {
                     return false;
                 }
+                let Some(entry) = torrents.get(&id) else {
+                    return false;
+                };
+                if entry.torrent.blocks.block_count() == 0 {
+                    return false;
+                }
+                let block = u64::from(entry.torrent.blocks.block_size_at(0));
+                if block == 0
+                    || bandwidth.webseed_capacity(crate::bandwidth::TorrentKey(id.0), block, block)
+                        < block
+                {
+                    return false;
+                }
                 let Some(limit) = bandwidth.torrent(crate::bandwidth::TorrentKey(id.0)) else {
                     return false;
                 };
                 let group = limit
-                    .group
-                    .as_deref()
+                    .honors_session_limits
+                    .then_some(limit.group.as_deref())
+                    .flatten()
                     .and_then(|name| bandwidth.group(name));
-                let group_limit = group
-                    .and_then(|g| g.limit(crate::bandwidth::Direction::Download));
+                let group_limit =
+                    group.and_then(|g| g.limit(crate::bandwidth::Direction::Download));
                 let session = (limit.honors_session_limits
                     && group.is_none_or(|g| {
                         g.honors_session_limits(crate::bandwidth::Direction::Download)
@@ -194,16 +221,78 @@ impl SessionActor {
             },
             std::time::Instant::now(),
         )?;
+        let key = crate::bandwidth::TorrentKey(task.torrent.0);
+        let requested = task.blocks.iter().fold(0u64, |n, (_, block)| {
+            n.saturating_add(u64::from(block.length))
+        });
+        let burst = task
+            .blocks
+            .iter()
+            .map(|(_, block)| u64::from(block.length))
+            .max()
+            .unwrap_or(0);
+        let capacity = self
+            .inbox
+            .state
+            .bandwidth
+            .webseed_capacity(key, requested, burst);
+        if capacity == 0 {
+            self.cancel_webseed(task);
+            return None;
+        }
+        let allowed = self.work.webseeds.trim_task(&mut task, capacity);
+        if allowed == 0 {
+            self.cancel_webseed(task);
+            return None;
+        }
+        let reservation = self
+            .inbox
+            .state
+            .bandwidth
+            .reserve_webseed_limited(key, allowed, burst);
+        self.work.webseeds.reserve_task(&task, reservation);
+        if reservation.bytes() < allowed {
+            self.work.webseeds.trim_task(&mut task, reservation.bytes());
+        }
+        if task.blocks.is_empty() {
+            self.cancel_webseed(task);
+            return None;
+        }
         match self.fetch_job(task.url.clone(), http::HeaderMap::new(), None) {
             Ok(job) => Some(HttpWork {
                 operation: Operation::Webseed(task),
                 job,
             }),
-            Err(error) => {
-                self.finish_webseed(task, Err(error));
+            Err(_error) => {
+                self.cancel_webseed(task);
                 None
             }
         }
+    }
+
+    pub(super) fn cancel_webseed(&mut self, task: WebseedTask) {
+        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        self.work.webseeds.cancel_task(
+            &task,
+            &mut self.inbox.state.bandwidth,
+            now_ms,
+            std::time::Instant::now(),
+        );
+    }
+
+    fn abort_webseed_ticket(
+        &mut self,
+        torrent: crate::torrent::TorrentId,
+        ticket: crate::peer::webseed::WebseedTicket,
+    ) {
+        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        self.work.webseeds.abort_ticket(
+            torrent,
+            ticket,
+            &mut self.inbox.state.bandwidth,
+            now_ms,
+            std::time::Instant::now(),
+        );
     }
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {

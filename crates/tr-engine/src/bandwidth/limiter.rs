@@ -16,13 +16,22 @@ use super::{
 #[derive(Clone, Debug, Default)]
 pub(super) struct Band {
     left: Option<u64>,
+    webseed_debt: u64,
     raw: History,
     piece: History,
 }
 
 impl Band {
     fn refill(&mut self, limit: Option<u64>, period_ms: u64) {
-        self.left = limit.map(|speed| speed.saturating_mul(period_ms) / 1000);
+        if limit.is_none() {
+            self.webseed_debt = 0;
+        }
+        self.left = limit.map(|speed| {
+            let tokens = speed.saturating_mul(period_ms) / 1000;
+            let paid = tokens.min(self.webseed_debt);
+            self.webseed_debt -= paid;
+            tokens - paid
+        });
     }
 
     fn clamp(&self, requested: u64) -> u64 {
@@ -43,6 +52,35 @@ impl Band {
     fn reserve(&mut self, bytes: u64) {
         if let Some(left) = &mut self.left {
             *left = left.saturating_sub(bytes);
+        }
+    }
+
+    fn webseed_capacity(&self, limit: Option<u64>, burst: u64) -> u64 {
+        limit.map_or(u64::MAX, |_| {
+            self.left
+                .unwrap_or(0)
+                .saturating_add(burst.saturating_sub(self.webseed_debt))
+        })
+    }
+
+    fn reserve_webseed(&mut self, bytes: u64, limited: bool) -> u64 {
+        if limited {
+            let left = self.left.get_or_insert(0);
+            let borrowed = bytes.saturating_sub(*left);
+            self.webseed_debt = self.webseed_debt.saturating_add(borrowed);
+            *left = left.saturating_sub(bytes);
+            borrowed
+        } else {
+            0
+        }
+    }
+
+    fn refund_webseed(&mut self, reserved: u64, used: u64, borrowed: u64) {
+        if let Some(left) = &mut self.left {
+            let refund = reserved.saturating_sub(used);
+            let repay = refund.min(borrowed).min(self.webseed_debt);
+            self.webseed_debt = self.webseed_debt.saturating_sub(repay);
+            *left = left.saturating_add(refund.saturating_sub(repay));
         }
     }
 
@@ -67,8 +105,8 @@ impl BandwidthTree {
             let limit = group.limit(dir);
             group.bands.get_mut(dir).refill(limit, period_ms);
         }
-        // Only torrents that currently own peers can grant bytes; skip the rest.
-        let active: BTreeSet<TorrentKey> = self.peers.values().map(|node| node.torrent).collect();
+        // Webseed traffic has no peer key, so configured torrent bands also refill.
+        let active: BTreeSet<TorrentKey> = self.torrents.keys().copied().collect();
         for key in &active {
             if let Some(node) = self.torrents.get_mut(key) {
                 let lim = node.config.limits.get(dir);

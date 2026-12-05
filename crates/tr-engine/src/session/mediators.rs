@@ -213,8 +213,12 @@ pub struct WebseedTask {
     pub layout: FilePieceMap,
     pub files: Vec<TorrentFile>,
     pub blocks: Vec<(u32, BlockRequest)>,
+    pub transferred: u64,
 }
-
+pub struct WebseedBatchError {
+    pub error: EngineError,
+    pub transferred: u64,
+}
 pub async fn run_webseed_batch(
     client: &HttpClient<'_>,
     dns: &mut DnsProcPool,
@@ -222,8 +226,11 @@ pub async fn run_webseed_batch(
     cookies: &[CookieEntry],
     profile: PrivacyProfile,
     now_unix: i64,
-) -> Result<Vec<u8>, EngineError> {
-    let seed = Webseed::new(WebseedKind::Bep19GetRight, &task.url)?;
+    charged_bytes: &mut u64,
+) -> Result<(Vec<u8>, u64), WebseedBatchError> {
+    let mut transferred = 0u64;
+    let seed = Webseed::new(WebseedKind::Bep19GetRight, &task.url)
+        .map_err(|error| WebseedBatchError { error, transferred })?;
     let mut fetcher = HttpWebseedFetch {
         seed: &seed,
         client,
@@ -234,15 +241,28 @@ pub async fn run_webseed_batch(
     };
     let mut out = Vec::new();
     for &(idx, req) in &task.blocks {
-        let data = fetcher
+        *charged_bytes = transferred.saturating_add(u64::from(req.length));
+        let data = match fetcher
             .fetch_block(task.geometry, &task.layout, &task.files, req)
-            .await?;
-        let len = u32::try_from(data.len()).map_err(|_| invalid_ws("webseed block too large"))?;
+            .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                transferred = transferred.saturating_add(u64::from(req.length));
+                return Err(WebseedBatchError { error, transferred });
+            }
+        };
+        transferred = transferred.saturating_add(data.len() as u64);
+        *charged_bytes = transferred;
+        let len = u32::try_from(data.len()).map_err(|_| WebseedBatchError {
+            error: invalid_ws("webseed block too large"),
+            transferred,
+        })?;
         out.extend_from_slice(&idx.to_le_bytes());
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&data);
     }
-    Ok(out)
+    Ok((out, transferred))
 }
 
 fn invalid_ws(msg: &str) -> EngineError {

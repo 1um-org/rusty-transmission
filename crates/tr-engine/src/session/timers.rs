@@ -191,7 +191,14 @@ pub(crate) fn apply_webseed_blocks(
 ) -> Option<(TorrentId, Vec<u32>)> {
     let (manager, state, has_layout) = net;
     let (options, now_ms) = timing;
-    webseeds.finish_task(&task, result.is_ok(), StdInstant::now());
+    webseeds.finish_reserved_task(
+        &task,
+        result.is_ok(),
+        Some(task.transferred),
+        &mut state.bandwidth,
+        now_ms,
+        StdInstant::now(),
+    );
     let blocks = decode_webseed_batch(&result.ok()?).ok()?;
     let entry = state.torrents.torrents.get_mut(&task.torrent)?;
     if entry.torrent.state != TorrentState::Running || entry.flags.is_deleting || !has_layout {

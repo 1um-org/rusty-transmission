@@ -56,7 +56,7 @@ impl Operation {
                 return actor.tracker_failed_with_message(job, Some(&message));
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
-            Self::Webseed(task) => return actor.finish_webseed(task, Err(error)),
+            Self::Webseed(task) => return actor.cancel_webseed(task),
             Self::Metainfo(_, reply) | Self::Port(_, reply) | Self::Blocklist(reply) => reply,
         };
         let _ = reply.send(Err(error));
@@ -82,7 +82,8 @@ impl FetchJob {
         pool: &mut DnsProcPool,
         webseed: Option<&WebseedTask>,
     ) -> Result<Vec<u8>, EngineError> {
-        self.run_op_tls(pool, None, ResponseKind::General, webseed)
+        let mut transferred = 0;
+        self.run_op_tls(pool, None, ResponseKind::General, webseed, &mut transferred)
             .await
     }
 
@@ -92,6 +93,7 @@ impl FetchJob {
         shared_tls: Option<&SharedTlsConfig>,
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
+        transferred: &mut u64,
     ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let url = AllowedUrl::parse(&self.url)?;
@@ -115,7 +117,16 @@ impl FetchJob {
         };
         if let Some(task) = webseed {
             let (c, p, n) = (&self.cookies, self.profile, self.now);
-            return run_webseed_batch(&client, pool, task, c, p, n).await;
+            return match run_webseed_batch(&client, pool, task, c, p, n, transferred).await {
+                Ok((bytes, count)) => {
+                    *transferred = count;
+                    Ok(bytes)
+                }
+                Err(error) => {
+                    *transferred = error.transferred;
+                    Err(error.error)
+                }
+            };
         }
         let response = fetch_kind(
             &client,

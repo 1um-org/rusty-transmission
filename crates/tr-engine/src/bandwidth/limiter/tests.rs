@@ -41,7 +41,7 @@ fn webseed_reservation_shares_and_refunds_session_budget() {
     assert_eq!(reservation.bytes, 300);
     tree.refund_webseed(reservation, 100);
     let next = tree.reserve_webseed(key, 200);
-    assert_eq!(next.bytes, 100);
+    assert_eq!(next.bytes, 200);
 }
 
 #[test]
@@ -54,18 +54,11 @@ fn webseed_reservation_respects_peer_reserved_budget() {
     tree.refill(Direction::Download, 500);
     let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(3));
     assert_eq!(grants[0].bytes, 500);
-    assert_eq!(
-        tree.reserve_webseed(key, 1),
-        WebseedReservation {
-            key,
-            bytes: 0,
-            signature: [None, None, Some(1_000)],
-        }
-    );
+    assert_eq!(tree.reserve_webseed(key, 1).bytes(), 0);
 }
 
 #[test]
-fn refill_only_torrents_with_peers() {
+fn refill_torrent_bands_for_webseed_even_without_peers() {
     let mut tree = BandwidthTree::default();
     let limited = TorrentBandwidth {
         limits: Limits {
@@ -85,7 +78,7 @@ fn refill_only_torrents_with_peers() {
             .map(|n| n.bands.get(Direction::Download).left)
     };
     assert_eq!(left(busy), Some(Some(500)));
-    assert_eq!(left(idle), Some(None));
+    assert_eq!(left(idle), Some(Some(500)));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 mod alt_speeds;
 mod groups;
 mod limiter;
+pub(crate) use limiter::WebseedReservation;
 
 #[cfg(test)]
 mod bandwidth_tests;

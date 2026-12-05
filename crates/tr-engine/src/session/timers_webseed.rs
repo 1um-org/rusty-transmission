@@ -4,12 +4,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
 use std::time::Instant as StdInstant;
 
+use crate::bandwidth::WebseedReservation;
 use crate::peer::BlockRequest;
 use crate::peer::webseed::Webseed;
 use crate::session::mediators::WebseedTask;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::{TorrentId, TorrentState};
+
+#[path = "timers_webseed_reservation.rs"]
+mod reservation;
 
 const SCAN_PER_CALL: usize = 64;
 const PIECES_PER_CALL: u32 = 512;
@@ -35,6 +39,15 @@ pub struct WebseedState {
     piece_cursor: BTreeMap<TorrentId, u32>,
     scan_cursor: Option<TorrentId>,
     rr_cursor: Option<TorrentId>,
+    pending: Vec<PendingTask>,
+}
+
+struct PendingTask {
+    torrent: TorrentId,
+    ticket: crate::peer::webseed::WebseedTicket,
+    url_idx: usize,
+    blocks: Vec<u32>,
+    reservation: Option<WebseedReservation>,
 }
 
 impl WebseedState {
@@ -103,7 +116,15 @@ impl WebseedState {
         let state = self.entries.entry(id).or_default();
         if state.0 != meta.webseeds {
             state.0.clone_from(&meta.webseeds);
-            state.1 = meta.webseeds.iter().filter_map(|u| Webseed::from_url(u.clone()).ok().map(|seed| (u.clone(), seed))).collect();
+            state.1 = meta
+                .webseeds
+                .iter()
+                .filter_map(|u| {
+                    Webseed::from_url(u.clone())
+                        .ok()
+                        .map(|seed| (u.clone(), seed))
+                })
+                .collect();
             state.2 = 0;
         }
         let seed_start = state.2.checked_rem(state.1.len())?;
@@ -164,6 +185,13 @@ impl WebseedState {
         for &(b, _) in &blocks {
             self.in_flight.insert((id, b));
         }
+        self.pending.push(PendingTask {
+            torrent: id,
+            ticket,
+            url_idx,
+            blocks: blocks.iter().map(|(b, _)| *b).collect(),
+            reservation: None,
+        });
         *self.active.entry(id).or_default() += 1;
         Some(WebseedTask {
             torrent: id,
@@ -174,23 +202,7 @@ impl WebseedState {
             layout: layout.clone(),
             files: meta.files.clone(),
             blocks,
+            transferred: 0,
         })
-    }
-
-    pub fn finish_task(&mut self, task: &WebseedTask, ok: bool, now: StdInstant) {
-        if let Some(count) = self.active.get_mut(&task.torrent) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                self.active.remove(&task.torrent);
-            }
-        }
-        for &(b, _) in &task.blocks {
-            self.in_flight.remove(&(task.torrent, b));
-        }
-        if let Some((_, seeds, _)) = self.entries.get_mut(&task.torrent)
-            && let Some(seed) = seeds.get_mut(task.url_idx)
-        {
-            seed.finish(task.ticket, ok, now);
-        }
     }
 }
