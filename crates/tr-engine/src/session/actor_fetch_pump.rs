@@ -4,6 +4,7 @@ use crate::error::EngineError;
 use crate::net::http_caps::ResponseKind;
 use crate::net::tls::SharedTlsConfig;
 use crate::session::actor::actor_network::HttpInFlight;
+use crate::session::mediators::WebseedTask;
 use crate::spawner::DnsProcPool;
 
 use super::{FetchJob, HttpDone, HttpWork, Operation, SessionActor};
@@ -116,7 +117,7 @@ impl SessionActor {
         Ok(self.network.tls.clone())
     }
 
-    fn spawn_http(&mut self, operation: Operation, job: FetchJob) {
+    fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) {
         let tls = match self.shared_tls(&job) {
             Ok(tls) => tls,
             Err(error) => return operation.reject(error, self),
@@ -126,8 +127,7 @@ impl SessionActor {
             Operation::Webseed(task) => Some((task.torrent, task.ticket)),
             _ => None,
         };
-        // Reserve before the future takes ownership of `operation`.
-        // A full queue can still reject it.
+        // Reserve before spawn because a full queue can reject this operation.
         if let Err(error) = self.work.reserve() {
             return operation.reject(error, self);
         }
@@ -147,6 +147,7 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = cancel.wait_for(|stop| *stop) => {
+                    transferred = webseed.map_or(0, WebseedTask::requested_bytes);
                     Err(crate::session::EngineHandleError::Closed.into())
                 },
                 result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed, &mut transferred) => result,
@@ -250,9 +251,10 @@ impl SessionActor {
             .state
             .bandwidth
             .reserve_webseed_limited(key, allowed, burst);
+        let reserved = reservation.bytes();
         self.work.webseeds.reserve_task(&task, reservation);
-        if reservation.bytes() < allowed {
-            self.work.webseeds.trim_task(&mut task, reservation.bytes());
+        if reserved < allowed {
+            self.work.webseeds.trim_task(&mut task, reserved);
         }
         if task.blocks.is_empty() {
             self.cancel_webseed(task);

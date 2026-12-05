@@ -183,9 +183,9 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn pulse_peer_bandwidth(&mut self) {
         use tokio::sync::mpsc::error::TrySendError::Closed;
+        let (st, rng) = (&mut self.inbox.state, &mut self.inbox.seams.rng);
+        let grants = crate::session::timers::collect_grants(st, rng);
         if !self.network.peers_by_id.is_empty() {
-            let (st, rng) = (&mut self.inbox.state, &mut self.inbox.seams.rng);
-            let grants = crate::session::timers::collect_grants(st, rng);
             let drop_peers: Vec<_> = self
                 .network
                 .peers_by_id

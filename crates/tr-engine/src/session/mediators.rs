@@ -5,8 +5,6 @@ use std::time::Instant;
 
 use bytes::Bytes;
 use http::HeaderMap;
-use tr_codec::geometry::{BlockInfo, FilePieceMap};
-use tr_codec::metainfo::TorrentFile;
 use tr_codec::{InfoHash, Port};
 
 use crate::discovery::announcer::{Announcer, Upkeep, filter_tracker_peers};
@@ -23,13 +21,15 @@ use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::ip_cache::IpCache;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
-use crate::peer::BlockRequest;
 use crate::peer::utp::Mux;
-use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind, WebseedTicket};
+use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind};
 use crate::seams::PrivacyProfile;
 use crate::session::listeners::UdpIngress;
 use crate::spawner::DnsProcPool;
-use crate::torrent::TorrentId;
+
+#[path = "mediators_webseed_types.rs"]
+mod webseed_types;
+pub use webseed_types::{WebseedBatchError, WebseedTask};
 
 pub struct DiscoveryMediator {
     pub policy: DiscoveryPolicy,
@@ -204,21 +204,6 @@ pub async fn pulse_portmap(
     (portmap, advertised)
 }
 
-pub struct WebseedTask {
-    pub torrent: TorrentId,
-    pub url_idx: usize,
-    pub url: String,
-    pub ticket: WebseedTicket,
-    pub geometry: BlockInfo,
-    pub layout: FilePieceMap,
-    pub files: Vec<TorrentFile>,
-    pub blocks: Vec<(u32, BlockRequest)>,
-    pub transferred: u64,
-}
-pub struct WebseedBatchError {
-    pub error: EngineError,
-    pub transferred: u64,
-}
 pub async fn run_webseed_batch(
     client: &HttpClient<'_>,
     dns: &mut DnsProcPool,
@@ -228,9 +213,12 @@ pub async fn run_webseed_batch(
     now_unix: i64,
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
-    let mut transferred = 0u64;
-    let seed = Webseed::new(WebseedKind::Bep19GetRight, &task.url)
-        .map_err(|error| WebseedBatchError { error, transferred })?;
+    *charged_bytes = 0;
+    let seed =
+        Webseed::new(WebseedKind::Bep19GetRight, &task.url).map_err(|error| WebseedBatchError {
+            error,
+            transferred: 0,
+        })?;
     let mut fetcher = HttpWebseedFetch {
         seed: &seed,
         client,
@@ -241,28 +229,27 @@ pub async fn run_webseed_batch(
     };
     let mut out = Vec::new();
     for &(idx, req) in &task.blocks {
-        *charged_bytes = transferred.saturating_add(u64::from(req.length));
         let data = match fetcher
-            .fetch_block(task.geometry, &task.layout, &task.files, req)
+            .fetch_block_accounted(task.geometry, &task.layout, &task.files, req, charged_bytes)
             .await
         {
             Ok(data) => data,
             Err(error) => {
-                transferred = transferred.saturating_add(u64::from(req.length));
-                return Err(WebseedBatchError { error, transferred });
+                return Err(WebseedBatchError {
+                    error,
+                    transferred: *charged_bytes,
+                });
             }
         };
-        transferred = transferred.saturating_add(data.len() as u64);
-        *charged_bytes = transferred;
         let len = u32::try_from(data.len()).map_err(|_| WebseedBatchError {
             error: invalid_ws("webseed block too large"),
-            transferred,
+            transferred: *charged_bytes,
         })?;
         out.extend_from_slice(&idx.to_le_bytes());
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&data);
     }
-    Ok((out, transferred))
+    Ok((out, *charged_bytes))
 }
 
 fn invalid_ws(msg: &str) -> EngineError {

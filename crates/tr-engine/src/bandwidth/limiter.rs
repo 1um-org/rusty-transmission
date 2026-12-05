@@ -1,7 +1,6 @@
+use crate::seams::RngMode;
 use std::collections::{BTreeMap, BTreeSet};
 use tr_codec::crypto::Xoshiro256;
-
-use crate::seams::RngMode;
 
 mod webseed;
 pub(crate) use webseed::WebseedReservation;
@@ -52,35 +51,6 @@ impl Band {
     fn reserve(&mut self, bytes: u64) {
         if let Some(left) = &mut self.left {
             *left = left.saturating_sub(bytes);
-        }
-    }
-
-    fn webseed_capacity(&self, limit: Option<u64>, burst: u64) -> u64 {
-        limit.map_or(u64::MAX, |_| {
-            self.left
-                .unwrap_or(0)
-                .saturating_add(burst.saturating_sub(self.webseed_debt))
-        })
-    }
-
-    fn reserve_webseed(&mut self, bytes: u64, limited: bool) -> u64 {
-        if limited {
-            let left = self.left.get_or_insert(0);
-            let borrowed = bytes.saturating_sub(*left);
-            self.webseed_debt = self.webseed_debt.saturating_add(borrowed);
-            *left = left.saturating_sub(bytes);
-            borrowed
-        } else {
-            0
-        }
-    }
-
-    fn refund_webseed(&mut self, reserved: u64, used: u64, borrowed: u64) {
-        if let Some(left) = &mut self.left {
-            let refund = reserved.saturating_sub(used);
-            let repay = refund.min(borrowed).min(self.webseed_debt);
-            self.webseed_debt = self.webseed_debt.saturating_sub(repay);
-            *left = left.saturating_add(refund.saturating_sub(repay));
         }
     }
 
@@ -153,10 +123,10 @@ impl BandwidthTree {
         period_ms: u64,
         rng: &mut RngMode,
     ) -> Vec<PeerGrant> {
+        self.refill(dir, period_ms);
         if self.peers.is_empty() {
             return Vec::new();
         }
-        self.refill(dir, period_ms);
         let seed = (self.peers.len() > 1)
             .then(|| rng.next_u64().ok())
             .flatten();
@@ -182,7 +152,7 @@ impl BandwidthTree {
                 Some((grant, scope))
             }));
             if let (Some(bucket), Some(rng)) = (items.get_mut(first..), &mut shuffle_rng) {
-                shuffle(bucket, rng);
+                webseed::shuffle(bucket, rng);
             }
         }
         for _ in 0..8 {
@@ -235,13 +205,13 @@ impl BandwidthTree {
             let peer_left = self.peers.get(&scope.0).and_then(|n| n.bands.get(dir).left);
             let mut share = peer_left.unwrap_or(u64::MAX);
             if let Some(&(left, tw)) = scope.1.and_then(|k| t_stats.get(&k)) {
-                share = cap_share(share, left, w, tw);
+                share = webseed::cap_share(share, left, w, tw);
             }
             if let Some(&(left, gw)) = scope.2.and_then(|i| g_stats.get(i)) {
-                share = cap_share(share, left, w, gw);
+                share = webseed::cap_share(share, left, w, gw);
             }
             if scope.3 {
-                share = cap_share(share, s_left, w, s_weight);
+                share = webseed::cap_share(share, s_left, w, s_weight);
             }
             let add = self.clamp_scope(dir, *scope, share);
             if add > 0 {
@@ -297,29 +267,6 @@ impl BandwidthTree {
             }
         }
         f(self.bands.get_mut(dir));
-    }
-
-    pub fn rates(&self, scope: BandwidthScope<'_>, dir: Direction, now_ms: i64) -> Option<Rates> {
-        let bands = match scope {
-            BandwidthScope::Session => &self.bands,
-            BandwidthScope::Group(name) => &self.group(name)?.bands,
-            BandwidthScope::Torrent(key) => &self.torrents.get(&key)?.bands,
-            BandwidthScope::Peer(key) => &self.peers.get(&key)?.bands,
-        };
-        Some(bands.get(dir).rates(now_ms))
-    }
-}
-
-fn cap_share(share: u64, left: Option<u64>, weight: u64, total: u64) -> u64 {
-    left.filter(|_| total > 0).map_or(share, |l| {
-        share.min(((u128::from(l) * u128::from(weight)) / u128::from(total)) as u64)
-    })
-}
-
-fn shuffle<T>(items: &mut [T], rng: &mut Xoshiro256) {
-    for len in (2..=items.len()).rev() {
-        let swap_with = (rng.next_u64() % len as u64) as usize;
-        items.swap(swap_with, len - 1);
     }
 }
 #[cfg(test)]

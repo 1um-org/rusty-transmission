@@ -6,6 +6,11 @@ use crate::torrent::TorrentId;
 
 use super::WebseedState;
 
+enum TaskOutcome {
+    Finished { success: bool, used: Option<u64> },
+    Cancelled,
+}
+
 impl WebseedState {
     pub(crate) fn finish_reserved_task(
         &mut self,
@@ -19,12 +24,9 @@ impl WebseedState {
         self.release_task(
             task.torrent,
             task.ticket,
-            true,
-            success,
+            TaskOutcome::Finished { success, used },
             Some(bandwidth),
-            used,
-            now_ms,
-            now,
+            (now_ms, now),
         );
     }
 
@@ -38,12 +40,9 @@ impl WebseedState {
         self.release_task(
             task.torrent,
             task.ticket,
-            false,
-            false,
+            TaskOutcome::Cancelled,
             Some(bandwidth),
-            Some(0),
-            now_ms,
-            now,
+            (now_ms, now),
         );
     }
 
@@ -58,12 +57,9 @@ impl WebseedState {
         self.release_task(
             torrent,
             ticket,
-            false,
-            false,
+            TaskOutcome::Cancelled,
             Some(bandwidth),
-            Some(0),
-            now_ms,
-            now,
+            (now_ms, now),
         );
     }
 
@@ -71,13 +67,15 @@ impl WebseedState {
         &mut self,
         torrent: TorrentId,
         ticket: crate::peer::webseed::WebseedTicket,
-        completed: bool,
-        success: bool,
+        outcome: TaskOutcome,
         bandwidth: Option<&mut BandwidthTree>,
-        used: Option<u64>,
-        now_ms: i64,
-        now: StdInstant,
+        timing: (i64, StdInstant),
     ) {
+        let (completed, success, used) = match outcome {
+            TaskOutcome::Finished { success, used } => (true, success, used),
+            TaskOutcome::Cancelled => (false, false, Some(0)),
+        };
+        let (now_ms, now) = timing;
         let pending = self
             .pending
             .iter()
@@ -97,9 +95,9 @@ impl WebseedState {
             && let Some(seed) = seeds.get_mut(pending.url_idx)
         {
             if completed {
-                seed.finish(ticket, success, now);
+                seed.1.finish(ticket, success, now);
             } else {
-                seed.cancel(ticket);
+                seed.1.cancel(ticket);
             }
         }
         if let (Some(reservation), Some(bandwidth)) = (pending.reservation, bandwidth) {

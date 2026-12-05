@@ -20,6 +20,11 @@ use crate::net::ssrf::AllowedUrl;
 use crate::seams::PrivacyProfile;
 use crate::spawner::DnsProcPool;
 
+#[path = "webseed_accounted.rs"]
+mod accounted;
+#[path = "webseed_range.rs"]
+mod range;
+
 use super::{BlockRequest, WebseedRequest, WebseedSource};
 
 pub const MAX_CONNECTIONS: usize = 4;
@@ -170,70 +175,26 @@ impl WebseedSource for HttpWebseedFetch<'_, '_> {
         if request.length == 0 || request.length > request.block.length {
             return Err(invalid("webseed range must fit its block"));
         }
+        let mut transferred = 0;
         within_timeout(self.get_range(
             request.file_path,
             request.file_offset,
             request.length,
             false,
+            &mut transferred,
         ))
         .await
     }
 }
 
 impl HttpWebseedFetch<'_, '_> {
-    /// Fetch and assemble a piece-local block using the torrent's ordered file spans.
-    pub async fn fetch_block(
-        &mut self,
-        geometry: BlockInfo,
-        layout: &FilePieceMap,
-        files: &[TorrentFile],
-        block: BlockRequest,
-    ) -> Result<Bytes, EngineError> {
-        let end_in_piece = u64::from(block.offset) + u64::from(block.length);
-        let valid = (1..=BlockInfo::BLOCK_SIZE).contains(&block.length)
-            && end_in_piece <= u64::from(geometry.piece_size_at(block.piece))
-            && files.len() == layout.file_count()
-            && geometry.total_size() == layout.total_size();
-        if !valid {
-            return Err(invalid("invalid webseed block or file layout"));
-        }
-        let mut offset = geometry.piece_loc(block.piece, block.offset, 0).byte;
-        let end = offset + u64::from(block.length);
-        within_timeout(async {
-            let start = offset;
-            let mut assembled = BytesMut::new();
-            while offset < end {
-                let (index, file_offset) = layout
-                    .file_offset(offset)
-                    .ok_or_else(|| invalid("webseed block has no file"))?;
-                let file = files
-                    .get(index)
-                    .ok_or_else(|| invalid("webseed file index is out of range"))?;
-                let span = layout
-                    .byte_span_for_file(index)
-                    .filter(|span| span.end - span.begin == file.length)
-                    .ok_or_else(|| invalid("inconsistent webseed file span"))?;
-                let length = (end.min(span.end) - offset) as u32;
-                let bytes = self
-                    .get_range(&file.path, file_offset, length, files.len() > 1)
-                    .await?;
-                if offset == start && offset + u64::from(length) == end {
-                    return Ok(bytes);
-                }
-                assembled.extend_from_slice(&bytes);
-                offset += u64::from(length);
-            }
-            Ok(assembled.freeze())
-        })
-        .await
-    }
-
     async fn get_range(
         &mut self,
         path: &str,
         start: u64,
         length: u32,
         multi_file: bool,
+        transferred: &mut u64,
     ) -> Result<Bytes, EngineError> {
         let end = u64::from(length)
             .checked_sub(1)
@@ -245,6 +206,8 @@ impl HttpWebseedFetch<'_, '_> {
             start,
             end_inclusive: end,
         };
+        let before = *transferred;
+        *transferred = before.saturating_add(u64::from(length));
         let response = fetch_kind(
             self.client,
             self.dns,
@@ -259,11 +222,12 @@ impl HttpWebseedFetch<'_, '_> {
             ResponseKind::Webseed,
         )
         .await?;
+        *transferred = before.saturating_add(response.body().len() as u64);
         let content_range = response.headers().get(CONTENT_RANGE);
         let content_range = content_range.and_then(|value| value.to_str().ok());
         if response.status() != StatusCode::PARTIAL_CONTENT
             || response.body().len() != length as usize
-            || !matches_range(content_range, range)
+            || !range::matches_range(content_range, range)
         {
             return Err(invalid("webseed returned an unexpected range"));
         }
@@ -277,21 +241,6 @@ async fn within_timeout<T>(
     tokio::time::timeout(TIMEOUT, future)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))?
-}
-
-fn matches_range(value: Option<&str>, range: ByteRange) -> bool {
-    let parsed = value
-        .and_then(|value| value.strip_prefix("bytes ")?.split_once('/'))
-        .and_then(|(span, total)| span.split_once('-').map(|(start, end)| (start, end, total)));
-    let Some((start, end, total)) = parsed else {
-        return false;
-    };
-    start.parse::<u64>() == Ok(range.start)
-        && end.parse::<u64>() == Ok(range.end_inclusive)
-        && (total == "*"
-            || total
-                .parse::<u64>()
-                .is_ok_and(|len| len > range.end_inclusive))
 }
 
 fn invalid(message: &str) -> EngineError {
