@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 560,
-    "loc_budget": 91491,
+    "rs_files": 563,
+    "loc_budget": 93387,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1015,7 +1015,7 @@
         },
         {
           "path": "crates/tr-engine/src/disk/relocate.rs",
-          "loc": 200
+          "loc": 298
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_fs.rs",
@@ -1023,7 +1023,7 @@
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_journal.rs",
-          "loc": 225
+          "loc": 298
         },
         {
           "path": "crates/tr-engine/src/disk/disk_cache_tests.rs",
@@ -1035,7 +1035,7 @@
         },
         {
           "path": "crates/tr-engine/src/disk/relocate/tests.rs",
-          "loc": 105
+          "loc": 284
         }
       ],
       "owns_non_rust": [],
@@ -1112,11 +1112,11 @@
         },
         {
           "path": "crates/tr-engine/src/torrent/lifecycle.rs",
-          "loc": 215
+          "loc": 237
         },
         {
           "path": "crates/tr-engine/src/torrent/queue.rs",
-          "loc": 190
+          "loc": 256
         },
         {
           "path": "crates/tr-engine/src/torrent/verify.rs",
@@ -1124,15 +1124,11 @@
         },
         {
           "path": "crates/tr-engine/src/torrent/torrent_core_tests.rs",
-          "loc": 185
+          "loc": 292
         },
         {
           "path": "crates/tr-engine/src/torrent/torrent_core_verify_tests.rs",
-          "loc": 235
-        },
-        {
-          "path": "crates/tr-engine/src/torrent/lifecycle/resume_io.rs",
-          "loc": 34
+          "loc": 215
         },
         {
           "path": "crates/tr-engine/src/torrent/lifecycle/slots.rs",
@@ -1242,7 +1238,7 @@
         },
         {
           "path": "crates/tr-engine/tests/disk_cross_open/relocate.rs",
-          "loc": 180
+          "loc": 241
         },
         {
           "path": "crates/tr-engine/tests/disk_cross_open/settings.rs",
@@ -1698,7 +1694,7 @@
       "owns_rs": [
         {
           "path": "crates/tr-engine/src/peer/mgr.rs",
-          "loc": 220
+          "loc": 286
         },
         {
           "path": "crates/tr-engine/src/peer/wishlist.rs",
@@ -1726,7 +1722,7 @@
         },
         {
           "path": "crates/tr-engine/src/peer/mgr/tests.rs",
-          "loc": 84
+          "loc": 175
         }
       ],
       "owns_non_rust": [],
@@ -1992,7 +1988,7 @@
         },
         {
           "path": "crates/tr-engine/tests/peer_handshake_mse/scheduler_tests.rs",
-          "loc": 230
+          "loc": 236
         },
         {
           "path": "crates/tr-engine/tests/utp_loopback.rs",
@@ -2171,7 +2167,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/on_peer.rs",
-          "loc": 205
+          "loc": 277
         },
         {
           "path": "crates/tr-engine/src/session/on_peer_outbound.rs",
@@ -2233,7 +2229,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_discovery.rs",
-          "loc": 300
+          "loc": 290
         },
         {
           "path": "crates/tr-engine/src/session/actor_fetch.rs",
@@ -2249,11 +2245,11 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_mutation.rs",
-          "loc": 295
+          "loc": 300
         },
         {
           "path": "crates/tr-engine/src/session/actor_network.rs",
-          "loc": 300
+          "loc": 294
         },
         {
           "path": "crates/tr-engine/src/session/actor_peer.rs",
@@ -2329,7 +2325,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/session_peer_tests.rs",
-          "loc": 180
+          "loc": 193
         },
         {
           "path": "crates/tr-engine/src/session/session_privacy_tests.rs",
@@ -2353,7 +2349,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_discovery_seed.rs",
-          "loc": 76
+          "loc": 116
         },
         {
           "path": "crates/tr-engine/src/session/actor_fetch_pump.rs",
@@ -2361,7 +2357,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_layout.rs",
-          "loc": 121
+          "loc": 182
         },
         {
           "path": "crates/tr-engine/src/session/actor_local_dht.rs",
@@ -2385,7 +2381,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_rebind.rs",
-          "loc": 99
+          "loc": 146
         },
         {
           "path": "crates/tr-engine/src/session/actor_restore.rs",
@@ -2393,7 +2389,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_stop_announce.rs",
-          "loc": 29
+          "loc": 54
         },
         {
           "path": "crates/tr-engine/src/session/actor_transfer_done.rs",
@@ -2535,7 +2531,7 @@
         },
         {
           "path": "crates/tr-engine/tests/verify_resume/legacy.rs",
-          "loc": 150
+          "loc": 149
         },
         {
           "path": "crates/tr-engine/tests/shutdown_barrier.rs",
@@ -2659,7 +2655,7 @@
         },
         {
           "path": "crates/tr-engine/tests/hardening_chaos/enospc.rs",
-          "loc": 148
+          "loc": 202
         },
         {
           "path": "crates/tr-engine/tests/timing_transfer_a.rs",
@@ -2743,7 +2739,7 @@
         },
         {
           "path": "crates/tr-engine/tests/parity_swarm_queue.rs",
-          "loc": 115
+          "loc": 117
         },
         {
           "path": "crates/tr-engine/tests/parity_swarm_queue/candidate_reset.rs",
@@ -2770,8 +2766,16 @@
           "loc": 51
         },
         {
+          "path": "crates/tr-engine/tests/parity_swarm_queue/seed_restart.rs",
+          "loc": 74
+        },
+        {
           "path": "crates/tr-engine/tests/parity_swarm_queue/webseed_partial.rs",
           "loc": 190
+        },
+        {
+          "path": "crates/tr-engine/tests/persona_remove_failure.rs",
+          "loc": 164
         }
       ],
       "owns_non_rust": [],
@@ -2797,7 +2801,7 @@
       "owns_rs": [
         {
           "path": "crates/transmission-daemon/src/lib.rs",
-          "loc": 70
+          "loc": 47
         },
         {
           "path": "crates/transmission-daemon/src/main.rs",
@@ -2813,15 +2817,19 @@
         },
         {
           "path": "crates/transmission-daemon/src/cli_settings.rs",
-          "loc": 160
+          "loc": 176
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests.rs",
-          "loc": 190
+          "loc": 274
+        },
+        {
+          "path": "crates/transmission-daemon/src/cli_tests_file_types.rs",
+          "loc": 59
         },
         {
           "path": "crates/transmission-daemon/src/rpc/mod.rs",
-          "loc": 115
+          "loc": 192
         },
         {
           "path": "crates/transmission-daemon/src/rpc/methods/mod.rs",
@@ -3029,7 +3037,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/rpc/gate.rs",
-          "loc": 205
+          "loc": 299
         },
         {
           "path": "crates/transmission-daemon/src/rpc/dispatch.rs",
@@ -3049,7 +3057,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/rpc/rpc_listener_tests.rs",
-          "loc": 105
+          "loc": 157
         },
         {
           "path": "crates/transmission-daemon/src/rpc/codec/tests.rs",
@@ -3065,7 +3073,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/rpc/server/bind.rs",
-          "loc": 88
+          "loc": 101
         },
         {
           "path": "crates/transmission-daemon/src/rpc/server/tests.rs",
@@ -3106,7 +3114,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/watchdir.rs",
-          "loc": 205
+          "loc": 267
         },
         {
           "path": "crates/transmission-daemon/src/run.rs",
@@ -3114,7 +3122,11 @@
         },
         {
           "path": "crates/transmission-daemon/src/watchdir_tests.rs",
-          "loc": 165
+          "loc": 267
+        },
+        {
+          "path": "crates/transmission-daemon/src/watchdir_tests_links.rs",
+          "loc": 63
         },
         {
           "path": "crates/transmission-daemon/src/run_logging.rs",
@@ -3198,7 +3210,7 @@
         },
         {
           "path": "crates/transmission-daemon/tests/signals.rs",
-          "loc": 165
+          "loc": 206
         },
         {
           "path": "crates/transmission-daemon/tests/common/mod.rs",
@@ -3242,7 +3254,7 @@
         },
         {
           "path": "crates/transmission-daemon/tests/parity_rpc_acl.rs",
-          "loc": 237
+          "loc": 238
         }
       ],
       "owns_non_rust": [],

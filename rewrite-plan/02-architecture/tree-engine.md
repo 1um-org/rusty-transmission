@@ -1,29 +1,29 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`296` `.rs` files, `49,120`L, `W2..W6`; H3 hardening tests in
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`297` `.rs` files, `50,375`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`520` `.rs` files, `87,156`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`523` `.rs` files, `89,052`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `520` `.rs` Files, `87,156`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `523` `.rs` Files, `89,052`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 184 | 55 | 57 | 296 | 49,120 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 15 | 15 | 65 | 9,945 |
-| **Product Subtotal** | — | — | **267** | **86** | **87** | **440** | **71,630** |
+| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 55 | 59 | 297 | 50,375 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 15 | 67 | 10,586 |
+| **Product Subtotal** | — | — | **266** | **88** | **89** | **443** | **73,526** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **341** | **92** | **87** | **520** | **87,156** |
+| **Grand Total** | — | **5+1 crates** | **340** | **94** | **89** | **523** | **89,052** |
 
-## 2. `crates/tr-engine` (`184` src + `55` unit + `57` integ = `296` `.rs`, `49,120`L, `W2..W6`)
+## 2. `crates/tr-engine` (`183` src + `55` unit + `59` integ = `297` `.rs`, `50,375`L, `W2..W6`)
 
-Wave totals: `W2` = `47` (`8,860`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,350`L), `W5` = `59` (`13,545`L),
+Wave totals: `W2` = `46` (`9,412`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `61` (`14,085`L),
 and `W6` = `1` (`80`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -43,17 +43,17 @@ and `W6` = `1` (`80`L).
 | `src/disk/prealloc.rs` | Sparse/full preallocation & `min(quotactl USRQUOTA, fstatvfs)` (`#[cfg(linux)]`) | W2 | 165 |
 | `src/disk/cache.rs` | `4 MiB` cache (`64 MiB` `BlockPool` burst ceiling; steady-state `<=66 MiB` RSS) | W2 | 220 |
 | `src/disk/pool.rs` | Single-owner `BlockPool` (`64 MiB` ceiling, `90%` watermark) & `TorrentDiskIo` | W2 | 220 |
-| `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 200 |
+| `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 298 |
 | `src/disk/relocate_fs.rs` | Confined dir/stat/prune helpers & `RelocateError` context | W2 | 230 |
-| `src/disk/relocate_journal.rs` | `.move.pending` JSON codec & `recover_journal` roll-forward/rollback | W2 | 225 |
+| `src/disk/relocate_journal.rs` | `.move.pending` JSON codec & `recover_journal` roll-forward/rollback | W2 | 298 |
 | `src/bandwidth/mod.rs` | Hierarchical bandwidth tree (`session -> group -> torrent -> peer`) | W2 | 145 |
 | `src/bandwidth/limiter.rs` | `500ms` pulse byte allocator & per-peer/torrent/session caps | W2 | 205 |
 | `src/bandwidth/groups.rs` | Named bandwidth groups & `UB-rpcimpl-groupset-001` negative limit guards | W2 | 165 |
 | `src/bandwidth/alt_speeds.rs` | Turtle mode schedule using `tr-codec::tzif` local time (`UB-rpc-400` fix) | W2 | 180 |
 | `src/torrent/mod.rs` | `Torrent` aggregate, `TorrentId`, and FSM state contract | W2 | 155 |
 | `src/torrent/state.rs` | Activity FSM, verified bitfield, dirty flags, status `0` paused parity | W2 | 210 |
-| `src/torrent/lifecycle.rs` | Add/start/stop/remove, `.resume` save, and `UB-torrent-002/003` single-owner | W2 | 215 |
-| `src/torrent/queue.rs` | Download/seed queues, `queue.json` order, and stall detection | W2 | 190 |
+| `src/torrent/lifecycle.rs` | Add/start/stop/remove, `.resume` save, and `UB-torrent-002/003` single-owner | W2 | 237 |
+| `src/torrent/queue.rs` | Download/seed queues, `queue.json` order, and stall detection | W2 | 256 |
 | `src/torrent/verify.rs` | `256 KiB` SHA-1 verifier (`100ms/s` cap, gen barrier `UB-verify-001`) | W2 | 215 |
 | `src/torrent/storage_loc.rs` | `set_location`, `rename_path`, file wanted/priority, and `.part` cleanup | W2 | 205 |
 | `src/torrent/storage_move.rs` | `set_location`, `LocationIo`, `refresh_current_dir` (`storage_loc` split) | W2 | 220 |
@@ -90,7 +90,7 @@ and `W6` = `1` (`80`L).
 | `src/discovery/tracker_http.rs` | HTTP/S announce; omit v4/v6, stepped backoff (`announcer.cc:257-282`) | W3 | 210 |
 | `src/discovery/tracker_udp.rs` | BEP 15 UDP tracker (`UpstreamCompat` on w/ proxy; `VpnStrict` off) | W3 | 215 |
 | `src/peer/mod.rs` | Peer module exports, `PeerAddr`, `TransportKind` (`Tcp`/`Utp`) | W4 | 115 |
-| `src/peer/mgr.rs` | Swarm peer registry, `200`/`50` caps, BEP 40 priority, blocklist filter | W4 | 220 |
+| `src/peer/mgr.rs` | Swarm peer registry, `200`/`50` caps, BEP 40 priority, blocklist filter | W4 | 286 |
 | `src/peer/wishlist.rs` | Endgame/rarest-first block selection (`<=32` window, `UB-peer_mgr_wishlist-001`) | W4 | 215 |
 | `src/peer/choke.rs` | `10s` rechoke pulse & `4`-pass/`50s` optimistic unchoke rotation (`50s` only) | W4 | 185 |
 | `src/peer/pex.rs` | `90s`/`50`-cap `ut_pex` diff engine (disabled on private torrents) | W4 | 170 |
@@ -129,7 +129,7 @@ and `W6` = `1` (`80`L).
 | `src/session/scripts.rs` | Hook runner: `env_clear()` + direct `execvp` (no `/bin/sh`) + allowlisted vars | W5 | 185 |
 | `src/session/on_io.rs` | Disk read/write/verify/relocate completion dispatch | W5 | 195 |
 | `src/session/on_io_completion.rs` | Piece/verify/relocate disk I/O completion dispatch (`CD-57`) | W5 | 180 |
-| `src/session/on_peer.rs` | Peer wire event dispatch, handshake attach, metadata rx | W5 | 205 |
+| `src/session/on_peer.rs` | Peer wire event dispatch, handshake attach, metadata rx | W5 | 277 |
 | `src/session/on_peer_outbound.rs` | Outbound wire queue, upload flush, PEX & request dispatch (`CD-58`) | W5 | 265 |
 | `src/session/on_peer_wire.rs` | Peer wire action & storage dispatch helpers (`CD-58`) | W5 | 210 |
 | `src/session/mediators.rs` | Bounded bridges to discovery (DHT, LPD, trackers, portmap, blocklist) | W5 | 175 |
@@ -137,12 +137,12 @@ and `W6` = `1` (`80`L).
 | `src/session/actor.rs` | Single-owner `current_thread` `select!` loop (`4` no-await rules) | W5 | 215 |
 | `src/session/actor_commands.rs` | Session reactor command dispatch & job tracking (`actor` split) | W5 | 295 |
 | `src/session/actor_dial.rs` | Outbound peer dialing, priming, and block refill (`actor` split) | W5 | 300 |
-| `src/session/actor_discovery.rs` | Tracker, HTTP/UDP announce & DHT peer intake (`actor` split) | W5 | 300 |
+| `src/session/actor_discovery.rs` | Tracker, HTTP/UDP announce & DHT peer intake (`actor` split) | W5 | 290 |
 | `src/session/actor_fetch.rs` | HTTP/blocklist/metainfo fetch queue & SSRF checks (`actor` split) | W5 | 290 |
 | `src/session/actor_local.rs` | LPD, portmap, global IP refresh & group updates (`actor` split) | W5 | 295 |
 | `src/session/actor_metadata.rs` | BEP 9 magnet metadata piece staging & commit (`actor` split) | W5 | 295 |
-| `src/session/actor_mutation.rs` | Session settings reload, save & torrent queue ops (`actor` split) | W5 | 295 |
-| `src/session/actor_network.rs` | Reactor network startup, UDP/DHT ingress & reap (`actor` split) | W5 | 300 |
+| `src/session/actor_mutation.rs` | Session settings reload, save & torrent queue ops (`actor` split) | W5 | 300 |
+| `src/session/actor_network.rs` | Reactor network startup, UDP/DHT ingress & reap (`actor` split) | W5 | 294 |
 | `src/session/actor_peer.rs` | TCP/uTP accept, handshake scheduling & attach (`actor` split) | W5 | 300 |
 | `src/session/actor_persist.rs` | Bounded reactor disk/DNS/HTTP worker pool (`actor` split) | W5 | 295 |
 | `src/session/actor_reload.rs` | Locked settings reload and local blocklist replacement (`CD-66`) | W6 | 80 |
@@ -167,8 +167,8 @@ and `W6` = `1` (`80`L).
 | `src/disk/disk_relocate_tests.rs` | Unit: same-FS rename, `relocate_cross_fs`, journal recovery | W2 | 245 |
 | `src/bandwidth/bandwidth_tests.rs` | Unit tests: token allocation, groups, midnight-crossing schedules | W2 | 180 |
 | `src/bandwidth/bandwidth_schedule_tests.rs` | Unit: `alt_speeds` schedule, TZ, Sat->Sun wrap, clamp | W2 | 130 |
-| `src/torrent/torrent_core_tests.rs` | Unit: FSM, status `0` legacy pause, `queue.json`, SHA-1 verify | W2 | 185 |
-| `src/torrent/torrent_core_verify_tests.rs` | Unit: SHA-1 verify, throttle, legacy `.resume`, shutdown | W2 | 235 |
+| `src/torrent/torrent_core_tests.rs` | Unit: FSM, status `0` legacy pause, `queue.json`, SHA-1 verify | W2 | 292 |
+| `src/torrent/torrent_core_verify_tests.rs` | Unit: SHA-1 verify, throttle, legacy `.resume`, shutdown | W2 | 215 |
 | `src/torrent/torrent_tests.rs` | Unit tests: `set_location`, `.part` strip, limits, stats, BEP 9 assembly | W2 | 200 |
 | `src/torrent/torrent_storage_tests.rs` | Unit: `set_location`, `rename_path`, `.part`, metadata | W2 | 285 |
 | `src/net/bind_ip_tests.rs` | Unit: fail-closed binds, `Ipv6V6Only`, `udp_mux` `WouldBlock`, `ip-cache` | W3 | 180 |
@@ -194,10 +194,10 @@ and `W6` = `1` (`80`L).
 | `src/session/session_lifecycle_tests.rs` | Unit: close, hook env, `on_io`, shutdown barrier (`CD-44`) | W5 | 285 |
 | `src/session/session_tests.rs` | Unit: `SessionActor` inbox, `cmd_torrent`, `on_io`/`on_peer` mediators | W5 | 200 |
 | `src/session/session_commands_tests.rs` | Unit: RPC dispatch, add/set/remove (`session_tests` split) | W5 | 275 |
-| `src/session/session_peer_tests.rs` | Unit: uTP window, mailbox FIN, late wire (`session_tests` split) | W5 | 180 |
+| `src/session/session_peer_tests.rs` | Unit: uTP window, mailbox FIN, late wire (`session_tests` split) | W5 | 193 |
 | `src/session/session_privacy_tests.rs` | Unit: `VpnStrict` path/URL/hook reject (`session_tests` split) | W5 | 75 |
 | `tests/disk_cross_open.rs` | Integ: openat, F_OFD_SETLK, .move.pending, EBUSY .bak/dirfd, ConfigCorrupt | W2 | 180 |
-| `tests/disk_cross_open/relocate.rs` | Integ: Linux `/dev/shm` cross-FS, `relocate_cross_fs`, journal | W2 | 180 |
+| `tests/disk_cross_open/relocate.rs` | Integ: Linux `/dev/shm` cross-FS, `relocate_cross_fs`, journal | W2 | 241 |
 | `tests/disk_cross_open/settings.rs` | Integ: settings recovery `Cases 1..8` & `EBUSY` pinned inode | W2 | 205 |
 | `tests/tracker_local.rs` | Integ tests: local HTTP tracker & `socks5h` mock (`CD-44`) | W3 | 230 |
 | `tests/tracker_local/tls_tests.rs` | Integ tests: HTTPS tracker & `VpnStrict` IP omit (`CD-44`) | W3 | 105 |
@@ -207,11 +207,11 @@ and `W6` = `1` (`80`L).
 | `tests/portmap_ssrf.rs` | Integ tests: spoofed SSDP `controlURL` & NAT-PMP tunnel rejection | W3 | 180 |
 | `tests/webseed_redirect.rs` | Integ tests: `net::http_fetch` `Range` fetch + `3xx` SSRF/downgrade | W3 | 240 |
 | `tests/peer_handshake_mse.rs` | Integ tests: loopback TCP & MSE peer piece exchange & rechoke | W4 | 190 |
-| `tests/peer_handshake_mse/scheduler_tests.rs` | Integ: `50s` rechoke & BEP 17/19 webseed (`CD-44`) | W4 | 230 |
+| `tests/peer_handshake_mse/scheduler_tests.rs` | Integ: `50s` rechoke & BEP 17/19 webseed (`CD-44`) | W4 | 236 |
 | `tests/utp_loopback.rs` | Integ tests: loopback uTP transfer & variable SACK recovery | W4 | 185 |
 | `tests/utp_loopback/network.rs` | Integ: Kernel/Relay UDP loopback & `utp_read_drained` (`CD-44`) | W4 | 270 |
 | `tests/verify_resume.rs` | Integ tests: multi-file SHA-1 verify, `.part` rename, resume reload | W5 | 175 |
-| `tests/verify_resume/legacy.rs` | Integ: legacy status 0 resume, 360s save-if-dirty (`CD-44`) | W5 | 150 |
+| `tests/verify_resume/legacy.rs` | Integ: legacy status 0 resume, 360s save-if-dirty (`CD-44`) | W5 | 149 |
 | `tests/shutdown_barrier.rs` | Integ tests: `<=8s` save-first shutdown & `DiskPool` flush barrier | W5 | 160 |
 | `tests/privacy_profiles.rs` | Integ tests: 8-vector `UpstreamCompat` vs `VpnStrict` leak audit | W5 | 205 |
 | `tests/privacy_profiles/session.rs` | Integ: VpnStrict session/hooks/confinement audit (`CD-44`) | W5 | 300 |
@@ -219,7 +219,6 @@ and `W6` = `1` (`80`L).
 | `src/seams/hooks.rs` | Hook script 30s timeout runner (H1) | W2 | 100 |
 | `src/disk/confined_fs/stat.rs` | ConfinedDir fstatat len helper (H1) | W2 | 28 |
 | `src/disk/open_files/layout.rs` | Worker ReadyLayout cache by gen (H1) | W2 | 46 |
-| `src/torrent/lifecycle/resume_io.rs` | Torrent lifecycle resume helpers (H1) | W2 | 34 |
 | `src/torrent/lifecycle/slots.rs` | Short-circuit queue slot check (H1) | W2 | 46 |
 | `src/torrent/queue/stall.rs` | Monotonic queue idle/stall helper (H1) | W2 | 64 |
 | `src/torrent/state/transitions.rs` | Torrent state transition helpers (H1) | W2 | 128 |
@@ -246,7 +245,7 @@ and `W6` = `1` (`80`L).
 | `src/disk/confined_fs/tests.rs` | Unit: ConfinedDir stat_len (H1) | W2 | 63 |
 | `src/disk/open_files/tests.rs` | Unit: <=32 FD cap & idle evict (H1) | W2 | 102 |
 | `src/disk/prealloc/tests.rs` | Unit: 256 KiB prealloc chunk (H1) | W2 | 91 |
-| `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 105 |
+| `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 284 |
 | `src/bandwidth/limiter/tests.rs` | Unit: rate history step & grant_pulse cap | W2 | 53 |
 | `src/torrent/queue/tests.rs` | Unit: 10k queue ops & +10y jump (H1) | W2 | 36 |
 | `src/torrent/verify/tests.rs` | Unit: verify FD reuse & straddle (H1) | W2 | 55 |
@@ -256,20 +255,20 @@ and `W6` = `1` (`80`L).
 | `src/discovery/announcer/tests.rs` | Unit: 10k tick & -1h NTP step (H1) | W3 | 62 |
 | `src/discovery/dht_persist/tests.rs` | Unit: oversized dht.dat skip (H1) | W3 | 23 |
 | `src/discovery/tracker_udp/ssrf_tests.rs` | Unit: UDP tracker SSRF block (H1) | W3 | 29 |
-| `src/peer/mgr/tests.rs` | Unit: 14B counts & 950 troll strikes (H1) | W4 | 84 |
+| `src/peer/mgr/tests.rs` | Unit: 14B counts & 950 troll strikes (H1) | W4 | 175 |
 | `src/peer/wire/slow_peer_tests.rs` | Unit: 12 slow peers vs UploadCredit (H1) | W4 | 49 |
 | `src/peer/utp/mux/tests.rs` | Unit: uTP throughput & 48-peer ooo (H1) | W4 | 214 |
 | `src/session/actor_boot.rs` | H2 session split (H2) | W5 | 87 |
 | `src/session/actor_dial_pieces.rs` | H2 session split (H2) | W5 | 30 |
 | `src/session/actor_dial_refill.rs` | H2 session split (H2) | W5 | 123 |
-| `src/session/actor_discovery_seed.rs` | H2 session split (H2) | W5 | 76 |
+| `src/session/actor_discovery_seed.rs` | H2 session split (H2) | W5 | 116 |
 | `src/session/actor_fetch_pump.rs` | H2 session split (H2) | W5 | 142 |
-| `src/session/actor_layout.rs` | H2 session split (H2) | W5 | 121 |
+| `src/session/actor_layout.rs` | H2 session split (H2) | W5 | 182 |
 | `src/session/actor_local_dht.rs` | H2 session split (H2) | W5 | 50 |
 | `src/session/actor_metadata_retry.rs` | W2b tick metadata finalize retry | W5 | 66 |
 | `src/session/actor_network_ingress.rs` | H2 session split (H2) | W5 | 66 |
 | `src/session/actor_peer_catalog.rs` | H2 session split (H2) | W5 | 86 |
-| `src/session/actor_rebind.rs` | H2 session split (H2) | W5 | 99 |
+| `src/session/actor_rebind.rs` | H2 session split (H2) | W5 | 146 |
 | `src/session/actor_transfer_done.rs` | H2 session split (H2) | W5 | 151 |
 | `src/session/actor_upload.rs` | W2 upload read scheduling | W5 | 114 |
 | `src/session/actor_verify_post.rs` | H2 session split (H2) | W5 | 103 |

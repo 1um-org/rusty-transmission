@@ -1,4 +1,4 @@
-# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`53` `.rs`, `6,324`L)
+# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`55` `.rs`, `6,643`L)
 
 Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression suites under
 `crates/tr-engine/tests/`.
@@ -32,7 +32,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/hardening_chaos/common.rs` | Integ: chaos test harness fixtures (H3) | W5 | 139 |
 | `tests/hardening_chaos/dnd.rs` | Integ: DND .part/completeness/seed limits (H3) | W5 | 208 |
 | `tests/hardening_chaos/dnd_peer.rs` | Integ: DND cancels reqs & drops Interested (H3) | W5 | 173 |
-| `tests/hardening_chaos/enospc.rs` | Integ: ENOSPC stops torrent & truthful resume (H3) | W5 | 148 |
+| `tests/hardening_chaos/enospc.rs` | Integ: ENOSPC stops torrent & truthful resume (H3) | W5 | 202 |
 | `tests/timing_transfer_a.rs` | Integ: W3 transfer lifecycle suite A root | W5 | 14 |
 | `tests/timing_transfer_a/announce.rs` | Integ: W3 verify -> Started & periodic announces | W5 | 73 |
 | `tests/timing_transfer_a/common.rs` | Integ: W3 transfer test fixtures | W5 | 174 |
@@ -53,15 +53,17 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/basic_net_cmds.rs` | Integ: SOCKS5h/webseed caps, choke, rename/remove/set | W5 | 299 |
 | `tests/cross_seed_verify.rs` | Integ: cross-seed paused verify, hardlink & strict paths | W5 | 261 |
 | `tests/cross_seed_verify/magnet.rs` | Integ: magnet over pre-existing files verify & seed | W5 | 105 |
-| `tests/parity_swarm_queue.rs` | Integ: parity swarm/queue regression suite root | W5 | 115 |
+| `tests/parity_swarm_queue.rs` | Integ: parity swarm/queue regression suite root | W5 | 117 |
 | `tests/parity_swarm_queue/candidate_reset.rs` | Integ: stop->start candidate cooldown & fail reset | W5 | 37 |
 | `tests/parity_swarm_queue/persist_tmp.rs` | Integ: failed save_state cleans *.tmp files | W5 | 84 |
 | `tests/parity_swarm_queue/poison_peers.rs` | Integ: poisoner block rejection & peer strike/ban | W5 | 131 |
 | `tests/parity_swarm_queue/queue_dup.rs` | Integ: 1,000x dup magnet & tracker_add in 5 stages | W5 | 155 |
 | `tests/parity_swarm_queue/queue_misc.rs` | Integ: X-07 left/numwant=0, X-08 shrink, X-16 empty dir | W5 | 148 |
 | `tests/parity_swarm_queue/seed_hook.rs` | Integ: seed limit stop invokes DoneSeeding hook once | W5 | 51 |
+| `tests/parity_swarm_queue/seed_restart.rs` | Integ: seed-limit stop persists paused, manual restart runs | W5 | 74 |
 | `tests/parity_swarm_queue/webseed_partial.rs` | Integ: webseeds_sending_to_us & PartialSeed skip fetch | W5 | 190 |
-| **Subtotal (`56` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,169** |
+| `tests/persona_remove_failure.rs` | Integ: failed torrent-remove re-announces Started | W5 | 164 |
+| **Subtotal (`58` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,488** |
 
 ## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `983`L)
 
@@ -71,7 +73,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_dial_select.rs` | Tiered sequential/rarest-first piece selection | W5 | 89 |
 | `src/session/actor_metadata_fail.rs` | Bounded metadata parse failure retry cap | W5 | 38 |
 | `src/session/actor_restore.rs` | Restored torrent activation & bandwidth re-attach | W5 | 34 |
-| `src/session/actor_stop_announce.rs` | Pre-remove `Stopped` announce dispatch | W5 | 29 |
+| `src/session/actor_stop_announce.rs` | Pre-remove `Stopped` announce dispatch | W5 | 54 |
 | `src/session/actor_view_metrics.rs` | Lazy `TorrentMetrics` field population | W5 | 134 |
 | `src/session/actor_view_scratch.rs` | Scratch buffers for borrowed `TorrentMetrics` slices | W5 | 203 |
 | `src/session/cmd_torrent_add_split.rs` | D-23 non-v1 metainfo to magnet split | W5 | 27 |
