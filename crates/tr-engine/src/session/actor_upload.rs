@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use tr_codec::json::Value;
 
 use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
@@ -265,13 +265,24 @@ fn read_upload_item(
             profile,
         })
     };
-    let mut buf = vec![0; item.req.length as usize];
+    let len = item.req.length as usize;
+    let mut buf = BytesMut::zeroed(13 + len);
+    let [l0, l1, l2, l3] = 9_u32.saturating_add(item.req.length).to_be_bytes();
+    let [p0, p1, p2, p3] = item.req.piece.to_be_bytes();
+    let [o0, o1, o2, o3] = item.req.offset.to_be_bytes();
+    let hdr = buf
+        .get_mut(..13)
+        .ok_or_else(|| EngineError::Io(std::io::Error::other("short upload header")))?;
+    hdr.copy_from_slice(&[l0, l1, l2, l3, 7, p0, p1, p2, p3, o0, o1, o2, o3]);
+    let body = buf
+        .get_mut(13..)
+        .ok_or_else(|| EngineError::Io(std::io::Error::other("short upload payload")))?;
     TorrentDiskIo {
         open_files,
         resolve,
     }
-    .read_torrent_bytes(item.torrent.0, item.offset, &mut buf)?;
-    Ok(Bytes::from(buf))
+    .read_torrent_bytes(item.torrent.0, item.offset, body)?;
+    Ok(buf.freeze())
 }
 
 fn clone_root_error(err: &EngineError) -> EngineError {

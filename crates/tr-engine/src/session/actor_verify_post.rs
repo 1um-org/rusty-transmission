@@ -17,7 +17,7 @@ use crate::torrent::completion::{
 use crate::torrent::storage_loc::{file_subpath, file_wanted, find_file, refresh_current_dir};
 use crate::torrent::{TorrentId, TorrentState};
 
-use super::super::actor_work::VerifiedPathsDone;
+use crate::session::actor::actor_work::VerifiedPathsDone;
 use super::{Completion, SessionActor, accepts_wire};
 use crate::disk::DiskJobKind;
 
@@ -57,7 +57,7 @@ impl SessionActor {
         let (mgr, bw, pool) = (&mut self.network.manager, &mut state.bandwidth, &mut state.blocks);
         let mut c = PeerControl { manager: mgr, bandwidth: bw, pool };
         let book = &mut self.network.book;
-        let queued = book.queue_upload(&mut c, peer, req, &bytes, o, now);
+        let queued = book.queue_upload(&mut c, peer, req, bytes, o, now);
         // Drop peer if request is still held (neither sent nor released) so upload slot cannot leak.
         let (held, gone) = (book.get(peer).is_some_and(|a| a.uploads.contains(&req)), book.get(peer).is_none());
         if queued.is_ok() {

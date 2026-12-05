@@ -12,6 +12,7 @@ use crate::peer::{PeerConnectionId, PeerIoCommand, PeerIoMailbox};
 
 use super::delivery::{Delivery, check_piece_length, invalid};
 use super::ltep_state::LtepFrame;
+pub use super::queued::{IntoPieceInput, PieceInput};
 use super::queued::QueuedFrame;
 use super::{PeerWire, UploadCredit, WireOptions};
 
@@ -49,13 +50,7 @@ pub struct Outbound {
 
 impl Outbound {
     pub fn new(peer: PeerConnectionId) -> Self {
-        Self {
-            peer,
-            queued: VecDeque::new(),
-            bytes: 0,
-            credited_bytes: 0,
-            blocked_since: None,
-        }
+        Self { peer, queued: VecDeque::new(), bytes: 0, credited_bytes: 0, blocked_since: None }
     }
 
     /// True when the transport mailbox has refused frames for `STALL_DROP_MS`.
@@ -88,21 +83,15 @@ impl Outbound {
             BtMsg::Unchoke => Delivery::Choke(false),
             BtMsg::Interested => Delivery::Interested(true),
             BtMsg::NotInterested => Delivery::Interested(false),
-            BtMsg::Piece {
-                index,
-                offset,
-                block,
-            } => {
+            BtMsg::Piece { index, offset, block } => {
                 check_piece_length(block.len())?;
                 if !self.has_room(13 + block.len()) || credit.available() < 13 + block.len() {
                     return Ok(QueueStatus::Backpressure);
                 }
-                return self.enqueue_piece(credit, index, offset, &Bytes::copy_from_slice(block));
+                return self.enqueue_piece_slice(credit, index, offset, block);
             }
             BtMsg::Bitfield(raw) if raw.len() > MAX_QUEUED_BYTES - 5 => {
-                return Err(CodecError::TooLarge {
-                    max: MAX_QUEUED_BYTES - 5,
-                });
+                return Err(CodecError::TooLarge { max: MAX_QUEUED_BYTES - 5 });
             }
             _ => Delivery::Normal,
         };
@@ -133,7 +122,7 @@ impl Outbound {
         )
     }
 
-    /// Queue the protocol header and the existing payload separately, as a single FIFO frame.
+    /// Queue a Piece frame using a single `BytesMut` allocation.
     pub fn enqueue_piece(
         &mut self,
         credit: &mut UploadCredit,
@@ -141,13 +130,34 @@ impl Outbound {
         offset: u32,
         block: &Bytes,
     ) -> Result<QueueStatus, CodecError> {
+        self.enqueue_piece_slice(credit, index, offset, block)
+    }
+
+    pub fn enqueue_piece_frame(
+        &mut self,
+        credit: &mut UploadCredit,
+        frame: Bytes,
+    ) -> Result<QueueStatus, CodecError> {
+        let len = frame.len().checked_sub(13).ok_or_else(|| invalid("short piece frame"))?;
+        check_piece_length(len)?;
+        Ok(self.push_frame(credit, frame, true, Delivery::Normal))
+    }
+
+    fn enqueue_piece_slice(
+        &mut self,
+        credit: &mut UploadCredit,
+        index: u32,
+        offset: u32,
+        block: &[u8],
+    ) -> Result<QueueStatus, CodecError> {
         check_piece_length(block.len())?;
-        let mut header = Vec::with_capacity(13);
-        header.extend_from_slice(&((9 + block.len()) as u32).to_be_bytes());
-        header.push(7);
-        header.extend_from_slice(&index.to_be_bytes());
-        header.extend_from_slice(&offset.to_be_bytes());
-        Ok(self.push_frame(credit, header, block.clone(), Delivery::Normal))
+        let mut buf = BytesMut::with_capacity(13 + block.len());
+        buf.extend_from_slice(&((9 + block.len()) as u32).to_be_bytes());
+        buf.push(7);
+        buf.extend_from_slice(&index.to_be_bytes());
+        buf.extend_from_slice(&offset.to_be_bytes());
+        buf.extend_from_slice(block);
+        Ok(self.push_frame(credit, buf.freeze(), true, Delivery::Normal))
     }
 
     pub fn enqueue_requests(
@@ -169,7 +179,7 @@ impl Outbound {
                 &mut data,
             )?;
         }
-        Ok(self.push_frame(credit, data, Bytes::new(), Delivery::Normal))
+        Ok(self.push_frame(credit, data.into(), false, Delivery::Normal))
     }
 
     pub fn flush_one(
@@ -187,8 +197,7 @@ impl Outbound {
                 }
                 continue;
             }
-            // Pieces send header and payload as two adjacent writes; the payload `Bytes`
-            // is never copied. Both permits are held so the pair is never split.
+            // Pieces and control frames are already encoded into a single `Bytes`.
             let mut permits = match mailbox.try_reserve_many(1) {
                 Ok(permits) => permits,
                 Err(TrySendError::Full(())) => {
@@ -201,21 +210,12 @@ impl Outbound {
             let Some(frame) = self.pop() else {
                 return FlushStatus::Empty;
             };
-            let is_piece = frame.credited();
             let credit_len = frame.credit_len();
-            let data = if is_piece {
-                let mut joined = BytesMut::with_capacity(frame.len());
-                joined.extend_from_slice(&frame.header);
-                joined.extend_from_slice(&frame.piece);
-                joined.freeze()
-            } else {
-                frame.header
-            };
             if let Some(permit) = permits.next() {
                 permit.send(PeerIoCommand::Write {
-                    data,
+                    data: frame.data,
                     upload_credit: credit_len,
-                    is_piece,
+                    is_piece: frame.is_piece,
                 });
             }
             match frame.delivery {
@@ -244,22 +244,17 @@ impl Outbound {
     ) -> Result<QueueStatus, CodecError> {
         let mut data = Vec::new();
         encode(&msg, &mut data)?;
-        Ok(self.push_frame(credit, data, Bytes::new(), delivery))
+        Ok(self.push_frame(credit, data.into(), false, delivery))
     }
 
     fn push_frame(
         &mut self,
         credit: &mut UploadCredit,
-        header: Vec<u8>,
-        piece: Bytes,
+        data: Bytes,
+        is_piece: bool,
         delivery: Delivery,
     ) -> QueueStatus {
-        let frame = QueuedFrame {
-            header: header.into(),
-            piece,
-            delivery,
-        };
-        self.push(credit, frame)
+        self.push(credit, QueuedFrame { data, is_piece, delivery })
     }
 
     fn pop(&mut self) -> Option<QueuedFrame> {

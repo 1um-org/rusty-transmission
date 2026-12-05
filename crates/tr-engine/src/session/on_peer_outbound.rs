@@ -1,13 +1,12 @@
 #![forbid(unsafe_code)]
 
-use bytes::Bytes;
 use tr_codec::wire::bt_msg::BtMsg;
 
 use crate::error::EngineError;
 use crate::peer::pex::PexPeerInfo;
 use crate::peer::wire::WireOptions;
 use crate::peer::wire::ltep_state::LtepFrame;
-use crate::peer::wire::outbound::{FlushStatus, QueueStatus};
+use crate::peer::wire::outbound::{FlushStatus, IntoPieceInput, QueueStatus};
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::torrent::TorrentId;
 
@@ -70,19 +69,27 @@ impl PeerBook {
         control: &mut PeerControl<'_>,
         id: PeerConnectionId,
         request: BlockRequest,
-        bytes: &Bytes,
+        bytes: impl IntoPieceInput<'_>,
         options: WireOptions,
         now: u64,
     ) -> Result<bool, EngineError> {
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(false);
         };
-        if !peer.uploads.contains(&request) || bytes.len() != request.length as usize {
+        let input = bytes.into_piece_input();
+        let n = request.length as usize;
+        let status = if !peer.uploads.contains(&request) {
             return Ok(false);
-        }
-        let status =
+        } else if input.as_bytes().len() == 13 + n {
             peer.outbound
-                .enqueue_piece(&mut self.credit, request.piece, request.offset, bytes)?;
+                .enqueue_piece_frame(&mut self.credit, input.into_bytes())?
+        } else if input.as_bytes().len() == n {
+            let block = input.as_bytes();
+            peer.outbound
+                .enqueue_piece(&mut self.credit, request.piece, request.offset, block)?
+        } else {
+            return Ok(false);
+        };
         if status != QueueStatus::Queued {
             return Ok(false);
         }
@@ -188,11 +195,7 @@ impl PeerBook {
         if !peer.pieces.track(&peer.wire, request, now)? {
             return Ok(false);
         }
-        let BlockRequest {
-            piece: index,
-            offset,
-            length,
-        } = request;
+        let BlockRequest { piece: index, offset, length } = request;
         let accepted = self.queue(
             control,
             id,
@@ -280,11 +283,7 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> Result<bool, EngineError> {
-        let BlockRequest {
-            piece: index,
-            offset,
-            length,
-        } = request;
+        let BlockRequest { piece: index, offset, length } = request;
         self.queue(
             control,
             id,
