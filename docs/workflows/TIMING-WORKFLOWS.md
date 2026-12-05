@@ -25,7 +25,8 @@ invariants that must hold across CPU/HDD freezes, clock steps, slow storage, and
   and global caps reject **before** cloning `handshake_context` (`O(torrents)`).
 - **T2.07–T2.11 (backpressure, PEX, keepalive, DND):** `Outbound::stalled` honors `STALL_DROP_MS = 30s` (no instant
   drop on first `WouldBlock`); `sync_dnd` runs only on `dnd_epoch` change and cancels unwanted requests without
-  re-arming the 25s timeout on wanted requests; unproductive established peers can be evicted at capacity.
+  re-arming the 25s timeout on wanted requests; `AvailabilityChanged` refreshes peer `Interested` state after
+  initial `Bitfield`/`HaveAll`; unproductive established peers can be evicted at capacity.
 
 ## 3. Downloading, Cache, Pool & Flush (`T3`)
 - **T3.01–T3.03 (duplicate, endgame, hash fail):** Late/duplicate blocks ignored without double-counting; failed
@@ -55,9 +56,9 @@ invariants that must hold across CPU/HDD freezes, clock steps, slow storage, and
 ## 6. Starting & Queueing (`T6`)
 - **T6.01–T6.02 (churn & post-verify start):** Rapid `Start/Stop/Verify` guarded by `verify_generation` and
   `start_when_stable`; `finish_verify -> Running` queues `AnnounceEvent::Started`.
-- **T6.04–T6.10 (queue, deleted files, boot):** Queue stall checks use monotonic `idle_seconds_mono`; starting a
-  torrent with missing/changed files detects disappearance/mismatch rather than seeding zeroes; corrupt `.resume`
-  falls back to cold verify without losing the torrent.
+- **T6.04–T6.10 (queue, deleted files, boot):** Queue stall checks use monotonic `idle_seconds_mono`; live-start
+  layout checks compare `FileStamp` (`tamper.rs`) and `cursor.rs` checks `m.nlink() > 0` so tampered, replaced, or
+  unlinked files trigger tamper rehash rather than seeding zeroes; corrupt `.resume` falls back to cold verify.
 
 ## 7. Adding New Torrents & Magnets (`T7`)
 - **T7.01–T7.03 (dedup & non-blocking persist):** Concurrent same-hash adds deduped by `pending_adds`; hung

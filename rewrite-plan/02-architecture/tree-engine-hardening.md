@@ -83,3 +83,34 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/init_resume.rs` | Resume decode shape validation & stale-file check | W5 | 176 |
 | `src/session/init_stat.rs` | Confined regular-file stat probe for boot check | W5 | 101 |
 | `src/session/listeners_mask.rs` | Snapshot in-flight/unverified block masking | W5 | 47 |
+
+## 3. Step C Combined Sweep & Optimization Splits (`27` `.rs`, `4,254`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/bandwidth/limiter/webseed.rs` | Peerless webseed bandwidth reservation & shuffle | W2 | 279 |
+| `src/bandwidth/limiter/webseed_tests.rs` | Unit: webseed bandwidth reservation accounting | W2 | 129 |
+| `src/discovery/tracker_udp/fallback.rs` | Dual-stack AAAA/A UDP tracker fallback | W3 | 86 |
+| `src/net/udp_relay.rs` | Shared UDP relay & drop helpers | W3 | 56 |
+| `src/peer/utp/conn_receive.rs` | uTP RX state/SACK handling (`conn` split) | W4 | 144 |
+| `src/peer/webseed_accounted.rs` | Bandwidth-accounted webseed range stream | W4 | 69 |
+| `src/peer/webseed_range.rs` | Multi-file webseed byte range planner | W4 | 16 |
+| `src/peer/wire/outbound_flush.rs` | Peer outbound frame flush helper | W4 | 50 |
+| `src/torrent/state/resume.rs` | Resume/state field persistence helpers | W2 | 62 |
+| `src/session/actor_dial_refill_tests.rs` | Unit: BDP refill & endgame block planning | W5 | 77 |
+| `src/session/actor_stop_move_tests.rs` | Unit: stop/relocation & move fault recovery | W5 | 243 |
+| `src/session/actor_verify_refresh.rs` | Off-reactor verified path & FileStamp refresh | W5 | 264 |
+| `src/session/actor_wire_rechoke.rs` | Per-torrent upload rechoke scheduler | W5 | 118 |
+| `src/session/mediators_webseed_types.rs` | Shared webseed task & range batch types | W5 | 32 |
+| `src/session/on_peer_tick_tests.rs` | Unit: peer tick idle, seed-to-seed & DND sync | W5 | 124 |
+| `src/session/on_peer_wire_pex.rs` | Bounded PEX peer broadcast helper | W5 | 77 |
+| `src/session/on_peer_wire_tests.rs` | Unit: peer wire piece/request/reject checks | W5 | 215 |
+| `src/session/settings_tests.rs` | Unit: live settings validation & normalization | W5 | 259 |
+| `src/session/timers_webseed_reservation.rs` | Webseed reservation timer & finish accounting | W5 | 140 |
+| `tests/hardening_adversarial/live_actor_p1_57.rs` | Integ: live actor stall/slow/fast peer guards | W5 | 252 |
+| `tests/hardening_scale/tib_selection.rs` | Integ: 10 TiB piece selection scaling | W5 | 187 |
+| `tests/opt_benchmarks.rs` | Integ: Step C hotpath optimization benchmark root | W5 | 73 |
+| `tests/opt_benchmarks/{codec_view,session_disk,wire_net}.rs` | Integ: view/disk/wire hotpath benchmarks | W5 | 689 |
+| `tests/sweep_p0_p1.rs` | Integ: Step C P0/P1 sweep regression cases | W5 | 294 |
+| `tests/tamper_rehash.rs` | Integ: live-start FileStamp tamper rehash root | W5 | 270 |
+| `tests/tamper_rehash/cases.rs` | Integ: live-start tamper/replace rehash cases | W5 | 243 |

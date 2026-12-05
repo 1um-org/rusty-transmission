@@ -34,8 +34,9 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   queue `AnnounceEvent::Started` so trackers/peers begin immediately with zero manual Stop/Start.
 - **Paused add (`paused: true`):** Stays `Stopped` (`status = 0`) until explicit `torrent-start` (queue-respecting)
   or `torrent-start-now` (queue-bypassing).
-- **Pre-existing data:** Adding a `.torrent` whose files already exist on disk verifies and transitions to seeding
-  without overwriting existing bytes.
+- **Pre-existing & tampered data:** Adding a `.torrent` whose files already exist on disk verifies and transitions
+  to seeding without overwriting existing bytes; starting a paused/completed torrent compares live `FileStamp`
+  (`len`, `mtime`, `dev`, `ino`) and unlinked-file checks (`cursor.rs` `m.nlink() > 0`) to trigger tamper rehash.
 - **Options honored at add time:** `download-dir`, `files-wanted`, `files-unwanted`, `priority-{high,normal,low}`,
   `labels`, `peer-limit`, `bandwidthPriority`, `sequentialDownload`, `sequentialDownloadFromPiece` (including across
   magnet metadata arrival).
@@ -105,9 +106,10 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   header, `401` Basic Auth (passwords containing `:`), `OPTIONS` CORS preflight before auth, `403` whitelist/lockout
   (`threshold >= 1`), `421` host check, Unix socket (`unix:/path`, mode `0750`), resilient transient `accept()` retry.
 - **Truthful persistence & restart:** Periodic `360s` saves and graceful `SIGTERM` (`<= 8s`) mask/clear unflushed
-  `BlockCache` and unsettled move blocks from `.resume` so crashes never seed zeroes; boot checks file existence,
-  size, and `mtime` against `resume.mtimes` and re-verifies changed/missing files; transient unreadable `.resume` is
-  never overwritten with a blank one; `stats.json`, `queue.json`, `bandwidth-groups.json`, `dht.dat` round-trip.
+  `BlockCache` and unsettled move blocks from `.resume` so crashes never seed zeroes; boot and live start check file
+  existence, `m.nlink() > 0`, size, `mtime`, and inode `FileStamp` against stored metadata to re-verify changed/missing
+  files; transient unreadable `.resume` is never overwritten with a blank one; `stats.json`, `queue.json`,
+  `bandwidth-groups.json`, `dht.dat` round-trip.
 
 ---
 
