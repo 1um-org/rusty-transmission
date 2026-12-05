@@ -8,9 +8,9 @@ use tokio::sync::mpsc;
 use tr_codec::{PeerId, Port};
 
 use super::actor_wire::make_peer_id;
+use crate::discovery::DhtEvent;
 use crate::discovery::announcer::Announcer;
 use crate::discovery::dht::{DhtConfig, DhtHandle};
-use crate::discovery::{DhtEvent, DiscoveryPolicy, DiscoveryToggles};
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions};
@@ -113,18 +113,8 @@ impl Network {
             setting("bind_address_ipv6"),
             config.profile,
         )?;
-        let proxied = !setting("proxy_url").is_empty();
-        let mut policy = DiscoveryToggles::defaults_for(config.profile);
-        policy.dht = settings::flag(raw, "dht_enabled", false);
-        policy.lpd = settings::flag(raw, "lpd_enabled", false);
-        policy.portmap = settings::flag(raw, "port_forwarding_enabled", false);
-        let kernel_udp = !(config.profile.is_strict() && proxied);
-        if !kernel_udp {
-            policy.dht = false;
-            policy.lpd = false;
-            policy.portmap = false;
-        }
-        let policy = DiscoveryPolicy::new(config.profile, addresses, policy);
+        let (policy, kernel_udp) =
+            super::actor_rebind::discovery_policy(config.profile, addresses, raw);
         let requested = raw
             .get("peer_port")
             .map(|port| port.as_u64().unwrap_or(51413))

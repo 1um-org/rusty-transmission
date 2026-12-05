@@ -24,9 +24,11 @@ mod actor_local_dht;
 #[derive(Default)]
 pub(super) struct LocalDiscovery {
     pub(super) generation: u64,
+    pub(super) lpd_gen: u64,
     lpd_due: BTreeMap<InfoHash, i64>,
     portmap_cancel: Option<oneshot::Sender<()>>,
     portmap_busy: bool,
+    pub(super) lpd_busy: bool,
     layout_epoch: u64,
     lpd_next: i64,
     pub(super) seed_cursor: Option<crate::torrent::TorrentId>,
@@ -49,6 +51,17 @@ impl LocalDiscovery {
         if let Some(cancel) = self.portmap_cancel.take() {
             let _ = cancel.send(());
         }
+    }
+
+    pub(super) fn reset_portmap(&mut self) {
+        self.cancel_portmap();
+        self.portmap_busy = false;
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    pub(super) fn reset_lpd(&mut self) {
+        self.lpd_busy = false;
+        self.lpd_gen = self.lpd_gen.wrapping_add(1);
     }
 }
 
@@ -100,14 +113,17 @@ impl SessionActor {
             self.network.local.lpd_next = now.saturating_add(5);
             self.announce_lpd_torrents(&mut lpd, now);
         }
-        let generation = self.network.local.generation;
-        let _ = self.work.spawn(async move {
-            let packet = timeout(Duration::from_millis(500), lpd.recv())
-                .await
-                .ok()
-                .and_then(Result::ok);
-            Completion::Local(Box::new(LocalCompletion::Lpd(generation, lpd, packet)))
-        });
+        let generation = self.network.local.lpd_gen;
+        self.network.local.lpd_busy = self
+            .work
+            .spawn(async move {
+                let packet = timeout(Duration::from_millis(500), lpd.recv())
+                    .await
+                    .ok()
+                    .and_then(Result::ok);
+                Completion::Local(Box::new(LocalCompletion::Lpd(generation, lpd, packet)))
+            })
+            .is_ok();
     }
 
     fn announce_lpd_torrents(&mut self, lpd: &mut Lpd, now: i64) {
@@ -142,11 +158,12 @@ impl SessionActor {
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
-        let current = self.network.local.generation;
+        let (current, lpd_current) = (self.network.local.generation, self.network.local.lpd_gen);
         match done {
             LocalCompletion::IpRoute(Some(done)) => self.finish_ip_route(done),
             LocalCompletion::IpRoute(None) => {}
-            LocalCompletion::Lpd(generation, lpd, packet) if generation == current => {
+            LocalCompletion::Lpd(generation, lpd, packet) if generation == lpd_current => {
+                self.network.local.lpd_busy = false;
                 self.network.discovery.lpd = Some(lpd);
                 if let Some((source, bytes)) = packet {
                     self.lpd_peers(source, &bytes);
@@ -222,47 +239,6 @@ impl SessionActor {
                 true,
             ),
         }
-    }
-
-    pub(super) fn pulse_peer_bandwidth(&mut self) {
-        use crate::peer::grant_bandwidth_amount;
-        use tokio::sync::mpsc::error::TrySendError;
-
-        let grants = crate::session::timers::collect_grants(
-            &mut self.inbox.state,
-            &mut self.inbox.seams.rng,
-        );
-        let drop_peers: Vec<_> = self
-            .network
-            .peers_by_id
-            .keys()
-            .copied()
-            .filter(|&peer| {
-                self.network.book.mailbox(peer).is_none_or(|mailbox| {
-                    let (read, write) = grants.get(&peer.0).copied().unwrap_or_default();
-                    matches!(
-                        grant_bandwidth_amount(mailbox, read, write),
-                        Err(TrySendError::Closed(_))
-                    )
-                })
-            })
-            .collect();
-        drop_peers.into_iter().for_each(|p| self.disconnect(p));
-        let (options, now_ms) = (
-            self.wire_options(),
-            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
-        );
-        let state = &mut self.inbox.state;
-        let mut control = crate::session::on_peer::PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        let torrents = &state.torrents.torrents;
-        self.network
-            .book
-            .broadcast_pex(&mut control, torrents, options, now_ms);
-        self.pump_http();
     }
 }
 

@@ -132,3 +132,44 @@ async fn runtime_added_torrent_gets_session_peer_limit() -> TestResult {
     shutdown(engine).await;
     Ok(())
 }
+
+// Guards settings-roundtrip: toggling discovery flags on a live non-zero port preserves listeners.
+#[tokio::test(flavor = "current_thread")]
+async fn discovery_toggles_preserve_live_peer_port() -> TestResult {
+    let (_env, engine, hash, _id) = setup("pv-toggle", "").await?;
+    let handle = engine.handle();
+    let port = port_of(&handle).await?;
+    assert_ne!(port, 0);
+    for enabled in [true, false, true] {
+        let patch = obj([
+            ("dht_enabled", enabled.into()),
+            ("lpd_enabled", enabled.into()),
+            ("port_forwarding_enabled", enabled.into()),
+        ]);
+        handle.session_set(patch).await?;
+        assert_eq!(port_of(&handle).await?, port);
+        let got = handle
+            .session_get(Some(vec![
+                "dht_enabled".into(),
+                "lpd_enabled".into(),
+                "port_forwarding_enabled".into(),
+            ]))
+            .await?;
+        assert_eq!(
+            got.get("dht_enabled").and_then(Value::as_bool),
+            Some(enabled)
+        );
+        assert_eq!(
+            got.get("lpd_enabled").and_then(Value::as_bool),
+            Some(enabled)
+        );
+        assert_eq!(
+            got.get("port_forwarding_enabled").and_then(Value::as_bool),
+            Some(enabled)
+        );
+    }
+    let _peer = dial("127.0.0.1", port, &hash).await?;
+    wait_field(&handle, "peers_connected", WAIT, count(1)).await?;
+    shutdown(engine).await;
+    Ok(())
+}

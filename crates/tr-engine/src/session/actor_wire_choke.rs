@@ -219,4 +219,43 @@ impl SessionActor {
             let _ = self.dial_tcp(peer, hash);
         }
     }
+
+    pub(in crate::session::actor) fn pulse_peer_bandwidth(&mut self) {
+        use crate::peer::grant_bandwidth_amount;
+        use tokio::sync::mpsc::error::TrySendError;
+
+        let grants = crate::session::timers::collect_grants(
+            &mut self.inbox.state,
+            &mut self.inbox.seams.rng,
+        );
+        let drop_peers: Vec<_> = self
+            .network
+            .peers_by_id
+            .keys()
+            .copied()
+            .filter(|&peer| {
+                self.network.book.mailbox(peer).is_none_or(|mailbox| {
+                    let (read, write) = grants.get(&peer.0).copied().unwrap_or_default();
+                    matches!(
+                        grant_bandwidth_amount(mailbox, read, write),
+                        Err(TrySendError::Closed(_))
+                    )
+                })
+            })
+            .collect();
+        drop_peers.into_iter().for_each(|p| self.disconnect(p));
+        let options = self.wire_options();
+        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let state = &mut self.inbox.state;
+        let mut control = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        let torrents = &state.torrents.torrents;
+        self.network
+            .book
+            .broadcast_pex(&mut control, torrents, options, now_ms);
+        self.pump_http();
+    }
 }

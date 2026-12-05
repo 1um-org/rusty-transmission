@@ -210,3 +210,40 @@ async fn reload_replaces_local_blocklists_in_both_privacy_profiles() -> TestResu
     }
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn discovery_toggles_do_not_rebind_live_port() -> TestResult {
+    let fixture = Fixture::new()?;
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port();
+    let mut config = fixture.config(PrivacyProfile::UpstreamCompat)?;
+    let map = config
+        .raw_settings
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("missing settings object"))?;
+    map.insert("peer_port".into(), i64::from(port).into());
+    map.insert("dht_enabled".into(), true.into());
+    map.insert("lpd_enabled".into(), true.into());
+    map.insert("port_forwarding_enabled".into(), true.into());
+    let lock = crate::acquire_config_lock(&fixture.config)?;
+    let engine = crate::Engine::start(config, fixture.seams(), lock).await?;
+    let handle = engine.handle();
+    for enabled in [false, true] {
+        handle
+            .session_set(obj([
+                ("dht_enabled", enabled.into()),
+                ("lpd_enabled", enabled.into()),
+                ("port_forwarding_enabled", enabled.into()),
+            ]))
+            .await?;
+        let reply = handle.session_get(Some(vec!["peer_port".into()])).await?;
+        assert_eq!(
+            reply.get("peer_port").and_then(Value::as_i64),
+            Some(i64::from(port))
+        );
+    }
+    let (report, _lock) = engine.close(std::time::Duration::from_secs(2)).await;
+    assert!(!report.timed_out);
+    Ok(())
+}
