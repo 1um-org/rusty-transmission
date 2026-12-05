@@ -230,8 +230,7 @@ impl SessionActor {
 fn run_verified_paths(
     dl: Option<&str>, inc: Option<&str>, files: &[(usize, PathBuf, bool, bool)],
     (profile, rename, untouched, need_empty, finished): (PrivacyProfile, bool, bool, bool, bool),
-) -> Result<Vec<(usize, i64)>, EngineError> {
-    use std::os::unix::fs::MetadataExt;
+) -> Result<Vec<(usize, bool, crate::torrent::state::FileStamp)>, EngineError> {
     let (inc, dl) = (inc.filter(|p| !p.is_empty()), dl.filter(|p| !p.is_empty()));
     let hit = inc.and_then(|_| [dl, inc].into_iter().flatten().find(|&b| {
         ConfinedDir::open_root(b, profile).is_ok_and(|r| files.iter().any(|(_, p, _, _)| matches!(find_file(&r, p, profile), Ok(Some(_)))))
@@ -257,22 +256,29 @@ fn run_verified_paths(
     let opts = crate::disk::FileOpenOptions::new(nix::fcntl::OFlag::O_RDONLY, 0);
     let mut out = Vec::new();
     for &(f, ref path, complete, _) in files {
-        if complete && let Ok(Some(found)) = find_file(&root, path, profile)
+        if let Ok(Some(found)) = find_file(&root, path, profile)
             && let Ok((file, _)) = root.open_file(&found, opts, profile) && let Ok(meta) = file.metadata()
         {
-            out.push((f, meta.mtime()));
+            out.push((f, complete, crate::torrent::state::FileStamp::from_meta(&meta)));
         }
     }
     Ok(out)
 }
 
-fn apply_verified_mtimes(entry: &mut crate::torrent::state::TorrentEntry, count: usize, updates: &[(usize, i64)]) {
+fn apply_verified_mtimes(
+    entry: &mut crate::torrent::state::TorrentEntry,
+    count: usize,
+    updates: &[(usize, bool, crate::torrent::state::FileStamp)],
+) {
     let mut mtimes = std::mem::take(&mut entry.resume.mtimes);
     mtimes.resize(count, 0);
+    entry.file_stamps.clear();
+    entry.file_stamps.resize(count, None);
     let mut changed = false;
-    for &(f, mtime) in updates {
-        if let Some(slot) = mtimes.get_mut(f) && *slot != mtime {
-            *slot = mtime;
+    for &(f, complete, stamp) in updates {
+        crate::torrent::state::record_file_stamp(entry, f, stamp);
+        if complete && let Some(slot) = mtimes.get_mut(f) && *slot != stamp.mtime {
+            *slot = stamp.mtime;
             changed = true;
         }
     }

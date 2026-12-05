@@ -22,7 +22,7 @@ use crate::session::on_io::finish_checked_files;
 use crate::spawner::DnsProcPool;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::file_complete;
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::{FileStamp, TorrentEntry};
 use crate::torrent::storage_loc::{file_subpath, file_wanted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +144,7 @@ pub(crate) struct CheckedPiece {
     pub(crate) id: TorrentId,
     pub(crate) piece: u32,
     pub(crate) passed: bool,
-    pub(crate) files: Vec<(usize, i64)>,
+    pub(crate) files: Vec<(usize, FileStamp)>,
 }
 
 struct PieceHashItem {

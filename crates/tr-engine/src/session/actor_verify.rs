@@ -268,6 +268,11 @@ impl SessionActor {
     pub(super) fn promote_queued(&mut self, now: i64) {
         let mut ann = self.inbox.state.torrents.promote_queued(now);
         for (qid, qhash) in ann.drain(..) {
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&qid)
+                && e.torrent.completed_blocks.count() > 0
+            {
+                e.flags.needs_tamper_check = true;
+            }
             self.network.discovery.announcer.queue_event(
                 qhash,
                 crate::discovery::announcer::AnnounceEvent::Started,

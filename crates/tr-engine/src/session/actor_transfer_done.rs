@@ -31,13 +31,7 @@ impl SessionActor {
         if self.work.disk_workers.is_empty() {
             self.work.disk_workers.push(done.worker);
         }
-        for WireDiskItem {
-            id,
-            writes,
-            pieces,
-            moved_to,
-        } in done.results
-        {
+        for WireDiskItem { id, writes, pieces, moved_to, file_stamps } in done.results {
             self.work.torrent_jobs.remove(&id);
             match pieces {
                 Ok(pieces) => {
@@ -45,9 +39,11 @@ impl SessionActor {
                         self.inbox.state.blocks.reclaim(d);
                     }
                     let now = self.inbox.seams.clock.now_unix();
-                    let mut relocated = false;
-                    let mut move_fault = None;
+                    let (mut relocated, mut move_fault) = (false, None);
                     if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                        for (f, stamp) in file_stamps {
+                            crate::torrent::state::record_file_stamp(entry, f, stamp);
+                        }
                         match moved_to {
                             Some(Ok(_)) => {
                                 entry.resume.incomplete_dir = None;
@@ -60,6 +56,9 @@ impl SessionActor {
                         }
                     }
                     self.commit_pieces(id, pieces, move_fault.is_none());
+                    if relocated && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                        entry.file_stamps.clear();
+                    }
                     if let Some(err) = move_fault
                         && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
                     {

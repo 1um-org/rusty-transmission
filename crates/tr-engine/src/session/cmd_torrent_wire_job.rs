@@ -88,6 +88,7 @@ pub(in crate::session) struct WireDiskItem {
     pub(in crate::session) writes: Vec<(u32, Bytes)>,
     pub(in crate::session) pieces: Result<Vec<CheckedPiece>, EngineError>,
     pub(in crate::session) moved_to: Option<Result<PathBuf, EngineError>>,
+    pub(in crate::session) file_stamps: Vec<(usize, crate::torrent::state::FileStamp)>,
 }
 
 pub(in crate::session) struct CompleteMove {
@@ -146,7 +147,7 @@ impl WireDiskJob {
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
         let (id, writes, profile, layout_gen) = (self.id, self.writes, self.profile, self.layout_gen);
-        let mut moved_to = None;
+        let (mut moved_to, mut file_stamps) = (None, Vec::new());
         let result = (|| {
             let mut owned_layout: Option<ReadyLayout> = None;
             let ready: &ReadyLayout = if let Some(l) = self.layout {
@@ -196,6 +197,9 @@ impl WireDiskJob {
                 crate::session::cmd_torrent::cmd_torrent_move::write_coalesced(
                     id.0, &writes, buf, &mut store,
                 )?;
+                file_stamps = super::stamp_written_files(
+                    id.0, &writes, ready, root, store.open_files, profile,
+                );
                 let out = match self.check {
                     Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
                     None => Vec::new(),
@@ -232,12 +236,7 @@ impl WireDiskJob {
             }
             Ok(out)
         })();
-        WireDiskItem {
-            id,
-            writes,
-            pieces: result,
-            moved_to,
-        }
+        WireDiskItem { id, writes, pieces: result, moved_to, file_stamps }
     }
 }
 

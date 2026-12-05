@@ -10,7 +10,10 @@ use crate::torrent::queue::{QueueCandidate, QueueConfig, queue_idle_secs};
 use crate::torrent::{Torrent, TorrentState};
 
 mod transitions;
+#[path = "tamper.rs"]
+mod tamper;
 
+pub use tamper::{FileStamp, check_tampered_files, file_backing, record_file_stamp};
 pub use transitions::{
     active_secs, derive_activity, finish_relocate, has_total_bytes, is_complete, queue_direction,
     set_state,
@@ -74,6 +77,7 @@ pub struct TorrentFlags {
     pub pending_seq_from: Option<u32>,
     pub pending_file_options: Option<PendingFileOptions>,
     pub metadata_failures: u8,
+    pub needs_tamper_check: bool,
 }
 
 impl TorrentFlags {
@@ -105,6 +109,7 @@ pub struct TorrentEntry {
     pub flags: TorrentFlags,
     pub resume: ResumeData,
     pub date_started: i64,
+    pub file_stamps: Vec<Option<FileStamp>>,
     started_mono: Option<Instant>,
 }
 
@@ -122,6 +127,7 @@ impl TorrentEntry {
             flags: TorrentFlags::default(),
             resume: r,
             date_started: 0,
+            file_stamps: Vec::new(),
             started_mono: None,
         }
     }
@@ -232,6 +238,7 @@ impl TorrentEntry {
         }
         self.started_mono = None;
         self.flags.verify_state = VerifyState::None;
+        self.flags.needs_tamper_check = false;
         self.flags.set_is_queued(&mut self.torrent, false);
         if !matches!(self.torrent.state, TorrentState::Stopped) {
             set_state(&mut self.torrent.state, TorrentState::Stopped)?;

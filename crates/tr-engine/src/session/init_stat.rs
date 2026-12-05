@@ -8,15 +8,13 @@ use nix::sys::stat::SFlag;
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
+use crate::torrent::state::FileStamp;
 use crate::torrent::storage_loc::PART_SUFFIX;
 
 const MAX_ROOT_CACHE: usize = 32;
 
 pub(super) enum DiskFile {
-    Found {
-        len: u64,
-        mtime: i64,
-    },
+    Found(FileStamp),
     Missing,
     /// A transient error (EACCES/EIO…): the file may exist, so progress must be kept.
     Transient,
@@ -119,10 +117,7 @@ fn probe_dir(
                 if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG {
                     continue;
                 }
-                return Probe::Found(DiskFile::Found {
-                    len: u64::try_from(stat.st_size).unwrap_or(0),
-                    mtime: stat.st_mtime,
-                });
+                return Probe::Found(DiskFile::Found(FileStamp::from_stat(&stat)));
             }
             Err(error) => {
                 if matches!(classify(&error), Probe::Transient) {

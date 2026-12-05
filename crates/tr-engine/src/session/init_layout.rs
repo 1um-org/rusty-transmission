@@ -12,7 +12,8 @@ use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
 use crate::session::on_io::LayoutSpec;
 use crate::session::shutdown::CacheLayout;
-use crate::torrent::storage_loc::find_file;
+use crate::torrent::state::FileStamp;
+use crate::torrent::storage_loc::with_part_suffix;
 
 #[derive(Clone)]
 pub(in crate::session) struct ReadyLayout {
@@ -21,29 +22,29 @@ pub(in crate::session) struct ReadyLayout {
     pub(in crate::session) paths: Vec<PathBuf>,
     pub(in crate::session) preallocation: Preallocation,
     pub(in crate::session) any_found: bool,
+    pub(in crate::session) stamps: Vec<Option<FileStamp>>,
 }
 
 pub(in crate::session) fn resolve_layout(
     spec: LayoutSpec,
     profile: PrivacyProfile,
 ) -> Result<ReadyLayout, EngineError> {
-    let (root_path, l, any_found) = resolve_with_root(spec, profile)?;
+    let (root_path, l, stamps, any_found) = resolve_with_root(spec, profile)?;
     let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
-    Ok(ReadyLayout { root_path, file_pieces, paths, preallocation, any_found })
+    Ok(ReadyLayout { root_path, file_pieces, paths, preallocation, any_found, stamps })
 }
 
 pub(in crate::session) fn open_layout_checked(
     spec: LayoutSpec,
     profile: PrivacyProfile,
 ) -> Result<(CacheLayout, bool), EngineError> {
-    resolve_with_root(spec, profile).map(|(_, layout, found)| (layout, found))
+    resolve_with_root(spec, profile).map(|(_, layout, _, found)| (layout, found))
 }
 
 fn resolve_with_root(
     spec: LayoutSpec,
     profile: PrivacyProfile,
-) -> Result<(PathBuf, CacheLayout, bool), EngineError> {
-    let probe = |dir: &ConfinedDir, p: &PathBuf| find_file(dir, p, profile);
+) -> Result<(PathBuf, CacheLayout, Vec<Option<FileStamp>>, bool), EngineError> {
     let dl = match spec.download_dir.as_deref() {
         Some(d) => match ConfinedDir::open_root(d, profile) {
             Ok(f) => Some((d.to_path_buf(), f)),
@@ -52,19 +53,19 @@ fn resolve_with_root(
         },
         None => None,
     };
-    let (rp, root, any_found, paths) = match dl {
+    let (rp, root, any_found, paths, stamps) = match dl {
         Some((dp, fd)) => {
-            let (paths, any) = probe_paths(&fd, &spec.paths, &probe, profile)?;
-            if any { (dp, fd, true, paths) } else {
+            let (paths, stamps, any) = probe_paths(&fd, &spec.paths, profile)?;
+            if any { (dp, fd, true, paths, stamps) } else {
                 let root = ConfinedDir::open_root(&spec.base, profile)?;
-                let (paths, any) = probe_paths(&root, &spec.paths, &probe, profile)?;
-                (spec.base.clone(), root, any, paths)
+                let (paths, stamps, any) = probe_paths(&root, &spec.paths, profile)?;
+                (spec.base.clone(), root, any, paths, stamps)
             }
         }
         None => {
             let root = ConfinedDir::open_root(&spec.base, profile)?;
-            let (paths, any) = probe_paths(&root, &spec.paths, &probe, profile)?;
-            (spec.base.clone(), root, any, paths)
+            let (paths, stamps, any) = probe_paths(&root, &spec.paths, profile)?;
+            (spec.base.clone(), root, any, paths, stamps)
         }
     };
     let layout = CacheLayout {
@@ -73,7 +74,7 @@ fn resolve_with_root(
         paths,
         preallocation: spec.preallocation,
     };
-    Ok((rp, layout, any_found))
+    Ok((rp, layout, stamps, any_found))
 }
 
 fn is_fatal(e: &EngineError) -> bool {
@@ -91,24 +92,46 @@ fn fatal_error(e: TorrentError) -> EngineError {
     }
 }
 
+fn find_file_stamp(
+    dir: &ConfinedDir,
+    path: &Path,
+    profile: PrivacyProfile,
+) -> Result<Option<(PathBuf, FileStamp)>, TorrentError> {
+    let opts = crate::disk::FileOpenOptions::new(nix::fcntl::OFlag::O_RDONLY, 0);
+    for cand in [path.to_path_buf(), with_part_suffix(path)] {
+        match dir.open_file(&cand, opts, profile) {
+            Ok((file, _)) => {
+                let meta = file.metadata().map_err(EngineError::from)?;
+                return Ok(Some((cand, FileStamp::from_meta(&meta))));
+            }
+            Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(None)
+}
+
 fn probe_paths(
     dir: &ConfinedDir,
     spec_paths: &[PathBuf],
-    probe: &impl Fn(&ConfinedDir, &PathBuf) -> Result<Option<PathBuf>, TorrentError>,
     profile: PrivacyProfile,
-) -> Result<(Vec<PathBuf>, bool), EngineError> {
+) -> Result<(Vec<PathBuf>, Vec<Option<FileStamp>>, bool), EngineError> {
     let mut any_found = false;
     let mut paths = Vec::with_capacity(spec_paths.len());
+    let mut stamps = Vec::with_capacity(spec_paths.len());
     for p in spec_paths {
-        match probe(dir, p) {
-            Ok(Some(found)) => { any_found = true; paths.push(found); }
-            Ok(None) => paths.push(p.clone()),
-            Err(TorrentError::Storage(EngineError::PathEscape(_))) if is_plain_dir(dir, p, profile) => paths.push(p.clone()),
+        match find_file_stamp(dir, p, profile) {
+            Ok(Some((found, stamp))) => { any_found = true; paths.push(found); stamps.push(Some(stamp)); }
+            Ok(None) => { paths.push(p.clone()); stamps.push(None); }
+            Err(TorrentError::Storage(EngineError::PathEscape(_))) if is_plain_dir(dir, p, profile) => {
+                paths.push(p.clone());
+                stamps.push(None);
+            }
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
-            Err(_) => paths.push(p.clone()),
+            Err(_) => { paths.push(p.clone()); stamps.push(None); }
         }
     }
-    Ok((paths, any_found))
+    Ok((paths, stamps, any_found))
 }
 
 fn is_plain_dir(dir: &ConfinedDir, p: &Path, profile: PrivacyProfile) -> bool {

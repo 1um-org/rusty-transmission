@@ -69,15 +69,8 @@ impl TorrentReply {
     }
 
     fn changed(ids: Vec<TorrentId>) -> Self {
-        Self {
-            result: object([]),
-            error: None,
-            events: ids
-                .into_iter()
-                .filter_map(rpc_id)
-                .map(EngineEvent::TorrentChanged)
-                .collect(),
-        }
+        let events = ids.into_iter().filter_map(rpc_id).map(EngineEvent::TorrentChanged).collect();
+        Self { result: object([]), error: None, events }
     }
 }
 
@@ -129,6 +122,8 @@ impl TorrentCommands<'_> {
             };
             let hash = entry.torrent.info_hash;
             let was_running = entry.torrent.state == TorrentState::Running;
+            let idle_backed = matches!(entry.torrent.state, TorrentState::Stopped | TorrentState::Queued)
+                && entry.torrent.completed_blocks.count() > 0;
             match action {
                 TorrentAction::Start | TorrentAction::StartNow => lifecycle
                     .start(id, action == TorrentAction::StartNow, None, now, true)
@@ -144,6 +139,9 @@ impl TorrentCommands<'_> {
             if let Some(entry) = lifecycle.torrents.get_mut(&id) {
                 entry.torrent.mark_changed(now);
                 let running = entry.torrent.state == TorrentState::Running;
+                if idle_backed && running {
+                    entry.flags.needs_tamper_check = true;
+                }
                 let announce = match (was_running, running) {
                     (false, true) => Some(AnnounceEvent::Started),
                     (true, false) => Some(AnnounceEvent::Stopped),
@@ -156,9 +154,10 @@ impl TorrentCommands<'_> {
             changed.push(id);
         }
         for (qid, qhash) in lifecycle.promote_queued(now) {
-            self.discovery
-                .announcer
-                .queue_event(qhash, AnnounceEvent::Started, now);
+            if let Some(e) = lifecycle.torrents.get_mut(&qid) && e.torrent.completed_blocks.count() > 0 {
+                e.flags.needs_tamper_check = true;
+            }
+            self.discovery.announcer.queue_event(qhash, AnnounceEvent::Started, now);
             changed.push(qid);
         }
         Ok(TorrentReply::changed(changed))
@@ -290,10 +289,5 @@ pub(super) fn read_metainfo_path(
 }
 
 fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
-    Value::Object(
-        fields
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
-            .collect(),
-    )
+    Value::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }

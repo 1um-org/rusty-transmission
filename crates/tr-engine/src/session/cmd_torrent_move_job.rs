@@ -13,6 +13,8 @@ use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateOutcome, RelocateRequest, relocate_files};
 use crate::error::EngineError;
 use crate::seams::{PrivacyProfile, StorageRoots};
+use crate::session::on_io::{ReadyLayout, stat_stamp};
+use crate::torrent::state::FileStamp;
 use crate::torrent::storage_loc::{find_file, with_part_suffix};
 
 use super::{MoveResult, MoveTicket, command_error, invalid};
@@ -223,6 +225,42 @@ fn open_dir(path: &Path, profile: PrivacyProfile) -> Result<Option<ConfinedDir>,
         Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+pub(super) fn stamp_written_files(
+    id: u64,
+    writes: &[(u32, Bytes)],
+    ready: &ReadyLayout,
+    root: &ConfinedDir,
+    open_files: &mut OpenFiles,
+    profile: PrivacyProfile,
+) -> Vec<(usize, FileStamp)> {
+    const BLOCK_BYTES: u64 = BlockInfo::BLOCK_SIZE as u64;
+    let mut touched = std::collections::BTreeSet::new();
+    for (blk, data) in writes {
+        let (mut off, mut rem) = (u64::from(*blk) * BLOCK_BYTES, data.len());
+        while rem > 0 {
+            let Some((idx, foff)) = ready.file_pieces.file_offset(off) else { break };
+            let Some(sp) = ready.file_pieces.byte_span_for_file(idx) else { break };
+            let take = sp.end.saturating_sub(sp.begin).saturating_sub(foff).min(rem as u64) as usize;
+            if take == 0 { break; }
+            touched.insert(idx);
+            off += take as u64;
+            rem -= take;
+        }
+    }
+    let mut stamps = Vec::with_capacity(touched.len());
+    for idx in touched {
+        let stamp = open_files
+            .get_cached(id, idx as u32, false)
+            .and_then(|fd| fd.as_file().metadata().ok())
+            .map(|m| FileStamp::from_meta(&m))
+            .or_else(|| ready.paths.get(idx).and_then(|p| stat_stamp(root, p, profile)));
+        if let Some(stamp) = stamp {
+            stamps.push((idx, stamp));
+        }
+    }
+    stamps
 }
 
 #[path = "cmd_torrent_wire_job.rs"]

@@ -15,7 +15,7 @@ use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
 use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
-use crate::torrent::state::{TorrentEntry, finish_relocate, set_state};
+use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, set_state};
 use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
@@ -172,6 +172,7 @@ fn finish_move(
                 Some(journal.destination_root.to_string_lossy().into_owned());
             entry.resume.incomplete_dir = None;
             entry.flags.local_error = None;
+            entry.file_stamps.clear();
             entry.mark_edited(now);
             Ok(DiskAction::Relocated(outcome))
         }
@@ -188,7 +189,11 @@ fn invalid(message: &str) -> TorrentError {
     TorrentError::InvalidArgument(message.into())
 }
 
-fn stat_mtime(root: &crate::disk::ConfinedDir, path: &Path, profile: PrivacyProfile) -> Option<i64> {
+pub(crate) fn stat_stamp(
+    root: &crate::disk::ConfinedDir,
+    path: &Path,
+    profile: PrivacyProfile,
+) -> Option<FileStamp> {
     let leaf = path.file_name()?;
     let mut held = None;
     for part in path.parent()?.components() {
@@ -198,7 +203,8 @@ fn stat_mtime(root: &crate::disk::ConfinedDir, path: &Path, profile: PrivacyProf
         held = Some(held.as_ref().unwrap_or(root).open_subdir(seg, profile).ok()?);
     }
     let dir = held.as_ref().unwrap_or(root);
-    Some(dir.stat_entry(leaf, !profile.is_strict()).ok()?.st_mtime)
+    let stat = dir.stat_entry(leaf, !profile.is_strict()).ok()?;
+    Some(FileStamp::from_stat(&stat))
 }
 
 pub(crate) fn finish_checked_files(
@@ -209,7 +215,7 @@ pub(crate) fn finish_checked_files(
     open: &mut OpenFiles,
     completing: Vec<(usize, PathBuf, bool)>,
     failed_files: &BTreeSet<usize>,
-) -> Result<Vec<(usize, i64)>, EngineError> {
+) -> Result<Vec<(usize, FileStamp)>, EngineError> {
     let mut files = Vec::new();
     for (f, path, empty_wanted) in completing
         .into_iter()
@@ -228,7 +234,9 @@ pub(crate) fn finish_checked_files(
             open.close_file(id, f as u32);
         }
         update_file_path(root, &path, true, rename, profile);
-        files.push((f, stat_mtime(root, &path, profile).unwrap_or(0)));
+        if let Some(stamp) = stat_stamp(root, &path, profile) {
+            files.push((f, stamp));
+        }
     }
     Ok(files)
 }

@@ -10,8 +10,7 @@ use tr_codec::resume::{ResumeData, ResumeShape, decode, legacy_resume_filename, 
 use crate::disk::ConfinedDir;
 use crate::seams::PrivacyProfile;
 use crate::session::EngineConfig;
-use crate::torrent::Torrent;
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::{TorrentEntry, file_backing, record_file_stamp};
 use crate::torrent::storage_loc::file_subpath;
 
 use super::init_stat::{DiskFile, RootCache, probe_file};
@@ -98,50 +97,6 @@ fn clear_range(bits: &mut Bitfield, begin: usize, end: usize) {
     }
 }
 
-fn file_backing(t: &Torrent, begin: u64, end: u64) -> Option<(bool, u64)> {
-    if !t.checked_pieces.is_empty() && t.checked_pieces.has_all() {
-        return Some((true, end - begin));
-    }
-    let first = t.blocks.byte_loc(begin);
-    let last = t.blocks.byte_loc(end - 1);
-    let mut highest: u64 = 0;
-    let mut backed = false;
-    if !t.checked_pieces.is_empty() && !t.checked_pieces.has_none() {
-        let p_begin = first.piece as usize;
-        let p_end = (last.piece as usize).saturating_add(1);
-        let checked = t.checked_pieces.count_range(p_begin, p_end);
-        if checked == p_end - p_begin {
-            return Some((true, end - begin));
-        }
-        if checked > 0 {
-            backed = true;
-            for p in (first.piece..=last.piece).rev() {
-                if t.checked_pieces.test(p as usize) {
-                    highest = t.blocks.byte_span_for_piece(p).end.min(end);
-                    break;
-                }
-            }
-        }
-    }
-    if !t.completed_blocks.is_empty() && t.completed_blocks.has_all() {
-        return Some((false, end - begin));
-    }
-    if !t.completed_blocks.is_empty() && !t.completed_blocks.has_none() {
-        for b in (first.block..=last.block).rev() {
-            let b_end = t.blocks.block_last_loc(b).byte.saturating_add(1).min(end);
-            if backed && b_end <= highest {
-                break;
-            }
-            if t.completed_blocks.test(b as usize) {
-                backed = true;
-                highest = highest.max(b_end);
-                break;
-            }
-        }
-    }
-    backed.then(|| (false, highest.saturating_sub(begin)))
-}
-
 /// Unsets progress for files that are missing, resized or modified since the resume was
 /// written. Returns true when any piece lost its verified state.
 pub(super) fn invalidate_stale_files(
@@ -164,6 +119,7 @@ pub(super) fn invalidate_stale_files(
         .filter_map(|d| d.as_deref().filter(|s| !s.is_empty()))
         .collect();
     let mut stale = Vec::new();
+    let mut stamps = Vec::new();
     for (index, file) in meta.files.iter().enumerate() {
         let (Some(span), Some(bytes)) = (
             map.piece_span_for_file(index),
@@ -184,16 +140,23 @@ pub(super) fn invalidate_stale_files(
         let bad = match probe_file(&dirs, rel, profile, roots) {
             DiskFile::Transient => false,
             DiskFile::Missing => true,
-            DiskFile::Found { len, mtime } => {
-                len > file.length
-                    || (complete && len != file.length)
-                    || (!complete && len < backed_len)
-                    || (recorded > 0 && mtime != recorded)
+            DiskFile::Found(stamp) => {
+                let bad = stamp.len > file.length
+                    || (complete && stamp.len != file.length)
+                    || (!complete && stamp.len < backed_len)
+                    || (recorded > 0 && stamp.mtime != recorded);
+                if !bad {
+                    stamps.push((index, stamp));
+                }
+                bad
             }
         };
         if bad {
             stale.push((span.begin, span.end));
         }
+    }
+    for (index, stamp) in stamps {
+        record_file_stamp(entry, index, stamp);
     }
     let t = &mut entry.torrent;
     for &(begin, end) in &stale {

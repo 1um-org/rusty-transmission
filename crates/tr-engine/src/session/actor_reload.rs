@@ -198,11 +198,12 @@ impl SessionActor {
             return;
         }
         apply_piece_result(&mut entry.torrent, checked.piece, true);
-        for &(file, mtime) in &checked.files {
+        for &(file, stamp) in &checked.files {
+            crate::torrent::state::record_file_stamp(entry, file, stamp);
             let mtimes = &mut entry.resume.mtimes;
             mtimes.resize(mtimes.len().max(file + 1), 0);
             if let Some(slot) = mtimes.get_mut(file) {
-                *slot = mtime;
+                *slot = stamp.mtime;
             }
         }
         entry.flags.mark_dirty(&mut entry.torrent);

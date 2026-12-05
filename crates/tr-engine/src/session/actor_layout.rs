@@ -135,7 +135,10 @@ impl SessionActor {
             let active = self.inbox.state.torrents.torrents.get(&id)
                 .is_some_and(|e| !matches!(e.torrent.state, TorrentState::Relocating(_)));
             if active && !self.work.torrent_jobs.contains(&id) && let Ok(layout) = result {
-                self.fail_if_no_data(id, &layout);
+                if self.check_layout_data(id, &layout) {
+                    self.pump_layouts();
+                    return;
+                }
                 self.network.layouts.insert(id, layout);
                 self.work.layout_invalidated.remove(&id);
                 self.network.layout_epoch = self.network.layout_epoch.wrapping_add(1).max(1);
@@ -149,28 +152,44 @@ impl SessionActor {
         self.pump_layouts();
     }
 
-    /// A running torrent with recorded progress but no files on disk must stop, not seed zeroes.
-    fn fail_if_no_data(&mut self, id: TorrentId, layout: &ReadyLayout) {
+    /// Stops on total data loss, or re-verifies on start if any backed file changed on disk.
+    fn check_layout_data(&mut self, id: TorrentId, layout: &ReadyLayout) -> bool {
         let now = self.inbox.seams.clock.now_unix();
         let cached = self.inbox.state.cache.has_torrent_blocks(id.0);
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
-            return;
+            return false;
         };
-        let running = entry.torrent.state == TorrentState::Running;
-        if running && !cached && !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
+        let check = std::mem::take(&mut entry.flags.needs_tamper_check);
+        if entry.torrent.state != TorrentState::Running || cached {
+            return false;
+        }
+        if !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
             let _ = entry.stop_entry(now);
             entry.flags.local_error = Some("No data found!".into());
             self.touch_view();
+            return false;
         }
+        if !check {
+            return false;
+        }
+        if !crate::torrent::state::check_tampered_files(entry, &layout.stamps) {
+            entry.file_stamps.clone_from(&layout.stamps);
+            return false;
+        }
+        entry.file_stamps.clear();
+        if self.inbox.state.torrents.request_verify(id, now).is_ok() {
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                e.flags.start_when_stable = true;
+            }
+            self.sync_swarm_state(id);
+            let _ = self.start_verify();
+            self.touch_view();
+            return true;
+        }
+        false
     }
 
-    pub(super) fn finish_completion_move(
-        &mut self,
-        id: TorrentId,
-        hash: InfoHash,
-        dest: PathBuf,
-        run_hook: bool,
-    ) {
+    pub(super) fn finish_completion_move(&mut self, id: TorrentId, hash: InfoHash, dest: PathBuf, run_hook: bool) {
         let hook = run_hook
             .then(|| self.inbox.state.torrents.torrents.get(&id))
             .flatten()
@@ -206,21 +225,15 @@ fn prepare_done_hook(
     dir: &Path,
 ) -> Option<impl FnOnce() -> Result<(), EngineError> + Send + 'static> {
     let raw = &cfg.raw_settings;
-    let enabled = raw.get("script_torrent_done_enabled").and_then(Value::as_bool);
     if !cfg.allow_scripts
-        || enabled != Some(true)
+        || raw.get("script_torrent_done_enabled").and_then(Value::as_bool) != Some(true)
         || (cfg.profile.is_strict() && cfg.hook_root.is_none())
     {
         return None;
     }
-    let script = raw
-        .get("script_torrent_done_filename")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())?;
+    let script = raw.get("script_torrent_done_filename").and_then(Value::as_str).filter(|s| !s.is_empty())?;
     let trackers = entry.torrent.metainfo.as_ref().map_or_else(String::new, |m| {
-        m.announce_list
-            .entries()
-            .iter()
+        m.announce_list.entries().iter()
             .filter_map(|t| tr_codec::url::Url::parse_tracker(&t.announce).ok())
             .map(|u| format!("{}:{},", u.host, u.port))
             .collect()
@@ -228,30 +241,18 @@ fn prepare_done_hook(
     let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
     let mut vars: std::collections::BTreeMap<OsString, OsString> = [
         ("TR_APP_VERSION", OsString::from(ver)),
-        (
-            "TR_TORRENT_BYTES_DOWNLOADED",
-            entry.resume.downloaded.unwrap_or(0).to_string().into(),
-        ),
+        ("TR_TORRENT_BYTES_DOWNLOADED", entry.resume.downloaded.unwrap_or(0).to_string().into()),
         ("TR_TORRENT_DIR", dir.as_os_str().to_owned()),
         ("TR_TORRENT_HASH", entry.torrent.info_hash.to_hex().into()),
         ("TR_TORRENT_ID", entry.torrent.id.0.to_string().into()),
         ("TR_TORRENT_LABELS", entry.resume.labels.join(",").into()),
         ("TR_TORRENT_NAME", entry.resume.name.as_deref().unwrap_or_default().into()),
-        (
-            "TR_TORRENT_PRIORITY",
-            entry.resume.bandwidth_priority.unwrap_or(0).to_string().into(),
-        ),
+        ("TR_TORRENT_PRIORITY", entry.resume.bandwidth_priority.unwrap_or(0).to_string().into()),
         ("TR_TORRENT_TRACKERS", trackers.into()),
     ]
-    .into_iter()
-    .map(|(k, v)| (OsString::from(k), v))
-    .collect();
+    .into_iter().map(|(k, v)| (OsString::from(k), v)).collect();
     let (script, root, env, mode, clock) = (
-        PathBuf::from(script),
-        cfg.hook_root.clone(),
-        seams.env.clone(),
-        seams.hooks.clone(),
-        seams.clock.clone(),
+        PathBuf::from(script), cfg.hook_root.clone(), seams.env.clone(), seams.hooks.clone(), seams.clock.clone(),
     );
     Some(move || {
         let program = match root {

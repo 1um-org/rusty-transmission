@@ -69,7 +69,7 @@ pub(super) struct VerifiedPathsDone {
     pub(super) finished: bool,
     pub(super) pending_move: Option<crate::torrent::completion::Completeness>,
     pub(super) file_count: usize,
-    pub(super) mtimes: Result<Vec<(usize, i64)>, EngineError>,
+    pub(super) mtimes: Result<Vec<(usize, bool, crate::torrent::state::FileStamp)>, EngineError>,
 }
 
 pub(super) struct Work {
