@@ -54,7 +54,8 @@ impl Operation {
         let reply = match self {
             Self::Tracker(job) => {
                 log::warn!("Tracker request failed: {error}");
-                return actor.tracker_failed(job);
+                let message = error.to_string();
+                return actor.tracker_failed_with_message(job, Some(&message));
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
             Self::Webseed(task) => return actor.finish_webseed(task, Err(error)),
@@ -161,6 +162,7 @@ impl SessionActor {
         if self.inbox.state.blocks.used_bytes() >= self.wire_pool_ceiling() {
             return None;
         }
+        let bandwidth = &self.inbox.state.bandwidth;
         let layouts = &self.network.layouts;
         let torrents = &self.inbox.state.torrents.torrents;
         self.work
@@ -169,7 +171,12 @@ impl SessionActor {
         let task = self.work.webseeds.next_task(
             torrents,
             &self.network.active_webseeds,
-            |id| layouts.contains_key(&id),
+            |id| {
+                if !layouts.contains_key(&id) { return false; }
+                let Some(limit) = bandwidth.torrent(crate::bandwidth::TorrentKey(id.0)) else { return true; };
+                let group = limit.group.as_deref().and_then(|name| bandwidth.group(name)).and_then(|g| g.limit(crate::bandwidth::Direction::Download));
+                [limit.limits.download, group, bandwidth.session.download].into_iter().flatten().min().is_none_or(|rate| rate > 0)
+            },
             std::time::Instant::now(),
         )?;
         match self.fetch_job(task.url.clone(), HeaderMap::new(), None) {

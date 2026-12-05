@@ -29,7 +29,7 @@ fn eligible(e: &TorrentEntry) -> bool {
 
 #[derive(Default)]
 pub struct WebseedState {
-    entries: BTreeMap<TorrentId, (Vec<String>, Vec<Webseed>, usize)>,
+    entries: BTreeMap<TorrentId, (Vec<String>, Vec<(String, Webseed)>, usize)>,
     in_flight: BTreeSet<(TorrentId, u32)>,
     active: BTreeMap<TorrentId, u16>,
     piece_cursor: BTreeMap<TorrentId, u32>,
@@ -103,18 +103,15 @@ impl WebseedState {
         let state = self.entries.entry(id).or_default();
         if state.0 != meta.webseeds {
             state.0.clone_from(&meta.webseeds);
-            state.1 = meta
-                .webseeds
-                .iter()
-                .filter_map(|u| Webseed::from_url(u.clone()).ok())
-                .collect();
+            state.1 = meta.webseeds.iter().filter_map(|u| Webseed::from_url(u.clone()).ok().map(|seed| (u.clone(), seed))).collect();
             state.2 = 0;
         }
         let seed_start = state.2.checked_rem(state.1.len())?;
         let (url_idx, ticket, url) = (0..state.1.len()).find_map(|off| {
             let idx = (seed_start + off) % state.1.len();
-            let ticket = state.1.get_mut(idx)?.try_start(now)?;
-            Some((idx, ticket, meta.webseeds.get(idx).cloned()?))
+            let (url, seed) = state.1.get_mut(idx)?;
+            let ticket = seed.try_start(now)?;
+            Some((idx, ticket, url.clone()))
         })?;
         state.2 = url_idx.wrapping_add(1);
         let geometry = entry.torrent.blocks;
