@@ -6,6 +6,7 @@ use tr_codec::InfoHash;
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::json::Value;
 use tr_codec::json::state_files::encode_settings;
+use tr_codec::metainfo::AnnounceList;
 
 use crate::bandwidth::{AltSpeedSettings, Direction, Limits};
 use crate::disk::lock::{ConfigLock, write_settings_atomic};
@@ -65,6 +66,24 @@ pub fn prepare(config: &EngineConfig, patch: &Value) -> Result<SettingsChange, E
                 .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("utp")));
             values.insert("utp_enabled".to_owned(), Value::Bool(has_utp));
         }
+        if key == "utp_enabled"
+            && !patch.contains_key("preferred_transports")
+            && let Some(enable) = value.as_bool()
+        {
+            let mut list = values
+                .get("preferred_transports")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_else(|| vec!["utp".into(), "tcp".into()]);
+            if enable {
+                if list.iter().all(|v| v.as_str() != Some("utp")) {
+                    list.insert(0, "utp".into());
+                }
+            } else {
+                list.retain(|v| v.as_str() != Some("utp"));
+            }
+            values.insert("preferred_transports".into(), Value::Array(list));
+        }
         values.insert(key.to_owned(), value.clone());
     }
     Ok(SettingsChange {
@@ -84,9 +103,7 @@ const NETWORK_KEYS: [&str; 6] = [
 ];
 
 pub fn has_network_changes(prev: &Value, next: &Value) -> bool {
-    NETWORK_KEYS
-        .iter()
-        .any(|key| prev.get(key) != next.get(key))
+    NETWORK_KEYS.iter().any(|k| prev.get(k) != next.get(k))
 }
 
 pub fn peer_limit_per_torrent(raw: &Value) -> usize {
@@ -145,13 +162,16 @@ pub fn apply(
     state.settings_dirty |= raw != config.raw_settings;
     let (old_cfg, new_cfg) = (state.torrents.queue_cfg, queue_config(&raw));
     state.torrents.queue_cfg = new_cfg;
-    state
-        .blocklist
-        .set_enabled(flag(&raw, "blocklist_enabled", false));
+    state.blocklist.set_enabled(flag(&raw, "blocklist_enabled", false));
     let previous = alt_settings(&config.raw_settings);
     let next = alt_settings(&raw);
     if previous != next {
-        state.alt_speeds.load(next, clock);
+        let only_active = AltSpeedSettings { is_active: previous.is_active, ..next } == previous;
+        if only_active {
+            state.alt_speeds.set_active(next.is_active, clock);
+        } else {
+            state.alt_speeds.load(next, clock);
+        }
     }
     let ordinary = speed_limits(&raw);
     state.bandwidth.session = Limits {
@@ -161,24 +181,36 @@ pub fn apply(
     config.raw_settings = raw;
     sync_alt_speeds(config, state);
     let tightened = |on: bool, was: bool, n: usize, o: usize| on && (!was || n < o);
-    let (dl, sd) = (
-        tightened(
-            new_cfg.download_queue_enabled,
-            old_cfg.download_queue_enabled,
-            new_cfg.download_queue_size,
-            old_cfg.download_queue_size,
-        ),
-        tightened(
-            new_cfg.seed_queue_enabled,
-            old_cfg.seed_queue_enabled,
-            new_cfg.seed_queue_size,
-            old_cfg.seed_queue_size,
-        ),
-    );
-    if dl || sd {
+    if tightened(
+        new_cfg.download_queue_enabled,
+        old_cfg.download_queue_enabled,
+        new_cfg.download_queue_size,
+        old_cfg.download_queue_size,
+    ) || tightened(
+        new_cfg.seed_queue_enabled,
+        old_cfg.seed_queue_enabled,
+        new_cfg.seed_queue_size,
+        old_cfg.seed_queue_size,
+    ) {
         return state.torrents.demote_excess_queued(clock.now_unix());
     }
     Vec::new()
+}
+
+pub(crate) fn merge_default_trackers(raw: &Value, list: &mut AnnounceList, is_private: bool) {
+    if is_private {
+        return;
+    }
+    let Some(text) = raw.get("default_trackers").and_then(Value::as_str) else {
+        return;
+    };
+    for url in text
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    {
+        list.add(url, list.next_tier());
+    }
 }
 
 pub(crate) fn sync_alt_speeds(config: &mut EngineConfig, state: &mut StartupState) {
@@ -244,3 +276,7 @@ fn count(raw: &Value, key: &str, default: usize) -> usize {
         .and_then(|v| usize::try_from(v).ok())
         .unwrap_or(default)
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;

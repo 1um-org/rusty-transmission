@@ -1,5 +1,7 @@
 //! Writable setting keys and per-key value validation.
 
+use std::path::Path;
+
 use tr_codec::CodecError;
 use tr_codec::json::Value;
 use tr_codec::settings_schema::{SettingType, SettingsSchema};
@@ -85,10 +87,10 @@ pub(super) fn validate(key: &str, value: &Value) -> bool {
                 .as_u64()
                 .is_some_and(|port| (1..=65_535).contains(&port));
         }
-        "download_dir" => {
-            return value
-                .as_str()
-                .is_some_and(|s| !s.trim().is_empty() && !s.contains('\0'));
+        "download_dir" | "incomplete_dir" => {
+            return value.as_str().is_some_and(|s| {
+                !s.trim().is_empty() && !s.contains('\0') && Path::new(s).is_absolute()
+            });
         }
         "encryption" => {
             return matches!(value.as_str(), Some("allowed" | "preferred" | "required"));
