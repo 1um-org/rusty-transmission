@@ -5,6 +5,7 @@ pub mod cli;
 pub mod difftest;
 pub mod disk_compat;
 pub mod docker_smoke;
+pub(crate) mod docker_util;
 pub mod netns_pcap;
 #[cfg(test)]
 mod netns_pcap_tests;

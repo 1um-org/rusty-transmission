@@ -281,18 +281,9 @@ fn container_endpoint(name: &str) -> Result<SocketAddr, HarnessError> {
 }
 
 pub(super) fn docker(args: &[&str]) -> Result<String, HarnessError> {
-    let mut cmd = Command::new("docker");
-    cmd.args(args);
-    output(cmd)
+    crate::docker_util::docker_utf8(args)
 }
 
-fn output(mut command: Command) -> Result<String, HarnessError> {
-    let result = command.output()?;
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    ensure(
-        result.status.success(),
-        format!("Docker exited {}: {}", result.status, stderr.trim()),
-    )?;
-    let stdout = String::from_utf8(result.stdout).map_err(failure)?;
-    Ok(stdout.trim().to_owned())
+fn output(command: Command) -> Result<String, HarnessError> {
+    crate::docker_util::output_text(command)
 }

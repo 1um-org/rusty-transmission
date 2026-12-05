@@ -7,7 +7,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread;
 use std::time::{Duration, Instant};
 use tr_codec::compat::{Style, convert_outgoing};
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
@@ -251,13 +250,11 @@ impl<'scope, 'env: 'scope> Drop for Swarm<'scope, 'env> {
     }
 }
 
-pub(super) fn wait(timeout: Duration, mut ready: impl FnMut() -> Result<bool>) -> Result<()> {
-    let started = Instant::now();
-    loop {
-        if ready()? {
-            return Ok(());
-        }
-        ensure(started.elapsed() < timeout, "swarm condition timed out")?;
-        thread::sleep(Duration::from_millis(50));
-    }
+pub(super) fn wait(timeout: Duration, ready: impl FnMut() -> Result<bool>) -> Result<()> {
+    crate::docker_util::wait_for(
+        timeout,
+        Duration::from_millis(50),
+        "swarm condition timed out",
+        ready,
+    )
 }

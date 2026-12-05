@@ -1,5 +1,4 @@
-use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -19,35 +18,24 @@ pub(crate) const PRODUCT_SANDBOX: &[&str] = &[
 pub(crate) const HELPER: &str = "/tmp/tr-harness";
 
 pub(crate) fn fail(detail: impl Into<String>) -> HarnessError {
-    HarnessError::Argument(detail.into())
+    crate::docker_util::fail(detail)
 }
 
 pub(crate) fn raw(args: &[&str]) -> Result<Output> {
-    Ok(Command::new("docker").args(args).output()?)
+    crate::docker_util::raw(args)
 }
 
 pub(crate) fn docker(args: &[&str]) -> Result<String> {
-    let output = raw(args)?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().into())
-    } else {
-        Err(fail(format!(
-            "Docker {} failed: {}",
-            args.first().copied().unwrap_or("command"),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )))
-    }
+    crate::docker_util::docker_text(args)
 }
 
-pub(crate) fn wait_for(duration: Duration, mut poll: impl FnMut() -> Result<bool>) -> Result<()> {
-    let until = Instant::now() + duration;
-    while Instant::now() < until {
-        if poll()? {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    Err(fail("fixture readiness deadline expired"))
+pub(crate) fn wait_for(duration: Duration, poll: impl FnMut() -> Result<bool>) -> Result<()> {
+    crate::docker_util::wait_for(
+        duration,
+        Duration::from_millis(200),
+        "fixture readiness deadline expired",
+        poll,
+    )
 }
 
 pub(crate) struct Fixture {
@@ -183,18 +171,7 @@ impl Drop for Fixture {
 }
 
 fn executable_platform(path: &Path) -> Result<&'static str> {
-    let mut header = [0; 20];
-    File::open(path)?.read_exact(&mut header)?;
-    if !header.starts_with(b"\x7fELF\x02\x01") {
-        return Err(fail(
-            "set TR_HARNESS_LINUX to the Linux harness executable for Docker workers",
-        ));
-    }
-    match header.get(18..) {
-        Some([62, 0]) => Ok("linux/amd64"),
-        Some([183, 0]) => Ok("linux/arm64"),
-        _ => Err(fail("unsupported Linux worker architecture")),
-    }
+    crate::docker_util::validate_linux_elf(path, None)
 }
 
 pub(crate) fn product_image() -> String {
