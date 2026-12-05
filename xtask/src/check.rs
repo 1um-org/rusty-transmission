@@ -204,6 +204,7 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
         sh(r, "run -p tr-harness -- privacy-netns", off, false)?;
         sh(r, "run -p tr-harness -- docker-smoke", off, false)?;
         sh(r, "run -p tr-harness -- swarm", off, false)?;
+        return Ok(())
     } else if ms == Some("w0") {
         run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
         ran += 1;
