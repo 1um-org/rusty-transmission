@@ -32,7 +32,7 @@ fn convert_wanted_resp(top: &mut Map<String, Value>, style: Style) {
             .skip(1)
             .filter_map(|r| r.as_array_mut()?.get_mut(i)?.as_array_mut())
             .for_each(cw);
-    } else if matches!(ts.first(), Some(Value::Object(_))) {
+    } else if matches!(ts.first(), Some(Value::Object(obj)) if obj.contains_key("wanted")) {
         ts.iter_mut()
             .filter_map(|t| t.as_object_mut()?.get_mut("wanted")?.as_array_mut())
             .for_each(cw);

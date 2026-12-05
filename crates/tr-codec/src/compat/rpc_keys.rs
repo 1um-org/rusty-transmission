@@ -232,11 +232,15 @@ pub const RPC_KEYS: [(&str, &str); 212] = [
     ("webseeds_sending_to_us", "webseedsSendingToUs"),
 ];
 
-/// Looks up `(current_tr5, legacy_tr4)` by either Tr5 or Tr4 key spelling.
-pub fn lookup_rpc(key: &str) -> Option<(&'static str, &'static str)> {
+/// Looks up `(current_tr5, legacy_tr4)` by Tr5 key spelling only.
+pub fn lookup_rpc_tr5(key: &str) -> Option<(&'static str, &'static str)> {
     RPC_KEYS
         .binary_search_by_key(&key, |&(cur, _)| cur)
         .ok()
         .and_then(|idx| RPC_KEYS.get(idx).copied())
-        .or_else(|| super::rpc_keys_legacy::lookup_legacy(key))
+}
+
+/// Looks up `(current_tr5, legacy_tr4)` by either Tr5 or Tr4 key spelling.
+pub fn lookup_rpc(key: &str) -> Option<(&'static str, &'static str)> {
+    lookup_rpc_tr5(key).or_else(|| super::rpc_keys_legacy::lookup_legacy(key))
 }

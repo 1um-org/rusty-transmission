@@ -223,11 +223,12 @@ const ERROR_PHRASES: [(&str, i16); 14] = [
     ("no method name", -32601),
 ];
 
+pub fn lookup_session_tr5(key: &str) -> Option<(&'static str, &'static str)> {
+    let i = SESSION_KEYS.binary_search_by_key(&key, |&(k, _)| k).ok()?;
+    SESSION_KEYS.get(i).copied()
+}
 pub fn lookup_session(key: &str) -> Option<(&'static str, &'static str)> {
-    if let Ok(idx) = SESSION_KEYS.binary_search_by_key(&key, |&(tr5, _)| tr5) {
-        return SESSION_KEYS.get(idx).copied();
-    }
-    SESSION_KEYS.iter().find(|&&(_, tr4)| tr4 == key).copied()
+    lookup_session_tr5(key).or_else(|| SESSION_KEYS.iter().find(|&&(_, t)| t == key).copied())
 }
 pub fn encryption_rpc_convert(val: &str, style: Style) -> Option<&'static str> {
     match (style, val) {

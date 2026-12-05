@@ -13,7 +13,7 @@ pub use jsonrpc::*;
 pub use session_keys::guess_error_code;
 use session_keys::{
     convert_filter_mode, convert_sort_mode, encryption_settings_to_tr4, encryption_settings_to_tr5,
-    lookup_session,
+    lookup_session, lookup_session_tr5,
 };
 
 #[derive(Default, Clone, Copy)]
@@ -45,7 +45,12 @@ pub(super) fn make_state(top: &Map<String, Value>) -> State {
         ("arguments", "size-bytes")
     };
     let args = resp
-        .then(|| top.get(ak).and_then(Value::as_object))
+        .then(|| {
+            top.get(ak).and_then(Value::as_object).or_else(|| {
+                wjr.then(|| top.get("error")?.get("data")?.get("result")?.as_object())
+                    .flatten()
+            })
+        })
         .flatten();
     let tor_m = matches!(
         top.get("method").and_then(Value::as_str),
@@ -61,25 +66,24 @@ pub(super) fn make_state(top: &Map<String, Value>) -> State {
     }
 }
 
-fn convert_key(st: State, style: Style, src: &str) -> &str {
+fn convert_key(st: State, style: Style, src: &str) -> Option<&'static str> {
     let rpc = st.req || st.resp;
-    if rpc && matches!(src, "downloadDir" | "download-dir" | "download_dir") {
-        return match (style, st.tor) {
+    let nk = if rpc && matches!(src, "downloadDir" | "download-dir" | "download_dir") {
+        match (style, st.tor) {
             (Style::Tr5, _) => "download_dir",
             (Style::Tr4, true) => "downloadDir",
             (Style::Tr4, false) => "download-dir",
-        };
-    }
-    if rpc && st.fs && matches!(src, "total_size" | "totalSize") {
-        return "total_size";
-    }
-    match (style, rpc) {
-        (Style::Tr5, _) => rpc_keys::lookup_rpc(src)
-            .or_else(|| lookup_session(src))
-            .map_or(src, |p| p.0),
-        (Style::Tr4, true) => rpc_keys::lookup_rpc(src).map_or(src, |p| p.1),
-        (Style::Tr4, false) => lookup_session(src).map_or(src, |p| p.1),
-    }
+        }
+    } else if rpc && st.fs && matches!(src, "total_size" | "totalSize") {
+        "total_size"
+    } else {
+        match (style, rpc) {
+            (Style::Tr5, _) => rpc_keys::lookup_rpc(src).or_else(|| lookup_session(src))?.0,
+            (Style::Tr4, true) => rpc_keys::lookup_rpc_tr5(src)?.1,
+            (Style::Tr4, false) => lookup_session_tr5(src)?.1,
+        }
+    };
+    (nk != src).then_some(nk)
 }
 
 fn convert_str(st: State, style: Style, key: Option<&str>, s: &str) -> Option<String> {
@@ -89,8 +93,7 @@ fn convert_str(st: State, style: Style, key: Option<&str>, s: &str) -> Option<St
             convert_filter_mode(s, style).map(str::to_owned)
         }
         (false, Some("method" | "fields" | "ids" | "torrents")) => {
-            let nk = convert_key(st, style, s);
-            (nk != s).then(|| nk.to_owned())
+            convert_key(st, style, s).map(str::to_owned)
         }
         _ => None,
     }
@@ -109,16 +112,33 @@ pub(super) fn convert_keys(val: &mut Value, st: State, style: Style, key: Option
                 convert_keys(row, st, style, if i == 0 { key } else { None });
             }
         }
-        Value::Array(xs) => xs.iter_mut().for_each(|v| convert_keys(v, st, style, key)),
+        Value::Array(xs) => {
+            let check_str = key.is_some();
+            for v in xs.iter_mut() {
+                if v.is_array() || v.is_object() || (check_str && v.is_string()) {
+                    convert_keys(v, st, style, key);
+                }
+            }
+        }
         Value::Object(m) => {
-            *m = core::mem::take(m)
-                .into_iter()
-                .map(|(ok, mut ch)| {
-                    let nk = convert_key(st, style, &ok).to_owned();
-                    convert_keys(&mut ch, st, style, Some(&nk));
-                    (nk, ch)
-                })
-                .collect();
+            let mut any_changed = false;
+            for (ok, ch) in m.iter_mut() {
+                let nk = convert_key(st, style, ok);
+                any_changed |= nk.is_some();
+                convert_keys(ch, st, style, Some(nk.map_or(ok.as_str(), |s| s)));
+            }
+            if any_changed {
+                *m = core::mem::take(m)
+                    .into_iter()
+                    .map(|(mut ok, ch)| {
+                        if let Some(nk) = convert_key(st, style, &ok) {
+                            ok.clear();
+                            ok.push_str(nk);
+                        }
+                        (ok, ch)
+                    })
+                    .collect();
+            }
         }
         _ => {}
     }
@@ -137,12 +157,15 @@ fn convert_benc_keys(val: &mut BencValue, style: Style, key: Option<&str>) {
         BencValue::Dict(d) => {
             *d = core::mem::take(d)
                 .into_iter()
-                .map(|(ok, mut ch)| {
-                    let nk = core::str::from_utf8(&ok)
-                        .ok()
-                        .map(|s| convert_key(State::default(), style, s).to_owned());
-                    convert_benc_keys(&mut ch, style, nk.as_deref());
-                    (nk.map_or(ok, String::into_bytes), ch)
+                .map(|(mut ok, mut ch)| {
+                    let s_ref = core::str::from_utf8(&ok).ok();
+                    let nk = s_ref.and_then(|s| convert_key(State::default(), style, s));
+                    convert_benc_keys(&mut ch, style, nk.or(s_ref));
+                    if let Some(s) = nk {
+                        ok.clear();
+                        ok.extend_from_slice(s.as_bytes());
+                    }
+                    (ok, ch)
                 })
                 .collect();
         }
@@ -181,4 +204,35 @@ pub fn convert_benc_incoming(val: &mut BencValue, style: Style) {
 
 pub fn convert_benc_outgoing(val: &mut BencValue, style: Style) {
     convert_benc(val, style);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_space_error_preserves_total_size() {
+        let tr5 = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "error": {
+                "code": 3,
+                "message": "path is not absolute",
+                "data": {
+                    "error_string": "directory path is not absolute",
+                    "result": {"path": "rel", "size_bytes": -1, "total_size": -1}
+                }
+            }
+        });
+        let tr4 = serde_json::json!({
+            "tag": 7,
+            "result": "directory path is not absolute",
+            "arguments": {"path": "rel", "size-bytes": -1, "total_size": -1}
+        });
+        assert_eq!(
+            convert_jsonrpc(tr5.clone(), Style::Tr4).ok(),
+            Some(tr4.clone())
+        );
+        assert_eq!(convert_jsonrpc(tr4, Style::Tr5).ok(), Some(tr5));
+    }
 }
