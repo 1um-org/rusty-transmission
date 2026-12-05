@@ -51,48 +51,37 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
         let (coordinator, receiver) = mpsc::channel();
         let mut workers = Vec::new();
         let mut inputs = Vec::new();
-        for _ in 0..PARALLELISM {
+        for worker_id in 0..PARALLELISM {
             let (send, receive) = mpsc::channel();
             let coordinator = coordinator.clone();
             inputs.push(send);
             workers.push(scope.spawn(move || {
                 while let Ok((index, target)) = receive.recv() {
-                    let _ = coordinator.send((index, target, fuzz(root, target, offline)));
+                    let _ = coordinator.send((worker_id, index, target, fuzz(root, target, offline)));
                 }
             }));
         }
         drop(coordinator);
-        for (worker, input) in inputs.into_iter().enumerate() {
-            for (index, target) in TARGETS
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| index % PARALLELISM == worker)
-            {
-                input
-                    .send((index, *target))
-                    .map_err(|_| "fuzz worker stopped".to_owned())?;
+        let mut tasks = TARGETS.iter().enumerate();
+        for input in &inputs {
+            if let Some((index, target)) = tasks.next() {
+                input.send((index, *target)).map_err(|_| "fuzz worker stopped".to_owned())?;
             }
         }
         let mut ordered = Vec::with_capacity(TARGETS.len());
         for _ in 0..TARGETS.len() {
-            ordered.push(
-                receiver
-                    .recv()
-                    .map_err(|_| "fuzz worker stopped".to_owned())?,
-            );
+            let (worker_id, index, target, result) = receiver.recv().map_err(|_| "fuzz worker stopped".to_owned())?;
+            ordered.push((index, target, result));
+            if let Some((next, target)) = tasks.next()
+                && let Some(input) = inputs.get(worker_id)
+            {
+                input.send((next, *target)).map_err(|_| "fuzz worker stopped".to_owned())?;
+            }
         }
-        for worker in workers {
-            worker
-                .join()
-                .map_err(|_| "fuzz worker panicked".to_owned())?;
-        }
+        drop(inputs);
+        for worker in workers { worker.join().map_err(|_| "fuzz worker panicked".to_owned())?; }
         ordered.sort_by_key(|(index, _, _)| *index);
-        Ok::<_, String>(
-            ordered
-                .into_iter()
-                .map(|(_, target, result)| (target, result))
-                .collect(),
-        )
+        Ok::<_, String>(ordered.into_iter().map(|(_, _, result)| result).collect())
     })?;
     let mut bench = harness(root, offline);
     bench.args(["bench", "--runs", "7"]);
