@@ -121,7 +121,7 @@ async fn magnet_announces_left_positive_and_stopped_uses_num_want_zero() -> Test
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn seed_announce_uses_num_want_zero() -> TestResult {
+async fn seed_announce_requests_peers_matching_upstream() -> TestResult {
     let fx = Fixture::new("seedannounce")?;
     let built = build("seeda", &[("f.bin", pattern(64 * 1024, 5))], 16 * 1024)?;
     built.store(&fx)?;
@@ -142,7 +142,7 @@ async fn seed_announce_uses_num_want_zero() -> TestResult {
     handle.torrent_set(parse(set.as_bytes())?).await?;
     let seed_req = next_announce(&tracker, EMPTY).await?;
     assert!(query_has(&seed_req, "left=0"));
-    assert!(query_has(&seed_req, "numwant=0"));
+    assert!(query_has(&seed_req, "numwant=80"));
     assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
     Ok(())
 }

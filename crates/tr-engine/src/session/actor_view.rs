@@ -257,7 +257,7 @@ impl SessionActor {
             left: missing,
             corrupt: entry.resume.corrupt.unwrap_or_default(),
             key: u32::from(port.get()),
-            num_want: if stopping || done { 0 } else { 80 },
+            num_want: if stopping { 0 } else { 80 },
             event: announce.event,
             partial_seed: !done
                 && crate::torrent::completion::completeness(entry)
