@@ -178,7 +178,7 @@ impl WebseedState {
             .insert(id, next.checked_rem(pieces).unwrap_or(0));
         if blocks.is_empty() {
             if let Some(seed) = self.entries.get_mut(&id).and_then(|s| s.1.get_mut(url_idx)) {
-                seed.cancel(ticket);
+                seed.1.cancel(ticket);
             }
             return None;
         }
