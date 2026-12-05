@@ -23,7 +23,6 @@ mod tests;
 const MAX_HALF_OPEN_UTP: usize = 64;
 use helper::{ResetLimiter, endpoint_valid};
 use mux_trait::same_ip;
-
 struct Slot {
     connection: Connection,
     stream: Option<UtpStream>,
