@@ -100,7 +100,7 @@ fn tracker_stat(tracker: &TrackerTierStats) -> Value {
         }
     };
     let next = |at: Option<i64>, st| {
-        if state(st) == TrackerState::Waiting {
+        if matches!(state(st), TrackerState::Waiting | TrackerState::Queued) {
             at.unwrap_or(0)
         } else {
             0

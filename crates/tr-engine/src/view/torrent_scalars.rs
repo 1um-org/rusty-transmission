@@ -58,24 +58,23 @@ pub struct TorrentView<'a> {
 }
 
 impl TorrentView<'_> {
-    pub(super) fn project(&self, fields: &[&str], format: TorrentGetFormat, now: i64) -> Value {
-        let need_pieces = fields
-            .iter()
-            .any(|f| matches!(*f, "pieces" | "availability"));
-        let progress = if need_pieces
-            || fields.iter().any(|field| {
-                matches!(
-                    *field,
-                    "have_unchecked"
-                        | "have_valid"
-                        | "left_until_done"
-                        | "percent_complete"
-                        | "percent_done"
-                        | "size_when_done"
-                        | "upload_ratio"
-                        | "status"
-                )
-            }) {
+    pub fn project(&self, fields: &[&str], format: TorrentGetFormat, now: i64) -> Value {
+        let (mut need_pieces, mut need_progress) = (false, false);
+        for &field in fields {
+            match field {
+                "pieces" | "availability" => need_pieces = true,
+                "have_unchecked"
+                | "have_valid"
+                | "left_until_done"
+                | "percent_complete"
+                | "percent_done"
+                | "size_when_done"
+                | "upload_ratio"
+                | "status" => need_progress = true,
+                _ => {}
+            }
+        }
+        let progress = if need_pieces || need_progress {
             Progress::from_entry(self.entry, need_pieces)
         } else {
             Progress::default()

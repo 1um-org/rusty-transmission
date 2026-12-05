@@ -20,14 +20,20 @@ pub(super) struct Progress {
 impl Progress {
     pub(super) fn from_entry(entry: &TorrentEntry, need_pieces: bool) -> Self {
         let torrent = &entry.torrent;
-        let all_wanted = entry.resume.dnd.is_empty();
+        let all_wanted = !entry.resume.dnd.iter().any(|&d| d);
         let mut progress = Self {
-            pieces: Bitfield::new(torrent.blocks.piece_count() as usize),
+            pieces: if need_pieces {
+                Bitfield::new(torrent.blocks.piece_count() as usize)
+            } else {
+                Bitfield::default()
+            },
             ..Self::default()
         };
         if torrent.completed_blocks.has_all() && torrent.checked_pieces.has_all() {
             let total = torrent.blocks.total_size();
-            progress.pieces.set_has_all();
+            if need_pieces {
+                progress.pieces.set_has_all();
+            }
             (progress.completed, progress.valid, progress.wanted) = (total, total, total);
             return progress;
         }
@@ -83,7 +89,9 @@ impl Progress {
                     (span.begin..span.end).any(|file| file_wanted(entry, file))
                 });
             if completed == size && torrent.checked_pieces.test(piece as usize) {
-                progress.pieces.set(piece as usize, true);
+                if need_pieces {
+                    progress.pieces.set(piece as usize, true);
+                }
                 progress.valid += completed;
             }
             progress.wanted += if wanted { size } else { completed };

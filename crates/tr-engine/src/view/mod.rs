@@ -267,25 +267,5 @@ fn strings<'a>(values: impl IntoIterator<Item = &'a str>) -> Value {
 }
 
 fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut encoded = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
-    let sextet = |value: u8| {
-        char::from(
-            ALPHABET
-                .get(usize::from(value & 63))
-                .copied()
-                .unwrap_or_default(),
-        )
-    };
-    for chunk in bytes.chunks(3) {
-        let mut bytes = chunk.iter().copied();
-        let a = bytes.next().unwrap_or_default();
-        let b = bytes.next();
-        let c = bytes.next();
-        encoded.push(sextet(a >> 2));
-        encoded.push(sextet((a << 4) | (b.unwrap_or_default() >> 4)));
-        encoded.push(b.map_or('=', |b| sextet((b << 2) | (c.unwrap_or_default() >> 6))));
-        encoded.push(c.map_or('=', sextet));
-    }
-    encoded
+    tr_codec::base64_encode(bytes)
 }

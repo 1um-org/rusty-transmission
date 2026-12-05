@@ -3,7 +3,9 @@
 use tr_codec::InfoHash;
 use tr_codec::url::Url;
 
-use super::{Announcer, TierKey};
+use crate::torrent::peers_stats::TrackerAttempt;
+
+use super::{Announcer, Tier, TierKey};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TrackerRunState {
@@ -23,6 +25,10 @@ pub struct TrackerRow {
     pub backup: bool,
     pub state: TrackerRunState,
     pub next_at: Option<i64>,
+    pub last_announce: Option<TrackerAttempt>,
+    pub scrape_state: TrackerRunState,
+    pub next_scrape_at: Option<i64>,
+    pub last_scrape: Option<TrackerAttempt>,
     pub seeders: Option<u32>,
     pub leechers: Option<u32>,
     pub downloads: Option<u32>,
@@ -30,20 +36,36 @@ pub struct TrackerRow {
 }
 
 impl Announcer {
+    fn tiers_of(&self, hash: InfoHash) -> impl Iterator<Item = (&TierKey, &Tier)> {
+        let lo = TierKey {
+            info_hash: hash,
+            tier: 0,
+        };
+        let hi = TierKey {
+            info_hash: hash,
+            tier: u32::MAX,
+        };
+        self.tiers.range(lo..=hi)
+    }
+
     /// Per-tracker stats for every tier of `hash`; the first tracker of a tier carries its counts.
     pub fn tracker_stats(&self, hash: InfoHash) -> Vec<TrackerRow> {
         let mut rows = Vec::new();
-        for key in self.keys_of(hash) {
-            let Some(tier) = self.tiers.get(&key) else {
-                continue;
-            };
+        let narrow = |v: Option<u64>| v.and_then(|n| u32::try_from(n).ok());
+        for (&key, tier) in self.tiers_of(hash) {
             let counts = self.counts(key);
-            let narrow = |v: Option<u64>| v.and_then(|n| u32::try_from(n).ok());
             let state = if tier.announcing.is_some() {
                 TrackerRunState::Active
             } else if !tier.events.is_empty() {
                 TrackerRunState::Queued
             } else if tier.running {
+                TrackerRunState::Waiting
+            } else {
+                TrackerRunState::Inactive
+            };
+            let scrape_state = if tier.scraping.is_some() {
+                TrackerRunState::Active
+            } else if tier.scrape_at.is_some() {
                 TrackerRunState::Waiting
             } else {
                 TrackerRunState::Inactive
@@ -69,6 +91,17 @@ impl Announcer {
                     },
                     next_at: (front && !tier.events.is_empty())
                         .then(|| self.to_unix(tier.announce_at)),
+                    last_announce: None,
+                    scrape_state: if front {
+                        scrape_state
+                    } else {
+                        TrackerRunState::Inactive
+                    },
+                    next_scrape_at: front
+                        .then_some(tier.scrape_at)
+                        .flatten()
+                        .map(|at| self.to_unix(at)),
+                    last_scrape: None,
                     seeders: narrow(c.and_then(|c| c.seeders)),
                     leechers: narrow(c.and_then(|c| c.leechers)),
                     downloads: narrow(c.and_then(|c| c.downloads)),
@@ -81,18 +114,15 @@ impl Announcer {
 
     /// Latest announce failure message of the first failing tier.
     pub fn tracker_error(&self, hash: InfoHash) -> Option<&str> {
-        self.keys_of(hash)
-            .into_iter()
-            .filter_map(|key| self.tiers.get(&key)?.last_error.as_deref())
-            .next()
+        self.tiers_of(hash)
+            .find_map(|(_, tier)| tier.last_error.as_deref())
     }
 
     /// Unix time a manual announce becomes allowed; 0 when no tier is running.
     pub fn manual_announce_time(&self, hash: InfoHash) -> i64 {
-        self.keys_of(hash)
-            .into_iter()
-            .filter_map(|key: TierKey| self.tiers.get(&key).filter(|t| t.running))
-            .map(|tier| self.to_unix(tier.manual_at))
+        self.tiers_of(hash)
+            .filter(|(_, tier)| tier.running)
+            .map(|(_, tier)| self.to_unix(tier.manual_at))
             .min()
             .unwrap_or(0)
     }
