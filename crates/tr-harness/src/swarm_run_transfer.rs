@@ -9,7 +9,7 @@ use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
 use super::transfer_exec::{add, baseline, checked, start};
 use super::{Data, Result, ensure, fail, fixture, rates, storage};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -> Result<()> {
     wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
@@ -179,22 +179,7 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
             } else {
                 case.kind
             };
-            let source_map = if let Some(field) = match route {
-                Kind::Lpd => Some("from_lpd"),
-                Kind::Pex if case.name == "u7-pex-rs-sends" => Some("from_pex"),
-                Kind::Trackers | Kind::Udp | Kind::Utp => Some("from_tracker"),
-                _ => None,
-            } {
-                let peak = peaks
-                    .get(seeders.len() + position)
-                    .and_then(|row| row.get(field))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                json!({ field: peak })
-            } else {
-                let row = peaks.get(seeders.len() + position).cloned();
-                Value::Object(row.unwrap_or_default())
-            };
+            let source_map = route_proof(&peaks, seeders.len() + position, route, case.name);
             super::rpc::assert_route(&swarm, &data, route, round.trace, &source_map)?;
             verify_files(&swarm, leech, work, DOWNLOADS, &data)?;
             storage::after_transfer(&swarm, leech, work, &data, case.kind)?;
@@ -248,4 +233,66 @@ pub(super) fn verify_files(
     Ok(())
 }
 
+fn peak_u64(row: Option<&Map<String, Value>>, field: &str) -> u64 {
+    row.and_then(|map| map.get(field))
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+}
+
+fn route_proof(peaks: &[Map<String, Value>], idx: usize, route: Kind, case: &str) -> Value {
+    let leech = peaks.get(idx);
+    let Some(field) = (match route {
+        Kind::Lpd => Some("from_lpd"),
+        Kind::Pex if case == "u7-pex-rs-sends" => Some("from_pex"),
+        Kind::Trackers | Kind::Udp | Kind::Utp => Some("from_tracker"),
+        _ => None,
+    }) else {
+        return Value::Object(leech.cloned().unwrap_or_default());
+    };
+    let (direct, incoming) = (peak_u64(leech, field), peak_u64(leech, "from_incoming"));
+    let other = peaks
+        .iter()
+        .enumerate()
+        .any(|(i, m)| i != idx && peak_u64(Some(m), field) > 0);
+    let effective = if direct > 0 {
+        direct
+    } else {
+        u64::from(incoming > 0 && other)
+    };
+    json!({ field: effective })
+}
+
 pub(super) use super::transfer_exec::entry;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(pairs: &[(&str, u64)]) -> Map<String, Value> {
+        pairs.iter().map(|&(k, v)| (k.into(), json!(v))).collect()
+    }
+
+    #[test]
+    fn route_proof_handles_dial_race_without_blindspot() {
+        let seed = row(&[("from_tracker", 1)]);
+        let proof = |l, kind, name| route_proof(&[seed.clone(), l], 1, kind, name);
+        let raced = row(&[("from_tracker", 0), ("from_incoming", 1)]);
+        let disc = row(&[("from_tracker", 0), ("from_incoming", 0)]);
+        assert_eq!(
+            proof(raced, Kind::Trackers, "u7-trk-rs-to-ref"),
+            json!({"from_tracker": 1})
+        );
+        assert_eq!(
+            proof(disc, Kind::Trackers, "u7-trk-rs-to-ref"),
+            json!({"from_tracker": 0})
+        );
+        let dht = [row(&[("from_dht", 1)]), row(&[("from_incoming", 1)])];
+        assert_eq!(
+            peak_u64(
+                route_proof(&dht, 1, Kind::Dht, "dht").as_object(),
+                "from_dht"
+            ),
+            0
+        );
+    }
+}

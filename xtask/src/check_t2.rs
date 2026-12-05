@@ -58,6 +58,9 @@ fn run_all(r: &Path, off: bool) -> Result<(), String> {
         ];
         join_workers(workers, "t2")
     })?;
+    // Pre-exec tr-harness once serially so macOS AMFI/Gatekeeper validates the
+    // freshly-linked Mach-O before parallel rpc-diff || disk-compat spawns.
+    sh(r, "run -p tr-harness -- --help", off, false)?;
     thread::scope(|scope| {
         let workers = [
             scope.spawn(|| {
