@@ -60,10 +60,16 @@ fn total(grants: &[PeerGrant]) -> u64 {
 #[test]
 fn ten_peers_obey_session_torrent_and_group_caps() -> TestResult {
     let mut rng = RngMode::Seeded(7);
-    // Session cap: 100_000 B/s * 0.5 s.
+    // N=2 session cap: 100_000 B/s * 0.5 s -> sum <= 50_000, ~25_000 each.
+    let mut two = tree(2, Limits::default(), false)?;
+    let grants = two.grant_pulse(Direction::Download, PERIOD_MS, &mut rng);
+    assert_eq!(grants.len(), 2);
+    assert!(total(&grants) <= 50_000 && grants.iter().all(|g| g.bytes > 0));
+    // Session cap: 100_000 B/s * 0.5 s across 10 peers.
     let mut session = tree(10, Limits::default(), false)?;
     let grants = session.grant_pulse(Direction::Download, PERIOD_MS, &mut rng);
-    assert!(total(&grants) <= 50_000);
+    assert_eq!(grants.len(), 10);
+    assert!(total(&grants) <= 50_000 && grants.iter().all(|g| g.bytes > 0));
     // Torrent cap tighter than session.
     let limits = Limits {
         download: Some(60_000),
@@ -71,12 +77,14 @@ fn ten_peers_obey_session_torrent_and_group_caps() -> TestResult {
     };
     let mut torrent = tree(10, limits, false)?;
     let grants = torrent.grant_pulse(Direction::Download, PERIOD_MS, &mut rng);
-    assert!(total(&grants) <= 30_000);
+    assert_eq!(grants.len(), 10);
+    assert!(total(&grants) <= 30_000 && grants.iter().all(|g| g.bytes > 0));
     // Group cap of 40 kB/s is tighter still.
     let mut group = tree(10, limits, true)?;
     let grants = group.grant_pulse(Direction::Download, PERIOD_MS, &mut rng);
-    assert!(total(&grants) <= 20_000);
-    assert!(total(&grants) > 0);
+    assert_eq!(grants.len(), 10);
+    assert!(total(&grants) <= 20_000 && total(&grants) > 0);
+    assert!(grants.iter().all(|g| g.bytes > 0));
     Ok(())
 }
 
@@ -173,14 +181,18 @@ fn idle_trolls_do_not_starve_honest_peers() -> TestResult {
     let mut tree = tree(205, Limits::default(), false)?;
     let mut rng = RngMode::Seeded(3);
     // Peers 0..200 are idle trolls (1 byte per 399 s): they never ask for budget.
-    let grants = tree.allocate(Direction::Download, PERIOD_MS, &mut rng);
-    let mut sent = 0;
-    for grant in grants.iter().filter(|g| g.peer.0 >= 200) {
-        let bytes = tree.clamp(grant.peer, Direction::Download, 5_000);
-        tree.consume(grant.peer, Direction::Download, bytes, false, 0);
-        sent += bytes;
-    }
-    assert!(sent > 0, "honest peers starved by trolls");
-    assert!(sent <= 50_000);
+    let grants = tree.grant_pulse(Direction::Download, PERIOD_MS, &mut rng);
+    assert_eq!(grants.len(), 205);
+    let honest: Vec<u64> = grants
+        .iter()
+        .filter(|g| g.peer.0 >= 200)
+        .map(|g| g.bytes)
+        .collect();
+    assert_eq!(honest.len(), 5);
+    assert!(
+        honest.iter().all(|&b| b > 0),
+        "honest peers starved by trolls"
+    );
+    assert!(total(&grants) <= 50_000);
     Ok(())
 }

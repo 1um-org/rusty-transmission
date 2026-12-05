@@ -1,70 +1,15 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use tr_codec::crypto::Xoshiro256;
 
 use crate::seams::RngMode;
 
-use super::{BandwidthTree, Direction, PeerKey, Priority, TorrentKey};
-
-pub const BANDWIDTH_PERIOD_MS: u64 = 500;
-pub const PHASE_ONE_BYTES: u64 = 3000;
-const HISTORY_MS: i64 = 2000;
-const HISTORY_BUCKETS: usize = 8;
-const GRANULARITY_MS: i64 = HISTORY_MS / HISTORY_BUCKETS as i64;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PeerGrant {
-    pub peer: PeerKey,
-    pub priority: Priority,
-    pub round: Priority,
-    /// Initial ceiling. Shared budgets may shrink as other grants consume bytes.
-    pub bytes: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BandwidthScope<'a> {
-    Session,
-    Group(&'a str),
-    Torrent(TorrentKey),
-    Peer(PeerKey),
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rates {
-    pub raw_bytes_per_second: u64,
-    pub piece_bytes_per_second: u64,
-}
-
-#[derive(Clone, Debug, Default)]
-struct History(VecDeque<(i64, u64)>);
-
-impl History {
-    fn add(&mut self, now_ms: i64, bytes: u64) {
-        // A backward clock step would otherwise merge every later sample into one bucket.
-        if self.0.back().is_some_and(|&(start, _)| now_ms < start) {
-            self.0.clear();
-        }
-        if let Some((start, count)) = self.0.back_mut()
-            && now_ms <= start.saturating_add(GRANULARITY_MS)
-        {
-            *count = count.saturating_add(bytes);
-            return;
-        }
-        if self.0.len() == HISTORY_BUCKETS {
-            self.0.pop_front();
-        }
-        self.0.push_back((now_ms, bytes));
-    }
-
-    fn speed(&self, now_ms: i64) -> u64 {
-        self.0
-            .iter()
-            .rev()
-            .take_while(|(start, _)| now_ms.saturating_sub(*start) < HISTORY_MS)
-            .fold(0u64, |sum, (_, bytes)| sum.saturating_add(*bytes))
-            / 2
-    }
-}
+#[cfg(test)]
+use super::HISTORY_BUCKETS;
+use super::{
+    BandwidthScope, BandwidthTree, Direction, History, PeerGrant, PeerKey, Priority, Rates,
+    TorrentKey,
+};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Band {
@@ -107,18 +52,15 @@ impl Band {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Honored(PeerKey, Option<TorrentKey>, Option<usize>, bool);
+
 impl BandwidthTree {
-    /// Refill one direction and produce independently shuffled high, normal and low rounds.
-    /// The caller flushes protocol messages and runs the phase-one loop, rechecking live ceilings.
-    pub fn allocate(
-        &mut self,
-        dir: Direction,
-        period_ms: u64,
-        rng: &mut RngMode,
-    ) -> Vec<PeerGrant> {
-        // `Some(0)` is an enabled zero limit (paused); only `None` means unlimited.
-        let limit = self.session.get(dir);
-        self.bands.get_mut(dir).refill(limit, period_ms);
+    /// Refill one direction across session, groups, active torrents, and peers.
+    pub fn refill(&mut self, dir: Direction, period_ms: u64) {
+        self.bands
+            .get_mut(dir)
+            .refill(self.session.get(dir), period_ms);
         for group in &mut self.groups {
             let limit = group.limit(dir);
             group.bands.get_mut(dir).refill(limit, period_ms);
@@ -137,67 +79,31 @@ impl BandwidthTree {
                 .get_mut(dir)
                 .refill(node.config.limits.get(dir), period_ms);
         }
-
-        let mut shuffle_rng = (self.peers.len() > 1)
-            .then(|| rng.next_u64().ok())
-            .flatten()
-            .map(Xoshiro256::from_seed);
-        // Ceilings are fixed within one allocation, so compute each peer's grant once.
-        let carried: Vec<(PeerKey, Priority, u64)> = self
-            .peers
-            .iter()
-            .filter_map(|(&peer, node)| {
-                let torrent = self.torrents.get(&node.torrent)?;
-                let priority = node.config.priority.min(torrent.priority);
-                Some((peer, priority, self.clamp(peer, dir, u64::MAX)))
-            })
-            .collect();
-        let mut grants = Vec::new();
-        for round in [Priority::High, Priority::Normal, Priority::Low] {
-            let first = grants.len();
-            grants.extend(
-                carried
-                    .iter()
-                    .filter(|&&(_, priority, _)| priority >= round)
-                    .map(|&(peer, priority, bytes)| PeerGrant {
-                        peer,
-                        priority,
-                        round,
-                        bytes,
-                    }),
-            );
-            if let (Some(bucket), Some(rng)) = (grants.get_mut(first..), &mut shuffle_rng) {
-                shuffle(bucket, rng);
-            }
-        }
-        grants
     }
 
     pub fn clamp(&self, peer: PeerKey, dir: Direction, requested: u64) -> u64 {
-        let Some(peer) = self.peers.get(&peer) else {
-            return 0;
-        };
-        let bytes = peer.bands.get(dir).clamp(requested);
-        if !peer.config.honors_parent_limits.get(dir) {
-            return bytes;
+        self.honored(peer, dir)
+            .map_or(0, |scope| self.clamp_scope(dir, scope, requested))
+    }
+
+    fn clamp_scope(&self, dir: Direction, scope: Honored, requested: u64) -> u64 {
+        let mut bytes = self
+            .peers
+            .get(&scope.0)
+            .map_or(0, |n| n.bands.get(dir).clamp(requested));
+        if let Some(key) = scope.1 {
+            bytes = self
+                .torrents
+                .get(&key)
+                .map_or(0, |n| n.bands.get(dir).clamp(bytes));
         }
-        let Some(torrent) = self.torrents.get(&peer.torrent) else {
-            return 0;
-        };
-        let bytes = torrent.bands.get(dir).clamp(bytes);
-        if !torrent.config.honors_session_limits {
-            return bytes;
+        if let Some(group) = scope.2.and_then(|i| self.groups.get(i)) {
+            bytes = group.bands.get(dir).clamp(bytes);
         }
-        let bytes = if let Some(group) = torrent.group.and_then(|index| self.groups.get(index)) {
-            let bytes = group.bands.get(dir).clamp(bytes);
-            if !group.honors_session_limits(dir) {
-                return bytes;
-            }
-            bytes
-        } else {
-            bytes
-        };
-        self.bands.get(dir).clamp(bytes)
+        if scope.3 {
+            bytes = self.bands.get(dir).clamp(bytes);
+        }
+        bytes
     }
 
     /// Raw traffic reduces the pulse budget. Piece traffic updates a separate rate history.
@@ -206,20 +112,146 @@ impl BandwidthTree {
         self.each_band(peer, dir, |band| band.consume(bytes, piece, now_ms));
     }
 
-    /// Allocate, then reserve each grant against every ancestor so the pulse total stays under the cap.
+    /// Refill one direction and distribute fair, priority-weighted grants across deduped rounds.
     pub fn grant_pulse(
         &mut self,
         dir: Direction,
         period_ms: u64,
         rng: &mut RngMode,
     ) -> Vec<PeerGrant> {
-        let mut grants = self.allocate(dir, period_ms, rng);
-        for grant in &mut grants {
-            grant.bytes = self.clamp(grant.peer, dir, grant.bytes);
-            let bytes = grant.bytes;
-            self.each_band(grant.peer, dir, |band| band.reserve(bytes));
+        self.refill(dir, period_ms);
+        let mut shuffle_rng = (self.peers.len() > 1)
+            .then(|| rng.next_u64().ok())
+            .flatten()
+            .map(Xoshiro256::from_seed);
+        let mut items: Vec<(PeerGrant, Honored)> = Vec::with_capacity(self.peers.len());
+        for round in [Priority::High, Priority::Normal, Priority::Low] {
+            let first = items.len();
+            items.extend(self.peers.iter().filter_map(|(&peer, node)| {
+                let torrent = self.torrents.get(&node.torrent)?;
+                let priority = node.config.priority.min(torrent.priority);
+                if priority != round {
+                    return None;
+                }
+                let scope = self.honored(peer, dir)?;
+                let uncapped = self.clamp_scope(dir, scope, u64::MAX) == u64::MAX;
+                let bytes = if uncapped { u64::MAX } else { 0 };
+                let grant = PeerGrant {
+                    peer,
+                    priority,
+                    round,
+                    bytes,
+                };
+                Some((grant, scope))
+            }));
+            if let (Some(bucket), Some(rng)) = (items.get_mut(first..), &mut shuffle_rng) {
+                shuffle(bucket, rng);
+            }
         }
-        grants
+        for _ in 0..8 {
+            if !self.water_fill_pass(dir, &mut items) {
+                break;
+            }
+        }
+        for (grant, scope) in &mut items {
+            if grant.bytes != u64::MAX && self.clamp_scope(dir, *scope, 1) >= 1 {
+                grant.bytes = grant.bytes.saturating_add(1);
+                self.reserve_scope(dir, *scope, 1);
+            }
+        }
+        items.into_iter().map(|(grant, _)| grant).collect()
+    }
+
+    fn water_fill_pass(&mut self, dir: Direction, items: &mut [(PeerGrant, Honored)]) -> bool {
+        let mut s_weight = 0u64;
+        let mut g_stats: Vec<_> = self
+            .groups
+            .iter()
+            .map(|g| (g.bands.get(dir).left, 0u64))
+            .collect();
+        let mut t_stats = BTreeMap::<TorrentKey, (Option<u64>, u64)>::new();
+        let mut active = false;
+        for (grant, scope) in items.iter() {
+            if grant.bytes == u64::MAX || self.clamp_scope(dir, *scope, 1) == 0 {
+                continue;
+            }
+            active = true;
+            let w = grant.priority.weight();
+            if scope.3 {
+                s_weight = s_weight.saturating_add(w);
+            }
+            if let Some((_, gw)) = scope.2.and_then(|i| g_stats.get_mut(i)) {
+                *gw = gw.saturating_add(w);
+            }
+            if let Some(key) = scope.1 {
+                let left = self.torrents.get(&key).and_then(|t| t.bands.get(dir).left);
+                t_stats.entry(key).or_insert((left, 0)).1 += w;
+            }
+        }
+        if !active {
+            return false;
+        }
+        let s_left = self.bands.get(dir).left;
+        let mut any_added = false;
+        for (grant, scope) in items.iter_mut() {
+            if grant.bytes == u64::MAX {
+                continue;
+            }
+            let w = grant.priority.weight();
+            let mut share = self
+                .peers
+                .get(&scope.0)
+                .and_then(|n| n.bands.get(dir).left)
+                .unwrap_or(u64::MAX);
+            if let Some(&(left, tw)) = scope.1.and_then(|k| t_stats.get(&k)) {
+                share = cap_share(share, left, w, tw);
+            }
+            if let Some(&(left, gw)) = scope.2.and_then(|i| g_stats.get(i)) {
+                share = cap_share(share, left, w, gw);
+            }
+            if scope.3 {
+                share = cap_share(share, s_left, w, s_weight);
+            }
+            let add = self.clamp_scope(dir, *scope, share);
+            if add > 0 {
+                grant.bytes = grant.bytes.saturating_add(add);
+                self.reserve_scope(dir, *scope, add);
+                any_added = true;
+            }
+        }
+        any_added
+    }
+
+    fn honored(&self, peer: PeerKey, dir: Direction) -> Option<Honored> {
+        let p = self.peers.get(&peer)?;
+        if !p.config.honors_parent_limits.get(dir) {
+            return Some(Honored(peer, None, None, false));
+        }
+        let t = self.torrents.get(&p.torrent)?;
+        if !t.config.honors_session_limits {
+            return Some(Honored(peer, Some(p.torrent), None, false));
+        }
+        let session = t.group.is_none_or(|i| {
+            self.groups
+                .get(i)
+                .is_none_or(|g| g.honors_session_limits(dir))
+        });
+        Some(Honored(peer, Some(p.torrent), t.group, session))
+    }
+
+    fn reserve_scope(&mut self, dir: Direction, scope: Honored, bytes: u64) {
+        if let Some(n) = self.peers.get_mut(&scope.0) {
+            n.bands.get_mut(dir).reserve(bytes);
+        }
+        if let Some(n) = scope.1.and_then(|k| self.torrents.get_mut(&k)) {
+            n.bands.get_mut(dir).reserve(bytes);
+        }
+        if let Some(g) = scope.2.and_then(|i| self.groups.get_mut(i)) {
+            g.bands.get_mut(dir).reserve(bytes);
+        }
+        if scope.3 {
+            self.bands.get_mut(dir).reserve(bytes);
+        }
     }
 
     fn each_band(&mut self, peer: PeerKey, dir: Direction, mut f: impl FnMut(&mut Band)) {
@@ -247,48 +279,18 @@ impl BandwidthTree {
     }
 }
 
-fn shuffle(grants: &mut [PeerGrant], rng: &mut Xoshiro256) {
-    for len in (2..=grants.len()).rev() {
+fn cap_share(share: u64, left: Option<u64>, weight: u64, total: u64) -> u64 {
+    left.filter(|_| total > 0).map_or(share, |l| {
+        share.min(((u128::from(l) * u128::from(weight)) / u128::from(total)) as u64)
+    })
+}
+
+fn shuffle<T>(items: &mut [T], rng: &mut Xoshiro256) {
+    for len in (2..=items.len()).rev() {
         let swap_with = (rng.next_u64() % len as u64) as usize;
-        grants.swap(swap_with, len - 1);
+        items.swap(swap_with, len - 1);
     }
 }
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod zero_limit_tests {
-    use super::*;
-    use crate::bandwidth::{Limits, PeerKey, TorrentBandwidth, TorrentKey};
-
-    fn one_peer(session: Limits) -> BandwidthTree {
-        let mut tree = BandwidthTree {
-            session,
-            ..Default::default()
-        };
-        tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
-        assert!(tree.set_peer_torrent(PeerKey(1), TorrentKey(1)));
-        tree
-    }
-
-    #[test]
-    fn explicit_zero_session_limit_grants_nothing() {
-        let mut tree = one_peer(Limits {
-            download: Some(0),
-            upload: None,
-        });
-        let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(1));
-        assert!(!grants.is_empty());
-        assert!(grants.iter().all(|grant| grant.bytes == 0));
-        assert_eq!(tree.bands.get(Direction::Download).left, Some(0));
-    }
-
-    #[test]
-    fn unset_session_limit_stays_unlimited() {
-        let mut tree = one_peer(Limits::default());
-        let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(1));
-        assert!(grants.iter().all(|grant| grant.bytes == u64::MAX));
-        assert_eq!(tree.bands.get(Direction::Download).left, None);
-    }
-}

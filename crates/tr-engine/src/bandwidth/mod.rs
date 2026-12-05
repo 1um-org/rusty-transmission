@@ -5,13 +5,73 @@ mod limiter;
 #[cfg(test)]
 mod bandwidth_tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 pub use alt_speeds::{AltSpeedChange, AltSpeedReason, AltSpeedSettings, AltSpeeds};
 pub use groups::{BandwidthGroup, GroupBandwidth, GroupError, GroupUpdate};
-pub use limiter::{BANDWIDTH_PERIOD_MS, BandwidthScope, PHASE_ONE_BYTES, PeerGrant, Rates};
 
 use limiter::Band;
+
+pub const BANDWIDTH_PERIOD_MS: u64 = 500;
+pub const PHASE_ONE_BYTES: u64 = 3000;
+
+const HISTORY_MS: i64 = 2000;
+pub(super) const HISTORY_BUCKETS: usize = 8;
+const GRANULARITY_MS: i64 = HISTORY_MS / HISTORY_BUCKETS as i64;
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct History(pub(super) VecDeque<(i64, u64)>);
+
+impl History {
+    pub(super) fn add(&mut self, now_ms: i64, bytes: u64) {
+        // A backward clock step would otherwise merge every later sample into one bucket.
+        if self.0.back().is_some_and(|&(start, _)| now_ms < start) {
+            self.0.clear();
+        }
+        if let Some((start, count)) = self.0.back_mut()
+            && now_ms <= start.saturating_add(GRANULARITY_MS)
+        {
+            *count = count.saturating_add(bytes);
+            return;
+        }
+        if self.0.len() == HISTORY_BUCKETS {
+            self.0.pop_front();
+        }
+        self.0.push_back((now_ms, bytes));
+    }
+
+    pub(super) fn speed(&self, now_ms: i64) -> u64 {
+        self.0
+            .iter()
+            .rev()
+            .take_while(|(start, _)| now_ms.saturating_sub(*start) < HISTORY_MS)
+            .fold(0u64, |sum, (_, bytes)| sum.saturating_add(*bytes))
+            / 2
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PeerGrant {
+    pub peer: PeerKey,
+    pub priority: Priority,
+    pub round: Priority,
+    /// Initial ceiling. Shared budgets may shrink as other grants consume bytes.
+    pub bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BandwidthScope<'a> {
+    Session,
+    Group(&'a str),
+    Torrent(TorrentKey),
+    Peer(PeerKey),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rates {
+    pub raw_bytes_per_second: u64,
+    pub piece_bytes_per_second: u64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -31,6 +91,16 @@ pub enum Priority {
     #[default]
     Normal,
     High,
+}
+
+impl Priority {
+    pub(super) const fn weight(self) -> u64 {
+        match self {
+            Self::High => 3,
+            Self::Normal => 2,
+            Self::Low => 1,
+        }
+    }
 }
 
 /// Enabled limits in bytes per second. A session limit of Some(0) means paused (0 B/s), not unlimited.

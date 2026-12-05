@@ -80,7 +80,7 @@ fn bandwidth_allocation_does_not_depend_on_wall_clock() -> TestResult {
     let mut tree = tree()?;
     tree.session.download = Some(10_000);
     let mut rng = RngMode::Seeded(7);
-    let before = tree.allocate(Direction::Download, 500, &mut rng);
+    let before = tree.grant_pulse(Direction::Download, 500, &mut rng);
     tree.consume(
         PeerKey(1),
         Direction::Download,
@@ -89,7 +89,7 @@ fn bandwidth_allocation_does_not_depend_on_wall_clock() -> TestResult {
         T0_MS + TEN_YEARS_MS,
     );
     tree.consume(PeerKey(1), Direction::Download, 100, false, T0_MS - HOUR_MS);
-    let after = tree.allocate(Direction::Download, 500, &mut rng);
+    let after = tree.grant_pulse(Direction::Download, 500, &mut rng);
     let bytes = |grants: &[tr_engine::bandwidth::PeerGrant]| {
         grants.iter().map(|grant| grant.bytes).max().unwrap_or(0)
     };

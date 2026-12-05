@@ -151,9 +151,10 @@ fn pulse_clamps_shared_budgets_and_tracks_raw_and_piece_rates() -> Result<(), Gr
     assert!(tree.set_peer_torrent(a, torrent));
     assert!(tree.set_peer_torrent(b, torrent));
     let mut rng = RngMode::Seeded(42);
-    let grants = tree.allocate(DOWN, BANDWIDTH_PERIOD_MS, &mut rng);
-    assert_eq!(grants.len(), 4);
-    assert!(grants.iter().all(|grant| grant.bytes == 1_000));
+    let grants = tree.grant_pulse(DOWN, BANDWIDTH_PERIOD_MS, &mut rng);
+    assert_eq!(grants.len(), 2);
+    assert!(grants.iter().all(|grant| grant.bytes == 500));
+    tree.refill(DOWN, BANDWIDTH_PERIOD_MS);
     tree.consume(a, DOWN, 750, true, 100);
     assert_eq!(tree.clamp(b, DOWN, 2000), 1_000);
     tree.consume(a, DOWN, 750, false, 100);
@@ -181,7 +182,7 @@ fn pulse_clamps_shared_budgets_and_tracks_raw_and_piece_rates() -> Result<(), Gr
         None
     );
     assert_eq!(tree.clamp(a, DOWN, 2000), 500);
-    tree.allocate(DOWN, BANDWIDTH_PERIOD_MS, &mut rng);
+    tree.refill(DOWN, BANDWIDTH_PERIOD_MS);
     assert_eq!(tree.clamp(a, DOWN, 2000), 1500);
     Ok(())
 }
@@ -207,26 +208,19 @@ fn priority_rounds_fall_through_and_seeded_shuffle_is_repeatable() {
             }
         ));
     }
-    let grants = tree.allocate(UP, 500, &mut RngMode::Seeded(42));
-    assert_eq!(grants, tree.allocate(UP, 500, &mut RngMode::Seeded(42)));
+    let grants = tree.grant_pulse(UP, 500, &mut RngMode::Seeded(42));
+    assert_eq!(grants, tree.grant_pulse(UP, 500, &mut RngMode::Seeded(42)));
     assert_eq!(
         grants.iter().map(|grant| grant.round).collect::<Vec<_>>(),
-        [
-            Priority::High,
-            Priority::Normal,
-            Priority::Normal,
-            Priority::Low,
-            Priority::Low,
-            Priority::Low,
-        ]
+        [Priority::High, Priority::Normal, Priority::Low]
     );
-    for (id, count) in [(1, 3), (2, 2), (3, 1)] {
+    for id in [1, 2, 3] {
         assert_eq!(
             grants
                 .iter()
                 .filter(|grant| grant.peer == PeerKey(id))
                 .count(),
-            count
+            1
         );
     }
 }
@@ -254,9 +248,8 @@ fn honoring_parent_caps_is_per_direction_and_bypass_still_accounts_upstream() {
             ..Default::default()
         }
     ));
-    let mut rng = RngMode::Seeded(0);
-    tree.allocate(DOWN, 500, &mut rng);
-    tree.allocate(UP, 500, &mut rng);
+    tree.refill(DOWN, 500);
+    tree.refill(UP, 500);
     assert_eq!(tree.clamp(peer, DOWN, 1000), 1000);
     // Session upload Some(0) = paused (P1-8): a parent-honoring peer gets 0.
     assert_eq!(tree.clamp(peer, UP, 1000), 0);

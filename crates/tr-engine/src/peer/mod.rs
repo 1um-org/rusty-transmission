@@ -267,7 +267,6 @@ mod account_io_tests {
     use crate::peer::{
         BandwidthTree, Bytes, Direction, PeerConnectionId, PeerIoEvent, UploadCredit, account_io,
     };
-    use crate::seams::RngMode;
 
     #[test]
     fn piece_bytes_are_not_debited_twice_from_the_raw_budget() {
@@ -280,7 +279,7 @@ mod account_io_tests {
         tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
         assert!(tree.set_peer_torrent(PeerKey(1), TorrentKey(1)));
         let mut credit = UploadCredit::default();
-        tree.allocate(Direction::Download, 1_000, &mut RngMode::Seeded(1));
+        tree.refill(Direction::Download, 1_000);
         let read = PeerIoEvent::Read {
             peer,
             bytes: Bytes::from_static(&[0u8; 100]),

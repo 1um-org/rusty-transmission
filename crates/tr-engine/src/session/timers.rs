@@ -100,22 +100,29 @@ pub(crate) fn accepts_wire(entry: &crate::torrent::state::TorrentEntry) -> bool 
     entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
 }
 
-/// Per-peer `(read, write)` ceilings from one allocation pass (max across priority rounds).
+/// Per-peer `(read, write)` ceilings from one allocation pass.
 pub(crate) fn collect_grants(
     state: &mut StartupState,
+    rng: &mut crate::seams::RngMode,
+) -> std::collections::BTreeMap<u64, (u64, u64)> {
+    collect_grants_tree(&mut state.bandwidth, rng)
+}
+
+fn collect_grants_tree(
+    bandwidth: &mut crate::bandwidth::BandwidthTree,
     rng: &mut crate::seams::RngMode,
 ) -> std::collections::BTreeMap<u64, (u64, u64)> {
     use crate::bandwidth::{BANDWIDTH_PERIOD_MS, Direction};
     let mut out = std::collections::BTreeMap::<u64, (u64, u64)>::new();
     for dir in [Direction::Download, Direction::Upload] {
-        for grant in state.bandwidth.allocate(dir, BANDWIDTH_PERIOD_MS, rng) {
+        for grant in bandwidth.grant_pulse(dir, BANDWIDTH_PERIOD_MS, rng) {
             let slot = out.entry(grant.peer.0).or_default();
             let side = if dir == Direction::Download {
                 &mut slot.0
             } else {
                 &mut slot.1
             };
-            *side = (*side).max(grant.bytes);
+            *side = grant.bytes;
         }
     }
     out
@@ -210,4 +217,29 @@ pub(crate) fn apply_webseed_blocks(
         let _ = book.cancel_download_block(&mut control, task.torrent, idx, options, now_u64);
     }
     Some((task.torrent, pieces))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collect_grants_tree;
+    use crate::bandwidth::{BandwidthTree, Limits, PeerKey, TorrentBandwidth, TorrentKey};
+    use crate::seams::RngMode;
+
+    #[test]
+    fn collect_grants_splits_session_cap_across_two_peers() {
+        let mut bandwidth = BandwidthTree::default();
+        bandwidth.session = Limits {
+            download: Some(1_000_000),
+            upload: Some(500_000),
+        };
+        bandwidth.put_torrent(TorrentKey(1), TorrentBandwidth::default());
+        assert!(bandwidth.set_peer_torrent(PeerKey(1), TorrentKey(1)));
+        assert!(bandwidth.set_peer_torrent(PeerKey(2), TorrentKey(1)));
+        let grants = collect_grants_tree(&mut bandwidth, &mut RngMode::Seeded(7));
+        let down: u64 = grants.values().map(|(r, _)| *r).sum();
+        let up: u64 = grants.values().map(|(_, w)| *w).sum();
+        assert_eq!(down, 500_000);
+        assert_eq!(up, 250_000);
+        assert!(grants.values().all(|&(r, w)| r == 250_000 && w == 125_000));
+    }
 }
