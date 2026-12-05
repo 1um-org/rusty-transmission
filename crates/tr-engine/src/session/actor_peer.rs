@@ -25,12 +25,12 @@ use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
 
 impl SessionActor {
     fn admission_blocked(&self, ip: std::net::IpAddr, incoming: bool) -> bool {
-        let unix = self.inbox.seams.clock.now_unix();
+        let mono_secs = (self.now_utp() / 1000) as i64;
         let manager = &self.network.manager;
         self.network.handshakes.is_full_for(incoming)
             || (incoming && manager.total_connected() >= manager.global_limit)
             || self.inbox.state.blocklist.is_blocked(ip)
-            || self.network.strikes.is_banned(ip, unix)
+            || self.network.strikes.is_banned(ip, mono_secs)
     }
 
     pub(super) fn on_tcp(&mut self, peer: AcceptedPeer) -> Result<(), EngineError> {
@@ -207,11 +207,11 @@ impl SessionActor {
                 return Ok(());
             }
         };
-        let unix = self.inbox.seams.clock.now_unix();
+        let mono_secs = (self.now_utp() / 1000) as i64;
         if self
             .network
             .strikes
-            .is_banned(ready.outcome.peer.socket_addr().ip(), unix)
+            .is_banned(ready.outcome.peer.socket_addr().ip(), mono_secs)
         {
             if let Some(id) = ready.utp {
                 let now = self.now_utp();

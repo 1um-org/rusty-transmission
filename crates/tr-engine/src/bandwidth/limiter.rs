@@ -119,6 +119,9 @@ impl BandwidthTree {
         period_ms: u64,
         rng: &mut RngMode,
     ) -> Vec<PeerGrant> {
+        if self.peers.is_empty() {
+            return Vec::new();
+        }
         self.refill(dir, period_ms);
         let mut shuffle_rng = (self.peers.len() > 1)
             .then(|| rng.next_u64().ok())

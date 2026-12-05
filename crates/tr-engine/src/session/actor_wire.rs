@@ -195,6 +195,7 @@ impl SessionActor {
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
                 entry.resume.activity_date = Some(self.inbox.seams.clock.now_unix());
+                entry.flags.touch_activity_mono(now.max(0) as u64);
                 entry.flags.mark_dirty(&mut entry.torrent);
                 entry
                     .torrent
