@@ -159,8 +159,14 @@ impl Tier {
 
     /// Clear orphaned in-flight markers after a rebind drops the sockets.
     pub(super) fn abort_udp_in_flight(&mut self) {
-        self.announcing = None;
-        self.scraping = None;
+        if let Some(tracker) = self.trackers.front() {
+            if is_udp(&tracker.announce) {
+                self.announcing = None;
+            }
+            if tracker.scrape.as_deref().is_some_and(is_udp) {
+                self.scraping = None;
+            }
+        }
     }
 
     pub(super) fn can_announce(&self, now: i64) -> bool {
@@ -266,6 +272,11 @@ impl Tracker {
     }
 }
 
+fn is_udp(url: &str) -> bool {
+    url.get(..6)
+        .is_some_and(|s| s.eq_ignore_ascii_case("udp://"))
+}
+
 impl TrackerFailure<'_> {
     pub(super) fn unregistered(&self) -> bool {
         let message = self.message.to_ascii_lowercase();
@@ -273,8 +284,9 @@ impl TrackerFailure<'_> {
     }
 
     fn scrape_too_long(&self) -> bool {
-        ["Bad Request", "GET string too long", "Request-URI Too Long"]
+        let message = self.message.to_ascii_lowercase();
+        ["bad request", "get string too long", "uri too long"]
             .iter()
-            .any(|text| self.message.contains(text))
+            .any(|text| message.contains(text))
     }
 }
