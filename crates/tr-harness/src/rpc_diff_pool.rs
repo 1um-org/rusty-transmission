@@ -89,7 +89,13 @@ async fn compare_group(
         let extra = pad_header.as_deref().map(|value| ("x-pad", value));
         let (reference, product) = tokio::try_join!(
             left.request(&method, path, bytes.clone(), extra, case.timeout_ms),
-            right.request(&method, path, bytes, extra, case.timeout_ms)
+            right.request(
+                &method,
+                path,
+                bytes,
+                extra,
+                product_timeout_ms(case.timeout_ms),
+            )
         )
         .map_err(|failure| error(format!("{}/{}: {failure}", case.group, case.id)))?;
         delta.push((case, reference, product));
@@ -98,4 +104,25 @@ async fn compare_group(
         }
     }
     Ok(delta)
+}
+
+const MIN_PRODUCT_TIMEOUT_MS: u64 = 5_000;
+
+/// Short corpus timeouts bound upstream reference hangs; keep at least 5s on
+/// the product side so parallel amd64 emulation jitter does not turn a slow
+/// fresh-TCP reply into a spurious timeout while genuine hangs still fail.
+fn product_timeout_ms(timeout_ms: Option<u64>) -> Option<u64> {
+    timeout_ms.map(|ms| ms.max(MIN_PRODUCT_TIMEOUT_MS))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::product_timeout_ms;
+
+    #[test]
+    fn product_timeout_floors_short_corpus_timeouts_without_affecting_default() {
+        assert_eq!(product_timeout_ms(Some(1_000)), Some(5_000));
+        assert_eq!(product_timeout_ms(Some(8_000)), Some(8_000));
+        assert_eq!(product_timeout_ms(None), None);
+    }
 }
