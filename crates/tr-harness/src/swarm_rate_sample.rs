@@ -22,19 +22,23 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
         .and_then(Value::as_array)
         .map(|ips| {
             ips.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
+                .map(|ip| {
+                    ip.as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| fail("invalid rate peer address"))
+                })
+                .collect::<Result<Vec<_>>>()
         })
+        .transpose()?
         .unwrap_or_default();
     ensure(
         ips.is_empty() || ips.len() == 2,
         "rate sample expects two remote peers",
     )?;
     let peer_field = if field == "uploaded_ever" {
-        "bytes_to_peer"
+        "rate_to_peer"
     } else {
-        "bytes_to_client"
+        "rate_to_client"
     };
     let mut fields = vec![field, "percent_done"];
     if !ips.is_empty() {
@@ -44,8 +48,7 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
     tokio::time::sleep(Duration::from_secs(4)).await;
     let start = Instant::now();
     let mut samples = Vec::new();
-    let mut peer_start = None;
-    let mut peer_end = Vec::new();
+    let mut peer_active = vec![false; ips.len()];
     loop {
         let stats = rpc.call("torrent_get", &args).await?;
         let torrent = stats
@@ -65,22 +68,21 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
             .ok_or_else(|| fail("invalid rate counter"))?;
         samples.push((start.elapsed().as_secs_f64(), bytes));
         if !ips.is_empty() {
-            let current = peer_totals(torrent, &ips, peer_field)?;
-            peer_start.get_or_insert_with(|| current.clone());
-            peer_end = current;
+            let active = peer_rates(torrent, &ips, peer_field)?;
+            for (seen, rate) in peer_active.iter_mut().zip(active) {
+                *seen |= rate > 0;
+            }
         }
         if start.elapsed() >= Duration::from_secs(8) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    if let Some(initial) = peer_start {
-        for ((ip, before), after) in ips.iter().zip(initial).zip(peer_end) {
-            ensure(
-                after > before,
-                format!("peer {ip} transferred no bytes in aggregate rate window"),
-            )?;
-        }
+    for (ip, active) in ips.iter().zip(peer_active) {
+        ensure(
+            active,
+            format!("peer {ip} had no transfer in aggregate rate window"),
+        )?;
     }
     Ok(json!(super::tick_aligned(&samples).ok_or_else(|| {
         let first = samples.first().copied().unwrap_or((0.0, 0));
@@ -93,24 +95,24 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
     })?))
 }
 
-fn peer_totals(torrent: &Value, ips: &[String], field: &str) -> Result<Vec<u64>> {
+fn peer_rates(torrent: &Value, ips: &[String], field: &str) -> Result<Vec<u64>> {
     let peers = torrent
         .get("peers")
         .and_then(Value::as_array)
-        .ok_or_else(|| fail("rate torrent has no peer counters"))?;
+        .ok_or_else(|| fail("rate torrent has no peer rates"))?;
     ips.iter()
         .map(|ip| {
             peers
                 .iter()
                 .filter(|peer| peer.get("address").and_then(Value::as_str) == Some(ip))
                 .try_fold(0u64, |total, peer| {
-                    let bytes = peer
+                    let rate = peer
                         .get(field)
                         .and_then(Value::as_u64)
-                        .ok_or_else(|| fail("invalid rate peer counter"))?;
+                        .ok_or_else(|| fail("invalid peer rate"))?;
                     total
-                        .checked_add(bytes)
-                        .ok_or_else(|| fail("rate peer byte counter overflow"))
+                        .checked_add(rate)
+                        .ok_or_else(|| fail("peer rate sum overflow"))
                 })
         })
         .collect()
