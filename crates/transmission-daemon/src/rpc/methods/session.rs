@@ -17,6 +17,11 @@ pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> 
 
 pub(super) async fn set(ctx: &MethodCtx, mut args: Args) -> Result<Value, RpcError> {
     args.retain(|key, _| lookup_session_key(key).is_some_and(|spec| spec.writable));
+    for key in ["download_dir", "incomplete_dir"] {
+        if let Some(path) = args.get(key).and_then(Value::as_str) {
+            super::absolute_path(path)?;
+        }
+    }
     // The engine checks all VpnStrict locks and roots before applying the patch.
     Ok(ctx.engine.session_set(Value::Object(args)).await?)
 }

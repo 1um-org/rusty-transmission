@@ -111,6 +111,9 @@ impl Gate {
     pub(super) fn set_anti_brute_force(&self, enabled: bool, threshold: u64) {
         if let Ok(mut state) = self.state.lock() {
             state.attempt_threshold = enabled.then_some(threshold.max(1));
+            if !enabled {
+                state.attempts = Attempts::default();
+            }
         }
     }
 
@@ -165,11 +168,7 @@ impl State {
             {
                 return Some(html(StatusCode::FORBIDDEN, ""));
             }
-            if self
-                .addresses
-                .as_ref()
-                .is_some_and(|acl| !acl.allows_ip(address))
-            {
+            if self.addresses.as_ref().is_some_and(|acl| !acl.allows_ip(address)) {
                 return Some(html(StatusCode::FORBIDDEN, ""));
             }
         }

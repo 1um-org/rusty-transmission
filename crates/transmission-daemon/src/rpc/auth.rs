@@ -33,7 +33,7 @@ impl Credentials {
         if !scheme.eq_ignore_ascii_case("Basic") {
             return false;
         }
-        let Some(decoded) = decode_base64(token) else {
+        let Ok(decoded) = tr_codec::base64_decode_strict(token) else {
             return false;
         };
         let Some((username, password)) = std::str::from_utf8(&decoded)
@@ -45,41 +45,6 @@ impl Credentials {
         let password_matches = ssha1::verify(&self.salted_password, password);
         password_matches && username == self.username
     }
-}
-
-fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
-    if encoded.is_empty() || !encoded.len().is_multiple_of(4) {
-        return None;
-    }
-    let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
-    let (chunks, _) = encoded.as_bytes().as_chunks::<4>();
-    let mut chunks = chunks.iter().peekable();
-    while let Some([a, b, c, d]) = chunks.next() {
-        let a = digit(*a)?;
-        let b = digit(*b)?;
-        decoded.push((a << 2) | (b >> 4));
-        if *c == b'=' && *d == b'=' {
-            return (b & 15 == 0 && chunks.peek().is_none()).then_some(decoded);
-        }
-        let c = digit(*c)?;
-        decoded.push((b << 4) | (c >> 2));
-        if *d == b'=' {
-            return (c & 3 == 0 && chunks.peek().is_none()).then_some(decoded);
-        }
-        decoded.push((c << 6) | digit(*d)?);
-    }
-    Some(decoded)
-}
-
-fn digit(byte: u8) -> Option<u8> {
-    Some(match byte {
-        b'A'..=b'Z' => byte - b'A',
-        b'a'..=b'z' => byte - b'a' + 26,
-        b'0'..=b'9' => byte - b'0' + 52,
-        b'+' => 62,
-        b'/' => 63,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

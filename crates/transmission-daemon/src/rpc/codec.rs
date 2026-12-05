@@ -149,21 +149,14 @@ pub(crate) fn json_response(status: StatusCode, value: Value, gzip: bool) -> Htt
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
     let compressed = (gzip && plain.len() > GZIP_MIN)
-        .then(|| gzip_level1(&plain))
+        .then(|| tr_codec::gzip::encode_level(&plain, 1))
         .filter(|bytes| bytes.len() < plain.len());
     finish(status, plain, compressed)
 }
 
-/// Gzip member (10-byte header, deflate level 1, CRC32 + ISIZE trailer).
-pub(crate) fn gzip_level1(input: &[u8]) -> Vec<u8> {
-    const HEADER: [u8; 10] = [0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF];
-    let deflated = miniz_oxide::deflate::compress_to_vec(input, 1);
-    let mut out = Vec::with_capacity(HEADER.len() + deflated.len() + 8);
-    out.extend_from_slice(&HEADER);
-    out.extend_from_slice(&deflated);
-    out.extend_from_slice(&tr_codec::gzip::crc32_ieee(input).to_le_bytes());
-    out.extend_from_slice(&(input.len() as u32).to_le_bytes());
-    out
+#[cfg(test)]
+fn gzip_level1(input: &[u8]) -> Vec<u8> {
+    tr_codec::gzip::encode_level(input, 1)
 }
 
 /// Encodes a JSON response; gzip applies only above 4 KiB and large bodies compress off-reactor.
@@ -179,11 +172,13 @@ pub(crate) async fn json_response_async(
         return finish(status, plain, None);
     }
     if plain.len() <= GZIP_OFF_REACTOR {
-        let compressed = Some(gzip_level1(&plain)).filter(|b| b.len() < plain.len());
+        let compressed =
+            Some(tr_codec::gzip::encode_level(&plain, 1)).filter(|b| b.len() < plain.len());
         return finish(status, plain, compressed);
     }
     match crate::rpc::BoundRpcServer::run_blocking(move || {
-        let compressed = Some(gzip_level1(&plain)).filter(|b| b.len() < plain.len());
+        let compressed =
+            Some(tr_codec::gzip::encode_level(&plain, 1)).filter(|b| b.len() < plain.len());
         (plain, compressed)
     })
     .await
