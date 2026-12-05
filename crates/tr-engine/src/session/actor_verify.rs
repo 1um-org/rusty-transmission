@@ -175,14 +175,15 @@ impl SessionActor {
 
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
-        self.work.torrent_jobs.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
+            self.work.torrent_jobs.remove(&id);
             return;
         }
         let (next, step) = match c.result {
             Ok(v) => v,
             Err(error) => {
+                self.work.torrent_jobs.remove(&id);
                 let _ = self.inbox.state.torrents.stop(id, now, false);
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                     record_io_fault(entry, IoFault::Verify, &error.to_string(), now);
@@ -233,28 +234,14 @@ impl SessionActor {
                     now,
                 );
             }
-            if finished && pending_move {
-                self.strip_parts_inline(id);
-                self.record_verified_mtimes(id);
-                let prev = self.previous_completeness(id);
-                // `Some(0)` suppresses `RunDoneHook` while allowing `MoveTo`.
-                self.recheck_after_commit(id, prev, true, Some(0));
-            } else {
-                if finished && in_dl {
-                    let e = self.inbox.state.torrents.torrents.get_mut(&id);
-                    if let Some(e) = e {
-                        e.resume.incomplete_dir = None;
-                        e.flags.mark_dirty(&mut e.torrent);
-                    }
-                }
-                if finished {
-                    self.record_verified_mtimes(id);
-                }
-                self.refresh_verified_paths(id, now);
-                if finished {
-                    self.recheck_after_verify(id, now);
-                }
+            if finished && in_dl
+                && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
+            {
+                e.resume.incomplete_dir = None;
+                e.flags.mark_dirty(&mut e.torrent);
             }
+            let move_prev = (finished && pending_move).then(|| self.previous_completeness(id));
+            self.refresh_verified_paths(id, now, finished, move_prev);
             self.promote_queued(now);
             self.touch_view();
             let _ = self.start_verify();
@@ -262,13 +249,19 @@ impl SessionActor {
         }
         if let Some(work) = next {
             if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+                self.work.torrent_jobs.remove(&id);
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
             } else {
                 let progress = work.progress();
-                let _ = self.dispatch_verify(id, vgen, progress, move || {
-                    Ok(step_verify_work(work))
-                });
+                if self
+                    .dispatch_verify(id, vgen, progress, move || Ok(step_verify_work(work)))
+                    .is_err()
+                {
+                    self.work.torrent_jobs.remove(&id);
+                }
             }
+        } else {
+            self.work.torrent_jobs.remove(&id);
         }
     }
 

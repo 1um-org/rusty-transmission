@@ -30,33 +30,28 @@ pub(super) enum Completion {
     Local(Box<super::actor_local::LocalCompletion>),
     AddRequest(Reply<Value>, Result<Box<AddRequest>, EngineError>),
     TorrentDisk(Box<super::actor_mutation::DiskDone>),
-    Add(
-        tr_codec::InfoHash,
-        Reply<Value>,
-        Result<Box<PreparedAdd>, EngineError>,
-    ),
-    Blocklist(
-        super::actor_reload::BlocklistReply,
-        Result<crate::discovery::blocklist::Blocklist, EngineError>,
-    ),
+    Add(tr_codec::InfoHash, Reply<Value>, Result<Box<PreparedAdd>, EngineError>),
+    Blocklist(super::actor_reload::BlocklistReply, Result<crate::discovery::blocklist::Blocklist, EngineError>),
     Http(Box<super::actor_fetch::HttpDone>),
     Metainfo(Box<AddRequest>, Reply<Value>, Result<Vec<u8>, EngineError>),
-    Move(
-        Vec<MoveTicket>,
-        Reply<Value>,
-        Result<Vec<MoveResult>, EngineError>,
-    ),
+    Move(Vec<MoveTicket>, Reply<Value>, Result<Vec<MoveResult>, EngineError>),
     Save(SaveCompletion),
     Space(Reply<Value>, Result<Value, EngineError>),
-    Upload(
-        PeerConnectionId,
-        BlockRequest,
-        Result<bytes::Bytes, EngineError>,
-    ),
+    Upload(PeerConnectionId, BlockRequest, Result<bytes::Bytes, EngineError>),
     Verify(VerifyCompletion),
     ResolvedTracker(Box<super::actor_discovery::ResolvedTracker>),
     Layout(TorrentId, u64, Result<ReadyLayout, EngineError>),
-    VerifiedPaths(TorrentId),
+    VerifiedPaths(Box<VerifiedPathsDone>),
+    FreeSpaceRefresh(i64),
+}
+
+pub(super) struct VerifiedPathsDone {
+    pub(super) id: TorrentId,
+    pub(super) now: i64,
+    pub(super) finished: bool,
+    pub(super) pending_move: Option<crate::torrent::completion::Completeness>,
+    pub(super) file_count: usize,
+    pub(super) mtimes: Result<Vec<(usize, i64)>, EngineError>,
 }
 
 pub(super) struct Work {
@@ -81,6 +76,7 @@ pub(super) struct Work {
     pub(super) blocklist_updates: usize,
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     pub(super) pending_move_torrents: BTreeSet<TorrentId>,
+    pub(super) pending_verify_moves: BTreeMap<TorrentId, crate::torrent::completion::Completeness>,
     pub(super) pending_adds: BTreeSet<tr_codec::InfoHash>,
     pub(super) verifying: VerifySlot,
     pub(super) saving: bool,
@@ -114,12 +110,13 @@ impl Work {
             blocklist_updates: 0,
             torrent_jobs: BTreeSet::new(),
             pending_move_torrents: BTreeSet::new(),
+            pending_verify_moves: BTreeMap::new(),
             pending_adds: BTreeSet::new(),
             verifying: Default::default(),
             saving: false,
             pool_throttled: false,
             disk_flush: None,
-            free_space: 0,
+            free_space: -1,
         }
     }
 
@@ -154,11 +151,7 @@ impl Work {
     }
 
     /// Returns the sole contributor of a piece, if exactly one peer supplied it.
-    pub(super) fn take_piece_blame(
-        &mut self,
-        id: TorrentId,
-        piece: u32,
-    ) -> Option<PeerConnectionId> {
+    pub(super) fn take_piece_blame(&mut self, id: TorrentId, piece: u32) -> Option<PeerConnectionId> {
         self.piece_blame.remove(&(id, piece)).flatten()
     }
 
@@ -185,18 +178,34 @@ impl Work {
         }
     }
 
-    pub(super) fn spawn(
-        &mut self,
-        job: impl Future<Output = Completion> + Send + 'static,
-    ) -> Result<(), EngineError> {
+    pub(super) fn cancel_verify(&mut self, id: TorrentId) {
+        self.verifying = VerifySlot::Idle;
+        self.torrent_jobs.remove(&id);
+        self.pending_verify_moves.remove(&id);
+    }
+
+    pub(super) fn prune_idle(&mut self, open_files: &mut OpenFiles) {
+        open_files.prune();
+        if self.wire_disk_active == 0 && self.pending_pieces.is_empty() {
+            self.disk_workers.clear();
+        }
+    }
+
+    pub(super) fn refresh_free_space(&mut self, config: &crate::session::EngineConfig) {
+        let cfg = config.clone();
+        let _ = self.disk(
+            DiskJobKind::Read,
+            move || download_free_space(&cfg),
+            |r| Completion::FreeSpaceRefresh(r.unwrap_or(-1)),
+        );
+    }
+
+    pub(super) fn spawn(&mut self, job: impl Future<Output = Completion> + Send + 'static) -> Result<(), EngineError> {
         self.reserve()?;
         let tx = self.completion.clone();
-        self.tasks
-            .spawn(async move {
-                let result = job.await;
-                let _ = tx.try_send(result);
-            })
-            .map_err(io::Error::other)?;
+        self.tasks.spawn(async move {
+            let _ = tx.try_send(job.await);
+        }).map_err(io::Error::other)?;
         self.pending += 1;
         Ok(())
     }
@@ -209,27 +218,17 @@ impl Work {
     ) -> Result<(), EngineError> {
         self.reserve()?;
         let rx = self.disk.try_submit(kind, job).map_err(busy)?;
-        self.spawn(
-            async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) },
-        )
+        self.spawn(async move { reply(rx.await.map_err(|e| EngineError::from(io::Error::other(e)))) })
     }
 
     /// Reserve a work slot and require free disk-pool capacity before a reply is moved.
     pub(super) fn admit(&mut self) -> Result<(), EngineError> {
         self.reserve()?;
-        if self.disk.has_capacity() {
-            Ok(())
-        } else {
-            Err(busy("disk pool is full"))
-        }
+        self.disk.has_capacity().then_some(()).ok_or_else(|| busy("disk pool is full"))
     }
 
     pub(super) fn reserve(&self) -> Result<(), EngineError> {
-        if self.pending < WORK_CAPACITY {
-            Ok(())
-        } else {
-            Err(busy("session work queue is full"))
-        }
+        (self.pending < WORK_CAPACITY).then_some(()).ok_or_else(|| busy("session work queue is full"))
     }
 }
 
@@ -255,25 +254,26 @@ pub(super) struct VerifyWork {
 }
 
 impl VerifyWork {
-    pub(super) fn chunk(mut self: Box<Self>) -> (Option<Box<Self>>, VerifyStep) {
-        let step = self
-            .cursor
-            .step_chunk(&self.target, &mut self.files, &mut self.buf);
-        (Some(self), step)
-    }
-}
-
-impl VerifyWork {
     pub(super) fn progress(&self) -> f64 {
         self.cursor.progress(&self.target)
     }
+}
+
+pub(super) fn download_free_space(config: &crate::session::EngineConfig) -> i64 {
+    let Some(dir) = config.raw_settings.get("download_dir").and_then(Value::as_str).filter(|p| !p.is_empty()) else {
+        return -1;
+    };
+    crate::session::cmd_torrent::free_space(config, std::path::Path::new(dir))
+        .ok()
+        .and_then(|v| v.get("size_bytes").and_then(Value::as_u64))
+        .map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
 }
 
 impl VerifySlot {
     pub(super) fn progress(&self, id: TorrentId) -> f64 {
         match self {
             Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
-            Self::Paused(pid, _, work) if *pid == id => work.progress().clamp(0.0, 1.0),
+            Self::Paused(pid, _, work) if *pid == id => work.cursor.progress(&work.target).clamp(0.0, 1.0),
             _ => 0.0,
         }
     }
@@ -283,10 +283,7 @@ impl super::SessionActor {
     /// Verify pre-existing files for freshly installed metadata, keeping the start intent.
     pub(super) fn verify_installed(&mut self, id: TorrentId, now: i64) {
         let torrents = &mut self.inbox.state.torrents;
-        let auto = torrents
-            .torrents
-            .get(&id)
-            .map(|e| e.flags.start_when_stable);
+        let auto = torrents.torrents.get(&id).map(|e| e.flags.start_when_stable);
         if torrents.request_verify(id, now).is_ok() {
             if let (Some(auto), Some(e)) = (auto, torrents.torrents.get_mut(&id)) {
                 e.flags.start_when_stable = auto;

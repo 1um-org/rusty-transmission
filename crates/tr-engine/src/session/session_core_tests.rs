@@ -27,7 +27,7 @@ use crate::session::listeners::{
 };
 use crate::session::mediators::DiscoveryMediator;
 use crate::session::on_peer::{PeerBook, PeerControl};
-use crate::session::{Engine, EngineConfig, settings, timers::SessionTimers};
+use crate::session::{Engine, EngineConfig, settings, timers::{MAINTENANCE_INTERVAL, SessionTimers}};
 use crate::torrent::{Torrent, TorrentId, TorrentState, state::TorrentEntry};
 
 #[path = "session_lifecycle_tests.rs"]
@@ -153,12 +153,11 @@ fn settings_reject_mixed_batches_and_save_both_wire_styles() -> TestResult {
 
 #[test]
 fn timers_coalesce_during_delays_and_redraw_utp_jitter() -> TestResult {
-    let clock = ManualClock::new(0);
-    let start = Instant::now();
+    let (clock, start) = (ManualClock::new(0), Instant::now());
     let (tx, _rx) = UdpTx::channel();
     let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(17));
     let mut timers = SessionTimers::new(start, &mut mux)?;
-    assert!((UTP_MIN_TICK..=UTP_MAX_TICK).contains(&(timers.deadline() - start)));
+    assert_eq!(timers.deadline() - start, MAINTENANCE_INTERVAL);
     for (delta, due) in [
         (499, [false, false, false, false]),
         (1, [true, false, false, false]),
@@ -169,21 +168,21 @@ fn timers_coalesce_during_delays_and_redraw_utp_jitter() -> TestResult {
         clock.advance(Duration::from_millis(delta));
         let now = start + Duration::from_millis(u64::try_from(clock.now_millis())?);
         let pulse = timers.advance(now, &mut mux)?;
-        let got = [
-            pulse.maintenance,
-            pulse.rechoke,
-            pulse.peer_info,
-            pulse.save,
-        ];
-        assert_eq!(got, due);
-        let next = timers.deadline() - now;
-        assert!(next <= UTP_MAX_TICK);
-        if due.first().copied() == Some(true) {
-            assert!(next >= UTP_MIN_TICK);
-        }
+        assert_eq!([pulse.maintenance, pulse.rechoke, pulse.peer_info, pulse.save], due);
+        assert!(timers.deadline() - now <= MAINTENANCE_INTERVAL);
         let again = timers.advance(now, &mut mux)?;
         assert!(!again.maintenance && !again.rechoke && !again.peer_info && !again.save);
     }
+    mux.set_enabled(true);
+    let ms = u64::try_from(clock.now_millis())?;
+    mux.connect("127.0.0.1:9999".parse()?, ms)?;
+    let (t0, t1) = (start + Duration::from_millis(ms), start + Duration::from_millis(ms) + UTP_MAX_TICK);
+    timers.sync_utp(t0, &mut mux)?;
+    assert!((UTP_MIN_TICK..=UTP_MAX_TICK).contains(&(timers.deadline() - t0)));
+    timers.advance(t1, &mut mux)?;
+    assert!((UTP_MIN_TICK..=UTP_MAX_TICK).contains(&(timers.deadline() - t1)));
+    timers.advance(t1 + Duration::from_secs(31), &mut mux)?;
+    assert!(mux.connection_count() == 0 && timers.deadline() - (t1 + Duration::from_secs(31)) > UTP_MAX_TICK);
     Ok(())
 }
 

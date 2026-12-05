@@ -33,7 +33,7 @@ pub struct TimerPulse {
 }
 
 pub struct SessionTimers {
-    utp: Instant,
+    utp: Option<Instant>,
     maintenance: Instant,
     peer_tick: Instant,
     rechoke: Instant,
@@ -44,8 +44,11 @@ pub struct SessionTimers {
 
 impl SessionTimers {
     pub fn new(now: Instant, mux: &mut Mux) -> io::Result<Self> {
+        let utp = (mux.connection_count() > 0)
+            .then(|| mux.tick_delay().map(|d| now + d))
+            .transpose()?;
         Ok(Self {
-            utp: now + mux.tick_delay()?,
+            utp,
             maintenance: now + MAINTENANCE_INTERVAL,
             peer_tick: now + PEER_TICK_INTERVAL,
             rechoke: now + RECHOKE_INTERVAL,
@@ -56,12 +59,22 @@ impl SessionTimers {
     }
 
     pub fn deadline(&self) -> Instant {
-        self.utp
-            .min(self.maintenance)
+        let t = self
+            .maintenance
             .min(self.peer_tick)
             .min(self.rechoke)
             .min(self.peer_info)
-            .min(self.save)
+            .min(self.save);
+        self.utp.map_or(t, |u| u.min(t))
+    }
+
+    pub fn sync_utp(&mut self, now: Instant, mux: &mut Mux) -> io::Result<()> {
+        if mux.connection_count() == 0 {
+            self.utp = None;
+        } else if self.utp.is_none() {
+            self.utp = Some(now + mux.tick_delay()?);
+        }
+        Ok(())
     }
 
     pub fn utp_millis(&self, now: Instant) -> u64 {
@@ -70,11 +83,15 @@ impl SessionTimers {
 
     /// Advance all due timers once, even when the reactor has missed several intervals.
     pub fn advance(&mut self, now: Instant, mux: &mut Mux) -> io::Result<TimerPulse> {
-        let utp_events = if self.utp <= now {
-            self.utp = now + mux.tick_delay()?;
+        let utp_events = if self.utp.is_some_and(|u| u <= now) {
             mux.tick(self.utp_millis(now));
-            mux.drain_events()
+            let events = mux.drain_events();
+            self.utp = (mux.connection_count() > 0)
+                .then(|| mux.tick_delay().map(|d| now + d))
+                .transpose()?;
+            events
         } else {
+            self.sync_utp(now, mux)?;
             Vec::new()
         };
         Ok(TimerPulse {

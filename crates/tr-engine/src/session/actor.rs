@@ -85,11 +85,7 @@ impl RemovedLog {
 
     /// Sorted, deduplicated ids removed at or after `cutoff`.
     pub(super) fn since(&self, cutoff: i64) -> Vec<u32> {
-        let mut ids: Vec<u32> = self
-            .by_age
-            .range((cutoff, 0)..)
-            .map(|&(_, id)| id)
-            .collect();
+        let mut ids: Vec<u32> = self.by_age.range((cutoff, 0)..).map(|&(_, id)| id).collect();
         ids.dedup();
         ids
     }
@@ -114,10 +110,8 @@ pub(super) struct SessionActor {
 impl SessionActor {
     fn new(mut inbox: EngineInbox, log: LogRing, lock: ConfigLock) -> Result<Self, EngineError> {
         let mut work = Work::new();
-        let dns = work
-            .dns
-            .as_mut()
-            .ok_or_else(|| busy("DNS/process pool is unavailable"))?;
+        work.free_space = actor_work::download_free_space(&inbox.config);
+        let dns = work.dns.as_mut().ok_or_else(|| busy("DNS/process pool is unavailable"))?;
         let network = Network::start(&inbox.config, &inbox.state, &inbox.seams, dns)?;
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
@@ -142,6 +136,10 @@ impl SessionActor {
         let timer = sleep_until(armed);
         tokio::pin!(timer);
         loop {
+            if let Err(error) = self.network.timers.sync_utp(Instant::now(), &mut self.network.utp) {
+                self.inbox.failure.send_replace(Some(error.to_string()));
+                break;
+            }
             let target = self.next_deadline();
             if target != armed {
                 armed = target;
@@ -209,14 +207,11 @@ impl SessionActor {
             Completion::Space(reply, result) => drop(reply.send(result)),
             Completion::Upload(peer, request, result) => self.finish_upload(peer, request, result),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
-            Completion::ResolvedTracker(done) if !self.work.closing => {
-                self.start_udp_tracker(*done)
-            }
-            Completion::Verify(_) | Completion::ResolvedTracker(_) => {}
-            Completion::VerifiedPaths(id) => {
-                self.work.close_torrent_files(id);
-                self.invalidate_layout(id);
-            }
+            Completion::ResolvedTracker(done) if !self.work.closing => self.start_udp_tracker(*done),
+            Completion::Verify(done) => self.work.cancel_verify(done.id),
+            Completion::ResolvedTracker(_) => {}
+            Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
+            Completion::FreeSpaceRefresh(bytes) => self.work.free_space = bytes,
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
         }
     }
@@ -238,7 +233,6 @@ impl SessionActor {
             dns.pump();
         }
         while self.work.tasks.try_join_next().is_some() {}
-        self.pump_http();
         self.pump_uploads();
         self.network.reap();
         self.retry_completed_metadata();
@@ -246,19 +240,19 @@ impl SessionActor {
             self.maintenance(now)?;
         }
         if pulse.peer_tick {
+            super::timers::apply_alt_speed_schedule(&mut self.inbox);
             self.tick_peers_now();
         }
         if pulse.rechoke {
             self.rechoke();
         }
         if pulse.peer_info {
-            super::timers::apply_alt_speed_schedule(&mut self.inbox);
+            self.work.refresh_free_space(&self.inbox.config);
+            self.work.prune_idle(&mut self.inbox.state.open_files);
             self.announce_dht();
             self.touch_view();
         }
-        if pulse.save
-            && let Err(e) = self.save_state(&mut None)
-        {
+        if pulse.save && let Err(e) = self.save_state(&mut None) {
             log::warn!("Periodic session save failed: {e}");
         }
         Ok(())
@@ -274,8 +268,7 @@ impl SessionActor {
 
     fn publish(&mut self, event: super::EngineEvent) {
         let now = self.inbox.seams.clock.now_unix();
-        self.removed
-            .prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
+        self.removed.prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
         if let super::EngineEvent::TorrentRemoved(id) = event {
             self.removed.push(id, now);
             let tid = crate::torrent::TorrentId(id.into());
