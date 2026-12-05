@@ -204,6 +204,9 @@ struct TorrentNode {
     priority: Priority,
     group: Option<usize>,
     bands: Bands,
+    webseed: bool,
+    webseed_allowance: u64,
+    webseed_epoch: u64,
 }
 
 #[derive(Clone, Debug)]

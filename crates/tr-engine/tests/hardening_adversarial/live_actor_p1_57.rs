@@ -9,7 +9,8 @@ use tr_engine::{ClockMode, EngineHandle, ManualClock};
 
 use super::{
     LIVE_BLOCK as BLOCK, LIVE_WAIT as WAIT, LiveMsg as Msg, TestResult, live_add as add,
-    live_boot as boot, live_dial as dial, live_free_port as free_port, live_next as next,
+    live_boot as boot, live_boot_dual as boot_dual, live_dial as dial, live_dial_host as dial_host,
+    live_free_dual_port as free_dual_port, live_free_port as free_port, live_next as next,
     live_poll as poll, live_send as send, live_wait_u64 as wait_u,
 };
 
@@ -80,9 +81,9 @@ async fn outbound_backpressure_flushes_without_stalling() -> TestResult {
 
 #[tokio::test(flavor = "current_thread")]
 async fn upload_credit_backpressure_and_zero_upload_limit_non_deadlock() -> TestResult {
-    let port = free_port().await?;
+    let port = free_dual_port().await?;
     let up0 = r#","encryption":"allowed","speed_limit_up":0,"speed_limit_up_enabled":true"#;
-    let (tmp, engine) = boot(port, up0, ClockMode::System).await?;
+    let (tmp, engine) = boot_dual(port, up0, ClockMode::System).await?;
     let h = engine.handle();
     let dl: Vec<u8> = (0..2 * BLOCK).map(|i| (i % 251) as u8).collect();
     let ds: Vec<u8> = (0..32 * BLOCK).map(|i| ((i * 7) % 251) as u8).collect();
@@ -118,16 +119,13 @@ async fn upload_credit_backpressure_and_zero_upload_limit_non_deadlock() -> Test
 
     h.session_set(json::parse(br#"{"speed_limit_up_enabled":false}"#)?)
         .await?;
-    fs::write(tmp.0.join("d/s1.bin"), &ds)?;
-    fs::write(tmp.0.join("d/s2.bin"), &ds)?;
-    let (id_s1, hash_s1) = add(&h, &tmp.0, "s1.bin", &ds, "").await?;
-    let (id_s2, hash_s2) = add(&h, &tmp.0, "s2.bin", &ds, "").await?;
-    wait_u(&h, id_s1, "status", 6).await?;
-    wait_u(&h, id_s2, "status", 6).await?;
+    fs::write(tmp.0.join("d/s.bin"), &ds)?;
+    let (id_s, hash_s) = add(&h, &tmp.0, "s.bin", &ds, "").await?;
+    wait_u(&h, id_s, "status", 6).await?;
     let intr = [BtMsg::Interested];
     let (mut slow, mut fast) = tokio::try_join!(
-        dial(port, hash_s1, 5, false, &intr),
-        dial(port, hash_s2, 6, false, &intr),
+        dial_host("127.0.0.1", port, hash_s, 5, false, &intr),
+        dial_host("::1", port, hash_s, 6, false, &intr),
     )?;
     let (mut sb, mut fb) = (Vec::new(), Vec::new());
     timeout(WAIT, async {

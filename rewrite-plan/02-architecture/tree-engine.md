@@ -291,8 +291,8 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_flush.rs` | W2 shutdown unflushed bit cleanup | W5 | 38 |
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
-| **H3 & Step C (`100` files)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W2-W5** | **11834** |
-| **Total (`363`)** | **212 src + 62 unit + 89 integ (`task-dag.json`)** | **W2–W6** | **59,379** |
+| **H3 & Step C (`101` files)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W2-W5** | **11935** |
+| **Total (`364`)** | **213 src + 62 unit + 89 integ (`task-dag.json`)** | **W2–W6** | **59,480** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match

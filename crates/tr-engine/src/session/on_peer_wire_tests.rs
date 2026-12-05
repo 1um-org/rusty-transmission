@@ -213,3 +213,43 @@ fn dnd_endgame_cancels_and_empty_pex_diff_preserves_last_sent()
     drop((ch1, c2, c3));
     Ok(())
 }
+
+#[test]
+fn request_downloads_keeps_tracking_when_mailbox_backpressures()
+-> Result<(), Box<dyn std::error::Error>> {
+    let tid = TorrentId(1);
+    let entry = make_entry(tid, 32_768, 0, false)?;
+    let (mut book, mut mgr, mut bw, mut pool) = (
+        PeerBook::default(),
+        PeerManager::new(10, FamilyPolicy::V4Only),
+        BandwidthTree::default(),
+        BlockPool::new(),
+    );
+    let mut ch = add_peer(&mut book, tid, 1, 2, entry.torrent.blocks)?;
+    let pid = PeerConnectionId(1);
+    let mailbox = book.mailbox(pid).ok_or("missing mailbox")?.clone();
+    while mailbox
+        .try_send(crate::peer::PeerIoCommand::ReadAllowance(1))
+        .is_ok()
+    {}
+    let mut ctrl = PeerControl {
+        manager: &mut mgr,
+        bandwidth: &mut bw,
+        pool: &mut pool,
+    };
+    let req = BlockRequest {
+        piece: 0,
+        offset: 0,
+        length: 16_384,
+    };
+    assert!(book.request_downloads(&mut ctrl, pid, &[req], WireOptions::default(), 100)?);
+    let peer = book
+        .get(pid)
+        .ok_or("peer dropped on transient backpressure")?;
+    assert!(peer.pieces.is_pending(&req));
+    assert!(!peer.outbound.is_empty());
+    // Duplicate attempt while queued is ignored rather than re-sending over the wire.
+    assert!(!book.request_downloads(&mut ctrl, pid, &[req], WireOptions::default(), 101)?);
+    while ch.commands.try_recv().is_ok() {}
+    Ok(())
+}

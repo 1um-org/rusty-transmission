@@ -1,5 +1,5 @@
 use super::*;
-use crate::bandwidth::{Limits, TorrentBandwidth};
+use crate::bandwidth::{Limits, PeerKey, TorrentBandwidth};
 use crate::session::timers::WebseedState;
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::{Torrent, TorrentId, TorrentState};
@@ -126,4 +126,55 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
     assert!(task.is_some());
     let Some(task) = task else { return };
     assert_eq!(task.blocks.len(), 1);
+}
+
+#[test]
+fn capped_webseed_shares_with_peer_and_respects_pause_and_unlimited_fast_path() {
+    let mut tree = BandwidthTree::default();
+    let key = TorrentKey(99);
+    tree.put_torrent(key, TorrentBandwidth::default());
+    tree.set_torrent_webseed(key, true);
+    assert!(tree.set_peer_torrent(PeerKey(1), key));
+    assert!(!tree.has_any_active_limit());
+
+    let mut rng = crate::seams::RngMode::Seeded(11);
+    let unlimited = tree.grant_pulse(Direction::Download, 500, &mut rng);
+    assert_eq!(unlimited.len(), 1);
+    assert_eq!(unlimited.first().map(|g| g.bytes), Some(u64::MAX));
+
+    // 1 MiB/s download cap + 1 hungry peer + active webseed over 4 pulses (2s).
+    let cap_bps = 1_048_576u64;
+    let pulse_cap = cap_bps * 500 / 1000;
+    tree.session.download = Some(cap_bps);
+    assert!(tree.has_any_active_limit());
+    let (mut peer_total, mut ws_total) = (0u64, 0u64);
+    for pulse in 0..4 {
+        let grants = tree.grant_pulse(Direction::Download, 500, &mut rng);
+        let peer_bytes: u64 = grants.iter().map(|g| g.bytes).sum();
+        let ws_cap = tree.webseed_capacity(key, 524_288, 16_384);
+        assert!(peer_bytes + ws_cap <= pulse_cap);
+        let res = tree.reserve_webseed_limited(key, ws_cap, 16_384);
+        let ws_bytes = res.bytes();
+        assert!(peer_bytes + ws_bytes <= pulse_cap);
+        peer_total += peer_bytes;
+        ws_total += ws_bytes;
+        tree.finish_webseed(res, ws_bytes, (pulse + 1) * 500);
+    }
+    assert!(ws_total / 2 >= 400 * 1024, "ws_total={ws_total}");
+    assert!(peer_total + ws_total <= cap_bps * 2);
+
+    // Peerless webseed gets 100% of cap; 0 B/s pauses; toggling back to unlimited clears once.
+    tree.remove_peer(PeerKey(1));
+    let grants = tree.grant_pulse(Direction::Download, 500, &mut rng);
+    assert!(grants.is_empty());
+    assert_eq!(tree.webseed_capacity(key, pulse_cap, 16_384), pulse_cap);
+
+    tree.session.download = Some(0);
+    let _ = tree.grant_pulse(Direction::Download, 500, &mut rng);
+    assert_eq!(tree.webseed_capacity(key, 16_384, 16_384), 0);
+
+    tree.session.download = None;
+    assert!(tree.has_any_active_limit());
+    let _ = tree.grant_pulse(Direction::Download, 500, &mut rng);
+    assert!(!tree.has_any_active_limit());
 }

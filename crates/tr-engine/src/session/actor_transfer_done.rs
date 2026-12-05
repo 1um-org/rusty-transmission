@@ -3,16 +3,17 @@
 use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::cache::{BLOCK_SIZE, POOL_CEILING_BYTES};
 use crate::error::EngineError;
+use crate::session::actor::actor_verify::post::{verified_completeness, will_be_complete};
 use crate::session::cmd_torrent::CompleteMove;
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::run_done_hook;
 use crate::session::scripts::CheckedPiece;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{
-    Completeness, CompletionAction, CompletionCheck, completeness, recheck_completeness,
+    Completeness, CompletionAction, CompletionCheck, recheck_completeness,
 };
 use crate::torrent::state::{TorrentEntry, apply_file_stamps, record_file_stamp};
-use crate::torrent::storage_loc::{file_subpath, file_wanted};
+use crate::torrent::storage_loc::file_subpath;
 use std::path::{Path, PathBuf};
 
 use super::{SessionActor, WireDiskDone};
@@ -60,16 +61,15 @@ impl SessionActor {
                         relocated = true;
                     }
                     Some(Err(err)) => {
-                        for (f, stamp) in item.file_stamps {
-                            record_file_stamp(entry, f, stamp);
-                        }
+                        item.file_stamps
+                            .into_iter()
+                            .for_each(|(f, s)| record_file_stamp(entry, f, s));
                         move_fault = Some(err);
                     }
-                    None => {
-                        for (f, stamp) in item.file_stamps {
-                            record_file_stamp(entry, f, stamp);
-                        }
-                    }
+                    None => item
+                        .file_stamps
+                        .into_iter()
+                        .for_each(|(f, s)| record_file_stamp(entry, f, s)),
                 }
             }
             self.commit_pieces(id, pieces, move_fault.is_none());
@@ -98,12 +98,22 @@ impl SessionActor {
     }
 
     fn commit_pieces(&mut self, id: TorrentId, pieces: Vec<CheckedPiece>, hook: bool) {
-        let before = self.inbox.state.torrents.torrents.get(&id);
-        let before = before.map(verified_completeness);
+        let before = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .map(verified_completeness);
         let any = !pieces.is_empty();
         pieces.into_iter().for_each(|p| self.commit_piece(p));
-        let after = self.inbox.state.torrents.torrents.get(&id);
-        let after = after.map(verified_completeness);
+        let after = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .map(verified_completeness);
         if any
             && let (Some(p), Some(c)) = (before, after)
             && c != p
@@ -155,10 +165,19 @@ impl SessionActor {
             return;
         };
         let r = &entry.resume;
-        let dl = downloaded_override.or(r.downloaded).unwrap_or(0);
-        let dir = r.incomplete_dir.as_deref().or(r.download_dir.as_deref());
-        let dir = dir.unwrap_or_default().to_owned();
-        let had_done = r.done_date.is_some();
+        let (dl, had_done) = (
+            downloaded_override.or(r.downloaded).unwrap_or(0),
+            r.done_date.is_some(),
+        );
+        let dir = r
+            .incomplete_dir
+            .as_deref()
+            .or(r.download_dir.as_deref())
+            .unwrap_or_default()
+            .to_owned();
+        let (hash, mut move_to, mut run_hook, mut announce) =
+            (entry.torrent.info_hash, None, false, false);
+        let ok = allow_done_hook && entry.flags.local_error.is_none();
         let check = CompletionCheck {
             previous,
             verify_when_complete: false,
@@ -167,8 +186,6 @@ impl SessionActor {
             current_dir: Path::new(&dir),
             now,
         };
-        let (hash, mut move_to, mut run_hook) = (entry.torrent.info_hash, None, false);
-        let ok = allow_done_hook && entry.flags.local_error.is_none();
         let actions = recheck_completeness(entry, check);
         if !ok && !had_done {
             entry.resume.done_date = None;
@@ -179,31 +196,40 @@ impl SessionActor {
                     self.work.close_torrent_files(id);
                     self.create_empty_files_on_done(id);
                 }
-                CompletionAction::AnnounceCompleted => self
-                    .network
-                    .discovery
-                    .announcer
-                    .queue_event(hash, AnnounceEvent::Completed, now),
+                CompletionAction::AnnounceCompleted => announce = ok,
                 CompletionAction::RunDoneHook if ok && !had_done => run_hook = true,
                 CompletionAction::MoveTo(dest) if ok => move_to = Some(dest),
                 _ => {}
             }
         }
-        if let Some(dest) = move_to {
-            if !self.finish_completion_move(id, hash, dest, run_hook)
-                && !had_done
-                && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
-            {
-                e.resume.done_date = None;
-            }
-        } else if run_hook
+        let moved = move_to
+            .as_ref()
+            .is_none_or(|d| self.finish_completion_move(id, hash, d.clone(), run_hook));
+        if !moved
+            && !had_done
+            && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
+        {
+            e.resume.done_date = None;
+        } else if announce {
+            self.network
+                .discovery
+                .announcer
+                .queue_event(hash, AnnounceEvent::Completed, now);
+        }
+        if move_to.is_none()
+            && run_hook
             && let (Some(dns), Some(e)) = (
                 self.work.dns.as_mut(),
                 self.inbox.state.torrents.torrents.get(&id),
             )
         {
-            let (cfg, seams) = (&self.inbox.config, &self.inbox.seams);
-            let _ = run_done_hook(dns, cfg, seams, e, Path::new(&dir));
+            let _ = run_done_hook(
+                dns,
+                &self.inbox.config,
+                &self.inbox.seams,
+                e,
+                Path::new(&dir),
+            );
         }
         self.touch_view();
     }
@@ -220,17 +246,16 @@ impl SessionActor {
         self.work.pending_pieces.remove(&id);
         let state = &mut self.inbox.state;
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();
-        for (_, data) in writes {
-            state.blocks.reclaim(data);
-        }
+        writes
+            .into_iter()
+            .for_each(|(_, d)| state.blocks.reclaim(d));
         for (block, data) in state.cache.take_torrent_blocks(id.0) {
             lost.push(block);
             state.blocks.reclaim(data);
         }
         if let Some(entry) = state.torrents.torrents.get_mut(&id) {
-            for block in lost {
-                entry.torrent.completed_blocks.set(block as usize, false);
-            }
+            lost.into_iter()
+                .for_each(|b| entry.torrent.completed_blocks.set(b as usize, false));
             record_io_fault(entry, fault, &error.to_string(), now);
             entry.flags.mark_dirty(&mut entry.torrent);
             entry.torrent.mark_changed(now);
@@ -242,57 +267,17 @@ impl SessionActor {
     fn refill_idle_peers(&mut self) {
         let low = (1024 / self.network.peers_by_id.len().max(1)).clamp(6, 16) / 2;
         let (opts, now, book) = (self.wire_options(), self.now_utp(), &self.network.book);
-        let mut idle = Vec::new();
-        for (&p, &t) in &self.network.peers_by_id {
-            if book
-                .get(p)
-                .is_some_and(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
-            {
-                idle.push((p, t));
-            }
-        }
+        let idle: Vec<_> = self
+            .network
+            .peers_by_id
+            .iter()
+            .filter_map(|(&p, &t)| {
+                book.get(p)
+                    .filter(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
+                    .map(|_| (p, t))
+            })
+            .collect();
         idle.into_iter()
             .for_each(|(p, t)| self.refill_peer(p, t, opts, now));
     }
-}
-
-pub(in crate::session) fn verified_completeness(entry: &TorrentEntry) -> Completeness {
-    let t = &entry.torrent;
-    let Some(map) = &t.file_pieces else {
-        return Completeness::Leech;
-    };
-    if t.blocks.piece_count() == 0 || t.checked_pieces.has_all() {
-        return Completeness::Seed;
-    }
-    for f in (0..map.file_count()).filter(|&f| file_wanted(entry, f)) {
-        if map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
-            && let Some(s) = map.piece_span_for_file(f)
-            && !(s.begin..s.end).all(|p| t.checked_pieces.test(p as usize))
-        {
-            return Completeness::Leech;
-        }
-    }
-    Completeness::PartialSeed
-}
-fn will_be_complete(entry: &TorrentEntry, pieces: &[u32]) -> bool {
-    let Some(map) = entry.torrent.file_pieces.as_ref() else {
-        return false;
-    };
-    let (t, count) = (&entry.torrent, entry.torrent.blocks.piece_count() as usize);
-    if entry.resume.dnd.is_empty() {
-        if pieces.len() < count.saturating_sub(t.checked_pieces.count()) {
-            return false;
-        }
-    } else if completeness(entry) == Completeness::Leech {
-        return false;
-    }
-    (0..map.file_count())
-        .filter(|&f| {
-            file_wanted(entry, f) && map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
-        })
-        .all(|f| {
-            map.piece_span_for_file(f).is_none_or(|s| {
-                (s.begin..s.end).all(|p| t.checked_pieces.test(p as usize) || pieces.contains(&p))
-            })
-        })
 }

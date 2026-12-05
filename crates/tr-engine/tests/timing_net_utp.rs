@@ -22,7 +22,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 #[path = "hardening_adversarial/utp_pair.rs"]
 mod utp_pair;
 
-use utp_pair::{Node, connect, step, transfer};
+use utp_pair::{Node, connect, transfer};
 
 struct Hooks(mpsc::Sender<(SocketAddr, Vec<u8>)>);
 
@@ -116,25 +116,16 @@ fn forty_eight_streams_respect_budget_without_dropping_healthy_peer() -> TestRes
     let mut server = Node::new(21, "127.0.0.1:7301")?;
     let mut client = Node::new(22, "127.0.0.1:7302")?;
     let (out, mut inc) = connect(&mut client, &mut server)?;
-    let mut idle = Vec::new();
+    let (mut streams, mut peers) = (
+        Vec::with_capacity(STREAMS - 1),
+        Vec::with_capacity(STREAMS - 1),
+    );
     for _ in 1..STREAMS {
-        client.mux.connect(server.addr, 300)?;
-    }
-    for now in 301..600 {
-        step(&mut client, &mut server, now)?;
-        idle.extend(client.mux.drain_events());
-        if server.mux.connection_count() == STREAMS {
-            break;
-        }
+        let (c, s) = connect(&mut client, &mut server)?;
+        streams.push(c);
+        peers.push(s);
     }
     assert_eq!(server.mux.connection_count(), STREAMS);
-    let streams: Vec<_> = idle
-        .into_iter()
-        .filter_map(|event| match event {
-            UtpEvent::Connected { stream, .. } => Some(stream),
-            _ => None,
-        })
-        .collect();
     let junk = bytes::Bytes::from(vec![0x5A; 16 * 1024]);
     for stream in &streams {
         for _ in 0..16 {

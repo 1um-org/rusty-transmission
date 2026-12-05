@@ -2,12 +2,12 @@
 
 use std::path::PathBuf;
 
+use super::verified_completeness;
 use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_layout::create_empty_files;
-use crate::session::actor::actor_transfer::done::verified_completeness;
 use crate::session::actor::actor_work::{Completion, VerifiedPathsDone};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::settings;
@@ -133,17 +133,22 @@ impl SessionActor {
             return;
         }
         let move_dest = self.stranded_move_dest(id);
-        if let Some(prev) = pending_move.filter(|_| move_dest.is_some()) {
+        let ready_dest = move_dest.as_ref().filter(|(_, _, busy)| !busy);
+        if let Some(prev) = pending_move.filter(|_| ready_dest.is_some()) {
             self.recheck_after_commit(id, prev, true, Some(0));
-            if let Some((hash, dest)) = self.stranded_move_dest(id) {
+            if let Some((hash, dest, false)) = self.stranded_move_dest(id) {
                 self.finish_completion_move(id, hash, dest, false);
             }
         } else if done.finished {
             self.recheck_after_verify(id, done.now);
-            if let Some((hash, dest)) = move_dest {
-                self.finish_completion_move(id, hash, dest, false);
+            if let Some((hash, dest, busy)) = move_dest {
+                if busy {
+                    self.finish_move_defer(id, false, true);
+                } else {
+                    self.finish_completion_move(id, hash, dest, false);
+                }
             }
-        } else if let Some((hash, dest)) = move_dest.filter(|_| {
+        } else if let Some((hash, dest, busy)) = move_dest.filter(|_| {
             self.inbox
                 .state
                 .torrents
@@ -151,7 +156,11 @@ impl SessionActor {
                 .get(&id)
                 .is_some_and(|e| e.resume.done_date.is_some())
         }) {
-            self.finish_completion_move(id, hash, dest, false);
+            if busy {
+                self.finish_move_defer(id, false, true);
+            } else {
+                self.finish_completion_move(id, hash, dest, false);
+            }
         }
         self.invalidate_layout(id);
         if self.work.pending_pieces.contains_key(&id) {
@@ -160,11 +169,8 @@ impl SessionActor {
         self.touch_view();
     }
 
-    fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf)> {
-        if self.work.pending_move_torrents.contains(&id)
-            || self.work.retry_moves.contains_key(&id)
-            || self.work.pending_pieces.contains_key(&id)
-            || self.inbox.state.cache.has_torrent_blocks(id.0)
+    fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf, bool)> {
+        if self.work.pending_move_torrents.contains(&id) || self.work.retry_moves.contains_key(&id)
         {
             return None;
         }
@@ -178,10 +184,12 @@ impl SessionActor {
             .incomplete_dir
             .as_deref()
             .filter(|i| !i.is_empty())?;
+        let busy = self.work.pending_pieces.contains_key(&id)
+            || self.inbox.state.cache.has_torrent_blocks(id.0);
         (!matches!(e.torrent.state, TorrentState::Relocating(_))
             && verified_completeness(e) != Completeness::Leech
             && !paths_equal(inc, dl))
-        .then(|| (e.torrent.info_hash, PathBuf::from(dl)))
+        .then(|| (e.torrent.info_hash, PathBuf::from(dl), busy))
     }
 }
 

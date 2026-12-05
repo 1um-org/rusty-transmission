@@ -4,7 +4,7 @@ use super::{Completion, SessionActor, accepts_wire};
 use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
 use crate::error::EngineError;
 use crate::seams::{EngineSeams, HookInvocation, PrivacyProfile, VERSION, load_local_zone};
-use crate::session::actor::actor_transfer::done::verified_completeness;
+use crate::session::actor::actor_verify::post::verified_completeness;
 use crate::session::on_io::{ReadyLayout, layout_spec_with, resolve_layout};
 use crate::session::{EngineConfig, EngineEvent, on_peer::effective_peer_limit};
 use crate::torrent::completion::Completeness;

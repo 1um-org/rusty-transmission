@@ -149,8 +149,18 @@ fn cases_1_2_seed_missing_or_empty_settings_at_mode_0600() -> TestResult {
         let config = Config::new(case)?;
         if empty {
             fs::write(config.primary(), [])?;
+            let child = command()
+                .args(["-f", "-g"])
+                .arg(&config.0)
+                .arg("-r")
+                .arg(format!("unix:{}", config.0.join("rpc").display()))
+                .output()?;
+            assert_eq!(child.status.code(), Some(1));
+            assert!(String::from_utf8(child.stderr)?.contains("corrupt"));
+            assert!(fs::read(config.primary())?.is_empty());
+        } else {
+            config.check_started()?;
         }
-        config.check_started()?;
         let lock = acquire_config_lock(&config.0)?;
         assert_eq!(
             recover_settings_backup(&config.0, &lock, PROFILE)?,
@@ -159,6 +169,10 @@ fn cases_1_2_seed_missing_or_empty_settings_at_mode_0600() -> TestResult {
         write_settings_atomic(&config.0, &lock, PROFILE, NEW, true)?;
         assert_eq!(fs::read(config.primary())?, NEW);
         assert_eq!(fs::metadata(config.primary())?.mode() & 0o777, 0o600);
+        drop(lock);
+        if empty {
+            config.check_started()?;
+        }
     }
     Ok(())
 }

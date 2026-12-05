@@ -117,12 +117,15 @@ pub(crate) fn accepts_wire(entry: &crate::torrent::state::TorrentEntry) -> bool 
     entry.torrent.state == TorrentState::Running && !entry.flags.is_deleting
 }
 
-/// Per-peer `(read, write)` ceilings from one allocation pass.
+/// Per-peer `(read, write)` ceilings from one allocation pass, or `None` when unlimited.
 pub(crate) fn collect_grants(
     state: &mut StartupState,
     rng: &mut crate::seams::RngMode,
-) -> std::collections::BTreeMap<u64, (u64, u64)> {
-    collect_grants_tree(&mut state.bandwidth, rng)
+) -> Option<std::collections::BTreeMap<u64, (u64, u64)>> {
+    state
+        .bandwidth
+        .has_any_active_limit()
+        .then(|| collect_grants_tree(&mut state.bandwidth, rng))
 }
 
 fn collect_grants_tree(

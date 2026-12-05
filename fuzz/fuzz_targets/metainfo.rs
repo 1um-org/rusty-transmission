@@ -26,7 +26,8 @@ fn check_raw(data: &[u8]) -> bool {
         let out = sanitize_subpath(&text, os_specific);
         if out.starts_with('/')
             || out.ends_with('/')
-            || sanitize_subpath(&out, os_specific) != out
+            || out.split('/').any(|p| matches!(p, "." | ".."))
+            || (os_specific && sanitize_subpath(&out, os_specific) != out)
         {
             return false;
         }

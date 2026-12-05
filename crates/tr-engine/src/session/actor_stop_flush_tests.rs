@@ -12,7 +12,7 @@ use tr_codec::metainfo::TorrentMetainfo;
 #[path = "actor_stop_move_tests.rs"]
 mod move_tests;
 
-use super::Dir;
+use super::{Dir, add};
 pub(super) use super::{TestResult, actor, meta};
 use crate::seams::ManualClock;
 use crate::session::TorrentAction;
@@ -20,7 +20,7 @@ use crate::session::actor::SessionActor;
 use crate::torrent::TorrentId;
 use crate::torrent::TorrentState;
 use crate::torrent::lifecycle::AddTorrentParams;
-use crate::view::{TorrentGetId, TorrentGetIds};
+use crate::view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetReq};
 
 const TAG: u8 = 9;
 
@@ -42,6 +42,10 @@ fn flush_in_flight(actor: &mut SessionActor, dir: &Dir, data: &[u8]) -> TestResu
     state
         .cache
         .insert_block(&mut state.blocks, id.0, 0, Bytes::copy_from_slice(data))?;
+    crate::session::on_io::on_block_received(
+        state.torrents.torrents.get_mut(&id).ok_or("entry")?,
+        0,
+    )?;
     actor.stage_pieces(id, vec![0])?;
     actor.flush_wire_disk_if_needed(true);
     assert!(
@@ -181,5 +185,36 @@ async fn other_controls_during_flush() -> TestResult {
     );
     deliver_flush(&mut actor).await?;
     actor.with_context(|c| c.action(&sel, TorrentAction::Verify))?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn runtime_fields_are_wired_for_idle_torrent() -> TestResult {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _dir) = actor(&clock)?;
+    add(&mut actor, 1, &[16_384, 16_384], 1)?;
+    let fields = [
+        "peers",
+        "tracker_stats",
+        "availability",
+        "error_string",
+        "desired_available",
+        "manual_announce_time",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let get = TorrentGetReq {
+        ids: TorrentGetIds::All,
+        fields,
+        format: TorrentGetFormat::Object,
+    };
+    let page = actor.torrent_get(&get, TorrentGetMode::SyncSnapshot)?;
+    let row = page.rows.first().ok_or("row")?;
+    assert_eq!(row.get("peers"), Some(&Value::Array(Vec::new())));
+    assert_eq!(row.get("availability"), Some(&Value::from(vec![0, 0])));
+    assert_eq!(row.get("desired_available"), Some(&Value::from(0u64)));
+    assert_eq!(row.get("manual_announce_time"), Some(&Value::from(0i64)));
+    assert_eq!(row.get("error_string"), Some(&Value::from("")));
     Ok(())
 }

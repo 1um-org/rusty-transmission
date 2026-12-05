@@ -27,7 +27,7 @@ use super::{
 };
 
 #[path = "actor_verify_post.rs"]
-mod post;
+pub(super) mod post;
 
 impl SessionActor {
     pub(super) fn serve_metadata(

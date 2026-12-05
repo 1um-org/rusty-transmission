@@ -197,13 +197,17 @@ impl PeerBook {
             offset: request.offset,
             length: request.length,
         };
-        let accepted = self.queue(control, id, msg, options, now);
-        if !matches!(accepted, Ok(true))
-            && let Some(peer) = self.peers.get_mut(&id)
-        {
+        let queued = peer
+            .outbound
+            .enqueue(&peer.wire, &mut self.credit, options, msg);
+        if matches!(queued, Ok(QueueStatus::Queued)) {
+            let flushed = self.flush(control, id, options, now);
+            return Ok(flushed || self.peers.contains_key(&id));
+        }
+        if let Some(peer) = self.peers.get_mut(&id) {
             peer.pieces.cancel(request);
         }
-        accepted
+        queued.map(|_| false).map_err(Into::into)
     }
 
     pub fn request_downloads(
@@ -227,8 +231,9 @@ impl PeerBook {
             return Ok(false);
         }
         let queued = peer.outbound.enqueue_requests(&mut self.credit, &tracked);
-        if matches!(queued, Ok(QueueStatus::Queued)) && self.flush(control, id, options, now) {
-            return Ok(true);
+        if matches!(queued, Ok(QueueStatus::Queued)) {
+            let flushed = self.flush(control, id, options, now);
+            return Ok(flushed || self.peers.contains_key(&id));
         }
         if let Some(peer) = self.peers.get_mut(&id) {
             for req in tracked {

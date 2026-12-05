@@ -63,6 +63,23 @@ async fn live_boot(
     extra: &str,
     clock: ClockMode,
 ) -> TestResult<(magnet::TempDir, Engine)> {
+    live_boot_v6(port, "", extra, clock).await
+}
+
+async fn live_boot_dual(
+    port: u16,
+    extra: &str,
+    clock: ClockMode,
+) -> TestResult<(magnet::TempDir, Engine)> {
+    live_boot_v6(port, "::1", extra, clock).await
+}
+
+async fn live_boot_v6(
+    port: u16,
+    v6: &str,
+    extra: &str,
+    clock: ClockMode,
+) -> TestResult<(magnet::TempDir, Engine)> {
     let tmp = magnet::TempDir::new()?;
     let (cd, dd) = (tmp.0.join("c"), tmp.0.join("d"));
     fs::create_dir_all(&cd)?;
@@ -70,7 +87,7 @@ async fn live_boot(
     let env = EnvMode::Fixed(Default::default());
     let roots = StorageRoots::new(&dd, None, None, &env)?.with_config_dir(&cd)?;
     let raw = format!(
-        r#"{{"download_dir":{:?},"peer_port":{port},"bind_address_ipv4":"127.0.0.1","bind_address_ipv6":"","dht_enabled":false,"lpd_enabled":false,"port_forwarding_enabled":false,"utp_enabled":false{extra}}}"#,
+        r#"{{"download_dir":{:?},"peer_port":{port},"bind_address_ipv4":"127.0.0.1","bind_address_ipv6":{v6:?},"dht_enabled":false,"lpd_enabled":false,"port_forwarding_enabled":false,"utp_enabled":false{extra}}}"#,
         dd.to_string_lossy()
     );
     let cfg = EngineConfig {
@@ -178,7 +195,18 @@ async fn live_dial(
     fext: bool,
     init: &[BtMsg<'_>],
 ) -> TestResult<TcpStream> {
-    let mut s = TcpStream::connect(("127.0.0.1", port)).await?;
+    live_dial_host("127.0.0.1", port, hash, tag, fext, init).await
+}
+
+async fn live_dial_host(
+    host: &str,
+    port: u16,
+    hash: InfoHash,
+    tag: u8,
+    fext: bool,
+    init: &[BtMsg<'_>],
+) -> TestResult<TcpStream> {
+    let mut s = TcpStream::connect((host, port)).await?;
     let fl = BtHandshakeFlags {
         ltep: false,
         fext,
@@ -237,4 +265,15 @@ async fn live_next(s: &mut TcpStream, buf: &mut Vec<u8>, pieces: usize) -> TestR
 
 async fn live_free_port() -> TestResult<u16> {
     Ok(TcpListener::bind("127.0.0.1:0").await?.local_addr()?.port())
+}
+
+async fn live_free_dual_port() -> TestResult<u16> {
+    for _ in 0..16 {
+        let v4 = TcpListener::bind("127.0.0.1:0").await?;
+        let port = v4.local_addr()?.port();
+        if TcpListener::bind(("::1", port)).await.is_ok() {
+            return Ok(port);
+        }
+    }
+    Err("no dual-stack loopback port".into())
 }

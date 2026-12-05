@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 621,
-    "loc_budget": 102144,
+    "rs_files": 622,
+    "loc_budget": 102245,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1118,6 +1118,10 @@
         {
           "path": "crates/tr-engine/src/bandwidth/bandwidth_schedule_tests.rs",
           "loc": 130
+        },
+        {
+          "path": "crates/tr-engine/src/bandwidth/limiter/band.rs",
+          "loc": 101
         },
         {
           "path": "crates/tr-engine/src/bandwidth/limiter/webseed.rs",

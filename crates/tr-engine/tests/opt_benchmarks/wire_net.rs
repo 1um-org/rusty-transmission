@@ -186,7 +186,8 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
             }
         }
     })
-    .await?;
+    .await
+    .map_err(|_| "tcp timeout")?;
     assert_eq!(got, payload.as_ref());
     let _ = (
         w_mb.try_send(PeerIoCommand::Close),
@@ -197,8 +198,8 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
     let ((la, mut lm, mut lc, mut lr), (ra, mut rm, mut rc, mut rr)) =
         (bind_udp(1, &mut sock_tasks)?, bind_udp(2, &mut sock_tasks)?);
     lm.connect(ra, 1)?;
-    let (mut ls, mut rs, start): (Option<UtpStream>, Option<UtpStream>, _) =
-        (None, None, TokioInstant::now());
+    let (mut ls, mut rs, mut probed, start): (Option<UtpStream>, Option<UtpStream>, bool, _) =
+        (None, None, false, TokioInstant::now());
     let ms_since = || u64::try_from(start.elapsed().as_millis()).map_or(1, |m| m + 10);
     timeout(BUDGET, async {
         while ls.is_none() || rs.is_none() {
@@ -210,6 +211,12 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
                     ls = Some(stream);
                 }
             }
+            if let Some(s) = &ls
+                && !probed
+            {
+                s.try_write(Bytes::from_static(b"\0"))?;
+                probed = true;
+            }
             for ev in rm.drain_events() {
                 if let UtpEvent::Connected { stream, .. } = ev {
                     rs = Some(stream);
@@ -219,13 +226,27 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
         }
         TestResult::Ok(())
     })
-    .await??;
+    .await
+    .map_err(|_| "utp connect timeout")??;
+    let (ls, mut rs) = (ls.ok_or("l")?, rs.ok_or("r")?);
+    timeout(BUDGET, async {
+        while rs.try_recv().is_err() {
+            let ms = ms_since();
+            step_mux(&mut lm, &mut lc, &mut lr, ms)?;
+            step_mux(&mut rm, &mut rc, &mut rr, ms)?;
+            sleep(Duration::from_millis(2)).await;
+        }
+        rs.read_drained()?;
+        TestResult::Ok(())
+    })
+    .await
+    .map_err(|_| "utp probe timeout")??;
     let (lpa, rpa) = (PeerAddr::new(ra)?, PeerAddr::new(la)?);
     let (uw, _) = spawn_peer(
         3,
         lpa,
         PeerDirection::Outbound,
-        PeerTransport::utp(ls.ok_or("l")?, lpa, FamilyPolicy::V4Only)?,
+        PeerTransport::utp(ls, lpa, FamilyPolicy::V4Only)?,
         HandshakeCrypto::Plaintext,
         &mut tasks,
     )?;
@@ -233,7 +254,7 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
         4,
         rpa,
         PeerDirection::Inbound,
-        PeerTransport::utp(rs.ok_or("r")?, rpa, FamilyPolicy::V4Only)?,
+        PeerTransport::utp(rs, rpa, FamilyPolicy::V4Only)?,
         HandshakeCrypto::Plaintext,
         &mut tasks,
     )?;
@@ -252,7 +273,8 @@ async fn opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback() -> TestResult {
             sleep(Duration::from_millis(2)).await;
         }
     })
-    .await?;
+    .await
+    .map_err(|_| "utp data timeout")?;
     assert_eq!(ugot, payload.as_ref());
     tasks.shutdown().await;
     sock_tasks.shutdown().await;

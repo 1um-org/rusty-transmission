@@ -21,11 +21,8 @@ pub(super) use super::actor_work::Completion;
 pub(super) struct SaveCompletion {
     returned: Option<Reply<()>>,
     result: Result<(), EngineError>,
-    /// Digest of each resume payload written; flags clear only if it is still current.
     written: Vec<(TorrentId, u64)>,
-    /// Queue generation encoded in this snapshot, if `queue.json` was dirty.
     queue_gen: Option<u64>,
-    /// Settings were part of the job; they stay dirty if it failed.
     settings: bool,
 }
 
@@ -119,18 +116,28 @@ impl SessionActor {
     }
 
     pub(super) async fn settle_jobs(&mut self, deadline: Instant) {
-        self.work.closing = true;
         self.work.http_queue.clear();
         let _ = self.network.http_cancel.send(true);
         self.network.local.cancel_portmap();
-        while self.work.dns.is_none()
-            || self.work.pending_moves != 0
-            || self.work.reloading_blocklist
-            || !self.work.pending_adds.is_empty()
-            || !self.work.torrent_jobs.is_empty()
-            || self.work.saving
-            || self.network.local.portmap_busy()
-        {
+        while Instant::now() < deadline {
+            if !self.work.closing {
+                self.flush_wire_disk_if_needed(true);
+                let idle = self.work.wire_disk_active == 0 && self.work.pending == 0;
+                if self.work.pending_pieces.is_empty() || idle {
+                    self.work.closing = true;
+                }
+            }
+            let busy = !self.work.closing
+                || self.work.dns.is_none()
+                || self.work.pending_moves != 0
+                || self.work.reloading_blocklist
+                || !self.work.pending_adds.is_empty()
+                || !self.work.torrent_jobs.is_empty()
+                || self.work.saving
+                || self.network.local.portmap_busy();
+            if !busy {
+                break;
+            }
             self.work.disk.pump();
             let Ok(Some(event)) = timeout_at(deadline, self.work.completed.recv()).await else {
                 break;
@@ -138,6 +145,7 @@ impl SessionActor {
             self.work.pending = self.work.pending.saturating_sub(1);
             self.on_completion(event);
         }
+        self.work.closing = true;
     }
     pub(super) async fn shutdown(mut self, lock: &ConfigLock, deadline: Instant) -> CloseReport {
         self.settle_jobs(deadline).await;
@@ -150,24 +158,23 @@ impl SessionActor {
         } = self;
         drop(inbox.commands);
         work.disk_workers.clear();
-        let mut roots: Vec<std::path::PathBuf> = Vec::new();
-        let mut index: BTreeMap<std::path::PathBuf, usize> = BTreeMap::new();
-        let mut layouts = BTreeMap::new();
-        for (id, r) in std::mem::take(&mut network.layouts) {
-            if !inbox.state.cache.has_torrent_blocks(id.0) {
-                continue;
-            }
-            let slot = *index.entry(r.root_path.clone()).or_insert_with(|| {
+        let (mut roots, mut index, mut layouts) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
+        for (id, r) in std::mem::take(&mut network.layouts)
+            .into_iter()
+            .filter(|(id, _)| inbox.state.cache.has_torrent_blocks(id.0))
+        {
+            let root = *index.entry(r.root_path.clone()).or_insert_with(|| {
                 roots.push(r.root_path.clone());
                 roots.len() - 1
             });
+            let (file_pieces, paths, preallocation) = (r.file_pieces, r.paths, r.preallocation);
             layouts.insert(
                 id,
                 SharedLayout {
-                    root: slot,
-                    file_pieces: r.file_pieces,
-                    paths: r.paths,
-                    preallocation: r.preallocation,
+                    root,
+                    file_pieces,
+                    paths,
+                    preallocation,
                 },
             );
         }
@@ -212,25 +219,23 @@ impl SessionActor {
             self.work.retry_moves.remove(&id);
             return;
         }
-        let faulty = self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&id)
-            .is_some_and(|e| e.flags.local_error.is_some());
-        if faulty || self.work.closing {
+        let torrents = &self.inbox.state.torrents.torrents;
+        if self.work.closing
+            || torrents
+                .get(&id)
+                .is_some_and(|e| e.flags.local_error.is_some())
+        {
             return;
         }
         self.work
             .retry_moves
             .entry(id)
-            .and_modify(|(hook, _)| *hook |= run_hook)
+            .and_modify(|(h, _)| *h |= run_hook)
             .or_insert((run_hook, 0));
     }
 
     pub(super) fn retry_completion_moves(&mut self) {
-        const MAX_MOVE_RETRIES: u8 = 16;
+        const MAX_MOVE_RETRIES: u8 = 120;
         if self.work.closing || self.work.retry_moves.is_empty() {
             return;
         }
@@ -249,29 +254,23 @@ impl SessionActor {
                 continue;
             }
             if self.work.pending_move_torrents.contains(&id)
+                || self.work.pending_pieces.contains_key(&id)
+                || self.inbox.state.cache.has_torrent_blocks(id.0)
                 || matches!(entry.torrent.state, TorrentState::Relocating(_))
             {
                 continue;
             }
-            let (Some(inc), Some(dl)) = (
-                entry
-                    .resume
-                    .incomplete_dir
-                    .as_deref()
-                    .filter(|p| !p.is_empty()),
-                entry
-                    .resume
-                    .download_dir
-                    .as_deref()
-                    .filter(|p| !p.is_empty()),
-            ) else {
+            let Some((_, dl)) = entry
+                .resume
+                .incomplete_dir
+                .as_deref()
+                .zip(entry.resume.download_dir.as_deref())
+                .filter(|(i, d)| !i.is_empty() && !d.is_empty() && !paths_equal(i, d))
+            else {
                 self.work.retry_moves.remove(&id);
+                self.recheck_after_commit(id, Completeness::Leech, run_hook, None);
                 continue;
             };
-            if paths_equal(inc, dl) {
-                self.work.retry_moves.remove(&id);
-                continue;
-            }
             let (hash, dest) = (entry.torrent.info_hash, PathBuf::from(dl));
             if self.finish_completion_move(id, hash, dest, run_hook) {
                 self.work.retry_moves.remove(&id);
@@ -280,6 +279,13 @@ impl SessionActor {
                 {
                     e.resume.done_date = Some(now);
                     e.flags.mark_dirty(&mut e.torrent);
+                    if e.resume.downloaded.unwrap_or(0) != 0 {
+                        self.network.discovery.announcer.queue_event(
+                            hash,
+                            crate::discovery::announcer::AnnounceEvent::Completed,
+                            now,
+                        );
+                    }
                 }
             } else if let Some(slot) = self.work.retry_moves.get_mut(&id) {
                 slot.1 = attempts.saturating_add(1);

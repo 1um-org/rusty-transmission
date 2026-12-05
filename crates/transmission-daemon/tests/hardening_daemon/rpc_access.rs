@@ -70,22 +70,34 @@ fn per_ip_connection_cap_is_enforced_at_accept() -> TestResult {
 }
 
 #[test]
-fn preflight_requires_credentials_when_auth_is_on() -> TestResult {
-    let daemon = Daemon::start("hd-opt", &auth_with_threshold(10), false)?;
+fn preflight_precedes_auth_while_posts_and_lockout_stay_gated() -> TestResult {
+    let daemon = Daemon::start("hd-opt", &auth_with_threshold(2), false)?;
     let bare = daemon
         .endpoint
         .request("OPTIONS", RPC, "localhost", &[], b"")?;
-    assert_eq!(bare.status, 401);
-    assert!(bare.header("access-control-allow-origin").is_none());
-    let wrong = daemon
+    assert_eq!(bare.status, 200);
+    assert!(bare.header("access-control-allow-origin").is_some());
+    let unauth_post = daemon
         .endpoint
-        .request("OPTIONS", RPC, "localhost", WRONG, b"")?;
-    assert_eq!(wrong.status, 401);
-    let good = daemon
+        .request("POST", RPC, "localhost", &[], b"")?;
+    assert_eq!(unauth_post.status, 401);
+    assert!(unauth_post.header("access-control-allow-origin").is_none());
+    for _ in 0..2 {
+        let wrong = daemon
+            .endpoint
+            .request("POST", RPC, "localhost", WRONG, b"")?;
+        assert_eq!(wrong.status, 401);
+    }
+    // After lockout, even preflight OPTIONS and valid credentials are blocked at the IP gate.
+    let locked_opt = daemon
         .endpoint
-        .request("OPTIONS", RPC, "localhost", AUTH, b"")?;
-    assert_eq!(good.status, 200);
-    assert!(good.header("access-control-allow-origin").is_some());
+        .request("OPTIONS", RPC, "localhost", &[], b"")?;
+    assert_eq!(locked_opt.status, 403);
+    assert!(locked_opt.header("access-control-allow-origin").is_none());
+    let locked_post = daemon
+        .endpoint
+        .request("POST", RPC, "localhost", AUTH, b"")?;
+    assert_eq!(locked_post.status, 403);
     Ok(())
 }
 

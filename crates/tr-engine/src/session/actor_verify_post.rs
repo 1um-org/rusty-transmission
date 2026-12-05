@@ -11,6 +11,7 @@ use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness};
+use crate::torrent::state::TorrentEntry;
 use crate::torrent::storage_loc::{file_subpath, file_wanted, refresh_current_dir};
 
 use super::{SessionActor, accepts_wire};
@@ -163,4 +164,49 @@ impl SessionActor {
             log::warn!("Creating empty files failed for torrent {}: {e}", id.0);
         }
     }
+}
+
+pub(in crate::session) fn verified_completeness(entry: &TorrentEntry) -> Completeness {
+    let t = &entry.torrent;
+    let Some(map) = &t.file_pieces else {
+        return Completeness::Leech;
+    };
+    if t.blocks.piece_count() == 0 || t.checked_pieces.has_all() {
+        return Completeness::Seed;
+    }
+    let leech = (0..map.file_count())
+        .filter(|&f| file_wanted(entry, f))
+        .any(|f| {
+            map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
+                && map
+                    .piece_span_for_file(f)
+                    .is_some_and(|s| !(s.begin..s.end).all(|p| t.checked_pieces.test(p as usize)))
+        });
+    if leech {
+        Completeness::Leech
+    } else {
+        Completeness::PartialSeed
+    }
+}
+
+pub(in crate::session) fn will_be_complete(entry: &TorrentEntry, pieces: &[u32]) -> bool {
+    let Some(map) = entry.torrent.file_pieces.as_ref() else {
+        return false;
+    };
+    let (t, count) = (&entry.torrent, entry.torrent.blocks.piece_count() as usize);
+    if (entry.resume.dnd.is_empty()
+        && pieces.len() < count.saturating_sub(t.checked_pieces.count()))
+        || (!entry.resume.dnd.is_empty() && completeness(entry) == Completeness::Leech)
+    {
+        return false;
+    }
+    (0..map.file_count())
+        .filter(|&f| {
+            file_wanted(entry, f) && map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
+        })
+        .all(|f| {
+            map.piece_span_for_file(f).is_none_or(|s| {
+                (s.begin..s.end).all(|p| t.checked_pieces.test(p as usize) || pieces.contains(&p))
+            })
+        })
 }

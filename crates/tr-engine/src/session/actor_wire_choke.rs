@@ -200,6 +200,15 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn pulse_peer_bandwidth(&mut self) {
         use tokio::sync::mpsc::error::TrySendError::Closed;
+        if !self.network.active_webseeds.is_empty()
+            || self.inbox.state.bandwidth.has_webseed_torrents()
+        {
+            let active = &self.network.active_webseeds;
+            self.inbox
+                .state
+                .bandwidth
+                .sync_webseeds(|k| active.contains(&TorrentId(k.0)));
+        }
         let (st, rng) = (&mut self.inbox.state, &mut self.inbox.seams.rng);
         let grants = crate::session::timers::collect_grants(st, rng);
         if !self.network.peers_by_id.is_empty() {
@@ -210,7 +219,9 @@ impl SessionActor {
                 .copied()
                 .filter(|&peer| {
                     self.network.book.mailbox(peer).is_none_or(|mailbox| {
-                        let (r, w) = grants.get(&peer.0).copied().unwrap_or_default();
+                        let (r, w) = grants.as_ref().map_or((u64::MAX, u64::MAX), |g| {
+                            g.get(&peer.0).copied().unwrap_or_default()
+                        });
                         matches!(grant_bandwidth_amount(mailbox, r, w), Err(Closed(_)))
                     })
                 })

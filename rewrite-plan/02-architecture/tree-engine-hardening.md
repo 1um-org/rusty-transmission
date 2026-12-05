@@ -84,10 +84,11 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/init_stat.rs` | Confined regular-file stat probe for boot check | W5 | 101 |
 | `src/session/listeners_mask.rs` | Snapshot in-flight/unverified block masking | W5 | 47 |
 
-## 3. Step C Combined Sweep & Optimization Splits (`27` `.rs`, `4,254`L)
+## 3. Step C Combined Sweep & Optimization Splits (`28` `.rs`, `4,355`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
+| `src/bandwidth/limiter/band.rs` | Per-scope `Band` refill/consume/webseed state | W2 | 101 |
 | `src/bandwidth/limiter/webseed.rs` | Peerless webseed bandwidth reservation & shuffle | W2 | 279 |
 | `src/bandwidth/limiter/webseed_tests.rs` | Unit: webseed bandwidth reservation accounting | W2 | 129 |
 | `src/discovery/tracker_udp/fallback.rs` | Dual-stack AAAA/A UDP tracker fallback | W3 | 86 |

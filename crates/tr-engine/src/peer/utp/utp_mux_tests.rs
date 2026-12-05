@@ -174,13 +174,18 @@ fn incoming_syn_cap_and_ipv6_disabled() -> TestResult {
     let mut mux = Node::new(4);
     for n in 0..=MAX_UTP_CONNECTIONS {
         let cid = u16::try_from(n * 2)?;
-        assert!(
-            mux.mux
-                .handle_packet(A, &frame(header(PacketKind::Syn, cid, 1, 0), &[])?, 1)
-        );
+        let peer = SocketAddr::from(([10, 0, (n / 250) as u8, (n % 250 + 1) as u8], 5000));
+        let pkt = frame(header(PacketKind::Syn, cid, 1, 0), &[])?;
+        assert!(mux.mux.handle_packet(peer, &pkt, 1));
         while mux.output.try_recv().is_ok() {}
     }
     assert_eq!(mux.mux.connection_count(), 64);
+    let mut per_ip = Node::new(5);
+    for n in 0..5 {
+        let pkt = frame(header(PacketKind::Syn, u16::try_from(n * 2)?, 1, 0), &[])?;
+        assert!(per_ip.mux.handle_packet(A, &pkt, 1));
+    }
+    assert_eq!(per_ip.mux.connection_count(), 4);
     let v6 = "[::1]:6001".parse()?;
     assert!(
         !mux.mux

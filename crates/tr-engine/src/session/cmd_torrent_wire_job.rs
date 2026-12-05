@@ -217,9 +217,7 @@ impl WireDiskJob {
                     let source_dir = worker_root(&mut worker.dirs, &mv.source_root, profile)?;
                     match mv.run(source_dir, profile) {
                         Ok((target, stamps)) => {
-                            if !stamps.is_empty() {
-                                file_stamps = stamps;
-                            }
+                            file_stamps = stamps;
                             moved_to = Some(Ok(target));
                         }
                         Err(err) => moved_to = Some(Err(err)),

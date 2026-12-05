@@ -10,7 +10,7 @@ use nix::sys::time::TimeSpec;
 use serde_json::json;
 
 use crate::common::TestResult;
-use crate::support::{fresh_dir, launch, magnet, torrent_count, wait_until};
+use crate::support::{fresh_dir, launch, launch_profile, magnet, torrent_count, wait_until};
 
 const GOOD: &str = "1111111111111111111111111111111111111111";
 const HIDDEN: &str = "2222222222222222222222222222222222222222";
@@ -37,13 +37,19 @@ fn set_mtime(path: &Path, when: SystemTime) -> TestResult {
 #[test]
 fn symlinked_inputs_are_not_followed() -> TestResult {
     let dir = fresh_dir("hd-symlink")?;
-    let watch = dir.join("watch");
-    fs::create_dir(&watch)?;
+    let (cfg, downloads, watch) = (dir.join("cfg"), dir.join("dl"), dir.join("watch"));
+    for sub in [&cfg, &downloads, &watch] {
+        fs::create_dir(sub)?;
+    }
     let outside = dir.join("outside.txt");
     fs::write(&outside, magnet(HIDDEN))?;
     symlink(&outside, watch.join("link.magnet"))?;
     fs::write(watch.join("real.magnet"), magnet(GOOD))?;
-    let daemon = launch(&dir, &watch_settings(&watch), false)?;
+    let mut settings = watch_settings(&watch);
+    if let Some(map) = settings.as_object_mut() {
+        map.insert("download_dir".into(), json!(downloads));
+    }
+    let daemon = launch_profile(&cfg, &settings, false, true)?;
     let token = daemon.endpoint.session()?;
     wait_until("regular file ingested", 10, || {
         Ok(watch.join("real.magnet.added").exists())
@@ -52,6 +58,8 @@ fn symlinked_inputs_are_not_followed() -> TestResult {
     assert!(watch.join("link.magnet").is_symlink());
     assert!(!watch.join("link.magnet.added").exists());
     assert_eq!(torrent_count(&daemon.endpoint, &token)?, 1);
+    drop(daemon);
+    let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
 

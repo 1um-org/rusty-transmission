@@ -212,9 +212,16 @@ fn opt_d1_to_d3_w1_disk_layout_and_upload_frame() -> TestResult {
             ),
             FlushStatus::Sent
         );
-        assert!(
-            matches!(ch.commands.try_recv()?, PeerIoCommand::Write { data, is_piece: true, .. } if data.as_ptr() == fptr)
-        );
+        match ch.commands.try_recv()? {
+            PeerIoCommand::Write {
+                data,
+                upload_credit,
+                is_piece: true,
+            } if data.as_ptr() == fptr => {
+                credit.release(PeerConnectionId(1), upload_credit);
+            }
+            _ => return Err("unexpected outbound command".into()),
+        }
     }
     Ok(())
 }

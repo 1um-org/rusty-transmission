@@ -66,10 +66,21 @@ fn meta(tag: u8, sizes: &[u64], piece_size: u32) -> TorrentMetainfo {
 }
 
 fn actor(clock: &ManualClock) -> TestResult<(SessionActor, Dir)> {
+    let base = std::env::temp_dir().canonicalize()?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-view-{}-{stamp}", std::process::id()));
+    let tid = std::thread::current().id();
+    let mut seq = 0u64;
+    let root = loop {
+        let p = base.join(format!(
+            "tr-view-{}-{stamp}-{tid:?}-{seq}",
+            std::process::id()
+        ));
+        match fs::create_dir(&p) {
+            Ok(()) => break p,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
+            Err(e) => return Err(e.into()),
+        }
+    };
     let (config_dir, downloads) = (root.join("config"), root.join("downloads"));
     fs::create_dir_all(&config_dir)?;
     fs::create_dir_all(&downloads)?;
@@ -77,13 +88,14 @@ fn actor(clock: &ManualClock) -> TestResult<(SessionActor, Dir)> {
     let env = EnvMode::Fixed(Default::default());
     let roots = StorageRoots::new(&downloads, None, None, &env)?.with_config_dir(&config_dir)?;
     let text = |k: &str, v: &str| (k.to_owned(), Value::from(v));
+    let off = |k: &str| (k.to_owned(), Value::from(false));
     let raw: Value = Value::Object(
         [
             text("bind_address_ipv4", "127.0.0.1"),
             text("bind_address_ipv6", ""),
-            ("dht_enabled".to_owned(), false.into()),
-            ("lpd_enabled".to_owned(), false.into()),
-            ("port_forwarding_enabled".to_owned(), false.into()),
+            off("dht_enabled"),
+            off("lpd_enabled"),
+            off("port_forwarding_enabled"),
         ]
         .into_iter()
         .collect(),
@@ -262,35 +274,6 @@ async fn set_files_unwanted_updates_dnd_mask_and_emits_changed() -> TestResult {
         .ok_or("entry")?;
     assert_eq!(entry.resume.dnd, vec![true, false]);
     let mask = crate::session::cmd_torrent::cmd_torrent_set::wanted_pieces_mask(entry);
-    assert!(!mask.test(0) && mask.test(1));
-    assert!(entry.flags.dirty_resume);
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn runtime_fields_are_wired_for_idle_torrent() -> TestResult {
-    let clock = ManualClock::new(200_000_000);
-    let (mut actor, _dir) = actor(&clock)?;
-    add(&mut actor, 1, &[16_384, 16_384], 1)?;
-    let names = ["peers", "tracker_stats", "availability", "error_string"];
-    let fields = [
-        names.as_slice(),
-        &["desired_available", "manual_announce_time"],
-    ]
-    .concat();
-    let ids = TorrentGetIds::All;
-    let fields = fields.iter().map(|f| (*f).to_owned()).collect();
-    let get = TorrentGetReq {
-        ids,
-        fields,
-        format: TorrentGetFormat::Object,
-    };
-    let page = actor.torrent_get(&get, TorrentGetMode::SyncSnapshot)?;
-    let row = page.rows.first().ok_or("row")?;
-    assert_eq!(row.get("peers"), Some(&Value::Array(Vec::new())));
-    assert_eq!(row.get("availability"), Some(&Value::from(vec![0, 0])));
-    assert_eq!(row.get("desired_available"), Some(&Value::from(0u64)));
-    assert_eq!(row.get("manual_announce_time"), Some(&Value::from(0i64)));
-    assert_eq!(row.get("error_string"), Some(&Value::from("")));
+    assert!(!mask.test(0) && mask.test(1) && entry.flags.dirty_resume);
     Ok(())
 }

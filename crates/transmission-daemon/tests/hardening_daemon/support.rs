@@ -38,6 +38,11 @@ pub fn fresh_dir(label: &str) -> TestResult<PathBuf> {
 
 /// Starts the daemon in an existing (possibly pre-populated) config directory.
 pub fn launch(dir: &Path, overrides: &Value, v6: bool) -> TestResult<Proc> {
+    launch_profile(dir, overrides, v6, false)
+}
+
+/// Starts the daemon in an existing config directory, optionally in `vpn-strict` mode.
+pub fn launch_profile(dir: &Path, overrides: &Value, v6: bool, strict: bool) -> TestResult<Proc> {
     let host = if v6 { "[::1]:0" } else { "127.0.0.1:0" };
     let listener = TcpListener::bind(host)?;
     let addr = listener.local_addr()?;
@@ -53,8 +58,8 @@ pub fn launch(dir: &Path, overrides: &Value, v6: bool) -> TestResult<Proc> {
         map.extend(extra.clone());
     }
     fs::write(dir.join("settings.json"), settings.to_string())?;
-    let child = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"))
-        .env_clear()
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"));
+    cmd.env_clear()
         .args(["-f", "-g"])
         .arg(dir)
         .arg("-x")
@@ -62,8 +67,11 @@ pub fn launch(dir: &Path, overrides: &Value, v6: bool) -> TestResult<Proc> {
         .arg("--logfile")
         .arg(dir.join("daemon.log"))
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    if strict {
+        cmd.env("TR_PRIVACY_PROFILE", "vpn-strict");
+    }
+    let child = cmd.spawn()?;
     let proc = Proc {
         child,
         dir: dir.into(),
