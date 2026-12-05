@@ -173,8 +173,10 @@ impl SessionActor {
             |id| {
                 if !layouts.contains_key(&id) { return false; }
                 let Some(limit) = bandwidth.torrent(crate::bandwidth::TorrentKey(id.0)) else { return true; };
-                let group = limit.group.as_deref().and_then(|name| bandwidth.group(name)).and_then(|g| g.limit(crate::bandwidth::Direction::Download));
-                [limit.limits.download, group, bandwidth.session.download].into_iter().flatten().min().is_none_or(|rate| rate > 0)
+                let group = limit.group.as_deref().and_then(|name| bandwidth.group(name));
+                let group_limit = group.and_then(|g| g.limit(crate::bandwidth::Direction::Download));
+                let session = (limit.honors_session_limits && group.is_none_or(|g| g.honors_session_limits(crate::bandwidth::Direction::Download))).then_some(bandwidth.session.download).flatten();
+                [limit.limits.download, group_limit, session].into_iter().flatten().min().is_none_or(|rate| rate > 0)
             },
             std::time::Instant::now(),
         )?;
