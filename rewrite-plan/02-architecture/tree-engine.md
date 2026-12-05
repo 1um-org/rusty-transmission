@@ -1,29 +1,29 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`301` `.rs` files, `51,238`L, `W2..W6`; H3 hardening tests in
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`301` `.rs` files, `51,245`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`530` `.rs` files, `90,401`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`530` `.rs` files, `90,499`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `530` `.rs` Files, `90,401`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `530` `.rs` Files, `90,499`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 56 | 62 | 301 | 51,238 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 18 | 70 | 11,072 |
-| **Product Subtotal** | — | — | **266** | **89** | **95** | **450** | **74,875** |
+| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 56 | 62 | 301 | 51,245 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 18 | 70 | 11,163 |
+| **Product Subtotal** | — | — | **266** | **89** | **95** | **450** | **74,973** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **340** | **95** | **95** | **530** | **90,401** |
+| **Grand Total** | — | **5+1 crates** | **340** | **95** | **95** | **530** | **90,499** |
 
-## 2. `crates/tr-engine` (`183` src + `56` unit + `62` integ = `301` `.rs`, `51,238`L, `W2..W6`)
+## 2. `crates/tr-engine` (`183` src + `56` unit + `62` integ = `301` `.rs`, `51,245`L, `W2..W6`)
 
-Wave totals: `W2` = `46` (`9,562`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `62` (`14,407`L),
+Wave totals: `W2` = `46` (`9,562`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `62` (`14,414`L),
 and `W6` = `1` (`80`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -151,7 +151,7 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_verify.rs` | Piece SHA-1 verification & layout workers (`actor` split) | W5 | 300 |
 | `src/session/actor_view.rs` | Revision-checked `torrent_get` & `session_get` views (`actor` split) | W5 | 295 |
 | `src/session/actor_wire.rs` | Wire event apply, bandwidth pulse, rechoke & uTP prune (`actor` split) | W5 | 295 |
-| `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 300 |
+| `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 299 |
 | `src/session/cmd_torrent_add.rs` | Torrent add request normalization & commit (`cmd_torrent` split) | W5 | 300 |
 | `src/session/cmd_torrent_move.rs` | `set_location` staging & relocation dispatch (`cmd_torrent` split) | W5 | 255 |
 | `src/session/cmd_torrent_move_job.rs` | Cross-FS relocation worker & commit (`cmd_torrent` split) | W5 | 195 |
@@ -273,7 +273,7 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_upload.rs` | W2 upload read scheduling | W5 | 114 |
 | `src/session/actor_verify_post.rs` | H2 session split (H2) | W5 | 103 |
 | `src/session/actor_view_row.rs` | H2 session split (H2) | W5 | 100 |
-| `src/session/actor_stop_flush_tests.rs` | Unit: control ops not Busy during wire flush | W5 | 139 |
+| `src/session/actor_stop_flush_tests.rs` | Unit: control ops vs wire flush (verify stays Busy) | W5 | 147 |
 | `src/session/actor_view_tests.rs` | Unit: torrent_get chunk, O(1) left, rate, DND (H2) | W5 | 296 |
 | `src/session/actor_view_tracker.rs` | H2 session split (H2) | W5 | 71 |
 | `src/session/actor_wire_choke.rs` | H2 session split (H2) | W5 | 172 |
@@ -292,7 +292,7 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
 | **H3 Hardening (`49` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **6,283** |
-| **Total (`324`)** | **200 src (33,111L) + 56 unit (9,262L) + 68 integ (10,062L)** | **W2–W6** | **52,435** |
+| **Total (`324`)** | **200 src (33,110L) + 56 unit (9,270L) + 68 integ (10,062L)** | **W2–W6** | **52,442** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match

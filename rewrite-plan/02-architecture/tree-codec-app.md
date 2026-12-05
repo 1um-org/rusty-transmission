@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`229` `.rs` files, `39,163`L total). For `crates/tr-engine` (`301`
-`.rs` / `51,238`L) and the Grand Workspace Rollup (`530` `.rs` / `90,401`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`229` `.rs` files, `39,254`L total). For `crates/tr-engine` (`301`
+`.rs` / `51,245`L) and the Grand Workspace Rollup (`530` `.rs` / `90,499`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -110,7 +110,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `18` unit + `19` integ = `72` `.rs`, `11,270`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `18` unit + `19` integ = `72` `.rs`, `11,361`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -120,7 +120,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/main.rs` | Dispatches CLI modes, container entrypoint, healthcheck, and `run::DaemonApp` | 85 |
 | `src/cli.rs` | All `47` upstream flags (incl. `-d`) + `4` hardening flags (`--privacy-profile`, etc.) | 220 |
 | `src/cli_flags.rs` | Upstream option table and longest-match lookup (`cli.rs` `CD-62` split) | 190 |
-| `src/cli_settings.rs` | Upstream settings defaults and CLI/file/env merge (`cli.rs` `CD-62` split) | 185 |
+| `src/cli_settings.rs` | Upstream settings defaults and CLI/file/env merge (`cli.rs` `CD-62` split) | 207 |
 | `src/entrypoint.rs` | PUID/PGID exit 1, 10-key init, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600`, `exec` | 215 |
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
@@ -147,7 +147,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/queue_group.rs` | `queue_move_{top,up,down,bottom}` & `group_{get,set}` (`>=0` check) | 175 |
 | `src/rpc/methods/net_ops.rs` | `free_space`, `blocklist_update` (`256M` cap), `port_test` (`VpnStrict` off) | 165 |
 | `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 276 |
-| `src/cli_tests_file_types.rs` | Unit tests: wrong-typed settings.json values warn and default | 49 |
+| `src/cli_tests_file_types.rs` | Unit tests: wrong-typed settings.json values warn and default | 77 |
 | `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
 | `src/healthcheck_tests.rs` | Unit: TCP/v6/`unix:` healthcheck probe, `401`/`409`/`200` (`CD-44`) | 125 |
 | `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 267 |
@@ -188,8 +188,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/parity_rpc_acl.rs` | Integ: RPC auth lockout, ::1 IPv6 ACL & watchdir Busy retry | 238 |
 | `tests/persona_reload_auth.rs` | Integ: SIGHUP re-applies RPC auth & whitelists | 97 |
 | `tests/persona_unix_socket.rs` | Integ: stale unix RPC socket reclaimed | 75 |
-| `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 138 |
-| **Subtotal (`73` files)** | **`35` src (`5,887`L) + `18` unit (`2,580`L) + `20` integ (`3,093`L)** | **11,560** |
+| `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 179 |
+| **Subtotal (`73` files)** | **`35` src (`5,909`L) + `18` unit (`2,608`L) + `20` integ (`3,134`L)** | **11,651** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 570,
-    "loc_budget": 94736,
+    "loc_budget": 94835,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2285,7 +2285,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent.rs",
-          "loc": 300
+          "loc": 299
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_add.rs",
@@ -2505,7 +2505,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_stop_flush_tests.rs",
-          "loc": 139
+          "loc": 147
         }
       ],
       "owns_non_rust": [],
@@ -2833,7 +2833,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/cli_settings.rs",
-          "loc": 185
+          "loc": 207
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests.rs",
@@ -2841,7 +2841,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests_file_types.rs",
-          "loc": 49
+          "loc": 77
         },
         {
           "path": "crates/transmission-daemon/src/rpc/mod.rs",
@@ -3182,7 +3182,7 @@
         },
         {
           "path": "crates/transmission-daemon/tests/persona_watch_settings.rs",
-          "loc": 138
+          "loc": 180
         }
       ],
       "owns_non_rust": [],
