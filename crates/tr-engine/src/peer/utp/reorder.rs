@@ -53,6 +53,10 @@ impl ReceiveQueue {
     }
 
     pub fn insert(&mut self, seq: u16, payload: &[u8], fin: bool, global_room: usize) {
+        self.insert_bytes(seq, Bytes::copy_from_slice(payload), fin, global_room);
+    }
+
+    pub fn insert_bytes(&mut self, seq: u16, payload: Bytes, fin: bool, global_room: usize) {
         if self.ended
             || usize::from(seq.wrapping_sub(self.next)) >= MAX_SEQUENCE_WINDOW
             || self.pending.contains_key(&seq)
@@ -64,7 +68,7 @@ impl ReceiveQueue {
             self.fin = Some(seq);
         }
         self.bytes += payload.len();
-        self.pending.insert(seq, Bytes::copy_from_slice(payload));
+        self.pending.insert(seq, payload);
         while let Some(bytes) = self.pending.remove(&self.next) {
             let seq = self.next;
             self.next = self.next.wrapping_add(1);

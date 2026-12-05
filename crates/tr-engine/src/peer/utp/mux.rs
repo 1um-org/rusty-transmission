@@ -5,6 +5,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bytes::Bytes;
 use crate::net::FamilyPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::conn::{Connection, Outcome};
@@ -64,11 +65,9 @@ impl Mux {
         };
         (mux, rx)
     }
-
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
     }
-
     pub fn tick_delay(&mut self) -> io::Result<Duration> {
         if self.enabled {
             Self::next_tick_delay(&mut self.rng)
@@ -96,10 +95,14 @@ impl Mux {
     }
 
     pub fn handle_packet(&mut self, source: SocketAddr, bytes: &[u8], now: u64) -> bool {
+        self.handle_packet_bytes(source, Bytes::copy_from_slice(bytes), now)
+    }
+
+    pub fn handle_packet_bytes(&mut self, source: SocketAddr, bytes: Bytes, now: u64) -> bool {
         if !self.valid(source) {
             return false;
         }
-        let Ok(packet) = Packet::decode(bytes) else {
+        let Ok(packet) = Packet::decode(&bytes) else {
             return false;
         };
         self.now = self.now.max(now);
@@ -115,7 +118,7 @@ impl Mux {
                 });
             if accepts {
                 let outcome = self.apply(id, |conn, udp, now, room| {
-                    let outcome = conn.on_packet(packet, now, room);
+                    let outcome = conn.on_packet_bytes(bytes.clone(), now, room);
                     if outcome == Outcome::Active {
                         conn.pump(udp, now, room);
                     }
@@ -127,7 +130,7 @@ impl Mux {
         }
         match packet.header.kind {
             PacketKind::Syn
-                if self.enabled && self.routes_free(source, cid) && self.half_open_free() =>
+                if self.enabled && self.routes_free(source, cid) && self.half_open_free(source) =>
             {
                 if let Ok(seq) = self.rng.next_u64()
                     && let Ok(id) = self.insert(source, cid, seq as u16, Some(packet.header))
@@ -138,13 +141,12 @@ impl Mux {
             PacketKind::Syn | PacketKind::Reset => {}
             _ if self.enabled && self.resets.allow(self.now) => {
                 self.udp
-                    .try_send(source, &Packet::reset_for(packet.header, self.now));
+                    .try_send_vec(source, Packet::reset_for(packet.header, self.now));
             }
             _ => {}
         }
         true
     }
-
     pub fn issue_deferred_acks(&mut self) {
         let room = UTP_IN_FLIGHT_LIMIT.saturating_sub(self.buffered);
         for id in std::mem::take(&mut self.dirty) {
@@ -190,11 +192,14 @@ impl Mux {
         self.family.allows_addr(remote) && endpoint_valid(remote)
     }
 
-    fn half_open_free(&self) -> bool {
-        let open = self.connections.values();
-        open.filter(|slot| slot.incoming && slot.stream.is_some())
-            .count()
-            < MAX_HALF_OPEN_UTP
+    fn half_open_free(&self, source: SocketAddr) -> bool {
+        let mut total = 0;
+        let mut per_ip = 0;
+        for slot in self.connections.values().filter(|slot| slot.incoming && slot.stream.is_some()) {
+            total += 1;
+            per_ip += usize::from(slot.connection.remote.ip() == source.ip());
+        }
+        total < MAX_HALF_OPEN_UTP && per_ip < 4
     }
 
     fn routes_free(&self, remote: SocketAddr, cid: u16) -> bool {
