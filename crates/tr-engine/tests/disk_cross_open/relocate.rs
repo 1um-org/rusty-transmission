@@ -93,6 +93,9 @@ fn pending_move_recovery_preserves_the_complete_copy() -> TestResult {
         let copy = PathBuf::from("target.bin");
         fs::write(source.path().join(&original), b"complete")?;
         fs::write(destination.path().join(&copy), destination_bytes)?;
+        // A crash mid-copy leaves a staging temp; recovery must remove it.
+        let stage = destination.path().join("target.bin.tr-reloc.tmp");
+        fs::write(&stage, b"half-copied")?;
         let source_dir = ConfinedDir::open_root(source.path(), STRICT)?;
         let destination_dir = ConfinedDir::open_root(destination.path(), STRICT)?;
         let config_dir = ConfinedDir::open_root(config.path(), STRICT)?;
@@ -127,7 +130,9 @@ fn pending_move_recovery_preserves_the_complete_copy() -> TestResult {
         } else {
             assert_eq!(recovery, JournalRecovery::RolledBack { files: 1 });
             assert_eq!(fs::read(old)?, b"complete");
-            assert!(!new.try_exists()?);
+            // Recovery never unlinks a destination: its exact bytes survive; only the temp goes.
+            assert_eq!(fs::read(new)?, destination_bytes);
+            assert!(!stage.try_exists()?);
         }
         assert!(!config.path().join(name).try_exists()?);
     }
@@ -175,5 +180,62 @@ fn same_filesystem_move_keeps_the_original_inode() -> TestResult {
     assert_eq!(pin.metadata()?.len(), 10);
     assert!(!source.join("payload").try_exists()?);
     assert_eq!(fs::read_dir(config)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn stale_stage_file_is_removed_by_recovery_and_does_not_wedge_retry() -> TestResult {
+    let (source, destination, config) = (
+        TempDir::new("stale-source")?,
+        TempDir::new("stale-destination")?,
+        TempDir::new("stale-config")?,
+    );
+    let name = PathBuf::from("a.mkv");
+    let stage = destination.path().join("a.mkv.tr-reloc.tmp");
+    fs::write(source.path().join(&name), b"hello")?;
+    fs::write(destination.path().join(&name), b"OLD")?;
+    fs::write(&stage, b"he")?;
+    let source_dir = ConfinedDir::open_root(source.path(), STRICT)?;
+    let destination_dir = ConfinedDir::open_root(destination.path(), STRICT)?;
+    let config_dir = ConfinedDir::open_root(config.path(), STRICT)?;
+    let journal = MoveJournal {
+        info_hash: InfoHash::from_bytes([0x5e; 20]),
+        source_root: source.path().to_path_buf(),
+        destination_root: destination.path().to_path_buf(),
+        files: vec![MoveFileEntry {
+            source: name.clone(),
+            destination: name.clone(),
+            expected_len: 5,
+        }],
+        phase: MovePhase::Copying,
+    };
+    let recovery = recover_journal(&journal, &source_dir, &destination_dir, &config_dir, STRICT)?;
+    assert_eq!(recovery, JournalRecovery::RolledBack { files: 1 });
+    assert!(!stage.try_exists()?);
+    assert_eq!(fs::read(destination.path().join(&name))?, b"OLD");
+    // A stale stage left without recovery must not wedge the retry (O_EXCL).
+    fs::write(&stage, b"he")?;
+    let files = [name.clone()];
+    let request = RelocateRequest {
+        info_hash: journal.info_hash,
+        source_root_path: source.path(),
+        destination_root_path: destination.path(),
+        source_dir: &source_dir,
+        destination_dir: &destination_dir,
+        config_dir: &config_dir,
+        files: &files,
+        profile: STRICT,
+    };
+    assert_eq!(
+        relocate_cross_fs(&request)?,
+        RelocateOutcome::Moved {
+            files_moved: 1,
+            cross_fs: true
+        }
+    );
+    assert_eq!(fs::read(destination.path().join(&name))?, b"hello");
+    assert!(!source.path().join(&name).try_exists()?);
+    assert_eq!(fs::read_dir(destination.path())?.count(), 1);
+    assert_eq!(fs::read_dir(config.path())?.count(), 0);
     Ok(())
 }

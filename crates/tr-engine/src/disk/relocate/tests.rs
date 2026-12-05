@@ -250,3 +250,35 @@ fn same_fs_rename_and_copy_keep_unrelated_destination() -> TestResult {
     assert_eq!(fs::read_dir(temp.0.join("dst"))?.count(), 2);
     Ok(())
 }
+
+#[test]
+fn leftover_backup_is_never_overwritten_by_a_retry() -> TestResult {
+    // Crash window: the destination was stashed to `.tr-reloc.bak` but the process died
+    // before the rename. The user's original bytes live only under the backup name.
+    let temp = Temp::new()?;
+    fs::write(temp.0.join("src/a.mkv"), b"hello")?;
+    fs::write(temp.0.join("dst/a.mkv.tr-reloc.bak"), b"ORIGINAL-A")?;
+    fs::write(temp.0.join("dst/a.mkv"), b"NEWER-A")?;
+    let open = |name: &str| ConfinedDir::open_root(temp.0.join(name), PROFILE);
+    let (src, dst, cfg) = (open("src")?, open("dst")?, open("cfg")?);
+    let (src_root, dst_root) = (temp.0.join("src"), temp.0.join("dst"));
+    let files = [PathBuf::from("a.mkv")];
+    let req = RelocateRequest {
+        info_hash: InfoHash::from_hex(&"cd".repeat(20))?,
+        source_root_path: &src_root,
+        destination_root_path: &dst_root,
+        source_dir: &src,
+        destination_dir: &dst,
+        config_dir: &cfg,
+        files: &files,
+        profile: PROFILE,
+    };
+    assert!(relocate_files(&req).is_err());
+    assert_eq!(
+        fs::read(temp.0.join("dst/a.mkv.tr-reloc.bak"))?,
+        b"ORIGINAL-A"
+    );
+    assert_eq!(fs::read(temp.0.join("dst/a.mkv"))?, b"NEWER-A");
+    assert_eq!(fs::read(temp.0.join("src/a.mkv"))?, b"hello");
+    Ok(())
+}

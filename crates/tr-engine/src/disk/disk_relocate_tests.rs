@@ -210,13 +210,17 @@ fn cross_fs_relocate_journal_roundtrip_and_recovery() -> TestResult {
         bad_len,
     ] {
         fs::create_dir_all(dst_p.join("sub"))?;
-        fs::write(dst_p.join(&rel), b"partial")?;
+        fs::write(dst_p.join(&rel), b"preexisting")?;
+        let stage = dst_p.join("sub/big.bin.tr-reloc.tmp");
+        fs::write(&stage, b"partial")?;
         fs::write(cfg_p.join(j.file_name()), encode_journal(&j)?)?;
         assert_eq!(
             recover_journal(&j, &src_d, &dst_d, &cfg_d, COMPAT)?,
             JournalRecovery::RolledBack { files: 1 }
         );
-        assert!(src_p.join(&rel).exists() && !dst_p.join(&rel).exists());
+        assert_eq!(fs::read(src_p.join(&rel))?, payload);
+        assert_eq!(fs::read(dst_p.join(&rel))?, b"preexisting");
+        assert!(!stage.exists());
         assert!(!cfg_p.join(j.file_name()).exists());
     }
 

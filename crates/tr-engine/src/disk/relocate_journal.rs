@@ -251,6 +251,10 @@ pub(super) fn stash_existing(
         return Ok(None);
     }
     let backup = sibling(Path::new(leaf), BACKUP_SUFFIX).into_os_string();
+    if stat_opt(dir, &backup, profile)?.is_some() {
+        // A leftover backup holds earlier user bytes; never overwrite it.
+        return Err(EngineError::Io(Errno::EEXIST.into()));
+    }
     dir.rename_to(leaf, dir, &backup)?;
     Ok(Some(backup))
 }
