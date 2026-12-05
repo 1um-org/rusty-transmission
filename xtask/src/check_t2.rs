@@ -1,47 +1,18 @@
 use super::{run_self, sh};
 use std::path::Path;
-
 const SUITES: [(&str, &str, &str); 5] = [
     ("w2", "tr-engine", "--test disk_cross_open"),
-    (
-        "w3",
-        "tr-engine",
-        "--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect",
-    ),
-    (
-        "w4",
-        "tr-engine",
-        "--test peer_handshake_mse --test utp_loopback",
-    ),
-    (
-        "w5",
-        "tr-engine",
-        "--test verify_resume --test shutdown_barrier --test privacy_profiles",
-    ),
-    (
-        "w6",
-        "transmission-daemon",
-        "--test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals",
-    ),
+    ("w3", "tr-engine", "--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect"),
+    ("w4", "tr-engine", "--test peer_handshake_mse --test utp_loopback"),
+    ("w5", "tr-engine", "--test verify_resume --test shutdown_barrier --test privacy_profiles"),
+    ("w6", "transmission-daemon", "--test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals"),
 ];
 
 pub(crate) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     if ms.is_none() {
-        for (_, pkg, tests) in SUITES {
-            check_suites(r, pkg, tests)?;
-        }
-        let engine = SUITES
-            .iter()
-            .filter(|x| x.1 == "tr-engine")
-            .map(|x| x.2)
-            .collect::<Vec<_>>()
-            .join(" ");
-        let daemon = SUITES
-            .iter()
-            .filter(|x| x.1 == "transmission-daemon")
-            .map(|x| x.2)
-            .collect::<Vec<_>>()
-            .join(" ");
+        for (_, pkg, tests) in SUITES { check_suites(r, pkg, tests)?; }
+        let engine = SUITES.iter().filter(|x| x.1 == "tr-engine").map(|x| x.2).collect::<Vec<_>>().join(" ");
+        let daemon = SUITES.iter().filter(|x| x.1 == "transmission-daemon").map(|x| x.2).collect::<Vec<_>>().join(" ");
         std::thread::scope(|scope| {
             let workers = [
                 scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
@@ -61,14 +32,7 @@ pub(crate) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
                 }),
             ];
             let mut error = None;
-            for worker in workers {
-                if let Err(e) = worker
-                    .join()
-                    .unwrap_or_else(|_| Err("t2 worker panicked".into()))
-                {
-                    error.get_or_insert(e);
-                }
-            }
+            for worker in workers { if let Err(e) = worker.join().unwrap_or_else(|_| Err("t2 worker panicked".into())) { error.get_or_insert(e); } }
             error.map_or(Ok(()), Err)
         })?;
         let workers = std::thread::scope(|scope| {
@@ -85,14 +49,7 @@ pub(crate) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
             ]
         });
         let mut error = None;
-        for worker in workers {
-            if let Err(e) = worker
-                .join()
-                .unwrap_or_else(|_| Err("w7 worker panicked".into()))
-            {
-                error.get_or_insert(e);
-            }
-        }
+        for worker in workers { if let Err(e) = worker.join().unwrap_or_else(|_| Err("w7 worker panicked".into())) { error.get_or_insert(e); } }
         error.map_or(Ok(()), Err)?;
         for cmd in ["privacy-netns", "docker-smoke", "swarm"] {
             sh(r, &format!("run -p tr-harness -- {cmd}"), off, false)?;
@@ -101,16 +58,9 @@ pub(crate) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     }
     let tag = ms.unwrap();
     let mut ran = 0;
-    if tag == "w0" {
-        run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
-        ran += 1;
-    }
+    if tag == "w0" { run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?; ran += 1; }
     for &(gate, pkg, tests) in &SUITES {
-        if tag == gate {
-            check_suites(r, pkg, tests)?;
-            sh(r, &format!("test -p {pkg} {tests}"), off, true)?;
-            ran += 1;
-        }
+        if tag == gate { check_suites(r, pkg, tests)?; sh(r, &format!("test -p {pkg} {tests}"), off, true)?; ran += 1; }
     }
     if tag == "w6" {
         run_self(r, "xtask/src/image.rs", "image")?;
