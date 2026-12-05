@@ -10,7 +10,7 @@ use tr_codec::bencode::{BencValue, encode};
 use tr_codec::blocklist::parse_v3;
 use tr_codec::compat::convert_incoming;
 use tr_codec::crypto::{sha1_digest, sha256_digest, ssha1};
-use tr_codec::json::state_files as sf;
+use tr_codec::json::state_files::{self as sf, parse_queue_json};
 use tr_codec::metainfo::{parse_magnet, parse_torrent};
 use tr_codec::{InfoHash, Style};
 
@@ -92,14 +92,19 @@ impl Snapshot {
             ),
         )?;
         let eq = |path: &PathBuf| {
-            let (left, right) = (files.files.get(path), other.files.get(path));
+            let src = if path.starts_with("config/resume") {
+                files
+            } else {
+                self
+            };
+            let (left, right) = (src.files.get(path), other.files.get(path));
             if cold && path == Path::new("config/queue.json") {
                 return sorted_queue(left) == sorted_queue(right);
             }
             left == right
         };
-        let keys = files.files.keys().chain(other.files.keys());
-        let changed: BTreeSet<_> = keys.filter(|p| !eq(p)).collect();
+        let keys = self.files.keys().chain(other.files.keys());
+        let changed: BTreeSet<_> = keys.chain(files.files.keys()).filter(|p| !eq(p)).collect();
         ensure(
             changed.is_empty(),
             format!("{label}: persisted files differ: {changed:?}"),
@@ -165,8 +170,7 @@ fn collect(
             stat.uid() == fs::metadata(root)?.uid(),
             format!("unexpected owner {}", rel.display()),
         )?;
-        let bytes = fs::read(&file)?;
-        let repr = semantic(rel, &bytes, stat.mode() & 0o777, writer)?;
+        let repr = semantic(rel, &fs::read(&file)?, stat.mode() & 0o777, writer)?;
         output.insert(rel.into(), repr);
     }
     Ok(())
@@ -195,10 +199,7 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
             )?;
             Ok(digest())
         }
-        "queue.json" => Ok(format!(
-            "{:?}",
-            sf::parse_queue_json(bytes).map_err(failure)?
-        )),
+        "queue.json" => Ok(format!("{:?}", parse_queue_json(bytes).map_err(failure)?)),
         "stats.json" => {
             let stats = sf::parse_stats_json(bytes).map_err(failure)?;
             Ok(format!(
@@ -224,9 +225,8 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
         _ if path.starts_with("config/resume") && name.ends_with(".resume") => {
             match tr_codec::resume::decode(bytes, None) {
                 Ok(mut resume) => {
-                    resume.added_date = None;
-                    resume.activity_date = None;
-                    resume.done_date = None;
+                    (resume.added_date, resume.activity_date, resume.done_date) =
+                        (None, None, None);
                     resume.mtimes.clear();
                     resume.fields_loaded = 0;
                     super::fixtures::normalize_resume(&mut resume);
