@@ -74,7 +74,7 @@ impl DiscoveryMediator {
             }
             UdpProtocol::Tracker => return self.udp_tracker.receive(tx, source, &bytes, now),
             UdpProtocol::Utp if !blocklist.is_blocked(source.ip()) => {
-                utp.handle_packet(source, &bytes, utp_millis);
+                utp.handle_packet_bytes(source, bytes, utp_millis);
             }
             UdpProtocol::Utp => {}
         }

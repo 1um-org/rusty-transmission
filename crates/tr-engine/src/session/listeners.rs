@@ -6,6 +6,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bytes::Bytes;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -134,7 +135,7 @@ pub enum UdpIngress {
     Datagram {
         protocol: UdpProtocol,
         source: SocketAddr,
-        bytes: Vec<u8>,
+        bytes: Bytes,
     },
     DeferredAcks,
 }
@@ -171,7 +172,7 @@ impl Ingress {
         permit.send(UdpIngress::Datagram {
             protocol,
             source,
-            bytes: bytes.to_vec(),
+            bytes: Bytes::copy_from_slice(bytes),
         });
         true
     }

@@ -9,20 +9,40 @@ impl SessionActor {
         &mut self,
         packet: crate::session::listeners::UdpIngress,
     ) -> Result<(), EngineError> {
+        self.on_udp_batch(packet)
+    }
+
+    fn on_udp_batch(
+        &mut self,
+        first: crate::session::listeners::UdpIngress,
+    ) -> Result<(), EngineError> {
         use crate::peer::utp::UtpMux as _;
 
         let now = self.now_utp();
-        let state = &self.inbox.state;
-        let net = &mut self.network;
-        if let Some(outcome) = net.discovery.udp_packet(
-            packet,
-            &net.udp.tx,
-            &mut net.utp,
-            &state.blocklist,
-            std::time::Instant::now(),
-            now,
-        ) {
-            self.tracker_udp_result(outcome);
+        let mut packet = Some(first);
+        for _ in 0..64 {
+            if self.work.closing {
+                break;
+            }
+            let current = match packet.take() {
+                Some(packet) => packet,
+                None => match self.network.udp.packets.try_recv() {
+                    Ok(packet) => packet,
+                    Err(_) => break,
+                },
+            };
+            let state = &self.inbox.state;
+            let net = &mut self.network;
+            if let Some(outcome) = net.discovery.udp_packet(
+                current,
+                &net.udp.tx,
+                &mut net.utp,
+                &state.blocklist,
+                std::time::Instant::now(),
+                now,
+            ) {
+                self.tracker_udp_result(outcome);
+            }
         }
         let events = self.network.utp.drain_events();
         self.on_utp_events(events)
