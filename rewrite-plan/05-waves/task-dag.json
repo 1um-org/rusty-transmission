@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 570,
-    "loc_budget": 94835,
+    "loc_budget": 94841,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -3242,7 +3242,7 @@
         },
         {
           "path": "crates/transmission-daemon/tests/common/mod.rs",
-          "loc": 250
+          "loc": 256
         },
         {
           "path": "crates/transmission-daemon/tests/hardening_daemon.rs",

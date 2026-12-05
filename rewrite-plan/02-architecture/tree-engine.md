@@ -2,24 +2,24 @@
 
 **SSOT** for the `crates/tr-engine` `.rs` manifest (`301` `.rs` files, `51,245`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`530` `.rs` files, `90,499`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`530` `.rs` files, `90,505`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `530` `.rs` Files, `90,499`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `530` `.rs` Files, `90,505`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
 | `tr-engine` | `crates/tr-engine` | Product lib | 183 | 56 | 62 | 301 | 51,245 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 18 | 70 | 11,163 |
-| **Product Subtotal** | — | — | **266** | **89** | **95** | **450** | **74,973** |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 18 | 70 | 11,169 |
+| **Product Subtotal** | — | — | **266** | **89** | **95** | **450** | **74,979** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **340** | **95** | **95** | **530** | **90,499** |
+| **Grand Total** | — | **5+1 crates** | **340** | **95** | **95** | **530** | **90,505** |
 
 ## 2. `crates/tr-engine` (`183` src + `56` unit + `62` integ = `301` `.rs`, `51,245`L, `W2..W6`)
 

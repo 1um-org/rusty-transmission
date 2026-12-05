@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`229` `.rs` files, `39,254`L total). For `crates/tr-engine` (`301`
-`.rs` / `51,245`L) and the Grand Workspace Rollup (`530` `.rs` / `90,499`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`229` `.rs` files, `39,260`L total). For `crates/tr-engine` (`301`
+`.rs` / `51,245`L) and the Grand Workspace Rollup (`530` `.rs` / `90,505`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -110,7 +110,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `18` unit + `19` integ = `72` `.rs`, `11,361`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `18` unit + `19` integ = `72` `.rs`, `11,367`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -164,7 +164,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_compat.rs` | Integration tests: JSON-RPC 2.0, Tr4 compat, `256` batch, `204` notify, `gzip` | 195 |
 | `tests/rpc_security.rs` | Integration tests: `unix:` path and mode, Host/IP ACL, gate order, and escaped `404` | 195 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 206 |
-| `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 250 |
+| `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 256 |
 | `src/rpc/gate/date.rs` | RPC gate date helper (H1) | 26 |
 | `src/rpc/gate/tests.rs` | Unit: OPTIONS preflight order & live ABF update | 54 |
 | `src/rpc/server/bind.rs` | RPC server listener bind & ACL helpers (H1) | 101 |
@@ -189,7 +189,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/persona_reload_auth.rs` | Integ: SIGHUP re-applies RPC auth & whitelists | 97 |
 | `tests/persona_unix_socket.rs` | Integ: stale unix RPC socket reclaimed | 75 |
 | `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 179 |
-| **Subtotal (`73` files)** | **`35` src (`5,909`L) + `18` unit (`2,608`L) + `20` integ (`3,134`L)** | **11,651** |
+| **Subtotal (`73` files)** | **`35` src (`5,909`L) + `18` unit (`2,608`L) + `20` integ (`3,140`L)** | **11,657** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 
