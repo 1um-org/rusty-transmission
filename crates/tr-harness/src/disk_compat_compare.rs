@@ -27,26 +27,11 @@ pub(super) fn dht_seed() -> Vec<u8> {
     ])))
 }
 
-pub(super) fn clone_state(source: &Path, destination: &Path) -> Result<(), HarnessError> {
-    fs::create_dir(destination)?;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        let target = destination.join(entry.file_name());
-        if kind.is_dir() {
-            clone_state(&entry.path(), &target)?;
-        } else {
-            ensure(kind.is_file(), "unexpected staged disk file type")?;
-            fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) struct Snapshot {
     views: [Value; 3],
     files: BTreeMap<PathBuf, String>,
     resume_pieces: BTreeMap<PathBuf, Option<tr_codec::bitfield::Bitfield>>,
+    resume_errors: BTreeMap<PathBuf, String>,
 }
 
 impl Snapshot {
@@ -56,31 +41,35 @@ impl Snapshot {
         mut views: [Value; 3],
     ) -> Result<Self, HarnessError> {
         for view in &mut views {
-            if let Some(torrents) = view.get_mut("torrents").and_then(Value::as_array_mut) {
-                torrents.sort_by_key(|torrent| {
-                    torrent
-                        .get("hash_string")
+            if let Some(xs) = view.get_mut("torrents").and_then(Value::as_array_mut) {
+                xs.sort_by_key(|t| {
+                    t.get("hash_string")
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 });
             }
         }
-        let mut files = BTreeMap::new();
-        let mut resume_pieces = BTreeMap::new();
-        collect(stage, stage, writer, &mut files, &mut resume_pieces)?;
-        Ok(Self {
+        let mut snap = Self {
             views,
-            files,
-            resume_pieces,
-        })
+            files: BTreeMap::new(),
+            resume_pieces: BTreeMap::new(),
+            resume_errors: BTreeMap::new(),
+        };
+        collect(stage, stage, writer, &mut snap)?;
+        Ok(snap)
     }
 
     pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
-        self.compare_split(self, other, label, false)
+        self.compare_split(self, other, label, false, false)
     }
 
-    pub(super) fn compare_cold(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
-        self.compare_split(self, other, label, true)
+    pub(super) fn compare_cold(
+        &self,
+        other: &Self,
+        label: &str,
+        allow_corrupt_resume: bool,
+    ) -> Result<(), HarnessError> {
+        self.compare_split(self, other, label, true, allow_corrupt_resume)
     }
 
     pub(super) fn compare_split(
@@ -89,38 +78,35 @@ impl Snapshot {
         other: &Self,
         label: &str,
         cold: bool,
+        allow_corrupt_resume: bool,
     ) -> Result<(), HarnessError> {
-        ensure(
-            self.views == other.views,
-            format!(
+        let snaps = [self, files, other];
+        if !allow_corrupt_resume && snaps.iter().any(|s| !s.resume_errors.is_empty()) {
+            let errs: Vec<_> = snaps.iter().map(|s| &s.resume_errors).collect();
+            return Err(failure(format!("{label}: invalid .resume: {errs:?}")));
+        }
+        if self.views != other.views {
+            return Err(failure(format!(
                 "{label}: RPC state differs\nleft: {:?}\nright: {:?}",
                 self.views, other.views
-            ),
-        )?;
-        let eq = |path: &PathBuf| {
-            let src = if path.starts_with("config/resume") {
-                files
-            } else {
-                self
-            };
-            let (left, right) = (src.files.get(path), other.files.get(path));
-            if cold && path == Path::new("config/queue.json") {
+            )));
+        }
+        let is_resume = |p: &Path| p.starts_with("config/resume");
+        let src = |p: &Path| if is_resume(p) { files } else { self };
+        let eq = |p: &PathBuf| {
+            let (left, right) = (src(p).files.get(p), other.files.get(p));
+            if cold && p == Path::new("config/queue.json") {
                 return sorted_queue(left) == sorted_queue(right);
             }
             left == right
         };
-        let pieces_eq = |path: &PathBuf| {
-            let src = if path.starts_with("config/resume") {
-                files
-            } else {
-                self
-            };
-            src.resume_pieces.get(path) == other.resume_pieces.get(path)
-        };
         let keys = self.files.keys().chain(other.files.keys());
         let changed: BTreeSet<_> = keys
             .chain(files.files.keys())
-            .filter(|p| !eq(p) || (p.starts_with("config/resume") && !pieces_eq(p)))
+            .filter(|p| {
+                !eq(p)
+                    || (is_resume(p) && src(p).resume_pieces.get(*p) != other.resume_pieces.get(*p))
+            })
             .collect();
         ensure(
             changed.is_empty(),
@@ -140,31 +126,11 @@ fn sorted_queue(value: Option<&String>) -> Option<Vec<&str>> {
     Some(items)
 }
 
-pub(super) fn settle(rpc: &mut super::Rpc) -> Result<(), HarnessError> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::time::Instant::now() < deadline {
-        let res = rpc.call("torrent_get", serde_json::json!({"fields":["status"]}))?;
-        let busy = res
-            .get("torrents")
-            .and_then(Value::as_array)
-            .is_some_and(|xs| {
-                xs.iter()
-                    .any(|t| matches!(t.get("status").and_then(Value::as_u64), Some(1 | 2)))
-            });
-        if !busy {
-            return Ok(());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    Err(failure("torrents did not settle"))
-}
-
 fn collect(
     root: &Path,
     directory: &Path,
     writer: Target,
-    output: &mut BTreeMap<PathBuf, String>,
-    pieces: &mut BTreeMap<PathBuf, Option<tr_codec::bitfield::Bitfield>>,
+    snap: &mut Snapshot,
 ) -> Result<(), HarnessError> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
@@ -172,7 +138,7 @@ fn collect(
         let rel = file.strip_prefix(root).map_err(failure)?;
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            collect(root, &file, writer, output, pieces)?;
+            collect(root, &file, writer, snap)?;
             continue;
         }
         ensure(
@@ -181,7 +147,7 @@ fn collect(
         )?;
         let stat = entry.metadata()?;
         ensure(
-            stat.len() <= 4 * 1024 * 1024,
+            stat.len() <= 4 << 20,
             format!("disk fixture too large {}", rel.display()),
         )?;
         ensure(
@@ -192,18 +158,25 @@ fn collect(
         let repr = if rel.starts_with("config/resume")
             && file.extension().is_some_and(|ext| ext == "resume")
         {
-            let mut resume = tr_codec::resume::decode(&bytes, None)
-                .map_err(|error| failure(format!("{}: invalid .resume: {error}", rel.display())))?;
-            pieces.insert(rel.into(), resume.pieces.clone());
-            (resume.added_date, resume.activity_date, resume.done_date) = (None, None, None);
-            resume.mtimes.clear();
-            resume.fields_loaded = 0;
-            super::fixtures::normalize_resume(&mut resume);
-            format!("{resume:?}")
+            match tr_codec::resume::decode(&bytes, None) {
+                Ok(mut resume) => {
+                    snap.resume_pieces.insert(rel.into(), resume.pieces.clone());
+                    (resume.added_date, resume.activity_date, resume.done_date) =
+                        (None, None, None);
+                    resume.mtimes.clear();
+                    resume.fields_loaded = 0;
+                    super::fixtures::normalize_resume(&mut resume);
+                    format!("{resume:?}")
+                }
+                Err(error) => {
+                    snap.resume_errors.insert(rel.into(), error.to_string());
+                    InfoHash::from_bytes(sha1_digest(&bytes)).to_hex()
+                }
+            }
         } else {
             semantic(rel, &bytes, stat.mode() & 0o777, writer)?
         };
-        output.insert(rel.into(), repr);
+        snap.files.insert(rel.into(), repr);
     }
     Ok(())
 }
@@ -211,7 +184,7 @@ fn collect(
 fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessError> {
     let name = path
         .file_name()
-        .and_then(|value| value.to_str())
+        .and_then(|v| v.to_str())
         .unwrap_or_default();
     let digest = || InfoHash::from_bytes(sha1_digest(bytes)).to_hex();
     if writer == Target::Product
@@ -233,10 +206,10 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
         }
         "queue.json" => Ok(format!("{:?}", parse_queue_json(bytes).map_err(failure)?)),
         "stats.json" => {
-            let stats = sf::parse_stats_json(bytes).map_err(failure)?;
+            let s = sf::parse_stats_json(bytes).map_err(failure)?;
             Ok(format!(
                 "{}/{}/{}",
-                stats.files_added, stats.downloaded_bytes, stats.uploaded_bytes
+                s.files_added, s.downloaded_bytes, s.uploaded_bytes
             ))
         }
         "bandwidth-groups.json" => Ok(format!(
@@ -297,4 +270,30 @@ fn settings(bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessEr
         settings.remove("preferred_transports");
     }
     Ok(value.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::disk_compat::tests::TempDir;
+
+    #[test]
+    fn corrupt_resume_policy() -> Result<(), HarnessError> {
+        let tmp = TempDir::new("corrupt-resume")?;
+        let key = Path::new("config/resume/0002.resume");
+        let scan = |name: &str, bytes: &[u8]| -> Result<Snapshot, HarnessError> {
+            let root = tmp.path().join(name);
+            fs::create_dir_all(root.join("config/resume"))?;
+            fs::write(root.join(key), bytes)?;
+            Snapshot::scan(&root, Target::Product, Default::default())
+        };
+        let (a, b, c) = (scan("a", b"d")?, scan("b", b"d")?, scan("c", b"x")?);
+        assert!(a.compare(&b, "b").is_err());
+        assert!(a.compare_cold(&b, "cold3", false).is_err());
+        a.compare_cold(&b, "cold4", true)?;
+        assert!(a.compare_cold(&c, "cold4-diff", true).is_err());
+        let expected = InfoHash::from_bytes(sha1_digest(b"d")).to_hex();
+        assert_eq!(a.files.get(key), Some(&expected));
+        Ok(())
+    }
 }

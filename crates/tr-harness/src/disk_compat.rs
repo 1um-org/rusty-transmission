@@ -19,9 +19,10 @@ mod platform;
 #[path = "disk_compat_pool.rs"]
 mod pool;
 
-use compare::{Snapshot, clone_state};
+use compare::Snapshot;
 use docker::{Daemon, Rpc, Sandbox};
 use fixtures::{cold, prepare};
+use pool::{clone_state, settle};
 
 const TARGETS: [Target; 2] = [Target::Reference, Target::Product];
 
@@ -66,7 +67,7 @@ fn run_profile(
                 };
                 let (w, r) = (tag(writer), tag(reader));
                 let label = format!("{profile} C {w}→{r}→{w}");
-                failures.extend(b.compare_split(files, &c, &label, false).err());
+                failures.extend(b.compare_split(files, &c, &label, false, false).err());
             } else {
                 self_boot = Some(b);
             }
@@ -99,7 +100,7 @@ fn boot(
     if populate {
         populate_state(&mut rpc)?;
     }
-    compare::settle(&mut rpc)?;
+    settle(&mut rpc)?;
     let views = [
         rpc.call("session_get", json!({"fields":["download_dir","speed_limit_down","start_added_torrents"]}))?,
         rpc.call("torrent_get", json!({"fields":["hash_string","name","status","labels","download_dir","is_private","group","have_valid","percent_done"]}))?,
