@@ -57,8 +57,7 @@ fn file(path: &str) -> TorrentFile {
     }
 }
 
-// No public seam: dual-stack AAAA->A, vpn-strict loopback proxy, add_webseed cap, seed-to-seed,
-// metadata retry cap, Stopped announce on remove (covered in-crate).
+// No public seam: dual-stack, vpn proxy, add_webseed, seed-to-seed.
 
 #[tokio::test(flavor = "current_thread")]
 async fn socks5h_encodes_an_ipv6_literal_as_atyp_4() -> TestResult {
@@ -108,6 +107,7 @@ async fn webseed_200_ok_is_rejected_before_reading_a_64_mib_body() -> TestResult
         profile: COMPAT,
         now_unix: 1,
     };
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
     let serve = async {
         let (mut stream, _) = listener.accept().await?;
         let mut buf = [0u8; 1024];
@@ -125,14 +125,15 @@ async fn webseed_200_ok_is_rejected_before_reading_a_64_mib_body() -> TestResult
         stream
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 67108864\r\n\r\n")
             .await?;
-        // Hold the socket open: a client that buffered the body would stall here.
-        tokio::time::sleep(TIMEOUT).await;
+        // Hold the socket open until fetch completes and signals done, or timeout.
+        let _ = timeout(TIMEOUT, done_rx).await;
         Ok::<(), io::Error>(())
     };
     let fetching = async {
         let mut dns = DnsProcPool::new(2);
         let started = Instant::now();
         let result = fetch_kind(&client, &mut dns, options, ResponseKind::Webseed).await;
+        let _ = done_tx.send(());
         (result, started.elapsed())
     };
     let ((result, elapsed), served) =

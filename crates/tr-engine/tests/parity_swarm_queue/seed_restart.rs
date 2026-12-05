@@ -12,8 +12,8 @@ use tr_engine::{TorrentGetId, TorrentGetIds};
 const EXTRA: &str = r#""script_torrent_done_seeding_enabled":true,"script_torrent_done_seeding_filename":"hook.sh","ratio_limit_enabled":true,"ratio_limit":0.0"#;
 
 async fn settle(rec: &HookRecorder, runs: &mut usize) -> TestResult {
-    for _ in 0..40 {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    for _ in 0..160 {
+        tokio::time::sleep(Duration::from_millis(25)).await;
         *runs += rec.drain()?.len();
     }
     Ok(())
