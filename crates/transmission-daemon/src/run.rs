@@ -112,6 +112,7 @@ impl DaemonApp {
             });
         let exit = match result {
             Ok(rpc) => {
+                loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
                 log::info!("Transmission session started");
                 signals::notify(
                     &self.env,
@@ -239,6 +240,7 @@ impl DaemonApp {
         recover_settings_backup(&directory, engine.config_lock(), profile)?;
         reject_empty_settings(&directory)?;
         let loaded = config_load(&directory, engine.config_lock(), &self.cli, &self.env)?;
+        loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
         let watcher = Watchdir::from_config(&loaded.engine)?;
         abf.apply(&loaded.rpc);
         let level = log_level(&loaded.engine);

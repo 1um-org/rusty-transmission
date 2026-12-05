@@ -4,7 +4,6 @@ pub mod common;
 
 use std::fs;
 use std::io;
-use std::net::TcpStream;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -108,12 +107,32 @@ fn persona_symlinked_torrent_is_skipped_in_vpn_strict() -> TestResult {
     Ok(())
 }
 
-// Guards 3f921767a: a string peer_port falls back to 51413 and the peer listener still binds.
-// The matching warning is NOT asserted: it is dropped before the logger exists (see report).
+// Guards 3f921767a: a string-typed download_queue_size falls back to its default (5, read back
+// over RPC) and the daemon log says so, naming the key as written in settings.json and the
+// default in use. A key with no fixed listen port keeps the test independent of the host's
+// ports; the peer-port variant is covered by the cli unit tests.
 #[test]
-fn persona_string_peer_port_listens_on_default() -> TestResult {
-    let _daemon = Daemon::start("persona-peer-port", &json!({"peer_port":"51413"}), false)?;
-    poll("default peer port listening", || {
-        Ok(TcpStream::connect(("127.0.0.1", 51413)).is_ok())
+fn persona_wrong_typed_setting_warns_in_log_and_uses_default() -> TestResult {
+    let daemon = Daemon::start(
+        "persona-wrong-type",
+        &json!({"download_queue_size":"9"}),
+        false,
+    )?;
+    let token = daemon.endpoint.session()?;
+    let reply = daemon.endpoint.call(
+        &token,
+        &json!({"jsonrpc":"2.0","id":1,"method":"session_get",
+            "params":{"fields":["download_queue_size"]}}),
+    )?;
+    assert_eq!(
+        reply.json()?.pointer("/result/download_queue_size"),
+        Some(&json!(5))
+    );
+    let log = daemon.directory.join("daemon.log");
+    poll("wrong-typed warning in the daemon log", || {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        Ok(text
+            .lines()
+            .any(|line| line.contains("download-queue-size") && line.contains("default 5")))
     })
 }

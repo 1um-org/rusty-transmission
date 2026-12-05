@@ -1,7 +1,7 @@
 //! Upstream settings defaults and the CLI/file/environment merge.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -31,8 +31,9 @@ impl Cli {
         file: Map<String, Value>,
         env: impl IntoIterator<Item = (String, String)>,
         download_dir: &Path,
-    ) -> Result<Map<String, Value>, CliError> {
+    ) -> Result<(Map<String, Value>, Vec<String>), CliError> {
         let schema = SettingsSchema::canonical();
+        let mut warnings = Vec::new();
         let mut settings: Map<_, _> = schema
             .specs()
             .iter()
@@ -50,15 +51,19 @@ impl Cli {
         let mut file = Value::Object(file);
         convert_incoming(&mut file, Style::Tr5);
         if let Value::Object(file) = file {
-            settings.extend(file.into_iter().filter(|(key, value)| {
-                let ok = schema
+            let (good, bad): (Vec<_>, Vec<_>) = file.into_iter().partition(|(key, value)| {
+                schema
                     .lookup(key)
-                    .is_none_or(|spec| type_matches(spec.ty, value));
-                if !ok {
-                    log::warn!("Ignoring wrong-typed value for {key} in settings.json: {value}");
-                }
-                ok
-            }));
+                    .is_none_or(|spec| type_matches(spec.ty, value))
+            });
+            for (key, value) in bad {
+                let default = settings.get(&key).unwrap_or(&Value::Null);
+                warnings.push(format!(
+                    "Ignoring wrong-typed value for {} in settings.json: {value}; using default {default}",
+                    key.replace('_', "-")
+                ));
+            }
+            settings.extend(good);
         }
         apply_environment(&mut settings, env)?;
         for edit in &self.edits {
@@ -69,7 +74,7 @@ impl Cli {
                 Edit::Utp(enable) => adjust_utp(&mut settings, *enable),
             }
         }
-        Ok(settings)
+        Ok((settings, warnings))
     }
 
     pub fn dump_settings(
@@ -83,7 +88,11 @@ impl Cli {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Map::new(),
             Err(error) => return Err(error.into()),
         };
-        let settings = self.merged_settings(file, overrides, &default_download_dir(env))?;
+        let (settings, warnings) =
+            self.merged_settings(file, overrides, &default_download_dir(env))?;
+        for warning in warnings {
+            writeln!(io::stderr().lock(), "{warning}")?;
+        }
         Ok(encode_settings(&settings)?)
     }
 }

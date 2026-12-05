@@ -12,12 +12,14 @@ fn settings(
     file: Map<String, Value>,
     env: &[(&str, &str)],
 ) -> Result<Map<String, Value>, CliError> {
-    Cli::parse(args)?.merged_settings(
-        file,
-        env.iter()
-            .map(|&(key, value)| (key.to_owned(), value.to_owned())),
-        Path::new("/home/test/Downloads"),
-    )
+    Cli::parse(args)?
+        .merged_settings(
+            file,
+            env.iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned())),
+            Path::new("/home/test/Downloads"),
+        )
+        .map(|(settings, _)| settings)
 }
 
 #[test]
@@ -167,7 +169,7 @@ fn cli_tests_control_flags_and_longest_short_args() -> TestResult {
     let shortest = Cli::parse(["-e=file", "-er", "-gsr1.2", "-SEQ", "-g/config"])?;
     assert_eq!(shortest.logfile, Some(PathBuf::from("file")));
     assert_eq!(shortest.config_dir, Some(PathBuf::from("/config")));
-    let settings = shortest.merged_settings(Map::new(), [], Path::new("/downloads"))?;
+    let (settings, _) = shortest.merged_settings(Map::new(), [], Path::new("/downloads"))?;
     assert_eq!(settings.get("encryption"), Some(&json!("required")));
     assert_eq!(settings.get("ratio_limit"), Some(&json!(1.2)));
     assert_eq!(settings.get("sequential_download"), Some(&json!(false)));
