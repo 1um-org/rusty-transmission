@@ -51,14 +51,12 @@ impl UdpTx {
         self.0.try_reserve().map(|permit| permit.send(UdpOutPacket { destination, payload })).is_ok()
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpProtocol {
     Dht,
     Tracker,
     Utp,
 }
-
 pub fn classify(packet: &[u8]) -> UdpProtocol {
     match packet {
         [b'd', ..] => UdpProtocol::Dht,
@@ -66,7 +64,6 @@ pub fn classify(packet: &[u8]) -> UdpProtocol {
         _ => UdpProtocol::Utp,
     }
 }
-
 pub trait UdpMux {
     fn dht_packet(&mut self, source: SocketAddr, packet: &[u8]);
     fn tracker_packet(&mut self, source: SocketAddr, packet: &[u8]);
