@@ -21,8 +21,9 @@ mod run_helper;
 mod run_logging;
 
 use run_helper::{
-    ReloadFuture, Reloaded, boot_load_torrents, close_engine, optional, reject_empty_settings,
-    start_paused, sync_session, watch_with_logs,
+    Exit, ReloadFuture, Reloaded, boot_load_torrents, close_engine, fail_exit, open_watchdir,
+    optional, prepare_reload_fs, reject_empty_settings, start_paused, sync_session,
+    watch_with_logs,
 };
 
 #[cfg(test)]
@@ -88,18 +89,11 @@ impl DaemonApp {
         )
         .await?;
         if let Err(error) = boot_load_torrents(&engine.handle(), start_paused).await {
-            let deadline = Instant::now() + SHUTDOWN_GRACE;
-            let lock = close_engine(engine, deadline).await;
-            return Ok(Exit {
-                result: Err(error.into()),
-                lock,
-                deadline,
-            });
+            return Ok(fail_exit(engine, error.into(), SHUTDOWN_GRACE).await);
         }
         let result = logs
             .register(engine.log_ring(), level)
-            .map_err(EngineError::from)
-            .map_err(DaemonError::from)
+            .map_err(|error| DaemonError::from(EngineError::from(error)))
             .and_then(|()| {
                 let ctx = MethodCtx::new(engine.handle(), methods.0, methods.1);
                 let (server, shutdown) = RpcServer::new(loaded.rpc, ctx);
@@ -114,22 +108,13 @@ impl DaemonApp {
             Ok(rpc) => {
                 loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
                 log::info!("Transmission session started");
-                signals::notify(
-                    &self.env,
-                    &format!("READY=1\nMAINPID={}", std::process::id()),
-                );
+                logs.flush();
+                let pid = std::process::id();
+                signals::notify(&self.env, &format!("READY=1\nMAINPID={pid}"));
                 self.drive(engine, &mut signals, watcher, &mut logs, rpc)
                     .await
             }
-            Err(error) => {
-                let deadline = Instant::now() + SHUTDOWN_GRACE;
-                let lock = close_engine(engine, deadline).await;
-                Exit {
-                    result: Err(error),
-                    lock,
-                    deadline,
-                }
-            }
+            Err(error) => fail_exit(engine, error, SHUTDOWN_GRACE).await,
         };
         logs.flush();
         Ok(exit)
@@ -157,18 +142,16 @@ impl DaemonApp {
         let rpc = server.run();
         tokio::pin!(rpc);
         let mut reload: Option<ReloadFuture<'_>> = None;
+        let mut reload_pending = false;
         let exit = loop {
             tokio::select! {
                 biased;
                 event = signals.next() => match event {
                     SignalEvent::Stop => break DriveExit::Stop(Ok(())),
                     SignalEvent::Reload if reload.is_none() => {
-                        logs.reopen(self.cli.logfile.as_deref());
-                        log::info!("Reloading settings");
-                        signals::notify(&self.env, "RELOADING=1\nSTATUS=Reloading settings");
-                        reload = Some(Box::pin(self.reload(&engine, &abf)));
+                        reload = Some(self.start_reload(&engine, &abf, logs));
                     }
-                    SignalEvent::Reload => {}
+                    SignalEvent::Reload => reload_pending = true,
                 },
                 _ = rpc_closed.wait_for(|closed| *closed) => break DriveExit::Stop(Ok(())),
                 died = died.wait_for(Option::is_some) => {
@@ -198,6 +181,10 @@ impl DaemonApp {
                             log::warn!("Settings reload failed: {error}");
                             signals::notify(&self.env, "READY=1\nSTATUS=Reload failed");
                         }
+                    }
+                    logs.flush();
+                    if std::mem::take(&mut reload_pending) {
+                        reload = Some(self.start_reload(&engine, &abf, logs));
                     }
                 }
                 result = watch_with_logs(
@@ -234,17 +221,30 @@ impl DaemonApp {
         }
     }
 
+    fn start_reload<'a>(
+        &'a self,
+        engine: &'a Engine,
+        abf: &'a AntiBruteForce,
+        logs: &mut LogOutput,
+    ) -> ReloadFuture<'a> {
+        logs.reopen(self.cli.logfile.as_deref());
+        log::info!("Reloading settings");
+        signals::notify(&self.env, "RELOADING=1\nSTATUS=Reloading settings");
+        Box::pin(self.reload(engine, abf))
+    }
+
     async fn reload(&self, engine: &Engine, abf: &AntiBruteForce) -> Result<Reloaded, DaemonError> {
         let directory = self.cli.config_path(&self.env);
         let profile = self.cli.profile(&self.env)?;
         recover_settings_backup(&directory, engine.config_lock(), profile)?;
-        reject_empty_settings(&directory)?;
+        prepare_reload_fs(directory.clone(), profile).await?;
         let loaded = config_load(&directory, engine.config_lock(), &self.cli, &self.env)?;
         loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
-        let watcher = Watchdir::from_config(&loaded.engine)?;
-        abf.apply(&loaded.rpc);
+        let watcher = open_watchdir(loaded.engine.clone()).await?;
         let level = log_level(&loaded.engine);
-        engine.handle().reload(loaded.engine).await?;
+        engine.handle().reload(loaded.engine.clone()).await?;
+        abf.apply(&loaded.rpc);
+        signals::apply_umask(&loaded.engine);
         Ok((level, watcher))
     }
 }
@@ -260,18 +260,13 @@ enum DriveExit {
     Stop(Result<(), DaemonError>),
 }
 
-struct Exit {
-    result: Result<(), DaemonError>,
-    lock: ConfigLock,
-    deadline: Instant,
-}
-
 pub(crate) fn prepare(cli: &Cli, env: &EnvMode) -> Result<(LoadedConfig, ConfigLock), DaemonError> {
     let directory = cli.config_path(env);
     let profile = cli.profile(env)?;
     fs::create_dir_all(&directory).map_err(EngineError::from)?;
     let lock = acquire_config_lock(&directory)?;
     recover_settings_backup(&directory, &lock, profile)?;
+    reject_empty_settings(&directory)?;
     let loaded = config_load(&directory, &lock, cli, env)?;
     if loaded.secret_mode {
         crate::entrypoint::enforce_mode(&directory, profile)?;
@@ -284,9 +279,9 @@ pub(crate) fn finish_runtime(runtime: Runtime, lock: ConfigLock, deadline: Insta
     drop(lock);
 }
 
-pub fn run_healthcheck(directory: &Path, env: &EnvMode) -> Result<(), DaemonError> {
+pub fn run_healthcheck(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<(), DaemonError> {
     let runtime = runtime().map_err(EngineError::from)?;
-    let result = runtime.block_on(crate::healthcheck::check(directory, env));
+    let result = runtime.block_on(crate::healthcheck::check_with_cli(directory, cli, env));
     runtime.shutdown_timeout(Duration::ZERO);
     result
 }

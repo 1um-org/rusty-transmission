@@ -41,13 +41,14 @@ fn run() -> Result<(), DaemonError> {
         let cli = Cli::parse(args)?;
         let directory = cli
             .config_dir
+            .clone()
             .or_else(|| {
                 env.var_os("TRANSMISSION_HOME")
                     .filter(|dir| !dir.is_empty())
                     .map(PathBuf::from)
             })
             .unwrap_or_else(|| PathBuf::from("/config"));
-        return run_healthcheck(&directory, &env);
+        return run_healthcheck(&directory, &cli, &env);
     }
 
     let cli = Cli::parse(&args)?;

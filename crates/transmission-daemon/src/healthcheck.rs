@@ -12,11 +12,12 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, UnixStream};
-use tr_engine::{EnvMode, PrivacyProfile};
+use tr_engine::EnvMode;
 
 use crate::DaemonError;
+use crate::cli::{Cli, default_download_dir};
 use crate::config_load::read_existing;
-use crate::rpc::RpcBind;
+use crate::rpc::{RpcBind, normalize_url};
 
 const SESSION_ID: &str = "x-transmission-session-id";
 const SESSION_GET: &[u8] = br#"{"jsonrpc":"2.0","method":"session_get","id":1}"#;
@@ -36,9 +37,25 @@ pub(crate) struct ProbeResponse {
 type ProbeRequest = Request<Full<Bytes>>;
 
 pub async fn check(directory: &Path, env: &EnvMode) -> Result<(), DaemonError> {
-    let settings = read_existing(directory, PrivacyProfile::UpstreamCompat)
+    check_with_cli(directory, &Cli::default(), env).await
+}
+
+pub async fn check_with_cli(
+    directory: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+) -> Result<(), DaemonError> {
+    let profile = cli.profile(env).map_err(probe_error)?;
+    let mut file = read_existing(directory, profile)
         .map_err(probe_error)?
         .unwrap_or_default();
+    if profile.is_strict() {
+        file.entry("rpc_bind_address")
+            .or_insert_with(|| Value::from("127.0.0.1"));
+    }
+    let (settings, _) = cli
+        .merged_settings(file, env_settings(env)?, &default_download_dir(env))
+        .map_err(probe_error)?;
     let probe = Probe::new(&settings, env)?;
     tokio::time::timeout(
         Duration::from_secs(10),
@@ -88,22 +105,15 @@ impl Probe {
             RpcBind::Tcp(addr) => addr.to_string(),
             RpcBind::Unix(_) => "localhost".into(),
         };
-        let base = settings
+        let url = settings
             .get("rpc_url")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("/transmission/");
-        let base = base.trim_matches('/');
-        let path = if base.is_empty() {
-            "/rpc/".into()
-        } else {
-            format!("/{base}/rpc/")
-        };
-        let path = http::uri::PathAndQuery::try_from(path.as_str())
-            .ok()
-            .filter(|uri| uri.query().is_none() && !path.contains('#'))
-            .ok_or_else(|| failure("invalid RPC URL path"))?
-            .to_string();
+            .map_or(Ok("/transmission/"), |value| {
+                value
+                    .as_str()
+                    .ok_or_else(|| failure("invalid RPC URL path"))
+            })?;
+        let base = normalize_url(url).map_err(probe_error)?;
+        let path = format!("{base}rpc/");
         Ok(Self {
             target,
             host,
@@ -204,31 +214,29 @@ fn credentials(env: &EnvMode) -> Result<Option<HeaderValue>, DaemonError> {
     if !raw.contains(':') {
         return Err(failure("TR_AUTH must be in user:password form"));
     }
-    let mut value = HeaderValue::from_str(&basic_auth(raw.as_bytes())).map_err(probe_error)?;
+    let encoded = tr_codec::base64_encode(raw.as_bytes());
+    let mut value = HeaderValue::from_str(&format!("Basic {encoded}")).map_err(probe_error)?;
     value.set_sensitive(true);
     Ok(Some(value))
 }
 
-fn basic_auth(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let digit = |index: u8| {
-        ALPHABET
-            .get(usize::from(index & 63))
-            .copied()
-            .map_or('=', char::from)
+fn env_settings(env: &EnvMode) -> Result<Vec<(String, String)>, DaemonError> {
+    let vars: Vec<_> = match env {
+        EnvMode::Fixed(vars) => vars
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+        EnvMode::Process => std::env::vars_os().collect(),
     };
-    let mut output = String::from("Basic ");
-    for chunk in bytes.chunks(3) {
-        let mut bytes = chunk.iter().copied();
-        let Some(a) = bytes.next() else { break };
-        let b = bytes.next();
-        let c = bytes.next();
-        output.push(digit(a >> 2));
-        output.push(digit((a << 4) | (b.unwrap_or_default() >> 4)));
-        output.push(b.map_or('=', |b| digit((b << 2) | (c.unwrap_or_default() >> 6))));
-        output.push(c.map_or('=', digit));
-    }
-    output
+    vars.into_iter()
+        .filter_map(|(key, value)| match (key.into_string(), value.into_string()) {
+            (Ok(key), Ok(value)) if key.starts_with("TR_SETTING_") => Some(Ok((key, value))),
+            (Ok(key), Err(_)) if key.starts_with("TR_SETTING_") => {
+                Some(Err(failure(format!("invalid environment setting {key}"))))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn probe_error(error: impl std::fmt::Display) -> DaemonError {
