@@ -12,9 +12,8 @@ use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 use super::actor_reload::BlocklistReply;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
-use crate::session::EngineCommand;
-use crate::session::Reply;
 use crate::session::cmd_torrent::{AddRequest, read_metainfo_path};
+use crate::session::{EngineCommand, EngineHandleError, Reply};
 use crate::view::session_view::group_get;
 
 use super::{Completion, SessionActor};
@@ -111,7 +110,7 @@ impl SessionActor {
         path: PathBuf,
         reply: Reply<tr_codec::json::Value>,
     ) {
-        if let Err(error) = self.work.reserve() {
+        if let Err(error) = self.work.admit() {
             let _ = reply.send(Err(error));
             return;
         }
@@ -182,7 +181,7 @@ impl SessionActor {
 
 impl SessionActor {
     pub(super) fn query_space(&mut self, path: PathBuf, reply: Reply<Value>) {
-        if let Err(error) = self.work.reserve() {
+        if let Err(error) = self.work.admit() {
             let _ = reply.send(Err(error));
             return;
         }
@@ -202,7 +201,8 @@ pub(super) fn respond<T>(reply: Reply<T>, result: Result<T, EngineError>) {
 pub(super) const WORK_CAPACITY: usize = 256;
 
 pub(super) fn busy(error: impl std::fmt::Display) -> EngineError {
-    io::Error::new(io::ErrorKind::WouldBlock, error.to_string()).into()
+    log::debug!("Engine busy: {error}");
+    io::Error::new(io::ErrorKind::WouldBlock, EngineHandleError::Busy).into()
 }
 
 pub(super) fn udp_announce(request: &AnnounceRequest<'_>) -> UdpAnnounceReq {
@@ -236,5 +236,19 @@ impl SessionActor {
                 Some(query.family),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn busy_maps_to_engine_handle_error_busy() {
+        let error = busy("disk pool is full");
+        assert_eq!(
+            EngineHandleError::from_engine_error(&error),
+            Some(EngineHandleError::Busy)
+        );
     }
 }

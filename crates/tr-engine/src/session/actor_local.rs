@@ -75,7 +75,7 @@ pub(super) enum LocalCompletion {
 impl SessionActor {
     pub(super) fn pulse_local(&mut self, now: Instant) {
         self.pulse_lpd();
-        if self.work.reserve().is_err()
+        if self.work.admit().is_err()
             || self
                 .network
                 .discovery

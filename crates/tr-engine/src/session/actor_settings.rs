@@ -46,7 +46,7 @@ pub(super) struct SettingsDone {
 
 impl SessionActor {
     pub(super) fn prepare_settings(&mut self, args: Value, reply: Reply<Value>) {
-        if let Err(error) = self.work.reserve() {
+        if let Err(error) = self.work.admit() {
             return respond(reply, Err(error));
         }
         let cfg = self.inbox.config.clone();
@@ -87,6 +87,7 @@ pub(super) struct StoppedAnnouncements {
     jobs: BTreeMap<InfoHash, Vec<StopJob>>,
     options: UdpOptions,
     rng: RngMode,
+    ssrf: Option<SsrfPolicy>,
 }
 
 impl SessionActor {
@@ -108,6 +109,7 @@ impl SessionActor {
             announcer.queue_event(entry.torrent.info_hash, AnnounceEvent::Stopped, now);
         }
         let options = self.udp_options();
+        let ssrf = self.ssrf_policy().ok();
         let mut jobs = BTreeMap::<_, Vec<_>>::new();
         for due in self.network.discovery.announcer.tick(now).announces {
             if due.event != AnnounceEvent::Stopped {
@@ -117,7 +119,7 @@ impl SessionActor {
                 continue;
             };
             let job = if due.url.starts_with("udp://") {
-                if options.check_privacy().is_err() {
+                if options.check_privacy().is_err() || ssrf.is_none() {
                     continue;
                 }
                 StopJob::Udp(due.url.clone(), udp_announce(&request))
@@ -133,7 +135,12 @@ impl SessionActor {
             jobs.entry(due.tier.info_hash).or_default().push(job);
         }
         let rng = self.inbox.seams.rng.clone();
-        StoppedAnnouncements { jobs, options, rng }
+        StoppedAnnouncements {
+            jobs,
+            options,
+            rng,
+            ssrf,
+        }
     }
 }
 
@@ -185,8 +192,11 @@ impl StoppedAnnouncements {
         else {
             return Ok(());
         };
+        let Some(ssrf) = self.ssrf.clone() else {
+            return Ok(());
+        };
         self.options.now = std::time::Instant::now();
-        let mut tracker = UdpTracker::default();
+        let mut tracker = UdpTracker::default().with_ssrf(ssrf);
         let transaction = tracker.begin(
             &udp.tx,
             &mut self.rng,
@@ -212,6 +222,22 @@ impl StoppedAnnouncements {
 }
 
 impl SessionActor {
+    fn ssrf_policy(&self) -> Result<SsrfPolicy, EngineError> {
+        let config = &self.inbox.config;
+        let rpc_port = u16::try_from(settings::number(&config.raw_settings, "rpc_port", 9091))
+            .map_err(io::Error::other)?;
+        let redirects = config.allowed_redirect_origins.join(",");
+        let overrides =
+            EnvMode::Fixed([("TR_ALLOWED_REDIRECT_ORIGINS".into(), redirects.into())].into());
+        SsrfPolicy::new(
+            config.profile,
+            Some(config.allow_private_fetch),
+            config.allow_any_fetch_target,
+            rpc_port,
+            &overrides,
+        )
+    }
+
     pub(super) fn fetch_job(
         &self,
         url: String,
@@ -219,25 +245,12 @@ impl SessionActor {
         family: Option<IpFamily>,
     ) -> Result<FetchJob, EngineError> {
         let config = &self.inbox.config;
-        let raw = &config.raw_settings;
-        let proxy = raw.get("proxy_url").and_then(Value::as_str);
-        let rpc_port =
-            u16::try_from(settings::number(raw, "rpc_port", 9091)).map_err(io::Error::other)?;
-        let redirects = config.allowed_redirect_origins.join(",");
-        let overrides =
-            EnvMode::Fixed([("TR_ALLOWED_REDIRECT_ORIGINS".into(), redirects.into())].into());
-        let policy = SsrfPolicy::new(
-            config.profile,
-            Some(config.allow_private_fetch),
-            config.allow_any_fetch_target,
-            rpc_port,
-            &overrides,
-        )?;
+        let proxy = config.raw_settings.get("proxy_url").and_then(Value::as_str);
         Ok(FetchJob {
             url,
             headers,
             env: self.inbox.seams.env.clone(),
-            policy,
+            policy: self.ssrf_policy()?,
             cookies: self.inbox.state.cookies.clone(),
             raw_proxy: proxy.map(str::to_owned),
             profile: config.profile,
