@@ -1,6 +1,5 @@
 //! Dispatch scheduled tracker operations and fold their replies into session state.
 
-use std::io;
 use std::net::SocketAddr;
 use std::time::Instant;
 
@@ -9,7 +8,7 @@ use tr_codec::url::Url;
 use tr_codec::wire::tracker_dht::UdpResponse;
 
 use crate::discovery::announcer::{
-    AnnounceUpdate, DueAnnounce, DueScrape, ScrapeUpdate, TrackerCounts, TrackerFailure,
+    AnnounceUpdate, DueAnnounce, DueScrape, ScrapeUpdate, TrackerCounts,
 };
 use crate::discovery::tracker_http::{announce_url, scrape_url};
 use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpOutcome};
@@ -43,7 +42,7 @@ impl TrackerJob {
 pub(super) struct ResolvedTracker {
     request: TrackerRequest,
     job: TrackerJob,
-    endpoint: Result<SocketAddr, EngineError>,
+    endpoints: Result<Vec<SocketAddr>, EngineError>,
 }
 
 impl SessionActor {
@@ -103,7 +102,7 @@ impl SessionActor {
             return self.start_udp_tracker(ResolvedTracker {
                 request,
                 job,
-                endpoint: Ok(SocketAddr::new(ip, url.port)),
+                endpoints: Ok(vec![SocketAddr::new(ip, url.port)]),
             });
         }
         if self.work.reserve().is_err() {
@@ -116,16 +115,9 @@ impl SessionActor {
             url.port,
         );
         let _ = self.work.spawn(async move {
-            let endpoint = resolve_cached(&dns, &host, port, dual)
-                .await
-                .and_then(|addresses| {
-                    addresses
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| io::Error::other("no tracker address").into())
-                });
+            let endpoints = resolve_cached(&dns, &host, port, dual).await;
             Completion::ResolvedTracker(Box::new(ResolvedTracker {
-                endpoint,
+                endpoints,
                 request,
                 job,
             }))
@@ -150,28 +142,35 @@ impl SessionActor {
     pub(super) fn start_udp_tracker(&mut self, resolved: ResolvedTracker) {
         let options = self.udp_options();
         let ResolvedTracker {
-            endpoint,
+            endpoints,
             request,
             job,
         } = resolved;
-        let result = endpoint.and_then(|endpoint| {
-            self.network.discovery.udp_tracker.begin(
-                &self.network.udp.tx,
-                &mut self.inbox.seams.rng,
-                endpoint,
-                request,
-                options,
-            )
-        });
-        match result {
-            Ok(id) => {
-                self.network.tracker_jobs.insert(id, job);
+        match endpoints {
+            Ok(addresses) => {
+                for endpoint in addresses {
+                    match self.network.discovery.udp_tracker.begin(
+                        &self.network.udp.tx,
+                        &mut self.inbox.seams.rng,
+                        endpoint,
+                        request.clone(),
+                        options,
+                    ) {
+                        Ok(id) => {
+                            self.network.tracker_jobs.insert(id, job);
+                            return;
+                        }
+                        Err(_) => continue,
+                    }
+                }
+                self.tracker_failed(job);
             }
             Err(_) => self.tracker_failed(job),
         }
     }
 
     pub(super) fn tracker_udp_result(&mut self, outcome: UdpOutcome) {
+        let tracker_message = outcome.tracker_message.clone();
         let Some(job) = self.network.tracker_jobs.remove(&outcome.transaction) else {
             return;
         };
@@ -224,7 +223,10 @@ impl SessionActor {
                     },
                 );
             }
-            (job, _) => self.tracker_failed(job),
+            (job, result) => {
+                let message = result.err().and_then(|_| tracker_message.as_deref());
+                self.tracker_failed_with_message(job, message);
+            }
         }
     }
 
@@ -263,23 +265,6 @@ impl SessionActor {
         );
     }
 
-    pub(super) fn tracker_failed(&mut self, job: TrackerJob) {
-        let now = self.inbox.seams.clock.now_unix();
-        let rng = &mut self.inbox.seams.rng;
-        let announcer = &mut self.network.discovery.announcer;
-        let failure = TrackerFailure {
-            message: "tracker request failed",
-            retry_after: 0,
-        };
-        match job {
-            TrackerJob::Announce(job) => {
-                announcer.finish_announce(&job, Err(failure), now, rng);
-            }
-            TrackerJob::Scrape(job) => {
-                announcer.finish_scrape(&job, Err(failure), now, rng);
-            }
-        }
-    }
     pub(super) fn finish_ip(&mut self, port: Port, query: IpQuery, status: u16, bytes: &[u8]) {
         let now = self.inbox.seams.clock.now_unix();
         let cache = &mut self.network.discovery.ip_cache;

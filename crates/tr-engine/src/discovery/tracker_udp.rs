@@ -21,7 +21,7 @@ const CONNECTION_TTL: Duration = Duration::from_secs(45);
 const MAX_PENDING: usize = 256;
 const MAX_SCRAPE_HASHES: usize = 74;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum TrackerRequest {
     Announce(UdpAnnounceReq),
     Scrape(Vec<InfoHash>),
@@ -172,6 +172,7 @@ impl UdpTracker {
                     Err(UdpFailure::Send)
                 }
                 Ok(UdpResponse::Error(_, message)) => {
+                    self.connections.remove(&source);
                     tracker_message = Some(message);
                     Err(UdpFailure::Tracker)
                 }

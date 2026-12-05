@@ -1,10 +1,32 @@
-use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts};
+use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts, TrackerFailure};
 use crate::discovery::tracker_http::{parse_announce, parse_scrape};
 use crate::net::FamilyPolicy;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_discovery::TrackerJob;
 
 impl SessionActor {
+    pub(super) fn tracker_failed(&mut self, job: TrackerJob) {
+        self.tracker_failed_with_message(job, None);
+    }
+
+    pub(super) fn tracker_failed_with_message(&mut self, job: TrackerJob, message: Option<&str>) {
+        let failure = TrackerFailure {
+            message: sanitized_tracker_message(message),
+            retry_after: 0,
+        };
+        let now = self.inbox.seams.clock.now_unix();
+        let rng = &mut self.inbox.seams.rng;
+        let announcer = &mut self.network.discovery.announcer;
+        match job {
+            TrackerJob::Announce(job) => {
+                announcer.finish_announce(&job, Err(failure), now, rng);
+            }
+            TrackerJob::Scrape(job) => {
+                announcer.finish_scrape(&job, Err(failure), now, rng);
+            }
+        }
+    }
+
     pub(in crate::session::actor) fn tracker_http_result(
         &mut self,
         job: TrackerJob,
@@ -17,7 +39,10 @@ impl SessionActor {
                     return self.tracker_failed(TrackerJob::Announce(job));
                 };
                 if response.failure.is_some() {
-                    return self.tracker_failed(TrackerJob::Announce(job));
+                    return self.tracker_failed_with_message(
+                        TrackerJob::Announce(job),
+                        response.failure.as_deref(),
+                    );
                 }
                 let counts = TrackerCounts {
                     seeders: response.complete,
@@ -41,7 +66,10 @@ impl SessionActor {
                     return self.tracker_failed(TrackerJob::Scrape(job));
                 };
                 if response.failure.is_some() {
-                    return self.tracker_failed(TrackerJob::Scrape(job));
+                    return self.tracker_failed_with_message(
+                        TrackerJob::Scrape(job),
+                        response.failure.as_deref(),
+                    );
                 }
                 let rows = response
                     .files
@@ -67,5 +95,19 @@ impl SessionActor {
                 );
             }
         }
+    }
+}
+
+fn sanitized_tracker_message(message: Option<&str>) -> &'static str {
+    let Some(message) = message else {
+        return "tracker request failed";
+    };
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("unregistered torrent") || lower.contains("torrent not registered") {
+        "unregistered torrent"
+    } else if lower.contains("scrape") && lower.contains("too long") {
+        "scrape too long"
+    } else {
+        "tracker request failed"
     }
 }
