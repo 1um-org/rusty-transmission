@@ -5,7 +5,7 @@ use http::HeaderMap;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
-use super::{FetchOptions, fetch_kind, fetch_to_file};
+use super::{FetchOptions, fetch_kind};
 use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
 use crate::net::ssrf::SsrfPolicy;

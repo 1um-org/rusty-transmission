@@ -183,23 +183,6 @@ impl HttpClient<'_> {
     }
 
     /// Streams a successful body to `path` without buffering it; the body is the byte count.
-    pub async fn get_to_file(
-        &self,
-        dns: &mut DnsProcPool,
-        idle: &mut KeepAlive,
-        url: &AllowedUrl,
-        headers: HeaderMap,
-        redirected: bool,
-        (path, cap): (&Path, usize),
-    ) -> Result<Response<u64>, EngineError> {
-        let work = self.pooled(dns, idle, url, headers, redirected, |response| {
-            stream_response(response, path, cap)
-        });
-        tokio::time::timeout(self.timeout, work)
-            .await
-            .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
-    }
-
     async fn pooled<B, F, Fut>(
         &self,
         dns: &mut DnsProcPool,

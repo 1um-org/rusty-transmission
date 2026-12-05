@@ -130,11 +130,10 @@ pub struct SocketOptions {
     pub recv_buffer: Option<usize>,
     pub send_buffer: Option<usize>,
     /// Full IP traffic-class byte, including the ECN bits.
-    pub diffserv: Option<u8>,
 }
 
 impl SocketOptions {
-    pub const fn peer_udp(utp: bool, diffserv: Option<u8>) -> Self {
+    pub const fn peer_udp(utp: bool) -> Self {
         let (recv, send) = if utp {
             (4 * 1024 * 1024, 1024 * 1024)
         } else {
@@ -143,7 +142,6 @@ impl SocketOptions {
         Self {
             recv_buffer: Some(recv),
             send_buffer: Some(send),
-            diffserv,
         }
     }
 }
@@ -151,16 +149,7 @@ impl SocketOptions {
 pub fn bind_udp(addr: SocketAddr, options: SocketOptions) -> Result<UdpSocket, EngineError> {
     require_reactor()?;
     let socket = UdpSocket::from_std(bind_udp_std(addr, options)?)?;
-    if let Some(tos) = options.diffserv {
-        let result = if addr.is_ipv4() {
-            socket.set_tos_v4(tos.into())
-        } else {
-            socket.set_tclass_v6(tos.into())
-        };
-        if let Err(error) = result {
-            log::debug!("Couldn't set UDP traffic class: {error}");
-        }
-    }
+
     Ok(socket)
 }
 
@@ -175,16 +164,7 @@ pub fn bind_tcp(
     let stream = TcpStream::from(fd);
     stream.set_nonblocking(true)?;
     let socket = TcpSocket::from_std_stream(stream);
-    if let Some(tos) = options.diffserv {
-        let result = if addr.is_ipv4() {
-            socket.set_tos_v4(tos.into())
-        } else {
-            socket.set_tclass_v6(tos.into())
-        };
-        if let Err(error) = result {
-            log::debug!("Couldn't set TCP traffic class: {error}");
-        }
-    }
+
     socket.bind(addr)?;
     Ok(socket.listen(backlog)?)
 }

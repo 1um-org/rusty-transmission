@@ -138,7 +138,7 @@ impl Network {
             Some(port) => start_udp(
                 addresses,
                 port.get(),
-                SocketOptions::peer_udp(utp_enabled, None),
+                SocketOptions::peer_udp(utp_enabled),
                 seams.udp,
                 &mut sockets,
             )?,

@@ -54,7 +54,7 @@ fn explicit_bind_validation_fails_closed() -> TestResult {
 async fn listeners_keep_v6_only_and_never_fall_back_when_port_is_taken() -> TestResult {
     let udp = bind_udp(
         (Ipv6Addr::UNSPECIFIED, 0).into(),
-        SocketOptions::peer_udp(true, Some(0x28)),
+        SocketOptions::peer_udp(true),
     )?;
     let tcp = bind_tcp(
         (Ipv6Addr::UNSPECIFIED, 0).into(),
