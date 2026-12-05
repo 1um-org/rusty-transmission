@@ -4,6 +4,9 @@ use tr_codec::crypto::Xoshiro256;
 
 use crate::seams::RngMode;
 
+mod webseed;
+pub(crate) use webseed::WebseedReservation;
+
 #[cfg(test)]
 use super::HISTORY_BUCKETS;
 use super::{
@@ -282,6 +285,5 @@ fn shuffle<T>(items: &mut [T], rng: &mut Xoshiro256) {
         items.swap(swap_with, len - 1);
     }
 }
-
 #[cfg(test)]
 mod tests;

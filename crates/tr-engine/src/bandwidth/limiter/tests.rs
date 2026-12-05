@@ -31,6 +31,40 @@ fn grant_pulse_sum_within_session_cap() {
 }
 
 #[test]
+fn webseed_reservation_shares_and_refunds_session_budget() {
+    let mut tree = BandwidthTree::default();
+    tree.session.download = Some(1_000);
+    let key = TorrentKey(9);
+    tree.put_torrent(key, TorrentBandwidth::default());
+    tree.refill(Direction::Download, 500);
+    let reservation = tree.reserve_webseed(key, 300);
+    assert_eq!(reservation.bytes, 300);
+    tree.refund_webseed(reservation, 100);
+    let next = tree.reserve_webseed(key, 200);
+    assert_eq!(next.bytes, 100);
+}
+
+#[test]
+fn webseed_reservation_respects_peer_reserved_budget() {
+    let mut tree = BandwidthTree::default();
+    tree.session.download = Some(1_000);
+    let key = TorrentKey(10);
+    tree.put_torrent(key, TorrentBandwidth::default());
+    assert!(tree.set_peer_torrent(PeerKey(10), key));
+    tree.refill(Direction::Download, 500);
+    let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(3));
+    assert_eq!(grants[0].bytes, 500);
+    assert_eq!(
+        tree.reserve_webseed(key, 1),
+        WebseedReservation {
+            key,
+            bytes: 0,
+            signature: [None, None, Some(1_000)],
+        }
+    );
+}
+
+#[test]
 fn refill_only_torrents_with_peers() {
     let mut tree = BandwidthTree::default();
     let limited = TorrentBandwidth {
