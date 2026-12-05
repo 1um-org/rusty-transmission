@@ -93,7 +93,7 @@ pub async fn fetch_kind(
             .get_kind(pool, &current, headers.clone(), redirects > 0, kind)
             .await?;
         if !is_redirect(response.status()) {
-            return decode_body(response, range_request);
+            return decode_body(response, range_request, kind.cap());
         }
         let next = next_hop(client, &current, response.headers(), redirects)?;
         redirects += 1;
@@ -104,11 +104,12 @@ pub async fn fetch_kind(
 fn decode_body(
     response: Response<BoundedBody>,
     range_request: bool,
+    cap: usize,
 ) -> Result<Response<BoundedBody>, EngineError> {
     let (mut parts, body) = response.into_parts();
     if let Some(value) = parts.headers.get(CONTENT_ENCODING) {
         if value.as_bytes().eq_ignore_ascii_case(b"gzip") && !range_request {
-            let decoded = gzip::decode_http(body.as_slice())?;
+            let decoded = BoundedBody::new(gzip::decode_capped(body.as_slice(), cap)?, cap)?;
             parts.headers.remove(CONTENT_ENCODING);
             parts.headers.remove(CONTENT_LENGTH);
             return Ok(Response::from_parts(parts, decoded));

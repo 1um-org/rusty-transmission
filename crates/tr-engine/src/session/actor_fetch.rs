@@ -1,8 +1,6 @@
 //! Outbound HTTP jobs return their DNS/process pool to the reactor.
-
 use std::io;
 use std::time::Duration;
-
 use http::header::COOKIE;
 use http::{HeaderMap, StatusCode};
 use tr_codec::json::Value;
@@ -84,13 +82,14 @@ impl FetchJob {
         pool: &mut DnsProcPool,
         webseed: Option<&WebseedTask>,
     ) -> Result<Vec<u8>, EngineError> {
-        self.run_op_tls(pool, None, webseed).await
+        self.run_op_tls(pool, None, ResponseKind::General, webseed).await
     }
 
     pub(super) async fn run_op_tls(
         self,
         pool: &mut DnsProcPool,
         shared_tls: Option<&SharedTlsConfig>,
+        kind: ResponseKind,
         webseed: Option<&WebseedTask>,
     ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
@@ -128,7 +127,7 @@ impl FetchJob {
                 profile: self.profile,
                 now_unix: self.now,
             },
-            self.kind,
+            kind,
         )
         .await?;
         if response.status() != StatusCode::OK {

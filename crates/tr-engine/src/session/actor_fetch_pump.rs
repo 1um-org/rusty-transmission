@@ -1,6 +1,7 @@
 //! Concurrent HTTP pump: per-category quotas, shared TLS config, cooperative cancel.
 
 use crate::error::EngineError;
+use crate::net::http_caps::ResponseKind;
 use crate::net::tls::SharedTlsConfig;
 use crate::session::actor::actor_network::HttpInFlight;
 use crate::spawner::DnsProcPool;
@@ -132,10 +133,15 @@ impl SessionActor {
                 Operation::Webseed(task) => Some(task),
                 _ => None,
             };
+            let kind = match &operation {
+                Operation::Tracker(_) => ResponseKind::Announce,
+                Operation::Blocklist(_) => ResponseKind::Blocklist,
+                _ => ResponseKind::General,
+            };
             let result = tokio::select! {
                 biased;
                 _ = cancel.wait_for(|stop| *stop) => Err(crate::session::EngineHandleError::Closed.into()),
-                result = job.run_op_tls(&mut pool, tls.as_ref(), webseed) => result,
+                result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed) => result,
             };
             Completion::Http(Box::new(HttpDone { category, operation, result }))
         });
