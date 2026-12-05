@@ -8,6 +8,7 @@ use tr_codec::InfoHash;
 use tr_codec::metainfo::TorrentMetainfo;
 use tr_codec::wire::ltep::UtMetadata;
 
+use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
@@ -112,14 +113,8 @@ impl SessionActor {
         };
         let MetadataInstallDone { key, result } = *install;
         self.work.torrent_jobs.remove(&key.torrent);
-        let active = self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&key.torrent)
-            .is_some_and(|e| current_metadata(e, key));
-        if !active {
+        let entry = self.inbox.state.torrents.torrents.get(&key.torrent);
+        if !entry.is_some_and(|e| current_metadata(e, key)) {
             return;
         }
         let MetadataResult {
@@ -189,7 +184,11 @@ impl SessionActor {
         }
         mgr.register_torrent(key.torrent, Some(peer_limit));
         mgr.set_torrent_state(key.torrent, true, done);
-        self.network.discovery.announcer.register(key.hash, &trackers, now);
+        let ann = &mut self.network.discovery.announcer;
+        ann.register(key.hash, &trackers, now);
+        if !ann.is_running(key.hash) {
+            ann.queue_event(key.hash, AnnounceEvent::Started, now);
+        }
         self.prepare_layout(key.torrent);
         self.verify_installed(key.torrent, now);
         self.publish(torrent_changed(key.torrent));

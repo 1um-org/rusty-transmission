@@ -91,9 +91,14 @@ impl SessionActor {
             Err(error) => return respond(reply, Err(error)),
         };
         let change = settings::SettingsChange {
-            rebind: ["peer_port", "bind_address_ipv4", "bind_address_ipv6", "proxy_url"]
-                .into_iter()
-                .any(|k| config.raw_settings.get(k) != prior.raw_settings.get(k)),
+            rebind: [
+                "peer_port",
+                "bind_address_ipv4",
+                "bind_address_ipv6",
+                "proxy_url",
+            ]
+            .into_iter()
+            .any(|k| config.raw_settings.get(k) != prior.raw_settings.get(k)),
             network_flags_changed: settings::has_network_changes(
                 &prior.raw_settings,
                 &config.raw_settings,
@@ -115,16 +120,15 @@ impl SessionActor {
             return respond(reply, Err(error));
         }
         self.inbox.config = config;
-        let tx = self.work.completion.clone();
+        self.work.pending = self.work.pending.saturating_sub(1);
         let fut = async move {
             let res = work
                 .await
                 .map_err(|e| EngineError::from(io::Error::other(e)))
                 .and_then(std::convert::identity);
-            let _ = tx.try_send(Completion::Blocklist(BlocklistReply::Reload(reply), res));
+            Completion::Blocklist(BlocklistReply::Reload(reply), res)
         };
-        if let Err(error) = self.work.tasks.spawn(fut) {
-            self.work.pending = self.work.pending.saturating_sub(1);
+        if let Err(error) = self.work.spawn(fut) {
             log::warn!("Blocklist reload could not start: {error}");
         } else {
             self.work.reloading_blocklist = true;

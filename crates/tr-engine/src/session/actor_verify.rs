@@ -4,6 +4,7 @@ use tr_codec::wire::ltep::UtMetadata;
 
 use crate::disk::open_files::OpenFiles;
 
+use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
@@ -120,9 +121,8 @@ impl SessionActor {
                 return Ok(());
             }
             let progress = work.progress();
-            return self.dispatch_verify(id, generation, progress, move || {
-                Ok(step_verify_work(work))
-            });
+            return self
+                .dispatch_verify(id, generation, progress, move || Ok(step_verify_work(work)));
         }
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return Ok(());
@@ -228,13 +228,12 @@ impl SessionActor {
             }
             if finished && let Some(hash) = running {
                 let ann = &mut self.network.discovery.announcer;
-                ann.queue_event(
-                    hash,
-                    crate::discovery::announcer::AnnounceEvent::Started,
-                    now,
-                );
+                if !ann.is_running(hash) {
+                    ann.queue_event(hash, AnnounceEvent::Started, now);
+                }
             }
-            if finished && in_dl
+            if finished
+                && in_dl
                 && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
             {
                 e.resume.incomplete_dir = None;
@@ -273,11 +272,10 @@ impl SessionActor {
             {
                 e.flags.needs_tamper_check = true;
             }
-            self.network.discovery.announcer.queue_event(
-                qhash,
-                crate::discovery::announcer::AnnounceEvent::Started,
-                now,
-            );
+            let ann = &mut self.network.discovery.announcer;
+            if !ann.is_running(qhash) {
+                ann.queue_event(qhash, AnnounceEvent::Started, now);
+            }
             self.prepare_layout(qid);
             self.touch_view();
         }

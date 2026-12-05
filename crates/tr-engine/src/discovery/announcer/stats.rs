@@ -48,6 +48,11 @@ impl Announcer {
         self.tiers.range(lo..=hi)
     }
 
+    /// Whether any tracker tier for `hash` is currently marked running.
+    pub fn is_running(&self, hash: InfoHash) -> bool {
+        self.tiers_of(hash).any(|(_, tier)| tier.running)
+    }
+
     /// Per-tracker stats for every tier of `hash`; the first tracker of a tier carries its counts.
     pub fn tracker_stats(&self, hash: InfoHash) -> Vec<TrackerRow> {
         let mut rows = Vec::new();
