@@ -147,34 +147,37 @@ impl SessionActor {
             job,
         } = resolved;
         match endpoints {
-            Ok(addresses) => {
-                for endpoint in addresses {
-                    match self.network.discovery.udp_tracker.begin(
-                        &self.network.udp.tx,
-                        &mut self.inbox.seams.rng,
-                        endpoint,
-                        request.clone(),
-                        options,
-                    ) {
-                        Ok(id) => {
-                            self.network.tracker_jobs.insert(id, job);
-                            return;
-                        }
-                        Err(_) => continue,
-                    }
+            Ok(addresses) => match self.begin_udp_addresses(request, addresses, options) {
+                Ok(id) => {
+                    self.network.tracker_jobs.insert(id, job);
                 }
-                self.tracker_failed(job);
-            }
+                Err(_) => self.tracker_failed(job),
+            },
             Err(_) => self.tracker_failed(job),
         }
     }
 
     pub(super) fn tracker_udp_result(&mut self, outcome: UdpOutcome) {
-        let tracker_message = outcome.tracker_message.clone();
-        let Some(job) = self.network.tracker_jobs.remove(&outcome.transaction) else {
+        let crate::discovery::tracker_udp::UdpOutcome {
+            transaction,
+            result,
+            tracker_message,
+            fallback,
+            ..
+        } = outcome;
+        let Some(job) = self.network.tracker_jobs.remove(&transaction) else {
             return;
         };
-        match (job, outcome.result) {
+        if result.is_err()
+            && let Some((request, addresses)) = fallback
+        {
+            let options = self.udp_options();
+            if let Ok(id) = self.begin_udp_addresses(request, addresses, options) {
+                self.network.tracker_jobs.insert(id, job);
+                return;
+            }
+        }
+        match (job, result) {
             (
                 TrackerJob::Announce(job),
                 Ok(UdpResponse::Announce {

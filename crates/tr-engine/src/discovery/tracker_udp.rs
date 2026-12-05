@@ -20,13 +20,11 @@ const SCRAPE_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECTION_TTL: Duration = Duration::from_secs(45);
 const MAX_PENDING: usize = 256;
 const MAX_SCRAPE_HASHES: usize = 74;
-
 #[derive(Debug, Clone)]
 pub enum TrackerRequest {
     Announce(UdpAnnounceReq),
     Scrape(Vec<InfoHash>),
 }
-
 #[derive(Debug, Clone, Copy)]
 pub struct UdpOptions {
     pub family: FamilyPolicy,
@@ -34,7 +32,6 @@ pub struct UdpOptions {
     pub proxied: bool,
     pub now: Instant,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpFailure {
     Timeout,
@@ -42,39 +39,42 @@ pub enum UdpFailure {
     Protocol,
     Tracker,
 }
-
 #[derive(Debug)]
 pub struct UdpOutcome {
     pub destination: SocketAddr,
     pub transaction: u32,
     pub result: Result<UdpResponse, UdpFailure>,
     pub tracker_message: Option<String>,
+    pub fallback: Option<(TrackerRequest, Vec<SocketAddr>)>,
 }
-
 #[derive(Debug)]
 struct Pending {
     destination: SocketAddr,
     request: TrackerRequest,
+    fallback_request: TrackerRequest,
     connect_transaction: Option<u32>,
     deadline: Instant,
+    fallback: Vec<SocketAddr>,
 }
-
 #[derive(Debug, Default)]
 pub struct UdpTracker {
     pending: BTreeMap<u32, Pending>,
     connections: BTreeMap<SocketAddr, (u64, Instant)>,
+    start_fallback: Option<(SocketAddr, TrackerRequest, Vec<SocketAddr>)>,
     failure_v4: Option<UdpFailure>,
     failure_v6: Option<UdpFailure>,
     ssrf: Option<SsrfPolicy>,
 }
-
 impl UdpTracker {
     /// Enforce the SSRF policy on every tracker destination.
     pub fn with_ssrf(mut self, policy: SsrfPolicy) -> Self {
         self.ssrf = Some(policy);
         self
     }
-
+    pub fn arm_fallback(&mut self, destination: SocketAddr, request: TrackerRequest,
+        fallback: Vec<SocketAddr>) {
+        self.start_fallback = (!fallback.is_empty()).then_some((destination, request, fallback));
+    }
     pub fn begin(
         &mut self,
         tx: &UdpTx,
@@ -83,6 +83,9 @@ impl UdpTracker {
         mut request: TrackerRequest,
         options: UdpOptions,
     ) -> Result<u32, EngineError> {
+        let (fallback_request, fallback) = self.start_fallback.take()
+            .filter(|(target, _, _)| *target == destination)
+            .map_or_else(|| (request.clone(), Vec::new()), |(_, request, addresses)| (request, addresses));
         options.check_privacy()?;
         let family = IpFamily::of(destination.ip());
         options.family.require(family)?;
@@ -112,8 +115,10 @@ impl UdpTracker {
         let mut pending = Pending {
             destination,
             request,
+            fallback_request,
             connect_transaction: None,
             deadline: deadline(options.now, CONNECT_TIMEOUT),
+            fallback,
         };
         let sent = if let Some(&(id, _)) = self
             .connections
@@ -137,7 +142,6 @@ impl UdpTracker {
         self.pending.insert(transaction, pending);
         Ok(transaction)
     }
-
     pub fn receive(
         &mut self,
         tx: &UdpTx,
@@ -185,14 +189,26 @@ impl UdpTracker {
             }
         };
         self.set_failure(IpFamily::of(source.ip()), result.as_ref().err().copied());
+        let fallback = result
+            .as_ref()
+            .err()
+            .filter(|failure| **failure != UdpFailure::Send)
+            .and_then(|_| {
+                (!pending.fallback.is_empty()).then(|| {
+                    (
+                        pending.fallback_request.clone(),
+                        std::mem::take(&mut pending.fallback),
+                    )
+                })
+            });
         Some(UdpOutcome {
             destination: source,
             transaction,
             result,
             tracker_message,
+            fallback,
         })
     }
-
     pub fn expire(&mut self, now: Instant) -> Vec<UdpOutcome> {
         self.connections.retain(|_, (_, expires)| *expires > now);
         let transactions: Vec<_> = self
@@ -204,32 +220,32 @@ impl UdpTracker {
         for transaction in transactions {
             if let Some(pending) = self.pending.remove(&transaction) {
                 let destination = pending.destination;
+                let fallback = (!pending.fallback.is_empty())
+                    .then(|| (pending.fallback_request.clone(), pending.fallback));
                 self.set_failure(IpFamily::of(destination.ip()), Some(UdpFailure::Timeout));
                 expired.push(UdpOutcome {
                     destination,
                     transaction,
                     result: Err(UdpFailure::Timeout),
                     tracker_message: None,
+                    fallback,
                 });
             }
         }
         expired
     }
-
     pub const fn failure(&self, family: IpFamily) -> Option<UdpFailure> {
         match family {
             IpFamily::V4 => self.failure_v4,
             IpFamily::V6 => self.failure_v6,
         }
     }
-
     fn set_failure(&mut self, family: IpFamily, failure: Option<UdpFailure>) {
         match family {
             IpFamily::V4 => self.failure_v4 = failure,
             IpFamily::V6 => self.failure_v6 = failure,
         }
     }
-
     fn allocate_transaction(
         &self,
         rng: &mut RngMode,
@@ -249,7 +265,6 @@ impl UdpTracker {
         }
         Ok(id)
     }
-
     fn remember_connection(&mut self, addr: SocketAddr, id: u64, now: Instant) {
         if self.connections.len() >= MAX_PENDING {
             self.connections.pop_first();
@@ -258,11 +273,9 @@ impl UdpTracker {
             .insert(addr, (id, deadline(now, CONNECTION_TTL)));
     }
 }
-
 mod pending;
 #[cfg(test)]
 mod ssrf_tests;
-
 impl UdpOptions {
     pub fn check_privacy(self) -> Result<(), EngineError> {
         if self.profile.is_strict() && self.proxied {
@@ -273,11 +286,9 @@ impl UdpOptions {
         Ok(())
     }
 }
-
 fn deadline(now: Instant, timeout: Duration) -> Instant {
     now.checked_add(timeout).unwrap_or(now)
 }
-
 fn invalid(message: &str) -> EngineError {
     CodecError::Invalid(message.into()).into()
 }

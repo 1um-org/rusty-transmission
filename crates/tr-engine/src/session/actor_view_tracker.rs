@@ -1,10 +1,44 @@
+use std::io::{self, ErrorKind};
+use std::net::SocketAddr;
+
 use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts, TrackerFailure};
 use crate::discovery::tracker_http::{parse_announce, parse_scrape};
+use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions};
+use crate::error::EngineError;
 use crate::net::FamilyPolicy;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_discovery::TrackerJob;
 
 impl SessionActor {
+    pub(super) fn begin_udp_addresses(
+        &mut self,
+        request: TrackerRequest,
+        addresses: Vec<SocketAddr>,
+        options: UdpOptions,
+    ) -> Result<u32, EngineError> {
+        let mut addresses = addresses.into_iter();
+        let mut last = None;
+        while let Some(endpoint) = addresses.next() {
+            let fallback = addresses.as_slice().to_vec();
+            self.network.discovery.udp_tracker.arm_fallback(endpoint, request.clone(), fallback);
+            match self.network.discovery.udp_tracker.begin(
+                &self.network.udp.tx,
+                &mut self.inbox.seams.rng,
+                endpoint,
+                request.clone(),
+                options,
+            ) {
+                Ok(id) => return Ok(id),
+                Err(error) if matches!(&error, EngineError::Io(io) if io.kind() == ErrorKind::WouldBlock) =>
+                {
+                    return Err(error);
+                }
+                Err(error) => last = Some(error),
+            }
+        }
+        Err(last.unwrap_or_else(|| io::Error::other("no tracker address").into()))
+    }
+
     pub(super) fn tracker_failed(&mut self, job: TrackerJob) {
         self.tracker_failed_with_message(job, None);
     }
