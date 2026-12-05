@@ -124,3 +124,83 @@ fn sigterm_saves_queue_stats_resume_then_releases_the_lock() -> TestResult {
     assert_eq!(resume.paused, Some(true));
     Ok(())
 }
+
+const PASS_A: (&str, &str) = ("Authorization", "Basic dXNlcjpwYXNz");
+const PASS_B: (&str, &str) = ("Authorization", "Basic dXNlcjpwYXNzMg==");
+const DONE: &str = "Settings reload complete";
+
+fn rpc_status(daemon: &Daemon, auth: (&str, &str)) -> TestResult<u16> {
+    let response = daemon
+        .endpoint
+        .request("POST", common::RPC, "localhost", &[auth], b"")?;
+    Ok(response.status)
+}
+
+fn rewrite_and_hup(daemon: &Daemon, content: &[u8], marker: &str, count: usize) -> TestResult {
+    fs::write(daemon.directory.join("settings.json"), content)?;
+    daemon.signal(Signal::SIGHUP)?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let logged = fs::read_to_string(daemon.directory.join("daemon.log")).unwrap_or_default();
+        if logged.matches(marker).count() >= count {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::other(format!("reload timed out: {logged}")).into());
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+fn auth_settings(daemon: &Daemon, password: &str, whitelist: &str) -> TestResult<Vec<u8>> {
+    let mut settings: Value =
+        serde_json::from_slice(&fs::read(daemon.directory.join("settings.json"))?)?;
+    let object = settings
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("settings must be an object"))?;
+    object.insert(
+        "rpc_password".into(),
+        json!(tr_codec::crypto::ssha1::hash_with_salt(
+            password, "testSalt"
+        )),
+    );
+    object.insert("rpc_whitelist".into(), json!(whitelist));
+    Ok(serde_json::to_vec(&settings)?)
+}
+
+fn auth_daemon(case: &str) -> TestResult<Daemon> {
+    Daemon::start(
+        case,
+        &json!({
+            "rpc_authentication_required":true, "rpc_username":"user",
+            "rpc_password":tr_codec::crypto::ssha1::hash_with_salt("pass", "testSalt"),
+            "rpc_whitelist":"127.0.0.1"
+        }),
+        false,
+    )
+}
+
+#[test]
+fn sighup_reapplies_rpc_credentials_and_whitelist() -> TestResult {
+    let mut daemon = auth_daemon("signals-auth")?;
+    assert_eq!(rpc_status(&daemon, PASS_A)?, 409);
+    let rotated = auth_settings(&daemon, "pass2", "127.0.0.1")?;
+    rewrite_and_hup(&daemon, &rotated, DONE, 1)?;
+    assert_eq!(rpc_status(&daemon, PASS_A)?, 401);
+    assert_eq!(rpc_status(&daemon, PASS_B)?, 409);
+    let narrowed = auth_settings(&daemon, "pass2", "10.9.9.9")?;
+    rewrite_and_hup(&daemon, &narrowed, DONE, 2)?;
+    assert_eq!(rpc_status(&daemon, PASS_B)?, 403);
+    daemon.signal(Signal::SIGTERM)?;
+    daemon.wait(Instant::now() + Duration::from_secs(8))
+}
+
+#[test]
+fn malformed_sighup_keeps_previous_policy() -> TestResult {
+    let mut daemon = auth_daemon("signals-bad")?;
+    rewrite_and_hup(&daemon, b"{not json", "Settings reload failed", 1)?;
+    assert_eq!(rpc_status(&daemon, PASS_A)?, 409);
+    assert_eq!(rpc_status(&daemon, PASS_B)?, 401);
+    daemon.signal(Signal::SIGTERM)?;
+    daemon.wait(Instant::now() + Duration::from_secs(8))
+}

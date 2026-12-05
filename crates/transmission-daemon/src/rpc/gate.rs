@@ -66,21 +66,15 @@ impl Gate {
             );
         }
         let redirect = format!("{prefix}web/").parse().map_err(io::Error::other)?;
+        let (credentials, addresses, hosts) = policy(settings);
         let state = State {
-            credentials: settings.authentication_required.then(|| Credentials {
-                username: settings.username.clone(),
-                salted_password: settings.password.clone(),
-            }),
+            credentials,
             attempts: Attempts::default(),
             attempt_threshold: settings
                 .anti_brute_force_enabled
                 .then_some(settings.anti_brute_force_threshold),
-            addresses: settings
-                .whitelist_enabled
-                .then(|| Whitelist::parse(&settings.whitelist)),
-            hosts: settings
-                .host_whitelist_enabled
-                .then(|| Whitelist::parse(&settings.host_whitelist)),
+            addresses,
+            hosts,
             prefix,
             redirect,
             tokens: Tokens::new(rng, clock.now_unix())?,
@@ -120,6 +114,13 @@ impl Gate {
         }
     }
 
+    /// Swaps credentials, whitelist and host whitelist on the live gate.
+    pub(super) fn apply(&self, settings: &RpcSettings) {
+        if let Ok(mut state) = self.state.lock() {
+            (state.credentials, state.addresses, state.hosts) = policy(settings);
+        }
+    }
+
     pub(super) fn session_id(&self) -> Result<HeaderValue, EngineError> {
         let now = self.clock.now_unix();
         let mut state = self
@@ -128,6 +129,23 @@ impl Gate {
             .map_err(|_| io::Error::other("RPC gate unavailable"))?;
         state.tokens.current(now).cloned()
     }
+}
+
+type Policy = (Option<Credentials>, Option<Whitelist>, Option<Whitelist>);
+
+fn policy(settings: &RpcSettings) -> Policy {
+    (
+        settings.authentication_required.then(|| Credentials {
+            username: settings.username.clone(),
+            salted_password: settings.password.clone(),
+        }),
+        settings
+            .whitelist_enabled
+            .then(|| Whitelist::parse(&settings.whitelist)),
+        settings
+            .host_whitelist_enabled
+            .then(|| Whitelist::parse(&settings.host_whitelist)),
+    )
 }
 
 impl State {

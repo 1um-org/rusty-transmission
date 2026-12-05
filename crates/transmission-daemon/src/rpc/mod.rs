@@ -25,6 +25,7 @@ impl AntiBruteForce {
             settings.anti_brute_force_enabled,
             settings.anti_brute_force_threshold,
         );
+        self.0.apply(settings);
     }
 
     pub fn set(&self, enabled: bool, threshold: u64) {
