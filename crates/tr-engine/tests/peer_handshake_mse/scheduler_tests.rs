@@ -195,7 +195,13 @@ async fn http_webseed_assembles_files_and_rejects_mismatched_content_ranges() ->
         matches!(result, Err(tr_engine::EngineError::Io(error)) if error.kind() == io::ErrorKind::InvalidData)
     );
     assert!(seed.finish(done, false, now));
-    assert_eq!(seed.available(now), 1);
+    // First failure: stepped backoff (5 s) pauses the seed, then one slot stays open.
+    assert_eq!(seed.available(now), 0);
+    assert_eq!(
+        seed.available(now + Duration::from_secs(5) - Duration::from_millis(1)),
+        0
+    );
+    assert_eq!(seed.available(now + Duration::from_secs(5)), 1);
     Ok(())
 }
 
