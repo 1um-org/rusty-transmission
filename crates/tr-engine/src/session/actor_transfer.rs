@@ -1,8 +1,9 @@
 //! Disk payload preparation and upload completion.
 
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use tokio::time::Instant;
+use tr_codec::{InfoHash, json::Value};
 
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
@@ -49,16 +50,21 @@ impl SessionActor {
         Ok(())
     }
 
+    pub(super) fn sync_closed_layout_gens(&mut self) {
+        while let Some(id) = self.work.layout_invalidated.pop_first() {
+            if self.network.layouts.contains_key(&id) {
+                self.bump_layout_gen(id);
+            } else {
+                self.network.layout_gen.remove(&id);
+            }
+        }
+    }
+
     pub(super) fn rearm_disk_flush(&mut self) {
-        let verify_cached = self
-            .inbox
-            .state
-            .torrents
-            .verify
-            .active()
-            .is_some_and(|(vid, _)| self.inbox.state.cache.has_torrent_blocks(vid.0));
-        if (!self.work.pending_pieces.is_empty() || verify_cached)
-            && self.work.disk_flush.is_none()
+        let active = self.inbox.state.torrents.verify.active();
+        let verify_cached =
+            active.is_some_and(|(v, _)| self.inbox.state.cache.has_torrent_blocks(v.0));
+        if (!self.work.pending_pieces.is_empty() || verify_cached) && self.work.disk_flush.is_none()
         {
             self.work.disk_flush = Some(Instant::now() + Duration::from_millis(25));
         }
@@ -73,17 +79,10 @@ impl SessionActor {
         }
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
         let pending_n: usize = self.work.pending_pieces.values().map(Vec::len).sum();
-        let verify_flush = self
-            .inbox
-            .state
-            .torrents
-            .verify
-            .active()
-            .map(|(vid, _)| vid)
-            .filter(|vid| {
-                !self.work.torrent_jobs.contains(vid)
-                    && self.inbox.state.cache.has_torrent_blocks(vid.0)
-            });
+        let active = self.inbox.state.torrents.verify.active().map(|(v, _)| v);
+        let verify_flush = active.filter(|v| {
+            !self.work.torrent_jobs.contains(v) && self.inbox.state.cache.has_torrent_blocks(v.0)
+        });
         if !(cache_full
             || pending_n >= WIRE_BATCH_PIECES
             || (force && pending_n > 0)
@@ -104,12 +103,13 @@ impl SessionActor {
         );
         let profile = self.inbox.config.profile;
         let mut items = Vec::new();
+        let jobs = &self.work.torrent_jobs;
         let mut ready: Vec<_> = self
             .work
             .pending_pieces
             .keys()
             .copied()
-            .filter(|id| !self.work.torrent_jobs.contains(id))
+            .filter(|id| !jobs.contains(id))
             .collect();
         if let Some(vid) = verify_flush
             && !ready.contains(&vid)
@@ -118,47 +118,53 @@ impl SessionActor {
         }
         for id in ready {
             let pieces = self.work.pending_pieces.remove(&id).unwrap_or_default();
-            let torrents = &self.inbox.state.torrents.torrents;
-            let Some(entry) = torrents.get(&id).filter(|e| {
+            let tor = &self.inbox.state.torrents.torrents;
+            let ok = tor.get(&id).is_some_and(|e| {
                 !e.flags.is_deleting && !matches!(e.torrent.state, TorrentState::Relocating(_))
-            }) else {
+            });
+            if !ok {
+                continue;
+            }
+            let layout_gen = self.ensure_layout_gen(id).unwrap_or(0);
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
                 continue;
             };
-            let layout_gen = self.network.layout_gen.get(&id).copied().unwrap_or(0);
             let hit = worker.has_layout(id, layout_gen);
-            let layout = if hit { None } else { self.network.layouts.get(&id).cloned() };
-            let spec = (!hit && layout.is_none()).then(|| layout_spec(entry)).transpose();
+            let layout = (!hit)
+                .then(|| self.network.layouts.get(&id).cloned())
+                .flatten();
+            let spec = (!hit && layout.is_none())
+                .then(|| layout_spec(entry))
+                .transpose();
             let complete_move = if !pieces.is_empty() {
                 self.prepare_complete_move(entry, &pieces)
             } else {
                 Ok(None)
             };
-            let saved = pieces.clone();
             let check = (!pieces.is_empty())
                 .then(|| PieceCheck::new(entry, pieces, rename))
                 .transpose();
-            let (Ok(spec), Ok(check), Ok(complete_move)) = (spec, check, complete_move) else {
-                if !saved.is_empty() {
-                    self.work.pending_pieces.insert(id, saved);
+            let (spec, check, complete_move) = match (spec, check, complete_move) {
+                (Ok(s), Ok(c), Ok(m)) => (s, c, m),
+                (Err(err), _, _) | (_, Err(err), _) | (_, _, Err(err)) => {
+                    self.fail_wire_disk(id, Vec::new(), IoFault::Layout, &err);
+                    continue;
                 }
-                continue;
             };
-            {
-                let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
-                if !writes.is_empty() || check.is_some() {
-                    self.work.torrent_jobs.insert(id);
-                    items.push(WireDiskJob {
-                        id,
-                        layout,
-                        layout_gen,
-                        spec,
-                        check,
-                        blocks: Some(entry.torrent.blocks),
-                        writes,
-                        profile,
-                        complete_move,
-                    });
-                }
+            let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
+            if !writes.is_empty() || check.is_some() {
+                self.work.torrent_jobs.insert(id);
+                items.push(WireDiskJob {
+                    id,
+                    layout,
+                    layout_gen,
+                    spec,
+                    check,
+                    blocks: Some(entry.torrent.blocks),
+                    writes,
+                    profile,
+                    complete_move,
+                });
             }
         }
         let full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
@@ -172,9 +178,11 @@ impl SessionActor {
                 break;
             };
             let id = TorrentId(tid);
-            let layout_gen = self.network.layout_gen.get(&id).copied().unwrap_or(0);
+            let layout_gen = self.ensure_layout_gen(id).unwrap_or(0);
             let hit = worker.has_layout(id, layout_gen);
-            let layout = if hit { None } else { self.network.layouts.get(&id).cloned() };
+            let layout = (!hit)
+                .then(|| self.network.layouts.get(&id).cloned())
+                .flatten();
             let entry = self.inbox.state.torrents.torrents.get(&id);
             let blocks = entry.map(|e| e.torrent.blocks);
             let spec = match (hit || layout.is_some(), entry) {
@@ -220,23 +228,58 @@ impl SessionActor {
     }
 
     pub(super) fn finish_webseed(&mut self, task: WebseedTask, res: Result<Vec<u8>, EngineError>) {
-        let t = (
-            self.wire_options(),
-            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
-        );
+        let now_utp = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let t = (self.wire_options(), now_utp);
         let has = self.network.layouts.contains_key(&task.torrent);
         let net = (&mut self.network.manager, &mut self.inbox.state, has);
-        let apply = crate::session::timers::apply_webseed_blocks;
-        if let Some((id, p)) = apply(
+        let out = crate::session::timers::apply_webseed_blocks(
             task,
             res,
             &mut self.work.webseeds,
             &mut self.network.book,
             net,
             t,
-        ) {
+        );
+        if let Some((id, p)) = out {
             let _ = self.stage_pieces(id, p);
             self.touch_view();
         }
+    }
+
+    pub(super) fn finish_completion_move(
+        &mut self,
+        id: TorrentId,
+        hash: InfoHash,
+        dest: PathBuf,
+        run_hook: bool,
+    ) -> bool {
+        let entry = run_hook
+            .then(|| self.inbox.state.torrents.torrents.get(&id))
+            .flatten();
+        let hook = entry.and_then(|e| {
+            super::actor_layout::prepare_done_hook(&self.inbox.config, &self.inbox.seams, e, &dest)
+        });
+        if hook.is_some() && self.work.pending + 1 >= WORK_CAPACITY {
+            self.record_move_fault(hash, "session work queue is full");
+            return false;
+        }
+        let Ok(rx) = self.start_completion_move(hash, dest) else {
+            return false;
+        };
+        if let Some(hook) = hook {
+            let dns = self.network.dns.clone();
+            let _ = self.work.spawn(async move {
+                let ok = match rx {
+                    Some(rx) => matches!(rx.await, Ok(Ok(_))),
+                    None => true,
+                };
+                if ok && let Ok(done) = crate::spawner::submit_dns(&dns, hook) {
+                    let _ = done.await;
+                }
+                let (tx, _) = tokio::sync::oneshot::channel();
+                Completion::Space(tx, Ok(Value::Null))
+            });
+        }
+        true
     }
 }

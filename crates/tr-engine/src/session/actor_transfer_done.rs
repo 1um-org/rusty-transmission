@@ -1,26 +1,28 @@
 //! Completion of batched peer-wire disk jobs.
 
+use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::cache::{BLOCK_SIZE, POOL_CEILING_BYTES};
 use crate::error::EngineError;
 use crate::session::cmd_torrent::{CompleteMove, WireDiskItem};
 use crate::session::io_faults::{IoFault, record_io_fault};
+use crate::session::on_io::run_done_hook;
 use crate::session::scripts::CheckedPiece;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{
     Completeness, CompletionAction, CompletionCheck, completeness, recheck_completeness,
 };
-use crate::torrent::state::TorrentEntry;
+use crate::torrent::state::{TorrentEntry, record_file_stamp};
+use crate::torrent::storage_loc::{file_subpath, file_wanted};
+use std::path::{Path, PathBuf};
 
 use super::{SessionActor, WireDiskDone};
-
 const POOL_HEADROOM_BYTES: usize = 4 * 1024 * 1024;
 
 impl SessionActor {
     /// Pool bytes the wire may hold: the configured cache plus headroom for in-flight blocks.
     pub(in crate::session) fn wire_pool_ceiling(&self) -> usize {
-        let cache = &self.inbox.state.cache;
-        cache
-            .max_blocks()
+        let blocks = self.inbox.state.cache.max_blocks();
+        blocks
             .saturating_mul(BLOCK_SIZE)
             .saturating_add(POOL_HEADROOM_BYTES)
             .min(POOL_CEILING_BYTES - POOL_HEADROOM_BYTES)
@@ -31,46 +33,51 @@ impl SessionActor {
         if self.work.disk_workers.is_empty() {
             self.work.disk_workers.push(done.worker);
         }
-        for WireDiskItem { id, writes, pieces, moved_to, file_stamps } in done.results {
+        for item in done.results {
+            let (id, writes) = (item.id, item.writes);
             self.work.torrent_jobs.remove(&id);
-            match pieces {
-                Ok(pieces) => {
-                    for (_, d) in writes {
-                        self.inbox.state.blocks.reclaim(d);
-                    }
-                    let now = self.inbox.seams.clock.now_unix();
-                    let (mut relocated, mut move_fault) = (false, None);
-                    if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                        for (f, stamp) in file_stamps {
-                            crate::torrent::state::record_file_stamp(entry, f, stamp);
-                        }
-                        match moved_to {
-                            Some(Ok(_)) => {
-                                entry.resume.incomplete_dir = None;
-                                entry.flags.mark_dirty(&mut entry.torrent);
-                                self.network.layouts.remove(&id);
-                                relocated = true;
-                            }
-                            Some(Err(err)) => move_fault = Some(err),
-                            None => {}
-                        }
-                    }
-                    self.commit_pieces(id, pieces, move_fault.is_none());
-                    if relocated && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                        entry.file_stamps.clear();
-                    }
-                    if let Some(err) = move_fault
-                        && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
-                    {
-                        record_io_fault(entry, IoFault::Write, &err.to_string(), now);
-                        entry.flags.mark_dirty(&mut entry.torrent);
-                    }
-                    if relocated {
-                        self.prepare_layout(id);
-                        self.touch_view();
-                    }
+            let pieces = match item.pieces {
+                Ok(pieces) => pieces,
+                Err(error) => {
+                    self.fail_wire_disk(id, writes, IoFault::Write, &error);
+                    continue;
                 }
-                Err(error) => self.fail_wire_disk(id, writes, IoFault::Write, &error),
+            };
+            for (_, d) in writes {
+                self.inbox.state.blocks.reclaim(d);
+            }
+            let now = self.inbox.seams.clock.now_unix();
+            let (mut relocated, mut move_fault) = (false, None);
+            if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                for (f, stamp) in item.file_stamps {
+                    record_file_stamp(entry, f, stamp);
+                }
+                match item.moved_to {
+                    Some(Ok(_)) => {
+                        entry.resume.incomplete_dir = None;
+                        entry.flags.mark_dirty(&mut entry.torrent);
+                        self.network.layouts.remove(&id);
+                        self.network.layout_gen.remove(&id);
+                        relocated = true;
+                    }
+                    Some(Err(err)) => move_fault = Some(err),
+                    None => {}
+                }
+            }
+            self.commit_pieces(id, pieces, move_fault.is_none());
+            if let Some(err) = move_fault {
+                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                    record_io_fault(entry, IoFault::Write, &err.to_string(), now);
+                    entry.flags.mark_dirty(&mut entry.torrent);
+                }
+                self.touch_view();
+            } else if relocated {
+                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                    entry.file_stamps.clear();
+                    entry.resume.mtimes.clear();
+                }
+                self.prepare_layout(id);
+                self.touch_view();
             }
         }
         if !self.work.closing {
@@ -86,22 +93,17 @@ impl SessionActor {
     }
 
     fn commit_pieces(&mut self, id: TorrentId, pieces: Vec<CheckedPiece>, hook: bool) {
-        let torrents = &self.inbox.state.torrents.torrents;
-        let before = torrents.get(&id).map(verified_completeness);
+        let before = self.inbox.state.torrents.torrents.get(&id);
+        let before = before.map(verified_completeness);
         let any = !pieces.is_empty();
         pieces.into_iter().for_each(|p| self.commit_piece(p));
-        let after = self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&id)
-            .map(verified_completeness);
+        let after = self.inbox.state.torrents.torrents.get(&id);
+        let after = after.map(verified_completeness);
         if any
-            && let Some(previous) = before
-            && after.is_some_and(|a| a != previous)
+            && let (Some(p), Some(c)) = (before, after)
+            && c != p
         {
-            self.recheck_after_commit(id, previous, hook, None);
+            self.recheck_after_commit(id, p, hook, None);
         }
     }
 
@@ -110,24 +112,21 @@ impl SessionActor {
         entry: &TorrentEntry,
         pieces: &[u32],
     ) -> Result<Option<CompleteMove>, EngineError> {
-        let (Some(inc), Some(dl)) = (
-            entry.resume.incomplete_dir.as_deref(),
-            entry.resume.download_dir.as_deref(),
-        ) else {
+        let r = &entry.resume;
+        let (Some(inc), Some(dl)) = (r.incomplete_dir.as_deref(), r.download_dir.as_deref()) else {
             return Ok(None);
         };
         if pieces.is_empty() || inc.is_empty() || dl.is_empty() || inc == dl {
             return Ok(None);
         }
-        if !will_be_complete(entry, pieces) {
-            return Ok(None);
-        }
         let Some(map) = entry.torrent.file_pieces.as_ref() else {
             return Ok(None);
         };
+        if !will_be_complete(entry, pieces) {
+            return Ok(None);
+        }
         let paths = (0..map.file_count())
-            .filter_map(|i| crate::torrent::storage_loc::file_subpath(entry, i))
-            .map(std::path::PathBuf::from)
+            .filter_map(|i| file_subpath(entry, i).map(PathBuf::from))
             .collect();
         Ok(Some(CompleteMove {
             info_hash: entry.torrent.info_hash,
@@ -150,45 +149,55 @@ impl SessionActor {
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
             return;
         };
-        let dl = downloaded_override.or(entry.resume.downloaded).unwrap_or(0);
-        let dir = entry.resume.incomplete_dir.as_deref()
-            .or(entry.resume.download_dir.as_deref()).unwrap_or_default().to_owned();
-        let had_done = entry.resume.done_date.is_some();
+        let r = &entry.resume;
+        let dl = downloaded_override.or(r.downloaded).unwrap_or(0);
+        let dir = r.incomplete_dir.as_deref().or(r.download_dir.as_deref());
+        let dir = dir.unwrap_or_default().to_owned();
+        let had_done = r.done_date.is_some();
         let check = CompletionCheck {
             previous,
             verify_when_complete: false,
             just_verified: true,
             downloaded_this_session: dl,
-            current_dir: std::path::Path::new(&dir),
+            current_dir: Path::new(&dir),
             now,
         };
         let (hash, mut move_to, mut run_hook) = (entry.torrent.info_hash, None, false);
         let actions = recheck_completeness(entry, check);
+        if !allow_done_hook && !had_done {
+            entry.resume.done_date = None;
+        }
         for action in actions {
             match action {
                 CompletionAction::CloseFiles => {
                     self.work.close_torrent_files(id);
                     self.create_empty_files_on_done(id);
                 }
-                CompletionAction::AnnounceCompleted => {
-                    let ev = crate::discovery::announcer::AnnounceEvent::Completed;
-                    self.network.discovery.announcer.queue_event(hash, ev, now);
-                }
+                CompletionAction::AnnounceCompleted => self
+                    .network
+                    .discovery
+                    .announcer
+                    .queue_event(hash, AnnounceEvent::Completed, now),
                 CompletionAction::RunDoneHook if allow_done_hook && !had_done => run_hook = true,
                 CompletionAction::MoveTo(dest) if allow_done_hook => move_to = Some(dest),
                 _ => {}
             }
         }
         if let Some(dest) = move_to {
-            self.finish_completion_move(id, hash, dest, run_hook);
+            if !self.finish_completion_move(id, hash, dest, run_hook)
+                && !had_done
+                && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
+            {
+                e.resume.done_date = None;
+            }
         } else if run_hook
-            && let (Some(dns), Some(e)) =
-                (self.work.dns.as_mut(), self.inbox.state.torrents.torrents.get(&id))
+            && let (Some(dns), Some(e)) = (
+                self.work.dns.as_mut(),
+                self.inbox.state.torrents.torrents.get(&id),
+            )
         {
-            let dir = std::path::Path::new(&dir);
-            let _ = crate::session::on_io::run_done_hook(
-                dns, &self.inbox.config, &self.inbox.seams, e, dir,
-            );
+            let (cfg, seams) = (&self.inbox.config, &self.inbox.seams);
+            let _ = run_done_hook(dns, cfg, seams, e, Path::new(&dir));
         }
         self.touch_view();
     }
@@ -226,19 +235,16 @@ impl SessionActor {
 
     fn refill_idle_peers(&mut self) {
         let low = (1024 / self.network.peers_by_id.len().max(1)).clamp(6, 16) / 2;
-        let opts = self.wire_options();
-        let now = self.now_utp();
-        let book = &self.network.book;
-        let idle: Vec<_> = self
-            .network
-            .peers_by_id
-            .iter()
-            .filter(|&(&p, _)| {
-                book.get(p)
-                    .is_some_and(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
-            })
-            .map(|(&p, &t)| (p, t))
-            .collect();
+        let (opts, now, book) = (self.wire_options(), self.now_utp(), &self.network.book);
+        let mut idle = Vec::new();
+        for (&p, &t) in &self.network.peers_by_id {
+            if book
+                .get(p)
+                .is_some_and(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
+            {
+                idle.push((p, t));
+            }
+        }
         for (p, t) in idle {
             self.refill_peer(p, t, opts, now);
         }
@@ -253,9 +259,8 @@ fn verified_completeness(entry: &TorrentEntry) -> Completeness {
     if t.blocks.piece_count() == 0 || t.checked_pieces.has_all() {
         return Completeness::Seed;
     }
-    for f in (0..map.file_count()).filter(|&f| crate::torrent::storage_loc::file_wanted(entry, f)) {
-        let nonempty = map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end);
-        if nonempty
+    for f in (0..map.file_count()).filter(|&f| file_wanted(entry, f)) {
+        if map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
             && let Some(s) = map.piece_span_for_file(f)
             && !(s.begin..s.end).all(|p| t.checked_pieces.test(p as usize))
         {
@@ -264,13 +269,11 @@ fn verified_completeness(entry: &TorrentEntry) -> Completeness {
     }
     Completeness::PartialSeed
 }
-
 fn will_be_complete(entry: &TorrentEntry, pieces: &[u32]) -> bool {
     let Some(map) = entry.torrent.file_pieces.as_ref() else {
         return false;
     };
-    let t = &entry.torrent;
-    let count = t.blocks.piece_count() as usize;
+    let (t, count) = (&entry.torrent, entry.torrent.blocks.piece_count() as usize);
     if entry.resume.dnd.is_empty() {
         if pieces.len() < count.saturating_sub(t.checked_pieces.count()) {
             return false;
@@ -279,8 +282,9 @@ fn will_be_complete(entry: &TorrentEntry, pieces: &[u32]) -> bool {
         return false;
     }
     (0..map.file_count())
-        .filter(|&f| crate::torrent::storage_loc::file_wanted(entry, f))
-        .filter(|&f| map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end))
+        .filter(|&f| {
+            file_wanted(entry, f) && map.byte_span_for_file(f).is_some_and(|s| s.begin < s.end)
+        })
         .all(|f| {
             map.piece_span_for_file(f).is_none_or(|s| {
                 (s.begin..s.end).all(|p| t.checked_pieces.test(p as usize) || pieces.contains(&p))

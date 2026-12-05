@@ -37,7 +37,12 @@ impl FileStamp {
 }
 
 pub fn record_file_stamp(entry: &mut TorrentEntry, file: usize, stamp: FileStamp) {
-    let count = entry.torrent.file_pieces.as_ref().map_or(0, |m| m.file_count()).max(file + 1);
+    let count = entry
+        .torrent
+        .file_pieces
+        .as_ref()
+        .map_or(0, |m| m.file_count())
+        .max(file + 1);
     if entry.file_stamps.len() < count {
         entry.file_stamps.resize(count, None);
     }
@@ -54,7 +59,10 @@ pub fn file_backing(t: &Torrent, begin: u64, end: u64) -> Option<(bool, u64)> {
     let last = t.blocks.byte_loc(end - 1);
     let (mut highest, mut backed) = (0u64, false);
     if !t.checked_pieces.is_empty() && !t.checked_pieces.has_none() {
-        let (p_begin, p_end) = (first.piece as usize, (last.piece as usize).saturating_add(1));
+        let (p_begin, p_end) = (
+            first.piece as usize,
+            (last.piece as usize).saturating_add(1),
+        );
         let checked = t.checked_pieces.count_range(p_begin, p_end);
         if checked == p_end - p_begin {
             return Some((true, end - begin));
@@ -101,9 +109,10 @@ pub fn check_tampered_files(entry: &TorrentEntry, stamps: &[Option<FileStamp>]) 
         return false;
     }
     for (index, file) in meta.files.iter().enumerate() {
-        let (Some(span), Some(bytes)) =
-            (map.piece_span_for_file(index), map.byte_span_for_file(index))
-        else {
+        let (Some(span), Some(bytes)) = (
+            map.piece_span_for_file(index),
+            map.byte_span_for_file(index),
+        ) else {
             continue;
         };
         if span.begin >= span.end || bytes.begin >= bytes.end {

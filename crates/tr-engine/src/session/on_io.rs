@@ -2,38 +2,37 @@
 
 //! Reactor-side application of disk results and torrent completion effects.
 
-use std::{collections::BTreeSet, io, path::{Component, Path, PathBuf}};
-
-use bytes::Bytes;
-
-use crate::disk::MoveJournal;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
+use crate::disk::{ConfinedDir, MoveJournal};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
 use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
-use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, set_state};
+use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, is_complete, set_state};
 use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
-
+use bytes::Bytes;
+use std::{
+    collections::BTreeSet,
+    io,
+    path::{Component, Path, PathBuf},
+};
 #[path = "on_io_completion.rs"]
 mod on_io_completion;
 pub use on_io_completion::{
-    MetadataServeDone, can_serve_metadata, check_piece, completion_actions,
-    on_block_received, on_piece_completed, on_piece_failed, on_verified_files,
-    prepare_metadata_serve, read_metadata_piece, run_done_hook, transport_prefs,
+    MetadataServeDone, can_serve_metadata, check_piece, completion_actions, on_block_received,
+    on_piece_completed, on_piece_failed, on_verified_files, prepare_metadata_serve,
+    read_metadata_piece, run_done_hook, transport_prefs,
 };
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerifyResult {
     Piece { piece: u32, passed: bool },
     Finished,
 }
-
 pub enum DiskCompletion {
     Read(PeerConnectionId, BlockRequest, Result<Bytes, EngineError>),
     Write(u32, Result<(), EngineError>),
@@ -41,13 +40,11 @@ pub enum DiskCompletion {
     Verify(u64, VerifyResult),
     Relocate(Box<MoveCompletion>),
 }
-
 pub struct MoveCompletion {
     pub journal: MoveJournal,
     pub previous: TorrentState,
     pub result: Result<RelocateOutcome, RelocateError>,
 }
-
 #[derive(Debug)]
 pub enum DiskAction {
     Stale,
@@ -60,62 +57,61 @@ pub enum DiskAction {
 
 /// Apply a completed disk job. Read buffers retain their ownership for the upload consumer.
 pub fn on_disk_complete(
-    lifecycle: &mut TorrentLifecycle,
+    lc: &mut TorrentLifecycle,
     files: &mut OpenFiles,
     id: TorrentId,
     job: DiskCompletion,
     now: i64,
 ) -> Result<DiskAction, TorrentError> {
-    if let DiskCompletion::Verify(generation, result) = job {
-        let applied = on_verify_result(lifecycle, id, generation, result, now)?;
-        return Ok(if applied { DiskAction::VerifyApplied(result) } else { DiskAction::Stale });
-    }
-    if !lifecycle.torrents.contains_key(&id) {
-        return Ok(DiskAction::Stale);
-    }
     match job {
-        DiskCompletion::Read(peer, request, result) => {
-            let bytes = finish_io(lifecycle, files, id, result, now)?;
-            if bytes.len() != request.length as usize {
+        DiskCompletion::Verify(g, res) => Ok(if on_verify_result(lc, id, g, res, now)? {
+            DiskAction::VerifyApplied(res)
+        } else {
+            DiskAction::Stale
+        }),
+        _ if !lc.torrents.contains_key(&id) => Ok(DiskAction::Stale),
+        DiskCompletion::Read(peer, req, res) => {
+            let bytes = finish_io(lc, files, id, res, now)?;
+            if bytes.len() != req.length as usize {
                 return Err(invalid("disk read length differs from the peer request"));
             }
-            Ok(DiskAction::Upload(peer, request, bytes))
+            Ok(DiskAction::Upload(peer, req, bytes))
         }
-        DiskCompletion::Write(block, result) => {
-            finish_io(lifecycle, files, id, result, now)?;
-            let entry = lifecycle.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
+        DiskCompletion::Write(block, res) => {
+            finish_io(lc, files, id, res, now)?;
+            let entry = lc.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
             let ready = on_block_received(entry, block)?;
             entry.torrent.mark_changed(now);
             Ok(DiskAction::CheckPieces(ready))
         }
-        DiskCompletion::CacheFlush(result) => {
-            finish_io(lifecycle, files, id, result, now)?;
+        DiskCompletion::CacheFlush(res) => {
+            finish_io(lc, files, id, res, now)?;
             Ok(DiskAction::CacheFlushed)
         }
-        DiskCompletion::Relocate(completion) => {
-            let entry = lifecycle.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
-            finish_move(entry, files, *completion, now)
+        DiskCompletion::Relocate(comp) => {
+            let entry = lc.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
+            finish_move(entry, files, *comp, now)
         }
-        DiskCompletion::Verify(..) => Ok(DiskAction::Stale),
     }
 }
 
 pub fn on_verify_result(
-    lifecycle: &mut TorrentLifecycle,
+    lc: &mut TorrentLifecycle,
     id: TorrentId,
     generation: u64,
     result: VerifyResult,
     now: i64,
 ) -> Result<bool, TorrentError> {
-    if !lifecycle.verify.is_current(id, generation) {
+    if !lc.verify.is_current(id, generation) {
         return Ok(false);
     }
-    let Some(entry) = lifecycle.torrents.get_mut(&id) else {
+    let Some(entry) = lc
+        .torrents
+        .get_mut(&id)
+        .filter(|e| e.torrent.verify_generation == generation)
+    else {
         return Ok(false);
     };
-    if entry.torrent.verify_generation != generation {
-        return Ok(false);
-    }
     match result {
         VerifyResult::Piece { piece, passed } => {
             if piece >= entry.torrent.blocks.piece_count() {
@@ -126,23 +122,23 @@ pub fn on_verify_result(
             entry.flags.mark_dirty(&mut entry.torrent);
             Ok(true)
         }
-        VerifyResult::Finished => lifecycle.complete_verify(id, generation, now),
+        VerifyResult::Finished => lc.complete_verify(id, generation, now),
     }
 }
 
 fn finish_io<T>(
-    lifecycle: &mut TorrentLifecycle,
+    lc: &mut TorrentLifecycle,
     files: &mut OpenFiles,
     id: TorrentId,
-    result: Result<T, EngineError>,
+    res: Result<T, EngineError>,
     now: i64,
 ) -> Result<T, TorrentError> {
-    result.map_err(|error| {
+    res.map_err(|error| {
         files.close_torrent(id.0);
-        if let Err(stop_error) = lifecycle.stop(id, now, false) {
-            log::error!("cannot stop torrent after disk error: {stop_error}");
-        }
-        if let Some(entry) = lifecycle.torrents.get_mut(&id) {
+        let _ = lc
+            .stop(id, now, false)
+            .map_err(|e| log::error!("stop after disk error: {e}"));
+        if let Some(entry) = lc.torrents.get_mut(&id) {
             entry.flags.local_error = Some(error.to_string());
             entry.torrent.mark_changed(now);
         }
@@ -153,10 +149,10 @@ fn finish_io<T>(
 fn finish_move(
     entry: &mut TorrentEntry,
     files: &mut OpenFiles,
-    completion: MoveCompletion,
+    comp: MoveCompletion,
     now: i64,
 ) -> Result<DiskAction, TorrentError> {
-    let MoveCompletion { journal, previous, result } = completion;
+    let (journal, previous, result) = (comp.journal, comp.previous, comp.result);
     if !matches!(&entry.torrent.state, TorrentState::Relocating(active) if active == &journal) {
         return Ok(DiskAction::Stale);
     }
@@ -173,10 +169,14 @@ fn finish_move(
             entry.resume.incomplete_dir = None;
             entry.flags.local_error = None;
             entry.file_stamps.clear();
+            entry.resume.mtimes.clear();
             entry.mark_edited(now);
             Ok(DiskAction::Relocated(outcome))
         }
         Err(error) => {
+            if entry.resume.incomplete_dir.is_some() {
+                entry.resume.done_date = None;
+            }
             entry.flags.local_error = Some(error.to_string());
             entry.torrent.mark_changed(now);
             entry.flags.mark_dirty(&mut entry.torrent);
@@ -185,12 +185,12 @@ fn finish_move(
     }
 }
 
-fn invalid(message: &str) -> TorrentError {
-    TorrentError::InvalidArgument(message.into())
+fn invalid(msg: &str) -> TorrentError {
+    TorrentError::InvalidArgument(msg.into())
 }
 
 pub(crate) fn stat_stamp(
-    root: &crate::disk::ConfinedDir,
+    root: &ConfinedDir,
     path: &Path,
     profile: PrivacyProfile,
 ) -> Option<FileStamp> {
@@ -200,7 +200,8 @@ pub(crate) fn stat_stamp(
         let Component::Normal(seg) = part else {
             return None;
         };
-        held = Some(held.as_ref().unwrap_or(root).open_subdir(seg, profile).ok()?);
+        let cur = held.as_ref().unwrap_or(root);
+        held = Some(cur.open_subdir(seg, profile).ok()?);
     }
     let dir = held.as_ref().unwrap_or(root);
     let stat = dir.stat_entry(leaf, !profile.is_strict()).ok()?;
@@ -209,7 +210,7 @@ pub(crate) fn stat_stamp(
 
 pub(crate) fn finish_checked_files(
     id: u64,
-    root: &crate::disk::ConfinedDir,
+    root: &ConfinedDir,
     profile: PrivacyProfile,
     rename: bool,
     open: &mut OpenFiles,
@@ -217,17 +218,17 @@ pub(crate) fn finish_checked_files(
     failed_files: &BTreeSet<usize>,
 ) -> Result<Vec<(usize, FileStamp)>, EngineError> {
     let mut files = Vec::new();
-    for (f, path, empty_wanted) in completing
-        .into_iter()
-        .filter(|(f, _, _)| !failed_files.contains(f))
-    {
+    for (f, path, empty_wanted) in completing {
+        if failed_files.contains(&f) {
+            continue;
+        }
         if empty_wanted {
             let req = OpenFileRequest {
                 root,
                 path: &path,
                 writable: true,
                 expected_len: 0,
-                preallocation: Default::default(),
+                preallocation: Preallocation::default(),
                 profile,
             };
             open.get_or_open(id, f as u32, req)?;
@@ -242,7 +243,6 @@ pub(crate) fn finish_checked_files(
 }
 
 pub(in crate::session) use super::init::{ReadyLayout, open_layout_checked, resolve_layout};
-
 pub(in crate::session) struct LayoutSpec {
     pub(in crate::session) base: PathBuf,
     pub(in crate::session) download_dir: Option<PathBuf>,
@@ -252,29 +252,28 @@ pub(in crate::session) struct LayoutSpec {
 }
 
 pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
-    let pieces = entry
-        .torrent
-        .file_pieces
-        .clone()
-        .ok_or_else(|| io::Error::other("missing file layout"))?;
-    let done = crate::torrent::state::is_complete(&entry.torrent)
-        && (entry.torrent.blocks.piece_count() == 0 || entry.torrent.checked_pieces.has_all());
-    let inc = entry.resume.incomplete_dir.as_deref().filter(|p| !p.is_empty() && !done);
-    let dl = entry.resume.download_dir.as_deref().filter(|p| !p.is_empty());
-    let base = inc
-        .or(entry.resume.download_dir.as_deref())
-        .ok_or_else(|| io::Error::other("missing download dir"))?;
-    let paths = (0..pieces.file_count())
-        .map(|i| {
+    let (err, t, r) = (io::Error::other, &entry.torrent, &entry.resume);
+    let Some(pieces) = t.file_pieces.clone() else {
+        return Err(err("missing file layout").into());
+    };
+    let done = is_complete(t) && (t.blocks.piece_count() == 0 || t.checked_pieces.has_all());
+    let inc = r.incomplete_dir.as_deref();
+    let inc = inc.filter(|p| !p.is_empty() && !done);
+    let dl = r.download_dir.as_deref().filter(|p| !p.is_empty());
+    let Some(base) = inc.or(r.download_dir.as_deref()) else {
+        return Err(err("missing download dir").into());
+    };
+    let mut paths = Vec::with_capacity(pieces.file_count());
+    for i in 0..pieces.file_count() {
+        paths.push(
             file_subpath(entry, i)
-                .map(PathBuf::from)
-                .ok_or_else(|| io::Error::other("missing path"))
-        })
-        .collect::<Result<_, _>>()?;
-    let download_dir = inc.and(dl).map(PathBuf::from);
+                .ok_or_else(|| err("missing path"))?
+                .into(),
+        );
+    }
     Ok(LayoutSpec {
         base: base.into(),
-        download_dir,
+        download_dir: inc.and(dl).map(PathBuf::from),
         paths,
         pieces,
         preallocation: Preallocation::default(),
