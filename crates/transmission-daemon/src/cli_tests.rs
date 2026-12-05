@@ -269,3 +269,6 @@ fn cli_tests_config_directory_from_first_option_and_environment() -> TestResult 
     );
     Ok(())
 }
+
+#[path = "cli_tests_file_types.rs"]
+mod file_types;

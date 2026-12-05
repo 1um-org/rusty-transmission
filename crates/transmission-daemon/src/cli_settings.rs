@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use tr_codec::compat::{Style, convert_incoming};
 use tr_codec::json::state_files::{encode_settings, parse_settings};
-use tr_codec::settings_schema::{SettingDefault, SettingsSchema};
+use tr_codec::settings_schema::{SettingDefault, SettingType, SettingsSchema};
 use tr_engine::EnvMode;
 
 use super::{Cli, CliError, Edit};
@@ -50,7 +50,15 @@ impl Cli {
         let mut file = Value::Object(file);
         convert_incoming(&mut file, Style::Tr5);
         if let Value::Object(file) = file {
-            settings.extend(file);
+            settings.extend(file.into_iter().filter(|(key, value)| {
+                let ok = schema
+                    .lookup(key)
+                    .is_none_or(|spec| type_matches(spec.ty, value));
+                if !ok {
+                    log::warn!("Ignoring wrong-typed value for {key} in settings.json: {value}");
+                }
+                ok
+            }));
         }
         apply_environment(&mut settings, env)?;
         for edit in &self.edits {
@@ -133,6 +141,16 @@ pub fn apply_environment(
         }
     }
     Ok(())
+}
+
+fn type_matches(ty: SettingType, value: &Value) -> bool {
+    match ty {
+        SettingType::Bool => value.is_boolean(),
+        SettingType::Uint | SettingType::Int | SettingType::Double => value.is_number(),
+        SettingType::Str => value.is_string(),
+        SettingType::StrOrNull => value.is_string() || value.is_null(),
+        SettingType::Array => value.is_array(),
+    }
 }
 
 fn adjust_utp(settings: &mut Map<String, Value>, enable: bool) {

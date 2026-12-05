@@ -127,7 +127,7 @@ impl Network {
         let policy = DiscoveryPolicy::new(config.profile, addresses, policy);
         let requested = raw
             .get("peer_port")
-            .and_then(tr_codec::json::Value::as_u64)
+            .map(|port| port.as_u64().unwrap_or(51413))
             .map(u16::try_from)
             .transpose()
             .map_err(io::Error::other)?;
