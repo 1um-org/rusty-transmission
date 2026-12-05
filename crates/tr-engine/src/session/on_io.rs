@@ -8,6 +8,7 @@ use bytes::Bytes;
 
 use crate::disk::MoveJournal;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
+use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::{BlockRequest, PeerConnectionId};
@@ -67,11 +68,7 @@ pub fn on_disk_complete(
 ) -> Result<DiskAction, TorrentError> {
     if let DiskCompletion::Verify(generation, result) = job {
         let applied = on_verify_result(lifecycle, id, generation, result, now)?;
-        return Ok(if applied {
-            DiskAction::VerifyApplied(result)
-        } else {
-            DiskAction::Stale
-        });
+        return Ok(if applied { DiskAction::VerifyApplied(result) } else { DiskAction::Stale });
     }
     if !lifecycle.torrents.contains_key(&id) {
         return Ok(DiskAction::Stale);
@@ -86,10 +83,7 @@ pub fn on_disk_complete(
         }
         DiskCompletion::Write(block, result) => {
             finish_io(lifecycle, files, id, result, now)?;
-            let entry = lifecycle
-                .torrents
-                .get_mut(&id)
-                .ok_or(TorrentError::NotFound)?;
+            let entry = lifecycle.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
             let ready = on_block_received(entry, block)?;
             entry.torrent.mark_changed(now);
             Ok(DiskAction::CheckPieces(ready))
@@ -99,10 +93,7 @@ pub fn on_disk_complete(
             Ok(DiskAction::CacheFlushed)
         }
         DiskCompletion::Relocate(completion) => {
-            let entry = lifecycle
-                .torrents
-                .get_mut(&id)
-                .ok_or(TorrentError::NotFound)?;
+            let entry = lifecycle.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
             finish_move(entry, files, *completion, now)
         }
         DiskCompletion::Verify(..) => Ok(DiskAction::Stale),
@@ -165,11 +156,7 @@ fn finish_move(
     completion: MoveCompletion,
     now: i64,
 ) -> Result<DiskAction, TorrentError> {
-    let MoveCompletion {
-        journal,
-        previous,
-        result,
-    } = completion;
+    let MoveCompletion { journal, previous, result } = completion;
     if !matches!(&entry.torrent.state, TorrentState::Relocating(active) if active == &journal) {
         return Ok(DiskAction::Stale);
     }
@@ -253,6 +240,7 @@ pub(in crate::session) struct LayoutSpec {
     pub(in crate::session) download_dir: Option<PathBuf>,
     pub(in crate::session) paths: Vec<PathBuf>,
     pub(in crate::session) pieces: tr_codec::geometry::FilePieceMap,
+    pub(in crate::session) preallocation: Preallocation,
 }
 
 pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
@@ -263,16 +251,8 @@ pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec
         .ok_or_else(|| io::Error::other("missing file layout"))?;
     let done = crate::torrent::state::is_complete(&entry.torrent)
         && (entry.torrent.blocks.piece_count() == 0 || entry.torrent.checked_pieces.has_all());
-    let inc = entry
-        .resume
-        .incomplete_dir
-        .as_deref()
-        .filter(|p| !p.is_empty() && !done);
-    let dl = entry
-        .resume
-        .download_dir
-        .as_deref()
-        .filter(|p| !p.is_empty());
+    let inc = entry.resume.incomplete_dir.as_deref().filter(|p| !p.is_empty() && !done);
+    let dl = entry.resume.download_dir.as_deref().filter(|p| !p.is_empty());
     let base = inc
         .or(entry.resume.download_dir.as_deref())
         .ok_or_else(|| io::Error::other("missing download dir"))?;
@@ -289,5 +269,19 @@ pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec
         download_dir,
         paths,
         pieces,
+        preallocation: Preallocation::default(),
     })
+}
+
+pub(in crate::session) fn layout_spec_with(
+    entry: &TorrentEntry,
+    raw: &tr_codec::json::Value,
+) -> Result<LayoutSpec, EngineError> {
+    let mut spec = layout_spec(entry)?;
+    spec.preallocation = match super::settings::number(raw, "preallocation", 1) {
+        1 => Preallocation::Sparse,
+        2 => Preallocation::Full,
+        _ => Preallocation::None,
+    };
+    Ok(spec)
 }

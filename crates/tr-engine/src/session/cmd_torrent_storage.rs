@@ -116,6 +116,11 @@ impl TorrentCommands<'_> {
                 for id in &selected {
                     if let Some(entry) = commands.state.torrents.torrents.get_mut(id) {
                         entry.resume.download_dir = Some(path.to_owned());
+                        entry.resume.incomplete_dir = None;
+                        entry.resume.done_date = None;
+                        entry.resume.mtimes.clear();
+                        entry.torrent.checked_pieces.set_has_none();
+                        entry.torrent.completed_blocks.set_has_none();
                         entry.mark_edited(now);
                     }
                     // Re-verify against the new path instead of seeding zeroes.
@@ -124,12 +129,7 @@ impl TorrentCommands<'_> {
                 Ok(TorrentReply::changed(selected))
             })
         });
-        Ok(TorrentDiskPlan {
-            ids,
-            job,
-            cancel: None,
-            stopping: Vec::new(),
-        })
+        Ok(TorrentDiskPlan { ids, job, cancel: None, stopping: Vec::new() })
     }
 
     pub(in crate::session) fn prepare_rename(
@@ -186,12 +186,7 @@ impl TorrentCommands<'_> {
                 Ok(reply)
             })
         });
-        Ok(TorrentDiskPlan {
-            ids,
-            job,
-            cancel: None,
-            stopping: Vec::new(),
-        })
+        Ok(TorrentDiskPlan { ids, job, cancel: None, stopping: Vec::new() })
     }
 
     pub(in crate::session) fn prepare_remove(
@@ -286,11 +281,6 @@ impl TorrentCommands<'_> {
                 })
             })
         });
-        Ok(TorrentDiskPlan {
-            ids,
-            job,
-            cancel: Some(cancel),
-            stopping,
-        })
+        Ok(TorrentDiskPlan { ids, job, cancel: Some(cancel), stopping })
     }
 }

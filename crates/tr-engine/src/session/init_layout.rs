@@ -67,7 +67,12 @@ fn resolve_with_root(
             (spec.base.clone(), root, any, paths)
         }
     };
-    let layout = CacheLayout { root, file_pieces: spec.pieces, paths, preallocation: Default::default() };
+    let layout = CacheLayout {
+        root,
+        file_pieces: spec.pieces,
+        paths,
+        preallocation: spec.preallocation,
+    };
     Ok((rp, layout, any_found))
 }
 
@@ -118,4 +123,88 @@ fn is_plain_dir(dir: &ConfinedDir, p: &Path, profile: PrivacyProfile) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use tr_codec::InfoHash;
+    use tr_codec::json::Value;
+    use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
+
+    use super::*;
+    use crate::session::on_io::{layout_spec, layout_spec_with};
+    use crate::torrent::{Torrent, TorrentId, state::TorrentEntry};
+
+    struct Dir(PathBuf);
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+    fn make_entry(dir: &Path) -> TestResult<TorrentEntry> {
+        let meta = TorrentMetainfo {
+            info_hash: Some(InfoHash::from_bytes([7u8; 20])),
+            name: "sample".into(),
+            piece_size: 16_384,
+            piece_count: 1,
+            pieces: vec![[7u8; 20]],
+            total_size: 1024,
+            files: vec![TorrentFile {
+                path: "sample.bin".into(),
+                length: 1024,
+                begin_piece: 0,
+                end_piece: 1,
+            }],
+            ..TorrentMetainfo::default()
+        };
+        let tor = Torrent::from_metainfo(TorrentId(1), meta)?;
+        Ok(TorrentEntry::new(tor, dir.to_string_lossy().into_owned(), None, 100))
+    }
+
+    fn raw_prealloc(mode: u64) -> Value {
+        Value::Object([("preallocation".to_owned(), Value::from(mode))].into_iter().collect())
+    }
+
+    #[test]
+    fn layout_preallocation_flows_from_settings_into_resolved_layout() -> TestResult {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let root = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-init-layout-{}-{stamp}", std::process::id()));
+        fs::create_dir_all(&root)?;
+        let _guard = Dir(root.clone());
+        let entry = make_entry(&root)?;
+
+        assert_eq!(layout_spec(&entry)?.preallocation, Preallocation::None);
+        assert_eq!(layout_spec_with(&entry, &Value::Null)?.preallocation, Preallocation::Sparse);
+        for (mode, expected) in [
+            (0, Preallocation::None),
+            (1, Preallocation::Sparse),
+            (2, Preallocation::Full),
+            (9, Preallocation::None),
+        ] {
+            let spec = layout_spec_with(&entry, &raw_prealloc(mode))?;
+            assert_eq!(spec.preallocation, expected);
+        }
+
+        let full = resolve_layout(
+            layout_spec_with(&entry, &raw_prealloc(2))?,
+            PrivacyProfile::UpstreamCompat,
+        )?;
+        assert_eq!(full.preallocation, Preallocation::Full);
+
+        let (sparse, _) = open_layout_checked(
+            layout_spec_with(&entry, &raw_prealloc(1))?,
+            PrivacyProfile::UpstreamCompat,
+        )?;
+        assert_eq!(sparse.preallocation, Preallocation::Sparse);
+        Ok(())
+    }
 }
