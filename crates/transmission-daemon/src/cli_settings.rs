@@ -1,10 +1,11 @@
 //! Upstream settings defaults and the CLI/file/environment merge.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
+use tr_codec::CodecError;
 use tr_codec::compat::{Style, convert_incoming};
 use tr_codec::json::state_files::{encode_settings, parse_settings};
 use tr_codec::settings_schema::{SettingDefault, SettingType, SettingsSchema};
@@ -13,6 +14,7 @@ use tr_engine::EnvMode;
 use super::{Cli, CliError, Edit};
 
 const OVERRIDE_PREFIX: &str = "TR_SETTING_";
+const MAX_SETTINGS_BYTES: usize = 32 * 1024 * 1024;
 
 impl Cli {
     pub fn config_path(&self, env: &EnvMode) -> PathBuf {
@@ -51,7 +53,7 @@ impl Cli {
         let mut file = Value::Object(file);
         convert_incoming(&mut file, Style::Tr5);
         if let Value::Object(file) = file {
-            let (good, bad): (Vec<_>, Vec<_>) = file.into_iter().partition(|(key, value)| {
+            let (mut good, bad): (Vec<_>, Vec<_>) = file.into_iter().partition(|(key, value)| {
                 schema
                     .lookup(key)
                     .is_none_or(|spec| type_matches(spec.ty, value))
@@ -64,9 +66,14 @@ impl Cli {
                     json_kind(&value)
                 ));
             }
+            for (key, value) in &mut good {
+                if let Some(spec) = schema.lookup(key) {
+                    check_numeric(key, spec.ty, value)?;
+                }
+            }
             settings.extend(good);
         }
-        apply_environment(&mut settings, env)?;
+        warnings.extend(apply_environment(&mut settings, env)?);
         for edit in &self.edits {
             match edit {
                 Edit::Set(key, value) => {
@@ -83,9 +90,9 @@ impl Cli {
         env: &EnvMode,
         overrides: impl IntoIterator<Item = (String, String)>,
     ) -> Result<String, CliError> {
-        let file = match fs::read(self.config_path(env).join("settings.json")) {
-            Ok(bytes) if !bytes.is_empty() => parse_settings(&bytes)?,
-            Ok(_) => Map::new(),
+        let path = self.config_path(env).join("settings.json");
+        let file = match fs::File::open(path) {
+            Ok(file) => read_settings_file(file)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Map::new(),
             Err(error) => return Err(error.into()),
         };
@@ -134,8 +141,9 @@ fn xdg_config(env: &EnvMode) -> PathBuf {
 pub fn apply_environment(
     settings: &mut Map<String, Value>,
     env: impl IntoIterator<Item = (String, String)>,
-) -> Result<(), CliError> {
+) -> Result<Vec<String>, CliError> {
     let schema = SettingsSchema::canonical();
+    let mut warnings = Vec::new();
     for (name, value) in env {
         if let Some(key) = name.strip_prefix(OVERRIDE_PREFIX) {
             let (key, value) = schema
@@ -147,10 +155,81 @@ pub fn apply_environment(
             settings.remove(&key.replace('_', "-"));
             settings.insert(key.to_owned(), value);
         } else if name.to_ascii_uppercase().starts_with(OVERRIDE_PREFIX) {
-            log::warn!("Ignoring mixed-case setting environment name {name:?}");
+            warnings.push(format!("Ignoring mixed-case setting environment name {name:?}"));
         }
     }
-    Ok(())
+    Ok(warnings)
+}
+
+pub(crate) fn apply_env_mode(
+    settings: &mut Map<String, Value>,
+    env: &EnvMode,
+) -> Result<Vec<String>, CliError> {
+    let vars = match env {
+        EnvMode::Fixed(vars) => vars.clone(),
+        EnvMode::Process => std::env::vars_os().collect(),
+    };
+    let pairs = vars
+        .into_iter()
+        .filter_map(|(k, v)| match (k.into_string(), v.into_string()) {
+            (Ok(k), Ok(v)) => Some(Ok((k, v))),
+            (Ok(k), Err(_)) if k.starts_with(OVERRIDE_PREFIX) => {
+                Some(Err(CliError::Environment(k)))
+            }
+            _ => None,
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    apply_environment(settings, pairs)
+}
+
+fn read_settings_file(file: fs::File) -> Result<Map<String, Value>, CliError> {
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file").into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_SETTINGS_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SETTINGS_BYTES {
+        return Err(CodecError::TooLarge { max: MAX_SETTINGS_BYTES }.into());
+    }
+    Ok(if bytes.is_empty() {
+        Map::new()
+    } else {
+        parse_settings(&bytes)?
+    })
+}
+
+fn check_numeric(key: &str, ty: SettingType, value: &mut Value) -> Result<(), CliError> {
+    let ok = match ty {
+        SettingType::Uint => {
+            value.as_u64().is_some()
+                || normalize_int_float(value, 0.0, u64::MAX as f64, |n| Value::from(n as u64))
+        }
+        SettingType::Int => {
+            value.as_i64().is_some()
+                || normalize_int_float(value, i64::MIN as f64, i64::MAX as f64, |n| {
+                    Value::from(n as i64)
+                })
+        }
+        SettingType::Double => value.as_f64().is_some_and(f64::is_finite),
+        _ => true,
+    };
+    if ok {
+        return Ok(());
+    }
+    let msg = format!("invalid numeric value for {}", key.replace('_', "-"));
+    Err(CodecError::Invalid(msg).into())
+}
+
+fn normalize_int_float(value: &mut Value, min: f64, sup: f64, build: fn(f64) -> Value) -> bool {
+    let Some(n) = value
+        .as_f64()
+        .filter(|&f| f.is_finite() && f.fract() == 0.0 && f >= min && f < sup)
+    else {
+        return false;
+    };
+    *value = build(n);
+    true
 }
 
 fn type_name(ty: SettingType) -> &'static str {
@@ -186,6 +265,7 @@ fn type_matches(ty: SettingType, value: &Value) -> bool {
 
 fn adjust_utp(settings: &mut Map<String, Value>, enable: bool) {
     const KEY: &str = "preferred_transports";
+    settings.insert("utp_enabled".to_owned(), enable.into());
     if settings
         .get(KEY)
         .and_then(Value::as_str)
@@ -194,7 +274,6 @@ fn adjust_utp(settings: &mut Map<String, Value>, enable: bool) {
         settings.remove(KEY);
     }
     let Some(transports) = settings.get_mut(KEY).and_then(Value::as_array_mut) else {
-        settings.insert("utp_enabled".to_owned(), enable.into());
         return;
     };
     if enable {

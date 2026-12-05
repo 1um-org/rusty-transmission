@@ -15,8 +15,10 @@ use tr_engine::{
 };
 
 use crate::DaemonError;
-use crate::cli::{Cli, CliError, apply_environment, default_download_dir};
+use crate::cli::{Cli, apply_env_mode, default_download_dir};
 use crate::rpc::{RpcBind, RpcSettings};
+
+const MAX_SETTINGS_BYTES: usize = 32 * 1024 * 1024;
 
 #[path = "config_credentials.rs"]
 mod credentials;
@@ -42,7 +44,7 @@ pub fn config_load(
     cli: &Cli,
     env: &EnvMode,
 ) -> Result<LoadedConfig, DaemonError> {
-    let (loaded, _) = config_load_with(
+    let (mut loaded, env_warnings) = config_load_with(
         directory,
         lock,
         cli,
@@ -50,10 +52,11 @@ pub fn config_load(
         &mut RngMode::Os,
         |file, _, rng| {
             let mut settings = file.unwrap_or_default();
-            apply_overrides(&mut settings, env, rng)?;
-            Ok((settings, ()))
+            let warnings = apply_overrides_with_warnings(&mut settings, env, rng)?;
+            Ok((settings, warnings))
         },
     )?;
+    loaded.warnings.extend(env_warnings);
     Ok(loaded)
 }
 
@@ -81,12 +84,16 @@ pub(crate) fn read_existing(
     directory: &Path,
     profile: PrivacyProfile,
 ) -> Result<Option<Map<String, Value>>, DaemonError> {
-    let file = open_settings(directory, profile, profile.is_strict())?;
-    let Some(mut file) = file else {
+    let Some(file) = open_settings(directory, profile, profile.is_strict())? else {
         return Ok(None);
     };
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes).map_err(EngineError::from)?;
+    file.take(MAX_SETTINGS_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(EngineError::from)?;
+    if bytes.len() > MAX_SETTINGS_BYTES {
+        return Err(EngineError::ConfigCorrupt.into());
+    }
     if bytes.is_empty() {
         return Ok(None);
     }
@@ -130,27 +137,21 @@ pub(crate) fn apply_overrides(
     env: &EnvMode,
     rng: &mut RngMode,
 ) -> Result<(), DaemonError> {
-    let previous_password = settings.get("rpc_password").cloned();
-    let vars = match env {
-        EnvMode::Fixed(vars) => vars.clone(),
-        EnvMode::Process => std::env::vars_os().collect(),
-    };
-    let mut overrides = Vec::new();
-    for (key, value) in vars {
-        let Some(key) = key.to_str() else { continue };
-        if key.to_ascii_uppercase().starts_with("TR_SETTING_") {
-            if !key.starts_with("TR_SETTING_") {
-                log::warn!("Ignoring mixed-case setting environment name {key:?}");
-                continue;
-            }
-            let value = value
-                .into_string()
-                .map_err(|_| CliError::Environment(key.into()))?;
-            overrides.push((key.to_owned(), value));
-        }
+    for warning in apply_overrides_with_warnings(settings, env, rng)? {
+        log::warn!("{warning}");
     }
-    apply_environment(settings, overrides)?;
-    apply_rpc_environment(settings, previous_password.as_ref(), env, rng)
+    Ok(())
+}
+
+fn apply_overrides_with_warnings(
+    settings: &mut Map<String, Value>,
+    env: &EnvMode,
+    rng: &mut RngMode,
+) -> Result<Vec<String>, DaemonError> {
+    let previous_password = settings.get("rpc_password").cloned();
+    let warnings = apply_env_mode(settings, env)?;
+    apply_rpc_environment(settings, previous_password.as_ref(), env, rng)?;
+    Ok(warnings)
 }
 
 fn assemble(

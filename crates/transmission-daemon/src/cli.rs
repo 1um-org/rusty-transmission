@@ -18,6 +18,7 @@ use cli_flags::Number::{Count, Port, Ratio};
 use cli_flags::{Effect, FLAGS, Flag, Number, find_flag};
 
 pub use cli_settings::{apply_environment, default_config_dir, default_download_dir};
+pub(crate) use cli_settings::apply_env_mode;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {
@@ -125,12 +126,11 @@ impl Cli {
             }
             Numeric(key, kind) => return self.number(key, kind, arg),
             Level => {
-                if let Some(level) = ["off", "critical", "error", "warn", "info", "debug", "trace"]
+                let level = ["off", "critical", "error", "warn", "info", "debug", "trace"]
                     .iter()
                     .position(|level| level.eq_ignore_ascii_case(arg))
-                {
-                    self.set("message_level", level);
-                }
+                    .ok_or(CliError::Invalid(flag.1))?;
+                self.set("message_level", level);
             }
             Transports => self.set(
                 "preferred_transports",
@@ -228,12 +228,36 @@ mod numeric_tests {
 
     #[test]
     fn invalid_numeric_flags_are_errors() {
-        for args in [["-p", "x"], ["-p", "70000"], ["-L", "-1"], ["-gsr", "nan"]] {
+        for args in [
+            ["-p", "x"],
+            ["-p", "70000"],
+            ["-L", "-1"],
+            ["-gsr", "nan"],
+            ["--log-level", "verbose"],
+        ] {
             assert!(
                 matches!(Cli::parse(args), Err(CliError::Invalid(_))),
                 "{args:?}"
             );
         }
         assert!(Cli::parse(["-p", "51413"]).is_ok());
+    }
+
+    #[test]
+    fn merged_settings_enforces_numerics_utp_and_env_warnings() -> Result<(), CliError> {
+        let dl = std::path::Path::new("/downloads");
+        for bad in [Value::from(-1), Value::from(1.5)] {
+            let file = serde_json::Map::from_iter([("peer-port".to_owned(), bad)]);
+            assert!(Cli::default().merged_settings(file, [], dl).is_err());
+        }
+        let cli = Cli::parse(["--preferred-transports=tcp", "--utp"])?;
+        let (merged, warnings) = cli.merged_settings(
+            serde_json::Map::new(),
+            [("tr_setting_peer_port".to_owned(), "12".to_owned())],
+            dl,
+        )?;
+        assert_eq!(merged.get("utp_enabled"), Some(&Value::Bool(true)));
+        assert_eq!(warnings.len(), 1);
+        Ok(())
     }
 }
