@@ -116,6 +116,7 @@ pub(super) fn credentials(
 }
 
 pub(super) fn start_errors(fixture: &mut Fixture, image: &str, platform: &str) -> Result<()> {
+    let mut pending = Vec::new();
     for value in [
         "TR_SETTING_UNKNOWN=1",
         "TR_SETTING_PEER_PORT=wrong",
@@ -129,6 +130,9 @@ pub(super) fn start_errors(fixture: &mut Fixture, image: &str, platform: &str) -
             &[],
         )?;
         docker(&["start", &id])?;
+        pending.push((id, value));
+    }
+    for (id, value) in pending {
         failed_start(&id)?;
         if value.starts_with("PUID") {
             let logs = raw(&["logs", &id])?;
