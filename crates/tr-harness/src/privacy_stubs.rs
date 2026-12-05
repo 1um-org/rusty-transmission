@@ -129,6 +129,7 @@ async fn connection(
 
 fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
     let slot = std::env::var("TR_NETNS_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let vpn_hextet = u16::from(slot) * 16 + 1;
     let (header, mut name) = request.split_first_chunk::<12>()?;
     if header.get(4..6)? != [0, 1] {
         return None;
@@ -164,7 +165,7 @@ fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
     let kind = u16::from_be_bytes([*high, *low]);
     let ip = match (known, kind) {
         (true, 1) if host != "v6.fixture.test" => Ipv4Addr::new(10, 200, 10 * slot + 1, 10).octets().to_vec(),
-        (true, 28) => Ipv6Addr::new(0xfd00, 0x200, 10 * slot + 1, 0, 0, 0, 0, 0x10)
+        (true, 28) => Ipv6Addr::new(0xfd00, 0x200, vpn_hextet, 0, 0, 0, 0, 0x10)
             .octets()
             .to_vec(),
         _ => Vec::new(),
