@@ -120,11 +120,8 @@ impl TorrentCommands<'_> {
             )
             .into());
         }
-        let file_opts = FileOptions::parse(
-            &args,
-            metadata.as_ref().map(|meta| meta.files.len()),
-            true,
-        )?;
+        let file_opts =
+            FileOptions::parse(&args, metadata.as_ref().map(|meta| meta.files.len()), true)?;
         let labels = labels(&args)?.unwrap_or_default();
         let peer_limit = number::<u16>(&args, "peer_limit")?;
         let sequential_piece = number::<u32>(&args, "sequential_download_from_piece")?;

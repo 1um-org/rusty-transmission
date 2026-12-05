@@ -106,9 +106,12 @@ impl SessionActor {
             TorrentGetIds::Selected(ids) => {
                 let entries = ids.iter().flat_map(|id| match id {
                     TorrentGetId::Id(n) => IdMatch::One(torrents.get(&TorrentId(u64::from(*n)))),
-                    TorrentGetId::Hash(hash) => {
-                        IdMatch::One(state.torrents.id_by_hash(hash).and_then(|t| torrents.get(&t)))
-                    }
+                    TorrentGetId::Hash(hash) => IdMatch::One(
+                        state
+                            .torrents
+                            .id_by_hash(hash)
+                            .and_then(|t| torrents.get(&t)),
+                    ),
                     TorrentGetId::RecentlyActive => IdMatch::Many(
                         torrents
                             .values()

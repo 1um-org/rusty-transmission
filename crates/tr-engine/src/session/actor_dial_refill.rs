@@ -41,7 +41,9 @@ fn is_endgame(entry: &TorrentEntry, wanted: &Bitfield, wanted_blocks: u64) -> bo
         }
         let begin = bs.begin.max(next_block);
         if begin < bs.end {
-            let done = t.completed_blocks.count_range(begin as usize, bs.end as usize);
+            let done = t
+                .completed_blocks
+                .count_range(begin as usize, bs.end as usize);
             left += ((bs.end - begin) as usize).saturating_sub(done);
             next_block = bs.end;
             if left > ENDGAME_BLOCKS {
@@ -105,14 +107,25 @@ impl SessionActor {
         now: u64,
     ) {
         let ceiling = self.wire_pool_ceiling();
-        let reqq = self.inbox.config.raw_settings.get("reqq").and_then(Value::as_u64)
-            .map_or(DEFAULT_REQQ, |v| v as usize).max(1);
+        let reqq = self
+            .inbox
+            .config
+            .raw_settings
+            .get("reqq")
+            .and_then(Value::as_u64)
+            .map_or(DEFAULT_REQQ, |v| v as usize)
+            .max(1);
         let state = &mut self.inbox.state;
         if state.blocks.used_bytes() >= ceiling {
             self.work.pool_throttled = true;
             return;
         }
-        let Some(entry) = state.torrents.torrents.get(&torrent).filter(|e| accepts_wire(e)) else {
+        let Some(entry) = state
+            .torrents
+            .torrents
+            .get(&torrent)
+            .filter(|e| accepts_wire(e))
+        else {
             return;
         };
         let network = &mut self.network;
@@ -120,12 +133,17 @@ impl SessionActor {
             return;
         };
         let target = (2048 / network.peers_by_id.len().max(1))
-            .clamp(16, 128).min(active.wire.remote_request_limit).min(reqq);
+            .clamp(16, 128)
+            .min(active.wire.remote_request_limit)
+            .min(reqq);
         let (count, pend) = (entry.torrent.blocks.block_count(), active.pieces.pending());
-        if !entry.torrent.has_metadata() || active.wire.remote_choking
-            || !network.layouts.contains_key(&torrent) || count == 0
+        if !entry.torrent.has_metadata()
+            || active.wire.remote_choking
+            || !network.layouts.contains_key(&torrent)
+            || count == 0
             || entry.torrent.completed_blocks.count() >= count as usize
-            || active.inbound.availability().has_none() || pend > target * 3 / 4
+            || active.inbound.availability().has_none()
+            || pend > target * 3 / 4
         {
             return;
         }
@@ -135,56 +153,81 @@ impl SessionActor {
         }
         let blocks = entry.torrent.blocks;
         let pieces = blocks.piece_count().max(1);
-        let cursor = network.dial.cursor.entry(peer).or_insert((peer.0 as u32).wrapping_mul(17));
+        let cursor = network
+            .dial
+            .cursor
+            .entry(peer)
+            .or_insert((peer.0 as u32).wrapping_mul(17));
         let start = *cursor % pieces;
         let peer_ids = network.book.torrent_peers(torrent);
         let (avail, checked) = (active.inbound.availability(), &entry.torrent.checked_pieces);
         let book = &network.book;
         let sequential = (entry.resume.sequential_download == Some(true))
             .then(|| entry.resume.sequential_download_from_piece.unwrap_or(0));
-        let (candidates, endgame) = with_plan(&mut network.dial.want_plans, torrent, entry, |plan| {
-            if plan.wanted_blocks == 0 {
-                return (Vec::new(), false);
-            }
-            let (mut all, mut partial) = (0u32, Vec::new());
-            for &id in peer_ids {
-                if let Some(a) = book.get(id).map(|o| o.inbound.availability()) {
-                    if a.has_all() {
-                        all = all.saturating_add(1);
-                    } else if !a.has_none() {
-                        partial.push(a);
+        let (candidates, endgame) =
+            with_plan(&mut network.dial.want_plans, torrent, entry, |plan| {
+                if plan.wanted_blocks == 0 {
+                    return (Vec::new(), false);
+                }
+                let (mut all, mut partial) = (0u32, Vec::new());
+                for &id in peer_ids {
+                    if let Some(a) = book.get(id).map(|o| o.inbound.availability()) {
+                        if a.has_all() {
+                            all = all.saturating_add(1);
+                        } else if !a.has_none() {
+                            partial.push(a);
+                        }
                     }
                 }
-            }
-            let ctx = SelectCtx {
-                blocks, avail, wanted: &plan.wanted, tiers: &plan.tiers, checked,
-                completed: &entry.torrent.completed_blocks, start, sequential_from: sequential,
-                limit: take,
-            };
-            let picked = select_pieces(&ctx, |p| {
-                all + partial.iter().filter(|a| a.test(p)).count() as u32
+                let ctx = SelectCtx {
+                    blocks,
+                    avail,
+                    wanted: &plan.wanted,
+                    tiers: &plan.tiers,
+                    checked,
+                    completed: &entry.torrent.completed_blocks,
+                    start,
+                    sequential_from: sequential,
+                    limit: take,
+                };
+                let picked = select_pieces(&ctx, |p| {
+                    all + partial.iter().filter(|a| a.test(p)).count() as u32
+                });
+                (picked, is_endgame(entry, &plan.wanted, plan.wanted_blocks))
             });
-            (picked, is_endgame(entry, &plan.wanted, plan.wanted_blocks))
-        });
         if candidates.is_empty() {
             return;
         }
         let other_pending = |req: &BlockRequest| {
             peer_ids.iter().any(|&id| {
-                id != peer && network.book.get(id).is_some_and(|o| o.pieces.is_pending(req))
+                id != peer
+                    && network
+                        .book
+                        .get(id)
+                        .is_some_and(|o| o.pieces.is_pending(req))
             })
         };
         let (last, requests) = pick_requests(
-            &candidates, take, endgame, blocks, &entry.torrent.completed_blocks,
-            avail, &active.pieces, other_pending,
+            &candidates,
+            take,
+            endgame,
+            blocks,
+            &entry.torrent.completed_blocks,
+            avail,
+            &active.pieces,
+            other_pending,
         );
         if let Some(p) = last {
             *cursor = (p + 1) % pieces;
         }
         let mut control = PeerControl {
-            manager: &mut network.manager, bandwidth: &mut state.bandwidth, pool: &mut state.blocks,
+            manager: &mut network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
         };
-        let _ = network.book.request_downloads(&mut control, peer, &requests, options, now);
+        let _ = network
+            .book
+            .request_downloads(&mut control, peer, &requests, options, now);
         if !self.network.utp_ids.is_empty() {
             self.prune_utp_orphans();
         }
@@ -201,7 +244,12 @@ mod tests {
 
     fn dnd_entry() -> Result<TorrentEntry, Box<dyn std::error::Error>> {
         let (ps, count) = (16_384u32, 610u32);
-        let file = |i, len| TorrentFile { path: format!("f{i}"), length: len, begin_piece: 0, end_piece: 0 };
+        let file = |i, len| TorrentFile {
+            path: format!("f{i}"),
+            length: len,
+            begin_piece: 0,
+            end_piece: 0,
+        };
         let meta = TorrentMetainfo {
             info_hash: Some(InfoHash::from_bytes([1; 20])),
             name: "dnd-endgame".into(),
@@ -212,7 +260,12 @@ mod tests {
             files: vec![file(0, 600 * u64::from(ps)), file(1, 10 * u64::from(ps))],
             ..TorrentMetainfo::default()
         };
-        Ok(TorrentEntry::new(Torrent::from_metainfo(TorrentId(1), meta)?, String::new(), None, 0))
+        Ok(TorrentEntry::new(
+            Torrent::from_metainfo(TorrentId(1), meta)?,
+            String::new(),
+            None,
+            0,
+        ))
     }
 
     #[test]
@@ -231,17 +284,29 @@ mod tests {
         let blocks = entry.torrent.blocks;
         let mut avail = Bitfield::new(blocks.piece_count() as usize);
         avail.set_has_all();
-        let (completed, own, cands) = (&entry.torrent.completed_blocks, PieceIo::new(blocks), [600, 601, 602, 603]);
+        let (completed, own, cands) = (
+            &entry.torrent.completed_blocks,
+            PieceIo::new(blocks),
+            [600, 601, 602, 603],
+        );
         let (_, reqs) = pick_requests(&cands, 4, false, blocks, completed, &avail, &own, |_| true);
         assert!(reqs.is_empty());
 
-        let (_, full) =
-            pick_requests(&cands, 2, true, blocks, completed, &avail, &own, |r| r.piece >= 602);
-        assert_eq!(full.iter().map(|r| r.piece).collect::<Vec<_>>(), vec![600, 601]);
+        let (_, full) = pick_requests(&cands, 2, true, blocks, completed, &avail, &own, |r| {
+            r.piece >= 602
+        });
+        assert_eq!(
+            full.iter().map(|r| r.piece).collect::<Vec<_>>(),
+            vec![600, 601]
+        );
 
-        let (_, dup) =
-            pick_requests(&cands, 4, true, blocks, completed, &avail, &own, |r| r.piece >= 602);
-        assert_eq!(dup.iter().map(|r| r.piece).collect::<Vec<_>>(), vec![600, 601, 602, 603]);
+        let (_, dup) = pick_requests(&cands, 4, true, blocks, completed, &avail, &own, |r| {
+            r.piece >= 602
+        });
+        assert_eq!(
+            dup.iter().map(|r| r.piece).collect::<Vec<_>>(),
+            vec![600, 601, 602, 603]
+        );
         Ok(())
     }
 }

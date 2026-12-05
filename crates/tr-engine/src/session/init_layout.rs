@@ -31,7 +31,14 @@ pub(in crate::session) fn resolve_layout(
 ) -> Result<ReadyLayout, EngineError> {
     let (root_path, l, stamps, any_found) = resolve_with_root(spec, profile)?;
     let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
-    Ok(ReadyLayout { root_path, file_pieces, paths, preallocation, any_found, stamps })
+    Ok(ReadyLayout {
+        root_path,
+        file_pieces,
+        paths,
+        preallocation,
+        any_found,
+        stamps,
+    })
 }
 
 pub(in crate::session) fn open_layout_checked(
@@ -56,7 +63,9 @@ fn resolve_with_root(
     let (rp, root, any_found, paths, stamps) = match dl {
         Some((dp, fd)) => {
             let (paths, stamps, any) = probe_paths(&fd, &spec.paths, profile)?;
-            if any { (dp, fd, true, paths, stamps) } else {
+            if any {
+                (dp, fd, true, paths, stamps)
+            } else {
                 let root = ConfinedDir::open_root(&spec.base, profile)?;
                 let (paths, stamps, any) = probe_paths(&root, &spec.paths, profile)?;
                 (spec.base.clone(), root, any, paths, stamps)
@@ -121,28 +130,48 @@ fn probe_paths(
     let mut stamps = Vec::with_capacity(spec_paths.len());
     for p in spec_paths {
         match find_file_stamp(dir, p, profile) {
-            Ok(Some((found, stamp))) => { any_found = true; paths.push(found); stamps.push(Some(stamp)); }
-            Ok(None) => { paths.push(p.clone()); stamps.push(None); }
-            Err(TorrentError::Storage(EngineError::PathEscape(_))) if is_plain_dir(dir, p, profile) => {
+            Ok(Some((found, stamp))) => {
+                any_found = true;
+                paths.push(found);
+                stamps.push(Some(stamp));
+            }
+            Ok(None) => {
+                paths.push(p.clone());
+                stamps.push(None);
+            }
+            Err(TorrentError::Storage(EngineError::PathEscape(_)))
+                if is_plain_dir(dir, p, profile) =>
+            {
                 paths.push(p.clone());
                 stamps.push(None);
             }
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
-            Err(_) => { paths.push(p.clone()); stamps.push(None); }
+            Err(_) => {
+                paths.push(p.clone());
+                stamps.push(None);
+            }
         }
     }
     Ok((paths, stamps, any_found))
 }
 
 fn is_plain_dir(dir: &ConfinedDir, p: &Path, profile: PrivacyProfile) -> bool {
-    let mut cur = match dir.try_clone() { Ok(c) => c, Err(_) => return false };
+    let mut cur = match dir.try_clone() {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
     let mut it = p.components().peekable();
     while let Some(c) = it.next() {
         let name = c.as_os_str();
         if it.peek().is_some() {
-            cur = match cur.open_subdir(name, profile) { Ok(n) => n, Err(_) => return false };
+            cur = match cur.open_subdir(name, profile) {
+                Ok(n) => n,
+                Err(_) => return false,
+            };
         } else {
-            return cur.stat_entry(name, false).is_ok_and(|st| SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR);
+            return cur
+                .stat_entry(name, false)
+                .is_ok_and(|st| SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR);
         }
     }
     false
@@ -188,11 +217,20 @@ mod tests {
             ..TorrentMetainfo::default()
         };
         let tor = Torrent::from_metainfo(TorrentId(1), meta)?;
-        Ok(TorrentEntry::new(tor, dir.to_string_lossy().into_owned(), None, 100))
+        Ok(TorrentEntry::new(
+            tor,
+            dir.to_string_lossy().into_owned(),
+            None,
+            100,
+        ))
     }
 
     fn raw_prealloc(mode: u64) -> Value {
-        Value::Object([("preallocation".to_owned(), Value::from(mode))].into_iter().collect())
+        Value::Object(
+            [("preallocation".to_owned(), Value::from(mode))]
+                .into_iter()
+                .collect(),
+        )
     }
 
     #[test]
@@ -206,7 +244,10 @@ mod tests {
         let entry = make_entry(&root)?;
 
         assert_eq!(layout_spec(&entry)?.preallocation, Preallocation::None);
-        assert_eq!(layout_spec_with(&entry, &Value::Null)?.preallocation, Preallocation::Sparse);
+        assert_eq!(
+            layout_spec_with(&entry, &Value::Null)?.preallocation,
+            Preallocation::Sparse
+        );
         for (mode, expected) in [
             (0, Preallocation::None),
             (1, Preallocation::Sparse),

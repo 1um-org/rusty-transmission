@@ -95,9 +95,15 @@ pub async fn close_session<F: Future<Output = ()>>(
     deadline: Instant,
     stopped: impl FnOnce(Vec<InfoHash>) -> F,
 ) -> CloseReport {
-    close_session_with_dns(state, config, seams, lock, io, deadline, async move |a, _| {
-        stopped(a).await
-    })
+    close_session_with_dns(
+        state,
+        config,
+        seams,
+        lock,
+        io,
+        deadline,
+        async move |a, _| stopped(a).await,
+    )
     .await
 }
 
@@ -279,7 +285,11 @@ fn save_session(
     }
     let _ = state.dirs.resume.sync_dir();
     if StdInstant::now() < deadline {
-        let stats = state.stats.snapshot(clock).encode().map_err(EngineError::from);
+        let stats = state
+            .stats
+            .snapshot(clock)
+            .encode()
+            .map_err(EngineError::from);
         saved.stats = report_save(
             stats.and_then(|b| write_state_atomic(config, "stats.json", b.as_bytes(), false)),
         );

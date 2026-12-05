@@ -63,14 +63,10 @@ impl TorrentView<'_> {
         for &field in fields {
             match field {
                 "pieces" | "availability" => need_pieces = true,
-                "have_unchecked"
-                | "have_valid"
-                | "left_until_done"
-                | "percent_complete"
-                | "percent_done"
-                | "size_when_done"
-                | "upload_ratio"
-                | "status" => need_progress = true,
+                "have_unchecked" | "have_valid" | "left_until_done" | "percent_complete"
+                | "percent_done" | "size_when_done" | "upload_ratio" | "status" => {
+                    need_progress = true
+                }
                 _ => {}
             }
         }

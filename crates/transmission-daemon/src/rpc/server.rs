@@ -19,9 +19,7 @@ use crate::DaemonError;
 use crate::rpc::codec::{self, HttpResponse};
 use crate::rpc::dispatch;
 use crate::rpc::gate::{Gate, RequestPeer};
-use crate::rpc::{
-    AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, validate_unix_path,
-};
+use crate::rpc::{AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, validate_unix_path};
 
 mod bind;
 #[cfg(test)]
@@ -97,16 +95,18 @@ pub(super) fn is_transient_accept(error: &io::Error) -> bool {
         self, ECONNREFUSED, EHOSTDOWN, EHOSTUNREACH, EMFILE, ENETDOWN, ENETUNREACH, ENFILE,
         ENOPROTOOPT, EOPNOTSUPP, EPERM, EPROTO,
     };
-    matches!(error.kind(), ConnectionAborted | ConnectionReset | WouldBlock | Interrupted)
-        || match error.raw_os_error().map(Errno::from_raw) {
-            Some(
-                EMFILE | ENFILE | EPROTO | ENETDOWN | ENOPROTOOPT | EHOSTDOWN | EHOSTUNREACH
-                | EOPNOTSUPP | ENETUNREACH | EPERM | ECONNREFUSED,
-            ) => true,
-            #[cfg(target_os = "linux")]
-            Some(Errno::ENONET) => true,
-            _ => false,
-        }
+    matches!(
+        error.kind(),
+        ConnectionAborted | ConnectionReset | WouldBlock | Interrupted
+    ) || match error.raw_os_error().map(Errno::from_raw) {
+        Some(
+            EMFILE | ENFILE | EPROTO | ENETDOWN | ENOPROTOOPT | EHOSTDOWN | EHOSTUNREACH
+            | EOPNOTSUPP | ENETUNREACH | EPERM | ECONNREFUSED,
+        ) => true,
+        #[cfg(target_os = "linux")]
+        Some(Errno::ENONET) => true,
+        _ => false,
+    }
 }
 
 impl BoundRpcServer {

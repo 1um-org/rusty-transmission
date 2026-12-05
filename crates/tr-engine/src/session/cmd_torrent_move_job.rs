@@ -240,10 +240,20 @@ pub(super) fn stamp_written_files(
     for (blk, data) in writes {
         let (mut off, mut rem) = (u64::from(*blk) * BLOCK_BYTES, data.len());
         while rem > 0 {
-            let Some((idx, foff)) = ready.file_pieces.file_offset(off) else { break };
-            let Some(sp) = ready.file_pieces.byte_span_for_file(idx) else { break };
-            let take = sp.end.saturating_sub(sp.begin).saturating_sub(foff).min(rem as u64) as usize;
-            if take == 0 { break; }
+            let Some((idx, foff)) = ready.file_pieces.file_offset(off) else {
+                break;
+            };
+            let Some(sp) = ready.file_pieces.byte_span_for_file(idx) else {
+                break;
+            };
+            let take = sp
+                .end
+                .saturating_sub(sp.begin)
+                .saturating_sub(foff)
+                .min(rem as u64) as usize;
+            if take == 0 {
+                break;
+            }
             touched.insert(idx);
             off += take as u64;
             rem -= take;
@@ -255,7 +265,12 @@ pub(super) fn stamp_written_files(
             .get_cached(id, idx as u32, false)
             .and_then(|fd| fd.as_file().metadata().ok())
             .map(|m| FileStamp::from_meta(&m))
-            .or_else(|| ready.paths.get(idx).and_then(|p| stat_stamp(root, p, profile)));
+            .or_else(|| {
+                ready
+                    .paths
+                    .get(idx)
+                    .and_then(|p| stat_stamp(root, p, profile))
+            });
         if let Some(stamp) = stamp {
             stamps.push((idx, stamp));
         }

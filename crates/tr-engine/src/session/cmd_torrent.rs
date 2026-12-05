@@ -69,8 +69,16 @@ impl TorrentReply {
     }
 
     fn changed(ids: Vec<TorrentId>) -> Self {
-        let events = ids.into_iter().filter_map(rpc_id).map(EngineEvent::TorrentChanged).collect();
-        Self { result: object([]), error: None, events }
+        let events = ids
+            .into_iter()
+            .filter_map(rpc_id)
+            .map(EngineEvent::TorrentChanged)
+            .collect();
+        Self {
+            result: object([]),
+            error: None,
+            events,
+        }
     }
 }
 
@@ -122,8 +130,10 @@ impl TorrentCommands<'_> {
             };
             let hash = entry.torrent.info_hash;
             let was_running = entry.torrent.state == TorrentState::Running;
-            let idle_backed = matches!(entry.torrent.state, TorrentState::Stopped | TorrentState::Queued)
-                && entry.torrent.completed_blocks.count() > 0;
+            let idle_backed = matches!(
+                entry.torrent.state,
+                TorrentState::Stopped | TorrentState::Queued
+            ) && entry.torrent.completed_blocks.count() > 0;
             match action {
                 TorrentAction::Start | TorrentAction::StartNow => lifecycle
                     .start(id, action == TorrentAction::StartNow, None, now, true)
@@ -154,10 +164,14 @@ impl TorrentCommands<'_> {
             changed.push(id);
         }
         for (qid, qhash) in lifecycle.promote_queued(now) {
-            if let Some(e) = lifecycle.torrents.get_mut(&qid) && e.torrent.completed_blocks.count() > 0 {
+            if let Some(e) = lifecycle.torrents.get_mut(&qid)
+                && e.torrent.completed_blocks.count() > 0
+            {
                 e.flags.needs_tamper_check = true;
             }
-            self.discovery.announcer.queue_event(qhash, AnnounceEvent::Started, now);
+            self.discovery
+                .announcer
+                .queue_event(qhash, AnnounceEvent::Started, now);
             changed.push(qid);
         }
         Ok(TorrentReply::changed(changed))

@@ -9,9 +9,9 @@ use crate::error::{EngineError, TorrentError};
 use crate::torrent::queue::{QueueCandidate, QueueConfig, queue_idle_secs};
 use crate::torrent::{Torrent, TorrentState};
 
-mod transitions;
 #[path = "tamper.rs"]
 mod tamper;
+mod transitions;
 
 pub use tamper::{FileStamp, check_tampered_files, file_backing, record_file_stamp};
 pub use transitions::{
@@ -133,7 +133,11 @@ impl TorrentEntry {
     }
 
     pub fn store_filename(&self) -> String {
-        let ext = if self.torrent.has_metadata() { "torrent" } else { "magnet" };
+        let ext = if self.torrent.has_metadata() {
+            "torrent"
+        } else {
+            "magnet"
+        };
         format!("{}.{ext}", self.torrent.info_hash.to_hex())
     }
 
@@ -151,7 +155,11 @@ impl TorrentEntry {
         let (start, now) = (self.date_started, unix_now());
         if t.state == TorrentState::Running && start > 0 {
             let done = out.done_date.unwrap_or_default();
-            let seed = if done == 0 { 0 } else { now.saturating_sub(done.max(start)) };
+            let seed = if done == 0 {
+                0
+            } else {
+                now.saturating_sub(done.max(start))
+            };
             let down = match done {
                 0 => now.saturating_sub(start),
                 d if d > start => d.saturating_sub(start),
@@ -162,7 +170,10 @@ impl TorrentEntry {
                 (&mut out.seconds_seeding, seed),
             ] {
                 if delta > 0 {
-                    *dst = Some(dst.unwrap_or(0).saturating_add(active_secs(delta, self.started_mono)));
+                    *dst = Some(
+                        dst.unwrap_or(0)
+                            .saturating_add(active_secs(delta, self.started_mono)),
+                    );
                 }
             }
         }
@@ -220,7 +231,10 @@ impl TorrentEntry {
     pub fn mark_started(&mut self, now: i64) {
         self.flags.set_is_queued(&mut self.torrent, false);
         (self.date_started, self.started_mono) = (now, Some(Instant::now()));
-        (self.flags.last_active_mono_ms, self.flags.last_active_instant) = (None, None);
+        (
+            self.flags.last_active_mono_ms,
+            self.flags.last_active_instant,
+        ) = (None, None);
         self.flags.local_error = None;
         self.flags.mark_dirty(&mut self.torrent);
     }
@@ -258,7 +272,11 @@ impl TorrentEntry {
         let (is_done, activity) = (is_complete(&self.torrent), self.activity(cfg));
         let act_dt = self.resume.activity_date.unwrap_or(0);
         // Without a recorded rx/tx touch, a started entry idles monotonically from its start.
-        let mono = self.flags.last_active_instant.or(self.started_mono).map(|i| (0, elapsed_ms(i)));
+        let mono = self
+            .flags
+            .last_active_instant
+            .or(self.started_mono)
+            .map(|i| (0, elapsed_ms(i)));
         let idle_secs = queue_idle_secs(activity, self.date_started, act_dt, now, mono);
         QueueCandidate {
             id: self.torrent.id,
@@ -271,7 +289,9 @@ impl TorrentEntry {
 }
 
 fn unix_now() -> i64 {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok();
     d.and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0)
 }
 

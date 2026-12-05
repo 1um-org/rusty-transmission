@@ -191,7 +191,11 @@ fn merge_default_trackers_handles_delimiters_and_private_torrents() {
     )]);
     let mut public = AnnounceList::from_tiers(&[vec!["http://orig.example/announce".to_owned()]]);
     merge_default_trackers(&raw, &mut public, false);
-    let urls: Vec<_> = public.entries().iter().map(|e| e.announce.as_str()).collect();
+    let urls: Vec<_> = public
+        .entries()
+        .iter()
+        .map(|e| e.announce.as_str())
+        .collect();
     assert_eq!(
         urls,
         vec![
@@ -237,13 +241,19 @@ fn apply_uses_set_active_when_only_alt_speed_enabled_changes() -> TestResult {
     let disable = prepare(&cfg, &obj([("alt_speed_enabled", false.into())]))?;
     apply(&mut cfg, &mut state, disable, &seams.clock);
     assert!(!state.alt_speeds.is_active());
-    assert_eq!(cfg.raw_settings.get("alt_speed_enabled"), Some(&false.into()));
+    assert_eq!(
+        cfg.raw_settings.get("alt_speed_enabled"),
+        Some(&false.into())
+    );
     assert_eq!(state.bandwidth.session.download, Some(200_000));
 
     let reload = prepare(&cfg, &obj([("alt_speed_down", 25.into())]))?;
     apply(&mut cfg, &mut state, reload, &seams.clock);
     assert!(state.alt_speeds.is_active());
-    assert_eq!(cfg.raw_settings.get("alt_speed_enabled"), Some(&true.into()));
+    assert_eq!(
+        cfg.raw_settings.get("alt_speed_enabled"),
+        Some(&true.into())
+    );
     assert_eq!(state.bandwidth.session.download, Some(25_000));
     Ok(())
 }

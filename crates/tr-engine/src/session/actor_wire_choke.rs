@@ -32,14 +32,23 @@ fn rechoke_cfg(
     now: i64,
 ) -> RechokeConfig {
     let Some(e) = entry else {
-        return RechokeConfig { upload_slots, ..RechokeConfig::default() };
+        return RechokeConfig {
+            upload_slots,
+            ..RechokeConfig::default()
+        };
     };
     let limits = e.limits(defaults);
     let honors = limits.honors_session_limits();
-    let group = e.resume.group.as_deref().filter(|_| honors).and_then(|n| bw.group(n));
+    let group = e
+        .resume
+        .group
+        .as_deref()
+        .filter(|_| honors)
+        .and_then(|n| bw.group(n));
     let hit = |scope, cap: Option<u64>| {
         cap.is_some_and(|c| {
-            bw.rates(scope, Direction::Upload, now).is_some_and(|r| r.raw_bytes_per_second >= c)
+            bw.rates(scope, Direction::Upload, now)
+                .is_some_and(|r| r.raw_bytes_per_second >= c)
         })
     };
     let own = limits.upload.enabled.then_some(limits.upload.desired_bps);
@@ -50,7 +59,11 @@ fn rechoke_cfg(
             && hit(BandwidthScope::Session, bw.session.upload));
     let client_can_upload = limits.is_piece_transfer_allowed(Direction::Upload, bw.session)
         && group.is_none_or(|g| g.limit(Direction::Upload) != Some(0));
-    RechokeConfig { upload_slots, client_can_upload, is_maxed_out }
+    RechokeConfig {
+        upload_slots,
+        client_can_upload,
+        is_maxed_out,
+    }
 }
 
 impl SessionActor {
@@ -59,7 +72,9 @@ impl SessionActor {
         let now = i64::try_from(ms).unwrap_or(i64::MAX);
         self.network.strikes.prune((ms / 1000) as i64);
         let torrents = &self.inbox.state.torrents.torrents;
-        self.network.chokers.retain(|id, _| torrents.contains_key(id));
+        self.network
+            .chokers
+            .retain(|id, _| torrents.contains_key(id));
         if self.network.peers_by_id.is_empty() {
             self.prune_utp_orphans();
             return;
@@ -70,9 +85,8 @@ impl SessionActor {
             let Some(p) = n.book.get(id) else { continue };
             let entry = torrents.get(&tid);
             let done = entry.is_some_and(|e| is_complete(&e.torrent));
-            let priv_t = entry.is_some_and(|e| {
-                e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
-            });
+            let priv_t =
+                entry.is_some_and(|e| e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private));
             let (dl, ul) = (p.rates.download.rate(ms), p.rates.upload.rate(ms));
             groups.entry(tid).or_default().push(ChokePeerInput {
                 id,
@@ -102,7 +116,8 @@ impl SessionActor {
         }
         let mut control = ctl!(net, state);
         for d in decisions {
-            net.book.set_choke(&mut control, d.peer, d.choke, options, ms);
+            net.book
+                .set_choke(&mut control, d.peer, d.choke, options, ms);
             if d.choke {
                 self.work.upload_queue.retain(|(p, ..)| *p != d.peer);
             }
@@ -116,14 +131,21 @@ impl SessionActor {
         self.network.strikes.prune((ms / 1000) as i64);
         let torrents = &self.inbox.state.torrents.torrents;
         self.network.metadata.retain(|id, _| {
-            torrents.get(id).is_some_and(|e| accepts_wire(e) && !e.torrent.has_metadata())
+            torrents
+                .get(id)
+                .is_some_and(|e| accepts_wire(e) && !e.torrent.has_metadata())
         });
         if self.network.book.active_torrents().next().is_none() {
             return;
         }
         self.tick_peers(options, ms);
         let done = |id| {
-            self.inbox.state.torrents.torrents.get(&id).is_some_and(|e| is_complete(&e.torrent))
+            self.inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .is_some_and(|e| is_complete(&e.torrent))
         };
         for peer in self.network.book.seed_to_seed_peers(done) {
             log::debug!("Dropping redundant seed-to-seed peer {peer:?}");
@@ -167,7 +189,9 @@ impl SessionActor {
     pub(in crate::session::actor) fn sync_peer_dnd(&mut self, id: TorrentId) {
         let (options, ms) = (self.wire_options(), self.now_utp());
         let (net, state) = (&mut self.network, &mut self.inbox.state);
-        let Some(entry) = state.torrents.torrents.get(&id) else { return };
+        let Some(entry) = state.torrents.torrents.get(&id) else {
+            return;
+        };
         let key = (entry.flags.dnd_epoch, entry.torrent.checked_pieces.count());
         if self.work.dnd_synced.get(&id) == Some(&key) {
             return;
@@ -175,7 +199,8 @@ impl SessionActor {
         self.work.dnd_synced.insert(id, key);
         let (wanted, have) = (wanted_pieces(entry), entry.torrent.checked_pieces.clone());
         let mut control = ctl!(net, state);
-        net.book.sync_dnd(&mut control, id, (&wanted, &have), options, ms);
+        net.book
+            .sync_dnd(&mut control, id, (&wanted, &have), options, ms);
         let peers: Vec<PeerConnectionId> = net.book.torrent_peers(id).to_vec();
         for peer in peers {
             self.refill_peer(peer, id, options, ms);
@@ -186,9 +211,15 @@ impl SessionActor {
     pub(in crate::session::actor) fn evict_for_inbound(&mut self) {
         let now = self.now_utp();
         let scores = self.network.book.idle_scores(now);
-        let Some(&(_, torrent, _)) = scores.iter().max_by_key(|s| s.2) else { return };
+        let Some(&(_, torrent, _)) = scores.iter().max_by_key(|s| s.2) else {
+            return;
+        };
         let idle: Vec<_> = scores.iter().map(|&(id, _, ms)| (id, ms)).collect();
-        if let Some(id) = self.network.manager.evict_unproductive_peer(torrent, &idle, 30_000) {
+        if let Some(id) = self
+            .network
+            .manager
+            .evict_unproductive_peer(torrent, &idle, 30_000)
+        {
             self.disconnect(id);
         }
     }
@@ -212,7 +243,11 @@ impl SessionActor {
             return;
         }
         let (utp_ids, book) = (&self.network.utp_ids, &self.network.book);
-        let gone: Vec<_> = utp_ids.keys().copied().filter(|&p| book.get(p).is_none()).collect();
+        let gone: Vec<_> = utp_ids
+            .keys()
+            .copied()
+            .filter(|&p| book.get(p).is_none())
+            .collect();
         if gone.is_empty() {
             return;
         }
@@ -234,7 +269,9 @@ impl SessionActor {
     ) {
         let raw = &self.inbox.config.raw_settings;
         let (_, tcp_ok, _) = crate::session::on_io::transport_prefs(raw);
-        let Some((hash, peer)) = self.network.dial.waiting.remove(&id) else { return };
+        let Some((hash, peer)) = self.network.dial.waiting.remove(&id) else {
+            return;
+        };
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;
         if !self.work.closing
@@ -270,7 +307,8 @@ impl SessionActor {
             let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
             let (net, state) = (&mut self.network, &mut self.inbox.state);
             let mut control = ctl!(net, state);
-            net.book.broadcast_pex(&mut control, &state.torrents.torrents, options, now_ms);
+            net.book
+                .broadcast_pex(&mut control, &state.torrents.torrents, options, now_ms);
         }
         self.pump_http();
     }

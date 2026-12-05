@@ -33,11 +33,19 @@ impl MagnetDownload {
                 "magnet is missing its v1 info hash".into(),
             ));
         }
-        Ok(Self { magnet, size: metadata_size, download: None, armed: true, finished: false })
+        Ok(Self {
+            magnet,
+            size: metadata_size,
+            download: None,
+            armed: true,
+            finished: false,
+        })
     }
 
     fn ensure(&mut self) -> Result<&mut MetadataDownload, TorrentError> {
-        if !self.armed { return Err(inactive()); }
+        if !self.armed {
+            return Err(inactive());
+        }
         if self.download.is_none() {
             self.download = Some(MetadataDownload::new(self.size).map_err(invalid)?);
         }
@@ -54,7 +62,13 @@ impl MagnetDownload {
     }
 
     pub fn percent(&self) -> f64 {
-        if self.finished { 1.0 } else { self.download.as_ref().map_or(0.0, MetadataDownload::percent) }
+        if self.finished {
+            1.0
+        } else {
+            self.download
+                .as_ref()
+                .map_or(0.0, MetadataDownload::percent)
+        }
     }
 
     pub fn reset(&mut self) -> Result<(), TorrentError> {

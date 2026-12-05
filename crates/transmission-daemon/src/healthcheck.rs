@@ -40,11 +40,7 @@ pub async fn check(directory: &Path, env: &EnvMode) -> Result<(), DaemonError> {
     check_with_cli(directory, &Cli::default(), env).await
 }
 
-pub async fn check_with_cli(
-    directory: &Path,
-    cli: &Cli,
-    env: &EnvMode,
-) -> Result<(), DaemonError> {
+pub async fn check_with_cli(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<(), DaemonError> {
     let profile = cli.profile(env).map_err(probe_error)?;
     let mut file = read_existing(directory, profile)
         .map_err(probe_error)?
@@ -229,13 +225,15 @@ fn env_settings(env: &EnvMode) -> Result<Vec<(String, String)>, DaemonError> {
         EnvMode::Process => std::env::vars_os().collect(),
     };
     vars.into_iter()
-        .filter_map(|(key, value)| match (key.into_string(), value.into_string()) {
-            (Ok(key), Ok(value)) if key.starts_with("TR_SETTING_") => Some(Ok((key, value))),
-            (Ok(key), Err(_)) if key.starts_with("TR_SETTING_") => {
-                Some(Err(failure(format!("invalid environment setting {key}"))))
-            }
-            _ => None,
-        })
+        .filter_map(
+            |(key, value)| match (key.into_string(), value.into_string()) {
+                (Ok(key), Ok(value)) if key.starts_with("TR_SETTING_") => Some(Ok((key, value))),
+                (Ok(key), Err(_)) if key.starts_with("TR_SETTING_") => {
+                    Some(Err(failure(format!("invalid environment setting {key}"))))
+                }
+                _ => None,
+            },
+        )
         .collect()
 }
 

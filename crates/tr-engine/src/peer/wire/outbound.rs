@@ -12,8 +12,8 @@ use crate::peer::{PeerConnectionId, PeerIoCommand, PeerIoMailbox};
 
 use super::delivery::{Delivery, check_piece_length, invalid};
 use super::ltep_state::LtepFrame;
-pub use super::queued::{IntoPieceInput, PieceInput};
 use super::queued::QueuedFrame;
+pub use super::queued::{IntoPieceInput, PieceInput};
 use super::{PeerWire, UploadCredit, WireOptions};
 
 pub const MAX_QUEUED_FRAMES: usize = 64;
@@ -50,7 +50,13 @@ pub struct Outbound {
 
 impl Outbound {
     pub fn new(peer: PeerConnectionId) -> Self {
-        Self { peer, queued: VecDeque::new(), bytes: 0, credited_bytes: 0, blocked_since: None }
+        Self {
+            peer,
+            queued: VecDeque::new(),
+            bytes: 0,
+            credited_bytes: 0,
+            blocked_since: None,
+        }
     }
 
     /// True when the transport mailbox has refused frames for `STALL_DROP_MS`.
@@ -83,7 +89,11 @@ impl Outbound {
             BtMsg::Unchoke => Delivery::Choke(false),
             BtMsg::Interested => Delivery::Interested(true),
             BtMsg::NotInterested => Delivery::Interested(false),
-            BtMsg::Piece { index, offset, block } => {
+            BtMsg::Piece {
+                index,
+                offset,
+                block,
+            } => {
                 check_piece_length(block.len())?;
                 if !self.has_room(13 + block.len()) || credit.available() < 13 + block.len() {
                     return Ok(QueueStatus::Backpressure);
@@ -91,7 +101,9 @@ impl Outbound {
                 return self.enqueue_piece_slice(credit, index, offset, block);
             }
             BtMsg::Bitfield(raw) if raw.len() > MAX_QUEUED_BYTES - 5 => {
-                return Err(CodecError::TooLarge { max: MAX_QUEUED_BYTES - 5 });
+                return Err(CodecError::TooLarge {
+                    max: MAX_QUEUED_BYTES - 5,
+                });
             }
             _ => Delivery::Normal,
         };
@@ -138,7 +150,10 @@ impl Outbound {
         credit: &mut UploadCredit,
         frame: Bytes,
     ) -> Result<QueueStatus, CodecError> {
-        let len = frame.len().checked_sub(13).ok_or_else(|| invalid("short piece frame"))?;
+        let len = frame
+            .len()
+            .checked_sub(13)
+            .ok_or_else(|| invalid("short piece frame"))?;
         check_piece_length(len)?;
         Ok(self.push_frame(credit, frame, true, Delivery::Normal))
     }
@@ -254,7 +269,14 @@ impl Outbound {
         is_piece: bool,
         delivery: Delivery,
     ) -> QueueStatus {
-        self.push(credit, QueuedFrame { data, is_piece, delivery })
+        self.push(
+            credit,
+            QueuedFrame {
+                data,
+                is_piece,
+                delivery,
+            },
+        )
     }
 
     fn pop(&mut self) -> Option<QueuedFrame> {

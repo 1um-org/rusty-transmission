@@ -129,7 +129,12 @@ impl TorrentCommands<'_> {
                 Ok(TorrentReply::changed(selected))
             })
         });
-        Ok(TorrentDiskPlan { ids, job, cancel: None, stopping: Vec::new() })
+        Ok(TorrentDiskPlan {
+            ids,
+            job,
+            cancel: None,
+            stopping: Vec::new(),
+        })
     }
 
     pub(in crate::session) fn prepare_rename(
@@ -186,7 +191,12 @@ impl TorrentCommands<'_> {
                 Ok(reply)
             })
         });
-        Ok(TorrentDiskPlan { ids, job, cancel: None, stopping: Vec::new() })
+        Ok(TorrentDiskPlan {
+            ids,
+            job,
+            cancel: None,
+            stopping: Vec::new(),
+        })
     }
 
     pub(in crate::session) fn prepare_remove(
@@ -281,6 +291,11 @@ impl TorrentCommands<'_> {
                 })
             })
         });
-        Ok(TorrentDiskPlan { ids, job, cancel: Some(cancel), stopping })
+        Ok(TorrentDiskPlan {
+            ids,
+            job,
+            cancel: Some(cancel),
+            stopping,
+        })
     }
 }

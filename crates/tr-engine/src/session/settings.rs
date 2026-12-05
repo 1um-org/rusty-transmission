@@ -162,11 +162,16 @@ pub fn apply(
     state.settings_dirty |= raw != config.raw_settings;
     let (old_cfg, new_cfg) = (state.torrents.queue_cfg, queue_config(&raw));
     state.torrents.queue_cfg = new_cfg;
-    state.blocklist.set_enabled(flag(&raw, "blocklist_enabled", false));
+    state
+        .blocklist
+        .set_enabled(flag(&raw, "blocklist_enabled", false));
     let previous = alt_settings(&config.raw_settings);
     let next = alt_settings(&raw);
     if previous != next {
-        let only_active = AltSpeedSettings { is_active: previous.is_active, ..next } == previous;
+        let only_active = AltSpeedSettings {
+            is_active: previous.is_active,
+            ..next
+        } == previous;
         if only_active {
             state.alt_speeds.set_active(next.is_active, clock);
         } else {

@@ -24,10 +24,11 @@ impl SessionActor {
                 set_bandwidth(&mut state.bandwidth, entry, &self.inbox.config);
                 let torrent = &entry.torrent;
                 if let Some(meta) = &torrent.metainfo {
-                    self.network
-                        .discovery
-                        .announcer
-                        .register(torrent.info_hash, &meta.announce_list, now);
+                    self.network.discovery.announcer.register(
+                        torrent.info_hash,
+                        &meta.announce_list,
+                        now,
+                    );
                     if !meta.webseeds.is_empty() {
                         self.network.active_webseeds.insert(torrent.id);
                     }

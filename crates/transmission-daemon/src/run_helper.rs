@@ -136,14 +136,10 @@ pub(super) async fn prepare_reload_fs(
 }
 
 /// Opens any configured watch directory off the single-threaded reactor.
-pub(super) async fn open_watchdir(
-    config: EngineConfig,
-) -> Result<Option<Watchdir>, DaemonError> {
-    BoundRpcServer::run_blocking(move || {
-        Watchdir::from_config(&config).map_err(DaemonError::from)
-    })
-    .await
-    .map_err(EngineError::from)?
+pub(super) async fn open_watchdir(config: EngineConfig) -> Result<Option<Watchdir>, DaemonError> {
+    BoundRpcServer::run_blocking(move || Watchdir::from_config(&config).map_err(DaemonError::from))
+        .await
+        .map_err(EngineError::from)?
 }
 
 #[cfg(test)]
@@ -173,18 +169,38 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("trd-reload-fs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir)?;
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_err());
+        assert!(
+            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
+                .await
+                .is_err()
+        );
         std::fs::write(dir.join("settings.json"), b"")?;
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_err());
+        assert!(
+            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
+                .await
+                .is_err()
+        );
         std::fs::remove_file(dir.join("settings.json"))?;
         let target = dir.join("real.json");
         std::fs::write(&target, b"{}")?;
         symlink(&target, dir.join("settings.json"))?;
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::VpnStrict).await.is_err());
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_ok());
+        assert!(
+            prepare_reload_fs(dir.clone(), PrivacyProfile::VpnStrict)
+                .await
+                .is_err()
+        );
+        assert!(
+            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
+                .await
+                .is_ok()
+        );
         std::fs::remove_file(dir.join("settings.json"))?;
         std::fs::write(dir.join("settings.json"), b"{}")?;
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_ok());
+        assert!(
+            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
+                .await
+                .is_ok()
+        );
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }

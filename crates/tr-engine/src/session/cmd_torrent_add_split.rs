@@ -69,7 +69,11 @@ pub(super) fn merge_trackers(
 
 impl PreparedAdd {
     pub(super) fn stored_name(&self) -> String {
-        let ext = if self.magnet.is_some() { "magnet" } else { "torrent" };
+        let ext = if self.magnet.is_some() {
+            "magnet"
+        } else {
+            "torrent"
+        };
         format!("{}.{ext}", self.hash.to_hex())
     }
 

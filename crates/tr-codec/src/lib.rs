@@ -79,13 +79,22 @@ mod base64_codec_tests {
         base64_encode_into(b"world", &mut buf);
         assert_eq!(buf, "d29ybGQ=");
 
-        assert_eq!(base64_decode_strict("aGVsbG8=").as_deref(), Ok(b"hello".as_slice()));
+        assert_eq!(
+            base64_decode_strict("aGVsbG8=").as_deref(),
+            Ok(b"hello".as_slice())
+        );
         assert!(base64_decode_strict("").is_err());
         assert!(base64_decode_strict("aGVsbG8 =").is_err()); // space not allowed in strict
 
         let padded = " aGV sG8= \n";
-        assert_eq!(base64_decode_capped(padded, 5).as_deref(), Ok(b"hello".as_slice()));
-        assert_eq!(base64_decode_capped(padded, 4), Err(CodecError::TooLarge { max: 4 }));
+        assert_eq!(
+            base64_decode_capped(padded, 5).as_deref(),
+            Ok(b"hello".as_slice())
+        );
+        assert_eq!(
+            base64_decode_capped(padded, 4),
+            Err(CodecError::TooLarge { max: 4 })
+        );
     }
 }
 

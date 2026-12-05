@@ -216,7 +216,12 @@ impl PeerBook {
     ) -> Result<Vec<WireEvent>, EngineError> {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
         let now = now_ms.max(0) as u64;
-        if let PeerIoEvent::Written { peer, bytes, piece_bytes, .. } = &event
+        if let PeerIoEvent::Written {
+            peer,
+            bytes,
+            piece_bytes,
+            ..
+        } = &event
             && let Some(active) = self.peers.get_mut(peer)
         {
             active.bytes_to_peer = active.bytes_to_peer.saturating_add(*bytes as u64);
@@ -228,7 +233,10 @@ impl PeerBook {
                     self.disconnect(control, peer);
                 }
                 PeerIoEvent::Written { peer, .. } | PeerIoEvent::UploadReleased { peer, .. }
-                    if self.peers.get(&peer).is_some_and(|a| !a.outbound.is_empty()) =>
+                    if self
+                        .peers
+                        .get(&peer)
+                        .is_some_and(|a| !a.outbound.is_empty()) =>
                 {
                     self.flush(control, peer, options, now);
                 }

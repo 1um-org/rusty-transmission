@@ -175,7 +175,10 @@ impl FileOptions {
                 .as_array()
                 .ok_or_else(|| invalid(format!("invalid {key}")))?;
             let mut indices = Vec::new();
-            if values.is_empty() && !adding && let Some(count) = count {
+            if values.is_empty()
+                && !adding
+                && let Some(count) = count
+            {
                 indices.extend(0..count);
             }
             for value in values {

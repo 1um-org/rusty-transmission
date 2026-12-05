@@ -27,7 +27,6 @@ impl SessionActor {
         options: WireOptions,
         now: u64,
     ) -> Result<(), EngineError> {
-
         let state = &mut self.inbox.state;
         let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {
             return Ok(());

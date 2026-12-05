@@ -53,32 +53,35 @@ impl SessionActor {
         if lazy.trackers {
             scratch
                 .tracker_stats
-                .extend(announcer.tracker_stats(hash).into_iter().map(|row| {
-                    TrackerTierStats {
-                        id: row.id,
-                        tier: row.tier,
-                        announce_url: row.announce_url,
-                        scrape_url: row.scrape_url,
-                        host_and_port: row.host_and_port,
-                        sitename: row.sitename,
-                        backup: row.backup,
-                        announce: TrackerOperationStats {
-                            state: tracker_state(row.state),
-                            next_at: row.next_at,
-                            last: row.last_announce,
-                        },
-                        scrape: TrackerOperationStats {
-                            state: tracker_state(row.scrape_state),
-                            next_at: row.next_scrape_at,
-                            last: row.last_scrape,
-                        },
-                        seeders: row.seeders,
-                        leechers: row.leechers,
-                        downloads: row.downloads,
-                        downloaders: row.downloaders,
-                        ..TrackerTierStats::default()
-                    }
-                }));
+                .extend(
+                    announcer
+                        .tracker_stats(hash)
+                        .into_iter()
+                        .map(|row| TrackerTierStats {
+                            id: row.id,
+                            tier: row.tier,
+                            announce_url: row.announce_url,
+                            scrape_url: row.scrape_url,
+                            host_and_port: row.host_and_port,
+                            sitename: row.sitename,
+                            backup: row.backup,
+                            announce: TrackerOperationStats {
+                                state: tracker_state(row.state),
+                                next_at: row.next_at,
+                                last: row.last_announce,
+                            },
+                            scrape: TrackerOperationStats {
+                                state: tracker_state(row.scrape_state),
+                                next_at: row.next_scrape_at,
+                                last: row.last_scrape,
+                            },
+                            seeders: row.seeders,
+                            leechers: row.leechers,
+                            downloads: row.downloads,
+                            downloaders: row.downloaders,
+                            ..TrackerTierStats::default()
+                        }),
+                );
         }
         if lazy.error {
             scratch.error = announcer.tracker_error(hash);

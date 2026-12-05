@@ -225,7 +225,10 @@ mod tests {
 
         let small = encode(b"abc");
         let custom_level = encode_level(b"abc", 1);
-        assert_eq!(decode_capped(&custom_level, 16).as_deref(), Ok(b"abc".as_slice()));
+        assert_eq!(
+            decode_capped(&custom_level, 16).as_deref(),
+            Ok(b"abc".as_slice())
+        );
         let mut custom = vec![
             0x1F, 0x8B, 0x08, 0x1E, 0, 0, 0, 0, 0, 0xFF, 2, 0, 0xAA, 0xBB,
         ];

@@ -85,7 +85,11 @@ impl RemovedLog {
 
     /// Sorted, deduplicated ids removed at or after `cutoff`.
     pub(super) fn since(&self, cutoff: i64) -> Vec<u32> {
-        let mut ids: Vec<u32> = self.by_age.range((cutoff, 0)..).map(|&(_, id)| id).collect();
+        let mut ids: Vec<u32> = self
+            .by_age
+            .range((cutoff, 0)..)
+            .map(|&(_, id)| id)
+            .collect();
         ids.dedup();
         ids
     }
@@ -111,7 +115,10 @@ impl SessionActor {
     fn new(mut inbox: EngineInbox, log: LogRing, lock: ConfigLock) -> Result<Self, EngineError> {
         let mut work = Work::new();
         work.free_space = actor_work::download_free_space(&inbox.config);
-        let dns = work.dns.as_mut().ok_or_else(|| busy("DNS/process pool is unavailable"))?;
+        let dns = work
+            .dns
+            .as_mut()
+            .ok_or_else(|| busy("DNS/process pool is unavailable"))?;
         let network = Network::start(&inbox.config, &inbox.state, &inbox.seams, dns)?;
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
@@ -136,7 +143,11 @@ impl SessionActor {
         let timer = sleep_until(armed);
         tokio::pin!(timer);
         loop {
-            if let Err(error) = self.network.timers.sync_utp(Instant::now(), &mut self.network.utp) {
+            if let Err(error) = self
+                .network
+                .timers
+                .sync_utp(Instant::now(), &mut self.network.utp)
+            {
                 self.inbox.failure.send_replace(Some(error.to_string()));
                 break;
             }
@@ -207,7 +218,9 @@ impl SessionActor {
             Completion::Space(reply, result) => drop(reply.send(result)),
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
-            Completion::ResolvedTracker(done) if !self.work.closing => self.start_udp_tracker(*done),
+            Completion::ResolvedTracker(done) if !self.work.closing => {
+                self.start_udp_tracker(*done)
+            }
             Completion::Verify(done) => self.work.cancel_verify(done.id),
             Completion::ResolvedTracker(_) => {}
             Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
@@ -252,7 +265,9 @@ impl SessionActor {
             self.announce_dht();
             self.touch_view();
         }
-        if pulse.save && let Err(e) = self.save_state(&mut None) {
+        if pulse.save
+            && let Err(e) = self.save_state(&mut None)
+        {
             log::warn!("Periodic session save failed: {e}");
         }
         Ok(())
@@ -268,7 +283,8 @@ impl SessionActor {
 
     fn publish(&mut self, event: super::EngineEvent) {
         let now = self.inbox.seams.clock.now_unix();
-        self.removed.prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
+        self.removed
+            .prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
         if let super::EngineEvent::TorrentRemoved(id) = event {
             self.removed.push(id, now);
             let tid = crate::torrent::TorrentId(id.into());

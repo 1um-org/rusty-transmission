@@ -155,7 +155,9 @@ pub fn apply_environment(
             settings.remove(&key.replace('_', "-"));
             settings.insert(key.to_owned(), value);
         } else if name.to_ascii_uppercase().starts_with(OVERRIDE_PREFIX) {
-            warnings.push(format!("Ignoring mixed-case setting environment name {name:?}"));
+            warnings.push(format!(
+                "Ignoring mixed-case setting environment name {name:?}"
+            ));
         }
     }
     Ok(warnings)
@@ -190,7 +192,10 @@ fn read_settings_file(file: fs::File) -> Result<Map<String, Value>, CliError> {
     file.take(MAX_SETTINGS_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_SETTINGS_BYTES {
-        return Err(CodecError::TooLarge { max: MAX_SETTINGS_BYTES }.into());
+        return Err(CodecError::TooLarge {
+            max: MAX_SETTINGS_BYTES,
+        }
+        .into());
     }
     Ok(if bytes.is_empty() {
         Map::new()

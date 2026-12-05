@@ -5,11 +5,11 @@ use std::error::Error;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use tr_codec::SocketAddr4;
 use tr_codec::bitfield::Bitfield;
 use tr_codec::compat::{Style, convert_incoming, convert_jsonrpc, convert_outgoing};
 use tr_codec::metainfo::{AnnounceEntry, AnnounceList, MakemetaInput, makemeta, parse_torrent};
 use tr_codec::resume::{self, ResumeData, ResumePeer4, ResumeShape, fields};
-use tr_codec::SocketAddr4;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -42,7 +42,11 @@ fn opt_s2_announce_list_compact_and_parse_budget() -> TestResult {
     assert_eq!(list.len(), 8);
     assert!(!list.add("https://t0.example.test:443/announce", 5));
     assert!(list.add("https://t0.example.test:8443/announce", 5));
-    assert!(list.entries().iter().any(|e| e.announce.contains(":8443") && e.tier == 0));
+    assert!(
+        list.entries()
+            .iter()
+            .any(|e| e.announce.contains(":8443") && e.tier == 0)
+    );
     assert!(list.add("https://t9.example.test:8080/announce", 5));
     assert_eq!(list.entries().last().map(|e| e.tier), Some(5));
 
@@ -113,7 +117,11 @@ fn opt_s4_resume_single_pass_decode_and_selective_fields() -> TestResult {
         assert!(run_only.peers_v4.is_empty());
         assert!(run_only.blocks.is_none());
     }
-    assert!(start.elapsed() < BUDGET, "resume codec took {:?}", start.elapsed());
+    assert!(
+        start.elapsed() < BUDGET,
+        "resume codec took {:?}",
+        start.elapsed()
+    );
     Ok(())
 }
 
@@ -169,6 +177,10 @@ fn opt_r2_compat_convert_outgoing_and_noop_budget() -> TestResult {
         convert_incoming(&mut back, Style::Tr5);
         assert_eq!(back, base);
     }
-    assert!(start.elapsed() < BUDGET, "compat took {:?}", start.elapsed());
+    assert!(
+        start.elapsed() < BUDGET,
+        "compat took {:?}",
+        start.elapsed()
+    );
     Ok(())
 }

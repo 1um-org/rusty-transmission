@@ -129,7 +129,6 @@ fn invalid_address(family: IpFamily, address: &str) -> EngineError {
 pub struct SocketOptions {
     pub recv_buffer: Option<usize>,
     pub send_buffer: Option<usize>,
-    /// Full IP traffic-class byte, including the ECN bits.
 }
 
 impl SocketOptions {

@@ -109,8 +109,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn high_priority_and_partial_pieces_past_4096_are_not_starved() -> Result<(), tr_codec::CodecError>
-    {
+    fn high_priority_and_partial_pieces_past_4096_are_not_starved()
+    -> Result<(), tr_codec::CodecError> {
         let piece_size = 32_768u32;
         let pieces = 5_000usize;
         let blocks = BlockInfo::new(pieces as u64 * u64::from(piece_size), piece_size)?;

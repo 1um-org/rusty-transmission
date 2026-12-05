@@ -17,8 +17,8 @@ use cli_flags::Effect::{
 use cli_flags::Number::{Count, Port, Ratio};
 use cli_flags::{Effect, FLAGS, Flag, Number, find_flag};
 
-pub use cli_settings::{apply_environment, default_config_dir, default_download_dir};
 pub(crate) use cli_settings::apply_env_mode;
+pub use cli_settings::{apply_environment, default_config_dir, default_download_dir};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CliError {

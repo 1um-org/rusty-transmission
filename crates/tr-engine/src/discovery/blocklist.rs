@@ -52,7 +52,10 @@ impl Blocklist {
         &self.ranges
     }
 
-    pub fn from_merged_ranges(enabled: bool, ranges: Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>) -> Self {
+    pub fn from_merged_ranges(
+        enabled: bool,
+        ranges: Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>,
+    ) -> Self {
         let mut codec_ranges: Vec<Range> = ranges
             .into_iter()
             .map(|(first, second)| Range {
