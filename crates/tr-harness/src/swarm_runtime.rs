@@ -67,13 +67,14 @@ impl Swarm {
                 services.push(node.service());
             }
         }
-        swarm
-            .compose()
-            .args(["up", "--no-start", "--pull", "never"])
-            .args(&services)
-            .output()
-            .map_err(crate::HarnessError::from)
-            .and_then(|out| checked("compose up", out))?;
+        checked(
+            "compose up",
+            swarm
+                .compose()
+                .args(["up", "--no-start", "--pull", "never"])
+                .args(&services)
+                .output()?,
+        )?;
         swarm.fixture = swarm.id("fixture")?;
         copy(&worker, format!("{}:{WORKER}", swarm.fixture))?;
         copy(work, format!("{}:/tmp/swarm", swarm.fixture))?;
@@ -96,12 +97,18 @@ impl Swarm {
         cmd
     }
 
+    fn down(&self) -> io::Result<Output> {
+        self.compose()
+            .args(["down", "--volumes", "--remove-orphans"])
+            .output()
+    }
+
     fn id(&self, service: &str) -> Result<String> {
-        let output = self
+        let out = self
             .compose()
             .args(["ps", "--all", "--quiet", service])
             .output()?;
-        let id = as_text(checked("compose ps", output)?)?;
+        let id = as_text(checked("compose ps", out)?)?;
         ensure(!id.is_empty(), format!("missing Compose service {service}"))?;
         Ok(id)
     }
@@ -115,10 +122,8 @@ impl Swarm {
     ) -> Result<()> {
         let config = self.work.join(format!("{}.json", node.service()));
         convert_outgoing(&mut settings, Style::Tr4);
-        fs::write(
-            &config,
-            serde_json::to_vec(&settings).map_err(io::Error::other)?,
-        )?;
+        let raw = serde_json::to_vec(&settings).map_err(io::Error::other)?;
+        fs::write(&config, raw)?;
         self.push(node, &config, "/config/settings.json")?;
         if let Some(source) = bootstrap {
             let path = self.work.join("bootstrap");
@@ -146,34 +151,39 @@ impl Swarm {
         } else {
             "--rpc"
         };
-        let value = docker(&[
+        let ep = format!("{}:9091", node.ip());
+        let arg = args.to_string();
+        let val = docker(&[
             "exec",
             &self.fixture,
             WORKER,
             "swarm",
             cmd,
-            &format!("{}:9091", node.ip()),
+            &ep,
             method,
-            &args.to_string(),
+            &arg,
         ])?;
-        serde_json::from_slice(&value).map_err(|error| io::Error::other(error).into())
+        serde_json::from_slice(&val).map_err(|e| io::Error::other(e).into())
     }
 
     pub(super) fn http(&self, port: u16, path: &str) -> Result<Value> {
-        let value = docker(&[
-            "exec",
-            &self.fixture,
-            WORKER,
-            "swarm",
-            "--http",
-            &format!("{FIXTURE}:{port}"),
-            path,
-        ])?;
-        serde_json::from_slice(&value).map_err(|error| io::Error::other(error).into())
+        let ep = format!("{FIXTURE}:{port}");
+        let val = docker(&["exec", &self.fixture, WORKER, "swarm", "--http", &ep, path])?;
+        serde_json::from_slice(&val).map_err(|e| io::Error::other(e).into())
     }
 
     pub(super) fn push(&self, node: Node, local: &Path, remote: &str) -> Result<()> {
-        copy(local, format!("{}:{remote}", self.daemon(node)?))
+        let id = self.daemon(node)?;
+        let up = as_text(docker(&["inspect", "-f", "{{.State.Running}}", id])?)?;
+        if local.is_file() && up == "true" {
+            let mut cmd = Command::new("docker");
+            cmd.args(["exec", "-i", id, "sh", "-c"]);
+            cmd.args(["rm -f \"$1\" && cat > \"$1\"", "_", remote]);
+            cmd.stdin(fs::File::open(local)?);
+            checked("docker exec", cmd.output()?)?;
+            return Ok(());
+        }
+        copy(local, format!("{id}:{remote}"))
     }
 
     pub(super) fn pull(&self, node: Node, remote: &str, local: &Path) -> Result<()> {
@@ -217,12 +227,7 @@ impl Swarm {
     }
 
     pub(super) fn finish(mut self) -> Result<()> {
-        checked(
-            "compose down",
-            self.compose()
-                .args(["down", "--volumes", "--remove-orphans"])
-                .output()?,
-        )?;
+        checked("compose down", self.down()?)?;
         self.finished = true;
         Ok(())
     }
@@ -231,10 +236,7 @@ impl Swarm {
 impl Drop for Swarm {
     fn drop(&mut self) {
         if !self.finished {
-            let _ = self
-                .compose()
-                .args(["down", "--volumes", "--remove-orphans"])
-                .output();
+            let _ = self.down();
         }
     }
 }

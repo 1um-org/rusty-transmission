@@ -18,6 +18,9 @@ pub(super) fn verify_corrupt(swarm: &Swarm, node: Node, work: &Path, data: &Data
         .ok_or_else(|| fail("verify fixture missing"))?;
     let remote = format!("{DOWNLOADS}/{path}");
     super::storage::action(swarm, node, data, "torrent_stop")?;
+    wait(Duration::from_secs(15), || {
+        Ok(entry(swarm, node, data, &["status"])?.get("status") == Some(&json!(0)))
+    })?;
     let local = work.join("flip");
     swarm.pull(node, &remote, &local)?;
     let mut bytes = fs::read(&local)?;
