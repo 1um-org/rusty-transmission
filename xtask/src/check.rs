@@ -157,10 +157,8 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
         ran += 6;
         std::thread::scope(|scope| {
             let workers = [
-                scope.spawn(|| sh(r, "run -p tr-harness -- rpc-diff --profiles both", off, false)
-                    .and_then(|()| sh(r, "run -p tr-harness -- docker-smoke", off, false))),
-                scope.spawn(|| sh(r, "run -p tr-harness -- privacy-netns", off, false)
-                    .and_then(|()| sh(r, "run -p tr-harness -- disk-compat", off, false))),
+                scope.spawn(|| sh(r, "run -p tr-harness -- rpc-diff --profiles both", off, false)),
+                scope.spawn(|| sh(r, "run -p tr-harness -- disk-compat", off, false)),
             ];
             let mut error = None;
             for worker in workers {
@@ -168,6 +166,8 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
             }
             error.map_or(Ok(()), Err)
         })?;
+        sh(r, "run -p tr-harness -- privacy-netns", off, false)?;
+        sh(r, "run -p tr-harness -- docker-smoke", off, false)?;
         sh(r, "run -p tr-harness -- swarm", off, false)?;
         ran += 5;
     } else if ms == Some("w0") {
