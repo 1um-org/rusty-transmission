@@ -109,21 +109,26 @@ pub fn run() -> Result<()> {
         &["--env", "TR_SETTING_RPC_BIND_ADDRESS=unix:/config/rpc.sock"],
         &[],
     )?;
-    // The image has no unix-socket client, so a session_get over the socket is not possible here.
     ensure(
         docker(&["exec", &unix, "test", "-S", "/config/rpc.sock"]).is_ok()
             && docker(&["exec", &unix, "stat", "-c", "%a", "/config/rpc.sock"])? == "750",
         "Unix RPC socket mode mismatch",
     )?;
+    docker(&["exec", &unix, "transmission-daemon", "--healthcheck"])?;
     remove(&unix)?;
-    credentials(&mut fixture, &image, &platform, &network, &worker)
-        .map_err(|e| fail(format!("credentials: {e}")))?;
-    start_errors(&mut fixture, &image, &platform)
-        .map_err(|e| fail(format!("start_errors: {e}")))?;
-    pinned_settings(&mut fixture, &image, &platform, &network)
-        .map_err(|e| fail(format!("pinned_settings: {e}")))?;
+    let mut transfer_fixture = Fixture::new()?;
+    std::thread::scope(|scope| {
+        let transfer = scope.spawn(|| transfer::run(&mut transfer_fixture, &image, &platform));
+        credentials(&mut fixture, &image, &platform, &network, &worker)
+            .map_err(|e| fail(format!("credentials: {e}")))?;
+        start_errors(&mut fixture, &image, &platform)
+            .map_err(|e| fail(format!("start_errors: {e}")))?;
+        pinned_settings(&mut fixture, &image, &platform, &network)
+            .map_err(|e| fail(format!("pinned_settings: {e}")))?;
+        transfer.join().map_err(|_| fail("transfer worker panicked"))??;
+        Ok::<_, crate::HarnessError>(())
+    })?;
     local_selftest()?;
-    transfer::run(&mut fixture, &image, &platform).map_err(|e| fail(format!("transfer: {e}")))?;
     compose_policy()
 }
 
