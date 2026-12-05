@@ -114,7 +114,6 @@ pub enum UtpEvent {
         remote: SocketAddr,
         incoming: bool,
     },
-    Readable(UtpConnectionId),
     Reset(UtpConnectionId),
     TimedOut(UtpConnectionId),
     Closed(UtpConnectionId),

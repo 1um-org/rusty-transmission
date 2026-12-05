@@ -108,9 +108,7 @@ impl Side {
                 assert_eq!(incoming, is_incoming);
                 return Ok(Some(stream));
             }
-            if !matches!(message, UtpEvent::Readable(_)) {
-                return Err(io::Error::other(format!("uTP connect failed: {message:?}")).into());
-            }
+            return Err(io::Error::other(format!("uTP connect failed: {message:?}")).into());
         }
         Ok(None)
     }

@@ -94,7 +94,6 @@ impl SessionActor {
                         self.disconnect(peer);
                     }
                 }
-                UtpEvent::Readable(_) => {}
             }
         }
         Ok(())

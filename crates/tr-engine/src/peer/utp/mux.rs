@@ -37,7 +37,6 @@ pub struct Mux {
     connections: BTreeMap<UtpConnectionId, Slot>,
     routes: BTreeMap<(SocketAddr, u16), UtpConnectionId>,
     events: Vec<UtpEvent>,
-    readable: BTreeSet<UtpConnectionId>,
     dirty: BTreeSet<UtpConnectionId>,
     resets: ResetLimiter,
     next_id: u64,
@@ -57,7 +56,6 @@ impl Mux {
             connections: BTreeMap::new(),
             routes: BTreeMap::new(),
             events: Vec::new(),
-            readable: BTreeSet::new(),
             dirty: BTreeSet::new(),
             resets: ResetLimiter::default(),
             next_id: 0,
@@ -268,21 +266,16 @@ impl Mux {
                         incoming: slot.incoming,
                     });
                 }
-                if slot.connection.deliver() {
-                    self.readable.insert(id);
-                }
+                let _ = slot.connection.deliver();
                 if slot.connection.ack_wanted() {
                     self.dirty.insert(id);
                 }
             }
-            return;
-        }
-        if let Some(slot) = self.connections.remove(&id) {
+        } else if let Some(slot) = self.connections.remove(&id) {
             let conn = slot.connection;
             self.routes.remove(&(conn.remote, conn.recv_cid));
             self.routes.remove(&(conn.remote, conn.send_cid));
             self.buffered -= conn.buffered();
-            self.readable.remove(&id);
             self.dirty.remove(&id);
             self.events.push(match outcome {
                 Outcome::Reset => UtpEvent::Reset(id),

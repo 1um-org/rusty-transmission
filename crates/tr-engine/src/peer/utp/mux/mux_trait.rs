@@ -14,13 +14,7 @@ impl UtpMux for Mux {
     }
 
     fn drain_events(&mut self) -> Vec<UtpEvent> {
-        let mut events = std::mem::take(&mut self.events);
-        events.extend(
-            std::mem::take(&mut self.readable)
-                .into_iter()
-                .map(UtpEvent::Readable),
-        );
-        events
+        std::mem::take(&mut self.events)
     }
 
     fn utp_read_drained(&mut self, conn_id: UtpConnectionId) {
