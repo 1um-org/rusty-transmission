@@ -2,7 +2,7 @@
 
 use core::ops::Range;
 
-use super::super::{
+use crate::resume::{
     IdleLimitResume, RatioLimitResume, ResumeData, ResumePeer4, ResumePeer6, ResumeShape,
     SpeedLimitResume, fields as F,
 };
