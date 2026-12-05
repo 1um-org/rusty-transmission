@@ -100,6 +100,9 @@ impl TorrentCommands<'_> {
     ) -> Result<TorrentReply, EngineError> {
         let now = self.seams.clock.now_unix();
         let selected = select_ids(self.state, ids, now);
+        if action == TorrentAction::Verify {
+            self.ensure_idle(&selected)?;
+        }
         self.ensure_not_relocating(&selected)?;
         self.lift_ratio_limits(&selected, action, now);
         let queue = &mut self.state.torrents.queue;
@@ -134,12 +137,8 @@ impl TorrentCommands<'_> {
                 TorrentAction::Verify if entry.torrent.has_metadata() => {
                     lifecycle.request_verify(id, now).map_err(command_error)?;
                 }
-                TorrentAction::Verify => continue,
-                TorrentAction::Reannounce => {
-                    if !was_running || !self.discovery.announcer.manual_announce(hash, now) {
-                        continue;
-                    }
-                }
+                TorrentAction::Reannounce
+                    if was_running && self.discovery.announcer.manual_announce(hash, now) => {}
                 _ => continue,
             }
             if let Some(entry) = lifecycle.torrents.get_mut(&id) {

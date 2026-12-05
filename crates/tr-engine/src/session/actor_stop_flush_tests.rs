@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Control operations must not be rejected while a wire/cache flush is in flight.
+//! Control operations (except verify, which stays strict) are not rejected during a wire flush.
 
 use bytes::Bytes;
 use tr_codec::crypto::sha1_digest;
@@ -119,7 +119,6 @@ async fn other_controls_during_flush() -> TestResult {
         TorrentAction::MoveDown,
         TorrentAction::Start,
         TorrentAction::StartNow,
-        TorrentAction::Verify,
     ] {
         actor.with_context(|c| c.action(&sel, action))?;
     }
@@ -135,5 +134,14 @@ async fn other_controls_during_flush() -> TestResult {
         .collect(),
     );
     actor.with_context(|c| c.set(&args))?;
-    deliver_flush(&mut actor).await
+    // Verify stays strict: rejected as Busy while the flush is in flight, fine once it landed.
+    let busy = actor.with_context(|c| c.action(&sel, TorrentAction::Verify));
+    assert_eq!(
+        busy.err()
+            .and_then(|e| crate::session::EngineHandleError::from_engine_error(&e)),
+        Some(crate::session::EngineHandleError::Busy)
+    );
+    deliver_flush(&mut actor).await?;
+    actor.with_context(|c| c.action(&sel, TorrentAction::Verify))?;
+    Ok(())
 }
