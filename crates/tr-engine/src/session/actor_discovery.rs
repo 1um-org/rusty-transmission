@@ -59,14 +59,7 @@ impl SessionActor {
         for outcome in expired {
             self.tracker_udp_result(outcome);
         }
-        for job in due
-            .scrapes
-            .into_iter()
-            .map(TrackerJob::Scrape)
-            .chain(due.announces.into_iter().map(TrackerJob::Announce))
-        {
-            self.dispatch_tracker(job);
-        }
+        self.dispatch_upkeep(due);
         self.pulse_local(now);
         self.enforce_seed_limits(now_unix);
         Ok(())

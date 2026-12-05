@@ -172,6 +172,7 @@ pub(super) struct DiskDone {
     reply: Reply<Value>,
     cancel: Option<TorrentDiskCancel>,
     result: Result<TorrentDiskCommit, EngineError>,
+    stopping: Vec<tr_codec::InfoHash>,
 }
 
 impl SessionActor {
@@ -222,6 +223,7 @@ impl SessionActor {
                 reply,
                 cancel,
                 result,
+                stopping,
             }))
         });
     }
@@ -236,9 +238,7 @@ impl SessionActor {
     }
 
     pub(super) fn finish_torrent_disk(&mut self, done: DiskDone) {
-        for id in done.ids {
-            self.work.torrent_jobs.remove(&id);
-        }
+        self.work.torrent_jobs.retain(|id| !done.ids.contains(id));
         match done.result {
             Ok(commit) => self.with_torrents(done.reply, commit),
             Err(error) => {
@@ -246,6 +246,7 @@ impl SessionActor {
                 let _ = done.reply.send(Err(error));
             }
         }
+        self.reannounce_survivors(&done.stopping);
     }
 
     pub(super) fn start_loaded_add(
