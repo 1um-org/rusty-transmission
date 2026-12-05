@@ -74,7 +74,6 @@ pub(super) struct FetchJob {
     pub(super) bind: BindAddresses,
     pub(super) ipv6: bool,
     pub(super) now: i64,
-    pub(super) kind: ResponseKind,
 }
 impl FetchJob {
     pub(super) async fn run_op(
@@ -234,7 +233,6 @@ impl SessionActor {
             Ok(job) => job,
             Err(error) => return operation.reject(error, self),
         };
-        job.kind = operation.response_kind();
         if matches!(operation, Operation::GlobalIp(..)) {
             job.cookies.clear();
         }

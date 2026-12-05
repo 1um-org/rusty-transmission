@@ -23,11 +23,17 @@ impl SessionActor {
             if let Some(entry) = state.torrents.torrents.get(&id) {
                 set_bandwidth(&mut state.bandwidth, entry, &self.inbox.config);
                 let torrent = &entry.torrent;
-                let announce_list = torrent
-                    .metainfo
-                    .as_ref()
-                    .map(|m| &m.announce_list)
-                    .or_else(|| state.magnets.get(&torrent.info_hash).map(|m| &m.announce_list));
+                let announce_list =
+                    torrent
+                        .metainfo
+                        .as_ref()
+                        .map(|m| &m.announce_list)
+                        .or_else(|| {
+                            state
+                                .magnets
+                                .get(&torrent.info_hash)
+                                .map(|m| &m.announce_list)
+                        });
                 if let Some(trackers) = announce_list {
                     self.network
                         .discovery

@@ -227,7 +227,7 @@ impl SessionActor {
                 );
             }
             (job, result) => {
-                let message = result.err().and_then(|_| tracker_message.as_deref());
+                let message = result.err().and(tracker_message.as_deref());
                 self.tracker_failed_with_message(job, message);
             }
         }

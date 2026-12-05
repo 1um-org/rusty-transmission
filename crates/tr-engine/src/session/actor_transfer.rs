@@ -12,9 +12,9 @@ use crate::session::scripts::PieceCheck;
 use crate::session::{mediators::WebseedTask, settings};
 use crate::torrent::{TorrentId, TorrentState};
 
-use crate::session::on_io::layout_spec_with;
 use super::{Completion, SessionActor, WORK_CAPACITY};
 use crate::session::io_faults::IoFault;
+use crate::session::on_io::layout_spec_with;
 
 #[path = "actor_transfer_done.rs"]
 pub(super) mod done;

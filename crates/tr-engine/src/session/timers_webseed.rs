@@ -31,9 +31,11 @@ fn eligible(e: &TorrentEntry) -> bool {
             .is_some_and(|m| !m.webseeds.is_empty())
 }
 
+type WebseedEntry = (Vec<String>, Vec<(String, Webseed)>, usize);
+
 #[derive(Default)]
 pub struct WebseedState {
-    entries: BTreeMap<TorrentId, (Vec<String>, Vec<(String, Webseed)>, usize)>,
+    entries: BTreeMap<TorrentId, WebseedEntry>,
     in_flight: BTreeSet<(TorrentId, u32)>,
     active: BTreeMap<TorrentId, u16>,
     piece_cursor: BTreeMap<TorrentId, u32>,

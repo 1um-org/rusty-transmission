@@ -58,6 +58,42 @@ fn take_udp_batch<T>(
     batch
 }
 
+impl SessionActor {
+    pub(in crate::session::actor) fn on_dht(&mut self, event: DhtEvent) -> Result<(), EngineError> {
+        let state = &self.inbox.state;
+        let public = |hash| {
+            state
+                .torrents
+                .id_by_hash(&hash)
+                .and_then(|id| state.torrents.torrents.get(&id))
+                .is_some_and(|entry| {
+                    accepts_wire(entry)
+                        && !entry
+                            .torrent
+                            .metainfo
+                            .as_ref()
+                            .is_some_and(|meta| meta.is_private)
+                })
+        };
+        if let Some(event) = self
+            .network
+            .discovery
+            .dht_peers(event, public, &state.blocklist)
+            && let Some(id) = state.torrents.id_by_hash(&event.info_hash)
+        {
+            for peer in event.peers {
+                let _ = self.network.manager.add_candidate(
+                    id,
+                    peer,
+                    crate::peer::PeerSource::Dht,
+                    &state.blocklist,
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::take_udp_batch;
@@ -92,41 +128,5 @@ mod tests {
         let batch = take_udp_batch(10, || true, || receiver.try_recv().ok());
         assert_eq!(batch, [10]);
         assert_eq!(receiver.try_recv().ok(), Some(11));
-    }
-}
-
-impl SessionActor {
-    pub(in crate::session::actor) fn on_dht(&mut self, event: DhtEvent) -> Result<(), EngineError> {
-        let state = &self.inbox.state;
-        let public = |hash| {
-            state
-                .torrents
-                .id_by_hash(&hash)
-                .and_then(|id| state.torrents.torrents.get(&id))
-                .is_some_and(|entry| {
-                    accepts_wire(entry)
-                        && !entry
-                            .torrent
-                            .metainfo
-                            .as_ref()
-                            .is_some_and(|meta| meta.is_private)
-                })
-        };
-        if let Some(event) = self
-            .network
-            .discovery
-            .dht_peers(event, public, &state.blocklist)
-            && let Some(id) = state.torrents.id_by_hash(&event.info_hash)
-        {
-            for peer in event.peers {
-                let _ = self.network.manager.add_candidate(
-                    id,
-                    peer,
-                    crate::peer::PeerSource::Dht,
-                    &state.blocklist,
-                );
-            }
-        }
-        Ok(())
     }
 }

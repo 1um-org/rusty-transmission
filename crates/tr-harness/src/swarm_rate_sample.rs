@@ -1,6 +1,5 @@
 //! Concurrent peer and aggregate counter sampling for rate tests.
 
-use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};

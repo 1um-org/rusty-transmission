@@ -65,7 +65,7 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
         now,
     );
     assert!(task.is_some());
-    let Some(mut task) = task else { return };
+    let Some(task) = task else { return };
     let requested = task.blocks.iter().map(|(_, b)| u64::from(b.length)).sum();
     let burst = task
         .blocks

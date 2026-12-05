@@ -187,15 +187,17 @@ fn assert_rate(
     peer_nodes: &[Node],
     subnet: u8,
 ) -> Result<()> {
-    let mut params = json!({"hash":data.hash,"field":field});
-    params["peer_nodes"] = json!(
-        peer_nodes
+    let params = json!({
+        "hash": data.hash,
+        "field": field,
+        "peer_nodes": peer_nodes
             .iter()
             .map(|peer| json!({
-                "address":format!("{}:9091", peer.ip(subnet)), "legacy":peer.reference()
+                "address": format!("{}:9091", peer.ip(subnet)),
+                "legacy": peer.reference()
             }))
             .collect::<Vec<_>>()
-    );
+    });
     let reply = swarm.rpc(node, "swarm_measure", &params)?;
     let rate = reply
         .as_f64()
@@ -236,6 +238,7 @@ fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64, usize)> {
     edges
 }
 
+#[cfg(test)]
 fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
     tick_aligned_window(samples).map(|(rate, _, _)| rate)
 }

@@ -110,7 +110,10 @@ pub struct Announcer {
 
 impl Announcer {
     pub fn new(scrape_paused: bool) -> Self {
-        Self { scrape_paused, ..Self::default() }
+        Self {
+            scrape_paused,
+            ..Self::default()
+        }
     }
 
     /// Replace tracker tiers for a torrent. In-flight results from removed tiers become stale.
