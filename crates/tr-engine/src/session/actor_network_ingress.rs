@@ -19,18 +19,10 @@ impl SessionActor {
         use crate::peer::utp::UtpMux as _;
 
         let now = self.now_utp();
-        let mut packet = Some(first);
-        for _ in 0..64 {
-            if self.work.closing {
-                break;
-            }
-            let current = match packet.take() {
-                Some(packet) => packet,
-                None => match self.network.udp.packets.try_recv() {
-                    Ok(packet) => packet,
-                    Err(_) => break,
-                },
-            };
+        let closing = &self.work.closing;
+        let packets = &mut self.network.udp.packets;
+        let batch = take_udp_batch(first, || *closing, || packets.try_recv().ok());
+        for current in batch {
             let state = &self.inbox.state;
             let net = &mut self.network;
             if let Some(outcome) = net.discovery.udp_packet(
@@ -46,6 +38,54 @@ impl SessionActor {
         }
         let events = self.network.utp.drain_events();
         self.on_utp_events(events)
+    }
+}
+
+fn take_udp_batch<T>(
+    first: T,
+    mut closing: impl FnMut() -> bool,
+    mut try_recv: impl FnMut() -> Option<T>,
+) -> Vec<T> {
+    let mut batch = Vec::with_capacity(64);
+    batch.push(first);
+    while batch.len() < 64 {
+        if closing() {
+            break;
+        }
+        let Some(packet) = try_recv() else { break };
+        batch.push(packet);
+    }
+    batch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_udp_batch;
+
+    #[test]
+    fn batch_is_fifo_bounded_and_stops_before_consuming_after_close() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        for packet in 1..=70 {
+            assert!(sender.send(packet).is_ok());
+        }
+        let batch = take_udp_batch(0, || false, || receiver.try_recv().ok());
+        assert_eq!(batch, (0..64).collect::<Vec<_>>());
+        assert_eq!(receiver.try_recv().ok(), Some(64));
+
+        let (sender, receiver) = std::sync::mpsc::channel();
+        assert!(sender.send(8).is_ok());
+        assert!(sender.send(9).is_ok());
+        let mut checks = 0;
+        let batch = take_udp_batch(
+            7,
+            || {
+                checks += 1;
+                checks > 1
+            },
+            || receiver.try_recv().ok(),
+        );
+        assert_eq!(batch, [7, 8]);
+        assert_eq!(receiver.try_recv().ok(), Some(9));
     }
 }
 
