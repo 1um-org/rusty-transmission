@@ -1,9 +1,9 @@
 //! Local regression gates for the generated codec property targets.
+use crate::check::TierArgs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-use crate::check::TierArgs;
 const TARGETS: [&str; 13] = [
     "resume",
     "compat",
@@ -57,7 +57,8 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
             inputs.push(send);
             workers.push(scope.spawn(move || {
                 while let Ok((index, target)) = receive.recv() {
-                    let _ = coordinator.send((worker_id, index, target, fuzz(root, target, offline)));
+                    let _ =
+                        coordinator.send((worker_id, index, target, fuzz(root, target, offline)));
                 }
             }));
         }
@@ -65,21 +66,31 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
         let mut tasks = TARGETS.iter().enumerate();
         for input in &inputs {
             if let Some((index, target)) = tasks.next() {
-                input.send((index, *target)).map_err(|_| "fuzz worker stopped".to_owned())?;
+                input
+                    .send((index, *target))
+                    .map_err(|_| "fuzz worker stopped".to_owned())?;
             }
         }
         let mut ordered = Vec::with_capacity(TARGETS.len());
         for _ in 0..TARGETS.len() {
-            let (worker_id, index, target, result) = receiver.recv().map_err(|_| "fuzz worker stopped".to_owned())?;
+            let (worker_id, index, target, result) = receiver
+                .recv()
+                .map_err(|_| "fuzz worker stopped".to_owned())?;
             ordered.push((index, target, result));
             if let Some((next, target)) = tasks.next()
                 && let Some(input) = inputs.get(worker_id)
             {
-                input.send((next, *target)).map_err(|_| "fuzz worker stopped".to_owned())?;
+                input
+                    .send((next, *target))
+                    .map_err(|_| "fuzz worker stopped".to_owned())?;
             }
         }
         drop(inputs);
-        for worker in workers { worker.join().map_err(|_| "fuzz worker panicked".to_owned())?; }
+        for worker in workers {
+            worker
+                .join()
+                .map_err(|_| "fuzz worker panicked".to_owned())?;
+        }
         ordered.sort_by_key(|(index, _, _)| *index);
         Ok::<_, String>(ordered.into_iter().map(|(_, _, result)| result).collect())
     })?;
