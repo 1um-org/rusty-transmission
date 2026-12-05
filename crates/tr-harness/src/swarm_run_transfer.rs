@@ -280,7 +280,7 @@ fn start(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
 
 fn baseline(kind: Kind, trace: Trace, seed: bool) -> Value {
     let (transports, encryption) = match trace {
-        Trace::Transport { .. } => (&["tcp"][..], "allowed"),
+        Trace::Transport { .. } => (&["tcp"][..], "preferred"),
         Trace::Encryption {
             seeder, leecher, ..
         } => (&["tcp"][..], if seed { seeder } else { leecher }),
