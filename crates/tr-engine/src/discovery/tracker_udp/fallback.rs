@@ -73,13 +73,14 @@ mod tests {
     }
 
     #[test]
-    fn remote_failure_returns_the_next_address_once() {
+    fn remote_failure_returns_the_next_address_once() -> Result<(), String> {
         let mut pending = pending();
         let (_, addresses) = pending
             .fallback_after(Some(UdpFailure::Timeout))
-            .expect("timeout should advance to the next address");
+            .ok_or_else(|| "timeout should advance to the next address".to_owned())?;
         assert_eq!(addresses, [SocketAddr::from(([198, 51, 100, 2], 80))]);
         assert!(pending.fallback.is_empty());
         assert!(pending.fallback_after(Some(UdpFailure::Timeout)).is_none());
+        Ok(())
     }
 }

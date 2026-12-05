@@ -136,6 +136,9 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
         let mut baseline = None;
         super::runtime::wait(Duration::from_secs(30), || {
             let row = entry(swarm, node, data, &[field, "peers_connected"])?;
+            if row.is_null() {
+                return Ok(false);
+            }
             let connected = row
                 .get("peers_connected")
                 .and_then(Value::as_u64)
