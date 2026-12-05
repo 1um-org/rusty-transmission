@@ -91,8 +91,8 @@ async fn upload_credit_backpressure_and_zero_upload_limit_non_deadlock() -> Test
     let init = [BtMsg::Bitfield(&[0b1100_0000]), BtMsg::Unchoke];
     let mut mock = dial(port, hash_l, 4, false, &init).await?;
     let serve = async {
-        let mut buf = Vec::new();
-        loop {
+        let (mut buf, mut served) = (Vec::new(), 0usize);
+        while served < 2 {
             if let Msg::Req(i, o, l) = next(&mut mock, &mut buf, 2).await? {
                 let s = i as usize * BLOCK + o as usize;
                 let blk = dl.get(s..s + l as usize).ok_or("rng")?;
@@ -102,24 +102,32 @@ async fn upload_credit_backpressure_and_zero_upload_limit_non_deadlock() -> Test
                     block: blk,
                 };
                 send(&mut mock, &[msg]).await?;
+                served += 1;
             }
         }
+        TestResult::Ok(())
     };
     tokio::select! {
-        res = wait_u(&h, id_l, "have_valid", dl.len() as u64) => { res?; }
-        res = serve => { return res; }
+        res = wait_u(&h, id_l, "have_valid", dl.len() as u64) => { res.map_err(|e| format!("mock wait: {e}"))?; }
+        res = serve => {
+            res.map_err(|e| format!("mock serve: {e}"))?;
+            wait_u(&h, id_l, "have_valid", dl.len() as u64).await.map_err(|e| format!("mock wait2: {e}"))?;
+        }
     }
     drop(mock);
 
     h.session_set(json::parse(br#"{"speed_limit_up_enabled":false}"#)?)
         .await?;
-    fs::write(tmp.0.join("d/s.bin"), &ds)?;
-    let (id_s, hash_s) = add(&h, &tmp.0, "s.bin", &ds, "").await?;
-    wait_u(&h, id_s, "status", 6).await?;
+    fs::write(tmp.0.join("d/s1.bin"), &ds)?;
+    fs::write(tmp.0.join("d/s2.bin"), &ds)?;
+    let (id_s1, hash_s1) = add(&h, &tmp.0, "s1.bin", &ds, "").await?;
+    let (id_s2, hash_s2) = add(&h, &tmp.0, "s2.bin", &ds, "").await?;
+    wait_u(&h, id_s1, "status", 6).await?;
+    wait_u(&h, id_s2, "status", 6).await?;
     let intr = [BtMsg::Interested];
     let (mut slow, mut fast) = tokio::try_join!(
-        dial(port, hash_s, 5, false, &intr),
-        dial(port, hash_s, 6, false, &intr),
+        dial(port, hash_s1, 5, false, &intr),
+        dial(port, hash_s2, 6, false, &intr),
     )?;
     let (mut sb, mut fb) = (Vec::new(), Vec::new());
     timeout(WAIT, async {

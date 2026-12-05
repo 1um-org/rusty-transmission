@@ -12,7 +12,7 @@ use crate::session::scripts::PieceCheck;
 use crate::session::{mediators::WebseedTask, settings};
 use crate::torrent::{TorrentId, TorrentState};
 
-use super::actor_verify::layout_spec;
+use crate::session::on_io::layout_spec_with;
 use super::{Completion, SessionActor, WORK_CAPACITY};
 use crate::session::io_faults::IoFault;
 
@@ -134,7 +134,7 @@ impl SessionActor {
                 .then(|| self.network.layouts.get(&id).cloned())
                 .flatten();
             let spec = (!hit && layout.is_none())
-                .then(|| layout_spec(entry))
+                .then(|| layout_spec_with(entry, &self.inbox.config.raw_settings))
                 .transpose();
             let complete_move = if !pieces.is_empty() {
                 self.prepare_complete_move(entry, &pieces)
@@ -187,7 +187,9 @@ impl SessionActor {
             let blocks = entry.map(|e| e.torrent.blocks);
             let spec = match (hit || layout.is_some(), entry) {
                 (true, _) => Ok(None),
-                (false, Some(entry)) => layout_spec(entry).map(Some),
+                (false, Some(entry)) => {
+                    layout_spec_with(entry, &self.inbox.config.raw_settings).map(Some)
+                }
                 (false, None) => Err(super::busy("torrent missing")),
             };
             match spec {

@@ -23,15 +23,28 @@ impl SessionActor {
             if let Some(entry) = state.torrents.torrents.get(&id) {
                 set_bandwidth(&mut state.bandwidth, entry, &self.inbox.config);
                 let torrent = &entry.torrent;
-                if let Some(meta) = &torrent.metainfo {
-                    self.network.discovery.announcer.register(
-                        torrent.info_hash,
-                        &meta.announce_list,
-                        now,
-                    );
-                    if !meta.webseeds.is_empty() {
-                        self.network.active_webseeds.insert(torrent.id);
+                let announce_list = torrent
+                    .metainfo
+                    .as_ref()
+                    .map(|m| &m.announce_list)
+                    .or_else(|| state.magnets.get(&torrent.info_hash).map(|m| &m.announce_list));
+                if let Some(trackers) = announce_list {
+                    self.network
+                        .discovery
+                        .announcer
+                        .register(torrent.info_hash, trackers, now);
+                    if torrent.state == crate::torrent::TorrentState::Running {
+                        self.network.discovery.announcer.queue_event(
+                            torrent.info_hash,
+                            crate::discovery::announcer::AnnounceEvent::Started,
+                            now,
+                        );
                     }
+                }
+                if let Some(meta) = &torrent.metainfo
+                    && !meta.webseeds.is_empty()
+                {
+                    self.network.active_webseeds.insert(torrent.id);
                 }
                 self.network
                     .mse_index

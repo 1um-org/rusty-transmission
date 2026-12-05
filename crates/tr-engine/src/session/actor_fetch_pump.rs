@@ -31,6 +31,16 @@ impl Operation {
             _ => Category::Other,
         }
     }
+
+    pub(super) fn response_kind(&self) -> crate::net::http_caps::ResponseKind {
+        use crate::net::http_caps::ResponseKind;
+        match self {
+            Self::Tracker(_) => ResponseKind::Announce,
+            Self::Webseed(_) => ResponseKind::Webseed,
+            Self::Blocklist(_) => ResponseKind::Blocklist,
+            _ => ResponseKind::General,
+        }
+    }
 }
 
 impl HttpInFlight {

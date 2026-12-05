@@ -109,11 +109,11 @@ fn p1_01_healthcheck_honors_env_cli_and_wrong_type_fallback() -> TestResult {
         cmd.env_clear()
             .args(["--healthcheck", "-g"])
             .arg(&d.0)
-            .args(["-r", "/probe"])
             .env("TR_AUTH", "user:pass")
+            .env("TR_SETTING_RPC_URL", "/probe")
             .env("TR_SETTING_RPC_PORT", env_p);
         if cli {
-            cmd.args(["-p", &port.to_string()]);
+            cmd.args(["-r", "127.0.0.1", "-p", &port.to_string()]);
         }
         let child = cmd
             .stdout(std::process::Stdio::piped())
@@ -223,13 +223,19 @@ fn p1_03_09_13_14_sighup_relative_code_3_accept_and_abf_reset() -> TestResult {
     fs::remove_file(&sp)?;
     d.signal(Signal::SIGHUP)?;
     wait_until("fail 2", 5, || Ok(matches("Settings reload failed") >= 2))?;
+    let pre_coal = matches("Settings reload complete");
     for speed in [22, 33] {
         write_s(&[("speed_limit_down", json!(speed))])?;
         d.signal(Signal::SIGHUP)?;
     }
     wait_until("coalesced 33", 8, || {
         let r = rpc(&d, &tok, Some(AUTH), "session_get", json!({}))?.json()?;
-        Ok(r.pointer("/result/speed_limit_down") == Some(&json!(33)))
+        let done = matches("Settings reload complete");
+        let failed = matches("Settings reload failed");
+        let started = matches("Reloading settings");
+        Ok(r.pointer("/result/speed_limit_down") == Some(&json!(33))
+            && done > pre_coal
+            && started == done + failed)
     })?;
     let mut n = matches("Settings reload complete");
     for en in [true, false, true] {

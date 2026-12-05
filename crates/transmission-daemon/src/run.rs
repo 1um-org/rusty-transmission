@@ -229,6 +229,7 @@ impl DaemonApp {
     ) -> ReloadFuture<'a> {
         logs.reopen(self.cli.logfile.as_deref());
         log::info!("Reloading settings");
+        logs.flush();
         signals::notify(&self.env, "RELOADING=1\nSTATUS=Reloading settings");
         Box::pin(self.reload(engine, abf))
     }

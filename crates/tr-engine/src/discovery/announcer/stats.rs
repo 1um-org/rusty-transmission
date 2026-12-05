@@ -13,6 +13,15 @@ pub enum TrackerRunState {
     Active,
 }
 
+#[derive(Clone)]
+pub struct AnnounceAttemptInfo {
+    pub started_at: i64,
+    pub finished_at: i64,
+    pub result: String,
+    pub succeeded: bool,
+    pub timed_out: bool,
+}
+
 pub struct TrackerRow {
     pub id: u32,
     pub tier: usize,
@@ -29,6 +38,7 @@ pub struct TrackerRow {
     pub leechers: Option<u32>,
     pub downloads: Option<u32>,
     pub downloaders: Option<u32>,
+    pub last_announce: Option<AnnounceAttemptInfo>,
 }
 
 impl Announcer {
@@ -105,6 +115,7 @@ impl Announcer {
                     leechers: narrow(c.and_then(|c| c.leechers)),
                     downloads: narrow(c.and_then(|c| c.downloads)),
                     downloaders: narrow(c.and_then(|c| c.downloaders)),
+                    last_announce: front.then(|| tier.last_announce.clone()).flatten(),
                 });
             }
         }
@@ -126,9 +137,31 @@ impl Announcer {
             .unwrap_or(0)
     }
 
-    fn to_unix(&self, mono: i64) -> i64 {
+    pub(super) fn to_unix(&self, mono: i64) -> i64 {
         self.clock.map_or(mono, |(unix, now_mono)| {
             unix.saturating_add(mono.saturating_sub(now_mono))
         })
+    }
+}
+
+pub(super) fn at(now: i64, after: u64) -> i64 {
+    now.saturating_add(i64::try_from(after).unwrap_or(i64::MAX))
+}
+
+pub(super) fn round_scrape(when: i64) -> i64 {
+    when.saturating_add((10 - when.rem_euclid(10)).rem_euclid(10))
+}
+
+impl Tier {
+    pub(super) fn record_announce(&mut self, finished_at: i64, result: &str, succeeded: bool) {
+        let started_at = self.announce_started_at.take().unwrap_or(finished_at);
+        let timed_out = !succeeded && result.to_ascii_lowercase().contains("timed out");
+        self.last_announce = Some(AnnounceAttemptInfo {
+            started_at,
+            finished_at,
+            result: result.to_owned(),
+            succeeded,
+            timed_out,
+        });
     }
 }

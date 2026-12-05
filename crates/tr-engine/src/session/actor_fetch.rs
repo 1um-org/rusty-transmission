@@ -9,8 +9,9 @@ use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::net::bind::BindAddresses;
+use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
+use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind};
 use crate::net::ip_cache::IpQuery;
 use crate::net::proxy::ProxyConfig;
 use crate::net::ssrf::{AllowedUrl, SsrfPolicy};
@@ -74,6 +75,7 @@ pub(super) struct FetchJob {
     pub(super) bind: BindAddresses,
     pub(super) ipv6: bool,
     pub(super) now: i64,
+    pub(super) kind: ResponseKind,
 }
 
 impl FetchJob {
@@ -115,7 +117,7 @@ impl FetchJob {
             let (c, p, n) = (&self.cookies, self.profile, self.now);
             return run_webseed_batch(&client, pool, task, c, p, n).await;
         }
-        let response = fetch(
+        let response = fetch_kind(
             &client,
             pool,
             FetchOptions {
@@ -126,6 +128,7 @@ impl FetchJob {
                 profile: self.profile,
                 now_unix: self.now,
             },
+            self.kind,
         )
         .await?;
         if response.status() != StatusCode::OK {
@@ -250,6 +253,7 @@ impl SessionActor {
             Ok(job) => job,
             Err(error) => return operation.reject(error, self),
         };
+        job.kind = operation.response_kind();
         if matches!(operation, Operation::GlobalIp(..)) {
             job.cookies.clear();
         }

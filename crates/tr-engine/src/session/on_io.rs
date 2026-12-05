@@ -248,6 +248,7 @@ pub(in crate::session) struct LayoutSpec {
     pub(in crate::session) paths: Vec<PathBuf>,
     pub(in crate::session) pieces: tr_codec::geometry::FilePieceMap,
     pub(in crate::session) preallocation: Preallocation,
+    pub(in crate::session) missing_part: Vec<bool>,
 }
 
 pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
@@ -264,18 +265,17 @@ pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec
     };
     let mut paths = Vec::with_capacity(pieces.file_count());
     for i in 0..pieces.file_count() {
-        paths.push(
-            file_subpath(entry, i)
-                .ok_or_else(|| err("missing path"))?
-                .into(),
-        );
+        let p = file_subpath(entry, i).ok_or_else(|| err("missing path"))?;
+        paths.push(p.into());
     }
+    let missing_part = vec![false; paths.len()];
     Ok(LayoutSpec {
         base: base.into(),
         download_dir: inc.and(dl).map(PathBuf::from),
         paths,
         pieces,
         preallocation: Preallocation::default(),
+        missing_part,
     })
 }
 
@@ -289,5 +289,10 @@ pub(in crate::session) fn layout_spec_with(
         2 => Preallocation::Full,
         _ => Preallocation::None,
     };
+    if super::settings::flag(raw, "rename_partial_files", true) {
+        for (i, slot) in spec.missing_part.iter_mut().enumerate() {
+            *slot = !crate::torrent::completion::file_complete(&entry.torrent, i);
+        }
+    }
     Ok(spec)
 }

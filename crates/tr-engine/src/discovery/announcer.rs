@@ -16,7 +16,8 @@ use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
 mod sched;
 mod stats;
-pub use stats::TrackerRunState;
+pub use stats::{AnnounceAttemptInfo, TrackerRunState};
+use stats::{at, round_scrape};
 #[cfg(test)]
 mod tests;
 
@@ -109,10 +110,7 @@ pub struct Announcer {
 
 impl Announcer {
     pub fn new(scrape_paused: bool) -> Self {
-        Self {
-            scrape_paused,
-            ..Self::default()
-        }
+        Self { scrape_paused, ..Self::default() }
     }
 
     /// Replace tracker tiers for a torrent. In-flight results from removed tiers become stale.
@@ -212,7 +210,7 @@ impl Announcer {
         now: i64,
         rng: &mut RngMode,
     ) -> bool {
-        let now = self.mono(now);
+        let (unix, now) = (now, self.mono(now));
         let Some(tier) = self.tiers.get_mut(&request.tier) else {
             return false;
         };
@@ -220,6 +218,11 @@ impl Announcer {
             return false;
         }
         tier.announcing = None;
+        let (msg, ok) = match &result {
+            Ok(_) => ("Success", true),
+            Err(f) => (f.message, false),
+        };
+        tier.record_announce(unix, msg, ok);
         match result {
             Ok(update) => {
                 tier.last_error = None;
@@ -288,12 +291,4 @@ impl Announcer {
         }
         matched
     }
-}
-
-fn at(now: i64, after: u64) -> i64 {
-    now.saturating_add(i64::try_from(after).unwrap_or(i64::MAX))
-}
-
-fn round_scrape(when: i64) -> i64 {
-    when.saturating_add((10 - when.rem_euclid(10)).rem_euclid(10))
 }

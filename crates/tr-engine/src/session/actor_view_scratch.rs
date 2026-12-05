@@ -1,11 +1,11 @@
 //! Owned scratch data backing the borrowed `TorrentMetrics` slices of `torrent_get` rows.
 
-use crate::discovery::announcer::TrackerRunState;
+use crate::discovery::announcer::{AnnounceAttemptInfo, TrackerRunState};
 use crate::peer::{PeerDirection, TransportKind};
 use crate::session::actor::SessionActor;
 use crate::torrent::TorrentId;
 use crate::torrent::peers_stats::{
-    TrackerOperationStats, TrackerState, TrackerTierStats, desired_available,
+    TrackerAttempt, TrackerOperationStats, TrackerState, TrackerTierStats, desired_available,
 };
 use crate::torrent::state::{Activity, TorrentEntry};
 use crate::view::torrent_nested::PeerView;
@@ -68,7 +68,7 @@ impl SessionActor {
                             announce: TrackerOperationStats {
                                 state: tracker_state(row.state),
                                 next_at: row.next_at,
-                                last: None,
+                                last: row.last_announce.map(announce_attempt),
                             },
                             scrape: TrackerOperationStats {
                                 state: tracker_state(row.scrape_state),
@@ -181,6 +181,16 @@ impl SessionActor {
             missing_bytes(torrent),
             missing,
         )
+    }
+}
+
+fn announce_attempt(a: AnnounceAttemptInfo) -> TrackerAttempt {
+    TrackerAttempt {
+        started_at: a.started_at,
+        finished_at: a.finished_at,
+        result: a.result,
+        succeeded: a.succeeded,
+        timed_out: a.timed_out,
     }
 }
 

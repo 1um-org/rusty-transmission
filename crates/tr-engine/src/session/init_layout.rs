@@ -65,18 +65,20 @@ fn resolve_with_root(
     };
     let (rp, root, any_found, paths, stamps) = match dl {
         Some((dp, fd)) => {
-            let (paths, stamps, any) = probe_paths(&fd, &spec.paths, profile)?;
+            let (paths, stamps, any) = probe_paths(&fd, &spec.paths, &spec.missing_part, profile)?;
             if any {
                 (dp, fd, true, paths, stamps)
             } else {
                 let root = ConfinedDir::open_root(&spec.base, profile)?;
-                let (paths, stamps, any) = probe_paths(&root, &spec.paths, profile)?;
+                let (paths, stamps, any) =
+                    probe_paths(&root, &spec.paths, &spec.missing_part, profile)?;
                 (spec.base.clone(), root, any, paths, stamps)
             }
         }
         None => {
             let root = ConfinedDir::open_root(&spec.base, profile)?;
-            let (paths, stamps, any) = probe_paths(&root, &spec.paths, profile)?;
+            let (paths, stamps, any) =
+                probe_paths(&root, &spec.paths, &spec.missing_part, profile)?;
             (spec.base.clone(), root, any, paths, stamps)
         }
     };
@@ -127,12 +129,20 @@ fn find_file_stamp(
 fn probe_paths(
     dir: &ConfinedDir,
     spec_paths: &[PathBuf],
+    missing_part: &[bool],
     profile: PrivacyProfile,
 ) -> Result<ProbeResult, EngineError> {
     let mut any_found = false;
     let mut paths = Vec::with_capacity(spec_paths.len());
     let mut stamps = Vec::with_capacity(spec_paths.len());
-    for p in spec_paths {
+    for (idx, p) in spec_paths.iter().enumerate() {
+        let miss = || {
+            if missing_part.get(idx).copied().unwrap_or(false) {
+                with_part_suffix(p)
+            } else {
+                p.clone()
+            }
+        };
         match find_file_stamp(dir, p, profile) {
             Ok(Some((found, stamp))) => {
                 any_found = true;
@@ -140,7 +150,7 @@ fn probe_paths(
                 stamps.push(Some(stamp));
             }
             Ok(None) => {
-                paths.push(p.clone());
+                paths.push(miss());
                 stamps.push(None);
             }
             Err(TorrentError::Storage(EngineError::PathEscape(_)))
@@ -151,7 +161,7 @@ fn probe_paths(
             }
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
             Err(_) => {
-                paths.push(p.clone());
+                paths.push(miss());
                 stamps.push(None);
             }
         }

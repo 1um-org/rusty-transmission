@@ -95,6 +95,8 @@ pub(super) struct Tier {
     pub(super) transferred: u64,
     pub(super) due_key: Option<i64>,
     pub(super) last_error: Option<String>,
+    pub(super) announce_started_at: Option<i64>,
+    pub(super) last_announce: Option<super::AnnounceAttemptInfo>,
 }
 
 impl Tier {

@@ -101,7 +101,7 @@ async fn add_torrent(
 ) -> TestResult<(InfoHash, TorrentGetIds)> {
     let total = u64::try_from(pieces.len())? * u64::from(piece_size);
     let bytes = makemeta(&MakemetaInput {
-        name: "t",
+        name: "f0",
         files: &[("f0", total)],
         piece_size,
         piece_hashes: pieces,

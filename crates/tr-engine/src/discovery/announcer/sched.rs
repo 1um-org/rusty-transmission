@@ -127,6 +127,7 @@ impl Announcer {
         }
         eligible.sort_unstable();
         let budget = self.announce_budget();
+        let started_at = self.to_unix(now);
         for (_, key) in eligible.into_iter().take(budget) {
             if let Some(tier) = self.tiers.get_mut(&key)
                 && let Some(tracker) = tier.trackers.front()
@@ -134,6 +135,7 @@ impl Announcer {
             {
                 self.sequence = self.sequence.wrapping_add(1);
                 tier.announcing = Some(self.sequence);
+                tier.announce_started_at = Some(started_at);
                 let request = DueAnnounce {
                     tier: key,
                     tracker_id: tracker.id,

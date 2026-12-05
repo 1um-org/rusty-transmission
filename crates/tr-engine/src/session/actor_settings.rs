@@ -258,6 +258,7 @@ impl SessionActor {
             ipv6: family != Some(IpFamily::V4)
                 && self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack,
             now: self.inbox.seams.clock.now_unix(),
+            kind: crate::net::http_caps::ResponseKind::General,
         })
     }
 }

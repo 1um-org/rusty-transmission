@@ -180,10 +180,10 @@ impl SessionActor {
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
             return false;
         };
-        let check = std::mem::take(&mut entry.flags.needs_tamper_check);
         if entry.torrent.state != TorrentState::Running || cached {
             return false;
         }
+        let check = std::mem::take(&mut entry.flags.needs_tamper_check);
         if !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
             let _ = entry.stop_entry(now);
             entry.flags.local_error = Some("No data found!".into());

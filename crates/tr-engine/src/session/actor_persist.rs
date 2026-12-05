@@ -173,6 +173,7 @@ impl SessionActor {
         }
         let peers = super::actor_local::shutdown_peers(&network);
         let _ = timeout_at(deadline, network.handshakes.shutdown()).await;
+        drop(network.tcp);
         let Some(dns) = work.dns.take() else {
             return CloseReport {
                 timed_out: true,
@@ -191,7 +192,8 @@ impl SessionActor {
             layouts,
             may_write_config: true,
         };
-        close_session_with_dns(
+        let mut sockets = network.sockets;
+        let report = close_session_with_dns(
             inbox.state,
             &inbox.config,
             &inbox.seams,
@@ -200,7 +202,9 @@ impl SessionActor {
             deadline,
             async move |active, dns| stopped.run(active, dns, network.udp).await,
         )
-        .await
+        .await;
+        let _ = timeout_at(deadline, sockets.shutdown()).await;
+        report
     }
 
     pub(super) fn finish_move_defer(&mut self, id: TorrentId, run_hook: bool, busy: bool) {

@@ -228,9 +228,12 @@ async fn p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validat
 {
     let env = Env::new("mag")?;
     let l = TcpListener::bind("127.0.0.1:0").await?;
-    let p = TcpListener::bind("127.0.0.1:0").await?.local_addr()?.port();
+    let p = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await?
+        .local_addr()?
+        .port();
     let cfg = format!(
-        r#","peer_port":{p},"tcp_enabled":false,"utp_enabled":true,"default_trackers":"https://def.example/announce""#
+        r#","peer_port":{p},"tcp_enabled":false,"utp_enabled":true,"scrape_paused_torrents_enabled":false,"default_trackers":"https://def.example/announce""#
     );
     let e1 = env.start(&cfg).await?;
     let sess = e1.handle().session_get(None).await?;

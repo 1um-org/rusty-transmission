@@ -77,7 +77,7 @@ impl StartupState {
         else {
             return Ok(false);
         };
-        let (meta, magnet) = if magnet {
+        let (mut meta, mut magnet) = if magnet {
             let text = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
             (None, Some(parse_magnet(text.trim())?))
         } else {
@@ -96,6 +96,11 @@ impl StartupState {
                 (None, Some(link))
             }
         };
+        if let Some(m) = meta.as_mut() {
+            settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, m.is_private);
+        } else if let Some(m) = magnet.as_mut() {
+            settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, false);
+        }
         let hash = meta
             .as_ref()
             .and_then(|m| m.info_hash)

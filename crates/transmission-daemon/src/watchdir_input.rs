@@ -83,9 +83,18 @@ pub(super) fn scan_dir(
     strict: bool,
 ) -> Result<ScannedDir, EngineError> {
     let stat = fstat(dir).map_err(io::Error::from)?;
-    let reopened = (stat.st_nlink == 0)
-        .then(|| open_directory(path, strict))
-        .transpose()?;
+    let stale = if stat.st_nlink == 0 {
+        true
+    } else {
+        let flags = if strict {
+            AtFlags::AT_SYMLINK_NOFOLLOW
+        } else {
+            AtFlags::empty()
+        };
+        let cur = fstatat(AT_FDCWD, path, flags).map_err(io::Error::from)?;
+        cur.st_dev != stat.st_dev || cur.st_ino != stat.st_ino
+    };
+    let reopened = stale.then(|| open_directory(path, strict)).transpose()?;
     let active = reopened.as_ref().unwrap_or(dir);
     let entries =
         Dir::openat(active, ".", directory_flags(), Mode::empty()).map_err(io::Error::from)?;
