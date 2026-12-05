@@ -1,7 +1,7 @@
 //! Shared types and confined path helpers for torrent relocation.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use nix::errno::Errno;
@@ -9,7 +9,7 @@ use nix::sys::stat::{FileStat, SFlag, fstat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 use tr_codec::InfoHash;
 
-use super::confined_fs::{ConfinedDir, FileIdentity, io_error, single_component};
+use super::confined_fs::{ConfinedDir, FileIdentity, io_error, optional, single_component};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
 
@@ -226,4 +226,58 @@ pub(super) fn reloc_err(src: &Path, dst: &Path, source: EngineError) -> Relocate
         errno,
         source,
     }
+}
+
+/// Per-run sibling names (`<leaf>.tr-reloc.<pid>.<n>.<ext>`) that are only ever claimed
+/// exclusively, so a move never removes or overwrites a file it did not create.
+pub(super) fn reloc_names(leaf: &OsStr, ext: &str) -> impl Iterator<Item = OsString> {
+    let (leaf, pid) = (leaf.to_owned(), std::process::id());
+    (0..64u32).map(move |n| {
+        let mut name = leaf.clone();
+        name.push(format!(".tr-reloc.{pid}.{n}.{ext}"));
+        name
+    })
+}
+
+pub(super) fn lstat_opt(dir: &ConfinedDir, leaf: &OsStr) -> Result<Option<FileStat>, EngineError> {
+    optional(dir.stat_entry(leaf, false))
+}
+
+/// Moves an existing non-directory at `leaf` to a fresh backup name so a rename over it
+/// cannot destroy it. A directory makes that rename fail on its own, so it is left alone.
+pub(super) fn stash_existing(
+    dir: &ConfinedDir,
+    leaf: &OsStr,
+) -> Result<Option<OsString>, EngineError> {
+    match lstat_opt(dir, leaf)? {
+        None => return Ok(None),
+        Some(st) if SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR => return Ok(None),
+        Some(_) => {}
+    }
+    for backup in reloc_names(leaf, "bak") {
+        if lstat_opt(dir, &backup)?.is_none() {
+            dir.rename_to(leaf, dir, &backup)?;
+            return Ok(Some(backup));
+        }
+    }
+    Err(io_error(Errno::EEXIST))
+}
+
+/// Puts a stashed file back at `leaf` (`restore`) or drops it after a successful move.
+pub(super) fn settle_backup(
+    dir: &ConfinedDir,
+    leaf: &OsStr,
+    backup: Option<&OsString>,
+    restore: bool,
+) -> bool {
+    let Some(backup) = backup else { return true };
+    let res = if restore {
+        dir.rename_to(backup, dir, leaf)
+    } else {
+        dir.unlink(backup)
+    };
+    if let Err(err) = &res {
+        log::warn!("Settling backup of replaced destination failed: {err}");
+    }
+    res.is_ok()
 }

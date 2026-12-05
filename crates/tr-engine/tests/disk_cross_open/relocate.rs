@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use tr_codec::InfoHash;
 use tr_engine::disk::relocate::{
-    JournalRecovery, RelocateOutcome, RelocateRequest, encode_journal, read_journal_file,
-    recover_journal, relocate_cross_fs, relocate_files,
+    JournalRecovery, RelocateError, RelocateOutcome, RelocateRequest, encode_journal,
+    read_journal_file, recover_journal, relocate_cross_fs, relocate_files,
 };
 use tr_engine::disk::{ConfinedDir, MoveFileEntry, MoveJournal, MovePhase};
 
@@ -93,7 +93,7 @@ fn pending_move_recovery_preserves_the_complete_copy() -> TestResult {
         let copy = PathBuf::from("target.bin");
         fs::write(source.path().join(&original), b"complete")?;
         fs::write(destination.path().join(&copy), destination_bytes)?;
-        // A crash mid-copy leaves a staging temp; recovery must remove it.
+        // A file named like an old-style stage may be the user's: recovery must keep it.
         let stage = destination.path().join("target.bin.tr-reloc.tmp");
         fs::write(&stage, b"half-copied")?;
         let source_dir = ConfinedDir::open_root(source.path(), STRICT)?;
@@ -130,9 +130,9 @@ fn pending_move_recovery_preserves_the_complete_copy() -> TestResult {
         } else {
             assert_eq!(recovery, JournalRecovery::RolledBack { files: 1 });
             assert_eq!(fs::read(old)?, b"complete");
-            // Recovery never unlinks a destination: its exact bytes survive; only the temp goes.
+            // Recovery never unlinks a destination or a guessed stage name.
             assert_eq!(fs::read(new)?, destination_bytes);
-            assert!(!stage.try_exists()?);
+            assert_eq!(fs::read(&stage)?, b"half-copied");
         }
         assert!(!config.path().join(name).try_exists()?);
     }
@@ -183,59 +183,118 @@ fn same_filesystem_move_keeps_the_original_inode() -> TestResult {
     Ok(())
 }
 
+struct Roots {
+    source: TempDir,
+    destination: TempDir,
+    config: TempDir,
+}
+
+impl Roots {
+    /// Sources `a.mkv` ("hello"), `b.srt` ("subs"); `copy_move` forces the cross-fs copy path.
+    fn new() -> std::io::Result<Self> {
+        let roots = Self {
+            source: TempDir::new("guard-source")?,
+            destination: TempDir::new("guard-destination")?,
+            config: TempDir::new("guard-config")?,
+        };
+        fs::write(roots.source.path().join("a.mkv"), b"hello")?;
+        fs::write(roots.source.path().join("b.srt"), b"subs")?;
+        Ok(roots)
+    }
+
+    fn copy_move(&self, files: &[&str]) -> std::io::Result<Result<RelocateOutcome, RelocateError>> {
+        let open = |dir: &TempDir| {
+            ConfinedDir::open_root(dir.path(), STRICT).map_err(std::io::Error::other)
+        };
+        let (src, dst, cfg) = (
+            open(&self.source)?,
+            open(&self.destination)?,
+            open(&self.config)?,
+        );
+        let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+        Ok(relocate_cross_fs(&RelocateRequest {
+            info_hash: InfoHash::from_bytes([0x5e; 20]),
+            source_root_path: self.source.path(),
+            destination_root_path: self.destination.path(),
+            source_dir: &src,
+            destination_dir: &dst,
+            config_dir: &cfg,
+            files: &files,
+            profile: STRICT,
+        }))
+    }
+
+    fn dst(&self, name: &str) -> std::io::Result<Vec<u8>> {
+        fs::read(self.destination.path().join(name))
+    }
+
+    fn sources_intact(&self) -> std::io::Result<bool> {
+        let read = |name: &str| fs::read(self.source.path().join(name));
+        Ok(read("a.mkv")? == b"hello" && read("b.srt")? == b"subs")
+    }
+}
+
 #[test]
-fn stale_stage_file_is_removed_by_recovery_and_does_not_wedge_retry() -> TestResult {
-    let (source, destination, config) = (
-        TempDir::new("stale-source")?,
-        TempDir::new("stale-destination")?,
-        TempDir::new("stale-config")?,
-    );
-    let name = PathBuf::from("a.mkv");
-    let stage = destination.path().join("a.mkv.tr-reloc.tmp");
-    fs::write(source.path().join(&name), b"hello")?;
-    fs::write(destination.path().join(&name), b"OLD")?;
-    fs::write(&stage, b"he")?;
-    let source_dir = ConfinedDir::open_root(source.path(), STRICT)?;
-    let destination_dir = ConfinedDir::open_root(destination.path(), STRICT)?;
-    let config_dir = ConfinedDir::open_root(config.path(), STRICT)?;
-    let journal = MoveJournal {
-        info_hash: InfoHash::from_bytes([0x5e; 20]),
-        source_root: source.path().to_path_buf(),
-        destination_root: destination.path().to_path_buf(),
-        files: vec![MoveFileEntry {
-            source: name.clone(),
-            destination: name.clone(),
-            expected_len: 5,
-        }],
-        phase: MovePhase::Copying,
-    };
-    let recovery = recover_journal(&journal, &source_dir, &destination_dir, &config_dir, STRICT)?;
-    assert_eq!(recovery, JournalRecovery::RolledBack { files: 1 });
-    assert!(!stage.try_exists()?);
-    assert_eq!(fs::read(destination.path().join(&name))?, b"OLD");
-    // A stale stage left without recovery must not wedge the retry (O_EXCL).
-    fs::write(&stage, b"he")?;
-    let files = [name.clone()];
-    let request = RelocateRequest {
-        info_hash: journal.info_hash,
-        source_root_path: source.path(),
-        destination_root_path: destination.path(),
-        source_dir: &source_dir,
-        destination_dir: &destination_dir,
-        config_dir: &config_dir,
-        files: &files,
-        profile: STRICT,
-    };
+fn failed_copy_on_a_later_file_restores_the_replaced_destination() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+    let roots = Roots::new()?;
+    fs::write(roots.destination.path().join("a.mkv"), b"OLD-A-BYTES")?;
+    fs::write(roots.destination.path().join("b.srt"), b"OLD-B-BYTES")?;
+    // The second source cannot be opened, so the copy fails after a.mkv was staged.
+    let unreadable = roots.source.path().join("b.srt");
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000))?;
+    let result = roots.copy_move(&["a.mkv", "b.srt"])?;
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o644))?;
+    assert!(result.is_err(), "move must fail: {result:?}");
+    assert_eq!(roots.dst("a.mkv")?, b"OLD-A-BYTES");
+    assert_eq!(roots.dst("b.srt")?, b"OLD-B-BYTES");
+    assert!(roots.sources_intact()?);
+    assert_eq!(fs::read_dir(roots.destination.path())?.count(), 2);
+    assert_eq!(fs::read_dir(roots.config.path())?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn unrelated_stage_named_files_are_never_touched() -> TestResult {
+    let roots = Roots::new()?;
+    fs::write(roots.destination.path().join("a.mkv"), b"OLD-A")?;
+    let squat = [
+        "a.mkv.tr-reloc.tmp",
+        "b.srt.tr-reloc.tmp",
+        "a.mkv.tr-reloc.bak",
+    ];
+    for name in squat {
+        fs::write(roots.destination.path().join(name), name)?;
+    }
+    let moved = roots.copy_move(&["a.mkv", "b.srt"])??;
     assert_eq!(
-        relocate_cross_fs(&request)?,
-        RelocateOutcome::Moved {
-            files_moved: 1,
-            cross_fs: true
-        }
+        format!("{moved:?}"),
+        "Moved { files_moved: 2, cross_fs: true }"
     );
-    assert_eq!(fs::read(destination.path().join(&name))?, b"hello");
-    assert!(!source.path().join(&name).try_exists()?);
-    assert_eq!(fs::read_dir(destination.path())?.count(), 1);
-    assert_eq!(fs::read_dir(config.path())?.count(), 0);
+    assert_eq!(roots.dst("a.mkv")?, b"hello");
+    assert_eq!(roots.dst("b.srt")?, b"subs");
+    for name in squat {
+        assert_eq!(roots.dst(name)?, name.as_bytes());
+    }
+    assert_eq!(fs::read_dir(roots.destination.path())?.count(), 5);
+    assert_eq!(fs::read_dir(roots.source.path())?.count(), 0);
+    assert_eq!(fs::read_dir(roots.config.path())?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn second_final_rename_failing_restores_the_first_replaced_destination() -> TestResult {
+    let roots = Roots::new()?;
+    fs::write(roots.destination.path().join("a.mkv"), b"OLD-A-BYTES")?;
+    // Both copies stage; b.srt's final rename onto a full folder fails after a.mkv's succeeded.
+    fs::create_dir(roots.destination.path().join("b.srt"))?;
+    fs::write(roots.destination.path().join("b.srt/keep"), b"keep")?;
+    let result = roots.copy_move(&["a.mkv", "b.srt"])?;
+    assert!(result.is_err(), "move must fail: {result:?}");
+    assert_eq!(roots.dst("a.mkv")?, b"OLD-A-BYTES");
+    assert_eq!(roots.dst("b.srt/keep")?, b"keep");
+    assert!(roots.sources_intact()?);
+    assert_eq!(fs::read_dir(roots.destination.path())?.count(), 2);
+    assert_eq!(fs::read_dir(roots.config.path())?.count(), 0);
     Ok(())
 }

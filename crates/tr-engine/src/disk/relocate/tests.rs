@@ -56,6 +56,9 @@ fn fail_phase_cleans_destination(fail_phase: MovePhase) -> TestResult {
     fs::create_dir(temp.0.join("src/d"))?;
     fs::write(temp.0.join("src/a"), b"hello")?;
     fs::write(temp.0.join("src/d/b"), b"world!")?;
+    // Replaced during the commit phase; the failure after it must put these bytes back.
+    fs::create_dir(temp.0.join("dst/d"))?;
+    fs::write(temp.0.join("dst/d/b"), b"OLD-B")?;
     let open = |name: &str| ConfinedDir::open_root(temp.0.join(name), profile);
     let (src, dst, cfg) = (open("src")?, open("dst")?, open("cfg")?);
     let src_root = temp.0.join("src");
@@ -101,7 +104,8 @@ fn fail_phase_cleans_destination(fail_phase: MovePhase) -> TestResult {
     assert!(result.is_err());
     assert!(saw_unlinking);
     assert!(!temp.0.join("dst/a").exists());
-    assert!(!temp.0.join("dst/d/b").exists());
+    assert_eq!(fs::read(temp.0.join("dst/d/b"))?, b"OLD-B");
+    assert_eq!(fs::read_dir(temp.0.join("dst/d"))?.count(), 1);
     assert_eq!(fs::read(temp.0.join("src/a"))?, b"hello");
     assert_eq!(fs::read(temp.0.join("src/d/b"))?, b"world!");
     assert_eq!(fs::read_dir(temp.0.join("cfg"))?.count(), 0);
@@ -252,7 +256,7 @@ fn same_fs_rename_and_copy_keep_unrelated_destination() -> TestResult {
 }
 
 #[test]
-fn leftover_backup_is_never_overwritten_by_a_retry() -> TestResult {
+fn leftover_backup_is_never_touched_by_a_retry() -> TestResult {
     // Crash window: the destination was stashed to `.tr-reloc.bak` but the process died
     // before the rename. The user's original bytes live only under the backup name.
     let temp = Temp::new()?;
@@ -273,12 +277,13 @@ fn leftover_backup_is_never_overwritten_by_a_retry() -> TestResult {
         files: &files,
         profile: PROFILE,
     };
-    assert!(relocate_files(&req).is_err());
+    // The retry stashes under a fresh per-run name, so the leftover is never touched.
+    assert!(relocate_files(&req).is_ok());
     assert_eq!(
         fs::read(temp.0.join("dst/a.mkv.tr-reloc.bak"))?,
         b"ORIGINAL-A"
     );
-    assert_eq!(fs::read(temp.0.join("dst/a.mkv"))?, b"NEWER-A");
-    assert_eq!(fs::read(temp.0.join("src/a.mkv"))?, b"hello");
+    assert_eq!(fs::read(temp.0.join("dst/a.mkv"))?, b"hello");
+    assert_eq!(fs::read_dir(temp.0.join("dst"))?.count(), 2);
     Ok(())
 }

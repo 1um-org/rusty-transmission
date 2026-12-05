@@ -220,7 +220,11 @@ fn cross_fs_relocate_journal_roundtrip_and_recovery() -> TestResult {
         );
         assert_eq!(fs::read(src_p.join(&rel))?, payload);
         assert_eq!(fs::read(dst_p.join(&rel))?, b"preexisting");
-        assert!(!stage.exists());
+        assert_eq!(
+            fs::read(&stage)?,
+            b"partial",
+            "recovery never unlinks a guessed name"
+        );
         assert!(!cfg_p.join(j.file_name()).exists());
     }
 
@@ -240,6 +244,57 @@ fn cross_fs_relocate_journal_roundtrip_and_recovery() -> TestResult {
         assert_eq!(err.src, src_p.join(&rel));
         assert_eq!(err.dst, ro_dst.join(&rel));
         assert!(err.errno.is_some());
+    }
+    Ok(())
+}
+
+/// Recovery unlinks nothing at the destination: no destination, no stage- or backup-named file.
+#[test]
+fn recovery_never_unlinks_destinations_or_reloc_named_files() -> TestResult {
+    use JournalRecovery::{RolledBack, RolledForward};
+    let temp = TempDir::new("xfs-bak")?;
+    let (src_p, dst_p, cfg_p) = (temp.0.join("src"), temp.0.join("dst"), temp.0.join("cfg"));
+    [&src_p, &dst_p, &cfg_p]
+        .into_iter()
+        .try_for_each(fs::create_dir_all)?;
+    let open = |p: &PathBuf| ConfinedDir::open_root(p, COMPAT);
+    let (src_d, dst_d, cfg_d) = (open(&src_p)?, open(&dst_p)?, open(&cfg_p)?);
+    let kept = [
+        ("a.mkv", b"OLD-A".as_slice()),
+        ("a.mkv.tr-reloc.bak", b"USER-BAK"),
+        ("a.mkv.tr-reloc.tmp", b"USER-TMP"),
+    ];
+    for (phase, expected_len, forward) in [
+        (MovePhase::Copying, 5, false),
+        (MovePhase::Verifying, 5, false),
+        (MovePhase::UnlinkingSource, 9, false),
+        (MovePhase::UnlinkingSource, 5, true),
+    ] {
+        fs::write(src_p.join("a.mkv"), b"hello")?;
+        for (name, bytes) in kept {
+            fs::write(dst_p.join(name), bytes)?;
+        }
+        let journal = MoveJournal {
+            info_hash: InfoHash([0xBA; 20]),
+            source_root: src_p.clone(),
+            destination_root: dst_p.clone(),
+            files: vec![MoveFileEntry {
+                source: "a.mkv".into(),
+                destination: "a.mkv".into(),
+                expected_len,
+            }],
+            phase,
+        };
+        fs::write(cfg_p.join(journal.file_name()), encode_journal(&journal)?)?;
+        let rec = recover_journal(&journal, &src_d, &dst_d, &cfg_d, COMPAT)?;
+        for (name, bytes) in kept {
+            assert_eq!(fs::read(dst_p.join(name))?, bytes, "{name} in {phase:?}");
+        }
+        assert_eq!(fs::read_dir(&dst_p)?.count(), kept.len());
+        assert_eq!(fs::read_dir(&cfg_p)?.count(), 0);
+        assert_eq!(src_p.join("a.mkv").exists(), !forward);
+        let back_or_forward = [RolledBack { files: 1 }, RolledForward { files: 1 }];
+        assert_eq!(Some(&rec), back_or_forward.get(usize::from(forward)));
     }
     Ok(())
 }

@@ -1,20 +1,20 @@
 //! Durable `<hash>.move.pending` journal serialization, verification, and recovery.
 
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
-use nix::sys::stat::SFlag;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::{encode_pretty, parse_object};
 use tr_codec::{CodecError, InfoHash};
 
-use super::confined_fs::{ConfinedDir, FileOpenOptions};
+use super::confined_fs::{ConfinedDir, FileOpenOptions, optional};
 use super::lock::write_state_atomic;
 use super::relocate_fs::{
-    MoveCtx, RelocateError, is_errno, open_parent, prune_empty_dirs, split_rel_path, stat_opt,
+    MoveCtx, RelocateError, is_errno, open_parent, prune_empty_dirs, settle_backup, split_rel_path,
     stat_regular,
 };
 use super::{MoveFileEntry, MoveJournal, MovePhase};
@@ -45,13 +45,15 @@ pub fn recover_journal(
     if journal.phase == MovePhase::UnlinkingSource
         && verify_destinations(&ctx, &journal.files).is_ok()
     {
-        cleanup_side(&ctx, source_dir, journal, true)?;
+        roll_forward(&ctx, journal)?;
         Ok(JournalRecovery::RolledForward {
             files: journal.files.len(),
         })
     } else {
-        // Legacy journals carry no created flag: treat every destination as pre-existing.
-        rollback_destinations(&ctx, journal, &[])?;
+        // The journal cannot tell which files this move created or which per-run stage and
+        // backup names it used, so rollback unlinks nothing (legacy journals included): a
+        // crash-orphaned stage or backup is left for the user rather than risk their data.
+        settle_journal(&ctx, journal, true)?;
         Ok(JournalRecovery::RolledBack {
             files: journal.files.len(),
         })
@@ -163,39 +165,50 @@ pub(super) fn verify_destinations(
     Ok(())
 }
 
-pub(super) fn cleanup_side(
-    ctx: &MoveCtx<'_>,
-    root: &ConfinedDir,
-    journal: &MoveJournal,
-    unlink_src: bool,
-) -> Result<(), RelocateError> {
-    let paths: Vec<PathBuf> = journal
-        .files
-        .iter()
-        .map(|f| {
-            if unlink_src {
-                &f.source
-            } else {
-                &f.destination
-            }
-            .clone()
-        })
-        .collect();
-    for rel in &paths {
+/// Finishes a verified move: unlinks the sources, then the journal.
+pub(super) fn roll_forward(ctx: &MoveCtx<'_>, journal: &MoveJournal) -> Result<(), RelocateError> {
+    let sources: Vec<PathBuf> = journal.files.iter().map(|f| f.source.clone()).collect();
+    for rel in &sources {
         let (parents, leaf) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
         if let Some(parent) =
-            open_parent(root, &parents, ctx.profile, false).map_err(|e| ctx.err(rel, e))?
+            open_parent(ctx.src_dir, &parents, ctx.profile, false).map_err(|e| ctx.err(rel, e))?
         {
-            match parent.unlink(leaf) {
-                Ok(()) => {}
-                Err(err) if is_errno(&err, Errno::ENOENT) => {}
-                Err(err) => return Err(ctx.err(rel, err)),
-            }
+            optional(parent.unlink(leaf)).map_err(|e| ctx.err(rel, e))?;
         }
     }
-    prune_empty_dirs(root, &paths, ctx.profile);
-    if unlink_src {
-        root.sync_dir().map_err(|e| ctx.root_err(e))?;
+    prune_empty_dirs(ctx.src_dir, &sources, ctx.profile);
+    ctx.src_dir.sync_dir().map_err(|e| ctx.root_err(e))?;
+    settle_journal(ctx, journal, true)
+}
+
+/// Fsyncs each unique destination parent directory once.
+pub(super) fn sync_dst_parents(
+    ctx: &MoveCtx<'_>,
+    files: &[MoveFileEntry],
+) -> Result<(), RelocateError> {
+    let mut unique = BTreeMap::new();
+    for entry in files {
+        let rel = &entry.destination;
+        let (parents, _) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
+        unique.entry(parents).or_insert(rel);
+    }
+    for (parents, rel) in unique {
+        let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
+            .map_err(|e| ctx.err(rel, e))?
+            .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
+        dir.sync_dir().map_err(|e| ctx.err(rel, e))?;
+    }
+    Ok(())
+}
+
+/// Removes the journal once every step worked; otherwise keeps it for the next boot.
+pub(super) fn settle_journal(
+    ctx: &MoveCtx<'_>,
+    journal: &MoveJournal,
+    clean: bool,
+) -> Result<(), RelocateError> {
+    if !clean {
+        return Err(ctx.root_err(EngineError::Io(Errno::EIO.into())));
     }
     match ctx.cfg_dir.unlink(journal.file_name()) {
         Ok(()) => ctx.cfg_dir.sync_dir().map_err(|e| ctx.root_err(e)),
@@ -204,76 +217,45 @@ pub(super) fn cleanup_side(
     }
 }
 
-/// `name` with `suffix` appended to its final component (sibling staging/backup name).
-pub(super) fn sibling(name: &Path, suffix: &str) -> PathBuf {
-    let mut leaf: OsString = name.file_name().unwrap_or_default().to_owned();
-    leaf.push(suffix);
-    name.with_file_name(leaf)
-}
-
-pub(super) const STAGE_SUFFIX: &str = ".tr-reloc.tmp";
-const BACKUP_SUFFIX: &str = ".tr-reloc.bak";
-
-/// Undoes a failed copy: unlinks staging files, then only destinations this run `created`.
-pub(super) fn rollback_destinations(
+pub(super) fn with_dst_parent<T>(
     ctx: &MoveCtx<'_>,
-    journal: &MoveJournal,
-    created: &[PathBuf],
-) -> Result<(), RelocateError> {
-    for entry in &journal.files {
-        let rel = sibling(&entry.destination, STAGE_SUFFIX);
-        let (parents, leaf) = split_rel_path(&rel).map_err(|e| ctx.err(&rel, e))?;
-        if let Some(parent) =
-            open_parent(ctx.dst_dir, &parents, ctx.profile, false).map_err(|e| ctx.err(&rel, e))?
-        {
-            match parent.unlink(leaf) {
-                Ok(()) => {}
-                Err(err) if is_errno(&err, Errno::ENOENT) => {}
-                Err(err) => return Err(ctx.err(&rel, err)),
-            }
+    rel: &Path,
+    op: impl FnOnce(&ConfinedDir, &OsStr) -> Result<T, EngineError>,
+) -> Result<T, RelocateError> {
+    let (parents, leaf) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
+    let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
+        .map_err(|e| ctx.err(rel, e))?
+        .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
+    op(&dir, leaf).map_err(|e| ctx.err(rel, e))
+}
+
+/// Logging wrapper for undo steps: `false` when the step did not complete.
+pub(super) fn with_parent(
+    ctx: &MoveCtx<'_>,
+    rel: &Path,
+    op: impl FnOnce(&ConfinedDir, &OsStr) -> Result<bool, EngineError>,
+) -> bool {
+    with_dst_parent(ctx, rel, op).unwrap_or_else(|err| {
+        log::warn!("Relocate cleanup step failed: {err}");
+        false
+    })
+}
+
+pub(super) type Renamed<'a> = (ConfinedDir, ConfinedDir, &'a OsStr, Option<OsString>);
+
+pub(super) fn drop_backups(renamed: &[Renamed<'_>]) {
+    for (_, dst_parent, leaf, backup) in renamed {
+        settle_backup(dst_parent, leaf, backup.as_ref(), false);
+    }
+}
+
+/// Best-effort: moves renamed entries back to source (newest first) and restores replaced files.
+pub(super) fn rollback_renames(renamed: Vec<Renamed<'_>>) {
+    for (src_parent, dst_parent, leaf, backup) in renamed.into_iter().rev() {
+        if let Err(err) = dst_parent.rename_to(leaf, &src_parent, leaf) {
+            log::warn!("Rollback of relocated file failed: {err}");
         }
-    }
-    let mut owned = journal.clone();
-    owned.files.retain(|f| created.contains(&f.destination));
-    cleanup_side(ctx, ctx.dst_dir, &owned, false)
-}
-
-/// Moves an unrelated regular file at `leaf` aside so a rename cannot destroy it.
-pub(super) fn stash_existing(
-    dir: &ConfinedDir,
-    leaf: &OsStr,
-    profile: PrivacyProfile,
-) -> Result<Option<OsString>, EngineError> {
-    let Some(stat) = stat_opt(dir, leaf, profile)? else {
-        return Ok(None);
-    };
-    if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG {
-        return Ok(None);
-    }
-    let backup = sibling(Path::new(leaf), BACKUP_SUFFIX).into_os_string();
-    if stat_opt(dir, &backup, profile)?.is_some() {
-        // A leftover backup holds earlier user bytes; never overwrite it.
-        return Err(EngineError::Io(Errno::EEXIST.into()));
-    }
-    dir.rename_to(leaf, dir, &backup)?;
-    Ok(Some(backup))
-}
-
-/// Puts a stashed file back at `leaf` (`restore`) or drops it after a successful move.
-pub(super) fn settle_backup(
-    dir: &ConfinedDir,
-    leaf: &OsStr,
-    backup: Option<&OsString>,
-    restore: bool,
-) {
-    let Some(backup) = backup else { return };
-    let res = if restore {
-        dir.rename_to(backup, dir, leaf)
-    } else {
-        dir.unlink(backup)
-    };
-    if let Err(err) = res {
-        log::warn!("Settling backup of replaced destination failed: {err}");
+        settle_backup(&dst_parent, leaf, backup.as_ref(), true);
     }
 }
 

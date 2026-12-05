@@ -1,22 +1,22 @@
 #![allow(clippy::disallowed_methods)]
 //! Confined same-filesystem rename and journaled cross-filesystem relocation.
 
-use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind, Read, Write};
+use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
 
 use super::cache::{BlockCache, BlockPool, BlockStorage};
-use super::confined_fs::{ConfinedDir, FileOpenOptions};
+use super::confined_fs::FileOpenOptions;
 use super::relocate_fs::{
-    MoveCtx, is_errno, open_parent, prune_empty_dirs, reloc_err, split_rel_path, stat_opt,
+    MoveCtx, is_errno, open_parent, prune_empty_dirs, reloc_err, reloc_names, settle_backup,
+    split_rel_path, stash_existing,
 };
 use super::relocate_journal::{
-    STAGE_SUFFIX, cleanup_side, rollback_destinations, settle_backup, sibling, stash_existing,
-    verify_destinations, write_journal,
+    drop_backups, roll_forward, rollback_renames, settle_journal, sync_dst_parents,
+    verify_destinations, with_dst_parent, with_parent, write_journal,
 };
 use super::{MoveFileEntry, MoveJournal, MovePhase};
 
@@ -24,8 +24,6 @@ pub use super::relocate_fs::{RelocateError, RelocateOutcome, RelocateRequest};
 pub use super::relocate_journal::{
     JournalRecovery, encode_journal, parse_journal, read_journal_file, recover_journal,
 };
-
-const COPY_BUF_SIZE: usize = 1024 * 1024;
 
 /// Flushes cached blocks, evicts open file descriptors, and relocates torrent files.
 pub fn relocate_torrent(
@@ -59,7 +57,7 @@ pub fn relocate_files(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, Relo
         let Some((src_parent, dst_parent, leaf, _)) = ctx.prepare_pair(rel)? else {
             continue;
         };
-        let backup = match stash_existing(&dst_parent, leaf, ctx.profile) {
+        let backup = match stash_existing(&dst_parent, leaf) {
             Ok(backup) => backup,
             Err(err) => {
                 rollback_renames(renamed);
@@ -77,17 +75,24 @@ pub fn relocate_files(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, Relo
                     files: req.files.get(idx..).unwrap_or_default(),
                     ..*req
                 };
-                return match relocate_cross_fs(&tail)? {
-                    RelocateOutcome::SameParent => Ok(RelocateOutcome::Moved {
-                        files_moved: moved,
-                        cross_fs: false,
-                    }),
-                    RelocateOutcome::Moved { files_moved, .. } => {
+                return match relocate_cross_fs(&tail) {
+                    Ok(RelocateOutcome::Moved { files_moved, .. }) => {
                         drop_backups(&renamed);
                         Ok(RelocateOutcome::Moved {
                             files_moved: moved + files_moved,
                             cross_fs: true,
                         })
+                    }
+                    Ok(RelocateOutcome::SameParent) => {
+                        drop_backups(&renamed);
+                        Ok(RelocateOutcome::Moved {
+                            files_moved: moved,
+                            cross_fs: false,
+                        })
+                    }
+                    Err(err) => {
+                        rollback_renames(renamed);
+                        Err(err)
                     }
                 };
             }
@@ -140,48 +145,31 @@ pub fn relocate_cross_fs(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, R
 
 type Persist<'a> = dyn FnMut(&MoveCtx<'_>, &MoveJournal) -> Result<(), RelocateError> + 'a;
 
-/// Drives the copy/verify/unlink phases, persisting the journal through `persist`.
+/// Drives the stage/commit/verify/unlink phases, persisting the journal through `persist`.
 fn run_cross_fs(
     ctx: &MoveCtx<'_>,
     mut journal: MoveJournal,
     persist: &mut Persist<'_>,
 ) -> Result<RelocateOutcome, RelocateError> {
     persist(ctx, &journal)?;
-
-    let mut buf = vec![0u8; COPY_BUF_SIZE];
-    let mut created: Vec<PathBuf> = Vec::new();
-    for entry in &journal.files {
-        match copy_entry(ctx, entry, &mut buf) {
-            Ok(true) => created.push(entry.destination.clone()),
-            Ok(false) => {}
-            Err(err) => {
-                let _ = rollback_destinations(ctx, &journal, &created);
-                return Err(err);
-            }
+    let mut placement = Placement::default();
+    if let Err(err) = place_and_verify(ctx, &mut journal, &mut placement, persist) {
+        let (created, clean) = placement.undo(ctx);
+        prune_empty_dirs(ctx.dst_dir, &created, ctx.profile);
+        if let Err(keep) = settle_journal(ctx, &journal, clean) {
+            log::warn!("Relocate rollback incomplete; journal kept: {keep}");
         }
-    }
-    if let Err(err) = sync_dst_parents(ctx, &journal.files) {
-        let _ = rollback_destinations(ctx, &journal, &created);
         return Err(err);
     }
-    journal.phase = MovePhase::Verifying;
-    if let Err(err) = persist(ctx, &journal) {
-        let _ = rollback_destinations(ctx, &journal, &created);
-        return Err(err);
-    }
-    if let Err(err) = verify_destinations(ctx, &journal.files) {
-        let _ = rollback_destinations(ctx, &journal, &created);
-        return Err(err);
-    }
-    journal.phase = MovePhase::UnlinkingSource;
-    if let Err(err) = persist(ctx, &journal) {
-        let _ = rollback_destinations(ctx, &journal, &created);
-        return Err(err);
-    }
-    if let Err(err) = cleanup_side(ctx, ctx.src_dir, &journal, true) {
+    if let Err(err) = roll_forward(ctx, &journal) {
         // Data is already complete and verified at the destination; a failed source unlink
-        // leaves a leftover copy but must not fail the move.
+        // leaves a leftover copy (and the journal, for boot recovery) but must not fail the move.
         log::warn!("Relocated files verified; source cleanup failed: {err}");
+    }
+    for (rel, backup) in &placement.committed {
+        with_parent(ctx, rel, |dir, leaf| {
+            Ok(settle_backup(dir, leaf, backup.as_ref(), false))
+        });
     }
     Ok(RelocateOutcome::Moved {
         files_moved: journal.files.len(),
@@ -189,109 +177,117 @@ fn run_cross_fs(
     })
 }
 
-type Renamed<'a> = (ConfinedDir, ConfinedDir, &'a OsStr, Option<OsString>);
-
-fn drop_backups(renamed: &[Renamed<'_>]) {
-    for (_, dst_parent, leaf, backup) in renamed {
-        settle_backup(dst_parent, leaf, backup.as_ref(), false);
+/// Phase 1 stages and verifies every copy without touching a destination path; phase 2
+/// renames the stages into place, then the destinations are verified again.
+fn place_and_verify(
+    ctx: &MoveCtx<'_>,
+    journal: &mut MoveJournal,
+    placement: &mut Placement,
+    persist: &mut Persist<'_>,
+) -> Result<(), RelocateError> {
+    for entry in &journal.files {
+        placement.stage(ctx, entry)?;
     }
+    sync_dst_parents(ctx, &journal.files)?;
+    placement.commit(ctx)?;
+    sync_dst_parents(ctx, &journal.files)?;
+    journal.phase = MovePhase::Verifying;
+    persist(ctx, journal)?;
+    verify_destinations(ctx, &journal.files)?;
+    journal.phase = MovePhase::UnlinkingSource;
+    persist(ctx, journal)
 }
 
-/// Best-effort: moves renamed entries back to source (newest first) and restores replaced files.
-fn rollback_renames(renamed: Vec<Renamed<'_>>) {
-    for (src_parent, dst_parent, leaf, backup) in renamed.into_iter().rev() {
-        if let Err(err) = dst_parent.rename_to(leaf, &src_parent, leaf) {
-            log::warn!("Rollback of relocated file failed: {err}");
-        }
-        settle_backup(&dst_parent, leaf, backup.as_ref(), true);
-    }
+/// What a cross-filesystem move has put at the destination so far.
+#[derive(Default)]
+struct Placement {
+    /// Destinations with the exact stage leaf this run created and has not committed yet.
+    staged: Vec<(PathBuf, OsString)>,
+    /// Committed destinations with the backup leaf of the file each replaced, if any.
+    committed: Vec<(PathBuf, Option<OsString>)>,
 }
 
-/// Fsyncs each unique destination parent directory once, after all files are copied.
-fn sync_dst_parents(ctx: &MoveCtx<'_>, files: &[MoveFileEntry]) -> Result<(), RelocateError> {
-    let mut unique = BTreeMap::new();
-    for entry in files {
-        let rel = &entry.destination;
-        let (parents, _) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
-        unique.entry(parents).or_insert(rel);
-    }
-    for (parents, rel) in unique {
-        let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
+impl Placement {
+    fn stage(&mut self, ctx: &MoveCtx<'_>, entry: &MoveFileEntry) -> Result<(), RelocateError> {
+        let rel = &entry.source;
+        let read = FileOpenOptions::new(OFlag::O_RDONLY, 0);
+        let (mut src_file, _) =
+            (ctx.src_dir.open_file(rel, read, ctx.profile)).map_err(|e| ctx.err(rel, e))?;
+        let (parents, leaf) = split_rel_path(&entry.destination).map_err(|e| ctx.err(rel, e))?;
+        let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, true)
             .map_err(|e| ctx.err(rel, e))?
             .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
-        dir.sync_dir().map_err(|e| ctx.err(rel, e))?;
-    }
-    Ok(())
-}
-
-fn copy_entry(
-    ctx: &MoveCtx<'_>,
-    entry: &MoveFileEntry,
-    buf: &mut [u8],
-) -> Result<bool, RelocateError> {
-    let rel = &entry.source;
-    let (mut src_file, _) = ctx
-        .src_dir
-        .open_file(
-            &entry.source,
-            FileOpenOptions::new(OFlag::O_RDONLY, 0),
-            ctx.profile,
-        )
-        .map_err(|e| ctx.err(rel, e))?;
-    let (parents, leaf) = split_rel_path(&entry.destination).map_err(|e| ctx.err(rel, e))?;
-    let dst_parent = open_parent(ctx.dst_dir, &parents, ctx.profile, true)
-        .map_err(|e| ctx.err(rel, e))?
-        .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
-    // Stage beside the destination so a failed copy never touches a pre-existing file.
-    let stage = sibling(&entry.destination, STAGE_SUFFIX);
-    let stage_leaf = stage.file_name().unwrap_or_default();
-    match dst_parent.unlink(stage_leaf) {
-        Ok(()) => {}
-        Err(err) if is_errno(&err, Errno::ENOENT) => {}
-        Err(err) => return Err(ctx.err(rel, err)),
-    }
-    let dst_opts = FileOpenOptions::new(OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL, 0o666);
-    let (mut dst_file, _) = ctx
-        .dst_dir
-        .open_file(&stage, dst_opts, ctx.profile)
-        .map_err(|e| ctx.err(rel, e))?;
-
-    let mut copied = 0u64;
-    loop {
-        let count = match src_file.read(buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-            Err(e) => return Err(ctx.err(rel, e.into())),
-        };
-        let mut slice = buf
-            .get(..count)
-            .ok_or_else(|| ctx.errno(rel, Errno::EINVAL))?;
-        while !slice.is_empty() {
-            match dst_file.write(slice) {
-                Ok(0) => return Err(ctx.err(rel, io::Error::from(ErrorKind::WriteZero).into())),
-                Ok(n) => {
-                    slice = slice
-                        .get(n..)
-                        .ok_or_else(|| ctx.errno(rel, Errno::EINVAL))?
+        let write = FileOpenOptions::new(OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL, 0o666);
+        let mut created = None;
+        for name in reloc_names(leaf, "tmp") {
+            match dir.open_file(&name, write, ctx.profile) {
+                Ok((file, _)) => {
+                    created = Some(file);
+                    self.staged.push((entry.destination.clone(), name));
+                    break;
                 }
-                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-                Err(e) => return Err(ctx.err(rel, e.into())),
+                Err(err) if is_errno(&err, Errno::EEXIST) => {}
+                Err(err) => return Err(ctx.err(rel, err)),
             }
         }
-        copied += count as u64;
+        let mut dst_file = created.ok_or_else(|| ctx.errno(rel, Errno::EEXIST))?;
+        let copied = io::copy(&mut src_file, &mut dst_file).map_err(|e| ctx.err(rel, e.into()))?;
+        dst_file.sync_all().map_err(|e| ctx.err(rel, e.into()))?;
+        let staged_len = dst_file
+            .metadata()
+            .map_err(|e| ctx.err(rel, e.into()))?
+            .len();
+        if copied != entry.expected_len || staged_len != entry.expected_len {
+            return Err(ctx.errno(rel, Errno::EIO));
+        }
+        Ok(())
     }
-    if copied != entry.expected_len {
-        return Err(ctx.errno(rel, Errno::EIO));
+
+    /// Renames every stage into place, stashing whatever each one replaces.
+    fn commit(&mut self, ctx: &MoveCtx<'_>) -> Result<(), RelocateError> {
+        let mut pending = std::mem::take(&mut self.staged).into_iter();
+        while let Some((rel, stage)) = pending.next() {
+            let res = with_dst_parent(ctx, &rel, |dir, leaf| {
+                let backup = stash_existing(dir, leaf)?;
+                match dir.rename_to(&stage, dir, leaf) {
+                    Ok(()) => Ok(backup),
+                    Err(err) => {
+                        settle_backup(dir, leaf, backup.as_ref(), true);
+                        Err(err)
+                    }
+                }
+            });
+            match res {
+                Ok(backup) => self.committed.push((rel, backup)),
+                Err(err) => {
+                    self.staged.push((rel, stage));
+                    self.staged.extend(pending);
+                    return Err(err);
+                }
+            }
+        }
+        Ok(())
     }
-    dst_file.sync_all().map_err(|e| ctx.err(rel, e.into()))?;
-    let created = stat_opt(&dst_parent, leaf, ctx.profile)
-        .map_err(|e| ctx.err(rel, e))?
-        .is_none();
-    dst_parent
-        .rename_to(stage_leaf, &dst_parent, leaf)
-        .map_err(|e| ctx.err(rel, e))?;
-    Ok(created)
+
+    /// Best-effort undo, newest first: restores stashed files and unlinks only this run's
+    /// stages and the destinations it created. Returns those created paths and whether all worked.
+    fn undo(self, ctx: &MoveCtx<'_>) -> (Vec<PathBuf>, bool) {
+        let mut clean = true;
+        let mut created = Vec::new();
+        for (rel, backup) in self.committed.into_iter().rev() {
+            clean &= with_parent(ctx, &rel, |dir, leaf| match &backup {
+                Some(_) => Ok(settle_backup(dir, leaf, backup.as_ref(), true)),
+                None => dir.unlink(leaf).map(|()| true),
+            });
+            if backup.is_none() {
+                created.push(rel);
+            }
+        }
+        for (rel, stage) in self.staged {
+            clean &= with_parent(ctx, &rel, |dir, _| dir.unlink(&stage).map(|()| true));
+        }
+        (created, clean)
+    }
 }
 
 #[cfg(test)]
