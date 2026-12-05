@@ -39,13 +39,13 @@ where
         drop(sender);
         let mut results = Vec::with_capacity(len);
         for _ in 0..len {
-            let (index, result) = receiver
+            let result = receiver
                 .recv()
                 .map_err(|_| crate::HarnessError::Argument("RPC worker stopped".into()))?;
-            results.push((index, result?));
+            results.push(result);
         }
         results.sort_by_key(|(index, _)| *index);
-        Ok(results.into_iter().map(|(_, result)| result).collect())
+        results.into_iter().map(|(_, result)| result).collect()
     })
 }
 
