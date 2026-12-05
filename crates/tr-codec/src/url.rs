@@ -183,27 +183,43 @@ pub fn tracker_log_name(url: &str) -> String {
         .filter(|&c| !((c as u32) < 0x20 || (c as u32) == 0x7f))
         .collect();
     let clean = clean.trim_matches(' ');
-    let Some((raw_scheme, after_scheme)) = clean.split_once("://") else {
+    let Some((raw_scheme, rest)) = clean.split_once("://") else {
         return "<redacted-url>".into();
     };
     let scheme = raw_scheme.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
-    let valid_scheme = scheme
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
-    if scheme.is_empty() || !valid_scheme {
+    if scheme.is_empty()
+        || !scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
         return "<redacted-url>".into();
     }
 
-    // Strip any userinfo up to the last '@' before trimming path/query/fragment so
-    // passwords containing '/', '?', or '#' cannot truncate before '@'.
-    let after_at = after_scheme
-        .rsplit_once('@')
-        .map_or(after_scheme, |(_, host)| host);
-    let authority = after_at.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.is_empty() {
-        return "<redacted-url>".into();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    if !valid_log_authority(authority) {
+        return format!("{scheme}://<redacted>");
     }
     format!("{scheme}://{authority}")
+}
+
+fn valid_log_authority(auth: &str) -> bool {
+    let port_ok = |p: &str| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
+    if let Some(rest) = auth.strip_prefix('[') {
+        let Some((inner, tail)) = rest.split_once(']') else {
+            return false;
+        };
+        return parse_ipv6(inner).is_ok()
+            && (tail.is_empty() || tail.strip_prefix(':').is_some_and(port_ok));
+    }
+    if auth.contains(['[', ']']) {
+        return false;
+    }
+    let (host, port) = auth
+        .split_once(':')
+        .map_or((auth, None), |(h, p)| (h, Some(p)));
+    let host_ok = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    !host.is_empty() && host.bytes().all(host_ok) && port.is_none_or(port_ok)
 }
 
 pub fn query_entries(query: &str) -> Vec<(&str, &str)> {
@@ -217,15 +233,6 @@ pub fn query_entries(query: &str) -> Vec<(&str, &str)> {
     out
 }
 
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
 pub fn percent_decode(input: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
     let mut bytes = input.as_bytes();
@@ -233,9 +240,10 @@ pub fn percent_decode(input: &str) -> Vec<u8> {
         if first == b'%'
             && let Some((&hi, after_hi)) = rest.split_first()
             && let Some((&lo, after_lo)) = after_hi.split_first()
-            && let (Some(h), Some(l)) = (hex_val(hi), hex_val(lo))
+            && let (Some(h), Some(l)) = (char::from(hi).to_digit(16), char::from(lo).to_digit(16))
+            && let Ok(byte) = u8::try_from((h << 4) | l)
         {
-            out.push((h << 4) | l);
+            out.push(byte);
             bytes = after_lo;
             continue;
         }
@@ -268,22 +276,20 @@ mod tests {
         let out = tracker_log_name("https://u:p@t.test:8080/secretpasskey/announce?passkey=x");
         assert_eq!(out, "https://t.test:8080");
         assert!(!out.contains("secret") && !out.contains("passkey"));
-        assert_eq!(
-            tracker_log_name("https://user:p/a?ss@t.test/announce"),
-            "https://t.test"
-        );
-        assert_eq!(
-            tracker_log_name("https://user:123@t.test/announce"),
-            "https://t.test"
-        );
-        assert_eq!(
-            tracker_log_name("'https://u:p@t.test/secret"),
-            "https://t.test"
-        );
-        assert_eq!(tracker_log_name("123://t.test/secret"), "<redacted-url>");
-        assert_eq!(
-            tracker_log_name("bad scheme://t.test/secret"),
-            "<redacted-url>"
-        );
+        for (input, want) in [
+            ("https://u:p/ass@t.test/k", "https://<redacted>"),
+            ("https://user:p/a?ss@t.test/announce", "https://<redacted>"),
+            ("https://t.test/a?k=1@secret", "https://t.test:443"),
+            ("'https://t.test/a?k=1@secret", "https://t.test"),
+            ("https://u:p@host/a@b", "https://host"),
+            ("https://user:123@t.test/announce", "https://t.test"),
+            ("'https://u:p@t.test/secret", "https://t.test"),
+            ("https://u:p@[::1]:8080/a@b", "https://[::1]:8080"),
+            ("https://[::1/a@b", "https://<redacted>"),
+            ("123://t.test/secret", "<redacted-url>"),
+            ("bad scheme://t.test/secret", "<redacted-url>"),
+        ] {
+            assert_eq!(tracker_log_name(input), want, "{input}");
+        }
     }
 }

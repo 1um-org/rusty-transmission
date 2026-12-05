@@ -170,6 +170,7 @@ fn log_ring_strips_escape_sequences_redacts_secrets_and_preserves_peer_ids()
         "stored {a94a8fe5ccb19ba61c4c0873d391e987982fbbd3salt",
         "tracker https://user:pass@example.test/announce?passkey=abc#fragment",
         "tracker https://example.test/announce?passkey=abc#fragment",
+        "passkey = abc",
         "one\x1b]8;;https://secret.example\x07two",
     ] {
         log_at(&ring, Level::Info, 2, message);
@@ -194,6 +195,7 @@ fn log_ring_strips_escape_sequences_redacts_secrets_and_preserves_peer_ids()
             "[redacted]",
             "tracker https://example.test",
             "tracker https://example.test:443",
+            "[redacted] = [redacted]",
             "onetwo"
         ]
     );

@@ -111,6 +111,7 @@ fn hash_mismatch_resets_size_so_valid_metadata_of_another_size_succeeds() -> Tes
     assert!(MagnetDownload::new(magnet(hash), 0).is_err());
     dl.reset()?;
     assert_eq!(dl.percent(), 0.0);
+    assert_eq!(dl.next_request(1_000), Some(0));
     assert!(dl.finish(&mut entry, &dir).is_err());
     assert!(entry.torrent.has_metadata());
     Ok(())

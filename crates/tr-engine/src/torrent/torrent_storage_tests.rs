@@ -7,9 +7,7 @@ use tr_codec::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
 
 use crate::disk::cache::{BlockCache, BlockPool, TorrentDiskIo};
 use crate::disk::open_files::OpenFiles;
-use crate::disk::relocate::{
-    RelocateError, RelocateOutcome as Out, RelocateRequest, relocate_torrent,
-};
+use crate::disk::relocate::{RelocateOutcome as Out, RelocateRequest, relocate_torrent};
 use crate::disk::{ConfinedDir, MoveJournal, MovePhase};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::{EnvMode, PrivacyProfile, StorageRoots};
@@ -187,12 +185,33 @@ fn file_entry(id: u64, dir: &Path, inc: Option<&Path>) -> Result<TorrentEntry, T
     Ok(TorrentEntry::new(t, dl, inc, 1))
 }
 
-fn finish_reloc(
+fn try_move(
     mut entry: TorrentEntry,
-    (src, dst): (&Path, &Path),
-    res: Result<Out, EngineError>,
+    (src, dst, cfg): (&Path, &Path, &Path),
+    file: &str,
+    profile: PrivacyProfile,
     now: i64,
 ) -> Result<(TorrentEntry, Result<DiskAction, TorrentError>), Box<dyn std::error::Error>> {
+    let open = |p| ConfinedDir::open_root(p, profile);
+    let (src_d, dst_d, cfg_d) = (open(src)?, open(dst)?, open(cfg)?);
+    let found = find_file(&src_d, Path::new(file), profile)?.ok_or("missing file")?;
+    let (mut cache, mut pool, mut files) = (BlockCache::new(0), BlockPool::new(), OpenFiles::new());
+    let mut io = TorrentDiskIo {
+        open_files: &mut files,
+        resolve: |_| None,
+    };
+    let files_list = [found];
+    let req = RelocateRequest {
+        info_hash: entry.torrent.info_hash,
+        source_root_path: src,
+        destination_root_path: dst,
+        source_dir: &src_d,
+        destination_dir: &dst_d,
+        config_dir: &cfg_d,
+        files: &files_list,
+        profile,
+    };
+    let result = relocate_torrent(entry.torrent.id.0, &mut cache, &mut pool, &mut io, &req);
     let journal = MoveJournal {
         info_hash: entry.torrent.info_hash,
         source_root: src.to_path_buf(),
@@ -204,13 +223,6 @@ fn finish_reloc(
     entry.torrent.state = TorrentState::Relocating(journal.clone());
     let mut lc = TorrentLifecycle::default();
     lc.torrents.insert(id, entry);
-    let mut files = OpenFiles::new();
-    let result = res.map_err(|source| RelocateError {
-        src: src.into(),
-        dst: dst.into(),
-        errno: None,
-        source,
-    });
     let job = DiskCompletion::Relocate(Box::new(MoveCompletion {
         journal,
         previous,
@@ -220,47 +232,23 @@ fn finish_reloc(
     Ok((lc.torrents.remove(&id).ok_or("missing torrent entry")?, out))
 }
 
-fn run_move(
-    (id, now): (u64, i64),
-    (src, dst, cfg): (&TempDir, &TempDir, &TempDir),
-    file: &str,
-) -> Result<(TorrentEntry, Out), Box<dyn std::error::Error>> {
-    let entry = file_entry(id, &src.0, None)?;
-    let (src_d, dst_d, cfg_d) = (src.dir()?, dst.dir()?, cfg.dir()?);
-    let found = find_file(&src_d, Path::new(file), COMPAT)?.ok_or("missing file")?;
-    let (mut cache, mut pool, mut files) = (BlockCache::new(0), BlockPool::new(), OpenFiles::new());
-    let mut io = TorrentDiskIo {
-        open_files: &mut files,
-        resolve: |_| None,
-    };
-    let files_list = [found];
-    let req = RelocateRequest {
-        info_hash: entry.torrent.info_hash,
-        source_root_path: &src.0,
-        destination_root_path: &dst.0,
-        source_dir: &src_d,
-        destination_dir: &dst_d,
-        config_dir: &cfg_d,
-        files: &files_list,
-        profile: COMPAT,
-    };
-    let out = relocate_torrent(id, &mut cache, &mut pool, &mut io, &req)?;
-    let (entry, res) = finish_reloc(entry, (&src.0, &dst.0), Ok(out), now)?;
-    let DiskAction::Relocated(out) = res? else {
-        return Err("expected relocated".into());
-    };
-    Ok((entry, out))
-}
-
 #[test]
 fn set_location_moves_partial_data_and_updates_resume_root() -> TestResult {
     let td = TempDir::new;
     let (old, new, cfg) = (td("b5-src")?, td("b5-dst")?, td("b5-cfg")?);
     fs::write(old.0.join("file.part"), b"data")?;
     let roots = StorageRoots::new(&old.0, None, None, &EnvMode::default())?;
-    let esc = roots.validate(&new.0);
-    assert!(matches!(esc, Err(EngineError::PathEscape(_))));
-    let (entry, out) = run_move((1, 2), (&old, &new, &cfg), "file")?;
+    assert!(PrivacyProfile::VpnStrict.is_strict());
+    let esc = roots.validate(&new.0).map_err(TorrentError::from);
+    assert!(matches!(
+        esc,
+        Err(TorrentError::Storage(EngineError::PathEscape(_)))
+    ));
+    let entry = file_entry(1, &old.0, None)?;
+    let (entry, res) = try_move(entry, (&old.0, &new.0, &cfg.0), "file", COMPAT, 2)?;
+    let DiskAction::Relocated(out) = res? else {
+        return Err("expected relocated".into());
+    };
     let want = Out::Moved {
         files_moved: 1,
         cross_fs: false,
@@ -277,21 +265,29 @@ fn set_location_moves_partial_data_and_updates_resume_root() -> TestResult {
 #[test]
 fn set_location_same_dir_no_move_and_failure_preserve_dirs() -> TestResult {
     let td = TempDir::new;
-    let (old, inc, cfg) = (td("b5-l-old")?, td("b5-l-inc")?, td("b5-l-cfg")?);
+    let (old, inc, new, cfg) = (td("b5-o")?, td("b5-i")?, td("b5-n")?, td("b5-c")?);
     fs::write(inc.0.join("file.part"), b"data")?;
-    let entry = file_entry(1, &old.0, Some(&inc.0))?;
-    assert_eq!(refresh_current_dir(&entry, COMPAT)?, Some(inc.0.clone()));
-    let blocker = cfg.0.join("not-a-dir");
-    fs::write(&blocker, b"x")?;
-    let err = ConfinedDir::open_root(&blocker, COMPAT).err().ok_or("e")?;
-    let (entry, res) = finish_reloc(entry, (&inc.0, &blocker), Err(err), 3)?;
-    assert!(res.is_err() && entry.flags.local_error.is_some());
-    assert_eq!(entry.resume.download_dir.as_deref(), old.0.to_str());
+    let mut entry = file_entry(1, &old.0, Some(&inc.0))?;
+    // move_data = false: update download_dir without moving or clearing incomplete_dir.
+    entry.resume.download_dir = new.0.to_str().map(str::to_owned);
+    entry.mark_edited(2);
+    assert_eq!(entry.resume.download_dir.as_deref(), new.0.to_str());
     assert_eq!(entry.resume.incomplete_dir.as_deref(), inc.0.to_str());
+    assert_eq!(refresh_current_dir(&entry, COMPAT)?, Some(inc.0.clone()));
+
+    let blocker = cfg.0.join("fail-dst");
+    fs::create_dir_all(blocker.join("file.part"))?;
+    let (entry, res) = try_move(entry, (&inc.0, &blocker, &cfg.0), "file", COMPAT, 3)?;
+    assert!(matches!(res, Err(TorrentError::RelocateFailed(_))));
+    assert!(entry.flags.local_error.is_some());
+    assert_eq!(entry.resume.download_dir.as_deref(), new.0.to_str());
+    assert_eq!(entry.resume.incomplete_dir.as_deref(), inc.0.to_str());
+    assert!(inc.0.join("file.part").is_file());
 
     fs::write(old.0.join("file"), b"data")?;
-    let (same, out) = run_move((2, 4), (&old, &old, &cfg), "file")?;
-    assert_eq!(out, Out::SameParent);
+    let same = file_entry(2, &old.0, None)?;
+    let (same, res) = try_move(same, (&old.0, &old.0, &cfg.0), "file", COMPAT, 4)?;
+    assert!(matches!(res?, DiskAction::Relocated(Out::SameParent)));
     assert_eq!(same.resume.download_dir.as_deref(), old.0.to_str());
     assert_eq!(same.resume.incomplete_dir, None);
     Ok(())

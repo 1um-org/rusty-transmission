@@ -13,6 +13,8 @@ pub const LOG_CAPACITY: usize = 10_000;
 const MAX_REPEAT: u8 = 30;
 const REPEAT_NOTICE: &str =
     "Too many messages like this! I won't log this message anymore this session.";
+const FULL_REDACT: &str =
+    "authorization|cookie|rpc_password|rpc-password|rpc password|password:|password=";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogEntry {
@@ -83,15 +85,15 @@ impl LogRing {
 
     fn timestamp(&self) -> String {
         let now = self.0.time_override.unwrap_or_else(SystemTime::now);
-        let elapsed = match now.duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_millis() as i128,
-            Err(error) => -(error.duration().as_millis() as i128),
-        };
-        let secs = match i64::try_from(elapsed.div_euclid(1000)) {
-            Ok(secs) => secs,
-            Err(_) if elapsed.is_negative() => i64::MIN,
-            Err(_) => i64::MAX,
-        };
+        let elapsed = now.duration_since(UNIX_EPOCH).map_or_else(
+            |e| -(e.duration().as_millis() as i128),
+            |d| d.as_millis() as i128,
+        );
+        let secs = i64::try_from(elapsed.div_euclid(1000)).unwrap_or(if elapsed.is_negative() {
+            i64::MIN
+        } else {
+            i64::MAX
+        });
         let subsec = u16::try_from(elapsed.rem_euclid(1000)).unwrap_or(0);
         self.0.zone.format_log_ts(secs, subsec)
     }
@@ -140,8 +142,9 @@ impl Log for LogRing {
             message: REPEAT_NOTICE.into(),
             ..entry.clone()
         });
+        let entries = std::iter::once(entry).chain(notice);
         if queue.enabled {
-            for entry in std::iter::once(entry).chain(notice) {
+            for entry in entries {
                 if queue.entries.len() == LOG_CAPACITY {
                     queue.entries.pop_front();
                 }
@@ -149,12 +152,12 @@ impl Log for LogRing {
             }
         } else {
             drop(queue);
-            let mut stderr = io::stderr().lock();
-            for entry in std::iter::once(entry).chain(notice) {
+            let mut err = io::stderr().lock();
+            for e in entries {
                 let _ = writeln!(
-                    stderr,
+                    err,
                     "{} {} {}: {}",
-                    entry.timestamp, entry.level, entry.target, entry.message
+                    e.timestamp, e.level, e.target, e.message
                 );
             }
         }
@@ -171,58 +174,52 @@ fn sanitize(input: &str) -> String {
     while let Some(ch) = chars.next() {
         match ch {
             '\x1b' => match chars.next() {
-                Some('[') => {
-                    let _ = chars.find(|c| matches!(c, '\x40'..='\x7e'));
-                }
+                Some('[') => _ = chars.find(|c| matches!(c, '\x40'..='\x7e')),
                 Some(']' | 'P' | 'X' | '^' | '_') => skip_control_string(&mut chars),
-                Some('\x20'..='\x2f') => {
-                    let _ = chars.find(|c| !matches!(c, '\x20'..='\x2f'));
-                }
+                Some('\x20'..='\x2f') => _ = chars.find(|c| !matches!(c, '\x20'..='\x2f')),
                 _ => {}
             },
-            '\u{009b}' => {
-                let _ = chars.find(|c| matches!(c, '\x40'..='\x7e'));
-            }
-            '\u{0090}' | '\u{0098}' | '\u{009d}' | '\u{009e}' | '\u{009f}' => {
-                skip_control_string(&mut chars);
-            }
+            '\u{009b}' => _ = chars.find(|c| matches!(c, '\x40'..='\x7e')),
+            '\u{0090}' | '\u{0098}' | '\u{009d}'..='\u{009f}' => skip_control_string(&mut chars),
             ch if !ch.is_control() => text.push(ch),
             _ => {}
         }
     }
 
     let lower = text.to_ascii_lowercase();
-    if [
-        "authorization",
-        "cookie",
-        "rpc_password",
-        "rpc-password",
-        "rpc password",
-        "password:",
-        "password=",
-    ]
-    .iter()
-    .any(|name| lower.contains(name))
-        || text.split('{').skip(1).any(|tail| {
-            tail.as_bytes()
-                .get(..40)
-                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
-        })
-    {
+    let hex40 = |t: &str| {
+        t.as_bytes()
+            .get(..40)
+            .is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit))
+    };
+    if FULL_REDACT.split('|').any(|n| lower.contains(n)) || text.split('{').skip(1).any(hex40) {
         return "[redacted]".into();
     }
 
     let mut safe = String::with_capacity(text.len());
     let wrap = |c: char| matches!(c, '\'' | '"' | '(' | ')' | ',' | ';' | '[' | ']' | '.');
-    let mut redact_next = false;
+    let (mut expect_sep, mut redact_next) = (false, false);
     for token in text.split_inclusive(char::is_whitespace) {
         let trimmed = token.trim_end_matches(char::is_whitespace);
         let space = token.strip_prefix(trimmed).unwrap_or("");
-        if redact_next && !trimmed.is_empty() {
+        if !trimmed.is_empty() && redact_next {
             safe.push_str("[redacted]");
             safe.push_str(space);
             redact_next = false;
             continue;
+        }
+        if !trimmed.is_empty() && expect_sep {
+            expect_sep = false;
+            if trimmed.starts_with(['=', ':']) {
+                safe.push_str(trimmed.get(..1).unwrap_or(""));
+                if trimmed.len() == 1 {
+                    redact_next = true;
+                } else {
+                    safe.push_str("[redacted]");
+                }
+                safe.push_str(space);
+                continue;
+            }
         }
         if let Some((before_scheme, _)) = trimmed.split_once("://") {
             if has_token_secret(before_scheme) {
@@ -236,11 +233,12 @@ fn sanitize(input: &str) -> String {
             }
             safe.push_str(space);
         } else if has_token_secret(trimmed) {
-            if trimmed.ends_with(':') || trimmed.ends_with('=') {
+            if trimmed.ends_with([':', '=']) {
                 safe.push_str(trimmed);
                 redact_next = true;
             } else {
                 safe.push_str("[redacted]");
+                expect_sep = true;
             }
             safe.push_str(space);
         } else {
@@ -251,10 +249,10 @@ fn sanitize(input: &str) -> String {
 }
 
 fn has_token_secret(token: &str) -> bool {
-    let lower = token.to_ascii_lowercase();
+    let l = token.to_ascii_lowercase();
     ["passkey", "secret", "proxy_url", "proxy-url"]
         .iter()
-        .any(|name| lower.contains(name))
+        .any(|k| l.contains(k))
 }
 
 fn skip_control_string(chars: &mut std::str::Chars<'_>) {
@@ -269,31 +267,23 @@ fn skip_control_string(chars: &mut std::str::Chars<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Level, LevelFilter, Log, LogRing, Record};
+    use super::sanitize;
     #[test]
     fn redacts_passkey_secret_proxy_url_and_trims_wrapped_urls() {
-        let ring = LogRing::default();
-        ring.set_queue_enabled(true);
-        ring.set_level(LevelFilter::Info);
         for (msg, want) in [
             ("'https://t.test/secretpasskey/a'", "'https://t.test:443'"),
             ("proxy_url=socks5h://u:p@127.0.0.1:9050", "[redacted]"),
             ("PROXY-URL: http://u:p@1.1:80", "PROXY-URL: [redacted]"),
-            (
-                "a passkey=1 secret: 2 b",
-                "a [redacted] secret: [redacted] b",
-            ),
-            (
-                "t ('https://u:p@t.test:8080/p').",
-                "t ('https://t.test:8080').",
-            ),
+            ("a passkey=1 secret: 2", "a [redacted] secret: [redacted]"),
+            ("t ('https://u:p@t.test:80/p').", "t ('https://t.test:80')."),
+            ("passkey = abc", "[redacted] = [redacted]"),
+            ("secret = xyz", "[redacted] = [redacted]"),
+            ("proxy_url = http://u:p@1.1:80", "[redacted] = [redacted]"),
+            ("proxy-url = socks5://u:p@1.1:9", "[redacted] = [redacted]"),
+            ("passkey =abc", "[redacted] =[redacted]"),
+            ("passkey : xyz", "[redacted] : [redacted]"),
         ] {
-            let rec = Record::builder()
-                .level(Level::Info)
-                .args(format_args!("{msg}"))
-                .build();
-            ring.log(&rec);
-            assert_eq!(ring.drain().pop().map(|e| e.message).as_deref(), Some(want));
+            assert_eq!(sanitize(msg), want, "{msg}");
         }
     }
 }
