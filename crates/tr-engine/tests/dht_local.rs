@@ -93,7 +93,6 @@ fn config(
     bootstrap_file: &str,
 ) -> Result<DhtConfig, tr_engine::EngineError> {
     Ok(DhtConfig {
-        port,
         state_dir: ConfinedDir::open_root(path, STRICT)?,
         bootstrap_file: bootstrap_file.into(),
         bootstrap_host: String::new(),

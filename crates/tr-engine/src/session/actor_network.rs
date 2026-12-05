@@ -153,7 +153,6 @@ impl Network {
         let dht_handle = match port.filter(|_| policy.enabled().dht) {
             Some(port) => Some(DhtHandle::start(
                 DhtConfig {
-                    port,
                     bootstrap_file: PathBuf::from("dht.bootstrap"),
                     bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
                     max_nodes: 300,

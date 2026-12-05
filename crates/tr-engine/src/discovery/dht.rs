@@ -26,7 +26,6 @@ const MAX_DATAGRAM: usize = 4096;
 const DEFAULT_BOOTSTRAP: &str = "dht.transmissionbt.com";
 
 pub struct DhtConfig {
-    pub port: Port,
     /// Relative to `state_dir`. An empty path disables file-based bootstrap.
     pub bootstrap_file: PathBuf,
     /// An empty host disables DNS bootstrap. The upstream default is `dht.transmissionbt.com`.

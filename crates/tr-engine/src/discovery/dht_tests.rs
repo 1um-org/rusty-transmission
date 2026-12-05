@@ -223,7 +223,6 @@ async fn actor_filters_private_calls_and_persists_forty_verified_nodes() -> Test
     let dir = ConfinedDir::open_root(&directory.0, profile)?;
     let port = Port::new(51413)?;
     let cfg = DhtConfig {
-        port,
         bootstrap_file: PathBuf::new(),
         bootstrap_host: String::new(),
         max_nodes: MAX_NODES,

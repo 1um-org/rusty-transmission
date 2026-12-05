@@ -208,7 +208,6 @@ mod tests {
         fs::write(&state, dht_seed())?;
         let cfg = || -> Result<DhtConfig, HarnessError> {
             Ok(DhtConfig {
-                port: Port::new(6881).map_err(failure)?,
                 bootstrap_file: PathBuf::new(),
                 bootstrap_host: String::new(),
                 max_nodes: 300,

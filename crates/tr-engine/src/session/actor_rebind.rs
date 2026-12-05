@@ -245,7 +245,6 @@ impl SessionActor {
                 let addresses = policy.binds();
                 let handle = DhtHandle::start(
                     DhtConfig {
-                        port,
                         bootstrap_file: PathBuf::from("dht.bootstrap"),
                         bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
                         max_nodes: 300,
