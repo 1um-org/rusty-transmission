@@ -1,6 +1,6 @@
 //! Semantic comparisons of persisted state from independently launched daemons.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -10,9 +10,7 @@ use tr_codec::bencode::{BencValue, encode};
 use tr_codec::blocklist::parse_v3;
 use tr_codec::compat::convert_incoming;
 use tr_codec::crypto::{sha1_digest, sha256_digest, ssha1};
-use tr_codec::json::state_files::{
-    parse_bandwidth_groups, parse_queue_json, parse_settings, parse_stats_json,
-};
+use tr_codec::json::state_files as sf;
 use tr_codec::metainfo::{parse_magnet, parse_torrent};
 use tr_codec::{InfoHash, Style};
 
@@ -72,14 +70,20 @@ impl Snapshot {
     }
 
     pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
-        self.compare_mode(other, label, false)
+        self.compare_split(self, other, label, false)
     }
 
     pub(super) fn compare_cold(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
-        self.compare_mode(other, label, true)
+        self.compare_split(self, other, label, true)
     }
 
-    fn compare_mode(&self, other: &Self, label: &str, cold: bool) -> Result<(), HarnessError> {
+    pub(super) fn compare_split(
+        &self,
+        files: &Self,
+        other: &Self,
+        label: &str,
+        cold: bool,
+    ) -> Result<(), HarnessError> {
         ensure(
             self.views == other.views,
             format!(
@@ -88,20 +92,14 @@ impl Snapshot {
             ),
         )?;
         let eq = |path: &PathBuf| {
-            let (left, right) = (self.files.get(path), other.files.get(path));
+            let (left, right) = (files.files.get(path), other.files.get(path));
             if cold && path == Path::new("config/queue.json") {
                 return sorted_queue(left) == sorted_queue(right);
             }
             left == right
         };
-        let changed: Vec<_> = self
-            .files
-            .keys()
-            .chain(other.files.keys())
-            .filter(|path| !eq(path))
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let keys = files.files.keys().chain(other.files.keys());
+        let changed: BTreeSet<_> = keys.filter(|p| !eq(p)).collect();
         ensure(
             changed.is_empty(),
             format!("{label}: persisted files differ: {changed:?}"),
@@ -197,9 +195,12 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
             )?;
             Ok(digest())
         }
-        "queue.json" => Ok(format!("{:?}", parse_queue_json(bytes).map_err(failure)?)),
+        "queue.json" => Ok(format!(
+            "{:?}",
+            sf::parse_queue_json(bytes).map_err(failure)?
+        )),
         "stats.json" => {
-            let stats = parse_stats_json(bytes).map_err(failure)?;
+            let stats = sf::parse_stats_json(bytes).map_err(failure)?;
             Ok(format!(
                 "{}/{}/{}",
                 stats.files_added, stats.downloaded_bytes, stats.uploaded_bytes
@@ -207,7 +208,7 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
         }
         "bandwidth-groups.json" => Ok(format!(
             "{:?}",
-            parse_bandwidth_groups(bytes).map_err(failure)?
+            sf::parse_bandwidth_groups(bytes).map_err(failure)?
         )),
         _ if path.starts_with("config/torrents")
             && name.ends_with(".torrent")
@@ -242,7 +243,7 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
 }
 
 fn settings(bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessError> {
-    let mut value = Value::Object(parse_settings(bytes).map_err(failure)?);
+    let mut value = Value::Object(sf::parse_settings(bytes).map_err(failure)?);
     convert_incoming(&mut value, Style::Tr5);
     let password = value
         .get("rpc_password")

@@ -58,14 +58,14 @@ fn run_profile(
                 let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
                 clone_state(&dest, &dest_roundtrip)?;
                 let c = boot(env, sandbox, &dest_roundtrip, writer, strict, false)?;
-                let baseline = if writer == Target::Reference {
+                let files = if writer == Target::Reference {
                     self_boot.as_ref().unwrap_or(&b)
                 } else {
                     &b
                 };
                 let (w, r) = (tag(writer), tag(reader));
                 let label = format!("{profile} C {w}→{r}→{w}");
-                failures.extend(baseline.compare(&c, &label).err());
+                failures.extend(b.compare_split(files, &c, &label, false).err());
             } else {
                 self_boot = Some(b);
             }
