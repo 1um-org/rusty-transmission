@@ -19,6 +19,8 @@ mod cli_tests;
 mod entrypoint_tests;
 #[cfg(test)]
 mod watchdir_tests;
+#[cfg(test)]
+mod watchdir_tests_links;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DaemonError {

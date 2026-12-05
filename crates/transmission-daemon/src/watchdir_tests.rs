@@ -18,21 +18,21 @@ use crate::run::{finish_runtime, prepare};
 use crate::signals::{SignalEvent, Signals};
 use crate::watchdir::Watchdir;
 
-type TestResult<T = ()> = Result<T, Box<dyn Error>>;
-const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
-const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
+pub(crate) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+pub(crate) const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
+pub(crate) const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
 const WAIT: Duration = Duration::from_secs(3);
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=fixture";
 
-struct Fixture {
+pub(crate) struct Fixture {
     root: PathBuf,
     config: PathBuf,
-    watch: PathBuf,
+    pub(crate) watch: PathBuf,
     downloads: PathBuf,
 }
 
 impl Fixture {
-    fn new(label: &str) -> TestResult<Self> {
+    pub(crate) fn new(label: &str) -> TestResult<Self> {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let root = std::env::temp_dir()
             .canonicalize()?
@@ -51,7 +51,7 @@ impl Fixture {
         })
     }
 
-    fn config(
+    pub(crate) fn config(
         &self,
         profile: PrivacyProfile,
         force_generic: bool,
@@ -82,7 +82,7 @@ impl Fixture {
         })
     }
 
-    async fn start(&self, config: EngineConfig) -> TestResult<Engine> {
+    pub(crate) async fn start(&self, config: EngineConfig) -> TestResult<Engine> {
         let seams = EngineSeams {
             env: EnvMode::Fixed(Default::default()),
             clock: ClockMode::Manual(ManualClock::new(230_000)),
@@ -99,7 +99,7 @@ impl Drop for Fixture {
     }
 }
 
-fn torrent_bytes() -> TestResult<Vec<u8>> {
+pub(crate) fn torrent_bytes() -> TestResult<Vec<u8>> {
     Ok(makemeta(&MakemetaInput {
         name: "fixture",
         files: &[("fixture", 4)],
@@ -109,7 +109,7 @@ fn torrent_bytes() -> TestResult<Vec<u8>> {
     })?)
 }
 
-async fn close(engine: Engine) {
+pub(crate) async fn close(engine: Engine) {
     let (report, _lock) = engine.close(WAIT).await;
     assert!(report.disk_pool_drained);
     assert!(!report.timed_out);
@@ -177,29 +177,6 @@ async fn invalid_inputs_are_retried_and_trash_removes_only_completed_inputs() ->
     assert!(!path.exists());
     assert!(!fixture.watch.join("input.torrent.added").exists());
     close(engine).await;
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn both_profiles_reject_symlinked_inputs() -> TestResult {
-    for profile in [COMPAT, STRICT] {
-        let fixture = Fixture::new("links")?;
-        let target = fixture.watch.join("fixture.data");
-        let alias = fixture.watch.join("link.torrent");
-        fs::write(&target, torrent_bytes()?)?;
-        std::os::unix::fs::symlink("fixture.data", &alias)?;
-        let config = fixture.config(profile, true, false)?;
-        let engine = fixture.start(config.clone()).await?;
-        let handle = engine.handle();
-        let mut watch =
-            Watchdir::from_config(&config)?.ok_or_else(|| io::Error::other("missing watcher"))?;
-        watch.next(&handle).await?;
-        let added = fixture.watch.join("link.torrent.added");
-        assert!(alias.is_symlink());
-        assert!(!added.exists() && !added.is_symlink());
-        assert!(target.is_file());
-        close(engine).await;
-    }
     Ok(())
 }
 

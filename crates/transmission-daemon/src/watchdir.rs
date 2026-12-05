@@ -95,12 +95,23 @@ impl Watchdir {
     }
 
     async fn scan(&mut self, engine: &EngineHandle) -> Result<bool, EngineError> {
-        let entries = Dir::openat(&self.dir, ".", directory_flags(), Mode::empty())
-            .map_err(io::Error::from)?;
+        let entries = match Dir::openat(&self.dir, ".", directory_flags(), Mode::empty()) {
+            Ok(entries) => entries,
+            Err(error) => {
+                log::warn!("Watchdir scan failed, will retry: {error}");
+                return Ok(true);
+            }
+        };
         let mut retry = false;
         let mut seen = HashSet::new();
         for entry in entries {
-            let entry = entry.map_err(io::Error::from)?;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    log::warn!("Watchdir read failed, will retry: {error}");
+                    return Ok(true);
+                }
+            };
             let name = OsStr::from_bytes(entry.file_name().to_bytes());
             let Some(kind) = Input::from_name(name) else {
                 continue;
@@ -151,7 +162,10 @@ impl Watchdir {
             }
             .into());
         }
-        let flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK | OFlag::O_NOFOLLOW;
+        let mut flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
+        if self.strict {
+            flags |= OFlag::O_NOFOLLOW;
+        }
         let fd = openat(&self.dir, name, flags, Mode::empty()).map_err(io::Error::from)?;
         let actual = fstat(&fd).map_err(io::Error::from)?;
         if !regular(&actual, self.strict) || !unchanged(&before, &actual) {
@@ -186,7 +200,12 @@ impl Watchdir {
     }
 
     fn stat(&self, name: &OsStr) -> io::Result<FileStat> {
-        fstatat(&self.dir, name, AtFlags::AT_SYMLINK_NOFOLLOW).map_err(io::Error::from)
+        let flags = if self.strict {
+            AtFlags::AT_SYMLINK_NOFOLLOW
+        } else {
+            AtFlags::empty()
+        };
+        fstatat(&self.dir, name, flags).map_err(io::Error::from)
     }
 }
 
