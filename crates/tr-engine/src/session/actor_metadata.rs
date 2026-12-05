@@ -96,7 +96,7 @@ impl SessionActor {
         if !complete {
             return Ok(true);
         }
-        if self.work.reserve().is_err() {
+        if self.work.admit().is_err() {
             // Completed metadata stays staged; the next piece or tick retries.
             return Ok(true);
         }
@@ -136,7 +136,7 @@ impl SessionActor {
                 return;
             }
         };
-        let metainfo = match metainfo {
+        let mut metainfo = match metainfo {
             Ok(metainfo) => metainfo,
             Err(error) => {
                 log::debug!("metadata installation failed: {error}");
@@ -155,9 +155,13 @@ impl SessionActor {
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&key.torrent) else {
             return;
         };
-        let name = metainfo.name.clone();
+        crate::session::settings::merge_default_trackers(
+            &self.inbox.config.raw_settings,
+            &mut metainfo.announce_list,
+            metainfo.is_private,
+        );
+        let (name, is_private) = (metainfo.name.clone(), metainfo.is_private);
         let trackers = metainfo.announce_list.clone();
-        let is_private = metainfo.is_private;
         if let Err(error) = entry.torrent.apply_metainfo(metainfo) {
             log::warn!("metadata completion could not update the torrent: {error}");
             if let Some(p) = key.peer {
@@ -185,8 +189,7 @@ impl SessionActor {
         }
         mgr.register_torrent(key.torrent, Some(peer_limit));
         mgr.set_torrent_state(key.torrent, true, done);
-        let ann = &mut self.network.discovery.announcer;
-        ann.register(key.hash, &trackers, now);
+        self.network.discovery.announcer.register(key.hash, &trackers, now);
         self.prepare_layout(key.torrent);
         self.verify_installed(key.torrent, now);
         self.publish(torrent_changed(key.torrent));

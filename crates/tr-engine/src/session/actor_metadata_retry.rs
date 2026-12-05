@@ -19,7 +19,7 @@ impl SessionActor {
             let Some(entry) = entry.filter(|e| accepts_wire(e) && !e.torrent.has_metadata()) else {
                 continue;
             };
-            if self.work.torrent_jobs.contains(&torrent) || self.work.reserve().is_err() {
+            if self.work.torrent_jobs.contains(&torrent) || self.work.admit().is_err() {
                 continue;
             }
             let peer =
@@ -43,6 +43,9 @@ impl SessionActor {
         torrent: TorrentId,
         key: MetadataKey,
     ) -> Result<bool, EngineError> {
+        if self.work.admit().is_err() {
+            return Ok(true);
+        }
         let dir = self.inbox.state.dirs.torrents.try_clone()?;
         let Some((_, download)) = self.network.metadata.remove(&torrent) else {
             return Ok(false);

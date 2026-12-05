@@ -46,6 +46,16 @@ pub enum QueueDirection {
     Down,
 }
 
+/// File wanted/priority indices queued for a magnet before metadata arrives.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingFileOptions {
+    pub wanted: Vec<usize>,
+    pub unwanted: Vec<usize>,
+    pub priority_low: Vec<usize>,
+    pub priority_normal: Vec<usize>,
+    pub priority_high: Vec<usize>,
+}
+
 /// Control flags paired with a reactor-owned `Torrent` aggregate.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TorrentFlags {
@@ -57,16 +67,18 @@ pub struct TorrentFlags {
     pub dirty_metadata: bool,
     pub local_error: Option<String>,
     pub last_active_mono_ms: Option<u64>,
+    pub last_active_instant: Option<Instant>,
     pub dnd_epoch: u64,
     pub priority_epoch: u64,
     pub finished_by_limit: bool,
     pub pending_seq_from: Option<u32>,
+    pub pending_file_options: Option<PendingFileOptions>,
     pub metadata_failures: u8,
 }
 
 impl TorrentFlags {
     pub fn touch_activity_mono(&mut self, now_ms: u64) {
-        self.last_active_mono_ms = Some(now_ms);
+        (self.last_active_mono_ms, self.last_active_instant) = (Some(now_ms), Some(Instant::now()));
     }
     pub fn bump_dnd(&mut self) {
         self.dnd_epoch = self.dnd_epoch.wrapping_add(1);
@@ -98,13 +110,13 @@ pub struct TorrentEntry {
 
 impl TorrentEntry {
     pub fn new(torrent: Torrent, dl: String, inc: Option<String>, now: i64) -> Self {
-        let mut r = ResumeData {
+        let r = ResumeData {
             added_date: Some(now),
             incomplete_dir: inc,
+            download_dir: (!dl.is_empty()).then_some(dl),
+            name: torrent.metainfo.as_ref().map(|m| m.name.clone()),
             ..Default::default()
         };
-        r.download_dir = (!dl.is_empty()).then_some(dl);
-        r.name = torrent.metainfo.as_ref().map(|m| m.name.clone());
         Self {
             torrent,
             flags: TorrentFlags::default(),
@@ -115,11 +127,7 @@ impl TorrentEntry {
     }
 
     pub fn store_filename(&self) -> String {
-        let ext = if self.torrent.has_metadata() {
-            "torrent"
-        } else {
-            "magnet"
-        };
+        let ext = if self.torrent.has_metadata() { "torrent" } else { "magnet" };
         format!("{}.{ext}", self.torrent.info_hash.to_hex())
     }
 
@@ -137,11 +145,7 @@ impl TorrentEntry {
         let (start, now) = (self.date_started, unix_now());
         if t.state == TorrentState::Running && start > 0 {
             let done = out.done_date.unwrap_or_default();
-            let seed = if done == 0 {
-                0
-            } else {
-                now.saturating_sub(done.max(start))
-            };
+            let seed = if done == 0 { 0 } else { now.saturating_sub(done.max(start)) };
             let down = match done {
                 0 => now.saturating_sub(start),
                 d if d > start => d.saturating_sub(start),
@@ -152,7 +156,7 @@ impl TorrentEntry {
                 (&mut out.seconds_seeding, seed),
             ] {
                 if delta > 0 {
-                    *dst = Some(dst.unwrap_or(0).saturating_add(delta as u64));
+                    *dst = Some(dst.unwrap_or(0).saturating_add(active_secs(delta, self.started_mono)));
                 }
             }
         }
@@ -202,9 +206,7 @@ impl TorrentEntry {
     /// `(last_active_ms, now_ms)` on the monotonic clock; anchored on start when never touched.
     pub fn mono_anchor(&self, now_mono_ms: Option<u64>) -> Option<(u64, u64)> {
         let now = now_mono_ms?;
-        let last = self
-            .flags
-            .last_active_mono_ms
+        let last = (self.flags.last_active_mono_ms)
             .or_else(|| self.started_mono.map(|i| now.saturating_sub(elapsed_ms(i))))?;
         Some((last, now))
     }
@@ -212,6 +214,7 @@ impl TorrentEntry {
     pub fn mark_started(&mut self, now: i64) {
         self.flags.set_is_queued(&mut self.torrent, false);
         (self.date_started, self.started_mono) = (now, Some(Instant::now()));
+        (self.flags.last_active_mono_ms, self.flags.last_active_instant) = (None, None);
         self.flags.local_error = None;
         self.flags.mark_dirty(&mut self.torrent);
     }
@@ -248,10 +251,7 @@ impl TorrentEntry {
         let (is_done, activity) = (is_complete(&self.torrent), self.activity(cfg));
         let act_dt = self.resume.activity_date.unwrap_or(0);
         // Without a recorded rx/tx touch, a started entry idles monotonically from its start.
-        let mono = match self.flags.last_active_mono_ms {
-            None => self.started_mono.map(|i| (0, elapsed_ms(i))),
-            Some(_) => None,
-        };
+        let mono = self.flags.last_active_instant.or(self.started_mono).map(|i| (0, elapsed_ms(i)));
         let idle_secs = queue_idle_secs(activity, self.date_started, act_dt, now, mono);
         QueueCandidate {
             id: self.torrent.id,
@@ -264,11 +264,8 @@ impl TorrentEntry {
 }
 
 fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_secs()).ok())
-        .unwrap_or(0)
+    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
+    d.and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0)
 }
 
 fn elapsed_ms(i: Instant) -> u64 {

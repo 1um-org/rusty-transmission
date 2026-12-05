@@ -3,6 +3,7 @@
 //! Bounded handling of BEP 9 metadata that downloads fine but fails to parse.
 
 use super::*;
+use crate::torrent::storage_loc::{set_file_priorities, set_files_wanted};
 
 /// Parse failures tolerated before a torrent stops re-downloading metadata.
 const MAX_METADATA_FAILURES: u8 = 3;
@@ -28,11 +29,31 @@ impl SessionActor {
     }
 }
 
-/// Clear the failure count and apply a sequential start requested before metadata existed.
+/// Clear the failure count and apply sequential/file options requested before metadata existed.
 pub(super) fn on_installed(entry: &mut TorrentEntry) {
     entry.flags.metadata_failures = 0;
     if let Some(from) = entry.flags.pending_seq_from.take() {
         let count = entry.torrent.blocks.piece_count();
         entry.resume.sequential_download_from_piece = Some(from).filter(|p| *p < count);
+    }
+    if let Some(opts) = entry.flags.pending_file_options.take() {
+        let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
+        let valid = |v: Vec<usize>| v.into_iter().filter(|&i| i < count).collect::<Vec<_>>();
+        let (unwanted, wanted) = (valid(opts.unwanted), valid(opts.wanted));
+        let u =
+            !unwanted.is_empty() && matches!(set_files_wanted(entry, &unwanted, false), Ok(true));
+        let w = !wanted.is_empty() && matches!(set_files_wanted(entry, &wanted, true), Ok(true));
+        if u || w {
+            entry.flags.bump_dnd();
+        }
+        for (files, prio) in [
+            (valid(opts.priority_low), -1),
+            (valid(opts.priority_normal), 0),
+            (valid(opts.priority_high), 1),
+        ] {
+            if !files.is_empty() && matches!(set_file_priorities(entry, &files, prio), Ok(true)) {
+                entry.flags.bump_priority();
+            }
+        }
     }
 }
