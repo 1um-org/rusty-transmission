@@ -98,7 +98,11 @@ impl Daemon {
         };
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            if daemon.endpoint.connect().is_ok() {
+            if daemon
+                .endpoint
+                .request("POST", RPC, "localhost", &[], b"")
+                .is_ok()
+            {
                 return Ok(daemon);
             }
             if let Some(status) = daemon.child.try_wait()? {
@@ -179,16 +183,19 @@ impl Endpoint {
         body: &[u8],
     ) -> TestResult<Response> {
         let mut stream = self.connect()?;
-        write!(
-            stream,
+        // One write: the gate answers 401/403/409 before reading the body and closes, so a
+        // request trickled out in pieces can hit a closed socket and lose the response (RST).
+        let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
             body.len()
-        )?;
+        );
         for (name, value) in headers {
-            write!(stream, "{name}: {value}\r\n")?;
+            head.push_str(&format!("{name}: {value}\r\n"));
         }
-        stream.write_all(b"\r\n")?;
-        stream.write_all(body)?;
+        head.push_str("\r\n");
+        let mut request = head.into_bytes();
+        request.extend_from_slice(body);
+        stream.write_all(&request)?;
         let mut response = Vec::new();
         stream.read_to_end(&mut response)?;
         let split = response
