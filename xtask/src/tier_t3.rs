@@ -2,24 +2,25 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use crate::check::TierArgs;
 
 const TARGETS: [&str; 13] = [
-    "bencode",
-    "metainfo",
-    "magnet",
     "resume",
-    "json_rpc",
     "compat",
+    "json_rpc",
+    "metainfo",
+    "bencode",
+    "wildmat_url",
     "bt_wire",
     "ltep",
     "tracker_udp",
     "dht_msg",
     "blocklist",
     "clients",
-    "wildmat_url",
+    "magnet",
 ];
 const FUZZ_FLAGS: [&str; 6] = [
     "-seed=20261115",
@@ -50,20 +51,20 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
             missing.join(", ")
         ));
     }
+    let next = AtomicUsize::new(0);
     let mut results = thread::scope(|scope| {
-        let mut results = Vec::new();
-        for batch in TARGETS.chunks(PARALLELISM) {
-            let workers: Vec<_> = batch
-                .iter()
-                .map(|&target| (target, scope.spawn(move || fuzz(root, target, offline))))
-                .collect();
-            results.extend(workers.into_iter().map(|(target, worker)| {
-                worker
-                    .join()
-                    .unwrap_or_else(|_| Err(format!("{target}: worker failed")))
-            }));
-        }
-        results
+        let workers: Vec<_> = (0..PARALLELISM)
+            .map(|_| scope.spawn(|| {
+                let mut results = Vec::new();
+                while let Some(target) = TARGETS.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    results.push((*target, fuzz(root, target, offline)));
+                }
+                results
+            }))
+            .collect();
+        workers.into_iter().flat_map(|worker| {
+            worker.join().unwrap_or_else(|_| vec![("worker", Err("worker failed".into()))])
+        }).collect()
     });
     let mut bench = harness(root, offline);
     bench.args(["bench", "--runs", "7"]);
