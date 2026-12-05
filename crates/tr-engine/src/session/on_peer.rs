@@ -7,6 +7,7 @@ use std::io;
 
 use bytes::BytesMut;
 use tr_codec::PeerId;
+use tr_codec::clients::identify_peer;
 use tr_codec::wire::ltep::UtMetadata;
 
 use crate::bandwidth::{BandwidthTree, PeerKey, TorrentBandwidth, TorrentKey};
@@ -14,7 +15,7 @@ use crate::discovery::blocklist::Blocklist;
 use crate::disk::cache::BlockPool;
 use crate::error::EngineError;
 use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome};
-use crate::peer::io::{PeerIo, PeerTransport, account_io};
+use crate::peer::io::{PeerIo, PeerTransport, account_io, grant_bandwidth};
 use crate::peer::mgr::PeerManager;
 use crate::peer::pex::PexPeerState;
 use crate::peer::wire::inbound::{Inbound, InboundFrame};
@@ -56,6 +57,7 @@ pub struct PeerControl<'a> {
 pub struct ActivePeer {
     pub connection: PeerConnection,
     pub peer_id: PeerId,
+    pub client_name: String,
     pub encrypted: bool,
     pub wire: PeerWire,
     pub inbound: Inbound,
@@ -64,6 +66,8 @@ pub struct ActivePeer {
     outbound: Outbound,
     pub(crate) uploads: BTreeSet<BlockRequest>,
     pub(crate) rates: PeerRates,
+    pub bytes_to_peer: u64,
+    pub bytes_to_client: u64,
     pex: PexPeerState,
     mailbox: PeerIoMailbox,
     abort: Box<dyn FnOnce() + Send>,
@@ -88,6 +92,10 @@ impl PeerBook {
 
     pub fn torrent_peers(&self, id: TorrentId) -> &[PeerConnectionId] {
         self.by_torrent.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn active_torrents(&self) -> impl Iterator<Item = TorrentId> + '_ {
+        self.by_torrent.keys().copied()
     }
 
     pub fn mailbox(&self, id: PeerConnectionId) -> Option<&PeerIoMailbox> {
@@ -142,6 +150,7 @@ impl PeerBook {
         control
             .bandwidth
             .set_peer_torrent(PeerKey(connection.id.0), torrent_key);
+        let _ = grant_bandwidth(control.bandwidth, connection.id, &mailbox, 64 * 1024, 0);
         let piece_count = torrent
             .has_metadata()
             .then_some(torrent.blocks.piece_count() as usize);
@@ -150,6 +159,7 @@ impl PeerBook {
             ActivePeer {
                 connection,
                 peer_id,
+                client_name: identify_peer(&peer_id.0),
                 encrypted,
                 wire,
                 inbound: Inbound::new(piece_count),
@@ -160,6 +170,8 @@ impl PeerBook {
                 mailbox,
                 uploads: BTreeSet::new(),
                 rates: Default::default(),
+                bytes_to_peer: 0,
+                bytes_to_client: 0,
                 abort: Box::new(move || abort.abort()),
             },
         );
@@ -203,26 +215,31 @@ impl PeerBook {
         now_ms: i64,
     ) -> Result<Vec<WireEvent>, EngineError> {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
-        if let PeerIoEvent::Written {
-            peer, piece_bytes, ..
-        } = &event
+        let now = now_ms.max(0) as u64;
+        if let PeerIoEvent::Written { peer, bytes, piece_bytes, .. } = &event
             && let Some(active) = self.peers.get_mut(peer)
         {
-            active
-                .rates
-                .upload
-                .record(*piece_bytes as u64, now_ms.max(0) as u64);
+            active.bytes_to_peer = active.bytes_to_peer.saturating_add(*bytes as u64);
+            active.rates.upload.record(*piece_bytes as u64, now);
         }
         let PeerIoEvent::Read { peer: id, bytes } = event else {
-            if let PeerIoEvent::Closed { peer, .. } = event {
-                self.disconnect(control, peer);
+            match event {
+                PeerIoEvent::Closed { peer, .. } => {
+                    self.disconnect(control, peer);
+                }
+                PeerIoEvent::Written { peer, .. } | PeerIoEvent::UploadReleased { peer, .. }
+                    if self.peers.get(&peer).is_some_and(|a| !a.outbound.is_empty()) =>
+                {
+                    self.flush(control, peer, options, now);
+                }
+                _ => {}
             }
             return Ok(Vec::new());
         };
-        let now = now_ms.max(0) as u64;
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(Vec::new());
         };
+        peer.bytes_to_client = peer.bytes_to_client.saturating_add(bytes.len() as u64);
         peer.rates.download.record(bytes.len() as u64, now);
         if peer.input.is_empty() {
             match bytes.try_into_mut() {

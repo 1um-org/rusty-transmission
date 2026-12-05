@@ -39,6 +39,7 @@ impl PeerBook {
             return;
         }
         if choke {
+            peer.wire.local_choking = true;
             peer.uploads.clear();
         }
         let msg = if choke { BtMsg::Choke } else { BtMsg::Unchoke };
@@ -73,7 +74,8 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> Vec<PeerConnectionId> {
-        let (mut idle, mut cancels, mut alive) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut idle, mut cancels, mut alive, mut pending) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (&id, peer) in &mut self.peers {
             if peer.wire.last_received_ms == 0 {
                 peer.wire.last_received_ms = now;
@@ -86,6 +88,9 @@ impl PeerBook {
             cancels.extend(peer.pieces.expire(now).into_iter().map(|r| (id, r)));
             if peer.wire.keepalive_due(now) {
                 alive.push(id);
+            }
+            if !peer.outbound.is_empty() {
+                pending.push(id);
             }
         }
         for (id, r) in cancels {
@@ -100,6 +105,11 @@ impl PeerBook {
         for id in alive {
             let _ = self.queue(control, id, BtMsg::KeepAlive, options, now);
         }
+        for id in pending {
+            if self.peers.get(&id).is_some_and(|p| !p.outbound.is_empty()) {
+                self.flush(control, id, options, now);
+            }
+        }
         idle
     }
 
@@ -113,7 +123,6 @@ impl PeerBook {
         now: u64,
     ) {
         let ids = self.by_torrent.get(&torrent).cloned().unwrap_or_default();
-        let missing = (0..wanted.size()).any(|p| wanted.test(p) && !have.test(p));
         for id in ids {
             let Some(peer) = self.peers.get_mut(&id) else {
                 continue;
@@ -123,7 +132,9 @@ impl PeerBook {
             } else {
                 Vec::new()
             };
-            let interested = missing && !peer.inbound.availability().has_none();
+            let avail = peer.inbound.availability();
+            let interested = !avail.has_none()
+                && (0..wanted.size()).any(|p| wanted.test(p) && !have.test(p) && avail.test(p));
             let flip = interested != peer.wire.local_interested;
             for BlockRequest {
                 piece: index,
@@ -199,14 +210,14 @@ fn record_source(counts: &mut PeerSourceCounts, source: PeerSource) {
 
 #[cfg(test)]
 mod tests {
-    use bytes::BytesMut;
+    use bytes::{Bytes, BytesMut};
     use tokio::net::{TcpListener, TcpStream};
     use tr_codec::{InfoHash, PeerId};
 
     use crate::net::FamilyPolicy;
     use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
     use crate::peer::io::PeerTransport;
-    use crate::peer::{PeerAddr, PeerDirection, TransportKind};
+    use crate::peer::{PeerAddr, PeerDirection, PeerIoCommand, PeerIoEvent, TransportKind};
     use crate::spawner::ReactorTasks;
     use crate::torrent::state::TorrentEntry;
     use crate::torrent::{Torrent, TorrentState};
@@ -214,9 +225,9 @@ mod tests {
     use super::*;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
+    type TestRig = (PeerBook, PeerConnectionId, PeerManager, crate::bandwidth::BandwidthTree, crate::disk::cache::BlockPool, ReactorTasks<()>);
 
-    #[tokio::test]
-    async fn seed_to_seed_requires_local_done_and_upload_only() -> TestResult {
+    async fn setup(peer_id: [u8; 20]) -> Result<TestRig, Box<dyn std::error::Error>> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let remote = listener.local_addr()?;
         let (stream, _a) = tokio::try_join!(TcpStream::connect(remote), listener.accept())?;
@@ -226,40 +237,62 @@ mod tests {
         let mut entry = TorrentEntry::new(Torrent::from_magnet(tid, hash), String::new(), None, 0);
         entry.torrent.state = TorrentState::Running;
         let hs = HandshakeOutcome {
-            torrent: HandshakeTorrent {
-                torrent: tid,
-                info_hash: hash,
-                peer_id: PeerId([2; 20]),
-                private: false,
-            },
+            torrent: HandshakeTorrent { torrent: tid, info_hash: hash, peer_id: PeerId(peer_id), private: false },
             peer,
-            peer_id: PeerId([2; 20]),
+            peer_id: PeerId(peer_id),
             flags: Default::default(),
             transport: TransportKind::Tcp,
             direction: PeerDirection::Outbound,
             crypto: HandshakeCrypto::Plaintext,
             buffered: Default::default(),
         };
-        let mut mgr = PeerManager::new(200, FamilyPolicy::V4Only);
-        let (mut bw, mut pool) = (Default::default(), crate::disk::cache::BlockPool::new());
-        let mut ctrl = PeerControl {
-            manager: &mut mgr,
-            bandwidth: &mut bw,
-            pool: &mut pool,
-        };
-        let mut tasks = ReactorTasks::default();
-        let (tx, _rx) = crate::peer::peer_io_event_channel();
+        let (mut mgr, mut bw, mut pool) = (PeerManager::new(200, FamilyPolicy::V4Only), Default::default(), crate::disk::cache::BlockPool::new());
+        let mut ctrl = PeerControl { manager: &mut mgr, bandwidth: &mut bw, pool: &mut pool };
+        let (mut tasks, (tx, _rx)) = (ReactorTasks::default(), crate::peer::peer_io_event_channel());
         let (mut book, bl) = (PeerBook::default(), Default::default());
         let id = book.attach(&mut ctrl, &entry, hs, tp, &bl, (&mut tasks, tx))?;
+        Ok((book, id, mgr, bw, pool, tasks))
+    }
+
+    #[tokio::test]
+    async fn seed_to_seed_requires_local_done_and_upload_only() -> TestResult {
+        let (mut book, id, _mgr, _bw, _pool, mut tasks) = setup([2; 20]).await?;
         assert!(book.seed_to_seed_peers(|_| true).is_empty());
         let opts = WireOptions::default();
         let active = book.peers.get_mut(&id).ok_or("peer missing")?;
         let mut input = BytesMut::from(&[0, 0, 0, 2, 5, 0xFF][..]);
-        active
-            .inbound
-            .receive(&mut active.wire, &mut input, opts, 1)?;
+        active.inbound.receive(&mut active.wire, &mut input, opts, 1)?;
         assert_eq!(book.seed_to_seed_peers(|_| true), vec![id]);
         assert!(book.seed_to_seed_peers(|_| false).is_empty());
+        tasks.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn choke_dnd_stats_and_active_torrents() -> TestResult {
+        let (mut book, id, mut mgr, mut bw, mut pool, mut tasks) = setup(*b"-TR4140-000000000000").await?;
+        let mut ctrl = PeerControl { manager: &mut mgr, bandwidth: &mut bw, pool: &mut pool };
+        let opts = WireOptions::default();
+        assert_eq!(book.active_torrents().collect::<Vec<_>>(), vec![TorrentId(1)]);
+        assert_eq!(book.get(id).ok_or("missing")?.client_name, "Transmission 4.1.4");
+        book.on_event(&mut ctrl, PeerIoEvent::Written { peer: id, bytes: 50, upload_credit: 0, piece_bytes: 0 }, opts, 1)?;
+        book.on_event(&mut ctrl, PeerIoEvent::Read { peer: id, bytes: Bytes::from_static(&[0; 4]) }, opts, 2)?;
+        let active = book.peers.get_mut(&id).ok_or("missing")?;
+        assert_eq!((active.bytes_to_peer, active.bytes_to_client), (50, 4));
+        let mut bf = BytesMut::from(&[0, 0, 0, 2, 5, 0x40][..]);
+        active.inbound.receive(&mut active.wire, &mut bf, opts, 2)?;
+        let (mut wanted, have) = (Bitfield::new(8), Bitfield::new(8));
+        wanted.set(0, true);
+        book.sync_dnd(&mut ctrl, TorrentId(1), (&wanted, &have), opts, 3);
+        assert!(!book.get(id).ok_or("missing")?.wire.local_interested);
+        wanted.set(1, true);
+        book.sync_dnd(&mut ctrl, TorrentId(1), (&wanted, &have), opts, 4);
+        assert!(book.get(id).ok_or("missing")?.wire.local_interested);
+        book.set_choke(&mut ctrl, id, false, opts, 5);
+        if let Some(mb) = book.mailbox(id) { while mb.try_send(PeerIoCommand::ReadAllowance(0)).is_ok() {} }
+        book.set_choke(&mut ctrl, id, true, opts, 6);
+        assert!(book.get(id).ok_or("missing")?.wire.local_choking);
+        assert!(book.disconnect(&mut ctrl, id) && book.active_torrents().next().is_none());
         tasks.shutdown().await;
         Ok(())
     }

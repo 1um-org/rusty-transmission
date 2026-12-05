@@ -71,9 +71,8 @@ impl PeerIo {
             channels,
             crypto: handshake.crypto,
             prefetched: handshake.buffered,
-            // Initial burst so the first exchange does not wait for a bandwidth grant.
-            read_allowance: IO_CHUNK,
-            write_allowance: IO_CHUNK,
+            read_allowance: 0,
+            write_allowance: 0,
             queued_bytes: 0,
             outbound: VecDeque::new(),
             flushing: false,
@@ -107,10 +106,9 @@ impl PeerIo {
                 }
                 self.command(cmd)?;
             }
-            let front = self.outbound.front().map(|entry| {
-                entry
-                    .data
-                    .slice(..entry.data.len().min(self.write_allowance))
+            let front = self.outbound.front().map(|e| match e.is_piece {
+                true => e.data.slice(..e.data.len().min(self.write_allowance)),
+                false => e.data.clone(),
             });
             let output = front.as_ref();
             tokio::select! {
@@ -118,12 +116,9 @@ impl PeerIo {
                     None | Some(PeerIoCommand::Close) => return Ok(()),
                     Some(command) => self.command(command)?,
                 },
-                io = poll_fn(|cx| poll_progress(cx, &mut self.transport, &mut self.flushing, &mut read_buf, self.read_allowance, output)) => {
+                io = poll_fn(|cx| poll_progress(cx, &mut self.transport, &mut self.flushing, &mut read_buf, self.read_allowance, output, &mut self.crypto)) => {
                     match io? {
-                        Progress::Read(mut bytes) => {
-                            if let HandshakeCrypto::Rc4(ciphers) = &mut self.crypto {
-                                bytes = cipher_bytes(bytes, &mut ciphers.read);
-                            }
+                        Progress::Read(bytes) => {
                             self.read_allowance -= bytes.len();
                             send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                         }
@@ -201,16 +196,13 @@ impl PeerIo {
             self.outbound.pop_front();
         }
         self.queued_bytes -= bytes;
-        self.write_allowance -= bytes;
+        self.write_allowance = self.write_allowance.saturating_sub(piece_bytes);
         (credit, piece_bytes)
     }
 }
 
 async fn send_event(sender: &PeerIoEventSender, event: PeerIoEvent) -> io::Result<()> {
-    sender
-        .send(event)
-        .await
-        .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    sender.send(event).await.map_err(|_| io::ErrorKind::BrokenPipe.into())
 }
 
 fn poll_progress(
@@ -220,6 +212,7 @@ fn poll_progress(
     read_buf: &mut BytesMut,
     read: usize,
     output: Option<&Bytes>,
+    crypto: &mut HandshakeCrypto,
 ) -> Poll<io::Result<Progress>> {
     if let Poll::Ready(Err(error)) = transport.poll_drained(cx) {
         return Poll::Ready(Err(error));
@@ -241,19 +234,24 @@ fn poll_progress(
     }
     let size = read.min(IO_CHUNK);
     if size != 0 {
-        if let Some(stream) = transport.tcp_stream_mut() {
-            return poll_tcp_burst(stream, cx, size, read_buf);
+        let start = read_buf.len();
+        let ready = if let Some(stream) = transport.tcp_stream_mut() {
+            std::task::ready!(poll_tcp_burst(stream, cx, size, read_buf))?
+        } else {
+            read_buf.reserve(IO_CHUNK);
+            let mut reader = (&mut *transport).take(size as u64);
+            let fut = std::pin::pin!(reader.read_buf(read_buf));
+            std::task::ready!(fut.poll(cx))? != 0
+        };
+        if !ready {
+            return Poll::Ready(Ok(Progress::Eof));
         }
-        read_buf.reserve(IO_CHUNK);
-        let mut reader = (&mut *transport).take(size as u64);
-        let fut = std::pin::pin!(reader.read_buf(read_buf));
-        if let Poll::Ready(result) = fut.poll(cx) {
-            if result? == 0 {
-                return Poll::Ready(Ok(Progress::Eof));
-            }
-            let bytes = read_buf.split().freeze();
-            return Poll::Ready(Ok(Progress::Read(bytes)));
+        if let HandshakeCrypto::Rc4(ciphers) = crypto
+            && let Some(slice) = read_buf.get_mut(start..)
+        {
+            ciphers.read.apply(slice);
         }
+        return Poll::Ready(Ok(Progress::Read(read_buf.split().freeze())));
     }
     Poll::Pending
 }
@@ -263,7 +261,7 @@ fn poll_tcp_burst(
     cx: &mut Context<'_>,
     limit: usize,
     buf: &mut BytesMut,
-) -> Poll<io::Result<Progress>> {
+) -> Poll<io::Result<bool>> {
     loop {
         std::task::ready!(stream.poll_read_ready(cx))?;
         buf.reserve(limit);
@@ -282,10 +280,10 @@ fn poll_tcp_burst(
             }
         }
         if !buf.is_empty() {
-            return Poll::Ready(Ok(Progress::Read(buf.split().freeze())));
+            return Poll::Ready(Ok(true));
         }
         if eof {
-            return Poll::Ready(Ok(Progress::Eof));
+            return Poll::Ready(Ok(false));
         }
     }
 }
