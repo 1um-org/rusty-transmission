@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::net::FamilyPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::conn::{Connection, Outcome};
-use crate::peer::utp::pkt::{Header, Packet, PacketKind};
+use crate::peer::utp::pkt::Header;
 use crate::peer::utp::{
     MAX_UTP_CONNECTIONS, UTP_IN_FLIGHT_LIMIT, UtpCommand, UtpCommandRx, UtpCommandTx,
     UtpConnectionId, UtpEvent, UtpMux as _, UtpStream, command_channel,

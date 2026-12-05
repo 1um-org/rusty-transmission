@@ -110,7 +110,10 @@ impl PeerTransport {
                     Err(error) => last = Some(error),
                 }
             }
-            return Err(last.unwrap_or_else(no_dial_target).into());
+            return Err(match last {
+                Some(error) => error,
+                None => no_dial_target().into(),
+            });
         }
         let addresses = dns::resolve(dns_pool, host, port, ipv6_enabled).await?;
         let mut error = no_dial_target();

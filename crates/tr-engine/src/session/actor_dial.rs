@@ -165,26 +165,35 @@ impl SessionActor {
     }
 
     pub(super) fn prime_peer(&mut self, id: PeerConnectionId, torrent: TorrentId) {
-        let state = &mut self.inbox.state;
-        let Some(entry) = state.torrents.torrents.get(&torrent) else {
-            return;
+        let (have, interested, complete, metadata_size, has_metadata) = {
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&torrent) else {
+                return;
+            };
+            let data = &entry.torrent;
+            let have = data.checked_pieces.clone();
+            let interested = wants_more(&wanted_pieces(entry), &have);
+            let complete = have.size() > 0 && have.count() == have.size();
+            let metadata_size = data
+                .metainfo
+                .as_ref()
+                .filter(|m| {
+                    !m.is_private
+                        && (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(&m.info_dict_size)
+                })
+                .map(|m| m.info_dict_size);
+            (
+                have,
+                interested,
+                complete,
+                metadata_size,
+                data.has_metadata(),
+            )
         };
-        let data = &entry.torrent;
-        let have = data.checked_pieces.clone();
-        let interested = wants_more(&wanted_pieces(entry), &have);
-        let complete = have.size() > 0 && have.count() == have.size();
         let fext = self
             .network
             .book
             .get(id)
             .is_some_and(|a| a.wire.remote_flags.fext);
-        let metadata_size = data
-            .metainfo
-            .as_ref()
-            .filter(|m| {
-                !m.is_private && (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(&m.info_dict_size)
-            })
-            .map(|m| m.info_dict_size);
         let bitfield = have.raw();
         let (options, now) = (self.wire_options(), self.now_utp());
         let (state, net) = (&mut self.inbox.state, &mut self.network);
@@ -216,7 +225,7 @@ impl SessionActor {
             listen_port: net.port.map(|p| p.get()),
             client_version: Some(crate::seams::VERSION.into()),
             metadata_size,
-            upload_only: Some(data.has_metadata() && !interested),
+            upload_only: Some(has_metadata && !interested),
             extensions,
             reqq: Some(crate::session::on_peer::UPLOAD_QUEUE_CAP as u32),
             ..LtepHandshake::default()

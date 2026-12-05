@@ -10,7 +10,7 @@ use crate::session::actor::SessionActor;
 use crate::session::actor::actor_discovery::TrackerJob;
 
 impl SessionActor {
-    pub(super) fn begin_udp_addresses(
+    pub(in crate::session::actor) fn begin_udp_addresses(
         &mut self,
         request: TrackerRequest,
         addresses: Vec<SocketAddr>,
@@ -20,7 +20,10 @@ impl SessionActor {
         let mut last = None;
         while let Some(endpoint) = addresses.next() {
             let fallback = addresses.as_slice().to_vec();
-            self.network.discovery.udp_tracker.arm_fallback(endpoint, request.clone(), fallback);
+            self.network
+                .discovery
+                .udp_tracker
+                .arm_fallback(endpoint, request.clone(), fallback);
             match self.network.discovery.udp_tracker.begin(
                 &self.network.udp.tx,
                 &mut self.inbox.seams.rng,
@@ -39,11 +42,15 @@ impl SessionActor {
         Err(last.unwrap_or_else(|| io::Error::other("no tracker address").into()))
     }
 
-    pub(super) fn tracker_failed(&mut self, job: TrackerJob) {
+    pub(in crate::session::actor) fn tracker_failed(&mut self, job: TrackerJob) {
         self.tracker_failed_with_message(job, None);
     }
 
-    pub(super) fn tracker_failed_with_message(&mut self, job: TrackerJob, message: Option<&str>) {
+    pub(in crate::session::actor) fn tracker_failed_with_message(
+        &mut self,
+        job: TrackerJob,
+        message: Option<&str>,
+    ) {
         let failure = TrackerFailure {
             message: sanitized_tracker_message(message),
             retry_after: 0,
