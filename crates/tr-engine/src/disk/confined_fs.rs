@@ -13,6 +13,8 @@ use tr_codec::metainfo::is_subpath_sanitized;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 
+type Res<T> = Result<T, EngineError>;
+
 mod stat;
 #[cfg(test)]
 mod tests;
@@ -150,11 +152,7 @@ impl ConfinedDir {
         Ok(dir)
     }
 
-    pub fn open_subdir(
-        &self,
-        seg: impl AsRef<Path>,
-        profile: PrivacyProfile,
-    ) -> Result<Self, EngineError> {
+    pub fn open_subdir(&self, seg: impl AsRef<Path>, profile: PrivacyProfile) -> Res<Self> {
         let seg = seg.as_ref();
         let name = single_component(seg)?;
         openat(self, name, dir_flags(profile), Mode::empty())
@@ -162,11 +160,7 @@ impl ConfinedDir {
             .map_err(|err| path_error(seg, err, profile.is_strict()))
     }
 
-    pub fn create_subdir_all(
-        &self,
-        rel: impl AsRef<Path>,
-        profile: PrivacyProfile,
-    ) -> Result<Self, EngineError> {
+    pub fn create_subdir_all(&self, rel: impl AsRef<Path>, profile: PrivacyProfile) -> Res<Self> {
         let mut dir = self.try_clone()?;
         for segment in path_segments(rel.as_ref())? {
             match mkdirat(&dir, segment, Mode::from_bits_truncate(0o777)) {
@@ -186,9 +180,8 @@ impl ConfinedDir {
     ) -> Result<(File, FileIdentity), EngineError> {
         let rel = rel.as_ref();
         let segments = path_segments(rel)?;
-        let (name, parents) = segments
-            .split_last()
-            .ok_or_else(|| EngineError::PathEscape(rel.into()))?;
+        let esc = || EngineError::PathEscape(rel.into());
+        let (name, parents) = segments.split_last().ok_or_else(esc)?;
         let mut dir = self.try_clone()?;
         for parent in parents {
             dir = dir.open_subdir(parent, profile)?;
@@ -196,10 +189,8 @@ impl ConfinedDir {
         let truncate = opts.flags.contains(OFlag::O_TRUNC);
         let wr = OFlag::O_WRONLY | OFlag::O_RDWR | OFlag::O_CREAT | OFlag::O_TRUNC;
         let links = profile.is_strict() && opts.flags.intersects(wr);
-        let flags = (opts.flags - OFlag::O_TRUNC)
-            | OFlag::O_CLOEXEC
-            | OFlag::O_NONBLOCK
-            | no_follow(profile);
+        let base = opts.flags - OFlag::O_TRUNC;
+        let flags = base | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK | no_follow(profile);
         let fd = match openat(&dir, *name, flags, opts.mode) {
             Ok(fd) => fd,
             Err(error) => {
@@ -219,11 +210,7 @@ impl ConfinedDir {
     }
 
     /// Renames single-component entries relative to this open directory.
-    pub fn rename_within(
-        &self,
-        from: impl AsRef<Path>,
-        to: impl AsRef<Path>,
-    ) -> Result<(), EngineError> {
+    pub fn rename_within(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> Res<()> {
         self.rename_to(from, self, to)
     }
 
@@ -232,7 +219,7 @@ impl ConfinedDir {
         from: impl AsRef<Path>,
         dst_dir: &Self,
         to: impl AsRef<Path>,
-    ) -> Result<(), EngineError> {
+    ) -> Res<()> {
         let from = single_component(from.as_ref())?;
         let to = single_component(to.as_ref())?;
         renameat(self, from, dst_dir, to).map_err(io_error)
@@ -243,11 +230,7 @@ impl ConfinedDir {
         unlinkat(self, name, UnlinkatFlags::NoRemoveDir).map_err(io_error)
     }
 
-    pub fn stat_entry(
-        &self,
-        name: impl AsRef<Path>,
-        follow: bool,
-    ) -> Result<FileStat, EngineError> {
+    pub fn stat_entry(&self, name: impl AsRef<Path>, follow: bool) -> Res<FileStat> {
         let path = name.as_ref();
         let name = single_component(path)?;
         let flags = if follow {
@@ -290,11 +273,17 @@ pub(super) fn read_existing(
     flags: OFlag,
 ) -> Result<Option<(File, Vec<u8>)>, EngineError> {
     let opened = optional(dir.open_file(name, FileOpenOptions::new(flags, 0), profile))?;
-    let Some((mut file, _)) = opened else { return Ok(None); };
+    let Some((mut file, _)) = opened else {
+        return Ok(None);
+    };
     check_regular(&fstat(&file).map_err(io_error)?, profile, Path::new(name))?;
-    if file.metadata()?.len() > 33554432 { return Err(EngineError::PathEscape(Path::new(name).into())); }
+    if file.metadata()?.len() > 33554432 {
+        return Err(EngineError::PathEscape(Path::new(name).into()));
+    }
     let mut bytes = Vec::new();
     file.by_ref().take(33554433).read_to_end(&mut bytes)?;
-    if bytes.len() > 33554432 { return Err(EngineError::PathEscape(Path::new(name).into())); }
+    if bytes.len() > 33554432 {
+        return Err(EngineError::PathEscape(Path::new(name).into()));
+    }
     Ok(Some((file, bytes)))
 }

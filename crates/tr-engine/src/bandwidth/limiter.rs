@@ -69,15 +69,13 @@ impl BandwidthTree {
         let active: BTreeSet<TorrentKey> = self.peers.values().map(|node| node.torrent).collect();
         for key in &active {
             if let Some(node) = self.torrents.get_mut(key) {
-                node.bands
-                    .get_mut(dir)
-                    .refill(node.config.limits.get(dir), period_ms);
+                let lim = node.config.limits.get(dir);
+                node.bands.get_mut(dir).refill(lim, period_ms);
             }
         }
         for node in self.peers.values_mut() {
-            node.bands
-                .get_mut(dir)
-                .refill(node.config.limits.get(dir), period_ms);
+            let lim = node.config.limits.get(dir);
+            node.bands.get_mut(dir).refill(lim, period_ms);
         }
     }
 
@@ -87,15 +85,11 @@ impl BandwidthTree {
     }
 
     fn clamp_scope(&self, dir: Direction, scope: Honored, requested: u64) -> u64 {
-        let mut bytes = self
-            .peers
-            .get(&scope.0)
-            .map_or(0, |n| n.bands.get(dir).clamp(requested));
+        let p = self.peers.get(&scope.0);
+        let mut bytes = p.map_or(0, |n| n.bands.get(dir).clamp(requested));
         if let Some(key) = scope.1 {
-            bytes = self
-                .torrents
-                .get(&key)
-                .map_or(0, |n| n.bands.get(dir).clamp(bytes));
+            let t = self.torrents.get(&key);
+            bytes = t.map_or(0, |n| n.bands.get(dir).clamp(bytes));
         }
         if let Some(group) = scope.2.and_then(|i| self.groups.get(i)) {
             bytes = group.bands.get(dir).clamp(bytes);
@@ -123,10 +117,10 @@ impl BandwidthTree {
             return Vec::new();
         }
         self.refill(dir, period_ms);
-        let mut shuffle_rng = (self.peers.len() > 1)
+        let seed = (self.peers.len() > 1)
             .then(|| rng.next_u64().ok())
-            .flatten()
-            .map(Xoshiro256::from_seed);
+            .flatten();
+        let mut shuffle_rng = seed.map(Xoshiro256::from_seed);
         let mut items: Vec<(PeerGrant, Honored)> = Vec::with_capacity(self.peers.len());
         for round in [Priority::High, Priority::Normal, Priority::Low] {
             let first = items.len();
@@ -167,11 +161,8 @@ impl BandwidthTree {
 
     fn water_fill_pass(&mut self, dir: Direction, items: &mut [(PeerGrant, Honored)]) -> bool {
         let mut s_weight = 0u64;
-        let mut g_stats: Vec<_> = self
-            .groups
-            .iter()
-            .map(|g| (g.bands.get(dir).left, 0u64))
-            .collect();
+        let mut g_stats = Vec::with_capacity(self.groups.len());
+        g_stats.extend(self.groups.iter().map(|g| (g.bands.get(dir).left, 0)));
         let mut t_stats = BTreeMap::<TorrentKey, (Option<u64>, u64)>::new();
         let mut active = false;
         for (grant, scope) in items.iter() {
@@ -201,11 +192,8 @@ impl BandwidthTree {
                 continue;
             }
             let w = grant.priority.weight();
-            let mut share = self
-                .peers
-                .get(&scope.0)
-                .and_then(|n| n.bands.get(dir).left)
-                .unwrap_or(u64::MAX);
+            let peer_left = self.peers.get(&scope.0).and_then(|n| n.bands.get(dir).left);
+            let mut share = peer_left.unwrap_or(u64::MAX);
             if let Some(&(left, tw)) = scope.1.and_then(|k| t_stats.get(&k)) {
                 share = cap_share(share, left, w, tw);
             }

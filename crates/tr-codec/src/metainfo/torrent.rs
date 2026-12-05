@@ -7,6 +7,7 @@ use super::{convert_utf8, ensure_unique_paths, sanitize_subpath};
 use crate::bencode::BencValue::{Bytes, Dict, Int, List};
 use crate::bencode::{self, BencEvent, BencValue, BencVisitor, MAX_DEPTH_METAINFO};
 use crate::crypto::{sha1_digest, sha256_digest};
+use crate::geometry::{BlockInfo, FilePieceMap};
 use crate::{CodecError, InfoHash, InfoHashV2};
 
 #[derive(Debug, Clone, Default)]
@@ -126,10 +127,8 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     if bytes.is_empty() {
         return Err(CodecError::UnexpectedEof("empty torrent"));
     }
-    let mut p = Parser {
-        raw: bytes,
-        ..Default::default()
-    };
+    let mut p = Parser::default();
+    p.raw = bytes;
     bencode::decode_stream(bytes, MAX_DEPTH_METAINFO, &mut p)?;
     let t = &mut p.tm;
     if t.files.is_empty() && p.single_length > 0 && !t.name.is_empty() {
@@ -145,8 +144,8 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     let lens: Vec<u64> = t.files.iter().map(|f| f.length).collect();
     let total = lens.iter().copied().try_fold(0u64, u64::checked_add);
     let total = total.ok_or_else(|| inv("total size overflow"))?;
-    let bi = crate::geometry::BlockInfo::new(total, p.piece_size)?;
-    let fmap = crate::geometry::FilePieceMap::from_file_sizes(&bi, &lens)?;
+    let bi = BlockInfo::new(total, p.piece_size)?;
+    let fmap = FilePieceMap::from_file_sizes(&bi, &lens)?;
     let (pc, plen) = (bi.piece_count(), t.pieces.len());
     if pc as usize != plen {
         let msg = format!("'pieces' and torrent size mismatch: {pc}, {plen}");
@@ -185,6 +184,7 @@ impl BencVisitor for Parser<'_> {
         }
         let ik = k1.filter(|_| d == 2 && k0 == Some(b"info"));
         let sk = k0.filter(|_| d == 1).or(ik);
+        let p_err = |_| inv("piece length out of range");
         match event {
             Int(_) | Bytes(_) if !no_ig => {}
             Int(v) => {
@@ -192,8 +192,7 @@ impl BencVisitor for Parser<'_> {
                 match (sk, d) {
                     (Some(b"creation date"), _) => self.tm.date_created = v,
                     (Some(b"piece length"), _) => {
-                        self.piece_size =
-                            u32::try_from(v).map_err(|_| inv("piece length out of range"))?;
+                        self.piece_size = u32::try_from(v).map_err(p_err)?
                     }
                     (Some(b"private"), 2) => self.tm.is_private = v != 0,
                     (Some(b"length"), 2) => self.single_length = u?,
@@ -228,13 +227,10 @@ impl BencVisitor for Parser<'_> {
                         if !b.len().is_multiple_of(20) {
                             return Err(inv(format!("invalid 'pieces' size: {}", b.len())));
                         }
-                        let (chunks, _) = b.as_chunks::<20>();
-                        t.pieces.extend_from_slice(chunks);
+                        t.pieces.extend_from_slice(b.as_chunks::<20>().0);
                     }
-                    (2, Some(b"magnet-info"), Some(b"display-name")) => {
-                        if t.name.is_empty() {
-                            t.name = s();
-                        }
+                    (2, Some(b"magnet-info"), Some(b"display-name")) if t.name.is_empty() => {
+                        t.name = s()
                     }
                     (2, Some(b"magnet-info"), Some(b"info_hash")) => {
                         let ih = <[u8; 20]>::try_from(b).ok().map(InfoHash::from_bytes);
@@ -257,11 +253,7 @@ impl BencVisitor for Parser<'_> {
                 }
                 self.stack.push(None);
             }
-            DictKey(k) => {
-                if let Some(s) = self.stack.last_mut() {
-                    *s = Some(k.to_vec());
-                }
-            }
+            DictKey(k) => _ = self.stack.last_mut().map(|s| *s = Some(k.to_vec())),
             EndList | EndDict => {
                 let is_info = d == 2 && k0 == Some(b"info");
                 let is_al = no_ig && d == 3 && k0 == Some(b"announce-list");
@@ -279,10 +271,8 @@ impl BencVisitor for Parser<'_> {
                     req(!t.pieces.is_empty(), "missing v1 metadata")?;
                     ensure_unique_paths(&t.files)?;
                     let root = sanitize_subpath(&t.name, true);
-                    if !root.is_empty() {
-                        let fs = &mut t.files;
-                        fs.iter_mut()
-                            .for_each(|f| f.path = format!("{root}/{}", f.path));
+                    for f in t.files.iter_mut().filter(|_| !root.is_empty()) {
+                        f.path = format!("{root}/{}", f.path);
                     }
                     (t.info_dict_offset, t.info_dict_size) = (span.start, raw.len());
                     t.info_hash = Some(InfoHash::from_bytes(sha1_digest(raw)));

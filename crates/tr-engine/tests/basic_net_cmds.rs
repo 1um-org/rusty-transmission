@@ -38,19 +38,15 @@ const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const INFO_HASH_HEX: &str = "0123456789abcdef0123456789abcdef01234567";
 
-fn policy() -> Result<SsrfPolicy, Box<dyn Error>> {
-    Ok(SsrfPolicy::new(
-        COMPAT,
-        Some(true),
-        false,
-        9091,
-        &EnvMode::Fixed(Default::default()),
-    )?)
+fn policy() -> TestResult<SsrfPolicy> {
+    let env = EnvMode::Fixed(Default::default());
+    Ok(SsrfPolicy::new(COMPAT, Some(true), false, 9091, &env)?)
 }
 
 fn file(path: &str) -> TorrentFile {
+    let path = path.to_owned();
     TorrentFile {
-        path: path.to_owned(),
+        path,
         length: 1,
         begin_piece: 0,
         end_piece: 1,
@@ -231,12 +227,8 @@ async fn boot(label: &str, extra: &str) -> TestResult<Booted> {
     let built = build("solo", &files, 16_384)?;
     built.store(&fx)?;
     built.write_payload(&fx, "")?;
-    let engine = Engine::start(
-        fx.config(extra)?,
-        EngineSeams::default(),
-        acquire_config_lock(&fx.config)?,
-    )
-    .await?;
+    let (cfg, lock) = (fx.config(extra)?, acquire_config_lock(&fx.config)?);
+    let engine = Engine::start(cfg, EngineSeams::default(), lock).await?;
     let handle = engine.handle();
     handle.load_torrents(true).await?;
     Ok((fx, built, engine, handle))
@@ -270,11 +262,8 @@ async fn remove_with_data_prunes_empty_dirs() -> TestResult {
 #[tokio::test(flavor = "current_thread")]
 async fn torrent_set_rejects_non_string_labels_and_reads_ratio_limit() -> TestResult {
     let (_fx, _built, _engine, h) = boot("set", r#""ratio_limit":3.5"#).await?;
-    assert!(
-        h.torrent_set(args(r#"{"ids":[1],"labels":[1]}"#)?)
-            .await
-            .is_err()
-    );
+    let bad = args(r#"{"ids":[1],"labels":[1]}"#)?;
+    assert!(h.torrent_set(bad).await.is_err());
     let req = TorrentGetReq {
         ids: TorrentGetIds::All,
         fields: vec!["seed_ratio_limit".into()],

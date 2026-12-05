@@ -61,9 +61,8 @@ impl Gate {
     ) -> Result<Self, EngineError> {
         let prefix = settings.url.clone();
         if !prefix.starts_with('/') || prefix.starts_with("//") || !prefix.ends_with('/') {
-            return Err(
-                io::Error::new(io::ErrorKind::InvalidInput, "invalid RPC URL prefix").into(),
-            );
+            let err = io::Error::new(io::ErrorKind::InvalidInput, "invalid RPC URL prefix");
+            return Err(err.into());
         }
         let redirect = format!("{prefix}web/").parse().map_err(io::Error::other)?;
         let (credentials, addresses, hosts) = policy(settings);
@@ -168,7 +167,8 @@ impl State {
             {
                 return Some(html(StatusCode::FORBIDDEN, ""));
             }
-            if self.addresses.as_ref().is_some_and(|acl| !acl.allows_ip(address)) {
+            let ip_ok = self.addresses.as_ref().is_none_or(|a| a.allows_ip(address));
+            if !ip_ok {
                 return Some(html(StatusCode::FORBIDDEN, ""));
             }
         }
@@ -191,56 +191,40 @@ impl State {
                 self.attempts.failed(address, now);
             }
             let mut response = reply(StatusCode::UNAUTHORIZED, Bytes::new());
-            response.headers_mut().insert(
-                WWW_AUTHENTICATE,
-                HeaderValue::from_static("Basic realm=\"Transmission\""),
-            );
+            let hdr = HeaderValue::from_static("Basic realm=\"Transmission\"");
+            response.headers_mut().insert(WWW_AUTHENTICATE, hdr);
             return Some(response);
         }
         if let Some(address) = address {
             self.attempts.succeeded(address);
         }
 
-        let location = request
-            .uri()
-            .path()
-            .strip_prefix(&self.prefix)
-            .unwrap_or_default();
+        let path = request.uri().path();
+        let location = path.strip_prefix(&self.prefix).unwrap_or_default();
         if location.is_empty() || location == "web" {
             let mut response = html(StatusCode::MOVED_PERMANENTLY, "");
-            response
-                .headers_mut()
-                .insert(LOCATION, self.redirect.clone());
+            let loc = self.redirect.clone();
+            response.headers_mut().insert(LOCATION, loc);
             return Some(response);
         }
         if location.starts_with("web/") {
             return Some(not_found(request));
         }
-        if address.is_some()
-            && self.credentials.is_none()
-            && self
-                .hosts
-                .as_ref()
-                .is_some_and(|acl| !acl.allows_host(headers))
-        {
-            return Some(html(
-                StatusCode::MISDIRECTED_REQUEST,
-                "<p>The RPC hostname is not allowed.</p>",
-            ));
+        let host_ok = self.hosts.as_ref().is_none_or(|a| a.allows_host(headers));
+        if address.is_some() && self.credentials.is_none() && !host_ok {
+            let msg = "<p>The RPC hostname is not allowed.</p>";
+            return Some(html(StatusCode::MISDIRECTED_REQUEST, msg));
         }
 
         let Ok(token) = self.tokens.current(now) else {
             return Some(html(StatusCode::SERVICE_UNAVAILABLE, ""));
         };
         if !csrf::matches(headers, token) {
-            let mut response = html(
-                StatusCode::CONFLICT,
-                "<p>Resend the request with the session ID from this response.</p>",
-            );
+            let msg = "<p>Resend the request with the session ID from this response.</p>";
+            let mut response = html(StatusCode::CONFLICT, msg);
             response.headers_mut().insert(SESSION_ID, token.clone());
-            response
-                .headers_mut()
-                .insert(RPC_VERSION, HeaderValue::from_static(RPC_VERSION_SEMVER));
+            let ver = HeaderValue::from_static(RPC_VERSION_SEMVER);
+            response.headers_mut().insert(RPC_VERSION, ver);
             return Some(response);
         }
         if location.starts_with("rpc") {
@@ -275,10 +259,8 @@ fn html(status: StatusCode, detail: &str) -> GateResponse {
     let reason = status.canonical_reason().unwrap_or_default();
     let body = format!("<h1>{}: {reason}</h1>{detail}", status.as_u16());
     let mut response = reply(status, Bytes::from(body));
-    response.headers_mut().insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=UTF-8"),
-    );
+    let ct = HeaderValue::from_static("text/html; charset=UTF-8");
+    response.headers_mut().insert(CONTENT_TYPE, ct);
     response
 }
 

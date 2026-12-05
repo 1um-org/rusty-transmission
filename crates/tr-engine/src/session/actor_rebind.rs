@@ -54,13 +54,11 @@ impl SessionActor {
         &mut self,
         change: settings::SettingsChange,
     ) -> Result<(), EngineError> {
+        let keys = ["dht_enabled", "lpd_enabled", "port_forwarding_enabled"];
+        let flag = |v, k| settings::flag(v, k, false);
+        let cfg = &self.inbox.config.raw_settings;
         let mut run_toggles = change.network_flags_changed
-            && ["dht_enabled", "lpd_enabled", "port_forwarding_enabled"]
-                .iter()
-                .any(|k| {
-                    settings::flag(&self.inbox.config.raw_settings, k, false)
-                        != settings::flag(&change.raw, k, false)
-                });
+            && keys.iter().any(|k| flag(cfg, k) != flag(&change.raw, k));
         let profile = self.inbox.config.profile;
         if change.rebind && !self.same_listener_binding(&change.raw) {
             let same_binds = self.parse_binding(&change.raw).is_some_and(|(s, _)| s);
@@ -125,9 +123,8 @@ impl SessionActor {
         }
         let raw_cfg = &self.inbox.config.raw_settings;
         let utp_ok = kernel_udp(profile, raw_cfg) && transport_prefs(raw_cfg).0;
-        self.network
-            .utp
-            .set_enabled(utp_ok && self.network.port.is_some());
+        let has_port = self.network.port.is_some();
+        self.network.utp.set_enabled(utp_ok && has_port);
         self.publish(crate::session::EngineEvent::SessionChanged);
         Ok(())
     }
@@ -145,10 +142,8 @@ impl SessionActor {
         if self.work.dns.is_none() {
             return Err(busy_dns());
         }
-        if self
-            .parse_binding(&config.raw_settings)
-            .is_some_and(|(_, o)| o)
-        {
+        let pb = self.parse_binding(&config.raw_settings);
+        if pb.is_some_and(|(_, o)| o) {
             self.drop_sockets();
         }
         let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
@@ -208,12 +203,9 @@ impl SessionActor {
     }
 
     fn parse_binding(&self, raw: &Value) -> Option<(bool, bool)> {
-        let addresses = BindAddresses::parse(
-            str_setting(raw, "bind_address_ipv4"),
-            str_setting(raw, "bind_address_ipv6"),
-            self.inbox.config.profile,
-        )
-        .ok()?;
+        let v4 = str_setting(raw, "bind_address_ipv4");
+        let v6 = str_setting(raw, "bind_address_ipv6");
+        let addresses = BindAddresses::parse(v4, v6, self.inbox.config.profile).ok()?;
         let port_val = raw.get("peer_port").map(|p| p.as_u64().unwrap_or(51413));
         let req = port_val.map(u16::try_from).transpose().ok()?;
         let same_port = match (req, self.network.port) {
@@ -226,10 +218,11 @@ impl SessionActor {
             old.effective_ipv4().map(IpAddr::V4),
             addresses.effective_ipv4().map(IpAddr::V4),
         ) || ip_clash(old.ipv6.map(IpAddr::V6), addresses.ipv6.map(IpAddr::V6));
-        Some((
+        let (a, b) = (
             same_port && addresses == old,
             req.is_some() && same_port && ov,
-        ))
+        );
+        Some((a, b))
     }
 
     fn same_listener_binding(&self, raw: &Value) -> bool {
@@ -270,8 +263,8 @@ impl SessionActor {
         };
         let n = &mut self.network;
         if !policy.enabled().dht || new_dht.is_some() {
-            let (h, rx) =
-                new_dht.map_or_else(|| (None, dht_event_channel().1), |(h, rx)| (Some(h), rx));
+            let fallback = || (None, dht_event_channel().1);
+            let (h, rx) = new_dht.map_or_else(fallback, |(h, rx)| (Some(h), rx));
             (n.discovery.dht, n.dht, n.dht_cursor, n.local.dht_sweeping) = (h, rx, None, false);
         }
         if !policy.enabled().lpd {

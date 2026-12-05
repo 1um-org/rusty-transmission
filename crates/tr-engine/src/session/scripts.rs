@@ -167,16 +167,10 @@ impl PieceCheck {
         pieces: Vec<u32>,
         rename: bool,
     ) -> Result<Self, EngineError> {
-        let meta = entry
-            .torrent
-            .metainfo
-            .as_ref()
-            .ok_or_else(|| io::Error::other("missing metadata"))?;
-        let map = entry
-            .torrent
-            .file_pieces
-            .as_ref()
-            .ok_or_else(|| io::Error::other("missing file layout"))?;
+        let err = io::Error::other;
+        let (meta, map) = (&entry.torrent.metainfo, &entry.torrent.file_pieces);
+        let meta = meta.as_ref().ok_or_else(|| err("missing metadata"))?;
+        let map = map.as_ref().ok_or_else(|| err("missing file layout"))?;
         let blocks = entry.torrent.blocks;
         let items = pieces
             .into_iter()
@@ -275,10 +269,8 @@ pub(crate) fn absorb_piece_hashes(
 ) {
     for (blk, data) in writes {
         let loc = blocks.block_loc(*blk);
-        let (span, end) = (
-            blocks.byte_span_for_piece(loc.piece),
-            loc.byte + data.len() as u64,
-        );
+        let span = blocks.byte_span_for_piece(loc.piece);
+        let end = loc.byte + data.len() as u64;
         if loc.byte < span.begin || end > span.end || checked.contains(&loc.piece) {
             continue;
         }

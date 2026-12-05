@@ -167,13 +167,10 @@ impl PeerBook {
         {
             return Ok(false);
         }
-        let diff = peer.pex.build_diff(
-            peers,
-            control.manager.family_policy,
-            false,
-            options.pex_enabled,
-            now_ms,
-        );
+        let pol = control.manager.family_policy;
+        let diff = peer
+            .pex
+            .build_diff(peers, pol, false, options.pex_enabled, now_ms);
         let frame = diff.and_then(|diff| peer.wire.encode_pex(&diff, options));
         match frame {
             Some(frame) => self.queue_extension(control, id, &frame, options, now_ms.max(0) as u64),
@@ -195,18 +192,12 @@ impl PeerBook {
         if !peer.pieces.track(&peer.wire, request, now)? {
             return Ok(false);
         }
-        let BlockRequest { piece: index, offset, length } = request;
-        let accepted = self.queue(
-            control,
-            id,
-            BtMsg::Request {
-                index,
-                offset,
-                length,
-            },
-            options,
-            now,
-        );
+        let msg = BtMsg::Request {
+            index: request.piece,
+            offset: request.offset,
+            length: request.length,
+        };
+        let accepted = self.queue(control, id, msg, options, now);
         if !matches!(accepted, Ok(true))
             && let Some(peer) = self.peers.get_mut(&id)
         {
@@ -283,17 +274,11 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) -> Result<bool, EngineError> {
-        let BlockRequest { piece: index, offset, length } = request;
-        self.queue(
-            control,
-            id,
-            BtMsg::FextReject {
-                index,
-                offset,
-                length,
-            },
-            options,
-            now,
-        )
+        let msg = BtMsg::FextReject {
+            index: request.piece,
+            offset: request.offset,
+            length: request.length,
+        };
+        self.queue(control, id, msg, options, now)
     }
 }

@@ -35,10 +35,10 @@ pub struct PeerIo {
     flushing: bool,
 }
 
-struct QueuedWrite {
-    data: Bytes,
-    credit: usize,
-    is_piece: bool,
+struct QueuedWrite(Bytes, usize, bool);
+
+fn io_err(kind: io::ErrorKind, msg: &'static str) -> io::Error {
+    io::Error::new(kind, msg)
 }
 
 enum Progress {
@@ -60,10 +60,8 @@ impl PeerIo {
             || connection.transport != handshake.transport
             || connection.transport != transport.kind()
         {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "peer handshake and transport differ",
-            ));
+            let k = io::ErrorKind::InvalidInput;
+            return Err(io_err(k, "peer handshake and transport differ"));
         }
         Ok(Self {
             connection,
@@ -106,9 +104,9 @@ impl PeerIo {
                 }
                 self.command(cmd)?;
             }
-            let front = self.outbound.front().map(|e| match e.is_piece {
-                true => e.data.slice(..e.data.len().min(self.write_allowance)),
-                false => e.data.clone(),
+            let front = self.outbound.front().map(|e| match e.2 {
+                true => e.0.slice(..e.0.len().min(self.write_allowance)),
+                false => e.0.clone(),
             });
             let output = front.as_ref();
             tokio::select! {
@@ -150,10 +148,8 @@ impl PeerIo {
                     || data.len() > UPLOAD_CREDIT_LIMIT - self.queued_bytes
                     || self.outbound.len() >= MAX_PENDING_WRITES
                 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::WouldBlock,
-                        "peer output queue is full",
-                    ));
+                    let k = io::ErrorKind::WouldBlock;
+                    return Err(io_err(k, "peer output queue is full"));
                 }
                 if !data.is_empty() {
                     if let HandshakeCrypto::Rc4(ciphers) = &mut self.crypto {
@@ -162,20 +158,17 @@ impl PeerIo {
                     self.queued_bytes += data.len();
                     if !is_piece
                         && let Some(back) = self.outbound.back_mut()
-                        && !back.is_piece
-                        && back.data.len() + data.len() <= 4096
+                        && !back.2
+                        && back.0.len() + data.len() <= 4096
                     {
-                        let mut merged = BytesMut::with_capacity(back.data.len() + data.len());
-                        merged.extend_from_slice(&back.data);
+                        let mut merged = BytesMut::with_capacity(back.0.len() + data.len());
+                        merged.extend_from_slice(&back.0);
                         merged.extend_from_slice(&data);
-                        back.data = merged.freeze();
-                        back.credit += upload_credit;
+                        back.0 = merged.freeze();
+                        back.1 += upload_credit;
                     } else {
-                        self.outbound.push_back(QueuedWrite {
-                            data,
-                            credit: upload_credit,
-                            is_piece,
-                        });
+                        self.outbound
+                            .push_back(QueuedWrite(data, upload_credit, is_piece));
                     }
                 }
             }
@@ -188,11 +181,11 @@ impl PeerIo {
         let Some(front) = self.outbound.front_mut() else {
             return (0, 0);
         };
-        front.data.advance(bytes);
-        let credit = front.credit.min(bytes);
-        let piece_bytes = if front.is_piece { bytes } else { 0 };
-        front.credit -= credit;
-        if front.data.is_empty() {
+        front.0.advance(bytes);
+        let credit = front.1.min(bytes);
+        let piece_bytes = if front.2 { bytes } else { 0 };
+        front.1 -= credit;
+        if front.0.is_empty() {
             self.outbound.pop_front();
         }
         self.queued_bytes -= bytes;
@@ -202,7 +195,8 @@ impl PeerIo {
 }
 
 async fn send_event(sender: &PeerIoEventSender, event: PeerIoEvent) -> io::Result<()> {
-    sender.send(event).await.map_err(|_| io::ErrorKind::BrokenPipe.into())
+    let res = sender.send(event).await;
+    res.map_err(|_| io::ErrorKind::BrokenPipe.into())
 }
 
 fn poll_progress(
@@ -289,9 +283,8 @@ fn poll_tcp_burst(
 }
 
 fn cipher_bytes(bytes: Bytes, cipher: &mut tr_codec::crypto::Rc4) -> Bytes {
-    let mut m = bytes
-        .try_into_mut()
-        .unwrap_or_else(|s| BytesMut::from(s.as_ref()));
+    let res = bytes.try_into_mut();
+    let mut m = res.unwrap_or_else(|s| BytesMut::from(s.as_ref()));
     cipher.apply(&mut m);
     m.freeze()
 }

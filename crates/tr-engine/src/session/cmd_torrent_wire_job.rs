@@ -12,9 +12,12 @@ use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
 use crate::disk::open_files::{LayoutCache, OpenFiles};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
+use crate::session::cmd_torrent::cmd_torrent_move::write_coalesced;
 use crate::session::on_io::{LayoutSpec, ReadyLayout, resolve_layout};
-use crate::session::scripts::{CheckedPiece, HashPrefixCache, PieceCheck};
+use crate::session::scripts::{CheckedPiece, HashPrefixCache, PieceCheck, absorb_piece_hashes};
 use crate::torrent::TorrentId;
+
+use super::stamp_written_files;
 
 pub(in crate::session) struct DiskWorker {
     files: OpenFiles,
@@ -146,37 +149,29 @@ impl WireDiskJob {
     }
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {
-        let (id, writes, profile, layout_gen) = (self.id, self.writes, self.profile, self.layout_gen);
+        let (id, writes, profile, lg) = (self.id, self.writes, self.profile, self.layout_gen);
         let (mut moved_to, mut file_stamps) = (None, Vec::new());
         let result = (|| {
             let mut owned_layout: Option<ReadyLayout> = None;
-            let ready: &ReadyLayout = if let Some(l) = self.layout {
-                if layout_gen != 0 {
-                    worker.layouts.insert(id.0, layout_gen, l);
-                    worker
-                        .layouts
-                        .lookup(id.0, layout_gen)
-                        .ok_or_else(|| io::Error::other("missing cached layout"))?
-                } else {
-                    &*owned_layout.insert(l)
+            let miss = || io::Error::other("missing cached layout");
+            let fresh = match self.layout {
+                Some(l) => Some(l),
+                None if lg != 0 && worker.layouts.lookup(id.0, lg).is_some() => None,
+                None => {
+                    let spec = self.spec.ok_or_else(|| io::Error::other("missing spec"))?;
+                    Some(resolve_layout(spec, profile)?)
                 }
-            } else if layout_gen != 0 && worker.layouts.lookup(id.0, layout_gen).is_some() {
-                worker
-                    .layouts
-                    .lookup(id.0, layout_gen)
-                    .ok_or_else(|| io::Error::other("missing cached layout"))?
-            } else {
-                let spec = self.spec.ok_or_else(|| io::Error::other("missing spec"))?;
-                let resolved = resolve_layout(spec, profile)?;
-                if layout_gen != 0 {
-                    worker.layouts.insert(id.0, layout_gen, resolved);
-                    worker
-                        .layouts
-                        .lookup(id.0, layout_gen)
-                        .ok_or_else(|| io::Error::other("missing cached layout"))?
+            };
+            if let Some(l) = fresh {
+                if lg != 0 {
+                    worker.layouts.insert(id.0, lg, l);
                 } else {
-                    &*owned_layout.insert(resolved)
+                    owned_layout = Some(l);
                 }
+            }
+            let ready: &ReadyLayout = match owned_layout.as_ref() {
+                Some(l) => l,
+                None => worker.layouts.lookup(id.0, lg).ok_or_else(miss)?,
             };
             let (out, is_source, is_target) = {
                 let root = worker_root(&mut worker.dirs, &ready.root_path, profile)?;
@@ -194,30 +189,20 @@ impl WireDiskJob {
                     open_files: &mut worker.files,
                     resolve,
                 };
-                crate::session::cmd_torrent::cmd_torrent_move::write_coalesced(
-                    id.0, &writes, buf, &mut store,
-                )?;
-                file_stamps = super::stamp_written_files(
-                    id.0, &writes, ready, root, store.open_files, profile,
-                );
+                write_coalesced(id.0, &writes, buf, &mut store)?;
+                let open = store.open_files;
+                file_stamps = stamp_written_files(id.0, &writes, ready, root, open, profile);
                 let out = match self.check {
                     Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
                     None => Vec::new(),
                 };
                 if let Some(blocks) = self.blocks {
                     let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
-                    crate::session::scripts::absorb_piece_hashes(
-                        hashes, id.0, blocks, &writes, &done,
-                    );
+                    absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);
                 }
-                let is_source = self
-                    .complete_move
-                    .as_ref()
-                    .is_some_and(|mv| ready.root_path == mv.source_root);
-                let is_target = self
-                    .complete_move
-                    .as_ref()
-                    .is_some_and(|mv| ready.root_path == mv.target_root);
+                let mv_ref = self.complete_move.as_ref();
+                let is_source = mv_ref.is_some_and(|mv| ready.root_path == mv.source_root);
+                let is_target = mv_ref.is_some_and(|mv| ready.root_path == mv.target_root);
                 (out, is_source, is_target)
             };
             if let Some(mv) = self.complete_move
@@ -236,7 +221,13 @@ impl WireDiskJob {
             }
             Ok(out)
         })();
-        WireDiskItem { id, writes, pieces: result, moved_to, file_stamps }
+        WireDiskItem {
+            id,
+            writes,
+            pieces: result,
+            moved_to,
+            file_stamps,
+        }
     }
 }
 
@@ -261,26 +252,26 @@ mod tests {
 
     struct TempDir(PathBuf);
     impl Drop for TempDir {
-        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
     fn test_complete_move_part_files() -> Result<(), Box<dyn std::error::Error>> {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir().canonicalize()?.join(format!("tr-wire-{}-{nanos}", std::process::id()));
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let tmp = std::env::temp_dir().canonicalize()?;
+        let root = tmp.join(format!("tr-wire-{}-{nanos}", std::process::id()));
         std::fs::create_dir(&root)?;
         let _tmp = TempDir(root.clone());
-        let source_root = root.join("source");
-        let target_root = root.join("target");
+        let (source_root, target_root) = (root.join("source"), root.join("target"));
         std::fs::create_dir_all(&source_root)?;
-
         let profile = PrivacyProfile::UpstreamCompat;
         let source_dir = ConfinedDir::open_root(&source_root, profile)?;
-
         // Create a .part file in source
         let _part_file_rel = Path::new("f1.part");
         std::fs::write(source_root.join("f1.part"), b"data")?;
-
         let complete_move = CompleteMove {
             info_hash: tr_codec::InfoHash([0; 20]),
             source_root: source_root.clone(),
@@ -289,9 +280,7 @@ mod tests {
             roots: crate::seams::StorageRoots::default(),
             paths: vec![PathBuf::from("f1")],
         };
-
-        let res = complete_move.run(&source_dir, profile);
-        assert!(res.is_ok());
+        assert!(complete_move.run(&source_dir, profile).is_ok());
         assert!(target_root.join("f1").exists() || target_root.join("f1.part").exists());
         Ok(())
     }

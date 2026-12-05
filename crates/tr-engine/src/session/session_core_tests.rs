@@ -27,7 +27,8 @@ use crate::session::listeners::{
 };
 use crate::session::mediators::DiscoveryMediator;
 use crate::session::on_peer::{PeerBook, PeerControl};
-use crate::session::{Engine, EngineConfig, settings, timers::{MAINTENANCE_INTERVAL, SessionTimers}};
+use crate::session::timers::{MAINTENANCE_INTERVAL, SessionTimers};
+use crate::session::{Engine, EngineConfig, settings};
 use crate::torrent::{Torrent, TorrentId, TorrentState, state::TorrentEntry};
 
 #[path = "session_lifecycle_tests.rs"]
@@ -105,15 +106,12 @@ async fn corrupt_settings_fail_closed_even_with_valid_backup() -> TestResult {
 #[test]
 fn cookie_state_is_loaded_only_in_upstream_compat() -> TestResult {
     let fixture = Fixture::new("cookies")?;
-    fs::write(
-        fixture.config.join("cookies.txt"),
-        b"example.test\tFALSE\t/announce\tTRUE\t0\tname\tvalue\n",
-    )?;
+    let line = b"example.test\tFALSE\t/announce\tTRUE\t0\tname\tvalue\n";
+    fs::write(fixture.config.join("cookies.txt"), line)?;
     let seams = EngineSeams::default();
     for (profile, cookies) in [(COMPAT, 1), (STRICT, 0)] {
         let cfg = fixture.config(profile, parse(b"{}")?)?;
-        let state = StartupState::load(&cfg, &seams)?;
-        assert_eq!(state.cookies.len(), cookies);
+        assert_eq!(StartupState::load(&cfg, &seams)?.cookies.len(), cookies);
     }
     Ok(())
 }
@@ -126,14 +124,13 @@ fn settings_reject_mixed_batches_and_save_both_wire_styles() -> TestResult {
     let clock = ClockMode::Manual(ManualClock::new(0));
     let mut state = StartupState::load(&config, &EngineSeams::default())?;
     let locked = parse(br#"{"peer_port":51414,"dht_enabled":false}"#)?;
-    let res = settings::prepare(&config, &locked);
-    assert!(matches!(res, Err(EngineError::PrivacyBlocked(_))));
     let outside = parse(br#"{"peer_port":51414,"download_dir":"/config"}"#)?;
-    let res = settings::prepare(&config, &outside);
-    assert!(matches!(res, Err(EngineError::PathEscape(_))));
+    let prep = |v: &Value| settings::prepare(&config, v);
+    assert!(matches!(prep(&locked), Err(EngineError::PrivacyBlocked(_))));
+    assert!(matches!(prep(&outside), Err(EngineError::PathEscape(_))));
     assert_eq!(config.raw_settings, raw);
     let valid_raw = parse(br#"{"peer_port":51414,"encryption":"allowed"}"#)?;
-    let valid = settings::prepare(&config, &valid_raw)?;
+    let valid = prep(&valid_raw)?;
     assert!(valid.rebind);
     settings::apply(&mut config, &mut state, valid, &clock);
     let lock = acquire_config_lock(&fixture.config)?;
@@ -158,17 +155,12 @@ fn timers_coalesce_during_delays_and_redraw_utp_jitter() -> TestResult {
     let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(17));
     let mut timers = SessionTimers::new(start, &mut mux)?;
     assert_eq!(timers.deadline() - start, MAINTENANCE_INTERVAL);
-    for (delta, due) in [
-        (499, [false, false, false, false]),
-        (1, [true, false, false, false]),
-        (9_500, [true, true, false, false]),
-        (50_000, [true, true, true, false]),
-        (300_000, [true, true, true, true]),
-    ] {
+    for (delta, mask) in [(499, 0u8), (1, 1), (9_500, 3), (50_000, 7), (300_000, 15)] {
+        let due = [mask & 1 != 0, mask & 2 != 0, mask & 4 != 0, mask & 8 != 0];
         clock.advance(Duration::from_millis(delta));
         let now = start + Duration::from_millis(u64::try_from(clock.now_millis())?);
-        let pulse = timers.advance(now, &mut mux)?;
-        assert_eq!([pulse.maintenance, pulse.rechoke, pulse.peer_info, pulse.save], due);
+        let p = timers.advance(now, &mut mux)?;
+        assert_eq!([p.maintenance, p.rechoke, p.peer_info, p.save], due);
         assert!(timers.deadline() - now <= MAINTENANCE_INTERVAL);
         let again = timers.advance(now, &mut mux)?;
         assert!(!again.maintenance && !again.rechoke && !again.peer_info && !again.save);
@@ -176,13 +168,15 @@ fn timers_coalesce_during_delays_and_redraw_utp_jitter() -> TestResult {
     mux.set_enabled(true);
     let ms = u64::try_from(clock.now_millis())?;
     mux.connect("127.0.0.1:9999".parse()?, ms)?;
-    let (t0, t1) = (start + Duration::from_millis(ms), start + Duration::from_millis(ms) + UTP_MAX_TICK);
+    let t0 = start + Duration::from_millis(ms);
+    let t1 = t0 + UTP_MAX_TICK;
     timers.sync_utp(t0, &mut mux)?;
     assert!((UTP_MIN_TICK..=UTP_MAX_TICK).contains(&(timers.deadline() - t0)));
     timers.advance(t1, &mut mux)?;
     assert!((UTP_MIN_TICK..=UTP_MAX_TICK).contains(&(timers.deadline() - t1)));
-    timers.advance(t1 + Duration::from_secs(31), &mut mux)?;
-    assert!(mux.connection_count() == 0 && timers.deadline() - (t1 + Duration::from_secs(31)) > UTP_MAX_TICK);
+    let t2 = t1 + Duration::from_secs(31);
+    timers.advance(t2, &mut mux)?;
+    assert!(mux.connection_count() == 0 && timers.deadline() - t2 > UTP_MAX_TICK);
     Ok(())
 }
 

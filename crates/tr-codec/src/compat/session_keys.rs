@@ -223,11 +223,13 @@ const ERROR_PHRASES: [(&str, i16); 14] = [
     ("no method name", -32601),
 ];
 
-pub fn lookup_session_tr5(key: &str) -> Option<(&'static str, &'static str)> {
+type Pair = (&'static str, &'static str);
+
+pub fn lookup_session_tr5(key: &str) -> Option<Pair> {
     let i = SESSION_KEYS.binary_search_by_key(&key, |&(k, _)| k).ok()?;
     SESSION_KEYS.get(i).copied()
 }
-pub fn lookup_session(key: &str) -> Option<(&'static str, &'static str)> {
+pub fn lookup_session(key: &str) -> Option<Pair> {
     lookup_session_tr5(key).or_else(|| SESSION_KEYS.iter().find(|&&(_, t)| t == key).copied())
 }
 pub fn encryption_rpc_convert(val: &str, style: Style) -> Option<&'static str> {
@@ -237,13 +239,10 @@ pub fn encryption_rpc_convert(val: &str, style: Style) -> Option<&'static str> {
         _ => None,
     }
 }
+const ENC: [&str; 3] = ["allowed", "preferred", "required"];
+
 pub fn encryption_settings_to_tr4(val: &str) -> Option<i64> {
-    match val {
-        "allowed" => Some(0),
-        "preferred" => Some(1),
-        "required" => Some(2),
-        _ => None,
-    }
+    ENC.iter().position(|&s| s == val).map(|i| i as i64)
 }
 pub fn encryption_settings_to_tr5(val: i64) -> Value {
     match val {
@@ -253,11 +252,7 @@ pub fn encryption_settings_to_tr5(val: i64) -> Value {
         _ => Value::Number(val.into()),
     }
 }
-fn convert_pair(
-    val: &str,
-    style: Style,
-    pairs: &[(&'static str, &'static str)],
-) -> Option<&'static str> {
+fn convert_pair(val: &str, style: Style, pairs: &[Pair]) -> Option<&'static str> {
     pairs
         .iter()
         .find(|&&(tr5, tr4)| val == tr5 || val == tr4)
@@ -274,8 +269,7 @@ pub fn wanted_item_to_tr5(val: &Value) -> Option<bool> {
         Value::Bool(b) => Some(*b),
         Value::Number(n) if n.as_i64() == Some(0) => Some(false),
         Value::Number(n) if n.as_i64() == Some(1) => Some(true),
-        Value::String(s) if s == "true" => Some(true),
-        Value::String(s) if s == "false" => Some(false),
+        Value::String(s) => s.parse().ok(),
         _ => None,
     }
 }
@@ -291,8 +285,6 @@ pub fn guess_error_code(result: &str) -> i16 {
     if lower == "success" {
         return 0;
     }
-    ERROR_PHRASES
-        .iter()
-        .find(|&&(p, _)| lower.contains(p))
-        .map_or(0, |&(_, c)| c)
+    let found = ERROR_PHRASES.iter().find(|&&(p, _)| lower.contains(p));
+    found.map_or(0, |&(_, c)| c)
 }

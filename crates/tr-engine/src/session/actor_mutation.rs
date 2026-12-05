@@ -44,14 +44,9 @@ impl SessionActor {
         };
         match &request.source {
             AddSource::Url { url, cookies } => {
-                let url = url.clone();
-                let cookies = cookies.clone();
-                self.add_from_url(request, url, cookies, reply);
+                self.add_from_url(request, url.clone(), cookies.clone(), reply);
             }
-            AddSource::Path(path) => {
-                let path = path.clone();
-                self.add_from_path(request, path, reply);
-            }
+            AddSource::Path(path) => self.add_from_path(request, path.clone(), reply),
             AddSource::Metainfo(_) | AddSource::Magnet(_) => {
                 self.complete_add(request, reply, None)
             }
@@ -126,15 +121,10 @@ impl SessionActor {
             self.work.pending_move_torrents.insert(t.id);
         }
         let complete = tickets.clone();
+        let cb = move |r: Result<_, _>| Completion::Move(complete, reply, r.and_then(|x| x));
         if self
             .work
-            .disk(
-                DiskJobKind::DurableWrite,
-                move || plan.job.run(),
-                move |result| {
-                    Completion::Move(complete, reply, result.and_then(std::convert::identity))
-                },
-            )
+            .disk(DiskJobKind::DurableWrite, move || plan.job.run(), cb)
             .is_ok()
         {
             self.work.pending_moves += 1;
@@ -181,14 +171,14 @@ impl SessionActor {
         reply: Reply<Value>,
         prepare: impl FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentDiskPlan, EngineError>,
     ) {
-        let plan = self.work.admit().and_then(|()| self.with_context(prepare));
-        let TorrentDiskPlan { ids, job, cancel, stopping } = match plan {
+        let plan = match self.work.admit().and_then(|()| self.with_context(prepare)) {
             Ok(plan) => plan,
             Err(error) => {
                 let _ = reply.send(Err(error));
                 return;
             }
         };
+        let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
         ids.iter().for_each(|&id| self.work.release_torrent(id));
         let worker = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
             Err(super::busy("torrent disk operation already pending"))
@@ -209,17 +199,16 @@ impl SessionActor {
         self.announce_stopped(&stopping);
         self.work.torrent_jobs.extend(&ids);
         let _ = self.work.spawn(async move {
-            let result = receiver
-                .await
-                .map_err(std::io::Error::other)
-                .map_err(EngineError::from);
-            Completion::TorrentDisk(Box::new(DiskDone {
+            let err = |e| EngineError::from(std::io::Error::other(e));
+            let result = receiver.await.map_err(err);
+            let done = DiskDone {
                 ids,
                 reply,
                 cancel,
                 result,
                 stopping,
-            }))
+            };
+            Completion::TorrentDisk(Box::new(done))
         });
     }
 
@@ -265,13 +254,10 @@ impl SessionActor {
             let _ = reply.send(Err(super::busy("torrent add already pending")));
             return;
         }
+        let cb = move |r: Result<_, _>| Completion::Add(hash, reply, r.and_then(|x| x));
         if self
             .work
-            .disk(
-                DiskJobKind::DurableWrite,
-                move || prepared.persist(),
-                move |result| Completion::Add(hash, reply, result.and_then(std::convert::identity)),
-            )
+            .disk(DiskJobKind::DurableWrite, move || prepared.persist(), cb)
             .is_err()
         {
             self.work.pending_adds.remove(&hash);
