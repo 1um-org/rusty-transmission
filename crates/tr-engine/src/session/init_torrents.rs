@@ -25,6 +25,7 @@ pub(crate) use init_hash::hash_piece;
 mod init_resume;
 mod init_stat;
 use init_resume::{ResumeLoad, invalidate_stale_files, load_resume};
+use init_stat::RootCache;
 
 use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
 
@@ -45,17 +46,21 @@ impl StartupState {
                 .unwrap_or(usize::MAX)
         });
         let mut loaded = 0;
+        let mut roots = RootCache::default();
         for path in files {
             let ext = path.extension().and_then(OsStr::to_str);
             if !matches!(ext, Some("torrent" | "magnet")) {
                 continue;
             }
-            match self.load_one(cfg, seams, paused, &path, ext == Some("magnet")) {
+            match self.load_one(cfg, seams, paused, &path, ext == Some("magnet"), &mut roots) {
                 Ok(true) => loaded += 1,
                 Ok(false) => {}
                 Err(error) => log::warn!("Skipping invalid stored torrent: {error}"),
             }
         }
+        self.queue_order.clear();
+        self.move_destinations.clear();
+        self.move_failures.clear();
         Ok(loaded)
     }
 
@@ -66,6 +71,7 @@ impl StartupState {
         paused: bool,
         path: &Path,
         magnet: bool,
+        roots: &mut RootCache,
     ) -> Result<bool, EngineError> {
         let Some(bytes) = read_optional(&self.dirs.torrents, path, cfg.profile, MAX_STATE_FILE)?
         else {
@@ -113,7 +119,7 @@ impl StartupState {
             .or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
         let loaded = load_resume(&self.dirs.resume, cfg, hash, meta.as_ref(), name);
         let (resume, preserve) = match loaded {
-            ResumeLoad::Found(bytes) => (Some(bytes), false),
+            ResumeLoad::Found(data) => (Some(data), false),
             ResumeLoad::Missing => (None, false),
             ResumeLoad::Unreadable => (None, true),
         };
@@ -140,28 +146,32 @@ impl StartupState {
                 cfg.roots.validate(Path::new(path))?;
             }
         }
-        let cold_no_resume = resume.is_none() && magnet.is_none();
+        let has_resume = resume.is_some();
+        let cold_no_resume = !has_resume && magnet.is_none();
         let now = seams.clock.now_unix();
         let ctor_paused =
             Some(paused || !settings::flag(&cfg.raw_settings, "start_added_torrents", true));
         let id = self
             .torrents
-            .add(AddTorrentParams {
-                info_hash: hash,
-                metainfo: meta,
-                resume_bytes: resume.as_deref(),
-                is_new_torrent: false,
-                ctor_paused,
-                download_dir: download_dir.to_owned(),
-                incomplete_dir: incomplete_dir.map(str::to_owned),
-                now_unix: now,
-                has_local_data_override: None,
-            })
+            .add_with_resume(
+                AddTorrentParams {
+                    info_hash: hash,
+                    metainfo: meta,
+                    resume_bytes: None,
+                    is_new_torrent: false,
+                    ctor_paused,
+                    download_dir: download_dir.to_owned(),
+                    incomplete_dir: incomplete_dir.map(str::to_owned),
+                    now_unix: now,
+                    has_local_data_override: None,
+                },
+                resume,
+            )
             .map_err(torrent_error)?;
         let mut invalidated = false;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
-            if resume.is_some() {
-                invalidated = invalidate_stale_files(entry, cfg.profile);
+            if has_resume {
+                invalidated = invalidate_stale_files(entry, cfg.profile, roots);
             }
             set_bandwidth(&mut self.bandwidth, entry, cfg);
         }

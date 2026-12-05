@@ -156,6 +156,7 @@ impl TorrentEntry {
                 }
             }
         }
+        normalize_resume_defaults(&mut out);
         out
     }
 
@@ -170,7 +171,11 @@ impl TorrentEntry {
             piece_count: t.blocks.piece_count(),
             block_count: t.blocks.block_count(),
         });
-        let mut src = decode(bytes, shape)?;
+        self.apply_resume_data(decode(bytes, shape)?, is_new);
+        Ok(())
+    }
+
+    pub fn apply_resume_data(&mut self, mut src: ResumeData, is_new: bool) {
         if let Some(paused) = src.paused {
             self.flags.start_when_stable = !paused;
         }
@@ -184,6 +189,7 @@ impl TorrentEntry {
             t.completed_blocks = Bitfield::new(t.blocks.block_count() as usize);
             t.checked_pieces = Bitfield::new(t.blocks.piece_count() as usize);
         }
+        normalize_resume_defaults(&mut src);
         let r = &mut self.resume;
         src.added_date = src.added_date.or(r.added_date);
         src.download_dir = src.download_dir.or_else(|| r.download_dir.take());
@@ -191,7 +197,6 @@ impl TorrentEntry {
         src.name = src.name.or_else(|| r.name.take());
         *r = src;
         (t.dirty, self.flags.dirty_resume) = (is_new, is_new);
-        Ok(())
     }
 
     /// `(last_active_ms, now_ms)` on the monotonic clock; anchored on start when never touched.
@@ -268,4 +273,13 @@ fn unix_now() -> i64 {
 
 fn elapsed_ms(i: Instant) -> u64 {
     u64::try_from(i.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+fn normalize_resume_defaults(r: &mut ResumeData) {
+    if r.dnd.iter().all(|&b| !b) {
+        r.dnd = Vec::new();
+    }
+    if r.file_priorities.iter().all(|&p| p == 0) {
+        r.file_priorities = Vec::new();
+    }
 }
