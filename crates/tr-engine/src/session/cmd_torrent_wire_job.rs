@@ -190,24 +190,24 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_complete_move_part_files() {
-        let tmp = tempdir().unwrap();
+    fn test_complete_move_part_files() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempdir()?;
         let source_root = tmp.path().join("source");
         let target_root = tmp.path().join("target");
-        std::fs::create_dir_all(&source_root).unwrap();
+        std::fs::create_dir_all(&source_root)?;
         
         let profile = PrivacyProfile::Permissive;
-        let source_dir = ConfinedDir::open_root(&source_root, profile).unwrap();
+        let source_dir = ConfinedDir::open_root(&source_root, profile)?;
         
         // Create a .part file in source
-        let part_file_rel = Path::new("f1.part");
-        std::fs::write(source_root.join("f1.part"), b"data").unwrap();
+        let _part_file_rel = Path::new("f1.part");
+        std::fs::write(source_root.join("f1.part"), b"data")?;
 
         let complete_move = CompleteMove {
             info_hash: tr_codec::InfoHash([0; 20]),
             source_root: source_root.clone(),
             target_root: target_root.clone(),
-            config_dir: ConfinedDir::open_root(tmp.path(), profile).unwrap(),
+            config_dir: ConfinedDir::open_root(tmp.path(), profile)?,
             roots: crate::seams::StorageRoots::new_unvalidated(),
             paths: vec![PathBuf::from("f1")],
         };
@@ -215,5 +215,6 @@ mod tests {
         let res = complete_move.run(&source_dir, profile);
         assert!(res.is_ok());
         assert!(target_root.join("f1").exists() || target_root.join("f1.part").exists());
+        Ok(())
     }
 }
