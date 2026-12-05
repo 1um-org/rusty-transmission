@@ -63,10 +63,9 @@ pub(super) fn rounds(kind: Kind) -> Vec<Round> {
         [(&[R2], &[P1]), (&[R2], &[R1]), (&[R1, R2], &[P1])]
     };
     let mut rounds = Vec::new();
-    for (index, (seeders, leechers)) in sides.into_iter().enumerate() {
-        // Keep one N=1 control rate and run the full matrix with two remote peers.
-        let take = if index == 2 { RATES.len() } else { 1 };
-        rounds.extend(RATES.into_iter().take(take).map(|trace| Round {
+    for (seeders, leechers) in sides {
+        // Run each rate on both single-peer controls and the two-peer topology.
+        rounds.extend(RATES.into_iter().map(|trace| Round {
             seeders,
             leechers,
             trace,
@@ -136,16 +135,17 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
     } else {
         round.seeders
     };
-    let peer_ips: Vec<_> = if remote_nodes.len() == 2 {
-        remote_nodes
-            .iter()
-            .map(|node| node.ip(swarm.subnet))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let peer_nodes = remote_nodes;
     for &node in nodes {
-        assert_rate(swarm, node, data, field, limit.expected, &peer_ips)?;
+        assert_rate(
+            swarm,
+            node,
+            data,
+            field,
+            limit.expected,
+            peer_nodes,
+            swarm.subnet,
+        )?;
         swarm.stop(node)?;
         swarm.start(node)?;
         let mut baseline = None;
@@ -157,7 +157,7 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             let connected = row
                 .get("peers_connected")
                 .and_then(Value::as_u64)
-                .is_some_and(|peers| peers >= peer_ips.len().max(1) as u64);
+                .is_some_and(|peers| peers >= peer_nodes.len() as u64);
             let bytes = row
                 .get(field)
                 .and_then(Value::as_u64)
@@ -165,7 +165,15 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             let start = *baseline.get_or_insert(bytes);
             Ok(connected && bytes > start)
         })?;
-        assert_rate(swarm, node, data, field, limit.expected, &peer_ips)?;
+        assert_rate(
+            swarm,
+            node,
+            data,
+            field,
+            limit.expected,
+            peer_nodes,
+            swarm.subnet,
+        )?;
     }
     Ok(())
 }
@@ -176,12 +184,18 @@ fn assert_rate(
     data: &Data,
     field: &str,
     expected: u32,
-    peer_ips: &[String],
+    peer_nodes: &[Node],
+    subnet: u8,
 ) -> Result<()> {
     let mut params = json!({"hash":data.hash,"field":field});
-    if !peer_ips.is_empty() {
-        params["peer_ips"] = json!(peer_ips);
-    }
+    params["peer_nodes"] = json!(
+        peer_nodes
+            .iter()
+            .map(|peer| json!({
+                "address":format!("{}:9091", peer.ip(subnet)), "legacy":peer.reference()
+            }))
+            .collect::<Vec<_>>()
+    );
     let reply = swarm.rpc(node, "swarm_measure", &params)?;
     let rate = reply
         .as_f64()
@@ -204,17 +218,17 @@ pub(super) async fn fixture_rpc(mut rpc: Rpc, method: &str, params: &Value) -> R
     }
 }
 
-fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64)> {
+fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64, usize)> {
     let Some(&(mut increased, _)) = samples.first() else {
         return Vec::new();
     };
     let mut edges = Vec::new();
-    for pair in samples.windows(2) {
+    for (index, pair) in samples.windows(2).enumerate() {
         if let [(previous_time, previous_bytes), (time, bytes)] = pair
             && bytes > previous_bytes
         {
             if time - increased >= 0.15 {
-                edges.push((*previous_time, *previous_bytes));
+                edges.push((*previous_time, *previous_bytes, index));
             }
             increased = *time;
         }
@@ -223,9 +237,13 @@ fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64)> {
 }
 
 fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
+    tick_aligned_window(samples).map(|(rate, _, _)| rate)
+}
+
+fn tick_aligned_window(samples: &[(f64, u64)]) -> Option<(f64, usize, usize)> {
     let edges = collect_edges(samples);
-    let (&(start, bytes), rest) = edges.split_first()?;
-    let &(end, final_bytes) = rest.iter().min_by(|a, b| {
+    let (&(start, bytes, start_index), rest) = edges.split_first()?;
+    let &(end, final_bytes, end_index) = rest.iter().min_by(|a, b| {
         (a.0 - start - 6.0)
             .abs()
             .total_cmp(&(b.0 - start - 6.0).abs())
@@ -233,7 +251,12 @@ fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
     let span = end - start;
     let ticks = (span / 0.5).round();
     (ticks >= 11.0 && (span - ticks * 0.5).abs() <= 0.15)
-        .then(|| (final_bytes - bytes) as f64 / span)
+        .then(|| ((final_bytes - bytes) as f64 / span, start_index, end_index))
+}
+
+fn tick_window(samples: &[(f64, u64)]) -> Result<(f64, usize, usize)> {
+    tick_aligned_window(samples)
+        .ok_or_else(|| fail("bandwidth window contained no aligned 500 ms ticks"))
 }
 
 #[cfg(test)]

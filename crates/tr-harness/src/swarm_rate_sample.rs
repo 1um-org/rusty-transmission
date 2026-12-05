@@ -1,11 +1,13 @@
 //! Concurrent peer and aggregate counter sampling for rate tests.
 
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::rpc::Rpc;
-use super::{Result, ensure, fail};
+use super::{Result, Rpc, ensure, fail};
+#[path = "swarm_rate_peers.rs"]
+mod peers;
 
 pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
     let hash = params
@@ -17,38 +19,23 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
         .and_then(Value::as_str)
         .filter(|name| matches!(*name, "uploaded_ever" | "downloaded_ever"))
         .ok_or_else(|| fail("invalid rate counter"))?;
-    let ips = params
-        .get("peer_ips")
-        .and_then(Value::as_array)
-        .map(|ips| {
-            ips.iter()
-                .map(|ip| {
-                    ip.as_str()
-                        .map(str::to_owned)
-                        .ok_or_else(|| fail("invalid rate peer address"))
-                })
-                .collect::<Result<Vec<_>>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
-    ensure(
-        ips.is_empty() || ips.len() == 2,
-        "rate sample expects two remote peers",
-    )?;
+    let (mut peer_rpcs, peer_ips) = peers::parse(params)?;
     let peer_field = if field == "uploaded_ever" {
-        "rate_to_peer"
+        "downloaded_ever"
     } else {
-        "rate_to_client"
+        "uploaded_ever"
     };
-    let mut fields = vec![field, "percent_done"];
-    if !ips.is_empty() {
-        fields.push("peers");
-    }
+    let fields = if peer_ips.len() == 2 {
+        vec![field, "percent_done", "peers", "peers_connected"]
+    } else {
+        vec![field, "percent_done"]
+    };
     let args = json!({"ids":[hash],"fields":fields});
+    let peer_args = json!({"ids":[hash],"fields":[peer_field]});
     tokio::time::sleep(Duration::from_secs(4)).await;
     let start = Instant::now();
     let mut samples = Vec::new();
-    let mut peer_active = vec![false; ips.len()];
+    let mut peer_samples = Vec::new();
     loop {
         let stats = rpc.call("torrent_get", &args).await?;
         let torrent = stats
@@ -66,54 +53,53 @@ pub(super) async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
             .get(field)
             .and_then(Value::as_u64)
             .ok_or_else(|| fail("invalid rate counter"))?;
-        samples.push((start.elapsed().as_secs_f64(), bytes));
-        if !ips.is_empty() {
-            let active = peer_rates(torrent, &ips, peer_field)?;
-            for (seen, rate) in peer_active.iter_mut().zip(active) {
-                *seen |= rate > 0;
-            }
+        if peer_ips.len() == 2 {
+            peers::check_topology(torrent, &peer_ips)?;
         }
+        let mut peer_counters = Vec::with_capacity(peer_rpcs.len());
+        for peer in &mut peer_rpcs {
+            let count = peer
+                .call("torrent_get", &peer_args)
+                .await?
+                .pointer("/torrents/0")
+                .and_then(|row| row.get(peer_field))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| fail("invalid remote rate counter"))?;
+            peer_counters.push(count);
+        }
+        samples.push((start.elapsed().as_secs_f64(), bytes));
+        peer_samples.push(peer_counters);
         if start.elapsed() >= Duration::from_secs(8) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    for (ip, active) in ips.iter().zip(peer_active) {
+    let (rate, first, last) = super::tick_window(&samples)?;
+    let shared_before = samples
+        .get(first)
+        .map(|sample| sample.1)
+        .ok_or_else(|| fail("missing initial aggregate counter"))?;
+    let shared_after = samples
+        .get(last)
+        .map(|sample| sample.1)
+        .ok_or_else(|| fail("missing final aggregate counter"))?;
+    let total = shared_after
+        .checked_sub(shared_before)
+        .ok_or_else(|| fail("aggregate rate counter reset inside measurement"))?;
+    let before = peer_samples
+        .get(first)
+        .ok_or_else(|| fail("missing initial remote counters"))?;
+    let after = peer_samples
+        .get(last)
+        .ok_or_else(|| fail("missing final remote counters"))?;
+    for (index, (before, after)) in before.iter().zip(after).enumerate() {
+        let delta = after
+            .checked_sub(*before)
+            .ok_or_else(|| fail("remote rate counter reset inside measurement"))?;
         ensure(
-            active,
-            format!("peer {ip} had no transfer in aggregate rate window"),
+            u128::from(delta) * 10 >= u128::from(total),
+            format!("peer {index} contributed less than 10% of aggregate rate window"),
         )?;
     }
-    Ok(json!(super::tick_aligned(&samples).ok_or_else(|| {
-        let first = samples.first().copied().unwrap_or((0.0, 0));
-        let last = samples.last().copied().unwrap_or((0.0, 0));
-        let edges = super::collect_edges(&samples);
-        fail(format!(
-            "bandwidth window contained no aligned 500 ms ticks (n={}, first={first:?}, last={last:?}, edges={edges:?})",
-            samples.len()
-        ))
-    })?))
-}
-
-fn peer_rates(torrent: &Value, ips: &[String], field: &str) -> Result<Vec<u64>> {
-    let peers = torrent
-        .get("peers")
-        .and_then(Value::as_array)
-        .ok_or_else(|| fail("rate torrent has no peer rates"))?;
-    ips.iter()
-        .map(|ip| {
-            peers
-                .iter()
-                .filter(|peer| peer.get("address").and_then(Value::as_str) == Some(ip))
-                .try_fold(0u64, |total, peer| {
-                    let rate = peer
-                        .get(field)
-                        .and_then(Value::as_u64)
-                        .ok_or_else(|| fail("invalid peer rate"))?;
-                    total
-                        .checked_add(rate)
-                        .ok_or_else(|| fail("peer rate sum overflow"))
-                })
-        })
-        .collect()
+    Ok(json!(rate))
 }
