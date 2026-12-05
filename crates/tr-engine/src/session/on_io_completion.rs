@@ -7,7 +7,6 @@ use tr_codec::geometry::BlockInfo;
 
 use crate::disk::ConfinedDir;
 use crate::disk::open_files::OpenFiles;
-use crate::disk::relocate::RelocateOutcome;
 use crate::error::{EngineError, TorrentError};
 use crate::peer::wire::piece_io::PieceStorage;
 use crate::seams::EngineSeams;
@@ -16,7 +15,6 @@ use crate::session::scripts::{HookResult, ScriptEvent, submit_hook};
 use crate::spawner::DnsProcPool;
 use crate::torrent::completion::{self, CompletionIo, PieceCompletion};
 use crate::torrent::state::TorrentEntry;
-use crate::torrent::storage_loc::{LocationIo, LocationRequest, set_location};
 use crate::torrent::verify::apply_piece_result;
 
 use super::invalid;
@@ -142,28 +140,6 @@ pub fn on_piece_completed(
 pub fn on_verified_files(entry: &TorrentEntry, files: &mut OpenFiles, io: &CompletionIo<'_>) {
     files.close_torrent(entry.torrent.id.0);
     completion::refresh_file_paths_after_verify(entry, io);
-}
-
-pub fn move_completed(
-    entry: &mut TorrentEntry,
-    target: &Path,
-    config: &EngineConfig,
-    config_dir: &ConfinedDir,
-    io: LocationIo<'_>,
-    now: i64,
-) -> Result<Option<RelocateOutcome>, TorrentError> {
-    set_location(
-        entry,
-        LocationRequest {
-            target,
-            move_data: true,
-            config_dir,
-            profile: config.profile,
-            roots: Some(&config.roots),
-            now,
-        },
-        Some(io),
-    )
 }
 
 pub fn run_done_hook(
