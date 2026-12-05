@@ -66,6 +66,7 @@ impl SessionActor {
             }
             self.commit_pieces(id, pieces, move_fault.is_none());
             if let Some(err) = move_fault {
+                self.work.retry_moves.remove(&id);
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                     record_io_fault(entry, IoFault::Write, &err.to_string(), now);
                     entry.flags.mark_dirty(&mut entry.torrent);
@@ -163,8 +164,9 @@ impl SessionActor {
             now,
         };
         let (hash, mut move_to, mut run_hook) = (entry.torrent.info_hash, None, false);
+        let ok = allow_done_hook && entry.flags.local_error.is_none();
         let actions = recheck_completeness(entry, check);
-        if !allow_done_hook && !had_done {
+        if !ok && !had_done {
             entry.resume.done_date = None;
         }
         for action in actions {
@@ -178,8 +180,8 @@ impl SessionActor {
                     .discovery
                     .announcer
                     .queue_event(hash, AnnounceEvent::Completed, now),
-                CompletionAction::RunDoneHook if allow_done_hook && !had_done => run_hook = true,
-                CompletionAction::MoveTo(dest) if allow_done_hook => move_to = Some(dest),
+                CompletionAction::RunDoneHook if ok && !had_done => run_hook = true,
+                CompletionAction::MoveTo(dest) if ok => move_to = Some(dest),
                 _ => {}
             }
         }
@@ -245,9 +247,8 @@ impl SessionActor {
                 idle.push((p, t));
             }
         }
-        for (p, t) in idle {
-            self.refill_peer(p, t, opts, now);
-        }
+        idle.into_iter()
+            .for_each(|(p, t)| self.refill_peer(p, t, opts, now));
     }
 }
 

@@ -228,8 +228,10 @@ impl SessionActor {
     }
 
     pub(super) fn finish_webseed(&mut self, task: WebseedTask, res: Result<Vec<u8>, EngineError>) {
-        let now_utp = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        let t = (self.wire_options(), now_utp);
+        let t = (
+            self.wire_options(),
+            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+        );
         let has = self.network.layouts.contains_key(&task.torrent);
         let net = (&mut self.network.manager, &mut self.inbox.state, has);
         let out = crate::session::timers::apply_webseed_blocks(
@@ -253,19 +255,22 @@ impl SessionActor {
         dest: PathBuf,
         run_hook: bool,
     ) -> bool {
+        let (cfg, seams) = (&self.inbox.config, &self.inbox.seams);
         let entry = run_hook
             .then(|| self.inbox.state.torrents.torrents.get(&id))
             .flatten();
-        let hook = entry.and_then(|e| {
-            super::actor_layout::prepare_done_hook(&self.inbox.config, &self.inbox.seams, e, &dest)
-        });
+        let hook = entry.and_then(|e| super::actor_layout::prepare_done_hook(cfg, seams, e, &dest));
         if hook.is_some() && self.work.pending + 1 >= WORK_CAPACITY {
-            self.record_move_fault(hash, "session work queue is full");
+            self.finish_move_defer(id, run_hook, true);
             return false;
         }
-        let Ok(rx) = self.start_completion_move(hash, dest) else {
+        let Ok(rx) = self
+            .start_completion_move(hash, dest)
+            .map_err(|busy| self.finish_move_defer(id, run_hook, busy))
+        else {
             return false;
         };
+        self.work.retry_moves.remove(&id);
         if let Some(hook) = hook {
             let dns = self.network.dns.clone();
             let _ = self.work.spawn(async move {

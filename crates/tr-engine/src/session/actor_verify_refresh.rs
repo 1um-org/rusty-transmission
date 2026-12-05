@@ -160,10 +160,14 @@ impl SessionActor {
     }
 
     fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf)> {
-        if self.work.pending_move_torrents.contains(&id) {
+        if self.work.pending_move_torrents.contains(&id) || self.work.retry_moves.contains_key(&id)
+        {
             return None;
         }
         let e = self.inbox.state.torrents.torrents.get(&id)?;
+        if e.flags.local_error.is_some() {
+            return None;
+        }
         let dl = e.resume.download_dir.as_deref().filter(|d| !d.is_empty())?;
         let inc = e
             .resume

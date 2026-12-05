@@ -39,11 +39,9 @@ impl SessionActor {
     pub(super) fn ensure_layout_gen(&mut self, id: TorrentId) -> Option<u64> {
         self.network.layouts.contains_key(&id).then(|| {
             let cur = self.network.layout_gen.get(&id).copied().unwrap_or(0);
-            if cur != 0 {
-                cur
-            } else {
-                self.bump_layout_gen(id)
-            }
+            Some(cur)
+                .filter(|&g| g != 0)
+                .unwrap_or_else(|| self.bump_layout_gen(id))
         })
     }
 
@@ -90,16 +88,21 @@ impl SessionActor {
                 let id = tid(id);
                 self.prepare_layout(id);
                 self.sync_peer_dnd(id);
-                let stale = self.inbox.state.torrents.torrents.get(&id);
-                if stale.is_some_and(|e| {
-                    e.resume.done_date.is_none() && completeness(e) != Completeness::Leech
-                }) {
+                if !self.work.pending_move_torrents.contains(&id)
+                    && !self.work.retry_moves.contains_key(&id)
+                    && let Some(e) = self.inbox.state.torrents.torrents.get(&id)
+                    && e.resume.done_date.is_none()
+                    && e.flags.local_error.is_none()
+                    && !matches!(e.torrent.state, TorrentState::Relocating(_))
+                    && completeness(e) != Completeness::Leech
+                {
                     self.recheck_after_commit(id, Completeness::Leech, true, None);
                 }
             }
             EngineEvent::TorrentRemoved(id) => {
                 self.clear_layout_state(tid(id));
                 self.work.dnd_synced.remove(&tid(id));
+                self.work.retry_moves.remove(&tid(id));
                 self.network.mse_index.remove_for(u64::from(id));
                 self.work.close_torrent_files(tid(id));
             }

@@ -8,6 +8,7 @@ use crate::error::EngineError;
 use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
+use crate::session::EngineHandleError;
 use crate::session::actor::actor_work::{UploadBatchDone, UploadWorker};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::ReadyLayout;
@@ -185,7 +186,7 @@ impl SessionActor {
         &mut self,
         hash: InfoHash,
         dest: PathBuf,
-    ) -> Result<Option<Receiver<Result<Value, EngineError>>>, ()> {
+    ) -> Result<Option<Receiver<Result<Value, EngineError>>>, bool> {
         let mut map = tr_codec::json::Map::new();
         let ids = Value::Array(vec![hash.to_hex().into()]);
         let loc = Value::String(dest.to_string_lossy().into_owned());
@@ -197,11 +198,16 @@ impl SessionActor {
         let msg = match rx.try_recv() {
             Err(TryRecvError::Empty) => return Ok(Some(rx)),
             Ok(Ok(_)) => return Ok(None),
+            Ok(Err(err))
+                if EngineHandleError::from_engine_error(&err) == Some(EngineHandleError::Busy) =>
+            {
+                return Err(true);
+            }
             Ok(Err(err)) => err.to_string(),
             Err(TryRecvError::Closed) => "completion move failed to start".into(),
         };
         self.record_move_fault(hash, &msg);
-        Err(())
+        Err(false)
     }
 }
 

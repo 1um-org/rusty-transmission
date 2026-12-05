@@ -1,6 +1,7 @@
 //! Send snapshots and verify chunks to the disk worker pool.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use tokio::time::{Instant, timeout_at};
 
@@ -10,7 +11,8 @@ use crate::error::EngineError;
 use crate::session::listeners::masked_resume;
 use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
 use crate::session::{CloseReport, Reply, settings};
-use crate::torrent::TorrentId;
+use crate::torrent::completion::{Completeness, completeness, paths_equal};
+use crate::torrent::{TorrentId, TorrentState};
 
 use super::{SessionActor, busy};
 
@@ -199,5 +201,89 @@ impl SessionActor {
             async move |active, dns| stopped.run(active, dns, network.udp).await,
         )
         .await
+    }
+
+    pub(super) fn finish_move_defer(&mut self, id: TorrentId, run_hook: bool, busy: bool) {
+        if !busy {
+            self.work.retry_moves.remove(&id);
+            return;
+        }
+        let faulty = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .is_some_and(|e| e.flags.local_error.is_some());
+        if faulty || self.work.closing {
+            return;
+        }
+        self.work
+            .retry_moves
+            .entry(id)
+            .and_modify(|(hook, _)| *hook |= run_hook)
+            .or_insert((run_hook, 0));
+    }
+
+    pub(super) fn retry_completion_moves(&mut self) {
+        const MAX_MOVE_RETRIES: u8 = 16;
+        if self.work.closing || self.work.retry_moves.is_empty() {
+            return;
+        }
+        let ids: Vec<TorrentId> = self.work.retry_moves.keys().copied().collect();
+        let now = self.inbox.seams.clock.now_unix();
+        for id in ids {
+            let Some((run_hook, attempts)) = self.work.retry_moves.get(&id).copied() else {
+                continue;
+            };
+            let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+                self.work.retry_moves.remove(&id);
+                continue;
+            };
+            if entry.flags.local_error.is_some() || completeness(entry) == Completeness::Leech {
+                self.work.retry_moves.remove(&id);
+                continue;
+            }
+            if self.work.pending_move_torrents.contains(&id)
+                || matches!(entry.torrent.state, TorrentState::Relocating(_))
+            {
+                continue;
+            }
+            let (Some(inc), Some(dl)) = (
+                entry
+                    .resume
+                    .incomplete_dir
+                    .as_deref()
+                    .filter(|p| !p.is_empty()),
+                entry
+                    .resume
+                    .download_dir
+                    .as_deref()
+                    .filter(|p| !p.is_empty()),
+            ) else {
+                self.work.retry_moves.remove(&id);
+                continue;
+            };
+            if paths_equal(inc, dl) {
+                self.work.retry_moves.remove(&id);
+                continue;
+            }
+            let (hash, dest) = (entry.torrent.info_hash, PathBuf::from(dl));
+            if self.finish_completion_move(id, hash, dest, run_hook) {
+                self.work.retry_moves.remove(&id);
+                if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
+                    && e.resume.done_date.is_none()
+                {
+                    e.resume.done_date = Some(now);
+                    e.flags.mark_dirty(&mut e.torrent);
+                }
+            } else if let Some(slot) = self.work.retry_moves.get_mut(&id) {
+                slot.1 = attempts.saturating_add(1);
+                if slot.1 >= MAX_MOVE_RETRIES {
+                    self.work.retry_moves.remove(&id);
+                    self.record_move_fault(hash, "completion move retry limit exceeded");
+                }
+            }
+        }
     }
 }

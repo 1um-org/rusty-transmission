@@ -132,9 +132,13 @@ impl TorrentCommands<'_> {
                 TorrentState::Stopped | TorrentState::Queued
             ) && entry.torrent.completed_blocks.count() > 0;
             match action {
-                TorrentAction::Start | TorrentAction::StartNow => lc
-                    .start(id, start_now, None, now, true)
-                    .map_err(command_error)?,
+                TorrentAction::Start | TorrentAction::StartNow => {
+                    if let Some(e) = lc.torrents.get_mut(&id) {
+                        e.flags.local_error = None;
+                    }
+                    lc.start(id, start_now, None, now, true)
+                        .map_err(command_error)?;
+                }
                 TorrentAction::Stop => lc.stop(id, now, true).map_err(command_error)?,
                 TorrentAction::Verify if entry.torrent.has_metadata() => {
                     lc.request_verify(id, now).map_err(command_error)?;
