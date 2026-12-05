@@ -34,7 +34,6 @@ impl ProcSample {
         let fds = fs::read_dir(root.join("fd"))?.try_fold(0, |n, e| e.map(|_| n + 1))?;
         Self::parse(&status, &stat, fds)
     }
-
     fn parse(status: &str, stat: &str, fds: usize) -> Result<Self, HarnessError> {
         let field = |k: &str| -> Result<u64, HarnessError> {
             let line = status.lines().find_map(|l| l.strip_prefix(k));
@@ -78,7 +77,12 @@ impl Drop for ProcReader {
 }
 
 impl ProcReader {
-    fn open(daemon: &Daemon) -> Result<Self, HarnessError> {
+    fn open(daemon: &Daemon, product: bool) -> Result<Self, HarnessError> {
+        if product {
+            let mut reader = Self::spawn(daemon, Some("0"))?;
+            reader.read()?;
+            return Ok(reader);
+        }
         if let Ok(mut reader) = Self::spawn(daemon, None)
             && reader.read().is_ok()
         {
@@ -88,7 +92,6 @@ impl ProcReader {
         reader.read()?;
         Ok(reader)
     }
-
     fn spawn(daemon: &Daemon, user: Option<&str>) -> Result<Self, HarnessError> {
         let cmd = "while IFS= read -r _; do cat /proc/1/status; echo ===S===; cat /proc/1/stat; echo ===U===; cat /proc/uptime; echo ===F===; ls -1 /proc/1/fd || exit 1; echo ===E===; done";
         let mut child = daemon.spawn_exec(&["sh", "-c", cmd], user)?;
@@ -182,7 +185,7 @@ impl Fixture {
             env,
         )
         .await?;
-        let mut sampler = ProcReader::open(&daemon)?;
+        let mut sampler = ProcReader::open(&daemon, image.target == super::oracle::Target::Product)?;
         let mut probe = Probe {
             d: &mut daemon,
             s: &mut sampler,

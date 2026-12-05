@@ -128,7 +128,7 @@ impl Daemon {
             {
                 Ok(_) => return Ok(daemon),
                 Err(error) if tokio::time::Instant::now() >= until => return Err(error),
-                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
             }
         }
     }

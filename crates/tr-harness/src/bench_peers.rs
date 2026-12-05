@@ -49,28 +49,19 @@ impl Swarms {
         let announce = Tracker::announce_url();
         let payload = directory.path().join("fixture-payload");
         let fixtures = prepare(&payload, &announce)?;
-        let mut seeds = Vec::with_capacity(2);
-        for _ in 0..2 {
-            let seed_dir = RunDirectory::new("bench-seed")?;
+        let seed = |label| async {
+            let seed_dir = RunDirectory::new(label)?;
             link_payload(&payload, &seed_dir, &fixtures)?;
             let daemon = Daemon::start(
                 &seed_dir,
-                Launch {
-                    target: Target::Reference,
-                    image,
-                    platform,
-                    network,
-                    public_swarm: false,
-                    seeder: true,
-                },
+                Launch { target: Target::Reference, image, platform, network, public_swarm: false, seeder: true },
                 env,
-            )
-            .await?;
-            seeds.push((daemon, seed_dir));
-        }
-        let [first, second] = seeds.as_mut_slice() else {
-            return Err(error("expected two seed daemons"));
+            ).await?;
+            Ok::<_, HarnessError>((daemon, seed_dir))
         };
+        let (first, second) = tokio::try_join!(seed("bench-seed-0"), seed("bench-seed-1"))?;
+        let mut seeds = vec![first, second];
+        let [first, second] = seeds.as_mut_slice() else { unreachable!() };
         let expected = [endpoint(&first.0)?, endpoint(&second.0)?];
         let tracker = Tracker::start(network, image, platform, expected)?;
         let first = add_and_start(&mut first.0, &first.1, &fixtures, true);
@@ -200,7 +191,7 @@ async fn add_and_start(
             Instant::now() < deadline,
             "benchmark torrents did not finish initial verification",
         )?;
-        sleep(Duration::from_millis(200)).await;
+        sleep(Duration::from_millis(50)).await;
     }
     for chunk in ids.chunks(10) {
         daemon
