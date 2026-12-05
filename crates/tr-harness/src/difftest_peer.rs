@@ -1,7 +1,5 @@
 //! Peer codec contracts and post-handshake wire checks over memory streams.
-
 use std::time::Duration;
-
 use tr_codec::bitfield::Bitfield;
 use tr_codec::crypto::{Rc4, Xoshiro256, dh768};
 use tr_codec::wire::bt_msg::{BtMsg, decode_frame, encode};
@@ -18,11 +16,8 @@ use tr_engine::peer::handshake::{
 };
 use tr_engine::peer::{PeerAddr, PeerDirection, TransportKind};
 use tr_engine::torrent::TorrentId;
-
 use crate::HarnessError;
-
 use super::{Transcript, ensure, failure};
-
 pub(super) fn run(
     rng: &mut Xoshiro256,
     count: u32,
@@ -47,7 +42,6 @@ pub(super) fn run(
             "compact endpoints",
         )?;
         output.record("compact", [wire4.as_slice(), wire6.as_slice()].concat());
-
         let flags: Vec<_> = (0..64).map(|bit| (bit + case) % 7 < 3).collect();
         let mut field = Bitfield::new(flags.len());
         field.set_from_bools(&flags).map_err(failure)?;
@@ -72,18 +66,31 @@ pub(super) fn run(
         tracker(case, ipv4, id, output)?;
         mse_cipher(tag, output)?;
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()?;
     let address = PeerAddr::new(([127, 0, 0, 1], 6881).into()).map_err(failure)?;
-    runtime.block_on(async {
-        for case in 0..sessions {
-            session(case, address, rng.next_u64(), output).await?;
+    let seeds: Vec<_> = (0..sessions).map(|_| rng.next_u64()).collect();
+    let mut results = (0..sessions).map(|_| None).collect::<Vec<_>>();
+    std::thread::scope(|scope| {
+        let mut workers = Vec::with_capacity(seeds.len());
+        for (case, seed) in seeds.into_iter().enumerate() {
+            workers.push(scope.spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()?;
+                let mut transcript = Transcript::new();
+                runtime.block_on(session(case as u32, address, seed, &mut transcript))?;
+                Ok::<_, HarnessError>(transcript)
+            }));
         }
-        Ok(())
-    })
+        for (index, worker) in workers.into_iter().enumerate() {
+            results[index] = Some(worker.join().map_err(|_| failure("peer worker panicked"))??);
+        }
+        Ok::<_, HarnessError>(())
+    })?;
+    for result in results.into_iter().flatten() {
+        output.append(result);
+    }
+    Ok(())
 }
-
 fn tracker(
     tid: u32,
     addr: SocketAddr4,
@@ -134,7 +141,6 @@ fn tracker(
         "UDP announce reply",
     )?;
     output.record("announce", announce);
-
     let mut scrape = Vec::new();
     encode_udp_scrape(CONN, tid, &[hash], &mut scrape);
     ensure(
@@ -156,7 +162,6 @@ fn tracker(
     output.record("scrape", scrape);
     Ok(())
 }
-
 fn mse_cipher(tag: u8, output: &mut Transcript) -> Result<(), HarnessError> {
     let hash = InfoHash::from_bytes([tag; 20]);
     let (a, b) = dh768::session_keys(&[tag; 96], &hash);
@@ -173,24 +178,19 @@ fn mse_cipher(tag: u8, output: &mut Transcript) -> Result<(), HarnessError> {
     output.record("mse", plaintext);
     Ok(())
 }
-
 struct Mediator(HandshakeTorrent);
-
 impl HandshakeMediator for Mediator {
     fn lookup(&self, hash: &InfoHash) -> Option<HandshakeTorrent> {
         (hash == &self.0.info_hash).then_some(self.0)
     }
-
     fn lookup_obfuscated(&self, hash: &[u8; 20]) -> Option<HandshakeTorrent> {
         (*hash == self.0.obfuscated_hash()).then_some(self.0)
     }
-
     fn allows_dht(&self, _: TorrentId, _: PeerAddr) -> bool {
         true
     }
     fn set_utp_failed(&mut self, _: InfoHash, _: PeerAddr) {}
 }
-
 async fn session(
     case: u32,
     address: PeerAddr,
@@ -258,7 +258,6 @@ async fn session(
         "negotiated handshake mode or peer identity differs",
     )?;
     output.record("handshake", [u8::from(encrypted), u8::from(private)]);
-
     let index = case % 64;
     let chunk = seed.to_be_bytes();
     let piece = BtMsg::Piece {
@@ -272,7 +271,6 @@ async fn session(
     }
     Ok(())
 }
-
 fn check_message(
     from: &mut HandshakeOutcome,
     to: &mut HandshakeOutcome,

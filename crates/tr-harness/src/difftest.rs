@@ -178,6 +178,7 @@ fn execute(options: &Options) -> Result<Transcript, HarnessError> {
 struct Transcript {
     hash: Sha1Hasher,
     counts: BTreeMap<&'static str, u32>,
+    records: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Transcript {
@@ -185,6 +186,7 @@ impl Transcript {
         Self {
             hash: Sha1Hasher::new(),
             counts: BTreeMap::new(),
+            records: Vec::new(),
         }
     }
 
@@ -195,6 +197,13 @@ impl Transcript {
         self.hash.update(&(bytes.len() as u64).to_be_bytes());
         self.hash.update(bytes);
         *self.counts.entry(mode).or_default() += 1;
+        self.records.push((mode, bytes.to_vec()));
+    }
+
+    fn append(&mut self, other: Self) {
+        for (mode, bytes) in other.records {
+            self.record(mode, bytes);
+        }
     }
 
     fn finish(self) -> String {
