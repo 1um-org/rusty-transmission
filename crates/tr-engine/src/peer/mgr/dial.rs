@@ -13,6 +13,8 @@ use crate::torrent::TorrentId;
 
 /// Max concurrent outbound dials to one IP per selection round.
 pub const MAX_DIALS_PER_IP: usize = 4;
+/// Max running swarms scanned per pulse; the cursor rotates over the rest.
+const MAX_SWARMS_PER_PULSE: usize = 64;
 
 impl PeerManager {
     /// Records a misbehaviour strike; returns `true` once the IP is banned.
@@ -65,7 +67,17 @@ impl PeerManager {
         let scan = budget.saturating_mul(8).max(16);
         let policy = self.family_policy;
         let mut scored = Vec::new();
-        for (&tor, s) in &mut self.swarms {
+        let sw_start = self.swarm_cursor;
+        let sw_after = sw_start.map_or(Bound::Unbounded, Bound::Excluded);
+        let visit = (self.running.range((sw_after, Bound::Unbounded)))
+            .chain(sw_start.into_iter().flat_map(|c| self.running.range(..=c)))
+            .take(MAX_SWARMS_PER_PULSE);
+        let mut sw_last = sw_start;
+        for &tor in visit {
+            sw_last = Some(tor);
+            let Some(s) = self.swarms.get_mut(&tor) else {
+                continue;
+            };
             if !s.is_running || s.connected.len() >= s.peer_limit {
                 continue;
             }
@@ -93,6 +105,7 @@ impl PeerManager {
             }
             s.dial_cursor = last;
         }
+        self.swarm_cursor = sw_last;
         scored.sort_unstable();
         let mut picked = Vec::with_capacity(budget);
         let mut used = BTreeMap::<TorrentId, usize>::new();

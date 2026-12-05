@@ -189,7 +189,12 @@ impl state::TorrentEntry {
 impl lifecycle::TorrentLifecycle {
     pub fn promote_queued(&mut self, now: i64) -> Vec<(TorrentId, InfoHash)> {
         let mut out = Vec::new();
-        let (cands, cfg) = (self.queue_candidates(now), self.queue_cfg);
+        let cfg = self.queue_cfg;
+        let queued = (self.torrents.values()).any(|e| e.torrent.state == TorrentState::Queued);
+        if !queued {
+            return out;
+        }
+        let cands = self.queue_candidates(now);
         for dir in [state::QueueDirection::Down, state::QueueDirection::Up] {
             for id in self.queue.next_queued_torrents(dir, &cfg, &cands) {
                 if let Some(e) = self.torrents.get_mut(&id)

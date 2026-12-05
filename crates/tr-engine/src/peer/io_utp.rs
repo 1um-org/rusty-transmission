@@ -102,9 +102,20 @@ impl UtpIo {
             };
             self.chunk = chunk;
         }
-        let len = self.chunk.len().min(buf.remaining());
-        buf.put_slice(&self.chunk.split_to(len));
-        self.drained = self.chunk.is_empty();
+        loop {
+            let len = self.chunk.len().min(buf.remaining());
+            buf.put_slice(&self.chunk.split_to(len));
+            let chunk_finished = self.chunk.is_empty();
+            self.drained |= chunk_finished;
+            if !chunk_finished || buf.remaining() == 0 {
+                break;
+            }
+            // Burst-drain already-queued chunks; one ReadDrained acks them all.
+            let Ok(next) = self.stream.try_recv() else {
+                break;
+            };
+            self.chunk = next;
+        }
         Poll::Ready(Ok(()))
     }
 

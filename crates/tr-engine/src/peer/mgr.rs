@@ -1,7 +1,7 @@
 //! Swarm peer registry, 200/50 caps, BEP 40 priority, blocklist, and dial pacing.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 
@@ -54,6 +54,9 @@ pub struct PeerManager {
     pub local_v4: Option<SocketAddr>,
     pub local_v6: Option<SocketAddr>,
     swarms: BTreeMap<TorrentId, SwarmState>,
+    /// Ids of swarms with `is_running`, so dial selection skips stopped swarms.
+    running: BTreeSet<TorrentId>,
+    swarm_cursor: Option<TorrentId>,
     by_conn: BTreeMap<PeerConnectionId, TorrentId>,
     next_id: u64,
 }
@@ -85,6 +88,7 @@ impl PeerManager {
 
     /// Removes a torrent and its connection index, preventing stale lookups (`UB-peer_mgr-001`).
     pub fn remove_torrent(&mut self, tor: TorrentId) -> Vec<PeerConnectionId> {
+        self.running.remove(&tor);
         self.swarms.remove(&tor).map_or_else(Vec::new, |swarm| {
             swarm
                 .connected
@@ -100,6 +104,11 @@ impl PeerManager {
         if let Some(s) = self.swarms.get_mut(&tor) {
             let started = is_running && !s.is_running;
             (s.is_running, s.is_done) = (is_running, is_done);
+            if is_running {
+                self.running.insert(tor);
+            } else {
+                self.running.remove(&tor);
+            }
             if started {
                 self.reset_candidates(tor);
             }
