@@ -6,9 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 use bytes::BytesMut;
-use tr_codec::PeerId;
-use tr_codec::clients::identify_peer;
-use tr_codec::wire::ltep::UtMetadata;
+use tr_codec::{PeerId, clients::identify_peer, wire::ltep::UtMetadata};
 
 use crate::bandwidth::{BandwidthTree, PeerKey, TorrentBandwidth, TorrentKey};
 use crate::discovery::blocklist::Blocklist;
@@ -18,19 +16,21 @@ use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome};
 use crate::peer::io::{PeerIo, PeerTransport, account_io, grant_bandwidth};
 use crate::peer::mgr::PeerManager;
 use crate::peer::pex::PexPeerState;
-use crate::peer::wire::inbound::{Inbound, InboundFrame};
-use crate::peer::wire::outbound::Outbound;
-use crate::peer::wire::piece_io::PieceIo;
-use crate::peer::wire::rates::PeerRates;
-use crate::peer::wire::{PeerWire, UploadCredit, WireEvent, WireOptions};
+use crate::peer::wire::{
+    PeerWire, UploadCredit, WireEvent, WireOptions,
+    inbound::{Inbound, InboundFrame},
+    outbound::Outbound,
+    piece_io::PieceIo,
+    rates::PeerRates,
+};
 use crate::peer::{
     BlockRequest, PeerConnection, PeerConnectionId, PeerIoCommand, PeerIoEvent, PeerIoEventSender,
     PeerIoMailbox, peer_io_channels,
 };
 use crate::spawner::ReactorTasks;
-use crate::torrent::state::TorrentEntry;
-use crate::torrent::{TorrentId, TorrentState};
+use crate::torrent::{TorrentId, TorrentState, state::TorrentEntry};
 
+use super::settings::peer_limit_per_torrent;
 #[path = "on_peer_outbound.rs"]
 mod on_peer_outbound;
 #[path = "on_peer_tick.rs"]
@@ -42,10 +42,8 @@ pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
 
 /// The one peer-limit resolution: the torrent's own override, else the session default.
 pub fn effective_peer_limit(entry: &TorrentEntry, raw: &tr_codec::json::Value) -> usize {
-    entry.resume.max_peers.map_or_else(
-        || crate::session::settings::peer_limit_per_torrent(raw),
-        usize::from,
-    )
+    let default = || peer_limit_per_torrent(raw);
+    entry.resume.max_peers.map_or_else(default, usize::from)
 }
 
 pub struct PeerControl<'a> {
@@ -112,9 +110,10 @@ impl PeerBook {
         tasks: (&mut ReactorTasks<()>, PeerIoEventSender),
     ) -> Result<PeerConnectionId, EngineError> {
         let torrent = &entry.torrent;
-        if handshake.torrent.torrent != torrent.id
-            || handshake.torrent.info_hash != torrent.info_hash
-            || torrent.state != TorrentState::Running
+        let (t, hs) = (torrent, &handshake.torrent);
+        if hs.torrent != t.id
+            || hs.info_hash != t.info_hash
+            || t.state != TorrentState::Running
             || entry.flags.is_deleting
         {
             return Err(io::Error::other("torrent is unavailable for this handshake").into());
@@ -142,18 +141,14 @@ impl PeerBook {
             }
         };
         let torrent_key = TorrentKey::from(torrent.id);
-        if control.bandwidth.torrent(torrent_key).is_none() {
-            control
-                .bandwidth
-                .put_torrent(torrent_key, TorrentBandwidth::default());
+        let bw = control.bandwidth;
+        if bw.torrent(torrent_key).is_none() {
+            bw.put_torrent(torrent_key, TorrentBandwidth::default());
         }
-        control
-            .bandwidth
-            .set_peer_torrent(PeerKey(connection.id.0), torrent_key);
-        let _ = grant_bandwidth(control.bandwidth, connection.id, &mailbox, 64 * 1024, 0);
-        let piece_count = torrent
-            .has_metadata()
-            .then_some(torrent.blocks.piece_count() as usize);
+        bw.set_peer_torrent(PeerKey(connection.id.0), torrent_key);
+        let _ = grant_bandwidth(bw, connection.id, &mailbox, 64 * 1024, 0);
+        let has_meta = torrent.has_metadata();
+        let piece_count = has_meta.then_some(torrent.blocks.piece_count() as usize);
         self.peers.insert(
             connection.id,
             ActivePeer {
@@ -175,28 +170,25 @@ impl PeerBook {
                 abort: Box::new(move || abort.abort()),
             },
         );
-        self.by_torrent
-            .entry(torrent.id)
-            .or_default()
-            .push(connection.id);
+        let list = self.by_torrent.entry(torrent.id).or_default();
+        list.push(connection.id);
         Ok(connection.id)
     }
 
     pub fn disconnect(&mut self, control: &mut PeerControl<'_>, id: PeerConnectionId) -> bool {
-        if let Some(mut peer) = self.peers.remove(&id) {
-            if let Some(list) = self.by_torrent.get_mut(&peer.connection.torrent) {
-                list.retain(|&pid| pid != id);
-                if list.is_empty() {
-                    self.by_torrent.remove(&peer.connection.torrent);
-                }
-            }
-            if peer.mailbox.try_send(PeerIoCommand::Close).is_err() {
-                (peer.abort)();
-            }
-            peer.pieces.clear(control.pool);
-        } else {
+        let Some(mut peer) = self.peers.remove(&id) else {
             return false;
+        };
+        if let Some(list) = self.by_torrent.get_mut(&peer.connection.torrent) {
+            list.retain(|&pid| pid != id);
+            if list.is_empty() {
+                self.by_torrent.remove(&peer.connection.torrent);
+            }
         }
+        if peer.mailbox.try_send(PeerIoCommand::Close).is_err() {
+            (peer.abort)();
+        }
+        peer.pieces.clear(control.pool);
         self.credit.release_peer(id);
         control.manager.disconnect(id);
         control.bandwidth.remove_peer(PeerKey(id.0));
@@ -216,31 +208,31 @@ impl PeerBook {
     ) -> Result<Vec<WireEvent>, EngineError> {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
         let now = now_ms.max(0) as u64;
-        if let PeerIoEvent::Written {
-            peer,
-            bytes,
-            piece_bytes,
-            ..
-        } = &event
-            && let Some(active) = self.peers.get_mut(peer)
-        {
-            active.bytes_to_peer = active.bytes_to_peer.saturating_add(*bytes as u64);
-            active.rates.upload.record(*piece_bytes as u64, now);
-        }
         let PeerIoEvent::Read { peer: id, bytes } = event else {
-            match event {
-                PeerIoEvent::Closed { peer, .. } => {
-                    self.disconnect(control, peer);
-                }
-                PeerIoEvent::Written { peer, .. } | PeerIoEvent::UploadReleased { peer, .. }
-                    if self
-                        .peers
-                        .get(&peer)
-                        .is_some_and(|a| !a.outbound.is_empty()) =>
+            if let PeerIoEvent::Closed { peer, .. } = event {
+                self.disconnect(control, peer);
+            } else {
+                let peer = match event {
+                    PeerIoEvent::Written {
+                        peer,
+                        bytes,
+                        piece_bytes,
+                        ..
+                    } => {
+                        if let Some(a) = self.peers.get_mut(&peer) {
+                            a.bytes_to_peer = a.bytes_to_peer.saturating_add(bytes as u64);
+                            a.rates.upload.record(piece_bytes as u64, now);
+                        }
+                        Some(peer)
+                    }
+                    PeerIoEvent::UploadReleased { peer, .. } => Some(peer),
+                    _ => None,
+                };
+                if let Some(p) = peer
+                    && self.peers.get(&p).is_some_and(|a| !a.outbound.is_empty())
                 {
-                    self.flush(control, peer, options, now);
+                    self.flush(control, p, options, now);
                 }
-                _ => {}
             }
             return Ok(Vec::new());
         };
@@ -258,33 +250,27 @@ impl PeerBook {
             peer.input.extend_from_slice(&bytes);
         }
         let mut events = Vec::new();
-        loop {
-            match peer
-                .inbound
-                .receive(&mut peer.wire, &mut peer.input, options, now)
-            {
-                Ok(InboundFrame::Incomplete) => break,
-                Ok(InboundFrame::Ignored) => {}
-                Ok(InboundFrame::Event(event)) => events.push(event),
-                Ok(InboundFrame::RejectMetadata(piece)) => {
-                    let result = match peer.wire.encode_metadata(UtMetadata::Reject { piece }) {
-                        Ok(Some(reply)) => peer
-                            .outbound
-                            .enqueue_extension(&peer.wire, &mut self.credit, options, &reply)
-                            .map(|_| ()),
-                        Ok(None) => Ok(()),
-                        Err(error) => Err(error),
-                    };
-                    if let Err(error) = result {
-                        self.disconnect(control, id);
-                        return Err(error.into());
+        let res = (|| -> Result<(), EngineError> {
+            loop {
+                match peer
+                    .inbound
+                    .receive(&mut peer.wire, &mut peer.input, options, now)?
+                {
+                    InboundFrame::Incomplete => return Ok(()),
+                    InboundFrame::Ignored => {}
+                    InboundFrame::Event(event) => events.push(event),
+                    InboundFrame::RejectMetadata(piece) => {
+                        if let Some(r) = peer.wire.encode_metadata(UtMetadata::Reject { piece })? {
+                            let out = &mut peer.outbound;
+                            out.enqueue_extension(&peer.wire, &mut self.credit, options, &r)?;
+                        }
                     }
                 }
-                Err(error) => {
-                    self.disconnect(control, id);
-                    return Err(error.into());
-                }
             }
+        })();
+        if let Err(error) = res {
+            self.disconnect(control, id);
+            return Err(error);
         }
         if peer.input.is_empty() {
             peer.input = BytesMut::new();

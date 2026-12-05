@@ -9,9 +9,12 @@ use crate::error::{EngineError, TorrentError};
 use crate::torrent::queue::{QueueCandidate, QueueConfig, queue_idle_secs};
 use crate::torrent::{Torrent, TorrentState};
 
+mod resume;
 #[path = "tamper.rs"]
 mod tamper;
 mod transitions;
+
+use resume::{elapsed_ms, normalize_resume_defaults, snapshot_entry_resume};
 
 pub use tamper::{FileStamp, check_tampered_files, file_backing, record_file_stamp};
 pub use transitions::{
@@ -148,45 +151,13 @@ impl TorrentEntry {
     }
 
     pub fn snapshot_resume(&self) -> ResumeData {
-        let (mut out, t) = (self.resume.clone(), &self.torrent);
-        out.paused = Some(!self.flags.start_when_stable);
-        out.pieces = (!t.checked_pieces.is_empty()).then(|| t.checked_pieces.clone());
-        out.blocks = (!t.completed_blocks.is_empty()).then(|| t.completed_blocks.clone());
-        let (start, now) = (self.date_started, unix_now());
-        if t.state == TorrentState::Running && start > 0 {
-            let done = out.done_date.unwrap_or_default();
-            let seed = if done == 0 {
-                0
-            } else {
-                now.saturating_sub(done.max(start))
-            };
-            let down = match done {
-                0 => now.saturating_sub(start),
-                d if d > start => d.saturating_sub(start),
-                _ => 0,
-            };
-            for (dst, delta) in [
-                (&mut out.seconds_downloading, down),
-                (&mut out.seconds_seeding, seed),
-            ] {
-                if delta > 0 {
-                    *dst = Some(
-                        dst.unwrap_or(0)
-                            .saturating_add(active_secs(delta, self.started_mono)),
-                    );
-                }
-            }
-        }
-        normalize_resume_defaults(&mut out);
-        out
+        snapshot_entry_resume(self)
     }
 
     pub fn apply_resume_bytes(&mut self, bytes: &[u8], is_new: bool) -> Result<(), EngineError> {
         let t = &self.torrent;
-        let sz: Vec<_> = t
-            .metainfo
-            .as_ref()
-            .map_or(Vec::new(), |m| m.files.iter().map(|f| f.length).collect());
+        let files = t.metainfo.as_ref().map_or(&[][..], |m| &m.files);
+        let sz: Vec<_> = files.iter().map(|f| f.length).collect();
         let shape = t.has_metadata().then_some(ResumeShape {
             file_sizes: &sz,
             piece_count: t.blocks.piece_count(),
@@ -278,32 +249,13 @@ impl TorrentEntry {
             .or(self.started_mono)
             .map(|i| (0, elapsed_ms(i)));
         let idle_secs = queue_idle_secs(activity, self.date_started, act_dt, now, mono);
+        let (id, is_queued) = (self.torrent.id, self.flags.is_queued);
         QueueCandidate {
-            id: self.torrent.id,
+            id,
             activity,
-            is_queued: self.flags.is_queued,
+            is_queued,
             is_done,
             idle_secs,
         }
-    }
-}
-
-fn unix_now() -> i64 {
-    let d = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok();
-    d.and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0)
-}
-
-fn elapsed_ms(i: Instant) -> u64 {
-    u64::try_from(i.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
-
-fn normalize_resume_defaults(r: &mut ResumeData) {
-    if r.dnd.iter().all(|&b| !b) {
-        r.dnd = Vec::new();
-    }
-    if r.file_priorities.iter().all(|&p| p == 0) {
-        r.file_priorities = Vec::new();
     }
 }
