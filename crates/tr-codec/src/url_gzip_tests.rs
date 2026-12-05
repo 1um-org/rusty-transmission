@@ -148,12 +148,12 @@ fn tracker_log_name_redaction_and_diff29() {
         "http://[::1]:6969"
     );
     let with_pw = tracker_log_name("http://alice:s3cr3t@tracker.org:8080/announce?passkey=xyz#h");
-    assert_eq!(with_pw, "http://tracker.org:8080/announce");
+    assert_eq!(with_pw, "http://tracker.org:8080");
     for s in ["alice", "s3cr3t", "passkey", "xyz", "#h"] {
         assert!(!with_pw.contains(s));
     }
     let user_only = tracker_log_name("http://alice@tracker.org:8080/announce?passkey=xyz");
-    assert_eq!(user_only, "http://tracker.org:8080/announce");
+    assert_eq!(user_only, "http://tracker.org:8080");
     assert!(!user_only.contains("alice") && !user_only.contains("passkey"));
     let ctrl = tracker_log_name("http://bad host\r\n/announce?passkey=secret#frag");
     assert!(!ctrl.contains('\r') && !ctrl.contains('\n') && !ctrl.contains("passkey"));

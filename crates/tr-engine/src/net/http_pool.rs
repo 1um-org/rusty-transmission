@@ -1,4 +1,4 @@
-//! Bounded HTTP/1.1 keep-alive pool and streaming downloads.
+//! Bounded HTTP/1.1 keep-alive pool.
 //!
 //! The pool is owned by the caller (one per HTTP client configuration) and never shared, so
 //! idle connections are driven only while a request is in flight and probed before reuse.
@@ -6,7 +6,6 @@
 use std::fmt;
 use std::future::Future;
 use std::io::{self, ErrorKind};
-use std::path::Path;
 use std::pin::Pin;
 
 use bytes::Bytes;
@@ -19,7 +18,7 @@ use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tr_codec::BoundedBody;
 
-use super::http_body::{CHUNK_LIMIT, collect_response, invalid_data, is_redirect, stream_response};
+use super::http_body::{CHUNK_LIMIT, collect_response, invalid_data, is_redirect};
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, build_request};
 use super::ssrf::AllowedUrl;
@@ -182,7 +181,6 @@ impl HttpClient<'_> {
             .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
     }
 
-    /// Streams a successful body to `path` without buffering it; the body is the byte count.
     async fn pooled<B, F, Fut>(
         &self,
         dns: &mut DnsProcPool,

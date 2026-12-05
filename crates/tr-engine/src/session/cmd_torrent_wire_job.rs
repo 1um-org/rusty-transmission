@@ -258,18 +258,25 @@ fn worker_root<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
+
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
 
     #[test]
     fn test_complete_move_part_files() -> Result<(), Box<dyn std::error::Error>> {
-        let tmp = tempdir()?;
-        let source_root = tmp.path().join("source");
-        let target_root = tmp.path().join("target");
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
+        let root = std::env::temp_dir().canonicalize()?.join(format!("tr-wire-{}-{nanos}", std::process::id()));
+        std::fs::create_dir(&root)?;
+        let _tmp = TempDir(root.clone());
+        let source_root = root.join("source");
+        let target_root = root.join("target");
         std::fs::create_dir_all(&source_root)?;
-        
-        let profile = PrivacyProfile::Permissive;
+
+        let profile = PrivacyProfile::UpstreamCompat;
         let source_dir = ConfinedDir::open_root(&source_root, profile)?;
-        
+
         // Create a .part file in source
         let _part_file_rel = Path::new("f1.part");
         std::fs::write(source_root.join("f1.part"), b"data")?;
@@ -278,8 +285,8 @@ mod tests {
             info_hash: tr_codec::InfoHash([0; 20]),
             source_root: source_root.clone(),
             target_root: target_root.clone(),
-            config_dir: ConfinedDir::open_root(tmp.path(), profile)?,
-            roots: crate::seams::StorageRoots::new_unvalidated(),
+            config_dir: ConfinedDir::open_root(&root, profile)?,
+            roots: crate::seams::StorageRoots::default(),
             paths: vec![PathBuf::from("f1")],
         };
 

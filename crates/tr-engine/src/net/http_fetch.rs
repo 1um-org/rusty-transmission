@@ -8,7 +8,6 @@ use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, is_redirect};
 pub(super) use super::http_cookies::cookie_header;
 pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
-use super::http_pool::KeepAlive;
 use super::ssrf::AllowedUrl;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -37,7 +36,50 @@ pub async fn fetch(
     fetch_kind(client, pool, options, ResponseKind::General).await
 }
 
-/// Downloads a blocklist (cap 256 MiB) and writes the body to `path`.
+fn next_hop(
+    client: &HttpClient<'_>,
+    current: &AllowedUrl,
+    headers: &HeaderMap,
+    redirects: usize,
+) -> Result<AllowedUrl, EngineError> {
+    let location = headers
+        .get(LOCATION)
+        .ok_or_else(|| invalid("redirect is missing Location"))?
+        .to_str()
+        .map_err(|_| invalid("invalid redirect Location"))?;
+    let next = redirect_url(current, location)?;
+    client.policy.check_redirect(current, &next, redirects)?;
+    Ok(next)
+}
+
+fn prepare(options: FetchOptions<'_>) -> Result<(AllowedUrl, HeaderMap, bool), EngineError> {
+    let current = AllowedUrl::parse(options.url)?;
+    let mut headers = options.headers;
+    if let Some(range) = options.range {
+        if range.end_inclusive < range.start {
+            return Err(invalid("invalid HTTP byte range"));
+        }
+        let range = format!("bytes={}-{}", range.start, range.end_inclusive);
+        headers.insert(
+            RANGE,
+            range.parse().map_err(|_| invalid("invalid range header"))?,
+        );
+    }
+    let range_request = headers.contains_key(RANGE);
+    headers.insert(
+        ACCEPT_ENCODING,
+        HeaderValue::from_static(if range_request { "identity" } else { "gzip" }),
+    );
+    if !headers.contains_key(COOKIE)
+        && let Some(cookie) =
+            cookie_header(options.cookies, &current, options.profile, options.now_unix)
+    {
+        headers.insert(COOKIE, cookie);
+    }
+    Ok((current, headers, range_request))
+}
+
+/// Like `fetch`, capping the response body for the expected kind.
 pub async fn fetch_kind(
     client: &HttpClient<'_>,
     pool: &mut DnsProcPool,

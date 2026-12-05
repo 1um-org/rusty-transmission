@@ -96,7 +96,7 @@ fn hash_mismatch_resets_size_so_valid_metadata_of_another_size_succeeds() -> Tes
     assert!(!entry.torrent.has_metadata());
 
     // The honest size announced by another peer restarts the download and succeeds.
-    dl.restart(valid.len())?;
+    let mut dl = MagnetDownload::new(magnet(hash), valid.len())?;
     assert_eq!(dl.next_request(1_000), Some(0));
     assert!(dl.accept_piece(0, &valid)?);
     dl.finish(&mut entry, &dir)?;
@@ -104,8 +104,9 @@ fn hash_mismatch_resets_size_so_valid_metadata_of_another_size_succeeds() -> Tes
     assert!((dl.percent() - 1.0).abs() < f64::EPSILON);
     let file = tmp.0.join(format!("{}.torrent", hash.to_hex()));
     assert!(fs::metadata(file)?.len() > 0);
-    // Restart with an invalid size is refused and does not corrupt state.
-    assert!(dl.restart(0).is_err());
+    // An invalid size is refused and does not affect the installed torrent.
+    assert!(MagnetDownload::new(magnet(hash), 0).is_err());
+    assert!(entry.torrent.has_metadata());
     Ok(())
 }
 

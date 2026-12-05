@@ -1,23 +1,18 @@
-//! Bounded response-body collection in memory, or streaming to disk for large downloads.
+//! Bounded response-body collection in memory.
 
-use std::fs::File;
-use std::io::{self, ErrorKind, Write};
-use std::path::Path;
+use std::io::{self, ErrorKind};
 
-use bytes::Bytes;
 use http::StatusCode;
 use http::header::CONTENT_LENGTH;
 use http::{HeaderMap, Response};
 use http_body_util::BodyExt;
-use hyper::body::{Body, Incoming};
+use hyper::body::Incoming;
 use tr_codec::{BoundedBody, CodecError};
 
 use super::http_caps::ResponseKind;
 use crate::error::EngineError;
 
 pub(super) const CHUNK_LIMIT: usize = 4 * 1024 * 1024;
-/// Disk writes happen in pieces of this size so no single write blocks the reactor for long.
-const STREAM_CHUNK: usize = 64 * 1024;
 
 fn declared_too_large(headers: &HeaderMap, cap: usize) -> bool {
     headers
@@ -51,5 +46,37 @@ pub(super) async fn collect_response(
     Ok(Response::from_parts(parts, kind.body(data)?))
 }
 
-/// Streams a successful response body into `path`; the body is the number of bytes written.
-/// Other statuses write nothing. Over-cap or failed downloads leave no partial file behind.
+#[cfg(test)]
+pub(super) fn append_body(data: &mut Vec<u8>, bytes: &[u8]) -> Result<(), CodecError> {
+    append_capped(data, bytes, BoundedBody::MAX_HTTP_BODY)
+}
+
+pub(super) fn append_capped(
+    data: &mut Vec<u8>,
+    bytes: &[u8],
+    cap: usize,
+) -> Result<(), CodecError> {
+    if bytes.len() > cap.saturating_sub(data.len()) {
+        return Err(too_large(cap));
+    }
+    let size = data.len() + bytes.len();
+    if size > data.capacity() {
+        let capacity = size.max(data.capacity().saturating_mul(2)).min(cap);
+        data.try_reserve_exact(capacity - data.len())
+            .map_err(|_| too_large(cap))?;
+    }
+    data.extend_from_slice(bytes);
+    Ok(())
+}
+
+pub(super) fn too_large(max: usize) -> CodecError {
+    CodecError::TooLarge { max }
+}
+
+pub(super) fn is_redirect(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
+}
+
+pub(super) fn invalid_data(error: impl ToString) -> EngineError {
+    io::Error::new(ErrorKind::InvalidData, error.to_string()).into()
+}

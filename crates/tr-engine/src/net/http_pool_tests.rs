@@ -6,14 +6,11 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bytes::Bytes;
 use http::HeaderMap;
-use http_body_util::Full;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::dns::resolve_cached;
-use super::http_body::stream_to_file;
 use super::http_caps::ResponseKind;
 use super::http_client::HttpClient;
 use super::http_pool::{KeepAlive, MAX_IDLE};
@@ -224,65 +221,6 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
         served?;
         assert!(result.is_err());
         assert_eq!(idle.idle_len(), 0);
-        Ok(())
-    })
-}
-
-#[test]
-fn streaming_download_writes_to_disk_within_the_cap_only() -> TestResult {
-    runtime()?.block_on(async {
-        let dir = TempDir::new()?;
-        let body = || Full::new(Bytes::from(vec![7u8; 200_000]));
-        let ok = dir.0.join("ok.bin");
-        assert_eq!(stream_to_file(body(), &ok, 200_000).await?, 200_000);
-        assert_eq!(fs::metadata(&ok)?.len(), 200_000);
-        let over = dir.0.join("over.bin");
-        assert!(stream_to_file(body(), &over, 199_999).await.is_err());
-        assert!(!over.exists());
-        assert_eq!(ResponseKind::Blocklist.cap(), 256 << 20);
-        Ok(())
-    })
-}
-
-#[test]
-fn http_streaming_request_saves_the_body_without_buffering() -> TestResult {
-    runtime()?.block_on(async {
-        let dir = TempDir::new()?;
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let url = AllowedUrl::parse(&format!("http://{}/list", listener.local_addr()?))?;
-        let serve = async {
-            let (stream, _) = listener.accept().await?;
-            let mut stream = BufReader::new(stream);
-            read_request(&mut stream).await?;
-            reply(&mut stream, &[9u8; 5000]).await
-        };
-        let policy = SsrfPolicy::new(
-            COMPAT,
-            None,
-            false,
-            9091,
-            &EnvMode::Fixed(Default::default()),
-        )?;
-        let target = dir.0.join("list.bin");
-        let (mut dns, mut idle) = (DnsProcPool::new(2), KeepAlive::default());
-        let http = client(&policy);
-        let (served, response) = tokio::time::timeout(Duration::from_secs(5), async {
-            tokio::join!(
-                serve,
-                http.get_to_file(
-                    &mut dns,
-                    &mut idle,
-                    &url,
-                    HeaderMap::new(),
-                    false,
-                    (&target, 5000)
-                )
-            )
-        })
-        .await?;
-        served?;
-        assert_eq!(*response?.body(), 5000);
-        assert_eq!(fs::read(&target)?, vec![9u8; 5000]);
         Ok(())
     })
 }

@@ -23,7 +23,7 @@ use crate::torrent::{TorrentId, TorrentState};
 #[path = "on_io_completion.rs"]
 mod on_io_completion;
 pub use on_io_completion::{
-    MetadataServeDone, can_serve_metadata, check_piece, completion_actions, move_completed,
+    MetadataServeDone, can_serve_metadata, check_piece, completion_actions,
     on_block_received, on_piece_completed, on_piece_failed, on_verified_files,
     prepare_metadata_serve, read_metadata_piece, run_done_hook, transport_prefs,
 };

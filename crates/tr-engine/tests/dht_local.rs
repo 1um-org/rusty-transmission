@@ -89,7 +89,7 @@ fn seams() -> EngineSeams {
 
 fn config(
     path: &Path,
-    port: Port,
+    _port: Port,
     bootstrap_file: &str,
 ) -> Result<DhtConfig, tr_engine::EngineError> {
     Ok(DhtConfig {

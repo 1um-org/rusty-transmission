@@ -9,12 +9,11 @@ use std::path::{Path, PathBuf};
 use nix::dir::Dir;
 use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
-use tr_codec::blocklist::merge_ranges;
 use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::parse_settings;
 use tr_codec::metainfo::MagnetMetainfo;
-use tr_codec::{CodecError, InfoHash};
+use tr_codec::{CodecError, InfoHash, IpAddr as CodecIp};
 
 use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::Blocklist;

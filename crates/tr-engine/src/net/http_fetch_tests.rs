@@ -63,46 +63,6 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
 }
 
 #[test]
-fn fetch_to_file_follows_redirects_and_streams_to_disk() -> TestResult {
-    runtime()?.block_on(async {
-        let dir = std::env::temp_dir().join(format!("tr-fetch-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        let target = dir.join("list.bin");
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let url = format!("http://{}/start", listener.local_addr()?);
-        let serve = async {
-            let (stream, _) = listener.accept().await?;
-            let mut stream = BufReader::new(stream);
-            read_request(&mut stream).await?;
-            let head = "HTTP/1.1 302 Found\r\nLocation: /list\r\nContent-Length: 0\r\n\r\n";
-            stream.get_mut().write_all(head.as_bytes()).await?;
-            let (stream, _) = listener.accept().await?;
-            let mut stream = BufReader::new(stream);
-            read_request(&mut stream).await?;
-            let body = vec![5u8; 300_000];
-            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
-            stream.get_mut().write_all(head.as_bytes()).await?;
-            stream.get_mut().write_all(&body).await
-        };
-        let policy = policy()?;
-        let mut pool = DnsProcPool::new(2);
-        let http = client(&policy);
-        let (served, len) = tokio::time::timeout(Duration::from_secs(5), async {
-            tokio::join!(
-                serve,
-                fetch_to_file(&http, &mut pool, options(&url), &target)
-            )
-        })
-        .await?;
-        served?;
-        assert_eq!(len?, 300_000);
-        assert_eq!(std::fs::read(&target)?, vec![5u8; 300_000]);
-        std::fs::remove_dir_all(&dir)?;
-        Ok(())
-    })
-}
-
-#[test]
 fn fetch_kind_enforces_the_kind_cap() -> TestResult {
     runtime()?.block_on(async {
         let listener = TcpListener::bind("127.0.0.1:0").await?;

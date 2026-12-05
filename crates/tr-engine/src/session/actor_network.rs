@@ -149,7 +149,7 @@ impl Network {
         };
         let (dht_tx, dht) = dht_event_channel();
         let dht_handle = match port.filter(|_| policy.enabled().dht) {
-            Some(port) => Some(DhtHandle::start(
+            Some(_port) => Some(DhtHandle::start(
                 DhtConfig {
                     bootstrap_file: PathBuf::from("dht.bootstrap"),
                     bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
