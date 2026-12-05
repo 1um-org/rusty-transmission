@@ -121,11 +121,11 @@ impl OpenFiles {
             return Ok(file);
         }
         self.close_file(torrent_id, index);
-        let (file, writable) = open_file(request)?;
-        let file = SharedFd(Arc::new(file));
-        if self.entries.len() >= self.limit {
+        while self.entries.len() >= self.limit {
             self.entries.pop_front();
         }
+        let (file, writable) = open_file(request)?;
+        let file = SharedFd(Arc::new(file));
         self.entries.push_back(Entry {
             key: (torrent_id, index),
             file: file.clone(),
@@ -147,10 +147,20 @@ impl OpenFiles {
 
     /// Closes cached files not used within `idle`; returns how many were closed.
     pub fn evict_idle(&mut self, idle: Duration) -> usize {
-        let before = self.entries.len();
-        self.entries
-            .retain(|entry| entry.last_used.elapsed() < idle);
-        before - self.entries.len()
+        if self.entries.is_empty() {
+            return 0;
+        }
+        let now = Instant::now();
+        let mut closed = 0;
+        while self
+            .entries
+            .front()
+            .is_some_and(|e| now.saturating_duration_since(e.last_used) >= idle)
+        {
+            self.entries.pop_front();
+            closed += 1;
+        }
+        closed
     }
 
     pub fn len(&self) -> usize {

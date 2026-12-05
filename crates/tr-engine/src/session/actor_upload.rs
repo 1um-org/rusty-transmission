@@ -1,21 +1,113 @@
 //! Upload read scheduling against cached torrent layouts.
 
-use bytes::Bytes;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
-use crate::disk::ConfinedDir;
-use crate::disk::DiskJobKind;
-use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::OpenFiles;
-use crate::error::EngineError;
-use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
+use bytes::Bytes;
 use tr_codec::json::Value;
 
-use super::{Completion, SessionActor, WORK_CAPACITY, accepts_wire};
+use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
+use crate::disk::open_files::OpenFiles;
+use crate::disk::{ConfinedDir, DiskJobKind};
+use crate::error::EngineError;
+use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
+use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::seams::PrivacyProfile;
+use crate::session::actor::actor_work::{UploadBatchDone, UploadWorker};
+use crate::session::io_faults::{IoFault, record_io_fault};
+use crate::session::on_io::ReadyLayout;
+use crate::session::timers::accepts_wire;
+use crate::torrent::TorrentId;
+
+use super::{Completion, SessionActor, WORK_CAPACITY};
+
+const MAX_UPLOAD_WORKERS: usize = 2;
+const UPLOAD_BATCH_SIZE: usize = 16;
+
+type UploadItemResult = (PeerConnectionId, BlockRequest, Result<Bytes, EngineError>);
+
+struct UploadReadItem {
+    peer: PeerConnectionId,
+    torrent: TorrentId,
+    req: BlockRequest,
+    frame_len: usize,
+    offset: u64,
+    layout: ReadyLayout,
+}
 
 impl SessionActor {
     pub(in crate::session) fn pump_uploads(&mut self) {
         let mut deferred = Vec::new();
-        while !self.work.closing && self.work.pending + 8 < WORK_CAPACITY {
+        while !self.work.closing
+            && self.work.upload_active < MAX_UPLOAD_WORKERS
+            && self.work.pending + 8 < WORK_CAPACITY
+            && !self.work.upload_queue.is_empty()
+        {
+            if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+                break;
+            }
+            let batch = self.drain_upload_batch(&mut deferred);
+            if batch.is_empty() {
+                break;
+            }
+            let rollback: Vec<_> = batch
+                .iter()
+                .map(|i| (i.peer, i.torrent, i.req, i.frame_len))
+                .collect();
+            let meta: Vec<_> = batch.iter().map(|i| (i.peer, i.req)).collect();
+            let epoch = self.work.fd_epoch;
+            let profile = self.inbox.config.profile;
+            let worker = self
+                .work
+                .upload_workers
+                .pop()
+                .unwrap_or_else(|| UploadWorker(OpenFiles::new()));
+            let submitted = self.work.disk(
+                DiskJobKind::Read,
+                move || run_upload_batch(batch, worker, profile),
+                move |res| match res {
+                    Ok((items, worker)) => Completion::Upload(Box::new(UploadBatchDone {
+                        items,
+                        worker: Some(worker),
+                        epoch,
+                    })),
+                    Err(err) => {
+                        let items = meta
+                            .into_iter()
+                            .map(|(p, r)| {
+                                (
+                                    p,
+                                    r,
+                                    Err(EngineError::Io(std::io::Error::other(err.to_string()))),
+                                )
+                            })
+                            .collect();
+                        Completion::Upload(Box::new(UploadBatchDone {
+                            items,
+                            worker: None,
+                            epoch,
+                        }))
+                    }
+                },
+            );
+            if submitted.is_err() {
+                for (peer, torrent, req, frame_len) in rollback.into_iter().rev() {
+                    self.work.sub_upload_inflight(peer, frame_len);
+                    self.work.upload_queue.push_front((peer, torrent, req));
+                }
+                break;
+            }
+            self.work.upload_active += 1;
+        }
+        self.work.upload_queue.extend(deferred);
+    }
+
+    fn drain_upload_batch(
+        &mut self,
+        deferred: &mut Vec<(PeerConnectionId, TorrentId, BlockRequest)>,
+    ) -> Vec<UploadReadItem> {
+        let mut batch = Vec::with_capacity(UPLOAD_BATCH_SIZE);
+        while batch.len() < UPLOAD_BATCH_SIZE {
             let Some((peer, torrent, req)) = self.work.upload_queue.pop_front() else {
                 break;
             };
@@ -51,54 +143,56 @@ impl SessionActor {
                 deferred.push((peer, torrent, req));
                 continue;
             };
-            let profile = self.inbox.config.profile;
             let offset =
                 entry.torrent.blocks.byte_span_for_piece(req.piece).begin + u64::from(req.offset);
-            let submitted = self.work.disk(
-                DiskJobKind::Read,
-                move || -> Result<Bytes, EngineError> {
-                    let root = ConfinedDir::open_root(&layout.root_path, profile)?;
-                    let mut files = OpenFiles::new();
-                    let resolve = |_| {
-                        Some(TorrentFileLayout {
-                            root: &root,
-                            file_pieces: &layout.file_pieces,
-                            paths: &layout.paths,
-                            preallocation: layout.preallocation,
-                            profile,
-                        })
-                    };
-                    let mut buf = vec![0; req.length as usize];
-                    TorrentDiskIo {
-                        open_files: &mut files,
-                        resolve,
-                    }
-                    .read_torrent_bytes(torrent.0, offset, &mut buf)?;
-                    Ok(Bytes::from(buf))
-                },
-                move |r| Completion::Upload(peer, req, r.and_then(std::convert::identity)),
-            );
-            if submitted.is_err() {
-                self.work.upload_queue.push_front((peer, torrent, req));
-                break;
-            }
             self.work.add_upload_inflight(peer, frame_len);
+            batch.push(UploadReadItem {
+                peer,
+                torrent,
+                req,
+                frame_len,
+                offset,
+                layout,
+            });
         }
-        self.work.upload_queue.extend(deferred);
+        batch
     }
-}
 
-impl SessionActor {
-    pub(in crate::session) fn invalidate_layout(&mut self, id: crate::torrent::TorrentId) {
+    pub(in crate::session) fn finish_upload_batch(&mut self, done: UploadBatchDone) {
+        self.work.upload_active = self.work.upload_active.saturating_sub(1);
+        let UploadBatchDone {
+            items,
+            worker,
+            epoch,
+        } = done;
+        for (peer, req, res) in items {
+            self.finish_upload(peer, req, res);
+        }
+        if let Some(mut worker) = worker
+            && !self.work.closing
+        {
+            if epoch != self.work.fd_epoch {
+                worker.0.close_all();
+            }
+            if self.work.upload_workers.len() < MAX_UPLOAD_WORKERS {
+                self.work.upload_workers.push(worker);
+            }
+        }
+        if !self.work.closing {
+            self.pump_uploads();
+        }
+    }
+
+    pub(in crate::session) fn invalidate_layout(&mut self, id: TorrentId) {
         self.network.layouts.remove(&id);
         self.prepare_layout(id);
     }
 
     /// Relocates a finished torrent out of the incomplete directory.
-    pub(super) fn start_completion_move(
+    pub(in crate::session) fn start_completion_move(
         &mut self,
         hash: tr_codec::InfoHash,
-        dest: std::path::PathBuf,
+        dest: PathBuf,
     ) {
         let mut args = Value::Object(Default::default());
         if let Value::Object(map) = &mut args {
@@ -108,7 +202,83 @@ impl SessionActor {
             map.insert("location".into(), loc);
             map.insert("move".into(), Value::Bool(true));
         }
-        let (reply, _) = tokio::sync::oneshot::channel();
+        let (reply, mut rx) = tokio::sync::oneshot::channel();
         self.set_location(args, reply);
+        let detail = match rx.try_recv() {
+            Ok(Err(error)) => Some(error.to_string()),
+            Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
+                Some("completion move failed to start".into())
+            }
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            let now = self.inbox.seams.clock.now_unix();
+            if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash)
+                && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
+            {
+                record_io_fault(entry, IoFault::Write, &detail, now);
+                entry.flags.mark_dirty(&mut entry.torrent);
+            }
+            self.touch_view();
+        }
+    }
+}
+
+fn run_upload_batch(
+    batch: Vec<UploadReadItem>,
+    mut worker: UploadWorker,
+    profile: PrivacyProfile,
+) -> (Vec<UploadItemResult>, UploadWorker) {
+    let mut roots: BTreeMap<PathBuf, Result<ConfinedDir, EngineError>> = BTreeMap::new();
+    let mut out = Vec::with_capacity(batch.len());
+    for item in batch {
+        let res = read_upload_item(&item, &mut roots, &mut worker.0, profile);
+        if res.is_err() {
+            worker.0.close_torrent(item.torrent.0);
+        }
+        out.push((item.peer, item.req, res));
+    }
+    (out, worker)
+}
+
+fn read_upload_item(
+    item: &UploadReadItem,
+    roots: &mut BTreeMap<PathBuf, Result<ConfinedDir, EngineError>>,
+    open_files: &mut OpenFiles,
+    profile: PrivacyProfile,
+) -> Result<Bytes, EngineError> {
+    if !roots.contains_key(&item.layout.root_path) {
+        let opened = ConfinedDir::open_root(&item.layout.root_path, profile);
+        roots.insert(item.layout.root_path.clone(), opened);
+    }
+    let root = match roots.get(&item.layout.root_path) {
+        Some(Ok(root)) => root,
+        Some(Err(err)) => return Err(clone_root_error(err)),
+        None => return Err(EngineError::Io(std::io::Error::other("missing upload root"))),
+    };
+    let resolve = |_| {
+        Some(TorrentFileLayout {
+            root,
+            file_pieces: &item.layout.file_pieces,
+            paths: &item.layout.paths,
+            preallocation: item.layout.preallocation,
+            profile,
+        })
+    };
+    let mut buf = vec![0; item.req.length as usize];
+    TorrentDiskIo {
+        open_files,
+        resolve,
+    }
+    .read_torrent_bytes(item.torrent.0, item.offset, &mut buf)?;
+    Ok(Bytes::from(buf))
+}
+
+fn clone_root_error(err: &EngineError) -> EngineError {
+    match err {
+        EngineError::PathEscape(p) => EngineError::PathEscape(p.clone()),
+        EngineError::PrivacyBlocked(s) => EngineError::PrivacyBlocked(s.clone()),
+        EngineError::Io(e) => EngineError::Io(std::io::Error::new(e.kind(), e.to_string())),
+        other => EngineError::Io(std::io::Error::other(other.to_string())),
     }
 }

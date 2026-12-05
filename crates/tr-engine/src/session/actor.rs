@@ -205,7 +205,7 @@ impl SessionActor {
             Completion::Move(tickets, reply, res) => self.finish_relocation(tickets, reply, res),
             Completion::Save(done) => self.finish_save(done),
             Completion::Space(reply, result) => drop(reply.send(result)),
-            Completion::Upload(peer, request, result) => self.finish_upload(peer, request, result),
+            Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
             Completion::ResolvedTracker(done) if !self.work.closing => self.start_udp_tracker(*done),
             Completion::Verify(done) => self.work.cancel_verify(done.id),
