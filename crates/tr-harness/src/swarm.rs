@@ -9,7 +9,6 @@ use tr_codec::crypto::{Xoshiro256, sha1_digest, sha256_digest};
 use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta, parse_torrent};
 
 use crate::HarnessError;
-
 #[path = "swarm_matrix.rs"]
 mod matrix;
 #[path = "swarm_rates.rs"]

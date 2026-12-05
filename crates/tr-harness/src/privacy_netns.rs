@@ -18,13 +18,12 @@ pub use http::{Worker, worker};
 use docker::{Fixture, HELPER, Result, docker, fail, product_image, result, rpc, stop, wait_for};
 
 pub const RPC: &str = "127.0.0.1:9091";
-const VPN: &str = "10.200.1.20";
 const DIRECT: &str = "http://fixture.test:8080/announce";
-const PHYSICAL: &str = "http://10.200.2.10:8080/announce";
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789";
 const PREFLIGHT: u32 = 15;
 
-struct Netns {
+pub(crate) struct Netns {
+    pub(crate) slot: u8,
     fixture: Fixture,
     vpn: String,
     physical: String,
@@ -32,22 +31,26 @@ struct Netns {
 }
 
 impl Netns {
-    fn new() -> Result<Self> {
+    fn new(slot: u8) -> Result<Self> {
         let mut fixture = Fixture::new()?;
-        let vpn = fixture.network("net-vpn", "10.200.1.0/24", "fd00:200:1::/64")?;
-        let physical = fixture.network("net-phys", "10.200.2.0/24", "fd00:200:2::/64")?;
+        let vpn = fixture.network("net-vpn", &format!("10.200.{}.0/24", 10 * slot + 1), &format!("fd00:200:{}1::/64", slot))?;
+        let physical = fixture.network("net-phys", &format!("10.200.{}.0/24", 10 * slot + 2), &format!("fd00:200:{}2::/64", slot))?;
+        let vpn_stub = v4(slot, 1, 10);
+        let phys_stub = v4(slot, 2, 10);
         let stub = fixture.worker(
             &[
                 "--network",
                 &vpn,
                 "--ip",
-                "10.200.1.10",
+                &vpn_stub,
                 "--ip6",
-                "fd00:200:1::10",
+                &v6(slot, 1, 10),
+                "--env",
+                &format!("TR_NETNS_SLOT={slot}"),
             ],
             &["privacy-netns", "--stub-worker"],
         )?;
-        connect(&physical, &stub, "10.200.2.10", "fd00:200:2::10")?;
+        connect(&physical, &stub, &phys_stub, &v6(slot, 2, 10))?;
         docker(&["start", &stub])?;
         wait_for(Duration::from_secs(10), || {
             Ok(docker(&[
@@ -56,13 +59,13 @@ impl Netns {
                 HELPER,
                 "privacy-netns",
                 "--http-worker",
-                "10.200.1.10:8080",
+                &format!("{vpn_stub}:8080"),
                 "/payload",
             ])
             .is_ok())
         })?;
         Ok(Self {
-            fixture,
+            slot, fixture,
             vpn,
             physical,
             stub,
@@ -95,11 +98,11 @@ impl Netns {
                 "--network",
                 &self.vpn,
                 "--ip",
-                VPN,
+                &v4(self.slot, 1, 20),
                 "--ip6",
-                "fd00:200:1::20",
+                &v6(self.slot, 1, 20),
                 "--dns",
-                "10.200.1.10",
+                &v4(self.slot, 1, 10),
                 "--cap-drop",
                 "ALL",
                 "--read-only",
@@ -127,7 +130,7 @@ impl Netns {
             &product_image(),
             &[private, "--log-debug"],
         )?;
-        connect(&self.physical, &id, "10.200.2.20", "fd00:200:2::20")?;
+        connect(&self.physical, &id, &v4(self.slot, 2, 20), &v6(self.slot, 2, 20))?;
         docker(&["start", &id])?;
         docker::ready(&id, Duration::from_secs(15))?;
         Ok(id)
@@ -186,7 +189,7 @@ impl Netns {
     }
 
     fn preflight(&mut self) -> Result<()> {
-        let direct = self.daemon(false, VPN, "", true, true)?;
+        let direct = self.daemon(false, &v4(self.slot, 1, 20), "", true, true)?;
         let stub = self.stub.clone();
         let mut traffic = self.observe(&direct, PREFLIGHT, |worker| {
             docker(&[
@@ -195,7 +198,7 @@ impl Netns {
                 HELPER,
                 "privacy-netns",
                 "--probe-worker",
-                "10.200.1.20:51413",
+                &format!("{}:51413", v4(self.slot, 1, 20)),
             ])?;
             result(rpc(worker, RPC, "session_set", json!({"peer_port":51414}))?)?;
             add_tracker(worker, DIRECT)?;
@@ -203,7 +206,7 @@ impl Netns {
                 worker,
                 RPC,
                 "torrent_add",
-                json!({"filename":"http://[fd00:200:1::10]:8080/payload"}),
+                json!({"filename":format!("http://[{}]:8080/payload", v6(self.slot, 1, 10))}),
             )?;
             Ok(())
         })?;
@@ -213,7 +216,7 @@ impl Netns {
             "SSDP responder advertised a foreign HTTP target",
         )?;
         remove_daemon(&direct)?;
-        let proxy = self.daemon(false, VPN, "socks5h://10.200.1.10:1080", true, false)?;
+        let proxy = self.daemon(false, &v4(self.slot, 1, 20), &format!("socks5h://{}:1080", v4(self.slot, 1, 10)), true, false)?;
         traffic.proxy = self
             .observe(&proxy, PREFLIGHT, |worker| {
                 fetch(worker, "http://fixture.test:8080/payload")
@@ -273,10 +276,21 @@ fn check(vector: u8, condition: bool, details: impl Into<String>) -> Result<()> 
 }
 
 pub fn run() -> Result<()> {
-    let mut sandbox = Netns::new()?;
+    std::thread::scope(|scope| {
+        let workers = (0..=2).map(|slot| scope.spawn(move || run_slot(slot))).collect::<Vec<_>>();
+        for worker in workers { worker.join().map_err(|_| fail("privacy worker panicked"))??; }
+        Ok(())
+    })
+}
+
+fn run_slot(slot: u8) -> Result<()> {
+    let mut sandbox = Netns::new(slot)?;
     sandbox.preflight()?;
     vectors::check_vectors(&mut sandbox)
 }
+
+pub(crate) fn v4(slot: u8, leg: u8, host: u8) -> String { format!("10.200.{}.{}", 10 * slot + leg, host) }
+pub(crate) fn v6(slot: u8, leg: u8, host: u8) -> String { format!("fd00:200:{}::{}", 10 * slot + leg, host) }
 
 #[path = "privacy_netns_vectors.rs"]
 mod vectors;

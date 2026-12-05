@@ -18,13 +18,13 @@ pub fn interface(address: IpAddr) -> Option<Interface> {
         IpAddr::V4(addr) if addr.is_loopback() => Some(Interface::Loopback),
         IpAddr::V6(addr) if addr.is_loopback() => Some(Interface::Loopback),
         IpAddr::V4(addr) => match addr.octets() {
-            [10, 200, 1, _] => Some(Interface::Vpn),
-            [10, 200, 2, _] => Some(Interface::Physical),
+            [10, 200, 1 | 11 | 21, _] => Some(Interface::Vpn),
+            [10, 200, 2 | 12 | 22, _] => Some(Interface::Physical),
             _ => None,
         },
         IpAddr::V6(addr) => match addr.segments() {
-            [0xfd00, 0x200, 1, 0, ..] => Some(Interface::Vpn),
-            [0xfd00, 0x200, 2, 0, ..] => Some(Interface::Physical),
+            [0xfd00, 0x200, 1 | 0x11 | 0x21, 0, ..] => Some(Interface::Vpn),
+            [0xfd00, 0x200, 2 | 0x12 | 0x22, 0, ..] => Some(Interface::Physical),
             _ => None,
         },
     }
@@ -210,9 +210,9 @@ impl Traffic {
 
 fn daemon_address(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(addr) => matches!(addr.octets(), [10, 200, 1 | 2, 20]) || addr.is_loopback(),
+        IpAddr::V4(addr) => matches!(addr.octets(), [10, 200, 1 | 2 | 11 | 12 | 21 | 22, 20]) || addr.is_loopback(),
         IpAddr::V6(addr) => {
-            matches!(addr.segments(), [0xfd00, 0x200, 1 | 2, 0, 0, 0, 0, 0x20])
+            matches!(addr.segments(), [0xfd00, 0x200, 1 | 2 | 0x11 | 0x12 | 0x21 | 0x22, 0, 0, 0, 0, 0x20])
                 || addr.is_loopback()
         }
     }

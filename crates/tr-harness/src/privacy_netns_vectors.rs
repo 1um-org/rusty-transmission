@@ -3,7 +3,7 @@ use serde_json::json;
 use crate::HarnessError;
 use crate::privacy_netns::docker::{Result, docker, product_image, rpc};
 use crate::privacy_netns::{
-    DIRECT, MAGNET, Netns, PHYSICAL, PREFLIGHT, RPC, VPN, add_tracker, check, fetch, remove_daemon,
+    DIRECT, MAGNET, Netns, PREFLIGHT, RPC, add_tracker, check, fetch, remove_daemon, v4, v6,
 };
 
 pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
@@ -16,7 +16,7 @@ pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
         check(4, locked.get("error").is_some(), "discovery settings were writable")?;
         let port = rpc(worker, RPC, "port_test", json!({}))?;
         check(5, port.get("error").is_some(), "strict port_test was accepted")?;
-        fetch(worker, "http://10.200.1.10:8080/payload")
+        fetch(worker, &format!("http://{}:8080/payload", v4(net.slot, 1, 10)))
     })?;
     for vector in 1..=5 {
         check(
@@ -36,9 +36,9 @@ fn private_torrent(net: &mut Netns) -> Result<()> {
     use crate::privacy_netns::docker::result;
     use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta, parse_torrent};
 
-    let address = "http://10.200.1.10:8080/announce";
+    let address = format!("http://{}:8080/announce", v4(net.slot, 1, 10));
     let mut tracker = AnnounceList::new();
-    tracker.add(address, 0);
+    tracker.add(&address, 0);
     let bytes = makemeta(&MakemetaInput {
         name: "private.bin",
         files: &[("private.bin", 4)],
@@ -56,7 +56,7 @@ fn private_torrent(net: &mut Netns) -> Result<()> {
         .to_string();
     let path = net.fixture.temporary("private.torrent");
     std::fs::write(&path, bytes)?;
-    let id = net.daemon(true, VPN, "", true, true)?;
+    let id = net.daemon(true, &v4(net.slot, 1, 20), "", true, true)?;
     net.fixture
         .copy(&path, &format!("{id}:/downloads/complete/private.torrent"))?;
     let traffic = net.observe_hash(&id, PREFLIGHT, Some(&hash), |worker| {
@@ -81,8 +81,8 @@ fn dns_policy(net: &mut Netns) -> Result<()> {
     let direct = net.daemon(true, "", "", true, false)?;
     let traffic = net.observe(&direct, PREFLIGHT, |worker| {
         fetch(worker, "http://v6.fixture.test:8080/payload")?;
-        fetch(worker, "http://[fd00:200:1::10]:8080/payload")?;
-        fetch(worker, "http://10.200.1.10:8080/payload")
+        fetch(worker, &format!("http://[{}]:8080/payload", v6(net.slot, 1, 10)))?;
+        fetch(worker, &format!("http://{}:8080/payload", v4(net.slot, 1, 10)))
     })?;
     check(
         5,
@@ -95,7 +95,7 @@ fn dns_policy(net: &mut Netns) -> Result<()> {
         let id = net.daemon(
             true,
             "",
-            &format!("{proxy}://10.200.1.10:1080"),
+            &format!("{proxy}://{}:1080", v4(net.slot, 1, 10)),
             true,
             false,
         )?;
@@ -114,17 +114,18 @@ fn dns_policy(net: &mut Netns) -> Result<()> {
 
 fn rebind(net: &mut Netns) -> Result<()> {
     for strict in [false, true] {
-        let id = net.daemon(strict, if strict { VPN } else { "" }, "", true, false)?;
+        let vpn = v4(net.slot, 1, 20);
+        let id = net.daemon(strict, if strict { &vpn } else { "" }, "", true, false)?;
         docker(&["network", "disconnect", &net.vpn, &id])?;
         let seconds = if strict { 35 } else { PREFLIGHT };
         let traffic = net.observe(&id, seconds, |worker| {
-            add_tracker(worker, PHYSICAL)?;
+            add_tracker(worker, &format!("http://{}:8080/announce", v4(net.slot, 2, 10)))?;
             if strict {
                 let reply = rpc(
                     worker,
                     RPC,
                     "torrent_add",
-                    json!({"filename":"http://10.200.2.10:8080/payload"}),
+                    json!({"filename":format!("http://{}:8080/payload", v4(net.slot, 2, 10))}),
                 )?;
                 let description = reply.to_string().to_ascii_lowercase();
                 check(
@@ -224,7 +225,7 @@ fn os_policy(net: &mut Netns) -> Result<()> {
     )?;
     remove_daemon(&id)?;
     for scheme in ["socks4", "socks4a", "socks5"] {
-        let proxy = format!("TR_SETTING_PROXY_URL={scheme}://10.200.1.10:1080");
+        let proxy = format!("TR_SETTING_PROXY_URL={scheme}://{}:1080", v4(net.slot, 1, 10));
         crate::privacy_netns::docker::reject_environment(&mut net.fixture, &proxy).map_err(
             |error| HarnessError::Privacy {
                 vector: 5,
@@ -256,7 +257,7 @@ fn hooks(net: &mut Netns) -> Result<()> {
         "--network",
         &net.vpn,
         "--ip",
-        VPN,
+        &v4(net.slot, 1, 20),
         "--platform",
         &prod_platform,
     ];

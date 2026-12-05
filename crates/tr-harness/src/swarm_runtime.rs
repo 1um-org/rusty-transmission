@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tr_codec::compat::{Style, convert_outgoing};
-
 use super::matrix::Node;
 use super::{Data, Result, ensure, fail, fixture};
 const WORKER: &str = "/tmp/tr-harness";

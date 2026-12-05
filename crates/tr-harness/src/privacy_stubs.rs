@@ -7,10 +7,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::task::JoinSet;
 use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
-
 pub const TEST_PAYLOAD: &[u8] = b"Transmission local smoke payload\n";
-
 pub async fn serve(peer: Option<SocketAddr>) -> io::Result<()> {
+    let slot = std::env::var("TR_NETNS_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
     let dns_udp = UdpSocket::bind(("::", 53)).await?;
     let dns = TcpListener::bind(("::", 53)).await?;
     let proxy = TcpListener::bind(("::", 1080)).await?;
@@ -36,8 +35,8 @@ pub async fn serve(peer: Option<SocketAddr>) -> io::Result<()> {
             packet = ssdp.recv_from(&mut ssdp_bytes) => {
                 let (count, caller) = packet?;
                 if ssdp_bytes.get(..count).is_some_and(|bytes| bytes.starts_with(b"M-SEARCH")) {
-                    let answer = b"HTTP/1.1 200 OK\r\nLocation: http://10.200.2.10:8080/device.xml\r\n\r\n";
-                    ssdp.send_to(answer, caller).await?;
+                    let answer = format!("HTTP/1.1 200 OK\r\nLocation: http://10.200.{}.10:8080/device.xml\r\n\r\n", 10 * slot + 2);
+                    ssdp.send_to(answer.as_bytes(), caller).await?;
                 }
                 continue;
             }
@@ -129,6 +128,7 @@ async fn connection(
 }
 
 fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
+    let slot = std::env::var("TR_NETNS_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
     let (header, mut name) = request.split_first_chunk::<12>()?;
     if header.get(4..6)? != [0, 1] {
         return None;
@@ -163,8 +163,8 @@ fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
     );
     let kind = u16::from_be_bytes([*high, *low]);
     let ip = match (known, kind) {
-        (true, 1) if host != "v6.fixture.test" => Ipv4Addr::new(10, 200, 1, 10).octets().to_vec(),
-        (true, 28) => Ipv6Addr::new(0xfd00, 0x200, 1, 0, 0, 0, 0, 0x10)
+        (true, 1) if host != "v6.fixture.test" => Ipv4Addr::new(10, 200, 10 * slot + 1, 10).octets().to_vec(),
+        (true, 28) => Ipv6Addr::new(0xfd00, 0x200, 10 * slot + 1, 0, 0, 0, 0, 0x10)
             .octets()
             .to_vec(),
         _ => Vec::new(),

@@ -6,7 +6,6 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
