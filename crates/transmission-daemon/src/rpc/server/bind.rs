@@ -65,7 +65,20 @@ pub(super) fn bind_tcp(addr: SocketAddr) -> io::Result<TcpListener> {
     TcpListener::from_std(listener)
 }
 
+/// Removes a leftover socket file only when nothing is listening on it.
+fn reclaim_stale_socket(path: &Path) {
+    let stale = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_socket())
+        && matches!(
+            std::os::unix::net::UnixStream::connect(path),
+            Err(err) if err.kind() == io::ErrorKind::ConnectionRefused
+        );
+    if stale {
+        let _ = fs::remove_file(path);
+    }
+}
+
 pub(super) fn bind_unix(path: &Path, mode: u32) -> io::Result<Listener> {
+    reclaim_stale_socket(path);
     let fd = stream_socket(AddressFamily::Unix)?;
     bind(fd.as_raw_fd(), &UnixAddr::new(path)?)?;
     let path = SocketPath::new(path)?;

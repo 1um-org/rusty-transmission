@@ -20,7 +20,12 @@ impl Fixture {
     fn new() -> TestResult<Self> {
         let base = std::env::temp_dir().canonicalize()?;
         let time = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
-        let dir = base.join(format!("tr-{}-{:x}", std::process::id(), time.as_nanos()));
+        let dir = base.join(format!(
+            "tr-{}-{:x}-{:?}",
+            std::process::id(),
+            time.as_nanos(),
+            std::thread::current().id()
+        ));
         fs::create_dir(&dir)?;
         Ok(Self(dir))
     }
@@ -91,6 +96,57 @@ async fn unix_listener_applies_mode_refuses_conflicts_and_drains() -> TestResult
     run?;
     probe?;
     assert!(!path.exists());
+    fs::write(
+        fixture.0.join("settings.json"),
+        serde_json::to_vec(&Value::Object(Default::default()))?,
+    )?;
+    let (report, _lock) = engine.close(Duration::from_secs(2)).await;
+    assert!(!report.timed_out);
+    Ok(())
+}
+
+fn stale_socket(path: &std::path::Path) -> TestResult {
+    drop(std::os::unix::net::UnixListener::bind(path)?);
+    assert!(path.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn stale_unix_socket_is_reclaimed() -> TestResult {
+    let fixture = Fixture::new()?;
+    let path = fixture.0.join("rpc");
+    stale_socket(&path)?;
+    let raw = json!({"rpc_bind_address":format!("unix:{}",path.display())});
+    let (engine, ctx) = fixture.engine().await?;
+    let (server, shutdown) = RpcServer::new(settings(raw)?, ctx);
+    let bound = server.bind()?;
+    assert_eq!(bound.local_bind(), Some(RpcBind::Unix(path.clone())));
+    shutdown.request();
+    bound.run().await?;
+    assert!(!path.exists());
+    let (report, _lock) = engine.close(Duration::from_secs(2)).await;
+    assert!(!report.timed_out);
+    Ok(())
+}
+
+#[tokio::test]
+async fn stale_socket_boot_succeeds() -> TestResult {
+    let fixture = Fixture::new()?;
+    let path = fixture.0.join("rpc");
+    stale_socket(&path)?;
+    let raw = json!({"rpc_bind_address":format!("unix:{}",path.display())});
+    fs::write(fixture.0.join("settings.json"), serde_json::to_vec(&raw)?)?;
+    let (engine, ctx) = fixture.engine().await?;
+    let (server, shutdown) = RpcServer::new(settings(raw)?, ctx);
+    let bound = server.bind()?;
+    let probe = async {
+        let result = check(&fixture.0, &EnvMode::Fixed(Default::default())).await;
+        shutdown.request();
+        result
+    };
+    let (run, probe) = tokio::join!(bound.run(), probe);
+    run?;
+    probe?;
     fs::write(
         fixture.0.join("settings.json"),
         serde_json::to_vec(&Value::Object(Default::default()))?,
