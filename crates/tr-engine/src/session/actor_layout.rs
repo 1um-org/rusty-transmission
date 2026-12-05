@@ -3,6 +3,7 @@
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::on_io::{ReadyLayout, resolve_layout};
+use crate::session::on_peer::effective_peer_limit;
 use crate::torrent::TorrentId;
 
 use super::actor_verify::layout_spec;
@@ -13,9 +14,10 @@ impl SessionActor {
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return;
         };
-        self.network
-            .manager
-            .register_torrent(id, entry.resume.max_peers.map(usize::from));
+        self.network.manager.register_torrent(
+            id,
+            Some(effective_peer_limit(entry, &self.inbox.config.raw_settings)),
+        );
         self.network.manager.set_torrent_state(
             id,
             self.accepts_handshake(entry),

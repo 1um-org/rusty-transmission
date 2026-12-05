@@ -74,11 +74,13 @@ impl PeerManager {
         self.swarms.get(&tor)
     }
 
+    /// Ensures the swarm exists; a `Some` limit also replaces a live swarm's limit.
     pub fn register_torrent(&mut self, tor: TorrentId, limit: Option<usize>) {
-        self.swarms.entry(tor).or_insert_with(|| SwarmState {
-            peer_limit: limit.unwrap_or(DEFAULT_TORRENT_PEER_LIMIT),
+        let s = self.swarms.entry(tor).or_insert_with(|| SwarmState {
+            peer_limit: DEFAULT_TORRENT_PEER_LIMIT,
             ..SwarmState::default()
         });
+        s.peer_limit = limit.unwrap_or(s.peer_limit);
     }
 
     /// Removes a torrent and its connection index, preventing stale lookups (`UB-peer_mgr-001`).
@@ -226,13 +228,6 @@ impl PeerManager {
             .filter(|(id, idle)| *idle >= min_idle_ms && self.by_conn.contains_key(id))
             .max_by_key(|(_, idle)| *idle)?;
         self.disconnect(id).map(|_| id)
-    }
-
-    /// Apply a new per-torrent peer limit to every existing swarm.
-    pub fn set_torrent_limit(&mut self, limit: usize) {
-        for s in self.swarms.values_mut() {
-            s.peer_limit = limit;
-        }
     }
 
     pub fn disconnect(&mut self, conn_id: PeerConnectionId) -> Option<PeerConnection> {

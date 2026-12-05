@@ -10,6 +10,7 @@ use super::actor_peer::torrent_changed;
 use crate::discovery::announcer::AnnounceEvent;
 use crate::error::EngineError;
 use crate::session::on_io::transport_prefs;
+use crate::session::on_peer::effective_peer_limit;
 use crate::session::settings;
 use crate::torrent::state::is_complete;
 
@@ -35,9 +36,10 @@ impl SessionActor {
         }
         if change.network_flags_changed {
             self.network.manager.global_limit = super::actor_network::global_limit(&change.raw);
-            self.network
-                .manager
-                .set_torrent_limit(settings::peer_limit_per_torrent(&change.raw));
+            for (&id, entry) in &self.inbox.state.torrents.torrents {
+                let limit = effective_peer_limit(entry, &change.raw);
+                self.network.manager.register_torrent(id, Some(limit));
+            }
         }
         let paths_changed = STORAGE_KEYS
             .iter()

@@ -12,7 +12,7 @@ use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
 use crate::session::on_io::MetadataServeDone;
-use crate::session::on_peer::PeerControl;
+use crate::session::on_peer::{PeerControl, effective_peer_limit};
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::torrent::{Torrent, TorrentId};
@@ -170,7 +170,7 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         entry.mark_edited(now);
         let done = is_complete(&entry.torrent);
-        let peer_limit = entry.resume.max_peers.map(usize::from);
+        let peer_limit = effective_peer_limit(entry, &self.inbox.config.raw_settings);
         self.inbox.state.magnets.remove(&key.hash);
         let peers: Vec<_> = self
             .network
@@ -183,7 +183,7 @@ impl SessionActor {
         if is_private {
             mgr.remove_torrent(key.torrent);
         }
-        mgr.register_torrent(key.torrent, peer_limit);
+        mgr.register_torrent(key.torrent, Some(peer_limit));
         mgr.set_torrent_state(key.torrent, true, done);
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);

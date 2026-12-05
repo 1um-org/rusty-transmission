@@ -38,6 +38,14 @@ mod on_peer_wire;
 pub(crate) use on_peer_wire::UPLOAD_QUEUE_CAP;
 pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
 
+/// The one peer-limit resolution: the torrent's own override, else the session default.
+pub fn effective_peer_limit(entry: &TorrentEntry, raw: &tr_codec::json::Value) -> usize {
+    entry.resume.max_peers.map_or_else(
+        || crate::session::settings::peer_limit_per_torrent(raw),
+        usize::from,
+    )
+}
+
 pub struct PeerControl<'a> {
     pub manager: &'a mut PeerManager,
     pub bandwidth: &'a mut BandwidthTree,

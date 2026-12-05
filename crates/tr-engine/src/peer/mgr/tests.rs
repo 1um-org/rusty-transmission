@@ -129,3 +129,47 @@ fn undo_dial_attempt_restores_deferred_candidate_without_cooldown() -> R {
     assert_eq!(m.next_dial_candidates(1000, 1, 30, &bl).len(), 1);
     Ok(())
 }
+
+#[test]
+fn torrent_limit_update_applies_to_existing_swarm() -> R {
+    let (mut m, tor, bl) = manager();
+    for n in 1..=50 {
+        m.accept_connection(
+            tor,
+            sock(n),
+            TransportKind::Tcp,
+            PeerDirection::Outbound,
+            &bl,
+        )?;
+        m.add_candidate(tor, sock(1000 + n), PeerSource::Tracker, &bl)?;
+    }
+    m.register_torrent(tor, Some(5));
+    assert_eq!(m.swarm(tor).map(|s| s.peer_limit), Some(5));
+    assert!(m.next_dial_candidates(1000, 10, 30, &bl).is_empty());
+    let late = (sock(900), TransportKind::Tcp, PeerDirection::Inbound);
+    assert!(
+        m.accept_connection(tor, late.0, late.1, late.2, &bl)
+            .is_err()
+    );
+    let idle: Vec<_> = (0..50).map(|i| (PeerConnectionId(i), 100)).collect();
+    while m.evict_unproductive_peer(tor, &idle, 10).is_some() {}
+    assert!(m.swarm(tor).is_some_and(|s| s.connected.len() <= 5));
+    Ok(())
+}
+
+#[test]
+fn session_limit_change_keeps_overrides() {
+    let (mut m, tor, _) = manager();
+    let other = TorrentId(2);
+    m.register_torrent(tor, Some(5));
+    m.register_torrent(other, Some(50));
+    // The session default moves to 20: the caller re-registers with the resolved limit.
+    for (id, over) in [(tor, Some(5)), (other, None)] {
+        m.register_torrent(id, Some(over.unwrap_or(20)));
+    }
+    let limit = |m: &PeerManager, id| m.swarm(id).map(|s| s.peer_limit);
+    assert_eq!((limit(&m, tor), limit(&m, other)), (Some(5), Some(20)));
+    // A plain "ensure registered" call never clobbers a live limit.
+    m.register_torrent(tor, None);
+    assert_eq!(limit(&m, tor), Some(5));
+}

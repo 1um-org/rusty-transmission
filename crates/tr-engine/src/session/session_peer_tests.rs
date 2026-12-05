@@ -20,6 +20,7 @@ use crate::spawner::ReactorTasks;
 use crate::torrent::{Torrent, TorrentId, TorrentState, state::TorrentEntry};
 
 use super::TestResult;
+use crate::session::on_peer::effective_peer_limit;
 
 #[test]
 fn late_peer_events_are_ignored_during_stop_and_relocation() {
@@ -177,5 +178,16 @@ async fn peer_book_full_mailbox_closes_utp_and_stopped_rejects_wire() -> TestRes
     entry.torrent.state = TorrentState::Stopped;
     assert!(!accepts_wire(&entry));
     tasks.shutdown().await;
+    Ok(())
+}
+
+#[test]
+fn runtime_added_torrent_uses_session_peer_limit_default() -> TestResult {
+    let raw = tr_codec::json::parse(br#"{"peer_limit_per_torrent":20}"#)?;
+    let t = Torrent::from_magnet(TorrentId(1), InfoHash::from_bytes([6; 20]));
+    let mut entry = TorrentEntry::new(t, String::new(), None, 1);
+    assert_eq!(effective_peer_limit(&entry, &raw), 20);
+    entry.resume.max_peers = Some(5);
+    assert_eq!(effective_peer_limit(&entry, &raw), 5);
     Ok(())
 }
