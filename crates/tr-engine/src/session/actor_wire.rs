@@ -27,17 +27,7 @@ impl SessionActor {
         options: WireOptions,
         now: u64,
     ) -> Result<(), EngineError> {
-        if let WireEvent::MetadataData {
-            piece,
-            total_size,
-            bytes,
-        } = event
-        {
-            if self.try_stage_metadata(peer, torrent, piece, total_size, bytes)? {
-                self.request_metadata(peer, torrent, options, now)?;
-            }
-            return Ok(());
-        }
+
         let state = &mut self.inbox.state;
         let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {
             return Ok(());
@@ -78,7 +68,7 @@ impl SessionActor {
             WireInput {
                 entry: &mut *entry,
                 storage,
-                metadata: None,
+
                 blocklist: &state.blocklist,
                 torrent_dir: &state.dirs.torrents,
                 now_unix: self.inbox.seams.clock.now_unix(),

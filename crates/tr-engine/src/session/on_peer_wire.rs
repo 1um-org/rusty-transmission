@@ -30,7 +30,7 @@ pub struct WireStorage<'a> {
 pub struct WireInput<'a> {
     pub entry: &'a mut TorrentEntry,
     pub storage: Option<WireStorage<'a>>,
-    pub metadata: Option<(&'a mut MagnetDownload, u32)>,
+
     pub blocklist: &'a Blocklist,
     pub torrent_dir: &'a ConfinedDir,
     pub now_unix: i64,
@@ -42,7 +42,7 @@ pub enum PeerAction {
     AvailabilityChanged,
     CheckPieces(Vec<u32>),
     RequestUpload(BlockRequest),
-    MetadataReady,
+
     Forward(WireEvent),
 }
 
@@ -116,23 +116,7 @@ impl PeerBook {
                     PieceStatus::Unrequested | PieceStatus::Buffered => Ok(PeerAction::Ignored),
                 }
             }
-            WireEvent::MetadataData {
-                piece,
-                total_size,
-                bytes,
-            } if !private && !input.entry.torrent.has_metadata() => {
-                let Some((download, expected_size)) = input.metadata.take() else {
-                    return Ok(PeerAction::Ignored);
-                };
-                if expected_size != total_size || !download.accept_piece(piece as usize, &bytes)? {
-                    return Ok(PeerAction::Ignored);
-                }
-                download.finish(input.entry, input.torrent_dir)?;
-                input.entry.mark_edited(input.now_unix);
-                self.refresh_metadata(control, input.entry);
-                Ok(PeerAction::MetadataReady)
-            }
-            WireEvent::MetadataData { .. } => Ok(PeerAction::Ignored),
+
             WireEvent::MetadataRequest(_) | WireEvent::MetadataReject(_) if private => {
                 Ok(PeerAction::Ignored)
             }
@@ -206,28 +190,7 @@ impl PeerBook {
         }
     }
 
-    fn refresh_metadata(&mut self, control: &mut PeerControl<'_>, entry: &TorrentEntry) {
-        let mut rejected = Vec::new();
-        for peer in self
-            .peers
-            .values_mut()
-            .filter(|peer| peer.connection.torrent == entry.torrent.id)
-        {
-            peer.wire.set_private(private(entry));
-            peer.pieces.clear(control.pool);
-            peer.pieces = PieceIo::new(entry.torrent.blocks);
-            if peer
-                .inbound
-                .set_piece_count(entry.torrent.blocks.piece_count() as usize)
-                .is_err()
-            {
-                rejected.push(peer.connection.id);
-            }
-        }
-        for id in rejected {
-            self.disconnect(control, id);
-        }
-    }
+
 
     pub fn broadcast_pex(
         &mut self,
