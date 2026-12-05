@@ -1,8 +1,6 @@
 #![no_main]
 #![forbid(unsafe_code)]
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use arbitrary::{Arbitrary, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use tr_codec::psl::{
@@ -13,8 +11,6 @@ use tr_codec::tzif_posix::PosixTz;
 use tr_codec::upnp_xml::{parse_igd, parse_soap_reply, MAX_URL_LEN};
 use tr_codec::url::{is_valid, is_valid_tracker, percent_decode, percent_encode, Url};
 use tr_codec::wildmat;
-
-static STEP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Arbitrary)]
 struct Sample<'a> {
@@ -27,7 +23,7 @@ struct Sample<'a> {
 }
 
 fuzz_target!(|bytes: &[u8]| {
-    let run_psl = STEP.fetch_add(1, Ordering::Relaxed) % 64 == 0;
+    let run_psl = bytes.first().is_some_and(|byte| byte & 63 == 0);
     check_raw(bytes, run_psl);
     let Ok(input) = Sample::arbitrary(&mut Unstructured::new(bytes)) else {
         return;
