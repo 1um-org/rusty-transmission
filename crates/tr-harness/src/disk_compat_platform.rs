@@ -43,3 +43,33 @@ fn image_platform(target: Target, env: &EnvMode) -> Result<String, HarnessError>
     )?;
     Ok(platform)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pins_linux_platforms_and_direct_entrypoint_without_docker() -> Result<(), HarnessError> {
+        for (target, platform) in [
+            (Target::Product, "linux/amd64"),
+            (Target::Reference, "linux/arm64"),
+            (Target::Port, "linux/arm64"),
+        ] {
+            let command = super::super::docker::command(
+                target,
+                &Default::default(),
+                "1000:1000",
+                platform,
+                &EnvMode::Fixed(Default::default()),
+            )?;
+            let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+            assert!(args.windows(2).any(|pair| pair == ["--platform", platform]));
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--entrypoint", crate::oracle::DAEMON])
+            );
+            assert!(args.contains(&"--pull=never"));
+        }
+        Ok(())
+    }
+}

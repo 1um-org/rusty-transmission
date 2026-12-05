@@ -151,6 +151,26 @@ fn failure(message: impl std::fmt::Display) -> HarnessError {
     HarnessError::Argument(message.to_string())
 }
 
+#[cfg(all(test, target_os = "linux"))]
+fn check_ofd(dir: &Path) -> Result<(), HarnessError> {
+    use nix::fcntl::{FcntlArg, fcntl};
+    let competitor = std::fs::OpenOptions::new()
+        .write(true)
+        .open(dir.join("lock"))?;
+    let request = nix::libc::flock {
+        l_type: nix::libc::F_WRLCK as _,
+        l_whence: nix::libc::SEEK_SET as _,
+        l_start: 0,
+        l_len: 0,
+        l_pid: 0,
+    };
+    assert!(matches!(
+        fcntl(&competitor, FcntlArg::F_OFD_SETLK(&request)),
+        Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EACCES)
+    ));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -203,31 +223,6 @@ mod tests {
             assert!(staged.join("config/settings.json").is_file());
         }
         assert!(original.join("config/dht.dat").is_file());
-        Ok(())
-    }
-
-    #[test]
-    fn pins_linux_platforms_and_direct_entrypoint_without_docker() -> Result<(), HarnessError> {
-        for (target, platform) in [
-            (Target::Product, "linux/amd64"),
-            (Target::Reference, "linux/arm64"),
-            (Target::Port, "linux/arm64"),
-        ] {
-            let command = docker::command(
-                target,
-                &Default::default(),
-                "1000:1000",
-                platform,
-                &EnvMode::Fixed(Default::default()),
-            )?;
-            let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
-            assert!(args.windows(2).any(|pair| pair == ["--platform", platform]));
-            assert!(
-                args.windows(2)
-                    .any(|pair| pair == ["--entrypoint", crate::oracle::DAEMON])
-            );
-            assert!(args.contains(&"--pull=never"));
-        }
         Ok(())
     }
 
@@ -285,16 +280,4 @@ mod tests {
         acquire().map_err(failure)?;
         Ok(())
     }
-}
-#[cfg(all(test, target_os = "linux"))]
-fn check_ofd(dir: &Path) -> Result<(), HarnessError> {
-    use nix::fcntl::{FcntlArg, fcntl};
-    let competitor = std::fs::OpenOptions::new().write(true).open(dir.join("lock"))?;
-    let request = nix::libc::flock { l_type: nix::libc::F_WRLCK as _, l_whence: nix::libc::SEEK_SET as _,
-        l_start: 0, l_len: 0, l_pid: 0 };
-    assert!(matches!(
-        fcntl(&competitor, FcntlArg::F_OFD_SETLK(&request)),
-        Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EACCES)
-    ));
-    Ok(())
 }

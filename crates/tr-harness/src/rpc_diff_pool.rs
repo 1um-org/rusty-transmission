@@ -1,5 +1,5 @@
 //! Small, ordered worker pool for independent RPC groups.
-//! Three workers cap live resources at three networks and six containers.
+//! Two workers cap live resources at two networks and four containers.
 
 use std::net::SocketAddr;
 use std::sync::mpsc;

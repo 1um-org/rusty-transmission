@@ -1,4 +1,4 @@
-//! Three workers bound matrix/cold jobs to three networks and daemon containers.
+//! Two workers bound matrix/cold jobs to two networks and daemon containers.
 
 use std::sync::mpsc;
 use std::thread;
