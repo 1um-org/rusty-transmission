@@ -277,12 +277,12 @@ impl super::SessionActor {
                 net.active_webseeds.insert(torrent.id);
             }
             net.mse_index.insert_for(torrent.id.0, torrent.info_hash);
-            let cap = entry.resume.max_peers.map(usize::from);
             net.manager.register_torrent(
                 torrent.id,
-                cap.or(Some(settings::peer_limit_per_torrent(
+                Some(crate::session::on_peer::effective_peer_limit(
+                    entry,
                     &self.inbox.config.raw_settings,
-                ))),
+                )),
             );
             net.manager.set_torrent_state(
                 torrent.id,
