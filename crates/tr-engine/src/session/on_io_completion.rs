@@ -249,15 +249,17 @@ pub fn read_metadata_piece(
 }
 
 pub fn transport_prefs(raw: &tr_codec::json::Value) -> (bool, bool, bool) {
-    let utp_flag = raw
-        .get("utp_enabled")
-        .and_then(tr_codec::json::Value::as_bool)
-        .unwrap_or(true);
+    let flag = |key| {
+        raw.get(key)
+            .and_then(tr_codec::json::Value::as_bool)
+            .unwrap_or(true)
+    };
+    let (utp_flag, tcp_flag) = (flag("utp_enabled"), flag("tcp_enabled"));
     let Some(items) = raw
         .get("preferred_transports")
         .and_then(tr_codec::json::Value::as_array)
     else {
-        return (utp_flag, true, true);
+        return (utp_flag, tcp_flag, true);
     };
     let utp_pos = items.iter().position(|v| v.as_str() == Some("utp"));
     let tcp_pos = items.iter().position(|v| v.as_str() == Some("tcp"));
@@ -266,5 +268,27 @@ pub fn transport_prefs(raw: &tr_codec::json::Value) -> (bool, bool, bool) {
         (Some(_), None) => true,
         _ => false,
     };
-    (utp_flag && utp_pos.is_some(), tcp_pos.is_some(), utp_first)
+    (
+        utp_flag && utp_pos.is_some(),
+        tcp_flag && tcp_pos.is_some(),
+        utp_first,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transport_prefs;
+    use tr_codec::json::parse;
+
+    #[test]
+    fn transport_prefs_respects_tcp_enabled() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(transport_prefs(&parse(b"{}")?), (true, true, true));
+        let off = parse(br#"{"tcp_enabled":false}"#)?;
+        assert_eq!(transport_prefs(&off), (true, false, true));
+        let both = parse(br#"{"tcp_enabled":false,"preferred_transports":["utp","tcp"]}"#)?;
+        assert_eq!(transport_prefs(&both), (true, false, true));
+        let tcp = parse(br#"{"tcp_enabled":false,"preferred_transports":["tcp","utp"]}"#)?;
+        assert_eq!(transport_prefs(&tcp), (true, false, false));
+        Ok(())
+    }
 }

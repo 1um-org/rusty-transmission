@@ -1,20 +1,20 @@
 //! Peer and discovery ingress for the session reactor.
 
-use std::collections::BTreeMap;
-use std::io;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, io, path::PathBuf};
 
 use tokio::sync::mpsc;
-use tr_codec::{PeerId, Port};
+use tr_codec::{PeerId, Port, json::Value};
 
 use super::actor_wire::make_peer_id;
 use crate::discovery::DhtEvent;
-use crate::discovery::announcer::Announcer;
+use crate::discovery::announcer::{AnnounceEvent, Announcer};
 use crate::discovery::dht::{DhtConfig, DhtHandle};
+use crate::discovery::tracker_udp::UdpTracker;
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions};
 use crate::net::ip_cache::IpCache;
+use crate::net::ssrf::SsrfPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::PeerConnectionId;
 use crate::peer::handshake::HandshakeOutcome;
@@ -22,7 +22,7 @@ use crate::peer::io::PeerTransport;
 use crate::peer::mgr::PeerManager;
 use crate::peer::utp::{Mux, UtpCommandRx, UtpConnectionId};
 use crate::peer::wire::{PeerIoEventSender, PeerIoEvents, peer_io_event_channel};
-use crate::seams::EngineSeams;
+use crate::seams::{EngineSeams, EnvMode};
 use crate::session::listeners::{
     AcceptedPeer, PendingHandshakes, TcpPeerListeners, UdpIngressReceiver, dht_event_channel,
     start_udp,
@@ -32,6 +32,7 @@ use crate::session::on_peer::PeerBook;
 use crate::session::timers::SessionTimers;
 use crate::session::{EngineConfig, init::StartupState, settings};
 use crate::spawner::{DnsProcPool, ReactorTasks};
+use crate::torrent::TorrentState;
 
 #[path = "actor_network_ingress.rs"]
 mod actor_network_ingress;
@@ -103,14 +104,10 @@ impl Network {
         dns: &mut DnsProcPool,
     ) -> Result<Self, EngineError> {
         let raw = &config.raw_settings;
-        let setting = |key| {
-            raw.get(key)
-                .and_then(tr_codec::json::Value::as_str)
-                .unwrap_or_default()
-        };
+        let s = |k| raw.get(k).and_then(Value::as_str).unwrap_or_default();
         let addresses = BindAddresses::parse(
-            setting("bind_address_ipv4"),
-            setting("bind_address_ipv6"),
+            s("bind_address_ipv4"),
+            s("bind_address_ipv6"),
             config.profile,
         )?;
         let (policy, kernel_udp) =
@@ -121,10 +118,10 @@ impl Network {
             .map(u16::try_from)
             .transpose()
             .map_err(io::Error::other)?;
-        let mut sockets = ReactorTasks::default();
-        let mut tasks = ReactorTasks::default();
+        let (utp_pref, tcp_ok, _) = crate::session::on_io::transport_prefs(raw);
+        let (mut sockets, mut tasks) = (ReactorTasks::default(), ReactorTasks::default());
         let (tcp, port) = match requested {
-            Some(port) => {
+            Some(port) if tcp_ok => {
                 let bound = TcpPeerListeners::bind(addresses, port, SocketOptions::default())?;
                 let actual = bound
                     .local_addr(IpFamily::V4)?
@@ -133,9 +130,10 @@ impl Network {
                     .port();
                 (bound.start(&mut sockets)?, Some(Port::new(actual)?))
             }
+            Some(port) => (mpsc::channel(1).1, Port::new(port).ok()),
             None => (mpsc::channel(1).1, None),
         };
-        let utp_enabled = kernel_udp && crate::session::on_io::transport_prefs(raw).0;
+        let utp_enabled = kernel_udp && utp_pref;
         let udp = match port.filter(|_| kernel_udp) {
             Some(port) => start_udp(
                 addresses,
@@ -180,13 +178,22 @@ impl Network {
             .map(|port| crate::discovery::portmap::Portmap::new(policy, port, &mut rng))
             .transpose()?;
         let peer_id = make_peer_id(&mut rng)?;
+        let rpc_port =
+            u16::try_from(settings::number(raw, "rpc_port", 9091)).map_err(io::Error::other)?;
+        let ssrf = SsrfPolicy::new(
+            config.profile,
+            Some(config.allow_private_fetch),
+            config.allow_any_fetch_target,
+            rpc_port,
+            &EnvMode::Fixed(Default::default()),
+        )?;
         let discovery = DiscoveryMediator {
             dht: dht_handle,
             lpd,
             portmap,
             policy,
             announcer: Announcer::new(settings::flag(raw, "scrape_paused_torrents_enabled", true)),
-            udp_tracker: Default::default(),
+            udp_tracker: UdpTracker::default().with_ssrf(ssrf),
             ip_cache: IpCache::new(config.profile, addresses),
         };
         let (peer_tx, peers) = peer_io_event_channel();
@@ -250,29 +257,30 @@ impl Network {
 impl super::SessionActor {
     pub(super) fn register_torrents(&mut self) {
         let now = self.inbox.seams.clock.now_unix();
-        let net = &mut self.network;
-        for entry in self.inbox.state.torrents.torrents.values() {
+        let raw = &self.inbox.config.raw_settings;
+        let (net, state) = (&mut self.network, &self.inbox.state);
+        for entry in state.torrents.torrents.values() {
             let torrent = &entry.torrent;
-            if let Some(meta) = &torrent.metainfo {
-                net.discovery
-                    .announcer
-                    .register(torrent.info_hash, &meta.announce_list, now);
+            let meta = torrent.metainfo.as_ref();
+            let magnet = state.magnets.get(&torrent.info_hash);
+            let mut trackers = meta
+                .map(|m| &m.announce_list)
+                .or_else(|| magnet.map(|m| &m.announce_list))
+                .cloned()
+                .unwrap_or_default();
+            let priv_ = meta.is_some_and(|m| m.is_private);
+            settings::merge_default_trackers(raw, &mut trackers, priv_);
+            let ann = &mut net.discovery.announcer;
+            ann.register(torrent.info_hash, &trackers, now);
+            if torrent.state == TorrentState::Running {
+                ann.queue_event(torrent.info_hash, AnnounceEvent::Started, now);
             }
-            if torrent
-                .metainfo
-                .as_ref()
-                .is_some_and(|m| !m.webseeds.is_empty())
-            {
+            if meta.is_some_and(|m| !m.webseeds.is_empty()) {
                 net.active_webseeds.insert(torrent.id);
             }
             net.mse_index.insert_for(torrent.id.0, torrent.info_hash);
-            net.manager.register_torrent(
-                torrent.id,
-                Some(crate::session::on_peer::effective_peer_limit(
-                    entry,
-                    &self.inbox.config.raw_settings,
-                )),
-            );
+            let limit = crate::session::on_peer::effective_peer_limit(entry, raw);
+            net.manager.register_torrent(torrent.id, Some(limit));
             net.manager.set_torrent_state(
                 torrent.id,
                 super::accepts_wire(entry),
