@@ -56,15 +56,19 @@ pub fn crc32_ieee(data: &[u8]) -> u32 {
     !crc
 }
 
-pub fn encode(input: &[u8]) -> Vec<u8> {
+pub fn encode_level(input: &[u8], level: u8) -> Vec<u8> {
     const HEADER: [u8; 10] = [0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF];
-    let compressed = compress_to_vec(input, 6);
+    let compressed = compress_to_vec(input, level);
     let mut out = Vec::with_capacity(HEADER.len() + compressed.len() + 8);
     out.extend_from_slice(&HEADER);
     out.extend_from_slice(&compressed);
     out.extend_from_slice(&crc32_ieee(input).to_le_bytes());
     out.extend_from_slice(&(input.len() as u32).to_le_bytes());
     out
+}
+
+pub fn encode(input: &[u8]) -> Vec<u8> {
+    encode_level(input, 6)
 }
 
 fn skip_cstr(body: &[u8], pos: usize) -> Result<usize, CodecError> {
@@ -220,6 +224,8 @@ mod tests {
         );
 
         let small = encode(b"abc");
+        let custom_level = encode_level(b"abc", 1);
+        assert_eq!(decode_capped(&custom_level, 16).as_deref(), Ok(b"abc".as_slice()));
         let mut custom = vec![
             0x1F, 0x8B, 0x08, 0x1E, 0, 0, 0, 0, 0, 0xFF, 2, 0, 0xAA, 0xBB,
         ];
