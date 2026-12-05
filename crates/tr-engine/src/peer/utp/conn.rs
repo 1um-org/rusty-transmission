@@ -1,14 +1,16 @@
 //! One connection's handshake, receive window, and close lifecycle.
 
+use bytes::Bytes;
 use std::io;
 use std::net::SocketAddr;
-use bytes::Bytes;
 
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::congestion::{Congestion, MtuSearch};
-use crate::peer::utp::pkt::{HEADER_LEN, Header, Packet, PacketKind, timestamp, udp_mtu};
+use crate::peer::utp::pkt::{HEADER_LEN, Header, timestamp, udp_mtu};
 use crate::peer::utp::reorder::{ReceiveQueue, SendQueue};
 use crate::peer::utp::{UtpStreamCmd, UtpStreamFeed};
+#[path = "conn_receive.rs"]
+mod conn_receive;
 #[path = "conn_send.rs"]
 mod conn_send;
 
@@ -167,132 +169,5 @@ impl Connection {
             Phase::Established => Phase::Closing(None),
             state => state,
         };
-    }
-    pub fn on_packet(&mut self, packet: Packet<'_>, now: u64, room: usize) -> Outcome {
-        self.on_packet_inner(packet, now, room, None)
-    }
-    pub fn on_packet_bytes(&mut self, bytes: Bytes, now: u64, room: usize) -> Outcome {
-        let Ok(packet) = Packet::decode(&bytes) else {
-            return Outcome::Closed;
-        };
-        let payload = if bytes.len().saturating_sub(packet.payload.len()) <= 128 {
-            bytes.slice_ref(packet.payload)
-        } else {
-            Bytes::copy_from_slice(packet.payload)
-        };
-        self.on_packet_inner(packet, now, room, Some(payload))
-    }
-    fn on_packet_inner(
-        &mut self,
-        packet: Packet<'_>,
-        now: u64,
-        room: usize,
-        payload: Option<Bytes>,
-    ) -> Outcome {
-        let header = packet.header;
-        self.reply_delay = timestamp(now).wrapping_sub(header.timestamp);
-        match header.kind {
-            PacketKind::Reset => return Outcome::Reset,
-            PacketKind::Syn => {
-                if matches!(self.phase, Phase::SynReceived(_) | Phase::Established) {
-                    self.ack_pending = true;
-                }
-                return Outcome::Active;
-            }
-            _ => {}
-        }
-        // A closed-before-handshake lingering entry accepts nothing but Reset/Syn.
-        if matches!(self.phase, Phase::Linger(_)) && !self.established {
-            return Outcome::Active;
-        }
-        if matches!(self.phase, Phase::SynSent(_)) {
-            if header.kind != PacketKind::State
-                || self.tx.sent.front().is_none_or(|syn| syn.seq != header.ack)
-            {
-                return Outcome::Active;
-            }
-            self.rx = ReceiveQueue::new(header.seq);
-            self.phase = Phase::Established;
-            self.established = true;
-            self.on_ack(packet, now);
-            return Outcome::Connected;
-        }
-        let mut connected = false;
-        let before = self.tx.bytes();
-        let acked = self.on_ack(packet, now);
-        match self.phase {
-            Phase::SynReceived(_)
-                if acked
-                    || (matches!(header.kind, PacketKind::Data | PacketKind::State)
-                        && header.ack == self.tx.next.wrapping_sub(1)) =>
-            {
-                self.phase = Phase::Established;
-                self.established = true;
-                connected = true;
-            }
-            Phase::Closing(Some(_)) if acked => self.phase = Phase::Closing(None),
-            Phase::SynReceived(_) | Phase::Closing(Some(_)) => return Outcome::Active,
-            _ => {}
-        }
-        let room = room
-            .saturating_add(before - self.tx.bytes())
-            .min(self.rx_cap().saturating_sub(self.rx.bytes()));
-        if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
-            if let Some(payload) = payload {
-                self.rx.insert_bytes(header.seq, payload, header.kind == PacketKind::Fin, room);
-            } else {
-                self.rx.insert(header.seq, packet.payload, header.kind == PacketKind::Fin, room);
-            }
-            self.ack_pending = true;
-            if self.rx.ended() && self.phase == Phase::Established {
-                self.phase = Phase::Closing(None);
-            }
-        }
-        if connected {
-            Outcome::Connected
-        } else {
-            Outcome::Active
-        }
-    }
-
-    fn on_ack(&mut self, packet: Packet<'_>, now: u64) -> bool {
-        let Some(ack) = self.tx.acknowledge(packet, now) else {
-            return false;
-        };
-        self.remote_window = packet.header.window as usize;
-        if self.remote_window == 0 {
-            self.zero_since.get_or_insert(now);
-        } else {
-            self.zero_since = None;
-        }
-        if let Some(probe) = ack.probe {
-            self.mtu.acknowledged(probe + HEADER_LEN);
-        }
-        self.congestion.acknowledge(
-            ack.bytes,
-            packet.header.timestamp_delta,
-            ack.rtt,
-            self.mtu.candidate() - HEADER_LEN,
-            now,
-        );
-        if ack.fin && self.phase == Phase::FinSent {
-            self.phase = Phase::Linger(now.saturating_add(self.congestion.rto().saturating_mul(2)));
-        }
-        true
-    }
-
-    pub fn deliver(&mut self) -> bool {
-        self.rx
-            .deliver(|bytes| self.feed.try_send(bytes.clone()).is_ok())
-    }
-
-    pub fn read_drained(&mut self) {
-        let queued_chunks = self
-            .feed
-            .max_capacity()
-            .saturating_sub(self.feed.capacity());
-        if self.rx.read_drained(queued_chunks) {
-            self.ack_pending = true;
-        }
     }
 }

@@ -1,18 +1,20 @@
-use std::future::poll_fn;
-use std::io;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::task::{Context, Poll};
-use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
-use tr_codec::CodecError;
-use crate::error::EngineError;
-use crate::seams::UdpMode;
-use crate::spawner::ReactorTasks;
 use super::bind::{BindAddresses, SocketOptions, bind_udp};
 use super::udp_errors::{is_transient, unsupported_family};
 use super::{FamilyPolicy, IpFamily};
+use crate::error::EngineError;
+use crate::seams::UdpMode;
+use crate::spawner::ReactorTasks;
+use std::future::poll_fn;
+use std::io;
+use std::net::SocketAddr;
+use std::task::{Context, Poll};
+use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+#[path = "udp_relay.rs"]
+mod udp_relay;
+pub use udp_relay::{decode_relay_frame, encode_relay_frame};
 pub const UDP_TX_CAPACITY: usize = 2048;
-const MAX_DATAGRAM: usize = 65_535;
+pub(super) const MAX_DATAGRAM: usize = 65_535;
 const MAX_BATCH: usize = 64;
 
 #[derive(Debug)]
@@ -48,7 +50,15 @@ impl UdpTx {
         if payload.len() > MAX_DATAGRAM {
             return false;
         }
-        self.0.try_reserve().map(|permit| permit.send(UdpOutPacket { destination, payload })).is_ok()
+        self.0
+            .try_reserve()
+            .map(|permit| {
+                permit.send(UdpOutPacket {
+                    destination,
+                    payload,
+                })
+            })
+            .is_ok()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,53 +256,4 @@ impl DualUdpSockets {
         };
         (self.family.allows_addr(source) && !payload.is_empty()).then_some((source, payload))
     }
-}
-
-/// Encodes the original destination (or source on receive), followed by the raw datagram.
-pub fn encode_relay_frame(addr: SocketAddr, payload: &[u8]) -> Result<Vec<u8>, CodecError> {
-    let header_len = if addr.is_ipv4() { 10 } else { 22 };
-    if payload.len() > MAX_DATAGRAM - header_len {
-        return Err(CodecError::TooLarge {
-            max: MAX_DATAGRAM - header_len,
-        });
-    }
-    let mut out = Vec::with_capacity(header_len + payload.len());
-    out.extend_from_slice(b"TR\x01");
-    match addr.ip() {
-        IpAddr::V4(ip) => {
-            out.push(4);
-            out.extend_from_slice(&ip.octets());
-        }
-        IpAddr::V6(ip) => {
-            out.push(6);
-            out.extend_from_slice(&ip.octets());
-        }
-    }
-    out.extend_from_slice(&addr.port().to_be_bytes());
-    out.extend_from_slice(payload);
-    Ok(out)
-}
-
-pub fn decode_relay_frame(bytes: &[u8]) -> Result<(SocketAddr, &[u8]), CodecError> {
-    let [b'T', b'R', 1, family, tail @ ..] = bytes else {
-        return Err(CodecError::Invalid("invalid UDP relay header".into()));
-    };
-    let (ip, tail) = match family {
-        4 => tail
-            .split_first_chunk::<4>()
-            .map(|(&ip, tail)| (Ipv4Addr::from(ip).into(), tail)),
-        6 => tail
-            .split_first_chunk::<16>()
-            .map(|(&ip, tail)| (Ipv6Addr::from(ip).into(), tail)),
-        _ => {
-            return Err(CodecError::Invalid(
-                "invalid UDP relay address family".into(),
-            ));
-        }
-    }
-    .ok_or(CodecError::Truncated("UDP relay address"))?;
-    let (&port, payload) = tail
-        .split_first_chunk::<2>()
-        .ok_or(CodecError::Truncated("UDP relay port"))?;
-    Ok((SocketAddr::new(ip, u16::from_be_bytes(port)), payload))
 }
