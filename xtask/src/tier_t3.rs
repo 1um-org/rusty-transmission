@@ -179,7 +179,6 @@ fn harness(root: &Path, offline: bool) -> Command {
     command.args(["-p", "tr-harness", "--"]);
     command
 }
-
 fn run_harness(mut command: Command, step: &str) -> Result<(), String> {
     let status = command
         .status()
