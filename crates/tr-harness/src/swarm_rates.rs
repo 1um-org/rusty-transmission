@@ -131,8 +131,25 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
     };
     for &node in nodes {
         // Measure the unchanged workload after a real daemon restart; no limits are reapplied.
+        let before = entry(swarm, node, data, &[field, "peers_connected"])?;
+        let bytes_before = before
+            .get(field)
+            .and_then(Value::as_u64)
+            .ok_or_else(|| fail("invalid pre-restart rate counter"))?;
         swarm.stop(node)?;
         swarm.start(node)?;
+        super::runtime::wait(Duration::from_secs(30), || {
+            let row = entry(swarm, node, data, &[field, "peers_connected"])?;
+            let connected = row
+                .get("peers_connected")
+                .and_then(Value::as_u64)
+                .is_some_and(|peers| peers > 0);
+            let progressed = row
+                .get(field)
+                .and_then(Value::as_u64)
+                .is_some_and(|bytes| bytes > bytes_before);
+            Ok(connected && progressed)
+        })?;
         let reply = swarm.rpc(
             node,
             "swarm_measure",
