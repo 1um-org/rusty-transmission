@@ -208,7 +208,6 @@ impl SessionActor {
             Err(error) => _ = reply.send(Err(error)),
         }
     }
-
     pub(super) fn port_test(&mut self, args: Value, reply: Reply<Value>) {
         if self.inbox.config.profile.is_strict() {
             return drop(reply.send(Err(EngineError::PrivacyBlocked(
