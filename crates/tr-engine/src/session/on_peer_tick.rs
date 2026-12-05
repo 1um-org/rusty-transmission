@@ -2,8 +2,6 @@
 
 //! Per-peer rates, periodic upkeep, DND sync and swarm statistics.
 
-use std::collections::BTreeMap;
-
 use tr_codec::bitfield::Bitfield;
 use tr_codec::wire::bt_msg::BtMsg;
 
@@ -15,43 +13,13 @@ use crate::torrent::peers_stats::{PeerSourceCounts, SwarmStats};
 
 use super::{PeerBook, PeerControl};
 
-const RATE_WINDOW_SECS: u64 = 20;
 const IDLE_TIMEOUT_MS: u64 = 4 * KEEPALIVE_INTERVAL.as_millis() as u64;
-
-/// Sliding window of per-second byte buckets.
-#[derive(Default)]
-pub struct RateWindow(BTreeMap<u64, u64>);
-
-impl RateWindow {
-    pub fn add(&mut self, bytes: u64, now_ms: u64) {
-        let sec = now_ms / 1000;
-        let slot = self.0.entry(sec).or_default();
-        *slot = slot.saturating_add(bytes);
-        self.0.retain(|&s, _| s + RATE_WINDOW_SECS > sec);
-    }
-
-    pub fn rate(&self, now_ms: u64) -> u64 {
-        let sec = now_ms / 1000;
-        let total = self
-            .0
-            .iter()
-            .filter(|&(&s, _)| s + RATE_WINDOW_SECS > sec)
-            .fold(0u64, |acc, (_, &b)| acc.saturating_add(b));
-        total / RATE_WINDOW_SECS
-    }
-}
-
-#[derive(Default)]
-pub struct PeerRates {
-    pub down: RateWindow,
-    pub up: RateWindow,
-}
 
 impl PeerBook {
     /// 20s `(download, upload)` bytes/second for one peer.
     pub fn rates(&self, id: PeerConnectionId, now_ms: u64) -> (u64, u64) {
         self.peers.get(&id).map_or((0, 0), |p| {
-            (p.rates.down.rate(now_ms), p.rates.up.rate(now_ms))
+            (p.rates.download.rate(now_ms), p.rates.upload.rate(now_ms))
         })
     }
 

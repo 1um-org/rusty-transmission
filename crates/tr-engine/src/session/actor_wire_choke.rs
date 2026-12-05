@@ -24,13 +24,17 @@ impl SessionActor {
         for (&id, &tid) in &n.peers_by_id {
             let input = (|| {
                 let p = n.book.get(id)?;
-                let (down, up) = n.book.rates(id, ms);
                 let seeding = torrents
                     .get(&tid)
                     .is_some_and(|e| crate::torrent::state::is_complete(&e.torrent));
+                let rate = if seeding {
+                    p.rates.upload.rate(ms)
+                } else {
+                    p.rates.download.rate(ms)
+                };
                 Some(ChokePeerInput {
                     id,
-                    rate: if seeding { up } else { down },
+                    rate,
                     is_interested: p.wire.remote_interested,
                     was_choked: p.wire.local_choking,
                     is_upload_only: p.inbound.availability().percent() == 1.0,

@@ -20,6 +20,7 @@ use crate::peer::pex::PexPeerState;
 use crate::peer::wire::inbound::{Inbound, InboundFrame};
 use crate::peer::wire::outbound::Outbound;
 use crate::peer::wire::piece_io::PieceIo;
+use crate::peer::wire::rates::PeerRates;
 use crate::peer::wire::{PeerWire, UploadCredit, WireEvent, WireOptions};
 use crate::peer::{
     BlockRequest, PeerConnection, PeerConnectionId, PeerIoCommand, PeerIoEvent, PeerIoEventSender,
@@ -62,7 +63,7 @@ pub struct ActivePeer {
     input: BytesMut,
     outbound: Outbound,
     pub(crate) uploads: BTreeSet<BlockRequest>,
-    pub(crate) rates: on_peer_tick::PeerRates,
+    pub(crate) rates: PeerRates,
     pex: PexPeerState,
     mailbox: PeerIoMailbox,
     abort: Box<dyn FnOnce() + Send>,
@@ -209,8 +210,8 @@ impl PeerBook {
         {
             active
                 .rates
-                .up
-                .add(*piece_bytes as u64, now_ms.max(0) as u64);
+                .upload
+                .record(*piece_bytes as u64, now_ms.max(0) as u64);
         }
         let PeerIoEvent::Read { peer: id, bytes } = event else {
             if let PeerIoEvent::Closed { peer, .. } = event {
@@ -222,7 +223,7 @@ impl PeerBook {
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(Vec::new());
         };
-        peer.rates.down.add(bytes.len() as u64, now);
+        peer.rates.download.record(bytes.len() as u64, now);
         if peer.input.is_empty() {
             match bytes.try_into_mut() {
                 Ok(buf) => peer.input = buf,
