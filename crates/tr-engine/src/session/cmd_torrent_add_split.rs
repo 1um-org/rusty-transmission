@@ -1,8 +1,15 @@
 #![forbid(unsafe_code)]
 
-use tr_codec::metainfo::{MagnetMetainfo, TorrentMetainfo, parse_torrent};
+use tr_codec::json::Value;
+use tr_codec::metainfo::{AnnounceList, MagnetMetainfo, TorrentMetainfo, parse_torrent};
 
+use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
+use crate::session::settings;
+use crate::spawner::DiskPool;
+
+use super::cmd_torrent_add::PreparedAdd;
+use super::invalid;
 
 /// Parse metainfo; v2-only torrents (no v1 pieces) degrade to a magnet link.
 pub(super) fn split_v1(
@@ -24,4 +31,60 @@ pub(super) fn split_v1(
         webseeds: meta.webseeds,
     };
     Ok((None, Some(magnet)))
+}
+
+pub(super) fn opt_priority(args: &Value) -> Result<Option<i8>, EngineError> {
+    args.get("bandwidth_priority")
+        .map(|value| {
+            value
+                .as_i64()
+                .and_then(|v| i8::try_from(v).ok())
+                .filter(|v| (-1..=1).contains(v))
+                .ok_or_else(|| invalid("invalid bandwidth_priority"))
+        })
+        .transpose()
+}
+
+pub(super) fn opt_flag(args: &Value, raw: &Value, key: &str) -> Option<bool> {
+    args.get(key)
+        .and_then(Value::as_bool)
+        .or_else(|| raw.get(key).and_then(Value::as_bool))
+}
+
+pub(super) fn merge_trackers(
+    raw: &Value,
+    meta: Option<&mut TorrentMetainfo>,
+    magnet: Option<&mut MagnetMetainfo>,
+) -> AnnounceList {
+    if let Some(meta) = meta {
+        settings::merge_default_trackers(raw, &mut meta.announce_list, meta.is_private);
+        meta.announce_list.clone()
+    } else if let Some(magnet) = magnet {
+        settings::merge_default_trackers(raw, &mut magnet.announce_list, false);
+        magnet.announce_list.clone()
+    } else {
+        AnnounceList::default()
+    }
+}
+
+impl PreparedAdd {
+    pub(super) fn stored_name(&self) -> String {
+        let ext = if self.magnet.is_some() { "magnet" } else { "torrent" };
+        format!("{}.{ext}", self.hash.to_hex())
+    }
+
+    pub(in crate::session) fn rollback_target(&self) -> Option<(ConfinedDir, String)> {
+        Some((self.dir.try_clone().ok()?, self.stored_name()))
+    }
+
+    pub(in crate::session) fn rollback_unlink(
+        disk: &mut DiskPool,
+        target: Option<(ConfinedDir, String)>,
+    ) {
+        if let Some((dir, name)) = target {
+            let _ = disk.try_submit(DiskJobKind::DurableWrite, move || {
+                let _ = dir.unlink(&name);
+            });
+        }
+    }
 }

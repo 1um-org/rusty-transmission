@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use tr_codec::CodecError;
+use tr_codec::base64_decode_capped;
 use tr_codec::json::Value;
 use tr_codec::metainfo::{MagnetMetainfo, parse_magnet};
 use tr_codec::url::Url;
@@ -96,7 +96,7 @@ pub(in crate::session) fn prepare_add(
             AddSource::Path(path)
         }
     } else if let Some(encoded) = args.get("metainfo").and_then(Value::as_str) {
-        AddSource::Metainfo(decode_base64(encoded)?)
+        AddSource::Metainfo(base64_decode_capped(encoded, MAX_METAINFO_BYTES)?)
     } else {
         return Err(invalid("missing torrent source"));
     };
@@ -108,61 +108,6 @@ pub(in crate::session) fn prepare_add(
     })
 }
 
-fn decode_base64(encoded: &str) -> Result<Vec<u8>, EngineError> {
-    let mut bytes = Vec::new();
-    let mut quartet = Vec::with_capacity(4);
-    let mut ended = false;
-    for digit in encoded.bytes().filter(|b| !b.is_ascii_whitespace()) {
-        if ended {
-            return Err(invalid("invalid base64 padding"));
-        }
-        quartet.push(digit);
-        if let [a, b, c, d] = quartet.as_slice() {
-            let a = base64_digit(*a)?;
-            let b = base64_digit(*b)?;
-            let len = match (*c, *d) {
-                (b'=', b'=') if b & 15 == 0 => 1,
-                (b'=', _) => return Err(invalid("invalid base64 padding")),
-                (_, b'=') => 2,
-                _ => 3,
-            };
-            if bytes.len() + len > MAX_METAINFO_BYTES {
-                return Err(CodecError::TooLarge {
-                    max: MAX_METAINFO_BYTES,
-                }
-                .into());
-            }
-            bytes.push((a << 2) | (b >> 4));
-            if len > 1 {
-                let c = base64_digit(*c)?;
-                bytes.push((b << 4) | (c >> 2));
-                if len == 3 {
-                    bytes.push((c << 6) | base64_digit(*d)?);
-                } else if c & 3 != 0 {
-                    return Err(invalid("invalid base64 padding"));
-                }
-            }
-            quartet.clear();
-            ended = len < 3;
-        }
-    }
-    if !quartet.is_empty() {
-        return Err(invalid("incomplete base64 data"));
-    }
-    Ok(bytes)
-}
-
-fn base64_digit(digit: u8) -> Result<u8, EngineError> {
-    match digit {
-        b'A'..=b'Z' => Ok(digit - b'A'),
-        b'a'..=b'z' => Ok(digit - b'a' + 26),
-        b'0'..=b'9' => Ok(digit - b'0' + 52),
-        b'+' => Ok(62),
-        b'/' => Ok(63),
-        _ => Err(invalid("invalid base64 digit")),
-    }
-}
-
 pub(super) fn number<T: TryFrom<u64>>(args: &Value, field: &str) -> Result<Option<T>, EngineError> {
     args.get(field)
         .map(|value| {
@@ -172,14 +117,6 @@ pub(super) fn number<T: TryFrom<u64>>(args: &Value, field: &str) -> Result<Optio
                 .ok_or_else(|| invalid(format!("invalid {field}")))
         })
         .transpose()
-}
-
-pub(super) fn priority(value: i64) -> Result<i8, EngineError> {
-    if (-1..=1).contains(&value) {
-        Ok(value as i8)
-    } else {
-        Err(invalid("invalid bandwidth_priority"))
-    }
 }
 
 pub(super) fn labels(args: &Value) -> Result<Option<Vec<String>>, EngineError> {
@@ -214,7 +151,11 @@ enum FileEdit {
 }
 
 impl FileOptions {
-    pub(super) fn parse(args: &Value, count: usize, adding: bool) -> Result<Self, EngineError> {
+    pub(super) fn parse(
+        args: &Value,
+        count: Option<usize>,
+        adding: bool,
+    ) -> Result<Self, EngineError> {
         const UNWANTED: (&str, FileEdit) = ("files_unwanted", FileEdit::Wanted(false));
         const WANTED: (&str, FileEdit) = ("files_wanted", FileEdit::Wanted(true));
         const LOW: (&str, FileEdit) = ("priority_low", FileEdit::Priority(-1));
@@ -234,14 +175,14 @@ impl FileOptions {
                 .as_array()
                 .ok_or_else(|| invalid(format!("invalid {key}")))?;
             let mut indices = Vec::new();
-            if values.is_empty() && !adding {
+            if values.is_empty() && !adding && let Some(count) = count {
                 indices.extend(0..count);
             }
             for value in values {
                 let index = value
                     .as_u64()
                     .and_then(|n| usize::try_from(n).ok())
-                    .filter(|index| *index < count)
+                    .filter(|index| count.is_none_or(|n| *index < n))
                     .ok_or_else(|| invalid(format!("invalid file index in {key}")))?;
                 indices.push(index);
             }
@@ -251,6 +192,21 @@ impl FileOptions {
     }
 
     pub(super) fn apply(self, entry: &mut TorrentEntry) -> Result<(), TorrentError> {
+        if !entry.torrent.has_metadata() {
+            if self.0.iter().any(|(_, files)| !files.is_empty()) {
+                let pending = entry.flags.pending_file_options.get_or_insert_default();
+                for (edit, files) in self.0 {
+                    match edit {
+                        FileEdit::Wanted(true) => pending.wanted.extend(files),
+                        FileEdit::Wanted(false) => pending.unwanted.extend(files),
+                        FileEdit::Priority(-1) => pending.priority_low.extend(files),
+                        FileEdit::Priority(0) => pending.priority_normal.extend(files),
+                        FileEdit::Priority(_) => pending.priority_high.extend(files),
+                    }
+                }
+            }
+            return Ok(());
+        }
         for (edit, files) in self.0 {
             match edit {
                 FileEdit::Wanted(wanted) => {

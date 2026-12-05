@@ -6,8 +6,8 @@ use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::Reply;
 use crate::session::cmd_torrent::{
-    AddRequest, AddSource, TorrentCommands, TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan,
-    TorrentReply, prepare_add,
+    AddPlan, AddRequest, AddSource, MoveResult, MoveTicket, PreparedAdd, TorrentCommands,
+    TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan, TorrentReply, prepare_add,
 };
 
 use super::{Completion, SessionActor};
@@ -155,9 +155,9 @@ impl SessionActor {
 
     pub(super) fn finish_relocation(
         &mut self,
-        tickets: Vec<crate::session::cmd_torrent::MoveTicket>,
+        tickets: Vec<MoveTicket>,
         reply: Reply<Value>,
-        results: Result<Vec<crate::session::cmd_torrent::MoveResult>, EngineError>,
+        results: Result<Vec<MoveResult>, EngineError>,
     ) {
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
         for t in &tickets {
@@ -182,12 +182,7 @@ impl SessionActor {
         prepare: impl FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentDiskPlan, EngineError>,
     ) {
         let plan = self.work.admit().and_then(|()| self.with_context(prepare));
-        let TorrentDiskPlan {
-            ids,
-            job,
-            cancel,
-            stopping,
-        } = match plan {
+        let TorrentDiskPlan { ids, job, cancel, stopping } = match plan {
             Ok(plan) => plan,
             Err(error) => {
                 let _ = reply.send(Err(error));
@@ -249,12 +244,7 @@ impl SessionActor {
         self.reannounce_survivors(&done.stopping);
     }
 
-    pub(super) fn start_loaded_add(
-        &mut self,
-        request: crate::session::cmd_torrent::AddRequest,
-        reply: Reply<Value>,
-    ) {
-        use crate::session::cmd_torrent::AddPlan;
+    pub(super) fn start_loaded_add(&mut self, request: AddRequest, reply: Reply<Value>) {
         let plan = self
             .work
             .admit()
@@ -292,9 +282,18 @@ impl SessionActor {
         &mut self,
         hash: tr_codec::InfoHash,
         reply: Reply<Value>,
-        result: Result<Box<crate::session::cmd_torrent::PreparedAdd>, EngineError>,
+        result: Result<Box<PreparedAdd>, EngineError>,
     ) {
         self.work.pending_adds.remove(&hash);
-        self.with_torrents(reply, |ctx| ctx.commit_add(result?));
+        let rollback = result.as_ref().ok().and_then(|add| add.rollback_target());
+        let mut committed = false;
+        self.with_torrents(reply, |ctx| {
+            let out = ctx.commit_add(result?);
+            committed = out.is_ok();
+            out
+        });
+        if !committed {
+            PreparedAdd::rollback_unlink(&mut self.work.disk, rollback);
+        }
     }
 }

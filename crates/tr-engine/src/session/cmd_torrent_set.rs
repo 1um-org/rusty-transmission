@@ -11,7 +11,8 @@ use crate::session::settings;
 use crate::torrent::limits::{LimitMode, SessionLimitValues, TorrentLimits};
 use crate::torrent::state::TorrentEntry;
 
-use super::cmd_torrent_source::{FileOptions, labels, number, priority};
+use super::cmd_torrent_add_split::opt_priority;
+use super::cmd_torrent_source::{FileOptions, labels, number};
 use super::cmd_torrent_storage::{TorrentDiskCommit, TorrentDiskPlan};
 use super::cmd_torrent_trackers::{TrackerEdits, TrackerWrite};
 use super::{
@@ -29,10 +30,7 @@ impl TorrentCommands<'_> {
         self.ensure_idle(&ids)?;
         let edits = TrackerEdits::parse(&args)?;
         labels(&args)?;
-        args.get("bandwidth_priority")
-            .and_then(Value::as_i64)
-            .map(priority)
-            .transpose()?;
+        opt_priority(&args)?;
         number::<u16>(&args, "peer_limit")?;
         number::<usize>(&args, "queue_position")?;
         let sequential_piece = number::<u32>(&args, "sequential_download_from_piece")?;
@@ -43,7 +41,7 @@ impl TorrentCommands<'_> {
                 continue;
             };
             check_piece(entry, sequential_piece)?;
-            FileOptions::parse(&args, file_count(entry), false)?;
+            FileOptions::parse(&args, Some(file_count(entry)), false)?;
             if let Some(write) = TrackerWrite::prepare(
                 &edits,
                 entry,
@@ -95,11 +93,7 @@ impl TorrentCommands<'_> {
         let selected = select_ids(self.state, &parse_ids(args.get("ids")), now);
         self.ensure_not_relocating(&selected)?;
         let labels = labels(args)?;
-        let band = args
-            .get("bandwidth_priority")
-            .and_then(Value::as_i64)
-            .map(priority)
-            .transpose()?;
+        let band = opt_priority(args)?;
         let peer_limit = number::<u16>(args, "peer_limit")?;
         let position = number::<usize>(args, "queue_position")?;
         let sequential_piece = number::<u32>(args, "sequential_download_from_piece")?;
@@ -110,7 +104,7 @@ impl TorrentCommands<'_> {
                 continue;
             };
             check_piece(entry, sequential_piece)?;
-            let files = FileOptions::parse(args, file_count(entry), false)?;
+            let files = FileOptions::parse(args, Some(file_count(entry)), false)?;
             let before = wanted_pieces_mask(entry);
             files.apply(entry).map_err(command_error)?;
             if wanted_pieces_mask(entry) != before {

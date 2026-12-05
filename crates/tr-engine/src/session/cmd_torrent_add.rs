@@ -12,9 +12,9 @@ use tr_codec::json::Value;
 use tr_codec::metainfo::{MagnetMetainfo, TorrentMetainfo};
 use tr_codec::{CodecError, InfoHash};
 
-use super::cmd_torrent_add_split::split_v1;
+use super::cmd_torrent_add_split::{merge_trackers, opt_flag, opt_priority, split_v1};
 use super::cmd_torrent_set::set_bandwidth;
-use super::cmd_torrent_source::{AddRequest, AddSource, FileOptions, labels, number, priority};
+use super::cmd_torrent_source::{AddRequest, AddSource, FileOptions, labels, number};
 use super::{
     EngineEvent, MAX_METAINFO_BYTES, TorrentCommands, TorrentReply, command_error, invalid, object,
     rpc_id,
@@ -26,10 +26,10 @@ pub(in crate::session) enum AddPlan {
 }
 
 pub(in crate::session) struct PreparedAdd {
-    dir: ConfinedDir,
-    hash: InfoHash,
+    pub(super) dir: ConfinedDir,
+    pub(super) hash: InfoHash,
     metadata: Option<TorrentMetainfo>,
-    magnet: Option<MagnetMetainfo>,
+    pub(super) magnet: Option<MagnetMetainfo>,
     bytes: Vec<u8>,
     download_dir: String,
     incomplete_dir: Option<String>,
@@ -48,15 +48,15 @@ impl PreparedAdd {
     }
 
     pub(in crate::session) fn persist(mut self: Box<Self>) -> Result<Box<Self>, EngineError> {
-        let (ext, bytes) = if let Some(magnet) = &self.magnet {
-            let uri = magnet
+        let filename = self.stored_name();
+        let bytes = if let Some(magnet) = &self.magnet {
+            magnet
                 .to_magnet()
-                .ok_or_else(|| invalid("missing magnet info hash"))?;
-            ("magnet", uri.into_bytes())
+                .ok_or_else(|| invalid("missing magnet info hash"))?
+                .into_bytes()
         } else {
-            ("torrent", std::mem::take(&mut self.bytes))
+            std::mem::take(&mut self.bytes)
         };
-        let filename = format!("{}.{ext}", self.hash.to_hex());
         write_state_atomic(&self.dir, &filename, &bytes, false)?;
         Ok(self)
     }
@@ -122,17 +122,13 @@ impl TorrentCommands<'_> {
         }
         let file_opts = FileOptions::parse(
             &args,
-            metadata.as_ref().map_or(0, |meta| meta.files.len()),
+            metadata.as_ref().map(|meta| meta.files.len()),
             true,
         )?;
         let labels = labels(&args)?.unwrap_or_default();
         let peer_limit = number::<u16>(&args, "peer_limit")?;
         let sequential_piece = number::<u32>(&args, "sequential_download_from_piece")?;
-        let priority = args
-            .get("bandwidth_priority")
-            .and_then(Value::as_i64)
-            .map(priority)
-            .transpose()?;
+        let priority = opt_priority(&args)?;
         let paused = args
             .get("paused")
             .and_then(Value::as_bool)
@@ -152,7 +148,7 @@ impl TorrentCommands<'_> {
             file_opts,
             labels,
             peer_limit,
-            sequential_download: args.get("sequential_download").and_then(Value::as_bool),
+            sequential_download: opt_flag(&args, &self.config.raw_settings, "sequential_download"),
             sequential_piece,
             priority,
             paused,
@@ -165,8 +161,8 @@ impl TorrentCommands<'_> {
     ) -> Result<TorrentReply, EngineError> {
         let PreparedAdd {
             hash,
-            metadata,
-            magnet,
+            mut metadata,
+            mut magnet,
             download_dir,
             incomplete_dir,
             file_opts,
@@ -178,11 +174,11 @@ impl TorrentCommands<'_> {
             paused,
             ..
         } = *add;
-        let trackers = metadata
-            .as_ref()
-            .map(|meta| meta.announce_list.clone())
-            .or_else(|| magnet.as_ref().map(|magnet| magnet.announce_list.clone()))
-            .unwrap_or_default();
+        let trackers = merge_trackers(
+            &self.config.raw_settings,
+            metadata.as_mut(),
+            magnet.as_mut(),
+        );
         let now = self.seams.clock.now_unix();
         let id = self
             .state
