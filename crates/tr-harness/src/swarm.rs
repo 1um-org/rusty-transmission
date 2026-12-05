@@ -34,8 +34,6 @@ mod teardown;
 mod transfer;
 #[path = "swarm_transfer_exec.rs"]
 mod transfer_exec;
-#[path = "swarm_transfer_exec.rs"]
-mod transfer_exec;
 
 pub(super) use data::Data;
 use matrix::{CASES, Kind, Trace};

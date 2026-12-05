@@ -1,7 +1,7 @@
 //! Deterministic transfer payloads and torrent metainfo for swarm cases.
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tr_codec::crypto::{Xoshiro256, sha1_digest, sha256_digest};
 use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta, parse_torrent};

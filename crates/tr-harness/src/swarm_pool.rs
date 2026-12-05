@@ -34,12 +34,12 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     pooled.sort_by_key(|(case, round, _)| std::cmp::Reverse(weight(*case, *round)));
     run_pool(&root, &pooled)?;
     for (case, round, index) in solo {
-        let (result, ticket) = run_job(&root, case, round, index, 0);
+        let (sender, ticket) = mpsc::channel();
+        let result = run_job(&root, case, round, index, 0, sender);
         let teardown = ticket
             .recv()
-            .ok()
-            .map(|(_, result)| result)
-            .unwrap_or(Ok(()))
+            .map_err(std::io::Error::other)?
+            .1
             .map_err(fail);
         result?;
         teardown?;
@@ -53,10 +53,11 @@ enum PoolEvent {
         slot: usize,
         result: Result<()>,
         ticket: mpsc::Receiver<super::teardown::Ticket>,
+        teardown_events: mpsc::Sender<PoolEvent>,
     },
     TornDown {
         slot: usize,
-        result: Option<Result<(), String>>,
+        result: std::result::Result<(), String>,
     },
 }
 
@@ -74,19 +75,18 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
             scope.spawn(move || {
                 while let Ok(Some((job, slot, subnet))) = commands.recv() {
                     let (case, round, index) = job;
+                    let (sender, ticket) = mpsc::channel();
                     let outcome = catch_unwind(AssertUnwindSafe(|| {
-                        run_job(root, case, round, index, subnet)
+                        run_job(root, case, round, index, subnet, sender)
                     }));
-                    let (result, ticket) = outcome.unwrap_or_else(|_| {
-                        let (_, ticket) = mpsc::channel();
-                        (Err(fail("swarm worker panicked")), ticket)
-                    });
+                    let result = outcome.unwrap_or_else(|_| Err(fail("swarm worker panicked")));
                     if events
                         .send(PoolEvent::Finished {
                             worker,
                             slot,
                             result,
                             ticket,
+                            teardown_events: events.clone(),
                         })
                         .is_err()
                     {
@@ -96,6 +96,7 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
             });
             workers.push((sender, true));
         }
+        drop(events);
         let mut slots: Vec<_> = (1..=8u8)
             .map(|subnet| (subnet, SlotState::Ready, 0usize))
             .collect();
@@ -154,13 +155,27 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
                 failure.get_or_insert_with(|| fail("all swarm subnet leases were lost"));
                 break;
             }
-            let event = receive.recv().map_err(std::io::Error::other)?;
+            let event = match receive.recv() {
+                Ok(event) => event,
+                Err(_) => {
+                    cancelled = true;
+                    failure.get_or_insert_with(|| fail("swarm event channel disconnected"));
+                    for (sender, _) in &workers {
+                        let _ = sender.send(None);
+                    }
+                    for monitor in monitors {
+                        let _ = monitor.join();
+                    }
+                    return failure.map_or(Ok(()), Err);
+                }
+            };
             match event {
                 PoolEvent::Finished {
                     worker,
                     slot,
                     result,
                     ticket,
+                    teardown_events,
                 } => {
                     workers[worker].1 = true;
                     slots[slot].1 = SlotState::TearingDown;
@@ -168,18 +183,19 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
                         cancelled = true;
                         failure.get_or_insert(error);
                     }
-                    let events = events.clone();
                     monitors.push(thread::spawn(move || {
-                        let result = ticket.recv().ok().map(|(_, result)| result);
-                        let _ = events.send(PoolEvent::TornDown { slot, result });
+                        let result = ticket.recv().map(|(_, result)| result).unwrap_or_else(|_| {
+                            Err("teardown acknowledgement channel disconnected".into())
+                        });
+                        let _ = teardown_events.send(PoolEvent::TornDown { slot, result });
                     }));
                 }
                 PoolEvent::TornDown { slot, result } => match result {
-                    Some(Ok(())) | None => {
+                    Ok(()) => {
                         used -= slots[slot].2;
                         slots[slot].1 = SlotState::Ready;
                     }
-                    Some(Err(error)) => {
+                    Err(error) => {
                         slots[slot].1 = SlotState::Poisoned;
                         cancelled = true;
                         failure.get_or_insert_with(|| {
@@ -228,9 +244,9 @@ fn run_job(
     round: Round,
     index: usize,
     subnet: u8,
-) -> (Result<()>, mpsc::Receiver<super::teardown::Ticket>) {
-    let (sender, receiver) = mpsc::channel();
-    let result = (|| {
+    sender: mpsc::Sender<super::teardown::Ticket>,
+) -> Result<()> {
+    (|| {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(std::io::Error::other)?;
@@ -247,8 +263,7 @@ fn run_job(
         result?;
         cleanup?;
         Ok(())
-    })();
-    (result, receiver)
+    })()
 }
 
 fn weight(case: Case, round: Round) -> usize {

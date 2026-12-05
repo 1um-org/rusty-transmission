@@ -41,7 +41,7 @@ pub(super) async fn run(raw: &str) -> Result<()> {
     }
     output.sort_by_key(|(index, _)| *index);
     let values: Vec<_> = output.into_iter().map(|(_, value)| value).collect();
-    ensure(values.len() > 0, "rpc batch returned no results")?;
+    ensure(!values.is_empty(), "rpc batch returned no results")?;
     writeln!(
         io::stdout(),
         "{}",

@@ -1,6 +1,7 @@
 //! Docker command and helper binary validation utilities.
 use super::{Result, ensure, fail};
 use std::ffi::OsStr;
+use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::{Command, Output};

@@ -31,12 +31,7 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
             let cleanup = fs::remove_dir_all(&work);
             let result =
                 result.map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
-            let teardown = receiver
-                .recv()
-                .ok()
-                .map(|(_, result)| result)
-                .unwrap_or(Ok(()))
-                .map_err(fail);
+            let teardown = receiver.recv().map_err(io::Error::other)?.1.map_err(fail);
             result?;
             teardown?;
             cleanup?;
