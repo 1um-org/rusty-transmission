@@ -1,8 +1,9 @@
 //! Owned scratch data backing the borrowed `TorrentMetrics` slices of `torrent_get` rows.
 
 use crate::discovery::announcer::TrackerRunState;
-use crate::peer::{PeerConnectionId, PeerDirection, TransportKind};
+use crate::peer::{PeerDirection, TransportKind};
 use crate::session::actor::SessionActor;
+use crate::torrent::TorrentId;
 use crate::torrent::peers_stats::{
     TrackerOperationStats, TrackerState, TrackerTierStats, desired_available,
 };
@@ -14,125 +15,122 @@ use super::actor_view_metrics::Lazy;
 use super::actor_view_row::missing_bytes;
 
 #[derive(Default)]
-pub(super) struct Scratch {
+pub(super) struct Scratch<'a> {
     availability: Vec<i8>,
     tracker_stats: Vec<TrackerTierStats>,
-    error: Option<String>,
+    error: Option<&'a str>,
     desired_available: u64,
     manual_announce_time: i64,
-    flags: Vec<(PeerConnectionId, String)>,
 }
 
 impl SessionActor {
-    pub(super) fn view_scratches(&self, slice: &[&TorrentEntry], lazy: Lazy) -> Vec<Scratch> {
-        slice
+    pub(super) fn has_sending_peer(&self, id: TorrentId) -> bool {
+        let book = &self.network.book;
+        book.torrent_peers(id)
             .iter()
-            .map(|entry| self.view_scratch(entry, lazy))
-            .collect()
+            .any(|&pid| book.get(pid).is_some_and(|peer| peer.pieces.pending() > 0))
     }
 
-    pub(super) fn peer_view_rows<'a>(&'a self, scratch: &'a [Scratch]) -> Vec<Vec<PeerView<'a>>> {
-        scratch.iter().map(|s| self.peer_views(s)).collect()
-    }
-
-    fn view_scratch(&self, entry: &TorrentEntry, lazy: Lazy) -> Scratch {
-        let id = entry.torrent.id;
+    pub(super) fn fill_scratch<'a>(
+        &'a self,
+        entry: &TorrentEntry,
+        lazy: Lazy,
+        scratch: &mut Scratch<'a>,
+    ) {
         let hash = entry.torrent.info_hash;
         let announcer = &self.network.discovery.announcer;
-        let mut scratch = Scratch::default();
+        scratch.availability.clear();
+        scratch.tracker_stats.clear();
+        scratch.error = None;
+        scratch.desired_available = 0;
+        scratch.manual_announce_time = 0;
         if lazy.availability || lazy.desired {
-            scratch.availability = self.piece_availability(entry);
+            self.fill_piece_availability(entry, &mut scratch.availability);
         }
         if lazy.desired {
             scratch.desired_available = self.desired_for(entry, &scratch.availability);
         }
         if lazy.trackers {
-            scratch.tracker_stats = announcer
-                .tracker_stats(hash)
-                .into_iter()
-                .map(|row| TrackerTierStats {
-                    id: row.id,
-                    tier: row.tier,
-                    announce_url: row.announce_url,
-                    scrape_url: row.scrape_url,
-                    host_and_port: row.host_and_port,
-                    sitename: row.sitename,
-                    backup: row.backup,
-                    announce: TrackerOperationStats {
-                        state: match row.state {
-                            TrackerRunState::Inactive => TrackerState::Inactive,
-                            TrackerRunState::Waiting => TrackerState::Waiting,
-                            TrackerRunState::Queued => TrackerState::Queued,
-                            TrackerRunState::Active => TrackerState::Active,
+            scratch
+                .tracker_stats
+                .extend(announcer.tracker_stats(hash).into_iter().map(|row| {
+                    TrackerTierStats {
+                        id: row.id,
+                        tier: row.tier,
+                        announce_url: row.announce_url,
+                        scrape_url: row.scrape_url,
+                        host_and_port: row.host_and_port,
+                        sitename: row.sitename,
+                        backup: row.backup,
+                        announce: TrackerOperationStats {
+                            state: tracker_state(row.state),
+                            next_at: row.next_at,
+                            last: row.last_announce,
                         },
-                        next_at: row.next_at,
-                        last: None,
-                    },
-                    seeders: row.seeders,
-                    leechers: row.leechers,
-                    downloads: row.downloads,
-                    downloaders: row.downloaders,
-                    ..TrackerTierStats::default()
-                })
-                .collect();
+                        scrape: TrackerOperationStats {
+                            state: tracker_state(row.scrape_state),
+                            next_at: row.next_scrape_at,
+                            last: row.last_scrape,
+                        },
+                        seeders: row.seeders,
+                        leechers: row.leechers,
+                        downloads: row.downloads,
+                        downloaders: row.downloaders,
+                        ..TrackerTierStats::default()
+                    }
+                }));
         }
         if lazy.error {
-            scratch.error = announcer.tracker_error(hash).map(str::to_owned);
+            scratch.error = announcer.tracker_error(hash);
         }
         if lazy.announce_time {
             scratch.manual_announce_time = announcer.manual_announce_time(hash);
         }
-        if lazy.peers {
-            let book = &self.network.book;
-            for &pid in book.torrent_peers(id) {
-                if let Some(peer) = book.get(pid) {
-                    scratch.flags.push((pid, peer_flags(peer)));
-                }
-            }
-        }
-        scratch
     }
 
-    /// Peers of one torrent, borrowing their flag strings from `scratch`.
-    pub(super) fn peer_views<'a>(&'a self, scratch: &'a Scratch) -> Vec<PeerView<'a>> {
+    /// Fill `out` with the connected peers of one torrent, reusing its heap allocation.
+    pub(super) fn fill_peer_views<'a>(&'a self, id: TorrentId, out: &mut Vec<PeerView<'a>>) {
+        out.clear();
         let book = &self.network.book;
+        let ids = book.torrent_peers(id);
+        if ids.is_empty() {
+            return;
+        }
         let now_ms = self.now_utp();
-        scratch
-            .flags
-            .iter()
-            .filter_map(|(pid, flags)| {
-                let peer = book.get(*pid)?;
-                let have = peer.inbound.availability();
-                let progress = if have.has_all() {
-                    1.0
-                } else if have.size() == 0 {
-                    0.0
-                } else {
-                    have.count() as f64 / have.size() as f64
-                };
-                let (down, up) = book.rates(*pid, now_ms);
-                Some(PeerView {
-                    connection: peer.connection,
-                    wire: &peer.wire,
-                    peer_id: peer.peer_id,
-                    client_name: "",
-                    flag_str: flags.as_str(),
-                    progress,
-                    encrypted: peer.encrypted,
-                    downloading_from: peer.pieces.pending() > 0,
-                    uploading_to: !peer.uploads.is_empty(),
-                    rate_to_client: down,
-                    rate_to_peer: up,
-                    bytes_to_peer: 0,
-                    bytes_to_client: 0,
-                })
-            })
-            .collect()
+        for &pid in ids {
+            let Some(peer) = book.get(pid) else {
+                continue;
+            };
+            let have = peer.inbound.availability();
+            let progress = if have.has_all() {
+                1.0
+            } else if have.size() == 0 {
+                0.0
+            } else {
+                have.count() as f64 / have.size() as f64
+            };
+            let (down, up) = book.rates(pid, now_ms);
+            out.push(PeerView {
+                connection: peer.connection,
+                wire: &peer.wire,
+                peer_id: peer.peer_id,
+                client_name: peer.client_name.as_str(),
+                flag_str: peer_flags(peer),
+                progress,
+                encrypted: peer.encrypted,
+                downloading_from: peer.pieces.pending() > 0,
+                uploading_to: !peer.uploads.is_empty(),
+                rate_to_client: down,
+                rate_to_peer: up,
+                bytes_to_peer: peer.bytes_to_peer,
+                bytes_to_client: peer.bytes_to_client,
+            });
+        }
     }
 
     /// Point the borrowed metric slices at the scratch buffers and peer views.
     pub(super) fn apply_scratch<'a>(
-        scratch: &'a Scratch,
+        scratch: &'a Scratch<'a>,
         peers: &'a [PeerView<'a>],
         m: &mut TorrentMetrics<'a>,
     ) {
@@ -141,15 +139,16 @@ impl SessionActor {
         m.peers = peers;
         m.desired_available = scratch.desired_available;
         m.manual_announce_time = scratch.manual_announce_time;
-        if let Some(text) = scratch.error.as_deref() {
+        if let Some(text) = scratch.error {
             m.error = TrackerError::Error(text);
         }
     }
 
-    fn piece_availability(&self, entry: &TorrentEntry) -> Vec<i8> {
+    fn fill_piece_availability(&self, entry: &TorrentEntry, counts: &mut Vec<i8>) {
         let book = &self.network.book;
         let pieces = entry.torrent.blocks.piece_count() as usize;
-        let mut counts = vec![0i8; pieces];
+        counts.clear();
+        counts.resize(pieces, 0);
         for &pid in book.torrent_peers(entry.torrent.id) {
             let Some(peer) = book.get(pid) else { continue };
             let have = peer.inbound.availability();
@@ -159,7 +158,6 @@ impl SessionActor {
                 }
             }
         }
-        counts
     }
 
     fn desired_for(&self, entry: &TorrentEntry, availability: &[i8]) -> u64 {
@@ -183,21 +181,43 @@ impl SessionActor {
     }
 }
 
-fn peer_flags(peer: &crate::session::on_peer::ActivePeer) -> String {
-    let (wire, mut out) = (&peer.wire, String::new());
-    let mut push = |on: bool, c: char| {
-        if on {
-            out.push(c);
-        }
-    };
-    push(wire.local_interested && !wire.remote_choking, 'D');
-    push(wire.local_interested && wire.remote_choking, 'd');
-    push(wire.remote_interested && !wire.local_choking, 'U');
-    push(wire.remote_interested && wire.local_choking, 'u');
-    push(!wire.local_interested && !wire.remote_choking, 'K');
-    push(!wire.remote_interested && !wire.local_choking, '?');
-    push(peer.encrypted, 'E');
-    push(peer.connection.direction == PeerDirection::Inbound, 'I');
-    push(peer.connection.transport == TransportKind::Utp, 'T');
-    out
+fn tracker_state(state: TrackerRunState) -> TrackerState {
+    match state {
+        TrackerRunState::Inactive => TrackerState::Inactive,
+        TrackerRunState::Waiting => TrackerState::Waiting,
+        TrackerRunState::Queued => TrackerState::Queued,
+        TrackerRunState::Active => TrackerState::Active,
+    }
+}
+
+#[rustfmt::skip]
+const PEER_FLAGS: [&str; 128] = [
+    "K?", "K?T", "K?I", "K?IT", "K?E", "K?ET", "K?EI", "K?EIT",
+    "K", "KT", "KI", "KIT", "KE", "KET", "KEI", "KEIT",
+    "UK", "UKT", "UKI", "UKIT", "UKE", "UKET", "UKEI", "UKEIT",
+    "uK", "uKT", "uKI", "uKIT", "uKE", "uKET", "uKEI", "uKEIT",
+    "?", "?T", "?I", "?IT", "?E", "?ET", "?EI", "?EIT",
+    "", "T", "I", "IT", "E", "ET", "EI", "EIT",
+    "U", "UT", "UI", "UIT", "UE", "UET", "UEI", "UEIT",
+    "u", "uT", "uI", "uIT", "uE", "uET", "uEI", "uEIT",
+    "D?", "D?T", "D?I", "D?IT", "D?E", "D?ET", "D?EI", "D?EIT",
+    "D", "DT", "DI", "DIT", "DE", "DET", "DEI", "DEIT",
+    "DU", "DUT", "DUI", "DUIT", "DUE", "DUET", "DUEI", "DUEIT",
+    "Du", "DuT", "DuI", "DuIT", "DuE", "DuET", "DuEI", "DuEIT",
+    "d?", "d?T", "d?I", "d?IT", "d?E", "d?ET", "d?EI", "d?EIT",
+    "d", "dT", "dI", "dIT", "dE", "dET", "dEI", "dEIT",
+    "dU", "dUT", "dUI", "dUIT", "dUE", "dUET", "dUEI", "dUEIT",
+    "du", "duT", "duI", "duIT", "duE", "duET", "duEI", "duEIT",
+];
+
+fn peer_flags(peer: &crate::session::on_peer::ActivePeer) -> &'static str {
+    let wire = &peer.wire;
+    let idx = (usize::from(wire.local_interested) << 6)
+        | (usize::from(wire.remote_choking) << 5)
+        | (usize::from(wire.remote_interested) << 4)
+        | (usize::from(wire.local_choking) << 3)
+        | (usize::from(peer.encrypted) << 2)
+        | (usize::from(peer.connection.direction == PeerDirection::Inbound) << 1)
+        | usize::from(peer.connection.transport == TransportKind::Utp);
+    PEER_FLAGS.get(idx).copied().unwrap_or_default()
 }

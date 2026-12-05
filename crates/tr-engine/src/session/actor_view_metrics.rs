@@ -10,7 +10,7 @@ use crate::view::torrent_scalars::TorrentMetrics;
 
 use super::actor_view_row::missing_bytes;
 
-/// Which lazy fields the request asked for.
+/// Which requested fields need non-default metrics or scratch work.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Lazy {
     eta: bool,
@@ -19,6 +19,11 @@ pub(super) struct Lazy {
     metadata: bool,
     finished: bool,
     peer_limit: bool,
+    pub(super) rate_download: bool,
+    pub(super) rate_upload: bool,
+    pub(super) queue_position: bool,
+    pub(super) peers_connected: bool,
+    swarm: bool,
     pub(super) peers: bool,
     pub(super) trackers: bool,
     pub(super) availability: bool,
@@ -28,32 +33,54 @@ pub(super) struct Lazy {
 }
 
 impl Lazy {
-    pub(super) fn from_fields(fields: &[String]) -> Self {
-        let has = |names: &[&str]| fields.iter().any(|f| names.contains(&f.as_str()));
-        Self {
-            eta: has(&["eta", "eta_idle"]),
-            stalled: has(&["is_stalled"]),
-            recheck: has(&["recheck_progress"]),
-            metadata: has(&["metadata_percent_complete"]),
-            finished: has(&["is_finished"]),
-            peer_limit: has(&["peer_limit", "max_connected_peers"]),
-            peers: has(&["peers"]),
-            trackers: has(&["tracker_stats"]),
-            availability: has(&["availability"]),
-            error: has(&["error", "error_string"]),
-            desired: has(&["desired_available"]),
-            announce_time: has(&["manual_announce_time"]),
+    pub(super) fn from_fields(fields: &[&str]) -> Self {
+        let mut lazy = Self::default();
+        for &field in fields {
+            match field {
+                "eta" | "eta_idle" => lazy.eta = true,
+                "is_stalled" => lazy.stalled = true,
+                "recheck_progress" => lazy.recheck = true,
+                "metadata_percent_complete" => lazy.metadata = true,
+                "is_finished" => lazy.finished = true,
+                "peer_limit" | "max_connected_peers" => lazy.peer_limit = true,
+                "rate_download" => lazy.rate_download = true,
+                "rate_upload" => lazy.rate_upload = true,
+                "queue_position" => lazy.queue_position = true,
+                "peers_connected" => lazy.peers_connected = true,
+                "peers_from"
+                | "peers_sending_to_us"
+                | "peers_getting_from_us"
+                | "webseeds_sending_to_us" => lazy.swarm = true,
+                "peers" => lazy.peers = true,
+                "tracker_stats" => lazy.trackers = true,
+                "availability" => {
+                    lazy.availability = true;
+                    lazy.swarm = true;
+                }
+                "error" | "error_string" => lazy.error = true,
+                "desired_available" => lazy.desired = true,
+                "manual_announce_time" => lazy.announce_time = true,
+                _ => {}
+            }
         }
+        lazy
     }
-}
 
-impl Lazy {
     pub(super) fn needs_rates(self) -> bool {
         self.eta
     }
 
     pub(super) fn needs_swarm(self) -> bool {
-        self.eta
+        self.swarm
+    }
+
+    pub(super) fn needs_scratch(self) -> bool {
+        self.peers
+            || self.trackers
+            || self.availability
+            || self.error
+            || self.desired
+            || self.announce_time
     }
 }
 
@@ -90,9 +117,8 @@ impl SessionActor {
         }
         let queue = &self.inbox.state.torrents.queue_cfg;
         let activity = entry.activity(queue);
-        let now_ms = self.now_utp();
         if lazy.stalled {
-            let idle = idle_seconds_mono(activity, entry.flags.last_active_mono_ms, now_ms);
+            let idle = idle_seconds_mono(activity, entry.flags.last_active_mono_ms, self.now_utp());
             m.is_stalled = is_stalled_stat(
                 idle,
                 queue.queue_stalled_enabled,
@@ -100,7 +126,7 @@ impl SessionActor {
             );
         }
         if lazy.eta {
-            m.eta = self.eta_for(entry, defaults, activity, m);
+            m.eta = self.eta_for(entry, defaults, activity, lazy.needs_swarm(), m);
         }
     }
 
@@ -109,37 +135,49 @@ impl SessionActor {
         entry: &TorrentEntry,
         defaults: SessionLimitValues,
         activity: Activity,
+        has_swarm: bool,
         m: &TorrentMetrics<'_>,
     ) -> EtaEstimate {
-        let raw = &self.inbox.config.raw_settings;
-        let global_ratio =
-            settings::flag(raw, "ratio_limit_enabled", false).then_some(defaults.seed_ratio);
-        let global_idle = settings::flag(raw, "idle_seeding_limit_enabled", false)
-            .then_some(defaults.seed_idle_minutes);
+        if !matches!(activity, Activity::Download | Activity::Seed) {
+            return EtaEstimate::default();
+        }
         let left = missing_bytes(&entry.torrent);
-        let size = entry.torrent.blocks.total_size();
-        let state = entry.seed_limit_state(
-            false,
-            left == 0,
-            size,
-            self.inbox.seams.clock.now_unix(),
-            Some(self.now_utp()),
-        );
-        let limits = entry.limits(defaults);
-        // Without a swarm-wide piece map, a peer actively sending to us counts as full availability.
-        let desired_available = if m.swarm.peers_sending_to_us > 0 {
-            left
-        } else {
-            0
-        };
-        let input = EtaInput {
-            download_bps: m.rate_download,
-            upload_bps: m.rate_upload,
-            left_until_done: left,
-            desired_available,
-            webseed_count: usize::from(self.work.webseeds.sending_to(entry.torrent.id)),
-            seed_ratio: limits.seed_ratio_progress(global_ratio, state),
-            idle_seconds_left: limits.idle_seconds_left(global_idle, state.idle_seconds),
+        let input = match activity {
+            Activity::Download => {
+                // Without a swarm-wide piece map, a peer actively sending to us counts as full availability.
+                let sending = m.swarm.peers_sending_to_us > 0
+                    || (!has_swarm && self.has_sending_peer(entry.torrent.id));
+                EtaInput {
+                    download_bps: m.rate_download,
+                    left_until_done: left,
+                    desired_available: if sending { left } else { 0 },
+                    webseed_count: usize::from(self.work.webseeds.sending_to(entry.torrent.id)),
+                    ..EtaInput::default()
+                }
+            }
+            Activity::Seed => {
+                let raw = &self.inbox.config.raw_settings;
+                let global_ratio = settings::flag(raw, "ratio_limit_enabled", false)
+                    .then_some(defaults.seed_ratio);
+                let global_idle = settings::flag(raw, "idle_seeding_limit_enabled", false)
+                    .then_some(defaults.seed_idle_minutes);
+                let size = entry.torrent.blocks.total_size();
+                let state = entry.seed_limit_state(
+                    false,
+                    left == 0,
+                    size,
+                    self.inbox.seams.clock.now_unix(),
+                    Some(self.now_utp()),
+                );
+                let limits = entry.limits(defaults);
+                EtaInput {
+                    upload_bps: m.rate_upload,
+                    seed_ratio: limits.seed_ratio_progress(global_ratio, state),
+                    idle_seconds_left: limits.idle_seconds_left(global_idle, state.idle_seconds),
+                    ..EtaInput::default()
+                }
+            }
+            _ => return EtaEstimate::default(),
         };
         EtaSmoother::default().estimate(activity, input, &self.inbox.seams.clock)
     }

@@ -3,7 +3,9 @@
 use std::io;
 use std::net::IpAddr;
 
+use tr_codec::CodecError;
 use tr_codec::json::Value;
+use tr_codec::rpc_types::is_torrent_get_field;
 
 use crate::bandwidth::{BandwidthScope, Direction};
 use crate::discovery::announcer::DueAnnounce;
@@ -15,12 +17,27 @@ use crate::torrent::TorrentId;
 use crate::torrent::limits::SessionLimitValues;
 use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::view::session_view::SessionStatsView;
-use crate::view::{
-    TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, torrent_get_page,
-};
+use crate::view::{TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq};
 
 use super::{SessionActor, accepts_wire};
 use actor_view_metrics::Lazy;
+use actor_view_row::RowCtx;
+
+enum IdMatch<'a, I> {
+    One(Option<&'a TorrentEntry>),
+    Many(I),
+}
+
+impl<'a, I: Iterator<Item = &'a TorrentEntry>> Iterator for IdMatch<'a, I> {
+    type Item = &'a TorrentEntry;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::One(item) => item.take(),
+            Self::Many(iter) => iter.next(),
+        }
+    }
+}
 
 impl SessionActor {
     pub(super) fn torrent_get(
@@ -36,6 +53,16 @@ impl SessionActor {
         {
             return Ok(TorrentGetPage::changed(self.revision));
         }
+        let fields: Vec<&str> = req
+            .fields
+            .iter()
+            .map(String::as_str)
+            .filter(|field| is_torrent_get_field(field))
+            .collect();
+        if fields.is_empty() {
+            return Err(CodecError::Invalid("no fields specified".into()).into());
+        }
+        let lazy = Lazy::from_fields(&fields);
         let state = &self.inbox.state;
         let raw = &self.inbox.config.raw_settings;
         let limit_defaults = SessionLimitValues {
@@ -48,120 +75,64 @@ impl SessionActor {
             seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))
                 .unwrap_or(u16::MAX),
         };
-        let has = |name: &str| req.fields.iter().any(|f| f == name);
-        let (need_dl, need_ul, need_qpos, need_pconn) = (
-            has("rate_download"),
-            has("rate_upload"),
-            has("queue_position"),
-            has("peers_connected"),
-        );
-        let lazy = Lazy::from_fields(&req.fields);
-        let need_swarm = lazy.needs_swarm()
-            || req.fields.iter().any(|f| {
-                matches!(
-                    f.as_str(),
-                    "peers_from"
-                        | "peers_sending_to_us"
-                        | "peers_getting_from_us"
-                        | "webseeds_sending_to_us"
-                        | "availability"
-                )
-            });
-        let cutoff = self
-            .inbox
-            .seams
-            .clock
-            .now_unix()
-            .saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS);
-        let dir = self.inbox.config.config_dir.join("torrents");
-        let torrents = &state.torrents.torrents;
-        let wanted = |t: &crate::torrent::Torrent| match &req.ids {
-            TorrentGetIds::All | TorrentGetIds::Selected(_) => true,
-            TorrentGetIds::RecentlyActive => t.date_changed() > cutoff,
-        };
-        let matched: Vec<&TorrentEntry> = match &req.ids {
-            TorrentGetIds::Selected(ids) => ids
-                .iter()
-                .flat_map(|id| -> Vec<&TorrentEntry> {
-                    match id {
-                        TorrentGetId::Id(n) => torrents
-                            .get(&TorrentId(u64::from(*n)))
-                            .into_iter()
-                            .collect(),
-                        TorrentGetId::Hash(hash) => state
-                            .torrents
-                            .id_by_hash(hash)
-                            .and_then(|tid| torrents.get(&tid))
-                            .into_iter()
-                            .collect(),
-                        TorrentGetId::RecentlyActive => torrents
-                            .values()
-                            .filter(|e| actor_view_row::matches_id(&e.torrent, id, cutoff))
-                            .collect(),
-                    }
-                })
-                .collect(),
-            _ => torrents.values().filter(|e| wanted(&e.torrent)).collect(),
-        };
-        let need = [need_dl, need_ul, need_qpos, need_pconn, need_swarm];
         let now = self.inbox.seams.clock.now_unix();
-        let recent = req.ids == TorrentGetIds::RecentlyActive;
-        let removed_of = |page: &mut TorrentGetPage| {
-            page.removed = self.removed.since(cutoff);
-        };
-        // `matched` is already pre-filtered by `req.ids`; page building must not
-        // filter again, or duplicate Selected IDs would multiply rows.
-        let all = TorrentGetReq {
-            ids: TorrentGetIds::All,
-            fields: req.fields.clone(),
-            format: req.format,
-        };
-        match mode {
+        let cutoff = now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS);
+        let dir = self.inbox.config.config_dir.join("torrents");
+        let (offset, max_rows) = match mode {
             TorrentGetMode::Chunk { offset, .. } => {
-                let end = offset
-                    .saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE)
-                    .min(matched.len());
-                let has_more =
-                    matched.len() > offset.saturating_add(crate::view::TORRENT_GET_CHUNK_SIZE);
-                let slice = matched.get(offset.min(end)..end).unwrap_or(&[]);
-                let scratch = self.view_scratches(slice, lazy);
-                let peers = self.peer_view_rows(&scratch);
-                let views =
-                    self.torrent_views(slice, (&scratch, &peers), &dir, limit_defaults, need, lazy);
-                let mut page = torrent_get_page(
-                    &all,
-                    TorrentGetMode::SyncSnapshot,
-                    self.revision,
-                    now,
-                    &views,
-                    &[],
-                )?;
-                page.has_more = has_more;
-                if offset != 0 {
-                    page.fields.clear();
-                } else if recent {
-                    removed_of(&mut page);
-                }
-                Ok(page)
+                (offset, Some(crate::view::TORRENT_GET_CHUNK_SIZE))
             }
-            TorrentGetMode::SyncSnapshot => {
-                let scratch = self.view_scratches(&matched, lazy);
-                let peers = self.peer_view_rows(&scratch);
-                let views = self.torrent_views(
-                    &matched,
-                    (&scratch, &peers),
-                    &dir,
-                    limit_defaults,
-                    need,
-                    lazy,
-                );
-                let mut page = torrent_get_page(&all, mode, self.revision, now, &views, &[])?;
-                if recent {
-                    removed_of(&mut page);
-                }
-                Ok(page)
+            TorrentGetMode::SyncSnapshot => (0, None),
+        };
+        let torrents = &state.torrents.torrents;
+        let ctx = RowCtx {
+            fields: &fields,
+            format: req.format,
+            now,
+            dir: &dir,
+            limit_defaults,
+            lazy,
+        };
+        let (rows, has_more) = match &req.ids {
+            TorrentGetIds::All => self.project_rows(torrents.values(), ctx, offset, max_rows),
+            TorrentGetIds::RecentlyActive => self.project_rows(
+                torrents
+                    .values()
+                    .filter(|e| e.torrent.date_changed() > cutoff),
+                ctx,
+                offset,
+                max_rows,
+            ),
+            TorrentGetIds::Selected(ids) => {
+                let entries = ids.iter().flat_map(|id| match id {
+                    TorrentGetId::Id(n) => IdMatch::One(torrents.get(&TorrentId(u64::from(*n)))),
+                    TorrentGetId::Hash(hash) => {
+                        IdMatch::One(state.torrents.id_by_hash(hash).and_then(|t| torrents.get(&t)))
+                    }
+                    TorrentGetId::RecentlyActive => IdMatch::Many(
+                        torrents
+                            .values()
+                            .filter(move |e| e.torrent.date_changed() > cutoff),
+                    ),
+                });
+                self.project_rows(entries, ctx, offset, max_rows)
             }
-        }
+        };
+        Ok(TorrentGetPage {
+            view_revision: self.revision,
+            fields: if offset == 0 {
+                fields.into_iter().map(str::to_owned).collect()
+            } else {
+                Vec::new()
+            },
+            rows,
+            removed: if offset == 0 && req.ids == TorrentGetIds::RecentlyActive {
+                self.removed.since(cutoff)
+            } else {
+                Vec::new()
+            },
+            has_more,
+        })
     }
 
     pub(super) fn session_stats(&self) -> Value {
