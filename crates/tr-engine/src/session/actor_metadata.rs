@@ -16,7 +16,7 @@ use crate::session::on_io::MetadataServeDone;
 use crate::session::on_peer::{PeerControl, effective_peer_limit};
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::state::{TorrentEntry, is_complete};
-use crate::torrent::{Torrent, TorrentId};
+use crate::torrent::{Torrent, TorrentId, TorrentState};
 
 use super::actor_peer::torrent_changed;
 use super::actor_persist::Completion;
@@ -169,6 +169,7 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         entry.mark_edited(now);
         let done = is_complete(&entry.torrent);
+        let running = entry.torrent.state == TorrentState::Running;
         let peer_limit = effective_peer_limit(entry, &self.inbox.config.raw_settings);
         self.inbox.state.magnets.remove(&key.hash);
         let peers: Vec<_> = self
@@ -186,7 +187,7 @@ impl SessionActor {
         mgr.set_torrent_state(key.torrent, true, done);
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);
-        if !ann.is_running(key.hash) {
+        if running && !ann.is_running(key.hash) {
             ann.queue_event(key.hash, AnnounceEvent::Started, now);
         }
         self.prepare_layout(key.torrent);
@@ -268,7 +269,6 @@ impl SessionActor {
 #[cfg(test)]
 mod metadata_session_tests {
     use super::*;
-    use crate::torrent::TorrentState;
 
     #[test]
     fn completion_is_current_only_for_the_matching_running_generation() {
