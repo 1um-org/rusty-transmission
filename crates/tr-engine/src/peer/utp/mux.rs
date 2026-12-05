@@ -22,6 +22,7 @@ mod mux_trait;
 mod tests;
 const MAX_HALF_OPEN_UTP: usize = 64;
 use helper::{ResetLimiter, endpoint_valid};
+use mux_trait::same_ip;
 
 struct Slot {
     connection: Connection,
@@ -197,7 +198,7 @@ impl Mux {
         let mut per_ip = 0;
         for slot in self.connections.values().filter(|slot| slot.incoming && slot.stream.is_some()) {
             total += 1;
-            per_ip += usize::from(slot.connection.remote.ip() == source.ip());
+            per_ip += usize::from(same_ip(slot.connection.remote.ip(), source.ip()));
         }
         total < MAX_HALF_OPEN_UTP && per_ip < 4
     }

@@ -1,8 +1,20 @@
 //! `UtpMux` trait implementation for the synchronous demultiplexer.
 
+use std::net::IpAddr;
+
 use super::Mux;
 use crate::peer::utp::conn::{Connection, Outcome};
 use crate::peer::utp::{UtpConnectionId, UtpEvent, UtpMux};
+
+pub(super) fn same_ip(left: IpAddr, right: IpAddr) -> bool {
+    left == right
+        || match (left, right) {
+            (IpAddr::V4(v4), IpAddr::V6(v6)) | (IpAddr::V6(v6), IpAddr::V4(v4)) => {
+                v6.to_ipv4() == Some(v4)
+            }
+            _ => false,
+        }
+}
 
 impl UtpMux for Mux {
     fn tick(&mut self, now_ms: u64) {
