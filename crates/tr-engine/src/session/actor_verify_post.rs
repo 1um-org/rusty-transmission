@@ -123,7 +123,6 @@ impl SessionActor {
             })
             .filter(|(_, complete)| *complete || !untouched)
             .collect();
-        self.inbox.state.open_files.close_torrent(id.0);
         self.work.close_torrent_files(id);
         let _ = self.work.disk(
             DiskJobKind::DurableWrite,
@@ -198,7 +197,6 @@ impl SessionActor {
         use crate::torrent::{completion as c, storage_loc as sl};
         let (profile, cfg) = (self.inbox.config.profile, &self.inbox.config.raw_settings);
         let rename = settings::flag(cfg, "rename_partial_files", true);
-        self.inbox.state.open_files.close_torrent(id.0);
         self.work.close_torrent_files(id);
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return;

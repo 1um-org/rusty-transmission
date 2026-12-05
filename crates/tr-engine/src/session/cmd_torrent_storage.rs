@@ -117,7 +117,6 @@ impl TorrentCommands<'_> {
                     if let Some(entry) = commands.state.torrents.torrents.get_mut(id) {
                         entry.resume.download_dir = Some(path.to_owned());
                         entry.mark_edited(now);
-                        commands.state.open_files.close_torrent(id.0);
                     }
                     // Re-verify against the new path instead of seeding zeroes.
                     let _ = commands.state.torrents.request_verify(*id, now);
@@ -160,7 +159,6 @@ impl TorrentCommands<'_> {
             .torrents
             .get(&id)
             .ok_or_else(|| command_error(TorrentError::NotFound))?;
-        self.state.open_files.close_torrent(id.0);
         let mut entry = snapshot(entry);
         let config = self.config.clone();
         let job = Box::new(move || -> TorrentDiskCommit {
@@ -179,7 +177,6 @@ impl TorrentCommands<'_> {
                 active.resume.filenames = entry.resume.filenames;
                 active.resume.name = entry.resume.name;
                 active.mark_edited(now);
-                commands.state.open_files.close_torrent(id.0);
                 let mut reply = TorrentReply::changed(vec![id]);
                 reply.result = object([
                     ("id", rpc_id(id).map_or(Value::Null, Value::from)),
@@ -236,7 +233,6 @@ impl TorrentCommands<'_> {
             if !item.blocks.is_empty() {
                 restore.push((id, item.blocks.clone()));
             }
-            self.state.open_files.close_torrent(id);
         }
         let cancel = Box::new(move |commands: &mut TorrentCommands<'_>| {
             for (id, blocks) in restore {
