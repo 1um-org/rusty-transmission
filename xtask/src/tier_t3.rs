@@ -1,12 +1,9 @@
 //! Local regression gates for the generated codec property targets.
-
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-
 use crate::check::TierArgs;
-
 const TARGETS: [&str; 13] = [
     "resume",
     "compat",
@@ -33,7 +30,6 @@ const FUZZ_FLAGS: [&str; 6] = [
 const MIN_RUNS: u64 = 1_000_000;
 const PARALLELISM: usize = 4;
 const NIGHTLY: &str = "nightly-2026-11-10";
-
 pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), String> {
     if !args.with_soak {
         println!("The 24-hour soak is opt-in. Run either command to include it:");
@@ -116,7 +112,6 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
     }
     collect_failures(results)
 }
-
 fn fuzz(root: &Path, target: &str, offline: bool) -> Result<(), String> {
     let mut command = Command::new("rustup");
     command
@@ -135,7 +130,6 @@ fn fuzz(root: &Path, target: &str, offline: bool) -> Result<(), String> {
     println!("{target}: passed");
     Ok(())
 }
-
 pub(crate) fn validate_result(
     target: &str,
     success: bool,
@@ -166,7 +160,6 @@ pub(crate) fn validate_result(
     }
     Ok(())
 }
-
 pub(crate) fn collect_failures(
     results: impl IntoIterator<Item = Result<(), String>>,
 ) -> Result<(), String> {
@@ -177,7 +170,6 @@ pub(crate) fn collect_failures(
         Err(failures.join("\n"))
     }
 }
-
 fn harness(root: &Path, offline: bool) -> Command {
     let mut command = Command::new("cargo");
     command.current_dir(root).args(["run", "--release"]);
