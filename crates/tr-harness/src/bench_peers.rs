@@ -61,7 +61,9 @@ impl Swarms {
         };
         let (first, second) = tokio::try_join!(seed("bench-seed-0"), seed("bench-seed-1"))?;
         let mut seeds = vec![first, second];
-        let [first, second] = seeds.as_mut_slice() else { unreachable!() };
+        let [first, second] = seeds.as_mut_slice() else {
+            return Err(error("expected two seed daemons"));
+        };
         let expected = [endpoint(&first.0)?, endpoint(&second.0)?];
         let tracker = Tracker::start(network, image, platform, expected)?;
         let first = add_and_start(&mut first.0, &first.1, &fixtures, true);
