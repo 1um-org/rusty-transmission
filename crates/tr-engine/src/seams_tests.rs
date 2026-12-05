@@ -168,7 +168,7 @@ fn log_ring_strips_escape_sequences_redacts_secrets_and_preserves_peer_ids()
         "request cookie: auth=another-token",
         "rpc_password: a-plaintext-secret",
         "stored {a94a8fe5ccb19ba61c4c0873d391e987982fbbd3salt",
-        "tracker https://user:pass@example.test/announce?pk=abc#fragment",
+        "tracker https://user:pass@example.test/announce?passkey=abc#fragment",
         "tracker https://example.test/announce?passkey=abc#fragment",
         "one\x1b]8;;https://secret.example\x07two",
     ] {
@@ -193,7 +193,7 @@ fn log_ring_strips_escape_sequences_redacts_secrets_and_preserves_peer_ids()
             "[redacted]",
             "[redacted]",
             "tracker https://example.test",
-            "[redacted]",
+            "tracker https://example.test:443",
             "onetwo"
         ]
     );

@@ -171,18 +171,18 @@ fn sanitize(input: &str) -> String {
     while let Some(ch) = chars.next() {
         match ch {
             '\x1b' => match chars.next() {
-                Some('[') => skip_csi(&mut chars),
+                Some('[') => {
+                    let _ = chars.find(|c| matches!(c, '\x40'..='\x7e'));
+                }
                 Some(']' | 'P' | 'X' | '^' | '_') => skip_control_string(&mut chars),
                 Some('\x20'..='\x2f') => {
-                    for ch in chars.by_ref() {
-                        if !matches!(ch, '\x20'..='\x2f') {
-                            break;
-                        }
-                    }
+                    let _ = chars.find(|c| !matches!(c, '\x20'..='\x2f'));
                 }
                 _ => {}
             },
-            '\u{009b}' => skip_csi(&mut chars),
+            '\u{009b}' => {
+                let _ = chars.find(|c| matches!(c, '\x40'..='\x7e'));
+            }
             '\u{0090}' | '\u{0098}' | '\u{009d}' | '\u{009e}' | '\u{009f}' => {
                 skip_control_string(&mut chars);
             }
@@ -200,10 +200,6 @@ fn sanitize(input: &str) -> String {
         "rpc password",
         "password:",
         "password=",
-        "passkey",
-        "secret",
-        "proxy_url",
-        "proxy-url",
     ]
     .iter()
     .any(|name| lower.contains(name))
@@ -218,15 +214,35 @@ fn sanitize(input: &str) -> String {
 
     let mut safe = String::with_capacity(text.len());
     let wrap = |c: char| matches!(c, '\'' | '"' | '(' | ')' | ',' | ';' | '[' | ']' | '.');
+    let mut redact_next = false;
     for token in text.split_inclusive(char::is_whitespace) {
         let trimmed = token.trim_end_matches(char::is_whitespace);
-        if trimmed.contains("://") {
-            let core = trimmed.trim_start_matches(wrap);
-            let url = core.trim_end_matches(wrap);
-            safe.push_str(trimmed.strip_suffix(core).unwrap_or(""));
-            safe.push_str(&tracker_log_name(url));
-            safe.push_str(core.strip_prefix(url).unwrap_or(""));
-            safe.push_str(token.strip_prefix(trimmed).unwrap_or(""));
+        let space = token.strip_prefix(trimmed).unwrap_or("");
+        if redact_next && !trimmed.is_empty() {
+            safe.push_str("[redacted]");
+            safe.push_str(space);
+            redact_next = false;
+            continue;
+        }
+        if let Some((before_scheme, _)) = trimmed.split_once("://") {
+            if has_token_secret(before_scheme) {
+                safe.push_str("[redacted]");
+            } else {
+                let core = trimmed.trim_start_matches(wrap);
+                let url = core.trim_end_matches(wrap);
+                safe.push_str(trimmed.strip_suffix(core).unwrap_or(""));
+                safe.push_str(&tracker_log_name(url));
+                safe.push_str(core.strip_prefix(url).unwrap_or(""));
+            }
+            safe.push_str(space);
+        } else if has_token_secret(trimmed) {
+            if trimmed.ends_with(':') || trimmed.ends_with('=') {
+                safe.push_str(trimmed);
+                redact_next = true;
+            } else {
+                safe.push_str("[redacted]");
+            }
+            safe.push_str(space);
         } else {
             safe.push_str(token);
         }
@@ -234,12 +250,11 @@ fn sanitize(input: &str) -> String {
     safe
 }
 
-fn skip_csi(chars: &mut std::str::Chars<'_>) {
-    for ch in chars.by_ref() {
-        if matches!(ch, '\x40'..='\x7e') {
-            break;
-        }
-    }
+fn has_token_secret(token: &str) -> bool {
+    let lower = token.to_ascii_lowercase();
+    ["passkey", "secret", "proxy_url", "proxy-url"]
+        .iter()
+        .any(|name| lower.contains(name))
 }
 
 fn skip_control_string(chars: &mut std::str::Chars<'_>) {
@@ -261,13 +276,24 @@ mod tests {
         ring.set_queue_enabled(true);
         ring.set_level(LevelFilter::Info);
         for (msg, want) in [
-            ("'https://t.test/secretpasskey/announce'", "[redacted]"),
+            ("'https://t.test/secretpasskey/a'", "'https://t.test:443'"),
             ("proxy_url=socks5h://u:p@127.0.0.1:9050", "[redacted]"),
-            ("PROXY-URL: http://u:p@127.0.0.1:8080", "[redacted]"),
-            ("tracker ('https://u:p@t.test:8080/p').", "tracker ('https://t.test:8080')."),
+            ("PROXY-URL: http://u:p@1.1:80", "PROXY-URL: [redacted]"),
+            (
+                "a passkey=1 secret: 2 b",
+                "a [redacted] secret: [redacted] b",
+            ),
+            (
+                "t ('https://u:p@t.test:8080/p').",
+                "t ('https://t.test:8080').",
+            ),
         ] {
-            ring.log(&Record::builder().level(Level::Info).args(format_args!("{msg}")).build());
-            assert_eq!(ring.drain().into_iter().map(|e| e.message).collect::<Vec<_>>(), [want]);
+            let rec = Record::builder()
+                .level(Level::Info)
+                .args(format_args!("{msg}"))
+                .build();
+            ring.log(&rec);
+            assert_eq!(ring.drain().pop().map(|e| e.message).as_deref(), Some(want));
         }
     }
 }

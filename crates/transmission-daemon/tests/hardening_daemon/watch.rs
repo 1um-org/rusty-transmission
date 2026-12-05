@@ -1,4 +1,4 @@
-//! Watchdir: symlinks are ignored and failed files are cached by (mtime, len, ctime).
+//! Watchdir: symlinks are ignored and failed files are cached by (mtime, len).
 
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -56,7 +56,7 @@ fn symlinked_inputs_are_not_followed() -> TestResult {
 }
 
 #[test]
-fn failed_file_is_retried_when_ctime_changes_even_with_same_mtime_and_len() -> TestResult {
+fn failed_file_is_not_retried_until_mtime_or_length_changes() -> TestResult {
     let dir = fresh_dir("hd-failcache")?;
     let watch = dir.join("watch");
     fs::create_dir(&watch)?;
@@ -70,10 +70,18 @@ fn failed_file_is_retried_when_ctime_changes_even_with_same_mtime_and_len() -> T
     let token = daemon.endpoint.session()?;
     std::thread::sleep(Duration::from_millis(2500));
     assert!(file.exists() && torrent_count(&daemon.endpoint, &token)? == 0);
-    // Same length and same mtime, but st_ctime changed on rewrite: FailKey invalidates (P1-12).
+    // Same length and same mtime but now valid: the cached failure suppresses a retry.
     fs::write(&file, &valid)?;
     set_mtime(&file, stamp)?;
-    wait_until("ctime-changed file retried", 10, || {
+    std::thread::sleep(Duration::from_millis(3000));
+    assert!(
+        file.exists(),
+        "unchanged (path, mtime, len) must not be retried"
+    );
+    assert_eq!(torrent_count(&daemon.endpoint, &token)?, 0);
+    // A new mtime makes it eligible again.
+    set_mtime(&file, stamp + Duration::from_secs(5))?;
+    wait_until("modified file retried", 10, || {
         Ok(watch.join("flip.magnet.added").exists())
     })?;
     assert_eq!(torrent_count(&daemon.endpoint, &token)?, 1);

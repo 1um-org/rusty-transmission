@@ -200,15 +200,13 @@ fn unchanged(before: &FileStat, after: &FileStat) -> bool {
         && before.st_ctime_nsec == after.st_ctime_nsec
 }
 
-type FailKey = (i128, i128, i128, i128, i128);
+type FailKey = (i128, i128, i128);
 
 fn fail_key(stat: &FileStat) -> FailKey {
     (
         i128::from(stat.st_mtime),
         i128::from(stat.st_mtime_nsec),
         i128::from(stat.st_size),
-        i128::from(stat.st_ctime),
-        i128::from(stat.st_ctime_nsec),
     )
 }
 

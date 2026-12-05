@@ -173,7 +173,7 @@ pub fn is_valid_tracker(url: &str) -> bool {
 pub fn tracker_log_name(url: &str) -> String {
     if let Ok(p) = Url::parse(url)
         && !p.host.is_empty()
-        && !p.host.contains('@')
+        && !p.authority.contains('@')
     {
         return format!("{}://{}:{}", p.scheme, p.host, p.port);
     }
@@ -183,9 +183,7 @@ pub fn tracker_log_name(url: &str) -> String {
         .filter(|&c| !((c as u32) < 0x20 || (c as u32) == 0x7f))
         .collect();
     let clean = clean.trim_matches(' ');
-    let no_frag = clean.split_once('#').map_or(clean, |(before, _)| before);
-    let no_query = no_frag.split_once('?').map_or(no_frag, |(b, _)| b);
-    let Some((raw_scheme, after_scheme)) = no_query.split_once("://") else {
+    let Some((raw_scheme, after_scheme)) = clean.split_once("://") else {
         return "<redacted-url>".into();
     };
     let scheme = raw_scheme.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
@@ -196,12 +194,16 @@ pub fn tracker_log_name(url: &str) -> String {
         return "<redacted-url>".into();
     }
 
-    let authority = after_scheme.split_once('/').map_or(after_scheme, |(a, _)| a);
-    let cleaned_authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    if cleaned_authority.is_empty() {
+    // Strip any userinfo up to the last '@' before trimming path/query/fragment so
+    // passwords containing '/', '?', or '#' cannot truncate before '@'.
+    let after_at = after_scheme
+        .rsplit_once('@')
+        .map_or(after_scheme, |(_, host)| host);
+    let authority = after_at.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() {
         return "<redacted-url>".into();
     }
-    format!("{scheme}://{cleaned_authority}")
+    format!("{scheme}://{authority}")
 }
 
 pub fn query_entries(query: &str) -> Vec<(&str, &str)> {
@@ -266,8 +268,22 @@ mod tests {
         let out = tracker_log_name("https://u:p@t.test:8080/secretpasskey/announce?passkey=x");
         assert_eq!(out, "https://t.test:8080");
         assert!(!out.contains("secret") && !out.contains("passkey"));
-        assert_eq!(tracker_log_name("'https://u:p@t.test/secret"), "https://t.test");
+        assert_eq!(
+            tracker_log_name("https://user:p/a?ss@t.test/announce"),
+            "https://t.test"
+        );
+        assert_eq!(
+            tracker_log_name("https://user:123@t.test/announce"),
+            "https://t.test"
+        );
+        assert_eq!(
+            tracker_log_name("'https://u:p@t.test/secret"),
+            "https://t.test"
+        );
         assert_eq!(tracker_log_name("123://t.test/secret"), "<redacted-url>");
-        assert_eq!(tracker_log_name("bad scheme://t.test/secret"), "<redacted-url>");
+        assert_eq!(
+            tracker_log_name("bad scheme://t.test/secret"),
+            "<redacted-url>"
+        );
     }
 }
