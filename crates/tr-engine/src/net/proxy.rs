@@ -4,7 +4,7 @@ use http::{StatusCode, uri::Authority};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
-use tr_codec::url::percent_decode;
+use tr_codec::{base64_encode, url::percent_decode};
 
 use crate::error::EngineError;
 use crate::seams::EnvMode;
@@ -16,6 +16,8 @@ use super::{FamilyPolicy, IpFamily};
 const MAX_CONNECT_HEADER: usize = 16 * 1024;
 type Credentials = (Vec<u8>, Vec<u8>);
 
+pub(crate) trait ProxyIo: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> ProxyIo for T {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyScheme {
     Socks5h,
@@ -96,7 +98,6 @@ impl ProxyConfig {
     pub const fn port(&self) -> u16 {
         self.port
     }
-
     pub async fn connect_proxy(
         &self,
         resolved: SocketAddr,
@@ -109,6 +110,28 @@ impl ProxyConfig {
             return Err(rejected("proxy address does not match configuration"));
         }
         connect_tcp(resolved, bind).await
+    }
+
+    pub async fn connect_and_handshake(
+        &self,
+        resolved: SocketAddr,
+        policy: FamilyPolicy,
+        bind: Option<BindAddresses>,
+        tls: Option<&super::tls::SharedTlsConfig>,
+        host: &str,
+        port: u16,
+    ) -> Result<Box<dyn ProxyIo>, EngineError> {
+        let stream = self.connect_proxy(resolved, policy, bind).await?;
+        if self.scheme == ProxyScheme::Https {
+            let tls = tls.ok_or_else(|| rejected("HTTPS proxy TLS is unavailable"))?;
+            let mut stream = tls.connect(&self.host, stream).await?;
+            self.handshake_tls(&mut stream, host, port).await?;
+            Ok(Box::new(stream))
+        } else {
+            let mut stream = stream;
+            self.handshake(&mut stream, host, port).await?;
+            Ok(Box::new(stream))
+        }
     }
 
     pub async fn handshake(
@@ -239,10 +262,9 @@ async fn http_connect(
     let mut request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
     if let Some((user, pass)) = auth {
         request.push_str("Proxy-Authorization: Basic ");
-        encode_basic(
+        request.push_str(&base64_encode(
             &[user.as_slice(), b":", pass.as_slice()].concat(),
-            &mut request,
-        );
+        ));
         request.push_str("\r\n");
     }
     request.push_str("\r\n");
@@ -270,27 +292,4 @@ fn connect_status(bytes: &[u8]) -> Result<(), EngineError> {
         return Err(rejected("HTTP CONNECT rejected"));
     }
     Ok(())
-}
-
-fn encode_basic(bytes: &[u8], output: &mut String) {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    for chunk in bytes.chunks(3) {
-        let mut padded = [0; 3];
-        for (dst, &src) in padded.iter_mut().zip(chunk) {
-            *dst = src;
-        }
-        let [a, b, c] = padded;
-        let digits = [
-            a >> 2,
-            ((a & 3) << 4) | (b >> 4),
-            ((b & 15) << 2) | (c >> 6),
-            c & 63,
-        ];
-        for &digit in digits.iter().take(chunk.len() + 1) {
-            output.push(char::from(
-                ALPHABET.get(digit as usize).copied().unwrap_or(b'A'),
-            ));
-        }
-        output.extend(std::iter::repeat_n('=', 3 - chunk.len()));
-    }
 }

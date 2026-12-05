@@ -12,7 +12,7 @@ use tokio::net::TcpStream;
 use crate::error::EngineError;
 use crate::net::bind::{BindAddresses, connect_tcp};
 use crate::net::dns;
-use crate::net::proxy::{ProxyConfig, ProxyScheme};
+use crate::net::proxy::{ProxyConfig, ProxyIo};
 use crate::net::tls::SharedTlsConfig;
 use crate::net::{FamilyPolicy, IpFamily};
 use crate::peer::utp::UtpStream;
@@ -25,14 +25,11 @@ use io_utp::UtpIo;
 
 pub(super) const IO_CHUNK: usize = 64 * 1024;
 
-trait TcpIo: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> TcpIo for T {}
-
 pub struct PeerTransport(Transport);
 
 enum Transport {
     Tcp(TcpStream),
-    Proxy(Box<dyn TcpIo>),
+    Proxy(Box<dyn ProxyIo>),
     Utp(UtpIo),
 }
 
@@ -74,8 +71,8 @@ impl PeerTransport {
         }
     }
 
-    fn tcp_stream(stream: impl TcpIo + 'static) -> Self {
-        Self(Transport::Proxy(Box::new(stream)))
+    fn tcp_stream(stream: Box<dyn ProxyIo>) -> Self {
+        Self(Transport::Proxy(stream))
     }
 
     /// Resolve only the proxy when one is configured. Direct DNS results are family-filtered.
@@ -103,18 +100,17 @@ impl PeerTransport {
         let ipv6_enabled = family.allows(IpFamily::V6);
         if let Some(proxy) = proxy {
             let addrs = dns::resolve(dns_pool, proxy.host(), proxy.port(), ipv6_enabled).await?;
-            let address = addrs.into_iter().next().ok_or_else(no_dial_target)?;
-            let mut stream = proxy.connect_proxy(address, family, bind).await?;
-            if proxy.scheme() == ProxyScheme::Https {
-                let tls = tls.ok_or_else(|| {
-                    EngineError::ProxyRejected("HTTPS proxy TLS is unavailable".into())
-                })?;
-                let mut stream = tls.connect(proxy.host(), stream).await?;
-                proxy.handshake_tls(&mut stream, host, port).await?;
-                return Ok(Self::tcp_stream(stream));
+            let mut last = None;
+            for address in addrs {
+                match proxy
+                    .connect_and_handshake(address, family, bind, tls, host, port)
+                    .await
+                {
+                    Ok(stream) => return Ok(Self::tcp_stream(stream)),
+                    Err(error) => last = Some(error),
+                }
             }
-            proxy.handshake(&mut stream, host, port).await?;
-            return Ok(Self::tcp_stream(stream));
+            return Err(last.unwrap_or_else(no_dial_target).into());
         }
         let addresses = dns::resolve(dns_pool, host, port, ipv6_enabled).await?;
         let mut error = no_dial_target();

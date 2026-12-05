@@ -49,7 +49,7 @@ impl SessionActor {
         let (utp_ok, tcp_ok, utp_first) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();
-        let unix = self.inbox.seams.clock.now_unix();
+        let unix = (self.now_utp() / 1000) as i64;
         for (id, peer, _) in pick {
             if self
                 .network
@@ -118,21 +118,33 @@ impl SessionActor {
         attempt: HandshakeAttempt,
         deadline: Instant,
     ) -> Result<bool, EngineError> {
-        if !self.work.http_queue.is_empty() {
-            return Ok(false);
-        }
-        self.work.reserve()?;
+        let tls = if proxy.scheme() == ProxyScheme::Https {
+            if self.network.tls.is_none() {
+                self.network.tls = Some(SharedTlsConfig::from_env(&self.inbox.seams.env)?);
+            }
+            self.network.tls.clone()
+        } else {
+            None
+        };
         let context = self.handshake_context()?;
+        self.work.reserve()?;
         let mut pool = DnsProcPool::new(4);
         let mut aborted = self.network.http_cancel.subscribe();
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
-        let env = self.inbox.seams.env.clone();
         self.work.spawn(async move {
             let operation = async {
-                let tls = (proxy.scheme() == ProxyScheme::Https).then(|| SharedTlsConfig::from_env(&env)).transpose()?;
                 let addr = attempt.peer.socket_addr();
-                let transport = PeerTransport::dial_tcp(&mut pool, &addr.ip().to_string(), addr.port(), family, Some(&proxy), tls.as_ref(), Some(binds)).await?;
+                let transport = PeerTransport::dial_tcp(
+                    &mut pool,
+                    &addr.ip().to_string(),
+                    addr.port(),
+                    family,
+                    Some(&proxy),
+                    tls.as_ref(),
+                    Some(binds),
+                )
+                .await?;
                 context.run(transport, attempt, None).await
             };
             let result = tokio::select! {
@@ -204,6 +216,7 @@ impl SessionActor {
             listen_port: net.port.map(|p| p.get()),
             client_version: Some(crate::seams::VERSION.into()),
             metadata_size,
+            upload_only: Some(data.has_metadata() && !interested),
             extensions,
             reqq: Some(crate::session::on_peer::UPLOAD_QUEUE_CAP as u32),
             ..LtepHandshake::default()

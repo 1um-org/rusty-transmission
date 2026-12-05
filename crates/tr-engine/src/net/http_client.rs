@@ -73,6 +73,13 @@ impl HttpClient<'_> {
     ) -> Result<Transport, EngineError> {
         if let Some(address) = url.literal_socket_addr() {
             check_socket_addr(address, self.ipv6_enabled)?;
+            if self.proxy.is_some() {
+                if redirected {
+                    self.policy.check_redirect_target(url, address)?;
+                } else {
+                    self.policy.check_target(address)?;
+                }
+            }
         }
         let target = url.as_url();
         if target.scheme == "https"
@@ -154,27 +161,16 @@ impl HttpClient<'_> {
         // The configured proxy is operator-chosen: no SSRF check on its own address.
         let addresses = resolve(pool, proxy.host(), proxy.port(), self.ipv6_enabled).await?;
         let mut last = None;
-        let mut connected = None;
         for address in addresses {
-            match proxy.connect_proxy(address, family, self.bind).await {
-                Ok(stream) => {
-                    connected = Some(stream);
-                    break;
-                }
+            match proxy
+                .connect_and_handshake(address, family, self.bind, self.tls, host, port)
+                .await
+            {
+                Ok(stream) => return Ok(Box::new(stream)),
                 Err(error) => last = Some(error),
             }
         }
-        let mut stream = connected.ok_or_else(|| {
-            last.unwrap_or_else(|| EngineError::ProxyRejected("no proxy address".into()))
-        })?;
-        if proxy.scheme() == ProxyScheme::Https {
-            let mut stream = self.tls()?.connect(proxy.host(), stream).await?;
-            proxy.handshake_tls(&mut stream, host, port).await?;
-            Ok(Box::new(stream))
-        } else {
-            proxy.handshake(&mut stream, host, port).await?;
-            Ok(Box::new(stream))
-        }
+        Err(last.unwrap_or_else(|| EngineError::ProxyRejected("no proxy address".into())))
     }
 
     fn tls(&self) -> Result<&SharedTlsConfig, EngineError> {
