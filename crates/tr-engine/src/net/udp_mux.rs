@@ -2,19 +2,15 @@ use std::future::poll_fn;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::task::{Context, Poll};
-
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tr_codec::CodecError;
-
 use crate::error::EngineError;
 use crate::seams::UdpMode;
 use crate::spawner::ReactorTasks;
-
 use super::bind::{BindAddresses, SocketOptions, bind_udp};
 use super::udp_errors::{is_transient, unsupported_family};
 use super::{FamilyPolicy, IpFamily};
-
 pub const UDP_TX_CAPACITY: usize = 2048;
 const MAX_DATAGRAM: usize = 65_535;
 const MAX_BATCH: usize = 64;
@@ -52,11 +48,7 @@ impl UdpTx {
         if payload.len() > MAX_DATAGRAM {
             return false;
         }
-        let Ok(permit) = self.0.try_reserve() else {
-            return false;
-        };
-        permit.send(UdpOutPacket { destination, payload });
-        true
+        self.0.try_reserve().map(|permit| permit.send(UdpOutPacket { destination, payload })).is_ok()
     }
 }
 
