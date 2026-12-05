@@ -46,6 +46,7 @@ pub(super) fn clone_state(source: &Path, destination: &Path) -> Result<(), Harne
 pub(super) struct Snapshot {
     views: [Value; 3],
     files: BTreeMap<PathBuf, String>,
+    resume_pieces: BTreeMap<PathBuf, Option<tr_codec::bitfield::Bitfield>>,
 }
 
 impl Snapshot {
@@ -65,8 +66,13 @@ impl Snapshot {
             }
         }
         let mut files = BTreeMap::new();
-        collect(stage, stage, writer, &mut files)?;
-        Ok(Self { views, files })
+        let mut resume_pieces = BTreeMap::new();
+        collect(stage, stage, writer, &mut files, &mut resume_pieces)?;
+        Ok(Self {
+            views,
+            files,
+            resume_pieces,
+        })
     }
 
     pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
@@ -103,8 +109,19 @@ impl Snapshot {
             }
             left == right
         };
+        let pieces_eq = |path: &PathBuf| {
+            let src = if path.starts_with("config/resume") {
+                files
+            } else {
+                self
+            };
+            src.resume_pieces.get(path) == other.resume_pieces.get(path)
+        };
         let keys = self.files.keys().chain(other.files.keys());
-        let changed: BTreeSet<_> = keys.chain(files.files.keys()).filter(|p| !eq(p)).collect();
+        let changed: BTreeSet<_> = keys
+            .chain(files.files.keys())
+            .filter(|p| !eq(p) || (p.starts_with("config/resume") && !pieces_eq(p)))
+            .collect();
         ensure(
             changed.is_empty(),
             format!("{label}: persisted files differ: {changed:?}"),
@@ -147,6 +164,7 @@ fn collect(
     directory: &Path,
     writer: Target,
     output: &mut BTreeMap<PathBuf, String>,
+    pieces: &mut BTreeMap<PathBuf, Option<tr_codec::bitfield::Bitfield>>,
 ) -> Result<(), HarnessError> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
@@ -154,7 +172,7 @@ fn collect(
         let rel = file.strip_prefix(root).map_err(failure)?;
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            collect(root, &file, writer, output)?;
+            collect(root, &file, writer, output, pieces)?;
             continue;
         }
         ensure(
@@ -170,7 +188,21 @@ fn collect(
             stat.uid() == fs::metadata(root)?.uid(),
             format!("unexpected owner {}", rel.display()),
         )?;
-        let repr = semantic(rel, &fs::read(&file)?, stat.mode() & 0o777, writer)?;
+        let bytes = fs::read(&file)?;
+        let repr = if rel.starts_with("config/resume")
+            && file.extension().is_some_and(|ext| ext == "resume")
+        {
+            let mut resume = tr_codec::resume::decode(&bytes, None)
+                .map_err(|error| failure(format!("{}: invalid .resume: {error}", rel.display())))?;
+            pieces.insert(rel.into(), resume.pieces.clone());
+            (resume.added_date, resume.activity_date, resume.done_date) = (None, None, None);
+            resume.mtimes.clear();
+            resume.fields_loaded = 0;
+            super::fixtures::normalize_resume(&mut resume);
+            format!("{resume:?}")
+        } else {
+            semantic(rel, &bytes, stat.mode() & 0o777, writer)?
+        };
         output.insert(rel.into(), repr);
     }
     Ok(())
@@ -222,16 +254,6 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
             let raw = std::str::from_utf8(bytes).map_err(failure)?;
             Ok(format!("{:?}", parse_magnet(raw.trim()).map_err(failure)?))
         }
-        _ if path.starts_with("config/resume") && name.ends_with(".resume") => {
-            let mut resume = tr_codec::resume::decode(bytes, None).map_err(|error| {
-                failure(format!("{}: invalid .resume: {error}", path.display()))
-            })?;
-            (resume.added_date, resume.activity_date, resume.done_date) = (None, None, None);
-            resume.mtimes.clear();
-            resume.fields_loaded = 0;
-            super::fixtures::normalize_resume(&mut resume);
-            Ok(format!("{resume:?}"))
-        }
         _ if path.starts_with("config/blocklists") && name.ends_with(".bin") => {
             Ok(format!("{:?}", parse_v3(bytes).map_err(failure)?))
         }
@@ -275,22 +297,4 @@ fn settings(bytes: &[u8], mode: u32, writer: Target) -> Result<String, HarnessEr
         settings.remove("preferred_transports");
     }
     Ok(value.to_string())
-}
-
-#[cfg(all(test, target_os = "linux"))]
-pub(super) fn check_ofd(dir: &Path) -> Result<(), HarnessError> {
-    use nix::fcntl::{FcntlArg, fcntl};
-    let competitor = fs::OpenOptions::new().write(true).open(dir.join("lock"))?;
-    let request = nix::libc::flock {
-        l_type: nix::libc::F_WRLCK as _,
-        l_whence: nix::libc::SEEK_SET as _,
-        l_start: 0,
-        l_len: 0,
-        l_pid: 0,
-    };
-    assert!(matches!(
-        fcntl(&competitor, FcntlArg::F_OFD_SETLK(&request)),
-        Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EACCES)
-    ));
-    Ok(())
 }

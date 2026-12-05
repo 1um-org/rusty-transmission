@@ -22,7 +22,7 @@ where
     if len == 0 {
         return Ok(Vec::new());
     }
-    let workers = len.min(3);
+    let workers = len.min(2);
     let (sender, receiver) = mpsc::channel();
     thread::scope(|scope| {
         for worker in 0..workers {

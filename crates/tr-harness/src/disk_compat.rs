@@ -240,7 +240,7 @@ mod tests {
         let lock = acquire().map_err(failure)?;
         assert!(matches!(acquire(), Err(EngineError::ConfigLockContended)));
         #[cfg(target_os = "linux")]
-        compare::check_ofd(dir)?;
+        check_ofd(dir)?;
         let primary = dir.join("settings.json");
         let backup = dir.join("settings.json.bak");
         let good = br#"{"peer-port":48123}"#;
@@ -285,4 +285,16 @@ mod tests {
         acquire().map_err(failure)?;
         Ok(())
     }
+}
+#[cfg(all(test, target_os = "linux"))]
+fn check_ofd(dir: &Path) -> Result<(), HarnessError> {
+    use nix::fcntl::{FcntlArg, fcntl};
+    let competitor = std::fs::OpenOptions::new().write(true).open(dir.join("lock"))?;
+    let request = nix::libc::flock { l_type: nix::libc::F_WRLCK as _, l_whence: nix::libc::SEEK_SET as _,
+        l_start: 0, l_len: 0, l_pid: 0 };
+    assert!(matches!(
+        fcntl(&competitor, FcntlArg::F_OFD_SETLK(&request)),
+        Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EACCES)
+    ));
+    Ok(())
 }

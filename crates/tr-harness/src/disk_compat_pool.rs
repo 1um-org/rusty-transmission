@@ -72,7 +72,7 @@ where
     if tasks.is_empty() {
         return Vec::new();
     }
-    let workers = tasks.len().min(3);
+    let workers = tasks.len().min(2);
     let (sender, receiver) = mpsc::channel();
     thread::scope(|scope| {
         for worker in 0..workers {
