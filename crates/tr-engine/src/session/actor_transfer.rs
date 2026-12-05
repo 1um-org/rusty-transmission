@@ -9,10 +9,10 @@ use crate::error::EngineError;
 use crate::session::cmd_torrent::{DiskWorker, WireDiskItem, WireDiskJob};
 use crate::session::scripts::PieceCheck;
 use crate::session::{mediators::WebseedTask, settings};
-use crate::torrent::TorrentId;
+use crate::torrent::{TorrentId, TorrentState};
 
 use super::actor_verify::layout_spec;
-use super::{Completion, SessionActor, WORK_CAPACITY, accepts_wire};
+use super::{Completion, SessionActor, WORK_CAPACITY};
 use crate::session::io_faults::IoFault;
 
 #[path = "actor_transfer_done.rs"]
@@ -50,7 +50,16 @@ impl SessionActor {
     }
 
     pub(super) fn rearm_disk_flush(&mut self) {
-        if !self.work.pending_pieces.is_empty() && self.work.disk_flush.is_none() {
+        let verify_cached = self
+            .inbox
+            .state
+            .torrents
+            .verify
+            .active()
+            .is_some_and(|(vid, _)| self.inbox.state.cache.has_torrent_blocks(vid.0));
+        if (!self.work.pending_pieces.is_empty() || verify_cached)
+            && self.work.disk_flush.is_none()
+        {
             self.work.disk_flush = Some(Instant::now() + Duration::from_millis(25));
         }
     }
@@ -64,7 +73,22 @@ impl SessionActor {
         }
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
         let pending_n: usize = self.work.pending_pieces.values().map(Vec::len).sum();
-        if !(cache_full || pending_n >= WIRE_BATCH_PIECES || (force && pending_n > 0)) {
+        let verify_flush = self
+            .inbox
+            .state
+            .torrents
+            .verify
+            .active()
+            .map(|(vid, _)| vid)
+            .filter(|vid| {
+                !self.work.torrent_jobs.contains(vid)
+                    && self.inbox.state.cache.has_torrent_blocks(vid.0)
+            });
+        if !(cache_full
+            || pending_n >= WIRE_BATCH_PIECES
+            || (force && pending_n > 0)
+            || verify_flush.is_some())
+        {
             return;
         }
         if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
@@ -77,19 +101,24 @@ impl SessionActor {
         );
         let profile = self.inbox.config.profile;
         let mut items = Vec::new();
-        let ready: Vec<_> = self
+        let mut ready: Vec<_> = self
             .work
             .pending_pieces
             .keys()
             .copied()
             .filter(|id| !self.work.torrent_jobs.contains(id))
             .collect();
+        if let Some(vid) = verify_flush
+            && !ready.contains(&vid)
+        {
+            ready.push(vid);
+        }
         for id in ready {
-            let Some(pieces) = self.work.pending_pieces.remove(&id) else {
-                continue;
-            };
+            let pieces = self.work.pending_pieces.remove(&id).unwrap_or_default();
             let torrents = &self.inbox.state.torrents.torrents;
-            let Some(entry) = torrents.get(&id).filter(|e| accepts_wire(e)) else {
+            let Some(entry) = torrents.get(&id).filter(|e| {
+                !e.flags.is_deleting && !matches!(e.torrent.state, TorrentState::Relocating(_))
+            }) else {
                 continue;
             };
             let layout = self.network.layouts.get(&id).cloned();
@@ -104,7 +133,9 @@ impl SessionActor {
                 .then(|| PieceCheck::new(entry, pieces, rename))
                 .transpose();
             let (Ok(spec), Ok(check), Ok(complete_move)) = (spec, check, complete_move) else {
-                self.work.pending_pieces.insert(id, saved);
+                if !saved.is_empty() {
+                    self.work.pending_pieces.insert(id, saved);
+                }
                 continue;
             };
             {

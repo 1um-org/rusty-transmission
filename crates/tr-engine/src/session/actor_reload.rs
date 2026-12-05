@@ -15,11 +15,11 @@ use crate::net::ip_cache::{IpCache, IpQuery};
 use crate::net::proxy::ProxyConfig;
 use crate::peer::{PeerAddr, PeerConnectionId, utp::UtpConnectionId};
 use crate::session::init::load_blocklist;
-use crate::session::on_io::{on_piece_failed, run_done_hook};
+use crate::session::on_io::on_piece_failed;
 use crate::session::on_peer::PeerControl;
 use crate::session::scripts::CheckedPiece;
 use crate::session::{EngineConfig, EngineEvent, Reply, settings};
-use crate::torrent::state::is_complete;
+use crate::torrent::TorrentState;
 use crate::torrent::verify::apply_piece_result;
 
 use super::actor_commands::{object, respond};
@@ -27,7 +27,7 @@ use super::actor_dial::WantPlan;
 use super::actor_local::LocalCompletion;
 use super::actor_network::HandshakeReady;
 use super::actor_peer::torrent_changed;
-use super::{Completion, SessionActor, accepts_wire, busy};
+use super::{Completion, SessionActor, busy};
 
 #[path = "actor_restore.rs"]
 mod actor_restore;
@@ -91,7 +91,9 @@ impl SessionActor {
             Err(error) => return respond(reply, Err(error)),
         };
         let change = settings::SettingsChange {
-            rebind: config.raw_settings.get("peer_port") != prior.raw_settings.get("peer_port"),
+            rebind: ["peer_port", "bind_address_ipv4", "bind_address_ipv6", "proxy_url"]
+                .into_iter()
+                .any(|k| config.raw_settings.get(k) != prior.raw_settings.get(k)),
             network_flags_changed: settings::has_network_changes(
                 &prior.raw_settings,
                 &config.raw_settings,
@@ -107,18 +109,22 @@ impl SessionActor {
             Ok(work) => work,
             Err(error) => return respond(reply, Err(busy(error))),
         };
+        self.work.pending += 1;
         if let Err(error) = self.apply_settings(change) {
+            self.work.pending = self.work.pending.saturating_sub(1);
             return respond(reply, Err(error));
         }
         self.inbox.config = config;
+        let tx = self.work.completion.clone();
         let fut = async move {
             let res = work
                 .await
                 .map_err(|e| EngineError::from(io::Error::other(e)))
                 .and_then(std::convert::identity);
-            Completion::Blocklist(BlocklistReply::Reload(reply), res)
+            let _ = tx.try_send(Completion::Blocklist(BlocklistReply::Reload(reply), res));
         };
-        if let Err(error) = self.work.spawn(fut) {
+        if let Err(error) = self.work.tasks.spawn(fut) {
+            self.work.pending = self.work.pending.saturating_sub(1);
             log::warn!("Blocklist reload could not start: {error}");
         } else {
             self.work.reloading_blocklist = true;
@@ -179,12 +185,9 @@ impl SessionActor {
         let options = self.wire_options();
         let ms = self.now_utp();
         let state = &mut self.inbox.state;
-        let Some(entry) = state
-            .torrents
-            .torrents
-            .get_mut(&checked.id)
-            .filter(|e| accepts_wire(e))
-        else {
+        let Some(entry) = state.torrents.torrents.get_mut(&checked.id).filter(|e| {
+            !e.flags.is_deleting && !matches!(e.torrent.state, TorrentState::Relocating(_))
+        }) else {
             return;
         };
         if !checked.passed {
@@ -195,33 +198,19 @@ impl SessionActor {
             return;
         }
         apply_piece_result(&mut entry.torrent, checked.piece, true);
-        for &file in &checked.files {
+        for &(file, mtime) in &checked.files {
             let mtimes = &mut entry.resume.mtimes;
             mtimes.resize(mtimes.len().max(file + 1), 0);
-            if let Some(mtime) = mtimes.get_mut(file) {
-                *mtime = now;
+            if let Some(slot) = mtimes.get_mut(file) {
+                *slot = mtime;
             }
         }
         entry.flags.mark_dirty(&mut entry.torrent);
         entry.torrent.mark_changed(now);
-        if is_complete(&entry.torrent)
-            && entry.resume.done_date.is_none()
-            && let Some(dns) = self.work.dns.as_mut()
-            && let Some(dir) = entry.resume.download_dir.as_deref()
-        {
-            entry.resume.done_date = Some(now);
-            let _ = run_done_hook(
-                dns,
-                &self.inbox.config,
-                &self.inbox.seams,
-                entry,
-                std::path::Path::new(dir),
-            );
-        }
         let updated: Vec<_> = checked
             .files
             .iter()
-            .filter_map(|&f| {
+            .filter_map(|&(f, _)| {
                 crate::torrent::storage_loc::file_subpath(entry, f)
                     .map(|p| (f, std::path::PathBuf::from(p)))
             })

@@ -2,7 +2,7 @@
 
 //! Reactor-side application of disk results and torrent completion effects.
 
-use std::{collections::BTreeSet, io, path::PathBuf};
+use std::{collections::BTreeSet, io, path::{Component, Path, PathBuf}};
 
 use bytes::Bytes;
 
@@ -201,6 +201,19 @@ fn invalid(message: &str) -> TorrentError {
     TorrentError::InvalidArgument(message.into())
 }
 
+fn stat_mtime(root: &crate::disk::ConfinedDir, path: &Path, profile: PrivacyProfile) -> Option<i64> {
+    let leaf = path.file_name()?;
+    let mut held = None;
+    for part in path.parent()?.components() {
+        let Component::Normal(seg) = part else {
+            return None;
+        };
+        held = Some(held.as_ref().unwrap_or(root).open_subdir(seg, profile).ok()?);
+    }
+    let dir = held.as_ref().unwrap_or(root);
+    Some(dir.stat_entry(leaf, !profile.is_strict()).ok()?.st_mtime)
+}
+
 pub(crate) fn finish_checked_files(
     id: u64,
     root: &crate::disk::ConfinedDir,
@@ -209,7 +222,7 @@ pub(crate) fn finish_checked_files(
     open: &mut OpenFiles,
     completing: Vec<(usize, PathBuf, bool)>,
     failed_files: &BTreeSet<usize>,
-) -> Result<Vec<usize>, EngineError> {
+) -> Result<Vec<(usize, i64)>, EngineError> {
     let mut files = Vec::new();
     for (f, path, empty_wanted) in completing
         .into_iter()
@@ -228,7 +241,7 @@ pub(crate) fn finish_checked_files(
             open.close_file(id, f as u32);
         }
         update_file_path(root, &path, true, rename, profile);
-        files.push(f);
+        files.push((f, stat_mtime(root, &path, profile).unwrap_or(0)));
     }
     Ok(files)
 }

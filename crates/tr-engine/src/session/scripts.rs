@@ -144,7 +144,7 @@ pub(crate) struct CheckedPiece {
     pub(crate) id: TorrentId,
     pub(crate) piece: u32,
     pub(crate) passed: bool,
-    pub(crate) files: Vec<usize>,
+    pub(crate) files: Vec<(usize, i64)>,
 }
 
 struct PieceHashItem {
