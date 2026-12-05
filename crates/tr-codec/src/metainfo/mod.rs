@@ -162,7 +162,7 @@ fn is_win32_reserved(comp: &str) -> bool {
 pub fn sanitize_subpath(path: &str, os_specific: bool) -> String {
     let win32 = !os_specific || cfg!(windows);
     let mut out = String::with_capacity(path.len());
-    for (i, comp) in path.trim_start_matches('/').split('/').enumerate() {
+    for (i, comp) in path.trim_matches('/').split('/').enumerate() {
         if i > 0 {
             out.push('/');
         }
@@ -196,11 +196,25 @@ pub fn is_subpath_sanitized(path: &str, os_specific: bool) -> bool {
 }
 
 pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
-    let mut seen = std::collections::HashSet::with_capacity(files.len());
+    let mut seen_files = std::collections::HashSet::with_capacity(files.len());
+    let mut seen_dirs = std::collections::HashSet::new();
     for f in files {
-        if !seen.insert(f.path.to_lowercase()) {
-            let path = &f.path;
-            return Err(CodecError::Invalid(format!("duplicate path: {path}")));
+        let lower = f.path.to_lowercase();
+        if !seen_files.insert(lower.clone()) || seen_dirs.contains(&lower) {
+            return Err(CodecError::Invalid(format!("duplicate path: {}", f.path)));
+        }
+        let mut dir = lower.as_str();
+        while let Some((parent, _)) = dir.rsplit_once('/') {
+            if parent.is_empty() {
+                break;
+            }
+            if seen_files.contains(parent) {
+                return Err(CodecError::Invalid(format!("path collision: {}", f.path)));
+            }
+            if !seen_dirs.insert(parent.to_owned()) {
+                break;
+            }
+            dir = parent;
         }
     }
     Ok(())
@@ -209,4 +223,53 @@ pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
 pub(crate) fn convert_utf8(bytes: &[u8]) -> String {
     let nul_trimmed = bytes.split(|&b| b == 0).next().unwrap_or(&[]);
     String::from_utf8_lossy(nul_trimmed).into_owned()
+}
+
+#[cfg(test)]
+mod subpath_collision_tests {
+    use super::*;
+
+    fn file_entry(path: &str) -> TorrentFile {
+        TorrentFile {
+            path: path.to_owned(),
+            length: 1,
+            begin_piece: 0,
+            end_piece: 0,
+        }
+    }
+
+    #[test]
+    fn reject_slash_single_file_and_trailing_slash() {
+        let slash_name =
+            b"d4:infod6:lengthi1e4:name1:/12:piece lengthi16384e6:pieces20:01234567890123456789ee";
+        assert!(parse_torrent(slash_name).is_err());
+
+        assert_eq!(sanitize_subpath("a/", true), "a");
+        assert_eq!(sanitize_subpath("//a//", true), "a");
+
+        let trailing = b"d4:infod5:filesld6:lengthi1e4:pathl2:a/eee\
+            4:name3:foo12:piece lengthi16384e6:pieces20:01234567890123456789ee";
+        let parsed = parse_torrent(trailing);
+        assert!(parsed.as_ref().is_ok_and(|t| {
+            t.files.len() == 1 && t.files.first().is_some_and(|f| f.path == "foo/a")
+        }));
+
+        let dup_trailing = b"d4:infod5:filesld6:lengthi1e4:pathl2:a/eed6:lengthi1e4:pathl1:aeee\
+            4:name3:foo12:piece lengthi16384e6:pieces20:01234567890123456789ee";
+        assert!(parse_torrent(dup_trailing).is_err());
+    }
+
+    #[test]
+    fn reject_file_dir_prefix_collisions() {
+        let fwd = b"d4:infod5:filesld6:lengthi1e4:pathl1:aeed6:lengthi1e4:pathl1:a1:beee\
+            4:name3:foo12:piece lengthi16384e6:pieces20:01234567890123456789ee";
+        let rev = b"d4:infod5:filesld6:lengthi1e4:pathl1:a1:beed6:lengthi1e4:pathl1:aeee\
+            4:name3:foo12:piece lengthi16384e6:pieces20:01234567890123456789ee";
+        assert!(parse_torrent(fwd).is_err());
+        assert!(parse_torrent(rev).is_err());
+        assert!(ensure_unique_paths(&[file_entry("A"), file_entry("a/b")]).is_err());
+        assert!(ensure_unique_paths(&[file_entry("a/b"), file_entry("A")]).is_err());
+        assert!(ensure_unique_paths(&[file_entry("a/b"), file_entry("a/c")]).is_ok());
+        assert!(ensure_unique_paths(&[file_entry("a"), file_entry("ab")]).is_ok());
+    }
 }

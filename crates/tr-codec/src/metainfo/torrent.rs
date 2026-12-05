@@ -134,6 +134,7 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     let t = &mut p.tm;
     if t.files.is_empty() && p.single_length > 0 && !t.name.is_empty() {
         let path = sanitize_subpath(&t.name, true);
+        req(!path.is_empty(), "invalid single-file name")?;
         t.files.push(new_file(path, p.single_length));
     }
     if t.info_dict_size == 0 {
