@@ -62,8 +62,8 @@ pub(super) fn rounds(kind: Kind) -> Vec<Round> {
     };
     let mut rounds = Vec::new();
     for (index, (seeders, leechers)) in sides.into_iter().enumerate() {
-        // The multi-peer side (N = 2 remote peers) runs one rate to catch N * limit bypasses.
-        let take = if index == 2 { 1 } else { RATES.len() };
+        // Keep one N=1 control rate and run the full matrix with two remote peers.
+        let take = if index == 2 { RATES.len() } else { 1 };
         rounds.extend(RATES.into_iter().take(take).map(|trace| Round {
             seeders,
             leechers,
@@ -130,6 +130,9 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
         (round.leechers, "downloaded_ever")
     };
     for &node in nodes {
+        // Measure the unchanged workload after a real daemon restart; no limits are reapplied.
+        swarm.stop(node)?;
+        swarm.start(node)?;
         let reply = swarm.rpc(
             node,
             "swarm_measure",
