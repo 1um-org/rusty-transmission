@@ -233,7 +233,6 @@ async fn proxy_handshake(stream: &mut TcpStream) -> io::Result<()> {
     }
     Ok(())
 }
-
 async fn read_header(stream: &mut TcpStream, bytes: &mut Vec<u8>) -> io::Result<()> {
     while !bytes.ends_with(b"\r\n\r\n") && bytes.len() < 16_384 {
         bytes.push(stream.read_u8().await?);
