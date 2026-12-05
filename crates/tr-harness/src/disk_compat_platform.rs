@@ -55,7 +55,7 @@ mod tests {
             (Target::Reference, "linux/arm64"),
             (Target::Port, "linux/arm64"),
         ] {
-            let command = super::super::docker::command(
+            let command = super::docker::command(
                 target,
                 &Default::default(),
                 "1000:1000",
