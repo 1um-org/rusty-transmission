@@ -29,7 +29,9 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
     };
     let torrent = Torrent::from_metainfo(id, meta);
     assert!(torrent.is_ok());
-    let Some(mut torrent) = torrent.ok() else { return };
+    let Some(mut torrent) = torrent.ok() else {
+        return;
+    };
     torrent.state = TorrentState::Running;
     let entry = TorrentEntry::new(torrent, String::new(), None, 0);
     let torrents = BTreeMap::from([(id, entry)]);
@@ -52,16 +54,16 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
     tree.refill(Direction::Download, 500);
     let now = Instant::now();
     let task = scheduler.next_task(
-            &torrents,
-            &candidates,
-            |id| {
-                let block = torrents
-                    .get(&id)
-                    .map_or(0, |e| u64::from(e.torrent.blocks.block_size_at(0)));
-                block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
-            },
-            now,
-        );
+        &torrents,
+        &candidates,
+        |id| {
+            let block = torrents
+                .get(&id)
+                .map_or(0, |e| u64::from(e.torrent.blocks.block_size_at(0)));
+            block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
+        },
+        now,
+    );
     assert!(task.is_some());
     let Some(mut task) = task else { return };
     let requested = task.blocks.iter().map(|(_, b)| u64::from(b.length)).sum();
@@ -72,8 +74,9 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
         .max()
         .unwrap_or(0);
     let reservation = tree.reserve_webseed_limited(key, requested, burst);
+    let reserved = reservation.bytes();
     scheduler.reserve_task(&task, reservation);
-    assert_eq!(reservation.bytes(), requested);
+    assert_eq!(reserved, requested);
     scheduler.finish_reserved_task(&task, false, Some(8_192), &mut tree, 1_000, now);
     assert_eq!(
         tree.rates(
@@ -110,16 +113,16 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
     }
     assert!(tree.webseed_capacity(key, block, block) >= block);
     let task = scheduler.next_task(
-            &torrents,
-            &candidates,
-            |id| {
-                let block = torrents
-                    .get(&id)
-                    .map_or(0, |e| u64::from(e.torrent.blocks.block_size_at(0)));
-                block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
-            },
-            now + Duration::from_secs(10),
-        );
+        &torrents,
+        &candidates,
+        |id| {
+            let block = torrents
+                .get(&id)
+                .map_or(0, |e| u64::from(e.torrent.blocks.block_size_at(0)));
+            block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
+        },
+        now + Duration::from_secs(10),
+    );
     assert!(task.is_some());
     let Some(task) = task else { return };
     assert_eq!(task.blocks.len(), 1);

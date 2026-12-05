@@ -38,7 +38,7 @@ fn webseed_reservation_shares_and_refunds_session_budget() {
     tree.put_torrent(key, TorrentBandwidth::default());
     tree.refill(Direction::Download, 500);
     let reservation = tree.reserve_webseed(key, 300);
-    assert_eq!(reservation.bytes, 300);
+    assert_eq!(reservation.bytes(), 300);
     tree.refund_webseed(reservation, 100);
     let next = tree.reserve_webseed(key, 200);
     assert_eq!(next.bytes, 200);
