@@ -56,7 +56,6 @@ fn per_ip_connection_cap_is_enforced_at_accept() -> TestResult {
     for _ in 0..8 {
         held.push(TcpStream::connect(addr)?);
     }
-    std::thread::sleep(Duration::from_millis(200));
     let mut ninth = TcpStream::connect(addr)?;
     ninth.set_read_timeout(Some(Duration::from_secs(3)))?;
     let _ = ninth.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
