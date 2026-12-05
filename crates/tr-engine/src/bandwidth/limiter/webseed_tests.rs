@@ -27,7 +27,9 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
         webseeds: vec!["https://example.com/f".into()],
         ..Default::default()
     };
-    let mut torrent = Torrent::from_metainfo(id, meta).expect("fixture metadata");
+    let torrent = Torrent::from_metainfo(id, meta);
+    assert!(torrent.is_ok());
+    let Some(mut torrent) = torrent.ok() else { return };
     torrent.state = TorrentState::Running;
     let entry = TorrentEntry::new(torrent, String::new(), None, 0);
     let torrents = BTreeMap::from([(id, entry)]);
@@ -49,8 +51,7 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
     );
     tree.refill(Direction::Download, 500);
     let now = Instant::now();
-    let mut task = scheduler
-        .next_task(
+    let task = scheduler.next_task(
             &torrents,
             &candidates,
             |id| {
@@ -60,8 +61,9 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
                 block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
             },
             now,
-        )
-        .expect("scheduled block");
+        );
+    assert!(task.is_some());
+    let Some(mut task) = task else { return };
     let requested = task.blocks.iter().map(|(_, b)| u64::from(b.length)).sum();
     let burst = task
         .blocks
@@ -83,14 +85,10 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
         Some(4_096)
     );
 
-    let block = u64::from(
-        torrents
-            .get(&id)
-            .expect("scheduled torrent")
-            .torrent
-            .blocks
-            .block_size_at(0),
-    );
+    let entry = torrents.get(&id);
+    assert!(entry.is_some());
+    let Some(entry) = entry else { return };
+    let block = u64::from(entry.torrent.blocks.block_size_at(0));
     assert!(tree.webseed_capacity(key, block, block) < block);
     assert!(
         scheduler
@@ -111,8 +109,7 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
         tree.refill(Direction::Download, 500);
     }
     assert!(tree.webseed_capacity(key, block, block) >= block);
-    task = scheduler
-        .next_task(
+    let task = scheduler.next_task(
             &torrents,
             &candidates,
             |id| {
@@ -122,7 +119,8 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
                 block > 0 && tree.webseed_capacity(TorrentKey(id.0), block, block) >= block
             },
             now + Duration::from_secs(10),
-        )
-        .expect("budget refilled");
+        );
+    assert!(task.is_some());
+    let Some(task) = task else { return };
     assert_eq!(task.blocks.len(), 1);
 }

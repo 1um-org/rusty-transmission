@@ -53,7 +53,7 @@ fn webseed_reservation_respects_peer_reserved_budget() {
     assert!(tree.set_peer_torrent(PeerKey(10), key));
     tree.refill(Direction::Download, 500);
     let grants = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(3));
-    assert_eq!(grants[0].bytes, 500);
+    assert_eq!(grants.first().map(|grant| grant.bytes), Some(500));
     assert_eq!(tree.reserve_webseed(key, 1).bytes(), 0);
 }
 
@@ -79,6 +79,16 @@ fn refill_torrent_bands_for_webseed_even_without_peers() {
     };
     assert_eq!(left(busy), Some(Some(500)));
     assert_eq!(left(idle), Some(Some(500)));
+}
+
+#[test]
+fn peerless_pulse_refills_webseed_capacity() {
+    let mut tree = BandwidthTree::default();
+    tree.session.download = Some(1_000);
+    let key = TorrentKey(3);
+    tree.put_torrent(key, TorrentBandwidth::default());
+    let _ = tree.grant_pulse(Direction::Download, 500, &mut RngMode::Seeded(4));
+    assert_eq!(tree.reserve_webseed(key, 500).bytes(), 500);
 }
 
 #[test]
