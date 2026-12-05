@@ -90,6 +90,28 @@ impl VerifyCursor {
         }
     }
 
+    /// Advances up to `VERIFY_SPAN_SIZE` (`1 MiB`) across file boundaries while preserving
+    /// per-chunk `fstat` checks and stopping at any piece boundary.
+    pub fn step_span(
+        &mut self,
+        tgt: &VerifyTarget,
+        open: &mut OpenFiles,
+        buf: &mut [u8],
+    ) -> VerifyStep {
+        let budget = buf.len().min(VERIFY_SPAN_SIZE) as u64;
+        let start = self.global_offset;
+        loop {
+            let before = self.global_offset;
+            let step = self.step_chunk(tgt, open, buf);
+            match step {
+                VerifyStep::Chunk(_)
+                    if self.global_offset.saturating_sub(start) < budget
+                        && self.global_offset > before => {}
+                other => return other,
+            }
+        }
+    }
+
     pub fn step_chunk(
         &mut self,
         tgt: &VerifyTarget,

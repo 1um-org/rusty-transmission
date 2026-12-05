@@ -16,7 +16,7 @@ use crate::session::on_io::{
 };
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness, paths_equal};
-use crate::torrent::verify::{VERIFY_CHUNK_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
+use crate::torrent::verify::{VERIFY_SPAN_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 
 use super::{
     SessionActor, accepts_wire,
@@ -96,6 +96,7 @@ impl SessionActor {
             })
         })?;
         self.work.verifying = VerifySlot::Running(id, progress);
+        self.work.torrent_jobs.insert(id);
         Ok(())
     }
 
@@ -119,7 +120,9 @@ impl SessionActor {
                 return Ok(());
             }
             let progress = work.progress();
-            return self.dispatch_verify(id, generation, progress, move || Ok(work.chunk()));
+            return self.dispatch_verify(id, generation, progress, move || {
+                Ok(step_verify_work(work))
+            });
         }
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return Ok(());
@@ -164,14 +167,15 @@ impl SessionActor {
                 target,
                 cursor: VerifyCursor::new(),
                 files: OpenFiles::new(),
-                buf: vec![0; VERIFY_CHUNK_SIZE],
+                buf: vec![0; VERIFY_SPAN_SIZE],
             });
-            Ok(work.chunk())
+            Ok(step_verify_work(work))
         })
     }
 
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
+        self.work.torrent_jobs.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
             return;
@@ -233,7 +237,8 @@ impl SessionActor {
                 self.strip_parts_inline(id);
                 self.record_verified_mtimes(id);
                 let prev = self.previous_completeness(id);
-                self.recheck_after_commit(id, prev, false, Some(0));
+                // `Some(0)` suppresses `RunDoneHook` while allowing `MoveTo`.
+                self.recheck_after_commit(id, prev, true, Some(0));
             } else {
                 if finished && in_dl {
                     let e = self.inbox.state.torrents.torrents.get_mut(&id);
@@ -260,7 +265,9 @@ impl SessionActor {
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
             } else {
                 let progress = work.progress();
-                let _ = self.dispatch_verify(id, vgen, progress, move || Ok(work.chunk()));
+                let _ = self.dispatch_verify(id, vgen, progress, move || {
+                    Ok(step_verify_work(work))
+                });
             }
         }
     }
@@ -277,4 +284,11 @@ impl SessionActor {
             self.touch_view();
         }
     }
+}
+
+fn step_verify_work(mut work: Box<VerifyWork>) -> (Option<Box<VerifyWork>>, VerifyStep) {
+    let step = work
+        .cursor
+        .step_span(&work.target, &mut work.files, &mut work.buf);
+    (Some(work), step)
 }

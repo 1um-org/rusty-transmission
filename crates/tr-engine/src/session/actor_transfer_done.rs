@@ -23,7 +23,7 @@ impl SessionActor {
             .max_blocks()
             .saturating_mul(BLOCK_SIZE)
             .saturating_add(POOL_HEADROOM_BYTES)
-            .min(POOL_CEILING_BYTES)
+            .min(POOL_CEILING_BYTES - POOL_HEADROOM_BYTES)
     }
 
     pub(in crate::session) fn finish_wire_disk(&mut self, done: WireDiskDone) {
@@ -152,13 +152,8 @@ impl SessionActor {
             return;
         };
         let dl = downloaded_override.or(entry.resume.downloaded).unwrap_or(0);
-        let dir = entry
-            .resume
-            .incomplete_dir
-            .as_deref()
-            .or(entry.resume.download_dir.as_deref())
-            .unwrap_or_default()
-            .to_owned();
+        let dir = entry.resume.incomplete_dir.as_deref()
+            .or(entry.resume.download_dir.as_deref()).unwrap_or_default().to_owned();
         let had_done = entry.resume.done_date.is_some();
         let check = CompletionCheck {
             previous,
@@ -168,7 +163,7 @@ impl SessionActor {
             current_dir: std::path::Path::new(&dir),
             now,
         };
-        let (hash, mut move_to) = (entry.torrent.info_hash, None);
+        let (hash, mut move_to, mut run_hook) = (entry.torrent.info_hash, None, false);
         let actions = recheck_completeness(entry, check);
         for action in actions {
             match action {
@@ -180,26 +175,21 @@ impl SessionActor {
                     let ev = crate::discovery::announcer::AnnounceEvent::Completed;
                     self.network.discovery.announcer.queue_event(hash, ev, now);
                 }
-                CompletionAction::RunDoneHook if allow_done_hook && !had_done => {
-                    if let (Some(dns), Some(entry)) = (
-                        self.work.dns.as_mut(),
-                        self.inbox.state.torrents.torrents.get(&id),
-                    ) {
-                        let _ = crate::session::on_io::run_done_hook(
-                            dns,
-                            &self.inbox.config,
-                            &self.inbox.seams,
-                            entry,
-                            std::path::Path::new(&dir),
-                        );
-                    }
-                }
-                CompletionAction::MoveTo(dest) => move_to = Some(dest),
+                CompletionAction::RunDoneHook if allow_done_hook && !had_done => run_hook = true,
+                CompletionAction::MoveTo(dest) if allow_done_hook => move_to = Some(dest),
                 _ => {}
             }
         }
         if let Some(dest) = move_to {
-            self.start_completion_move(hash, dest);
+            self.finish_completion_move(id, hash, dest, run_hook);
+        } else if run_hook
+            && let (Some(dns), Some(e)) =
+                (self.work.dns.as_mut(), self.inbox.state.torrents.torrents.get(&id))
+        {
+            let dir = std::path::Path::new(&dir);
+            let _ = crate::session::on_io::run_done_hook(
+                dns, &self.inbox.config, &self.inbox.seams, e, dir,
+            );
         }
         self.touch_view();
     }

@@ -22,11 +22,23 @@ impl SessionActor {
             let state = &mut self.inbox.state;
             if let Some(entry) = state.torrents.torrents.get(&id) {
                 set_bandwidth(&mut state.bandwidth, entry, &self.inbox.config);
+                let torrent = &entry.torrent;
+                if let Some(meta) = &torrent.metainfo {
+                    self.network
+                        .discovery
+                        .announcer
+                        .register(torrent.info_hash, &meta.announce_list, now);
+                    if !meta.webseeds.is_empty() {
+                        self.network.active_webseeds.insert(torrent.id);
+                    }
+                }
+                self.network
+                    .mse_index
+                    .insert_for(torrent.id.0, torrent.info_hash);
             }
             self.prepare_layout(id);
         }
         if !ids.is_empty() {
-            self.register_torrents();
             self.touch_view();
         }
         Ok(ids.len())
