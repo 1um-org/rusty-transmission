@@ -6,12 +6,13 @@ use serde_json::Value;
 
 use crate::{rules_dag, rules_lines, rules_safety};
 
-const T2_SUITES: &str = "w2:tr-engine:--test disk_cross_open|\
-    w3:tr-engine:--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect|\
-    w4:tr-engine:--test peer_handshake_mse --test utp_loopback|\
-    w5:tr-engine:--test verify_resume --test shutdown_barrier --test privacy_profiles|\
-    w6:transmission-daemon:--test cli_flags --test entrypoint --test healthcheck \
-    --test rpc_compat --test rpc_security --test signals";
+const T2_SUITES: [(&str, &str, &str); 5] = [
+    ("w2", "tr-engine", "--test disk_cross_open"),
+    ("w3", "tr-engine", "--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect"),
+    ("w4", "tr-engine", "--test peer_handshake_mse --test utp_loopback"),
+    ("w5", "tr-engine", "--test verify_resume --test shutdown_barrier --test privacy_profiles"),
+    ("w6", "transmission-daemon", "--test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals"),
+];
 
 pub struct TierArgs {
     pub tier: &'static str,
@@ -152,18 +153,18 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
 pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let (all, mut ran) = (ms.is_none(), 0usize);
     if all {
-        for spec in T2_SUITES.split('|') {
-            let mut parts = spec.split(':');
-            let _gate = parts.next();
-            let pkg = parts.next().ok_or("bad T2_SUITES")?;
-            let tests = parts.next().ok_or("bad T2_SUITES")?;
+        for (_, pkg, tests) in T2_SUITES {
             check_t2_suites(r, pkg, tests)?;
         }
+        let engine_tests = T2_SUITES.iter().filter(|(_, pkg, _)| *pkg == "tr-engine").map(|(_, _, tests)| *tests).collect::<Vec<_>>().join(" ");
+        let daemon_tests = T2_SUITES.iter().filter(|(_, pkg, _)| *pkg == "transmission-daemon").map(|(_, _, tests)| *tests).collect::<Vec<_>>().join(" ");
+        let engine_cmd = format!("test -p tr-engine {engine_tests}");
+        let daemon_cmd = format!("test -p transmission-daemon {daemon_tests}");
         std::thread::scope(|scope| {
             let workers = [
                 scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
-                scope.spawn(|| sh(r, "test -p tr-engine --test disk_cross_open --test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect --test peer_handshake_mse --test utp_loopback --test verify_resume --test shutdown_barrier --test privacy_profiles", off, true)),
-                scope.spawn(|| sh(r, "test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals", off, true).and_then(|()| sh(r, "build -p tr-harness", off, false))),
+                scope.spawn(|| sh(r, &engine_cmd, off, true)),
+                scope.spawn(|| sh(r, &daemon_cmd, off, true).and_then(|()| sh(r, "build -p tr-harness", off, false))),
                 scope.spawn(|| run_self(r, "xtask/src/image.rs", "image").and_then(|()| run_self(r, "xtask/src/sbom.rs", "sbom --check"))),
             ];
             let mut error = None;
@@ -177,7 +178,6 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
             }
             error.map_or(Ok(()), Err)
         })?;
-        ran += 6;
         std::thread::scope(|scope| {
             let workers = [
                 scope.spawn(|| {
@@ -204,15 +204,12 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
         sh(r, "run -p tr-harness -- privacy-netns", off, false)?;
         sh(r, "run -p tr-harness -- docker-smoke", off, false)?;
         sh(r, "run -p tr-harness -- swarm", off, false)?;
-        ran += 5;
     } else if ms == Some("w0") {
         run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
         ran += 1;
     } else if let Some(tag) = ms {
-        for spec in T2_SUITES.split('|') {
-            let mut p = spec.split(':');
-            if let (Some(gate), Some(pkg), Some(ts)) = (p.next(), p.next(), p.next())
-                && tag == gate
+        for &(gate, pkg, ts) in &T2_SUITES {
+            if tag == gate
             {
                 check_t2_suites(r, pkg, ts)?;
                 sh(r, &format!("test -p {pkg} {ts}"), off, true)?;
