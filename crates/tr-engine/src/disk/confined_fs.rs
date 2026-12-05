@@ -290,11 +290,11 @@ pub(super) fn read_existing(
     flags: OFlag,
 ) -> Result<Option<(File, Vec<u8>)>, EngineError> {
     let opened = optional(dir.open_file(name, FileOpenOptions::new(flags, 0), profile))?;
-    let Some((mut file, _)) = opened else {
-        return Ok(None);
-    };
+    let Some((mut file, _)) = opened else { return Ok(None); };
     check_regular(&fstat(&file).map_err(io_error)?, profile, Path::new(name))?;
+    if file.metadata()?.len() > 33554432 { return Err(EngineError::PathEscape(Path::new(name).into())); }
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    file.by_ref().take(33554433).read_to_end(&mut bytes)?;
+    if bytes.len() > 33554432 { return Err(EngineError::PathEscape(Path::new(name).into())); }
     Ok(Some((file, bytes)))
 }
