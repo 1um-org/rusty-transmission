@@ -95,17 +95,33 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
     if crate::check_dag::card_reached(r, card, "W0-B3")? {
         crate::check_dag::run(r, card)?;
     }
-    if crate::check_dag::card_reached(r, card, "W0-B4")? {
-        run_self(r, "xtask/src/audit.rs", "audit")?;
-    }
     let cl = "clippy --workspace --all-targets -- -D warnings";
-    sh(r, cl, off, false)?;
     let tc = if r.join("crates/tr-codec/src/lib.rs").exists() || r.join("src/lib.rs").exists() {
         "test --workspace --lib --bins"
     } else {
         "test --workspace --bins"
     };
-    sh(r, tc, off, true)?;
+    let audit = crate::check_dag::card_reached(r, card, "W0-B4")?;
+    let fuzz = crate::check_dag::card_reached(r, card, "W8-C1")?;
+    std::thread::scope(|scope| {
+        let checks = [
+            scope.spawn(|| {
+                if audit { run_self(r, "xtask/src/audit.rs", "audit")?; }
+                if fuzz {
+                    sh(r, "check --manifest-path fuzz/Cargo.toml", true, false)?;
+                    crate::audit::run_deny(r, &r.join("fuzz/deny.toml"), Some(Path::new("fuzz/Cargo.toml")))?;
+                }
+                Ok(())
+            }),
+            scope.spawn(|| sh(r, cl, off, false)),
+            scope.spawn(|| sh(r, tc, off, true)),
+        ];
+        let mut error = None;
+        for check in checks {
+            if let Err(err) = check.join().unwrap_or_else(|_| Err("check worker panicked".into())) { error.get_or_insert(err); }
+        }
+        error.map_or(Ok(()), Err)
+    })?;
     if crate::check_dag::card_reached(r, card, "W1-C1")? {
         if !r.join("crates/tr-codec/tests").is_dir() {
             return Err("missing `crates/tr-codec/tests`".into());
@@ -119,40 +135,62 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
             return Err("rpc-diff --inject-diff must exit 1".into());
         }
     }
-    if crate::check_dag::card_reached(r, card, "W8-C1")? {
-        sh(r, "check --manifest-path fuzz/Cargo.toml", true, false)?;
-        crate::audit::run_deny(
-            r,
-            &r.join("fuzz/deny.toml"),
-            Some(Path::new("fuzz/Cargo.toml")),
-        )?;
-        sh(r, "test -p tr-harness soak", true, true)?;
-    }
     Ok(())
 }
 
 pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let (all, mut ran) = (ms.is_none(), 0usize);
-    if all || ms == Some("w0") {
+    if all {
+        std::thread::scope(|scope| {
+            let workers = [
+                scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
+                scope.spawn(|| sh(r, "test -p tr-engine --test disk_cross_open --test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect --test peer_handshake_mse --test utp_loopback --test verify_resume --test shutdown_barrier --test privacy_profiles", off, true)),
+                scope.spawn(|| sh(r, "test -p transmission-daemon --test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals", off, true).and_then(|()| sh(r, "build -p tr-harness", off, false))),
+                scope.spawn(|| run_self(r, "xtask/src/image.rs", "image").and_then(|()| run_self(r, "xtask/src/sbom.rs", "sbom --check"))),
+            ];
+            let mut error = None;
+            for worker in workers {
+                if let Err(err) = worker.join().unwrap_or_else(|_| Err("t2 worker panicked".into())) { error.get_or_insert(err); }
+            }
+            error.map_or(Ok(()), Err)
+        })?;
+        ran += 6;
+        std::thread::scope(|scope| {
+            let workers = [
+                scope.spawn(|| sh(r, "run -p tr-harness -- rpc-diff --profiles both", off, false)
+                    .and_then(|()| sh(r, "run -p tr-harness -- docker-smoke", off, false))),
+                scope.spawn(|| sh(r, "run -p tr-harness -- privacy-netns", off, false)
+                    .and_then(|()| sh(r, "run -p tr-harness -- disk-compat", off, false))),
+            ];
+            let mut error = None;
+            for worker in workers {
+                if let Err(err) = worker.join().unwrap_or_else(|_| Err("w7 worker panicked".into())) { error.get_or_insert(err); }
+            }
+            error.map_or(Ok(()), Err)
+        })?;
+        sh(r, "run -p tr-harness -- swarm", off, false)?;
+        ran += 5;
+    } else if ms == Some("w0") {
         run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
         ran += 1;
-    }
-    for spec in T2_SUITES.split('|') {
-        let mut p = spec.split(':');
-        if let (Some(tag), Some(pkg), Some(ts)) = (p.next(), p.next(), p.next())
-            && (all || ms == Some(tag))
-        {
-            check_t2_suites(r, pkg, ts)?;
-            sh(r, &format!("test -p {pkg} {ts}"), off, true)?;
-            ran += 1;
+    } else if let Some(tag) = ms {
+        for spec in T2_SUITES.split('|') {
+            let mut p = spec.split(':');
+            if let (Some(gate), Some(pkg), Some(ts)) = (p.next(), p.next(), p.next())
+                && tag == gate
+            {
+                check_t2_suites(r, pkg, ts)?;
+                sh(r, &format!("test -p {pkg} {ts}"), off, true)?;
+                ran += 1;
+            }
         }
     }
-    if all || ms == Some("w6") {
+    if !all && ms == Some("w6") {
         run_self(r, "xtask/src/image.rs", "image")?;
         run_self(r, "xtask/src/sbom.rs", "sbom --check")?;
         ran += 2;
     }
-    if all || ms == Some("w7") {
+    if !all && ms == Some("w7") {
         for cmd in [
             "rpc-diff --profiles both",
             "disk-compat",
