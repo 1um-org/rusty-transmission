@@ -1,32 +1,28 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout};
 use tr_codec::geometry::{BlockInfo, Span};
 use tr_codec::json::Value;
-use tr_codec::metainfo::{MakemetaInput, makemeta};
 use tr_codec::wire::bt_msg::{BtMsg, decode_frame, encode};
 use tr_codec::wire::handshake_frame::{BtHandshakeFlags, decode_bt_handshake, encode_bt_handshake};
 use tr_codec::{InfoHash, PeerId};
 use tr_engine::peer::wishlist::{MAX_REQUEST_WINDOW, Wishlist, WishlistMediator};
-use tr_engine::view::{TorrentGetFormat, TorrentGetIds, TorrentGetReq};
-use tr_engine::{
-    Engine, EngineConfig, EngineHandle, EngineSeams, EnvMode, PrivacyProfile, StorageRoots,
-    acquire_config_lock,
-};
+use tr_engine::{EngineConfig, EnvMode, PrivacyProfile, StorageRoots};
 
-use super::common::{FILE0, PIECE, TEN_TIB, TIB, TestResult};
+#[path = "tib_selection.rs"]
+mod selection;
+
+use super::common::TEN_TIB;
+pub(super) use super::common::{FILE0, PIECE, TIB, TestResult};
 
 const WINDOW: u32 = 64;
-const BUDGET: Duration = Duration::from_secs(20);
+pub(super) const BUDGET: Duration = Duration::from_secs(20);
 const MAX_FRAME: usize = 1 << 20;
-const HIGH_PIECE: u32 = 655_358;
-const TAIL_PIECE: u32 = 655_359;
 
 /// 10 TiB swarm view where the client wants only the last `WINDOW` pieces.
 struct TenTib {
@@ -134,24 +130,24 @@ fn final_short_piece_has_short_final_block() -> TestResult {
     Ok(())
 }
 
-type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-fn obj<const N: usize>(items: [(&str, Value); N]) -> Value {
+pub(super) fn obj<const N: usize>(items: [(&str, Value); N]) -> Value {
     Value::Object(items.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-fn u64_arr(xs: &[u64]) -> Value {
+pub(super) fn u64_arr(xs: &[u64]) -> Value {
     Value::Array(xs.iter().map(|&x| x.into()).collect())
 }
 
-fn live_cfg(root: &Path, port: u16) -> Res<EngineConfig> {
+pub(super) fn live_cfg(root: &Path, port: u16) -> Res<EngineConfig> {
     let (dl, cfg) = (root.join("download"), root.join("config"));
     fs::create_dir_all(&cfg)?;
     fs::create_dir_all(&dl)?;
@@ -182,13 +178,13 @@ fn live_cfg(root: &Path, port: u16) -> Res<EngineConfig> {
     })
 }
 
-async fn send_msg(s: &mut TcpStream, msg: BtMsg<'_>) -> Res {
+pub(super) async fn send_msg(s: &mut TcpStream, msg: BtMsg<'_>) -> Res {
     let mut out = Vec::new();
     encode(&msg, &mut out)?;
     Ok(s.write_all(&out).await?)
 }
 
-async fn next_msg(s: &mut TcpStream, want_cancel: bool) -> Res<(u32, u32, u32)> {
+pub(super) async fn next_msg(s: &mut TcpStream, want_cancel: bool) -> Res<(u32, u32, u32)> {
     let res: Res<(u32, u32, u32)> = timeout(BUDGET, async {
         loop {
             let mut len_b = [0u8; 4];
@@ -228,7 +224,7 @@ async fn next_msg(s: &mut TcpStream, want_cancel: bool) -> Res<(u32, u32, u32)> 
     res
 }
 
-async fn connect_ready(
+pub(super) async fn connect_ready(
     host: &str,
     port: u16,
     hash: &InfoHash,
@@ -260,169 +256,4 @@ async fn connect_ready(
     send_msg(&mut s, BtMsg::Bitfield(bf)).await?;
     send_msg(&mut s, BtMsg::Unchoke).await?;
     Ok(s)
-}
-
-fn bitfield_bytes(pieces: usize, only: Option<u32>) -> Vec<u8> {
-    let mut bf = vec![if only.is_some() { 0 } else { 0xFF }; pieces.div_ceil(8)];
-    if let Some(p) = only {
-        if let Some(b) = bf.get_mut((p / 8) as usize) {
-            *b |= 1 << (7 - (p % 8));
-        }
-    } else if let Some(last) = bf.last_mut() {
-        *last <<= bf.len() * 8 - pieces;
-    }
-    bf
-}
-
-async fn wait_u64(h: &EngineHandle, field: &str, want: u64) -> TestResult {
-    let req = TorrentGetReq {
-        ids: TorrentGetIds::All,
-        fields: vec![field.into()],
-        format: TorrentGetFormat::Object,
-    };
-    let deadline = Instant::now() + BUDGET;
-    while Instant::now() < deadline {
-        let rows = h.torrent_get(req.clone()).await?.torrents;
-        if rows
-            .as_array()
-            .and_then(|r| r.first())
-            .and_then(|r| r.get(field))
-            .and_then(Value::as_u64)
-            == Some(want)
-        {
-            return Ok(());
-        }
-        sleep(Duration::from_millis(15)).await;
-    }
-    Err(format!("timed out waiting for {field} == {want}").into())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn live_engine_piece_selection_and_dnd_endgame_at_ten_tib() -> TestResult {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-tib-wl-{}-{stamp}", std::process::id()));
-    let _guard = Dir(root.clone());
-    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let cfg = live_cfg(&root, port)?;
-    let lock = acquire_config_lock(&cfg.config_dir)?;
-    let engine = Engine::start(
-        cfg,
-        EngineSeams {
-            env: EnvMode::Fixed(Default::default()),
-            ..Default::default()
-        },
-        lock,
-    )
-    .await?;
-    let h = engine.handle();
-
-    let pieces = 655_360usize;
-    let bytes = makemeta(&MakemetaInput {
-        name: "ten-tib-wl",
-        files: &[
-            ("a", FILE0),
-            ("b", 6 * TIB - 2 * u64::from(PIECE)),
-            ("c", u64::from(PIECE)),
-            ("d", 100 * 16_384),
-        ],
-        piece_size: PIECE,
-        piece_hashes: &vec![[0u8; 20]; pieces],
-        ..MakemetaInput::default()
-    })?;
-    let tpath = root.join("ten-tib-wl.torrent");
-    fs::write(&tpath, bytes)?;
-    let added = h
-        .torrent_add(obj([
-            ("filename", tpath.to_string_lossy().as_ref().into()),
-            ("paused", false.into()),
-            ("priority_high", u64_arr(&[2])),
-        ]))
-        .await?;
-    let info = added.get("torrent_added").ok_or("torrent_added")?;
-    let hash = InfoHash::from_hex(
-        info.get("hash_string")
-            .and_then(Value::as_str)
-            .ok_or("hash")?,
-    )?;
-    let ids = u64_arr(&[info.get("id").and_then(Value::as_u64).ok_or("id")?]);
-    let full_bf = bitfield_bytes(pieces, None);
-
-    let mut p1 = connect_ready("127.0.0.1", port, &hash, 10, &full_bf).await?;
-    let r1 = next_msg(&mut p1, false).await?;
-    assert_eq!(
-        r1.0, HIGH_PIECE,
-        "High piece beyond 4096 must be selected first"
-    );
-    send_msg(
-        &mut p1,
-        BtMsg::Piece {
-            index: r1.0,
-            offset: r1.1,
-            block: &vec![1u8; r1.2 as usize],
-        },
-    )
-    .await?;
-    wait_u64(&h, "have_unchecked", 16_384).await?;
-
-    h.torrent_set(obj([
-        ("ids", ids.clone()),
-        ("priority_normal", u64_arr(&[2])),
-    ]))
-    .await?;
-    let mut p2 = connect_ready("::1", port, &hash, 11, &full_bf).await?;
-    assert_eq!(
-        next_msg(&mut p2, false).await?.0,
-        HIGH_PIECE,
-        "Partial piece beyond 4096 must be selected"
-    );
-
-    drop((p1, p2));
-    wait_u64(&h, "peers_connected", 0).await?;
-    h.torrent_set(obj([
-        ("ids", ids.clone()),
-        ("files_unwanted", u64_arr(&[0, 1])),
-    ]))
-    .await?;
-
-    let tail_bf = bitfield_bytes(pieces, Some(TAIL_PIECE));
-    let mut p1 = connect_ready("127.0.0.1", port, &hash, 12, &tail_bf).await?;
-    for _ in 0..100 {
-        assert_eq!(next_msg(&mut p1, false).await?.0, TAIL_PIECE);
-    }
-    let mut p2 = connect_ready("::1", port, &hash, 13, &tail_bf).await?;
-    wait_u64(&h, "peers_connected", 2).await?;
-    assert!(
-        timeout(Duration::from_millis(150), next_msg(&mut p2, false))
-            .await
-            .is_err(),
-        "allow_dup only in endgame"
-    );
-
-    h.torrent_set(obj([("ids", ids), ("files_unwanted", u64_arr(&[0, 1, 2]))]))
-        .await?;
-    let dup = next_msg(&mut p2, false).await?;
-    assert_eq!(
-        dup.0, TAIL_PIECE,
-        "allow_dup must fire when wanted_left <= 512"
-    );
-    send_msg(
-        &mut p1,
-        BtMsg::Piece {
-            index: dup.0,
-            offset: dup.1,
-            block: &vec![2u8; dup.2 as usize],
-        },
-    )
-    .await?;
-    assert_eq!(
-        next_msg(&mut p2, true).await?,
-        dup,
-        "DND endgame must cancel duplicate block"
-    );
-
-    drop((p1, p2));
-    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
-    Ok(())
 }
