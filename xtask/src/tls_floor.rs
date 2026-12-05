@@ -51,32 +51,43 @@ fn main() -> std::process::ExitCode {
 }"#;
 
 pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
-    build_oracle.then(|| ensure_oracles(root)).transpose()?;
     let dir = tmp_dir("tr-tls-floor");
-    let res = probe_all(root, &dir);
+    let res = if build_oracle {
+        std::thread::scope(|scope| {
+            let oracle = scope.spawn(|| ensure_oracles(root));
+            let probe = scope.spawn(|| probe_all(root, &dir));
+            let a = oracle.join().unwrap_or_else(|_| Err("oracle worker panicked".into()));
+            let b = probe.join().unwrap_or_else(|_| Err("probe worker panicked".into())); a.and(b).map(|_| ())
+        })
+    } else {
+        probe_all(root, &dir)
+    };
     let _ = fs::remove_dir_all(&dir);
     res
 }
-
 fn ensure_oracles(root: &Path) -> Result<(), String> {
     let up = root.join("upstream/CMakeLists.txt").is_file();
-    if sh(root, &format!("docker image inspect {REF_IMG}")).is_err() {
-        let df = "docker/reference/Dockerfile";
-        (up && root.join(df).is_file())
-            .then_some(())
-            .ok_or_else(|| format!("missing {REF_IMG}"))?;
-        sh(root, &format!("docker build -f {df} -t {REF_IMG} ."))?;
-    }
-    validate_ref_version(&sh(root, &format!("docker run --rm {REF_IMG} --version"))?)?;
-    if sh(root, &format!("docker image inspect {PORT_IMG}")).is_err() {
-        up.then_some(())
-            .ok_or_else(|| format!("missing {PORT_IMG} and upstream"))?;
-        build_port_worktree(root)?;
-    }
-    let a = ["image", "inspect", PORT_IMG, "--format", REV_FMT];
-    validate_oci_revision(&sv(root, "docker", &a)?)
+    std::thread::scope(|scope| {
+        let reference = scope.spawn(|| {
+            if sh(root, &format!("docker image inspect {REF_IMG}")).is_err() {
+                let df = "docker/reference/Dockerfile";
+                (up && root.join(df).is_file()).then_some(()).ok_or_else(|| format!("missing {REF_IMG}"))?;
+                sh(root, &format!("docker build -f {df} -t {REF_IMG} ."))?;
+            }
+            validate_ref_version(&sh(root, &format!("docker run --rm {REF_IMG} --version"))?)
+        });
+        let port = scope.spawn(|| {
+            if sh(root, &format!("docker image inspect {PORT_IMG}")).is_err() {
+                up.then_some(()).ok_or_else(|| format!("missing {PORT_IMG} and upstream"))?;
+                build_port_worktree(root)?;
+            }
+            let a = ["image", "inspect", PORT_IMG, "--format", REV_FMT];
+            validate_oci_revision(&sv(root, "docker", &a)?)
+        });
+        let a = reference.join().unwrap_or_else(|_| Err("reference worker panicked".into()));
+        let b = port.join().unwrap_or_else(|_| Err("port worker panicked".into())); a.and(b).map(|_| ())
+    })
 }
-
 fn build_port_worktree(root: &Path) -> Result<(), String> {
     let wt = tmp_dir("tr-port-wt");
     let ws = wt.to_string_lossy();
