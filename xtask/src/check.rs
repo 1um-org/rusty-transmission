@@ -93,7 +93,7 @@ pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
     match args.tier {
         "t0" => run_t0(r, args.card.as_deref(), off),
         "t1" => run_t1(r, args.card.as_deref(), off),
-        "t2" => check_t2::run(r, args.milestone.as_deref(), off),
+        "t2" => run_t2(r, args.milestone.as_deref(), off),
         "t3" => crate::tier_t3::run_t3(r, &args, off),
         other => Err(format!("unknown tier `{other}`")),
     }
