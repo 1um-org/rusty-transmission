@@ -18,6 +18,7 @@ use tr_engine::peer::{PeerAddr, PeerDirection, TransportKind};
 use tr_engine::torrent::TorrentId;
 use crate::HarnessError;
 use super::{Transcript, ensure, failure};
+const MAX_WORKERS: usize = 4;
 pub(super) fn run(
     rng: &mut Xoshiro256,
     count: u32,
@@ -68,26 +69,25 @@ pub(super) fn run(
     }
     let address = PeerAddr::new(([127, 0, 0, 1], 6881).into()).map_err(failure)?;
     let seeds: Vec<_> = (0..sessions).map(|_| rng.next_u64()).collect();
-    let mut results = (0..sessions).map(|_| None).collect::<Vec<_>>();
-    std::thread::scope(|scope| {
-        let mut workers = Vec::with_capacity(seeds.len());
-        for (case, seed) in seeds.into_iter().enumerate() {
-            workers.push(scope.spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_time()
-                    .build()?;
-                let mut transcript = Transcript::new();
-                runtime.block_on(session(case as u32, address, seed, &mut transcript))?;
-                Ok::<_, HarnessError>(transcript)
-            }));
-        }
-        for (index, worker) in workers.into_iter().enumerate() {
-            results[index] = Some(worker.join().map_err(|_| failure("peer worker panicked"))??);
-        }
-        Ok::<_, HarnessError>(())
-    })?;
-    for result in results.into_iter().flatten() {
-        output.append(result);
+    for (batch, chunk) in seeds.chunks(MAX_WORKERS).enumerate() {
+        let results = std::thread::scope(|scope| {
+            let workers: Vec<_> = chunk
+                .iter()
+                .enumerate()
+                .map(|(offset, &seed)| scope.spawn(move || {
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
+                    let mut transcript = Transcript::new();
+                    runtime.block_on(session((batch * MAX_WORKERS + offset) as u32, address, seed, &mut transcript))?;
+                    Ok::<_, HarnessError>(transcript)
+                }))
+                .collect();
+            let mut results = Vec::with_capacity(workers.len());
+            for worker in workers {
+                results.push(worker.join().map_err(|_| failure("peer worker panicked"))??);
+            }
+            Ok::<_, HarnessError>(results)
+        })?;
+        for result in results { output.append(result); }
     }
     Ok(())
 }
