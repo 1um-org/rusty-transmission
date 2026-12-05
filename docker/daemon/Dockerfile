@@ -2,6 +2,8 @@
 
 FROM rust:1.100.0-trixie AS builder
 
+ARG TARGETARCH
+
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo ./.cargo
@@ -10,7 +12,8 @@ COPY crates ./crates
 COPY xtask ./xtask
 
 ENV CARGO_TERM_COLOR=never
-RUN cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
+RUN --mount=type=cache,id=tr-daemon-${TARGETARCH}-target,target=/src/target,sharing=locked \
+    cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
  && mkdir -p /out \
  && install -m 0755 -s target/release/transmission-daemon /out/transmission-daemon
 
