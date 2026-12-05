@@ -4,6 +4,8 @@ x-daemon: &daemon
   cap_drop: ["ALL"]
   security_opt: ["no-new-privileges:true"]
   stop_grace_period: 8s
+  environment:
+    TR_SWARM_SUBNET: "${TR_SWARM_SUBNET:-0}"
 
 x-product: &product
   <<: *daemon
@@ -20,7 +22,7 @@ x-reference: &reference
   command:
     - >-
       python3 -c 'import socket,struct,sys;
-      gw=socket.inet_aton("10.202.0.10");
+      gw=socket.inet_aton("10.202.${TR_SWARM_SUBNET:-0}.10");
       b=struct.pack("BBBBBBBBI",2,0,0,0,254,3,0,1,0)+struct.pack("HH",8,5)+gw;
       h=struct.pack("IHHII",16+len(b),24,0x605,1,0);
       s=socket.socket(16,3,0); s.bind((0,0)); s.send(h+b);
@@ -40,7 +42,7 @@ services:
       disable: true
     networks:
       swarm:
-        ipv4_address: 10.202.0.10
+        ipv4_address: 10.202.${TR_SWARM_SUBNET:-0}.10
 
   product-1:
     <<: *product
@@ -50,7 +52,7 @@ services:
       - product-1-watch:/watch
     networks:
       swarm:
-        ipv4_address: 10.202.0.20
+        ipv4_address: 10.202.${TR_SWARM_SUBNET:-0}.20
 
   product-2:
     <<: *product
@@ -60,7 +62,7 @@ services:
       - product-2-watch:/watch
     networks:
       swarm:
-        ipv4_address: 10.202.0.21
+        ipv4_address: 10.202.${TR_SWARM_SUBNET:-0}.21
 
   reference-1:
     <<: *reference
@@ -70,7 +72,7 @@ services:
       - reference-1-watch:/watch
     networks:
       swarm:
-        ipv4_address: 10.202.0.30
+        ipv4_address: 10.202.${TR_SWARM_SUBNET:-0}.30
 
   reference-2:
     <<: *reference
@@ -80,14 +82,14 @@ services:
       - reference-2-watch:/watch
     networks:
       swarm:
-        ipv4_address: 10.202.0.31
+        ipv4_address: 10.202.${TR_SWARM_SUBNET:-0}.31
 
 networks:
   swarm:
     internal: true
     ipam:
       config:
-        - subnet: 10.202.0.0/24
+        - subnet: 10.202.${TR_SWARM_SUBNET:-0}.0/24
 
 volumes:
   product-1-config:

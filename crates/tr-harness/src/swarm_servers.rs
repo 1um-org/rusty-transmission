@@ -40,14 +40,16 @@ const REQUEST_CAPACITY: usize = 64;
 
 pub async fn serve(root: &Path) -> Result<(), HarnessError> {
     let root = root.canonicalize()?;
-    let tracker_tcp = TcpListener::bind((FIXTURE_IP, TRACKER_PORT)).await?;
-    let tracker_udp = UdpSocket::bind((FIXTURE_IP, TRACKER_PORT)).await?;
-    let webseed_tcp = TcpListener::bind((FIXTURE_IP, WEBSEED_PORT)).await?;
-    let dht_stats = TcpListener::bind((FIXTURE_IP, DHT_STATS_PORT)).await?;
+    let subnet = std::env::var("TR_SWARM_SUBNET").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let fixture_ip = Ipv4Addr::new(10, 202, subnet, 10);
+    let tracker_tcp = TcpListener::bind((fixture_ip, TRACKER_PORT)).await?;
+    let tracker_udp = UdpSocket::bind((fixture_ip, TRACKER_PORT)).await?;
+    let webseed_tcp = TcpListener::bind((fixture_ip, WEBSEED_PORT)).await?;
+    let dht_stats = TcpListener::bind((fixture_ip, DHT_STATS_PORT)).await?;
     tokio::try_join!(
         serve_tracker(tracker_tcp, tracker_udp, &root),
         serve_webseed(webseed_tcp, &root),
-        dht::serve(dht_stats, FIXTURE_IP, DHT_PORTS),
+        dht::serve(dht_stats, fixture_ip, DHT_PORTS),
     )?;
     Ok(())
 }

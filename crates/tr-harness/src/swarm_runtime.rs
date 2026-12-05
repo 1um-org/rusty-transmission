@@ -1,5 +1,4 @@
 //! Scope Docker operations to a uniquely named internal Compose project.
-
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
@@ -12,18 +11,17 @@ use serde_json::Value;
 use tr_codec::compat::{Style, convert_outgoing};
 
 use super::matrix::Node;
-use super::{Data, FIXTURE, Result, ensure, fail};
-
+use super::{Data, Result, ensure, fail, fixture};
 const WORKER: &str = "/tmp/tr-harness";
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
 const STOP: Duration = Duration::from_secs(8);
-
 pub(super) struct Swarm {
     name: String,
     compose_file: PathBuf,
     platform: String,
     work: PathBuf,
     fixture: String,
+    pub(super) subnet: u8,
     daemons: Vec<(Node, String)>,
     finished: bool,
 }
@@ -33,6 +31,7 @@ impl Swarm {
         name: &str,
         work: &Path,
         nodes: impl IntoIterator<Item = Node>,
+        subnet: u8,
     ) -> Result<Self> {
         let platform =
             std::env::var("TR_SWARM_HELPER_PLATFORM").unwrap_or_else(|_| "linux/arm64".into());
@@ -57,6 +56,7 @@ impl Swarm {
             platform,
             work: work.to_owned(),
             fixture: String::new(),
+            subnet,
             daemons: Vec::new(),
             finished: false,
         };
@@ -93,7 +93,8 @@ impl Swarm {
             .arg("-f")
             .arg(&self.compose_file)
             .args(["-p", &self.name])
-            .env("TR_SWARM_HELPER_PLATFORM", &self.platform);
+            .env("TR_SWARM_HELPER_PLATFORM", &self.platform)
+            .env("TR_SWARM_SUBNET", subnet_string(self.subnet));
         cmd
     }
 
@@ -151,7 +152,7 @@ impl Swarm {
         } else {
             "--rpc"
         };
-        let ep = format!("{}:9091", node.ip());
+        let ep = format!("{}:9091", node.ip(self.subnet));
         let arg = args.to_string();
         let val = docker(&[
             "exec",
@@ -167,7 +168,7 @@ impl Swarm {
     }
 
     pub(super) fn http(&self, port: u16, path: &str) -> Result<Value> {
-        let ep = format!("{FIXTURE}:{port}");
+        let ep = format!("{}:{port}", fixture(self.subnet));
         let val = docker(&["exec", &self.fixture, WORKER, "swarm", "--http", &ep, path])?;
         serde_json::from_slice(&val).map_err(|e| io::Error::other(e).into())
     }
@@ -248,7 +249,7 @@ pub(super) fn wait(timeout: Duration, mut ready: impl FnMut() -> Result<bool>) -
             return Ok(());
         }
         ensure(started.elapsed() < timeout, "swarm condition timed out")?;
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -278,6 +279,8 @@ fn as_text(output: Vec<u8>) -> Result<String> {
         .to_owned())
 }
 
+fn subnet_string(subnet: u8) -> String { subnet.to_string() }
+
 fn validate_worker(path: &Path, platform: &str) -> Result<()> {
     let machine = match platform {
         "linux/arm64" => 183u16,
@@ -294,5 +297,4 @@ fn validate_worker(path: &Path, platform: &str) -> Result<()> {
         header.starts_with(b"\x7fELF\x02\x01")
             && header.get(18..20) == Some(machine.to_le_bytes().as_slice()),
         "TR_HARNESS_LINUX must point to a Linux ELF tr-harness for the selected helper platform",
-    )
-}
+    )}

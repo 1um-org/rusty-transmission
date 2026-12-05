@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::matrix::{Case, Kind, Node, Round, Trace};
 use super::runtime::{DOWNLOADS, Swarm, wait};
 use super::transfer::{entry, verify_files};
-use super::{Data, FIXTURE, Result, ensure, fail};
+use super::{Data, Result, ensure, fail, fixture};
 
-pub(super) fn stage_fixture(work: &Path, case: Case, round: Round) -> Result<()> {
+pub(super) fn stage_fixture(work: &Path, case: Case, round: Round, subnet: u8) -> Result<()> {
     if case.kind == Kind::Blocklist {
         fs::write(
             work.join("payload/blocklist.txt"),
@@ -33,18 +33,18 @@ pub(super) fn stage_fixture(work: &Path, case: Case, round: Round) -> Result<()>
             };
             for node in dials {
                 routes.insert(
-                    node.ip().into(),
-                    json!(accepts.iter().map(|node| node.ip()).collect::<Vec<_>>()),
+                    node.ip(subnet),
+                    json!(accepts.iter().map(|node| node.ip(subnet)).collect::<Vec<_>>()),
                 );
             }
         }
         _ if case.kind == Kind::Pex => {
             if let [bridge, leaf] = round.leechers {
                 routes.insert(
-                    bridge.ip().into(),
-                    json!(round.seeders.iter().map(|node| node.ip()).collect::<Vec<_>>()),
+                    bridge.ip(subnet),
+                    json!(round.seeders.iter().map(|node| node.ip(subnet)).collect::<Vec<_>>()),
                 );
-                routes.insert(leaf.ip().into(), json!([bridge.ip()]));
+                routes.insert(leaf.ip(subnet), json!([bridge.ip(subnet)]));
             }
         }
         _ => {}
@@ -58,7 +58,7 @@ pub(super) fn stage_fixture(work: &Path, case: Case, round: Round) -> Result<()>
     Ok(())
 }
 
-pub(super) fn configure(kind: Kind, trace: Trace, settings: &mut Value) {
+pub(super) fn configure(kind: Kind, trace: Trace, settings: &mut Value, subnet: u8) {
     if matches!(kind, Kind::Queue | Kind::QueueVerify) {
         set(
             settings,
@@ -68,7 +68,7 @@ pub(super) fn configure(kind: Kind, trace: Trace, settings: &mut Value) {
     if kind == Kind::Blocklist {
         set(
             settings,
-            json!({"blocklist_enabled":true,"blocklist_url":format!("http://{FIXTURE}:8080/seed/blocklist.txt")}),
+            json!({"blocklist_enabled":true,"blocklist_url":format!("http://{}:8080/seed/blocklist.txt", fixture(subnet))}),
         );
     }
     if matches!(trace, Trace::Webseed(true)) {
@@ -222,6 +222,7 @@ fn queue(swarm: &Swarm, node: Node, work: &Path, data: &Data, kind: Kind) -> Res
         kind,
         Trace::Payload(super::matrix::Payload::Tiny),
         40,
+        swarm.subnet,
     )?;
     let second = Data::create(
         work,
@@ -229,6 +230,7 @@ fn queue(swarm: &Swarm, node: Node, work: &Path, data: &Data, kind: Kind) -> Res
         kind,
         Trace::Payload(super::matrix::Payload::Tiny),
         41,
+        swarm.subnet,
     )?;
     for item in [&first, &second] {
         let source = format!("/tmp/{}.torrent", item.root);

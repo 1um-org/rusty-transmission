@@ -23,13 +23,9 @@ impl Node {
         }
     }
 
-    pub(super) fn ip(self) -> &'static str {
-        match self {
-            P1 => "10.202.0.20",
-            P2 => "10.202.0.21",
-            R1 => "10.202.0.30",
-            R2 => "10.202.0.31",
-        }
+    pub(super) fn ip(self, subnet: u8) -> String {
+        let host = match self { P1 => 20, P2 => 21, R1 => 30, R2 => 31 };
+        format!("10.202.{subnet}.{host}")
     }
 
     pub(super) fn reference(self) -> bool {

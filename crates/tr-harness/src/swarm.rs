@@ -1,5 +1,4 @@
 //! Isolated Docker daemon interoperability and fixture worker entry points.
-
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -25,12 +24,15 @@ mod storage;
 mod storage_verify;
 #[path = "swarm_run_transfer.rs"]
 mod transfer;
+#[path = "swarm_pool.rs"]
+mod pool;
 
 use matrix::{CASES, Kind, Payload, Trace};
 
 type Result<T> = std::result::Result<T, HarnessError>;
-const FIXTURE: &str = "10.202.0.10";
 const MIB: usize = 1024 * 1024;
+
+pub(super) fn fixture(subnet: u8) -> String { format!("10.202.{subnet}.10") }
 
 pub enum Command {
     Run(Vec<String>),
@@ -88,11 +90,10 @@ fn local_address(input: &str) -> Result<SocketAddr> {
         .parse()
         .map_err(|_| fail("invalid fixture socket address"))?;
     match address {
-        SocketAddr::V4(addr) if addr.ip().octets().starts_with(&[10, 202, 0]) => Ok(address),
+        SocketAddr::V4(addr) if addr.ip().octets().starts_with(&[10, 202]) => Ok(address),
         addr if addr.ip().is_loopback() => Ok(address),
         _ => Err(fail("worker address is outside the swarm fixture network")),
-    }
-}
+    }}
 
 fn fail(message: impl Into<String>) -> HarnessError {
     HarnessError::Argument(message.into())
@@ -125,7 +126,7 @@ pub fn run(command: Command) -> Result<()> {
                     })
                     .collect::<Result<_>>()?
             };
-            transfer::run_cases(&selected)
+            pool::run_cases(&selected)
         }
         worker => tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -166,7 +167,7 @@ pub(super) struct Data {
 }
 
 impl Data {
-    fn create(path: &Path, name: &str, kind: Kind, trace: Trace, seed: u64) -> Result<Self> {
+    fn create(path: &Path, name: &str, kind: Kind, trace: Trace, seed: u64, subnet: u8) -> Result<Self> {
         let shape = match trace {
             Trace::Payload(shape) => shape,
             Trace::Limit(_) => Payload::Rate,
@@ -214,14 +215,14 @@ impl Data {
             pieces.push(sha1_digest(&piece));
         }
         let mut list = AnnounceList::new();
-        if let Some(announce) = tracker(kind, trace) {
+        if let Some(announce) = tracker(kind, trace, subnet) {
             list.add(&announce, 0);
         }
         let webseeds = match trace {
             Trace::Webseed(_) if files.len() == 1 => {
-                vec![format!("http://{FIXTURE}:8080/seed/{root}")]
+                vec![format!("http://{}:8080/seed/{root}", fixture(subnet))]
             }
-            Trace::Webseed(_) => vec![format!("http://{FIXTURE}:8080/seed/")],
+            Trace::Webseed(_) => vec![format!("http://{}:8080/seed/", fixture(subnet))],
             _ => Vec::new(),
         };
         let bytes = makemeta(&MakemetaInput {
@@ -250,14 +251,14 @@ impl Data {
     }
 }
 
-fn tracker(kind: Kind, trace: Trace) -> Option<String> {
+fn tracker(kind: Kind, trace: Trace, subnet: u8) -> Option<String> {
     if matches!(kind, Kind::Dht | Kind::DhtDaemons | Kind::Lpd) || trace == Trace::Webseed(false) {
         return None;
     }
     let url = match trace {
-        Trace::HttpNoncompact => format!("http://{FIXTURE}:6969/announce-noncompact"),
-        Trace::Udp | Trace::FaultedUdp => format!("udp://{FIXTURE}:6969/announce"),
-        _ => format!("http://{FIXTURE}:6969/announce"),
+        Trace::HttpNoncompact => format!("http://{}:6969/announce-noncompact", fixture(subnet)),
+        Trace::Udp | Trace::FaultedUdp => format!("udp://{}:6969/announce", fixture(subnet)),
+        _ => format!("http://{}:6969/announce", fixture(subnet)),
     };
     Some(url)
 }

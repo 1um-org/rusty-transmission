@@ -1,5 +1,4 @@
 //! Transfer real payloads between the selected daemon roles and check wire evidence.
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -7,12 +6,11 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use tr_codec::crypto::sha256_digest;
 
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
-use super::{Data, FIXTURE, Result, ensure, fail, rates, storage};
+use super::{Data, Result, ensure, fail, fixture, rates, storage};
 
 pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     let root = std::env::var_os("RUSTY_SHARED_DIR")
@@ -28,7 +26,7 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
             let name = format!("trswarm-{}-{:x}", std::process::id(), stamp.as_nanos());
             let work = root.join(&name);
             fs::create_dir(&work)?;
-            let result = run(&name, &work, case, round, index);
+            let result = run_round(&name, &work, case, round, index, 0);
             let cleanup = fs::remove_dir_all(&work);
             result.map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)))?;
             cleanup?;
@@ -41,31 +39,31 @@ fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -
     wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
 }
 
-fn run(name: &str, work: &Path, case: Case, round: Round, index: usize) -> Result<()> {
-    let data = Data::create(work, "fixture", case.kind, round.trace, index as u64 + 1)?;
+pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index: usize, subnet: u8) -> Result<()> {
+    let data = Data::create(work, "fixture", case.kind, round.trace, index as u64 + 1, subnet)?;
     let seeders = if round.trace == Trace::Webseed(false) {
         &[]
     } else {
         round.seeders
     };
     let nodes: Vec<_> = seeders.iter().chain(round.leechers).copied().collect();
-    storage::stage_fixture(work, case, round)?;
-    let swarm = Swarm::setup(name, work, nodes.iter().copied())?;
+    storage::stage_fixture(work, case, round, subnet)?;
+    let swarm = Swarm::setup(name, work, nodes.iter().copied(), subnet)?;
     for &node in &nodes {
         let seed = seeders.contains(&node);
         let mut settings = baseline(case.kind, round.trace, seed);
-        storage::configure(case.kind, round.trace, &mut settings);
+        storage::configure(case.kind, round.trace, &mut settings, subnet);
         let bootstrap = match case.kind {
             Kind::Dht => Some(
                 (7001..=7012)
-                    .map(|port| format!("{FIXTURE} {port}\n"))
+                    .map(|port| format!("{} {port}\n", fixture(subnet)))
                     .collect::<String>(),
             ),
             Kind::DhtDaemons => Some(
                 nodes
                     .iter()
                     .filter(|&&other| other != node)
-                    .map(|other| format!("{} 51413\n", other.ip()))
+                    .map(|other| format!("{} 51413\n", other.ip(subnet)))
                     .collect(),
             ),
             _ => None,
@@ -224,20 +222,21 @@ pub(super) fn entry(swarm: &Swarm, node: Node, data: &Data, fields: &[&str]) -> 
 pub(super) fn verify_files(
     swarm: &Swarm,
     node: Node,
-    work: &Path,
+    _work: &Path,
     remote: &str,
     data: &Data,
 ) -> Result<()> {
-    for (path, digest) in &data.files {
-        let local = work.join("readback");
-        swarm.pull(node, &format!("{remote}/{path}"), &local)?;
-        let actual = sha256_digest(&fs::read(&local)?);
-        fs::remove_file(local)?;
-        ensure(
-            actual == *digest,
-            format!("{} SHA-256 mismatch for {path}", node.service()),
-        )?;
+    let paths: Vec<_> = data.files.iter().map(|(path, _)| format!("{remote}/{path}")).collect();
+    let mut args = vec!["sha256sum", "-z", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    let output = swarm.exec(node, &args)?;
+    for (record, (path, digest)) in output.split(|byte| *byte == 0).filter(|record| !record.is_empty()).zip(&data.files) {
+        let text = std::str::from_utf8(record).map_err(io::Error::other)?;
+        let actual = text.split_whitespace().next().unwrap_or_default();
+        let expected = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        ensure(actual == expected, format!("{} SHA-256 mismatch for {path}", node.service()))?;
     }
+    ensure(output.iter().filter(|byte| **byte == 0).count() == data.files.len(), "sha256sum returned an incomplete file set")?;
     Ok(())
 }
 
@@ -250,8 +249,9 @@ fn checked(swarm: &Swarm, node: Node, data: &Data, size: Option<u64>) -> Result<
 fn add(swarm: &Swarm, node: Node, data: &Data, magnet: bool, paused: bool) -> Result<()> {
     let source = if magnet {
         format!(
-            "magnet:?xt=urn:btih:{}&tr=http%3A%2F%2F{FIXTURE}%3A6969%2Fannounce",
+            "magnet:?xt=urn:btih:{}&tr=http%3A%2F%2F{}%3A6969%2Fannounce",
             data.hash
+            , fixture(swarm.subnet)
         )
     } else {
         swarm.push(node, &data.torrent, "/tmp/fixture.torrent")?;
