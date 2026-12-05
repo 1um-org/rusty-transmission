@@ -179,7 +179,6 @@ impl BlockInfo {
 pub struct FilePieceMap {
     file_bytes: Vec<Span<u64>>,
     file_pieces: Vec<Span<u32>>,
-    edge_pieces: Vec<u32>,
     total_size: u64,
 }
 
@@ -188,7 +187,6 @@ impl FilePieceMap {
     pub fn from_file_sizes(block_info: &BlockInfo, file_sizes: &[u64]) -> Result<Self, CodecError> {
         let mut file_bytes = Vec::with_capacity(file_sizes.len());
         let mut file_pieces = Vec::with_capacity(file_sizes.len());
-        let mut edge_pieces = Vec::new();
         let piece_count = block_info.piece_count();
         let mut offset: u64 = 0;
         for &file_size in file_sizes {
@@ -206,10 +204,8 @@ impl FilePieceMap {
             } else {
                 let last_piece = piece_count.saturating_sub(1);
                 let begin_piece = block_info.byte_loc(begin_byte).piece.min(last_piece);
-                edge_pieces.push(begin_piece);
                 let end_piece = if file_size != 0 {
                     let final_piece = block_info.byte_loc(end_byte.saturating_sub(1)).piece;
-                    edge_pieces.push(final_piece);
                     final_piece.saturating_add(1)
                 } else {
                     begin_piece.saturating_add(1)
@@ -221,12 +217,9 @@ impl FilePieceMap {
             }
             offset = end_byte;
         }
-        edge_pieces.sort_unstable();
-        edge_pieces.dedup();
         Ok(Self {
             file_bytes,
             file_pieces,
-            edge_pieces,
             total_size: offset,
         })
     }
@@ -242,9 +235,6 @@ impl FilePieceMap {
     }
     pub fn byte_span_for_file(&self, file: usize) -> Option<Span<u64>> {
         self.file_bytes.get(file).copied()
-    }
-    pub fn edge_pieces(&self) -> &[u32] {
-        &self.edge_pieces
     }
 
     /// Maps a torrent byte `offset` to `(file_index, offset_within_file)`.

@@ -8,15 +8,6 @@ use crate::{CodecError, InfoHash, InfoHashV2, crypto};
 
 const MIN_REPEAT_INTERVAL_SECS: i64 = 3;
 
-#[rustfmt::skip]
-const BASE32_LUT: [u8; 80] = [
-    0xFF, 0xFF, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E,
-    0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E,
-    0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-];
-
 fn inv(msg: &'static str) -> CodecError {
     CodecError::Invalid(msg.into())
 }
@@ -72,25 +63,10 @@ pub(crate) fn format_magnet(
     out
 }
 
-fn parse_base32_hash(s: &str) -> Option<InfoHash> {
-    (s.len() == 32).then_some(())?;
-    let (mut out, mut acc, mut bits, mut idx) = ([0u8; 20], 0u16, 0u8, 0usize);
-    for b in s.bytes() {
-        let &digit = BASE32_LUT.get(usize::from(b.checked_sub(b'0')?))?;
-        (digit != 0xFF).then_some(())?;
-        acc = (acc << 5) | u16::from(digit);
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            *out.get_mut(idx)? = (acc >> bits) as u8;
-            idx += 1;
-        }
-    }
-    Some(InfoHash::from_bytes(out))
-}
-
 fn parse_v1_hash(s: &str) -> Option<InfoHash> {
-    InfoHash::from_hex(s).ok().or_else(|| parse_base32_hash(s))
+    InfoHash::from_hex(s)
+        .ok()
+        .or_else(|| InfoHash::from_base32(s).ok())
 }
 
 fn apply_xt(mm: &mut MagnetMetainfo, val: &str) -> bool {
