@@ -106,10 +106,16 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
     std::thread::scope(|scope| {
         let checks = [
             scope.spawn(|| {
-                if audit { run_self(r, "xtask/src/audit.rs", "audit")?; }
+                if audit {
+                    run_self(r, "xtask/src/audit.rs", "audit")?;
+                }
                 if fuzz {
                     sh(r, "check --manifest-path fuzz/Cargo.toml", true, false)?;
-                    crate::audit::run_deny(r, &r.join("fuzz/deny.toml"), Some(Path::new("fuzz/Cargo.toml")))?;
+                    crate::audit::run_deny(
+                        r,
+                        &r.join("fuzz/deny.toml"),
+                        Some(Path::new("fuzz/Cargo.toml")),
+                    )?;
                 }
                 Ok(())
             }),
@@ -118,7 +124,12 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         ];
         let mut error = None;
         for check in checks {
-            if let Err(err) = check.join().unwrap_or_else(|_| Err("check worker panicked".into())) { error.get_or_insert(err); }
+            if let Err(err) = check
+                .join()
+                .unwrap_or_else(|_| Err("check worker panicked".into()))
+            {
+                error.get_or_insert(err);
+            }
         }
         error.map_or(Ok(()), Err)
     })?;
@@ -141,6 +152,13 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
 pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let (all, mut ran) = (ms.is_none(), 0usize);
     if all {
+        for spec in T2_SUITES.split('|') {
+            let mut parts = spec.split(':');
+            let _gate = parts.next();
+            let pkg = parts.next().ok_or("bad T2_SUITES")?;
+            let tests = parts.next().ok_or("bad T2_SUITES")?;
+            check_t2_suites(r, pkg, tests)?;
+        }
         std::thread::scope(|scope| {
             let workers = [
                 scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
@@ -150,19 +168,36 @@ pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String
             ];
             let mut error = None;
             for worker in workers {
-                if let Err(err) = worker.join().unwrap_or_else(|_| Err("t2 worker panicked".into())) { error.get_or_insert(err); }
+                if let Err(err) = worker
+                    .join()
+                    .unwrap_or_else(|_| Err("t2 worker panicked".into()))
+                {
+                    error.get_or_insert(err);
+                }
             }
             error.map_or(Ok(()), Err)
         })?;
         ran += 6;
         std::thread::scope(|scope| {
             let workers = [
-                scope.spawn(|| sh(r, "run -p tr-harness -- rpc-diff --profiles both", off, false)),
+                scope.spawn(|| {
+                    sh(
+                        r,
+                        "run -p tr-harness -- rpc-diff --profiles both",
+                        off,
+                        false,
+                    )
+                }),
                 scope.spawn(|| sh(r, "run -p tr-harness -- disk-compat", off, false)),
             ];
             let mut error = None;
             for worker in workers {
-                if let Err(err) = worker.join().unwrap_or_else(|_| Err("w7 worker panicked".into())) { error.get_or_insert(err); }
+                if let Err(err) = worker
+                    .join()
+                    .unwrap_or_else(|_| Err("w7 worker panicked".into()))
+                {
+                    error.get_or_insert(err);
+                }
             }
             error.map_or(Ok(()), Err)
         })?;
