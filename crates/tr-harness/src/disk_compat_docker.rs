@@ -26,21 +26,41 @@ const IP_FMT: &str = "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}";
 pub(super) struct Sandbox {
     pub(super) root: PathBuf,
     network: String,
+    reference_platform: String,
+    product_platform: String,
 }
 
 impl Sandbox {
-    pub(super) fn start() -> Result<Self, HarnessError> {
+    pub(super) fn start(profile: &str, env: &EnvMode) -> Result<Self, HarnessError> {
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(failure)?;
-        let network = format!("tr-disk-{}-{}", std::process::id(), time.as_nanos());
+        let network = format!(
+            "tr-disk-{profile}-{}-{}",
+            std::process::id(),
+            time.as_nanos()
+        );
+        let reference_platform = super::platform::image_platform(Target::Reference, env)?;
+        let product_platform = super::platform::image_platform(Target::Product, env)?;
         let root = std::env::temp_dir().canonicalize()?.join(&network);
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         if let Err(error) = docker(&["network", "create", "--internal", &network]) {
             let _ = fs::remove_dir(&root);
             return Err(error);
         }
-        Ok(Self { root, network })
+        Ok(Self {
+            root,
+            network,
+            reference_platform,
+            product_platform,
+        })
+    }
+
+    fn platform(&self, target: Target) -> &str {
+        match target {
+            Target::Reference | Target::Port => &self.reference_platform,
+            Target::Product => &self.product_platform,
+        }
     }
 }
 
@@ -90,7 +110,7 @@ impl Daemon {
         };
         let stat = fs::metadata(stage)?;
         let user = format!("{}:{}", stat.uid(), stat.gid());
-        let platform = image_platform(target, &options, env)?;
+        let platform = sandbox.platform(target).to_owned();
         if let Err(error) = output(command(target, &options, &user, &platform, env)?) {
             let _ = docker(&["rm", "--force", &name]);
             return Err(error);
@@ -103,13 +123,16 @@ impl Daemon {
             endpoint: container_endpoint(&self.name)?,
             id: 0,
             token: None,
+            runtime: tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?,
         };
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             match rpc.call("session_get", json!({"fields":["rpc_version"]})) {
                 Ok(_) => return Ok(rpc),
                 Err(error) if Instant::now() >= deadline => return Err(error),
-                Err(_) => std::thread::sleep(Duration::from_millis(120)),
+                Err(_) => std::thread::sleep(Duration::from_millis(30)),
             }
         }
     }
@@ -132,22 +155,6 @@ impl Drop for Daemon {
     fn drop(&mut self) {
         let _ = docker(&["rm", "--force", &self.name]);
     }
-}
-
-pub(super) fn image_platform(
-    target: Target,
-    options: &LaunchOptions,
-    env: &EnvMode,
-) -> Result<String, HarnessError> {
-    let img = options.image.clone().unwrap_or_else(|| target.image(env));
-    let img = img.to_string_lossy();
-    let args = ["image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", &img];
-    let platform = docker(&args)?;
-    ensure(
-        platform.contains('/'),
-        format!("unexpected Docker platform: {platform}"),
-    )?;
-    Ok(platform)
 }
 
 pub(super) fn command(
@@ -178,6 +185,7 @@ pub(super) struct Rpc {
     endpoint: SocketAddr,
     id: u64,
     token: Option<String>,
+    runtime: tokio::runtime::Runtime,
 }
 
 impl Rpc {
@@ -185,14 +193,12 @@ impl Rpc {
         self.id += 1;
         let request = json!({"jsonrpc":"2.0", "method":method, "params":params, "id":self.id});
         let body = Bytes::from(serde_json::to_vec(&request).map_err(failure)?);
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let (mut status, mut token, mut bytes) = runtime.block_on(self.exchange(body.clone()))?;
+        let (mut status, mut token, mut bytes) =
+            self.runtime.block_on(self.exchange(body.clone()))?;
         if status == StatusCode::CONFLICT {
             self.token = token.take();
             ensure(self.token.is_some(), "missing RPC session token")?;
-            (status, _, bytes) = runtime.block_on(self.exchange(body))?;
+            (status, _, bytes) = self.runtime.block_on(self.exchange(body))?;
         }
         ensure(
             status == StatusCode::OK,
@@ -271,7 +277,7 @@ fn container_endpoint(name: &str) -> Result<SocketAddr, HarnessError> {
     Ok(SocketAddr::new(ip, 9091))
 }
 
-fn docker(args: &[&str]) -> Result<String, HarnessError> {
+pub(super) fn docker(args: &[&str]) -> Result<String, HarnessError> {
     let mut cmd = Command::new("docker");
     cmd.args(args);
     output(cmd)

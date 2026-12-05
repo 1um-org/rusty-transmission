@@ -137,7 +137,7 @@ pub(super) fn settle(rpc: &mut super::Rpc) -> Result<(), HarnessError> {
         if !busy {
             return Ok(());
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(std::time::Duration::from_millis(25));
     }
     Err(failure("torrents did not settle"))
 }
@@ -223,17 +223,14 @@ fn semantic(path: &Path, bytes: &[u8], mode: u32, writer: Target) -> Result<Stri
             Ok(format!("{:?}", parse_magnet(raw.trim()).map_err(failure)?))
         }
         _ if path.starts_with("config/resume") && name.ends_with(".resume") => {
-            match tr_codec::resume::decode(bytes, None) {
-                Ok(mut resume) => {
-                    (resume.added_date, resume.activity_date, resume.done_date) =
-                        (None, None, None);
-                    resume.mtimes.clear();
-                    resume.fields_loaded = 0;
-                    super::fixtures::normalize_resume(&mut resume);
-                    Ok(format!("{resume:?}"))
-                }
-                Err(_) => Ok(digest()),
-            }
+            let mut resume = tr_codec::resume::decode(bytes, None).map_err(|error| {
+                failure(format!("{}: invalid .resume: {error}", path.display()))
+            })?;
+            (resume.added_date, resume.activity_date, resume.done_date) = (None, None, None);
+            resume.mtimes.clear();
+            resume.fields_loaded = 0;
+            super::fixtures::normalize_resume(&mut resume);
+            Ok(format!("{resume:?}"))
         }
         _ if path.starts_with("config/blocklists") && name.ends_with(".bin") => {
             Ok(format!("{:?}", parse_v3(bytes).map_err(failure)?))

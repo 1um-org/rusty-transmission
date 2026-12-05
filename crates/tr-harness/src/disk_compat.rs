@@ -14,6 +14,10 @@ mod compare;
 mod docker;
 #[path = "disk_compat_fixtures.rs"]
 mod fixtures;
+#[path = "disk_compat_platform.rs"]
+mod platform;
+#[path = "disk_compat_pool.rs"]
+mod pool;
 
 use compare::{Snapshot, clone_state};
 use docker::{Daemon, Rpc, Sandbox};
@@ -22,21 +26,15 @@ use fixtures::{cold, prepare};
 const TARGETS: [Target; 2] = [Target::Reference, Target::Product];
 
 pub fn run(env: &EnvMode) -> Result<(), HarnessError> {
-    let sandbox = Sandbox::start()?;
-    let failures: Vec<_> = [("compat", false), ("strict", true)]
-        .into_iter()
-        .filter_map(|(profile, strict)| run_profile(env, &sandbox, profile, strict).err())
-        .map(|error| error.to_string())
-        .collect();
+    let failures = pool::run(
+        &[("compat", false), ("strict", true)],
+        |(profile, strict)| run_profile(env, profile, strict).map_err(|error| error.to_string()),
+    );
     ensure(failures.is_empty(), failures.join("\n"))
 }
 
-fn run_profile(
-    env: &EnvMode,
-    sandbox: &Sandbox,
-    profile: &str,
-    strict: bool,
-) -> Result<(), HarnessError> {
+fn run_profile(env: &EnvMode, profile: &str, strict: bool) -> Result<(), HarnessError> {
+    let sandbox = Sandbox::start(profile, env)?;
     let stage = |label: &str| sandbox.root.join(format!("{profile}-{label}"));
     let prep = stage("prep");
     prepare(&prep)?;
@@ -44,12 +42,12 @@ fn run_profile(
     for writer in TARGETS {
         let source = stage(&format!("a-{}", tag(writer)));
         clone_state(&prep, &source)?;
-        let a = boot(env, sandbox, &source, writer, strict, true)?;
+        let a = boot(env, &sandbox, &source, writer, strict, true)?;
         let mut self_boot = None;
         for reader in TARGETS {
             let dest = stage(&format!("b-{}-by-{}", tag(writer), tag(reader)));
             clone_state(&source, &dest)?;
-            let b = boot(env, sandbox, &dest, reader, strict, false)?;
+            let b = boot(env, &sandbox, &dest, reader, strict, false)?;
             let label = format!("{profile} B {}→{}", tag(writer), tag(reader));
             if writer != Target::Reference || reader != Target::Reference {
                 failures.extend(a.compare(&b, &label).err());
@@ -57,7 +55,7 @@ fn run_profile(
             if reader != writer {
                 let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
                 clone_state(&dest, &dest_roundtrip)?;
-                let c = boot(env, sandbox, &dest_roundtrip, writer, strict, false)?;
+                let c = boot(env, &sandbox, &dest_roundtrip, writer, strict, false)?;
                 let files = if writer == Target::Reference {
                     self_boot.as_ref().unwrap_or(&b)
                 } else {
@@ -79,8 +77,8 @@ fn run_profile(
         let right = stage(&format!("cold{index}-product"));
         clone_state(&seed, &left)?;
         clone_state(&seed, &right)?;
-        let a = boot(env, sandbox, &left, Target::Reference, strict, false)?;
-        let b = boot(env, sandbox, &right, Target::Product, strict, false)?;
+        let a = boot(env, &sandbox, &left, Target::Reference, strict, false)?;
+        let b = boot(env, &sandbox, &right, Target::Product, strict, false)?;
         failures.extend(a.compare_cold(&b, &format!("{profile} cold{index}")).err());
     }
     let messages: Vec<_> = failures.iter().map(ToString::to_string).collect();

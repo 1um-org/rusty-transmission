@@ -1,9 +1,9 @@
 //! Bounded subnet leases for the expensive swarm matrix.
 
-use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,33 +40,27 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
 }
 
 fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
-    let queue = Arc::new(Mutex::new(VecDeque::from(jobs.to_vec())));
-    let failures = Arc::new(Mutex::new(Vec::new()));
+    let next = AtomicUsize::new(0);
+    let (sender, receive) = mpsc::channel();
     thread::scope(|scope| {
         for subnet in 1..=4u8 {
-            let queue = Arc::clone(&queue);
-            let failures = Arc::clone(&failures);
+            let next = &next;
+            let sender = sender.clone();
             scope.spawn(move || {
                 loop {
-                    let job = queue.lock().expect("swarm queue poisoned").pop_front();
-                    let Some((case, round, index)) = job else {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&(case, round, job_index)) = jobs.get(index) else {
                         break;
                     };
-                    if let Err(error) = run_job(root, case, round, index, subnet) {
-                        failures
-                            .lock()
-                            .expect("swarm failures poisoned")
-                            .push(error);
+                    if let Err(error) = run_job(root, case, round, job_index, subnet) {
+                        let _ = sender.send(error);
                     }
                 }
             });
         }
+        drop(sender);
     });
-    let failures = Arc::try_unwrap(failures)
-        .expect("swarm workers joined")
-        .into_inner()
-        .expect("swarm failures poisoned");
-    failures.into_iter().next().map_or(Ok(()), Err)
+    receive.into_iter().next().map_or(Ok(()), Err)
 }
 
 fn run_job(root: &Path, case: Case, round: Round, index: usize, subnet: u8) -> Result<()> {
