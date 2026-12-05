@@ -1,4 +1,4 @@
-# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`55` `.rs`, `6,643`L)
+# 02c. `crates/tr-engine` H3 Hardening Integration Tests (`58` `.rs`, `7,034`L)
 
 Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression suites under
 `crates/tr-engine/tests/`.
@@ -60,10 +60,13 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/parity_swarm_queue/queue_dup.rs` | Integ: 1,000x dup magnet & tracker_add in 5 stages | W5 | 155 |
 | `tests/parity_swarm_queue/queue_misc.rs` | Integ: X-07 left/numwant=0, X-08 shrink, X-16 empty dir | W5 | 148 |
 | `tests/parity_swarm_queue/seed_hook.rs` | Integ: seed limit stop invokes DoneSeeding hook once | W5 | 51 |
-| `tests/parity_swarm_queue/seed_restart.rs` | Integ: seed-limit stop persists paused, manual restart runs | W5 | 74 |
+| `tests/parity_swarm_queue/seed_restart.rs` | Integ: seed-limit stop persists paused, manual restart runs | W5 | 124 |
 | `tests/parity_swarm_queue/webseed_partial.rs` | Integ: webseeds_sending_to_us & PartialSeed skip fetch | W5 | 190 |
 | `tests/persona_remove_failure.rs` | Integ: failed torrent-remove re-announces Started | W5 | 164 |
-| **Subtotal (`58` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,488** |
+| `tests/persona_move_cleanup.rs` | Integ: failed move keeps destination files & sources | W5 | 63 |
+| `tests/persona_peer_limit.rs` | Integ: per-torrent peer limit enforced on live swarm | W5 | 134 |
+| `tests/persona_seed_limits.rs` | Integ: ratio stop survives restart, manual start sticks | W5 | 144 |
+| **Subtotal (`61` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,879** |
 
 ## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `983`L)
 

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 563,
-    "loc_budget": 93387,
+    "rs_files": 570,
+    "loc_budget": 94736,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -1015,15 +1015,15 @@
         },
         {
           "path": "crates/tr-engine/src/disk/relocate.rs",
-          "loc": 298
+          "loc": 294
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_fs.rs",
-          "loc": 230
+          "loc": 283
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_journal.rs",
-          "loc": 298
+          "loc": 280
         },
         {
           "path": "crates/tr-engine/src/disk/disk_cache_tests.rs",
@@ -1031,11 +1031,15 @@
         },
         {
           "path": "crates/tr-engine/src/disk/disk_relocate_tests.rs",
-          "loc": 245
+          "loc": 300
         },
         {
           "path": "crates/tr-engine/src/disk/relocate/tests.rs",
-          "loc": 284
+          "loc": 289
+        },
+        {
+          "path": "crates/tr-engine/tests/persona_move_cleanup.rs",
+          "loc": 63
         }
       ],
       "owns_non_rust": [],
@@ -1238,7 +1242,7 @@
         },
         {
           "path": "crates/tr-engine/tests/disk_cross_open/relocate.rs",
-          "loc": 241
+          "loc": 300
         },
         {
           "path": "crates/tr-engine/tests/disk_cross_open/settings.rs",
@@ -2281,7 +2285,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent.rs",
-          "loc": 215
+          "loc": 300
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_add.rs",
@@ -2297,7 +2301,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_set.rs",
-          "loc": 270
+          "loc": 299
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_source.rs",
@@ -2305,7 +2309,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_storage.rs",
-          "loc": 235
+          "loc": 300
         },
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_storage_job.rs",
@@ -2349,7 +2353,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_discovery_seed.rs",
-          "loc": 116
+          "loc": 90
         },
         {
           "path": "crates/tr-engine/src/session/actor_fetch_pump.rs",
@@ -2417,7 +2421,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_view_tests.rs",
-          "loc": 266
+          "loc": 296
         },
         {
           "path": "crates/tr-engine/src/session/actor_view_tracker.rs",
@@ -2498,6 +2502,10 @@
         {
           "path": "crates/tr-engine/src/session/timers_webseed.rs",
           "loc": 197
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_stop_flush_tests.rs",
+          "loc": 139
         }
       ],
       "owns_non_rust": [],
@@ -2767,7 +2775,7 @@
         },
         {
           "path": "crates/tr-engine/tests/parity_swarm_queue/seed_restart.rs",
-          "loc": 74
+          "loc": 124
         },
         {
           "path": "crates/tr-engine/tests/parity_swarm_queue/webseed_partial.rs",
@@ -2776,6 +2784,14 @@
         {
           "path": "crates/tr-engine/tests/persona_remove_failure.rs",
           "loc": 164
+        },
+        {
+          "path": "crates/tr-engine/tests/persona_peer_limit.rs",
+          "loc": 134
+        },
+        {
+          "path": "crates/tr-engine/tests/persona_seed_limits.rs",
+          "loc": 144
         }
       ],
       "owns_non_rust": [],
@@ -2817,15 +2833,15 @@
         },
         {
           "path": "crates/transmission-daemon/src/cli_settings.rs",
-          "loc": 176
+          "loc": 185
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests.rs",
-          "loc": 274
+          "loc": 276
         },
         {
           "path": "crates/transmission-daemon/src/cli_tests_file_types.rs",
-          "loc": 59
+          "loc": 49
         },
         {
           "path": "crates/transmission-daemon/src/rpc/mod.rs",
@@ -2976,7 +2992,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/config_load.rs",
-          "loc": 195
+          "loc": 291
         },
         {
           "path": "crates/transmission-daemon/src/config_credentials.rs",
@@ -3118,7 +3134,7 @@
         },
         {
           "path": "crates/transmission-daemon/src/run.rs",
-          "loc": 220
+          "loc": 299
         },
         {
           "path": "crates/transmission-daemon/src/watchdir_tests.rs",
@@ -3155,6 +3171,18 @@
         {
           "path": "crates/transmission-daemon/src/watchdir_input.rs",
           "loc": 83
+        },
+        {
+          "path": "crates/transmission-daemon/tests/persona_reload_auth.rs",
+          "loc": 97
+        },
+        {
+          "path": "crates/transmission-daemon/tests/persona_unix_socket.rs",
+          "loc": 75
+        },
+        {
+          "path": "crates/transmission-daemon/tests/persona_watch_settings.rs",
+          "loc": 138
         }
       ],
       "owns_non_rust": [],

@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`226` `.rs` files, `38,677`L total). For `crates/tr-engine` (`297`
-`.rs` / `50,375`L) and the Grand Workspace Rollup (`523` `.rs` / `89,052`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`229` `.rs` files, `39,163`L total). For `crates/tr-engine` (`301`
+`.rs` / `51,238`L) and the Grand Workspace Rollup (`530` `.rs` / `90,401`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy & `>300`L Split Protocol
@@ -110,7 +110,7 @@ needing assets omit `mod common;` to satisfy `dead-code-ban`).
 - `wire/handshake_frame.rs` owns stateless 68B BT + MSE frame encode/decode (`crypto_provide`/select, `PadA..D`, `usize`
   bounds); `tr_engine::peer::handshake::bt` drives the handshake state machine.
 
-## 2. `crates/transmission-daemon` (`35` src + `18` unit + `16` integ = `69` `.rs`, `10,784`L, `W6`)
+## 2. `crates/transmission-daemon` (`35` src + `18` unit + `19` integ = `72` `.rs`, `11,270`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -120,15 +120,15 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/main.rs` | Dispatches CLI modes, container entrypoint, healthcheck, and `run::DaemonApp` | 85 |
 | `src/cli.rs` | All `47` upstream flags (incl. `-d`) + `4` hardening flags (`--privacy-profile`, etc.) | 220 |
 | `src/cli_flags.rs` | Upstream option table and longest-match lookup (`cli.rs` `CD-62` split) | 190 |
-| `src/cli_settings.rs` | Upstream settings defaults and CLI/file/env merge (`cli.rs` `CD-62` split) | 176 |
+| `src/cli_settings.rs` | Upstream settings defaults and CLI/file/env merge (`cli.rs` `CD-62` split) | 185 |
 | `src/entrypoint.rs` | PUID/PGID exit 1, 10-key init, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600`, `exec` | 215 |
 | `src/healthcheck.rs` | TCP/v6/`unix:` RPC `session_get` (`rpc-port`/`url`/`bind-address`, `_`, `401`/`409`) | 175 |
 | `src/signals.rs` | `SIGHUP` reload, `SIGINT`/`SIGTERM` stop, `SIGCHLD` safe handling | 145 |
 | `src/watchdir.rs` | `watch_dir_force_generic` (`inotify`/`1000ms` poll), `.added`/del, symlink strict skip | 267 |
 | `src/watchdir_backend.rs` | Generic poll and Linux inotify/AsyncFd wakeup (`CD-68`) | 112 |
-| `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `&ConfigLock` load/`EBUSY`, fail-closed | 195 |
+| `src/config_load.rs` | Config dir, `settings.json` (`0o600`), locked `&ConfigLock` load/`EBUSY`, fail-closed | 291 |
 | `src/config_credentials.rs` | RPC credential env overrides and `{<40-hex><salt>}` hashing (`CD-64`) | 65 |
-| `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 220 |
+| `src/run.rs` | `DaemonApp`, `#[cfg(linux)]` `prctl(PR_SET_DUMPABLE,0)`, pidfile, `LogRing`, `sd_notify` | 299 |
 | `src/run_logging.rs` | LogRing registration, logfile rotation and draining (`CD-67`) | 85 |
 | `src/rpc/mod.rs` | `RpcServer` builder, `RpcSettings`, and shutdown handle | 192 |
 | `src/rpc/server.rs` | `hyper` HTTP/1.1 + `unix:` (`A05-B12`, `rpc_socket_mode` `0o750`, `64` conn `DIFF-49`) | 215 |
@@ -146,8 +146,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/torrent_ops.rs` | Start/now, stop, verify, remove, `set_location`, `rename_path` | 200 |
 | `src/rpc/methods/queue_group.rs` | `queue_move_{top,up,down,bottom}` & `group_{get,set}` (`>=0` check) | 175 |
 | `src/rpc/methods/net_ops.rs` | `free_space`, `blocklist_update` (`256M` cap), `port_test` (`VpnStrict` off) | 165 |
-| `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 274 |
-| `src/cli_tests_file_types.rs` | Unit tests: wrong-typed settings.json values warn and default | 59 |
+| `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 276 |
+| `src/cli_tests_file_types.rs` | Unit tests: wrong-typed settings.json values warn and default | 49 |
 | `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
 | `src/healthcheck_tests.rs` | Unit: TCP/v6/`unix:` healthcheck probe, `401`/`409`/`200` (`CD-44`) | 125 |
 | `src/watchdir_tests.rs` | Unit tests: `inotify`/`1000ms` `.torrent`/`.magnet` retry, `.added`/trash, symlinks | 267 |
@@ -186,7 +186,10 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/timing_daemon.rs` | Integ: W3 watchdir replacement & RPC stall isolation | 144 |
 | `tests/basic_daemon_rpc.rs` | Integ: basic RPC CORS, brute-force clamp, live settings | 290 |
 | `tests/parity_rpc_acl.rs` | Integ: RPC auth lockout, ::1 IPv6 ACL & watchdir Busy retry | 238 |
-| **Subtotal (`70` files)** | **`35` src (`5,703`L) + `18` unit (`2,588`L) + `17` integ (`2,783`L)** | **11,074** |
+| `tests/persona_reload_auth.rs` | Integ: SIGHUP re-applies RPC auth & whitelists | 97 |
+| `tests/persona_unix_socket.rs` | Integ: stale unix RPC socket reclaimed | 75 |
+| `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 138 |
+| **Subtotal (`73` files)** | **`35` src (`5,887`L) + `18` unit (`2,580`L) + `20` integ (`3,093`L)** | **11,560** |
 
 ## 3. `xtask` (`12` src + `3` unit + `0` integ = `15` `.rs`, `2,470`L, `W0`, `W6`, `W8`)
 

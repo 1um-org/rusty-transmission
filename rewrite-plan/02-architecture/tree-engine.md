@@ -1,29 +1,29 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for the `crates/tr-engine` `.rs` manifest (`297` `.rs` files, `50,375`L, `W2..W6`; H3 hardening tests in
+**SSOT** for the `crates/tr-engine` `.rs` manifest (`301` `.rs` files, `51,238`L, `W2..W6`; H3 hardening tests in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`523` `.rs` files, `89,052`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
+(`530` `.rs` files, `90,401`L). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for the
 `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `523` `.rs` Files, `89,052`L)
+## 1. Grand Workspace Rollup (`5+1` Crates, `530` `.rs` Files, `90,401`L)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 48 | 16 | 15 | 79 | 12,565 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 55 | 59 | 297 | 50,375 |
-| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 15 | 67 | 10,586 |
-| **Product Subtotal** | — | — | **266** | **88** | **89** | **443** | **73,526** |
+| `tr-engine` | `crates/tr-engine` | Product lib | 183 | 56 | 62 | 301 | 51,238 |
+| `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 35 | 17 | 18 | 70 | 11,072 |
+| **Product Subtotal** | — | — | **266** | **89** | **95** | **450** | **74,875** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 12 | 3 | 0 | 15 | 2,470 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 49 | 3 | 0 | 52 | 12,271 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **74** | **6** | **0** | **80** | **15,526** |
-| **Grand Total** | — | **5+1 crates** | **340** | **94** | **89** | **523** | **89,052** |
+| **Grand Total** | — | **5+1 crates** | **340** | **95** | **95** | **530** | **90,401** |
 
-## 2. `crates/tr-engine` (`183` src + `55` unit + `59` integ = `297` `.rs`, `50,375`L, `W2..W6`)
+## 2. `crates/tr-engine` (`183` src + `56` unit + `62` integ = `301` `.rs`, `51,238`L, `W2..W6`)
 
-Wave totals: `W2` = `46` (`9,412`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `61` (`14,085`L),
+Wave totals: `W2` = `46` (`9,562`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `62` (`14,407`L),
 and `W6` = `1` (`80`L).
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
@@ -43,9 +43,9 @@ and `W6` = `1` (`80`L).
 | `src/disk/prealloc.rs` | Sparse/full preallocation & `min(quotactl USRQUOTA, fstatvfs)` (`#[cfg(linux)]`) | W2 | 165 |
 | `src/disk/cache.rs` | `4 MiB` cache (`64 MiB` `BlockPool` burst ceiling; steady-state `<=66 MiB` RSS) | W2 | 220 |
 | `src/disk/pool.rs` | Single-owner `BlockPool` (`64 MiB` ceiling, `90%` watermark) & `TorrentDiskIo` | W2 | 220 |
-| `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 298 |
-| `src/disk/relocate_fs.rs` | Confined dir/stat/prune helpers & `RelocateError` context | W2 | 230 |
-| `src/disk/relocate_journal.rs` | `.move.pending` JSON codec & `recover_journal` roll-forward/rollback | W2 | 298 |
+| `src/disk/relocate.rs` | Cross-FS move with `<hash>.move.pending` journal & atomic `dirfd` swap | W2 | 294 |
+| `src/disk/relocate_fs.rs` | Confined dir/stat/prune helpers & `RelocateError` context | W2 | 283 |
+| `src/disk/relocate_journal.rs` | `.move.pending` JSON codec & `recover_journal` roll-forward/rollback | W2 | 280 |
 | `src/bandwidth/mod.rs` | Hierarchical bandwidth tree (`session -> group -> torrent -> peer`) | W2 | 145 |
 | `src/bandwidth/limiter.rs` | `500ms` pulse byte allocator & per-peer/torrent/session caps | W2 | 205 |
 | `src/bandwidth/groups.rs` | Named bandwidth groups & `UB-rpcimpl-groupset-001` negative limit guards | W2 | 165 |
@@ -151,20 +151,20 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_verify.rs` | Piece SHA-1 verification & layout workers (`actor` split) | W5 | 300 |
 | `src/session/actor_view.rs` | Revision-checked `torrent_get` & `session_get` views (`actor` split) | W5 | 295 |
 | `src/session/actor_wire.rs` | Wire event apply, bandwidth pulse, rechoke & uTP prune (`actor` split) | W5 | 295 |
-| `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 215 |
+| `src/session/cmd_torrent.rs` | Add/remove/start/stop/verify/rename/`set_location` RPC handlers | W5 | 300 |
 | `src/session/cmd_torrent_add.rs` | Torrent add request normalization & commit (`cmd_torrent` split) | W5 | 300 |
 | `src/session/cmd_torrent_move.rs` | `set_location` staging & relocation dispatch (`cmd_torrent` split) | W5 | 255 |
 | `src/session/cmd_torrent_move_job.rs` | Cross-FS relocation worker & commit (`cmd_torrent` split) | W5 | 195 |
-| `src/session/cmd_torrent_set.rs` | `torrent_set` validation & peer/speed limits (`cmd_torrent` split) | W5 | 270 |
+| `src/session/cmd_torrent_set.rs` | `torrent_set` validation & peer/speed limits (`cmd_torrent` split) | W5 | 299 |
 | `src/session/cmd_torrent_source.rs` | Magnet/file/URL torrent source ingestion (`cmd_torrent` split) | W5 | 265 |
-| `src/session/cmd_torrent_storage.rs` | `rename_path`, remove & storage mutation (`cmd_torrent` split) | W5 | 235 |
+| `src/session/cmd_torrent_storage.rs` | `rename_path`, remove & storage mutation (`cmd_torrent` split) | W5 | 300 |
 | `src/session/cmd_torrent_storage_job.rs` | Async delete/rename disk worker (`cmd_torrent` split) | W5 | 250 |
 | `src/session/cmd_torrent_trackers.rs` | Tracker add/replace/remove mutation (`cmd_torrent` split) | W5 | 280 |
 | `src/seams_tests.rs` | Unit tests: `EngineSeams`, `PrivacyProfile`, and `LogRing` (`log::Log`) | W2 | 170 |
 | `src/disk/disk_confine_tests.rs` | Unit: O_NOFOLLOW, dir nlink>=2, S_ISREG<=1, EBUSY .bak, ConfigCorrupt | W2 | 200 |
 | `src/disk/disk_confine_io_tests.rs` | Unit: `OpenFiles` LRU/upgrade, `inout`, `prealloc`, `disk_space` | W2 | 100 |
 | `src/disk/disk_cache_tests.rs` | Unit: `4 MiB` cache flush, `FileExt` short I/O, `quotactl`, move journal | W2 | 185 |
-| `src/disk/disk_relocate_tests.rs` | Unit: same-FS rename, `relocate_cross_fs`, journal recovery | W2 | 245 |
+| `src/disk/disk_relocate_tests.rs` | Unit: same-FS rename, `relocate_cross_fs`, journal recovery | W2 | 300 |
 | `src/bandwidth/bandwidth_tests.rs` | Unit tests: token allocation, groups, midnight-crossing schedules | W2 | 180 |
 | `src/bandwidth/bandwidth_schedule_tests.rs` | Unit: `alt_speeds` schedule, TZ, Sat->Sun wrap, clamp | W2 | 130 |
 | `src/torrent/torrent_core_tests.rs` | Unit: FSM, status `0` legacy pause, `queue.json`, SHA-1 verify | W2 | 292 |
@@ -197,7 +197,7 @@ and `W6` = `1` (`80`L).
 | `src/session/session_peer_tests.rs` | Unit: uTP window, mailbox FIN, late wire (`session_tests` split) | W5 | 193 |
 | `src/session/session_privacy_tests.rs` | Unit: `VpnStrict` path/URL/hook reject (`session_tests` split) | W5 | 75 |
 | `tests/disk_cross_open.rs` | Integ: openat, F_OFD_SETLK, .move.pending, EBUSY .bak/dirfd, ConfigCorrupt | W2 | 180 |
-| `tests/disk_cross_open/relocate.rs` | Integ: Linux `/dev/shm` cross-FS, `relocate_cross_fs`, journal | W2 | 241 |
+| `tests/disk_cross_open/relocate.rs` | Integ: Linux `/dev/shm` cross-FS, `relocate_cross_fs`, journal | W2 | 300 |
 | `tests/disk_cross_open/settings.rs` | Integ: settings recovery `Cases 1..8` & `EBUSY` pinned inode | W2 | 205 |
 | `tests/tracker_local.rs` | Integ tests: local HTTP tracker & `socks5h` mock (`CD-44`) | W3 | 230 |
 | `tests/tracker_local/tls_tests.rs` | Integ tests: HTTPS tracker & `VpnStrict` IP omit (`CD-44`) | W3 | 105 |
@@ -245,7 +245,7 @@ and `W6` = `1` (`80`L).
 | `src/disk/confined_fs/tests.rs` | Unit: ConfinedDir stat_len (H1) | W2 | 63 |
 | `src/disk/open_files/tests.rs` | Unit: <=32 FD cap & idle evict (H1) | W2 | 102 |
 | `src/disk/prealloc/tests.rs` | Unit: 256 KiB prealloc chunk (H1) | W2 | 91 |
-| `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 284 |
+| `src/disk/relocate/tests.rs` | Unit: Verifying journal ENOSPC cleanup (H1) | W2 | 289 |
 | `src/bandwidth/limiter/tests.rs` | Unit: rate history step & grant_pulse cap | W2 | 53 |
 | `src/torrent/queue/tests.rs` | Unit: 10k queue ops & +10y jump (H1) | W2 | 36 |
 | `src/torrent/verify/tests.rs` | Unit: verify FD reuse & straddle (H1) | W2 | 55 |
@@ -261,7 +261,7 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_boot.rs` | H2 session split (H2) | W5 | 87 |
 | `src/session/actor_dial_pieces.rs` | H2 session split (H2) | W5 | 30 |
 | `src/session/actor_dial_refill.rs` | H2 session split (H2) | W5 | 123 |
-| `src/session/actor_discovery_seed.rs` | H2 session split (H2) | W5 | 116 |
+| `src/session/actor_discovery_seed.rs` | H2 session split (H2) | W5 | 90 |
 | `src/session/actor_fetch_pump.rs` | H2 session split (H2) | W5 | 142 |
 | `src/session/actor_layout.rs` | H2 session split (H2) | W5 | 182 |
 | `src/session/actor_local_dht.rs` | H2 session split (H2) | W5 | 50 |
@@ -273,7 +273,8 @@ and `W6` = `1` (`80`L).
 | `src/session/actor_upload.rs` | W2 upload read scheduling | W5 | 114 |
 | `src/session/actor_verify_post.rs` | H2 session split (H2) | W5 | 103 |
 | `src/session/actor_view_row.rs` | H2 session split (H2) | W5 | 100 |
-| `src/session/actor_view_tests.rs` | Unit: torrent_get chunk, O(1) left, rate, DND (H2) | W5 | 266 |
+| `src/session/actor_stop_flush_tests.rs` | Unit: control ops not Busy during wire flush | W5 | 139 |
+| `src/session/actor_view_tests.rs` | Unit: torrent_get chunk, O(1) left, rate, DND (H2) | W5 | 296 |
 | `src/session/actor_view_tracker.rs` | H2 session split (H2) | W5 | 71 |
 | `src/session/actor_wire_choke.rs` | H2 session split (H2) | W5 | 172 |
 | `src/session/actor_work.rs` | H2 session split (H2) | W5 | 157 |
@@ -290,8 +291,8 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_flush.rs` | W2 shutdown unflushed bit cleanup | W5 | 38 |
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
-| **H3 Hardening (`46` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **5,892** |
-| **Total (`320`)** | **200 src (32,927L) + 55 unit (9,033L) + 65 integ (9,612L)** | **W2–W6** | **51,572** |
+| **H3 Hardening (`49` integ)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W5** | **6,283** |
+| **Total (`324`)** | **200 src (33,111L) + 56 unit (9,262L) + 68 integ (10,062L)** | **W2–W6** | **52,435** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match
