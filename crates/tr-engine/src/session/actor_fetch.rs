@@ -1,8 +1,8 @@
 //! Outbound HTTP jobs return their DNS/process pool to the reactor.
-use std::io;
-use std::time::Duration;
 use http::header::COOKIE;
 use http::{HeaderMap, StatusCode};
+use std::io;
+use std::time::Duration;
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
@@ -51,7 +51,7 @@ impl Operation {
     fn reject(self, error: EngineError, actor: &mut SessionActor) {
         let reply = match self {
             Self::Tracker(job) => {
-                log::warn!("Tracker request failed: {error}");
+                log::warn!("Tracker request failed");
                 let message = error.to_string();
                 return actor.tracker_failed_with_message(job, Some(&message));
             }
@@ -82,7 +82,8 @@ impl FetchJob {
         pool: &mut DnsProcPool,
         webseed: Option<&WebseedTask>,
     ) -> Result<Vec<u8>, EngineError> {
-        self.run_op_tls(pool, None, ResponseKind::General, webseed).await
+        self.run_op_tls(pool, None, ResponseKind::General, webseed)
+            .await
     }
 
     pub(super) async fn run_op_tls(
@@ -155,7 +156,6 @@ impl SessionActor {
         }
         self.http(Operation::Metainfo(request, reply), url, headers, None);
     }
-
     pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
         if self.inbox.state.blocks.used_bytes() >= self.wire_pool_ceiling() {
             return None;
@@ -237,7 +237,6 @@ impl SessionActor {
             family,
         );
     }
-
     pub(super) fn http(
         &mut self,
         operation: Operation,
