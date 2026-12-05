@@ -1,5 +1,6 @@
 //! Incremental SHA-1 verify cursor reading `1..=4 MiB` spans through a reusable FD cache.
 
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -172,7 +173,11 @@ impl VerifyCursor {
             };
             match open.get_or_open(tgt.torrent_id.0, fidx, request) {
                 Ok(fd)
-                    if fd.as_file().metadata().ok().map(|m| m.len()) == Some(expected)
+                    if fd
+                        .as_file()
+                        .metadata()
+                        .ok()
+                        .is_some_and(|m| m.len() == expected && m.nlink() > 0)
                         && read_at_all(fd.as_file(), slice, off).is_ok() =>
                 {
                     self.hasher.update(slice);
