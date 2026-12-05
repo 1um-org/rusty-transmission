@@ -4,8 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tr_codec::json::state_files::{encode_queue_json, parse_queue_json};
 
-use crate::disk::ConfinedDir;
-use crate::disk::lock::write_state_atomic;
 use crate::error::EngineError;
 use crate::torrent::TorrentId;
 use crate::torrent::state::{Activity, QueueDirection, queue_direction};
@@ -206,20 +204,6 @@ impl TorrentQueue {
             .map(str::to_owned)
             .collect();
         Ok(encode_queue_json(&names)?)
-    }
-
-    pub fn save_to_dir<'a>(
-        &mut self,
-        dir: &ConfinedDir,
-        name_for: impl FnMut(TorrentId) -> Option<&'a str>,
-    ) -> Result<bool, EngineError> {
-        if !self.dirty {
-            return Ok(false);
-        }
-        let encoded = self.to_json_string(name_for)?;
-        write_state_atomic(dir, QUEUE_FILENAME, encoded.as_bytes(), false)?;
-        self.dirty = false;
-        Ok(true)
     }
 
     pub fn from_json_bytes(bytes: &[u8]) -> Vec<String> {

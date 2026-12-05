@@ -6,14 +6,13 @@ use std::time::Duration;
 use tr_codec::bencode::{BencValue, encode as encode_benc};
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 use tr_codec::metainfo::TorrentMetainfo;
-use tr_codec::resume::{Style, resume_filename};
 
 use super::{TempDir, TestResult, ih, meta};
 use crate::disk::open_files::OpenFiles;
 use crate::error::TorrentError;
 use crate::seams::{ClockMode, ManualClock, PrivacyProfile};
-use crate::torrent::lifecycle::{AddTorrentParams, TorrentLifecycle, read_resume_file};
-use crate::torrent::queue::{QUEUE_FILENAME, QueueConfig};
+use crate::torrent::lifecycle::{AddTorrentParams, TorrentLifecycle};
+use crate::torrent::queue::QueueConfig;
 use crate::torrent::state::Activity;
 use crate::torrent::verify::{
     DEFAULT_VERIFY_SLEEP_MS, VerifyQueue, VerifyRequest, VerifyTarget, VerifyThrottle,
@@ -48,7 +47,7 @@ fn add_p<'a>(tag: u8, m: TorrentMetainfo, res: &'a [u8]) -> AddTorrentParams<'a>
 }
 
 #[test]
-fn legacy_resume_paused_and_shutdown_order() -> TestResult {
+fn legacy_resume_paused_and_verify_gate() -> TestResult {
     let cfg = QueueConfig::default();
     let mut lc = TorrentLifecycle::new(cfg);
     let m1 = meta(1, "alpha", 16_384, &[("a.bin", &[7u8; 20_000])]);
@@ -82,22 +81,6 @@ fn legacy_resume_paused_and_shutdown_order() -> TestResult {
         TorrentState::Running
     );
 
-    for (id, dl) in [(id1, 500), (id2, 9_000)] {
-        if let Some(e) = lc.torrents.get_mut(&id) {
-            e.resume.downloaded = Some(dl);
-            e.flags.mark_dirty(&mut e.torrent);
-        }
-    }
-    let tmp = TempDir::new("shutdown")?;
-    let dir = tmp.dir()?;
-    assert_eq!(
-        lc.shutdown_stop_all(&dir, &dir, Style::Tr5, 1010)?,
-        vec![id2, id1]
-    );
-    assert!(tmp.0.join(QUEUE_FILENAME).exists() && tmp.0.join(resume_filename(&ih(2))).exists());
-    assert!(
-        read_resume_file(&dir, &ih(1), Some("alpha"), PrivacyProfile::UpstreamCompat)?.is_some()
-    );
     Ok(())
 }
 

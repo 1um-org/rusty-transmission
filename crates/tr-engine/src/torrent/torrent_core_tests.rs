@@ -6,13 +6,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tr_codec::InfoHash;
 use tr_codec::crypto::sha1_digest;
 use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
-use tr_codec::resume::Style;
 
 use super::lifecycle::{AddTorrentParams, TorrentLifecycle};
 
 use super::queue::{
-    MAX_QUEUE_POSITION, QUEUE_FILENAME, QueueCandidate, QueueConfig, TorrentQueue,
-    count_queue_free_slots, is_stalled_for_queue, is_stalled_stat,
+    MAX_QUEUE_POSITION, QueueCandidate, QueueConfig, TorrentQueue, count_queue_free_slots,
+    is_stalled_for_queue, is_stalled_stat,
 };
 use super::state::{
     Activity, QueueDirection, TorrentFlags, VerifyState, derive_activity, finish_relocate,
@@ -223,16 +222,14 @@ fn queue_set_pos_moves_stalls_and_queue_json() -> TestResult {
         vec![t2]
     );
 
-    let tmp = TempDir::new("queue")?;
     let nf = |id: TorrentId| match id {
         TorrentId(4) => Some("a.torrent"),
         TorrentId(1) => Some(""),
         TorrentId(3) => Some("b.magnet"),
         _ => None,
     };
-    assert!(q2.save_to_dir(&tmp.dir()?, nf)?);
     assert_eq!(
-        fs::read_to_string(tmp.0.join(QUEUE_FILENAME))?,
+        q2.to_json_string(nf)?,
         "[\n    \"a.torrent\",\n    \"b.magnet\"\n]"
     );
     assert_eq!(
@@ -263,14 +260,15 @@ fn verify_queue_promotion_ctor_paused_and_stop_dirty() -> TestResult {
         lc.torrents.get(&id1).ok_or("id1")?.torrent.state,
         TorrentState::Stopped
     );
-    let tmp = TempDir::new("stop-dirty")?;
-    let dir = tmp.dir()?;
-    lc.save_if_dirty(&dir, &dir, Style::Tr5)?;
+    for e in lc.torrents.values_mut() {
+        e.flags.clear_dirty(&mut e.torrent);
+    }
     lc.stop(id2, 1050, false)?;
     let e2 = lc.torrents.get(&id2).ok_or("id2")?;
     assert_eq!(e2.resume.seconds_downloading, Some(50));
     assert!(e2.torrent.dirty && e2.flags.dirty_resume);
-    assert_eq!(lc.save_if_dirty(&dir, &dir, Style::Tr5)?, 1);
+    let dirty = |e: &&crate::torrent::state::TorrentEntry| e.torrent.dirty || e.flags.dirty_resume;
+    assert_eq!(lc.torrents.values().filter(dirty).count(), 1);
 
     let _ = (lc.request_verify(id1, 1060)?, lc.request_verify(id2, 1061)?);
     let e1 = lc.torrents.get(&id1).ok_or("id1")?;

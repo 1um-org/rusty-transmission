@@ -5,16 +5,16 @@ use std::io;
 use std::time::Duration;
 use tokio::time::Instant;
 use tr_codec::bencode::{self, BencValue};
-use tr_codec::compat::Style;
 use tr_codec::crypto::sha1_digest;
 use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
 use tr_codec::resume::{ResumeShape, decode, legacy_resume_filename, resume_filename};
 use tr_engine::net::{FamilyPolicy, udp_mux::UdpTx};
 use tr_engine::peer::utp::Mux;
 use tr_engine::session::init::StartupState;
+use tr_engine::session::shutdown::{ShutdownIo, close_session};
 use tr_engine::session::timers::{SAVE_INTERVAL, SessionTimers};
 use tr_engine::torrent::TorrentState;
-use tr_engine::{EngineSeams, RngMode};
+use tr_engine::{EngineSeams, RngMode, acquire_config_lock};
 
 use super::{Fixture, TestResult};
 
@@ -93,23 +93,26 @@ fn legacy_status_zero_uses_paused_and_missing_blocks_reloads_cleanly() -> TestRe
             .save
     );
     assert!(timer.advance(origin + SAVE_INTERVAL, &mut mux)?.save);
-    assert_eq!(
-        state
-            .torrents
-            .save_if_dirty(&state.dirs.config, &state.dirs.resume, Style::Tr5)?,
-        2
-    );
     assert!(
         !timer
             .advance(origin + Duration::from_secs(361), &mut mux)?
             .save
     );
-    assert_eq!(
-        state
-            .torrents
-            .save_if_dirty(&state.dirs.config, &state.dirs.resume, Style::Tr5)?,
-        0
-    );
+    let lock = acquire_config_lock(&config.config_dir)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let report = runtime.block_on(close_session(
+        state,
+        &config,
+        &seams,
+        &lock,
+        ShutdownIo::default(),
+        deadline,
+        |_| async {},
+    ));
+    assert_eq!(report.torrents_saved, 2);
     let shape = ResumeShape {
         file_sizes: &[4],
         piece_count: 1,
