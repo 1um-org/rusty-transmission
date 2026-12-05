@@ -33,38 +33,17 @@ impl MagnetDownload {
                 "magnet is missing its v1 info hash".into(),
             ));
         }
-        // The metadata buffer is allocated on first use, not on a peer's size claim.
-        Ok(Self {
-            magnet,
-            size: metadata_size,
-            download: None,
-            armed: true,
-            finished: false,
-        })
+        Ok(Self { magnet, size: metadata_size, download: None, armed: true, finished: false })
     }
 
     fn ensure(&mut self) -> Result<&mut MetadataDownload, TorrentError> {
-        if !self.armed {
-            return Err(inactive());
-        }
+        if !self.armed { return Err(inactive()); }
         if self.download.is_none() {
             self.download = Some(MetadataDownload::new(self.size).map_err(invalid)?);
         }
         self.download.as_mut().ok_or_else(inactive)
     }
 
-    /// Re-arms with a different peer-announced size (e.g. after a bad-size hash failure).
-    pub fn restart(&mut self, metadata_size: usize) -> Result<(), TorrentError> {
-        if !is_valid_metadata_size(metadata_size) {
-            return Err(TorrentError::InvalidMetadata(format!(
-                "metadata size {metadata_size} is outside 1..={MAX_METADATA_SIZE}"
-            )));
-        }
-        (self.size, self.download, self.armed, self.finished) = (metadata_size, None, true, false);
-        Ok(())
-    }
-
-    /// Uses the codec's upstream three-second repeat window.
     pub fn next_request(&mut self, now_unix: i64) -> Option<usize> {
         self.ensure().ok()?.next_request(now_unix)
     }
@@ -75,17 +54,18 @@ impl MagnetDownload {
     }
 
     pub fn percent(&self) -> f64 {
-        if self.finished {
-            1.0
-        } else {
-            self.download
-                .as_ref()
-                .map_or(0.0, MetadataDownload::percent)
-        }
+        if self.finished { 1.0 } else { self.download.as_ref().map_or(0.0, MetadataDownload::percent) }
     }
 
     pub fn reset(&mut self) -> Result<(), TorrentError> {
-        self.restart(self.size)
+        if !is_valid_metadata_size(self.size) {
+            return Err(TorrentError::InvalidMetadata(format!(
+                "metadata size {} is outside 1..={MAX_METADATA_SIZE}",
+                self.size
+            )));
+        }
+        (self.download, self.armed, self.finished) = (None, true, false);
+        Ok(())
     }
 
     pub fn abort(&mut self) {
@@ -94,7 +74,6 @@ impl MagnetDownload {
         self.finished = false;
     }
 
-    /// Installs metadata only after the new torrent file has been published.
     pub fn finish(
         &mut self,
         entry: &mut TorrentEntry,
@@ -142,7 +121,6 @@ impl MagnetDownload {
     }
 }
 
-/// Slices a single BEP 9 metadata piece from persisted `.torrent` bytes.
 pub fn metadata_piece<'a>(
     torrent_bytes: &'a [u8],
     metainfo: &TorrentMetainfo,
@@ -157,7 +135,6 @@ fn finalize(
 ) -> Result<(Vec<u8>, TorrentMetainfo), TorrentError> {
     let hash = magnet.info_hash.ok_or_else(inactive)?;
     let (mut torrent, mut parsed) = download.finalize_torrent(&hash, magnet).map_err(invalid)?;
-    // The info hash covers the peer's exact bytes, including dictionary key order.
     let start = parsed.info_dict_offset;
     let end = start
         .checked_add(parsed.info_dict_size)
@@ -204,10 +181,11 @@ mod tests {
         assert!(dl.download.is_none());
         assert_eq!(dl.next_request(10), Some(0));
         assert!(dl.download.is_some());
-        dl.restart(100)?;
+        dl.reset()?;
         assert!(dl.download.is_none() && dl.percent() == 0.0);
         assert_eq!(dl.next_request(20), Some(0));
-        assert!(dl.restart(0).is_err());
+        dl.size = 0;
+        assert!(dl.reset().is_err());
         Ok(())
     }
 }

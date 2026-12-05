@@ -29,13 +29,7 @@ pub(in crate::session) fn resolve_layout(
 ) -> Result<ReadyLayout, EngineError> {
     let (root_path, l, any_found) = resolve_with_root(spec, profile)?;
     let (file_pieces, paths, preallocation) = (l.file_pieces, l.paths, l.preallocation);
-    Ok(ReadyLayout {
-        root_path,
-        file_pieces,
-        paths,
-        preallocation,
-        any_found,
-    })
+    Ok(ReadyLayout { root_path, file_pieces, paths, preallocation, any_found })
 }
 
 pub(in crate::session) fn open_layout_checked(
@@ -58,46 +52,27 @@ fn resolve_with_root(
         },
         None => None,
     };
-    let (rp, root) = match dl {
-        Some((dp, fd)) if has_any(&fd, &spec.paths, &probe, profile)? => (dp, fd),
-        _ => (
-            spec.base.clone(),
-            ConfinedDir::open_root(&spec.base, profile)?,
-        ),
-    };
-    let mut any_found = false;
-    let mut paths = Vec::with_capacity(spec.paths.len());
-    for p in spec.paths {
-        match probe(&root, &p) {
-            Ok(Some(found)) => {
-                any_found = true;
-                paths.push(found);
+    let (rp, root, any_found, paths) = match dl {
+        Some((dp, fd)) => {
+            let (paths, any) = probe_paths(&fd, &spec.paths, &probe, profile)?;
+            if any { (dp, fd, true, paths) } else {
+                let root = ConfinedDir::open_root(&spec.base, profile)?;
+                let (paths, any) = probe_paths(&root, &spec.paths, &probe, profile)?;
+                (spec.base.clone(), root, any, paths)
             }
-            Ok(None) => paths.push(p),
-            Err(TorrentError::Storage(EngineError::PathEscape(_)))
-                if is_plain_dir(&root, &p, profile) =>
-            {
-                paths.push(p)
-            }
-            Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
-            Err(_) => paths.push(p),
         }
-    }
-    let layout = CacheLayout {
-        root,
-        file_pieces: spec.pieces,
-        paths,
-        preallocation: Default::default(),
+        None => {
+            let root = ConfinedDir::open_root(&spec.base, profile)?;
+            let (paths, any) = probe_paths(&root, &spec.paths, &probe, profile)?;
+            (spec.base.clone(), root, any, paths)
+        }
     };
+    let layout = CacheLayout { root, file_pieces: spec.pieces, paths, preallocation: Default::default() };
     Ok((rp, layout, any_found))
 }
 
 fn is_fatal(e: &EngineError) -> bool {
-    match e {
-        EngineError::PathEscape(_) => true,
-        EngineError::Io(io) => io.kind() == std::io::ErrorKind::PermissionDenied,
-        _ => false,
-    }
+    matches!(e, EngineError::PathEscape(_) | EngineError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
 fn is_fatal_torrent(e: &TorrentError) -> bool {
@@ -111,44 +86,35 @@ fn fatal_error(e: TorrentError) -> EngineError {
     }
 }
 
-type Probe<'a> = dyn Fn(&ConfinedDir, &PathBuf) -> Result<Option<PathBuf>, TorrentError> + 'a;
-
-fn has_any(
+fn probe_paths(
     dir: &ConfinedDir,
-    paths: &[PathBuf],
-    probe: &Probe<'_>,
+    spec_paths: &[PathBuf],
+    probe: &impl Fn(&ConfinedDir, &PathBuf) -> Result<Option<PathBuf>, TorrentError>,
     profile: PrivacyProfile,
-) -> Result<bool, EngineError> {
-    for p in paths {
+) -> Result<(Vec<PathBuf>, bool), EngineError> {
+    let mut any_found = false;
+    let mut paths = Vec::with_capacity(spec_paths.len());
+    for p in spec_paths {
         match probe(dir, p) {
-            Ok(Some(_)) => return Ok(true),
-            Err(TorrentError::Storage(EngineError::PathEscape(_)))
-                if is_plain_dir(dir, p, profile) => {}
+            Ok(Some(found)) => { any_found = true; paths.push(found); }
+            Ok(None) => paths.push(p.clone()),
+            Err(TorrentError::Storage(EngineError::PathEscape(_))) if is_plain_dir(dir, p, profile) => paths.push(p.clone()),
             Err(e) if is_fatal_torrent(&e) => return Err(fatal_error(e)),
-            _ => {}
+            Err(_) => paths.push(p.clone()),
         }
     }
-    Ok(false)
+    Ok((paths, any_found))
 }
 
-/// True when `p` inside `dir` is a plain (non-symlink) directory.
 fn is_plain_dir(dir: &ConfinedDir, p: &Path, profile: PrivacyProfile) -> bool {
-    let mut cur = match dir.try_clone() {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
+    let mut cur = match dir.try_clone() { Ok(c) => c, Err(_) => return false };
     let mut it = p.components().peekable();
     while let Some(c) = it.next() {
         let name = c.as_os_str();
         if it.peek().is_some() {
-            cur = match cur.open_subdir(name, profile) {
-                Ok(n) => n,
-                Err(_) => return false,
-            };
+            cur = match cur.open_subdir(name, profile) { Ok(n) => n, Err(_) => return false };
         } else {
-            return cur
-                .stat_entry(name, false)
-                .is_ok_and(|st| SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR);
+            return cur.stat_entry(name, false).is_ok_and(|st| SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR);
         }
     }
     false
