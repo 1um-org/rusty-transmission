@@ -1,6 +1,6 @@
 //! Bandwidth limit rounds and whole-tick sampling for each daemon.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -10,6 +10,8 @@ use super::runtime::Swarm;
 use super::transfer::entry;
 use super::{Data, Result, ensure, fail};
 use Node::{Product1 as P1, Reference1 as R1, Reference2 as R2};
+#[path = "swarm_rate_sample.rs"]
+mod rate_sample;
 
 type Pair = (&'static [Node], &'static [Node]);
 
@@ -129,8 +131,21 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
     } else {
         (round.leechers, "downloaded_ever")
     };
+    let remote_nodes = if kind == Kind::SpeedUp {
+        round.leechers
+    } else {
+        round.seeders
+    };
+    let peer_ips: Vec<_> = if remote_nodes.len() == 2 {
+        remote_nodes
+            .iter()
+            .map(|node| node.ip(swarm.subnet))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for &node in nodes {
-        // Measure the unchanged workload after a real daemon restart; no limits are reapplied.
+        assert_rate(swarm, node, data, field, limit.expected, &peer_ips)?;
         swarm.stop(node)?;
         swarm.start(node)?;
         let mut baseline = None;
@@ -142,7 +157,7 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             let connected = row
                 .get("peers_connected")
                 .and_then(Value::as_u64)
-                .is_some_and(|peers| peers > 0);
+                .is_some_and(|peers| peers >= peer_ips.len().max(1) as u64);
             let bytes = row
                 .get(field)
                 .and_then(Value::as_u64)
@@ -150,80 +165,43 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             let start = *baseline.get_or_insert(bytes);
             Ok(connected && bytes > start)
         })?;
-        let reply = swarm.rpc(
-            node,
-            "swarm_measure",
-            &json!({"hash":data.hash,"field":field}),
-        )?;
-        let rate = reply
-            .as_f64()
-            .ok_or_else(|| fail("rate was not measured"))?;
-        let expected = f64::from(limit.expected) * 1000.0;
-        ensure(
-            (expected * 0.95..=expected * 1.05).contains(&rate),
-            format!(
-                "{}: {rate:.0} B/s, expected {expected:.0} B/s",
-                node.service()
-            ),
-        )?;
+        assert_rate(swarm, node, data, field, limit.expected, &peer_ips)?;
     }
     Ok(())
 }
 
+fn assert_rate(
+    swarm: &Swarm,
+    node: Node,
+    data: &Data,
+    field: &str,
+    expected: u32,
+    peer_ips: &[String],
+) -> Result<()> {
+    let mut params = json!({"hash":data.hash,"field":field});
+    if !peer_ips.is_empty() {
+        params["peer_ips"] = json!(peer_ips);
+    }
+    let reply = swarm.rpc(node, "swarm_measure", &params)?;
+    let rate = reply
+        .as_f64()
+        .ok_or_else(|| fail("rate was not measured"))?;
+    let expected = f64::from(expected) * 1000.0;
+    ensure(
+        (expected * 0.95..=expected * 1.05).contains(&rate),
+        format!(
+            "{}: {rate:.0} B/s, expected {expected:.0} B/s",
+            node.service()
+        ),
+    )
+}
+
 pub(super) async fn fixture_rpc(mut rpc: Rpc, method: &str, params: &Value) -> Result<Value> {
     if method == "swarm_measure" {
-        sample(&mut rpc, params).await
+        rate_sample::sample(&mut rpc, params).await
     } else {
         rpc.call(method, params).await
     }
-}
-
-async fn sample(rpc: &mut Rpc, params: &Value) -> Result<Value> {
-    let hash = params
-        .get("hash")
-        .and_then(Value::as_str)
-        .ok_or_else(|| fail("missing rate torrent"))?;
-    let field = params
-        .get("field")
-        .and_then(Value::as_str)
-        .filter(|name| matches!(*name, "uploaded_ever" | "downloaded_ever"))
-        .ok_or_else(|| fail("invalid rate counter"))?;
-    let args = json!({"ids":[hash],"fields":[field,"percent_done"]});
-    tokio::time::sleep(Duration::from_secs(4)).await;
-    let start = Instant::now();
-    let mut samples = Vec::new();
-    loop {
-        let stats = rpc.call("torrent_get", &args).await?;
-        let torrent = stats
-            .pointer("/torrents/0")
-            .ok_or_else(|| fail("rate torrent not found"))?;
-        ensure(
-            torrent
-                .get("percent_done")
-                .and_then(Value::as_f64)
-                .is_some_and(|value| value < 1.0)
-                || field == "uploaded_ever",
-            "transfer completed before rate measurement",
-        )?;
-        let bytes = torrent
-            .get(field)
-            .and_then(Value::as_u64)
-            .ok_or_else(|| fail("invalid rate counter"))?;
-        samples.push((start.elapsed().as_secs_f64(), bytes));
-        if start.elapsed() >= Duration::from_secs(8) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    Ok(json!(tick_aligned(&samples).ok_or_else(|| {
-        let first = samples.first().copied().unwrap_or((0.0, 0));
-        let last = samples.last().copied().unwrap_or((0.0, 0));
-        let edges = collect_edges(&samples);
-        fail(format!(
-            "bandwidth window contained no aligned 500 ms ticks (n={}, first={first:?}, last={last:?}, edges={edges:?})",
-            samples.len()
-        ))
-    })?))
 }
 
 fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64)> {
