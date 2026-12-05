@@ -200,6 +200,10 @@ fn sanitize(input: &str) -> String {
         "rpc password",
         "password:",
         "password=",
+        "passkey",
+        "secret",
+        "proxy_url",
+        "proxy-url",
     ]
     .iter()
     .any(|name| lower.contains(name))
@@ -213,11 +217,16 @@ fn sanitize(input: &str) -> String {
     }
 
     let mut safe = String::with_capacity(text.len());
+    let wrap = |c: char| matches!(c, '\'' | '"' | '(' | ')' | ',' | ';' | '[' | ']' | '.');
     for token in text.split_inclusive(char::is_whitespace) {
-        if token.contains("://") {
-            let url = token.trim_end_matches(char::is_whitespace);
+        let trimmed = token.trim_end_matches(char::is_whitespace);
+        if trimmed.contains("://") {
+            let core = trimmed.trim_start_matches(wrap);
+            let url = core.trim_end_matches(wrap);
+            safe.push_str(trimmed.strip_suffix(core).unwrap_or(""));
             safe.push_str(&tracker_log_name(url));
-            safe.push_str(token.get(url.len()..).map_or("", |space| space));
+            safe.push_str(core.strip_prefix(url).unwrap_or(""));
+            safe.push_str(token.strip_prefix(trimmed).unwrap_or(""));
         } else {
             safe.push_str(token);
         }
@@ -240,5 +249,25 @@ fn skip_control_string(chars: &mut std::str::Chars<'_>) {
             break;
         }
         escape = ch == '\x1b';
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Level, LevelFilter, Log, LogRing, Record};
+    #[test]
+    fn redacts_passkey_secret_proxy_url_and_trims_wrapped_urls() {
+        let ring = LogRing::default();
+        ring.set_queue_enabled(true);
+        ring.set_level(LevelFilter::Info);
+        for (msg, want) in [
+            ("'https://t.test/secretpasskey/announce'", "[redacted]"),
+            ("proxy_url=socks5h://u:p@127.0.0.1:9050", "[redacted]"),
+            ("PROXY-URL: http://u:p@127.0.0.1:8080", "[redacted]"),
+            ("tracker ('https://u:p@t.test:8080/p').", "tracker ('https://t.test:8080')."),
+        ] {
+            ring.log(&Record::builder().level(Level::Info).args(format_args!("{msg}")).build());
+            assert_eq!(ring.drain().into_iter().map(|e| e.message).collect::<Vec<_>>(), [want]);
+        }
     }
 }

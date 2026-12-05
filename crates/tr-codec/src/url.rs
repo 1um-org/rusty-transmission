@@ -184,28 +184,24 @@ pub fn tracker_log_name(url: &str) -> String {
         .collect();
     let clean = clean.trim_matches(' ');
     let no_frag = clean.split_once('#').map_or(clean, |(before, _)| before);
-    let no_query = no_frag
-        .split_once('?')
-        .map_or(no_frag, |(before, _)| before);
-    let Some((scheme, after_scheme)) = no_query.split_once("://") else {
+    let no_query = no_frag.split_once('?').map_or(no_frag, |(b, _)| b);
+    let Some((raw_scheme, after_scheme)) = no_query.split_once("://") else {
         return "<redacted-url>".into();
     };
-    if scheme.is_empty() {
+    let scheme = raw_scheme.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+    let valid_scheme = scheme
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+    if scheme.is_empty() || !valid_scheme {
         return "<redacted-url>".into();
     }
 
-    let (authority, path_tail) = match after_scheme.find('/') {
-        Some(idx) => (
-            after_scheme.get(..idx).unwrap_or_default(),
-            after_scheme.get(idx..).unwrap_or_default(),
-        ),
-        None => (after_scheme, ""),
-    };
+    let authority = after_scheme.split_once('/').map_or(after_scheme, |(a, _)| a);
     let cleaned_authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     if cleaned_authority.is_empty() {
         return "<redacted-url>".into();
     }
-    format!("{scheme}://{cleaned_authority}{path_tail}")
+    format!("{scheme}://{cleaned_authority}")
 }
 
 pub fn query_entries(query: &str) -> Vec<(&str, &str)> {
@@ -259,4 +255,19 @@ pub fn percent_encode(input: &[u8], escape_reserved: bool) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tracker_log_name;
+
+    #[test]
+    fn tracker_log_name_drops_path_tail_and_cleans_scheme() {
+        let out = tracker_log_name("https://u:p@t.test:8080/secretpasskey/announce?passkey=x");
+        assert_eq!(out, "https://t.test:8080");
+        assert!(!out.contains("secret") && !out.contains("passkey"));
+        assert_eq!(tracker_log_name("'https://u:p@t.test/secret"), "https://t.test");
+        assert_eq!(tracker_log_name("123://t.test/secret"), "<redacted-url>");
+        assert_eq!(tracker_log_name("bad scheme://t.test/secret"), "<redacted-url>");
+    }
 }
