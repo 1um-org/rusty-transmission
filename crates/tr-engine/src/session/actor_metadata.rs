@@ -187,11 +187,6 @@ impl SessionActor {
         mgr.set_torrent_state(key.torrent, true, done);
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);
-        ann.queue_event(
-            key.hash,
-            crate::discovery::announcer::AnnounceEvent::Started,
-            now,
-        );
         self.prepare_layout(key.torrent);
         self.verify_installed(key.torrent, now);
         self.publish(torrent_changed(key.torrent));

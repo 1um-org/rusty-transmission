@@ -197,7 +197,7 @@ impl SessionActor {
         }
         let extensions = LtepExtIds {
             ut_pex: Some(1),
-            ut_metadata: Some(2),
+            ut_metadata: Some(tr_codec::wire::UT_METADATA_ID),
             ut_holepunch: None,
         };
         let handshake = LtepHandshake {
