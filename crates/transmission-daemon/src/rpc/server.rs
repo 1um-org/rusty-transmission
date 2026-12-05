@@ -19,7 +19,9 @@ use crate::DaemonError;
 use crate::rpc::codec::{self, HttpResponse};
 use crate::rpc::dispatch;
 use crate::rpc::gate::{Gate, RequestPeer};
-use crate::rpc::{AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed};
+use crate::rpc::{
+    AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, validate_unix_path,
+};
 
 mod bind;
 #[cfg(test)]
@@ -90,15 +92,21 @@ fn release(per_ip: &mut BTreeMap<IpAddr, usize>, ip: IpAddr) {
 
 /// Accept errors that must not kill the daemon (fd exhaustion, aborted handshakes).
 pub(super) fn is_transient_accept(error: &io::Error) -> bool {
-    const EMFILE: i32 = 24;
-    const ENFILE: i32 = 23;
-    matches!(
-        error.kind(),
-        io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::WouldBlock
-            | io::ErrorKind::Interrupted
-    ) || matches!(error.raw_os_error(), Some(EMFILE | ENFILE))
+    use io::ErrorKind::{ConnectionAborted, ConnectionReset, Interrupted, WouldBlock};
+    use nix::errno::Errno::{
+        self, ECONNREFUSED, EHOSTDOWN, EHOSTUNREACH, EMFILE, ENETDOWN, ENETUNREACH, ENFILE,
+        ENOPROTOOPT, EOPNOTSUPP, EPERM, EPROTO,
+    };
+    matches!(error.kind(), ConnectionAborted | ConnectionReset | WouldBlock | Interrupted)
+        || match error.raw_os_error().map(Errno::from_raw) {
+            Some(
+                EMFILE | ENFILE | EPROTO | ENETDOWN | ENOPROTOOPT | EHOSTDOWN | EHOSTUNREACH
+                | EOPNOTSUPP | ENETUNREACH | EPERM | ECONNREFUSED,
+            ) => true,
+            #[cfg(target_os = "linux")]
+            Some(Errno::ENONET) => true,
+            _ => false,
+        }
 }
 
 impl BoundRpcServer {
@@ -189,10 +197,7 @@ impl Listener {
         match target {
             RpcBind::Tcp(addr) => Ok(Self::Tcp(bind_tcp(*addr).map_err(DaemonError::BindFailed)?)),
             RpcBind::Unix(path) => {
-                let address = path.as_os_str().as_encoded_bytes();
-                if !path.is_absolute() || address.len() >= 108 || address.contains(&0) {
-                    return Err(bind_failed("invalid Unix RPC socket path"));
-                }
+                validate_unix_path(path)?;
                 bind_unix(path, mode).map_err(DaemonError::BindFailed)
             }
         }

@@ -35,7 +35,7 @@ impl AntiBruteForce {
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 use tokio::sync::watch;
@@ -53,11 +53,8 @@ pub enum RpcBind {
 impl RpcBind {
     pub fn parse(input: &str, port: u16) -> Result<Self, DaemonError> {
         if let Some(path) = input.strip_prefix("unix:") {
-            let bytes = path.as_bytes();
             let path = PathBuf::from(path);
-            if !path.is_absolute() || bytes.len() >= 108 || bytes.contains(&0) {
-                return Err(bind_failed("invalid Unix RPC socket path"));
-            }
+            validate_unix_path(&path)?;
             return Ok(Self::Unix(path));
         }
         let ip = input
@@ -142,7 +139,15 @@ impl RpcSettings {
     }
 }
 
-fn normalize_url(input: &str) -> Result<String, DaemonError> {
+pub(crate) fn validate_unix_path(path: &Path) -> Result<(), DaemonError> {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    if !path.is_absolute() || bytes.len() >= 108 || bytes.contains(&0) {
+        return Err(bind_failed("invalid Unix RPC socket path"));
+    }
+    Ok(())
+}
+
+pub(crate) fn normalize_url(input: &str) -> Result<String, DaemonError> {
     let inner = input.trim_matches('/');
     let normalized = if inner.is_empty() {
         "/".to_owned()

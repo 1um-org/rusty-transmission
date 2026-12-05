@@ -1,15 +1,6 @@
 use serde_json::Value;
-use tr_engine::TorrentAction;
 
-use super::{Args, MethodCtx, RpcError, invalid, torrent_ops};
-
-pub(super) async fn move_queue(
-    ctx: &MethodCtx,
-    args: Args,
-    action: TorrentAction,
-) -> Result<Value, RpcError> {
-    torrent_ops::action(ctx, args, action).await
-}
+use super::{Args, MethodCtx, RpcError, invalid};
 
 pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> {
     let mut names = Vec::new();
