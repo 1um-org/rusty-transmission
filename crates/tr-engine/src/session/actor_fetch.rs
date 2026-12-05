@@ -78,7 +78,6 @@ pub(super) struct FetchJob {
     pub(super) now: i64,
     pub(super) kind: ResponseKind,
 }
-
 impl FetchJob {
     pub(super) async fn run_op(
         self,
@@ -190,7 +189,6 @@ impl SessionActor {
             }
         }
     }
-
     pub(super) fn update_blocklist(&mut self, reply: Reply<Value>) {
         let raw = &self.inbox.config.raw_settings;
         let url = raw
