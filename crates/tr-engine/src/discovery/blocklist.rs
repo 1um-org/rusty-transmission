@@ -52,6 +52,21 @@ impl Blocklist {
         &self.ranges
     }
 
+    pub fn from_merged_ranges(enabled: bool, mut ranges: Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>) -> Self {
+        let mut codec_ranges: Vec<Range> = ranges
+            .into_iter()
+            .map(|(first, second)| Range {
+                first: CodecIp::V4(first.octets()),
+                second: CodecIp::V4(second.octets()),
+            })
+            .collect();
+        tr_codec::blocklist::merge_ranges(&mut codec_ranges);
+        Self {
+            enabled,
+            ranges: codec_ranges,
+        }
+    }
+
     pub fn encode_v3(&self) -> Vec<u8> {
         encode_v3(&self.ranges)
     }

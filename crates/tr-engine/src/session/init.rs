@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nix::dir::Dir;
 use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
-use tr_codec::blocklist::{encode_v3, merge_ranges};
+use tr_codec::blocklist::merge_ranges;
 use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::parse_settings;
@@ -164,7 +164,6 @@ pub(super) fn load_blocklist(
     cfg: &EngineConfig,
 ) -> Result<Blocklist, EngineError> {
     let enabled = settings::flag(&cfg.raw_settings, "blocklist_enabled", false);
-    let mut result = Blocklist::new(enabled);
     let mut ranges = Vec::new();
     for path in names(dir)? {
         if path.extension().and_then(OsStr::to_str) == Some("tmp") {
@@ -185,15 +184,15 @@ pub(super) fn load_blocklist(
         if let Some(bytes) = bytes {
             let mut part = Blocklist::new(enabled);
             if part.reload(&bytes).is_ok() {
-                ranges.extend_from_slice(part.ranges());
+                for r in part.ranges() {
+                    if let (CodecIp::V4(a), CodecIp::V4(b)) = (&r.first, &r.second) {
+                        ranges.push((std::net::Ipv4Addr::from(*a), std::net::Ipv4Addr::from(*b)));
+                    }
+                }
             }
         }
     }
-    if !ranges.is_empty() {
-        merge_ranges(&mut ranges);
-        result.reload(&encode_v3(&ranges))?;
-    }
-    Ok(result)
+    Ok(Blocklist::from_merged_ranges(enabled, ranges))
 }
 
 fn names(dir: &ConfinedDir) -> Result<Vec<PathBuf>, EngineError> {
