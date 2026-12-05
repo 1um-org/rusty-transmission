@@ -117,13 +117,13 @@ pub(super) fn reject_empty_settings(directory: &Path) -> Result<(), DaemonError>
     }
 }
 
-/// Validates that `settings.json` exists, is non-empty, and is not a symlink off the reactor.
+/// Validates that `settings.json` exists and is non-empty off the reactor (no symlinks in strict mode).
 pub(super) async fn prepare_reload_fs(
     directory: PathBuf,
     profile: PrivacyProfile,
 ) -> Result<(), DaemonError> {
     BoundRpcServer::run_blocking(move || {
-        let Some(file) = open_settings(&directory, profile, true)? else {
+        let Some(file) = open_settings(&directory, profile, profile.is_strict())? else {
             return Err(EngineError::ConfigCorrupt.into());
         };
         if file.metadata().map_err(EngineError::from)?.len() == 0 {
@@ -180,7 +180,8 @@ mod tests {
         let target = dir.join("real.json");
         std::fs::write(&target, b"{}")?;
         symlink(&target, dir.join("settings.json"))?;
-        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_err());
+        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::VpnStrict).await.is_err());
+        assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_ok());
         std::fs::remove_file(dir.join("settings.json"))?;
         std::fs::write(dir.join("settings.json"), b"{}")?;
         assert!(prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat).await.is_ok());
