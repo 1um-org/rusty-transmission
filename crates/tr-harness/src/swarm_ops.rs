@@ -1,0 +1,61 @@
+//! Bounded parallel operations for independent daemon containers.
+use std::thread;
+
+use serde_json::Value;
+
+use super::matrix::Node;
+use super::runtime::Swarm;
+use super::{Data, Result, fail};
+
+pub(super) type Stage = (Node, Value, bool, Option<String>);
+
+pub(super) fn stage_all(swarm: &Swarm, stages: Vec<Stage>, data: &Data) -> Result<()> {
+    thread::scope(|scope| {
+        let handles: Vec<_> = stages
+            .into_iter()
+            .map(|(node, settings, seed, bootstrap)| {
+                scope.spawn(move || {
+                    swarm.stage(node, settings, seed.then_some(data), bootstrap.as_deref())
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle
+                .join()
+                .map_err(|_| fail("swarm staging worker panicked"))??;
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn start_all(swarm: &Swarm, nodes: &[Node]) -> Result<()> {
+    thread::scope(|scope| {
+        let handles: Vec<_> = nodes
+            .iter()
+            .copied()
+            .map(|node| scope.spawn(move || swarm.start(node)))
+            .collect();
+        for handle in handles {
+            handle
+                .join()
+                .map_err(|_| fail("swarm start worker panicked"))??;
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn stop_all(swarm: &Swarm, nodes: &[Node]) -> Result<()> {
+    thread::scope(|scope| {
+        let handles: Vec<_> = nodes
+            .iter()
+            .copied()
+            .map(|node| scope.spawn(move || swarm.stop(node)))
+            .collect();
+        for handle in handles {
+            handle
+                .join()
+                .map_err(|_| fail("swarm stop worker panicked"))??;
+        }
+        Ok(())
+    })
+}

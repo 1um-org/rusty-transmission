@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Value, json};
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
+use super::transfer_exec::{add, baseline, checked, start};
 use super::{Data, Result, ensure, fail, fixture, rates, storage};
+use serde_json::{Value, json};
 
 pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     let root = std::env::var_os("RUSTY_SHARED_DIR")
@@ -25,9 +26,19 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
             let name = format!("trswarm-{}-{:x}", std::process::id(), stamp.as_nanos());
             let work = root.join(&name);
             fs::create_dir(&work)?;
-            let result = run_round(&name, &work, case, round, index, 0);
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let result = run_round(&name, &work, case, round, index, 0, sender);
             let cleanup = fs::remove_dir_all(&work);
-            result.map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)))?;
+            let result =
+                result.map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
+            let teardown = receiver
+                .recv()
+                .ok()
+                .map(|(_, result)| result)
+                .unwrap_or(Ok(()))
+                .map_err(fail);
+            result?;
+            teardown?;
             cleanup?;
         }
     }
@@ -38,8 +49,23 @@ fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -
     wait(timeout, poll).map_err(|err| fail(format!("{stage}: {err}")))
 }
 
-pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index: usize, subnet: u8) -> Result<()> {
-    let data = Data::create(work, "fixture", case.kind, round.trace, index as u64 + 1, subnet)?;
+pub(super) fn run_round(
+    name: &str,
+    work: &Path,
+    case: Case,
+    round: Round,
+    index: usize,
+    subnet: u8,
+    teardown: super::teardown::SenderTicket,
+) -> Result<()> {
+    let data = Data::create(
+        work,
+        "fixture",
+        case.kind,
+        round.trace,
+        index as u64 + 1,
+        subnet,
+    )?;
     let seeders = if round.trace == Trace::Webseed(false) {
         &[]
     } else {
@@ -47,29 +73,36 @@ pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index
     };
     let nodes: Vec<_> = seeders.iter().chain(round.leechers).copied().collect();
     storage::stage_fixture(work, case, round, subnet)?;
-    let swarm = Swarm::setup(name, work, nodes.iter().copied(), subnet)?;
+    let swarm = Swarm::setup(name, work, nodes.iter().copied(), subnet, teardown)?;
+    let stages: Vec<_> = nodes
+        .iter()
+        .copied()
+        .map(|node| {
+            let seed = seeders.contains(&node);
+            let mut settings = baseline(case.kind, round.trace, seed);
+            storage::configure(case.kind, round.trace, &mut settings, subnet);
+            let bootstrap = match case.kind {
+                Kind::Dht => Some(
+                    (7001..=7012)
+                        .map(|port| format!("{} {port}\n", fixture(subnet)))
+                        .collect::<String>(),
+                ),
+                Kind::DhtDaemons => Some(
+                    nodes
+                        .iter()
+                        .filter(|&&other| other != node)
+                        .map(|other| format!("{} 51413\n", other.ip(subnet)))
+                        .collect(),
+                ),
+                _ => None,
+            };
+            (node, settings, seed, bootstrap)
+        })
+        .collect();
+    super::ops::stage_all(&swarm, stages, &data)?;
+    super::ops::start_all(&swarm, &nodes)?;
     for &node in &nodes {
-        let seed = seeders.contains(&node);
-        let mut settings = baseline(case.kind, round.trace, seed);
-        storage::configure(case.kind, round.trace, &mut settings, subnet);
-        let bootstrap = match case.kind {
-            Kind::Dht => Some(
-                (7001..=7012)
-                    .map(|port| format!("{} {port}\n", fixture(subnet)))
-                    .collect::<String>(),
-            ),
-            Kind::DhtDaemons => Some(
-                nodes
-                    .iter()
-                    .filter(|&&other| other != node)
-                    .map(|other| format!("{} 51413\n", other.ip(subnet)))
-                    .collect(),
-            ),
-            _ => None,
-        };
-        swarm.stage(node, settings, seed.then_some(&data), bootstrap.as_deref())?;
-        swarm.start(node)?;
-        storage::apply_started(&swarm, node, round.trace, seed)?;
+        storage::apply_started(&swarm, node, round.trace, seeders.contains(&node))?;
     }
     for &seed in seeders {
         add(&swarm, seed, &data, false, true)?;
@@ -144,13 +177,9 @@ pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index
         let mut peaks = vec![serde_json::Map::new(); nodes.len()];
         wait_at("leech transfer", Duration::from_secs(250), || {
             let mut all = true;
-            for (&node, peak) in nodes.iter().zip(peaks.iter_mut()) {
-                let row = entry(
-                    &swarm,
-                    node,
-                    &data,
-                    &["have_valid", "total_size", "corrupt_ever", "peers_from"],
-                )?;
+            let replies = swarm.rpc_nodes(&nodes, "torrent_get", &json!({"ids":[data.hash],"fields":["have_valid","total_size","corrupt_ever","peers_from"]}))?;
+            for ((&node, peak), reply) in nodes.iter().zip(peaks.iter_mut()).zip(replies) {
+                let row = reply.pointer("/torrents/0").cloned().unwrap_or(Value::Null);
                 if let Some(pf) = row.get("peers_from").and_then(Value::as_object) {
                     for (k, v) in pf {
                         if let Some(n) = v.as_u64() {
@@ -185,8 +214,11 @@ pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index
                 Kind::Trackers | Kind::Udp | Kind::Utp => Some("from_tracker"),
                 _ => None,
             } {
-                let peak = peaks.get(seeders.len() + position)
-                    .and_then(|row| row.get(field)).and_then(Value::as_u64).unwrap_or(0);
+                let peak = peaks
+                    .get(seeders.len() + position)
+                    .and_then(|row| row.get(field))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
                 json!({ field: peak })
             } else {
                 let row = peaks.get(seeders.len() + position).cloned();
@@ -203,17 +235,8 @@ pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index
             super::rpc::assert_uploaded(&swarm, seed, &data)?;
         }
     }
-    swarm.stop_all()?;
+    super::ops::stop_all(&swarm, &nodes)?;
     swarm.finish()
-}
-
-pub(super) fn entry(swarm: &Swarm, node: Node, data: &Data, fields: &[&str]) -> Result<Value> {
-    let reply = swarm.rpc(
-        node,
-        "torrent_get",
-        &json!({"ids":[data.hash], "fields":fields}),
-    )?;
-    Ok(reply.pointer("/torrents/0").cloned().unwrap_or(Value::Null))
 }
 
 pub(super) fn verify_files(
@@ -223,75 +246,35 @@ pub(super) fn verify_files(
     remote: &str,
     data: &Data,
 ) -> Result<()> {
-    let paths: Vec<_> = data.files.iter().map(|(path, _)| format!("{remote}/{path}")).collect();
+    let paths: Vec<_> = data
+        .files
+        .iter()
+        .map(|(path, _)| format!("{remote}/{path}"))
+        .collect();
     let mut args = vec!["sha256sum", "-z", "--"];
     args.extend(paths.iter().map(String::as_str));
     let output = swarm.exec(node, &args)?;
-    for (record, (path, digest)) in output.split(|byte| *byte == 0).filter(|record| !record.is_empty()).zip(&data.files) {
+    for (record, (path, digest)) in output
+        .split(|byte| *byte == 0)
+        .filter(|record| !record.is_empty())
+        .zip(&data.files)
+    {
         let text = std::str::from_utf8(record).map_err(io::Error::other)?;
         let actual = text.split_whitespace().next().unwrap_or_default();
-        let expected = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-        ensure(actual == expected, format!("{} SHA-256 mismatch for {path}", node.service()))?;
+        let expected = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        ensure(
+            actual == expected,
+            format!("{} SHA-256 mismatch for {path}", node.service()),
+        )?;
     }
-    ensure(output.iter().filter(|byte| **byte == 0).count() == data.files.len(), "sha256sum returned an incomplete file set")?;
-    Ok(())
-}
-
-fn checked(swarm: &Swarm, node: Node, data: &Data, size: Option<u64>) -> Result<bool> {
-    let row = entry(swarm, node, data, &["status", "have_valid"])?;
-    Ok(row.get("status").and_then(Value::as_u64) == Some(0)
-        && size.is_none_or(|size| row.get("have_valid").and_then(Value::as_u64) == Some(size)))
-}
-
-fn add(swarm: &Swarm, node: Node, data: &Data, magnet: bool, paused: bool) -> Result<()> {
-    let source = if magnet {
-        format!(
-            "magnet:?xt=urn:btih:{}&tr=http%3A%2F%2F{}%3A6969%2Fannounce",
-            data.hash
-            , fixture(swarm.subnet)
-        )
-    } else {
-        swarm.push(node, &data.torrent, "/tmp/fixture.torrent")?;
-        "/tmp/fixture.torrent".into()
-    };
-    let reply = swarm.rpc(
-        node,
-        "torrent_add",
-        &json!({"filename":source, "paused":paused,
-        "download_dir":DOWNLOADS, "labels":["swarm"]}),
-    )?;
     ensure(
-        reply
-            .pointer("/torrent_added/hash_string")
-            .or_else(|| reply.pointer("/torrent_duplicate/hash_string"))
-            .and_then(Value::as_str)
-            == Some(data.hash.as_str()),
-        format!("unexpected torrent_add response: {reply}"),
-    )
-}
-
-fn start(swarm: &Swarm, node: Node, data: &Data) -> Result<()> {
-    swarm.rpc(node, "torrent_start", &json!({"ids":[data.hash]}))?;
+        output.iter().filter(|byte| **byte == 0).count() == data.files.len(),
+        "sha256sum returned an incomplete file set",
+    )?;
     Ok(())
 }
 
-fn baseline(kind: Kind, trace: Trace, seed: bool) -> Value {
-    let (transports, encryption) = match trace {
-        Trace::Transport { .. } => (&["tcp"][..], "preferred"),
-        Trace::Encryption {
-            seeder, leecher, ..
-        } => (&["tcp"][..], if seed { seeder } else { leecher }),
-        _ if kind == Kind::Utp => (&["utp"][..], "allowed"),
-        _ => (&["tcp"][..], "allowed"),
-    };
-    json!({
-        "download_dir": DOWNLOADS, "incomplete_dir_enabled":false, "rename_partial_files":true,
-        "watch_dir":"/watch", "watch_dir_enabled":kind == Kind::Watch, "peer_port":51413,
-        "rpc_bind_address":"0.0.0.0", "rpc_whitelist_enabled":false,
-        "rpc_host_whitelist_enabled":false, "rpc_authentication_required":false,
-        "rpc_enabled":true, "preferred_transports":transports, "utp_enabled":transports.contains(&"utp"),
-        "dht_enabled":matches!(kind,Kind::Dht | Kind::DhtDaemons), "lpd_enabled":kind == Kind::Lpd,
-        "pex_enabled":kind == Kind::Pex, "port_forwarding_enabled":false, "encryption":encryption,
-        "speed_limit_up_enabled":seed && matches!(kind,Kind::Limit | Kind::Light | Kind::Pex), "speed_limit_up":if kind == Kind::Pex { 400 } else { 4000 },
-    })
-}
+pub(super) use super::transfer_exec::entry;

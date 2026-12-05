@@ -24,7 +24,12 @@ impl Node {
     }
 
     pub(super) fn ip(self, subnet: u8) -> String {
-        let host = match self { P1 => 20, P2 => 21, R1 => 30, R2 => 31 };
+        let host = match self {
+            P1 => 20,
+            P2 => 21,
+            R1 => 30,
+            R2 => 31,
+        };
         format!("10.202.{subnet}.{host}")
     }
 

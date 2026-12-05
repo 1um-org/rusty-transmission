@@ -1,17 +1,15 @@
 //! Scope Docker operations to a uniquely named internal Compose project.
-use std::ffi::OsStr;
+use super::matrix::Node;
+use super::runtime_util::{WORKER, as_text, checked, copy, docker, subnet_string, validate_worker};
+use super::{Data, Result, ensure, fail, fixture};
+use serde_json::Value;
 use std::fs;
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
-
-use serde_json::Value;
 use tr_codec::compat::{Style, convert_outgoing};
-use super::matrix::Node;
-use super::{Data, Result, ensure, fail, fixture};
-const WORKER: &str = "/tmp/tr-harness";
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
 const STOP: Duration = Duration::from_secs(8);
 pub(super) struct Swarm {
@@ -23,14 +21,15 @@ pub(super) struct Swarm {
     pub(super) subnet: u8,
     daemons: Vec<(Node, String)>,
     finished: bool,
+    teardown: super::teardown::SenderTicket,
 }
-
 impl Swarm {
     pub(super) fn setup(
         name: &str,
         work: &Path,
         nodes: impl IntoIterator<Item = Node>,
         subnet: u8,
+        teardown: super::teardown::SenderTicket,
     ) -> Result<Self> {
         let platform =
             std::env::var("TR_SWARM_HELPER_PLATFORM").unwrap_or_else(|_| "linux/arm64".into());
@@ -58,6 +57,7 @@ impl Swarm {
             subnet,
             daemons: Vec::new(),
             finished: false,
+            teardown,
         };
         let mut services = vec!["fixture"];
         let nodes: Vec<_> = nodes.into_iter().collect();
@@ -85,7 +85,6 @@ impl Swarm {
         docker(&["start", &swarm.fixture])?;
         Ok(swarm)
     }
-
     fn compose(&self) -> Command {
         let mut cmd = Command::new("docker");
         cmd.arg("compose")
@@ -95,12 +94,6 @@ impl Swarm {
             .env("TR_SWARM_HELPER_PLATFORM", &self.platform)
             .env("TR_SWARM_SUBNET", subnet_string(self.subnet));
         cmd
-    }
-
-    fn down(&self) -> io::Result<Output> {
-        self.compose()
-            .args(["down", "--volumes", "--remove-orphans"])
-            .output()
     }
 
     fn id(&self, service: &str) -> Result<String> {
@@ -126,7 +119,7 @@ impl Swarm {
         fs::write(&config, raw)?;
         self.push(node, &config, "/config/settings.json")?;
         if let Some(source) = bootstrap {
-            let path = self.work.join("bootstrap");
+            let path = self.work.join(format!("bootstrap-{}", node.service()));
             fs::write(&path, source)?;
             self.push(node, &path, "/config/dht.bootstrap")?;
         }
@@ -164,6 +157,15 @@ impl Swarm {
             &arg,
         ])?;
         serde_json::from_slice(&val).map_err(|e| io::Error::other(e).into())
+    }
+
+    pub(super) fn rpc_nodes(
+        &self,
+        nodes: &[Node],
+        method: &str,
+        params: &Value,
+    ) -> Result<Vec<Value>> {
+        super::batch::rpc_nodes(&self.fixture, self.subnet, nodes, method, params)
     }
 
     pub(super) fn http(&self, port: u16, path: &str) -> Result<Value> {
@@ -219,25 +221,29 @@ impl Swarm {
         )
     }
 
-    pub(super) fn stop_all(&self) -> Result<()> {
-        for &(node, _) in &self.daemons {
-            self.stop(node)?;
-        }
+    pub(super) fn finish(mut self) -> Result<()> {
+        self.begin_teardown();
         Ok(())
     }
 
-    pub(super) fn finish(mut self) -> Result<()> {
-        checked("compose down", self.down()?)?;
+    fn begin_teardown(&mut self) {
+        if self.finished {
+            return;
+        }
         self.finished = true;
-        Ok(())
+        super::teardown::schedule(
+            self.name.clone(),
+            self.compose_file.clone(),
+            self.platform.clone(),
+            self.subnet,
+            self.teardown.clone(),
+        );
     }
 }
 
 impl Drop for Swarm {
     fn drop(&mut self) {
-        if !self.finished {
-            let _ = self.down();
-        }
+        self.begin_teardown();
     }
 }
 
@@ -251,49 +257,3 @@ pub(super) fn wait(timeout: Duration, mut ready: impl FnMut() -> Result<bool>) -
         thread::sleep(Duration::from_millis(50));
     }
 }
-
-fn copy(source: impl AsRef<OsStr>, destination: impl AsRef<OsStr>) -> Result<()> {
-    let mut cmd = Command::new("docker");
-    cmd.arg("cp").arg(source).arg(destination);
-    checked("docker cp", cmd.output()?)?;
-    Ok(())
-}
-
-fn docker(args: &[&str]) -> Result<Vec<u8>> {
-    checked("docker", Command::new("docker").args(args).output()?)
-}
-
-fn checked(action: &str, output: Output) -> Result<Vec<u8>> {
-    ensure(
-        output.status.success(),
-        format!("{action}: {}", String::from_utf8_lossy(&output.stderr)),
-    )?;
-    Ok(output.stdout)
-}
-
-fn as_text(output: Vec<u8>) -> Result<String> {
-    Ok(String::from_utf8(output)
-        .map_err(io::Error::other)?
-        .trim()
-        .to_owned())
-}
-
-fn subnet_string(subnet: u8) -> String { subnet.to_string() }
-
-fn validate_worker(path: &Path, platform: &str) -> Result<()> {
-    let machine = match platform {
-        "linux/arm64" => 183u16,
-        "linux/amd64" => 62,
-        _ => {
-            return Err(fail(
-                "TR_SWARM_HELPER_PLATFORM must be linux/arm64 or linux/amd64",
-            ));
-        }
-    };
-    let mut header = [0; 20];
-    fs::File::open(path)?.read_exact(&mut header)?;
-    ensure(
-        header.starts_with(b"\x7fELF\x02\x01")
-            && header.get(18..20) == Some(machine.to_le_bytes().as_slice()),
-        "TR_HARNESS_LINUX must point to a Linux ELF tr-harness for the selected helper platform",
-    )}

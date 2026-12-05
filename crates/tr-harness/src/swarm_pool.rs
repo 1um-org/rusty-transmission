@@ -1,8 +1,8 @@
 //! Bounded subnet leases for the expensive swarm matrix.
 
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,52 +34,221 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     pooled.sort_by_key(|(case, round, _)| std::cmp::Reverse(weight(*case, *round)));
     run_pool(&root, &pooled)?;
     for (case, round, index) in solo {
-        run_job(&root, case, round, index, 0)?;
+        let (result, ticket) = run_job(&root, case, round, index, 0);
+        let teardown = ticket
+            .recv()
+            .ok()
+            .map(|(_, result)| result)
+            .unwrap_or(Ok(()))
+            .map_err(fail);
+        result?;
+        teardown?;
     }
     Ok(())
 }
 
+enum PoolEvent {
+    Finished {
+        worker: usize,
+        slot: usize,
+        result: Result<()>,
+        ticket: mpsc::Receiver<super::teardown::Ticket>,
+    },
+    TornDown {
+        slot: usize,
+        result: Option<Result<(), String>>,
+    },
+}
+
 fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
-    let next = AtomicUsize::new(0);
-    let (sender, receive) = mpsc::channel();
+    if jobs.is_empty() {
+        return Ok(());
+    }
     thread::scope(|scope| {
-        for subnet in 1..=4u8 {
-            let next = &next;
-            let sender = sender.clone();
+        let (events, receive) = mpsc::channel();
+        let mut workers = Vec::new();
+        for worker in 0..4 {
+            let (sender, commands) = mpsc::channel();
+            let events = events.clone();
+            let root = root;
             scope.spawn(move || {
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(case, round, job_index)) = jobs.get(index) else {
+                while let Ok(Some((job, slot, subnet))) = commands.recv() {
+                    let (case, round, index) = job;
+                    let outcome = catch_unwind(AssertUnwindSafe(|| {
+                        run_job(root, case, round, index, subnet)
+                    }));
+                    let (result, ticket) = outcome.unwrap_or_else(|_| {
+                        let (_, ticket) = mpsc::channel();
+                        (Err(fail("swarm worker panicked")), ticket)
+                    });
+                    if events
+                        .send(PoolEvent::Finished {
+                            worker,
+                            slot,
+                            result,
+                            ticket,
+                        })
+                        .is_err()
+                    {
                         break;
-                    };
-                    if let Err(error) = run_job(root, case, round, job_index, subnet) {
-                        let _ = sender.send(error);
                     }
                 }
             });
+            workers.push((sender, true));
         }
-        drop(sender);
-    });
-    receive.into_iter().next().map_or(Ok(()), Err)
+        let mut slots: Vec<_> = (1..=8u8)
+            .map(|subnet| (subnet, SlotState::Ready, 0usize))
+            .collect();
+        let mut monitors = Vec::new();
+        let mut next = 0;
+        let mut used = 0;
+        let mut cancelled = false;
+        let mut failure = None;
+        loop {
+            while !cancelled && next < jobs.len() {
+                let Some(worker) = workers.iter().position(|(_, idle)| *idle) else {
+                    break;
+                };
+                let Some(slot) = slots
+                    .iter()
+                    .position(|(_, state, _)| *state == SlotState::Ready)
+                else {
+                    break;
+                };
+                let cost = container_cost(jobs[next].1);
+                if cost > 12 {
+                    cancelled = true;
+                    failure
+                        .get_or_insert_with(|| fail("swarm round exceeds the 12-container budget"));
+                    break;
+                }
+                if used + cost > 12 {
+                    break;
+                }
+                let subnet = slots[slot].0;
+                workers[worker].1 = false;
+                slots[slot].1 = SlotState::Running;
+                slots[slot].2 = cost;
+                used += cost;
+                if workers[worker]
+                    .0
+                    .send(Some((jobs[next], slot, subnet)))
+                    .is_err()
+                {
+                    used -= cost;
+                    slots[slot].1 = SlotState::Poisoned;
+                    cancelled = true;
+                    failure.get_or_insert_with(|| fail("swarm worker exited before dispatch"));
+                    break;
+                }
+                next += 1;
+            }
+            let active = slots
+                .iter()
+                .any(|(_, state, _)| matches!(state, SlotState::Running | SlotState::TearingDown));
+            if !active && (cancelled || next == jobs.len()) {
+                break;
+            }
+            if !active && !cancelled && slots.iter().all(|(_, state, _)| *state != SlotState::Ready)
+            {
+                failure.get_or_insert_with(|| fail("all swarm subnet leases were lost"));
+                break;
+            }
+            let event = receive.recv().map_err(std::io::Error::other)?;
+            match event {
+                PoolEvent::Finished {
+                    worker,
+                    slot,
+                    result,
+                    ticket,
+                } => {
+                    workers[worker].1 = true;
+                    slots[slot].1 = SlotState::TearingDown;
+                    if let Err(error) = result {
+                        cancelled = true;
+                        failure.get_or_insert(error);
+                    }
+                    let events = events.clone();
+                    monitors.push(thread::spawn(move || {
+                        let result = ticket.recv().ok().map(|(_, result)| result);
+                        let _ = events.send(PoolEvent::TornDown { slot, result });
+                    }));
+                }
+                PoolEvent::TornDown { slot, result } => match result {
+                    Some(Ok(())) | None => {
+                        used -= slots[slot].2;
+                        slots[slot].1 = SlotState::Ready;
+                    }
+                    Some(Err(error)) => {
+                        slots[slot].1 = SlotState::Poisoned;
+                        cancelled = true;
+                        failure.get_or_insert_with(|| {
+                            fail(format!("subnet {} teardown failed: {error}", slots[slot].0))
+                        });
+                    }
+                },
+            }
+        }
+        for (sender, _) in &workers {
+            let _ = sender.send(None);
+        }
+        for monitor in monitors {
+            let _ = monitor.join();
+        }
+        failure.map_or(Ok(()), Err)
+    })
 }
 
-fn run_job(root: &Path, case: Case, round: Round, index: usize, subnet: u8) -> Result<()> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(std::io::Error::other)?;
-    let name = format!(
-        "trswarm-{}-{:x}-s{subnet}",
-        std::process::id(),
-        stamp.as_nanos()
-    );
-    let work = root.join(&name);
-    fs::create_dir(&work)?;
-    let result = super::transfer::run_round(&name, &work, case, round, index, subnet)
-        .map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
-    let cleanup = fs::remove_dir_all(&work);
-    result?;
-    cleanup?;
-    Ok(())
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SlotState {
+    Ready,
+    Running,
+    TearingDown,
+    Poisoned,
+}
+
+fn container_cost(round: Round) -> usize {
+    let nodes: Vec<_> = round
+        .seeders
+        .iter()
+        .chain(round.leechers)
+        .copied()
+        .collect();
+    nodes
+        .iter()
+        .enumerate()
+        .filter(|(index, node)| !nodes[..*index].contains(*node))
+        .count()
+        + 1
+}
+
+fn run_job(
+    root: &Path,
+    case: Case,
+    round: Round,
+    index: usize,
+    subnet: u8,
+) -> (Result<()>, mpsc::Receiver<super::teardown::Ticket>) {
+    let (sender, receiver) = mpsc::channel();
+    let result = (|| {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(std::io::Error::other)?;
+        let name = format!(
+            "trswarm-{}-{:x}-s{subnet}",
+            std::process::id(),
+            stamp.as_nanos()
+        );
+        let work = root.join(&name);
+        fs::create_dir(&work)?;
+        let result = super::transfer::run_round(&name, &work, case, round, index, subnet, sender)
+            .map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
+        let cleanup = fs::remove_dir_all(&work);
+        result?;
+        cleanup?;
+        Ok(())
+    })();
+    (result, receiver)
 }
 
 fn weight(case: Case, round: Round) -> usize {
