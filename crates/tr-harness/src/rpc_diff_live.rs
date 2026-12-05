@@ -27,12 +27,12 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    fn create() -> Result<Self, HarnessError> {
+    fn create(profile: Profile, group: usize) -> Result<Self, HarnessError> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(error)?
             .as_nanos();
-        let name = format!("tr-rpc-{}-{nanos}", std::process::id());
+        let name = format!("tr-rpc-{profile:?}-{group}-{}-{nanos}", std::process::id()).to_ascii_lowercase();
         let path = std::env::temp_dir().canonicalize()?.join(&name);
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         if let Err(error) = docker(&["network", "create", "--internal", &name]) {
@@ -251,7 +251,7 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
             .enumerate()
         {
             let name = group.first().map_or("", |c| c.group.as_str());
-            let sandbox = Sandbox::create()?;
+            let sandbox = Sandbox::create(profile, idx)?;
             let left =
                 Container::launch(&sandbox, "ref", idx, (reference, &ref_plat), profile, env)?;
             let right =

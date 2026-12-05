@@ -49,7 +49,7 @@ impl Client {
                         return Ok(());
                     }
                     Ok(response) => return Err(error(format!("RPC startup failed: {response}"))),
-                    Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                    Err(_) => tokio::time::sleep(Duration::from_millis(25)).await,
                 }
             }
         })
