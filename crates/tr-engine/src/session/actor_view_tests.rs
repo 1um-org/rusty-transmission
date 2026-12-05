@@ -30,6 +30,9 @@ use super::actor_view_row::missing_bytes;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
+#[path = "actor_stop_flush_tests.rs"]
+mod stop_flush_tests;
+
 struct Dir(PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {

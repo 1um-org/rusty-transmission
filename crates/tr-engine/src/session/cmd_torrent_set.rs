@@ -93,7 +93,7 @@ impl TorrentCommands<'_> {
     pub(in crate::session) fn set(&mut self, args: &Value) -> Result<TorrentReply, EngineError> {
         let now = self.seams.clock.now_unix();
         let selected = select_ids(self.state, &parse_ids(args.get("ids")), now);
-        self.ensure_idle(&selected)?;
+        self.ensure_not_relocating(&selected)?;
         let labels = labels(args)?;
         let band = args
             .get("bandwidth_priority")
