@@ -14,8 +14,9 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
 - **Identity & perms:** Container runs non-root UID/GID `1000`; mismatched `PUID`/`PGID` fails closed (`exit 1`).
 - **Config precedence:** Defaults <- `settings.json` <- `TR_SETTING_*` / `TRANSMISSION_RPC_*` <- CLI flags;
   syntax-corrupt or 0-byte `settings.json`, out-of-range numerics, or invalid numeric CLI flags fail closed (never
-  silently drop or partially apply); a wrong-typed scalar in `settings.json` warns (naming the key; written to the
-  daemon log at boot and on reload) and falls back to the default, matching `4.1.4`.
+  silently drop or partially apply); a wrong-typed scalar in `settings.json` warns and falls back to the default,
+  matching `4.1.4`; the warning (daemon log at boot and on reload) names the key and the expected/actual types only,
+  never the value.
 - **Single-instance lock:** Contended `/config/lock` fails closed; clean exit releases kernel OFD/flock lock.
   A stale Unix RPC socket left by a killed daemon is reclaimed at boot only if it is a socket nobody listens on.
 - **Hot reload (`SIGHUP`):** Reloads valid `settings.json`, coalesces bursts, rejects 0-byte/corrupt files safely, and
@@ -74,8 +75,9 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   subdirs without touching unrelated user files; a failed remove leaves the torrent announcing normally.
 - **Queue & utility RPC:** `queue-move-{top,up,down,bottom}`, `torrent-verify`, `torrent-reannounce`,
   `group-{set,get}`, `free-space`, `port-test`, `blocklist-update`, `session-close`.
-- **Control during a flush:** `torrent-start`/`torrent-stop`/`torrent-verify`, `queue-move-*` and `torrent-set` are not
-  rejected as busy while a disk flush is in flight; they are still rejected while the torrent is relocating.
+- **Control during a flush:** `torrent-start`/`torrent-stop`, `queue-move-*` and `torrent-set` are not rejected as busy
+  while a disk flush is in flight (still rejected while the torrent is relocating); `torrent-verify` stays strict and
+  is rejected as busy until the flush has landed.
 
 ### 1.5 Bandwidth, Groups & Alt-Speed
 - **Precedence:** Session / alt-speed, group (`honorsSessionLimits`), and per-torrent limits enforce aggregate caps
