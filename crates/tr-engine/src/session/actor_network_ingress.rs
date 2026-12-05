@@ -86,6 +86,12 @@ mod tests {
         );
         assert_eq!(batch, [7, 8]);
         assert_eq!(receiver.try_recv().ok(), Some(9));
+
+        let (sender, receiver) = std::sync::mpsc::channel();
+        assert!(sender.send(11).is_ok());
+        let batch = take_udp_batch(10, || true, || receiver.try_recv().ok());
+        assert_eq!(batch, [10]);
+        assert_eq!(receiver.try_recv().ok(), Some(11));
     }
 }
 
