@@ -81,8 +81,8 @@ impl CompleteMove {
         for path in &self.paths {
             let found = crate::torrent::storage_loc::find_file(source_dir, path, profile)
                 .map_err(|e| EngineError::Io(io::Error::other(e)))?;
-            if found.is_some() {
-                files.push(path.clone());
+            if let Some(found) = found {
+                files.push(found);
             }
         }
         crate::disk::relocate::relocate_files(&crate::disk::relocate::RelocateRequest {
@@ -182,4 +182,38 @@ fn worker_root<'a>(
     }
     dirs.get(path)
         .ok_or_else(|| io::Error::other("missing worker root").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_complete_move_part_files() {
+        let tmp = tempdir().unwrap();
+        let source_root = tmp.path().join("source");
+        let target_root = tmp.path().join("target");
+        std::fs::create_dir_all(&source_root).unwrap();
+        
+        let profile = PrivacyProfile::Permissive;
+        let source_dir = ConfinedDir::open_root(&source_root, profile).unwrap();
+        
+        // Create a .part file in source
+        let part_file_rel = Path::new("f1.part");
+        std::fs::write(source_root.join("f1.part"), b"data").unwrap();
+
+        let complete_move = CompleteMove {
+            info_hash: tr_codec::InfoHash([0; 20]),
+            source_root: source_root.clone(),
+            target_root: target_root.clone(),
+            config_dir: ConfinedDir::open_root(tmp.path(), profile).unwrap(),
+            roots: crate::seams::StorageRoots::new_unvalidated(),
+            paths: vec![PathBuf::from("f1")],
+        };
+
+        let res = complete_move.run(&source_dir, profile);
+        assert!(res.is_ok());
+        assert!(target_root.join("f1").exists() || target_root.join("f1.part").exists());
+    }
 }
