@@ -119,14 +119,35 @@ pub fn run() -> Result<()> {
     let mut transfer_fixture = Fixture::new()?;
     std::thread::scope(|scope| {
         let transfer = scope.spawn(|| transfer::run(&mut transfer_fixture, &image, &platform));
-        credentials(&mut fixture, &image, &platform, &network, &worker)
-            .map_err(|e| fail(format!("credentials: {e}")))?;
-        start_errors(&mut fixture, &image, &platform)
-            .map_err(|e| fail(format!("start_errors: {e}")))?;
-        pinned_settings(&mut fixture, &image, &platform, &network)
-            .map_err(|e| fail(format!("pinned_settings: {e}")))?;
-        transfer.join().map_err(|_| fail("transfer worker panicked"))??;
-        Ok::<_, crate::HarnessError>(())
+        let mut errors = Vec::new();
+        for (name, result) in [
+            (
+                "credentials",
+                credentials(&mut fixture, &image, &platform, &network, &worker),
+            ),
+            (
+                "start_errors",
+                start_errors(&mut fixture, &image, &platform),
+            ),
+            (
+                "pinned_settings",
+                pinned_settings(&mut fixture, &image, &platform, &network),
+            ),
+        ] {
+            if let Err(error) = result {
+                errors.push(format!("{name}: {error}"));
+            }
+        }
+        match transfer.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => errors.push(format!("transfer: {error}")),
+            Err(_) => errors.push("transfer: worker panicked".into()),
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(fail(errors.join("; ")))
+        }
     })?;
     local_selftest()?;
     compose_policy()
