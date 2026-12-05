@@ -47,7 +47,7 @@ pub(crate) fn run_t3(root: &Path, args: &TierArgs, offline: bool) -> Result<(), 
             missing.join(", ")
         ));
     }
-    let mut results = thread::scope(|scope| {
+    let mut results: Vec<Result<(), String>> = thread::scope(|scope| {
         let (coordinator, receiver) = mpsc::channel();
         let mut workers = Vec::new();
         let mut inputs = Vec::new();

@@ -86,7 +86,7 @@ mod base64_codec_tests {
         assert!(base64_decode_strict("").is_err());
         assert!(base64_decode_strict("aGVsbG8 =").is_err()); // space not allowed in strict
 
-        let padded = " aGV sG8= \n";
+        let padded = " aGVs bG8= \n";
         assert_eq!(
             base64_decode_capped(padded, 5).as_deref(),
             Ok(b"hello".as_slice())

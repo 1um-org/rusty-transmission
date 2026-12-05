@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use bytes::{Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use tokio::sync::mpsc::error::TrySendError;
 use tr_codec::CodecError;
 use tr_codec::wire::{
@@ -165,7 +165,7 @@ impl Outbound {
         check_piece_length(block.len())?;
         let mut buf = BytesMut::with_capacity(13 + block.len());
         buf.extend_from_slice(&((9 + block.len()) as u32).to_be_bytes());
-        buf.push(7);
+        buf.put_u8(7);
         buf.extend_from_slice(&index.to_be_bytes());
         buf.extend_from_slice(&offset.to_be_bytes());
         buf.extend_from_slice(block);

@@ -18,7 +18,10 @@ use crate::torrent::peers_stats::{
 use crate::torrent::state::{Activity, TorrentEntry};
 use crate::torrent::{Torrent, TorrentId};
 
-use super::torrent_core_tests::{TempDir, TestResult, meta};
+use super::torrent_core_tests::{TempDir, TestResult, ih, meta};
+use crate::torrent::TorrentState;
+use crate::torrent::lifecycle::{AddTorrentParams, TorrentLifecycle};
+use crate::torrent::queue::QueueConfig;
 
 #[test]
 fn speed_settings_persist_and_zero_limits_block_piece_transfer() -> TestResult {
@@ -230,5 +233,38 @@ fn magnet_download_repeat_window_errors_and_failed_hash_reset() -> TestResult {
     download.finish(&mut entry, &dir)?;
     assert!(entry.torrent.has_metadata());
     assert_eq!(download.percent(), 1.0);
+    Ok(())
+}
+
+#[test]
+fn promote_queued_one_pass_preserves_order_and_limits() -> TestResult {
+    let cfg = QueueConfig {
+        download_queue_size: 1,
+        seed_queue_enabled: true,
+        seed_queue_size: 1,
+        ..QueueConfig::default()
+    };
+    let mut lc = TorrentLifecycle::new(cfg);
+    let add = |tag| AddTorrentParams {
+        info_hash: ih(tag),
+        metainfo: Some(meta(tag, "t", 16_384, &[("a.bin", &[tag; 1024])])),
+        resume_bytes: None,
+        is_new_torrent: false,
+        ctor_paused: Some(false),
+        download_dir: "/dl".into(),
+        incomplete_dir: None,
+        now_unix: 1000,
+        has_local_data_override: Some(true),
+    };
+    let (d1, d2, d3) = (lc.add(add(1))?, lc.add(add(2))?, lc.add(add(3))?);
+    assert!(lc.promote_queued(1001).is_empty());
+    lc.stop(d1, 1002, true)?;
+    lc.queue.move_top(&[d3]);
+    assert_eq!(lc.promote_queued(1003), vec![(d3, ih(3))]);
+    let e2 = lc.torrents.get_mut(&d2).ok_or("d2")?;
+    assert_eq!(e2.torrent.state, TorrentState::Queued);
+    e2.torrent.completed_blocks.set_has_all();
+    assert_eq!(lc.promote_queued(1004), vec![(d2, ih(2))]);
+    assert!(lc.promote_queued(1005).is_empty());
     Ok(())
 }

@@ -94,8 +94,8 @@ fn run_milestone(r: &Path, tag: &str, off: bool) -> Result<usize, String> {
     Ok(ran)
 }
 
-fn join_workers(
-    workers: impl IntoIterator<Item = thread::ScopedJoinHandle<'_, Result<(), String>>>,
+fn join_workers<'a>(
+    workers: impl IntoIterator<Item = thread::ScopedJoinHandle<'a, Result<(), String>>>,
     label: &str,
 ) -> Result<(), String> {
     let mut error = None;

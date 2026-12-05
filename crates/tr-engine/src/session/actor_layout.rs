@@ -4,9 +4,10 @@ use super::{Completion, SessionActor, accepts_wire};
 use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
 use crate::error::EngineError;
 use crate::seams::{EngineSeams, HookInvocation, PrivacyProfile, VERSION, load_local_zone};
+use crate::session::actor::actor_transfer::done::verified_completeness;
 use crate::session::on_io::{ReadyLayout, layout_spec_with, resolve_layout};
 use crate::session::{EngineConfig, EngineEvent, on_peer::effective_peer_limit};
-use crate::torrent::completion::{Completeness, completeness};
+use crate::torrent::completion::Completeness;
 use crate::torrent::state::{TorrentEntry, check_tampered_files, is_complete};
 use crate::torrent::{TorrentId, TorrentState};
 use nix::fcntl::OFlag;
@@ -90,11 +91,13 @@ impl SessionActor {
                 self.sync_peer_dnd(id);
                 if !self.work.pending_move_torrents.contains(&id)
                     && !self.work.retry_moves.contains_key(&id)
+                    && !self.work.pending_pieces.contains_key(&id)
+                    && !self.inbox.state.cache.has_torrent_blocks(id.0)
                     && let Some(e) = self.inbox.state.torrents.torrents.get(&id)
                     && e.resume.done_date.is_none()
                     && e.flags.local_error.is_none()
                     && !matches!(e.torrent.state, TorrentState::Relocating(_))
-                    && completeness(e) != Completeness::Leech
+                    && verified_completeness(e) != Completeness::Leech
                 {
                     self.recheck_after_commit(id, Completeness::Leech, true, None);
                 }

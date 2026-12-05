@@ -132,7 +132,6 @@ impl Rig {
         let input = WireInput {
             entry: &mut self.entry,
             storage: None,
-            metadata: None,
             blocklist: &self.blocklist,
             torrent_dir: &self.dir,
             now_unix: 0,

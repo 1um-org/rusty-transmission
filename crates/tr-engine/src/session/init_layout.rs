@@ -48,10 +48,13 @@ pub(in crate::session) fn open_layout_checked(
     resolve_with_root(spec, profile).map(|(_, layout, _, found)| (layout, found))
 }
 
+type ResolvedLayout = (PathBuf, CacheLayout, Vec<Option<FileStamp>>, bool);
+type ProbeResult = (Vec<PathBuf>, Vec<Option<FileStamp>>, bool);
+
 fn resolve_with_root(
     spec: LayoutSpec,
     profile: PrivacyProfile,
-) -> Result<(PathBuf, CacheLayout, Vec<Option<FileStamp>>, bool), EngineError> {
+) -> Result<ResolvedLayout, EngineError> {
     let dl = match spec.download_dir.as_deref() {
         Some(d) => match ConfinedDir::open_root(d, profile) {
             Ok(f) => Some((d.to_path_buf(), f)),
@@ -87,7 +90,8 @@ fn resolve_with_root(
 }
 
 fn is_fatal(e: &EngineError) -> bool {
-    matches!(e, EngineError::PathEscape(_) | EngineError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied)
+    matches!(e, EngineError::PathEscape(_))
+        || matches!(e, EngineError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
 fn is_fatal_torrent(e: &TorrentError) -> bool {
@@ -124,7 +128,7 @@ fn probe_paths(
     dir: &ConfinedDir,
     spec_paths: &[PathBuf],
     profile: PrivacyProfile,
-) -> Result<(Vec<PathBuf>, Vec<Option<FileStamp>>, bool), EngineError> {
+) -> Result<ProbeResult, EngineError> {
     let mut any_found = false;
     let mut paths = Vec::with_capacity(spec_paths.len());
     let mut stamps = Vec::with_capacity(spec_paths.len());

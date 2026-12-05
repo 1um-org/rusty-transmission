@@ -676,7 +676,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "log",
- "miniz_oxide",
  "nix",
  "serde",
  "serde_json",

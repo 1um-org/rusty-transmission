@@ -17,7 +17,7 @@ use super::{Completion, SessionActor, WORK_CAPACITY};
 use crate::session::io_faults::IoFault;
 
 #[path = "actor_transfer_done.rs"]
-mod done;
+pub(super) mod done;
 #[path = "actor_upload.rs"]
 mod upload;
 

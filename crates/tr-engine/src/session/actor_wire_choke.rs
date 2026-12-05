@@ -99,14 +99,23 @@ impl SessionActor {
         }
     }
 
-    /// Frees a slot for an inbound peer by dropping the longest-idle peer when at a limit.
+    /// Frees a global slot pre-handshake when the global peer limit is reached.
     pub(in crate::session::actor) fn evict_for_inbound(&mut self) {
+        if self.network.manager.total_connected() >= self.network.manager.global_limit {
+            self.evict_for_torrent_inbound(TorrentId(0));
+        }
+    }
+
+    /// Drops the longest-idle (>= 30s) peer on `torrent` (or globally if full) for an inbound peer.
+    pub(in crate::session::actor) fn evict_for_torrent_inbound(&mut self, torrent: TorrentId) {
         let now = self.now_utp();
-        let scores = self.network.book.idle_scores(now);
-        let Some(&(_, torrent, _)) = scores.iter().max_by_key(|s| s.2) else {
-            return;
-        };
-        let idle: Vec<_> = scores.iter().map(|&(id, _, ms)| (id, ms)).collect();
+        let idle: Vec<_> = self
+            .network
+            .book
+            .idle_scores(now)
+            .into_iter()
+            .map(|(id, _, ms)| (id, ms))
+            .collect();
         if let Some(id) = self
             .network
             .manager

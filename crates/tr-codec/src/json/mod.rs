@@ -3,6 +3,7 @@ use crate::CodecError;
 pub mod state_files;
 
 pub type Value = serde_json::Value;
+pub type Map = serde_json::Map<String, Value>;
 
 pub const MAX_JSON_DEPTH: usize = 63;
 

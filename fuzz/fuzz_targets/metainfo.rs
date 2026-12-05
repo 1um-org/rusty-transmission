@@ -23,11 +23,19 @@ fuzz_target!(|input: &[u8]| {
 fn check_raw(data: &[u8]) -> bool {
     let text = String::from_utf8_lossy(data);
     for os_specific in [false, true] {
+        let out = sanitize_subpath(&text, os_specific);
+        if out.starts_with('/')
+            || out.ends_with('/')
+            || sanitize_subpath(&out, os_specific) != out
+        {
+            return false;
+        }
         let parts: Vec<_> = text
+            .trim_matches('/')
             .split('/')
             .map(|part| sanitize_subpath(part, os_specific))
             .collect();
-        if sanitize_subpath(&text, os_specific) != parts.join("/") {
+        if out != parts.join("/").trim_matches('/') {
             return false;
         }
     }

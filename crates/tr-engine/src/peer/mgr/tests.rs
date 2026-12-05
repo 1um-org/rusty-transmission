@@ -173,3 +173,20 @@ fn session_limit_change_keeps_overrides() {
     m.register_torrent(tor, None);
     assert_eq!(limit(&m, tor), Some(5));
 }
+
+#[test]
+fn evict_per_torrent_never_drops_other_swarm_peer() -> R {
+    let (mut m, a, bl) = manager();
+    let b = TorrentId(2);
+    m.register_torrent(a, Some(2));
+    m.register_torrent(b, Some(2));
+    let pa = m.accept_connection(a, sock(1), TransportKind::Tcp, PeerDirection::Outbound, &bl)?;
+    let _pa2 = m.accept_connection(a, sock(2), TransportKind::Tcp, PeerDirection::Outbound, &bl)?;
+    let pb = m.accept_connection(b, sock(3), TransportKind::Tcp, PeerDirection::Outbound, &bl)?;
+    let idle = vec![(pa.id, 60_000), (pb.id, 1_000)];
+    assert_eq!(m.evict_unproductive_peer(b, &idle, 30_000), None);
+    assert_eq!(m.swarm(a).map(|s| s.connected.len()), Some(2));
+    assert_eq!(m.evict_unproductive_peer(a, &idle, 30_000), Some(pa.id));
+    assert_eq!(m.swarm(a).map(|s| s.connected.len()), Some(1));
+    Ok(())
+}

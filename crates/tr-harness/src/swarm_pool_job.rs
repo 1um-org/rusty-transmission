@@ -38,7 +38,7 @@ pub(super) fn run_job<'scope, 'env: 'scope>(
         let work = root.join(&name);
         fs::create_dir(&work)?;
         let result =
-            super::transfer::run_round(&name, &work, case, round, index, subnet, scope, sender)
+            super::transfer::run_round(&name, &work, (case, round, index, subnet), scope, sender)
                 .map_err(|error| fail(format!("{} round {}: {error}", case.name, index + 1)));
         let cleanup = fs::remove_dir_all(&work);
         result?;

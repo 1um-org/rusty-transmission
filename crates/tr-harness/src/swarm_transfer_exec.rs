@@ -1,7 +1,7 @@
 //! RPC operations shared by transfer, storage and verification scenarios.
 use super::matrix::{Kind, Node, Trace};
 use super::runtime::{DOWNLOADS, Swarm};
-use super::{Data, Result, ensure, fail, fixture};
+use super::{Data, Result, ensure, fixture};
 use serde_json::{Value, json};
 
 pub(super) fn entry(

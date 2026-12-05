@@ -54,14 +54,18 @@ fn is_endgame(entry: &TorrentEntry, wanted: &Bitfield, wanted_blocks: u64) -> bo
     true
 }
 
+struct PickSource<'a> {
+    blocks: BlockInfo,
+    completed: &'a Bitfield,
+    avail: &'a Bitfield,
+    own_pieces: &'a PieceIo,
+}
+
 fn pick_requests(
     candidates: &[u32],
     take: usize,
     endgame: bool,
-    blocks: BlockInfo,
-    completed: &Bitfield,
-    avail: &Bitfield,
-    own_pieces: &PieceIo,
+    src: &PickSource<'_>,
     other_pending: impl Fn(&BlockRequest) -> bool,
 ) -> (Option<u32>, Vec<BlockRequest>) {
     let (mut last, mut requests) = (None, Vec::with_capacity(take));
@@ -70,19 +74,19 @@ fn pick_requests(
             if requests.len() >= take {
                 break;
             }
-            let span = blocks.block_span_for_piece(p);
+            let span = src.blocks.block_span_for_piece(p);
             for b in span.begin..span.end {
-                if completed.test(b as usize) {
+                if src.completed.test(b as usize) {
                     continue;
                 }
-                for req in own_pieces.requests_for_block(b) {
+                for req in src.own_pieces.requests_for_block(b) {
                     if requests.len() >= take {
                         break;
                     }
                     let dup = !allow_dup && other_pending(&req);
                     if !dup
-                        && !own_pieces.is_pending(&req)
-                        && avail.test(req.piece as usize)
+                        && !src.own_pieces.is_pending(&req)
+                        && src.avail.test(req.piece as usize)
                         && !requests.contains(&req)
                     {
                         requests.push(req);
@@ -206,16 +210,13 @@ impl SessionActor {
                         .is_some_and(|o| o.pieces.is_pending(req))
             })
         };
-        let (last, requests) = pick_requests(
-            &candidates,
-            take,
-            endgame,
+        let src = PickSource {
             blocks,
-            &entry.torrent.completed_blocks,
+            completed: &entry.torrent.completed_blocks,
             avail,
-            &active.pieces,
-            other_pending,
-        );
+            own_pieces: &active.pieces,
+        };
+        let (last, requests) = pick_requests(&candidates, take, endgame, &src, other_pending);
         if let Some(p) = last {
             *cursor = (p + 1) % pieces;
         }

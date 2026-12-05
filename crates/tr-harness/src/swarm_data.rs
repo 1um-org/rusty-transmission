@@ -11,7 +11,7 @@ use super::{Result, fail, fixture};
 
 const MIB: usize = 1024 * 1024;
 
-pub(super) struct Data {
+pub struct Data {
     pub torrent: PathBuf,
     pub root: String,
     pub hash: String,

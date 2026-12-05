@@ -132,4 +132,35 @@ impl PeerManager {
         }
         picked
     }
+
+    /// When the global or torrent cap is hit, drop the longest-idle peer (>= `min_idle_ms`)
+    /// from `idle_ms` scores (scoped to `tor` when only `tor`'s per-torrent limit is hit).
+    pub fn evict_unproductive_peer(
+        &mut self,
+        tor: TorrentId,
+        idle_ms: &[(crate::peer::PeerConnectionId, u64)],
+        min_idle_ms: u64,
+    ) -> Option<crate::peer::PeerConnectionId> {
+        let global = self.by_conn.len() >= self.global_limit;
+        let local = self.swarms.get(&tor);
+        if !global && !local.is_some_and(|s| s.connected.len() >= s.peer_limit) {
+            return None;
+        }
+        let &(id, _) = idle_ms
+            .iter()
+            .filter(|(id, idle)| {
+                *idle >= min_idle_ms
+                    && if global {
+                        self.by_conn.contains_key(id)
+                    } else {
+                        local.is_some_and(|s| s.connected.contains_key(id))
+                    }
+            })
+            .max_by_key(|(_, idle)| *idle)?;
+        self.disconnect(id).map(|_| id)
+    }
+
+    pub fn has_connected_ip(&self, tor: TorrentId, ip: IpAddr) -> bool {
+        self.swarms.get(&tor).is_some_and(|s| has_ip(s, ip))
+    }
 }

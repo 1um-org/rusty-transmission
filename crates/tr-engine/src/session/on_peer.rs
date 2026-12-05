@@ -100,6 +100,12 @@ impl PeerBook {
         self.peers.get(&id).map(|peer| &peer.mailbox)
     }
 
+    pub fn stamp_connected(&mut self, id: PeerConnectionId, now_ms: u64) {
+        if let Some(peer) = self.peers.get_mut(&id) {
+            (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now_ms, now_ms);
+        }
+    }
+
     pub fn attach(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -141,7 +147,7 @@ impl PeerBook {
             }
         };
         let torrent_key = TorrentKey::from(torrent.id);
-        let bw = control.bandwidth;
+        let bw = &mut *control.bandwidth;
         if bw.torrent(torrent_key).is_none() {
             bw.put_torrent(torrent_key, TorrentBandwidth::default());
         }

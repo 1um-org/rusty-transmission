@@ -116,7 +116,7 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
         let mut slots: Vec<_> = (1..=8u8)
             .map(|subnet| (subnet, SlotState::Ready, 0usize))
             .collect();
-        let mut monitors = Vec::new();
+        let mut monitors: Vec<thread::ScopedJoinHandle<'_, ()>> = Vec::new();
         let mut next = 0;
         let mut used = 0;
         let mut cancelled = false;
@@ -191,7 +191,6 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
             let event = match receive.recv() {
                 Ok(event) => event,
                 Err(_) => {
-                    cancelled = true;
                     failure.get_or_insert_with(|| fail("swarm event channel disconnected"));
                     for (sender, _) in &workers {
                         let _ = sender.send(None);
@@ -275,7 +274,7 @@ enum SlotState {
 fn weight(case: Case, round: Round) -> usize {
     let peers = round.seeders.len() + round.leechers.len();
     let payload = match round.trace {
-        super::matrix::Trace::Payload(size) if size == super::matrix::Payload::Multi => 7,
+        super::matrix::Trace::Payload(super::matrix::Payload::Multi) => 7,
         _ => 1,
     };
     payload * peers + usize::from(matches!(case.kind, Kind::Encryption | Kind::Transport)) * 10

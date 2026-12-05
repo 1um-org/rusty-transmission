@@ -1,4 +1,6 @@
 //! Peer codec contracts and post-handshake wire checks over memory streams.
+use super::{Transcript, ensure, failure};
+use crate::HarnessError;
 use std::time::Duration;
 use tr_codec::bitfield::Bitfield;
 use tr_codec::crypto::{Rc4, Xoshiro256, dh768};
@@ -16,8 +18,6 @@ use tr_engine::peer::handshake::{
 };
 use tr_engine::peer::{PeerAddr, PeerDirection, TransportKind};
 use tr_engine::torrent::TorrentId;
-use crate::HarnessError;
-use super::{Transcript, ensure, failure};
 const MAX_WORKERS: usize = 4;
 pub(super) fn run(
     rng: &mut Xoshiro256,
@@ -47,17 +47,12 @@ pub(super) fn run(
         let mut field = Bitfield::new(flags.len());
         field.set_from_bools(&flags).map_err(failure)?;
         ensure(
-            flags
-                .iter()
-                .enumerate()
-                .all(|(bit, &value)| field.test(bit) == value)
-                && field.count() == flags.iter().filter(|&&value| value).count(),
+            flags.iter().enumerate().all(|(i, &v)| field.test(i) == v)
+                && field.count() == flags.iter().filter(|&&v| v).count(),
             "MSB-first bitfield",
         )?;
-        output.record(
-            "bitfield",
-            flags.iter().copied().map(u8::from).collect::<Vec<_>>(),
-        );
+        let bits: Vec<u8> = flags.iter().copied().map(u8::from).collect();
+        output.record("bitfield", bits);
         let mut id = *b"-TR4140-000000000000";
         let [.., last] = &mut id;
         *last = b'0' + tag % 10;
@@ -74,20 +69,27 @@ pub(super) fn run(
             let workers: Vec<_> = chunk
                 .iter()
                 .enumerate()
-                .map(|(offset, &seed)| scope.spawn(move || {
-                    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
-                    let mut transcript = Transcript::new();
-                    runtime.block_on(session((batch * MAX_WORKERS + offset) as u32, address, seed, &mut transcript))?;
-                    Ok::<_, HarnessError>(transcript)
-                }))
+                .map(|(offset, &seed)| {
+                    scope.spawn(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_time()
+                            .build()?;
+                        let mut tx = Transcript::new();
+                        let idx = (batch * MAX_WORKERS + offset) as u32;
+                        rt.block_on(session(idx, address, seed, &mut tx))?;
+                        Ok::<_, HarnessError>(tx)
+                    })
+                })
                 .collect();
             let mut results = Vec::with_capacity(workers.len());
-            for worker in workers {
-                results.push(worker.join().map_err(|_| failure("peer worker panicked"))??);
+            for w in workers {
+                results.push(w.join().map_err(|_| failure("peer worker panicked"))??);
             }
             Ok::<_, HarnessError>(results)
         })?;
-        for result in results { output.append(result); }
+        for result in results {
+            output.append(result);
+        }
     }
     Ok(())
 }
@@ -124,22 +126,23 @@ fn tracker(
             && announce.ends_with(&addr.port.to_be_bytes()),
         "UDP announce frame",
     )?;
-    let mut reply: Vec<_> = [UDP_ACTION_ANNOUNCE, tid, 900, 1, 2]
-        .into_iter()
-        .flat_map(u32::to_be_bytes)
-        .collect();
+    let be = |w: &[u32]| {
+        w.iter()
+            .copied()
+            .flat_map(u32::to_be_bytes)
+            .collect::<Vec<_>>()
+    };
+    let mut reply = be(&[UDP_ACTION_ANNOUNCE, tid, 900, 1, 2]);
     reply.extend(CompactAddr::encode_v4(&[addr]));
-    ensure(
-        UdpResponse::decode(&reply, UdpFamily::V4).map_err(failure)?
-            == UdpResponse::Announce {
-                tid,
-                interval: 900,
-                leechers: 1,
-                seeders: 2,
-                peers: vec![CompactAddr::V4(addr)],
-            },
-        "UDP announce reply",
-    )?;
+    let exp_ann = UdpResponse::Announce {
+        tid,
+        interval: 900,
+        leechers: 1,
+        seeders: 2,
+        peers: vec![CompactAddr::V4(addr)],
+    };
+    let ann_dec = UdpResponse::decode(&reply, UdpFamily::V4).map_err(failure)?;
+    ensure(ann_dec == exp_ann, "UDP announce reply")?;
     output.record("announce", announce);
     let mut scrape = Vec::new();
     encode_udp_scrape(CONN, tid, &[hash], &mut scrape);
@@ -147,18 +150,13 @@ fn tracker(
         scrape.len() == 36 && scrape.ends_with(hash.as_bytes()),
         "UDP scrape frame",
     )?;
-    let reply: Vec<_> = [UDP_ACTION_SCRAPE, tid, 2, 9, 1]
-        .into_iter()
-        .flat_map(u32::to_be_bytes)
-        .collect();
-    ensure(
-        UdpResponse::decode(&reply, UdpFamily::V4).map_err(failure)?
-            == UdpResponse::Scrape {
-                tid,
-                entries: vec![[2, 9, 1]],
-            },
-        "UDP scrape reply",
-    )?;
+    let reply = be(&[UDP_ACTION_SCRAPE, tid, 2, 9, 1]);
+    let exp_scr = UdpResponse::Scrape {
+        tid,
+        entries: vec![[2, 9, 1]],
+    };
+    let scr_dec = UdpResponse::decode(&reply, UdpFamily::V4).map_err(failure)?;
+    ensure(scr_dec == exp_scr, "UDP scrape reply")?;
     output.record("scrape", scrape);
     Ok(())
 }
@@ -223,51 +221,51 @@ async fn session(
     let (a_med, b_med) = (mediator(a_id), mediator(b_id));
     let (mut a_pool, mut b_pool) = (DhPool::default(), DhPool::default());
     let (mut a_rng, mut b_rng) = (RngMode::Seeded(seed), RngMode::Seeded(seed ^ 0xf04f));
+    let (a_att, b_att) = (
+        attempt(PeerDirection::Outbound),
+        attempt(PeerDirection::Inbound),
+    );
+    let hs_a = drive_mse_handshake(
+        &mut left,
+        a_att,
+        mode,
+        &a_med,
+        &mut a_pool,
+        &mut a_rng,
+        false,
+    );
+    let hs_b = drive_mse_handshake(
+        &mut right,
+        b_att,
+        mode,
+        &b_med,
+        &mut b_pool,
+        &mut b_rng,
+        false,
+    );
     let (mut a, mut b) = tokio::time::timeout(Duration::from_secs(2), async {
-        tokio::try_join!(
-            drive_mse_handshake(
-                &mut left,
-                attempt(PeerDirection::Outbound),
-                mode,
-                &a_med,
-                &mut a_pool,
-                &mut a_rng,
-                false
-            ),
-            drive_mse_handshake(
-                &mut right,
-                attempt(PeerDirection::Inbound),
-                mode,
-                &b_med,
-                &mut b_pool,
-                &mut b_rng,
-                false
-            ),
-        )
+        tokio::try_join!(hs_a, hs_b)
     })
     .await
     .map_err(failure)?
     .map_err(failure)?;
     let encrypted = matches!(a.crypto, HandshakeCrypto::Rc4(_));
-    ensure(
-        a.peer_id == b_id
-            && b.peer_id == a_id
-            && a.torrent.info_hash == info_hash
-            && b.torrent.info_hash == info_hash
-            && encrypted == case.is_multiple_of(2),
-        "negotiated handshake mode or peer identity differs",
-    )?;
+    let ok = a.peer_id == b_id
+        && b.peer_id == a_id
+        && a.torrent.info_hash == info_hash
+        && b.torrent.info_hash == info_hash
+        && encrypted == case.is_multiple_of(2);
+    ensure(ok, "negotiated handshake mode or peer identity differs")?;
     output.record("handshake", [u8::from(encrypted), u8::from(private)]);
-    let index = case % 64;
-    let chunk = seed.to_be_bytes();
+    let (index, chunk) = (case % 64, seed.to_be_bytes());
     let piece = BtMsg::Piece {
         index,
         offset: 0,
         block: &chunk,
     };
-    for message in [BtMsg::Have(index), piece] {
-        check_message(&mut a, &mut b, message, output)?;
-        check_message(&mut b, &mut a, message, output)?;
+    for msg in [BtMsg::Have(index), piece] {
+        check_message(&mut a, &mut b, msg, output)?;
+        check_message(&mut b, &mut a, msg, output)?;
     }
     Ok(())
 }

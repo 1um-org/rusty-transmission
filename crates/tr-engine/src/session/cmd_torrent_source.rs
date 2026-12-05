@@ -224,3 +224,39 @@ impl FileOptions {
         Ok(())
     }
 }
+
+pub(in crate::session) fn write_coalesced(
+    id: u64,
+    writes: &[(u32, bytes::Bytes)],
+    buf: &mut Vec<u8>,
+    store: &mut dyn crate::disk::cache::BlockStorage,
+) -> Result<(), EngineError> {
+    const BLOCK_BYTES: u64 = tr_codec::geometry::BlockInfo::BLOCK_SIZE as u64;
+    let mut idx = 0;
+    while let Some((first_blk, first_data)) = writes.get(idx) {
+        buf.clear();
+        let (mut next, mut single, mut end) =
+            (first_blk.saturating_add(1), Some(first_data), idx + 1);
+        if first_data.len() == BLOCK_BYTES as usize {
+            while let Some((b, d)) = writes.get(end) {
+                let cur = single.map_or(buf.len(), bytes::Bytes::len);
+                if *b != next || cur + d.len() > 256 * 1024 {
+                    break;
+                }
+                if let Some(first) = single.take() {
+                    buf.extend_from_slice(first);
+                }
+                buf.extend_from_slice(d);
+                next = b.saturating_add(1);
+                end += 1;
+                if d.len() != BLOCK_BYTES as usize {
+                    break;
+                }
+            }
+        }
+        let slice = single.map_or(buf.as_slice(), |b| b.as_ref());
+        store.write_torrent_bytes(id, u64::from(*first_blk) * BLOCK_BYTES, slice)?;
+        idx = end;
+    }
+    Ok(())
+}

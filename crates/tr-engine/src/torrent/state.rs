@@ -16,7 +16,10 @@ mod transitions;
 
 use resume::{elapsed_ms, normalize_resume_defaults, snapshot_entry_resume};
 
-pub use tamper::{FileStamp, check_tampered_files, file_backing, record_file_stamp};
+pub use tamper::{
+    FileStamp, apply_file_stamps, check_tampered_files, file_backing, record_file_stamp,
+    stamp_dir_files,
+};
 pub use transitions::{
     active_secs, derive_activity, finish_relocate, has_total_bytes, is_complete, queue_direction,
     set_state,

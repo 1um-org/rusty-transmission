@@ -169,7 +169,6 @@ fn finish_move(
             entry.resume.incomplete_dir = None;
             entry.flags.local_error = None;
             entry.file_stamps.clear();
-            entry.resume.mtimes.clear();
             entry.mark_edited(now);
             Ok(DiskAction::Relocated(outcome))
         }

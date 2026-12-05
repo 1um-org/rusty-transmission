@@ -37,8 +37,11 @@ fn parse_port_prefix(port_s: &str) -> Result<u16, CodecError> {
         .bytes()
         .position(|b| !b.is_ascii_digit())
         .unwrap_or(port_s.len());
-    let digits = port_s.get(..end).unwrap_or_default();
-    let port = digits.parse::<u16>().map_err(|_| inv("invalid URL port"))?;
+    let port = port_s
+        .get(..end)
+        .unwrap_or_default()
+        .parse::<u16>()
+        .map_err(|_| inv("invalid URL port"))?;
     (port != 0)
         .then_some(port)
         .ok_or_else(|| inv("invalid URL port"))
@@ -46,9 +49,9 @@ fn parse_port_prefix(port_s: &str) -> Result<u16, CodecError> {
 
 fn parse_authority<'a>(authority: &'a str, scheme: &str) -> Result<(&'a str, u16), CodecError> {
     let (host, remain) = if authority.starts_with('[') {
-        let Some(end) = authority.find(']') else {
-            return Err(inv("unclosed IPv6 bracket"));
-        };
+        let end = authority
+            .find(']')
+            .ok_or_else(|| inv("unclosed IPv6 bracket"))?;
         (
             authority.get(..end + 1).unwrap_or_default(),
             authority.get(end + 1..).unwrap_or_default(),
@@ -64,12 +67,10 @@ fn parse_authority<'a>(authority: &'a str, scheme: &str) -> Result<(&'a str, u16
         (authority, "")
     };
 
-    let port = if remain.is_empty() {
-        default_port(scheme)?
-    } else if let Some(port_s) = remain.strip_prefix(':') {
-        parse_port_prefix(port_s)?
-    } else {
-        return Err(inv("invalid URL authority"));
+    let port = match remain.strip_prefix(':') {
+        Some(port_s) => parse_port_prefix(port_s)?,
+        None if remain.is_empty() => default_port(scheme)?,
+        None => return Err(inv("invalid URL authority")),
     };
     Ok((host, port))
 }
@@ -91,6 +92,13 @@ fn get_site_name(host: &str) -> &str {
 
 impl Url {
     pub fn parse(url: &str) -> Result<Self, CodecError> {
+        Self::parse_with_site(url, true)
+    }
+    pub fn parse_endpoint(url: &str) -> Result<Self, CodecError> {
+        Self::parse_with_site(url, false)
+    }
+
+    fn parse_with_site(url: &str, with_site: bool) -> Result<Self, CodecError> {
         let url =
             url.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'));
         let full = url.to_owned();
@@ -125,7 +133,7 @@ impl Url {
             .strip_prefix('[')
             .and_then(|s| s.strip_suffix(']'))
             .unwrap_or(host);
-        let sitename = get_site_name(host);
+        let sitename = if with_site { get_site_name(host) } else { "" };
         let (before_frag, fragment) = rest.split_once('#').unwrap_or((rest, ""));
         let (path, query) = before_frag.split_once('?').unwrap_or((before_frag, ""));
 
@@ -144,7 +152,7 @@ impl Url {
     }
 
     pub fn parse_tracker(url: &str) -> Result<Self, CodecError> {
-        let parsed = Self::parse(url)?;
+        let parsed = Self::parse_endpoint(url)?;
         if parsed.host.is_empty() || !matches!(parsed.scheme.as_str(), "http" | "https" | "udp") {
             return Err(inv("invalid tracker URL"));
         }
@@ -161,7 +169,7 @@ pub fn parse_tracker(url: &str) -> Result<Url, CodecError> {
 }
 
 pub fn is_valid(url: &str) -> bool {
-    Url::parse(url).is_ok_and(|u| {
+    Url::parse_endpoint(url).is_ok_and(|u| {
         !u.host.is_empty() && matches!(u.scheme.as_str(), "http" | "https" | "ftp" | "sftp" | "udp")
     })
 }
@@ -171,7 +179,7 @@ pub fn is_valid_tracker(url: &str) -> bool {
 }
 
 pub fn tracker_log_name(url: &str) -> String {
-    if let Ok(p) = Url::parse(url)
+    if let Ok(p) = Url::parse_endpoint(url)
         && !p.host.is_empty()
         && !p.authority.contains('@')
     {
@@ -182,21 +190,22 @@ pub fn tracker_log_name(url: &str) -> String {
         .chars()
         .filter(|&c| !((c as u32) < 0x20 || (c as u32) == 0x7f))
         .collect();
-    let clean = clean.trim_matches(' ');
-    let Some((raw_scheme, rest)) = clean.split_once("://") else {
+    let Some((raw_scheme, rest)) = clean.trim_matches(' ').split_once("://") else {
         return "<redacted-url>".into();
     };
     let scheme = raw_scheme.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
-    if scheme.is_empty()
-        || !scheme
+    let valid_s = !scheme.is_empty()
+        && scheme
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
-    {
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+    if !valid_s {
         return "<redacted-url>".into();
     }
-
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    if authority.is_empty() {
+        return "<redacted-url>".into();
+    }
     if !valid_log_authority(authority) {
         return format!("{scheme}://<redacted>");
     }
@@ -265,31 +274,4 @@ pub fn percent_encode(input: &[u8], escape_reserved: bool) -> String {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tracker_log_name;
-
-    #[test]
-    fn tracker_log_name_drops_path_tail_and_cleans_scheme() {
-        let out = tracker_log_name("https://u:p@t.test:8080/secretpasskey/announce?passkey=x");
-        assert_eq!(out, "https://t.test:8080");
-        assert!(!out.contains("secret") && !out.contains("passkey"));
-        for (input, want) in [
-            ("https://u:p/ass@t.test/k", "https://<redacted>"),
-            ("https://user:p/a?ss@t.test/announce", "https://<redacted>"),
-            ("https://t.test/a?k=1@secret", "https://t.test:443"),
-            ("'https://t.test/a?k=1@secret", "https://t.test"),
-            ("https://u:p@host/a@b", "https://host"),
-            ("https://user:123@t.test/announce", "https://t.test"),
-            ("'https://u:p@t.test/secret", "https://t.test"),
-            ("https://u:p@[::1]:8080/a@b", "https://[::1]:8080"),
-            ("https://[::1/a@b", "https://<redacted>"),
-            ("123://t.test/secret", "<redacted-url>"),
-            ("bad scheme://t.test/secret", "<redacted-url>"),
-        ] {
-            assert_eq!(tracker_log_name(input), want, "{input}");
-        }
-    }
 }

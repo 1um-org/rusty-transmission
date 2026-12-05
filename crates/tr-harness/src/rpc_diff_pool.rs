@@ -70,11 +70,11 @@ pub(super) fn execute_group<'a>(
         .map_err(|failure| error(format!("{profile:?}/{name}: {failure}")))
 }
 
-async fn compare_group<'a>(
-    group: &'a [Case],
+async fn compare_group(
+    group: &[Case],
     profile: Profile,
     endpoints: (SocketAddr, SocketAddr),
-) -> Result<Vec<(&'a Case, serde_json::Value, serde_json::Value)>, HarnessError> {
+) -> Result<Vec<(&Case, serde_json::Value, serde_json::Value)>, HarnessError> {
     let (mut left, mut right) = (Client::new(endpoints.0), Client::new(endpoints.1));
     tokio::try_join!(left.ready(), right.ready())?;
     let mut delta = Vec::new();

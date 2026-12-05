@@ -221,6 +221,19 @@ impl SessionActor {
         }
         let torrent = ready.outcome.torrent.torrent;
         let outbound = ready.outcome.direction == crate::peer::PeerDirection::Outbound;
+        let peer_ip = ready.outcome.peer.socket_addr().ip();
+        if !outbound
+            && self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&torrent)
+                .is_some_and(accepts_wire)
+            && !self.network.manager.has_connected_ip(torrent, peer_ip)
+        {
+            self.evict_for_torrent_inbound(torrent);
+        }
         let state = &mut self.inbox.state;
         let tasks = (&mut self.network.tasks, self.network.peer_tx.clone());
         let attached = state
@@ -244,6 +257,7 @@ impl SessionActor {
                 )
             });
         if let Some(Ok(peer)) = attached {
+            self.network.book.stamp_connected(peer, self.now_utp());
             self.network.peers_by_id.insert(peer, torrent);
             if let Some(id) = ready.utp {
                 self.network.dial.waiting.remove(&id);

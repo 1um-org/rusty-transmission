@@ -173,12 +173,11 @@ impl VerifyCursor {
             };
             match open.get_or_open(tgt.torrent_id.0, fidx, request) {
                 Ok(fd)
-                    if fd
-                        .as_file()
-                        .metadata()
-                        .ok()
-                        .is_some_and(|m| m.len() == expected && m.nlink() > 0)
-                        && read_at_all(fd.as_file(), slice, off).is_ok() =>
+                    if fd.as_file().metadata().ok().is_some_and(|m| {
+                        m.nlink() > 0
+                            && m.len() <= expected
+                            && m.len() >= off.saturating_add(to_read as u64)
+                    }) && read_at_all(fd.as_file(), slice, off).is_ok() =>
                 {
                     self.hasher.update(slice);
                 }

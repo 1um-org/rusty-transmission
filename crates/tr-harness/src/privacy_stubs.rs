@@ -9,7 +9,10 @@ use tokio::task::JoinSet;
 use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
 pub const TEST_PAYLOAD: &[u8] = b"Transmission local smoke payload\n";
 pub async fn serve(peer: Option<SocketAddr>) -> io::Result<()> {
-    let slot = std::env::var("TR_NETNS_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let slot = std::env::var("TR_NETNS_SLOT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let dns_udp = UdpSocket::bind(("::", 53)).await?;
     let dns = TcpListener::bind(("::", 53)).await?;
     let proxy = TcpListener::bind(("::", 1080)).await?;
@@ -128,7 +131,10 @@ async fn connection(
 }
 
 fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
-    let slot = std::env::var("TR_NETNS_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let slot = std::env::var("TR_NETNS_SLOT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let vpn_hextet = u16::from(slot) * 16 + 1;
     let (header, mut name) = request.split_first_chunk::<12>()?;
     if header.get(4..6)? != [0, 1] {
@@ -164,7 +170,7 @@ fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
     );
     let kind = u16::from_be_bytes([*high, *low]);
     let ip = match (known, kind) {
-        (true, 1) if host != "v6.fixture.test" => Ipv4Addr::new(10, 200, 10 * slot + 1, 10).octets().to_vec(),
+        (true, 1) if host != "v6.fixture.test" => [10, 200, 10 * slot + 1, 10].to_vec(),
         (true, 28) => Ipv6Addr::new(0xfd00, 0x200, vpn_hextet, 0, 0, 0, 0, 0x10)
             .octets()
             .to_vec(),
@@ -172,18 +178,9 @@ fn dns_answer(request: &[u8]) -> Option<Vec<u8>> {
     };
     let mut response = Vec::new();
     response.extend_from_slice(header.get(..2)?);
-    response.extend_from_slice(&[
-        0x81,
-        if known { 0x80 } else { 0x83 },
-        0,
-        1,
-        0,
-        u8::from(!ip.is_empty()),
-        0,
-        0,
-        0,
-        0,
-    ]);
+    let rcode = if known { 0x80 } else { 0x83 };
+    let ancount = u8::from(!ip.is_empty());
+    response.extend_from_slice(&[0x81, rcode, 0, 1, 0, ancount, 0, 0, 0, 0]);
     let question_end = request.len().checked_sub(name.len())?.checked_add(4)?;
     response.extend_from_slice(request.get(12..question_end)?);
     if !ip.is_empty() {
@@ -237,11 +234,10 @@ async fn read_header(stream: &mut TcpStream, bytes: &mut Vec<u8>) -> io::Result<
     while !bytes.ends_with(b"\r\n\r\n") && bytes.len() < 16_384 {
         bytes.push(stream.read_u8().await?);
     }
-    if bytes.ends_with(b"\r\n\r\n") {
-        Ok(())
-    } else {
-        Err(invalid())
-    }
+    bytes
+        .ends_with(b"\r\n\r\n")
+        .then_some(())
+        .ok_or_else(invalid)
 }
 
 pub(crate) async fn http_response(
@@ -267,11 +263,11 @@ pub(crate) async fn http_response(
     } else {
         "404 Not Found"
     };
-    let response = format!(
+    let head = format!(
         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    stream.write_all(response.as_bytes()).await?;
+    stream.write_all(head.as_bytes()).await?;
     stream.write_all(&body).await
 }
 

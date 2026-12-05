@@ -3,7 +3,7 @@
 use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::cache::{BLOCK_SIZE, POOL_CEILING_BYTES};
 use crate::error::EngineError;
-use crate::session::cmd_torrent::{CompleteMove, WireDiskItem};
+use crate::session::cmd_torrent::CompleteMove;
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::run_done_hook;
 use crate::session::scripts::CheckedPiece;
@@ -11,7 +11,7 @@ use crate::torrent::TorrentId;
 use crate::torrent::completion::{
     Completeness, CompletionAction, CompletionCheck, completeness, recheck_completeness,
 };
-use crate::torrent::state::{TorrentEntry, record_file_stamp};
+use crate::torrent::state::{TorrentEntry, apply_file_stamps, record_file_stamp};
 use crate::torrent::storage_loc::{file_subpath, file_wanted};
 use std::path::{Path, PathBuf};
 
@@ -49,19 +49,27 @@ impl SessionActor {
             let now = self.inbox.seams.clock.now_unix();
             let (mut relocated, mut move_fault) = (false, None);
             if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                for (f, stamp) in item.file_stamps {
-                    record_file_stamp(entry, f, stamp);
-                }
                 match item.moved_to {
                     Some(Ok(_)) => {
                         entry.resume.incomplete_dir = None;
+                        entry.file_stamps.clear();
+                        apply_file_stamps(entry, &item.file_stamps);
                         entry.flags.mark_dirty(&mut entry.torrent);
                         self.network.layouts.remove(&id);
                         self.network.layout_gen.remove(&id);
                         relocated = true;
                     }
-                    Some(Err(err)) => move_fault = Some(err),
-                    None => {}
+                    Some(Err(err)) => {
+                        for (f, stamp) in item.file_stamps {
+                            record_file_stamp(entry, f, stamp);
+                        }
+                        move_fault = Some(err);
+                    }
+                    None => {
+                        for (f, stamp) in item.file_stamps {
+                            record_file_stamp(entry, f, stamp);
+                        }
+                    }
                 }
             }
             self.commit_pieces(id, pieces, move_fault.is_none());
@@ -73,10 +81,6 @@ impl SessionActor {
                 }
                 self.touch_view();
             } else if relocated {
-                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                    entry.file_stamps.clear();
-                    entry.resume.mtimes.clear();
-                }
                 self.prepare_layout(id);
                 self.touch_view();
             }
@@ -252,7 +256,7 @@ impl SessionActor {
     }
 }
 
-fn verified_completeness(entry: &TorrentEntry) -> Completeness {
+pub(in crate::session) fn verified_completeness(entry: &TorrentEntry) -> Completeness {
     let t = &entry.torrent;
     let Some(map) = &t.file_pieces else {
         return Completeness::Leech;

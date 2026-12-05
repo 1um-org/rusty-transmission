@@ -39,7 +39,7 @@ pub(super) use cmd_torrent_add::{AddPlan, PreparedAdd};
 pub(super) use cmd_torrent_move::{
     CompleteMove, DiskWorker, MoveResult, MoveTicket, WireDiskItem, WireDiskJob,
 };
-pub(super) use cmd_torrent_source::{AddRequest, AddSource, prepare_add};
+pub(super) use cmd_torrent_source::{AddRequest, AddSource, prepare_add, write_coalesced};
 pub(super) use cmd_torrent_storage::{TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan};
 
 pub(super) struct TorrentCommands<'a> {

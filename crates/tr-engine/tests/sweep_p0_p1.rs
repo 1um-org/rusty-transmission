@@ -138,7 +138,7 @@ fn unit_p0_3_p1_15_49_redaction_compat_and_udp_ssrf() -> TestResult {
     let ssrf = SsrfPolicy::new(cp, Some(false), false, 9091, &env)?;
     let mut udp = UdpTracker::default().with_ssrf(ssrf);
     let o = UdpOptions {
-        family: FamilyPolicy::Ipv4Only,
+        family: FamilyPolicy::V4Only,
         profile: cp,
         proxied: false,
         now: Instant::now(),

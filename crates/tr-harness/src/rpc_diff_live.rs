@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -16,7 +16,7 @@ use tr_engine::EnvMode;
 use crate::HarnessError;
 use crate::oracle::{self, BindMount, LaunchOptions, Target};
 
-use super::{Case, Comparison, Inputs, Options, Profile, error};
+use super::{Comparison, Inputs, Options, Profile, error};
 
 const RPC_PORT: u16 = 9091;
 

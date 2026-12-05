@@ -54,7 +54,7 @@ pub(in crate::session) struct UploadBatchDone {
     pub(in crate::session) worker: Option<UploadWorker>,
     pub(in crate::session) epoch: u64,
 }
-pub(super) struct VerifiedPathsDone {
+pub(in crate::session) struct VerifiedPathsDone {
     pub(super) id: TorrentId,
     pub(super) now: i64,
     pub(super) finished: bool,

@@ -4,10 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
-use tr_codec::geometry::BlockInfo;
 use tr_codec::json::Value;
 
-use crate::disk::cache::BlockStorage;
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::disk::{MoveJournal, MovePhase};
@@ -39,7 +37,13 @@ pub(in crate::session) struct MoveTicket {
     blocks: Vec<(u32, Bytes)>,
 }
 
-pub(in crate::session) type MoveResult = Result<RelocateOutcome, RelocateError>;
+pub(in crate::session) type MoveResult = Result<
+    (
+        RelocateOutcome,
+        Vec<(usize, crate::torrent::state::FileStamp)>,
+    ),
+    RelocateError,
+>;
 
 impl TorrentCommands<'_> {
     pub(in crate::session) fn prepare_move(
@@ -63,32 +67,26 @@ impl TorrentCommands<'_> {
             let Some(entry) = self.state.torrents.torrents.get(&id) else {
                 continue;
             };
-            let previous = entry.torrent.state.clone();
-            let base = |path: &Option<String>| {
-                path.as_ref()
-                    .filter(|path| !path.is_empty())
-                    .map(PathBuf::from)
-            };
-            let download = base(&entry.resume.download_dir);
-            let incomplete = base(&entry.resume.incomplete_dir);
-            let count = entry
-                .torrent
-                .metainfo
-                .as_ref()
-                .map_or(0, |meta| meta.files.len());
+            let base = |p: &Option<String>| p.as_ref().filter(|s| !s.is_empty()).map(PathBuf::from);
+            let (download, incomplete) = (
+                base(&entry.resume.download_dir),
+                base(&entry.resume.incomplete_dir),
+            );
+            let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
             let paths = (0..count)
                 .filter_map(|index| file_subpath(entry, index).map(PathBuf::from))
                 .collect();
+            let source_root = incomplete
+                .clone()
+                .or_else(|| download.clone())
+                .unwrap_or_else(|| target.into());
             let ticket = MoveTicket {
                 id,
-                previous,
+                previous: entry.torrent.state.clone(),
                 blocks: Vec::new(),
                 journal: MoveJournal {
                     info_hash: entry.torrent.info_hash,
-                    source_root: incomplete
-                        .clone()
-                        .or_else(|| download.clone())
-                        .unwrap_or_else(|| target.into()),
+                    source_root,
                     destination_root: target.to_owned(),
                     files: Vec::new(),
                     phase: MovePhase::Copying,
@@ -158,12 +156,12 @@ impl TorrentCommands<'_> {
     }
 
     fn restore_previous_move_states(&mut self, tickets: &[MoveTicket], now: i64) {
+        let lifecycle = &mut self.state.torrents;
         for ticket in tickets {
-            let lifecycle = &mut self.state.torrents;
             let Some(entry) = lifecycle.torrents.get_mut(&ticket.id) else {
                 continue;
             };
-            if !matches!(&entry.torrent.state, TorrentState::Relocating(active) if active == &ticket.journal)
+            if !matches!(&entry.torrent.state, TorrentState::Relocating(a) if a == &ticket.journal)
             {
                 continue;
             }
@@ -199,17 +197,22 @@ impl TorrentCommands<'_> {
             let result = outcomes.next().unwrap_or_else(|| {
                 Err(ticket.error(io::Error::other("missing relocation completion").into()))
             });
-            if result.is_ok() {
-                for (_, block) in ticket.blocks {
-                    self.state.blocks.reclaim(block);
+            let (result, stamps) = match result {
+                Ok((outcome, stamps)) => {
+                    for (_, block) in ticket.blocks {
+                        self.state.blocks.reclaim(block);
+                    }
+                    (Ok(outcome), stamps)
                 }
-            } else {
-                self.state.cache.restore_torrent_blocks(
-                    ticket.id.0,
-                    ticket.blocks,
-                    &mut self.state.blocks,
-                );
-            }
+                Err(error) => {
+                    self.state.cache.restore_torrent_blocks(
+                        ticket.id.0,
+                        ticket.blocks,
+                        &mut self.state.blocks,
+                    );
+                    (Err(error), Vec::new())
+                }
+            };
             let completion = MoveCompletion {
                 previous: ticket.previous,
                 journal: ticket.journal,
@@ -222,7 +225,14 @@ impl TorrentCommands<'_> {
                 DiskCompletion::Relocate(Box::new(completion)),
                 now,
             ) {
-                Ok(DiskAction::Relocated(_)) => changed.push(ticket.id),
+                Ok(DiskAction::Relocated(_)) => {
+                    if let Some(entry) = self.state.torrents.torrents.get_mut(&ticket.id)
+                        && !stamps.is_empty()
+                    {
+                        crate::torrent::state::apply_file_stamps(entry, &stamps);
+                    }
+                    changed.push(ticket.id);
+                }
                 Ok(_) => {}
                 Err(error) => {
                     changed.push(ticket.id);
@@ -244,9 +254,10 @@ pub(super) fn location(args: &Value) -> Result<&Path, EngineError> {
 
 impl MoveTicket {
     fn error(&self, source: EngineError) -> RelocateError {
-        let errno = match &source {
-            EngineError::Io(error) => error.raw_os_error(),
-            _ => None,
+        let errno = if let EngineError::Io(e) = &source {
+            e.raw_os_error()
+        } else {
+            None
         };
         RelocateError {
             src: self.journal.source_root.clone(),
@@ -255,40 +266,4 @@ impl MoveTicket {
             source,
         }
     }
-}
-
-pub(super) fn write_coalesced(
-    id: u64,
-    writes: &[(u32, Bytes)],
-    buf: &mut Vec<u8>,
-    store: &mut dyn BlockStorage,
-) -> Result<(), EngineError> {
-    const BLOCK_BYTES: u64 = BlockInfo::BLOCK_SIZE as u64;
-    let mut idx = 0;
-    while let Some((first_blk, first_data)) = writes.get(idx) {
-        buf.clear();
-        let (mut next, mut single, mut end) =
-            (first_blk.saturating_add(1), Some(first_data), idx + 1);
-        if first_data.len() == BLOCK_BYTES as usize {
-            while let Some((b, d)) = writes.get(end) {
-                let cur = single.map_or(buf.len(), Bytes::len);
-                if *b != next || cur + d.len() > 256 * 1024 {
-                    break;
-                }
-                if let Some(first) = single.take() {
-                    buf.extend_from_slice(first);
-                }
-                buf.extend_from_slice(d);
-                next = b.saturating_add(1);
-                end += 1;
-                if d.len() != BLOCK_BYTES as usize {
-                    break;
-                }
-            }
-        }
-        let slice = single.map_or(buf.as_slice(), |b| b.as_ref());
-        store.write_torrent_bytes(id, u64::from(*first_blk) * BLOCK_BYTES, slice)?;
-        idx = end;
-    }
-    Ok(())
 }

@@ -64,12 +64,12 @@ impl PeerBook {
         self.queue_extension(control, id, &frame, options, now)
     }
 
-    pub fn queue_upload(
+    pub fn queue_upload<'a>(
         &mut self,
         control: &mut PeerControl<'_>,
         id: PeerConnectionId,
         request: BlockRequest,
-        bytes: impl IntoPieceInput<'_>,
+        bytes: impl IntoPieceInput<'a>,
         options: WireOptions,
         now: u64,
     ) -> Result<bool, EngineError> {

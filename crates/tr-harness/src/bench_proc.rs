@@ -185,7 +185,8 @@ impl Fixture {
             env,
         )
         .await?;
-        let mut sampler = ProcReader::open(&daemon, image.target == super::oracle::Target::Product)?;
+        let mut sampler =
+            ProcReader::open(&daemon, image.target == crate::oracle::Target::Product)?;
         let mut probe = Probe {
             d: &mut daemon,
             s: &mut sampler,

@@ -49,15 +49,26 @@ impl Swarms {
         let announce = Tracker::announce_url();
         let payload = directory.path().join("fixture-payload");
         let fixtures = prepare(&payload, &announce)?;
-        let seed = |label| async {
-            let seed_dir = RunDirectory::new(label)?;
-            link_payload(&payload, &seed_dir, &fixtures)?;
-            let daemon = Daemon::start(
-                &seed_dir,
-                Launch { target: Target::Reference, image, platform, network, public_swarm: false, seeder: true },
-                env,
-            ).await?;
-            Ok::<_, HarnessError>((daemon, seed_dir))
+        let seed = |label| {
+            let (payload, fixtures) = (&payload, &fixtures);
+            async move {
+                let seed_dir = RunDirectory::new(label)?;
+                link_payload(payload, &seed_dir, fixtures)?;
+                let daemon = Daemon::start(
+                    &seed_dir,
+                    Launch {
+                        target: Target::Reference,
+                        image,
+                        platform,
+                        network,
+                        public_swarm: false,
+                        seeder: true,
+                    },
+                    env,
+                )
+                .await?;
+                Ok::<_, HarnessError>((daemon, seed_dir))
+            }
         };
         let (first, second) = tokio::try_join!(seed("bench-seed-0"), seed("bench-seed-1"))?;
         let mut seeds = vec![first, second];

@@ -188,7 +188,11 @@ pub fn sanitize_subpath(path: &str, os_specific: bool) -> String {
             out.push(if bad { '_' } else { ch });
         }
     }
-    out
+    if out.starts_with('/') || out.ends_with('/') {
+        out.trim_matches('/').to_owned()
+    } else {
+        out
+    }
 }
 
 pub fn is_subpath_sanitized(path: &str, os_specific: bool) -> bool {

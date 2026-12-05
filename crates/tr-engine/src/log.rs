@@ -267,7 +267,7 @@ fn skip_control_string(chars: &mut std::str::Chars<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize;
+    use crate::log::sanitize;
     #[test]
     fn redacts_passkey_secret_proxy_url_and_trims_wrapped_urls() {
         for (msg, want) in [

@@ -127,8 +127,10 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     if bytes.is_empty() {
         return Err(CodecError::UnexpectedEof("empty torrent"));
     }
-    let mut p = Parser::default();
-    p.raw = bytes;
+    let mut p = Parser {
+        raw: bytes,
+        ..Parser::default()
+    };
     bencode::decode_stream(bytes, MAX_DEPTH_METAINFO, &mut p)?;
     let t = &mut p.tm;
     if t.files.is_empty() && p.single_length > 0 && !t.name.is_empty() {

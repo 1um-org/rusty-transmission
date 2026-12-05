@@ -8,6 +8,7 @@ use crate::privacy_netns::{
 
 pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
     let strict = net.daemon(true, "", "", false, true)?;
+    let slot = net.slot;
     let traffic = net.observe(&strict, PREFLIGHT, |worker| {
         add_tracker(worker, DIRECT)?;
         let locked = rpc(worker, RPC, "session_set", json!({
@@ -16,7 +17,7 @@ pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
         check(4, locked.get("error").is_some(), "discovery settings were writable")?;
         let port = rpc(worker, RPC, "port_test", json!({}))?;
         check(5, port.get("error").is_some(), "strict port_test was accepted")?;
-        fetch(worker, &format!("http://{}:8080/payload", v4(net.slot, 1, 10)))
+        fetch(worker, &format!("http://{}:8080/payload", v4(slot, 1, 10)))
     })?;
     for vector in 1..=5 {
         check(
@@ -61,12 +62,8 @@ fn private_torrent(net: &mut Netns) -> Result<()> {
         .copy(&path, &format!("{id}:/downloads/complete/private.torrent"))?;
     let traffic = net.observe_hash(&id, PREFLIGHT, Some(&hash), |worker| {
         result(rpc(worker, RPC, "session_set", json!({"peer_port":51414}))?)?;
-        result(rpc(
-            worker,
-            RPC,
-            "torrent_add",
-            json!({"filename":"/downloads/complete/private.torrent","paused":false}),
-        )?)?;
+        let args = json!({"filename":"/downloads/complete/private.torrent","paused":false});
+        result(rpc(worker, RPC, "torrent_add", args)?)?;
         Ok(())
     })?;
     check(
@@ -79,10 +76,14 @@ fn private_torrent(net: &mut Netns) -> Result<()> {
 
 fn dns_policy(net: &mut Netns) -> Result<()> {
     let direct = net.daemon(true, "", "", true, false)?;
+    let slot = net.slot;
     let traffic = net.observe(&direct, PREFLIGHT, |worker| {
         fetch(worker, "http://v6.fixture.test:8080/payload")?;
-        fetch(worker, &format!("http://[{}]:8080/payload", v6(net.slot, 1, 10)))?;
-        fetch(worker, &format!("http://{}:8080/payload", v4(net.slot, 1, 10)))
+        fetch(
+            worker,
+            &format!("http://[{}]:8080/payload", v6(slot, 1, 10)),
+        )?;
+        fetch(worker, &format!("http://{}:8080/payload", v4(slot, 1, 10)))
     })?;
     check(
         5,
@@ -92,15 +93,10 @@ fn dns_policy(net: &mut Netns) -> Result<()> {
     check(6, traffic.ipv6 == 0, "V4Only emitted IPv6")?;
     remove_daemon(&direct)?;
     for proxy in ["socks5h", "http"] {
-        let id = net.daemon(
-            true,
-            "",
-            &format!("{proxy}://{}:1080", v4(net.slot, 1, 10)),
-            true,
-            false,
-        )?;
-        let traffic = net.observe(&id, PREFLIGHT, |worker| {
-            fetch(worker, "http://fixture.test:8080/payload")
+        let addr = format!("{proxy}://{}:1080", v4(net.slot, 1, 10));
+        let id = net.daemon(true, "", &addr, true, false)?;
+        let traffic = net.observe(&id, PREFLIGHT, |w| {
+            fetch(w, "http://fixture.test:8080/payload")
         })?;
         check(
             6,
@@ -118,39 +114,39 @@ fn rebind(net: &mut Netns) -> Result<()> {
         let id = net.daemon(strict, if strict { &vpn } else { "" }, "", true, false)?;
         docker(&["network", "disconnect", &net.vpn, &id])?;
         let seconds = if strict { 35 } else { PREFLIGHT };
+        let slot = net.slot;
         let traffic = net.observe(&id, seconds, |worker| {
-            add_tracker(worker, &format!("http://{}:8080/announce", v4(net.slot, 2, 10)))?;
+            add_tracker(worker, &format!("http://{}:8080/announce", v4(slot, 2, 10)))?;
             if strict {
-                let reply = rpc(
-                    worker,
-                    RPC,
-                    "torrent_add",
-                    json!({"filename":format!("http://{}:8080/payload", v4(net.slot, 2, 10))}),
-                )?;
-                let description = reply.to_string().to_ascii_lowercase();
+                let url = format!("http://{}:8080/payload", v4(slot, 2, 10));
+                let reply = rpc(worker, RPC, "torrent_add", json!({"filename": url}))?;
+                let d = reply.to_string().to_ascii_lowercase();
+                let lost = d.contains("address not available")
+                    || d.contains("cannot assign requested address")
+                    || d.contains("bind failed");
                 check(
                     7,
-                    description.contains("address not available")
-                        || description.contains("cannot assign requested address")
-                        || description.contains("bind failed"),
+                    lost,
                     "bound HTTP fetch did not report the lost source address",
                 )?;
             }
             Ok(())
         })?;
+        let ok = if strict {
+            !traffic.leak(7)
+        } else {
+            traffic.physical != 0 && traffic.http != 0
+        };
         check(
             7,
-            if strict {
-                !traffic.leak(7)
-            } else {
-                traffic.physical != 0 && traffic.http != 0
-            },
+            ok,
             format!("route-loss traffic strict={strict}: {traffic:?}"),
         )?;
-        remove_daemon(&id).map_err(|error| HarnessError::Privacy {
+        let map_e = |e: crate::HarnessError| HarnessError::Privacy {
             vector: 7,
-            detail: error.to_string(),
-        })?;
+            detail: e.to_string(),
+        };
+        remove_daemon(&id).map_err(map_e)?;
     }
     Ok(())
 }
@@ -174,10 +170,9 @@ fn os_policy(net: &mut Netns) -> Result<()> {
         "/downloads/complete/escape.torrent",
     ])?;
     let original = "/downloads/complete/original.torrent";
-    net.fixture.copy(
-        &net.fixture.temporary("private.torrent"),
-        &format!("{id}:/downloads/complete/link-source"),
-    )?;
+    let priv_t = net.fixture.temporary("private.torrent");
+    net.fixture
+        .copy(&priv_t, &format!("{id}:/downloads/complete/link-source"))?;
     docker(&[
         "exec",
         &id,
@@ -225,7 +220,10 @@ fn os_policy(net: &mut Netns) -> Result<()> {
     )?;
     remove_daemon(&id)?;
     for scheme in ["socks4", "socks4a", "socks5"] {
-        let proxy = format!("TR_SETTING_PROXY_URL={scheme}://{}:1080", v4(net.slot, 1, 10));
+        let proxy = format!(
+            "TR_SETTING_PROXY_URL={scheme}://{}:1080",
+            v4(net.slot, 1, 10)
+        );
         crate::privacy_netns::docker::reject_environment(&mut net.fixture, &proxy).map_err(
             |error| HarnessError::Privacy {
                 vector: 5,
@@ -252,49 +250,36 @@ fn hooks(net: &mut Netns) -> Result<()> {
         "TR_SETTING_SCRIPT_TORRENT_ADDED_ENABLED=true",
         "TR_SETTING_SCRIPT_TORRENT_ADDED_FILENAME=/downloads/complete/fixture-hook.sh",
     ];
-    let prod_platform = net.fixture.product_platform().to_owned();
-    let mut flags = vec![
-        "--network",
-        &net.vpn,
-        "--ip",
-        &v4(net.slot, 1, 20),
-        "--platform",
-        &prod_platform,
-    ];
+    let (plat, vpn_ip) = (
+        net.fixture.product_platform().to_owned(),
+        v4(net.slot, 1, 20),
+    );
+    let mut flags = vec!["--network", &net.vpn, "--ip", &vpn_ip, "--platform", &plat];
     flags.extend_from_slice(PRODUCT_SANDBOX);
-    flags.extend(env.into_iter().flat_map(|value| ["--env", value]));
+    flags.extend(env.into_iter().flat_map(|v| ["--env", v]));
     let id = net
         .fixture
         .create(&flags, &product_image(), &["--allow-scripts"])?;
     docker(&["start", &id])?;
     ready(&id, Duration::from_secs(15))?;
-    net.fixture.copy(
-        &script,
-        &format!("{id}:/downloads/complete/fixture-hook.sh"),
-    )?;
+    let dst = format!("{id}:/downloads/complete/fixture-hook.sh");
+    net.fixture.copy(&script, &dst)?;
     net.observe(&id, 10, |worker| {
-        result(rpc(
-            worker,
-            RPC,
-            "torrent_add",
-            json!({"filename":MAGNET,"paused":true}),
-        )?)?;
+        let args = json!({"filename":MAGNET,"paused":true});
+        result(rpc(worker, RPC, "torrent_add", args)?)?;
         let path = "/downloads/complete/hook.env";
         wait_for(Duration::from_secs(5), || {
             Ok(raw(&["exec", &id, "test", "-s", path])?.status.success())
         })
-        .map_err(|error| HarnessError::Privacy {
+        .map_err(|e| HarnessError::Privacy {
             vector: 8,
-            detail: error.to_string(),
+            detail: e.to_string(),
         })?;
         let env = docker(&["exec", &id, "cat", path])?;
-        check(
-            8,
-            !env.contains("LEAK_SENTINEL=")
-                && !env.contains("TR_TORRENT_HOOK_ROOT=")
-                && env.contains("TR_TORRENT_HASH="),
-            "hook inherited daemon process settings",
-        )
+        let ok = !env.contains("LEAK_SENTINEL=")
+            && !env.contains("TR_TORRENT_HOOK_ROOT=")
+            && env.contains("TR_TORRENT_HASH=");
+        check(8, ok, "hook inherited daemon process settings")
     })?;
     remove_daemon(&id)
 }

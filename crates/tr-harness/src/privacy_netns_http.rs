@@ -171,3 +171,33 @@ async fn exchange(
         }
     }
 }
+
+pub(crate) fn connect(network: &str, id: &str, v4: &str, v6: &str) -> super::Result<()> {
+    super::docker(&["network", "connect", "--ip", v4, "--ip6", v6, network, id]).map(|_| ())
+}
+pub(crate) fn remove_daemon(id: &str) -> super::Result<()> {
+    super::stop(id)?;
+    super::docker(&["rm", "-v", id]).map(|_| ())
+}
+pub(crate) fn fetch_torrent(worker: &str, url: &str) -> super::Result<()> {
+    super::rpc(
+        worker,
+        super::RPC,
+        "torrent_add",
+        serde_json::json!({"filename":url}),
+    )
+    .map(|_| ())
+}
+pub(crate) fn check(vector: u8, ok: bool, details: impl Into<String>) -> super::Result<()> {
+    let err = || crate::HarnessError::Privacy {
+        vector,
+        detail: details.into(),
+    };
+    ok.then_some(()).ok_or_else(err)
+}
+pub(crate) fn v4(slot: u8, leg: u8, host: u8) -> String {
+    format!("10.200.{}.{}", 10 * slot + leg, host)
+}
+pub(crate) fn v6(slot: u8, leg: u8, host: u8) -> String {
+    format!("fd00:200:{}::{}", 10 * slot + leg, host)
+}

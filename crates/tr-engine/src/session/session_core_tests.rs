@@ -280,7 +280,8 @@ async fn slow_peer_saturating_mailbox_is_disconnected_without_awaiting() -> Test
     let (mut book, bl, opts) = (PeerBook::default(), Default::default(), Default::default());
     let id = book.attach(&mut ctrl, &entry, hs, tp, &bl, (&mut tasks, tx))?;
     let ka = || tr_codec::wire::bt_msg::BtMsg::KeepAlive;
-    for _ in 0..PEER_IO_COMMAND_CAPACITY {
+    // `PeerBook::attach` already enqueued one `GrantBandwidth` command in `mailbox`.
+    for _ in 0..(PEER_IO_COMMAND_CAPACITY - 1) {
         assert!(book.queue(&mut ctrl, id, ka(), opts, 0)?);
     }
     assert!(!book.queue(&mut ctrl, id, ka(), opts, 0)?);

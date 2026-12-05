@@ -73,7 +73,7 @@ async fn outbound_backpressure_flushes_without_stalling() -> TestResult {
         TestResult::Ok(())
     })
     .await??;
-    assert_eq!((rejects, *engine.died().borrow()), (300, None));
+    assert_eq!((rejects, engine.died().borrow().as_deref()), (300, None));
     assert!(!engine.close(WAIT).await.0.timed_out);
     Ok(())
 }

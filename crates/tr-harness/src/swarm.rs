@@ -38,7 +38,7 @@ mod transfer;
 mod transfer_exec;
 
 pub(super) use data::Data;
-use matrix::{CASES, Kind, Trace};
+use matrix::CASES;
 
 type Result<T> = std::result::Result<T, HarnessError>;
 

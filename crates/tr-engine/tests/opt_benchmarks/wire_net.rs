@@ -88,15 +88,14 @@ impl UdpMux for Cap {
     fn issue_deferred_acks(&mut self) {}
 }
 
-fn bind_udp(
-    seed: u64,
-    tasks: &mut ReactorTasks<Result<(), EngineError>>,
-) -> TestResult<(
+type BoundUdp = (
     SocketAddr,
     Mux,
     UtpCommandRx,
     mpsc::Receiver<(SocketAddr, Vec<u8>)>,
-)> {
+);
+
+fn bind_udp(seed: u64, tasks: &mut ReactorTasks<Result<(), EngineError>>) -> TestResult<BoundUdp> {
     let s = DualUdpSockets::bind(
         BindAddresses::parse("127.0.0.1", "", PrivacyProfile::VpnStrict)?,
         0,

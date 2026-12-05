@@ -4,8 +4,7 @@ use std::os::unix::fs::MetadataExt;
 
 use nix::sys::stat::FileStat;
 
-use super::Torrent;
-use super::state::TorrentEntry;
+use super::{Torrent, TorrentEntry};
 
 /// In-memory file identity and modification stamp (never uses `ctime`, never serialized).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,4 +143,35 @@ pub fn check_tampered_files(entry: &TorrentEntry, stamps: &[Option<FileStamp>]) 
         }
     }
     false
+}
+
+/// Applies fresh in-memory `FileStamp`s and persisted `resume.mtimes` for moved/verified files.
+pub fn apply_file_stamps(entry: &mut TorrentEntry, stamps: &[(usize, FileStamp)]) {
+    for &(file, stamp) in stamps {
+        record_file_stamp(entry, file, stamp);
+        let mtimes = &mut entry.resume.mtimes;
+        mtimes.resize(mtimes.len().max(file + 1), 0);
+        if let Some(slot) = mtimes.get_mut(file) {
+            *slot = stamp.mtime;
+        }
+    }
+}
+
+/// Stats existing files (`p` or `p.part`) inside `dir` to capture post-move stamps.
+pub fn stamp_dir_files(
+    dir: &crate::disk::ConfinedDir,
+    paths: &[std::path::PathBuf],
+    profile: crate::seams::PrivacyProfile,
+) -> Vec<(usize, FileStamp)> {
+    let opts = crate::disk::FileOpenOptions::new(nix::fcntl::OFlag::O_RDONLY, 0);
+    let mut out = Vec::new();
+    for (idx, path) in paths.iter().enumerate() {
+        if let Ok(Some(found)) = crate::torrent::storage_loc::find_file(dir, path, profile)
+            && let Ok((file, _)) = dir.open_file(&found, opts, profile)
+            && let Ok(meta) = file.metadata()
+        {
+            out.push((idx, FileStamp::from_meta(&meta)));
+        }
+    }
+    out
 }

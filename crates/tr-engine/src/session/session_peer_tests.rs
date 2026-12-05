@@ -161,8 +161,12 @@ async fn peer_book_full_mailbox_closes_utp_and_stopped_rejects_wire() -> TestRes
     let (mut book, bl, opts) = (PeerBook::default(), Default::default(), Default::default());
     let tp = PeerTransport::utp(outgoing, peer, FamilyPolicy::V4Only)?;
     let id = book.attach(&mut ctrl, &entry, hs, tp, &bl, (&mut tasks, tx))?;
+    assert_eq!(book.idle_scores(60_000), vec![(id, tid, 0)]);
+    book.stamp_connected(id, 40_000);
+    assert_eq!(book.idle_scores(40_500), vec![(id, tid, 500)]);
     let mut utp_ids = std::collections::BTreeMap::from([(id, utp_id)]);
-    for _ in 0..PEER_IO_COMMAND_CAPACITY {
+    // `PeerBook::attach` already enqueued one `GrantBandwidth` command in `mailbox`.
+    for _ in 0..(PEER_IO_COMMAND_CAPACITY - 1) {
         assert!(book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 3)?);
     }
     assert!(!book.queue(&mut ctrl, id, BtMsg::KeepAlive, opts, 4)? && book.get(id).is_some());

@@ -110,8 +110,8 @@ impl SessionActor {
                 .torrents
                 .torrents
                 .iter()
-                .filter(|(&id, e)| super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0))
-                .map(|(&id, _)| id)
+                .filter(|&(id, e)| super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0))
+                .map(|(id, _)| *id)
                 .collect();
             for id in ids {
                 self.prepare_layout(id);

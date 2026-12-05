@@ -24,7 +24,7 @@ impl AnnounceList {
                 if list.trackers.len() >= MAX_ANNOUNCE_ENTRIES {
                     return list;
                 }
-                let Ok(p) = Url::parse(url) else {
+                let Ok(p) = Url::parse_endpoint(url) else {
                     continue;
                 };
                 if !seen.insert(endpoint_key(&p)) {
@@ -69,24 +69,17 @@ impl AnnounceList {
         let key = endpoint_key(&parsed);
         let sibling = (parsed.host.clone(), parsed.path.clone());
 
+        let mut effective_tier = tier;
         for t in &self.trackers {
-            if let Ok(p) = Url::parse(&t.announce) {
+            if let Ok(p) = Url::parse_endpoint(&t.announce) {
                 if endpoint_key(&p) == key {
                     return false;
                 }
+                if effective_tier == tier && (p.host, p.path) == sibling {
+                    effective_tier = t.tier;
+                }
             }
         }
-
-        let effective_tier = self
-            .trackers
-            .iter()
-            .find(|t| {
-                Url::parse(&t.announce)
-                    .map(|p| (p.host, p.path) == sibling)
-                    .unwrap_or(false)
-            })
-            .map(|t| t.tier)
-            .unwrap_or(tier);
 
         let next_id = self
             .trackers

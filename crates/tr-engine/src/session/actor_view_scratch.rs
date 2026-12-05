@@ -68,12 +68,12 @@ impl SessionActor {
                             announce: TrackerOperationStats {
                                 state: tracker_state(row.state),
                                 next_at: row.next_at,
-                                last: row.last_announce,
+                                last: None,
                             },
                             scrape: TrackerOperationStats {
                                 state: tracker_state(row.scrape_state),
                                 next_at: row.next_scrape_at,
-                                last: row.last_scrape,
+                                last: None,
                             },
                             seeders: row.seeders,
                             leechers: row.leechers,

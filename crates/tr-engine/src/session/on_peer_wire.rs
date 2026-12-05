@@ -8,7 +8,7 @@ use crate::disk::{ConfinedDir, cache::BlockCache};
 use crate::error::TorrentError;
 use crate::peer::pex::extract_pex_peers;
 use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
-use crate::peer::wire::piece_io::{PieceIo, PieceStatus};
+use crate::peer::wire::piece_io::PieceStatus;
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
 use crate::session::on_io::on_block_received;
@@ -58,7 +58,7 @@ impl PeerBook {
         control: &mut PeerControl<'_>,
         id: PeerConnectionId,
         event: WireEvent,
-        mut input: WireInput<'_>,
+        input: WireInput<'_>,
         options: WireOptions,
         now_ms: u64,
     ) -> Result<PeerAction, TorrentError> {

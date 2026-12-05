@@ -14,7 +14,7 @@ use super::{Sandbox, boot, clone_state, cold, prepare};
 #[derive(Clone, Copy)]
 enum Job {
     Matrix(&'static str, bool),
-    Cold(&'static str, bool, usize),
+    Cold(&'static str, bool, u8),
 }
 
 pub(super) fn run(env: &EnvMode, platforms: &Platforms) -> Vec<String> {
@@ -30,7 +30,7 @@ pub(super) fn run(env: &EnvMode, platforms: &Platforms) -> Vec<String> {
         Job::Cold("strict", true, 3),
         Job::Cold("strict", true, 4),
     ];
-    run_jobs(&jobs, |job| match job {
+    run_jobs(&jobs, |&job| match job {
         Job::Matrix(profile, strict) => {
             super::run_profile(env, profile, strict, platforms).map_err(|error| error.to_string())
         }
@@ -44,7 +44,7 @@ fn run_cold(
     env: &EnvMode,
     profile: &str,
     strict: bool,
-    index: usize,
+    index: u8,
     platforms: &Platforms,
 ) -> Result<(), HarnessError> {
     let label = format!("cold{index}");
@@ -81,10 +81,10 @@ where
             scope.spawn(move || {
                 for (index, task) in tasks.iter().enumerate().skip(worker).step_by(workers) {
                     let result = work(task);
-                    if let Err(message) = result {
-                        if sender.send((index, message)).is_err() {
-                            return;
-                        }
+                    if let Err(message) = result
+                        && sender.send((index, message)).is_err()
+                    {
+                        return;
                     }
                 }
             });

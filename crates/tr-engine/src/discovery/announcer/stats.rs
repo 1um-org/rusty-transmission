@@ -3,8 +3,6 @@
 use tr_codec::InfoHash;
 use tr_codec::url::Url;
 
-use crate::torrent::peers_stats::TrackerAttempt;
-
 use super::{Announcer, Tier, TierKey};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,10 +23,8 @@ pub struct TrackerRow {
     pub backup: bool,
     pub state: TrackerRunState,
     pub next_at: Option<i64>,
-    pub last_announce: Option<TrackerAttempt>,
     pub scrape_state: TrackerRunState,
     pub next_scrape_at: Option<i64>,
-    pub last_scrape: Option<TrackerAttempt>,
     pub seeders: Option<u32>,
     pub leechers: Option<u32>,
     pub downloads: Option<u32>,
@@ -96,7 +92,6 @@ impl Announcer {
                     },
                     next_at: (front && !tier.events.is_empty())
                         .then(|| self.to_unix(tier.announce_at)),
-                    last_announce: None,
                     scrape_state: if front {
                         scrape_state
                     } else {
@@ -106,7 +101,6 @@ impl Announcer {
                         .then_some(tier.scrape_at)
                         .flatten()
                         .map(|at| self.to_unix(at)),
-                    last_scrape: None,
                     seeders: narrow(c.and_then(|c| c.seeders)),
                     leechers: narrow(c.and_then(|c| c.leechers)),
                     downloads: narrow(c.and_then(|c| c.downloads)),

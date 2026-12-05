@@ -184,9 +184,9 @@ pub(super) fn normalize_resume(r: &mut tr_codec::resume::ResumeData) {
 #[cfg(test)]
 mod tests {
     use std::{collections::BTreeSet, net::SocketAddr, path::PathBuf, time::Duration};
+    use tr_codec::CompactAddr;
     use tr_codec::bencode::{BencValue, MAX_DEPTH_TRACKER, decode};
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
-    use tr_codec::{CompactAddr, Port};
     use tr_engine::discovery::dht::{DhtConfig, DhtHandle};
     use tr_engine::discovery::{DiscoveryPolicy, DiscoveryToggles};
     use tr_engine::disk::confined_fs::ConfinedDir;

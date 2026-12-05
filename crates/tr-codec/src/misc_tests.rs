@@ -233,3 +233,26 @@ fn tzif_and_posix_zones() -> Result<(), String> {
     assert_eq!(fallback.format_log_ts(0, 7), "1970-01-01T00:00:00.007+0000");
     Ok(())
 }
+
+#[test]
+fn tracker_log_name_drops_path_tail_and_cleans_scheme() {
+    let out =
+        crate::url::tracker_log_name("https://u:p@t.test:8080/secretpasskey/announce?passkey=x");
+    assert_eq!(out, "https://t.test:8080");
+    assert!(!out.contains("secret") && !out.contains("passkey"));
+    for (input, want) in [
+        ("https://u:p/ass@t.test/k", "https://<redacted>"),
+        ("https://user:p/a?ss@t.test/announce", "https://<redacted>"),
+        ("https://t.test/a?k=1@secret", "https://t.test:443"),
+        ("'https://t.test/a?k=1@secret", "https://t.test"),
+        ("https://u:p@host/a@b", "https://host"),
+        ("https://user:123@t.test/announce", "https://t.test"),
+        ("'https://u:p@t.test/secret", "https://t.test"),
+        ("https://u:p@[::1]:8080/a@b", "https://[::1]:8080"),
+        ("https://[::1/a@b", "https://<redacted>"),
+        ("123://t.test/secret", "<redacted-url>"),
+        ("bad scheme://t.test/secret", "<redacted-url>"),
+    ] {
+        assert_eq!(crate::url::tracker_log_name(input), want, "{input}");
+    }
+}

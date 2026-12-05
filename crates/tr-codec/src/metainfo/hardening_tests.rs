@@ -28,6 +28,13 @@ fn webseed_cap_and_dedupe() {
 fn sanitize_strips_leading_slash() {
     assert_eq!(sanitize_subpath("/etc/passwd", true), "etc/passwd");
     assert_eq!(sanitize_subpath("//a", true), "a");
+    for raw in ["", "/", "///", "/\u{fffd}1", "a/ ", " /a", " / ", "a/ /b"] {
+        for os_specific in [false, true] {
+            let out = sanitize_subpath(raw, os_specific);
+            assert!(!out.starts_with('/') && !out.ends_with('/'), "{raw:?}");
+            assert_eq!(sanitize_subpath(&out, os_specific), out, "{raw:?}");
+        }
+    }
 }
 
 #[test]

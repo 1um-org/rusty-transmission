@@ -97,7 +97,7 @@ impl Side {
     }
 
     fn connected(&mut self, other: SocketAddr, is_incoming: bool) -> TestResult<Option<UtpStream>> {
-        for message in self.mux.drain_events() {
+        if let Some(message) = self.mux.drain_events().into_iter().next() {
             if let UtpEvent::Connected {
                 stream,
                 remote,

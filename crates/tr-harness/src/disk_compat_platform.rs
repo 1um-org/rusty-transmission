@@ -5,7 +5,7 @@ use tr_engine::EnvMode;
 use crate::HarnessError;
 use crate::oracle::Target;
 
-use super::{docker, ensure, failure};
+use super::{docker, ensure};
 
 pub(super) struct Platforms {
     reference: String,

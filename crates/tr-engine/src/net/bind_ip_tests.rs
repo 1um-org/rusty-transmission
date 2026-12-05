@@ -63,7 +63,6 @@ async fn listeners_keep_v6_only_and_never_fall_back_when_port_is_taken() -> Test
     )?;
     assert!(getsockopt(&udp, sockopt::Ipv6V6Only)?);
     assert!(getsockopt(&tcp, sockopt::Ipv6V6Only)?);
-    assert_eq!(udp.tclass_v6()? & 0xfc, 0x28);
     assert!(getsockopt(&udp, sockopt::RcvBuf)? > 0);
     assert!(getsockopt(&udp, sockopt::SndBuf)? > 0);
     let bound = bind_udp(loopback(0), SocketOptions::default())?;

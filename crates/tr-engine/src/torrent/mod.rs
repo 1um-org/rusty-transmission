@@ -188,15 +188,64 @@ impl state::TorrentEntry {
 
 impl lifecycle::TorrentLifecycle {
     pub fn promote_queued(&mut self, now: i64) -> Vec<(TorrentId, InfoHash)> {
-        let mut out = Vec::new();
-        let cfg = self.queue_cfg;
-        let queued = (self.torrents.values()).any(|e| e.torrent.state == TorrentState::Queued);
-        if !queued {
-            return out;
+        if !self
+            .torrents
+            .values()
+            .any(|e| e.torrent.state == TorrentState::Queued)
+        {
+            return Vec::new();
         }
-        let cands = self.queue_candidates(now);
-        for dir in [state::QueueDirection::Down, state::QueueDirection::Up] {
-            for id in self.queue.next_queued_torrents(dir, &cfg, &cands) {
+        let (cfg, mut active_down, mut active_up) = (self.queue_cfg, 0usize, 0usize);
+        let (mut down_q, mut up_q) = (Vec::new(), Vec::new());
+        for e in self.torrents.values() {
+            if e.torrent.state == TorrentState::Running {
+                let c = e.to_candidate(&cfg, now);
+                if !queue::is_stalled_for_queue(
+                    c.idle_secs,
+                    cfg.queue_stalled_enabled,
+                    cfg.queue_stalled_minutes,
+                ) {
+                    match c.activity {
+                        state::Activity::Download => active_down += 1,
+                        state::Activity::Seed => active_up += 1,
+                        _ => {}
+                    }
+                }
+            } else if e.torrent.state == TorrentState::Queued
+                && e.flags.is_queued
+                && e.flags.verify_state == state::VerifyState::None
+            {
+                let item = (self.queue.get_pos(e.torrent.id), e.torrent.id);
+                if state::is_complete(&e.torrent) {
+                    up_q.push(item);
+                } else {
+                    down_q.push(item);
+                }
+            }
+        }
+        if down_q.is_empty() && up_q.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (en, max, act, mut queued) in [
+            (
+                cfg.download_queue_enabled,
+                cfg.download_queue_size,
+                active_down,
+                down_q,
+            ),
+            (cfg.seed_queue_enabled, cfg.seed_queue_size, active_up, up_q),
+        ] {
+            let wanted = if en {
+                max.saturating_sub(act)
+            } else {
+                usize::MAX
+            };
+            if wanted == 0 || queued.is_empty() {
+                continue;
+            }
+            queued.sort_unstable();
+            for (_, id) in queued.into_iter().take(wanted) {
                 if let Some(e) = self.torrents.get_mut(&id)
                     && e.torrent.state == TorrentState::Queued
                     && state::set_state(&mut e.torrent.state, TorrentState::Running).is_ok()

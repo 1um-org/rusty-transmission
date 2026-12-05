@@ -12,7 +12,8 @@ pub enum PieceInput<'a> {
 impl PieceInput<'_> {
     pub fn as_bytes(&self) -> &Bytes {
         match self {
-            Self::Framed(bytes) | Self::Payload(bytes) => bytes,
+            Self::Framed(bytes) => bytes,
+            Self::Payload(bytes) => bytes,
         }
     }
 

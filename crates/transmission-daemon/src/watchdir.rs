@@ -124,7 +124,8 @@ impl Watchdir {
         let mut seen = HashSet::with_capacity(scanned.entries.len());
         for (name, kind) in scanned.entries {
             seen.insert(name.clone());
-            if let Err((error, stat)) = self.ingest(&name, kind, engine).await {
+            if let Err(boxed) = self.ingest(&name, kind, engine).await {
+                let (error, stat) = *boxed;
                 if EngineHandleError::from_engine_error(&error) == Some(EngineHandleError::Closed) {
                     return Err(error);
                 }
@@ -146,11 +147,11 @@ impl Watchdir {
         name: &OsStr,
         kind: Input,
         engine: &EngineHandle,
-    ) -> Result<(), (EngineError, Option<FileStat>)> {
+    ) -> Result<(), Box<(EngineError, Option<FileStat>)>> {
         let dir = self
             .dir
             .try_clone()
-            .map_err(|e| (EngineError::from(e), None))?;
+            .map_err(|e| Box::new((EngineError::from(e), None)))?;
         let entry_name = name.to_owned();
         let strict = self.strict;
         let cached_fail = self.failed.get(name).copied();
@@ -158,30 +159,30 @@ impl Watchdir {
             prepare(&dir, &entry_name, kind, strict, cached_fail)
         })
         .await
-        .map_err(|e| (EngineError::from(e), None))??
+        .map_err(|e| Box::new((EngineError::from(e), None)))??
         else {
             return Ok(());
         };
         let result = engine
             .torrent_add(arguments)
             .await
-            .map_err(|e| (e, Some(before)))?;
+            .map_err(|e| Box::new((e, Some(before))))?;
         if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
-            return Err((
+            return Err(Box::new((
                 io::Error::other("missing watchdir add result").into(),
                 Some(before),
-            ));
+            )));
         }
         let dir = self
             .dir
             .try_clone()
-            .map_err(|e| (EngineError::from(e), Some(before)))?;
+            .map_err(|e| Box::new((EngineError::from(e), Some(before))))?;
         let entry_name = name.to_owned();
         let trash = self.trash;
         BoundRpcServer::run_blocking(move || finalize(&dir, &entry_name, &before, strict, trash))
             .await
-            .map_err(|e| (EngineError::from(e), Some(before)))?
-            .map_err(|e| (e, Some(before)))
+            .map_err(|e| Box::new((EngineError::from(e), Some(before))))?
+            .map_err(|e| Box::new((e, Some(before))))
     }
 }
 

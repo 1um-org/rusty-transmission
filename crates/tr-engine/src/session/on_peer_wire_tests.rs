@@ -5,7 +5,7 @@ use crate::peer::wire::{
 use crate::peer::{
     PeerAddr, PeerConnection, PeerDirection, PeerIoChannels, TransportKind, mgr::PeerManager,
 };
-use crate::session::on_peer::{ActivePeer, on_peer_tick::PeerRates};
+use crate::session::on_peer::{ActivePeer, PeerRates, PieceIo};
 use crate::torrent::{Torrent, TorrentId};
 use crate::{
     bandwidth::BandwidthTree, disk::cache::BlockPool, net::FamilyPolicy, seams::PrivacyProfile,
@@ -58,6 +58,9 @@ fn add_peer(
             outbound: Outbound::new(id),
             uploads: BTreeSet::new(),
             rates: PeerRates::default(),
+            bytes_to_peer: 0,
+            bytes_to_client: 0,
+            client_name: String::new(),
             pex: crate::peer::pex::PexPeerState::new(),
             mailbox,
             abort: Box::new(|| {}),

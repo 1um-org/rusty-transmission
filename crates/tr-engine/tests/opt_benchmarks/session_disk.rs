@@ -6,7 +6,9 @@ use std::{
 
 use bytes::BytesMut;
 use tr_codec::{
-    bitfield::Bitfield, crypto::sha1_digest, geometry::BlockInfo, metainfo::FilePieceMap,
+    bitfield::Bitfield,
+    crypto::sha1_digest,
+    geometry::{BlockInfo, FilePieceMap},
     resume::ResumeData,
 };
 use tr_engine::disk::{
@@ -81,11 +83,13 @@ async fn opt_s3_to_s8_boot_resume_queue_and_lifecycle() -> TestResult {
     q.mark_saved(q.generation());
     assert!(!q.is_dirty());
     let fx = Fixture::new("opts")?;
+    let mut first = None;
     for i in 0..16u8 {
         let built = build(&format!("b{i}"), &[("a.bin", pattern(16_384, i))], 16_384)?;
         built.store(&fx)?;
         if i == 0 {
             built.write_payload(&fx, "")?;
+            first = Some(built);
         }
     }
     let (cfg, seams, t0) = (
@@ -113,6 +117,7 @@ async fn opt_s3_to_s8_boot_resume_queue_and_lifecycle() -> TestResult {
         .await?;
     assert_eq!(page.torrents.as_array().map(Vec::len), Some(16));
     h.save_state().await?;
+    assert!(first.ok_or("first")?.resume_path(&fx).is_file());
     assert!(!eng.close(Duration::from_secs(8)).await.0.timed_out);
     Ok(())
 }

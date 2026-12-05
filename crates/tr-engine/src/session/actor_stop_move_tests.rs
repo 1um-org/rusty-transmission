@@ -128,7 +128,7 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
     let (p0, p1) = (vec![4u8; 16_384], vec![5u8; 16_384]);
     let hashes = [sha1_digest(&p0), sha1_digest(&p1)];
     let raw = makemeta(&MakemetaInput {
-        name: "mv",
+        name: "f0",
         files: &[("f0", 32_768)],
         piece_size: 16_384,
         piece_hashes: &hashes,
@@ -157,7 +157,8 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
         .state
         .torrents
         .start(id, true, Some(false), 1, true)?;
-    actor.with_context(|c| c.action(&ids(id)?, TorrentAction::Verify))?;
+    let target = ids(id)?;
+    actor.with_context(|c| c.action(&target, TorrentAction::Verify))?;
     actor.start_verify()?;
     while actor.inbox.state.torrents.verify.active().is_some() {
         recv_one(&mut actor).await?;
@@ -237,5 +238,6 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
             && r.resume.done_date.is_some()
     );
     assert_eq!(r.torrent.state, TorrentState::Running);
+    assert!(r.resume.mtimes.iter().all(|&t| t > 0));
     Ok(())
 }

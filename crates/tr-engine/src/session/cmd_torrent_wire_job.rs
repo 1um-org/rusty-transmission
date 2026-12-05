@@ -12,7 +12,7 @@ use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
 use crate::disk::open_files::{LayoutCache, OpenFiles};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
-use crate::session::cmd_torrent::cmd_torrent_move::write_coalesced;
+use crate::session::cmd_torrent::write_coalesced;
 use crate::session::on_io::{LayoutSpec, ReadyLayout, resolve_layout};
 use crate::session::scripts::{CheckedPiece, HashPrefixCache, PieceCheck, absorb_piece_hashes};
 use crate::torrent::TorrentId;
@@ -108,7 +108,7 @@ impl CompleteMove {
         self,
         source_dir: &ConfinedDir,
         profile: PrivacyProfile,
-    ) -> Result<PathBuf, EngineError> {
+    ) -> Result<(PathBuf, Vec<(usize, crate::torrent::state::FileStamp)>), EngineError> {
         if profile.is_strict() {
             self.roots.validate(&self.source_root)?;
             self.roots.validate(&self.target_root)?;
@@ -133,7 +133,8 @@ impl CompleteMove {
             profile,
         })
         .map_err(|e| EngineError::Io(io::Error::other(e)))?;
-        Ok(self.target_root)
+        let stamps = crate::torrent::state::stamp_dir_files(&destination, &self.paths, profile);
+        Ok((self.target_root, stamps))
     }
 }
 
@@ -190,8 +191,8 @@ impl WireDiskJob {
                     resolve,
                 };
                 write_coalesced(id.0, &writes, buf, &mut store)?;
-                let open = store.open_files;
-                file_stamps = stamp_written_files(id.0, &writes, ready, root, open, profile);
+                file_stamps =
+                    stamp_written_files(id.0, &writes, ready, root, store.open_files, profile);
                 let out = match self.check {
                     Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
                     None => Vec::new(),
@@ -214,7 +215,15 @@ impl WireDiskJob {
                     worker.hashes.drop_torrent(id.0);
                     worker.layouts.invalidate(id.0);
                     let source_dir = worker_root(&mut worker.dirs, &mv.source_root, profile)?;
-                    moved_to = Some(mv.run(source_dir, profile));
+                    match mv.run(source_dir, profile) {
+                        Ok((target, stamps)) => {
+                            if !stamps.is_empty() {
+                                file_stamps = stamps;
+                            }
+                            moved_to = Some(Ok(target));
+                        }
+                        Err(err) => moved_to = Some(Err(err)),
+                    }
                 } else if is_target {
                     moved_to = Some(Ok(mv.target_root));
                 }

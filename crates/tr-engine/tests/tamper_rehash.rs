@@ -2,6 +2,7 @@
 
 //! Regression tests for live-start tamper detection and mid-verify unlink safety (w08-t02).
 
+#[path = "tamper_rehash/cases.rs"]
 mod cases;
 
 use std::fs;
@@ -170,8 +171,11 @@ fn bitfield_bytes(pieces: usize, only: Option<u32>) -> Vec<u8> {
         if let Some(b) = bf.get_mut((p / 8) as usize) {
             *b |= 1 << (7 - (p % 8));
         }
-    } else if let Some(last) = bf.last_mut() {
-        *last <<= bf.len() * 8 - pieces;
+    } else {
+        let len = bf.len();
+        if let Some(last) = bf.last_mut() {
+            *last <<= len * 8 - pieces;
+        }
     }
     bf
 }

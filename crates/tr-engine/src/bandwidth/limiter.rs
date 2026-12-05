@@ -162,7 +162,7 @@ impl BandwidthTree {
     fn water_fill_pass(&mut self, dir: Direction, items: &mut [(PeerGrant, Honored)]) -> bool {
         let mut s_weight = 0u64;
         let mut g_stats = Vec::with_capacity(self.groups.len());
-        g_stats.extend(self.groups.iter().map(|g| (g.bands.get(dir).left, 0)));
+        g_stats.extend(self.groups.iter().map(|g| (g.bands.get(dir).left, 0u64)));
         let mut t_stats = BTreeMap::<TorrentKey, (Option<u64>, u64)>::new();
         let mut active = false;
         for (grant, scope) in items.iter() {

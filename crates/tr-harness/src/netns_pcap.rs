@@ -75,35 +75,17 @@ pub fn decode(ethernet: &[u8]) -> Option<Frame<'_>> {
 type IpPacket<'a> = (IpAddr, IpAddr, u8, &'a [u8]);
 
 fn ipv4(ip: &[u8]) -> Option<IpPacket<'_>> {
-    let [
-        header,
-        _,
-        a,
-        b,
-        _,
-        _,
-        frag_high,
-        frag_low,
-        _,
-        protocol,
-        _,
-        _,
-        ..,
-    ] = ip
-    else {
+    let [hdr, _, a, b, _, _, fh, fl, _, protocol, _, _, ..] = ip else {
         return None;
     };
-    let header_len = usize::from(header & 15) * 4;
-    if header >> 4 != 4
-        || header_len < 20
-        || u16::from_be_bytes([*frag_high, *frag_low]) & 0x3fff != 0
-    {
+    let hlen = usize::from(hdr & 15) * 4;
+    if hdr >> 4 != 4 || hlen < 20 || u16::from_be_bytes([*fh, *fl]) & 0x3fff != 0 {
         return None;
     }
     let len = usize::from(u16::from_be_bytes([*a, *b]));
     let src = Ipv4Addr::from(*ip.get(12..16)?.first_chunk::<4>()?);
     let dst = Ipv4Addr::from(*ip.get(16..20)?.first_chunk::<4>()?);
-    Some((src.into(), dst.into(), *protocol, ip.get(header_len..len)?))
+    Some((src.into(), dst.into(), *protocol, ip.get(hlen..len)?))
 }
 
 fn ipv6(ip: &[u8]) -> Option<IpPacket<'_>> {
@@ -210,10 +192,23 @@ impl Traffic {
 
 fn daemon_address(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(addr) => matches!(addr.octets(), [10, 200, 1 | 2 | 11 | 12 | 21 | 22, 20]) || addr.is_loopback(),
+        IpAddr::V4(addr) => {
+            matches!(addr.octets(), [10, 200, 1 | 2 | 11 | 12 | 21 | 22, 20]) || addr.is_loopback()
+        }
         IpAddr::V6(addr) => {
-            matches!(addr.segments(), [0xfd00, 0x200, 1 | 2 | 0x11 | 0x12 | 0x21 | 0x22, 0, 0, 0, 0, 0x20])
-                || addr.is_loopback()
+            matches!(
+                addr.segments(),
+                [
+                    0xfd00,
+                    0x200,
+                    1 | 2 | 0x11 | 0x12 | 0x21 | 0x22,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0x20
+                ]
+            ) || addr.is_loopback()
         }
     }
 }
@@ -235,54 +230,51 @@ pub fn capture(
     use nix::sys::socket::{
         AddressFamily, LinkAddr, SockFlag, SockProtocol, SockType, recvfrom, socket,
     };
-    use std::collections::BTreeMap;
-    use std::os::fd::AsRawFd as _;
-    use std::time::Instant;
+    use std::{collections::BTreeMap, os::fd::AsRawFd as _, time::Instant};
 
     let mut roles = BTreeMap::new();
     for entry in nix::ifaddrs::getifaddrs()? {
-        let address = entry.address.and_then(|addr| {
-            addr.as_sockaddr_in()
-                .map(|v4| IpAddr::V4(v4.ip()))
-                .or_else(|| addr.as_sockaddr_in6().map(|v6| IpAddr::V6(v6.ip())))
+        let addr = entry.address.and_then(|a| {
+            a.as_sockaddr_in()
+                .map(|v| IpAddr::V4(v.ip()))
+                .or_else(|| a.as_sockaddr_in6().map(|v| IpAddr::V6(v.ip())))
         });
-        if let Some(role) = address.and_then(interface) {
+        if let Some(role) = addr.and_then(interface) {
             roles.insert(
                 if_nametoindex(entry.interface_name.as_str())? as usize,
                 role,
             );
         }
     }
-    let socket = socket(
+    let sock = socket(
         AddressFamily::Packet,
         SockType::Raw,
         SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
         Some(SockProtocol::EthAll),
     )?;
-    let mut buf = vec![0; 65_536];
-    let mut result = Traffic::default();
+    let (mut buf, mut result) = (vec![0; 65_536], Traffic::default());
     ready()?;
     let start = Instant::now();
     while start.elapsed() < duration {
-        match recvfrom::<LinkAddr>(socket.as_raw_fd(), &mut buf) {
+        match recvfrom::<LinkAddr>(sock.as_raw_fd(), &mut buf) {
             Ok((size, source)) => {
-                if let Some(role) = source.and_then(|addr| roles.get(&addr.ifindex()))
+                if let Some(role) = source.and_then(|a| roles.get(&a.ifindex()))
                     && let Some(frame) = buf.get(..size).and_then(decode)
                 {
                     result.observe(*role, &frame);
+                    let match_hash =
+                        |h: &tr_codec::InfoHash| frame.data.windows(20).any(|b| b == h.as_bytes());
                     if frame.udp
                         && daemon_address(frame.src.ip())
                         && is_dht(frame.data)
-                        && private_hash.is_some_and(|hash| {
-                            frame.data.windows(20).any(|bytes| bytes == hash.as_bytes())
-                        })
+                        && private_hash.is_some_and(match_hash)
                     {
                         result.private_dht += 1;
                     }
                 }
             }
             Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EINTR) => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                std::thread::sleep(std::time::Duration::from_millis(5))
             }
             Err(error) => return Err(error.into()),
         }

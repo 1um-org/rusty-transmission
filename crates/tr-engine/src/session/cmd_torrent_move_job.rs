@@ -75,10 +75,13 @@ impl MoveWork {
             .find_source(job)
             .map_err(|error| self.ticket.error(error))?;
         let Some((base, dir)) = source else {
-            return Ok(RelocateOutcome::Moved {
-                files_moved: 0,
-                cross_fs: false,
-            });
+            return Ok((
+                RelocateOutcome::Moved {
+                    files_moved: 0,
+                    cross_fs: false,
+                },
+                Vec::new(),
+            ));
         };
         self.flush_blocks(job, &dir)
             .map_err(|error| self.ticket.error(error))?;
@@ -86,7 +89,7 @@ impl MoveWork {
             .existing_paths(&dir, job.profile)
             .map_err(|error| self.ticket.error(error))?;
         let paths: Vec<_> = paths.into_iter().flatten().collect();
-        relocate_files(&RelocateRequest {
+        let outcome = relocate_files(&RelocateRequest {
             info_hash: self.ticket.journal.info_hash,
             source_root_path: base,
             destination_root_path: target,
@@ -95,7 +98,9 @@ impl MoveWork {
             config_dir: &job.config_dir,
             files: &paths,
             profile: job.profile,
-        })
+        })?;
+        let stamps = crate::torrent::state::stamp_dir_files(&destination, &self.paths, job.profile);
+        Ok((outcome, stamps))
     }
 
     fn existing_paths(

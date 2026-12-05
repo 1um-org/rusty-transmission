@@ -110,7 +110,8 @@ async fn stop_during_flush_keeps_data_intact() -> TestResult {
     let (mut actor, dir) = actor(&clock)?;
     let data = vec![7u8; 16_384];
     let id = flush_in_flight(&mut actor, &dir, &data)?;
-    actor.with_context(|c| c.action(&ids(id)?, TorrentAction::Stop))?;
+    let target = ids(id)?;
+    actor.with_context(|c| c.action(&target, TorrentAction::Stop))?;
     assert_eq!(
         actor
             .inbox

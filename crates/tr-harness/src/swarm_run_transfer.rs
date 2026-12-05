@@ -18,10 +18,7 @@ fn wait_at(stage: &str, timeout: Duration, poll: impl FnMut() -> Result<bool>) -
 pub(super) fn run_round<'scope, 'env: 'scope>(
     name: &str,
     work: &Path,
-    case: Case,
-    round: Round,
-    index: usize,
-    subnet: u8,
+    (case, round, index, subnet): (Case, Round, usize, u8),
     teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
     teardown: super::teardown::SenderTicket,
 ) -> Result<()> {

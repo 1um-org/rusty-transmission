@@ -7,6 +7,7 @@ use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_layout::create_empty_files;
+use crate::session::actor::actor_transfer::done::verified_completeness;
 use crate::session::actor::actor_work::{Completion, VerifiedPathsDone};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::settings;
@@ -160,7 +161,10 @@ impl SessionActor {
     }
 
     fn stranded_move_dest(&self, id: TorrentId) -> Option<(tr_codec::InfoHash, PathBuf)> {
-        if self.work.pending_move_torrents.contains(&id) || self.work.retry_moves.contains_key(&id)
+        if self.work.pending_move_torrents.contains(&id)
+            || self.work.retry_moves.contains_key(&id)
+            || self.work.pending_pieces.contains_key(&id)
+            || self.inbox.state.cache.has_torrent_blocks(id.0)
         {
             return None;
         }
@@ -175,7 +179,7 @@ impl SessionActor {
             .as_deref()
             .filter(|i| !i.is_empty())?;
         (!matches!(e.torrent.state, TorrentState::Relocating(_))
-            && completeness(e) != Completeness::Leech
+            && verified_completeness(e) != Completeness::Leech
             && !paths_equal(inc, dl))
         .then(|| (e.torrent.info_hash, PathBuf::from(dl)))
     }

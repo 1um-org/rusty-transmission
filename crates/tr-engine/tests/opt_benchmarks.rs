@@ -3,8 +3,11 @@
 #[path = "hardening_chaos/common.rs"]
 mod common;
 
+#[path = "opt_benchmarks/codec_view.rs"]
 mod codec_view;
+#[path = "opt_benchmarks/session_disk.rs"]
 mod session_disk;
+#[path = "opt_benchmarks/wire_net.rs"]
 mod wire_net;
 
 use std::time::Duration;

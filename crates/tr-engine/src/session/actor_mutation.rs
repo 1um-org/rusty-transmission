@@ -44,9 +44,13 @@ impl SessionActor {
         };
         match &request.source {
             AddSource::Url { url, cookies } => {
-                self.add_from_url(request, url.clone(), cookies.clone(), reply);
+                let (url, cookies) = (url.clone(), cookies.clone());
+                self.add_from_url(request, url, cookies, reply);
             }
-            AddSource::Path(path) => self.add_from_path(request, path.clone(), reply),
+            AddSource::Path(path) => {
+                let path = path.clone();
+                self.add_from_path(request, path, reply);
+            }
             AddSource::Metainfo(_) | AddSource::Magnet(_) => {
                 self.complete_add(request, reply, None)
             }

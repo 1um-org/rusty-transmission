@@ -24,39 +24,29 @@ fn ok() -> bool { use std::arch::is_x86_feature_detected as f; f!("aes") && f!("
 #[cfg(target_arch = "aarch64")]
 fn ok() -> bool { use std::arch::is_aarch64_feature_detected as f; std::env::var_os("TR_MASK_ARM64_CRYPTO").is_none() && f!("aes") && f!("sha2") && f!("pmull") && f!("neon") }
 fn run_crypto() -> Result<(), rustls::Error> {
-    let p = rustls_graviola::default_provider();
-    p.secure_random.fill(&mut [0u8; 16])?;
-    for g in &p.kx_groups {
-        let a = g.start()?;
-        if matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1) {
-            let b = g.start()?;
-            let _ = a.complete(b.pub_key())?;
-        }
-    }
-    for s in &p.cipher_suites {
-        if let SupportedCipherSuite::Tls13(c) = s && c.aead_alg.key_len() == 32 {
-            let h = c.common.hash_provider.hash(b"tls-floor");
-            let mut enc = c.aead_alg.encrypter(AeadKey::from([0x11; 32]), Iv::from([0x22; 12]));
-            let msg = OutboundPlainMessage { typ: ContentType::ApplicationData, version: ProtocolVersion::TLSv1_3, payload: OutboundChunks::Single(h.as_ref()) };
-            let _ = enc.encrypt(msg, 0)?;
-        }
-    }
-    Ok(())
+    let p = rustls_graviola::default_provider(); p.secure_random.fill(&mut [0u8; 16])?;
+    for g in &p.kx_groups { let a = g.start()?; if matches!(g.name(), NamedGroup::X25519 | NamedGroup::secp256r1) { let _ = a.complete(g.start()?.pub_key())?; } }
+    for s in &p.cipher_suites { if let SupportedCipherSuite::Tls13(c) = s && c.aead_alg.key_len() == 32 {
+        let h = c.common.hash_provider.hash(b"tls-floor"); let mut enc = c.aead_alg.encrypter(AeadKey::from([0x11; 32]), Iv::from([0x22; 12]));
+        let _ = enc.encrypt(OutboundPlainMessage { typ: ContentType::ApplicationData, version: ProtocolVersion::TLSv1_3, payload: OutboundChunks::Single(h.as_ref()) }, 0)?;
+    } } Ok(())
 }
-fn main() -> std::process::ExitCode {
-    if !ok() { println!("TlsCpuFloor"); return std::process::ExitCode::FAILURE; }
-    if run_crypto().is_err() { return std::process::ExitCode::FAILURE; }
-    println!("TLS_FLOOR_OK");
-    std::process::ExitCode::SUCCESS
-}"#;
+fn main() -> std::process::ExitCode { if !ok() { println!("TlsCpuFloor"); return std::process::ExitCode::FAILURE; } if run_crypto().is_err() { return std::process::ExitCode::FAILURE; } println!("TLS_FLOOR_OK"); std::process::ExitCode::SUCCESS }"#;
 pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
     let dir = tmp_dir("tr-tls-floor");
     let res = if build_oracle {
-        std::thread::scope(|scope| {
-            let oracle = scope.spawn(|| ensure_oracles(root));
-            let probe = scope.spawn(|| probe_all(root, &dir));
-            let a = oracle.join().unwrap_or_else(|_| Err("oracle worker panicked".into()));
-            let b = probe.join().unwrap_or_else(|_| Err("probe worker panicked".into())); a.and(b).map(|_| ())
+        std::thread::scope(|s| {
+            let (o, p) = (
+                s.spawn(|| ensure_oracles(root)),
+                s.spawn(|| probe_all(root, &dir)),
+            );
+            let a = o
+                .join()
+                .unwrap_or_else(|_| Err("oracle worker panicked".into()));
+            let b = p
+                .join()
+                .unwrap_or_else(|_| Err("probe worker panicked".into()));
+            a.and(b).map(|_| ())
         })
     } else {
         probe_all(root, &dir)
@@ -66,25 +56,36 @@ pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
 }
 fn ensure_oracles(root: &Path) -> Result<(), String> {
     let up = root.join("upstream/CMakeLists.txt").is_file();
-    std::thread::scope(|scope| {
-        let reference = scope.spawn(|| {
+    std::thread::scope(|s| {
+        let r = s.spawn(|| {
             if sh(root, &format!("docker image inspect {REF_IMG}")).is_err() {
                 let df = "docker/reference/Dockerfile";
-                (up && root.join(df).is_file()).then_some(()).ok_or_else(|| format!("missing {REF_IMG}"))?;
+                (up && root.join(df).is_file())
+                    .then_some(())
+                    .ok_or_else(|| format!("missing {REF_IMG}"))?;
                 sh(root, &format!("docker build -f {df} -t {REF_IMG} ."))?;
             }
             validate_ref_version(&sh(root, &format!("docker run --rm {REF_IMG} --version"))?)
         });
-        let port = scope.spawn(|| {
+        let p = s.spawn(|| {
             if sh(root, &format!("docker image inspect {PORT_IMG}")).is_err() {
-                up.then_some(()).ok_or_else(|| format!("missing {PORT_IMG} and upstream"))?;
+                up.then_some(())
+                    .ok_or_else(|| format!("missing {PORT_IMG} and upstream"))?;
                 build_port_worktree(root)?;
             }
-            let a = ["image", "inspect", PORT_IMG, "--format", REV_FMT];
-            validate_oci_revision(&sv(root, "docker", &a)?)
+            validate_oci_revision(&sv(
+                root,
+                "docker",
+                &["image", "inspect", PORT_IMG, "--format", REV_FMT],
+            )?)
         });
-        let a = reference.join().unwrap_or_else(|_| Err("reference worker panicked".into()));
-        let b = port.join().unwrap_or_else(|_| Err("port worker panicked".into())); a.and(b).map(|_| ())
+        let a = r
+            .join()
+            .unwrap_or_else(|_| Err("reference worker panicked".into()));
+        let b = p
+            .join()
+            .unwrap_or_else(|_| Err("port worker panicked".into()));
+        a.and(b).map(|_| ())
     })
 }
 fn build_port_worktree(root: &Path) -> Result<(), String> {
@@ -133,34 +134,35 @@ fn probe_all(root: &Path, dir: &Path) -> Result<(), String> {
                 eval_outcome(below, c, s, &out)?;
                 println!("{tr} {cpu}: {}", out.trim());
             }
-        } else {
-            let dm = format!("{}:/probe", dir.display());
-            let vm = format!("{}:/vendor:ro", v.display());
-            let script = docker_probe_script(tr, of, qemu, at, lo);
-            let mut args = vec!["run", "--rm", "--platform", plat, "-v", &dm, "-w", "/probe"];
-            args.extend(off.then_some(["-v", vm.as_str()]).into_iter().flatten());
-            args.extend([BUILDER, "sh", "-c", &script]);
-            let (c, s, out) = raw(dir, "docker", &args, None)?;
-            if c == Some(132) || s == Some(4) {
-                return Err("SIGILL (exit 132) during tls-floor probe".into());
-            }
-            if c != Some(0) {
-                return Err(format!("docker-qemu-user {tr} failed ({c:?}): {out}"));
-            }
-            let [(ac, ao), (lc, lo_out)] = parse_docker_qemu_output(&out)?;
-            eval_outcome(false, Some(ac), None, ao)?;
-            println!("{tr} {at}: {}", ao.trim());
-            eval_outcome(true, Some(lc), None, lo_out)?;
-            println!("{tr} {lo}: {}", lo_out.trim());
+            continue;
         }
+        let (dm, vm) = (
+            format!("{}:/probe", dir.display()),
+            format!("{}:/vendor:ro", v.display()),
+        );
+        let script = docker_probe_script(tr, of, qemu, at, lo);
+        let mut args = vec!["run", "--rm", "--platform", plat, "-v", &dm, "-w", "/probe"];
+        args.extend(off.then_some(["-v", vm.as_str()]).into_iter().flatten());
+        args.extend([BUILDER, "sh", "-c", &script]);
+        let (c, s, out) = raw(dir, "docker", &args, None)?;
+        if c == Some(132) || s == Some(4) {
+            return Err("SIGILL (exit 132) during tls-floor probe".into());
+        }
+        if c != Some(0) {
+            return Err(format!("docker-qemu-user {tr} failed ({c:?}): {out}"));
+        }
+        let [(ac, ao), (lc, lo_out)] = parse_docker_qemu_output(&out)?;
+        eval_outcome(false, Some(ac), None, ao)?;
+        eval_outcome(true, Some(lc), None, lo_out)?;
+        println!("{tr} {at}: {}\n{tr} {lo}: {}", ao.trim(), lo_out.trim());
     }
     Ok(())
 }
-
 fn docker_probe_script(tr: &str, of: &str, qemu: &str, at: &str, lo: &str) -> String {
-    let ev = match qemu {
-        "qemu-aarch64" => "TR_MASK_ARM64_CRYPTO=1 ",
-        _ => "",
+    let ev = if qemu == "qemu-aarch64" {
+        "TR_MASK_ARM64_CRYPTO=1 "
+    } else {
+        ""
     };
     format!(
         "cargo build --target-dir target-{tr}{of} && (command -v {qemu} >/dev/null || \
@@ -170,7 +172,6 @@ fn docker_probe_script(tr: &str, of: &str, qemu: &str, at: &str, lo: &str) -> St
          printf '__AT__:%s\\n%s\\n__LO__:%s\\n%s\\n' \"$ac\" \"$a\" \"$lc\" \"$l\"; }}"
     )
 }
-
 fn parse_docker_qemu_output(out: &str) -> Result<[(i32, &str); 2], String> {
     fn split<'a>(s: &'a str, tag: &str) -> Result<(i32, &'a str, &'a str), String> {
         let (h, t) = s.rsplit_once(tag).ok_or_else(|| format!("missing {tag}"))?;
@@ -182,7 +183,6 @@ fn parse_docker_qemu_output(out: &str) -> Result<[(i32, &str); 2], String> {
     let (ac, _, ao) = split(pre, "__AT__:")?;
     Ok([(ac, ao), (lc, lo)])
 }
-
 fn eval_outcome(below: bool, code: Option<i32>, sig: Option<i32>, out: &str) -> Result<(), String> {
     if code == Some(132) || sig == Some(4) {
         return Err("SIGILL (exit 132) during tls-floor probe".into());
@@ -193,43 +193,40 @@ fn eval_outcome(below: bool, code: Option<i32>, sig: Option<i32>, out: &str) -> 
         _ => Err(format!("bad probe {below}/{code:?}/{sig:?}: {out}")),
     }
 }
-
 fn validate_ref_version(out: &str) -> Result<(), String> {
     out.contains("4.1.4")
         .then_some(())
         .ok_or_else(|| format!("{REF_IMG} missing 4.1.4"))
 }
-
 fn validate_oci_revision(rev: &str) -> Result<(), String> {
     (rev.trim() == PORT_REV)
         .then_some(())
         .ok_or_else(|| format!("{PORT_IMG} rev != {PORT_REV}"))
 }
-
 fn select_backend(amd64: bool, arm64: bool) -> &'static str {
-    match (amd64, arm64) {
-        (true, true) => "host-qemu",
-        _ => "docker-qemu-user",
+    if amd64 && arm64 {
+        "host-qemu"
+    } else {
+        "docker-qemu-user"
     }
 }
-
 fn probe_cargo_config(vendor: Option<&Path>) -> Option<String> {
     vendor.map(|p| format!("[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.vendored-sources]\ndirectory = \"{}\"\n", p.display()))
 }
-
 fn tmp_dir(prefix: &str) -> PathBuf {
     let ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     std::env::temp_dir().join(format!("{prefix}-{}-{ns}", std::process::id()))
 }
-
 type RawOut = Result<(Option<i32>, Option<i32>, String), String>;
-
 fn raw(dir: &Path, bin: &str, args: &[&str], ev: Option<(&str, &str)>) -> RawOut {
-    let mut cmd = Command::new(bin);
-    cmd.current_dir(dir).args(args).envs(ev);
-    let o = cmd.output().map_err(|e| format!("{bin}: {e}"))?;
+    let o = Command::new(bin)
+        .current_dir(dir)
+        .args(args)
+        .envs(ev)
+        .output()
+        .map_err(|e| format!("{bin}: {e}"))?;
     #[cfg(unix)]
     let sig = std::os::unix::process::ExitStatusExt::signal(&o.status);
     #[cfg(not(unix))]
@@ -239,14 +236,12 @@ fn raw(dir: &Path, bin: &str, args: &[&str], ev: Option<(&str, &str)>) -> RawOut
         .join("\n");
     Ok((o.status.code(), sig, txt))
 }
-
 fn sv(dir: &Path, bin: &str, args: &[&str]) -> Result<String, String> {
     let (c, _, out) = raw(dir, bin, args, None)?;
     (c == Some(0))
         .then_some(out)
         .ok_or_else(|| format!("{bin} {args:?} failed"))
 }
-
 fn sh(dir: &Path, cmd: &str) -> Result<String, String> {
     let p: Vec<&str> = cmd.split_whitespace().collect();
     let (bin, args) = p.split_first().ok_or("empty cmd")?;
@@ -278,8 +273,10 @@ mod tests {
         assert!(probe_cargo_config(None).is_none());
         assert!(off.is_some_and(|s| s.contains("vendored-sources") && s.contains("/repo/vendor")));
         let k = "default_provider|kx_groups|aead_alg|hash_provider|encrypt|pclmulqdq|pmull|TR_MASK_ARM64_CRYPTO|TlsCpuFloor|TLS_FLOOR_OK";
-        assert!(k.split('|').all(|t| PROBE_SRC.contains(t)));
-        assert!(!PROBE_SRC.contains("--simulate-below-floor"));
+        assert!(
+            k.split('|').all(|t| PROBE_SRC.contains(t))
+                && !PROBE_SRC.contains("--simulate-below-floor")
+        );
         let sp = SPECS.join("\n");
         assert!(sp.contains("Broadwell|qemu64") && sp.contains("max|cortex-a53"));
         let x86 = docker_probe_script("x86_64", " --offline", "qemu-x86_64", "Broadwell", "qemu64");
@@ -288,11 +285,13 @@ mod tests {
         let arm = docker_probe_script("aarch64", "", "qemu-aarch64", "max", "cortex-a53");
         let lo_arm = "TR_MASK_ARM64_CRYPTO=1 qemu-aarch64 -cpu cortex-a53";
         assert!(arm.contains("$(qemu-aarch64 -cpu max ") && arm.contains(lo_arm));
-        let (ev, p) = (eval_outcome, parse_docker_qemu_output);
-        let is_ok = |b, c, o| ev(b, Some(c), None, o).is_ok();
-        let ok = p("ok\n__AT__:0\nTLS_FLOOR_OK\n__LO__:1\nTlsCpuFloor\n");
+        let is_ok = |b, c, o| eval_outcome(b, Some(c), None, o).is_ok();
+        let ok = parse_docker_qemu_output("ok\n__AT__:0\nTLS_FLOOR_OK\n__LO__:1\nTlsCpuFloor\n");
         assert!(ok.is_ok_and(|[(a, ao), (l, lo)]| is_ok(false, a, ao) && is_ok(true, l, lo)));
-        let sig = p("__AT__:0\nTLS_FLOOR_OK\n__LO__:132\n");
-        assert!(sig.is_ok_and(|[_, (l, lo)]| !is_ok(true, l, lo)) && p("x").is_err());
+        let sig = parse_docker_qemu_output("__AT__:0\nTLS_FLOOR_OK\n__LO__:132\n");
+        assert!(
+            sig.is_ok_and(|[_, (l, lo)]| !is_ok(true, l, lo))
+                && parse_docker_qemu_output("x").is_err()
+        );
     }
 }

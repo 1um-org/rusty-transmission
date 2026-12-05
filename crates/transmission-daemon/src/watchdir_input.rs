@@ -109,37 +109,41 @@ pub(super) fn prepare(
     kind: Input,
     strict: bool,
     cached_fail: Option<FailKey>,
-) -> Result<Option<Prepared>, (EngineError, Option<FileStat>)> {
-    let before = stat_entry(dir, name, strict).map_err(|e| (e.into(), None))?;
+) -> Result<Option<Prepared>, Box<(EngineError, Option<FileStat>)>> {
+    let before = stat_entry(dir, name, strict).map_err(|e| Box::new((e.into(), None)))?;
     if !regular(&before, strict) || cached_fail == Some(fail_key(&before)) {
         return Ok(None);
     }
     if u64::try_from(before.st_size).map_or(true, |len| len > MAX_METADATA_SIZE as u64) {
-        return Err((
+        return Err(Box::new((
             CodecError::TooLarge {
                 max: MAX_METADATA_SIZE,
             }
             .into(),
             Some(before),
-        ));
+        )));
     }
     let mut flags = OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
     if strict {
         flags |= OFlag::O_NOFOLLOW;
     }
     let fd = openat(dir, name, flags, Mode::empty())
-        .map_err(|e| (EngineError::from(io::Error::from(e)), Some(before)))?;
-    let actual = fstat(&fd).map_err(|e| (EngineError::from(io::Error::from(e)), Some(before)))?;
+        .map_err(|e| Box::new((EngineError::from(io::Error::from(e)), Some(before))))?;
+    let actual =
+        fstat(&fd).map_err(|e| Box::new((EngineError::from(io::Error::from(e)), Some(before))))?;
     if !regular(&actual, strict) || !unchanged(&before, &actual) {
-        return Err((changed(), Some(before)));
+        return Err(Box::new((changed(), Some(before))));
     }
     let mut file = File::from(fd);
-    let bytes = read_input(&mut file).map_err(|e| (e, Some(before)))?;
-    let after = fstat(&file).map_err(|e| (EngineError::from(io::Error::from(e)), Some(before)))?;
+    let bytes = read_input(&mut file).map_err(|e| Box::new((e, Some(before))))?;
+    let after = fstat(&file)
+        .map_err(|e| Box::new((EngineError::from(io::Error::from(e)), Some(before))))?;
     if !unchanged(&actual, &after) {
-        return Err((changed(), Some(before)));
+        return Err(Box::new((changed(), Some(before))));
     }
-    let arguments = kind.arguments(&bytes).map_err(|e| (e, Some(before)))?;
+    let arguments = kind
+        .arguments(&bytes)
+        .map_err(|e| Box::new((e, Some(before))))?;
     Ok(Some(Prepared { before, arguments }))
 }
 

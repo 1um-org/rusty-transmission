@@ -6,11 +6,11 @@ use crate::torrent::Torrent;
 
 fn dnd_entry() -> Result<TorrentEntry, Box<dyn std::error::Error>> {
     let (ps, count) = (16_384u32, 610u32);
-    let file = |i, len| TorrentFile {
+    let file = |i, len, begin_piece, end_piece| TorrentFile {
         path: format!("f{i}"),
         length: len,
-        begin_piece: 0,
-        end_piece: 0,
+        begin_piece,
+        end_piece,
     };
     let meta = TorrentMetainfo {
         info_hash: Some(InfoHash::from_bytes([1; 20])),
@@ -19,7 +19,10 @@ fn dnd_entry() -> Result<TorrentEntry, Box<dyn std::error::Error>> {
         piece_count: count,
         pieces: vec![[1; 20]; count as usize],
         total_size: u64::from(count) * u64::from(ps),
-        files: vec![file(0, 600 * u64::from(ps)), file(1, 10 * u64::from(ps))],
+        files: vec![
+            file(0, 600 * u64::from(ps), 0, 600),
+            file(1, 10 * u64::from(ps), 600, 610),
+        ],
         ..TorrentMetainfo::default()
     };
     Ok(TorrentEntry::new(
@@ -50,20 +53,22 @@ fn allow_dup_gates_on_dnd_endgame_and_full_pipeline() -> Result<(), Box<dyn std:
         PieceIo::new(blocks),
         [600, 601, 602, 603],
     );
-    let (_, reqs) = pick_requests(&cands, 4, false, blocks, completed, &avail, &own, |_| true);
+    let src = PickSource {
+        blocks,
+        completed,
+        avail: &avail,
+        own_pieces: &own,
+    };
+    let (_, reqs) = pick_requests(&cands, 4, false, &src, |_| true);
     assert!(reqs.is_empty());
 
-    let (_, full) = pick_requests(&cands, 2, true, blocks, completed, &avail, &own, |r| {
-        r.piece >= 602
-    });
+    let (_, full) = pick_requests(&cands, 2, true, &src, |r| r.piece >= 602);
     assert_eq!(
         full.iter().map(|r| r.piece).collect::<Vec<_>>(),
         vec![600, 601]
     );
 
-    let (_, dup) = pick_requests(&cands, 4, true, blocks, completed, &avail, &own, |r| {
-        r.piece >= 602
-    });
+    let (_, dup) = pick_requests(&cands, 4, true, &src, |r| r.piece >= 602);
     assert_eq!(
         dup.iter().map(|r| r.piece).collect::<Vec<_>>(),
         vec![600, 601, 602, 603]

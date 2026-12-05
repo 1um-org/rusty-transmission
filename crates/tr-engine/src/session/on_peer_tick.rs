@@ -55,7 +55,13 @@ impl PeerBook {
     /// Per-peer idle time (ms since last receive) for eviction scoring.
     pub fn idle_scores(&self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
         let peers = self.peers.iter();
-        let idle = |p: &super::ActivePeer| now.saturating_sub(p.wire.last_received_ms);
+        let idle = |p: &super::ActivePeer| {
+            if p.wire.last_received_ms != 0 {
+                now.saturating_sub(p.wire.last_received_ms)
+            } else {
+                0
+            }
+        };
         peers
             .map(|(&id, p)| (id, p.connection.torrent, idle(p)))
             .collect()
