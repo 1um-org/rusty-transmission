@@ -5,14 +5,7 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 use crate::{rules_dag, rules_lines, rules_safety};
-
-const T2_SUITES: [(&str, &str, &str); 5] = [
-    ("w2", "tr-engine", "--test disk_cross_open"),
-    ("w3", "tr-engine", "--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect"),
-    ("w4", "tr-engine", "--test peer_handshake_mse --test utp_loopback"),
-    ("w5", "tr-engine", "--test verify_resume --test shutdown_barrier --test privacy_profiles"),
-    ("w6", "transmission-daemon", "--test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals"),
-];
+mod check_t2;
 
 pub struct TierArgs {
     pub tier: &'static str,
@@ -48,7 +41,7 @@ pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
     match args.tier {
         "t0" => run_t0(r, args.card.as_deref(), off),
         "t1" => run_t1(r, args.card.as_deref(), off),
-        "t2" => run_t2(r, args.milestone.as_deref(), off),
+        "t2" => check_t2::run(r, args.milestone.as_deref(), off),
         "t3" => crate::tier_t3::run_t3(r, &args, off),
         other => Err(format!("unknown tier `{other}`")),
     }
@@ -145,111 +138,6 @@ fn run_t1(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         let failure = spawn(r, "run -p tr-harness -- rpc-diff --inject-diff", off)?;
         if failure.status.code() != Some(1) {
             return Err("rpc-diff --inject-diff must exit 1".into());
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn run_t2(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
-    let (all, mut ran) = (ms.is_none(), 0usize);
-    if all {
-        for (_, pkg, tests) in T2_SUITES {
-            check_t2_suites(r, pkg, tests)?;
-        }
-        let engine_tests = T2_SUITES.iter().filter(|(_, pkg, _)| *pkg == "tr-engine").map(|(_, _, tests)| *tests).collect::<Vec<_>>().join(" ");
-        let daemon_tests = T2_SUITES.iter().filter(|(_, pkg, _)| *pkg == "transmission-daemon").map(|(_, _, tests)| *tests).collect::<Vec<_>>().join(" ");
-        let engine_cmd = format!("test -p tr-engine {engine_tests}");
-        let daemon_cmd = format!("test -p transmission-daemon {daemon_tests}");
-        std::thread::scope(|scope| {
-            let workers = [
-                scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
-                scope.spawn(|| sh(r, &engine_cmd, off, true)),
-                scope.spawn(|| sh(r, &daemon_cmd, off, true).and_then(|()| sh(r, "build -p tr-harness", off, false))),
-                scope.spawn(|| run_self(r, "xtask/src/image.rs", "image").and_then(|()| run_self(r, "xtask/src/sbom.rs", "sbom --check"))),
-            ];
-            let mut error = None;
-            for worker in workers {
-                if let Err(err) = worker
-                    .join()
-                    .unwrap_or_else(|_| Err("t2 worker panicked".into()))
-                {
-                    error.get_or_insert(err);
-                }
-            }
-            error.map_or(Ok(()), Err)
-        })?;
-        std::thread::scope(|scope| {
-            let workers = [
-                scope.spawn(|| {
-                    sh(
-                        r,
-                        "run -p tr-harness -- rpc-diff --profiles both",
-                        off,
-                        false,
-                    )
-                }),
-                scope.spawn(|| sh(r, "run -p tr-harness -- disk-compat", off, false)),
-            ];
-            let mut error = None;
-            for worker in workers {
-                if let Err(err) = worker
-                    .join()
-                    .unwrap_or_else(|_| Err("w7 worker panicked".into()))
-                {
-                    error.get_or_insert(err);
-                }
-            }
-            error.map_or(Ok(()), Err)
-        })?;
-        sh(r, "run -p tr-harness -- privacy-netns", off, false)?;
-        sh(r, "run -p tr-harness -- docker-smoke", off, false)?;
-        sh(r, "run -p tr-harness -- swarm", off, false)?;
-        return Ok(())
-    } else if ms == Some("w0") {
-        run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
-        ran += 1;
-    } else if let Some(tag) = ms {
-        for &(gate, pkg, ts) in &T2_SUITES {
-            if tag == gate
-            {
-                check_t2_suites(r, pkg, ts)?;
-                sh(r, &format!("test -p {pkg} {ts}"), off, true)?;
-                ran += 1;
-            }
-        }
-    }
-    if !all && ms == Some("w6") {
-        run_self(r, "xtask/src/image.rs", "image")?;
-        run_self(r, "xtask/src/sbom.rs", "sbom --check")?;
-        ran += 2;
-    }
-    if !all && ms == Some("w7") {
-        for cmd in [
-            "rpc-diff --profiles both",
-            "disk-compat",
-            "swarm",
-            "docker-smoke",
-            "privacy-netns",
-        ] {
-            sh(r, &format!("run -p tr-harness -- {cmd}"), off, false)?;
-            ran += 1;
-        }
-    }
-    if ran == 0 {
-        return Err(format!("tier t2 matched 0 gates (milestone={ms:?})"));
-    }
-    Ok(())
-}
-
-pub(crate) fn check_t2_suites(r: &Path, pkg: &str, ts: &str) -> Result<(), String> {
-    let mut it = ts.split_whitespace();
-    while let Some(tok) = it.next() {
-        if tok == "--test" {
-            let name = it.next().ok_or("bad T2_SUITES")?;
-            let p = format!("crates/{pkg}/tests/{name}.rs");
-            if !r.join(&p).is_file() {
-                return Err(format!("missing `{p}`"));
-            }
         }
     }
     Ok(())
