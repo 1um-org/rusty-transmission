@@ -57,10 +57,11 @@ impl Cli {
                     .is_none_or(|spec| type_matches(spec.ty, value))
             });
             for (key, value) in bad {
-                let default = settings.get(&key).unwrap_or(&Value::Null);
+                let expected = schema.lookup(&key).map_or("", |spec| type_name(spec.ty));
                 warnings.push(format!(
-                    "Ignoring wrong-typed value for {} in settings.json: {value}; using default {default}",
-                    key.replace('_', "-")
+                    "Ignoring wrong-typed value for {} in settings.json: expected {expected}, got {}; using default",
+                    key.replace('_', "-"),
+                    json_kind(&value)
                 ));
             }
             settings.extend(good);
@@ -150,6 +151,27 @@ pub fn apply_environment(
         }
     }
     Ok(())
+}
+
+fn type_name(ty: SettingType) -> &'static str {
+    match ty {
+        SettingType::Bool => "boolean",
+        SettingType::Uint | SettingType::Int | SettingType::Double => "number",
+        SettingType::Str => "string",
+        SettingType::StrOrNull => "string or null",
+        SettingType::Array => "array",
+    }
+}
+
+fn json_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
 }
 
 fn type_matches(ty: SettingType, value: &Value) -> bool {

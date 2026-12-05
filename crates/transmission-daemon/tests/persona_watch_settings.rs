@@ -14,6 +14,8 @@ use tr_codec::metainfo::{MakemetaInput, makemeta};
 
 use common::{Daemon, TestResult};
 
+const MARKER: &str = "SYNTHETIC_SECRET_MARKER";
+
 fn poll(what: &str, mut done: impl FnMut() -> TestResult<bool>) -> TestResult {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
@@ -109,13 +111,13 @@ fn persona_symlinked_torrent_is_skipped_in_vpn_strict() -> TestResult {
 
 // Guards 3f921767a: a string-typed download_queue_size falls back to its default (5, read back
 // over RPC) and the daemon log says so, naming the key as written in settings.json and the
-// default in use. A key with no fixed listen port keeps the test independent of the host's
+// types only, never the supplied value (a wrong-typed secret must not reach the log). A key with no fixed listen port keeps the test independent of the host's
 // ports; the peer-port variant is covered by the cli unit tests.
 #[test]
 fn persona_wrong_typed_setting_warns_in_log_and_uses_default() -> TestResult {
     let daemon = Daemon::start(
         "persona-wrong-type",
-        &json!({"download_queue_size":"9"}),
+        &json!({"download_queue_size": MARKER}),
         false,
     )?;
     let token = daemon.endpoint.session()?;
@@ -131,8 +133,48 @@ fn persona_wrong_typed_setting_warns_in_log_and_uses_default() -> TestResult {
     let log = daemon.directory.join("daemon.log");
     poll("wrong-typed warning in the daemon log", || {
         let text = fs::read_to_string(&log).unwrap_or_default();
-        Ok(text
-            .lines()
-            .any(|line| line.contains("download-queue-size") && line.contains("default 5")))
-    })
+        Ok(text.lines().any(|line| {
+            line.contains("download-queue-size")
+                && line.contains("expected number, got string; using default")
+        }))
+    })?;
+    let text = fs::read_to_string(&log)?;
+    assert!(!text.contains(MARKER), "supplied value leaked into the log");
+    Ok(())
+}
+
+// A wrong-typed rpc-password never reaches the log (boot or SIGHUP reload) and never weakens
+// auth (the logger redacts the whole warning line for password keys): it falls back to the
+// empty default, which no login can match, so auth stays enforced.
+#[test]
+fn persona_wrong_typed_password_is_not_logged_and_auth_stays_enforced() -> TestResult {
+    let bad = json!({"rpc-authentication-required": true, "rpc-username": "user",
+        "rpc-password": [MARKER]});
+    let daemon = Daemon::start("persona-wrong-pass", &bad, false)?;
+    let status = |auth: &[(&str, &str)]| -> TestResult<u16> {
+        Ok(daemon
+            .endpoint
+            .request("POST", common::RPC, "localhost", auth, b"")?
+            .status)
+    };
+    for auth in [
+        &[][..],
+        &[("Authorization", "Basic dXNlcjo=")][..],
+        &[("Authorization", "Basic dXNlcjpwYXNz")][..],
+    ] {
+        assert_eq!(status(auth)?, 401, "auth must stay enforced");
+    }
+    fs::write(daemon.directory.join("settings.json"), bad.to_string())?;
+    daemon.signal(nix::sys::signal::Signal::SIGHUP)?;
+    let log = daemon.directory.join("daemon.log");
+    poll("reload warning in the daemon log", || {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        Ok(text.matches("Settings reload complete").count() >= 1
+            && text
+                .matches("WARN transmission_daemon::run: [redacted]")
+                .count()
+                >= 2)
+    })?;
+    assert!(!fs::read_to_string(&log)?.contains(MARKER), "secret leaked");
+    Ok(())
 }

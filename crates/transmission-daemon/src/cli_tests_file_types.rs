@@ -17,13 +17,17 @@ fn with_file(key: &str, value: Value) -> Result<Merged, CliError> {
 
 #[test]
 fn wrong_typed_file_value_warns_and_defaults() -> TestResult {
-    for bad in [json!("51413"), json!(true), json!(null)] {
-        let (merged, warnings) = with_file("peer-port", bad.clone())?;
+    for (bad, kind) in [
+        (json!("51413"), "string"),
+        (json!(true), "boolean"),
+        (json!(null), "null"),
+    ] {
+        let (merged, warnings) = with_file("peer-port", bad)?;
         assert_eq!(merged.get("peer_port"), Some(&json!(51413)));
         assert_eq!(
             warnings,
             [format!(
-                "Ignoring wrong-typed value for peer-port in settings.json: {bad}; using default 51413"
+                "Ignoring wrong-typed value for peer-port in settings.json: expected number, got {kind}; using default"
             )]
         );
     }
@@ -45,5 +49,29 @@ fn numeric_and_integral_file_values_still_load() -> TestResult {
             Some(51413.0)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn wrong_typed_warnings_never_contain_values() -> TestResult {
+    const MARKER: &str = "SYNTHETIC_SECRET_MARKER";
+    for (key, bad) in [
+        ("rpc-password", json!([MARKER])),
+        ("rpc-password", json!({"k": MARKER})),
+        ("peer-port", json!(MARKER)),
+        ("rpc-username", json!([MARKER])),
+    ] {
+        let (merged, warnings) = with_file(key, bad)?;
+        assert_eq!(warnings.len(), 1);
+        let text = warnings.join("\n");
+        assert!(!text.contains(MARKER), "value leaked: {text}");
+        assert!(
+            text.contains(key) && text.ends_with("using default"),
+            "{text}"
+        );
+        assert!(!format!("{merged:?}").contains(MARKER));
+    }
+    let (merged, _) = with_file("rpc-password", json!([MARKER]))?;
+    assert_eq!(merged.get("rpc_password"), Some(&json!("")));
     Ok(())
 }
