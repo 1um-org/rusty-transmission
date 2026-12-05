@@ -4,46 +4,20 @@ use std::ops::Bound::{Excluded, Unbounded};
 
 use super::SessionActor;
 use crate::discovery::announcer::AnnounceEvent;
+use crate::session::cmd_torrent::cmd_torrent_storage::{
+    allow_manual_ratio_restart, seed_limit_args,
+};
 use crate::session::scripts::{self, ScriptEvent};
-use crate::session::settings;
-use crate::torrent::limits::{SeedLimitState, SessionLimitValues};
-use crate::torrent::state::{TorrentEntry, is_complete};
+use crate::torrent::state::is_complete;
 use crate::torrent::{TorrentId, TorrentState};
 
 const SEED_SCAN_PER_CALL: usize = 256;
-
-/// Upstream `torrent.cc:653-658`: a manual start of a limit-finished torrent lifts the ratio limit.
-/// Also meant for `cmd_torrent` Start/StartNow so a start right after a restart sticks.
-pub(super) fn allow_manual_ratio_restart(
-    entry: &mut TorrentEntry,
-    defaults: SessionLimitValues,
-    ratio: Option<f64>,
-    state: SeedLimitState,
-) -> bool {
-    let restarted = entry.restart_after_ratio_limit(defaults, ratio, state);
-    entry.flags.finished_by_limit = false;
-    restarted
-}
 
 impl SessionActor {
     /// Stops at most one slice of seeding torrents that reached their ratio or idle limit.
     pub(super) fn enforce_seed_limits(&mut self, now_unix: i64) {
         self.announce_dht_page();
-        let raw = &self.inbox.config.raw_settings;
-        let defaults = SessionLimitValues {
-            download_bps: 0,
-            upload_bps: 0,
-            seed_ratio: raw
-                .get("ratio_limit")
-                .and_then(tr_codec::json::Value::as_f64)
-                .unwrap_or(2.0),
-            seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))
-                .unwrap_or(u16::MAX),
-        };
-        let ratio =
-            settings::flag(raw, "ratio_limit_enabled", false).then_some(defaults.seed_ratio);
-        let idle = settings::flag(raw, "idle_seeding_limit_enabled", false)
-            .then_some(defaults.seed_idle_minutes);
+        let (defaults, ratio, idle) = seed_limit_args(&self.inbox.config.raw_settings);
         let lower = self.network.local.seed_cursor.map_or(Unbounded, Excluded);
         let slice: Vec<TorrentId> = self
             .inbox

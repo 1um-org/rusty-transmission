@@ -34,7 +34,7 @@ pub(in crate::session) mod cmd_torrent_set;
 #[path = "cmd_torrent_source.rs"]
 mod cmd_torrent_source;
 #[path = "cmd_torrent_storage.rs"]
-mod cmd_torrent_storage;
+pub(in crate::session) mod cmd_torrent_storage;
 #[path = "cmd_torrent_storage_job.rs"]
 mod cmd_torrent_storage_job;
 #[path = "cmd_torrent_trackers.rs"]
@@ -101,6 +101,7 @@ impl TorrentCommands<'_> {
         let now = self.seams.clock.now_unix();
         let selected = select_ids(self.state, ids, now);
         self.ensure_idle(&selected)?;
+        self.lift_ratio_limits(&selected, action, now);
         let queue = &mut self.state.torrents.queue;
         let moved = match action {
             TorrentAction::MoveTop => Some(queue.move_top(&selected)),
@@ -118,8 +119,7 @@ impl TorrentCommands<'_> {
             return Ok(TorrentReply::changed(changed));
         }
 
-        let mut changed = Vec::new();
-        let lifecycle = &mut self.state.torrents;
+        let (mut changed, lifecycle) = (Vec::new(), &mut self.state.torrents);
         for id in selected {
             let Some(entry) = lifecycle.torrents.get(&id) else {
                 continue;

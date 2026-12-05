@@ -72,3 +72,53 @@ async fn ratio_stop_survives_restart_and_manual_start_sticks() -> TestResult {
     assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
     Ok(())
 }
+
+/// Restart after a ratio stop, then issue `action` before any seed-limit tick can run.
+async fn immediate_manual_start(name: &str, action: TorrentAction) -> TestResult {
+    let fx = Fixture::new(name)?;
+    fs::write(fx.root.join("hook.sh"), b"fixture only")?;
+    let built = build("t", &[("f.bin", pattern(32 * 1024, 7))], 16 * 1024)?;
+    built.store(&fx)?;
+    built.write_payload(&fx, "")?;
+    let rec = HookRecorder::default();
+    let mut runs = 0;
+    let boot = || EngineSeams {
+        env: EnvMode::Fixed(Default::default()),
+        hooks: HookMode::DryRun(rec.clone()),
+        ..EngineSeams::default()
+    };
+    let root = fx.root.clone();
+    let tweak = |c: &mut tr_engine::EngineConfig| {
+        c.allow_scripts = true;
+        c.hook_root = Some(root.clone());
+    };
+    let engine = start_with(&fx, EXTRA, boot(), tweak).await?;
+    let handle = engine.handle();
+    assert_eq!(handle.load_torrents(false).await?, 1);
+    settle(&rec, &mut runs).await?;
+    assert_eq!(first_i64(&handle, "status").await?, 0, "stopped by limit");
+    handle.save_state().await?;
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+
+    let engine = start_with(&fx, EXTRA, boot(), tweak).await?;
+    let handle = engine.handle();
+    if rows(&handle, &["status"]).await?.is_empty() {
+        assert_eq!(handle.load_torrents(false).await?, 1);
+    }
+    let ids = TorrentGetIds::Selected(vec![TorrentGetId::Id(1)]);
+    handle.torrent_action(ids, action).await?;
+    settle(&rec, &mut runs).await?;
+    assert_ne!(first_i64(&handle, "status").await?, 0, "{action:?} sticks");
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn start_now_right_after_boot_survives_enforcement() -> TestResult {
+    immediate_manual_start("seedimmnow", TorrentAction::StartNow).await
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn start_right_after_boot_survives_enforcement() -> TestResult {
+    immediate_manual_start("seedimmstart", TorrentAction::Start).await
+}

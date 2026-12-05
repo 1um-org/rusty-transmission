@@ -3,14 +3,49 @@
 use tr_codec::json::Value;
 
 use crate::error::{EngineError, TorrentError};
+use crate::session::settings;
+use crate::torrent::limits::{SeedLimitState, SessionLimitValues};
+use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::torrent::{TorrentId, TorrentState};
 
 use super::{
-    EngineEvent, TorrentCommands, TorrentReply, command_error, invalid, object, parse_ids, rpc_id,
-    select_ids, validate_storage,
+    EngineEvent, TorrentAction, TorrentCommands, TorrentReply, command_error, invalid, object,
+    parse_ids, rpc_id, select_ids, validate_storage,
 };
 
 use super::cmd_torrent_storage_job::{RemovalDirs, RemovalWork, rename_data, snapshot};
+
+/// Session ratio / idle seed-limit settings as (defaults, ratio limit, idle limit).
+pub(in crate::session) fn seed_limit_args(
+    raw: &Value,
+) -> (SessionLimitValues, Option<f64>, Option<u16>) {
+    let defaults = SessionLimitValues {
+        download_bps: 0,
+        upload_bps: 0,
+        seed_ratio: raw
+            .get("ratio_limit")
+            .and_then(Value::as_f64)
+            .unwrap_or(2.0),
+        seed_idle_minutes: u16::try_from(settings::number(raw, "idle_seeding_limit", 30))
+            .unwrap_or(u16::MAX),
+    };
+    let ratio = settings::flag(raw, "ratio_limit_enabled", false).then_some(defaults.seed_ratio);
+    let idle = settings::flag(raw, "idle_seeding_limit_enabled", false)
+        .then_some(defaults.seed_idle_minutes);
+    (defaults, ratio, idle)
+}
+
+/// Upstream `torrent.cc:653-658`: a manual start of a limit-finished torrent lifts the ratio limit.
+pub(in crate::session) fn allow_manual_ratio_restart(
+    entry: &mut TorrentEntry,
+    defaults: SessionLimitValues,
+    ratio: Option<f64>,
+    state: SeedLimitState,
+) -> bool {
+    let restarted = entry.restart_after_ratio_limit(defaults, ratio, state);
+    entry.flags.finished_by_limit = false;
+    restarted
+}
 
 pub(in crate::session) type TorrentDiskCommit =
     Box<dyn FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentReply, EngineError> + Send>;
@@ -26,6 +61,24 @@ pub(in crate::session) struct TorrentDiskPlan {
 }
 
 impl TorrentCommands<'_> {
+    /// Manual Start/StartNow lifts a reached ratio limit like the seed tick, so a start right after boot sticks.
+    pub(super) fn lift_ratio_limits(&mut self, ids: &[TorrentId], action: TorrentAction, now: i64) {
+        let (defaults, ratio, _) = seed_limit_args(&self.config.raw_settings);
+        for id in ids
+            .iter()
+            .filter(|_| matches!(action, TorrentAction::Start | TorrentAction::StartNow))
+        {
+            let Some(e) = self.state.torrents.torrents.get_mut(id) else {
+                continue;
+            };
+            let size = e.torrent.blocks.total_size();
+            let state = e.seed_limit_state(false, true, size, now, None);
+            if is_complete(&e.torrent) {
+                allow_manual_ratio_restart(e, defaults, ratio, state);
+            }
+        }
+    }
+
     pub(super) fn ensure_idle(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
         let pending =
             ids.iter().any(|id| {
