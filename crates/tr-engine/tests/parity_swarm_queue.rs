@@ -18,6 +18,8 @@ mod queue_dup;
 mod queue_misc;
 #[path = "parity_swarm_queue/seed_hook.rs"]
 mod seed_hook;
+#[path = "parity_swarm_queue/seed_restart.rs"]
+mod seed_restart;
 #[path = "parity_swarm_queue/webseed_partial.rs"]
 mod webseed_partial;
 

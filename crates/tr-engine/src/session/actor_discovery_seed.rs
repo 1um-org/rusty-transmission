@@ -6,11 +6,24 @@ use super::SessionActor;
 use crate::discovery::announcer::AnnounceEvent;
 use crate::session::scripts::{self, ScriptEvent};
 use crate::session::settings;
-use crate::torrent::limits::SessionLimitValues;
-use crate::torrent::state::is_complete;
+use crate::torrent::limits::{SeedLimitState, SessionLimitValues};
+use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::torrent::{TorrentId, TorrentState};
 
 const SEED_SCAN_PER_CALL: usize = 256;
+
+/// Upstream `torrent.cc:653-658`: a manual start of a limit-finished torrent lifts the ratio limit.
+/// Also meant for `cmd_torrent` Start/StartNow so a start right after a restart sticks.
+pub(super) fn allow_manual_ratio_restart(
+    entry: &mut TorrentEntry,
+    defaults: SessionLimitValues,
+    ratio: Option<f64>,
+    state: SeedLimitState,
+) -> bool {
+    let restarted = entry.restart_after_ratio_limit(defaults, ratio, state);
+    entry.flags.finished_by_limit = false;
+    restarted
+}
 
 impl SessionActor {
     /// Stops at most one slice of seeding torrents that reached their ratio or idle limit.
@@ -46,14 +59,25 @@ impl SessionActor {
             .flatten();
         let mono = self.now_utp();
         for id in slice {
-            let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+            let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
                 continue;
             };
-            if entry.torrent.state != TorrentState::Running || !is_complete(&entry.torrent) {
+            if !is_complete(&entry.torrent) {
                 continue;
             }
             let size = entry.torrent.blocks.total_size();
             let state = entry.seed_limit_state(false, true, size, now_unix, Some(mono));
+            if entry.torrent.state != TorrentState::Running {
+                let reached = entry.limits(defaults).seed_ratio_progress(ratio, state);
+                // Runtime-only marker, re-derived after a restart (stopped at/over the limit).
+                entry.flags.finished_by_limit |= reached.is_some_and(|p| p.left == 0);
+                continue;
+            }
+            if entry.flags.finished_by_limit
+                && allow_manual_ratio_restart(entry, defaults, ratio, state)
+            {
+                continue;
+            }
             if entry
                 .limits(defaults)
                 .stop_seed_reason(ratio, idle, state)
@@ -62,7 +86,7 @@ impl SessionActor {
                 continue;
             }
             let hash = entry.torrent.info_hash;
-            if self.inbox.state.torrents.stop(id, now_unix, false).is_err() {
+            if self.inbox.state.torrents.stop(id, now_unix, true).is_err() {
                 continue;
             }
             if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
