@@ -5,7 +5,32 @@ use std::process::{Command, Output};
 use serde_json::Value;
 
 use crate::{rules_dag, rules_lines, rules_safety};
+#[path = "check_t2.rs"]
 mod check_t2;
+
+const SUITES: [(&str, &str, &str); 5] = [
+    ("w2", "tr-engine", "--test disk_cross_open"),
+    (
+        "w3",
+        "tr-engine",
+        "--test tracker_local --test dht_local --test portmap_ssrf --test webseed_redirect",
+    ),
+    (
+        "w4",
+        "tr-engine",
+        "--test peer_handshake_mse --test utp_loopback",
+    ),
+    (
+        "w5",
+        "tr-engine",
+        "--test verify_resume --test shutdown_barrier --test privacy_profiles",
+    ),
+    (
+        "w6",
+        "transmission-daemon",
+        "--test cli_flags --test entrypoint --test healthcheck --test rpc_compat --test rpc_security --test signals",
+    ),
+];
 
 pub struct TierArgs {
     pub tier: &'static str,
@@ -33,6 +58,33 @@ pub fn run_check(r: &Path) -> Result<(), String> {
     } else {
         Err(errs.join("\n"))
     }
+}
+
+pub fn run_t2(r: &Path, milestone: Option<&str>, off: bool) -> Result<(), String> {
+    check_t2::run(r, milestone, off)
+}
+
+pub(crate) fn check_t2_suites(r: &Path, pkg: &str, tests: &str) -> Result<(), String> {
+    let mut it = tests.split_whitespace();
+    while let Some(tok) = it.next() {
+        if tok == "--test" {
+            let name = it.next().ok_or("bad T2 suites")?;
+            let path = format!("crates/{pkg}/tests/{name}.rs");
+            if !r.join(&path).is_file() {
+                return Err(format!("missing `{path}`"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_t2_suite_args(pkg: &str) -> String {
+    SUITES
+        .iter()
+        .filter(|suite| suite.1 == pkg)
+        .map(|suite| suite.2)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
