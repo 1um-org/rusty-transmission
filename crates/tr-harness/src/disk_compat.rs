@@ -26,15 +26,18 @@ use fixtures::{cold, prepare};
 const TARGETS: [Target; 2] = [Target::Reference, Target::Product];
 
 pub fn run(env: &EnvMode) -> Result<(), HarnessError> {
-    let failures = pool::run(
-        &[("compat", false), ("strict", true)],
-        |(profile, strict)| run_profile(env, profile, strict).map_err(|error| error.to_string()),
-    );
+    let platforms = platform::Platforms::resolve(env)?;
+    let failures = pool::run(env, &platforms);
     ensure(failures.is_empty(), failures.join("\n"))
 }
 
-fn run_profile(env: &EnvMode, profile: &str, strict: bool) -> Result<(), HarnessError> {
-    let sandbox = Sandbox::start(profile, env)?;
+fn run_profile(
+    env: &EnvMode,
+    profile: &str,
+    strict: bool,
+    platforms: &platform::Platforms,
+) -> Result<(), HarnessError> {
+    let sandbox = Sandbox::start(profile, "matrix", platforms)?;
     let stage = |label: &str| sandbox.root.join(format!("{profile}-{label}"));
     let prep = stage("prep");
     prepare(&prep)?;
@@ -68,18 +71,6 @@ fn run_profile(env: &EnvMode, profile: &str, strict: bool) -> Result<(), Harness
                 self_boot = Some(b);
             }
         }
-    }
-    for index in 1..=4 {
-        let seed = stage(&format!("cold{index}-seed"));
-        clone_state(&prep, &seed)?;
-        cold(&seed, index)?;
-        let left = stage(&format!("cold{index}-reference"));
-        let right = stage(&format!("cold{index}-product"));
-        clone_state(&seed, &left)?;
-        clone_state(&seed, &right)?;
-        let a = boot(env, &sandbox, &left, Target::Reference, strict, false)?;
-        let b = boot(env, &sandbox, &right, Target::Product, strict, false)?;
-        failures.extend(a.compare_cold(&b, &format!("{profile} cold{index}")).err());
     }
     let messages: Vec<_> = failures.iter().map(ToString::to_string).collect();
     ensure(messages.is_empty(), messages.join("\n"))

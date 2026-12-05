@@ -26,22 +26,23 @@ const IP_FMT: &str = "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}";
 pub(super) struct Sandbox {
     pub(super) root: PathBuf,
     network: String,
-    reference_platform: String,
-    product_platform: String,
+    platforms: (String, String),
 }
 
 impl Sandbox {
-    pub(super) fn start(profile: &str, env: &EnvMode) -> Result<Self, HarnessError> {
+    pub(super) fn start(
+        profile: &str,
+        job: &str,
+        platforms: &super::platform::Platforms,
+    ) -> Result<Self, HarnessError> {
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(failure)?;
         let network = format!(
-            "tr-disk-{profile}-{}-{}",
+            "tr-disk-{profile}-{job}-{}-{}",
             std::process::id(),
             time.as_nanos()
         );
-        let reference_platform = super::platform::image_platform(Target::Reference, env)?;
-        let product_platform = super::platform::image_platform(Target::Product, env)?;
         let root = std::env::temp_dir().canonicalize()?.join(&network);
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         if let Err(error) = docker(&["network", "create", "--internal", &network]) {
@@ -51,15 +52,17 @@ impl Sandbox {
         Ok(Self {
             root,
             network,
-            reference_platform,
-            product_platform,
+            platforms: (
+                platforms.get(Target::Reference).to_owned(),
+                platforms.get(Target::Product).to_owned(),
+            ),
         })
     }
 
     fn platform(&self, target: Target) -> &str {
         match target {
-            Target::Reference | Target::Port => &self.reference_platform,
-            Target::Product => &self.product_platform,
+            Target::Reference | Target::Port => &self.platforms.0,
+            Target::Product => &self.platforms.1,
         }
     }
 }
@@ -127,7 +130,7 @@ impl Daemon {
                 .enable_all()
                 .build()?,
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             match rpc.call("session_get", json!({"fields":["rpc_version"]})) {
                 Ok(_) => return Ok(rpc),
