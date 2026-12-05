@@ -45,6 +45,7 @@ fn run_profile(
         let source = stage(&format!("a-{}", tag(writer)));
         clone_state(&prep, &source)?;
         let a = boot(env, sandbox, &source, writer, strict, true)?;
+        let mut self_boot = None;
         for reader in TARGETS {
             let dest = stage(&format!("b-{}-by-{}", tag(writer), tag(reader)));
             clone_state(&source, &dest)?;
@@ -57,18 +58,16 @@ fn run_profile(
                 let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
                 clone_state(&dest, &dest_roundtrip)?;
                 let c = boot(env, sandbox, &dest_roundtrip, writer, strict, false)?;
-                failures.extend(
-                    b.compare(
-                        &c,
-                        &format!(
-                            "{profile} C {}→{}→{}",
-                            tag(writer),
-                            tag(reader),
-                            tag(writer)
-                        ),
-                    )
-                    .err(),
-                );
+                let baseline = if writer == Target::Reference {
+                    self_boot.as_ref().unwrap_or(&b)
+                } else {
+                    &b
+                };
+                let (w, r) = (tag(writer), tag(reader));
+                let label = format!("{profile} C {w}→{r}→{w}");
+                failures.extend(baseline.compare(&c, &label).err());
+            } else {
+                self_boot = Some(b);
             }
         }
     }
