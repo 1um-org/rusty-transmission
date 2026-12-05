@@ -49,7 +49,6 @@ fn main() -> std::process::ExitCode {
     println!("TLS_FLOOR_OK");
     std::process::ExitCode::SUCCESS
 }"#;
-
 pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
     let dir = tmp_dir("tr-tls-floor");
     let res = if build_oracle {
@@ -104,7 +103,6 @@ fn build_port_worktree(root: &Path) -> Result<(), String> {
     let _ = fs::remove_dir_all(&wt);
     res
 }
-
 fn probe_all(root: &Path, dir: &Path) -> Result<(), String> {
     let wr = |p: &str, s: &str| fs::write(dir.join(p), s).map_err(|e| e.to_string());
     fs::create_dir_all(dir.join("src")).map_err(|e| e.to_string())?;
