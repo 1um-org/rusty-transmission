@@ -13,16 +13,22 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   creates default `settings.json` (`0o600` when creds set), and reaches healthy RPC (`--healthcheck`) within grace.
 - **Identity & perms:** Container runs non-root UID/GID `1000`; mismatched `PUID`/`PGID` fails closed (`exit 1`).
 - **Config precedence:** Defaults <- `settings.json` <- `TR_SETTING_*` / `TRANSMISSION_RPC_*` <- CLI flags;
-  corrupt or 0-byte `settings.json` or invalid numeric CLI flags fail closed (never silently drop or partially apply).
+  syntax-corrupt or 0-byte `settings.json`, out-of-range numerics, or invalid numeric CLI flags fail closed (never
+  silently drop or partially apply); a wrong-typed scalar in `settings.json` warns (naming the key) and falls back to
+  the default, matching `4.1.4`.
 - **Single-instance lock:** Contended `/config/lock` fails closed; clean exit releases kernel OFD/flock lock.
-- **Hot reload (`SIGHUP`):** Reloads valid `settings.json`, coalesces bursts, rejects 0-byte/corrupt files safely.
+  A stale Unix RPC socket left by a killed daemon is reclaimed at boot only if it is a socket nobody listens on.
+- **Hot reload (`SIGHUP`):** Reloads valid `settings.json`, coalesces bursts, rejects 0-byte/corrupt files safely, and
+  re-applies RPC credentials, whitelist, and host-whitelist to the live gate.
 
 ### 1.2 Adding & Starting Torrents
 - **All ingress paths (paused AND unpaused default):**
   - RPC `torrent-add` via `filename`, base64 `metainfo`, `http(s)://` URL (with optional `cookies` in non-strict),
     and `magnet:?xt=urn:btih:...` (40-hex and 32-base32, `tr=`, `ws=`, `dn=`).
   - Watch directory: `.torrent` and `.magnet` (case-insensitive), `trash-original-torrent-files` delete vs `.added`
-    rename, half-written file retry, obeying `start-added-torrents`.
+    rename, half-written file retry, obeying `start-added-torrents`; transient scan errors are logged and retried
+    (the watcher is never disabled); symlinked `.torrent` files are ingested under `UpstreamCompat`, skipped under
+    `VpnStrict`.
 - **Unpaused add (`paused` omitted or `false`):** Initial verify transitions `Verifying -> Running` and **must**
   queue `AnnounceEvent::Started` so trackers/peers begin immediately with zero manual Stop/Start.
 - **Paused add (`paused: true`):** Stays `Stopped` (`status = 0`) until explicit `torrent-start` (queue-respecting)
@@ -43,22 +49,27 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   move fault, saves truthful `.resume`, queues `AnnounceEvent::Completed`, fires `script-torrent-done` once.
 - **Seeding & limits:** Serves verified pieces only (`checked_pieces`), disconnects redundant seed-to-seed peers
   (LTEP `upload_only` or `HaveAll`), allocates per-torrent upload choke slots, and stops + marks `isFinished = true`
-  when `seedRatioLimit` (`seedRatioMode` 0/1/2) or `seedIdleLimit` (`seedIdleMode` 0/1/2) trips.
+  when `seedRatioLimit` (`seedRatioMode` 0/1/2) or `seedIdleLimit` (`seedIdleMode` 0/1/2) trips; that stop is saved
+  paused, stays stopped across restart (`script-torrent-done` fired once), and a later manual `torrent-start` keeps
+  running.
 
 ### 1.4 User Control Operations
 - **`torrent-set`:** All fields take live effect (`[]` expands to all files for `files-wanted`/`files-unwanted`/
-  `priority-*`; canonical `ratio_limit` default; trimmed `group`; strict string `labels`; atomic tracker+field apply).
+  `priority-*`; canonical `ratio_limit` default; trimmed `group`; strict string `labels`; atomic tracker+field apply;
+  `peer-limit` applies to the live swarm and per-torrent overrides survive `session-set`; torrents added at runtime
+  use `peer-limit-per-torrent`).
 - **`torrent-get`:** Populates live `rateDownload` / `rateUpload`, `session-stats` `downloadSpeed` / `uploadSpeed`,
   `activityDate`, `peers`, `trackerStats`, `error`/`errorString`, `eta`/`etaIdle`, `recheckProgress`,
   `metadataPercentComplete`, `desiredAvailable`, `availability`, `isFinished`, `isStalled`, `manualAnnounceTime`,
   `peerLimit`; supports `ids` (all, int/hash list in `O(|ids|)`, `"recently-active"`) and `format` (`objects`/`table`).
 - **`torrent-set-location`:** `move: true` relocates data (same-fs rollback + cross-fs journal) and updates paths;
-  `move: false` repoints `download_dir` and triggers `request_verify` so stale bitfields never seed zeroes.
+  `move: false` repoints `download_dir` and triggers `request_verify` so stale bitfields never seed zeroes; on a
+  failed or rolled-back `move: true`, pre-existing destination files are never destroyed.
 - **`torrent-rename-path`:** Renames single-file, multi-file root, subdir, leaf, or `.part`; returns error
   (`AlreadyExists`) on collision without mutating `resume.filenames`.
 - **`torrent-remove`:** Disconnects peers, queues `AnnounceEvent::Stopped`, removes `.torrent`/`.resume`/`.magnet`;
   with `delete-local-data: true`, deletes torrent files (incl. `.part`/`incomplete_dir`) and prunes empty torrent
-  subdirs without touching unrelated user files.
+  subdirs without touching unrelated user files; a failed remove leaves the torrent announcing normally.
 - **Queue & utility RPC:** `queue-move-{top,up,down,bottom}`, `torrent-verify`, `torrent-reannounce`,
   `group-{set,get}`, `free-space`, `port-test`, `blocklist-update`, `session-close`.
 
@@ -147,3 +158,11 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   files must exist on disk.
 - **Cross-seed hardlinks:** Under `VpnStrict`, `O_RDONLY` opens accept `st_nlink > 1` (hardlinked cross-seed data);
   every writable open still rejects `st_nlink > 1` as a path escape.
+- **Strict Bitfield:** A peer `Bitfield` with non-zero spare bits is a protocol error (BEP 3); upstream masks them.
+- **Hook timeout:** `script-torrent-*` hooks are killed after `30 s` on the shared 2-slot process pool (also used for
+  tracker DNS); upstream never waits or kills.
+- **Accepted-and-ignored settings:** `peer-port-random-on-start`, `peer-port-random-low`, `peer-port-random-high`,
+  `announce-ip`, `announce-ip-enabled`, `peer-socket-tos`, `torrent_complete_verify_enabled`, and
+  `sleep-per-seconds-during-verify` are parsed and round-tripped but have no effect.
+- **Webseed backoff:** A webseed pauses after every failure for `5/15/45/120 s` (stepped); upstream pauses only after
+  `4` consecutive failures.
