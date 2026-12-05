@@ -38,6 +38,8 @@ services:
     command: ["swarm", "--serve", "/tmp/swarm"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+    environment:
+      TR_SWARM_SUBNET: "${TR_SWARM_SUBNET:-0}"
     healthcheck:
       disable: true
     networks:

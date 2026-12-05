@@ -185,11 +185,9 @@ pub(super) fn run_round(name: &str, work: &Path, case: Case, round: Round, index
                 Kind::Trackers | Kind::Udp | Kind::Utp => Some("from_tracker"),
                 _ => None,
             } {
-                let total: u64 = peaks
-                    .iter()
-                    .filter_map(|m| m.get(field).and_then(Value::as_u64))
-                    .sum();
-                json!({ field: total })
+                let peak = peaks.get(seeders.len() + position)
+                    .and_then(|row| row.get(field)).and_then(Value::as_u64).unwrap_or(0);
+                json!({ field: peak })
             } else {
                 let row = peaks.get(seeders.len() + position).cloned();
                 Value::Object(row.unwrap_or_default())
