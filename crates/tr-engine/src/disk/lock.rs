@@ -22,6 +22,15 @@ const SETTINGS: &str = "settings.json";
 const BACKUP: &str = "settings.json.bak";
 const LOCK_FILE: &str = "lock";
 
+type Res<T = ()> = Result<T, EngineError>;
+
+/// Result of syncing a batch of stored torrent files and their parent directory.
+pub(crate) struct SyncBatchReport {
+    pub failed: Vec<String>,
+    pub dir_failed: bool,
+    pub error: Option<EngineError>,
+}
+
 /// Exclusive lock held by the open file description for the config directory.
 #[derive(Debug)]
 pub struct ConfigLock(OwnedFd);
@@ -39,7 +48,7 @@ pub enum SettingsRecovery {
     Valid,
 }
 
-pub fn acquire_config_lock(path: &Path) -> Result<ConfigLock, EngineError> {
+pub fn acquire_config_lock(path: &Path) -> Res<ConfigLock> {
     let (t, r) = (Duration::from_secs(15), Duration::from_secs(1));
     acquire_config_lock_with_timeout(path, t, r)
 }
@@ -48,7 +57,7 @@ pub fn acquire_config_lock_with_timeout(
     path: &Path,
     timeout: Duration,
     retry_interval: Duration,
-) -> Result<ConfigLock, EngineError> {
+) -> Res<ConfigLock> {
     let dir = ConfinedDir::open_root(path, PrivacyProfile::UpstreamCompat)?;
     let flags =
         OFlag::O_RDWR | OFlag::O_CREAT | OFlag::O_CLOEXEC | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK;
@@ -93,11 +102,7 @@ fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
     nix::fcntl::flock(fd.as_raw_fd(), nix::fcntl::FlockArg::LockExclusiveNonblock)
 }
 
-fn locked_dir(
-    path: &Path,
-    lock: &ConfigLock,
-    profile: PrivacyProfile,
-) -> Result<ConfinedDir, EngineError> {
+fn locked_dir(path: &Path, lock: &ConfigLock, profile: PrivacyProfile) -> Res<ConfinedDir> {
     let dir = ConfinedDir::open_root(path, profile)?;
     let entry = dir.stat_entry(LOCK_FILE, false)?;
     let locked = fstat(&lock.0).map_err(io_error)?;
@@ -111,7 +116,7 @@ fn valid(bytes: &[u8]) -> bool {
     !bytes.is_empty() && parse_object(bytes).is_ok()
 }
 
-fn sweep(dir: &ConfinedDir) -> Result<(), EngineError> {
+fn sweep(dir: &ConfinedDir) -> Res {
     let mut changed = false;
     for name in [BACKUP, "settings.json.tmp", "settings.json.bak.tmp"] {
         changed |= optional(dir.unlink(name))?.is_some();
@@ -126,11 +131,7 @@ fn private_mode(file: &File) -> nix::Result<()> {
     fchmod(file, Mode::from_bits_truncate(0o600))
 }
 
-fn rewrite_pinned(
-    dir: &ConfinedDir,
-    profile: PrivacyProfile,
-    payload: &[u8],
-) -> Result<(), EngineError> {
+fn rewrite_pinned(dir: &ConfinedDir, profile: PrivacyProfile, payload: &[u8]) -> Res {
     let flags = OFlag::O_WRONLY | OFlag::O_TRUNC | OFlag::O_NOFOLLOW;
     let (mut file, _) = dir.open_file(SETTINGS, FileOpenOptions::new(flags, 0), profile)?;
     if let Err(e) = private_mode(&file)
@@ -146,20 +147,20 @@ fn rewrite_pinned(
 pub fn recover_settings_backup(
     path: &Path,
     lock: &ConfigLock,
-    profile: PrivacyProfile,
-) -> Result<SettingsRecovery, EngineError> {
-    let dir = locked_dir(path, lock, profile)?;
-    let settings = read_existing(&dir, SETTINGS, profile, OFlag::O_RDONLY)?;
+    p: PrivacyProfile,
+) -> Res<SettingsRecovery> {
+    let dir = locked_dir(path, lock, p)?;
+    let settings = read_existing(&dir, SETTINGS, p, OFlag::O_RDONLY)?;
     if settings.as_ref().is_some_and(|(_, bytes)| valid(bytes)) {
         sweep(&dir)?;
         return Ok(SettingsRecovery::Valid);
     }
-    if let Some((backup, bytes)) = read_existing(&dir, BACKUP, profile, OFlag::O_NOFOLLOW)? {
+    if let Some((backup, bytes)) = read_existing(&dir, BACKUP, p, OFlag::O_NOFOLLOW)? {
         if !valid(&bytes) {
             return Err(EngineError::ConfigCorrupt);
         }
         if settings.is_some() {
-            rewrite_pinned(&dir, profile, &bytes)?;
+            rewrite_pinned(&dir, p, &bytes)?;
         } else {
             private_mode(&backup).map_err(io_error)?;
             backup.sync_all()?;
@@ -176,36 +177,25 @@ pub fn recover_settings_backup(
     Ok(SettingsRecovery::NeedsSeed)
 }
 
-fn stage(
-    dir: &ConfinedDir,
-    name: &str,
-    payload: &[u8],
-    private: bool,
-    sync: bool,
-) -> Result<String, EngineError> {
+fn stage(dir: &ConfinedDir, name: &str, data: &[u8], priv_: bool, sync: bool) -> Res<String> {
     single_component(Path::new(name))?;
     let temp = format!("{name}.tmp");
     optional(dir.unlink(&temp))?;
     let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW;
-    let opts = FileOpenOptions::new(flags, if private { 0o600 } else { 0o666 });
+    let opts = FileOpenOptions::new(flags, if priv_ { 0o600 } else { 0o666 });
     let (mut file, _) = dir.open_file(&temp, opts, PrivacyProfile::VpnStrict)?;
-    if private {
+    if priv_ {
         private_mode(&file).map_err(io_error)?;
     }
-    file.write_all(payload)?;
+    file.write_all(data)?;
     if sync {
         file.sync_all()?;
     }
     Ok(temp)
 }
 
-pub(crate) fn write_state_atomic(
-    dir: &ConfinedDir,
-    name: &str,
-    payload: &[u8],
-    mode_0600: bool,
-) -> Result<(), EngineError> {
-    let temp = stage(dir, name, payload, mode_0600, true)?;
+pub(crate) fn write_state_atomic(dir: &ConfinedDir, name: &str, data: &[u8], m0600: bool) -> Res {
+    let temp = stage(dir, name, data, m0600, true)?;
     if let Err(error) = dir.rename_within(&temp, name) {
         let _ = dir.unlink(&temp);
         return Err(error);
@@ -213,25 +203,38 @@ pub(crate) fn write_state_atomic(
     dir.sync_dir()
 }
 
-pub(crate) fn write_state_nosync(
-    dir: &ConfinedDir,
-    name: &str,
-    payload: &[u8],
-) -> Result<(), EngineError> {
+pub(crate) fn write_state_nosync(dir: &ConfinedDir, name: &str, payload: &[u8]) -> Res {
     let temp = stage(dir, name, payload, false, false)?;
     dir.rename_within(&temp, name)
         .inspect_err(|_| drop(dir.unlink(&temp)))
 }
 
-/// Flushes each present file's data before syncing `dir`; skips already-unlinked (`ENOENT`) names.
-pub(crate) fn sync_files_and_dir(dir: &ConfinedDir, names: &[String]) -> Result<(), EngineError> {
+/// Opens `name` without following symlinks, fsyncs its data, and fsyncs `dir`.
+pub(crate) fn sync_file_and_dir(dir: &ConfinedDir, name: &str) -> Res {
     let opts = FileOpenOptions::new(OFlag::O_RDONLY | OFlag::O_NOFOLLOW, 0);
+    let (file, _) = dir.open_file(name, opts, PrivacyProfile::VpnStrict)?;
+    file.sync_all()?;
+    dir.sync_dir()
+}
+
+/// Flushes every present file and always syncs `dir`, collecting failures without aborting early.
+pub(crate) fn sync_files_and_dir(dir: &ConfinedDir, names: &[String]) -> SyncBatchReport {
+    let opts = FileOpenOptions::new(OFlag::O_RDONLY | OFlag::O_NOFOLLOW, 0);
+    let (mut failed, mut error) = (Vec::new(), None);
     for name in names {
-        if let Some((file, _)) = optional(dir.open_file(name, opts, PrivacyProfile::VpnStrict))? {
-            file.sync_all()?;
+        let r = optional(dir.open_file(name, opts, PrivacyProfile::VpnStrict))
+            .and_then(|f| f.map_or(Ok(()), |(file, _)| file.sync_all().map_err(Into::into)));
+        if let Err(err) = r {
+            failed.push(name.clone());
+            error.get_or_insert(err);
         }
     }
-    dir.sync_dir()
+    let dir_failed = dir.sync_dir().map_err(|e| error.get_or_insert(e)).is_err();
+    SyncBatchReport {
+        failed,
+        dir_failed,
+        error,
+    }
 }
 
 pub fn write_settings_atomic(
@@ -239,10 +242,10 @@ pub fn write_settings_atomic(
     lock: &ConfigLock,
     profile: PrivacyProfile,
     payload: &[u8],
-    secret_mode: bool,
-) -> Result<(), EngineError> {
-    write_settings(path, lock, profile, payload, secret_mode, |dir, temp| {
-        dir.rename_within(temp, SETTINGS)
+    secret: bool,
+) -> Res {
+    write_settings((path, lock, profile), payload, secret, |d, t| {
+        d.rename_within(t, SETTINGS)
     })
 }
 
@@ -252,21 +255,19 @@ pub fn write_settings_atomic_with_ebusy_sim(
     lock: &ConfigLock,
     profile: PrivacyProfile,
     payload: &[u8],
-    secret_mode: bool,
-) -> Result<(), EngineError> {
-    write_settings(path, lock, profile, payload, secret_mode, |_, _| {
+    secret: bool,
+) -> Res {
+    write_settings((path, lock, profile), payload, secret, |_, _| {
         Err(io_error(Errno::EBUSY))
     })
 }
 
 fn write_settings(
-    path: &Path,
-    lock: &ConfigLock,
-    profile: PrivacyProfile,
+    (path, lock, profile): (&Path, &ConfigLock, PrivacyProfile),
     payload: &[u8],
     secret_mode: bool,
-    publish: impl FnOnce(&ConfinedDir, &str) -> Result<(), EngineError>,
-) -> Result<(), EngineError> {
+    publish: impl FnOnce(&ConfinedDir, &str) -> Res,
+) -> Res {
     if !valid(payload) {
         return Err(EngineError::ConfigCorrupt);
     }

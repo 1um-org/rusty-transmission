@@ -201,14 +201,8 @@ impl SessionActor {
         {
             dialed = matches!(self.dial_tcp(peer, hash), Ok(true));
         }
-        if !dialed
-            && timed_out
-            && let Some(tid) = self.inbox.state.torrents.id_by_hash(&hash)
-        {
-            let now = self.inbox.seams.clock.now_unix();
-            self.network
-                .manager
-                .record_dial_timeout(tid, peer.socket_addr(), now);
+        if !dialed && !self.work.closing {
+            self.record_dial_err(hash, peer.socket_addr(), timed_out);
         }
     }
 

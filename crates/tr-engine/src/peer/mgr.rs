@@ -33,6 +33,7 @@ pub struct Candidate {
     pub last_attempt_sec: i64,
     pub banned: bool,
     pub fail_count: u8,
+    timed_out: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -120,7 +121,7 @@ impl PeerManager {
             .iter_mut()
             .flat_map(|s| s.candidates.values_mut())
         {
-            (c.last_attempt_sec, c.fail_count) = (0, 0);
+            (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false);
         }
     }
 
@@ -166,6 +167,7 @@ impl PeerManager {
                 last_attempt_sec: 0,
                 banned: false,
                 fail_count: 0,
+                timed_out: false,
             },
         );
         Ok(true)
@@ -207,7 +209,7 @@ impl PeerManager {
                 .map_or(PeerSource::Incoming, |c| c.source)
         };
         if let Some(c) = s.candidates.get_mut(&peer.socket_addr()) {
-            c.fail_count = 0;
+            (c.fail_count, c.timed_out) = (0, false);
         }
         s.ever_from.record(src);
         s.connected.insert(id, conn);

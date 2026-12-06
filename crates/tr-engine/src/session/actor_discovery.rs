@@ -47,7 +47,7 @@ pub(super) struct ResolvedTracker {
 
 impl SessionActor {
     pub(super) fn maintenance(&mut self, now: tokio::time::Instant) -> Result<(), EngineError> {
-        self.flush_pending_torrent_syncs();
+        self.flush_pending_torrent_syncs(now);
         self.retry_completion_moves();
         if let Err(error) = self.start_verify() {
             log::debug!("Verify could not start: {error}");

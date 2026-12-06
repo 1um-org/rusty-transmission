@@ -174,7 +174,9 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   `sleep-per-seconds-during-verify` are parsed and round-tripped but have no effect.
 - **Webseed backoff:** A webseed pauses after every failure for `5/15/45/120 s` (stepped); upstream pauses only after
   `4` consecutive failures.
-- **Stored `.torrent`/`.magnet` sync:** RPC `torrent-add` writes atomically via temp+rename (matching `4.1.4`) and
-  flushes `sync_all` + `sync_dir` asynchronously within `<= 500 ms` on the next maintenance tick (and on periodic save
-  or graceful shutdown, re-queueing on error); watch-dir adds, magnet metadata materialization, `settings.json`, JSON
-  state files, and `relocate` sync atomically on write.
+- **Stored `.torrent`/`.magnet` sync:** RPC `torrent-add` writes atomically via temp+rename (matching `4.1.4`); async
+  `sync_all` + `sync_dir` is scheduled on the next `500 ms` maintenance tick once the disk pool admits (plus on
+  periodic save and graceful shutdown, re-queueing only failed files with bounded exponential backoff). An abrupt
+  power cut before that async sync lands can drop the newly-added `.torrent`/`.magnet`. Watch-dir adds and duplicate
+  watch-dir adds sync their stored `.torrent`/`.magnet` and directory synchronously before trash/rename; magnet
+  metadata materialization, `settings.json`, JSON state files, and `relocate` sync atomically on write.

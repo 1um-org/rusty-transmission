@@ -26,7 +26,7 @@ const MAGNET: &str = "magnet:?xt=urn:btih:01234567890123456789012345678901234567
 
 pub(crate) struct Fixture {
     root: PathBuf,
-    config: PathBuf,
+    pub(crate) config: PathBuf,
     pub(crate) watch: PathBuf,
     downloads: PathBuf,
 }

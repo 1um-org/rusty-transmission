@@ -13,7 +13,9 @@ use tokio::time::Instant;
 use tr_codec::resume::{encode, resume_filename};
 
 use crate::discovery::DhtEvent;
-use crate::disk::lock::{sync_files_and_dir, write_state_atomic, write_state_nosync};
+use crate::disk::lock::{
+    SyncBatchReport, sync_files_and_dir, write_state_atomic, write_state_nosync,
+};
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions, bind_tcp};
@@ -196,7 +198,7 @@ impl UdpMux for Ingress {
     }
 }
 
-pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<(), EngineError> + Send>;
+pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<SyncBatchReport, EngineError> + Send>;
 pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>, Option<u64>, Vec<String>);
 
 pub(super) fn prepare_snapshot(
@@ -234,7 +236,7 @@ pub(super) fn prepare_snapshot(
         .into_iter()
         .collect();
     let job_sync = synced.clone();
-    let job = move || -> Result<(), EngineError> {
+    let job = move || -> Result<SyncBatchReport, EngineError> {
         if let Some(queue) = queue {
             write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
         }
@@ -246,10 +248,7 @@ pub(super) fn prepare_snapshot(
             }
             resumes.sync_dir()?;
         }
-        if !job_sync.is_empty() {
-            sync_files_and_dir(&torrents, &job_sync)?;
-        }
-        Ok(())
+        Ok(sync_files_and_dir(&torrents, &job_sync))
     };
     Ok((Box::new(job), written, queue_gen, synced))
 }

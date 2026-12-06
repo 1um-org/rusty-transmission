@@ -244,10 +244,10 @@ impl SessionActor {
             .and_then(|()| self.with_context(|ctx| ctx.prepare_loaded_add(request)));
         let prepared = match plan {
             Ok(AddPlan::New(prepared)) => prepared,
-            Ok(AddPlan::Duplicate(duplicate)) => {
+            Ok(AddPlan::Duplicate(duplicate, stored_name)) => {
                 let out = duplicate.error.map_or(Ok(duplicate.result), Err);
-                if sync && !self.inbox.state.pending_sync_torrents.is_empty() {
-                    self.sync_duplicate_add(reply, out);
+                if sync {
+                    self.sync_duplicate_add(stored_name, reply, out);
                 } else {
                     let _ = reply.send(out);
                 }

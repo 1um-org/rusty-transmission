@@ -1,6 +1,7 @@
 //! Establish outbound peer links and prime the peer-wire session.
 
 use std::io;
+use std::net::SocketAddr;
 
 use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
@@ -35,11 +36,20 @@ use crate::spawner::DnsProcPool;
 const UTP_WAITING_CAP: usize = 32;
 
 impl SessionActor {
-    pub(super) fn drain_timed_out_dials(&mut self, now: i64) {
-        for (hash, addr) in self.network.handshakes.take_timed_out() {
-            if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash) {
+    pub(super) fn record_dial_err(&mut self, hash: InfoHash, addr: SocketAddr, timed_out: bool) {
+        if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash) {
+            if timed_out {
+                let now = self.inbox.seams.clock.now_unix();
                 self.network.manager.record_dial_timeout(id, addr, now);
+            } else {
+                self.network.manager.record_dial_failure(id, addr);
             }
+        }
+    }
+
+    pub(super) fn drain_failed_dials(&mut self) {
+        for ((hash, addr), timed_out) in self.network.handshakes.take_failed() {
+            self.record_dial_err(hash, addr, timed_out);
         }
     }
 
@@ -48,13 +58,13 @@ impl SessionActor {
             return;
         }
         let now = self.inbox.seams.clock.now_unix();
-        self.drain_timed_out_dials(now);
+        self.drain_failed_dials();
         if self.network.handshakes.is_full_for(false) {
             return;
         }
-        let state = &self.inbox.state;
-        let (torrents, handshakes, dial) = (
-            &state.torrents.torrents,
+        let st = &self.inbox.state;
+        let (torrents, hs, dial) = (
+            &st.torrents.torrents,
             &self.network.handshakes,
             &self.network.dial,
         );
@@ -62,11 +72,11 @@ impl SessionActor {
             now,
             8,
             5,
-            &state.blocklist,
+            &st.blocklist,
             |id, addr| {
                 torrents.get(&id).is_some_and(|e| {
                     let key = (e.torrent.info_hash, addr);
-                    handshakes.has_outbound(&key)
+                    hs.has_outbound(&key)
                         || dial.in_flight_proxy.contains(&key)
                         || dial
                             .waiting
@@ -202,14 +212,10 @@ impl SessionActor {
     pub(super) fn finish_dial(&mut self, done: DialDone) {
         self.network.dial.in_flight_proxy.remove(&done.target);
         if !self.work.closing {
-            if let Err(EngineError::Io(ref e)) = done.result
-                && e.kind() == io::ErrorKind::TimedOut
-                && let Some(id) = self.inbox.state.torrents.id_by_hash(&done.target.0)
-            {
-                let now = self.inbox.seams.clock.now_unix();
-                self.network
-                    .manager
-                    .record_dial_timeout(id, done.target.1, now);
+            if let Err(ref err) = done.result {
+                let timed_out =
+                    matches!(err, EngineError::Io(e) if e.kind() == io::ErrorKind::TimedOut);
+                self.record_dial_err(done.target.0, done.target.1, timed_out);
             }
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();

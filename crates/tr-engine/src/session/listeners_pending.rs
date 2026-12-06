@@ -25,13 +25,13 @@ type Slot = Option<(IpAddr, bool, Option<DialKey>)>;
 /// Releases its slot when the task finishes, panics, or is aborted.
 struct SlotGuard {
     slot: Slot,
-    timed_out: bool,
-    tx: mpsc::Sender<(Slot, bool)>,
+    failed: Option<bool>,
+    tx: mpsc::Sender<(Slot, Option<bool>)>,
 }
 
 impl Drop for SlotGuard {
     fn drop(&mut self) {
-        let _ = self.tx.try_send((self.slot, self.timed_out));
+        let _ = self.tx.try_send((self.slot, self.failed));
     }
 }
 
@@ -42,9 +42,9 @@ pub struct PendingHandshakes<T> {
     outbound: usize,
     per_ip: BTreeMap<IpAddr, usize>,
     dialing: BTreeSet<DialKey>,
-    timed_out: Vec<DialKey>,
-    release_tx: mpsc::Sender<(Slot, bool)>,
-    release_rx: mpsc::Receiver<(Slot, bool)>,
+    failed: Vec<(DialKey, bool)>,
+    release_tx: mpsc::Sender<(Slot, Option<bool>)>,
+    release_rx: mpsc::Receiver<(Slot, Option<bool>)>,
 }
 
 impl<T: Send + 'static> Default for PendingHandshakes<T> {
@@ -57,7 +57,7 @@ impl<T: Send + 'static> Default for PendingHandshakes<T> {
             outbound: 0,
             per_ip: BTreeMap::new(),
             dialing: BTreeSet::new(),
-            timed_out: Vec::new(),
+            failed: Vec::new(),
             release_tx,
             release_rx,
         }
@@ -91,9 +91,9 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.dialing.contains(key)
     }
 
-    pub(crate) fn take_timed_out(&mut self) -> Vec<DialKey> {
+    pub(crate) fn take_failed(&mut self) -> Vec<(DialKey, bool)> {
         self.drain_released();
-        std::mem::take(&mut self.timed_out)
+        std::mem::take(&mut self.failed)
     }
 
     pub fn try_start_peer(
@@ -132,7 +132,7 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         }
         let mut guard = SlotGuard {
             slot,
-            timed_out: false,
+            failed: None,
             tx: self.release_tx.clone(),
         };
         self.tasks
@@ -141,8 +141,11 @@ impl<T: Send + 'static> PendingHandshakes<T> {
                     .await
                     .map_err(|e| EngineError::from(io::Error::new(io::ErrorKind::TimedOut, e)))
                     .and_then(|r| r);
-                guard.timed_out =
-                    matches!(&res, Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut);
+                guard.failed = match &res {
+                    Ok(_) => None,
+                    Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut => Some(true),
+                    Err(_) => Some(false),
+                };
                 drop(guard);
                 res
             })
@@ -166,7 +169,7 @@ impl<T: Send + 'static> PendingHandshakes<T> {
     }
 
     pub(crate) fn drain_released(&mut self) {
-        while let Ok((slot, timed_out)) = self.release_rx.try_recv() {
+        while let Ok((slot, failed)) = self.release_rx.try_recv() {
             match slot {
                 Some((ip, inbound, dial)) => {
                     let used = if inbound {
@@ -183,8 +186,8 @@ impl<T: Send + 'static> PendingHandshakes<T> {
                     }
                     if let Some(key) = dial {
                         self.dialing.remove(&key);
-                        if timed_out {
-                            self.timed_out.push(key);
+                        if let Some(timed_out) = failed {
+                            self.failed.push((key, timed_out));
                         }
                     }
                 }
@@ -208,6 +211,6 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         self.outbound = 0;
         self.per_ip.clear();
         self.dialing.clear();
-        self.timed_out.clear();
+        self.failed.clear();
     }
 }

@@ -24,7 +24,7 @@ use super::{
 };
 
 pub(in crate::session) enum AddPlan {
-    Duplicate(TorrentReply),
+    Duplicate(TorrentReply, String),
     New(Box<PreparedAdd>),
 }
 
@@ -102,11 +102,8 @@ impl TorrentCommands<'_> {
         if let Some(id) = self.state.torrents.id_by_hash(&hash)
             && let Some(entry) = self.state.torrents.torrents.get(&id)
         {
-            return Ok(AddPlan::Duplicate(add_reply(
-                entry,
-                self.state.magnets.get(&hash),
-                true,
-            )));
+            let reply = add_reply(entry, self.state.magnets.get(&hash), true);
+            return Ok(AddPlan::Duplicate(reply, entry.store_filename()));
         }
         let raw = &self.config.raw_settings;
         if self.dns.is_none()

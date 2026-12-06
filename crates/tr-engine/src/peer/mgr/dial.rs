@@ -15,8 +15,10 @@ use crate::torrent::TorrentId;
 pub const MAX_DIALS_PER_IP: usize = 4;
 /// Max running swarms scanned per pulse; the cursor rotates over the rest.
 const MAX_SWARMS_PER_PULSE: usize = 64;
-/// Minimum retry cooldown after a failed or timed-out outbound dial.
+/// Minimum retry cooldown after a timed-out or repeatedly failed outbound dial.
 const FAILED_DIAL_RETRY_SEC: i64 = 30;
+/// Consecutive non-timeout dial failures before escalating to `FAILED_DIAL_RETRY_SEC`.
+const REPEATED_FAIL_COOLDOWN_COUNT: u8 = 3;
 
 impl PeerManager {
     /// Records a misbehaviour strike; returns `true` once the IP is banned.
@@ -51,6 +53,7 @@ impl PeerManager {
         {
             c.fail_count = c.fail_count.saturating_add(1);
             c.last_attempt_sec = now_sec;
+            c.timed_out = true;
         }
     }
 
@@ -118,7 +121,7 @@ impl PeerManager {
             let (mut last, mut found) = (None, 0usize);
             for (&a, c) in rotated {
                 last = Some(a);
-                let retry = if c.fail_count > 0 {
+                let retry = if c.timed_out || c.fail_count >= REPEATED_FAIL_COOLDOWN_COUNT {
                     min_retry_sec.max(FAILED_DIAL_RETRY_SEC)
                 } else {
                     min_retry_sec

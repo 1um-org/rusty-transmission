@@ -123,12 +123,56 @@ mod tests {
             let name = format!("{}.torrent", hash.to_hex());
             crate::disk::lock::write_state_nosync(&dir, &name, &bytes)?;
             let missing = "0000000000000000000000000000000000000000.torrent".to_owned();
-            crate::disk::lock::sync_files_and_dir(&dir, &[name.clone(), missing])?;
+            let report = crate::disk::lock::sync_files_and_dir(&dir, &[name.clone(), missing]);
+            assert!(report.error.is_none() && report.failed.is_empty() && !report.dir_failed);
             let reread = std::fs::read(root.join(&name))?;
             assert_eq!(reread, bytes);
             assert_eq!(parse_torrent(&reread)?.info_hash, Some(hash));
             assert!(!root.join(format!("{name}.tmp")).exists());
-            assert!(crate::disk::lock::sync_files_and_dir(&dir, &["../escape".into()]).is_err());
+            let bad = crate::disk::lock::sync_files_and_dir(&dir, &["../escape".into()]);
+            assert_eq!(bad.failed, vec!["../escape".to_owned()]);
+            assert!(!bad.dir_failed && bad.error.is_some());
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&root);
+        res
+    }
+
+    #[test]
+    fn sync_files_and_dir_partial_failure_does_not_block_valid_files_or_dir_sync()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let root = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-sync-partial-{}-{nanos}", std::process::id()));
+        std::fs::create_dir(&root)?;
+        let res = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let dir = ConfinedDir::open_root(&root, PrivacyProfile::UpstreamCompat)?;
+            let (good_a, good_b) = ("aaaa.torrent".to_owned(), "bbbb.torrent".to_owned());
+            let (bad_link, missing) = ("link.torrent".to_owned(), "gone.torrent".to_owned());
+            let escape = "../escape.torrent".to_owned();
+            crate::disk::lock::write_state_nosync(&dir, &good_a, b"a")?;
+            crate::disk::lock::write_state_nosync(&dir, &good_b, b"b")?;
+            std::os::unix::fs::symlink(&good_a, root.join(&bad_link))?;
+
+            let batch = [
+                bad_link.clone(),
+                good_a.clone(),
+                escape.clone(),
+                good_b.clone(),
+                missing.clone(),
+            ];
+            let report = crate::disk::lock::sync_files_and_dir(&dir, &batch);
+            assert_eq!(report.failed, vec![bad_link.clone(), escape]);
+            assert!(!report.dir_failed);
+            assert!(report.error.is_some());
+
+            // Required single-file sync rejects missing files and symlinks, succeeds on regular files.
+            assert!(crate::disk::lock::sync_file_and_dir(&dir, &good_a).is_ok());
+            assert!(crate::disk::lock::sync_file_and_dir(&dir, &missing).is_err());
+            assert!(crate::disk::lock::sync_file_and_dir(&dir, &bad_link).is_err());
             Ok(())
         })();
         let _ = std::fs::remove_dir_all(&root);

@@ -263,7 +263,8 @@ fn save_session(
     let pending: Vec<String> = std::mem::take(&mut state.pending_sync_torrents)
         .into_iter()
         .collect();
-    if let Err(error) = sync_files_and_dir(&state.dirs.torrents, &pending) {
+    let report = sync_files_and_dir(&state.dirs.torrents, &pending);
+    if let Some(error) = report.error {
         log::warn!("Syncing stored torrents at shutdown failed: {error}");
     }
     if StdInstant::now() < deadline {

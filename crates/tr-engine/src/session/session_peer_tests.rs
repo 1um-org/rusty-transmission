@@ -271,11 +271,18 @@ async fn pending_handshakes_blocks_concurrent_redial_of_blackholed_target() -> T
     }
     // A distinct torrent sharing the same seeder IP is still allowed to dial concurrently.
     let other_exp = Instant::now() + HANDSHAKE_TIMEOUT;
-    assert!(pending.try_start_outbound((other_hash, addr), other_exp, std::future::pending())?);
+    let err_fut = std::future::ready(Err(crate::error::EngineError::Io(std::io::Error::new(
+        std::io::ErrorKind::ConnectionRefused,
+        "refused",
+    ))));
+    assert!(pending.try_start_outbound((other_hash, addr), other_exp, err_fut)?);
+    let refused = pending.join_next().await.ok_or("missing refusal")??;
+    assert!(refused.is_err());
+    assert_eq!(pending.take_failed(), vec![((other_hash, addr), false)]);
     let res = pending.join_next().await.ok_or("missing timeout")??;
     assert!(res.is_err());
     assert!(!pending.has_outbound(&(hash, addr)));
-    assert_eq!(pending.take_timed_out(), vec![(hash, addr)]);
+    assert_eq!(pending.take_failed(), vec![((hash, addr), true)]);
     pending.shutdown().await;
     Ok(())
 }

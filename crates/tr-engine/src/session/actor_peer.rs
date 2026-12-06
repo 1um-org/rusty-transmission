@@ -199,7 +199,7 @@ impl SessionActor {
         &mut self,
         ready: Result<Result<HandshakeReady, EngineError>, JoinError>,
     ) -> Result<(), EngineError> {
-        self.drain_timed_out_dials(self.inbox.seams.clock.now_unix());
+        self.drain_failed_dials();
         let ready = match ready {
             Ok(Ok(ready)) => ready,
             Ok(Err(error)) => {

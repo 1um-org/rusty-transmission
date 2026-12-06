@@ -61,3 +61,46 @@ async fn strict_skips_symlinked_torrent() -> TestResult {
     assert!(!added.exists() && !added.is_symlink());
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn duplicate_watchdir_add_syncs_stored_file_even_when_pending_queue_is_empty() -> TestResult {
+    let fixture = Fixture::new("dup-sync")?;
+    let config = fixture.config(COMPAT, true, true)?;
+    let engine = fixture.start(config.clone()).await?;
+    let handle = engine.handle();
+    let bytes = torrent_bytes()?;
+    let added = handle
+        .torrent_add(serde_json::json!({"metainfo": tr_codec::base64_encode(&bytes)}))
+        .await?;
+    let hash = added
+        .get("torrent_added")
+        .and_then(|v| v.get("hash_string"))
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| io::Error::other("missing hash_string"))?
+        .to_owned();
+    // Drain pending_sync_torrents so the queue is guaranteed empty before the duplicate add.
+    handle.save_state().await?;
+
+    let stored = fixture
+        .config
+        .join("torrents")
+        .join(format!("{hash}.torrent"));
+    let held = fixture.config.join("torrents").join(format!("{hash}.held"));
+    assert!(stored.is_file());
+    fs::rename(&stored, &held)?;
+
+    let mut watch =
+        Watchdir::from_config(&config)?.ok_or_else(|| io::Error::other("missing watcher"))?;
+    let input = fixture.watch.join("dup.torrent");
+    fs::write(&input, &bytes)?;
+    tokio::time::timeout(WAIT, watch.next(&handle)).await??;
+    // Syncing the missing stored file failed, so watchdir must leave the input intact on disk.
+    assert!(input.is_file());
+
+    // Once the stored file is present again, duplicate sync succeeds and watchdir finalizes it.
+    fs::rename(&held, &stored)?;
+    tokio::time::timeout(WAIT, watch.next(&handle)).await??;
+    assert!(!input.exists());
+    close(engine).await;
+    Ok(())
+}

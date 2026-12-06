@@ -257,3 +257,19 @@ fn blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_windo
     assert!(retried.iter().any(|(_, p, _)| p.socket_addr() == blackhole));
     Ok(())
 }
+
+#[test]
+fn non_timeout_dial_failures_keep_fast_retry_until_repeated_then_back_off() -> R {
+    let (mut m, tor, bl) = manager();
+    let flaky = sock(44);
+    m.add_candidate(tor, flaky, PeerSource::Tracker, &bl)?;
+    assert_eq!(m.next_dial_candidates(1000, 8, 5, &bl).len(), 1);
+    m.record_dial_failure(tor, flaky);
+    assert_eq!(m.next_dial_candidates(1005, 8, 5, &bl).len(), 1);
+    m.record_dial_failure(tor, flaky);
+    assert_eq!(m.next_dial_candidates(1010, 8, 5, &bl).len(), 1);
+    m.record_dial_failure(tor, flaky);
+    assert!(m.next_dial_candidates(1039, 8, 5, &bl).is_empty());
+    assert_eq!(m.next_dial_candidates(1040, 8, 5, &bl).len(), 1);
+    Ok(())
+}

@@ -1,11 +1,32 @@
 //! Stopped announces for torrents about to be removed, and the undo when removal fails.
 
+use std::time::Duration;
+
 use tr_codec::InfoHash;
 
 use super::SessionActor;
 use super::actor_discovery::TrackerJob;
 use crate::discovery::announcer::{AnnounceEvent, Upkeep};
+use crate::disk::lock::{SyncBatchReport, sync_file_and_dir, sync_files_and_dir};
+use crate::error::EngineError;
 use crate::torrent::TorrentState;
+
+pub(super) struct DuplicateSyncDone {
+    name: String,
+    reply: crate::session::Reply<tr_codec::json::Value>,
+    out: Result<tr_codec::json::Value, EngineError>,
+    sync: Result<(), EngineError>,
+}
+
+pub(super) fn torrent_sync_backoff(failures: u32) -> Duration {
+    match failures {
+        0 => Duration::ZERO,
+        1 => Duration::from_millis(500),
+        2 => Duration::from_secs(2),
+        3 => Duration::from_secs(10),
+        _ => Duration::from_secs(60),
+    }
+}
 
 impl SessionActor {
     pub(super) fn announce_stopped(&mut self, hashes: &[InfoHash]) {
@@ -58,91 +79,131 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn flush_pending_torrent_syncs(&mut self) {
+    pub(super) fn flush_pending_torrent_syncs(&mut self, now: tokio::time::Instant) {
         if self.work.closing
             || self.work.syncing_torrents != 0
             || self.work.saving
-            || self.inbox.state.pending_sync_torrents.is_empty()
+            || (self.inbox.state.pending_sync_torrents.is_empty() && !self.work.pending_sync_dir)
+            || self.work.sync_retry_at.is_some_and(|at| now < at)
             || self.work.admit().is_err()
         {
             return;
         }
-        let Ok(dir) = self.inbox.state.dirs.torrents.try_clone() else {
-            return;
+        let dir = match self.inbox.state.dirs.torrents.try_clone() {
+            Ok(dir) => dir,
+            Err(error) => {
+                log::warn!("Cloning torrents dir for sync failed: {error}");
+                self.bump_sync_backoff();
+                return;
+            }
         };
         let names: Vec<String> = std::mem::take(&mut self.inbox.state.pending_sync_torrents)
             .into_iter()
             .collect();
+        let was_dir = std::mem::take(&mut self.work.pending_sync_dir);
         let (backup, queued) = (names.clone(), names.clone());
         let res = self.work.disk(
             crate::disk::DiskJobKind::DurableWrite,
-            move || {
-                let r = crate::disk::lock::sync_files_and_dir(&dir, &names);
-                (names, r)
-            },
-            |out| match out {
-                Ok((names, res)) => super::Completion::TorrentSync(names, res),
-                Err(err) => super::Completion::TorrentSync(queued, Err(err)),
+            move || sync_files_and_dir(&dir, &names),
+            |out| {
+                let report = match out {
+                    Ok(report) => report,
+                    Err(err) => SyncBatchReport {
+                        failed: queued,
+                        dir_failed: true,
+                        error: Some(err),
+                    },
+                };
+                super::Completion::TorrentSync(report)
             },
         );
         if res.is_ok() {
             self.work.syncing_torrents += 1;
         } else {
             self.inbox.state.pending_sync_torrents.extend(backup);
+            self.work.pending_sync_dir |= was_dir;
         }
     }
 
-    pub(super) fn finish_torrent_sync(
+    fn bump_sync_backoff(&mut self) {
+        self.work.sync_failures = self.work.sync_failures.saturating_add(1);
+        let delay = torrent_sync_backoff(self.work.sync_failures);
+        self.work.sync_retry_at = Some(tokio::time::Instant::now() + delay);
+    }
+
+    pub(super) fn apply_torrent_sync_report(
         &mut self,
-        names: Vec<String>,
-        res: Result<(), crate::error::EngineError>,
+        report: SyncBatchReport,
+        reset_on_clean: bool,
     ) {
-        self.work.syncing_torrents = self.work.syncing_torrents.saturating_sub(1);
-        if let Err(error) = res {
+        if let Some(error) = report.error {
             log::warn!("Syncing stored torrents failed: {error}");
-            self.inbox.state.pending_sync_torrents.extend(names);
+            self.inbox.state.pending_sync_torrents.extend(report.failed);
+            self.work.pending_sync_dir |= report.dir_failed;
+            self.bump_sync_backoff();
+        } else if reset_on_clean
+            || (self.inbox.state.pending_sync_torrents.is_empty() && !self.work.pending_sync_dir)
+        {
+            self.work.sync_failures = 0;
+            self.work.sync_retry_at = None;
         }
+    }
+
+    pub(super) fn finish_torrent_sync(&mut self, report: SyncBatchReport) {
+        self.work.syncing_torrents = self.work.syncing_torrents.saturating_sub(1);
+        self.apply_torrent_sync_report(report, true);
     }
 
     pub(super) fn sync_duplicate_add(
         &mut self,
+        stored_name: String,
         reply: crate::session::Reply<tr_codec::json::Value>,
-        out: Result<tr_codec::json::Value, crate::error::EngineError>,
+        out: Result<tr_codec::json::Value, EngineError>,
     ) {
-        let Ok(dir) = self
+        let dir = match self
             .work
             .admit()
             .and_then(|()| self.inbox.state.dirs.torrents.try_clone())
-        else {
-            let _ = reply.send(Err(super::busy("cannot sync stored torrents")));
-            return;
+        {
+            Ok(dir) => dir,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
         };
-        let names: Vec<String> = std::mem::take(&mut self.inbox.state.pending_sync_torrents)
-            .into_iter()
-            .collect();
-        let (backup, queued) = (names.clone(), names.clone());
+        let target = stored_name.clone();
         let res = self.work.disk(
             crate::disk::DiskJobKind::DurableWrite,
-            move || {
-                let r = crate::disk::lock::sync_files_and_dir(&dir, &names);
-                (names, r)
-            },
-            move |done| match done.and_then(|(n, r)| r.map(|()| n)) {
-                Ok(_) => {
-                    let _ = reply.send(out);
-                    super::Completion::TorrentSync(Vec::new(), Ok(()))
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    let _ = reply.send(Err(err));
-                    super::Completion::TorrentSync(queued, Err(std::io::Error::other(msg).into()))
-                }
+            move || sync_file_and_dir(&dir, &target),
+            move |done| {
+                super::Completion::DuplicateSync(Box::new(DuplicateSyncDone {
+                    name: stored_name,
+                    reply,
+                    out,
+                    sync: done.and_then(|r| r),
+                }))
             },
         );
         if res.is_ok() {
             self.work.syncing_torrents += 1;
-        } else {
-            self.inbox.state.pending_sync_torrents.extend(backup);
+        }
+    }
+
+    pub(super) fn finish_duplicate_sync(&mut self, done: DuplicateSyncDone) {
+        self.work.syncing_torrents = self.work.syncing_torrents.saturating_sub(1);
+        match done.sync {
+            Ok(()) => {
+                self.inbox.state.pending_sync_torrents.remove(&done.name);
+                self.work.pending_sync_dir = false;
+                if self.inbox.state.pending_sync_torrents.is_empty() {
+                    self.work.sync_failures = 0;
+                    self.work.sync_retry_at = None;
+                }
+                let _ = done.reply.send(done.out);
+            }
+            Err(error) => {
+                let _ = done.reply.send(Err(error));
+            }
         }
     }
 
@@ -181,5 +242,20 @@ impl SessionActor {
             }
             let _ = self.start_verify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn torrent_sync_backoff_steps_and_caps() {
+        assert_eq!(torrent_sync_backoff(0), Duration::ZERO);
+        assert_eq!(torrent_sync_backoff(1), Duration::from_millis(500));
+        assert_eq!(torrent_sync_backoff(2), Duration::from_secs(2));
+        assert_eq!(torrent_sync_backoff(3), Duration::from_secs(10));
+        assert_eq!(torrent_sync_backoff(4), Duration::from_secs(60));
+        assert_eq!(torrent_sync_backoff(99), Duration::from_secs(60));
     }
 }

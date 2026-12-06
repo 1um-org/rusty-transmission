@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use tokio::time::{Instant, timeout_at};
 
 use crate::disk::DiskJobKind;
-use crate::disk::lock::ConfigLock;
+use crate::disk::lock::{ConfigLock, SyncBatchReport};
 use crate::error::EngineError;
 use crate::session::listeners::masked_resume;
 use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
@@ -20,10 +20,11 @@ pub(super) use super::actor_work::Completion;
 
 pub(super) struct SaveCompletion {
     returned: Option<Reply<()>>,
-    result: Result<(), EngineError>,
+    result: Result<SyncBatchReport, EngineError>,
     written: Vec<(TorrentId, u64)>,
     queue_gen: Option<u64>,
     synced_torrents: Vec<String>,
+    was_dir: bool,
     settings: bool,
 }
 
@@ -39,23 +40,18 @@ impl SessionActor {
     }
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
-        let in_flight = self.in_flight();
-        let (snapshot, written, queue_gen, synced_torrents) =
-            crate::session::listeners::prepare_snapshot(
-                &mut self.inbox.state,
-                &self.inbox.seams,
-                &in_flight,
-            )?;
         let settings_dirty = self.inbox.state.settings_dirty;
         let pending = settings_dirty
-            .then(|| {
-                Ok::<_, EngineError>((
-                    self.inbox.config.clone(),
-                    self.lock.try_clone()?,
-                    self.inbox.seams.env.clone(),
-                ))
+            .then(|| -> Result<_, EngineError> {
+                let (cfg, env) = (self.inbox.config.clone(), self.inbox.seams.env.clone());
+                Ok((cfg, self.lock.try_clone()?, env))
             })
             .transpose()?;
+        let in_flight = self.in_flight();
+        let (st, seams) = (&mut self.inbox.state, &self.inbox.seams);
+        let (snapshot, written, queue_gen, synced_torrents) =
+            crate::session::listeners::prepare_snapshot(st, seams, &in_flight)?;
+        let was_dir = std::mem::take(&mut self.work.pending_sync_dir);
         let job = move || {
             if let Some((config, lock, env)) = pending {
                 settings::save(&config, &lock, &env)?;
@@ -71,11 +67,13 @@ impl SessionActor {
                 written,
                 queue_gen,
                 synced_torrents,
+                was_dir,
                 settings: settings_dirty,
             })
         });
         if submit.is_err() {
             self.inbox.state.pending_sync_torrents.extend(backup);
+            self.work.pending_sync_dir |= was_dir;
         }
         submit?;
         self.inbox.state.settings_dirty = false;
@@ -91,23 +89,27 @@ impl SessionActor {
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
-        if finished.result.is_ok() {
-            self.clear_written_dirty(&finished.written);
-            if let Some(generation) = finished.queue_gen {
-                self.inbox.state.torrents.queue.mark_saved(generation);
+        let had_sync = !finished.synced_torrents.is_empty() || finished.was_dir;
+        let reply = match finished.result {
+            Ok(report) => {
+                self.clear_written_dirty(&finished.written);
+                if let Some(generation) = finished.queue_gen {
+                    self.inbox.state.torrents.queue.mark_saved(generation);
+                }
+                self.apply_torrent_sync_report(report, had_sync);
+                Ok(())
             }
-        } else {
-            self.inbox
-                .state
-                .pending_sync_torrents
-                .extend(finished.synced_torrents);
-            if finished.settings {
-                self.inbox.state.settings_dirty = true;
+            Err(error) => {
+                let st = &mut self.inbox.state;
+                st.pending_sync_torrents.extend(finished.synced_torrents);
+                self.work.pending_sync_dir |= finished.was_dir;
+                st.settings_dirty |= finished.settings;
+                Err(error)
             }
-        }
+        };
         if let Some(returned) = finished.returned {
-            let _ = returned.send(finished.result);
-        } else if let Err(error) = finished.result {
+            let _ = returned.send(reply);
+        } else if let Err(error) = reply {
             log::warn!("Periodic session save failed: {error}");
         }
     }
