@@ -8,6 +8,8 @@
 mod announcer;
 #[path = "hardening_scale/common.rs"]
 mod common;
+#[path = "hardening_scale/memleak_disk_groups.rs"]
+mod memleak_disk_groups;
 #[path = "hardening_scale/open_files.rs"]
 mod open_files;
 #[path = "hardening_scale/queue.rs"]

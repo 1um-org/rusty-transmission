@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 624,
-    "loc_budget": 102408,
+    "rs_files": 630,
+    "loc_budget": 103979,
     "non_rust_files": 32,
     "cards": 65
   },
@@ -657,6 +657,10 @@
         {
           "path": "crates/tr-codec/src/metainfo/hardening_tests.rs",
           "loc": 48
+        },
+        {
+          "path": "crates/tr-codec/src/metainfo/limits.rs",
+          "loc": 121
         }
       ],
       "owns_non_rust": [],
@@ -857,6 +861,10 @@
         {
           "path": "crates/tr-codec/tests/hardening_codec/resume_compat.rs",
           "loc": 112
+        },
+        {
+          "path": "crates/tr-codec/tests/hardening_codec/memleak_metainfo.rs",
+          "loc": 280
         }
       ],
       "owns_non_rust": [],
@@ -2949,6 +2957,18 @@
         {
           "path": "crates/tr-engine/tests/tamper_rehash/cases.rs",
           "loc": 243
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_chaos/memleak_session.rs",
+          "loc": 297
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_adversarial/memleak_magnet.rs",
+          "loc": 291
+        },
+        {
+          "path": "crates/tr-engine/tests/hardening_scale/memleak_disk_groups.rs",
+          "loc": 296
         }
       ],
       "owns_non_rust": [],
@@ -3444,6 +3464,10 @@
         {
           "path": "crates/transmission-daemon/tests/sweep_daemon.rs",
           "loc": 288
+        },
+        {
+          "path": "crates/transmission-daemon/tests/hardening_daemon/memleak_daemon.rs",
+          "loc": 286
         }
       ],
       "owns_non_rust": [],

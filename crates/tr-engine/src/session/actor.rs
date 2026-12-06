@@ -61,14 +61,6 @@ use actor_work::{Completion, Work};
 #[derive(Default)]
 pub(super) struct RemovedLog {
     by_age: std::collections::BTreeSet<(i64, u32)>,
-    flat: Vec<(u32, i64)>,
-}
-
-impl std::ops::Deref for RemovedLog {
-    type Target = [(u32, i64)];
-    fn deref(&self) -> &Self::Target {
-        &self.flat
-    }
 }
 
 impl RemovedLog {
@@ -76,7 +68,6 @@ impl RemovedLog {
     fn prune(&mut self, cutoff: i64) {
         if self.by_age.first().is_some_and(|&(at, _)| at <= cutoff) {
             self.by_age.retain(|&(at, _)| at > cutoff);
-            self.flat.retain(|&(_, at)| at > cutoff);
         }
     }
 
@@ -89,7 +80,6 @@ impl RemovedLog {
 
     fn push(&mut self, id: u32, at: i64) {
         self.by_age.insert((at, id));
-        self.flat.push((id, at));
     }
 }
 
@@ -248,6 +238,9 @@ impl SessionActor {
             self.rechoke();
         }
         if pulse.peer_info {
+            let now_unix = self.inbox.seams.clock.now_unix();
+            self.removed
+                .prune(now_unix.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
             self.work.refresh_free_space(&self.inbox.config);
             self.work.prune_idle(&mut self.inbox.state.open_files);
             self.announce_dht();
@@ -290,3 +283,16 @@ impl SessionActor {
 }
 
 pub(super) use super::listeners::{apply_utp_command, close_conn};
+
+#[cfg(test)]
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn agy08_idle_peer_info_timer_prunes_removed_log() -> Result<(), Box<dyn std::error::Error>> {
+    let clock = crate::seams::ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = actor_verify::post::memleak_tests::make_actor(&clock, "agy08")?;
+    actor.removed.push(1, clock.now_millis() / 1000);
+    clock.advance(std::time::Duration::from_secs(65));
+    tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    actor.on_timer()?;
+    assert!(actor.removed.by_age.is_empty());
+    Ok(())
+}

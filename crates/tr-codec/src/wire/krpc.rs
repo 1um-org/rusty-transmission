@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::krpc_decode::{decode_error, decode_query, decode_reply, gb};
-use crate::bencode::{self, BencValue, MAX_DEPTH_TRACKER, encode};
+use crate::bencode::{self, BencValue, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK, encode};
 use crate::{CodecError, CompactAddr, InfoHash};
 
 pub const PARSE_TID_LEN: usize = 16;
@@ -145,7 +145,7 @@ impl KrpcMessage {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, CodecError> {
-        let val = bencode::decode(bytes, MAX_DEPTH_TRACKER)?;
+        let val = bencode::decode_budget(bytes, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK)?;
         let dict = val.as_dict().ok_or_else(|| inv("krpc root must be dict"))?;
         let tid = gb(dict, b"t")?;
         check_len(tid, PARSE_TID_LEN, "tid")?;
@@ -225,4 +225,25 @@ pub(super) fn check_len(b: &[u8], max: usize, name: &str) -> Result<(), CodecErr
 }
 pub(super) fn add_cap(tot: usize, step: usize, max: usize) -> Result<usize, CodecError> {
     tot.checked_add(step).filter(|&n| n <= max).ok_or(tl(max))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn krpc_rejects_over_network_node_budget() {
+        let mut payload = Vec::with_capacity(65_600 * 3 + 80);
+        payload.extend_from_slice(b"d1:ad2:id20:01234567890123456789e1:q4:ping1:t2:aa1:xl");
+        for _ in 0..65_600 {
+            payload.extend_from_slice(b"i1e");
+        }
+        payload.extend_from_slice(b"e1:y1:qe");
+        assert_eq!(
+            KrpcMessage::decode(&payload),
+            Err(CodecError::TooLarge {
+                max: MAX_NODES_NETWORK
+            })
+        );
+    }
 }

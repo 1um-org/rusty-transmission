@@ -21,9 +21,8 @@ mod run_helper;
 mod run_logging;
 
 use run_helper::{
-    Exit, ReloadFuture, Reloaded, boot_load_torrents, close_engine, fail_exit, open_watchdir,
-    optional, prepare_reload_fs, reject_empty_settings, start_paused, sync_session,
-    watch_with_logs,
+    Exit, ReloadFuture, Reloaded, WatchDriver, boot_load_torrents, close_engine, fail_exit,
+    open_watchdir, optional, prepare_reload_fs, reject_empty_settings, start_paused, sync_session,
 };
 
 #[cfg(test)]
@@ -124,7 +123,7 @@ impl DaemonApp {
         &self,
         engine: Engine,
         signals: &mut Signals,
-        mut watcher: Option<Watchdir>,
+        watcher: Option<Watchdir>,
         logs: &mut LogOutput,
         rpc: RpcDriver,
     ) -> Exit {
@@ -143,6 +142,7 @@ impl DaemonApp {
         tokio::pin!(rpc);
         let mut reload: Option<ReloadFuture<'_>> = None;
         let mut reload_pending = false;
+        let mut watcher = WatchDriver::new(&handle, watcher);
         let exit = loop {
             tokio::select! {
                 biased;
@@ -162,7 +162,7 @@ impl DaemonApp {
                 event = events.recv(), if events_open => match event {
                     Ok(EngineEvent::SessionChanged)
                     | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        sync_session(&handle, watcher.as_mut(), &abf).await;
+                        sync_session(&handle, &watcher, &abf).await;
                     }
                     Ok(_) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => events_open = false,
@@ -172,7 +172,7 @@ impl DaemonApp {
                     reload = None;
                     match result {
                         Ok((level, next_watcher)) => {
-                            watcher = next_watcher;
+                            watcher.replace(next_watcher);
                             logs.set_level(level);
                             log::info!("Settings reload complete");
                             signals::notify(&self.env, "READY=1\nSTATUS=Reload complete");
@@ -187,19 +187,15 @@ impl DaemonApp {
                         reload = Some(self.start_reload(&engine, &abf, logs));
                     }
                 }
-                result = watch_with_logs(
-                    optional(watcher.as_mut().map(|watcher| watcher.next(&handle))),
-                    &mut tick,
-                    logs,
-                ) => {
+                _ = tick.tick() => logs.flush(),
+                result = watcher.poll_step() => {
                     if let Err(error) = result {
                         log::warn!("Watch directory stopped: {error}");
-                        watcher = None;
                     }
                 }
             }
         };
-        drop(reload);
+        drop((watcher, reload));
         let deadline = Instant::now() + SHUTDOWN_GRACE;
         log::info!("Closing transmission session");
         signals::notify(&self.env, "STOPPING=1\nSTATUS=Closing transmission session");

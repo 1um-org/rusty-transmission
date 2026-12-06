@@ -2,10 +2,9 @@
 
 use tr_codec::wire::ltep::UtMetadata;
 
-use crate::disk::open_files::OpenFiles;
-
 use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::DiskJobKind;
+use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
@@ -103,6 +102,9 @@ impl SessionActor {
 
     pub(super) fn start_verify(&mut self) -> Result<(), EngineError> {
         let Some((id, generation)) = self.inbox.state.torrents.verify.active() else {
+            if matches!(self.work.verifying, VerifySlot::Paused(..)) {
+                self.work.verifying = VerifySlot::Idle;
+            }
             return Ok(());
         };
         if matches!(self.work.verifying, VerifySlot::Running(..))

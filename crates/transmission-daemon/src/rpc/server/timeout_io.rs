@@ -106,6 +106,19 @@ impl<Io: AsyncWrite + Unpin> AsyncWrite for TimeoutIo<Io> {
         let poll = Pin::new(&mut self.inner).poll_shutdown(cx);
         self.guard(cx, poll, true)
     }
+
+    fn is_write_vectored(&self) -> bool {
+        self.inner.is_write_vectored()
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let poll = Pin::new(&mut self.inner).poll_write_vectored(cx, bufs);
+        self.guard(cx, poll, false)
+    }
 }
 
 #[cfg(test)]
@@ -172,5 +185,109 @@ mod tests {
         );
         let result = io.write_all(&[0u8; 3]).await;
         assert!(result.is_ok());
+    }
+
+    struct VectoredTrickle {
+        gap: Duration,
+        chunk: usize,
+        wait: Option<Pin<Box<Sleep>>>,
+        vectored_calls: usize,
+        scalar_calls: usize,
+    }
+
+    impl AsyncWrite for VectoredTrickle {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            data: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            self.scalar_calls += 1;
+            Poll::Ready(Ok(data.len().min(1)))
+        }
+
+        fn poll_write_vectored(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            bufs: &[io::IoSlice<'_>],
+        ) -> Poll<io::Result<usize>> {
+            self.vectored_calls += 1;
+            let gap = self.gap;
+            if !gap.is_zero() {
+                let wait = self.wait.get_or_insert_with(|| Box::pin(sleep(gap)));
+                if wait.as_mut().poll(cx).is_pending() {
+                    return Poll::Pending;
+                }
+                self.wait = None;
+            }
+            let total: usize = bufs.iter().map(|b| b.len()).sum();
+            Poll::Ready(Ok(total.min(self.chunk)))
+        }
+
+        fn is_write_vectored(&self) -> bool {
+            true
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    fn vectored_trickle(gap_ms: u64, chunk: usize) -> VectoredTrickle {
+        VectoredTrickle {
+            gap: Duration::from_millis(gap_ms),
+            chunk,
+            wait: None,
+            vectored_calls: 0,
+            scalar_calls: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn vectored_writes_forward_flag_and_enforce_deadlines() {
+        assert!(!TimeoutIo::new(trickle(10)).is_write_vectored());
+
+        let mut io = TimeoutIo::with_limits(
+            vectored_trickle(1, 8),
+            Duration::from_millis(50),
+            Duration::from_secs(1),
+        );
+        assert!(io.is_write_vectored());
+        let wrapped = hyper_util::rt::TokioIo::new(TimeoutIo::new(vectored_trickle(0, 8)));
+        assert!(hyper::rt::Write::is_write_vectored(&wrapped));
+
+        let slices = [io::IoSlice::new(b"ab"), io::IoSlice::new(b"cd")];
+        let written = io.write_vectored(&slices).await;
+        assert!(matches!(written, Ok(4)));
+        assert!(io.inner.vectored_calls > 0);
+        assert_eq!(io.inner.scalar_calls, 0);
+
+        // Idle timeout fires on stalled vectored write.
+        let mut idle_io = TimeoutIo::with_limits(
+            vectored_trickle(200, 1),
+            Duration::from_millis(25),
+            Duration::from_secs(1),
+        );
+        let idle_res = idle_io.write_vectored(&slices).await;
+        assert!(matches!(&idle_res, Err(e) if e.kind() == io::ErrorKind::TimedOut));
+
+        // Absolute response deadline fires on slow-draining vectored writes.
+        let mut slow_io = TimeoutIo::with_limits(
+            vectored_trickle(10, 1),
+            Duration::from_millis(50),
+            Duration::from_millis(60),
+        );
+        let mut timed_out = false;
+        for _ in 0..100 {
+            if let Err(err) = slow_io.write_vectored(&slices).await {
+                assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+                timed_out = true;
+                break;
+            }
+        }
+        assert!(timed_out);
     }
 }

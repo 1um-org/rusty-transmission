@@ -50,21 +50,25 @@ pub struct BlockInfo {
 impl BlockInfo {
     /// Standard BitTorrent request block size (16 KiB).
     pub const BLOCK_SIZE: u32 = 16_384;
+    /// Maximum supported piece size (256 MiB).
+    pub const MAX_PIECE_SIZE: u32 = 256 * 1024 * 1024;
+    /// Maximum supported 16 KiB block count (16 TiB -> 128 MiB bitfield).
+    pub const MAX_BLOCKS: u32 = 1 << 30;
 
     /// Constructs geometry for `total_size` bytes with `piece_size`-byte pieces.
     pub fn new(total_size: u64, piece_size: u32) -> Result<Self, CodecError> {
         if piece_size == 0 {
             return Ok(Self::default());
         }
-        if piece_size < Self::BLOCK_SIZE {
+        if !(Self::BLOCK_SIZE..=Self::MAX_PIECE_SIZE).contains(&piece_size) {
             return Err(CodecError::Invalid(
-                "piece_size must be 0 or >= 16384".into(),
+                "piece length must be between 16384 and 268435456".into(),
             ));
         }
         Ok(Self {
             total_size,
-            n_blocks: checked_count(total_size, Self::BLOCK_SIZE)?,
-            n_pieces: checked_count(total_size, piece_size)?,
+            n_blocks: checked_count(total_size, Self::BLOCK_SIZE, Self::MAX_BLOCKS)?,
+            n_pieces: checked_count(total_size, piece_size, Self::MAX_BLOCKS)?,
             final_block_size: non_zero_rem(total_size, Self::BLOCK_SIZE),
             piece_size,
             final_piece_size: non_zero_rem(total_size, piece_size),
@@ -256,9 +260,11 @@ impl FilePieceMap {
     }
 }
 
-fn checked_count(total: u64, unit: u32) -> Result<u32, CodecError> {
-    let max = u32::MAX as usize;
-    u32::try_from(total.div_ceil(u64::from(unit))).map_err(|_| CodecError::TooLarge { max })
+fn checked_count(total: u64, unit: u32, max: u32) -> Result<u32, CodecError> {
+    u32::try_from(total.div_ceil(u64::from(unit)))
+        .ok()
+        .filter(|&n| n <= max)
+        .ok_or(CodecError::TooLarge { max: max as usize })
 }
 
 fn size_at(idx: u32, count: u32, regular: u32, final_sz: u32) -> u32 {

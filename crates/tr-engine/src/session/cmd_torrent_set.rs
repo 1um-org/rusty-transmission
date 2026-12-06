@@ -35,6 +35,7 @@ impl TorrentCommands<'_> {
         number::<usize>(&args, "queue_position")?;
         let sequential_piece = number::<u32>(&args, "sequential_download_from_piece")?;
         LimitEdits::parse(&args)?;
+        parse_group(&self.state.bandwidth, &args)?;
         let mut writes = Vec::new();
         for id in &ids {
             let Some(entry) = self.state.torrents.torrents.get(id) else {
@@ -98,6 +99,7 @@ impl TorrentCommands<'_> {
         let position = number::<usize>(args, "queue_position")?;
         let sequential_piece = number::<u32>(args, "sequential_download_from_piece")?;
         let options = LimitEdits::parse(args)?;
+        let group = parse_group(&self.state.bandwidth, args)?;
         let mut changed = BTreeSet::new();
         for id in selected {
             let Some(entry) = self.state.torrents.torrents.get_mut(&id) else {
@@ -114,8 +116,7 @@ impl TorrentCommands<'_> {
                 entry.flags.mark_dirty(&mut entry.torrent);
             }
             let resume = &mut entry.resume;
-            if let Some(group) = args.get("group").and_then(Value::as_str) {
-                let group = group.trim();
+            if let Some(group) = group {
                 resume.group = (!group.is_empty()).then(|| group.to_owned());
             }
             if let Some(labels) = &labels {
@@ -166,12 +167,17 @@ pub(in crate::session) fn wanted_pieces_mask(entry: &TorrentEntry) -> Bitfield {
     mask
 }
 
+fn parse_group<'a>(bw: &BandwidthTree, args: &'a Value) -> Result<Option<&'a str>, EngineError> {
+    let Some(raw) = args.get("group").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    bw.check_group_assignment(raw)
+        .map_err(|e| invalid(e.to_string()))?;
+    Ok(Some(raw.trim()))
+}
+
 fn file_count(entry: &TorrentEntry) -> usize {
-    entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .map_or(0, |meta| meta.files.len())
+    entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len())
 }
 
 fn check_piece(entry: &TorrentEntry, piece: Option<u32>) -> Result<(), EngineError> {

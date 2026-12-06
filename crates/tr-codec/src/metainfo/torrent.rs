@@ -2,6 +2,7 @@ use core::ops::Range;
 use std::collections::BTreeMap;
 #[cfg(test)]
 mod tests;
+use super::limits;
 use super::{AnnounceList, TorrentFile, TorrentMetainfo};
 use super::{convert_utf8, ensure_unique_paths, sanitize_subpath};
 use crate::bencode::BencValue::{Bytes, Dict, Int, List};
@@ -56,7 +57,7 @@ pub fn default_piece_size(total_size: u64) -> u32 {
     1u32 << ((l2 - 10.0).clamp(14.0, 24.0).round() as u32)
 }
 pub const fn is_legal_piece_size(size: u32) -> bool {
-    size >= 16_384 && size.is_power_of_two()
+    size >= BlockInfo::BLOCK_SIZE && size <= BlockInfo::MAX_PIECE_SIZE && size.is_power_of_two()
 }
 pub(crate) fn add_announce_to_benc(list: &AnnounceList, map: &mut BTreeMap<Vec<u8>, BencValue>) {
     map.remove(b"announce".as_slice());
@@ -134,8 +135,7 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     bencode::decode_stream(bytes, MAX_DEPTH_METAINFO, &mut p)?;
     let t = &mut p.tm;
     if t.files.is_empty() && p.single_length > 0 && !t.name.is_empty() {
-        let path = sanitize_subpath(&t.name, true);
-        req(!path.is_empty(), "invalid single-file name")?;
+        let path = limits::checked_single_file_path(&t.name)?;
         t.files.push(new_file(path, p.single_length));
     }
     if t.info_dict_size == 0 {
@@ -170,7 +170,7 @@ struct Parser<'a> {
     piece_size: u32,
     single_length: u64,
     tier: u32,
-    file_subpath: Vec<String>,
+    paths: limits::PathBuilder,
     file_length: u64,
     seeds: super::webseed::WebseedSet,
 }
@@ -186,16 +186,13 @@ impl BencVisitor for Parser<'_> {
         }
         let ik = k1.filter(|_| d == 2 && k0 == Some(b"info"));
         let sk = k0.filter(|_| d == 1).or(ik);
-        let p_err = |_| inv("piece length out of range");
         match event {
             Int(_) | Bytes(_) if !no_ig => {}
             Int(v) => {
                 let u = u64::try_from(v).map_err(|_| inv("negative length"));
                 match (sk, d) {
                     (Some(b"creation date"), _) => self.tm.date_created = v,
-                    (Some(b"piece length"), _) => {
-                        self.piece_size = u32::try_from(v).map_err(p_err)?
-                    }
+                    (Some(b"piece length"), _) => self.piece_size = limits::checked_piece_size(v)?,
                     (Some(b"private"), 2) => self.tm.is_private = v != 0,
                     (Some(b"length"), 2) => self.single_length = u?,
                     _ if in_files && d == 4 && key_at(st, 3) == Some(b"length") => {
@@ -206,10 +203,7 @@ impl BencVisitor for Parser<'_> {
             }
             Bytes(b) if in_files && d == 5 && key_at(st, 4).is_none() => {
                 if matches!(key_at(st, 3), Some(b"path" | b"path.utf-8")) {
-                    let c = sanitize_subpath(&convert_utf8(b), true);
-                    if !c.is_empty() {
-                        self.file_subpath.push(c);
-                    }
+                    self.paths.push_component(b)?;
                 }
             }
             Bytes(b) => {
@@ -223,7 +217,9 @@ impl BencVisitor for Parser<'_> {
                     (_, Some(b"announce-list"), _) => _ = t.announce_list.add(&s(), tier),
                     (1, Some(b"url-list"), _) => _ = self.seeds.add(t, &s()),
                     (2, Some(b"url-list" | b"httpseeds"), None) => _ = self.seeds.add(t, &s()),
-                    (2, Some(b"info"), Some(b"name" | b"name.utf-8")) => t.name = s(),
+                    (2, Some(b"info"), Some(b"name" | b"name.utf-8")) => {
+                        t.name = limits::checked_name(b)?;
+                    }
                     (2, Some(b"info"), Some(b"pieces")) => {
                         req(t.pieces.is_empty(), "invalid duplicate 'pieces'")?;
                         if !b.len().is_multiple_of(20) {
@@ -232,7 +228,7 @@ impl BencVisitor for Parser<'_> {
                         t.pieces.extend_from_slice(b.as_chunks::<20>().0);
                     }
                     (2, Some(b"magnet-info"), Some(b"display-name")) if t.name.is_empty() => {
-                        t.name = s()
+                        t.name = limits::checked_name(b)?;
                     }
                     (2, Some(b"magnet-info"), Some(b"info_hash")) => {
                         let ih = <[u8; 20]>::try_from(b).ok().map(InfoHash::from_bytes);
@@ -251,7 +247,7 @@ impl BencVisitor for Parser<'_> {
                 } else if no_ig && !is_d && (d, k0, k1) == (2, Some(b"info"), Some(b"files")) {
                     self.ignore_depth = (!self.tm.files.is_empty()).then_some(d);
                 } else if !is_d && in_files && d == 4 && key_at(st, 3) == Some(b"path.utf-8") {
-                    self.file_subpath.clear();
+                    self.paths.clear_current();
                 }
                 self.stack.push(None);
             }
@@ -271,8 +267,9 @@ impl BencVisitor for Parser<'_> {
                     let raw = raw.ok_or_else(|| inv("no info_dict found"))?;
                     let t = &mut self.tm;
                     req(!t.pieces.is_empty(), "missing v1 metadata")?;
-                    ensure_unique_paths(&t.files)?;
                     let root = sanitize_subpath(&t.name, true);
+                    limits::validate_joined_paths(&t.files, &root)?;
+                    ensure_unique_paths(&t.files)?;
                     for f in t.files.iter_mut().filter(|_| !root.is_empty()) {
                         f.path = format!("{root}/{}", f.path);
                     }
@@ -280,8 +277,7 @@ impl BencVisitor for Parser<'_> {
                     t.info_hash = Some(InfoHash::from_bytes(sha1_digest(raw)));
                     t.info_hash_v2 = Some(InfoHashV2::from_bytes(sha256_digest(raw)));
                 } else if in_files && d == 4 {
-                    let p = core::mem::take(&mut self.file_subpath).join("/");
-                    req(!p.is_empty(), "invalid path []")?;
+                    let p = self.paths.finish_file()?;
                     self.tm.files.push(new_file(p, self.file_length));
                     self.file_length = 0;
                 }

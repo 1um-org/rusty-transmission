@@ -9,7 +9,6 @@ use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{PeerConnectionId, PeerIoEvent};
 use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
 use crate::torrent::TorrentId;
-use crate::torrent::magnet_dl::MagnetDownload;
 
 #[path = "actor_wire_choke.rs"]
 mod actor_wire_choke;
@@ -37,21 +36,15 @@ impl SessionActor {
             }
             return Ok(());
         }
+        if matches!(&event, WireEvent::ExtensionHandshake(_)) {
+            self.seed_metadata_from_peer(peer, torrent, now_unix);
+        }
         let state = &mut self.inbox.state;
         let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {
             return Ok(());
         };
         if !accepts_wire(entry) {
             return Ok(());
-        }
-        if let WireEvent::ExtensionHandshake(handshake) = &event
-            && let Some(size) = handshake.metadata_size
-            && let Some(magnet) = state.magnets.get(&entry.torrent.info_hash)
-            && !self.network.metadata.contains_key(&torrent)
-            && let Ok(download) = MagnetDownload::new(magnet.clone(), size)
-            && let Ok(size) = u32::try_from(size)
-        {
-            self.network.metadata.insert(torrent, (size, download));
         }
         let storage = self
             .network

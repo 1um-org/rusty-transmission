@@ -156,9 +156,13 @@ impl PeerWire {
             if let Some(id) = handshake.extensions.ut_metadata {
                 self.remote_extensions.ut_metadata = (id != 0).then_some(id);
             }
+            if let Some(size) = handshake.metadata_size.and_then(|s| u32::try_from(s).ok()) {
+                self.remote_metadata_size = Some(size);
+            }
         } else {
             handshake.extensions.ut_metadata = None;
             handshake.metadata_size = None;
+            self.remote_metadata_size = None;
         }
         if self.allows_pex() && options.pex_enabled {
             if let Some(id) = handshake.extensions.ut_pex {
@@ -171,5 +175,32 @@ impl PeerWire {
             self.remote_extensions.ut_holepunch = Some(supported);
         }
         Ok(handshake)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tr_codec::wire::handshake_frame::BtHandshakeFlags;
+
+    use super::*;
+
+    #[test]
+    fn stores_and_gates_remote_metadata_size() -> Result<(), CodecError> {
+        let flags = BtHandshakeFlags {
+            ltep: true,
+            fext: false,
+            dht: false,
+        };
+        let opts = WireOptions::default();
+        let mut wire = PeerWire::new(false, flags, 0);
+        assert_eq!(wire.remote_metadata_size(), None);
+        let payload = Bytes::from_static(b"d1:md11:ut_metadatai2ee13:metadata_sizei4096ee");
+        wire.receive_ltep(LTEP_HANDSHAKE_ID, payload.clone(), opts)?;
+        assert_eq!(wire.remote_metadata_size(), Some(4096));
+        wire.set_private(true);
+        assert_eq!(wire.remote_metadata_size(), None);
+        wire.receive_ltep(LTEP_HANDSHAKE_ID, payload, opts)?;
+        assert_eq!(wire.remote_metadata_size(), None);
+        Ok(())
     }
 }

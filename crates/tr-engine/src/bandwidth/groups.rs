@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use thiserror::Error;
 use tr_codec::CodecError;
 use tr_codec::json::state_files::{encode_bandwidth_groups, parse_bandwidth_groups};
@@ -8,10 +6,17 @@ pub use tr_codec::json::state_files::BandwidthGroup;
 
 use super::{Bands, BandwidthTree, Direction, ParentLimits, TorrentKey};
 
+pub const MAX_GROUP_NAME_BYTES: usize = 256;
+pub const MAX_BANDWIDTH_GROUPS: usize = 1024;
+
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum GroupError {
     #[error("No group name given")]
     EmptyName,
+    #[error("bandwidth group name exceeds {MAX_GROUP_NAME_BYTES} bytes")]
+    NameTooLong,
+    #[error("bandwidth group limit of {MAX_BANDWIDTH_GROUPS} reached")]
+    TooManyGroups,
     #[error("bandwidth group limits must be nonnegative")]
     NegativeLimit,
     #[error(transparent)]
@@ -70,11 +75,9 @@ impl GroupBandwidth {
     }
 
     fn is_default(&self) -> bool {
-        let defaults = BandwidthGroup {
-            name: self.name().to_owned(),
-            ..BandwidthGroup::default()
-        };
-        self.settings == defaults && self.honors_session == ParentLimits::both(true)
+        let mut d = BandwidthGroup::default();
+        d.name.clone_from(&self.settings.name);
+        self.settings == d && self.honors_session == ParentLimits::both(true)
     }
 
     pub fn honors_session_limits(&self, dir: Direction) -> bool {
@@ -89,21 +92,14 @@ impl GroupBandwidth {
         limited.then(|| (kbps as u64).saturating_mul(1000))
     }
 
-    fn update(&mut self, update: GroupUpdate) {
-        if let Some(value) = update.download_limit {
-            self.settings.download_limit = value;
-        }
-        if let Some(value) = update.upload_limit {
-            self.settings.upload_limit = value;
-        }
-        if let Some(value) = update.download_limited {
-            self.settings.download_limited = value;
-        }
-        if let Some(value) = update.upload_limited {
-            self.settings.upload_limited = value;
-        }
-        if let Some(value) = update.honors_session_limits {
-            self.honors_session = ParentLimits::both(value);
+    fn update(&mut self, u: GroupUpdate) {
+        let s = &mut self.settings;
+        s.download_limit = u.download_limit.unwrap_or(s.download_limit);
+        s.upload_limit = u.upload_limit.unwrap_or(s.upload_limit);
+        s.download_limited = u.download_limited.unwrap_or(s.download_limited);
+        s.upload_limited = u.upload_limited.unwrap_or(s.upload_limited);
+        if let Some(v) = u.honors_session_limits {
+            self.honors_session = ParentLimits::both(v);
         }
     }
 }
@@ -130,8 +126,7 @@ impl BandwidthTree {
         let mut remap: Vec<Option<usize>> = vec![None; self.groups.len()];
         let mut kept = Vec::with_capacity(self.groups.len());
         for (index, group) in std::mem::take(&mut self.groups).into_iter().enumerate() {
-            let is_referenced = referenced.get(index).copied().unwrap_or(true);
-            if is_referenced || !group.is_default() {
+            if referenced.get(index).copied().unwrap_or(true) || !group.is_default() {
                 if let Some(slot) = remap.get_mut(index) {
                     *slot = Some(kept.len());
                 }
@@ -139,11 +134,28 @@ impl BandwidthTree {
             }
         }
         for node in self.torrents.values_mut() {
-            node.group = node
-                .group
-                .and_then(|index| remap.get(index).copied().flatten());
+            node.group = node.group.and_then(|i| remap.get(i).copied().flatten());
         }
         self.groups = kept;
+    }
+
+    pub fn check_group_assignment(&self, name: &str) -> Result<(), GroupError> {
+        let name = name.trim();
+        if !name.is_empty() {
+            self.check_group_add(name)?;
+        }
+        Ok(())
+    }
+
+    fn check_group_add(&self, name: &str) -> Result<(), GroupError> {
+        if name.len() > MAX_GROUP_NAME_BYTES {
+            return Err(GroupError::NameTooLong);
+        }
+        if self.groups.len() >= MAX_BANDWIDTH_GROUPS && self.groups.iter().all(|g| g.name() != name)
+        {
+            return Err(GroupError::TooManyGroups);
+        }
+        Ok(())
     }
 
     pub fn update_group(&mut self, name: &str, update: GroupUpdate) -> Result<(), GroupError> {
@@ -152,13 +164,13 @@ impl BandwidthTree {
             return Err(GroupError::EmptyName);
         }
         if [update.download_limit, update.upload_limit]
-            .into_iter()
+            .iter()
             .flatten()
-            .any(|limit| limit < 0)
+            .any(|&v| v < 0)
         {
             return Err(GroupError::NegativeLimit);
         }
-        let group = self.ensure_group(name);
+        let group = self.ensure_group(name)?;
         if let Some(group) = self.groups.get_mut(group) {
             group.update(update);
         }
@@ -175,54 +187,63 @@ impl BandwidthTree {
     }
 
     pub fn set_torrent_group(&mut self, torrent: TorrentKey, name: &str) -> bool {
-        if !self.torrents.contains_key(&torrent) {
+        if !self.torrents.contains_key(&torrent) || self.check_group_assignment(name).is_err() {
             return false;
         }
         let group = self.resolve_group(Some(name));
-        let name = group
-            .and_then(|index| self.groups.get(index))
-            .map(|group| group.name().to_owned());
+        let gname = group
+            .and_then(|i| self.groups.get(i))
+            .map(|g| g.name().to_owned());
         if let Some(node) = self.torrents.get_mut(&torrent) {
             node.group = group;
-            node.config.group = name;
+            node.config.group = gname;
         }
         true
     }
 
     pub fn decode_groups(&mut self, bytes: &[u8]) -> Result<(), GroupError> {
         let settings = parse_bandwidth_groups(bytes)?;
-        let mut next = self.groups.clone();
+        let (mut next, mut skipped) = (self.groups.clone(), 0usize);
         for (name, group) in settings {
-            if let Err(error) = self.update_group(&name, GroupUpdate::from(&group)) {
-                std::mem::swap(&mut self.groups, &mut next);
-                return Err(error);
+            match self.update_group(&name, GroupUpdate::from(&group)) {
+                Ok(()) => {}
+                Err(GroupError::NameTooLong | GroupError::TooManyGroups) => skipped += 1,
+                Err(error) => {
+                    std::mem::swap(&mut self.groups, &mut next);
+                    return Err(error);
+                }
             }
+        }
+        if skipped > 0 {
+            log::warn!("Skipped {skipped} legacy bandwidth group(s) exceeding limits");
         }
         Ok(())
     }
 
     pub fn encode_groups(&self) -> Result<String, GroupError> {
-        let groups: BTreeMap<_, _> = self
+        let map = self
             .groups
             .iter()
-            .map(|group| (group.name().to_owned(), group.settings()))
+            .map(|g| (g.name().to_owned(), g.settings()))
             .collect();
-        Ok(encode_bandwidth_groups(&groups)?)
+        Ok(encode_bandwidth_groups(&map)?)
     }
 
     pub(super) fn resolve_group(&mut self, name: Option<&str>) -> Option<usize> {
-        name.map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(|name| self.ensure_group(name))
+        let name = name.map(str::trim).filter(|n| !n.is_empty())?;
+        self.ensure_group(name)
+            .inspect_err(|e| log::warn!("Ignoring bandwidth group assignment: {e}"))
+            .ok()
     }
 
-    fn ensure_group(&mut self, name: &str) -> usize {
+    fn ensure_group(&mut self, name: &str) -> Result<usize, GroupError> {
+        self.check_group_add(name)?;
         if let Some(index) = self.groups.iter().position(|group| group.name() == name) {
-            return index;
+            return Ok(index);
         }
         let index = self.groups.len();
         self.groups.push(GroupBandwidth::new(name));
-        index
+        Ok(index)
     }
 }
 
@@ -235,7 +256,7 @@ mod tests {
         GroupUpdate {
             download_limit: Some(5),
             download_limited: Some(true),
-            ..GroupUpdate::default()
+            ..Default::default()
         }
     }
 
@@ -245,14 +266,10 @@ mod tests {
         tree.update_group("  zeta ", limited())?;
         tree.update_group("zeta", GroupUpdate::default())?;
         assert_eq!(tree.groups().len(), 1);
-        assert!(tree.group(" zeta").is_some());
-        assert!(tree.group("zeta  ").is_some());
+        assert!(tree.group(" zeta").is_some() && tree.group("zeta  ").is_some());
         assert!(tree.set_group_parent_limits(" zeta\t", ParentLimits::both(false)));
-        assert!(
-            !tree
-                .group("zeta")
-                .is_some_and(|g| g.honors_session_limits(Direction::Upload))
-        );
+        let zeta = tree.group("zeta");
+        assert!(!zeta.is_some_and(|g| g.honors_session_limits(Direction::Upload)));
         tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
         assert!(tree.set_torrent_group(TorrentKey(1), "  zeta"));
         assert_eq!(tree.groups().len(), 1);
@@ -266,21 +283,16 @@ mod tests {
         tree.update_group("a", GroupUpdate::default())?;
         tree.update_group("b", limited())?;
         tree.update_group("c", GroupUpdate::default())?;
-        tree.put_torrent(
-            TorrentKey(1),
-            TorrentBandwidth {
-                group: Some("c".to_owned()),
-                ..TorrentBandwidth::default()
-            },
-        );
+        let tb = TorrentBandwidth {
+            group: Some("c".to_owned()),
+            ..Default::default()
+        };
+        tree.put_torrent(TorrentKey(1), tb);
         tree.prune_unused_groups();
         let names: Vec<&str> = tree.groups().iter().map(GroupBandwidth::name).collect();
         assert_eq!(names, ["b", "c"]);
-        let index = tree
-            .torrents
-            .get(&TorrentKey(1))
-            .and_then(|node| node.group);
-        assert_eq!(index, Some(1));
+        let idx = tree.torrents.get(&TorrentKey(1)).and_then(|n| n.group);
+        assert_eq!(idx, Some(1));
         assert_eq!(tree.group("c").map(GroupBandwidth::name), Some("c"));
         Ok(())
     }

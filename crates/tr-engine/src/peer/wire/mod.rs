@@ -90,6 +90,7 @@ pub struct PeerWire {
     pub last_sent_ms: u64,
     private: bool,
     metadata_requests: VecDeque<u32>,
+    remote_metadata_size: Option<u32>,
 }
 
 impl PeerWire {
@@ -107,6 +108,7 @@ impl PeerWire {
             last_sent_ms: now_ms,
             private,
             metadata_requests: VecDeque::new(),
+            remote_metadata_size: None,
         }
     }
 
@@ -114,6 +116,15 @@ impl PeerWire {
         self.private = private;
         if private {
             self.metadata_requests.clear();
+            self.remote_metadata_size = None;
+        }
+    }
+
+    pub(crate) const fn remote_metadata_size(&self) -> Option<u32> {
+        if self.allows_metadata() {
+            self.remote_metadata_size
+        } else {
+            None
         }
     }
 

@@ -79,17 +79,33 @@ impl SessionActor {
             generation: entry.torrent.verify_generation,
             size: total_size,
         };
-        let Some((size, download)) = self.network.metadata.get_mut(&torrent) else {
+        let (now_unix, peer_ip) = (
+            self.inbox.seams.clock.now_unix(),
+            self.network
+                .book
+                .get(peer)
+                .map(|a| a.connection.addr.socket_addr().ip()),
+        );
+        let Some((_, download)) = self
+            .network
+            .metadata
+            .get_mut(&torrent)
+            .filter(|(s, _)| *s == total_size)
+        else {
             return Ok(false);
         };
-        if *size != total_size {
-            return Ok(false);
-        }
-        let complete = match download.accept_piece(piece as usize, &bytes) {
+        let before = download.percent();
+        let complete = match download.accept_piece_at(piece as usize, &bytes, now_unix) {
             // A download left complete by a refused reserve is retried on the next piece.
-            Ok(done) => done || download.percent() >= 1.0,
+            Ok(done) => {
+                if let Some(ip) = peer_ip.filter(|_| download.percent() > before) {
+                    download.note_contributor(peer.0, ip);
+                }
+                done || download.percent() >= 1.0
+            }
             Err(error) => {
                 log::debug!("metadata piece rejected: {error}");
+                self.strike_peer(peer);
                 self.disconnect(peer);
                 return Ok(false);
             }
@@ -118,10 +134,7 @@ impl SessionActor {
         if !entry.is_some_and(|e| current_metadata(e, key)) {
             return;
         }
-        let MetadataResult {
-            mut download,
-            metainfo,
-        } = match result {
+        let MetadataResult { download, metainfo } = match result {
             Ok(result) => result,
             Err(error) => {
                 log::warn!("metadata disk job failed: {error}");
@@ -135,16 +148,7 @@ impl SessionActor {
         let mut metainfo = match metainfo {
             Ok(metainfo) => metainfo,
             Err(error) => {
-                log::debug!("metadata installation failed: {error}");
-                let abandoned = self.note_metadata_failure(key, &error);
-                if !abandoned && download.reset().is_ok() {
-                    self.network
-                        .metadata
-                        .insert(key.torrent, (key.size, download));
-                }
-                if let Some(p) = key.peer {
-                    self.disconnect(p);
-                }
+                self.on_metadata_install_error(key, &download, &error);
                 return;
             }
         };
@@ -195,16 +199,6 @@ impl SessionActor {
         self.verify_installed(key.torrent, now);
         self.publish(torrent_changed(key.torrent));
     }
-
-    fn restart_metadata(&mut self, key: MetadataKey) {
-        if let Some(magnet) = self.inbox.state.magnets.get(&key.hash)
-            && let Ok(download) = MagnetDownload::new(magnet.clone(), key.size as usize)
-        {
-            self.network
-                .metadata
-                .insert(key.torrent, (key.size, download));
-        }
-    }
 }
 
 fn finalize(mut download: MagnetDownload, key: MetadataKey, dir: &ConfinedDir) -> MetadataResult {
@@ -247,23 +241,6 @@ impl SessionActor {
             self.disconnect(peer);
         }
         Ok(())
-    }
-
-    pub(super) fn request_metadata(
-        &mut self,
-        peer: PeerConnectionId,
-        torrent: TorrentId,
-        options: WireOptions,
-        now: u64,
-    ) -> Result<(), EngineError> {
-        let current = self.inbox.seams.clock.now_unix();
-        let Some((_, dl)) = self.network.metadata.get_mut(&torrent) else {
-            return Ok(());
-        };
-        let Some(piece) = dl.next_request(current).and_then(|p| u32::try_from(p).ok()) else {
-            return Ok(());
-        };
-        self.send_metadata_msg(peer, UtMetadata::Request { piece }, options, now)
     }
 }
 

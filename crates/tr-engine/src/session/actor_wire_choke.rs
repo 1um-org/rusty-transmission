@@ -3,8 +3,8 @@
 use crate::peer::utp::UtpConnectionId;
 use crate::peer::wire::WireOptions;
 use crate::peer::{PeerConnectionId, grant_bandwidth_amount};
+use crate::session::actor::SessionActor;
 use crate::session::actor::actor_dial::wanted_pieces;
-use crate::session::actor::{SessionActor, accepts_wire};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 use crate::torrent::state::is_complete;
@@ -27,12 +27,7 @@ impl SessionActor {
     pub(in crate::session::actor) fn tick_peers_now(&mut self) {
         let (ms, options) = (self.now_utp(), self.wire_options());
         self.network.strikes.prune((ms / 1000) as i64);
-        let torrents = &self.inbox.state.torrents.torrents;
-        self.network.metadata.retain(|id, _| {
-            torrents
-                .get(id)
-                .is_some_and(|e| accepts_wire(e) && !e.torrent.has_metadata())
-        });
+        self.prune_stalled_metadata();
         if self.network.book.active_torrents().next().is_none() {
             return;
         }
@@ -57,25 +52,7 @@ impl SessionActor {
             self.sync_peer_dnd(id);
             self.refill_stalled_torrent_peers(id, options, ms);
         }
-        if !self.network.metadata.is_empty() {
-            let book = &self.network.book;
-            let meta_peers: Vec<_> = self
-                .network
-                .metadata
-                .keys()
-                .copied()
-                .flat_map(|tid| {
-                    book.torrent_peers(tid).iter().filter_map(move |&pid| {
-                        let p = book.get(pid)?;
-                        let has_ut = p.wire.remote_extensions.ut_metadata.is_some_and(|i| i != 0);
-                        (p.wire.allows_metadata() && has_ut).then_some((tid, pid))
-                    })
-                })
-                .collect();
-            for (tid, peer) in meta_peers {
-                let _ = self.request_metadata(peer, tid, options, ms);
-            }
-        }
+        self.tick_metadata_requests(options, ms);
     }
 
     /// Cancels requests for DND pieces and refreshes `Interested` for every peer of `id`.

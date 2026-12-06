@@ -207,6 +207,7 @@ fn save_session(
     if StdInstant::now() >= deadline {
         return Saved::default();
     }
+    state.bandwidth.prune_unused_groups();
     let config = &state.dirs.config;
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other);
     report_save(groups.map_err(EngineError::from).and_then(|bytes| {

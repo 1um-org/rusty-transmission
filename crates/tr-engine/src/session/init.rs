@@ -127,10 +127,17 @@ impl StartupState {
             })
         };
         let mut bandwidth = BandwidthTree::default();
-        if let Some(groups) = read("bandwidth-groups.json")?
-            && let Err(error) = bandwidth.decode_groups(&groups)
-        {
-            log::warn!("Ignoring invalid bandwidth groups: {error}");
+        match read("bandwidth-groups.json") {
+            Ok(Some(groups)) => {
+                if let Err(error) = bandwidth.decode_groups(&groups) {
+                    log::warn!("Ignoring invalid bandwidth groups: {error}");
+                }
+            }
+            Ok(None) => {}
+            Err(EngineError::Codec(CodecError::TooLarge { max })) => {
+                log::warn!("Ignoring oversized bandwidth-groups.json (cap {max} bytes)");
+            }
+            Err(error) => return Err(error),
         }
         let mut alt_speeds = AltSpeeds::from_env(&seams.env);
         alt_speeds.load(settings::alt_settings(&cfg.raw_settings), &seams.clock);

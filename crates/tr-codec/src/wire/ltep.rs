@@ -8,7 +8,7 @@ use super::{
 };
 use crate::bencode::{
     BencValue::{self, Bytes as B, Dict as D, Int as I},
-    decode, decode_prefix, encode,
+    MAX_NODES_NETWORK, decode_budget, decode_prefix_budget, encode,
 };
 use crate::{CodecError, IpAddr};
 
@@ -29,9 +29,9 @@ pub(super) fn dec_dict(bytes: &[u8], prefix: bool) -> Result<(BencValue, usize),
         return Err(tl(MAX_LTEP_FRAME_LEN));
     }
     if prefix {
-        decode_prefix(bytes, LTEP_MAX_BENCODE_DEPTH)
+        decode_prefix_budget(bytes, LTEP_MAX_BENCODE_DEPTH, MAX_NODES_NETWORK)
     } else {
-        decode(bytes, LTEP_MAX_BENCODE_DEPTH).map(|v| (v, bytes.len()))
+        decode_budget(bytes, LTEP_MAX_BENCODE_DEPTH, MAX_NODES_NETWORK).map(|v| (v, bytes.len()))
     }
 }
 pub(super) fn gi(d: &Dict, k: &[u8]) -> Option<i64> {
@@ -237,5 +237,38 @@ impl<'a> UtMetadata<'a> {
                 })
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ltep_rejects_over_network_node_budget() {
+        let mut hs = Vec::with_capacity(65_600 * 3 + 16);
+        hs.extend_from_slice(b"d1:xl");
+        for _ in 0..65_600 {
+            hs.extend_from_slice(b"i1e");
+        }
+        hs.extend_from_slice(b"ee");
+        assert_eq!(
+            LtepHandshake::decode(&hs),
+            Err(CodecError::TooLarge {
+                max: MAX_NODES_NETWORK
+            })
+        );
+        let mut meta = Vec::with_capacity(hs.len() + 24);
+        meta.extend_from_slice(b"d8:msg_typei0e5:piecei0e1:xl");
+        for _ in 0..65_600 {
+            meta.extend_from_slice(b"i1e");
+        }
+        meta.extend_from_slice(b"ee");
+        assert_eq!(
+            UtMetadata::decode(&meta),
+            Err(CodecError::TooLarge {
+                max: MAX_NODES_NETWORK
+            })
+        );
     }
 }

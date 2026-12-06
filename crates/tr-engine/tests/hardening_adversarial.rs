@@ -34,6 +34,8 @@ mod handshakes;
 mod live_actor_p1_57;
 #[path = "hardening_adversarial/magnet.rs"]
 mod magnet;
+#[path = "hardening_adversarial/memleak_magnet.rs"]
+mod memleak_magnet;
 #[path = "hardening_adversarial/peer_uploads.rs"]
 mod peer_uploads;
 #[path = "hardening_adversarial/strikes.rs"]

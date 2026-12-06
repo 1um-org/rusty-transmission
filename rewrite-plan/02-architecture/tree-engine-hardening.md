@@ -122,3 +122,11 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 |---|---|---|---:|
 | `src/peer/io_tests.rs` | Unit: framed `PeerIo` `read_allowance` saturation & EOF | W4 | 103 |
 | `src/session/cmd_torrent_wire_job_tests.rs` | Unit: `CompleteMove` `.part` & `DiskWorker` hash clear | W5 | 60 |
+
+## 5. Adversarial Memleak Hardening Integration Tests (`3` `.rs`, `884`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `tests/hardening_chaos/memleak_session.rs` | Integ: AGY-01/02A/03/08/NOTE-1 session leak guards | W5 | 297 |
+| `tests/hardening_adversarial/memleak_magnet.rs` | Integ: PEER-BONUS-P1 magnet lockup/stall guards | W5 | 291 |
+| `tests/hardening_scale/memleak_disk_groups.rs` | Integ: AGY-04/09/NOTE-3 disk/tracker/group caps | W5 | 296 |

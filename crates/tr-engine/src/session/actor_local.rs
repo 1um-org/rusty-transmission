@@ -59,9 +59,16 @@ impl LocalDiscovery {
         self.generation = self.generation.wrapping_add(1);
     }
 
+    pub(super) fn remove_lpd_due(&mut self, hash: &InfoHash) {
+        self.lpd_due.remove(hash);
+    }
+    pub(super) fn retain_lpd_due(&mut self, mut keep: impl FnMut(&InfoHash) -> bool) {
+        self.lpd_due.retain(|hash, _| keep(hash));
+    }
     pub(super) fn reset_lpd(&mut self) {
         self.lpd_busy = false;
         self.lpd_gen = self.lpd_gen.wrapping_add(1);
+        self.lpd_due.clear();
     }
 }
 
@@ -127,6 +134,10 @@ impl SessionActor {
     }
 
     fn announce_lpd_torrents(&mut self, lpd: &mut Lpd, now: i64) {
+        let live = &self.inbox.state.torrents;
+        self.network
+            .local
+            .retain_lpd_due(|h| live.id_by_hash(h).is_some());
         let due = &self.network.local.lpd_due;
         let torrents: Vec<_> = self
             .inbox
@@ -271,4 +282,17 @@ pub(super) fn discover_ip_routes(
         cache,
         queries,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn agy01_reset_lpd_clears_lpd_due() {
+    let mut local = LocalDiscovery::default();
+    let h = InfoHash::from_bytes([7; 20]);
+    local.lpd_due.insert(h, 999);
+    local.remove_lpd_due(&h);
+    assert!(local.lpd_due.is_empty());
+    local.lpd_due.insert(h, 999);
+    local.reset_lpd();
+    assert!(local.lpd_due.is_empty());
 }

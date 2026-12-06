@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use http::{HeaderMap, StatusCode};
-use tr_codec::bencode::{self, BencValue, MAX_DEPTH_TRACKER};
+use tr_codec::bencode::{self, BencValue, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK};
 use tr_codec::url::{Url, percent_encode};
 use tr_codec::wire::tracker_dht::UdpEvent;
 use tr_codec::{BoundedBody, CodecError, CompactAddr, InfoHash};
@@ -274,7 +274,7 @@ pub fn parse_scrape(bytes: &[u8]) -> Result<ScrapeResponse, CodecError> {
 }
 
 fn decode_dictionary(bytes: &[u8]) -> Result<BencValue, CodecError> {
-    let value = bencode::decode(bytes, MAX_DEPTH_TRACKER)?;
+    let value = bencode::decode_budget(bytes, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK)?;
     if value.as_dict().is_none() {
         return Err(invalid("tracker response must be a dictionary"));
     }

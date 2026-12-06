@@ -7,6 +7,7 @@ use crate::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
 use crate::{CodecError, InfoHash, InfoHashV2, crypto};
 
 const MIN_REPEAT_INTERVAL_SECS: i64 = 3;
+pub const MAX_MAGNET_URI_BYTES: usize = 1024 * 1024;
 
 fn inv(msg: &'static str) -> CodecError {
     CodecError::Invalid(msg.into())
@@ -86,6 +87,11 @@ fn apply_xt(mm: &mut MagnetMetainfo, val: &str) -> bool {
 
 /// Parses a magnet URI or bare 40-char hex / 32-char base32 info-hash shorthand.
 pub fn parse_magnet(input: &str) -> Result<MagnetMetainfo, CodecError> {
+    if input.len() > MAX_MAGNET_URI_BYTES {
+        return Err(CodecError::TooLarge {
+            max: MAX_MAGNET_URI_BYTES,
+        });
+    }
     let trimmed = trim_c_ws(input);
     let (mut mm, mut got_hash) = (MagnetMetainfo::default(), false);
     if let Some(ih) = parse_v1_hash(trimmed) {
@@ -96,6 +102,8 @@ pub fn parse_magnet(input: &str) -> Result<MagnetMetainfo, CodecError> {
     let url = Url::parse(trimmed)?;
     check(url.scheme == "magnet", "Error parsing URL")?;
     let dec = |v: &str| convert_utf8(&url::percent_decode(v));
+    let mut seeds = super::webseed::WebseedSet::default();
+    let mut ws_tm = TorrentMetainfo::default();
     for (key, val) in url.query_entries() {
         match key {
             "dn" => mm.name = dec(val),
@@ -105,15 +113,13 @@ pub fn parse_magnet(input: &str) -> Result<MagnetMetainfo, CodecError> {
             }
             "ws" => {
                 let d = dec(val);
-                let ws = trim_c_ws(&d);
-                if url::is_valid(ws) {
-                    mm.webseeds.push(ws.to_owned());
-                }
+                let _ = seeds.add(&mut ws_tm, trim_c_ws(&d));
             }
             "xt" => got_hash |= apply_xt(&mut mm, val),
             _ => {}
         }
     }
+    mm.webseeds = ws_tm.webseeds;
     check(got_hash, "magnet missing info hash")?;
     if mm.name.is_empty() {
         let h = mm.info_hash.map(|x| x.to_hex());

@@ -156,6 +156,11 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
 - **Web UI absent:** `GET /transmission/web/*` intentionally returns HTML-escaped `404` (zero static UI bundle).
 - **Hardened RPC caps:** Request headers `<= 16 KiB` (`431`), body `<= 32 MiB` (`48 MiB` for `torrent-add`, `413`),
   batch array `<= 256` items, empty batch rejected.
+- **Adversarial resource caps:** RPC `group-set`/`torrent-set` cap bandwidth groups at `<= 1024` and names at
+  `<= 256 B` (legacy over-cap disk entries warn-and-skip); `.torrent` metainfo caps `name <= 255 B`, joined
+  `path <= 4096 B` (`<= 32 MiB` total), `piece_size <= 256 MiB`, and `n_blocks <= 2^30`; magnet URIs are capped at
+  `<= 1 MiB` with `<= 256` deduped `ws=` webseeds; LTEP, KRPC, and HTTP tracker bencode decoding enforces
+  `MAX_NODES_NETWORK = 65_536`.
 - **Strict input validation:** `ftp://`/`sftp://` URL adds rejected; invalid `bandwidth_priority`, negative group
   limits, and non-string `labels` return errors instead of silent acceptance.
 - **Privacy profiles:** `VpnStrict` locks `dht_enabled`, `lpd_enabled`, `port_forwarding_enabled`, `blocklist_url`,

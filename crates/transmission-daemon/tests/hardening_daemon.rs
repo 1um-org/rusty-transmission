@@ -4,6 +4,8 @@ pub mod common;
 
 #[path = "hardening_daemon/boot.rs"]
 mod boot;
+#[path = "hardening_daemon/memleak_daemon.rs"]
+mod memleak_daemon;
 #[path = "hardening_daemon/rpc_access.rs"]
 mod rpc_access;
 #[path = "hardening_daemon/rpc_limits.rs"]

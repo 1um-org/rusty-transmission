@@ -3,6 +3,8 @@
 
 #[path = "hardening_codec/bench_budget.rs"]
 mod bench_budget;
+#[path = "hardening_codec/memleak_metainfo.rs"]
+mod memleak_metainfo;
 #[path = "hardening_codec/resume_compat.rs"]
 mod resume_compat;
 

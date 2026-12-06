@@ -144,25 +144,22 @@ pub fn parse_text_line(line: &str) -> Option<Range> {
 }
 
 pub fn merge_ranges(ranges: &mut Vec<Range>) {
-    if ranges.is_empty() {
-        return;
-    }
     for r in ranges.iter_mut() {
         if r.first > r.second {
             core::mem::swap(&mut r.first, &mut r.second);
         }
     }
-    ranges.sort_by_key(|r| r.first);
-    let mut merged: Vec<Range> = Vec::with_capacity(ranges.len());
-    for &r in ranges.iter() {
-        match merged.last_mut() {
-            Some(last) if last.second < r.first => merged.push(r),
-            Some(last) if last.second < r.second => last.second = r.second,
-            Some(_) => {}
-            None => merged.push(r),
+    ranges.sort_unstable_by_key(|r| r.first);
+    ranges.dedup_by(|next, last| {
+        if last.second < next.first {
+            return false;
         }
-    }
-    *ranges = merged;
+        if last.second < next.second {
+            last.second = next.second;
+        }
+        true
+    });
+    ranges.shrink_to_fit();
 }
 
 pub fn parse_text(input: &str) -> Vec<Range> {
@@ -260,5 +257,24 @@ mod tests {
             &rs,
             IpAddr::V6([0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4])
         ));
+    }
+
+    #[test]
+    fn merge_ranges_compacts_capacity() {
+        let mut ranges: Vec<Range> = (0u32..10_000)
+            .map(|i| Range {
+                first: IpAddr::V4((0x0a00_0000 + i).to_be_bytes()),
+                second: IpAddr::V4((0x0a00_0000 + i + 2).to_be_bytes()),
+            })
+            .collect();
+        merge_ranges(&mut ranges);
+        assert_eq!(
+            ranges,
+            vec![Range {
+                first: IpAddr::V4(0x0a00_0000u32.to_be_bytes()),
+                second: IpAddr::V4((0x0a00_0000u32 + 10_001).to_be_bytes()),
+            }]
+        );
+        assert!(ranges.capacity() < 128);
     }
 }

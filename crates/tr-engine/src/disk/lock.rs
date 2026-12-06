@@ -1,10 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 
-use std::fs::File;
-use std::io::Write;
-use std::os::fd::OwnedFd;
-use std::path::Path;
 use std::time::{Duration, Instant};
+use std::{fs::File, io::Write, os::fd::OwnedFd, path::Path};
 
 use nix::errno::Errno;
 use nix::fcntl::{OFlag, openat};
@@ -49,8 +46,7 @@ pub enum SettingsRecovery {
 }
 
 pub fn acquire_config_lock(path: &Path) -> Res<ConfigLock> {
-    let (t, r) = (Duration::from_secs(15), Duration::from_secs(1));
-    acquire_config_lock_with_timeout(path, t, r)
+    acquire_config_lock_with_timeout(path, Duration::from_secs(15), Duration::from_secs(1))
 }
 
 pub fn acquire_config_lock_with_timeout(
@@ -184,22 +180,27 @@ fn stage(dir: &ConfinedDir, name: &str, data: &[u8], priv_: bool, sync: bool) ->
     let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW;
     let opts = FileOpenOptions::new(flags, if priv_ { 0o600 } else { 0o666 });
     let (mut file, _) = dir.open_file(&temp, opts, PrivacyProfile::VpnStrict)?;
-    if priv_ {
-        private_mode(&file).map_err(io_error)?;
-    }
-    file.write_all(data)?;
-    if sync {
-        file.sync_all()?;
+    let write = (move || -> Res {
+        if priv_ {
+            private_mode(&file).map_err(io_error)?;
+        }
+        file.write_all(data)?;
+        if sync {
+            file.sync_all()?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = write {
+        let _ = dir.unlink(&temp);
+        return Err(err);
     }
     Ok(temp)
 }
 
 pub(crate) fn write_state_atomic(dir: &ConfinedDir, name: &str, data: &[u8], m0600: bool) -> Res {
     let temp = stage(dir, name, data, m0600, true)?;
-    if let Err(error) = dir.rename_within(&temp, name) {
-        let _ = dir.unlink(&temp);
-        return Err(error);
-    }
+    dir.rename_within(&temp, name)
+        .inspect_err(|_| drop(dir.unlink(&temp)))?;
     dir.sync_dir()
 }
 

@@ -8,13 +8,15 @@ mod announce_list;
 pub use announce_list::AnnounceList;
 #[cfg(test)]
 mod hardening_tests;
+mod limits;
 pub mod magnet;
 #[cfg(test)]
 mod metainfo_tests;
 pub mod torrent;
 mod webseed;
 
-pub use magnet::{MagnetMetainfo, MetadataDownload, parse_magnet};
+pub use limits::{MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_TOTAL_PATH_BYTES};
+pub use magnet::{MAX_MAGNET_URI_BYTES, MagnetMetainfo, MetadataDownload, parse_magnet};
 pub use torrent::{
     MakemetaInput, default_piece_size, is_legal_piece_size, makemeta, parse_torrent,
 };
@@ -200,25 +202,16 @@ pub fn is_subpath_sanitized(path: &str, os_specific: bool) -> bool {
 }
 
 pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
-    let mut seen_files = std::collections::HashSet::with_capacity(files.len());
-    let mut seen_dirs = std::collections::HashSet::new();
-    for f in files {
-        let lower = f.path.to_lowercase();
-        if !seen_files.insert(lower.clone()) || seen_dirs.contains(&lower) {
-            return Err(CodecError::Invalid(format!("duplicate path: {}", f.path)));
-        }
-        let mut dir = lower.as_str();
-        while let Some((parent, _)) = dir.rsplit_once('/') {
-            if parent.is_empty() {
-                break;
+    let mut paths: Vec<String> = files.iter().map(|f| f.path.to_lowercase()).collect();
+    paths.sort_unstable_by(|a, b| a.split('/').cmp(b.split('/')));
+    for pair in paths.windows(2) {
+        if let [cur, next] = pair {
+            if cur == next {
+                return Err(CodecError::Invalid(format!("duplicate path: {next}")));
             }
-            if seen_files.contains(parent) {
-                return Err(CodecError::Invalid(format!("path collision: {}", f.path)));
+            if next.starts_with(cur) && next.as_bytes().get(cur.len()) == Some(&b'/') {
+                return Err(CodecError::Invalid(format!("path collision: {next}")));
             }
-            if !seen_dirs.insert(parent.to_owned()) {
-                break;
-            }
-            dir = parent;
         }
     }
     Ok(())

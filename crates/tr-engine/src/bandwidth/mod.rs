@@ -9,7 +9,10 @@ mod bandwidth_tests;
 use std::collections::{BTreeMap, VecDeque};
 
 pub use alt_speeds::{AltSpeedChange, AltSpeedReason, AltSpeedSettings, AltSpeeds};
-pub use groups::{BandwidthGroup, GroupBandwidth, GroupError, GroupUpdate};
+pub use groups::{
+    BandwidthGroup, GroupBandwidth, GroupError, GroupUpdate, MAX_BANDWIDTH_GROUPS,
+    MAX_GROUP_NAME_BYTES,
+};
 
 use limiter::Band;
 

@@ -16,7 +16,7 @@ use crate::torrent::state::TorrentEntry;
 use crate::torrent::storage_loc::{file_subpath, file_wanted, refresh_current_dir};
 use nix::fcntl::OFlag;
 
-use super::{SessionActor, accepts_wire};
+use super::{SessionActor, VerifySlot, accepts_wire};
 
 #[path = "actor_verify_refresh.rs"]
 mod refresh;
@@ -140,6 +140,14 @@ impl SessionActor {
         self.touch_view();
     }
 
+    /// Drops a paused verify slot for `id`, freeing its open FDs and buffer.
+    pub(in crate::session) fn cancel_paused_verify(&mut self, id: TorrentId) {
+        if matches!(self.work.verifying, VerifySlot::Paused(pid, ..) if pid == id) {
+            self.work.verifying = VerifySlot::Idle;
+            self.work.pending_verify_moves.remove(&id);
+        }
+    }
+
     /// On completion, creates wanted zero-byte files that never received a write.
     pub(in crate::session) fn create_empty_files_on_done(&mut self, id: TorrentId) {
         let profile = self.inbox.config.profile;
@@ -225,4 +233,66 @@ pub(super) fn create_empty_files<'a>(
         root.open_file(sub, opts, profile)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub(in crate::session::actor) mod memleak_tests {
+    use super::*;
+    use crate::seams::{ClockMode, EngineSeams, EnvMode, ManualClock, RngMode, StorageRoots};
+    use crate::session::{EngineConfig, EngineInbox, init::StartupState};
+    use crate::{disk::lock::acquire_config_lock, log::LogRing};
+    use std::path::PathBuf;
+    use tokio::sync::{broadcast, mpsc, oneshot, watch};
+
+    pub(in crate::session::actor) struct Tmp(pub(in crate::session::actor) PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    pub(in crate::session::actor) fn make_actor(
+        clock: &ManualClock,
+        tag: &str,
+    ) -> Result<(SessionActor, Tmp), Box<dyn std::error::Error>> {
+        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
+        let base = std::env::temp_dir().canonicalize()?;
+        let root = base.join(format!("tr-ml-{tag}-{}-{ns}", std::process::id()));
+        let (cfg_dir, dl_dir) = (root.join("config"), root.join("downloads"));
+        std::fs::create_dir_all(&cfg_dir)?;
+        std::fs::create_dir_all(&dl_dir)?;
+        let env = EnvMode::Fixed(Default::default());
+        let roots = StorageRoots::new(&dl_dir, None, None, &env)?.with_config_dir(&cfg_dir)?;
+        let raw = tr_codec::json::parse(br#"{"bind_address_ipv4":"127.0.0.1","bind_address_ipv6":"","dht_enabled":false,"lpd_enabled":false,"port_forwarding_enabled":false}"#)?;
+        let config = EngineConfig {
+            raw_settings: raw,
+            config_dir: cfg_dir.clone(),
+            profile: PrivacyProfile::UpstreamCompat,
+            roots,
+            allow_scripts: false,
+            hook_root: None,
+            allow_private_fetch: false,
+            allow_any_fetch_target: false,
+            allowed_redirect_origins: Vec::new(),
+        };
+        let seams = EngineSeams {
+            clock: ClockMode::Manual(clock.clone()),
+            rng: RngMode::Seeded(7),
+            env,
+            ..EngineSeams::default()
+        };
+        let state = StartupState::load(&config, &seams)?;
+        let inbox = EngineInbox {
+            config,
+            state,
+            restored: Default::default(),
+            seams,
+            commands: mpsc::channel(4).1,
+            events: broadcast::channel(4).0,
+            failure: watch::channel(None).0,
+            close: oneshot::channel().1,
+        };
+        let actor = SessionActor::new(inbox, LogRing::default(), acquire_config_lock(&cfg_dir)?)?;
+        Ok((actor, Tmp(root)))
+    }
 }

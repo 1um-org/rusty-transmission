@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`258` `.rs` files, `32,765`L budget). For `crates/tr-engine` (`363`
-`.rs` / `59,379`L) and the Grand Workspace Rollup (`621` `.rs` / `102,144`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`261` `.rs` files, `43,452`L budget). For `crates/tr-engine` (`369`
+`.rs` / `60,527`L) and the Grand Workspace Rollup (`630` `.rs` / `103,979`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy
@@ -10,9 +10,9 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
 Planned `<=225`L; CI warns `>260`L / fails `>300`L (see `enforcement-budgets.md`);
 splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-dag.json`.
 
-## 1. `crates/tr-codec` (`54` src + `18` unit + `16` integ = `88` `.rs`, `13,743`L budget, `W1`)
+## 1. `crates/tr-codec` (`55` src + `18` unit + `17` integ = `90` `.rs`, `14,144`L budget, `W1`)
 
-`tests/` (`16` `.rs`) holds parity/hardening/bench suites + `tests/common/mod.rs` (`asset`/`fixture` readers only).
+`tests/` (`17` `.rs`) holds parity/hardening/bench suites + `tests/common/mod.rs` (`asset`/`fixture` readers only).
 
 | Path (`crates/tr-codec/...`) | Responsibility | LOC |
 |---|---|---:|
@@ -100,9 +100,11 @@ splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-da
 | `src/resume/codec/{encode,helpers,root,state,sub}.rs` | Split `.resume` codec encoder/root/state helpers | 897 |
 | `src/resume/codec/tests.rs` | Unit: `.resume` codec split edge cases | 23 |
 | `tests/opt_benchmarks.rs` | Codec hotpath optimization benchmarks (`>= 3%`) | 186 |
-| **Subtotal (`88` files)** | **`54` src (`9,037`L) + `18` unit (`2,307`L) + `16` integ (`2,422`L)** | **13,743** |
+| `src/metainfo/limits.rs` | Metainfo name/path/total-path/piece-size caps & builder | 121 |
+| `tests/hardening_codec/memleak_metainfo.rs` | Integ: AGY-10..14 metainfo/magnet/resume leak guards | 280 |
+| **Subtotal (`90` files)** | **`55` src (`9,158`L) + `18` unit (`2,307`L) + `17` integ (`2,702`L)** | **14,144** |
 
-## 2. `crates/transmission-daemon` (`37` src + `16` unit + `21` integ = `74` `.rs`, `11,946`L, `W6`)
+## 2. `crates/transmission-daemon` (`37` src + `16` unit + `22` integ = `75` `.rs`, `12,232`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -182,7 +184,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/persona_unix_socket.rs` | Integ: stale unix RPC socket reclaimed | 75 |
 | `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 179 |
 | `tests/sweep_daemon.rs` | Integ: Step C SIGHUP coalesced ABF & log-flush sweep | 288 |
-| **Subtotal (`74` files)** | **`37` src + `16` unit + `21` integ (`3,428`L)** | **11,946** |
+| `tests/hardening_daemon/memleak_daemon.rs` | Integ: AGY-05..07 timeout/watchdir leak guards | 286 |
+| **Subtotal (`75` files)** | **`37` src + `16` unit + `22` integ (`3,714`L)** | **12,232** |
 
 ## 3. `xtask` (`13` src + `3` unit + `0` integ = `16` `.rs`, `2,584`L, `W0`, `W6`, `W8`)
 

@@ -169,9 +169,12 @@ impl Work {
     pub(super) fn take_piece_blame(&mut self, id: TorrentId, p: u32) -> Option<PeerConnectionId> {
         self.piece_blame.remove(&(id, p)).flatten()
     }
+    pub(super) fn clear_piece_blame(&mut self, id: TorrentId) {
+        self.piece_blame.retain(|&(t, _), _| t != id);
+    }
     pub(super) fn release_torrent(&mut self, id: TorrentId) {
         self.close_torrent_files(id);
-        self.piece_blame.retain(|(t, _), _| *t != id);
+        self.clear_piece_blame(id);
     }
     pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
         let prev = self.fd_epoch;

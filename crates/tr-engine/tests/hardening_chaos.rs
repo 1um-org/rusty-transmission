@@ -21,3 +21,6 @@ mod dnd;
 
 #[path = "hardening_chaos/dnd_peer.rs"]
 mod dnd_peer;
+
+#[path = "hardening_chaos/memleak_session.rs"]
+mod memleak_session;

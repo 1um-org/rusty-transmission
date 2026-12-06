@@ -5,12 +5,19 @@ use crate::{Style, bitfield::Bitfield};
 pub fn encode(d: &ResumeData, style: Style) -> Vec<u8> {
     let tr4 = style == Style::Tr4;
     let k = |tr5: &'static [u8], l4: &'static [u8]| if tr4 { l4 } else { tr5 };
+    let bf_est = |b: &Bitfield| {
+        if b.has_none() || b.has_all() || b.is_empty() {
+            16
+        } else {
+            b.size() / 8 + 16
+        }
+    };
     let est = 256
         + d.peers_v4.len() * 38
         + d.peers_v6.len() * 52
         + d.mtimes.len() * 12
-        + d.pieces.as_ref().map_or(0, |b| b.size() / 8 + 16)
-        + d.blocks.as_ref().map_or(0, |b| b.size() / 8 + 16);
+        + d.pieces.as_ref().map_or(0, bf_est)
+        + d.blocks.as_ref().map_or(0, bf_est);
     let mut out = Vec::with_capacity(est);
     out.push(b'd');
     kv_opt_i(
@@ -224,7 +231,10 @@ fn write_bf(out: &mut Vec<u8>, bf: &Bitfield) {
     match (bf.has_none(), bf.has_all(), bf.is_empty()) {
         (true, _, _) | (_, false, true) => push_bytes(out, b"none"),
         (_, true, _) => push_bytes(out, b"all"),
-        _ => push_bytes(out, &bf.raw()),
+        _ => match bf.raw_slice() {
+            Some(raw) => push_bytes(out, raw),
+            None => push_bytes(out, &bf.raw()),
+        },
     }
 }
 fn write_progress(out: &mut Vec<u8>, d: &ResumeData) {

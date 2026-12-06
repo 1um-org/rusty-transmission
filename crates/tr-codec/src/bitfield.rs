@@ -23,16 +23,13 @@ impl Bitfield {
         self.flags = Vec::new();
         (self.true_count, self.have_all_hint, self.have_none_hint) = (self.bit_count, true, false);
     }
-
     pub fn set_has_none(&mut self) {
         self.flags = Vec::new();
         (self.true_count, self.have_all_hint, self.have_none_hint) = (0, false, true);
     }
-
     pub const fn has_all(&self) -> bool {
         self.have_all_hint || (self.bit_count > 0 && self.bit_count == self.true_count)
     }
-
     pub const fn has_none(&self) -> bool {
         self.have_none_hint || (self.bit_count > 0 && self.true_count == 0)
     }
@@ -98,6 +95,9 @@ impl Bitfield {
         }
     }
 
+    pub fn raw_slice(&self) -> Option<&[u8]> {
+        (!self.flags.is_empty()).then_some(self.flags.as_slice())
+    }
     pub fn raw(&self) -> Vec<u8> {
         if !self.flags.is_empty() {
             return self.flags.clone();
@@ -155,7 +155,6 @@ impl Bitfield {
             self.true_count.saturating_sub(1)
         });
     }
-
     pub fn unset(&mut self, bit: usize) {
         self.set(bit, false);
     }
@@ -193,7 +192,6 @@ impl Bitfield {
             self.true_count.saturating_sub(old)
         });
     }
-
     pub fn unset_span(&mut self, begin: usize, end: usize) {
         self.set_span(begin, end, false);
     }
@@ -256,12 +254,10 @@ impl Bitfield {
             mask_spare(&mut self.flags, self.bit_count);
         }
     }
-
     fn finalize_flags(&mut self) {
         mask_spare(&mut self.flags, self.bit_count);
         self.set_true_count(pop_bytes(&self.flags));
     }
-
     fn set_true_count(&mut self, n: usize) {
         self.true_count = n;
         self.have_all_hint = self.bit_count > 0 && n == self.bit_count;
@@ -278,7 +274,6 @@ mod tests;
 fn pop_bytes(buf: &[u8]) -> usize {
     buf.iter().map(|&b| b.count_ones() as usize).sum()
 }
-
 fn mask_spare(buf: &mut [u8], bit_count: usize) {
     let rem = bit_count & 7;
     if rem != 0
@@ -287,7 +282,6 @@ fn mask_spare(buf: &mut [u8], bit_count: usize) {
         *last &= 0xffu8 << (8 - rem);
     }
 }
-
 impl core::ops::BitOrAssign<&Self> for Bitfield {
     fn bitor_assign(&mut self, rhs: &Self) {
         self.bit_or_assign(rhs);

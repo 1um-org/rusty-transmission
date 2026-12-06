@@ -1,6 +1,7 @@
 //! Torrent-side BEP 9 download and durable metainfo installation.
 
 use std::io::ErrorKind;
+use std::net::IpAddr;
 
 use tr_codec::metainfo::magnet::{MetadataDownload, is_valid_metadata_size};
 use tr_codec::metainfo::{MagnetMetainfo, TorrentMetainfo, parse_torrent};
@@ -19,10 +20,20 @@ pub struct MagnetDownload {
     download: Option<MetadataDownload>,
     armed: bool,
     finished: bool,
+    last_progress_secs: i64,
+    contributors: Vec<(u64, IpAddr)>,
 }
 
 impl MagnetDownload {
     pub fn new(magnet: MagnetMetainfo, metadata_size: usize) -> Result<Self, TorrentError> {
+        Self::new_at(magnet, metadata_size, 0)
+    }
+
+    pub fn new_at(
+        magnet: MagnetMetainfo,
+        metadata_size: usize,
+        now_unix: i64,
+    ) -> Result<Self, TorrentError> {
         if !is_valid_metadata_size(metadata_size) {
             return Err(TorrentError::InvalidMetadata(format!(
                 "metadata size {metadata_size} is outside 1..={MAX_METADATA_SIZE}"
@@ -39,6 +50,8 @@ impl MagnetDownload {
             download: None,
             armed: true,
             finished: false,
+            last_progress_secs: now_unix,
+            contributors: Vec::new(),
         })
     }
 
@@ -61,6 +74,39 @@ impl MagnetDownload {
         download.set_metadata_piece(piece, bytes).map_err(invalid)
     }
 
+    pub fn accept_piece_at(
+        &mut self,
+        piece: usize,
+        bytes: &[u8],
+        now_unix: i64,
+    ) -> Result<bool, TorrentError> {
+        let before = self.percent();
+        let done = self.accept_piece(piece, bytes)?;
+        if self.percent() > before {
+            self.last_progress_secs = now_unix;
+        }
+        Ok(done)
+    }
+
+    pub fn is_stalled(&self, now_unix: i64, timeout_secs: i64) -> bool {
+        !self.finished
+            && !self
+                .download
+                .as_ref()
+                .is_some_and(MetadataDownload::is_complete)
+            && now_unix.saturating_sub(self.last_progress_secs) >= timeout_secs
+    }
+
+    pub fn note_contributor(&mut self, peer: u64, ip: IpAddr) {
+        if !self.contributors.iter().any(|&(p, _)| p == peer) {
+            self.contributors.push((peer, ip));
+        }
+    }
+
+    pub fn contributors(&self) -> &[(u64, IpAddr)] {
+        &self.contributors
+    }
+
     pub fn percent(&self) -> f64 {
         if self.finished {
             1.0
@@ -79,6 +125,7 @@ impl MagnetDownload {
             )));
         }
         (self.download, self.armed, self.finished) = (None, true, false);
+        self.contributors.clear();
         Ok(())
     }
 
@@ -86,6 +133,7 @@ impl MagnetDownload {
         self.download = None;
         self.armed = false;
         self.finished = false;
+        self.contributors.clear();
     }
 
     pub fn finish(
@@ -113,7 +161,7 @@ impl MagnetDownload {
         let (bytes, metainfo) = match finalize(download, &self.magnet) {
             Ok(file) => file,
             Err(error) => {
-                self.reset()?;
+                (self.download, self.armed, self.finished) = (None, true, false);
                 return Err(error);
             }
         };
@@ -131,6 +179,7 @@ impl MagnetDownload {
         self.download = None;
         self.armed = false;
         self.finished = true;
+        self.contributors.clear();
         Ok(())
     }
 }
@@ -200,6 +249,24 @@ mod tests {
         assert_eq!(dl.next_request(20), Some(0));
         dl.size = 0;
         assert!(dl.reset().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn stall_timer_advances_only_on_new_pieces() -> Result<(), TorrentError> {
+        let magnet = MagnetMetainfo {
+            info_hash: Some(InfoHash::from_bytes([4; 20])),
+            ..MagnetMetainfo::default()
+        };
+        let mut dl = MagnetDownload::new_at(magnet, 32_768, 100)?;
+        assert!(!dl.is_stalled(129, 30));
+        assert!(dl.is_stalled(130, 30));
+        assert!(!dl.accept_piece_at(0, &[1; 16_384], 120)?);
+        assert!(!dl.is_stalled(149, 30));
+        assert!(!dl.accept_piece_at(0, &[1; 16_384], 145)?);
+        assert!(dl.is_stalled(150, 30));
+        assert!(dl.accept_piece_at(1, &[2; 16_384], 150)?);
+        assert!(!dl.is_stalled(500, 30));
         Ok(())
     }
 }

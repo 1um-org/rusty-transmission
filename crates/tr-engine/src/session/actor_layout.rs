@@ -109,12 +109,20 @@ impl SessionActor {
                 }
             }
             EngineEvent::TorrentRemoved(id) => {
-                self.clear_layout_state(tid(id));
-                self.network.dial.want_plans.remove(&tid(id));
-                self.work.dnd_synced.remove(&tid(id));
-                self.work.retry_moves.remove(&tid(id));
+                let id_t = tid(id);
+                let (torrents, local) = (&self.inbox.state.torrents, &mut self.network.local);
+                if let Some(e) = torrents.torrents.get(&id_t) {
+                    local.remove_lpd_due(&e.torrent.info_hash);
+                }
+                local.retain_lpd_due(|h| torrents.id_by_hash(h).is_some());
+                self.clear_layout_state(id_t);
+                self.network.dial.want_plans.remove(&id_t);
+                self.work.dnd_synced.remove(&id_t);
+                self.work.retry_moves.remove(&id_t);
                 self.network.mse_index.remove_for(u64::from(id));
-                self.work.close_torrent_files(tid(id));
+                self.work.close_torrent_files(id_t);
+                self.work.clear_piece_blame(id_t);
+                self.cancel_paused_verify(id_t);
             }
             EngineEvent::SessionChanged => {}
         }
@@ -243,4 +251,47 @@ impl SessionActor {
         }
         false
     }
+}
+
+#[cfg(test)]
+#[tokio::test(flavor = "current_thread")]
+async fn agy02a_and_note1_cleanup() -> Result<(), Box<dyn std::error::Error>> {
+    use super::actor_verify::post::memleak_tests::make_actor;
+    use super::actor_work::{VerifySlot, VerifyWork};
+    use crate::disk::{ConfinedDir, open_files::OpenFiles};
+    use crate::peer::PeerConnectionId;
+    use crate::seams::{ManualClock, PrivacyProfile};
+    use crate::torrent::verify::{VerifyCursor, VerifyTarget};
+    use tr_codec::geometry::{BlockInfo, FilePieceMap};
+
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "layout")?;
+    let (id, p1, p2) = (TorrentId(1), PeerConnectionId(1), PeerConnectionId(2));
+    actor.work.record_piece_peer(id, 0, p1);
+    actor.work.record_piece_peer(id, 0, p2);
+    actor.work.clear_peer_uploads(p1);
+    actor.work.clear_peer_uploads(p2);
+    assert_eq!(actor.work.piece_blame.get(&(id, 0)), Some(&None));
+    let (blocks, dl) = (BlockInfo::new(16_384, 16_384)?, tmp.0.join("downloads"));
+    let target = VerifyTarget {
+        torrent_id: id,
+        verify_gen: 1,
+        root: ConfinedDir::open_root(&dl, PrivacyProfile::UpstreamCompat)?,
+        profile: PrivacyProfile::UpstreamCompat,
+        file_paths: vec!["f0".into()],
+        blocks,
+        file_pieces: FilePieceMap::from_file_sizes(&blocks, &[16_384])?,
+        piece_hashes: vec![[0; 20]],
+    };
+    let work = VerifyWork {
+        target,
+        cursor: VerifyCursor::new(),
+        files: OpenFiles::new(),
+        buf: vec![0; 64],
+    };
+    actor.work.verifying = VerifySlot::Paused(id, 1, Box::new(work));
+    actor.apply_event_effects(&EngineEvent::TorrentRemoved(2));
+    assert!(matches!(actor.work.verifying, VerifySlot::Paused(p, ..) if p == id));
+    actor.apply_event_effects(&EngineEvent::TorrentRemoved(1));
+    assert!(actor.work.piece_blame.is_empty() && matches!(actor.work.verifying, VerifySlot::Idle));
+    Ok(())
 }

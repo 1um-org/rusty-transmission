@@ -23,7 +23,7 @@ use crate::session::{EngineConfig, EngineEvent, Reply, settings};
 use crate::torrent::TorrentState;
 use crate::torrent::verify::apply_piece_result;
 
-use super::actor_commands::{object, respond};
+use super::actor_commands::{invalid, object, respond};
 use super::actor_dial::WantPlan;
 use super::actor_local::LocalCompletion;
 use super::actor_network::HandshakeReady;
@@ -183,7 +183,8 @@ impl SessionActor {
             honors_session_limits: b("honors_session_limits"),
         };
         let bw = &mut self.inbox.state.bandwidth;
-        bw.update_group(name, update).map_err(io::Error::other)?;
+        bw.update_group(name, update)
+            .map_err(|e| invalid(&e.to_string()))?;
         self.publish(EngineEvent::SessionChanged);
         Ok(object([]))
     }

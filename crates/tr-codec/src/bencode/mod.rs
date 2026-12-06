@@ -12,7 +12,10 @@ pub const MAX_DEPTH_METAINFO: usize = 32;
 /// Nesting limit for tracker HTTP/UDP response payloads.
 pub const MAX_DEPTH_TRACKER: usize = 8;
 
-pub use decode::{BencEvent, BencVisitor, decode, decode_prefix, decode_stream};
+pub use decode::{
+    BencEvent, BencVisitor, MAX_NODES_NETWORK, decode, decode_budget, decode_prefix,
+    decode_prefix_budget, decode_stream,
+};
 pub use encode::{encode, encode_into};
 
 /// Owned Bencode DOM value.

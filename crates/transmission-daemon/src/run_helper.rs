@@ -6,9 +6,9 @@ use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 use log::LevelFilter;
-use tr_engine::{ConfigLock, Engine, EngineConfig, EngineError, PrivacyProfile};
+use tokio::sync::watch;
+use tr_engine::{ConfigLock, Engine, EngineConfig, EngineError, EngineHandle, PrivacyProfile};
 
-use super::run_logging::LogOutput;
 use crate::DaemonError;
 use crate::config_load::open_settings;
 use crate::rpc::BoundRpcServer;
@@ -23,6 +23,7 @@ pub(super) struct Exit {
 pub(super) type Reloaded = (LevelFilter, Option<Watchdir>);
 pub(super) type ReloadFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Reloaded, DaemonError>> + 'a>>;
+type WatchFuture<'a> = Pin<Box<dyn Future<Output = (Watchdir, Result<(), EngineError>)> + 'a>>;
 
 pub(super) async fn optional<T>(future: Option<impl Future<Output = T>>) -> T {
     match future {
@@ -31,17 +32,63 @@ pub(super) async fn optional<T>(future: Option<impl Future<Output = T>>) -> T {
     }
 }
 
-pub(super) async fn watch_with_logs(
-    scan: impl Future<Output = Result<(), EngineError>>,
-    tick: &mut tokio::time::Interval,
-    logs: &mut LogOutput,
-) -> Result<(), EngineError> {
-    tokio::pin!(scan);
-    loop {
-        tokio::select! {
-            result = &mut scan => return result,
-            _ = tick.tick() => logs.flush(),
+/// Keeps at most one pinned `Watchdir` step in flight across `tokio::select!` iterations.
+pub(super) struct WatchDriver<'a> {
+    handle: &'a EngineHandle,
+    trash: Option<watch::Sender<bool>>,
+    step: Option<WatchFuture<'a>>,
+}
+
+impl<'a> WatchDriver<'a> {
+    pub(super) fn new(handle: &'a EngineHandle, watcher: Option<Watchdir>) -> Self {
+        let mut driver = Self {
+            handle,
+            trash: None,
+            step: None,
+        };
+        driver.replace(watcher);
+        driver
+    }
+
+    pub(super) fn replace(&mut self, watcher: Option<Watchdir>) {
+        self.step = None;
+        self.trash = None;
+        if let Some(mut watcher) = watcher {
+            self.trash = Some(watcher.bind_trash());
+            self.arm(watcher);
         }
+    }
+
+    pub(super) fn set_trash(&self, trash: bool) {
+        if let Some(tx) = &self.trash {
+            let _ = tx.send_replace(trash);
+        }
+    }
+
+    pub(super) async fn poll_step(&mut self) -> Result<(), EngineError> {
+        let Some(step) = self.step.as_mut() else {
+            return pending().await;
+        };
+        let (watcher, result) = step.await;
+        self.step = None;
+        match result {
+            Ok(()) => {
+                self.arm(watcher);
+                Ok(())
+            }
+            Err(error) => {
+                self.trash = None;
+                Err(error)
+            }
+        }
+    }
+
+    fn arm(&mut self, mut watcher: Watchdir) {
+        let handle = self.handle;
+        self.step = Some(Box::pin(async move {
+            let result = watcher.next(handle).await;
+            (watcher, result)
+        }));
     }
 }
 
@@ -83,8 +130,8 @@ pub(super) async fn boot_load_torrents(
 
 /// Pushes live `session_set` changes (trash flag, anti-brute-force) into daemon-owned state.
 pub(super) async fn sync_session(
-    handle: &tr_engine::EngineHandle,
-    watcher: Option<&mut Watchdir>,
+    handle: &EngineHandle,
+    watcher: &WatchDriver<'_>,
     abf: &crate::rpc::AntiBruteForce,
 ) {
     let fields = [
@@ -98,8 +145,8 @@ pub(super) async fn sync_session(
         return;
     };
     let flag = |key: &str| session.get(key).and_then(serde_json::Value::as_bool);
-    if let (Some(w), Some(trash)) = (watcher, flag("trash_original_torrent_files")) {
-        w.set_trash(trash);
+    if let Some(trash) = flag("trash_original_torrent_files") {
+        watcher.set_trash(trash);
     }
     let threshold = session
         .get("anti_brute_force_threshold")
@@ -145,10 +192,13 @@ pub(super) async fn open_watchdir(config: EngineConfig) -> Result<Option<Watchdi
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
+    use std::time::Duration;
 
     use tr_engine::PrivacyProfile;
 
-    use super::{prepare_reload_fs, reject_empty_settings};
+    use super::{WatchDriver, prepare_reload_fs, reject_empty_settings};
+    use crate::watchdir::Watchdir;
+    use crate::watchdir_tests::{COMPAT, Fixture, close};
 
     #[test]
     fn sighup_rejects_zero_byte_settings() -> Result<(), Box<dyn std::error::Error>> {
@@ -202,6 +252,48 @@ mod tests {
                 .is_ok()
         );
         std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn watch_driver_keeps_single_pinned_scan_across_events_and_trash_toggle()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let fixture = Fixture::new("driver-pin")?;
+        let config = fixture.config(COMPAT, true, false)?;
+        for idx in 0..8u32 {
+            let link = format!("magnet:?xt=urn:btih:{idx:040x}&dn=p{idx}\n");
+            std::fs::write(fixture.watch.join(format!("m{idx:02}.magnet")), link)?;
+        }
+        let engine = fixture.start(config.clone()).await?;
+        let (handle, mut events) = (engine.handle(), engine.events());
+        let watch = Watchdir::from_config(&config)?
+            .ok_or_else(|| std::io::Error::other("missing watchdir"))?;
+        let mut driver = WatchDriver::new(&handle, Some(watch));
+        driver.set_trash(true);
+        let mut saw_events = 0usize;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            tokio::select! {
+                biased;
+                ev = events.recv() => if ev.is_ok() { saw_events += 1; },
+                step = driver.poll_step() => { step?; break; }
+                _ = tokio::time::sleep_until(deadline) => {
+                    return Err(std::io::Error::other("pinned scan timed out").into());
+                }
+            }
+        }
+        assert!(saw_events >= 1);
+        for idx in 0..8u32 {
+            assert!(!fixture.watch.join(format!("m{idx:02}.magnet")).exists());
+            assert!(
+                !fixture
+                    .watch
+                    .join(format!("m{idx:02}.magnet.added"))
+                    .exists()
+            );
+        }
+        driver.replace(None);
+        close(engine).await;
         Ok(())
     }
 }
