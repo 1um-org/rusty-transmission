@@ -258,3 +258,42 @@ fn honoring_parent_caps_is_per_direction_and_bypass_still_accounts_upstream() {
     assert_eq!(tree.clamp(peer, DOWN, 1000), 0);
     assert_eq!(tree.clamp(peer, UP, 1000), 0);
 }
+
+#[test]
+fn group_trim_and_prune_keep_referenced_and_non_default_groups() -> Result<(), GroupError> {
+    let lim = GroupUpdate {
+        download_limit: Some(5),
+        download_limited: Some(true),
+        ..Default::default()
+    };
+    let mut tree = BandwidthTree::default();
+    tree.update_group("  zeta ", lim)?;
+    tree.update_group("zeta", GroupUpdate::default())?;
+    assert_eq!(tree.groups().len(), 1);
+    assert!(tree.group(" zeta").is_some() && tree.group("zeta  ").is_some());
+    assert!(tree.set_group_parent_limits(" zeta\t", ParentLimits::both(false)));
+    assert!(
+        !tree
+            .group("zeta")
+            .is_some_and(|g| g.honors_session_limits(UP))
+    );
+    tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
+    assert!(tree.set_torrent_group(TorrentKey(1), "  zeta"));
+    tree.update_group("a", GroupUpdate::default())?;
+    tree.update_group("b", lim)?;
+    tree.update_group("c", GroupUpdate::default())?;
+    let tb = TorrentBandwidth {
+        group: Some("c".to_owned()),
+        ..Default::default()
+    };
+    tree.put_torrent(TorrentKey(2), tb);
+    tree.prune_unused_groups();
+    let names: Vec<&str> = tree.groups().iter().map(|g| g.name()).collect();
+    assert_eq!(names, ["zeta", "b", "c"]);
+    assert_eq!(
+        tree.torrents.get(&TorrentKey(2)).and_then(|n| n.group),
+        Some(2)
+    );
+    assert_eq!(tree.group("c").map(|g| g.name()), Some("c"));
+    Ok(())
+}

@@ -8,7 +8,7 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
-use nix::sys::stat::{FileStat, SFlag};
+use nix::sys::stat::FileStat;
 use serde_json::Value;
 use tokio::sync::watch;
 use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError, TorrentError};
@@ -24,7 +24,11 @@ mod watchdir_input;
 mod cache_tests;
 
 use watchdir_backend::Backend;
-use watchdir_input::{Input, Prepared, ScannedDir, finalize, open_directory, prepare, scan_dir};
+use watchdir_input::{
+    FailKey, Input, Prepared, ScannedDir, fail_key, finalize, open_directory, prepare, scan_dir,
+};
+#[cfg(test)]
+use watchdir_input::{regular, unchanged};
 
 const MAX_FAILED_ENTRIES: usize = 4_096;
 const MIN_FAILED_CAPACITY: usize = 64;
@@ -114,10 +118,13 @@ impl Watchdir {
     pub fn failed_stats(&self) -> (usize, usize) {
         (self.failed.len(), self.failed.capacity())
     }
-
     #[doc(hidden)]
     pub fn scan_spawns(&self) -> usize {
         self.scan_spawns
+    }
+    #[doc(hidden)]
+    pub fn retry_pending(&self) -> bool {
+        self.retry
     }
 
     #[cfg(test)]
@@ -199,19 +206,7 @@ impl Watchdir {
         let Some(stat) = stat else {
             return true;
         };
-        let key = fail_key(&stat);
-        if let Some(existing) = self.failed.get_mut(&name) {
-            *existing = key;
-            return false;
-        }
-        while self.failed.len() >= MAX_FAILED_ENTRIES {
-            let Some(evict) = self.failed.keys().next().cloned() else {
-                break;
-            };
-            self.failed.remove(&evict);
-        }
-        self.failed.insert(name, key);
-        true
+        record_failed_key(&mut self.failed, name, fail_key(&stat))
     }
 
     fn shrink_failed(&mut self) {
@@ -264,29 +259,24 @@ impl Watchdir {
     }
 }
 
-fn regular(stat: &FileStat, strict: bool) -> bool {
-    SFlag::from_bits_truncate(stat.st_mode) == SFlag::S_IFREG && (!strict || stat.st_nlink == 1)
-}
-
-fn unchanged(before: &FileStat, after: &FileStat) -> bool {
-    before.st_dev == after.st_dev
-        && before.st_ino == after.st_ino
-        && before.st_nlink == after.st_nlink
-        && before.st_size == after.st_size
-        && before.st_mtime == after.st_mtime
-        && before.st_mtime_nsec == after.st_mtime_nsec
-        && before.st_ctime == after.st_ctime
-        && before.st_ctime_nsec == after.st_ctime_nsec
-}
-
-type FailKey = (i128, i128, i128);
-
-fn fail_key(stat: &FileStat) -> FailKey {
-    (
-        i128::from(stat.st_mtime),
-        i128::from(stat.st_mtime_nsec),
-        i128::from(stat.st_size),
-    )
+fn record_failed_key(
+    failed: &mut HashMap<OsString, FailKey>,
+    name: OsString,
+    key: FailKey,
+) -> bool {
+    if let Some(existing) = failed.get_mut(&name) {
+        *existing = key;
+        return false;
+    }
+    let evicted = failed.len() >= MAX_FAILED_ENTRIES;
+    while failed.len() >= MAX_FAILED_ENTRIES {
+        let Some(evict) = failed.keys().next().cloned() else {
+            break;
+        };
+        failed.remove(&evict);
+    }
+    failed.insert(name, key);
+    !evicted
 }
 
 /// Transient I/O and back-pressure errors retry; only permanent codec/parse/path errors are cached.

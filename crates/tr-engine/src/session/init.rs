@@ -18,6 +18,7 @@ use tr_codec::{CodecError, InfoHash, IpAddr as CodecIp};
 use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::cache::{BlockCache, BlockPool};
+use crate::disk::lock::write_state_atomic;
 use crate::disk::open_files::OpenFiles;
 use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::EngineError;
@@ -86,6 +87,7 @@ pub struct StartupState {
     pub preserve_resume: std::collections::BTreeSet<InfoHash>,
     /// Newly added `.torrent`/`.magnet` filenames awaiting async `sync_all` + `sync_dir`.
     pub pending_sync_torrents: std::collections::BTreeSet<String>,
+    pub backup_bandwidth_groups: bool,
     pub settings_dirty: bool,
     pub cache: BlockCache,
     pub blocks: BlockPool,
@@ -127,18 +129,22 @@ impl StartupState {
             })
         };
         let mut bandwidth = BandwidthTree::default();
-        match read("bandwidth-groups.json") {
-            Ok(Some(groups)) => {
-                if let Err(error) = bandwidth.decode_groups(&groups) {
+        let backup_bandwidth_groups = match read("bandwidth-groups.json") {
+            Ok(Some(groups)) => match bandwidth.decode_groups_checked(&groups) {
+                Ok(0) => false,
+                Ok(_) => true,
+                Err(error) => {
                     log::warn!("Ignoring invalid bandwidth groups: {error}");
+                    true
                 }
-            }
-            Ok(None) => {}
+            },
+            Ok(None) => false,
             Err(EngineError::Codec(CodecError::TooLarge { max })) => {
                 log::warn!("Ignoring oversized bandwidth-groups.json (cap {max} bytes)");
+                true
             }
             Err(error) => return Err(error),
-        }
+        };
         let mut alt_speeds = AltSpeeds::from_env(&seams.env);
         alt_speeds.load(settings::alt_settings(&cfg.raw_settings), &seams.clock);
         let ordinary = settings::speed_limits(&cfg.raw_settings);
@@ -157,6 +163,7 @@ impl StartupState {
             stats,
             preserve_resume: std::collections::BTreeSet::new(),
             pending_sync_torrents: std::collections::BTreeSet::new(),
+            backup_bandwidth_groups,
             settings_dirty,
             cache: BlockCache::new(cache_size * 1024 * 1024),
             blocks: BlockPool::new(),
@@ -166,6 +173,21 @@ impl StartupState {
             move_failures,
         })
     }
+}
+
+pub(crate) fn save_bandwidth_groups(
+    config: &ConfinedDir,
+    bytes: &[u8],
+    backup: bool,
+) -> Result<(), EngineError> {
+    if backup {
+        match config.rename_within("bandwidth-groups.json", "bandwidth-groups.json.bak") {
+            Ok(()) => {}
+            Err(EngineError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => log::warn!("Preserving bandwidth-groups.json.bak failed: {err}"),
+        }
+    }
+    write_state_atomic(config, "bandwidth-groups.json", bytes, false)
 }
 
 pub(super) fn load_blocklist(

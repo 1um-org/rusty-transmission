@@ -37,7 +37,7 @@ impl SessionActor {
             return Ok(());
         }
         if matches!(&event, WireEvent::ExtensionHandshake(_)) {
-            self.seed_metadata_from_peer(peer, torrent, now_unix);
+            self.seed_metadata_from_peer(peer, torrent, now);
         }
         let state = &mut self.inbox.state;
         let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {

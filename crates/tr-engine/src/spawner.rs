@@ -54,7 +54,15 @@ impl<T: Send + 'static> ReactorTasks<T> {
         future: impl Future<Output = T> + Send + 'static,
     ) -> Result<AbortHandle, TryCurrentError> {
         let handle = Handle::try_current()?;
-        Ok(self.0.spawn_on(future, &handle))
+        Ok(self.spawn_on(&handle, future))
+    }
+
+    pub fn spawn_on(
+        &mut self,
+        handle: &Handle,
+        future: impl Future<Output = T> + Send + 'static,
+    ) -> AbortHandle {
+        self.0.spawn_on(future, handle)
     }
 
     pub async fn join_next(&mut self) -> Option<Result<T, JoinError>> {

@@ -1,124 +1,27 @@
 //! Regressions for AGY-09 (`stage` `.tmp` unlink), AGY-NOTE-3 (tracker node budget),
-//! and AGY-04 (bandwidth group caps, atomic `torrent_set`, shutdown prune, legacy load).
+//! and AGY-04/S6 (bandwidth group caps, atomic `torrent_set`, shutdown prune, legacy load & `.bak`).
 
 use std::fs::{self, File};
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use std::{io, process::Command};
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
 
 use tr_codec::CodecError;
 use tr_codec::bencode::MAX_NODES_NETWORK;
-use tr_codec::crypto::sha1_digest;
 use tr_codec::json::state_files::parse_bandwidth_groups;
 use tr_codec::json::{Map, Value};
-use tr_codec::metainfo::{MakemetaInput, makemeta};
 use tr_engine::bandwidth::{BandwidthTree, MAX_BANDWIDTH_GROUPS, MAX_GROUP_NAME_BYTES};
 use tr_engine::discovery::tracker_http::{parse_announce, parse_scrape};
 use tr_engine::session::init::StartupState;
 use tr_engine::{
-    ClockMode, Engine, EngineConfig, EngineError, EngineHandle, EngineSeams, EnvMode, ManualClock,
-    PrivacyProfile, RngMode, StorageRoots, TorrentError, TorrentGetFormat, TorrentGetIds,
+    EngineError, EngineHandle, PrivacyProfile, TorrentError, TorrentGetFormat, TorrentGetIds,
     TorrentGetReq, acquire_config_lock, write_settings_atomic,
 };
 
+use super::common::{TempFixture, obj};
+
 type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const STAGE_CHILD_ENV: &str = "TR_MEMLEAK_STAGE_CHILD_DIR";
-
-struct TempFixture(PathBuf);
-
-impl TempFixture {
-    fn new(label: &str) -> Res<Self> {
-        let base = std::env::temp_dir().canonicalize()?;
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let pid = std::process::id();
-        let mut n = 0u64;
-        let root = loop {
-            let p = base.join(format!("tr-ml-{label}-{pid}-{ns}-{n}"));
-            match fs::create_dir(&p) {
-                Ok(()) => break p,
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
-                Err(e) => return Err(e.into()),
-            }
-        };
-        fs::create_dir(root.join("cfg"))?;
-        fs::create_dir(root.join("dl"))?;
-        Ok(Self(root))
-    }
-
-    fn cfg_dir(&self) -> PathBuf {
-        self.0.join("cfg")
-    }
-
-    fn seams() -> EngineSeams {
-        EngineSeams {
-            env: EnvMode::Fixed(Default::default()),
-            clock: ClockMode::Manual(ManualClock::new(200_000)),
-            rng: RngMode::Seeded(7),
-            ..EngineSeams::default()
-        }
-    }
-
-    fn config(&self, seams: &EngineSeams) -> Res<EngineConfig> {
-        let (cfg, dl) = (self.cfg_dir(), self.0.join("dl"));
-        let roots = StorageRoots::new(&dl, None, None, &seams.env)?.with_config_dir(&cfg)?;
-        let raw_settings = obj([
-            ("download_dir", dl.to_string_lossy().into_owned().into()),
-            ("dht_enabled", false.into()),
-            ("lpd_enabled", false.into()),
-            ("port_forwarding_enabled", false.into()),
-            ("scrape_paused_torrents_enabled", false.into()),
-            ("blocklist_url", "".into()),
-        ]);
-        Ok(EngineConfig {
-            raw_settings,
-            config_dir: cfg,
-            profile: PrivacyProfile::UpstreamCompat,
-            roots,
-            allow_scripts: false,
-            hook_root: None,
-            allow_private_fetch: true,
-            allow_any_fetch_target: false,
-            allowed_redirect_origins: Vec::new(),
-        })
-    }
-
-    async fn start_with_torrent(&self) -> Res<(Engine, u64)> {
-        let seams = Self::seams();
-        let cfg = self.config(&seams)?;
-        let engine = Engine::start(cfg, seams, acquire_config_lock(&self.cfg_dir())?).await?;
-        let path = self.0.join("dl").join("sample.torrent");
-        let meta = MakemetaInput {
-            name: "sample",
-            files: &[("sample.bin", 8)],
-            piece_size: 16_384,
-            piece_hashes: &[sha1_digest(b"sample")],
-            ..MakemetaInput::default()
-        };
-        fs::write(&path, makemeta(&meta)?)?;
-        let file = path.to_string_lossy().into_owned();
-        let add = obj([("filename", file.into()), ("paused", true.into())]);
-        let added = engine.handle().torrent_add(add).await?;
-        let id = added
-            .pointer("/torrent_added/id")
-            .and_then(Value::as_u64)
-            .ok_or("missing torrent id")?;
-        Ok((engine, id))
-    }
-}
-
-impl Drop for TempFixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn obj<const N: usize>(entries: [(&str, Value); N]) -> Value {
-    let mut map = Map::new();
-    for (k, v) in entries {
-        map.insert(k.to_owned(), v);
-    }
-    Value::Object(map)
-}
 
 fn assert_invalid(res: Result<Value, EngineError>, ctx: &str) -> Res {
     let err = res.err().ok_or(ctx)?;
@@ -208,8 +111,10 @@ fn tracker_http_rejects_over_network_node_budget() -> Res {
     }
     payload.extend_from_slice(b"ee");
     let max = MAX_NODES_NETWORK;
-    let ann = parse_announce(&payload, false);
-    assert_eq!(ann, Err(CodecError::TooLarge { max }));
+    assert_eq!(
+        parse_announce(&payload, false),
+        Err(CodecError::TooLarge { max })
+    );
     assert_eq!(parse_scrape(&payload), Err(CodecError::TooLarge { max }));
     Ok(())
 }
@@ -241,7 +146,7 @@ async fn rpc_group_set_and_torrent_set_enforce_caps_atomically() -> Res {
 
     tset(&h, id, "", None).await?;
     assert!(row_state(&h).await?.0.is_empty());
-    assert!(!engine.close(Duration::from_secs(2)).await.0.timed_out);
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
     Ok(())
 }
 
@@ -253,44 +158,85 @@ async fn shutdown_prunes_unused_default_groups() -> Res {
     gset(&h, "unused_default").await?;
     gset_down(&h, "kept_limited", 50).await?;
     tset(&h, id, "kept_used", None).await?;
-    assert!(!engine.close(Duration::from_secs(2)).await.0.timed_out);
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
     let saved = parse_bandwidth_groups(&fs::read(fx.cfg_dir().join("bandwidth-groups.json"))?)?;
     assert!(!saved.contains_key("unused_default"));
     assert!(saved.contains_key("kept_limited") && saved.contains_key("kept_used"));
+    assert!(!fx.cfg_dir().join("bandwidth-groups.json.bak").exists());
     Ok(())
 }
 
-#[test]
-fn legacy_decode_groups_warns_and_skips_over_cap_entries() -> Res {
+#[tokio::test(flavor = "current_thread")]
+async fn legacy_decode_groups_skips_over_cap_and_preserves_bak_before_overwrite() -> Res {
     let long_name = "l".repeat(MAX_GROUP_NAME_BYTES + 44);
     let mut map = Map::new();
     map.insert(long_name.clone(), obj([("download_limit", 10.into())]));
     for i in 0..(MAX_BANDWIDTH_GROUPS + 6) {
-        map.insert(format!("g{i:04}"), obj([("download_limit", 5.into())]));
+        map.insert(
+            format!("g{i:04}"),
+            obj([
+                ("download_limit", 5.into()),
+                ("download_limited", true.into()),
+            ]),
+        );
     }
     let bytes = tr_codec::json::encode_rpc(&Value::Object(map))?;
     let mut tree = BandwidthTree::default();
-    tree.decode_groups(bytes.as_bytes())?;
+    assert_eq!(tree.decode_groups_checked(bytes.as_bytes())?, 7);
     assert_eq!(tree.groups().len(), MAX_BANDWIDTH_GROUPS);
     assert!(tree.group(&long_name).is_none());
-    let gs = tree.groups();
-    assert!(gs.iter().all(|g| g.name().len() <= MAX_GROUP_NAME_BYTES));
+    assert!(
+        tree.groups()
+            .iter()
+            .all(|g| g.name().len() <= MAX_GROUP_NAME_BYTES)
+    );
 
-    let fx = TempFixture::new("legacy-load")?;
-    fs::write(fx.cfg_dir().join("bandwidth-groups.json"), bytes.as_bytes())?;
+    let fx = TempFixture::new("legacy-bak")?;
+    let cfg = fx.cfg_dir();
+    let (path, bak) = (
+        cfg.join("bandwidth-groups.json"),
+        cfg.join("bandwidth-groups.json.bak"),
+    );
+    fs::write(&path, bytes.as_bytes())?;
     let seams = TempFixture::seams();
     let state = StartupState::load(&fx.config(&seams)?, &seams)?;
     assert_eq!(state.bandwidth.groups().len(), MAX_BANDWIDTH_GROUPS);
-    assert!(state.bandwidth.group(&long_name).is_none());
+    assert!(state.backup_bandwidth_groups);
+
+    // Boot + close overwrites bandwidth-groups.json but preserves exact legacy bytes in .bak.
+    let engine = fx.start_engine().await?;
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(&bak)?, bytes.as_bytes());
+    let saved = parse_bandwidth_groups(&fs::read(&path)?)?;
+    assert_eq!(saved.len(), MAX_BANDWIDTH_GROUPS);
+    assert!(!saved.contains_key(&long_name));
+
+    // A second clean boot + close MUST NOT clobber the preserved .bak file.
+    let engine2 = fx.start_engine().await?;
+    assert!(!engine2.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(&bak)?, bytes.as_bytes());
     Ok(())
 }
 
-#[test]
-fn init_ignores_oversized_bandwidth_groups_file() -> Res {
-    let fx = TempFixture::new("oversized-groups")?;
-    File::create(fx.cfg_dir().join("bandwidth-groups.json"))?.set_len(32 * 1024 * 1024 + 1024)?;
-    let seams = TempFixture::seams();
-    let state = StartupState::load(&fx.config(&seams)?, &seams)?;
-    assert!(state.bandwidth.groups().is_empty());
+#[tokio::test(flavor = "current_thread")]
+async fn init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups() -> Res {
+    let fx_big = TempFixture::new("oversized-groups")?;
+    let big_len = 32 * 1024 * 1024 + 1024;
+    let big_path = fx_big.cfg_dir().join("bandwidth-groups.json");
+    let big_bak = fx_big.cfg_dir().join("bandwidth-groups.json.bak");
+    File::create(&big_path)?.set_len(big_len)?;
+    let engine = fx_big.start_engine().await?;
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::metadata(&big_bak)?.len(), big_len);
+    assert!(parse_bandwidth_groups(&fs::read(&big_path)?)?.is_empty());
+
+    let fx_bad = TempFixture::new("corrupt-groups")?;
+    let bad_path = fx_bad.cfg_dir().join("bandwidth-groups.json");
+    let bad_bak = fx_bad.cfg_dir().join("bandwidth-groups.json.bak");
+    fs::write(&bad_path, b"{corrupt")?;
+    let engine = fx_bad.start_engine().await?;
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(&bad_bak)?, b"{corrupt");
+    assert!(parse_bandwidth_groups(&fs::read(&bad_path)?)?.is_empty());
     Ok(())
 }

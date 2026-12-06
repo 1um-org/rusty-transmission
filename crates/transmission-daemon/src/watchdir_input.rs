@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 
 use nix::dir::Dir;
 use nix::fcntl::{AT_FDCWD, AtFlags, OFlag, openat, renameat};
-use nix::sys::stat::{FileStat, Mode, fstat, fstatat};
+use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 use serde_json::{Value, json};
 use tr_codec::metainfo::parse_magnet;
@@ -17,7 +17,30 @@ use tr_codec::wire::MAX_METADATA_SIZE;
 use tr_codec::{CodecError, base64_encode};
 use tr_engine::EngineError;
 
-use super::{FailKey, fail_key, regular, unchanged};
+pub(super) type FailKey = (i128, i128, i128);
+
+pub(super) fn regular(stat: &FileStat, strict: bool) -> bool {
+    SFlag::from_bits_truncate(stat.st_mode) == SFlag::S_IFREG && (!strict || stat.st_nlink == 1)
+}
+
+pub(super) fn unchanged(before: &FileStat, after: &FileStat) -> bool {
+    before.st_dev == after.st_dev
+        && before.st_ino == after.st_ino
+        && before.st_nlink == after.st_nlink
+        && before.st_size == after.st_size
+        && before.st_mtime == after.st_mtime
+        && before.st_mtime_nsec == after.st_mtime_nsec
+        && before.st_ctime == after.st_ctime
+        && before.st_ctime_nsec == after.st_ctime_nsec
+}
+
+pub(super) fn fail_key(stat: &FileStat) -> FailKey {
+    (
+        i128::from(stat.st_mtime),
+        i128::from(stat.st_mtime_nsec),
+        i128::from(stat.st_size),
+    )
+}
 
 pub(super) struct ScannedDir {
     pub(super) reopened: Option<OwnedFd>,

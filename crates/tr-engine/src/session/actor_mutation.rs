@@ -175,44 +175,38 @@ impl SessionActor {
             Err(error) => return super::actor_commands::respond(reply, Err(error)),
         };
         let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
-        let worker = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
+        let submitted = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
             Err(super::busy("torrent disk operation already pending"))
-        } else if let Err(error) = self.work.reserve() {
-            Err(error)
-        } else if let Err(error) = tokio::runtime::Handle::try_current() {
-            Err(std::io::Error::other(error).into())
         } else {
-            ids.iter().for_each(|&id| self.work.release_torrent(id));
-            self.work
-                .disk
-                .try_submit(DiskJobKind::DurableWrite, job)
-                .map_err(super::busy)
+            self.work.reserve_handle().and_then(|handle| {
+                ids.iter().for_each(|&id| self.work.release_torrent(id));
+                self.work
+                    .disk
+                    .try_submit(DiskJobKind::DurableWrite, job)
+                    .map(|rx| (handle, rx))
+                    .map_err(super::busy)
+            })
         };
-        let receiver = match worker {
-            Ok(receiver) => receiver,
+        let (handle, receiver) = match submitted {
+            Ok(pair) => pair,
             Err(error) => {
                 self.cancel_torrent_disk(cancel);
                 return super::actor_commands::respond(reply, Err(error));
             }
         };
         let (track, announce) = (ids.clone(), stopping.clone());
-        if self
-            .work
-            .spawn(async move {
-                let result = receiver.await.map_err(|e| std::io::Error::other(e).into());
-                Completion::TorrentDisk(Box::new(DiskDone {
-                    ids,
-                    reply,
-                    cancel,
-                    result,
-                    stopping,
-                }))
-            })
-            .is_ok()
-        {
-            self.work.torrent_jobs.extend(track);
-            self.announce_stopped(&announce);
-        }
+        self.work.spawn_reserved(&handle, async move {
+            let result = receiver.await.map_err(|e| std::io::Error::other(e).into());
+            Completion::TorrentDisk(Box::new(DiskDone {
+                ids,
+                reply,
+                cancel,
+                result,
+                stopping,
+            }))
+        });
+        self.work.torrent_jobs.extend(track);
+        self.announce_stopped(&announce);
     }
 
     fn cancel_torrent_disk(&mut self, cancel: Option<TorrentDiskCancel>) {

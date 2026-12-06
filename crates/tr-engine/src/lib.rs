@@ -30,6 +30,7 @@ pub mod view;
 #[cfg(test)]
 mod seams_tests;
 
+pub use bandwidth::{MAX_BANDWIDTH_GROUPS, MAX_GROUP_NAME_BYTES};
 pub use disk::lock::{
     ConfigLock, SettingsRecovery, acquire_config_lock, acquire_config_lock_with_timeout,
     recover_settings_backup, write_settings_atomic,

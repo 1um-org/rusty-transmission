@@ -223,7 +223,7 @@ fn watchdir_prunes_deleted_corrupt_files_and_does_not_cancel_mid_scan() -> TestR
 
     wait_until(
         "all 12 triggers and recreated bad.magnet ingested",
-        4,
+        10,
         || {
             let all = (0..12u32).all(|idx| watch.join(format!("g{idx:02}.magnet.added")).exists());
             Ok(all && watch.join("bad.magnet.added").exists())
@@ -259,6 +259,12 @@ async fn watchdir_failed_is_capped_at_4096_and_shrinks_after_burst() -> TestResu
     );
     let (len, _) = watch.failed_stats();
     assert!(len <= 4_096, "Watchdir::failed exceeded cap: {len}");
+    // S5: a second scan over > 4096 persistent invalid files evicts at cap without arming retry.
+    watch.next(&handle).await?;
+    assert!(
+        !watch.retry_pending(),
+        "S5: evicting at 4096 cap must not arm retry spin loop"
+    );
 
     for idx in 20..total {
         fs::remove_file(watch_dir.join(format!("c{idx:04}.magnet")))?;

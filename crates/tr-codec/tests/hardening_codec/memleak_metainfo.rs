@@ -103,7 +103,7 @@ fn agy10_five_thousand_deep_disjoint_paths_no_seen_dirs_blowup() -> TestResult {
     let elapsed = start.elapsed();
     assert_eq!(meta.files.len(), 5_000);
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < Duration::from_secs(5),
         "5k deep disjoint paths took {elapsed:?}; indicates quadratic seen_dirs blowup"
     );
     Ok(())

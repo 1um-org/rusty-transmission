@@ -27,7 +27,7 @@ impl SessionActor {
     pub(in crate::session::actor) fn tick_peers_now(&mut self) {
         let (ms, options) = (self.now_utp(), self.wire_options());
         self.network.strikes.prune((ms / 1000) as i64);
-        self.prune_stalled_metadata();
+        self.prune_stalled_metadata(ms);
         if self.network.book.active_torrents().next().is_none() {
             return;
         }

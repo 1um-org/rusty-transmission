@@ -22,7 +22,7 @@ use crate::net::bind::{BindAddresses, SocketOptions, bind_tcp};
 use crate::net::udp_mux::{DualUdpSockets, UdpMux, UdpProtocol, UdpTx};
 use crate::peer::utp::{Mux, UtpCommand, UtpConnectionId, UtpMux, UtpStreamCmd};
 use crate::seams::{EngineSeams, UdpMode};
-use crate::session::init::StartupState;
+use crate::session::init::{StartupState, save_bandwidth_groups};
 use crate::session::settings;
 use crate::spawner::ReactorTasks;
 use crate::torrent::TorrentId;
@@ -236,11 +236,12 @@ pub(super) fn prepare_snapshot(
         .into_iter()
         .collect();
     let job_sync = synced.clone();
+    let backup_groups = std::mem::take(&mut state.backup_bandwidth_groups);
     let job = move || -> Result<SyncBatchReport, EngineError> {
         if let Some(queue) = queue {
             write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
         }
-        write_state_atomic(&config, "bandwidth-groups.json", groups.as_bytes(), false)?;
+        save_bandwidth_groups(&config, groups.as_bytes(), backup_groups)?;
         write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
         if !resume.is_empty() {
             for (name, bytes) in resume {

@@ -79,8 +79,8 @@ impl SessionActor {
             generation: entry.torrent.verify_generation,
             size: total_size,
         };
-        let (now_unix, peer_ip) = (
-            self.inbox.seams.clock.now_unix(),
+        let (now_ms, peer_ip) = (
+            self.now_utp(),
             self.network
                 .book
                 .get(peer)
@@ -95,7 +95,7 @@ impl SessionActor {
             return Ok(false);
         };
         let before = download.percent();
-        let complete = match download.accept_piece_at(piece as usize, &bytes, now_unix) {
+        let complete = match download.accept_piece_at(piece as usize, &bytes, now_ms) {
             // A download left complete by a refused reserve is retried on the next piece.
             Ok(done) => {
                 if let Some(ip) = peer_ip.filter(|_| download.percent() > before) {

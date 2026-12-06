@@ -224,7 +224,7 @@ fn magnet_download_repeat_window_errors_and_failed_hash_reset() -> TestResult {
     );
     assert!(matches!(
         download.finish(&mut entry, &dir),
-        Err(TorrentError::InvalidMetadata(_))
+        Err(TorrentError::MetadataHashMismatch)
     ));
     assert_eq!(download.percent(), 0.0);
     assert!(!entry.torrent.has_metadata());

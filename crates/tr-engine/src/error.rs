@@ -45,4 +45,6 @@ pub enum TorrentError {
     InvalidArgument(String),
     #[error("invalid metadata: {0}")]
     InvalidMetadata(String),
+    #[error("metadata info hash mismatch")]
+    MetadataHashMismatch,
 }

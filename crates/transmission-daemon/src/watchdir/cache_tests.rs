@@ -9,7 +9,7 @@ use nix::fcntl::AT_FDCWD;
 use nix::fcntl::AtFlags;
 use nix::sys::stat::{FileStat, fstatat};
 
-use super::{FailKey, fail_key, regular, unchanged};
+use super::{FailKey, MAX_FAILED_ENTRIES, fail_key, record_failed_key, regular, unchanged};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -78,4 +78,34 @@ fn failed_cache_key_changes_only_with_mtime_or_len() -> TestResult {
     assert_eq!(resized.2, 6);
     fs::remove_dir_all(&dir)?;
     Ok(())
+}
+
+#[test]
+fn s5_failed_cap_eviction_does_not_arm_retry_spin() {
+    let mut failed: HashMap<OsString, FailKey> = HashMap::new();
+    for i in 0..MAX_FAILED_ENTRIES {
+        assert!(
+            record_failed_key(&mut failed, OsString::from(format!("f{i:04}")), (1, 0, 1)),
+            "first insert below cap should request one retry"
+        );
+    }
+    assert_eq!(failed.len(), MAX_FAILED_ENTRIES);
+    // Updating an existing key does not re-arm retry.
+    assert!(!record_failed_key(
+        &mut failed,
+        OsString::from("f0000"),
+        (2, 0, 1)
+    ));
+    // Evicting at cap MUST NOT arm retry (prevents tight CPU spin when > 4096 invalid files exist).
+    for i in 0..64 {
+        assert!(
+            !record_failed_key(
+                &mut failed,
+                OsString::from(format!("overflow{i:02}")),
+                (1, 0, 1)
+            ),
+            "evicting at MAX_FAILED_ENTRIES must not set retry = true"
+        );
+        assert_eq!(failed.len(), MAX_FAILED_ENTRIES);
+    }
 }

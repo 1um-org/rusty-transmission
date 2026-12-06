@@ -259,7 +259,9 @@ impl From<TorrentError> for RpcError {
 fn classify_torrent(error: &TorrentError) -> RpcError {
     let code = match error {
         TorrentError::UnsupportedUrlScheme(_) => RpcErrorCode::HttpError,
-        TorrentError::InvalidMetadata(_) => RpcErrorCode::CorruptTorrent,
+        TorrentError::InvalidMetadata(_) | TorrentError::MetadataHashMismatch => {
+            RpcErrorCode::CorruptTorrent
+        }
         TorrentError::InvalidArgument(_)
         | TorrentError::InvalidState(_)
         | TorrentError::Duplicate

@@ -1,10 +1,9 @@
 //! Completion events and the bounded work pools they come from.
 
 use super::{WORK_CAPACITY, actor_fetch::HttpWork, actor_persist::SaveCompletion, busy};
-use crate::disk::{
-    DiskJobKind,
-    open_files::{LayoutCache, OpenFiles},
-};
+use crate::discovery::blocklist::Blocklist;
+use crate::disk::DiskJobKind;
+use crate::disk::open_files::{LayoutCache, OpenFiles};
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
@@ -15,7 +14,7 @@ use crate::torrent::{TorrentId, completion::Completeness, state::FileStamp};
 use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::{future::Future, io, path::Path};
-use tokio::{sync::mpsc, time::Instant};
+use tokio::{runtime::Handle, sync::mpsc, time::Instant};
 use tr_codec::{InfoHash, json::Value};
 
 type Res<T> = Result<T, EngineError>;
@@ -28,10 +27,7 @@ pub(super) enum Completion {
     AddRequest(Reply<Value>, Res<Box<AddRequest>>),
     TorrentDisk(Box<super::actor_mutation::DiskDone>),
     Add(InfoHash, Reply<Value>, Res<Box<PreparedAdd>>),
-    Blocklist(
-        super::actor_reload::BlocklistReply,
-        Res<crate::discovery::blocklist::Blocklist>,
-    ),
+    Blocklist(super::actor_reload::BlocklistReply, Res<Blocklist>),
     Http(Box<super::actor_fetch::HttpDone>),
     Move(Vec<MoveTicket>, Reply<Value>, Res<Vec<MoveResult>>),
     Save(SaveCompletion),
@@ -135,7 +131,7 @@ impl Work {
             pending_verify_moves: BTreeMap::new(),
             layout_invalidated: BTreeSet::new(),
             pending_adds: BTreeSet::new(),
-            verifying: Default::default(),
+            verifying: VerifySlot::Idle,
             saving: false,
             syncing_torrents: 0,
             pending_sync_dir: false,
@@ -161,11 +157,8 @@ impl Work {
     }
     pub(super) fn record_piece_peer(&mut self, id: TorrentId, piece: u32, peer: PeerConnectionId) {
         let slot = self.piece_blame.entry((id, piece)).or_insert(Some(peer));
-        if *slot != Some(peer) {
-            *slot = None;
-        }
+        (*slot != Some(peer)).then(|| *slot = None);
     }
-    /// Returns the sole contributor of a piece, if exactly one peer supplied it.
     pub(super) fn take_piece_blame(&mut self, id: TorrentId, p: u32) -> Option<PeerConnectionId> {
         self.piece_blame.remove(&(id, p)).flatten()
     }
@@ -212,23 +205,29 @@ impl Work {
     }
     pub(super) fn refresh_free_space(&mut self, config: &EngineConfig) {
         let cfg = config.clone();
-        let _ = self.disk(
-            DiskJobKind::Read,
-            move || download_free_space(&cfg),
-            |r| Completion::FreeSpaceRefresh(r.unwrap_or(-1)),
-        );
+        let cb = |r: Res<i64>| Completion::FreeSpaceRefresh(r.unwrap_or(-1));
+        let _ = self.disk(DiskJobKind::Read, move || download_free_space(&cfg), cb);
     }
     pub(super) fn spawn(
         &mut self,
         job: impl Future<Output = Completion> + Send + 'static,
     ) -> Res<()> {
+        self.spawn_reserved(&self.reserve_handle()?, job);
+        Ok(())
+    }
+    pub(super) fn reserve_handle(&self) -> Res<Handle> {
         self.reserve()?;
+        Handle::try_current().map_err(|e| io::Error::other(e).into())
+    }
+    pub(super) fn spawn_reserved(
+        &mut self,
+        handle: &Handle,
+        job: impl Future<Output = Completion> + Send + 'static,
+    ) {
         let tx = self.completion.clone();
         self.tasks
-            .spawn(async move { drop(tx.try_send(job.await)) })
-            .map_err(io::Error::other)?;
+            .spawn_on(handle, async move { drop(tx.try_send(job.await)) });
         self.pending += 1;
-        Ok(())
     }
     pub(super) fn disk<T: Send + 'static>(
         &mut self,
@@ -236,17 +235,19 @@ impl Work {
         job: impl FnOnce() -> T + Send + 'static,
         reply: impl FnOnce(Res<T>) -> Completion + Send + 'static,
     ) -> Res<()> {
-        self.reserve()?;
+        let handle = self.reserve_handle()?;
         let rx = self.disk.try_submit(kind, job).map_err(busy)?;
-        self.spawn(async move { reply(rx.await.map_err(|e| io::Error::other(e).into())) })
+        self.spawn_reserved(&handle, async move {
+            reply(rx.await.map_err(|e| io::Error::other(e).into()))
+        });
+        Ok(())
     }
-    /// Reserve a work slot and require free disk-pool capacity before a reply is moved.
     pub(super) fn admit(&mut self) -> Res<()> {
         self.reserve()?;
-        if !self.disk.has_capacity() {
-            return Err(busy("disk pool is full"));
-        }
-        Ok(())
+        self.disk
+            .has_capacity()
+            .then_some(())
+            .ok_or_else(|| busy("disk pool is full"))
     }
     pub(super) fn reserve(&self) -> Res<()> {
         (self.pending < WORK_CAPACITY)
@@ -266,7 +267,7 @@ impl VerifySlot {
     pub(super) fn progress(&self, id: TorrentId) -> f64 {
         match self {
             Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
-            Self::Paused(pid, _, w) if *pid == id => w.cursor.progress(&w.target).clamp(0.0, 1.0),
+            Self::Paused(pid, _, w) if *pid == id => w.progress().clamp(0.0, 1.0),
             _ => 0.0,
         }
     }
@@ -290,8 +291,9 @@ impl VerifyWork {
 
 pub(super) fn download_free_space(cfg: &EngineConfig) -> i64 {
     let dir = cfg.raw_settings.get("download_dir").and_then(Value::as_str);
-    let dir = dir.filter(|p| !p.is_empty());
-    let val = dir.and_then(|d| crate::session::cmd_torrent::free_space(cfg, Path::new(d)).ok());
-    let bytes = val.and_then(|v| v.get("size_bytes").and_then(Value::as_u64));
-    bytes.map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
+    let val = dir
+        .filter(|p| !p.is_empty())
+        .and_then(|d| crate::session::cmd_torrent::free_space(cfg, Path::new(d)).ok());
+    val.and_then(|v| v.get("size_bytes").and_then(Value::as_u64))
+        .map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
 }

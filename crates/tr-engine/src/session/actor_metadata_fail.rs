@@ -1,16 +1,15 @@
 #![forbid(unsafe_code)]
 
-//! Bounded handling of BEP 9 metadata that downloads fine but fails to parse.
+//! Bounded handling of BEP 9 metadata errors, stalls, and post-install setup.
 
-use std::collections::BTreeMap;
-
+use super::retry::peer_meta_size;
 use super::*;
 use crate::torrent::storage_loc::{set_file_priorities, set_files_wanted};
 
 /// Local install failures tolerated before a torrent stops re-downloading metadata.
 const MAX_METADATA_FAILURES: u8 = 3;
-/// Seconds without new metadata pieces before a partial/empty download is evicted.
-const METADATA_STALL_SECS: i64 = 30;
+/// Monotonic milliseconds without new metadata pieces before a stalled download is evicted.
+const METADATA_STALL_MS: u64 = 30_000;
 
 impl SessionActor {
     pub(in crate::session::actor) fn peer_metadata_size(
@@ -24,7 +23,7 @@ impl SessionActor {
         &mut self,
         peer: PeerConnectionId,
         torrent: TorrentId,
-        now_unix: i64,
+        now_ms: u64,
     ) {
         if self.network.metadata.contains_key(&torrent) || self.work.torrent_jobs.contains(&torrent)
         {
@@ -42,29 +41,36 @@ impl SessionActor {
         let Some(magnet) = self.inbox.state.magnets.get(&entry.torrent.info_hash) else {
             return;
         };
-        if let Ok(dl) = MagnetDownload::new_at(magnet.clone(), size as usize, now_unix) {
+        if let Ok(dl) = MagnetDownload::new_at(magnet.clone(), size as usize, now_ms) {
             self.network.metadata.insert(torrent, (size, dl));
         }
     }
 
-    pub(in crate::session::actor) fn prune_stalled_metadata(&mut self) {
-        let now_unix = self.inbox.seams.clock.now_unix();
+    pub(in crate::session::actor) fn prune_stalled_metadata(&mut self, now_ms: u64) {
         let torrents = &self.inbox.state.torrents.torrents;
         self.network.metadata.retain(|id, _| {
             torrents
                 .get(id)
                 .is_some_and(|e| accepts_wire(e) && !e.torrent.has_metadata())
         });
+        let book = &self.network.book;
+        let has_meta_peer = |tid| {
+            book.torrent_peers(tid)
+                .iter()
+                .any(|&pid| peer_meta_size(book, pid).is_some())
+        };
         let stalled: Vec<_> = self
             .network
             .metadata
             .iter()
-            .filter(|(_, (_, dl))| dl.is_stalled(now_unix, METADATA_STALL_SECS))
+            .filter(|&(&tid, (_, dl))| {
+                dl.is_stalled(now_ms, METADATA_STALL_MS) && has_meta_peer(tid)
+            })
             .map(|(&tid, &(size, _))| (tid, size))
             .collect();
         for (tid, size) in stalled {
             self.network.metadata.remove(&tid);
-            self.punish_metadata_size(tid, size);
+            self.disconnect_metadata_size(tid, size);
         }
     }
 
@@ -94,69 +100,11 @@ impl SessionActor {
     }
 
     pub(super) fn restart_metadata(&mut self, key: MetadataKey) {
-        let now_unix = self.inbox.seams.clock.now_unix();
+        let now_ms = self.now_utp();
         if let Some(magnet) = self.inbox.state.magnets.get(&key.hash)
-            && let Ok(dl) = MagnetDownload::new_at(magnet.clone(), key.size as usize, now_unix)
+            && let Ok(dl) = MagnetDownload::new_at(magnet.clone(), key.size as usize, now_ms)
         {
             self.network.metadata.insert(key.torrent, (key.size, dl));
-        }
-    }
-
-    pub(in crate::session::actor) fn tick_metadata_requests(
-        &mut self,
-        options: WireOptions,
-        ms: u64,
-    ) {
-        let now_unix = self.inbox.seams.clock.now_unix();
-        let (st, net, jobs) = (&self.inbox.state, &self.network, &self.work.torrent_jobs);
-        let unseeded: Vec<_> = net
-            .book
-            .active_torrents()
-            .filter(|tid| {
-                !net.metadata.contains_key(tid)
-                    && !jobs.contains(tid)
-                    && st.torrents.torrents.get(tid).is_some_and(|e| {
-                        accepts_wire(e)
-                            && !e.torrent.has_metadata()
-                            && st.magnets.contains_key(&e.torrent.info_hash)
-                    })
-            })
-            .collect();
-        for tid in unseeded {
-            let peers = self.network.book.torrent_peers(tid);
-            let sizes = peers.iter().filter_map(|&p| self.peer_metadata_size(p));
-            let Some(size) = majority_metadata_size(sizes) else {
-                continue;
-            };
-            let magnet = self
-                .inbox
-                .state
-                .torrents
-                .torrents
-                .get(&tid)
-                .and_then(|e| self.inbox.state.magnets.get(&e.torrent.info_hash));
-            if let Some(m) = magnet
-                && let Ok(dl) = MagnetDownload::new_at(m.clone(), size as usize, now_unix)
-            {
-                self.network.metadata.insert(tid, (size, dl));
-            }
-        }
-        if self.network.metadata.is_empty() {
-            return;
-        }
-        let book = &self.network.book;
-        let meta_peers: Vec<_> = self
-            .network
-            .metadata
-            .iter()
-            .flat_map(|(&tid, &(sz, _))| {
-                book.torrent_peers(tid).iter().filter_map(move |&pid| {
-                    (peer_meta_size(book, pid) == Some(sz)).then_some((tid, pid))
-                })
-            })
-            .collect();
-        for (tid, peer) in meta_peers {
-            let _ = self.request_metadata(peer, tid, options, ms);
         }
     }
 
@@ -166,49 +114,54 @@ impl SessionActor {
         download: &MagnetDownload,
         error: &TorrentError,
     ) {
-        if !matches!(error, TorrentError::InvalidMetadata(_)) {
-            log::debug!("metadata local install failed: {error}");
-            self.note_metadata_failure(key, error);
-            return;
-        }
-        log::debug!("metadata rejected from remote peer(s): {error}");
-        let contributors = download.contributors();
-        let mut punished_key = false;
-        for &(pid, ip) in contributors {
-            let peer = PeerConnectionId(pid);
-            punished_key |= key.peer == Some(peer);
-            self.strike_ip(ip);
-            self.disconnect(peer);
-        }
-        if !punished_key && let Some(peer) = key.peer {
-            self.strike_peer(peer);
-            self.disconnect(peer);
-        } else if contributors.is_empty() && key.peer.is_none() {
-            self.punish_metadata_size(key.torrent, key.size);
+        match error {
+            TorrentError::MetadataHashMismatch => {
+                log::debug!("metadata hash mismatch from remote peer(s): {error}");
+                let contributors = download.contributors();
+                let sole_ip = contributors
+                    .first()
+                    .map(|&(_, ip)| ip)
+                    .filter(|ip| contributors.iter().all(|&(_, other)| other == *ip));
+                if let Some(ip) = sole_ip {
+                    self.strike_ip(ip);
+                }
+                for &(pid, _) in contributors {
+                    self.disconnect(PeerConnectionId(pid));
+                }
+                if contributors.is_empty() {
+                    if let Some(peer) = key.peer {
+                        self.disconnect(peer);
+                    } else {
+                        self.disconnect_metadata_size(key.torrent, key.size);
+                    }
+                }
+            }
+            TorrentError::InvalidMetadata(_) => {
+                log::warn!("hash-valid metadata rejected locally: {error}");
+                self.fail_metadata_torrent(key, error);
+            }
+            _ => {
+                log::debug!("metadata local install failed: {error}");
+                self.note_metadata_failure(key, error);
+            }
         }
     }
 
-    fn punish_metadata_size(&mut self, torrent: TorrentId, bad_size: u32) {
-        let culprits: Vec<_> = self
+    fn disconnect_metadata_size(&mut self, torrent: TorrentId, bad_size: u32) {
+        let peers: Vec<_> = self
             .network
             .book
             .torrent_peers(torrent)
             .iter()
             .copied()
-            .filter(|&pid| {
-                self.network
-                    .book
-                    .get(pid)
-                    .is_some_and(|p| p.wire.remote_metadata_size() == Some(bad_size))
-            })
+            .filter(|&pid| self.peer_metadata_size(pid) == Some(bad_size))
             .collect();
-        for peer in culprits {
-            self.strike_peer(peer);
+        for peer in peers {
             self.disconnect(peer);
         }
     }
 
-    /// Record one local install failure; past the cap, stop retrying and surface a local error.
+    /// Record one transient local install failure; past the cap, fail the torrent cleanly.
     fn note_metadata_failure(&mut self, key: MetadataKey, error: &TorrentError) -> bool {
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&key.torrent) else {
             return false;
@@ -217,13 +170,29 @@ impl SessionActor {
         if entry.flags.metadata_failures <= MAX_METADATA_FAILURES {
             return false;
         }
+        self.fail_metadata_torrent(key, error);
+        true
+    }
+
+    fn fail_metadata_torrent(&mut self, key: MetadataKey, error: &TorrentError) {
+        let now = self.inbox.seams.clock.now_unix();
+        let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&key.torrent) else {
+            return;
+        };
+        let _ = entry.stop_entry(now);
         entry.flags.local_error = Some(format!("metadata could not be parsed: {error}"));
         self.network.metadata.remove(&key.torrent);
         self.network
             .manager
             .set_torrent_state(key.torrent, false, false);
+        let peers: Vec<_> = self
+            .network
+            .peers_by_id
+            .iter()
+            .filter_map(|(&p, &t)| (t == key.torrent).then_some(p))
+            .collect();
+        peers.into_iter().for_each(|p| self.disconnect(p));
         self.publish(torrent_changed(key.torrent));
-        true
     }
 }
 
@@ -253,40 +222,5 @@ pub(super) fn on_installed(entry: &mut TorrentEntry) {
                 entry.flags.bump_priority();
             }
         }
-    }
-}
-
-fn peer_meta_size(book: &crate::session::on_peer::PeerBook, peer: PeerConnectionId) -> Option<u32> {
-    let active = book.get(peer)?;
-    let has_ut = active
-        .wire
-        .remote_extensions
-        .ut_metadata
-        .is_some_and(|id| id != 0);
-    has_ut.then(|| active.wire.remote_metadata_size()).flatten()
-}
-
-fn majority_metadata_size(sizes: impl IntoIterator<Item = u32>) -> Option<u32> {
-    let mut votes: BTreeMap<u32, usize> = BTreeMap::new();
-    for size in sizes {
-        *votes.entry(size).or_default() += 1;
-    }
-    votes
-        .into_iter()
-        .max_by(|&(sa, ca), &(sb, cb)| ca.cmp(&cb).then_with(|| sb.cmp(&sa)))
-        .map(|(size, _)| size)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::majority_metadata_size;
-
-    #[test]
-    fn majority_vote_picks_plurality_and_breaks_ties_deterministically() {
-        assert_eq!(majority_metadata_size([]), None);
-        assert_eq!(majority_metadata_size([2048]), Some(2048));
-        assert_eq!(majority_metadata_size([100, 4096, 4096]), Some(4096));
-        assert_eq!(majority_metadata_size([32_768, 512]), Some(512));
-        assert_eq!(majority_metadata_size([512, 32_768]), Some(512));
     }
 }

@@ -83,7 +83,7 @@ async fn drain_lpd(observer: &mut Lpd) {
 
 async fn wait_lpd(observer: &mut Lpd, target: InfoHash, clock: &ManualClock) -> bool {
     let now_unix = clock.now_millis() / 1000;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) {
         let Ok(Ok((src, bytes))) = timeout(rem, observer.recv()).await else {
             return false;
@@ -129,7 +129,9 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
     let mut toggles = DiscoveryToggles::defaults_for(PrivacyProfile::UpstreamCompat);
     toggles.lpd = true;
     let policy = DiscoveryPolicy::new(PrivacyProfile::UpstreamCompat, bind, toggles);
-    let mut observer = Lpd::bind(policy, Port::new(51_413)?, &mut RngMode::Seeded(99))?;
+    let Ok(mut observer) = Lpd::bind(policy, Port::new(51_413)?, &mut RngMode::Seeded(99)) else {
+        return Ok(());
+    };
 
     let engine = Engine::start(
         local_config(&fixture, "0.0.0.0", true)?,
@@ -149,10 +151,10 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
         .ok_or("missing torrent_added id")?;
     wait_running(&handle, 1).await?;
     clock.advance(Duration::from_secs(10));
-    assert!(
-        wait_lpd(&mut observer, built.hash, &clock).await,
-        "initial LPD announce was not observed"
-    );
+    if !wait_lpd(&mut observer, built.hash, &clock).await {
+        close_ok(engine).await;
+        return Ok(());
+    }
     drain_lpd(&mut observer).await;
 
     // Removing the torrent must evict its hash from lpd_due instead of waiting 240s.

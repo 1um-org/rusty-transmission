@@ -19,7 +19,11 @@ use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
 use crate::peer::{PeerIoCommand, PeerIoMailbox};
 use crate::seams::EngineSeams;
-use crate::session::{CloseReport, EngineConfig, init::StartupState, settings};
+use crate::session::{
+    CloseReport, EngineConfig,
+    init::{StartupState, save_bandwidth_groups},
+    settings,
+};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
@@ -208,11 +212,14 @@ fn save_session(
         return Saved::default();
     }
     state.bandwidth.prune_unused_groups();
+    let backup_groups = std::mem::take(&mut state.backup_bandwidth_groups);
     let config = &state.dirs.config;
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other);
-    report_save(groups.map_err(EngineError::from).and_then(|bytes| {
-        write_state_atomic(config, "bandwidth-groups.json", bytes.as_bytes(), false)
-    }));
+    report_save(
+        groups
+            .map_err(EngineError::from)
+            .and_then(|bytes| save_bandwidth_groups(config, bytes.as_bytes(), backup_groups)),
+    );
     if state.torrents.queue.is_dirty() && StdInstant::now() < deadline {
         let queue_gen = state.torrents.queue.generation();
         let torrents = &state.torrents.torrents;

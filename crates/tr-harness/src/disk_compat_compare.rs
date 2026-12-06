@@ -27,6 +27,7 @@ pub(super) fn dht_seed() -> Vec<u8> {
     ])))
 }
 
+#[derive(Default)]
 pub(super) struct Snapshot {
     views: [Value; 3],
     files: BTreeMap<PathBuf, String>,
@@ -51,9 +52,7 @@ impl Snapshot {
         }
         let mut snap = Self {
             views,
-            files: BTreeMap::new(),
-            resume_pieces: BTreeMap::new(),
-            resume_errors: BTreeMap::new(),
+            ..Self::default()
         };
         collect(stage, stage, writer, &mut snap)?;
         Ok(snap)
@@ -62,7 +61,6 @@ impl Snapshot {
     pub(super) fn compare(&self, other: &Self, label: &str) -> Result<(), HarnessError> {
         self.compare_split(self, other, label, false, false)
     }
-
     pub(super) fn compare_cold(
         &self,
         other: &Self,
@@ -93,10 +91,14 @@ impl Snapshot {
         }
         let is_resume = |p: &Path| p.starts_with("config/resume");
         let src = |p: &Path| if is_resume(p) { files } else { self };
+        let bak = Path::new("config/bandwidth-groups.json.bak");
         let eq = |p: &PathBuf| {
             let (left, right) = (src(p).files.get(p), other.files.get(p));
             if cold && p == Path::new("config/queue.json") {
                 return sorted_queue(left) == sorted_queue(right);
+            }
+            if cold && allow_corrupt_resume && p == bak && left.is_none() {
+                return right.is_some_and(|h| *h == format!("{:?}", sha256_digest(b"{")));
             }
             left == right
         };
@@ -147,12 +149,8 @@ fn collect(
         )?;
         let stat = entry.metadata()?;
         ensure(
-            stat.len() <= 4 << 20,
-            format!("disk fixture too large {}", rel.display()),
-        )?;
-        ensure(
-            stat.uid() == fs::metadata(root)?.uid(),
-            format!("unexpected owner {}", rel.display()),
+            stat.len() <= 4 << 20 && stat.uid() == fs::metadata(root)?.uid(),
+            format!("unexpected disk fixture size/owner {}", rel.display()),
         )?;
         let bytes = fs::read(&file)?;
         let repr = if rel.starts_with("config/resume")

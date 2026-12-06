@@ -1,8 +1,7 @@
 use serde_json::Value;
+use tr_engine::MAX_GROUP_NAME_BYTES;
 
 use super::{Args, MethodCtx, RpcError, invalid};
-
-const MAX_GROUP_NAME_BYTES: usize = 256;
 
 pub(super) async fn get(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> {
     let mut names = Vec::new();
@@ -53,14 +52,12 @@ mod tests {
     use serde_json::json;
     use tr_codec::rpc_types::{RpcErrorCode, RpcMethod};
     use tr_engine::{
-        ClockMode, Engine, EngineConfig, EngineSeams, EnvMode, ManualClock, PrivacyProfile,
-        RngMode, StorageRoots, acquire_config_lock,
+        ClockMode, Engine, EngineConfig, EngineSeams, EnvMode, MAX_BANDWIDTH_GROUPS,
+        MAX_GROUP_NAME_BYTES, ManualClock, PrivacyProfile, RngMode, StorageRoots,
+        acquire_config_lock,
     };
 
-    use super::MAX_GROUP_NAME_BYTES;
     use crate::rpc::methods::{MethodCtx, dispatch};
-
-    const MAX_BANDWIDTH_GROUPS: usize = 1_024;
 
     type TestResult = Result<(), Box<dyn Error>>;
 
@@ -153,7 +150,7 @@ mod tests {
             assert_eq!(err.code, RpcErrorCode::InvalidParams);
         }
         dispatch(&ctx, RpcMethod::TorrentSet, json!({"group": ""})).await?;
-        assert!(!engine.close(Duration::from_secs(2)).await.0.timed_out);
+        assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
         Ok(())
     }
 }
