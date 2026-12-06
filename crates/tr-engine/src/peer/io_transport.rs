@@ -54,7 +54,7 @@ pub(crate) fn framed_ready_len(buf: &[u8], read_allowance: usize, frame_rem: &mu
         };
         if total <= cap - pos {
             pos += total;
-        } else if len > READ_CHUNK || (pos == 0 && cap >= read_allowance) {
+        } else if total > READ_CHUNK || (pos == 0 && cap >= read_allowance) {
             *frame_rem = total - (cap - pos);
             return cap;
         } else {

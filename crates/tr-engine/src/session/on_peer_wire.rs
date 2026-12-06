@@ -83,6 +83,13 @@ impl PeerBook {
                 let torrent = &input.entry.torrent;
                 let block = torrent.blocks.piece_loc(piece, offset, 0).block;
                 if torrent.completed_blocks.test(block as usize) {
+                    if let Ok(length) = u32::try_from(bytes.len()) {
+                        peer.pieces.cancel(BlockRequest {
+                            piece,
+                            offset,
+                            length,
+                        });
+                    }
                     return Ok(PeerAction::Ignored);
                 }
                 let len = bytes.len() as u64;

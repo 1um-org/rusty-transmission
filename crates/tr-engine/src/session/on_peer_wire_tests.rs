@@ -253,3 +253,48 @@ fn request_downloads_keeps_tracking_when_mailbox_backpressures()
     while ch.commands.try_recv().is_ok() {}
     Ok(())
 }
+
+#[test]
+fn completed_block_piece_clears_pending_request() -> Result<(), Box<dyn std::error::Error>> {
+    let (tid, pid) = (TorrentId(1), PeerConnectionId(1));
+    let mut entry = make_entry(tid, 32_768, 0, false)?;
+    let (mut book, mut mgr, mut bw, mut pool) = (
+        PeerBook::default(),
+        PeerManager::new(10, FamilyPolicy::V4Only),
+        BandwidthTree::default(),
+        BlockPool::new(),
+    );
+    let _ch = add_peer(&mut book, tid, 1, 2, entry.torrent.blocks)?;
+    let mut ctrl = PeerControl {
+        manager: &mut mgr,
+        bandwidth: &mut bw,
+        pool: &mut pool,
+    };
+    let req = BlockRequest {
+        piece: 0,
+        offset: 0,
+        length: 16_384,
+    };
+    assert!(book.request_downloads(&mut ctrl, pid, &[req], WireOptions::default(), 10)?);
+    entry.torrent.completed_blocks.set(0, true);
+    let (mut cache, bl) = (BlockCache::default(), Blocklist::default());
+    let dir = ConfinedDir::open_root(
+        &std::env::temp_dir().canonicalize()?,
+        crate::seams::PrivacyProfile::UpstreamCompat,
+    )?;
+    let input = WireInput {
+        entry: &mut entry,
+        storage: Some(WireStorage { cache: &mut cache }),
+        blocklist: &bl,
+        torrent_dir: &dir,
+        now_unix: 10,
+    };
+    let ev = WireEvent::Piece {
+        piece: 0,
+        offset: 0,
+        bytes: Bytes::from(vec![5; 16_384]),
+    };
+    let _ = book.apply_wire(&mut ctrl, pid, ev, input, WireOptions::default(), 20)?;
+    assert_eq!(book.get(pid).map(|p| p.pieces.pending()), Some(0));
+    Ok(())
+}

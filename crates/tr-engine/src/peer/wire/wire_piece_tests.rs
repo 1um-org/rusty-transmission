@@ -187,3 +187,37 @@ fn splits_requests_at_piece_boundaries_handles_cancel_and_assembles_out_of_order
     assert_eq!(files.data.get(size as usize), Some(&1));
     Ok(())
 }
+
+#[test]
+fn receive_cached_backpressure_clears_pending_request() -> TestResult {
+    let size = 16_384u32;
+    let geometry = BlockInfo::new(u64::from(size) * 2, size)?;
+    let peer = crate::peer::wire::PeerWire::new(false, Default::default(), 0);
+    let mut engine = PieceIo::new(geometry);
+    let req = BlockRequest {
+        piece: 0,
+        offset: 0,
+        length: size,
+    };
+    assert!(engine.track(&peer, req, 10)?);
+    let mut cache = BlockCache::default();
+    let mut pool = BlockPool::with_limits(size as usize, size as usize);
+    pool.reserve_bytes(size as usize)?;
+    let Err(err) = engine.receive_cached(
+        &mut cache,
+        &mut pool,
+        TorrentId(1),
+        0,
+        0,
+        Bytes::from(vec![7; size as usize]),
+    ) else {
+        return Err("full pool must return backpressure".into());
+    };
+    assert!(crate::disk::cache::is_backpressure(&err));
+    assert_eq!(
+        engine.pending(),
+        0,
+        "dropped backpressure block must release its request slot immediately"
+    );
+    Ok(())
+}

@@ -263,7 +263,6 @@ impl SessionActor {
     }
 
     fn refill_idle_peers(&mut self) {
-        let low = (1024 / self.network.peers_by_id.len().max(1)).clamp(6, 16) / 2;
         let (opts, now, book) = (self.wire_options(), self.now_utp(), &self.network.book);
         let idle: Vec<_> = self
             .network
@@ -271,7 +270,7 @@ impl SessionActor {
             .iter()
             .filter_map(|(&p, &t)| {
                 book.get(p)
-                    .filter(|a| !a.wire.remote_choking && a.pieces.pending() <= low)
+                    .filter(|a| !a.wire.remote_choking)
                     .map(|_| (p, t))
             })
             .collect();

@@ -243,6 +243,7 @@ impl SessionActor {
                         | WireEvent::HaveAll
                         | WireEvent::Bitfield(_)
                         | WireEvent::Reject(_)
+                        | WireEvent::KeepAlive
                 );
                 if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
                     if crate::disk::cache::is_backpressure(&error) {

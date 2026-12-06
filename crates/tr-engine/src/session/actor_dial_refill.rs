@@ -222,6 +222,10 @@ impl SessionActor {
         let (last, requests) = pick_requests(&candidates, take, endgame, &src, other_pending);
         if let Some(p) = last {
             *cursor = p % pieces;
+        } else if let Some(&tail) = candidates.last()
+            && candidates.len() >= take.clamp(4, super::actor_dial_select::MAX_CANDIDATES)
+        {
+            *cursor = (tail + 1) % pieces;
         }
         let mut control = PeerControl {
             manager: &mut network.manager,
@@ -233,6 +237,45 @@ impl SessionActor {
             .request_downloads(&mut control, peer, &requests, options, now);
         if !self.network.utp_ids.is_empty() {
             self.prune_utp_orphans();
+        }
+    }
+
+    /// Re-primes unchoked peers sitting at zero pending requests on an incomplete torrent.
+    pub(in crate::session::actor) fn refill_stalled_torrent_peers(
+        &mut self,
+        id: TorrentId,
+        options: WireOptions,
+        now: u64,
+    ) {
+        let needs = self
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .is_some_and(|e| {
+                accepts_wire(e)
+                    && e.torrent.has_metadata()
+                    && e.torrent.completed_blocks.count() < e.torrent.blocks.block_count() as usize
+            });
+        if !needs {
+            return;
+        }
+        let book = &self.network.book;
+        let idle: Vec<_> = book
+            .torrent_peers(id)
+            .iter()
+            .copied()
+            .filter(|&p| {
+                book.get(p).is_some_and(|a| {
+                    !a.wire.remote_choking
+                        && a.pieces.pending() == 0
+                        && !a.inbound.availability().has_none()
+                })
+            })
+            .collect();
+        for peer in idle {
+            self.refill_peer(peer, id, options, now);
         }
     }
 }

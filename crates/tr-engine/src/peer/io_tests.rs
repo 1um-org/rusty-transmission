@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use std::io;
+
 use bytes::Bytes;
 use tokio::io::AsyncWriteExt as _;
 use tokio::net::{TcpListener, TcpStream};
@@ -99,5 +101,73 @@ async fn read_allowance_saturates_to_zero_on_allowance_drop_and_short_read_eof()
     eof_pump?;
     eof_drive?;
     assert!(eof_io.read_allowance <= 1);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn framed_io_recovers_after_tight_rate_limit_uncap_and_chunk_boundary() -> TestResult {
+    use super::{READ_CHUNK, framed_ready_len};
+    // Frame with payload == READ_CHUNK has wire total READ_CHUNK + 4 and must stream immediately.
+    let mut rem = 0usize;
+    let mut chunk_frame = Vec::with_capacity(READ_CHUNK + 4);
+    chunk_frame.extend_from_slice(&(READ_CHUNK as u32).to_be_bytes());
+    chunk_frame.resize(READ_CHUNK + 4, 0x33);
+    assert_eq!(
+        framed_ready_len(
+            chunk_frame.get(..READ_CHUNK).unwrap_or_default(),
+            usize::MAX,
+            &mut rem
+        ),
+        READ_CHUNK
+    );
+    assert_eq!(rem, 4);
+    assert_eq!(
+        framed_ready_len(
+            chunk_frame.get(READ_CHUNK..).unwrap_or_default(),
+            usize::MAX,
+            &mut rem
+        ),
+        4
+    );
+    assert_eq!(rem, 0);
+
+    // Live TCP framed transition: tight rate limits (including 2-byte sub-header grant) -> uncap.
+    let mut wire = Vec::new();
+    for i in 0u8..4 {
+        wire.extend_from_slice(&(9 + 16_384u32).to_be_bytes());
+        wire.push(7);
+        wire.extend_from_slice(&u32::from(i).to_be_bytes());
+        wire.extend_from_slice(&0u32.to_be_bytes());
+        wire.extend(std::iter::repeat_n(i, 16_384));
+    }
+    let (mut io, mut server, mailbox, mut events) = make_framed_io(Bytes::new()).await?;
+    let expected = wire.clone();
+    let writer = async move {
+        server.write_all(&wire).await?;
+        server.shutdown().await?;
+        Ok::<(), io::Error>(())
+    };
+    let reader = async {
+        let mut got = Vec::with_capacity(expected.len());
+        for grant in [1_000usize, 0, 16_399, 2, 0, usize::MAX] {
+            mailbox.try_send(PeerIoCommand::Bandwidth {
+                read: grant,
+                write: usize::MAX,
+            })?;
+            if grant == usize::MAX {
+                while got.len() < expected.len() {
+                    got.extend_from_slice(&recv_read(&mut events).await?);
+                }
+            } else if grant >= 4 {
+                got.extend_from_slice(&recv_read(&mut events).await?);
+            }
+        }
+        mailbox.try_send(PeerIoCommand::Close)?;
+        Ok::<Vec<u8>, Box<dyn std::error::Error>>(got)
+    };
+    let (pump_res, write_res, read_res) = tokio::join!(io.pump(), writer, reader);
+    pump_res?;
+    write_res?;
+    assert_eq!(read_res?, expected);
     Ok(())
 }

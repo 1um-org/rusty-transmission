@@ -28,7 +28,20 @@ pub(crate) struct SelectCtx<'a> {
 
 fn eligible(ctx: &SelectCtx<'_>, p: u32) -> bool {
     let pu = p as usize;
-    ctx.avail.test(pu) && ctx.wanted.test(pu) && !ctx.checked.test(pu)
+    ctx.avail.test(pu) && ctx.wanted.test(pu) && !ctx.checked.test(pu) && !piece_blocks_done(ctx, p)
+}
+
+/// True when every block of `p` is already downloaded (awaiting hash verification).
+fn piece_blocks_done(ctx: &SelectCtx<'_>, p: u32) -> bool {
+    if ctx.completed.has_none() {
+        return false;
+    }
+    if ctx.completed.has_all() {
+        return true;
+    }
+    let span = ctx.blocks.block_span_for_piece(p);
+    let (begin, end) = (span.begin as usize, span.end as usize);
+    begin < end && ctx.completed.test(begin) && ctx.completed.count_range(begin, end) == end - begin
 }
 
 /// Some but not all blocks of `p` are complete.

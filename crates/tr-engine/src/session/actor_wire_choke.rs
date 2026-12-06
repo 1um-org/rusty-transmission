@@ -45,7 +45,7 @@ impl SessionActor {
         }
     }
 
-    fn tick_peers(&mut self, options: WireOptions, ms: u64) {
+    pub(in crate::session::actor) fn tick_peers(&mut self, options: WireOptions, ms: u64) {
         let (net, state) = (&mut self.network, &mut self.inbox.state);
         let mut control = ctl!(net, state);
         for id in net.book.tick(&mut control, options, ms) {
@@ -55,6 +55,7 @@ impl SessionActor {
         let active: Vec<_> = self.network.book.active_torrents().collect();
         for id in active {
             self.sync_peer_dnd(id);
+            self.refill_stalled_torrent_peers(id, options, ms);
         }
         if !self.network.metadata.is_empty() {
             let book = &self.network.book;

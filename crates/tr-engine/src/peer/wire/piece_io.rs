@@ -245,9 +245,15 @@ impl PieceIo {
             self.requests.remove(&req);
             return Ok(PieceStatus::Buffered);
         };
-        match store {
-            Some(store) => cache.write_block(pool, torrent.0, loc.block, payload, store)?,
-            None => cache.insert_block(pool, torrent.0, loc.block, payload)?,
+        let write = match store {
+            Some(store) => cache.write_block(pool, torrent.0, loc.block, payload, store),
+            None => cache.insert_block(pool, torrent.0, loc.block, payload),
+        };
+        if let Err(error) = write {
+            if crate::disk::cache::is_backpressure(&error) {
+                self.requests.remove(&req);
+            }
+            return Err(error);
         }
         if let Some(previous) = self.partial.remove(&loc.block) {
             pool.reclaim(previous.1);
