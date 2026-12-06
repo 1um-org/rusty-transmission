@@ -13,7 +13,6 @@ use tr_codec::resume::{encode, resume_filename};
 use tr_codec::{InfoHash, Style};
 
 use crate::discovery::{dht::DhtHandle, portmap::Portmap};
-use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
 use crate::disk::lock::{ConfigLock, write_state_atomic, write_state_nosync};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, DiskJobKind};
@@ -228,33 +227,10 @@ fn save_session(
         }
     }
     state.torrents.verify.abort_all();
-    if StdInstant::now() < deadline {
-        let roots: Vec<Option<ConfinedDir>> = root_paths
-            .iter()
-            .map(|path| {
-                (StdInstant::now() < deadline)
-                    .then(|| ConfinedDir::open_root(path, profile).ok())
-                    .flatten()
-            })
-            .collect();
-        let mut cache_io = TorrentDiskIo {
-            open_files: &mut state.open_files,
-            resolve: |id| {
-                let layout = layouts.get(&TorrentId(id))?;
-                Some(TorrentFileLayout {
-                    root: roots.get(layout.root)?.as_ref()?,
-                    file_pieces: &layout.file_pieces,
-                    paths: &layout.paths,
-                    preallocation: layout.preallocation,
-                    profile,
-                })
-            },
-        };
-        report_save(state.cache.flush_all(&mut state.blocks, &mut cache_io));
-    }
-    shutdown_flush::clear_unflushed(&mut state, unsettled);
+    shutdown_flush::flush_and_stamp(
+        &mut state, root_paths, layouts, unsettled, profile, deadline,
+    );
     let config = &state.dirs.config;
-    state.open_files.close_all();
     let mut order: Vec<_> = state
         .torrents
         .torrents

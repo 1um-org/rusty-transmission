@@ -70,14 +70,11 @@ impl TorrentLifecycle {
             None => Torrent::from_magnet(id, p.info_hash),
         };
         let mut e = TorrentEntry::new(tor, p.download_dir, p.incomplete_dir, p.now_unix);
-        let mut has_data = p.has_local_data_override;
+        let has_data = p.has_local_data_override;
         if let Some(data) = resume_data {
             e.apply_resume_data(*data, p.is_new_torrent);
         } else if let Some(bytes) = p.resume_bytes {
             e.apply_resume_bytes(bytes, p.is_new_torrent)?;
-        }
-        if has_data.is_none() && !e.resume.mtimes.is_empty() {
-            has_data = Some(e.resume.mtimes.iter().any(|&t| t > 0));
         }
         if e.resume.paused.is_none() {
             e.flags.start_when_stable = !p.ctor_paused.unwrap_or(true);

@@ -145,15 +145,25 @@ pub fn check_tampered_files(entry: &TorrentEntry, stamps: &[Option<FileStamp>]) 
     false
 }
 
-/// Applies fresh in-memory `FileStamp`s and persisted `resume.mtimes` for moved/verified files.
+/// Applies fresh in-memory `FileStamp`s and persisted `resume.mtimes` for written/moved/verified files.
 pub fn apply_file_stamps(entry: &mut TorrentEntry, stamps: &[(usize, FileStamp)]) {
+    let mut changed = false;
     for &(file, stamp) in stamps {
         record_file_stamp(entry, file, stamp);
         let mtimes = &mut entry.resume.mtimes;
-        mtimes.resize(mtimes.len().max(file + 1), 0);
-        if let Some(slot) = mtimes.get_mut(file) {
-            *slot = stamp.mtime;
+        if mtimes.len() <= file {
+            mtimes.resize(file + 1, 0);
+            changed = true;
         }
+        if let Some(slot) = mtimes.get_mut(file)
+            && *slot != stamp.mtime
+        {
+            *slot = stamp.mtime;
+            changed = true;
+        }
+    }
+    if changed {
+        entry.flags.mark_dirty(&mut entry.torrent);
     }
 }
 

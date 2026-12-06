@@ -12,7 +12,7 @@ use crate::torrent::TorrentId;
 use crate::torrent::completion::{
     Completeness, CompletionAction, CompletionCheck, recheck_completeness,
 };
-use crate::torrent::state::{TorrentEntry, apply_file_stamps, record_file_stamp};
+use crate::torrent::state::{TorrentEntry, apply_file_stamps};
 use crate::torrent::storage_loc::file_subpath;
 use std::path::{Path, PathBuf};
 
@@ -61,15 +61,10 @@ impl SessionActor {
                         relocated = true;
                     }
                     Some(Err(err)) => {
-                        item.file_stamps
-                            .into_iter()
-                            .for_each(|(f, s)| record_file_stamp(entry, f, s));
+                        apply_file_stamps(entry, &item.file_stamps);
                         move_fault = Some(err);
                     }
-                    None => item
-                        .file_stamps
-                        .into_iter()
-                        .for_each(|(f, s)| record_file_stamp(entry, f, s)),
+                    None => apply_file_stamps(entry, &item.file_stamps),
                 }
             }
             self.commit_pieces(id, pieces, move_fault.is_none());

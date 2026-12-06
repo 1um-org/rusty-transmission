@@ -138,6 +138,22 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
                 .rpc(node, "session_get", &serde_json::json!({}))
                 .is_ok())
         })
+        .map_err(|err| fail(format!("start {}: {err}", node.service())))
+    }
+
+    /// Upstream 4.1.4 writes group limits as floats (`700.0`) that its own loader drops to `0`.
+    pub(super) fn normalize_reference_groups(&self, node: Node) -> Result<()> {
+        if !node.reference() {
+            return Ok(());
+        }
+        let path = self.work.join(format!("{}-groups.json", node.service()));
+        self.pull(node, "/config/bandwidth-groups.json", &path)?;
+        let groups = tr_codec::json::state_files::parse_bandwidth_groups(&fs::read(&path)?)
+            .map_err(io::Error::other)?;
+        let encoded = tr_codec::json::state_files::encode_bandwidth_groups(&groups)
+            .map_err(io::Error::other)?;
+        fs::write(&path, encoded)?;
+        self.push(node, &path, "/config/bandwidth-groups.json")
     }
 
     pub(super) fn rpc(&self, node: Node, method: &str, args: &Value) -> Result<Value> {

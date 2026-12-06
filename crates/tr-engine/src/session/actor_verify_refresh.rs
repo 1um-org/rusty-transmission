@@ -250,23 +250,17 @@ fn apply_verified_mtimes(
     count: usize,
     updates: &[(usize, bool, FileStamp)],
 ) {
-    let mut mtimes = std::mem::take(&mut entry.resume.mtimes);
-    mtimes.resize(count, 0);
+    let mut mtimes = vec![0; count];
     entry.file_stamps.clear();
     entry.file_stamps.resize(count, None);
-    let mut changed = false;
-    for &(f, complete, stamp) in updates {
+    for &(f, _complete, stamp) in updates {
         record_file_stamp(entry, f, stamp);
-        if complete
-            && let Some(slot) = mtimes.get_mut(f)
-            && *slot != stamp.mtime
-        {
+        if let Some(slot) = mtimes.get_mut(f) {
             *slot = stamp.mtime;
-            changed = true;
         }
     }
-    entry.resume.mtimes = mtimes;
-    if changed {
+    if entry.resume.mtimes != mtimes {
+        entry.resume.mtimes = mtimes;
         entry.flags.mark_dirty(&mut entry.torrent);
     }
 }

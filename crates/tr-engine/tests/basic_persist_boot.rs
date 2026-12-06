@@ -246,3 +246,25 @@ fn mismatched_resume_bitfield_falls_back_to_cold_verify() -> TestResult {
     assert!(e.flags.local_error.is_none());
     Ok(())
 }
+
+#[test]
+fn partial_resume_with_zero_mtimes_restarts_running_when_part_exists() -> TestResult {
+    let fx = Fixture::new("partial-zero-mtimes")?;
+    let built = solo(&fx, 2, 11)?;
+    let part = fx.download.join("solo.part");
+    fs::write(&part, vec![0u8; PIECE as usize * 2])?;
+    let r = ResumeData {
+        paused: Some(false),
+        pieces: Some(bits(2, &[0])),
+        blocks: Some(bits(4, &[0, 1])),
+        mtimes: vec![0],
+        ..ResumeData::default()
+    };
+    write_resume(&fx, &built, &r)?;
+    let state = boot(&fx)?;
+    let e = boot_one(&state, &built.hash)?;
+    assert_eq!(e.torrent.state, TorrentState::Running);
+    assert!(e.flags.local_error.is_none());
+    assert!(e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
+    Ok(())
+}

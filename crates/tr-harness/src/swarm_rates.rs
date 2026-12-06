@@ -46,6 +46,15 @@ const fn limit(
     })
 }
 
+const UNLIMITED: Limit = Limit {
+    session: None,
+    torrent: None,
+    alternate: None,
+    group: None,
+    honor_session: true,
+    expected: 0,
+};
+
 const RATES: [Trace; 7] = [
     limit(1000, 0, 0, 0, true, 1000),
     limit(0, 800, 0, 0, true, 800),
@@ -123,19 +132,26 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
                 .get("have_valid")
                 .and_then(Value::as_u64)
                 .is_some_and(|have| have > 0))
-        })?;
+        })
+        .map_err(|err| fail(format!("rate pre-sample ({}): {err}", leech.service())))?;
     }
-    let (nodes, field) = if kind == Kind::SpeedUp {
-        (round.seeders, "uploaded_ever")
+    let (nodes, peer_nodes, field, short, long) = if kind == Kind::SpeedUp {
+        (
+            round.seeders,
+            round.leechers,
+            "uploaded_ever",
+            "up",
+            "upload",
+        )
     } else {
-        (round.leechers, "downloaded_ever")
+        (
+            round.leechers,
+            round.seeders,
+            "downloaded_ever",
+            "down",
+            "download",
+        )
     };
-    let remote_nodes = if kind == Kind::SpeedUp {
-        round.leechers
-    } else {
-        round.seeders
-    };
-    let peer_nodes = remote_nodes;
     for &node in nodes {
         assert_rate(
             swarm,
@@ -145,8 +161,12 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             limit.expected,
             peer_nodes,
             swarm.subnet,
-        )?;
+        )
+        .map_err(|err| fail(format!("pre-restart rate ({}): {err}", node.service())))?;
         swarm.stop(node)?;
+        if node.reference() && limit.group.is_some() {
+            swarm.normalize_reference_groups(node)?;
+        }
         swarm.start(node)?;
         let mut baseline = None;
         super::runtime::wait(Duration::from_secs(30), || {
@@ -164,6 +184,19 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
                 .ok_or_else(|| fail("invalid post-restart rate counter"))?;
             let start = *baseline.get_or_insert(bytes);
             Ok(connected && bytes > start)
+        })
+        .map_err(|err| {
+            let diag = entry(
+                swarm,
+                node,
+                data,
+                &["status", "error", "error_string", "peers_connected", field],
+            )
+            .ok();
+            fail(format!(
+                "rate post-restart ({}): {err} ({diag:?})",
+                node.service()
+            ))
         })?;
         assert_rate(
             swarm,
@@ -173,7 +206,10 @@ pub(super) fn measure(swarm: &Swarm<'_, '_>, data: &Data, kind: Kind, round: Rou
             limit.expected,
             peer_nodes,
             swarm.subnet,
-        )?;
+        )
+        .map_err(|err| fail(format!("post-restart rate ({}): {err}", node.service())))?;
+        // Both pre- and post-restart rate assertions passed; drain the rest of the 96 MiB payload.
+        configure_limit(swarm, node, data, UNLIMITED, short, long)?;
     }
     Ok(())
 }
@@ -217,70 +253,5 @@ pub(super) async fn fixture_rpc(mut rpc: Rpc, method: &str, params: &Value) -> R
         rate_sample::sample(&mut rpc, params).await
     } else {
         rpc.call(method, params).await
-    }
-}
-
-fn collect_edges(samples: &[(f64, u64)]) -> Vec<(f64, u64, usize)> {
-    let Some(&(mut increased, _)) = samples.first() else {
-        return Vec::new();
-    };
-    let mut edges = Vec::new();
-    for (index, pair) in samples.windows(2).enumerate() {
-        if let [(previous_time, previous_bytes), (time, bytes)] = pair
-            && bytes > previous_bytes
-        {
-            if time - increased >= 0.15 {
-                edges.push((*previous_time, *previous_bytes, index));
-            }
-            increased = *time;
-        }
-    }
-    edges
-}
-
-#[cfg(test)]
-fn tick_aligned(samples: &[(f64, u64)]) -> Option<f64> {
-    tick_aligned_window(samples).map(|(rate, _, _)| rate)
-}
-
-fn tick_aligned_window(samples: &[(f64, u64)]) -> Option<(f64, usize, usize)> {
-    let edges = collect_edges(samples);
-    let (&(start, bytes, start_index), rest) = edges.split_first()?;
-    let &(end, final_bytes, end_index) = rest.iter().min_by(|a, b| {
-        (a.0 - start - 6.0)
-            .abs()
-            .total_cmp(&(b.0 - start - 6.0).abs())
-    })?;
-    let span = end - start;
-    let ticks = (span / 0.5).round();
-    (ticks >= 11.0 && (span - ticks * 0.5).abs() <= 0.15)
-        .then(|| ((final_bytes - bytes) as f64 / span, start_index, end_index))
-}
-
-fn tick_window(samples: &[(f64, u64)]) -> Result<(f64, usize, usize)> {
-    tick_aligned_window(samples)
-        .ok_or_else(|| fail("bandwidth window contained no aligned 500 ms ticks"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tick_aligned;
-
-    #[test]
-    fn accepts_whole_bursts_and_rejects_unaligned_samples() {
-        let samples: Vec<_> = (0..=800)
-            .map(|n| {
-                let pitch = n / 50;
-                (
-                    f64::from(n) / 100.0,
-                    u64::try_from(pitch).unwrap_or_default() * 250_000,
-                )
-            })
-            .collect();
-        assert!(tick_aligned(&samples).is_some_and(|rate| (rate - 500_000.0).abs() < 1.0));
-        assert_eq!(
-            tick_aligned(&[(0.0, 0), (0.1, 1), (0.2, 2), (0.3, 3)]),
-            None
-        );
     }
 }
