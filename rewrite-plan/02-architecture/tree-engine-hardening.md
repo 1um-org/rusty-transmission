@@ -115,3 +115,10 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/sweep_p0_p1.rs` | Integ: Step C P0/P1 sweep regression cases | W5 | 294 |
 | `tests/tamper_rehash.rs` | Integ: live-start FileStamp tamper rehash root | W5 | 270 |
 | `tests/tamper_rehash/cases.rs` | Integ: live-start tamper/replace rehash cases | W5 | 243 |
+
+## 4. Post-Sweep Hardening Unit Tests (`2` `.rs`, `163`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/peer/io_tests.rs` | Unit: framed `PeerIo` `read_allowance` saturation & EOF | W4 | 103 |
+| `src/session/cmd_torrent_wire_job_tests.rs` | Unit: `CompleteMove` `.part` & `DiskWorker` hash clear | W5 | 60 |

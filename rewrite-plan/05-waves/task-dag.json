@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 622,
-    "loc_budget": 102245,
+    "rs_files": 624,
+    "loc_budget": 102408,
     "non_rust_files": 31,
     "cards": 65
   },
@@ -2016,6 +2016,10 @@
           "loc": 215
         },
         {
+          "path": "crates/tr-engine/src/peer/io_tests.rs",
+          "loc": 103
+        },
+        {
           "path": "crates/tr-engine/src/peer/io_transport.rs",
           "loc": 290
         },
@@ -2542,6 +2546,10 @@
         {
           "path": "crates/tr-engine/src/session/cmd_torrent_wire_job.rs",
           "loc": 122
+        },
+        {
+          "path": "crates/tr-engine/src/session/cmd_torrent_wire_job_tests.rs",
+          "loc": 60
         },
         {
           "path": "crates/tr-engine/src/session/init_hash.rs",
