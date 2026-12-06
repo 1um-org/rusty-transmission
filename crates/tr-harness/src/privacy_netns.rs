@@ -32,7 +32,7 @@ pub(crate) struct Netns {
 
 impl Netns {
     fn new(slot: u8) -> Result<Self> {
-        let mut fixture = Fixture::new()?;
+        let mut fixture = Fixture::new(slot)?;
         let mut net_cfg =
             |name: &str, sub: String, sub6: String| fixture.network(name, &sub, &sub6);
         let vpn = net_cfg(

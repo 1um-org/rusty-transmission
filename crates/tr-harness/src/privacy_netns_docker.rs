@@ -50,7 +50,7 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    pub(crate) fn new() -> Result<Self> {
+    pub(crate) fn new(slot: u8) -> Result<Self> {
         let fallback =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/tr-harness-arm64");
         let binary = match std::env::var_os("TR_HARNESS_LINUX") {
@@ -72,7 +72,7 @@ impl Fixture {
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_nanos();
-        let name = format!("tr-{}-{nonce:x}", std::process::id());
+        let name = fixture_name(std::process::id(), slot, nonce);
         let temp = std::env::temp_dir().join(&name);
         std::fs::create_dir(&temp)?;
         Ok(Self {
@@ -274,4 +274,22 @@ pub(crate) fn reject_environment(fixture: &mut Fixture, value: &str) -> Result<(
         return Err(fail("invalid privacy configuration was accepted"));
     }
     Ok(())
+}
+
+fn fixture_name(pid: u32, slot: u8, nonce: u128) -> String {
+    format!("tr-{pid}-s{slot}-{nonce:x}")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn fixture_names_separate_parallel_slots_at_same_nonce() {
+        let [s0, s1, s2] =
+            [0u8, 1, 2].map(|slot| super::fixture_name(42_424, slot, 0x18e0_1234_5678));
+        assert!(s0 != s1 && s1 != s2 && s0 != s2);
+        for name in [&s0, &s1, &s2] {
+            let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+            assert!(name.len() + "-net-phys".len() <= 63 && name.bytes().all(valid));
+        }
+    }
 }

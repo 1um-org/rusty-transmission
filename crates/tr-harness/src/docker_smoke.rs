@@ -29,7 +29,7 @@ pub fn run() -> Result<()> {
             "product image does not match PLATFORM",
         )?;
     }
-    let mut fixture = Fixture::new()?;
+    let mut fixture = Fixture::new(0)?;
     let network = fixture.network("smoke", "10.201.1.0/24", "fd00:201:1::/64")?;
     let worker = fixture.worker(
         &["--network", &network, "--ip", "10.201.1.10"],
@@ -116,7 +116,7 @@ pub fn run() -> Result<()> {
     )?;
     docker(&["exec", &unix, "transmission-daemon", "--healthcheck"])?;
     remove(&unix)?;
-    let mut transfer_fixture = Fixture::new()?;
+    let mut transfer_fixture = Fixture::new(1)?;
     std::thread::scope(|scope| {
         let transfer = scope.spawn(|| transfer::run(&mut transfer_fixture, &image, &platform));
         let mut errors = Vec::new();
