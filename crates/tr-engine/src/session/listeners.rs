@@ -204,9 +204,10 @@ pub(super) fn prepare_snapshot(
     seams: &EngineSeams,
     in_flight: &BTreeSet<TorrentId>,
 ) -> Result<SnapshotBundle, EngineError> {
-    let (config, resumes) = (
+    let (config, resumes, torrents) = (
         state.dirs.config.try_clone()?,
         state.dirs.resume.try_clone()?,
+        state.dirs.torrents.try_clone()?,
     );
     let style = settings::save_style(&seams.env);
     let queue_gen = state
@@ -251,6 +252,7 @@ pub(super) fn prepare_snapshot(
             }
             resumes.sync_dir()?;
         }
+        let _ = torrents.sync_dir();
         Ok(())
     };
     Ok((Box::new(job), written, queue_gen))

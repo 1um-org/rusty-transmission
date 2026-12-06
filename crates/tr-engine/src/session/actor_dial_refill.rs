@@ -146,7 +146,7 @@ impl SessionActor {
             || count == 0
             || entry.torrent.completed_blocks.count() >= count as usize
             || active.inbound.availability().has_none()
-            || pend > target * 3 / 4
+            || pend > target / 2
         {
             return;
         }
@@ -189,9 +189,12 @@ impl SessionActor {
                     tiers: &plan.tiers,
                     checked,
                     completed: &entry.torrent.completed_blocks,
+                    partial: Some(&plan.partial),
+                    uniform_tier: plan.uniform_tier,
+                    uniform_rarity: partial.is_empty(),
                     start,
                     sequential_from: sequential,
-                    limit: take,
+                    limit: take.max(4),
                 };
                 let picked = select_pieces(&ctx, |p| {
                     all + partial.iter().filter(|a| a.test(p)).count() as u32
@@ -218,7 +221,7 @@ impl SessionActor {
         };
         let (last, requests) = pick_requests(&candidates, take, endgame, &src, other_pending);
         if let Some(p) = last {
-            *cursor = (p + 1) % pieces;
+            *cursor = p % pieces;
         }
         let mut control = PeerControl {
             manager: &mut network.manager,

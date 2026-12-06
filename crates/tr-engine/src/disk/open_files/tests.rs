@@ -100,3 +100,22 @@ fn layout_cache_keyed_by_generation() {
     cache.invalidate(2);
     assert!(cache.is_empty());
 }
+
+#[test]
+fn read_only_open_does_not_truncate_overlong_file() -> TestResult {
+    let temp = Temp::new()?;
+    fs::write(temp.0.join("long.bin"), vec![7u8; 10])?;
+    let root = ConfinedDir::open_root(&temp.0, PrivacyProfile::UpstreamCompat)?;
+    let (file, writable) = super::open_file(OpenFileRequest {
+        root: &root,
+        path: Path::new("long.bin"),
+        writable: false,
+        expected_len: 4,
+        preallocation: Preallocation::None,
+        profile: PrivacyProfile::UpstreamCompat,
+    })?;
+    assert!(!writable);
+    assert_eq!(file.metadata()?.len(), 10);
+    assert_eq!(fs::metadata(temp.0.join("long.bin"))?.len(), 10);
+    Ok(())
+}

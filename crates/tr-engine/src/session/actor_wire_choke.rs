@@ -236,4 +236,43 @@ impl SessionActor {
         }
         self.pump_http();
     }
+
+    pub(in crate::session::actor) fn magnet_duplicate(
+        &self,
+        args: &tr_codec::json::Value,
+    ) -> Option<Result<tr_codec::json::Value, crate::error::EngineError>> {
+        use tr_codec::json::Value;
+        let url = args.get("filename")?.as_str()?;
+        if !url.starts_with("magnet:") {
+            return None;
+        }
+        let hash = tr_codec::metainfo::magnet::parse_magnet(url)
+            .ok()?
+            .info_hash?;
+        let (t, m) = (&self.inbox.state.torrents, &self.inbox.state.magnets);
+        let Some(entry) = t.id_by_hash(&hash).and_then(|id| t.torrents.get(&id)) else {
+            return self
+                .work
+                .pending_adds
+                .contains(&hash)
+                .then(|| Err(crate::session::actor::busy("torrent add already pending")));
+        };
+        let name = entry
+            .resume
+            .name
+            .clone()
+            .or_else(|| m.get(&hash).map(|m| m.name.clone()))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| hash.to_hex());
+        let id = u32::try_from(entry.torrent.id.0).map_or(Value::Null, Value::from);
+        let info = crate::session::actor::actor_commands::object([
+            ("id", id),
+            ("name", Value::from(name)),
+            ("hash_string", Value::from(hash.to_hex())),
+        ]);
+        Some(Ok(crate::session::actor::actor_commands::object([(
+            "torrent_duplicate",
+            info,
+        )])))
+    }
 }

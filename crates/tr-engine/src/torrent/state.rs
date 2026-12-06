@@ -88,7 +88,14 @@ pub struct TorrentFlags {
 
 impl TorrentFlags {
     pub fn touch_activity_mono(&mut self, now_ms: u64) {
-        (self.last_active_mono_ms, self.last_active_instant) = (Some(now_ms), Some(Instant::now()));
+        let refresh = self.last_active_instant.is_none()
+            || self
+                .last_active_mono_ms
+                .is_none_or(|prev| now_ms.saturating_sub(prev) >= 1_000);
+        self.last_active_mono_ms = Some(now_ms);
+        if refresh {
+            self.last_active_instant = Some(Instant::now());
+        }
     }
     pub fn bump_dnd(&mut self) {
         self.dnd_epoch = self.dnd_epoch.wrapping_add(1);

@@ -6,7 +6,7 @@ use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use bytes::{Buf, BufMut as _, Bytes, BytesMut};
+use bytes::{Buf, Bytes, BytesMut};
 use tokio::io::{AsyncReadExt as _, AsyncWrite};
 
 pub use super::{account_io, grant_bandwidth};
@@ -17,8 +17,9 @@ use crate::spawner::ReactorTasks;
 
 #[path = "io_transport.rs"]
 mod io_transport;
-use io_transport::IO_CHUNK;
 pub use io_transport::PeerTransport;
+use io_transport::{IO_CHUNK, poll_tcp_burst};
+pub(crate) use io_transport::{READ_CHUNK, framed_ready_len};
 
 const MAX_PENDING_WRITES: usize = 256;
 
@@ -33,6 +34,7 @@ pub struct PeerIo {
     queued_bytes: usize,
     outbound: VecDeque<QueuedWrite>,
     flushing: bool,
+    framed: bool,
 }
 
 struct QueuedWrite(Bytes, usize, bool);
@@ -60,8 +62,7 @@ impl PeerIo {
             || connection.transport != handshake.transport
             || connection.transport != transport.kind()
         {
-            let k = io::ErrorKind::InvalidInput;
-            return Err(io_err(k, "peer handshake and transport differ"));
+            return Err(io_err(io::ErrorKind::InvalidInput, "handshake mismatch"));
         }
         Ok(Self {
             connection,
@@ -74,7 +75,14 @@ impl PeerIo {
             queued_bytes: 0,
             outbound: VecDeque::new(),
             flushing: false,
+            framed: false,
         })
+    }
+
+    /// Coalesce partial reads on BitTorrent wire frame boundaries before notifying the reactor.
+    pub(crate) fn framed(mut self) -> Self {
+        self.framed = true;
+        self
     }
 
     pub fn start(self, tasks: &mut ReactorTasks<()>) -> io::Result<tokio::task::AbortHandle> {
@@ -89,7 +97,11 @@ impl PeerIo {
     }
 
     async fn pump(&mut self) -> io::Result<()> {
-        let (mut read_buf, peer) = (BytesMut::new(), self.connection.id);
+        let (mut read_buf, mut frame_rem, peer) = (BytesMut::new(), 0usize, self.connection.id);
+        if self.framed && !self.prefetched.is_empty() {
+            read_buf.extend_from_slice(&self.prefetched);
+            self.prefetched = Bytes::new();
+        }
         loop {
             if !self.prefetched.is_empty() && self.read_allowance != 0 {
                 let n = self.prefetched.len().min(self.read_allowance);
@@ -104,17 +116,27 @@ impl PeerIo {
                 }
                 self.command(cmd)?;
             }
+            if self.framed && !read_buf.is_empty() {
+                let ready = framed_ready_len(&read_buf, self.read_allowance, &mut frame_rem);
+                if ready != 0 {
+                    let bytes = read_buf.split_to(ready).freeze();
+                    self.read_allowance -= bytes.len();
+                    send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
+                    continue;
+                }
+            }
             let front = self.outbound.front().map(|e| match e.2 {
                 true => e.0.slice(..e.0.len().min(self.write_allowance)),
                 false => e.0.clone(),
             });
             let output = front.as_ref();
+            let framed = self.framed;
             tokio::select! {
                 command = self.channels.commands.recv() => match command {
                     None | Some(PeerIoCommand::Close) => return Ok(()),
                     Some(command) => self.command(command)?,
                 },
-                io = poll_fn(|cx| poll_progress(cx, &mut self.transport, &mut self.flushing, &mut read_buf, self.read_allowance, output, &mut self.crypto)) => {
+                io = poll_fn(|cx| poll_progress(cx, &mut self.transport, &mut self.flushing, (&mut read_buf, &mut frame_rem, framed), self.read_allowance, output, &mut self.crypto)) => {
                     match io? {
                         Progress::Read(bytes) => {
                             self.read_allowance -= bytes.len();
@@ -136,8 +158,7 @@ impl PeerIo {
         match command {
             PeerIoCommand::ReadAllowance(bytes) => self.read_allowance = bytes,
             PeerIoCommand::Bandwidth { read, write } => {
-                self.read_allowance = read;
-                self.write_allowance = write;
+                (self.read_allowance, self.write_allowance) = (read, write);
             }
             PeerIoCommand::Write {
                 mut data,
@@ -148,8 +169,7 @@ impl PeerIo {
                     || data.len() > UPLOAD_CREDIT_LIMIT - self.queued_bytes
                     || self.outbound.len() >= MAX_PENDING_WRITES
                 {
-                    let k = io::ErrorKind::WouldBlock;
-                    return Err(io_err(k, "peer output queue is full"));
+                    return Err(io_err(io::ErrorKind::WouldBlock, "peer output queue full"));
                 }
                 if !data.is_empty() {
                     if let HandshakeCrypto::Rc4(ciphers) = &mut self.crypto {
@@ -164,8 +184,7 @@ impl PeerIo {
                         let mut merged = BytesMut::with_capacity(back.0.len() + data.len());
                         merged.extend_from_slice(&back.0);
                         merged.extend_from_slice(&data);
-                        back.0 = merged.freeze();
-                        back.1 += upload_credit;
+                        (back.0, back.1) = (merged.freeze(), back.1 + upload_credit);
                     } else {
                         self.outbound
                             .push_back(QueuedWrite(data, upload_credit, is_piece));
@@ -203,7 +222,7 @@ fn poll_progress(
     cx: &mut Context<'_>,
     transport: &mut PeerTransport,
     flushing: &mut bool,
-    read_buf: &mut BytesMut,
+    (read_buf, frame_rem, framed): (&mut BytesMut, &mut usize, bool),
     read: usize,
     output: Option<&Bytes>,
     crypto: &mut HandshakeCrypto,
@@ -226,59 +245,44 @@ fn poll_progress(
         *flushing = transport.tcp_stream_mut().is_none();
         return Poll::Ready(Ok(Progress::Write(bytes)));
     }
-    let size = read.min(IO_CHUNK);
-    if size != 0 {
+    loop {
+        let chunk = if framed { READ_CHUNK } else { IO_CHUNK };
+        let size = read.saturating_sub(read_buf.len()).min(chunk);
+        if size == 0 {
+            return Poll::Pending;
+        }
         let start = read_buf.len();
         let ready = if let Some(stream) = transport.tcp_stream_mut() {
-            std::task::ready!(poll_tcp_burst(stream, cx, size, read_buf))?
+            std::task::ready!(poll_tcp_burst(stream, cx, size, read_buf, framed))?
         } else {
-            read_buf.reserve(IO_CHUNK);
+            if read_buf.capacity() - read_buf.len() < size {
+                read_buf.reserve(size);
+            }
             let mut reader = (&mut *transport).take(size as u64);
-            let fut = std::pin::pin!(reader.read_buf(read_buf));
-            std::task::ready!(fut.poll(cx))? != 0
+            std::task::ready!(std::pin::pin!(reader.read_buf(read_buf)).poll(cx))? != 0
         };
         if !ready {
-            return Poll::Ready(Ok(Progress::Eof));
+            return Poll::Ready(Ok(if read_buf.is_empty() {
+                Progress::Eof
+            } else {
+                Progress::Read(std::mem::take(read_buf).freeze())
+            }));
         }
         if let HandshakeCrypto::Rc4(ciphers) = crypto
             && let Some(slice) = read_buf.get_mut(start..)
         {
             ciphers.read.apply(slice);
         }
-        return Poll::Ready(Ok(Progress::Read(read_buf.split().freeze())));
-    }
-    Poll::Pending
-}
-
-fn poll_tcp_burst(
-    stream: &mut tokio::net::TcpStream,
-    cx: &mut Context<'_>,
-    limit: usize,
-    buf: &mut BytesMut,
-) -> Poll<io::Result<bool>> {
-    loop {
-        std::task::ready!(stream.poll_read_ready(cx))?;
-        buf.reserve(limit);
-        let mut eof = false;
-        while buf.len() < limit {
-            let rem = limit - buf.len();
-            let mut dst = (&mut *buf).limit(rem);
-            match stream.try_read_buf(&mut dst) {
-                Ok(0) => {
-                    eof = true;
-                    break;
-                }
-                Ok(_) => {}
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) => return Poll::Ready(Err(e)),
+        let bytes = if !framed {
+            std::mem::take(read_buf).freeze()
+        } else {
+            let n = framed_ready_len(read_buf, read, frame_rem);
+            if n == 0 {
+                continue;
             }
-        }
-        if !buf.is_empty() {
-            return Poll::Ready(Ok(true));
-        }
-        if eof {
-            return Poll::Ready(Ok(false));
-        }
+            read_buf.split_to(n).freeze()
+        };
+        return Poll::Ready(Ok(Progress::Read(bytes)));
     }
 }
 

@@ -1,7 +1,7 @@
 //! Piece selection for one peer: sequential order or tiered partial-first rarest-first.
 //! Memory stays O(MAX_CANDIDATES): full piece-space scan with bounded top-k selection.
 
-use std::collections::BinaryHeap;
+use std::collections::{BTreeSet, BinaryHeap};
 
 use tr_codec::bitfield::Bitfield;
 use tr_codec::geometry::BlockInfo;
@@ -16,6 +16,9 @@ pub(crate) struct SelectCtx<'a> {
     pub tiers: &'a [u8],
     pub checked: &'a Bitfield,
     pub completed: &'a Bitfield,
+    pub partial: Option<&'a BTreeSet<u32>>,
+    pub uniform_tier: bool,
+    pub uniform_rarity: bool,
     /// Start (cursor) for the rotating window when not sequential.
     pub start: u32,
     /// `Some(from)` selects strict ascending order starting at `from`.
@@ -55,22 +58,30 @@ pub(crate) fn select_pieces(ctx: &SelectCtx<'_>, swarm_count: impl Fn(usize) -> 
         return sequential(ctx, pieces, from % pieces, limit);
     }
     let start = ctx.start % pieces;
+    if ctx.uniform_tier
+        && ctx.uniform_rarity
+        && let Some(partial) = ctx.partial
+    {
+        return select_uniform(ctx, pieces, start, limit, partial);
+    }
     let mut heap: BinaryHeap<((u8, bool, u32, u32), u32)> = BinaryHeap::with_capacity(limit);
-    for n in 0..pieces {
-        let p = ((u64::from(start) + u64::from(n)) % u64::from(pieces)) as u32;
+    for (n, p) in (start..pieces).chain(0..start).enumerate() {
         if !eligible(ctx, p) {
             continue;
         }
         let tier = ctx.tiers.get(p as usize).copied().unwrap_or(1);
+        let partial = ctx
+            .partial
+            .map_or_else(|| is_partial(ctx, p), |set| set.contains(&p));
         // Sort ascending: higher tier first, partial first, rarest first, then rotation.
-        let rank = (2 - tier.min(2), !is_partial(ctx, p));
+        let rank = (2 - tier.min(2), !partial);
         if heap.len() == limit
             && let Some(&(worst, _)) = heap.peek()
             && rank > (worst.0, worst.1)
         {
             continue;
         }
-        let key = (rank.0, rank.1, swarm_count(p as usize), n);
+        let key = (rank.0, rank.1, swarm_count(p as usize), n as u32);
         if heap.len() < limit {
             heap.push((key, p));
         } else if let Some(mut top) = heap.peek_mut()
@@ -82,18 +93,60 @@ pub(crate) fn select_pieces(ctx: &SelectCtx<'_>, swarm_count: impl Fn(usize) -> 
     heap.into_sorted_vec().into_iter().map(|(_, p)| p).collect()
 }
 
+fn select_uniform(
+    ctx: &SelectCtx<'_>,
+    pieces: u32,
+    start: u32,
+    limit: usize,
+    partial: &BTreeSet<u32>,
+) -> Vec<u32> {
+    let mut out = Vec::with_capacity(limit);
+    if !partial.is_empty() {
+        let mut partials: Vec<(u32, u32)> = partial
+            .iter()
+            .copied()
+            .filter(|&p| p < pieces && eligible(ctx, p))
+            .map(|p| {
+                let dist = if p >= start {
+                    p - start
+                } else {
+                    pieces - start + p
+                };
+                (dist, p)
+            })
+            .collect();
+        partials.sort_unstable();
+        out.extend(partials.into_iter().take(limit).map(|(_, p)| p));
+        if out.len() >= limit {
+            return out;
+        }
+    }
+    for p in (start..pieces).chain(0..start) {
+        if eligible(ctx, p) && !partial.contains(&p) {
+            out.push(p);
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    out
+}
+
 fn sequential(ctx: &SelectCtx<'_>, pieces: u32, from: u32, limit: usize) -> Vec<u32> {
     let no_partials = ctx.completed.has_none() || ctx.completed.has_all();
     let (mut partial, mut rest) = (Vec::new(), Vec::new());
-    for n in 0..pieces {
+    for p in (from..pieces).chain(0..from) {
         if partial.len() >= limit || (no_partials && rest.len() >= limit) {
             break;
         }
-        let p = ((u64::from(from) + u64::from(n)) % u64::from(pieces)) as u32;
         if !eligible(ctx, p) {
             continue;
         }
-        if !no_partials && is_partial(ctx, p) {
+        let is_part = !no_partials
+            && ctx
+                .partial
+                .map_or_else(|| is_partial(ctx, p), |set| set.contains(&p));
+        if is_part {
             partial.push(p);
         } else if rest.len() < limit {
             rest.push(p);
@@ -131,6 +184,9 @@ mod tests {
             tiers: &tiers,
             checked: &checked,
             completed: &completed,
+            partial: None,
+            uniform_tier: false,
+            uniform_rarity: false,
             start: 0,
             sequential_from: None,
             limit: 4,
@@ -144,6 +200,40 @@ mod tests {
         };
         let seq_picked = select_pieces(&seq_ctx, |_| 1);
         assert_eq!(seq_picked, vec![4_600, 0, 1, 2]);
+
+        let uniform_tiers = vec![1u8; pieces];
+        let partial_set: BTreeSet<u32> = [4_600, 12].into_iter().collect();
+        let mut comp2 = completed.clone();
+        comp2.set(12 * 2, true);
+        for start in [0u32, 10, 4_599, 4_601] {
+            let slow = select_pieces(
+                &SelectCtx {
+                    tiers: &uniform_tiers,
+                    completed: &comp2,
+                    partial: None,
+                    uniform_tier: false,
+                    uniform_rarity: false,
+                    start,
+                    limit: 8,
+                    ..ctx
+                },
+                |_| 2,
+            );
+            let fast = select_pieces(
+                &SelectCtx {
+                    tiers: &uniform_tiers,
+                    completed: &comp2,
+                    partial: Some(&partial_set),
+                    uniform_tier: true,
+                    uniform_rarity: true,
+                    start,
+                    limit: 8,
+                    ..ctx
+                },
+                |_| 2,
+            );
+            assert_eq!(fast, slow, "mismatch at start={start}");
+        }
         Ok(())
     }
 }

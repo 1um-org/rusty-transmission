@@ -241,6 +241,24 @@ pub(super) fn stamp_written_files(
     profile: PrivacyProfile,
 ) -> Vec<(usize, FileStamp)> {
     const BLOCK_BYTES: u64 = BlockInfo::BLOCK_SIZE as u64;
+    if writes.is_empty() {
+        return Vec::new();
+    }
+    let stamp_one = |idx: usize, open_files: &mut OpenFiles| {
+        open_files
+            .get_cached(id, idx as u32, false)
+            .and_then(|fd| fd.as_file().metadata().ok())
+            .map(|m| FileStamp::from_meta(&m))
+            .or_else(|| {
+                ready
+                    .paths
+                    .get(idx)
+                    .and_then(|p| stat_stamp(root, p, profile))
+            })
+    };
+    if ready.file_pieces.file_count() == 1 {
+        return stamp_one(0, open_files).map_or_else(Vec::new, |s| vec![(0, s)]);
+    }
     let mut touched = std::collections::BTreeSet::new();
     for (blk, data) in writes {
         let (mut off, mut rem) = (u64::from(*blk) * BLOCK_BYTES, data.len());
@@ -266,17 +284,7 @@ pub(super) fn stamp_written_files(
     }
     let mut stamps = Vec::with_capacity(touched.len());
     for idx in touched {
-        let stamp = open_files
-            .get_cached(id, idx as u32, false)
-            .and_then(|fd| fd.as_file().metadata().ok())
-            .map(|m| FileStamp::from_meta(&m))
-            .or_else(|| {
-                ready
-                    .paths
-                    .get(idx)
-                    .and_then(|p| stat_stamp(root, p, profile))
-            });
-        if let Some(stamp) = stamp {
+        if let Some(stamp) = stamp_one(idx, open_files) {
             stamps.push((idx, stamp));
         }
     }

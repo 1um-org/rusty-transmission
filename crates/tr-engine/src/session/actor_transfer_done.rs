@@ -239,6 +239,7 @@ impl SessionActor {
     ) {
         let now = self.inbox.seams.clock.now_unix();
         self.work.pending_pieces.remove(&id);
+        self.network.dial.want_plans.remove(&id);
         let state = &mut self.inbox.state;
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();
         writes

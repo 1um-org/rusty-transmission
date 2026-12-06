@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use tr_codec::crypto::Sha1Hasher;
 
-const CAPACITY: usize = 256;
+const CAPACITY: usize = 512;
 
 type Key = (u64, u32);
 type Partial = (u64, Sha1Hasher);

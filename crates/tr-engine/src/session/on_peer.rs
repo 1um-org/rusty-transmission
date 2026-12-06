@@ -17,11 +17,8 @@ use crate::peer::io::{PeerIo, PeerTransport, account_io, grant_bandwidth};
 use crate::peer::mgr::PeerManager;
 use crate::peer::pex::PexPeerState;
 use crate::peer::wire::{
-    PeerWire, UploadCredit, WireEvent, WireOptions,
-    inbound::{Inbound, InboundFrame},
-    outbound::Outbound,
-    piece_io::PieceIo,
-    rates::PeerRates,
+    PeerWire, UploadCredit, WireEvent, WireOptions, inbound::Inbound, inbound::InboundFrame,
+    outbound::Outbound, piece_io::PieceIo, rates::PeerRates,
 };
 use crate::peer::{
     BlockRequest, PeerConnection, PeerConnectionId, PeerIoCommand, PeerIoEvent, PeerIoEventSender,
@@ -83,19 +80,15 @@ impl PeerBook {
     pub fn upload_credit_available(&self) -> usize {
         self.credit.available()
     }
-
     pub fn get(&self, id: PeerConnectionId) -> Option<&ActivePeer> {
         self.peers.get(&id)
     }
-
     pub fn torrent_peers(&self, id: TorrentId) -> &[PeerConnectionId] {
         self.by_torrent.get(&id).map_or(&[], Vec::as_slice)
     }
-
     pub fn active_torrents(&self) -> impl Iterator<Item = TorrentId> + '_ {
         self.by_torrent.keys().copied()
     }
-
     pub fn mailbox(&self, id: PeerConnectionId) -> Option<&PeerIoMailbox> {
         self.peers.get(&id).map(|peer| &peer.mailbox)
     }
@@ -115,17 +108,17 @@ impl PeerBook {
         blocklist: &Blocklist,
         tasks: (&mut ReactorTasks<()>, PeerIoEventSender),
     ) -> Result<PeerConnectionId, EngineError> {
-        let torrent = &entry.torrent;
-        let (t, hs) = (torrent, &handshake.torrent);
-        if hs.torrent != t.id
-            || hs.info_hash != t.info_hash
-            || t.state != TorrentState::Running
+        let (torrent, hs) = (&entry.torrent, &handshake.torrent);
+        if hs.torrent != torrent.id
+            || hs.info_hash != torrent.info_hash
+            || torrent.state != TorrentState::Running
             || entry.flags.is_deleting
         {
             return Err(io::Error::other("torrent is unavailable for this handshake").into());
         }
-        let limit = entry.resume.max_peers.map(usize::from);
-        control.manager.register_torrent(torrent.id, limit);
+        control
+            .manager
+            .register_torrent(torrent.id, entry.resume.max_peers.map(usize::from));
         let connection = control.manager.accept_connection(
             torrent.id,
             handshake.peer.socket_addr(),
@@ -135,26 +128,26 @@ impl PeerBook {
         )?;
         let (mailbox, channels) = peer_io_channels(tasks.1);
         let wire = PeerWire::new(private(entry), handshake.flags, 0);
-        let peer_id = handshake.peer_id;
-        let encrypted = matches!(handshake.crypto, HandshakeCrypto::Rc4(_));
-        let start = PeerIo::new(connection, transport, handshake, channels)
-            .and_then(|io| io.start(tasks.0));
-        let abort = match start {
-            Ok(abort) => abort,
-            Err(error) => {
+        let (peer_id, encrypted) = (
+            handshake.peer_id,
+            matches!(handshake.crypto, HandshakeCrypto::Rc4(_)),
+        );
+        let abort = PeerIo::new(connection, transport, handshake, channels)
+            .map(PeerIo::framed)
+            .and_then(|io| io.start(tasks.0))
+            .inspect_err(|_| {
                 control.manager.disconnect(connection.id);
-                return Err(error.into());
-            }
-        };
-        let torrent_key = TorrentKey::from(torrent.id);
+            })?;
         let bw = &mut *control.bandwidth;
+        let torrent_key = TorrentKey::from(torrent.id);
         if bw.torrent(torrent_key).is_none() {
             bw.put_torrent(torrent_key, TorrentBandwidth::default());
         }
         bw.set_peer_torrent(PeerKey(connection.id.0), torrent_key);
         let _ = grant_bandwidth(bw, connection.id, &mailbox, 64 * 1024, 0);
-        let has_meta = torrent.has_metadata();
-        let piece_count = has_meta.then_some(torrent.blocks.piece_count() as usize);
+        let pieces = torrent
+            .has_metadata()
+            .then_some(torrent.blocks.piece_count() as usize);
         self.peers.insert(
             connection.id,
             ActivePeer {
@@ -163,7 +156,7 @@ impl PeerBook {
                 client_name: identify_peer(&peer_id.0),
                 encrypted,
                 wire,
-                inbound: Inbound::new(piece_count),
+                inbound: Inbound::new(pieces),
                 pieces: PieceIo::new(torrent.blocks),
                 input: BytesMut::new(),
                 outbound: Outbound::new(connection.id),
@@ -176,8 +169,10 @@ impl PeerBook {
                 abort: Box::new(move || abort.abort()),
             },
         );
-        let list = self.by_torrent.entry(torrent.id).or_default();
-        list.push(connection.id);
+        self.by_torrent
+            .entry(torrent.id)
+            .or_default()
+            .push(connection.id);
         Ok(connection.id)
     }
 
@@ -215,30 +210,30 @@ impl PeerBook {
         account_io(control.bandwidth, &mut self.credit, &event, now_ms);
         let now = now_ms.max(0) as u64;
         let PeerIoEvent::Read { peer: id, bytes } = event else {
-            if let PeerIoEvent::Closed { peer, .. } = event {
-                self.disconnect(control, peer);
-            } else {
-                let peer = match event {
-                    PeerIoEvent::Written {
-                        peer,
-                        bytes,
-                        piece_bytes,
-                        ..
-                    } => {
-                        if let Some(a) = self.peers.get_mut(&peer) {
-                            a.bytes_to_peer = a.bytes_to_peer.saturating_add(bytes as u64);
-                            a.rates.upload.record(piece_bytes as u64, now);
-                        }
-                        Some(peer)
-                    }
-                    PeerIoEvent::UploadReleased { peer, .. } => Some(peer),
-                    _ => None,
-                };
-                if let Some(p) = peer
-                    && self.peers.get(&p).is_some_and(|a| !a.outbound.is_empty())
-                {
-                    self.flush(control, p, options, now);
+            let flush = match event {
+                PeerIoEvent::Closed { peer, .. } => {
+                    self.disconnect(control, peer);
+                    None
                 }
+                PeerIoEvent::Written {
+                    peer,
+                    bytes,
+                    piece_bytes,
+                    ..
+                } => {
+                    if let Some(a) = self.peers.get_mut(&peer) {
+                        a.bytes_to_peer = a.bytes_to_peer.saturating_add(bytes as u64);
+                        a.rates.upload.record(piece_bytes as u64, now);
+                    }
+                    Some(peer)
+                }
+                PeerIoEvent::UploadReleased { peer, .. } => Some(peer),
+                PeerIoEvent::Read { .. } => None,
+            };
+            if let Some(p) = flush
+                && self.peers.get(&p).is_some_and(|a| !a.outbound.is_empty())
+            {
+                self.flush(control, p, options, now);
             }
             return Ok(Vec::new());
         };
@@ -247,28 +242,35 @@ impl PeerBook {
         };
         peer.bytes_to_client = peer.bytes_to_client.saturating_add(bytes.len() as u64);
         peer.rates.download.record(bytes.len() as u64, now);
-        if peer.input.is_empty() {
-            match bytes.try_into_mut() {
-                Ok(buf) => peer.input = buf,
-                Err(b) => peer.input.extend_from_slice(&b),
-            }
-        } else {
-            peer.input.extend_from_slice(&bytes);
-        }
         let mut events = Vec::new();
         let res = (|| -> Result<(), EngineError> {
+            let mut direct = if peer.input.is_empty() {
+                Some(bytes)
+            } else {
+                peer.input.extend_from_slice(&bytes);
+                None
+            };
+            let (inb, w) = (&mut peer.inbound, &mut peer.wire);
             loop {
-                match peer
-                    .inbound
-                    .receive(&mut peer.wire, &mut peer.input, options, now)?
-                {
-                    InboundFrame::Incomplete => return Ok(()),
+                let frame = match direct.as_mut() {
+                    Some(b) => inb.receive_bytes(w, b, options, now)?,
+                    None => inb.receive(w, &mut peer.input, options, now)?,
+                };
+                match frame {
+                    InboundFrame::Incomplete => {
+                        if let Some(rem) = direct
+                            && !rem.is_empty()
+                        {
+                            peer.input.extend_from_slice(&rem);
+                        }
+                        return Ok(());
+                    }
                     InboundFrame::Ignored => {}
                     InboundFrame::Event(event) => events.push(event),
                     InboundFrame::RejectMetadata(piece) => {
-                        if let Some(r) = peer.wire.encode_metadata(UtMetadata::Reject { piece })? {
-                            let out = &mut peer.outbound;
-                            out.enqueue_extension(&peer.wire, &mut self.credit, options, &r)?;
+                        if let Some(r) = w.encode_metadata(UtMetadata::Reject { piece })? {
+                            let o = &mut peer.outbound;
+                            o.enqueue_extension(w, &mut self.credit, options, &r)?;
                         }
                     }
                 }
@@ -278,9 +280,11 @@ impl PeerBook {
             self.disconnect(control, id);
             return Err(error);
         }
-        if peer.input.is_empty() {
+        if peer.input.is_empty() && peer.input.capacity() != 0 {
             peer.input = BytesMut::new();
-        } else if peer.input.len() <= 256 {
+        } else if peer.input.capacity() > 64 * 1024
+            || (!peer.input.is_empty() && peer.input.len() <= 256)
+        {
             peer.input = BytesMut::from(peer.input.as_ref());
         }
         if !peer.outbound.is_empty() {

@@ -43,7 +43,7 @@ impl SessionActor {
                 }
             }
             if self.work.disk_flush.is_none() {
-                self.work.disk_flush = Some(Instant::now() + Duration::from_millis(25));
+                self.work.disk_flush = Some(Instant::now() + Duration::from_millis(50));
             }
         }
         self.flush_wire_disk_if_needed(false);
@@ -66,7 +66,7 @@ impl SessionActor {
             active.is_some_and(|(v, _)| self.inbox.state.cache.has_torrent_blocks(v.0));
         if (!self.work.pending_pieces.is_empty() || verify_cached) && self.work.disk_flush.is_none()
         {
-            self.work.disk_flush = Some(Instant::now() + Duration::from_millis(25));
+            self.work.disk_flush = Some(Instant::now() + Duration::from_millis(50));
         }
     }
 
@@ -245,6 +245,7 @@ impl SessionActor {
             t,
         );
         if let Some((id, p)) = out {
+            self.network.dial.want_plans.remove(&id);
             let _ = self.stage_pieces(id, p);
             self.touch_view();
         }

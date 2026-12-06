@@ -28,7 +28,6 @@ pub(in crate::session) enum AddSource {
         url: String,
         cookies: Option<String>,
     },
-    Path(PathBuf),
 }
 
 pub(in crate::session) fn prepare_add(
@@ -93,7 +92,7 @@ pub(in crate::session) fn prepare_add(
             } else {
                 std::path::absolute(path)?
             };
-            AddSource::Path(path)
+            AddSource::Metainfo(super::read_metainfo_path(config, &path)?)
         }
     } else if let Some(encoded) = args.get("metainfo").and_then(Value::as_str) {
         AddSource::Metainfo(base64_decode_capped(encoded, MAX_METAINFO_BYTES)?)

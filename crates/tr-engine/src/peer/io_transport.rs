@@ -5,7 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use bytes::Bytes;
+use bytes::{BufMut as _, Bytes, BytesMut};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
@@ -24,6 +24,94 @@ mod io_utp;
 use io_utp::UtpIo;
 
 pub(super) const IO_CHUNK: usize = 64 * 1024;
+pub(crate) const READ_CHUNK: usize = 32 * 1024;
+pub(super) const READ_SLAB: usize = 38 * 1024;
+pub(super) const READ_LOW_WATER: usize = 17 * 1024;
+
+/// Prefix length of complete BitTorrent wire frames ready to dispatch from `buf`.
+/// Oversized (`> READ_CHUNK`) and allowance-capped frames stream while `frame_rem` keeps alignment.
+pub(crate) fn framed_ready_len(buf: &[u8], read_allowance: usize, frame_rem: &mut usize) -> usize {
+    let cap = buf.len().min(read_allowance);
+    if cap == 0 {
+        return 0;
+    }
+    let mut pos = 0usize;
+    if *frame_rem > 0 {
+        let take = (*frame_rem).min(cap);
+        pos += take;
+        *frame_rem -= take;
+        if *frame_rem > 0 {
+            return pos;
+        }
+    }
+    while pos + 4 <= cap {
+        let Some((head, _)) = buf.get(pos..cap).and_then(<[u8]>::split_first_chunk::<4>) else {
+            break;
+        };
+        let len = u32::from_be_bytes(*head) as usize;
+        let Some(total) = len.checked_add(4) else {
+            return cap;
+        };
+        if total <= cap - pos {
+            pos += total;
+        } else if len > READ_CHUNK || (pos == 0 && cap >= read_allowance) {
+            *frame_rem = total - (cap - pos);
+            return cap;
+        } else {
+            break;
+        }
+    }
+    pos
+}
+
+pub(super) fn poll_tcp_burst(
+    stream: &mut TcpStream,
+    cx: &mut Context<'_>,
+    limit: usize,
+    buf: &mut BytesMut,
+    framed: bool,
+) -> Poll<io::Result<bool>> {
+    loop {
+        std::task::ready!(stream.poll_read_ready(cx))?;
+        let before = buf.len();
+        if framed {
+            if buf.capacity() - before < READ_LOW_WATER {
+                buf.reserve(READ_SLAB.saturating_sub(before).max(READ_LOW_WATER));
+            }
+        } else {
+            buf.reserve(limit);
+        }
+        let cap = if framed {
+            (buf.capacity() - before).min(limit)
+        } else {
+            limit
+        };
+        let target = before + cap;
+        let mut eof = false;
+        while buf.len() < target {
+            let rem = target - buf.len();
+            let mut dst = (&mut *buf).limit(rem);
+            match stream.try_read_buf(&mut dst) {
+                Ok(0) => {
+                    eof = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) => return Poll::Ready(Err(e)),
+            }
+        }
+        if buf.len() > before {
+            return Poll::Ready(Ok(true));
+        }
+        if !framed {
+            *buf = BytesMut::new();
+        }
+        if eof {
+            return Poll::Ready(Ok(false));
+        }
+    }
+}
 
 pub struct PeerTransport(Transport);
 

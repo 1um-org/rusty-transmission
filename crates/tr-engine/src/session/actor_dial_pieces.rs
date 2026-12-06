@@ -1,8 +1,9 @@
 //! Piece-level wanted/have views used by the peer wire (no per-block scans).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use tr_codec::bitfield::Bitfield;
+use tr_codec::geometry::BlockInfo;
 
 use crate::torrent::TorrentId;
 use crate::torrent::state::TorrentEntry;
@@ -39,6 +40,8 @@ pub(crate) struct WantPlan {
     pub(crate) wanted: Bitfield,
     /// Per piece: 2 = High, 1 = Normal, 0 = Low (max over wanted overlapping files).
     pub(crate) tiers: Vec<u8>,
+    pub(crate) uniform_tier: bool,
+    pub(crate) partial: BTreeSet<u32>,
     pub(crate) wanted_blocks: u64,
 }
 
@@ -75,17 +78,63 @@ fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
             }
         }
     }
-    let mut wanted_blocks = 0u64;
+    let (mut wanted_blocks, mut first_tier, mut uniform_tier) = (0u64, None::<u8>, true);
+    let mut partial = BTreeSet::new();
+    let scan_partial = !torrent.completed_blocks.has_none() && !torrent.completed_blocks.has_all();
     for p in (0..pieces).filter(|&p| wanted.test(p)) {
+        let tier = tiers.get(p).copied().unwrap_or(1);
+        match first_tier {
+            None => first_tier = Some(tier),
+            Some(first) if first != tier => uniform_tier = false,
+            _ => {}
+        }
         let span = torrent.blocks.block_span_for_piece(p as u32);
-        wanted_blocks += u64::from(span.end.saturating_sub(span.begin));
+        let len = span.end.saturating_sub(span.begin);
+        wanted_blocks += u64::from(len);
+        if scan_partial && !torrent.checked_pieces.test(p) {
+            let done = torrent
+                .completed_blocks
+                .count_range(span.begin as usize, span.end as usize);
+            if done > 0 && done < len as usize {
+                partial.insert(p as u32);
+            }
+        }
     }
     WantPlan {
         key,
         pieces,
         wanted,
         tiers,
+        uniform_tier,
+        partial,
         wanted_blocks,
+    }
+}
+
+pub(crate) fn note_block(
+    plans: &mut BTreeMap<TorrentId, WantPlan>,
+    id: TorrentId,
+    blocks: BlockInfo,
+    block: u32,
+    completed: &[u32],
+) {
+    let Some(plan) = plans.get_mut(&id) else {
+        return;
+    };
+    let first = blocks.block_loc(block).piece;
+    let last = blocks.block_last_loc(block).piece;
+    for p in first..=last {
+        if completed.contains(&p) {
+            plan.partial.remove(&p);
+        } else {
+            plan.partial.insert(p);
+        }
+    }
+}
+
+pub(crate) fn clear_partial(plans: &mut BTreeMap<TorrentId, WantPlan>, id: TorrentId, piece: u32) {
+    if let Some(plan) = plans.get_mut(&id) {
+        plan.partial.remove(&piece);
     }
 }
 

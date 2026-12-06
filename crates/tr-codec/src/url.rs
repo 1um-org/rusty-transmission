@@ -152,7 +152,7 @@ impl Url {
     }
 
     pub fn parse_tracker(url: &str) -> Result<Self, CodecError> {
-        let parsed = Self::parse_endpoint(url)?;
+        let parsed = Self::parse(url)?;
         if parsed.host.is_empty() || !matches!(parsed.scheme.as_str(), "http" | "https" | "udp") {
             return Err(inv("invalid tracker URL"));
         }
@@ -175,7 +175,8 @@ pub fn is_valid(url: &str) -> bool {
 }
 
 pub fn is_valid_tracker(url: &str) -> bool {
-    Url::parse_tracker(url).is_ok()
+    Url::parse_endpoint(url)
+        .is_ok_and(|u| !u.host.is_empty() && matches!(u.scheme.as_str(), "http" | "https" | "udp"))
 }
 
 pub fn tracker_log_name(url: &str) -> String {

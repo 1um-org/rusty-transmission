@@ -92,3 +92,44 @@ impl PreparedAdd {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seams::PrivacyProfile;
+    use tr_codec::metainfo::{MakemetaInput, makemeta};
+
+    #[test]
+    fn write_state_nosync_persists_valid_torrent_and_reloads()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let root = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-add-persist-{}-{nanos}", std::process::id()));
+        std::fs::create_dir(&root)?;
+        let res = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let dir = ConfinedDir::open_root(&root, PrivacyProfile::UpstreamCompat)?;
+            let bytes = makemeta(&MakemetaInput {
+                name: "sample",
+                files: &[("sample", 16_384)],
+                piece_size: 16_384,
+                piece_hashes: &[[7u8; 20]],
+                ..MakemetaInput::default()
+            })?;
+            let meta = parse_torrent(&bytes)?;
+            let hash = meta.info_hash.ok_or("missing hash")?;
+            let name = format!("{}.torrent", hash.to_hex());
+            crate::disk::lock::write_state_nosync(&dir, &name, &bytes)?;
+            dir.sync_dir()?;
+            let reread = std::fs::read(root.join(&name))?;
+            assert_eq!(reread, bytes);
+            assert_eq!(parse_torrent(&reread)?.info_hash, Some(hash));
+            assert!(!root.join(format!("{name}.tmp")).exists());
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&root);
+        res
+    }
+}

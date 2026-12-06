@@ -3,7 +3,6 @@
 use std::io;
 use std::net::SocketAddr;
 use tr_codec::PeerId;
-use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
@@ -15,7 +14,6 @@ use crate::torrent::magnet_dl::MagnetDownload;
 #[path = "actor_wire_choke.rs"]
 mod actor_wire_choke;
 
-use super::actor_commands::object;
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
@@ -26,6 +24,7 @@ impl SessionActor {
         event: WireEvent,
         options: WireOptions,
         now: u64,
+        now_unix: i64,
     ) -> Result<(), EngineError> {
         if let WireEvent::MetadataData {
             piece,
@@ -67,9 +66,13 @@ impl SessionActor {
             pool: &mut state.blocks,
         };
         let blamed = match &event {
-            WireEvent::Piece { piece, .. } => Some(*piece),
+            WireEvent::Piece { piece, offset, .. } => Some((*piece, *offset)),
             _ => None,
         };
+        let block_info = blamed.map(|(p, off)| {
+            let g = entry.torrent.blocks;
+            (g, g.piece_loc(p, off, 0).block)
+        });
         let before_dl = entry.resume.downloaded.unwrap_or_default();
         let applied = self.network.book.apply_wire(
             &mut control,
@@ -78,10 +81,9 @@ impl SessionActor {
             WireInput {
                 entry: &mut *entry,
                 storage,
-
                 blocklist: &state.blocklist,
                 torrent_dir: &state.dirs.torrents,
-                now_unix: self.inbox.seams.clock.now_unix(),
+                now_unix,
             },
             options,
             now,
@@ -93,9 +95,6 @@ impl SessionActor {
             .saturating_sub(before_dl);
         if delta_dl > 0 {
             state.stats.add_downloaded(delta_dl);
-            entry
-                .torrent
-                .mark_changed(self.inbox.seams.clock.now_unix());
         }
         let applied = match applied {
             Ok(applied) => applied,
@@ -113,8 +112,23 @@ impl SessionActor {
                 return Ok(());
             }
         };
-        if let (Some(piece), true) = (blamed, delta_dl > 0) {
-            self.work.record_piece_peer(torrent, piece, peer);
+        if delta_dl > 0 {
+            if let Some((piece, _)) = blamed {
+                self.work.record_piece_peer(torrent, piece, peer);
+            }
+            if let Some((g, blk)) = block_info {
+                let done = match &applied {
+                    PeerAction::CheckPieces(pieces) => pieces.as_slice(),
+                    _ => &[],
+                };
+                super::actor_dial::note_block(
+                    &mut self.network.dial.want_plans,
+                    torrent,
+                    g,
+                    blk,
+                    done,
+                );
+            }
         }
         match applied {
             PeerAction::AvailabilityChanged => self.sync_peer_interest(peer, torrent, options, now),
@@ -143,17 +157,18 @@ impl SessionActor {
     pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
         let options = self.wire_options();
         let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        if let Err(error) = self.on_peer_event(first, options, now) {
+        let now_unix = self.inbox.seams.clock.now_unix();
+        if let Err(error) = self.on_peer_event(first, options, now, now_unix) {
             log::debug!("Peer event dropped: {error}");
         }
-        for _ in 0..15 {
+        for _ in 0..31 {
             if self.work.closing {
                 break;
             }
             let Ok(event) = self.network.peers.try_recv() else {
                 break;
             };
-            if let Err(error) = self.on_peer_event(event, options, now) {
+            if let Err(error) = self.on_peer_event(event, options, now, now_unix) {
                 log::debug!("Peer event dropped: {error}");
             }
         }
@@ -166,6 +181,7 @@ impl SessionActor {
         event: PeerIoEvent,
         o: WireOptions,
         now: i64,
+        now_unix: i64,
     ) -> Result<(), EngineError> {
         let is_read = matches!(&event, PeerIoEvent::Read { .. });
         let (peer, drained, piece_bytes) = match &event {
@@ -205,22 +221,30 @@ impl SessionActor {
             if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
-                entry.resume.activity_date = Some(self.inbox.seams.clock.now_unix());
+                entry.resume.activity_date = Some(now_unix);
                 entry.flags.touch_activity_mono(now.max(0) as u64);
                 entry.flags.mark_dirty(&mut entry.torrent);
-                entry
-                    .torrent
-                    .mark_changed(self.inbox.seams.clock.now_unix());
+                entry.torrent.mark_changed(now_unix);
             }
         }
         if self.network.book.get(peer).is_none() {
             self.disconnect(peer);
             return Ok(());
         }
+        let mut need_refill = false;
         if let Ok(events) = events {
             let ms = now.max(0) as u64;
             for event in events {
-                if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms) {
+                need_refill |= matches!(
+                    event,
+                    WireEvent::Piece { .. }
+                        | WireEvent::Choke(false)
+                        | WireEvent::Have(_)
+                        | WireEvent::HaveAll
+                        | WireEvent::Bitfield(_)
+                        | WireEvent::Reject(_)
+                );
+                if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
                     if crate::disk::cache::is_backpressure(&error) {
                         self.work.pool_throttled = true;
                         self.flush_wire_disk_if_needed(true);
@@ -233,7 +257,7 @@ impl SessionActor {
                 }
             }
         }
-        if is_read {
+        if is_read && need_refill {
             self.refill_peer(peer, torrent, o, now.max(0) as u64);
         }
         if drained {
@@ -269,31 +293,4 @@ pub(super) fn make_peer_id(rng: &mut crate::seams::RngMode) -> io::Result<PeerId
     let mut bytes = [0; 12];
     rng.fill_bytes(&mut bytes)?;
     Ok(PeerId::from_random_bytes(PeerId::TR4140_PREFIX, bytes))
-}
-
-impl super::SessionActor {
-    pub(super) fn magnet_duplicate(&self, args: &Value) -> Option<Result<Value, EngineError>> {
-        let url = args.get("filename")?.as_str()?;
-        if !url.starts_with("magnet:") {
-            return None;
-        }
-        let parsed = tr_codec::metainfo::magnet::parse_magnet(url).ok()?;
-        let hash = parsed.info_hash?;
-        let (t, m) = (&self.inbox.state.torrents, &self.inbox.state.magnets);
-        let Some(entry) = t.id_by_hash(&hash).and_then(|id| t.torrents.get(&id)) else {
-            let pending = self.work.pending_adds.contains(&hash);
-            return pending.then(|| Err(super::busy("torrent add already pending")));
-        };
-        let stored = entry.resume.name.clone();
-        let name = stored.or_else(|| m.get(&hash).map(|m| m.name.clone()));
-        let name = name.filter(|n| !n.is_empty());
-        let id = u32::try_from(entry.torrent.id.0).map_or(Value::Null, Value::from);
-        let (hex, name) = (hash.to_hex(), name.unwrap_or_else(|| hash.to_hex()));
-        let info = object([
-            ("id", id),
-            ("name", Value::from(name)),
-            ("hash_string", Value::from(hex)),
-        ]);
-        Some(Ok(object([("torrent_duplicate", info)])))
-    }
 }

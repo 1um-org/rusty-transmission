@@ -175,6 +175,7 @@ impl SessionActor {
 
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
+        self.network.dial.want_plans.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
             self.work.torrent_jobs.remove(&id);

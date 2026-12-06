@@ -47,10 +47,6 @@ impl SessionActor {
                 let (url, cookies) = (url.clone(), cookies.clone());
                 self.add_from_url(request, url, cookies, reply);
             }
-            AddSource::Path(path) => {
-                let path = path.clone();
-                self.add_from_path(request, path, reply);
-            }
             AddSource::Metainfo(_) | AddSource::Magnet(_) => {
                 self.complete_add(request, reply, None)
             }
@@ -227,6 +223,9 @@ impl SessionActor {
 
     pub(super) fn finish_torrent_disk(&mut self, done: DiskDone) {
         self.work.torrent_jobs.retain(|id| !done.ids.contains(id));
+        for &id in &done.ids {
+            self.network.dial.want_plans.remove(&id);
+        }
         match done.result {
             Ok(commit) => self.with_torrents(done.reply, commit),
             Err(error) => {
@@ -282,7 +281,9 @@ impl SessionActor {
             committed = out.is_ok();
             out
         });
-        if !committed {
+        if committed {
+            self.flush_due_announces();
+        } else {
             PreparedAdd::rollback_unlink(&mut self.work.disk, rollback);
         }
     }

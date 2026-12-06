@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::disk::{ConfinedDir, lock::write_state_atomic};
+use crate::disk::{ConfinedDir, lock::write_state_nosync};
 use crate::error::{EngineError, TorrentError};
 use crate::session::{scripts, settings};
 use crate::torrent::TorrentState;
@@ -57,7 +57,7 @@ impl PreparedAdd {
         } else {
             std::mem::take(&mut self.bytes)
         };
-        write_state_atomic(&self.dir, &filename, &bytes, false)?;
+        write_state_nosync(&self.dir, &filename, &bytes)?;
         Ok(self)
     }
 }
@@ -75,7 +75,6 @@ impl TorrentCommands<'_> {
         } = request;
         let (bytes, magnet) = match source {
             AddSource::Metainfo(bytes) => (bytes, None),
-            AddSource::Path(_) => return Err(invalid("torrent path was not read")),
             AddSource::Magnet(magnet) => (Vec::new(), Some(magnet)),
             AddSource::Url { .. } => return Err(invalid("torrent URL was not fetched")),
         };

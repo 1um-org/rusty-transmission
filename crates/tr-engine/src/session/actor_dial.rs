@@ -24,9 +24,8 @@ mod actor_dial_pieces;
 mod actor_dial_refill;
 #[path = "actor_dial_select.rs"]
 mod actor_dial_select;
-pub(super) use actor_dial_pieces::WantPlan;
-pub(super) use actor_dial_pieces::wanted_pieces;
 use actor_dial_pieces::wants_more;
+pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces};
 
 pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
@@ -45,7 +44,7 @@ impl SessionActor {
         let pick = self
             .network
             .manager
-            .next_dial_candidates(now, 8, 30, &state.blocklist);
+            .next_dial_candidates(now, 8, 5, &state.blocklist);
         let (utp_ok, tcp_ok, utp_first) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();

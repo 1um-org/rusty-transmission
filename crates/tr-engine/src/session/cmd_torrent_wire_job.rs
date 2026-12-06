@@ -31,7 +31,7 @@ pub(in crate::session) struct DiskWorker {
 impl DiskWorker {
     pub(in crate::session) fn new() -> Self {
         Self {
-            files: OpenFiles::with_limit(56),
+            files: OpenFiles::with_limit(104),
             dirs: BTreeMap::new(),
             write_buf: Vec::new(),
             hashes: HashPrefixCache::new(),

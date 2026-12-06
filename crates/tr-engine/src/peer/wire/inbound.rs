@@ -67,12 +67,33 @@ impl Inbound {
 
     pub fn receive(
         &mut self,
+        w: &mut PeerWire,
+        i: &mut BytesMut,
+        o: WireOptions,
+        ms: u64,
+    ) -> Result<InboundFrame, CodecError> {
+        self.receive_buf(w, i, o, ms)
+    }
+
+    pub fn receive_bytes(
+        &mut self,
+        w: &mut PeerWire,
+        i: &mut Bytes,
+        o: WireOptions,
+        ms: u64,
+    ) -> Result<InboundFrame, CodecError> {
+        self.receive_buf(w, i, o, ms)
+    }
+
+    fn receive_buf<B: FrameBuf>(
+        &mut self,
         wire: &mut PeerWire,
-        input: &mut BytesMut,
+        input: &mut B,
         options: WireOptions,
         now_ms: u64,
     ) -> Result<InboundFrame, CodecError> {
-        if let Some((prefix, _)) = input.split_first_chunk::<4>() {
+        let raw = input.as_ref();
+        if let Some((prefix, _)) = raw.split_first_chunk::<4>() {
             let length = u32::from_be_bytes(*prefix) as usize;
             let limit = self.piece_count.map_or(MAX_LTEP_FRAME_LEN, |count| {
                 MAX_LTEP_FRAME_LEN.max(count.div_ceil(8) + 1)
@@ -81,7 +102,7 @@ impl Inbound {
                 return Err(CodecError::TooLarge { max: limit });
             }
         }
-        let Some((msg, consumed)) = decode_frame(input, self.piece_count)? else {
+        let Some((msg, consumed)) = decode_frame(raw, self.piece_count)? else {
             return Ok(InboundFrame::Incomplete);
         };
         if !wire.remote_flags.fext
@@ -103,19 +124,19 @@ impl Inbound {
                 availability.set_raw(bits)?;
                 self.availability = availability;
                 self.early_haves.clear();
-                InboundFrame::Event(WireEvent::Bitfield(take_tail(input, consumed, 5)))
+                InboundFrame::Event(WireEvent::Bitfield(input.take_tail(consumed, 5)))
             }
             BtMsg::Piece { index, offset, .. } => InboundFrame::Event(WireEvent::Piece {
                 piece: index,
                 offset,
-                bytes: take_tail(input, consumed, 13),
+                bytes: input.take_tail(consumed, 13),
             }),
             BtMsg::Ltep { ext_id, .. } => {
-                wire.receive_ltep(ext_id, take_tail(input, consumed, 6), options)?
+                wire.receive_ltep(ext_id, input.take_tail(consumed, 6), options)?
             }
             msg => {
                 let event = self.apply(wire, msg, options)?;
-                input.advance(consumed);
+                input.skip(consumed);
                 event.map_or(InboundFrame::Ignored, InboundFrame::Event)
             }
         };
@@ -153,21 +174,18 @@ impl Inbound {
                 }
                 WireEvent::Have(piece)
             }
-            BtMsg::FextHaveAll => {
+            BtMsg::FextHaveAll | BtMsg::FextHaveNone => {
                 if self.piece_count.is_none() {
                     self.availability = Bitfield::default();
                 }
-                self.availability.set_has_all();
                 self.early_haves.clear();
-                WireEvent::HaveAll
-            }
-            BtMsg::FextHaveNone => {
-                if self.piece_count.is_none() {
-                    self.availability = Bitfield::default();
+                if matches!(msg, BtMsg::FextHaveAll) {
+                    self.availability.set_has_all();
+                    WireEvent::HaveAll
+                } else {
+                    self.availability.set_has_none();
+                    WireEvent::HaveNone
                 }
-                self.availability.set_has_none();
-                self.early_haves.clear();
-                WireEvent::HaveNone
             }
             BtMsg::FextSuggest(piece) => WireEvent::Suggest(piece),
             BtMsg::FextAllowedFast(piece) => WireEvent::AllowedFast(piece),
@@ -175,29 +193,17 @@ impl Inbound {
                 index,
                 offset,
                 length,
-            } => WireEvent::Request(BlockRequest {
-                piece: index,
-                offset,
-                length,
-            }),
+            } => WireEvent::Request(req(index, offset, length)),
             BtMsg::Cancel {
                 index,
                 offset,
                 length,
-            } => WireEvent::Cancel(BlockRequest {
-                piece: index,
-                offset,
-                length,
-            }),
+            } => WireEvent::Cancel(req(index, offset, length)),
             BtMsg::FextReject {
                 index,
                 offset,
                 length,
-            } => WireEvent::Reject(BlockRequest {
-                piece: index,
-                offset,
-                length,
-            }),
+            } => WireEvent::Reject(req(index, offset, length)),
             BtMsg::DhtPort(port) => {
                 return Ok(if wire.allows_dht(options.dht_enabled) {
                     Port::new(port).ok().map(WireEvent::DhtPort)
@@ -213,11 +219,39 @@ impl Inbound {
     }
 }
 
-/// Prefix sizes are fixed by the codec and the complete frame was validated before slicing.
-fn take_tail(input: &mut BytesMut, consumed: usize, prefix: usize) -> Bytes {
-    let mut frame = input.split_to(consumed);
-    frame.advance(prefix);
-    frame.freeze()
+trait FrameBuf: AsRef<[u8]> {
+    fn take_tail(&mut self, consumed: usize, prefix: usize) -> Bytes;
+    fn skip(&mut self, consumed: usize);
+}
+
+impl FrameBuf for BytesMut {
+    fn take_tail(&mut self, consumed: usize, prefix: usize) -> Bytes {
+        let mut frame = self.split_to(consumed);
+        frame.advance(prefix);
+        frame.freeze()
+    }
+    fn skip(&mut self, consumed: usize) {
+        self.advance(consumed);
+    }
+}
+
+impl FrameBuf for Bytes {
+    fn take_tail(&mut self, consumed: usize, prefix: usize) -> Bytes {
+        let mut frame = self.split_to(consumed);
+        frame.advance(prefix);
+        frame
+    }
+    fn skip(&mut self, consumed: usize) {
+        self.advance(consumed);
+    }
+}
+
+fn req(piece: u32, offset: u32, length: u32) -> BlockRequest {
+    BlockRequest {
+        piece,
+        offset,
+        length,
+    }
 }
 
 fn invalid(message: &str) -> CodecError {
@@ -242,24 +276,17 @@ mod tests {
 
     #[test]
     fn upload_only_via_ltep_handshake_receive() -> Result<(), CodecError> {
-        use tr_codec::wire::handshake_frame::BtHandshakeFlags;
-        let flags = BtHandshakeFlags {
-            dht: false,
+        let flags = tr_codec::wire::handshake_frame::BtHandshakeFlags {
             ltep: true,
-            fext: false,
+            ..Default::default()
         };
-        let mut wire = PeerWire::new(false, flags, 0);
-        let mut inbound = Inbound::new(None);
+        let (mut wire, mut inbound) = (PeerWire::new(false, flags, 0), Inbound::new(None));
         let payload = b"d1:md11:ut_metadatai9ee11:upload_onlyi1ee";
         let mut input = BytesMut::new();
         input.extend_from_slice(&((payload.len() + 2) as u32).to_be_bytes());
         input.extend_from_slice(&[20, 0]);
         input.extend_from_slice(payload);
-        let options = WireOptions {
-            dht_enabled: false,
-            pex_enabled: false,
-        };
-        let frame = inbound.receive(&mut wire, &mut input, options, 5)?;
+        let frame = inbound.receive(&mut wire, &mut input, WireOptions::default(), 5)?;
         assert!(matches!(
             frame,
             InboundFrame::Event(WireEvent::ExtensionHandshake(ref hs)) if hs.upload_only == Some(true)

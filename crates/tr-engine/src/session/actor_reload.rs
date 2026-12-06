@@ -185,6 +185,11 @@ impl SessionActor {
 
     pub(super) fn commit_piece(&mut self, checked: CheckedPiece) {
         let culprit = self.work.take_piece_blame(checked.id, checked.piece);
+        super::actor_dial::clear_partial(
+            &mut self.network.dial.want_plans,
+            checked.id,
+            checked.piece,
+        );
         let now = self.inbox.seams.clock.now_unix();
         let options = self.wire_options();
         let ms = self.now_utp();

@@ -190,13 +190,15 @@ pub fn scrape_url(url: &str, hashes: &[InfoHash]) -> Result<String, EngineError>
 }
 
 fn query_base(url: &str) -> Result<(String, char), EngineError> {
-    let parsed = Url::parse_tracker(url)?;
-    if !matches!(parsed.scheme.as_str(), "http" | "https") {
+    let parsed = Url::parse_endpoint(url)?;
+    if parsed.host.is_empty() || !matches!(parsed.scheme.as_str(), "http" | "https" | "udp") {
+        return Err(invalid("invalid tracker URL").into());
+    }
+    if parsed.scheme == "udp" {
         return Err(EngineError::InvalidUrl("expected an HTTP tracker".into()));
     }
     let base = parsed.full.split('#').next().unwrap_or_default();
-    let delimiter = if base.contains('?') { '&' } else { '?' };
-    Ok((base.to_owned(), delimiter))
+    Ok((base.to_owned(), if base.contains('?') { '&' } else { '?' }))
 }
 
 pub fn parse_announce(bytes: &[u8], ipv6_enabled: bool) -> Result<AnnounceResponse, CodecError> {

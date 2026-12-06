@@ -199,3 +199,24 @@ fn tracker_stat(tracker: &TrackerTierStats) -> Value {
 pub(in crate::view) fn announce_entries(list: Option<&AnnounceList>) -> &[AnnounceEntry] {
     list.map_or(&[], AnnounceList::entries)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracker_views_populate_sitename() {
+        let list =
+            AnnounceList::from_tiers(&[vec!["http://tracker.example.com:80/announce".to_owned()]]);
+        let t = trackers(list.entries());
+        assert_eq!(
+            t.pointer("/0/sitename").and_then(Value::as_str),
+            Some("example")
+        );
+        let ts = tracker_stats(list.entries(), &[]);
+        assert_eq!(
+            ts.pointer("/0/sitename").and_then(Value::as_str),
+            Some("example")
+        );
+    }
+}

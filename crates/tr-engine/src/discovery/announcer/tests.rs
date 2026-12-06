@@ -74,3 +74,14 @@ fn deferred_announce_retries_in_one_second_without_failure() {
     assert!(announcer.tick(now).announces.is_empty());
     assert_eq!(announcer.tick(now + 1).announces.len(), 1);
 }
+
+#[test]
+fn tracker_stats_populates_sitename() {
+    let list =
+        AnnounceList::from_tiers(&[vec!["http://tracker.example.com:80/announce".to_owned()]]);
+    let mut announcer = Announcer::new(false);
+    announcer.register(hash(9), &list, 100);
+    let rows = announcer.tracker_stats(hash(9));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.first().map(|r| r.sitename.as_str()), Some("example"));
+}

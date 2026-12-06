@@ -33,7 +33,6 @@ pub(super) enum Completion {
         Res<crate::discovery::blocklist::Blocklist>,
     ),
     Http(Box<super::actor_fetch::HttpDone>),
-    Metainfo(Box<AddRequest>, Reply<Value>, Res<Vec<u8>>),
     Move(Vec<MoveTicket>, Reply<Value>, Res<Vec<MoveResult>>),
     Save(SaveCompletion),
     Space(Reply<Value>, Res<Value>),

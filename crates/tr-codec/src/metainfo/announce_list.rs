@@ -60,9 +60,12 @@ impl AnnounceList {
     }
 
     pub fn add(&mut self, announce_url: &str, tier: u32) -> bool {
-        let Ok(parsed) = Url::parse_tracker(announce_url) else {
+        let Ok(parsed) = Url::parse_endpoint(announce_url) else {
             return false;
         };
+        if parsed.host.is_empty() || !matches!(parsed.scheme.as_str(), "http" | "https" | "udp") {
+            return false;
+        }
         if self.trackers.len() >= MAX_ANNOUNCE_ENTRIES {
             return false;
         }

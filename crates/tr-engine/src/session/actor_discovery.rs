@@ -242,19 +242,25 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         let state = &self.inbox.state;
         let discovery = &mut self.network.discovery;
+        let mut any = false;
         if discovery
             .announcer
             .finish_announce(&request, Ok(update), now, &mut self.inbox.seams.rng)
             && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash)
         {
             for peer in discovery.tracker_peers(peers, &state.blocklist) {
-                let _ = self.network.manager.add_candidate(
-                    torrent,
-                    peer,
-                    PeerSource::Tracker,
-                    &state.blocklist,
-                );
+                if self
+                    .network
+                    .manager
+                    .add_candidate(torrent, peer, PeerSource::Tracker, &state.blocklist)
+                    .is_ok()
+                {
+                    any = true;
+                }
             }
+        }
+        if any && !self.work.closing {
+            self.dial_peers();
         }
     }
 

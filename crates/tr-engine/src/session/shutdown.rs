@@ -260,6 +260,7 @@ fn save_session(
         }
     }
     let _ = state.dirs.resume.sync_dir();
+    let _ = state.dirs.torrents.sync_dir();
     if StdInstant::now() < deadline {
         let stats = state
             .stats

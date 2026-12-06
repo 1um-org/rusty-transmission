@@ -12,8 +12,7 @@ use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 use super::actor_reload::BlocklistReply;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
-use crate::session::cmd_torrent::{AddRequest, read_metainfo_path};
-use crate::session::{EngineCommand, EngineHandleError, Reply};
+use crate::session::{EngineCommand, EngineHandleError, Reply, TorrentAction};
 use crate::view::session_view::group_get;
 
 use super::{Completion, SessionActor};
@@ -44,7 +43,16 @@ impl SessionActor {
                 }
             }
             EngineCommand::TorrentAction(ids, action, reply) => {
-                self.with_torrents(reply, |ctx| ctx.action(&ids, action))
+                self.with_torrents(reply, |ctx| ctx.action(&ids, action));
+                if matches!(
+                    action,
+                    TorrentAction::Start
+                        | TorrentAction::StartNow
+                        | TorrentAction::Stop
+                        | TorrentAction::Reannounce
+                ) {
+                    self.flush_due_announces();
+                }
             }
             EngineCommand::TorrentRemove(args, reply) => {
                 self.torrent_disk(reply, |ctx| ctx.prepare_remove(&args))
@@ -101,34 +109,6 @@ pub(super) fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
 
 pub(super) fn invalid(reason: &str) -> EngineError {
     CodecError::Invalid(reason.into()).into()
-}
-
-impl SessionActor {
-    pub(super) fn add_from_path(
-        &mut self,
-        request: AddRequest,
-        path: PathBuf,
-        reply: Reply<tr_codec::json::Value>,
-    ) {
-        if let Err(error) = self.work.admit() {
-            let _ = reply.send(Err(error));
-            return;
-        }
-        let config = self.inbox.config.clone();
-        if let Err(error) = self.work.disk(
-            DiskJobKind::Read,
-            move || read_metainfo_path(&config, &path),
-            |result| {
-                Completion::Metainfo(
-                    Box::new(request),
-                    reply,
-                    result.and_then(std::convert::identity),
-                )
-            },
-        ) {
-            log::warn!("Reading metainfo could not start: {error}");
-        }
-    }
 }
 
 impl SessionActor {

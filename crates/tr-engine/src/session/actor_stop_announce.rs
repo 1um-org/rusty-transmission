@@ -41,6 +41,12 @@ impl SessionActor {
         self.dispatch_upkeep(due);
     }
 
+    pub(super) fn flush_due_announces(&mut self) {
+        let now = self.inbox.seams.clock.now_unix();
+        let due = self.network.discovery.announcer.tick(now);
+        self.dispatch_upkeep(due);
+    }
+
     pub(super) fn dispatch_upkeep(&mut self, due: Upkeep) {
         for job in due
             .scrapes

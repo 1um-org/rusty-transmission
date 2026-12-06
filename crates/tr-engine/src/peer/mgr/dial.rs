@@ -61,7 +61,7 @@ impl PeerManager {
     ) -> Vec<(TorrentId, PeerAddr, u32)> {
         let cap = (self.global_limit * INBOUND_RESERVE_PCT) / 100;
         let budget = max_dials.min(cap.saturating_sub(self.by_conn.len()));
-        if budget == 0 {
+        if budget == 0 || self.need_peers.is_empty() {
             return Vec::new();
         }
         let scan = budget.saturating_mul(8).max(16);
@@ -69,8 +69,12 @@ impl PeerManager {
         let mut scored = Vec::new();
         let sw_start = self.swarm_cursor;
         let sw_after = sw_start.map_or(Bound::Unbounded, Bound::Excluded);
-        let visit = (self.running.range((sw_after, Bound::Unbounded)))
-            .chain(sw_start.into_iter().flat_map(|c| self.running.range(..=c)))
+        let visit = (self.need_peers.range((sw_after, Bound::Unbounded)))
+            .chain(
+                sw_start
+                    .into_iter()
+                    .flat_map(|c| self.need_peers.range(..=c)),
+            )
             .take(MAX_SWARMS_PER_PULSE);
         let mut sw_last = sw_start;
         for &tor in visit {

@@ -100,12 +100,21 @@ impl OpenFiles {
     }
 
     pub fn get_cached(&mut self, torrent_id: u64, index: u32, writable: bool) -> Option<SharedFd> {
-        let key = (torrent_id, index);
-        let position = self.position(key)?;
-        let entry = self.entries.remove(position)?;
-        let file = (!writable || entry.writable).then(|| entry.file.clone());
-        let mut entry = entry;
-        entry.last_used = Instant::now();
+        self.get_cached_at(torrent_id, index, writable, Instant::now())
+    }
+
+    fn get_cached_at(&mut self, id: u64, idx: u32, wr: bool, now: Instant) -> Option<SharedFd> {
+        let key = (id, idx);
+        if let Some(back) = self.entries.back_mut()
+            && back.key == key
+        {
+            back.last_used = now;
+            return (!wr || back.writable).then(|| back.file.clone());
+        }
+        let pos = self.entries.iter().rposition(|e| e.key == key)?;
+        let mut entry = self.entries.remove(pos)?;
+        let file = (!wr || entry.writable).then(|| entry.file.clone());
+        entry.last_used = now;
         self.entries.push_back(entry);
         file
     }
@@ -116,8 +125,9 @@ impl OpenFiles {
         index: u32,
         request: OpenFileRequest<'_>,
     ) -> Result<SharedFd, EngineError> {
-        self.prune();
-        if let Some(file) = self.get_cached(torrent_id, index, request.writable) {
+        let now = Instant::now();
+        self.evict_idle_at(now, self.idle);
+        if let Some(file) = self.get_cached_at(torrent_id, index, request.writable, now) {
             return Ok(file);
         }
         self.close_file(torrent_id, index);
@@ -130,14 +140,18 @@ impl OpenFiles {
             key: (torrent_id, index),
             file: file.clone(),
             writable,
-            last_used: Instant::now(),
+            last_used: now,
         });
         Ok(file)
     }
 
     pub fn close_file(&mut self, torrent_id: u64, index: u32) {
-        if let Some(position) = self.position((torrent_id, index)) {
-            self.entries.remove(position);
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .rposition(|e| e.key == (torrent_id, index))
+        {
+            self.entries.remove(pos);
         }
     }
 
@@ -148,9 +162,13 @@ impl OpenFiles {
     /// Closes cached files not used within `idle`; returns how many were closed.
     pub fn evict_idle(&mut self, idle: Duration) -> usize {
         if self.entries.is_empty() {
-            return 0;
+            0
+        } else {
+            self.evict_idle_at(Instant::now(), idle)
         }
-        let now = Instant::now();
+    }
+
+    fn evict_idle_at(&mut self, now: Instant, idle: Duration) -> usize {
         let mut closed = 0;
         while self
             .entries
@@ -173,10 +191,6 @@ impl OpenFiles {
 
     pub fn close_all(&mut self) {
         self.entries.clear();
-    }
-
-    fn position(&self, key: Key) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.key == key)
     }
 }
 
@@ -249,40 +263,5 @@ fn discard_created(dir: &ConfinedDir, name: &std::ffi::OsStr, identity: FileIden
         && FileIdentity::from(&stat) == identity
     {
         let _ = dir.unlink(name);
-    }
-}
-
-#[cfg(test)]
-mod read_only_tests {
-    use super::*;
-
-    #[test]
-    fn read_only_open_does_not_truncate_overlong_file() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-ro-open-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_nanos()
-        ));
-        std::fs::create_dir(&dir)?;
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            std::fs::write(dir.join("long.bin"), vec![7u8; 10])?;
-            let root = ConfinedDir::open_root(&dir, PrivacyProfile::UpstreamCompat)?;
-            let (file, writable) = open_file(OpenFileRequest {
-                root: &root,
-                path: Path::new("long.bin"),
-                writable: false,
-                expected_len: 4,
-                preallocation: Preallocation::None,
-                profile: PrivacyProfile::UpstreamCompat,
-            })?;
-            assert!(!writable);
-            assert_eq!(file.metadata()?.len(), 10);
-            assert_eq!(std::fs::metadata(dir.join("long.bin"))?.len(), 10);
-            Ok(())
-        })();
-        let _ = std::fs::remove_dir_all(&dir);
-        result
     }
 }

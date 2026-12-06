@@ -68,6 +68,10 @@ impl SessionTimers {
         self.utp.map_or(t, |u| u.min(t))
     }
 
+    pub fn has_utp(&self) -> bool {
+        self.utp.is_some()
+    }
+
     pub fn sync_utp(&mut self, now: Instant, mux: &mut Mux) -> io::Result<()> {
         if mux.connection_count() == 0 {
             self.utp = None;

@@ -135,8 +135,12 @@ impl SessionActor {
         let timer = sleep_until(armed);
         tokio::pin!(timer);
         loop {
-            let timers = &mut self.network.timers;
-            if let Err(error) = timers.sync_utp(Instant::now(), &mut self.network.utp) {
+            if (self.network.utp.connection_count() != 0 || self.network.timers.has_utp())
+                && let Err(error) = self
+                    .network
+                    .timers
+                    .sync_utp(Instant::now(), &mut self.network.utp)
+            {
                 self.inbox.failure.send_replace(Some(error.to_string()));
                 break;
             }
@@ -197,7 +201,6 @@ impl SessionActor {
             Completion::Add(hash, reply, result) => self.finish_add(hash, reply, result),
             Completion::Blocklist(reply, result) => self.finish_blocklist(reply, result),
             Completion::Http(done) => self.finish_http(*done),
-            Completion::Metainfo(req, rep, bytes) => self.complete_add(*req, rep, Some(bytes)),
             Completion::Move(tickets, reply, res) => self.finish_relocation(tickets, reply, res),
             Completion::Save(done) => self.finish_save(done),
             Completion::Space(reply, result) => drop(reply.send(result)),

@@ -54,8 +54,8 @@ pub struct PeerManager {
     pub local_v4: Option<SocketAddr>,
     pub local_v6: Option<SocketAddr>,
     swarms: BTreeMap<TorrentId, SwarmState>,
-    /// Ids of swarms with `is_running`, so dial selection skips stopped swarms.
-    running: BTreeSet<TorrentId>,
+    /// Ids of running swarms with `connected.len() < peer_limit`, so dial skips full swarms.
+    need_peers: BTreeSet<TorrentId>,
     swarm_cursor: Option<TorrentId>,
     by_conn: BTreeMap<PeerConnectionId, TorrentId>,
     next_id: u64,
@@ -84,11 +84,12 @@ impl PeerManager {
             ..SwarmState::default()
         });
         s.peer_limit = limit.unwrap_or(s.peer_limit);
+        self.sync_need_peers(tor);
     }
 
     /// Removes a torrent and its connection index, preventing stale lookups (`UB-peer_mgr-001`).
     pub fn remove_torrent(&mut self, tor: TorrentId) -> Vec<PeerConnectionId> {
-        self.running.remove(&tor);
+        self.need_peers.remove(&tor);
         self.swarms.remove(&tor).map_or_else(Vec::new, |swarm| {
             swarm
                 .connected
@@ -104,14 +105,10 @@ impl PeerManager {
         if let Some(s) = self.swarms.get_mut(&tor) {
             let started = is_running && !s.is_running;
             (s.is_running, s.is_done) = (is_running, is_done);
-            if is_running {
-                self.running.insert(tor);
-            } else {
-                self.running.remove(&tor);
-            }
             if started {
                 self.reset_candidates(tor);
             }
+            self.sync_need_peers(tor);
         }
     }
 
@@ -214,19 +211,26 @@ impl PeerManager {
         }
         s.ever_from.record(src);
         s.connected.insert(id, conn);
+        let full = s.connected.len() >= s.peer_limit;
         self.next_id = id.0.saturating_add(1);
         self.by_conn.insert(id, tor);
+        if full {
+            self.need_peers.remove(&tor);
+        }
         Ok(conn)
     }
 
     pub fn disconnect(&mut self, conn_id: PeerConnectionId) -> Option<PeerConnection> {
         let tor = self.by_conn.remove(&conn_id)?;
-        self.swarms.get_mut(&tor)?.connected.remove(&conn_id)
+        let removed = self.swarms.get_mut(&tor)?.connected.remove(&conn_id)?;
+        self.sync_need_peers(tor);
+        Some(removed)
     }
 
     pub fn prune_blocked(&mut self, bl: &Blocklist) -> Vec<PeerConnectionId> {
         let (policy, by_conn, mut drop_ids) = (self.family_policy, &mut self.by_conn, Vec::new());
-        for s in self.swarms.values_mut() {
+        let need_peers = &mut self.need_peers;
+        for (&tor, s) in &mut self.swarms {
             s.candidates.retain(|_, c| addr_ok(c.addr, policy, bl));
             s.connected.retain(|id, c| {
                 let keep = addr_ok(c.addr, policy, bl);
@@ -236,8 +240,25 @@ impl PeerManager {
                 }
                 keep
             });
+            if s.is_running && s.connected.len() < s.peer_limit {
+                need_peers.insert(tor);
+            } else {
+                need_peers.remove(&tor);
+            }
         }
         drop_ids
+    }
+
+    fn sync_need_peers(&mut self, tor: TorrentId) {
+        let needs = self
+            .swarms
+            .get(&tor)
+            .is_some_and(|s| s.is_running && s.connected.len() < s.peer_limit);
+        if needs {
+            self.need_peers.insert(tor);
+        } else {
+            self.need_peers.remove(&tor);
+        }
     }
 
     fn swarm_mut(&mut self, tor: TorrentId) -> Result<&mut SwarmState, EngineError> {

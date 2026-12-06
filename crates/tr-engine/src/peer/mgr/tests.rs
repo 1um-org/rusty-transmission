@@ -190,3 +190,38 @@ fn evict_per_torrent_never_drops_other_swarm_peer() -> R {
     assert_eq!(m.swarm(a).map(|s| s.connected.len()), Some(1));
     Ok(())
 }
+
+#[test]
+fn full_swarms_never_starve_new_swarms_past_pulse_cap() -> R {
+    let mut m = PeerManager::new(500, FamilyPolicy::DualStack);
+    let bl = Blocklist::new(false);
+    for id in 1..=70u64 {
+        let tor = TorrentId(id);
+        m.register_torrent(tor, Some(2));
+        m.set_torrent_state(tor, true, false);
+        m.accept_connection(
+            tor,
+            sock(1),
+            TransportKind::Tcp,
+            PeerDirection::Outbound,
+            &bl,
+        )?;
+        m.accept_connection(
+            tor,
+            sock(2),
+            TransportKind::Tcp,
+            PeerDirection::Outbound,
+            &bl,
+        )?;
+    }
+    for id in 71..=75u64 {
+        let tor = TorrentId(id);
+        m.register_torrent(tor, Some(2));
+        m.set_torrent_state(tor, true, false);
+        m.add_candidate(tor, sock(3), PeerSource::Tracker, &bl)?;
+    }
+    let picked = m.next_dial_candidates(100, 8, 30, &bl);
+    assert_eq!(picked.len(), 4);
+    assert!(picked.iter().all(|(tor, _, _)| tor.0 >= 71));
+    Ok(())
+}

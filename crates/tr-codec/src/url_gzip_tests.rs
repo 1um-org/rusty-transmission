@@ -75,6 +75,9 @@ fn url_parse_and_sitename_parity() -> Result<(), String> {
     for ok in ["http://e.com/a", "https://e.com/a", "udp://e.com:80/a"] {
         assert!(is_valid(ok) && is_valid_tracker(ok) && parse_tracker(ok).is_ok());
     }
+    let tr = Url::parse_tracker("http://tracker.example.com:80/announce").map_err(e_str)?;
+    assert_eq!(tr.sitename, "example");
+    assert_eq!(Url::parse(&tr.full), Ok(tr));
     for non_tr in ["ftp://e.com/a", "sftp://e.com/a"] {
         assert!(is_valid(non_tr) && !is_valid_tracker(non_tr) && parse_tracker(non_tr).is_err());
     }

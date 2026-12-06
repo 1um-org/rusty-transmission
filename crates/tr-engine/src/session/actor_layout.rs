@@ -104,6 +104,7 @@ impl SessionActor {
             }
             EngineEvent::TorrentRemoved(id) => {
                 self.clear_layout_state(tid(id));
+                self.network.dial.want_plans.remove(&tid(id));
                 self.work.dnd_synced.remove(&tid(id));
                 self.work.retry_moves.remove(&tid(id));
                 self.network.mse_index.remove_for(u64::from(id));
