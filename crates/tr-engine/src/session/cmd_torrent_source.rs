@@ -19,6 +19,7 @@ pub(in crate::session) struct AddRequest {
     pub(super) args: Value,
     pub(super) download_dir: String,
     pub(super) incomplete_dir: Option<String>,
+    pub(in crate::session) sync: bool,
 }
 
 pub(in crate::session) enum AddSource {
@@ -33,6 +34,7 @@ pub(in crate::session) enum AddSource {
 pub(in crate::session) fn prepare_add(
     config: &EngineConfig,
     args: Value,
+    sync: bool,
 ) -> Result<AddRequest, EngineError> {
     let download_dir = args
         .get("download_dir")
@@ -104,6 +106,7 @@ pub(in crate::session) fn prepare_add(
         args,
         download_dir,
         incomplete_dir,
+        sync,
     })
 }
 

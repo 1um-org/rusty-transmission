@@ -84,6 +84,8 @@ pub struct StartupState {
     pub stats: SessionStats,
     /// Torrents whose resume file was unreadable at boot; never overwritten with a blank one.
     pub preserve_resume: std::collections::BTreeSet<InfoHash>,
+    /// Newly added `.torrent`/`.magnet` filenames awaiting async `sync_all` + `sync_dir`.
+    pub pending_sync_torrents: std::collections::BTreeSet<String>,
     pub settings_dirty: bool,
     pub cache: BlockCache,
     pub blocks: BlockPool,
@@ -147,6 +149,7 @@ impl StartupState {
             cookies,
             stats,
             preserve_resume: std::collections::BTreeSet::new(),
+            pending_sync_torrents: std::collections::BTreeSet::new(),
             settings_dirty,
             cache: BlockCache::new(cache_size * 1024 * 1024),
             blocks: BlockPool::new(),

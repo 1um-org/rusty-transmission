@@ -31,8 +31,10 @@ impl SessionActor {
 
     pub(in crate::session) fn finish_wire_disk(&mut self, done: WireDiskDone) {
         self.work.wire_disk_active = self.work.wire_disk_active.saturating_sub(1);
+        let mut worker = done.worker;
+        worker.sync_fd_epoch(self.work.fd_epoch);
         if self.work.disk_workers.is_empty() {
-            self.work.disk_workers.push(done.worker);
+            self.work.disk_workers.push(worker);
         }
         for item in done.results {
             let (id, writes) = (item.id, item.writes);

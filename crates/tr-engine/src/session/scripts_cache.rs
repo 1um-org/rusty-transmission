@@ -52,4 +52,123 @@ impl HashPrefixCache {
     pub(crate) fn drop_torrent(&mut self, id: u64) {
         self.map.retain(|&(tid, _), _| tid != id);
     }
+
+    pub(crate) fn clear(&mut self) {
+        self.map.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use bytes::Bytes;
+    use tr_codec::crypto::Sha1Hasher;
+    use tr_codec::geometry::BlockInfo;
+
+    use super::HashPrefixCache;
+    use crate::disk::cache::BlockStorage;
+    use crate::error::EngineError;
+    use crate::session::init::init_torrents::hash_piece;
+    use crate::session::scripts::absorb_piece_hashes;
+
+    struct MemStore(Vec<u8>);
+
+    impl BlockStorage for MemStore {
+        fn read_torrent_bytes(
+            &mut self,
+            _id: u64,
+            offset: u64,
+            dst: &mut [u8],
+        ) -> Result<(), EngineError> {
+            let start = usize::try_from(offset).map_err(|_| io::Error::other("offset"))?;
+            let end = start + dst.len();
+            let src = self
+                .0
+                .get(start..end)
+                .ok_or_else(|| io::Error::other("oob"))?;
+            dst.copy_from_slice(src);
+            Ok(())
+        }
+
+        fn write_torrent_bytes(
+            &mut self,
+            _id: u64,
+            offset: u64,
+            src: &[u8],
+        ) -> Result<(), EngineError> {
+            let start = usize::try_from(offset).map_err(|_| io::Error::other("offset"))?;
+            let end = start + src.len();
+            let dst = self
+                .0
+                .get_mut(start..end)
+                .ok_or_else(|| io::Error::other("oob"))?;
+            dst.copy_from_slice(src);
+            Ok(())
+        }
+    }
+
+    fn sha1_of(data: &[u8]) -> [u8; 20] {
+        let mut h = Sha1Hasher::new();
+        h.update(data);
+        h.finalize()
+    }
+
+    #[test]
+    fn interior_overlapping_rewrite_invalidates_cached_prefix_and_recomputes_true_sha1()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let blk = BlockInfo::BLOCK_SIZE as usize;
+        let blocks = BlockInfo::new(64 * 1024, 64 * 1024)?;
+        let (b0, b1_bad, b1_good, b2, b3) = (
+            Bytes::from(vec![0x10; blk]),
+            Bytes::from(vec![0xee; blk]),
+            Bytes::from(vec![0x22; blk]),
+            Bytes::from(vec![0x30; blk]),
+            Bytes::from(vec![0x40; blk]),
+        );
+        let mut expected_buf = Vec::with_capacity(4 * blk);
+        expected_buf.extend_from_slice(&b0);
+        expected_buf.extend_from_slice(&b1_good);
+        expected_buf.extend_from_slice(&b2);
+        expected_buf.extend_from_slice(&b3);
+        let expected_good = sha1_of(&expected_buf);
+
+        let mut store = MemStore(vec![0u8; 4 * blk]);
+        let mut hashes = HashPrefixCache::new();
+        let tid = 7u64;
+
+        // Batch 1: absorb blocks 0, 1 (corrupt), 2 -> cached prefix reaches 48 KiB.
+        let batch1 = vec![(0, b0.clone()), (1, b1_bad), (2, b2.clone())];
+        for (idx, data) in &batch1 {
+            store.write_torrent_bytes(tid, blocks.block_loc(*idx).byte, data)?;
+        }
+        absorb_piece_hashes(&mut hashes, tid, blocks, &batch1, &[]);
+        assert_eq!(hashes.get_mut(&(tid, 0)).map(|(n, _)| *n), Some(48 * 1024));
+
+        // Batch 2: interior overlapping rewrite of block 1 with good bytes MUST invalidate prefix.
+        let batch2 = vec![(1, b1_good.clone())];
+        store.write_torrent_bytes(tid, blocks.block_loc(1).byte, &b1_good)?;
+        absorb_piece_hashes(&mut hashes, tid, blocks, &batch2, &[]);
+        assert!(hashes.remove(&(tid, 0)).is_none());
+
+        // Batch 3: final block arrives; hashing recomputes true SHA-1 from updated bytes.
+        let batch3 = vec![(3, b3.clone())];
+        store.write_torrent_bytes(tid, blocks.block_loc(3).byte, &b3)?;
+        let mut scratch = Vec::new();
+        let item = (
+            blocks.byte_span_for_piece(0),
+            blocks.block_span_for_piece(0),
+            &expected_good,
+            hashes.remove(&(tid, 0)),
+        );
+        assert!(hash_piece(
+            blocks,
+            item,
+            tid,
+            &batch3,
+            &mut scratch,
+            &mut store
+        )?);
+        Ok(())
+    }
 }

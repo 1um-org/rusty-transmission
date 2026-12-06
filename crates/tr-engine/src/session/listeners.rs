@@ -13,7 +13,7 @@ use tokio::time::Instant;
 use tr_codec::resume::{encode, resume_filename};
 
 use crate::discovery::DhtEvent;
-use crate::disk::lock::{write_state_atomic, write_state_nosync};
+use crate::disk::lock::{sync_files_and_dir, write_state_atomic, write_state_nosync};
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions, bind_tcp};
@@ -197,49 +197,43 @@ impl UdpMux for Ingress {
 }
 
 pub(super) type SnapshotFn = Box<dyn FnOnce() -> Result<(), EngineError> + Send>;
-pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>, Option<u64>);
+pub(super) type SnapshotBundle = (SnapshotFn, Vec<(TorrentId, u64)>, Option<u64>, Vec<String>);
 
 pub(super) fn prepare_snapshot(
     state: &mut StartupState,
     seams: &EngineSeams,
     in_flight: &BTreeSet<TorrentId>,
 ) -> Result<SnapshotBundle, EngineError> {
-    let (config, resumes, torrents) = (
-        state.dirs.config.try_clone()?,
-        state.dirs.resume.try_clone()?,
-        state.dirs.torrents.try_clone()?,
-    );
+    let config = state.dirs.config.try_clone()?;
+    let resumes = state.dirs.resume.try_clone()?;
+    let torrents = state.dirs.torrents.try_clone()?;
     let style = settings::save_style(&seams.env);
-    let queue_gen = state
-        .torrents
-        .queue
-        .is_dirty()
-        .then(|| state.torrents.queue.generation());
+    let q = &state.torrents.queue;
+    let queue_gen = q.is_dirty().then(|| q.generation());
     let queue = queue_gen
         .is_some()
         .then(|| {
-            let torrents = &state.torrents.torrents;
-            state
-                .torrents
-                .queue
-                .to_json_string(|id| torrents.get(&id).map(TorrentEntry::store_filename))
+            let map = &state.torrents.torrents;
+            q.to_json_string(|id| map.get(&id).map(TorrentEntry::store_filename))
         })
         .transpose()?;
     state.bandwidth.prune_unused_groups();
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other)?;
     let stats = state.stats.snapshot(&seams.clock).encode()?;
-    let mut resume = Vec::new();
-    let mut written = Vec::new();
+    let (mut resume, mut written) = (Vec::new(), Vec::new());
     for (&id, e) in &state.torrents.torrents {
         if (e.flags.dirty_resume || e.torrent.dirty)
             && !state.preserve_resume.contains(&e.torrent.info_hash)
         {
-            let masked = masked_resume(e, id, &state.cache, in_flight);
-            let bytes = encode(&masked, style);
+            let bytes = encode(&masked_resume(e, id, &state.cache, in_flight), style);
             written.push((id, digest(&bytes)));
             resume.push((resume_filename(&e.torrent.info_hash), bytes));
         }
     }
+    let synced: Vec<String> = std::mem::take(&mut state.pending_sync_torrents)
+        .into_iter()
+        .collect();
+    let job_sync = synced.clone();
     let job = move || -> Result<(), EngineError> {
         if let Some(queue) = queue {
             write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
@@ -252,10 +246,12 @@ pub(super) fn prepare_snapshot(
             }
             resumes.sync_dir()?;
         }
-        let _ = torrents.sync_dir();
+        if !job_sync.is_empty() {
+            sync_files_and_dir(&torrents, &job_sync)?;
+        }
         Ok(())
     };
-    Ok((Box::new(job), written, queue_gen))
+    Ok((Box::new(job), written, queue_gen, synced))
 }
 
 fn digest(bytes: &[u8]) -> u64 {

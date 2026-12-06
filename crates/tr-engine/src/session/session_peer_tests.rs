@@ -251,3 +251,31 @@ async fn sync_interest_restores_interested_after_pre_bitfield_dnd_sync() -> Test
     tasks.shutdown().await;
     Ok(())
 }
+
+#[tokio::test(start_paused = true)]
+async fn pending_handshakes_blocks_concurrent_redial_of_blackholed_target() -> TestResult {
+    use crate::session::listeners::{HANDSHAKE_TIMEOUT, PendingHandshakes};
+    use tokio::time::{Duration, Instant, advance};
+
+    let mut pending = PendingHandshakes::<()>::default();
+    let hash = InfoHash([0xab; 20]);
+    let other_hash = InfoHash([0xcd; 20]);
+    let addr: SocketAddr = "198.51.100.7:6881".parse()?;
+    let expires = Instant::now() + HANDSHAKE_TIMEOUT;
+    assert!(pending.try_start_outbound((hash, addr), expires, std::future::pending())?);
+    assert!(pending.has_outbound(&(hash, addr)));
+    for _ in 0..5 {
+        advance(Duration::from_secs(5)).await;
+        let next_exp = Instant::now() + HANDSHAKE_TIMEOUT;
+        assert!(!pending.try_start_outbound((hash, addr), next_exp, std::future::pending())?);
+    }
+    // A distinct torrent sharing the same seeder IP is still allowed to dial concurrently.
+    let other_exp = Instant::now() + HANDSHAKE_TIMEOUT;
+    assert!(pending.try_start_outbound((other_hash, addr), other_exp, std::future::pending())?);
+    let res = pending.join_next().await.ok_or("missing timeout")??;
+    assert!(res.is_err());
+    assert!(!pending.has_outbound(&(hash, addr)));
+    assert_eq!(pending.take_timed_out(), vec![(hash, addr)]);
+    pending.shutdown().await;
+    Ok(())
+}

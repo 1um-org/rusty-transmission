@@ -35,16 +35,46 @@ use crate::spawner::DnsProcPool;
 const UTP_WAITING_CAP: usize = 32;
 
 impl SessionActor {
+    pub(super) fn drain_timed_out_dials(&mut self, now: i64) {
+        for (hash, addr) in self.network.handshakes.take_timed_out() {
+            if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash) {
+                self.network.manager.record_dial_timeout(id, addr, now);
+            }
+        }
+    }
+
     pub(super) fn dial_peers(&mut self) {
-        if self.network.port.is_none() || self.network.handshakes.is_full_for(false) {
+        if self.network.port.is_none() {
+            return;
+        }
+        let now = self.inbox.seams.clock.now_unix();
+        self.drain_timed_out_dials(now);
+        if self.network.handshakes.is_full_for(false) {
             return;
         }
         let state = &self.inbox.state;
-        let now = self.inbox.seams.clock.now_unix();
-        let pick = self
-            .network
-            .manager
-            .next_dial_candidates(now, 8, 5, &state.blocklist);
+        let (torrents, handshakes, dial) = (
+            &state.torrents.torrents,
+            &self.network.handshakes,
+            &self.network.dial,
+        );
+        let pick = self.network.manager.next_dial_candidates_excluding(
+            now,
+            8,
+            5,
+            &state.blocklist,
+            |id, addr| {
+                torrents.get(&id).is_some_and(|e| {
+                    let key = (e.torrent.info_hash, addr);
+                    handshakes.has_outbound(&key)
+                        || dial.in_flight_proxy.contains(&key)
+                        || dial
+                            .waiting
+                            .values()
+                            .any(|(h, p)| *h == key.0 && p.socket_addr() == addr)
+                })
+            },
+        );
         let (utp_ok, tcp_ok, utp_first) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();
@@ -117,6 +147,13 @@ impl SessionActor {
         attempt: HandshakeAttempt,
         deadline: Instant,
     ) -> Result<bool, EngineError> {
+        let target = (
+            attempt.expected_hash.unwrap_or(InfoHash([0; 20])),
+            attempt.peer.socket_addr(),
+        );
+        if self.network.dial.in_flight_proxy.contains(&target) {
+            return Ok(false);
+        }
         let tls = if proxy.scheme() == ProxyScheme::Https {
             if self.network.tls.is_none() {
                 self.network.tls = Some(SharedTlsConfig::from_env(&self.inbox.seams.env)?);
@@ -131,7 +168,8 @@ impl SessionActor {
         let mut aborted = self.network.http_cancel.subscribe();
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
-        self.work.spawn(async move {
+        self.network.dial.in_flight_proxy.insert(target);
+        if let Err(err) = self.work.spawn(async move {
             let operation = async {
                 let addr = attempt.peer.socket_addr();
                 let transport = PeerTransport::dial_tcp(
@@ -149,15 +187,30 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = aborted.wait_for(|c| *c) => Err(crate::session::EngineHandleError::Closed.into()),
-                result = timeout_at(deadline, operation) => result.unwrap_or_else(|e| Err(io::Error::other(e).into())),
+                result = timeout_at(deadline, operation) => {
+                    result.unwrap_or_else(|e| Err(io::Error::new(io::ErrorKind::TimedOut, e).into()))
+                }
             };
-            Completion::Dial(Box::new(DialDone { result }))
-        })?;
+            Completion::Dial(Box::new(DialDone { target, result }))
+        }) {
+            self.network.dial.in_flight_proxy.remove(&target);
+            return Err(err);
+        }
         Ok(true)
     }
 
     pub(super) fn finish_dial(&mut self, done: DialDone) {
+        self.network.dial.in_flight_proxy.remove(&done.target);
         if !self.work.closing {
+            if let Err(EngineError::Io(ref e)) = done.result
+                && e.kind() == io::ErrorKind::TimedOut
+                && let Some(id) = self.inbox.state.torrents.id_by_hash(&done.target.0)
+            {
+                let now = self.inbox.seams.clock.now_unix();
+                self.network
+                    .manager
+                    .record_dial_timeout(id, done.target.1, now);
+            }
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();
         }

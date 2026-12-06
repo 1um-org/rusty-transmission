@@ -15,6 +15,8 @@ use crate::torrent::TorrentId;
 pub const MAX_DIALS_PER_IP: usize = 4;
 /// Max running swarms scanned per pulse; the cursor rotates over the rest.
 const MAX_SWARMS_PER_PULSE: usize = 64;
+/// Minimum retry cooldown after a failed or timed-out outbound dial.
+const FAILED_DIAL_RETRY_SEC: i64 = 30;
 
 impl PeerManager {
     /// Records a misbehaviour strike; returns `true` once the IP is banned.
@@ -41,6 +43,17 @@ impl PeerManager {
         }
     }
 
+    pub fn record_dial_timeout(&mut self, tor: TorrentId, addr: SocketAddr, now_sec: i64) {
+        if let Some(c) = self
+            .swarms
+            .get_mut(&tor)
+            .and_then(|s| s.candidates.get_mut(&addr))
+        {
+            c.fail_count = c.fail_count.saturating_add(1);
+            c.last_attempt_sec = now_sec;
+        }
+    }
+
     pub fn undo_dial_attempt(&mut self, tor: TorrentId, addr: SocketAddr, stamped_sec: i64) {
         if let Some(c) = self
             .swarms
@@ -58,6 +71,17 @@ impl PeerManager {
         max_dials: usize,
         min_retry_sec: i64,
         bl: &Blocklist,
+    ) -> Vec<(TorrentId, PeerAddr, u32)> {
+        self.next_dial_candidates_excluding(now_sec, max_dials, min_retry_sec, bl, |_, _| false)
+    }
+
+    pub fn next_dial_candidates_excluding(
+        &mut self,
+        now_sec: i64,
+        max_dials: usize,
+        min_retry_sec: i64,
+        bl: &Blocklist,
+        mut exclude: impl FnMut(TorrentId, SocketAddr) -> bool,
     ) -> Vec<(TorrentId, PeerAddr, u32)> {
         let cap = (self.global_limit * INBOUND_RESERVE_PCT) / 100;
         let budget = max_dials.min(cap.saturating_sub(self.by_conn.len()));
@@ -94,9 +118,15 @@ impl PeerManager {
             let (mut last, mut found) = (None, 0usize);
             for (&a, c) in rotated {
                 last = Some(a);
+                let retry = if c.fail_count > 0 {
+                    min_retry_sec.max(FAILED_DIAL_RETRY_SEC)
+                } else {
+                    min_retry_sec
+                };
                 if !c.banned
+                    && !exclude(tor, a)
                     && (c.last_attempt_sec == 0
-                        || now_sec.saturating_sub(c.last_attempt_sec) >= min_retry_sec)
+                        || now_sec.saturating_sub(c.last_attempt_sec) >= retry)
                     && addr_ok(c.addr, policy, bl)
                     && !has_ip(s, c.addr.socket_addr().ip())
                 {

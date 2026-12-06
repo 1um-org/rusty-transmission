@@ -108,6 +108,7 @@ pub type Reply<T> = oneshot::Sender<Result<T, EngineError>>;
 pub enum EngineCommand {
     LoadTorrents(bool, Reply<usize>),
     TorrentAdd(Value, Reply<Value>),
+    TorrentAddSynced(Value, Reply<Value>),
     TorrentGet(TorrentGetReq, TorrentGetMode, Reply<TorrentGetPage>),
     TorrentSet(Value, Reply<Value>),
     TorrentAction(TorrentGetIds, TorrentAction, Reply<Value>),
@@ -172,6 +173,7 @@ impl EngineHandle {
     forward_commands! {
         load_torrents(paused: bool) -> usize => LoadTorrents;
         torrent_add(args: Value) -> Value => TorrentAdd;
+        torrent_add_synced(args: Value) -> Value => TorrentAddSynced;
         torrent_set(args: Value) -> Value => TorrentSet;
         torrent_action(ids: TorrentGetIds, action: TorrentAction) -> Value => TorrentAction;
         torrent_remove(args: Value) -> Value => TorrentRemove;

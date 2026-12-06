@@ -35,6 +35,7 @@ pub(super) enum Completion {
     Http(Box<super::actor_fetch::HttpDone>),
     Move(Vec<MoveTicket>, Reply<Value>, Res<Vec<MoveResult>>),
     Save(SaveCompletion),
+    TorrentSync(Vec<String>, Res<()>),
     Space(Reply<Value>, Res<Value>),
     Upload(Box<UploadBatchDone>),
     Verify(VerifyCompletion),
@@ -92,6 +93,7 @@ pub(super) struct Work {
     pub(super) pending_adds: BTreeSet<InfoHash>,
     pub(super) verifying: VerifySlot,
     pub(super) saving: bool,
+    pub(super) syncing_torrents: usize,
     pub(super) pool_throttled: bool,
     pub(super) disk_flush: Option<Instant>,
     pub(super) free_space: i64,
@@ -131,6 +133,7 @@ impl Work {
             pending_adds: BTreeSet::new(),
             verifying: Default::default(),
             saving: false,
+            syncing_torrents: 0,
             pool_throttled: false,
             disk_flush: None,
             free_space: -1,
@@ -164,16 +167,23 @@ impl Work {
         self.piece_blame.retain(|(t, _), _| *t != id);
     }
     pub(super) fn close_torrent_files(&mut self, id: TorrentId) {
+        let prev = self.fd_epoch;
         self.fd_epoch = self.fd_epoch.wrapping_add(1);
         self.layout_invalidated.insert(id);
         for w in &mut self.disk_workers {
-            w.close_torrent(id.0);
-            w.set_fd_epoch(self.fd_epoch);
+            if w.fd_epoch() == prev {
+                w.close_torrent(id.0);
+                w.set_fd_epoch(self.fd_epoch);
+            } else {
+                w.sync_fd_epoch(self.fd_epoch);
+            }
         }
         for w in &mut self.upload_workers {
-            w.files.close_torrent(id.0);
-            w.layouts.invalidate(id.0);
-            w.fd_epoch = self.fd_epoch;
+            if w.fd_epoch == prev {
+                w.files.close_torrent(id.0);
+                w.layouts.invalidate(id.0);
+                w.fd_epoch = self.fd_epoch;
+            }
         }
     }
     pub(super) fn cancel_verify(&mut self, id: TorrentId) {
@@ -192,10 +202,11 @@ impl Work {
     }
     pub(super) fn refresh_free_space(&mut self, config: &EngineConfig) {
         let cfg = config.clone();
-        let f = move || download_free_space(&cfg);
-        let _ = self.disk(DiskJobKind::Read, f, |r| {
-            Completion::FreeSpaceRefresh(r.unwrap_or(-1))
-        });
+        let _ = self.disk(
+            DiskJobKind::Read,
+            move || download_free_space(&cfg),
+            |r| Completion::FreeSpaceRefresh(r.unwrap_or(-1)),
+        );
     }
     pub(super) fn spawn(
         &mut self,
@@ -203,10 +214,9 @@ impl Work {
     ) -> Res<()> {
         self.reserve()?;
         let tx = self.completion.clone();
-        let fut = async move {
-            let _ = tx.try_send(job.await);
-        };
-        self.tasks.spawn(fut).map_err(io::Error::other)?;
+        self.tasks
+            .spawn(async move { drop(tx.try_send(job.await)) })
+            .map_err(io::Error::other)?;
         self.pending += 1;
         Ok(())
     }
@@ -274,18 +284,4 @@ pub(super) fn download_free_space(cfg: &EngineConfig) -> i64 {
     let val = dir.and_then(|d| crate::session::cmd_torrent::free_space(cfg, Path::new(d)).ok());
     let bytes = val.and_then(|v| v.get("size_bytes").and_then(Value::as_u64));
     bytes.map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
-}
-
-impl super::SessionActor {
-    /// Verify pre-existing files for freshly installed metadata, keeping the start intent.
-    pub(super) fn verify_installed(&mut self, id: TorrentId, now: i64) {
-        let t = &mut self.inbox.state.torrents;
-        let auto = t.torrents.get(&id).map(|e| e.flags.start_when_stable);
-        if t.request_verify(id, now).is_ok() {
-            if let (Some(a), Some(e)) = (auto, t.torrents.get_mut(&id)) {
-                e.flags.start_when_stable = a;
-            }
-            let _ = self.start_verify();
-        }
-    }
 }

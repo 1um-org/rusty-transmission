@@ -147,6 +147,7 @@ impl SessionActor {
             let (spec, check, complete_move) = match (spec, check, complete_move) {
                 (Ok(s), Ok(c), Ok(m)) => (s, c, m),
                 (Err(err), _, _) | (_, Err(err), _) | (_, _, Err(err)) => {
+                    worker.close_torrent(id.0);
                     self.fail_wire_disk(id, Vec::new(), IoFault::Layout, &err);
                     continue;
                 }
@@ -207,9 +208,13 @@ impl SessionActor {
                         complete_move: None,
                     });
                 }
-                Err(error) => self.fail_wire_disk(id, writes, IoFault::Layout, &error),
+                Err(error) => {
+                    worker.close_torrent(id.0);
+                    self.fail_wire_disk(id, writes, IoFault::Layout, &error);
+                }
             }
         }
+        worker.sync_fd_epoch(self.work.fd_epoch);
         self.work.disk_flush = None;
         self.rearm_disk_flush();
         if items.is_empty() {

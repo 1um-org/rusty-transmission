@@ -53,6 +53,10 @@ impl DiskWorker {
         layout_gen != 0 && self.layouts.lookup(id.0, layout_gen).is_some()
     }
 
+    pub(in crate::session) const fn fd_epoch(&self) -> u64 {
+        self.fd_epoch
+    }
+
     pub(in crate::session) fn set_fd_epoch(&mut self, fd_epoch: u64) {
         self.fd_epoch = fd_epoch;
     }
@@ -61,6 +65,7 @@ impl DiskWorker {
         if self.fd_epoch != fd_epoch {
             self.files.close_all();
             self.dirs.clear();
+            self.hashes.clear();
             self.layouts.clear();
             self.fd_epoch = fd_epoch;
         }
@@ -228,6 +233,9 @@ impl WireDiskJob {
             }
             Ok(out)
         })();
+        if result.is_err() {
+            worker.close_torrent(id.0);
+        }
         WireDiskItem {
             id,
             writes,
@@ -254,41 +262,5 @@ fn worker_root<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct TempDir(PathBuf);
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn test_complete_move_part_files() -> Result<(), Box<dyn std::error::Error>> {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let tmp = std::env::temp_dir().canonicalize()?;
-        let root = tmp.join(format!("tr-wire-{}-{nanos}", std::process::id()));
-        std::fs::create_dir(&root)?;
-        let _tmp = TempDir(root.clone());
-        let (source_root, target_root) = (root.join("source"), root.join("target"));
-        std::fs::create_dir_all(&source_root)?;
-        let profile = PrivacyProfile::UpstreamCompat;
-        let source_dir = ConfinedDir::open_root(&source_root, profile)?;
-        // Create a .part file in source
-        let _part_file_rel = Path::new("f1.part");
-        std::fs::write(source_root.join("f1.part"), b"data")?;
-        let complete_move = CompleteMove {
-            info_hash: tr_codec::InfoHash([0; 20]),
-            source_root: source_root.clone(),
-            target_root: target_root.clone(),
-            config_dir: ConfinedDir::open_root(&root, profile)?,
-            roots: crate::seams::StorageRoots::default(),
-            paths: vec![PathBuf::from("f1")],
-        };
-        assert!(complete_move.run(&source_dir, profile).is_ok());
-        assert!(target_root.join("f1").exists() || target_root.join("f1.part").exists());
-        Ok(())
-    }
-}
+#[path = "cmd_torrent_wire_job_tests.rs"]
+mod tests;

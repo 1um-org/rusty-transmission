@@ -23,7 +23,8 @@ impl SessionActor {
             EngineCommand::LoadTorrents(paused, reply) => {
                 respond(reply, self.activate_restored(paused))
             }
-            EngineCommand::TorrentAdd(args, reply) => self.add(args, reply),
+            EngineCommand::TorrentAdd(args, reply) => self.add(args, false, reply),
+            EngineCommand::TorrentAddSynced(args, reply) => self.add(args, true, reply),
             EngineCommand::TorrentGet(req, mode, reply) => {
                 respond(reply, self.torrent_get(&req, mode))
             }

@@ -219,7 +219,13 @@ impl PieceCheck {
         let (mut failed_files, mut checked) =
             (BTreeSet::new(), Vec::with_capacity(self.pieces.len()));
         for item in self.pieces {
-            let partial = hashes.remove(&(id.0, item.piece));
+            let partial = hashes.remove(&(id.0, item.piece)).filter(|&(end, _)| {
+                !writes.iter().any(|(blk, _)| {
+                    *blk >= item.block_span.begin
+                        && *blk < item.block_span.end
+                        && self.blocks.block_loc(*blk).byte < end
+                })
+            });
             let passed = hash_piece(
                 self.blocks,
                 (item.byte_span, item.block_span, &item.expected, partial),
@@ -271,19 +277,22 @@ pub(crate) fn absorb_piece_hashes(
         let loc = blocks.block_loc(*blk);
         let span = blocks.byte_span_for_piece(loc.piece);
         let end = loc.byte + data.len() as u64;
+        let key = (id, loc.piece);
         if loc.byte < span.begin || end > span.end || checked.contains(&loc.piece) {
+            hashes.remove(&key);
             continue;
         }
-        let key = (id, loc.piece);
         if loc.byte == span.begin {
             let mut h = tr_codec::crypto::Sha1Hasher::new();
             h.update(data);
             hashes.insert(key, (end, h));
-        } else if let Some((next, h)) = hashes.get_mut(&key)
-            && *next == loc.byte
-        {
-            h.update(data);
-            *next = end;
+        } else if let Some((next, h)) = hashes.get_mut(&key) {
+            if *next == loc.byte {
+                h.update(data);
+                *next = end;
+            } else if loc.byte < *next {
+                hashes.remove(&key);
+            }
         }
     }
 }

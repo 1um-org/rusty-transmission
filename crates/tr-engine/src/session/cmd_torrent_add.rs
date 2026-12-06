@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use crate::disk::{ConfinedDir, lock::write_state_nosync};
+use crate::disk::{
+    ConfinedDir,
+    lock::{write_state_atomic, write_state_nosync},
+};
 use crate::error::{EngineError, TorrentError};
 use crate::session::{scripts, settings};
 use crate::torrent::TorrentState;
@@ -40,6 +43,7 @@ pub(in crate::session) struct PreparedAdd {
     sequential_piece: Option<u32>,
     priority: Option<i8>,
     paused: bool,
+    sync: bool,
 }
 
 impl PreparedAdd {
@@ -57,7 +61,11 @@ impl PreparedAdd {
         } else {
             std::mem::take(&mut self.bytes)
         };
-        write_state_nosync(&self.dir, &filename, &bytes)?;
+        if self.sync {
+            write_state_atomic(&self.dir, &filename, &bytes, false)?;
+        } else {
+            write_state_nosync(&self.dir, &filename, &bytes)?;
+        }
         Ok(self)
     }
 }
@@ -72,6 +80,7 @@ impl TorrentCommands<'_> {
             args,
             download_dir,
             incomplete_dir,
+            sync,
         } = request;
         let (bytes, magnet) = match source {
             AddSource::Metainfo(bytes) => (bytes, None),
@@ -99,25 +108,17 @@ impl TorrentCommands<'_> {
                 true,
             )));
         }
+        let raw = &self.config.raw_settings;
         if self.dns.is_none()
             && self.config.allow_scripts
-            && settings::flag(
-                &self.config.raw_settings,
-                "script_torrent_added_enabled",
-                false,
-            )
-            && self
-                .config
-                .raw_settings
+            && settings::flag(raw, "script_torrent_added_enabled", false)
+            && raw
                 .get("script_torrent_added_filename")
                 .and_then(Value::as_str)
                 .is_some_and(|script| !script.is_empty())
         {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::WouldBlock,
-                crate::session::EngineHandleError::Busy,
-            )
-            .into());
+            let err = crate::session::EngineHandleError::Busy;
+            return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, err).into());
         }
         let file_opts =
             FileOptions::parse(&args, metadata.as_ref().map(|meta| meta.files.len()), true)?;
@@ -128,11 +129,7 @@ impl TorrentCommands<'_> {
         let paused = args
             .get("paused")
             .and_then(Value::as_bool)
-            .unwrap_or(!settings::flag(
-                &self.config.raw_settings,
-                "start_added_torrents",
-                true,
-            ));
+            .unwrap_or(!settings::flag(raw, "start_added_torrents", true));
         Ok(AddPlan::New(Box::new(PreparedAdd {
             dir: self.state.dirs.torrents.try_clone()?,
             hash,
@@ -148,6 +145,7 @@ impl TorrentCommands<'_> {
             sequential_piece,
             priority,
             paused,
+            sync,
         })))
     }
 
@@ -155,6 +153,7 @@ impl TorrentCommands<'_> {
         &mut self,
         add: Box<PreparedAdd>,
     ) -> Result<TorrentReply, EngineError> {
+        let pending_sync = (!add.sync).then(|| add.stored_name());
         let PreparedAdd {
             hash,
             mut metadata,
@@ -247,6 +246,9 @@ impl TorrentCommands<'_> {
         if let Some(magnet) = magnet {
             self.state.magnets.insert(hash, magnet);
         }
+        if let Some(name) = pending_sync {
+            self.state.pending_sync_torrents.insert(name);
+        }
         Ok(reply)
     }
 }
@@ -262,11 +264,7 @@ fn add_reply(
         .resume
         .name
         .clone()
-        .or_else(|| {
-            magnet
-                .map(|magnet| magnet.name.clone())
-                .filter(|name| !name.is_empty())
-        })
+        .or_else(|| magnet.map(|m| m.name.clone()).filter(|n| !n.is_empty()))
         .unwrap_or_else(|| torrent.info_hash.to_hex());
     let key = if duplicate {
         "torrent_duplicate"

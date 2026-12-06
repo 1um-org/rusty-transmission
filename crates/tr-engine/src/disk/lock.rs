@@ -76,13 +76,9 @@ pub fn acquire_config_lock_with_timeout(
 #[cfg(target_os = "linux")]
 fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
     use nix::fcntl::{FcntlArg, fcntl};
-    use nix::libc;
-
-    let l_type = libc::F_WRLCK as libc::c_short;
-    let l_whence = libc::SEEK_SET as libc::c_short;
-    let lock = libc::flock {
-        l_type,
-        l_whence,
+    let lock = nix::libc::flock {
+        l_type: nix::libc::F_WRLCK as nix::libc::c_short,
+        l_whence: nix::libc::SEEK_SET as nix::libc::c_short,
         l_start: 0,
         l_len: 0,
         l_pid: 0,
@@ -94,8 +90,6 @@ fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
 #[allow(deprecated)]
 fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
     use std::os::fd::AsRawFd;
-
-    // Closing the owned fd releases flock without an explicit unlock in Drop.
     nix::fcntl::flock(fd.as_raw_fd(), nix::fcntl::FlockArg::LockExclusiveNonblock)
 }
 
@@ -225,9 +219,19 @@ pub(crate) fn write_state_nosync(
     payload: &[u8],
 ) -> Result<(), EngineError> {
     let temp = stage(dir, name, payload, false, false)?;
-    dir.rename_within(&temp, name).inspect_err(|_| {
-        let _ = dir.unlink(&temp);
-    })
+    dir.rename_within(&temp, name)
+        .inspect_err(|_| drop(dir.unlink(&temp)))
+}
+
+/// Flushes each present file's data before syncing `dir`; skips already-unlinked (`ENOENT`) names.
+pub(crate) fn sync_files_and_dir(dir: &ConfinedDir, names: &[String]) -> Result<(), EngineError> {
+    let opts = FileOpenOptions::new(OFlag::O_RDONLY | OFlag::O_NOFOLLOW, 0);
+    for name in names {
+        if let Some((file, _)) = optional(dir.open_file(name, opts, PrivacyProfile::VpnStrict))? {
+            file.sync_all()?;
+        }
+    }
+    dir.sync_dir()
 }
 
 pub fn write_settings_atomic(
@@ -287,7 +291,7 @@ fn write_settings(
             sweep(&dir)
         }
         Err(error) => {
-            let _ = dir.unlink(&temp);
+            drop(dir.unlink(&temp));
             Err(error)
         }
     }

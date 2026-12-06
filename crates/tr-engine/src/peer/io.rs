@@ -106,7 +106,7 @@ impl PeerIo {
             if !self.prefetched.is_empty() && self.read_allowance != 0 {
                 let n = self.prefetched.len().min(self.read_allowance);
                 let bytes = self.prefetched.split_to(n);
-                self.read_allowance -= bytes.len();
+                self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
                 send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                 continue;
             }
@@ -120,7 +120,7 @@ impl PeerIo {
                 let ready = framed_ready_len(&read_buf, self.read_allowance, &mut frame_rem);
                 if ready != 0 {
                     let bytes = read_buf.split_to(ready).freeze();
-                    self.read_allowance -= bytes.len();
+                    self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
                     send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                     continue;
                 }
@@ -139,7 +139,7 @@ impl PeerIo {
                 io = poll_fn(|cx| poll_progress(cx, &mut self.transport, &mut self.flushing, (&mut read_buf, &mut frame_rem, framed), self.read_allowance, output, &mut self.crypto)) => {
                     match io? {
                         Progress::Read(bytes) => {
-                            self.read_allowance -= bytes.len();
+                            self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
                             send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                         }
                         Progress::Write(bytes) => {
@@ -292,3 +292,7 @@ fn cipher_bytes(bytes: Bytes, cipher: &mut tr_codec::crypto::Rc4) -> Bytes {
     cipher.apply(&mut m);
     m.freeze()
 }
+
+#[cfg(test)]
+#[path = "io_tests.rs"]
+mod tests;

@@ -89,7 +89,7 @@ impl SessionActor {
                     }
                 }
                 UtpEvent::Closed(id) | UtpEvent::TimedOut(id) | UtpEvent::Reset(id) => {
-                    self.retry_utp_tcp(id);
+                    self.retry_utp_tcp(id, matches!(event, UtpEvent::TimedOut(_)));
                     if let Some(peer) = self.find_utp_peer(id) {
                         self.disconnect(peer);
                     }
@@ -130,10 +130,13 @@ impl SessionActor {
         utp: Option<crate::peer::utp::UtpConnectionId>,
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
-        if !self.network.handshakes.can_accept_peer(
-            attempt.peer.socket_addr().ip(),
-            attempt.expected_hash.is_none(),
-        ) {
+        let addr = attempt.peer.socket_addr();
+        let hs = &mut self.network.handshakes;
+        let ok = match attempt.expected_hash {
+            Some(hash) => hs.can_start_outbound((hash, addr)),
+            None => hs.can_accept_peer(addr.ip(), true),
+        };
+        if !ok {
             if let Some(id) = utp {
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
@@ -141,12 +144,12 @@ impl SessionActor {
             return Ok(false);
         }
         let context = self.handshake_context()?;
-        let queued = self.network.handshakes.try_start_peer(
-            attempt.peer.socket_addr().ip(),
-            attempt.expected_hash.is_none(),
-            expires,
-            async move { context.run(transport.await?, attempt, utp).await },
-        )?;
+        let fut = async move { context.run(transport.await?, attempt, utp).await };
+        let hs = &mut self.network.handshakes;
+        let queued = match attempt.expected_hash {
+            Some(hash) => hs.try_start_outbound((hash, addr), expires, fut)?,
+            None => hs.try_start_peer(addr.ip(), true, expires, fut)?,
+        };
         if !queued && let Some(id) = utp {
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);
@@ -196,6 +199,7 @@ impl SessionActor {
         &mut self,
         ready: Result<Result<HandshakeReady, EngineError>, JoinError>,
     ) -> Result<(), EngineError> {
+        self.drain_timed_out_dials(self.inbox.seams.clock.now_unix());
         let ready = match ready {
             Ok(Ok(ready)) => ready,
             Ok(Err(error)) => {

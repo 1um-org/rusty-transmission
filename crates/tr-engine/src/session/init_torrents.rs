@@ -55,7 +55,7 @@ impl StartupState {
             match self.load_one(cfg, seams, paused, &path, ext == Some("magnet"), &mut roots) {
                 Ok(true) => loaded += 1,
                 Ok(false) => {}
-                Err(error) => log::warn!("Skipping invalid stored torrent: {error}"),
+                Err(_) => log::error!("Skipping invalid stored torrent '{}'", path.display()),
             }
         }
         self.queue_order.clear();

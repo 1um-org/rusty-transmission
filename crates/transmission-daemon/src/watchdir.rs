@@ -164,7 +164,7 @@ impl Watchdir {
             return Ok(());
         };
         let result = engine
-            .torrent_add(arguments)
+            .torrent_add_synced(arguments)
             .await
             .map_err(|e| Box::new((e, Some(before))))?;
         if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {

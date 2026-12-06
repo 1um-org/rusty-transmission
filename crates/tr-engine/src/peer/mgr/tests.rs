@@ -225,3 +225,35 @@ fn full_swarms_never_starve_new_swarms_past_pulse_cap() -> R {
     assert!(picked.iter().all(|(tor, _, _)| tor.0 >= 71));
     Ok(())
 }
+
+#[test]
+fn blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_window() -> R {
+    let (mut m, tor, bl) = manager();
+    let blackhole = sock(42);
+    let healthy = sock(43);
+    m.add_candidate(tor, blackhole, PeerSource::Tracker, &bl)?;
+    m.add_candidate(tor, healthy, PeerSource::Tracker, &bl)?;
+    let mut in_flight = std::collections::BTreeSet::new();
+    let first =
+        m.next_dial_candidates_excluding(1000, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
+    assert_eq!(first.len(), 2);
+    in_flight.insert((tor, blackhole));
+    // Every 5s inside the 30s handshake timeout window, the in-flight blackholed peer is skipped.
+    for t in [1005, 1010, 1015, 1020, 1025] {
+        let again =
+            m.next_dial_candidates_excluding(t, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
+        assert!(again.iter().all(|(_, p, _)| p.socket_addr() != blackhole));
+    }
+    // After the 30s timeout completes, failure cooldown holds for 30s before the next retry.
+    in_flight.remove(&(tor, blackhole));
+    m.record_dial_timeout(tor, blackhole, 1030);
+    for t in [1035, 1045, 1059] {
+        let cooled =
+            m.next_dial_candidates_excluding(t, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
+        assert!(cooled.iter().all(|(_, p, _)| p.socket_addr() != blackhole));
+    }
+    let retried =
+        m.next_dial_candidates_excluding(1060, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
+    assert!(retried.iter().any(|(_, p, _)| p.socket_addr() == blackhole));
+    Ok(())
+}

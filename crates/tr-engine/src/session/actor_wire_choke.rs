@@ -181,7 +181,11 @@ impl SessionActor {
         self.touch_view();
     }
 
-    pub(in crate::session::actor) fn retry_utp_tcp(&mut self, id: UtpConnectionId) {
+    pub(in crate::session::actor) fn retry_utp_tcp(
+        &mut self,
+        id: UtpConnectionId,
+        timed_out: bool,
+    ) {
         let raw = &self.inbox.config.raw_settings;
         let (_, tcp_ok, _) = crate::session::on_io::transport_prefs(raw);
         let Some((hash, peer)) = self.network.dial.waiting.remove(&id) else {
@@ -189,12 +193,22 @@ impl SessionActor {
         };
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;
+        let mut dialed = false;
         if !self.work.closing
             && tcp_ok
             && !self.inbox.state.blocklist.is_blocked(ip)
             && !self.network.strikes.is_banned(ip, mono_secs)
         {
-            let _ = self.dial_tcp(peer, hash);
+            dialed = matches!(self.dial_tcp(peer, hash), Ok(true));
+        }
+        if !dialed
+            && timed_out
+            && let Some(tid) = self.inbox.state.torrents.id_by_hash(&hash)
+        {
+            let now = self.inbox.seams.clock.now_unix();
+            self.network
+                .manager
+                .record_dial_timeout(tid, peer.socket_addr(), now);
         }
     }
 

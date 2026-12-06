@@ -203,6 +203,7 @@ impl SessionActor {
             Completion::Http(done) => self.finish_http(*done),
             Completion::Move(tickets, reply, res) => self.finish_relocation(tickets, reply, res),
             Completion::Save(done) => self.finish_save(done),
+            Completion::TorrentSync(names, res) => self.finish_torrent_sync(names, res),
             Completion::Space(reply, result) => drop(reply.send(result)),
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),

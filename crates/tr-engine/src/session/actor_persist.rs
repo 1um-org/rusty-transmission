@@ -23,6 +23,7 @@ pub(super) struct SaveCompletion {
     result: Result<(), EngineError>,
     written: Vec<(TorrentId, u64)>,
     queue_gen: Option<u64>,
+    synced_torrents: Vec<String>,
     settings: bool,
 }
 
@@ -39,11 +40,12 @@ impl SessionActor {
 
     fn snapshot_state(&mut self, returned: &mut Option<Reply<()>>) -> Result<(), EngineError> {
         let in_flight = self.in_flight();
-        let (snapshot, written, queue_gen) = crate::session::listeners::prepare_snapshot(
-            &mut self.inbox.state,
-            &self.inbox.seams,
-            &in_flight,
-        )?;
+        let (snapshot, written, queue_gen, synced_torrents) =
+            crate::session::listeners::prepare_snapshot(
+                &mut self.inbox.state,
+                &self.inbox.seams,
+                &in_flight,
+            )?;
         let settings_dirty = self.inbox.state.settings_dirty;
         let pending = settings_dirty
             .then(|| {
@@ -61,15 +63,21 @@ impl SessionActor {
             snapshot()
         };
         let returned = returned.take();
-        self.work.disk(DiskJobKind::DurableWrite, job, move |r| {
+        let backup = synced_torrents.clone();
+        let submit = self.work.disk(DiskJobKind::DurableWrite, job, move |r| {
             super::Completion::Save(SaveCompletion {
                 returned,
                 result: r.and_then(|x| x),
                 written,
                 queue_gen,
+                synced_torrents,
                 settings: settings_dirty,
             })
-        })?;
+        });
+        if submit.is_err() {
+            self.inbox.state.pending_sync_torrents.extend(backup);
+        }
+        submit?;
         self.inbox.state.settings_dirty = false;
         Ok(())
     }
@@ -88,8 +96,14 @@ impl SessionActor {
             if let Some(generation) = finished.queue_gen {
                 self.inbox.state.torrents.queue.mark_saved(generation);
             }
-        } else if finished.settings {
-            self.inbox.state.settings_dirty = true;
+        } else {
+            self.inbox
+                .state
+                .pending_sync_torrents
+                .extend(finished.synced_torrents);
+            if finished.settings {
+                self.inbox.state.settings_dirty = true;
+            }
         }
         if let Some(returned) = finished.returned {
             let _ = returned.send(finished.result);
@@ -134,6 +148,7 @@ impl SessionActor {
                 || !self.work.pending_adds.is_empty()
                 || !self.work.torrent_jobs.is_empty()
                 || self.work.saving
+                || self.work.syncing_torrents != 0
                 || self.network.local.portmap_busy();
             if !busy {
                 break;
@@ -167,14 +182,13 @@ impl SessionActor {
                 roots.push(r.root_path.clone());
                 roots.len() - 1
             });
-            let (file_pieces, paths, preallocation) = (r.file_pieces, r.paths, r.preallocation);
             layouts.insert(
                 id,
                 SharedLayout {
                     root,
-                    file_pieces,
-                    paths,
-                    preallocation,
+                    file_pieces: r.file_pieces,
+                    paths: r.paths,
+                    preallocation: r.preallocation,
                 },
             );
         }
@@ -212,26 +226,6 @@ impl SessionActor {
         .await;
         let _ = timeout_at(deadline, sockets.shutdown()).await;
         report
-    }
-
-    pub(super) fn finish_move_defer(&mut self, id: TorrentId, run_hook: bool, busy: bool) {
-        if !busy {
-            self.work.retry_moves.remove(&id);
-            return;
-        }
-        let torrents = &self.inbox.state.torrents.torrents;
-        if self.work.closing
-            || torrents
-                .get(&id)
-                .is_some_and(|e| e.flags.local_error.is_some())
-        {
-            return;
-        }
-        self.work
-            .retry_moves
-            .entry(id)
-            .and_modify(|(h, _)| *h |= run_hook)
-            .or_insert((run_hook, 0));
     }
 
     pub(super) fn retry_completion_moves(&mut self) {
@@ -280,11 +274,8 @@ impl SessionActor {
                     e.resume.done_date = Some(now);
                     e.flags.mark_dirty(&mut e.torrent);
                     if e.resume.downloaded.unwrap_or(0) != 0 {
-                        self.network.discovery.announcer.queue_event(
-                            hash,
-                            crate::discovery::announcer::AnnounceEvent::Completed,
-                            now,
-                        );
+                        let ev = crate::discovery::announcer::AnnounceEvent::Completed;
+                        self.network.discovery.announcer.queue_event(hash, ev, now);
                     }
                 }
             } else if let Some(slot) = self.work.retry_moves.get_mut(&id) {

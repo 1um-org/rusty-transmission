@@ -13,7 +13,7 @@ use tr_codec::resume::{encode, resume_filename};
 use tr_codec::{InfoHash, Style};
 
 use crate::discovery::{dht::DhtHandle, portmap::Portmap};
-use crate::disk::lock::{ConfigLock, write_state_atomic, write_state_nosync};
+use crate::disk::lock::{ConfigLock, sync_files_and_dir, write_state_atomic, write_state_nosync};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
@@ -260,7 +260,12 @@ fn save_session(
         }
     }
     let _ = state.dirs.resume.sync_dir();
-    let _ = state.dirs.torrents.sync_dir();
+    let pending: Vec<String> = std::mem::take(&mut state.pending_sync_torrents)
+        .into_iter()
+        .collect();
+    if let Err(error) = sync_files_and_dir(&state.dirs.torrents, &pending) {
+        log::warn!("Syncing stored torrents at shutdown failed: {error}");
+    }
     if StdInstant::now() < deadline {
         let stats = state
             .stats

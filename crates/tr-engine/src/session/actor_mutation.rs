@@ -13,8 +13,8 @@ use crate::session::cmd_torrent::{
 use super::{Completion, SessionActor};
 
 impl SessionActor {
-    pub(super) fn add(&mut self, args: Value, reply: Reply<Value>) {
-        if let Some(result) = self.magnet_duplicate(&args) {
+    pub(super) fn add(&mut self, args: Value, sync: bool, reply: Reply<Value>) {
+        if !sync && let Some(result) = self.magnet_duplicate(&args) {
             let _ = reply.send(result);
             return;
         }
@@ -25,7 +25,7 @@ impl SessionActor {
         let cfg = self.inbox.config.clone();
         let _ = self.work.disk(
             DiskJobKind::Read,
-            move || prepare_add(&cfg, args).map(Box::new),
+            move || prepare_add(&cfg, args, sync).map(Box::new),
             |result| Completion::AddRequest(reply, result.and_then(std::convert::identity)),
         );
     }
@@ -237,6 +237,7 @@ impl SessionActor {
     }
 
     pub(super) fn start_loaded_add(&mut self, request: AddRequest, reply: Reply<Value>) {
+        let sync = request.sync;
         let plan = self
             .work
             .admit()
@@ -244,7 +245,12 @@ impl SessionActor {
         let prepared = match plan {
             Ok(AddPlan::New(prepared)) => prepared,
             Ok(AddPlan::Duplicate(duplicate)) => {
-                let _ = reply.send(duplicate.error.map_or(Ok(duplicate.result), Err));
+                let out = duplicate.error.map_or(Ok(duplicate.result), Err);
+                if sync && !self.inbox.state.pending_sync_torrents.is_empty() {
+                    self.sync_duplicate_add(reply, out);
+                } else {
+                    let _ = reply.send(out);
+                }
                 return;
             }
             Err(error) => {

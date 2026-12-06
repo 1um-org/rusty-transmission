@@ -2,7 +2,8 @@
 
 //! Apply reload settings and read local blocklists through the disk pool.
 
-use std::{collections::BTreeMap, io};
+use std::collections::{BTreeMap, BTreeSet};
+use std::{io, net::SocketAddr};
 
 use tr_codec::{InfoHash, json::Value};
 
@@ -35,6 +36,7 @@ mod actor_restore;
 pub(super) struct DialState {
     pub(super) proxy: Option<ProxyConfig>,
     pub(super) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
+    pub(super) in_flight_proxy: BTreeSet<(InfoHash, SocketAddr)>,
     pub(super) cursor: BTreeMap<PeerConnectionId, u32>,
     pub(super) want_plans: BTreeMap<crate::torrent::TorrentId, WantPlan>,
 }
@@ -49,6 +51,7 @@ impl DialState {
         Ok(Self {
             proxy,
             waiting: BTreeMap::new(),
+            in_flight_proxy: BTreeSet::new(),
             cursor: BTreeMap::new(),
             want_plans: BTreeMap::new(),
         })
@@ -56,6 +59,7 @@ impl DialState {
 }
 
 pub(super) struct DialDone {
+    pub(super) target: (InfoHash, SocketAddr),
     pub(super) result: Result<HandshakeReady, EngineError>,
 }
 

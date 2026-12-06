@@ -122,11 +122,13 @@ mod tests {
             let hash = meta.info_hash.ok_or("missing hash")?;
             let name = format!("{}.torrent", hash.to_hex());
             crate::disk::lock::write_state_nosync(&dir, &name, &bytes)?;
-            dir.sync_dir()?;
+            let missing = "0000000000000000000000000000000000000000.torrent".to_owned();
+            crate::disk::lock::sync_files_and_dir(&dir, &[name.clone(), missing])?;
             let reread = std::fs::read(root.join(&name))?;
             assert_eq!(reread, bytes);
             assert_eq!(parse_torrent(&reread)?.info_hash, Some(hash));
             assert!(!root.join(format!("{name}.tmp")).exists());
+            assert!(crate::disk::lock::sync_files_and_dir(&dir, &["../escape".into()]).is_err());
             Ok(())
         })();
         let _ = std::fs::remove_dir_all(&root);
