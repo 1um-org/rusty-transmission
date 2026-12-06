@@ -151,10 +151,10 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
         .ok_or("missing torrent_added id")?;
     wait_running(&handle, 1).await?;
     clock.advance(Duration::from_secs(10));
-    if !wait_lpd(&mut observer, built.hash, &clock).await {
-        close_ok(engine).await;
-        return Ok(());
-    }
+    assert!(
+        wait_lpd(&mut observer, built.hash, &clock).await,
+        "initial LPD announce was not observed"
+    );
     drain_lpd(&mut observer).await;
 
     // Removing the torrent must evict its hash from lpd_due instead of waiting 240s.

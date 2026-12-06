@@ -26,6 +26,7 @@ pub(super) struct SaveCompletion {
     synced_torrents: Vec<String>,
     was_dir: bool,
     settings: bool,
+    groups_saved: bool,
 }
 
 impl SessionActor {
@@ -52,23 +53,24 @@ impl SessionActor {
         let (snapshot, written, queue_gen, synced_torrents) =
             crate::session::listeners::prepare_snapshot(st, seams, &in_flight)?;
         let was_dir = std::mem::take(&mut self.work.pending_sync_dir);
-        let job = move || {
-            if let Some((config, lock, env)) = pending {
-                settings::save(&config, &lock, &env)?;
-            }
-            snapshot()
+        let job = move || match pending {
+            Some((config, lock, env)) => settings::save(&config, &lock, &env)
+                .map_or_else(|e| (false, Err(e)), |()| snapshot()),
+            None => snapshot(),
         };
         let returned = returned.take();
         let backup = synced_torrents.clone();
         let submit = self.work.disk(DiskJobKind::DurableWrite, job, move |r| {
+            let (groups_saved, result) = r.unwrap_or_else(|e| (false, Err(e)));
             super::Completion::Save(SaveCompletion {
                 returned,
-                result: r.and_then(|x| x),
+                result,
                 written,
                 queue_gen,
                 synced_torrents,
                 was_dir,
                 settings: settings_dirty,
+                groups_saved,
             })
         });
         if submit.is_err() {
@@ -89,6 +91,9 @@ impl SessionActor {
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
+        if finished.groups_saved {
+            self.inbox.state.backup_bandwidth_groups = false;
+        }
         let had_sync = !finished.synced_torrents.is_empty() || finished.was_dir;
         let reply = match finished.result {
             Ok(report) => {

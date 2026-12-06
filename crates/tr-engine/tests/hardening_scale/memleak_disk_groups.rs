@@ -240,3 +240,56 @@ async fn init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups() -> Res {
     assert!(parse_bandwidth_groups(&fs::read(&bad_path)?)?.is_empty());
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn bak_conflict_fails_save_without_clobbering_or_clearing_backup_intent() -> Res {
+    let fx = TempFixture::new("bak-conflict")?;
+    let cfg = fx.cfg_dir();
+    let (path, bak) = (
+        cfg.join("bandwidth-groups.json"),
+        cfg.join("bandwidth-groups.json.bak"),
+    );
+    let orig = b"{legacy-corrupt";
+    fs::write(&path, orig)?;
+    fs::create_dir(&bak)?;
+
+    let engine = fx.start_engine().await?;
+    assert!(engine.handle().save_state().await.is_err());
+    assert_eq!(fs::read(&path)?, orig);
+    assert!(bak.is_dir());
+
+    fs::remove_dir(&bak)?;
+    engine.handle().save_state().await?;
+    assert_eq!(fs::read(&bak)?, orig);
+    assert!(parse_bandwidth_groups(&fs::read(&path)?)?.is_empty());
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(&bak)?, orig);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn queue_failure_before_groups_save_preserves_backup_intent_for_retry() -> Res {
+    let fx = TempFixture::new("queue-fail-bak")?;
+    let cfg = fx.cfg_dir();
+    let (path, bak) = (
+        cfg.join("bandwidth-groups.json"),
+        cfg.join("bandwidth-groups.json.bak"),
+    );
+    let orig = b"{legacy-queue-fail";
+    fs::write(&path, orig)?;
+
+    let (engine, _) = fx.start_with_torrent().await?;
+    let queue_path = cfg.join("queue.json");
+    fs::create_dir(&queue_path)?;
+    assert!(engine.handle().save_state().await.is_err());
+    assert_eq!(fs::read(&path)?, orig);
+    assert!(!bak.exists());
+
+    fs::remove_dir(&queue_path)?;
+    engine.handle().save_state().await?;
+    assert_eq!(fs::read(&bak)?, orig);
+    assert!(parse_bandwidth_groups(&fs::read(&path)?)?.is_empty());
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(&bak)?, orig);
+    Ok(())
+}

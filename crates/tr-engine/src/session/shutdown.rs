@@ -212,14 +212,16 @@ fn save_session(
         return Saved::default();
     }
     state.bandwidth.prune_unused_groups();
-    let backup_groups = std::mem::take(&mut state.backup_bandwidth_groups);
     let config = &state.dirs.config;
+    let backup = state.backup_bandwidth_groups;
     let groups = state.bandwidth.encode_groups().map_err(io::Error::other);
-    report_save(
+    if report_save(
         groups
             .map_err(EngineError::from)
-            .and_then(|bytes| save_bandwidth_groups(config, bytes.as_bytes(), backup_groups)),
-    );
+            .and_then(|bytes| save_bandwidth_groups(config, bytes.as_bytes(), backup)),
+    ) {
+        state.backup_bandwidth_groups = false;
+    }
     if state.torrents.queue.is_dirty() && StdInstant::now() < deadline {
         let queue_gen = state.torrents.queue.generation();
         let torrents = &state.torrents.torrents;

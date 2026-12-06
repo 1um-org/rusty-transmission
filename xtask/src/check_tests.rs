@@ -1,12 +1,10 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::{fs, path::Path, path::PathBuf, process::Command};
 
 use serde_json::Value;
 
 use crate::check::{
     TierArgs, check_t2_image_platform, check_t2_suites, has_integration_tests, run_check, run_self,
-    run_t2, run_tier,
+    run_t2, run_tier, verify_inject_diff,
 };
 use crate::check_dag::{card_reached, run as run_dag};
 
@@ -64,10 +62,9 @@ fn targs(tier: &'static str, card: Option<&str>, milestone: Option<&str>) -> Tie
 
 fn err_has<T>(res: Result<T, String>, needle: &str) -> Result<(), String> {
     let err = res.err().ok_or_else(|| format!("expected `{needle}`"))?;
-    if !err.contains(needle) {
-        return Err(format!("expected `{needle}` in `{err}`"));
-    }
-    Ok(())
+    err.contains(needle)
+        .then_some(())
+        .ok_or_else(|| format!("expected `{needle}` in `{err}`"))
 }
 
 #[test]
@@ -202,25 +199,16 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     wr(r, "rewrite-plan/a.md", "ok\n")?;
     wr(r, DAG_REL, &raw)?;
     let git = |args: &[&str]| -> Result<(), String> {
-        let st = Command::new("git")
-            .arg("-C")
-            .arg(r)
-            .args(args)
-            .status()
-            .map_err(|e| format!("{e}"))?;
-        if !st.success() {
-            return Err(format!("git {args:?} failed"));
-        }
-        Ok(())
+        let st = Command::new("git").arg("-C").arg(r).args(args).status();
+        st.map_err(|e| format!("{e}"))?
+            .success()
+            .then_some(())
+            .ok_or_else(|| format!("git {args:?} failed"))
     };
     git(&["init", "-q"])?;
-    git(&[
-        "add",
-        "Cargo.toml",
-        "xtask/Cargo.toml",
-        "src/lib.rs",
-        "rewrite-plan/a.md",
-    ])?;
+    for f in "Cargo.toml xtask/Cargo.toml src/lib.rs rewrite-plan/a.md".split_whitespace() {
+        git(&["add", f])?;
+    }
 
     run_check(r)?;
     run_tier(r, targs("t1", Some("W0-B2"), None))?;
@@ -239,12 +227,10 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     assert!(!has_integration_tests(root, "tr-engine"));
     wr(root, "crates/tr-engine/tests/a.rs", "")?;
     assert!(has_integration_tests(root, "tr-engine"));
-    err_has(
-        check_t2_suites(root, "tr-engine", "--test a --test b"),
-        "b.rs",
-    )?;
+    let suites = "--test a --test b";
+    err_has(check_t2_suites(root, "tr-engine", suites), "b.rs")?;
     wr(root, "crates/tr-engine/tests/b.rs", "")?;
-    check_t2_suites(root, "tr-engine", "--test a --test b")?;
+    check_t2_suites(root, "tr-engine", suites)?;
     let workspace = ws_root()?;
     assert!(has_integration_tests(workspace, "tr-engine"));
     assert!(has_integration_tests(workspace, "transmission-daemon"));
@@ -258,6 +244,21 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     err_has(p(Ok("linux/arm64".into())), "linux/amd64")?;
     err_has(p(Ok("linux/386".into())), "linux/amd64")?;
     err_has(p(Err(VarError::NotUnicode("x".into()))), "non-UTF-8")?;
+    let v = verify_inject_diff;
+    let ok = "RPC difference gate: 1 differing requests, stale rules []\nadd/1: /body/result/fixture(1 vs 2)\n";
+    v(Some(1), ok)?;
+    for (c, s, n) in [
+        (Some(0), ok, "unexpected inject-diff"),
+        (None, ok, "unexpected inject-diff"),
+        (Some(1), "unknown rpc-diff option", "unknown rpc-diff"),
+        (
+            Some(1),
+            "RPC difference gate: 1 differing requests\n/x",
+            "unexpected",
+        ),
+    ] {
+        err_has(v(c, s), n)?;
+    }
     Ok(())
 }
 
@@ -267,25 +268,22 @@ fn t3_flags_and_completion_validation() -> Result<(), String> {
     let parse = |args: &[&str]| crate::parse_tier(args.iter().map(|arg| (*arg).to_owned()));
     assert!(!parse(&["t3"])?.with_soak);
     assert!(parse(&["t3", "--with-soak", "--waive-port-bench"])?.with_soak);
-    assert_eq!(
-        parse(&["t3", "--image", "product:arm64"])?.image.as_deref(),
-        Some("product:arm64")
-    );
+    let img = parse(&["t3", "--image", "product:arm64"])?.image;
+    assert_eq!(img.as_deref(), Some("product:arm64"));
     assert!(parse(&["t1", "--with-soak"]).is_err());
     assert!(parse(&["t3", "--with-soak", "--with-soak"]).is_err());
 
-    let result =
-        |target, success, stderr| validate_result(target, success, "exit status 1", stderr);
-    result(
+    let r = |t, ok, e| validate_result(t, ok, "exit status 1", e);
+    r(
         "bencode",
         true,
         "INFO: fixture\nDone 1000000 runs in 8 second(s)\n",
     )?;
-    result("bencode", true, "Done 1000010 runs in 8 second(s)\n")?;
+    r("bencode", true, "Done 1000010 runs in 8 second(s)\n")?;
     let error = collect_failures([
-        result("json_rpc", true, "Done 999999 runs in 8 second(s)"),
-        result("bencode", true, "INFO: fixture"),
-        result("ltep", false, "Done 1000000 runs in 8 second(s)"),
+        r("json_rpc", true, "Done 999999 runs in 8 second(s)"),
+        r("bencode", true, "INFO: fixture"),
+        r("ltep", false, "Done 1000000 runs in 8 second(s)"),
     ])
     .err()
     .ok_or("expected failures")?;

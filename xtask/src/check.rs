@@ -9,7 +9,7 @@ use crate::{join_workers, print_timings, rules_dag, rules_lines, rules_safety, t
 #[path = "check_t2.rs"]
 mod check_t2;
 #[cfg(test)]
-pub(crate) use check_t2::check_t2_image_platform;
+pub(crate) use check_t2::{check_t2_image_platform, verify_inject_diff};
 
 const SUITES: [(&str, &str, &str); 5] = [
     ("w2", "tr-engine", "--test disk_cross_open"),

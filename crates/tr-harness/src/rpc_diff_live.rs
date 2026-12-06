@@ -231,10 +231,10 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
     } else {
         Target::Product
     };
+    let (tasks, order) =
+        super::pool::plan_tasks(&inputs.cases, &options.profiles, options.group.as_deref())?;
     let ref_plat = image_platform(reference, env)?;
     let prod_plat = image_platform(product, env)?;
-    let (tasks, order) =
-        super::pool::plan_tasks(&inputs.cases, &options.profiles, options.group.as_deref());
     let deltas = super::pool::run(&order, super::pool::worker_limit(env), |idx| {
         let task = tasks
             .get(idx)
@@ -253,13 +253,18 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
         .iter()
         .map(|&profile| Comparison::new(inputs, profile, !self_test))
         .collect();
+    let mut executed = 0usize;
     for (task, delta) in tasks.iter().zip(deltas) {
         let comparison = comparisons
             .get_mut(task.profile_idx)
             .ok_or_else(|| error("RPC profile index missing"))?;
         for (case, reference, product) in delta {
             comparison.add(case, &reference, &product);
+            executed += 1;
         }
+    }
+    if executed == 0 {
+        return Err(error("RPC diff executed 0 cases"));
     }
     let failures: Vec<_> = options
         .profiles

@@ -1,3 +1,4 @@
+use std::env::VarError;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
@@ -17,7 +18,7 @@ pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
         return run_all(r, off);
     };
     let (start, mut timings) = (Instant::now(), Vec::new());
-    let res = run_tagged(r, tag, ms, off, &mut timings);
+    let res = run_tagged(r, tag, off, &mut timings);
     print_timings("t2", start, &timings);
     res
 }
@@ -25,18 +26,14 @@ pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
 fn run_tagged(
     r: &Path,
     tag: &str,
-    ms: Option<&str>,
     off: bool,
     timings: &mut Vec<(&'static str, Duration)>,
 ) -> Result<(), String> {
     let mut ran = run_milestone(r, tag, off, timings)?;
     if tag == "w6" {
-        timed("image", timings, || {
-            run_self(r, "xtask/src/image.rs", "image")
-        })?;
-        timed("sbom-check", timings, || {
-            run_self(r, "xtask/src/sbom.rs", "sbom --check")
-        })?;
+        let (im, sb) = ("xtask/src/image.rs", "xtask/src/sbom.rs");
+        timed("image", timings, || run_self(r, im, "image"))?;
+        timed("sbom-check", timings, || run_self(r, sb, "sbom --check"))?;
         ran += 2;
     }
     if tag == "w7" {
@@ -45,15 +42,13 @@ fn run_tagged(
     }
     (ran != 0)
         .then_some(())
-        .ok_or_else(|| format!("tier t2 matched 0 gates (milestone={ms:?})"))
+        .ok_or_else(|| format!("tier t2 matched 0 gates (milestone={:?})", Some(tag)))
 }
 
-pub(crate) fn check_t2_image_platform(
-    val: Result<String, std::env::VarError>,
-) -> Result<(), String> {
+pub(crate) fn check_t2_image_platform(val: Result<String, VarError>) -> Result<(), String> {
     match val {
-        Err(std::env::VarError::NotPresent) => Ok(()),
-        Err(std::env::VarError::NotUnicode(_)) => {
+        Err(VarError::NotPresent) => Ok(()),
+        Err(VarError::NotUnicode(_)) => {
             Err("tier t2 requires TR_IMAGE_PLATFORM=linux/amd64 (got non-UTF-8)".into())
         }
         Ok(v) if matches!(v.trim(), "" | "linux/amd64") => Ok(()),
@@ -131,14 +126,13 @@ fn run_w7(r: &Path, off: bool, timings: &mut Vec<(&'static str, Duration)>) -> R
             par(&["privacy-netns", "docker-smoke"])
         })?;
     } else {
-        timed("w7-4way", timings, || {
-            par(&[
-                "rpc-diff --profiles both",
-                "disk-compat",
-                "privacy-netns",
-                "docker-smoke",
-            ])
-        })?;
+        let all = [
+            "rpc-diff --profiles both",
+            "disk-compat",
+            "privacy-netns",
+            "docker-smoke",
+        ];
+        timed("w7-4way", timings, || par(&all))?;
     }
     timed("swarm", timings, || run_h("swarm"))
 }
@@ -176,15 +170,22 @@ pub(super) fn prebuild_t1(
     off: bool,
 ) -> Result<PrebuiltT1, String> {
     let unit = build_test_bins(r, tc, off)?;
-    let c = if codec {
-        build_test_bins(r, "test -p tr-codec --tests", off)?
-    } else {
-        Vec::new()
-    };
+    let c = codec
+        .then(|| build_test_bins(r, "test -p tr-codec --tests", off))
+        .transpose()?
+        .unwrap_or_default();
     let h = harness
         .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
         .transpose()?;
     Ok((unit, c, h))
+}
+
+pub(crate) fn verify_inject_diff(code: Option<i32>, stderr: &str) -> Result<(), String> {
+    let ok = code == Some(1)
+        && stderr.contains("RPC difference gate: 1 differing requests")
+        && stderr.contains("/body/result/fixture");
+    ok.then_some(())
+        .ok_or_else(|| format!("unexpected inject-diff ({code:?}): {}", stderr.trim()))
 }
 
 pub(super) fn run_codec_and_inject(
@@ -202,9 +203,7 @@ pub(super) fn run_codec_and_inject(
             .args(["rpc-diff", "--inject-diff"])
             .output()
             .map_err(|e| format!("{e}"))?;
-        if out.status.code() != Some(1) {
-            return Err("rpc-diff --inject-diff must exit 1".into());
-        }
+        verify_inject_diff(out.status.code(), &String::from_utf8_lossy(&out.stderr))?;
     }
     Ok(())
 }
@@ -217,10 +216,10 @@ pub(super) fn run_exe(r: &Path, exe: &Path, args: &[&str]) -> Result<(), String>
         .map_err(|e| format!("{e}"))?;
     print!("{}", String::from_utf8_lossy(&out.stdout));
     eprint!("{}", String::from_utf8_lossy(&out.stderr));
-    if !out.status.success() {
-        return Err(format!("{} {} failed", exe.display(), args.join(" ")));
-    }
-    Ok(())
+    out.status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("{} {} failed", exe.display(), args.join(" ")))
 }
 
 fn build_test_bins(r: &Path, cmd: &str, off: bool) -> Result<Vec<TestBin>, String> {
@@ -240,8 +239,8 @@ fn build_bin(r: &Path, cmd: &str, name: &str, off: bool) -> Result<PathBuf, Stri
         print_json_errors(&stdout, &out.stderr);
         return Err(format!("cargo {cmd} failed"));
     }
-    let bins = parse_cargo_artifacts(&stdout, false, Some(name))?;
-    bins.into_iter()
+    parse_cargo_artifacts(&stdout, false, Some(name))?
+        .into_iter()
         .next()
         .map(|(e, _)| e)
         .ok_or_else(|| format!("missing `{name}` executable from `cargo {cmd}`"))
@@ -256,12 +255,12 @@ pub(super) fn run_t1_audit_fuzz(r: &Path, audit: bool, fuzz: bool) -> Result<(),
     if fuzz {
         let dir = crate::tier_t3::fuzz_cache_dir().join("check-target");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
-        let args = "check --locked --offline --manifest-path fuzz/Cargo.toml";
-        let mut c = Command::new("cargo");
-        c.current_dir(r)
-            .args(args.split_whitespace())
-            .env("CARGO_TARGET_DIR", &dir);
-        let out = c.output().map_err(|e| format!("{e}"))?;
+        let out = Command::new("cargo")
+            .current_dir(r)
+            .args("check --locked --offline --manifest-path fuzz/Cargo.toml".split_whitespace())
+            .env("CARGO_TARGET_DIR", &dir)
+            .output()
+            .map_err(|e| format!("{e}"))?;
         print!("{}", String::from_utf8_lossy(&out.stdout));
         eprint!("{}", String::from_utf8_lossy(&out.stderr));
         if !out.status.success() {
@@ -289,11 +288,9 @@ pub(super) fn run_test_bins(bins: &[TestBin]) -> Result<(), String> {
             return Err(format!("test binary {} failed", exe.display()));
         }
         let (s, p) = count_test_results(&stdout)?;
-        suites += s;
-        passed += p;
+        (suites, passed) = (suites + s, passed + p);
     }
-    if suites == 0 || passed == 0 {
-        return Err(format!("0 tests passed ({suites}/{passed})"));
-    }
-    Ok(())
+    (suites != 0 && passed != 0)
+        .then_some(())
+        .ok_or_else(|| format!("0 tests passed ({suites}/{passed})"))
 }

@@ -184,7 +184,7 @@ pub(crate) fn save_bandwidth_groups(
         match config.rename_within("bandwidth-groups.json", "bandwidth-groups.json.bak") {
             Ok(()) => {}
             Err(EngineError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => log::warn!("Preserving bandwidth-groups.json.bak failed: {err}"),
+            Err(err) => return Err(err),
         }
     }
     write_state_atomic(config, "bandwidth-groups.json", bytes, false)

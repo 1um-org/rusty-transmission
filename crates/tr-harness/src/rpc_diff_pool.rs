@@ -34,11 +34,17 @@ pub(super) fn plan_tasks<'a>(
     cases: &'a [Case],
     profiles: &[Profile],
     group_filter: Option<&str>,
-) -> (Vec<Task<'a>>, Vec<usize>) {
+) -> Result<(Vec<Task<'a>>, Vec<usize>), HarnessError> {
     let groups: Vec<_> = cases
         .chunk_by(|a, b| a.group == b.group)
         .filter(|g| group_filter.is_none_or(|w| g.first().is_some_and(|c| c.group == w)))
         .collect();
+    if groups.is_empty() {
+        return Err(match group_filter {
+            Some(name) => error(format!("unknown RPC diff group `{name}` (matched 0 cases)")),
+            None => error("RPC diff matched 0 groups"),
+        });
+    }
     let tasks: Vec<_> = profiles
         .iter()
         .enumerate()
@@ -54,9 +60,23 @@ pub(super) fn plan_tasks<'a>(
                 })
         })
         .collect();
+    let matched_cases: usize = tasks
+        .iter()
+        .map(|t| {
+            t.group
+                .iter()
+                .filter(|c| c.profile.is_none_or(|p| p == t.profile))
+                .count()
+        })
+        .sum();
+    if matched_cases == 0 {
+        return Err(error(format!(
+            "RPC diff matched 0 cases (group={group_filter:?})"
+        )));
+    }
     let mut order: Vec<usize> = (0..tasks.len()).collect();
     order.sort_by_key(|&i| (Reverse(tasks.get(i).map_or(0, |t| t.group.len())), i));
-    (tasks, order)
+    Ok((tasks, order))
 }
 
 pub(super) fn worker_limit(env: &EnvMode) -> usize {
@@ -220,7 +240,7 @@ mod tests {
     #[test]
     fn plan_tasks_flattens_profiles_and_orders_largest_first() -> Result<(), HarnessError> {
         let inputs = Inputs::load()?;
-        let (tasks, order) = plan_tasks(&inputs.cases, &[Profile::Compat, Profile::Strict], None);
+        let (tasks, order) = plan_tasks(&inputs.cases, &[Profile::Compat, Profile::Strict], None)?;
         assert_eq!(tasks.len(), 78);
         assert_eq!(order.len(), 78);
         let sizes: Vec<_> = order
@@ -229,9 +249,30 @@ mod tests {
             .collect();
         assert!(sizes.windows(2).all(|w| w.first() >= w.get(1)));
         assert_eq!(sizes.first().copied(), Some(1156));
-        let (single, _) = plan_tasks(&inputs.cases, &[Profile::Strict], None);
+        let (single, _) = plan_tasks(&inputs.cases, &[Profile::Strict], None)?;
         assert_eq!(single.len(), 39);
         assert!(single.iter().all(|t| t.profile == Profile::Strict));
+        Ok(())
+    }
+
+    #[test]
+    fn plan_tasks_and_run_fail_closed_on_unknown_group_or_zero_cases() -> Result<(), HarnessError> {
+        let inputs = Inputs::load()?;
+        let err = plan_tasks(&inputs.cases, &[Profile::Compat], Some("no-such-group"))
+            .err()
+            .ok_or_else(|| HarnessError::Argument("unknown group accepted".into()))?;
+        assert!(err.to_string().contains("no-such-group"));
+        assert!(plan_tasks(&inputs.cases, &[], Some("add")).is_err());
+        let (filtered, order) = plan_tasks(&inputs.cases, &[Profile::Compat], Some("add"))?;
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(order, vec![0]);
+        let opts = crate::rpc_diff::Options::parse(
+            ["--group", "no-such-group"].into_iter().map(OsString::from),
+        )?;
+        let run_err = crate::rpc_diff::run(&opts, &EnvMode::Fixed(BTreeMap::new()))
+            .err()
+            .ok_or_else(|| HarnessError::Argument("run accepted unknown group".into()))?;
+        assert!(run_err.to_string().contains("no-such-group"));
         Ok(())
     }
 }
