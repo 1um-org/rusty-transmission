@@ -15,7 +15,7 @@
   "totals": {
     "rs_files": 624,
     "loc_budget": 102408,
-    "non_rust_files": 31,
+    "non_rust_files": 32,
     "cards": 65
   },
   "cards": [
@@ -418,6 +418,7 @@
       ],
       "owns_non_rust": [
         "crates/tr-codec/data/public_suffix_list.dat",
+        "crates/tr-codec/data/psl.bin",
         "crates/tr-codec/data/PSL-LICENSE"
       ],
       "modifies": [

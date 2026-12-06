@@ -3,19 +3,37 @@ use super::matrix::Node;
 use super::runtime_util::{WORKER, as_text, checked, copy, docker, subnet_string, validate_worker};
 use super::{Data, Result, ensure, fail, fixture};
 use serde_json::Value;
-use std::fs;
-use std::io;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 use tr_codec::compat::{Style, convert_outgoing};
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
 const STOP: Duration = Duration::from_secs(8);
+
+pub(super) fn product_platform() -> String {
+    if let Ok(p) = std::env::var("TR_SWARM_PRODUCT_PLATFORM")
+        && !p.trim().is_empty()
+    {
+        return p;
+    }
+    let img = std::env::var("TR_IMAGE")
+        .unwrap_or_else(|_| "rusty-transmission/transmission:latest".into());
+    let args = ["image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", &img];
+    docker(&args)
+        .and_then(as_text)
+        .ok()
+        .filter(|p| matches!(p.as_str(), "linux/amd64" | "linux/arm64"))
+        .unwrap_or_else(|| "linux/amd64".into())
+}
+
 pub(super) struct Swarm<'scope, 'env: 'scope> {
     teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
     name: String,
     compose_file: PathBuf,
     platform: String,
+    product_platform: String,
     work: PathBuf,
     fixture: String,
     pub(super) subnet: u8,
@@ -28,7 +46,7 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
         name: &str,
         work: &Path,
         nodes: impl IntoIterator<Item = Node>,
-        subnet: u8,
+        (subnet, webseed, product_platform): (u8, bool, &str),
         teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
         teardown: super::teardown::SenderTicket,
     ) -> Result<Self> {
@@ -54,6 +72,7 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
             name: name.to_owned(),
             compose_file,
             platform,
+            product_platform: product_platform.to_owned(),
             work: work.to_owned(),
             fixture: String::new(),
             subnet,
@@ -61,51 +80,60 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
             finished: false,
             teardown,
         };
-        let mut services = vec!["fixture"];
-        let nodes: Vec<_> = nodes.into_iter().collect();
-        for &node in &nodes {
-            if !services.contains(&node.service()) {
-                services.push(node.service());
-            }
-        }
-        checked(
-            "compose up",
-            swarm
-                .compose()
-                .args(["up", "--no-start", "--pull", "never"])
-                .args(&services)
-                .output()?,
-        )?;
-        swarm.fixture = swarm.id("fixture")?;
-        copy(&worker, format!("{}:{WORKER}", swarm.fixture))?;
-        copy(work, format!("{}:/tmp/swarm", swarm.fixture))?;
+        let mut unique = Vec::new();
         for node in nodes {
-            if !swarm.daemons.iter().any(|(existing, _)| *existing == node) {
-                swarm.daemons.push((node, swarm.id(node.service())?));
+            if !unique.contains(&node) {
+                unique.push(node);
             }
         }
+        let services: Vec<_> = std::iter::once("fixture")
+            .chain(unique.iter().map(|n| n.service()))
+            .collect();
+        let mut up = swarm.compose();
+        up.args(["up", "--no-start", "--pull", "never"])
+            .args(&services);
+        checked("compose up", up.output()?)?;
+        let mut ids = swarm.ids()?;
+        let mut take = |svc: &str| {
+            ids.remove(svc)
+                .ok_or_else(|| fail(format!("missing Compose service {svc}")))
+        };
+        swarm.fixture = take("fixture")?;
+        copy(&worker, format!("{}:{WORKER}", swarm.fixture))?;
+        let fdir = work.join("fixture");
+        copy(&fdir, format!("{}:/tmp/swarm", swarm.fixture))?;
+        if webseed {
+            let pdir = work.join("payload");
+            copy(&pdir, format!("{}:/tmp/swarm/payload", swarm.fixture))?;
+        }
+        swarm.daemons = unique
+            .into_iter()
+            .map(|n| Ok((n, take(n.service())?)))
+            .collect::<Result<_>>()?;
         docker(&["start", &swarm.fixture])?;
         Ok(swarm)
     }
     fn compose(&self) -> Command {
         let mut cmd = Command::new("docker");
-        cmd.arg("compose")
-            .arg("-f")
-            .arg(&self.compose_file)
-            .args(["-p", &self.name])
+        cmd.args(["compose", "-f"]).arg(&self.compose_file);
+        cmd.args(["-p", &self.name])
             .env("TR_SWARM_HELPER_PLATFORM", &self.platform)
+            .env("TR_SWARM_PRODUCT_PLATFORM", &self.product_platform)
             .env("TR_SWARM_SUBNET", subnet_string(self.subnet));
         cmd
     }
 
-    fn id(&self, service: &str) -> Result<String> {
-        let out = self
-            .compose()
-            .args(["ps", "--all", "--quiet", service])
-            .output()?;
-        let id = as_text(checked("compose ps", out)?)?;
-        ensure(!id.is_empty(), format!("missing Compose service {service}"))?;
-        Ok(id)
+    fn ids(&self) -> Result<BTreeMap<String, String>> {
+        let mut cmd = self.compose();
+        cmd.args(["ps", "--all", "--format", "{{.Service}} {{.ID}}"]);
+        let text = as_text(checked("compose ps", cmd.output()?)?)?;
+        Ok(text
+            .lines()
+            .filter_map(|line| {
+                let mut p = line.split_whitespace();
+                Some((p.next()?.to_owned(), p.next()?.to_owned()))
+            })
+            .collect())
     }
 
     pub(super) fn stage(
@@ -119,16 +147,20 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
         convert_outgoing(&mut settings, Style::Tr4);
         let raw = serde_json::to_vec(&settings).map_err(io::Error::other)?;
         fs::write(&config, raw)?;
-        self.push(node, &config, "/config/settings.json")?;
+        self.copy_stopped(node, &config, "/config/settings.json")?;
         if let Some(source) = bootstrap {
             let path = self.work.join(format!("bootstrap-{}", node.service()));
             fs::write(&path, source)?;
-            self.push(node, &path, "/config/dht.bootstrap")?;
+            self.copy_stopped(node, &path, "/config/dht.bootstrap")?;
         }
         if data.is_some() {
-            self.push(node, &self.work.join("payload/."), DOWNLOADS)?;
+            self.copy_stopped(node, &self.work.join("payload/."), DOWNLOADS)?;
         }
         Ok(())
+    }
+
+    fn copy_stopped(&self, node: Node, local: &Path, remote: &str) -> Result<()> {
+        copy(local, format!("{}:{remote}", self.daemon(node)?))
     }
 
     pub(super) fn start(&self, node: Node) -> Result<()> {
@@ -157,24 +189,17 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
     }
 
     pub(super) fn rpc(&self, node: Node, method: &str, args: &Value) -> Result<Value> {
-        let cmd = if node.reference() {
+        let mode = if node.reference() {
             "--legacy-rpc"
         } else {
             "--rpc"
         };
-        let ep = format!("{}:9091", node.ip(self.subnet));
-        let arg = args.to_string();
-        let val = docker(&[
-            "exec",
-            &self.fixture,
-            WORKER,
-            "swarm",
-            cmd,
-            &ep,
-            method,
-            &arg,
-        ])?;
-        serde_json::from_slice(&val).map_err(|e| io::Error::other(e).into())
+        let (ep, arg) = (format!("{}:9091", node.ip(self.subnet)), args.to_string());
+        let mut cmd = Command::new("docker");
+        cmd.args(["exec", &self.fixture, WORKER, "swarm"]);
+        cmd.args([mode, &ep, method, &arg]);
+        serde_json::from_slice(&checked("docker", cmd.output()?)?)
+            .map_err(|e| io::Error::other(e).into())
     }
 
     pub(super) fn rpc_nodes(
@@ -267,10 +292,6 @@ impl<'scope, 'env: 'scope> Drop for Swarm<'scope, 'env> {
 }
 
 pub(super) fn wait(timeout: Duration, ready: impl FnMut() -> Result<bool>) -> Result<()> {
-    crate::docker_util::wait_for(
-        timeout,
-        Duration::from_millis(50),
-        "swarm condition timed out",
-        ready,
-    )
+    let tick = Duration::from_millis(50);
+    crate::docker_util::wait_for(timeout, tick, "swarm condition timed out", ready)
 }

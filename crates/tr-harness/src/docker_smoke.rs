@@ -29,6 +29,31 @@ pub fn run() -> Result<()> {
             "product image does not match PLATFORM",
         )?;
     }
+    std::thread::scope(|scope| {
+        let transfer = scope.spawn(|| {
+            let mut fixture = Fixture::new(1)?;
+            transfer::run(&mut fixture, &image, &platform)
+        });
+        let mut errors = Vec::new();
+        if let Err(error) = smoke_primary(&image, &arch, &platform, &mut errors) {
+            errors.push(error.to_string());
+        }
+        match transfer.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => errors.push(format!("transfer: {error}")),
+            Err(_) => errors.push("transfer: worker panicked".into()),
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(fail(errors.join("; ")))
+        }
+    })?;
+    local_selftest()?;
+    compose_policy()
+}
+
+fn smoke_primary(image: &str, arch: &str, platform: &str, errors: &mut Vec<String>) -> Result<()> {
     let mut fixture = Fixture::new(0)?;
     let network = fixture.network("smoke", "10.201.1.0/24", "fd00:201:1::/64")?;
     let worker = fixture.worker(
@@ -39,8 +64,8 @@ pub fn run() -> Result<()> {
 
     let cold = start(
         &mut fixture,
-        &image,
-        &platform,
+        image,
+        platform,
         &network,
         "10.201.1.20",
         &[],
@@ -71,7 +96,7 @@ pub fn run() -> Result<()> {
             == if arch == "amd64" { "x86_64" } else { "aarch64" },
         "container executable architecture mismatch",
     )?;
-    sbom(&image, &cold)?;
+    sbom(image, &cold)?;
     docker(&["exec", &cold, "test", "-s", "/config/settings.json"])?;
     for root in ["/downloads/complete", "/downloads/incomplete", "/watch"] {
         docker(&["exec", &cold, "test", "-d", root])?;
@@ -102,8 +127,8 @@ pub fn run() -> Result<()> {
 
     let unix = start(
         &mut fixture,
-        &image,
-        &platform,
+        image,
+        platform,
         &network,
         "10.201.1.21",
         &["--env", "TR_SETTING_RPC_BIND_ADDRESS=unix:/config/rpc.sock"],
@@ -116,41 +141,22 @@ pub fn run() -> Result<()> {
     )?;
     docker(&["exec", &unix, "transmission-daemon", "--healthcheck"])?;
     remove(&unix)?;
-    let mut transfer_fixture = Fixture::new(1)?;
-    std::thread::scope(|scope| {
-        let transfer = scope.spawn(|| transfer::run(&mut transfer_fixture, &image, &platform));
-        let mut errors = Vec::new();
-        for (name, result) in [
-            (
-                "credentials",
-                credentials(&mut fixture, &image, &platform, &network, &worker),
-            ),
-            (
-                "start_errors",
-                start_errors(&mut fixture, &image, &platform),
-            ),
-            (
-                "pinned_settings",
-                pinned_settings(&mut fixture, &image, &platform, &network),
-            ),
-        ] {
-            if let Err(error) = result {
-                errors.push(format!("{name}: {error}"));
-            }
+    for (name, result) in [
+        (
+            "credentials",
+            credentials(&mut fixture, image, platform, &network, &worker),
+        ),
+        ("start_errors", start_errors(&mut fixture, image, platform)),
+        (
+            "pinned_settings",
+            pinned_settings(&mut fixture, image, platform, &network),
+        ),
+    ] {
+        if let Err(error) = result {
+            errors.push(format!("{name}: {error}"));
         }
-        match transfer.join() {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => errors.push(format!("transfer: {error}")),
-            Err(_) => errors.push("transfer: worker panicked".into()),
-        }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(fail(errors.join("; ")))
-        }
-    })?;
-    local_selftest()?;
-    compose_policy()
+    }
+    Ok(())
 }
 
 pub fn local_selftest() -> Result<()> {

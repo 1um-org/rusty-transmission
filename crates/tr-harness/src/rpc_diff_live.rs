@@ -233,42 +233,44 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
     };
     let ref_plat = image_platform(reference, env)?;
     let prod_plat = image_platform(product, env)?;
-    let mut failures = Vec::new();
-    for &profile in &options.profiles {
-        let mut comparison = Comparison::new(inputs, profile, !self_test);
-        let groups: Vec<_> = inputs
-            .cases
-            .chunk_by(|a, b| a.group == b.group)
-            .filter(|g| {
-                options
-                    .group
-                    .as_deref()
-                    .is_none_or(|w| g.first().is_some_and(|c| c.group == w))
-            })
-            .enumerate()
-            .collect();
-        let deltas = super::pool::run(groups.len(), |idx| {
-            let (_, group) = groups
-                .get(idx)
-                .ok_or_else(|| error("RPC group index missing"))?;
-            super::pool::execute_group(
-                group,
-                idx,
-                profile,
-                (reference, &ref_plat),
-                (product, &prod_plat),
-                env,
-            )
-        })?;
-        for delta in deltas {
-            for (case, reference, product) in delta {
-                comparison.add(case, &reference, &product);
-            }
-        }
-        if let Err(failure) = comparison.finish(options.group.is_none()) {
-            failures.push(format!("{profile:?}: {failure}"));
+    let (tasks, order) =
+        super::pool::plan_tasks(&inputs.cases, &options.profiles, options.group.as_deref());
+    let deltas = super::pool::run(&order, super::pool::worker_limit(env), |idx| {
+        let task = tasks
+            .get(idx)
+            .ok_or_else(|| error("RPC task index missing"))?;
+        super::pool::execute_group(
+            task.group,
+            task.group_idx,
+            task.profile,
+            (reference, &ref_plat),
+            (product, &prod_plat),
+            env,
+        )
+    })?;
+    let mut comparisons: Vec<_> = options
+        .profiles
+        .iter()
+        .map(|&profile| Comparison::new(inputs, profile, !self_test))
+        .collect();
+    for (task, delta) in tasks.iter().zip(deltas) {
+        let comparison = comparisons
+            .get_mut(task.profile_idx)
+            .ok_or_else(|| error("RPC profile index missing"))?;
+        for (case, reference, product) in delta {
+            comparison.add(case, &reference, &product);
         }
     }
+    let failures: Vec<_> = options
+        .profiles
+        .iter()
+        .zip(comparisons)
+        .filter_map(|(&profile, cmp)| {
+            cmp.finish(options.group.is_none())
+                .err()
+                .map(|failure| format!("{profile:?}: {failure}"))
+        })
+        .collect();
     if failures.is_empty() {
         Ok(())
     } else {

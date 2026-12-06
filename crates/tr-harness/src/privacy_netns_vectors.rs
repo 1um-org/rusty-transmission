@@ -3,10 +3,23 @@ use serde_json::json;
 use crate::HarnessError;
 use crate::privacy_netns::docker::{Result, docker, product_image, rpc};
 use crate::privacy_netns::{
-    DIRECT, MAGNET, Netns, PREFLIGHT, RPC, add_tracker, check, fetch, remove_daemon, v4, v6,
+    DIRECT, MAGNET, Netns, PREFLIGHT, RPC, add_tracker, check, fetch, progress, remove_daemon, v4,
+    v6,
 };
 
-pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
+pub(super) fn check_slot0(net: &mut Netns) -> Result<()> {
+    strict_v1_v5(net)?;
+    progress("slot 0 ok: strict_v1_v5 (V1..V5)");
+    private_torrent(net)?;
+    progress("slot 0 ok: private_torrent (V4)");
+    os_policy(net)?;
+    progress("slot 0 ok: os_policy (V5, V8)");
+    hooks(net)?;
+    progress("slot 0 ok: hooks (V8)");
+    Ok(())
+}
+
+fn strict_v1_v5(net: &mut Netns) -> Result<()> {
     let strict = net.daemon(true, "", "", false, true)?;
     let slot = net.slot;
     let traffic = net.observe(&strict, PREFLIGHT, |worker| {
@@ -26,11 +39,7 @@ pub(super) fn check_vectors(net: &mut Netns) -> Result<()> {
             format!("strict traffic: {traffic:?}"),
         )?;
     }
-    remove_daemon(&strict)?;
-    private_torrent(net)?;
-    dns_policy(net)?;
-    rebind(net)?;
-    os_policy(net)
+    remove_daemon(&strict)
 }
 
 fn private_torrent(net: &mut Netns) -> Result<()> {
@@ -74,7 +83,7 @@ fn private_torrent(net: &mut Netns) -> Result<()> {
     remove_daemon(&id)
 }
 
-fn dns_policy(net: &mut Netns) -> Result<()> {
+pub(super) fn dns_policy(net: &mut Netns) -> Result<()> {
     let direct = net.daemon(true, "", "", true, false)?;
     let slot = net.slot;
     let traffic = net.observe(&direct, PREFLIGHT, |worker| {
@@ -105,10 +114,11 @@ fn dns_policy(net: &mut Netns) -> Result<()> {
         )?;
         remove_daemon(&id)?;
     }
+    progress("slot 1 ok: dns_policy (V5, V6)");
     Ok(())
 }
 
-fn rebind(net: &mut Netns) -> Result<()> {
+pub(super) fn rebind(net: &mut Netns) -> Result<()> {
     for strict in [false, true] {
         let vpn = v4(net.slot, 1, 20);
         let id = net.daemon(strict, if strict { &vpn } else { "" }, "", true, false)?;
@@ -148,6 +158,7 @@ fn rebind(net: &mut Netns) -> Result<()> {
         };
         remove_daemon(&id).map_err(map_e)?;
     }
+    progress("slot 2 ok: rebind (V7)");
     Ok(())
 }
 
@@ -231,7 +242,7 @@ fn os_policy(net: &mut Netns) -> Result<()> {
             },
         )?;
     }
-    hooks(net)
+    Ok(())
 }
 
 fn hooks(net: &mut Netns) -> Result<()> {

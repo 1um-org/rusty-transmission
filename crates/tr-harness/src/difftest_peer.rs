@@ -18,7 +18,6 @@ use tr_engine::peer::handshake::{
 };
 use tr_engine::peer::{PeerAddr, PeerDirection, TransportKind};
 use tr_engine::torrent::TorrentId;
-const MAX_WORKERS: usize = 4;
 pub(super) fn run(
     rng: &mut Xoshiro256,
     count: u32,
@@ -64,34 +63,37 @@ pub(super) fn run(
     }
     let address = PeerAddr::new(([127, 0, 0, 1], 6881).into()).map_err(failure)?;
     let seeds: Vec<_> = (0..sessions).map(|_| rng.next_u64()).collect();
-    for (batch, chunk) in seeds.chunks(MAX_WORKERS).enumerate() {
-        let results = std::thread::scope(|scope| {
-            let workers: Vec<_> = chunk
-                .iter()
-                .enumerate()
-                .map(|(offset, &seed)| {
-                    scope.spawn(move || {
-                        let rt = tokio::runtime::Builder::new_current_thread()
-                            .enable_time()
-                            .build()?;
-                        let mut tx = Transcript::new();
-                        let idx = (batch * MAX_WORKERS + offset) as u32;
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(4)
+        .clamp(4, 8);
+    let chunk_size = seeds.len().div_ceil(workers).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = seeds
+            .chunks(chunk_size)
+            .enumerate()
+            .map(|(batch, chunk)| {
+                scope.spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_time()
+                        .build()?;
+                    let mut tx = Transcript::new();
+                    for (offset, &seed) in chunk.iter().enumerate() {
+                        let idx = (batch * chunk_size + offset) as u32;
                         rt.block_on(session(idx, address, seed, &mut tx))?;
-                        Ok::<_, HarnessError>(tx)
-                    })
+                    }
+                    Ok::<_, HarnessError>(tx)
                 })
-                .collect();
-            let mut results = Vec::with_capacity(workers.len());
-            for w in workers {
-                results.push(w.join().map_err(|_| failure("peer worker panicked"))??);
-            }
-            Ok::<_, HarnessError>(results)
-        })?;
-        for result in results {
-            output.append(result);
+            })
+            .collect();
+        for handle in handles {
+            let tx = handle
+                .join()
+                .map_err(|_| failure("peer worker panicked"))??;
+            output.append(tx);
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 fn tracker(
     tid: u32,

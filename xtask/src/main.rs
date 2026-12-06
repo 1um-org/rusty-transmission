@@ -17,8 +17,12 @@ mod sbom;
 mod tier_t3;
 mod tls_floor;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
 
 use check::TierArgs;
 
@@ -145,4 +149,143 @@ fn parse_tier(mut args: impl Iterator<Item = String>) -> Result<TierArgs, String
 
 fn usage() -> String {
     "usage: cargo xtask <check|check-dag|audit|tls-floor|sbom|image|tier> [args]\n       cargo xtask tier t3 [--image REF] [--port-image REF | --waive-port-bench] [--with-soak]".into()
+}
+
+pub(crate) fn timed<T>(
+    label: &'static str,
+    timings: &mut Vec<(&'static str, Duration)>,
+    f: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let start = Instant::now();
+    let res = f();
+    timings.push((label, start.elapsed()));
+    res
+}
+
+pub(crate) fn print_timings(tier: &str, start: Instant, timings: &[(&'static str, Duration)]) {
+    if timings.is_empty() {
+        return;
+    }
+    let parts: Vec<String> = timings
+        .iter()
+        .map(|(k, d)| format!("{k}={:.1}s", d.as_secs_f64()))
+        .collect();
+    println!(
+        "xtask {tier} timings (wall={:.1}s): {}",
+        start.elapsed().as_secs_f64(),
+        parts.join(", ")
+    );
+}
+
+pub(crate) fn cache_root() -> PathBuf {
+    if let Some(dir) = std::env::var_os("TR_CACHE_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(home).join("Library/Caches/rusty-transmission");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+            return PathBuf::from(xdg).join("rusty-transmission");
+        }
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            return PathBuf::from(home).join(".cache/rusty-transmission");
+        }
+    }
+    std::env::temp_dir().join("rusty-transmission")
+}
+
+pub(crate) fn join_workers<'a>(
+    workers: impl IntoIterator<Item = std::thread::ScopedJoinHandle<'a, Result<(), String>>>,
+    label: &str,
+) -> Result<(), String> {
+    let mut error = None;
+    for worker in workers {
+        match worker.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => _ = error.get_or_insert(err),
+            Err(_) => _ = error.get_or_insert_with(|| format!("{label} worker panicked")),
+        }
+    }
+    error.map_or(Ok(()), Err)
+}
+
+pub(crate) struct TmpDir(pub(crate) PathBuf);
+impl Drop for TmpDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(crate) fn tmp_dir(prefix: &str) -> PathBuf {
+    let ns = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
+    std::env::temp_dir().join(format!("{prefix}-{}-{ns}", std::process::id()))
+}
+
+pub(crate) fn parse_cargo_artifacts(
+    stdout: &str,
+    test: bool,
+    name: Option<&str>,
+) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+    let mut out = Vec::new();
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("reason").and_then(Value::as_str) != Some("compiler-artifact")
+            || v.pointer("/profile/test").and_then(Value::as_bool) != Some(test)
+            || name.is_some_and(|n| v.pointer("/target/name").and_then(Value::as_str) != Some(n))
+        {
+            continue;
+        }
+        let exe = v.get("executable").and_then(Value::as_str);
+        let Some(exe) = exe.filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let mf = v.get("manifest_path").and_then(Value::as_str);
+        let dir = Path::new(mf.ok_or("manifest_path")?)
+            .parent()
+            .ok_or("manifest_path parent")?;
+        out.push((PathBuf::from(exe), dir.to_path_buf()));
+    }
+    Ok(out)
+}
+
+pub(crate) fn print_json_errors(stdout: &str, stderr: &[u8]) {
+    for line in stdout.lines() {
+        if let Ok(v) = serde_json::from_str::<Value>(line)
+            && v.get("reason").and_then(Value::as_str) == Some("compiler-message")
+            && let Some(r) = v.pointer("/message/rendered").and_then(Value::as_str)
+        {
+            eprint!("{r}");
+        }
+    }
+    eprint!("{}", String::from_utf8_lossy(stderr));
+}
+
+pub(crate) fn docker_build_stdin(
+    root: &Path,
+    plat: &str,
+    tag: &str,
+    df: &str,
+) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("docker build {tag}: {e}");
+    let mut cmd = Command::new("docker");
+    cmd.current_dir(root)
+        .args(["build", "--platform", plat, "-t", tag, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(err)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(df.as_bytes()).map_err(err)?;
+    }
+    let out = child.wait_with_output().map_err(err)?;
+    if !out.status.success() {
+        let e = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("docker build {tag}: {e}"));
+    }
+    Ok(())
 }

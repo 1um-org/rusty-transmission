@@ -204,7 +204,7 @@ async fn add_and_start(
             Instant::now() < deadline,
             "benchmark torrents did not finish initial verification",
         )?;
-        sleep(Duration::from_millis(200)).await;
+        sleep(Duration::from_millis(50)).await;
     }
     for chunk in ids.chunks(10) {
         daemon
@@ -241,7 +241,7 @@ pub(super) async fn await_ready(daemon: &mut Daemon, torrents: usize) -> Result<
             Instant::now() < deadline,
             format!("bench timeout at {torrents}"),
         )?;
-        sleep(Duration::from_millis(200)).await;
+        sleep(Duration::from_millis(50)).await;
     }
 }
 

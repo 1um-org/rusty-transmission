@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 
 use tr_codec::InfoHash;
 use tr_codec::crypto::{Sha1Hasher, Xoshiro256};
@@ -102,18 +102,60 @@ fn number<T: std::str::FromStr>(value: Option<OsString>, option: &str) -> Result
 }
 
 pub fn run(options: &Options, env: &EnvMode) -> Result<(), HarnessError> {
-    let mut outputs = execute(options)?;
+    let other_child = (!options.worker)
+        .then(|| spawn_other(options))
+        .transpose()?;
+    let local = execute(options);
+    let other_output = match other_child {
+        Some(mut child) => {
+            if local.is_err() {
+                let _ = child.kill();
+                let _ = child.wait();
+                None
+            } else {
+                Some(child.wait_with_output()?)
+            }
+        }
+        None => None,
+    };
+    let mut outputs = local?;
+    if let Some(output) = &other_output {
+        ensure(
+            output.status.success(),
+            format!(
+                "other build profile failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ),
+        )?;
+    }
     if matches!(options.suite, Suite::All | Suite::Library) {
         library::daemon_parity(&mut outputs)?;
     }
     let transcript = outputs.finish();
-    if options.worker {
-        writeln!(std::io::stdout().lock(), "{transcript}")?;
-        return Ok(());
+    if let Some(output) = other_output {
+        let other = String::from_utf8_lossy(&output.stdout);
+        ensure(
+            other.trim() == transcript,
+            format!(
+                "debug/release differ: local {transcript}, other {}",
+                other.trim()
+            ),
+        )?;
     }
+    writeln!(std::io::stdout().lock(), "{transcript}")?;
+    if !options.worker && options.oracle {
+        crate::disk_compat::run(env)?;
+    }
+    Ok(())
+}
+
+fn spawn_other(options: &Options) -> Result<Child, HarnessError> {
     let mut other = Command::new(env!("CARGO"));
     other
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .args([
             "run",
             "--quiet",
@@ -125,7 +167,7 @@ pub fn run(options: &Options, env: &EnvMode) -> Result<(), HarnessError> {
     if cfg!(debug_assertions) {
         other.arg("--release");
     }
-    let output = other
+    other
         .args([
             "--",
             "difftest",
@@ -138,26 +180,8 @@ pub fn run(options: &Options, env: &EnvMode) -> Result<(), HarnessError> {
         .arg(options.count.to_string())
         .arg("--session-count")
         .arg(options.session_count.to_string())
-        .output()?;
-    ensure(
-        output.status.success(),
-        format!(
-            "other build profile failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ),
-    )?;
-    ensure(
-        String::from_utf8_lossy(&output.stdout).trim() == transcript,
-        format!(
-            "debug/release differ: local {transcript}, other {}",
-            String::from_utf8_lossy(&output.stdout).trim()
-        ),
-    )?;
-    writeln!(std::io::stdout().lock(), "{transcript}")?;
-    if options.oracle {
-        crate::disk_compat::run(env)?;
-    }
-    Ok(())
+        .spawn()
+        .map_err(HarnessError::from)
 }
 
 fn execute(options: &Options) -> Result<Transcript, HarnessError> {

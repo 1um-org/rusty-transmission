@@ -2,17 +2,23 @@
 
 use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
+use super::data::PayloadCache;
 use super::matrix::{Case, Kind, Round};
-use super::pool_job::{container_cost, run_job};
+use super::pool_job::{
+    PoolBudget, PoolEnv, container_cost, heavy_budget, run_job, selected_round, speed_budget,
+};
 use super::{Result, fail};
 
 type Job = (Case, Round, usize);
 
 pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
+    let only_round = selected_round(cases)?;
+    let heavy = heavy_budget()?;
+    let speed = speed_budget()?;
     let root = std::env::var_os("RUSTY_SHARED_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -24,6 +30,9 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     }
     for &case in cases {
         for (round_index, round) in case.rounds().into_iter().enumerate() {
+            if only_round.is_some_and(|target| round_index != target) {
+                continue;
+            }
             let job = (case, round, round_index);
             if matches!(case.kind, Kind::SpeedDown | Kind::SpeedUp) {
                 solo.push(job);
@@ -33,25 +42,15 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
         }
     }
     pooled.sort_by_key(|(case, round, _)| std::cmp::Reverse(weight(*case, *round)));
-    run_pool(&root, &pooled)?;
-    for (case, round, index) in solo {
-        let (sender, ticket) = mpsc::channel();
-        let (result, teardown) = thread::scope(|scope| {
-            let result = run_job(&root, case, round, index, 0, scope, sender);
-            (result, ticket.recv())
-        });
-        match result {
-            Err(primary) => {
-                if let Ok((_, Err(cleanup))) = teardown {
-                    return Err(fail(format!(
-                        "{primary}; compose teardown failed: {cleanup}"
-                    )));
-                }
-                return Err(primary);
-            }
-            Ok(()) => teardown.map_err(io::Error::other)?.1.map_err(fail)?,
-        }
-    }
+    let cache = PayloadCache::new(&root)?;
+    let product_platform = super::runtime::product_platform();
+    let env = PoolEnv {
+        root: &root,
+        cache: &cache,
+        product_platform: &product_platform,
+    };
+    run_pool(&env, &pooled, heavy)?;
+    run_pool(&env, &solo, speed)?;
     Ok(())
 }
 
@@ -69,31 +68,22 @@ enum PoolEvent {
     },
 }
 
-fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
+fn run_pool(env: &PoolEnv<'_>, jobs: &[Job], budget: PoolBudget) -> Result<()> {
     if jobs.is_empty() {
         return Ok(());
     }
     thread::scope(|scope| {
         let (events, receive) = mpsc::channel();
         let mut workers = Vec::new();
-        for worker_id in 0..4 {
+        for worker_id in 0..budget.workers.min(jobs.len()) {
             let (sender, commands) = mpsc::channel();
             let events = events.clone();
             let worker_scope = scope;
             scope.spawn(move || {
                 while let Ok(Some((job, slot, subnet))) = commands.recv() {
-                    let (case, round, index) = job;
                     let (ticket_sender, ticket) = mpsc::channel();
                     let result = catch_unwind(AssertUnwindSafe(|| {
-                        run_job(
-                            root,
-                            case,
-                            round,
-                            index,
-                            subnet,
-                            worker_scope,
-                            ticket_sender,
-                        )
+                        run_job(env, job, subnet, worker_scope, ticket_sender)
                     }))
                     .unwrap_or_else(|_| Err(fail("swarm worker panicked")));
                     if events
@@ -113,7 +103,7 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
             workers.push((sender, true));
         }
         drop(events);
-        let mut slots: Vec<_> = (1..=8u8)
+        let mut slots: Vec<_> = (1..=budget.subnets)
             .map(|subnet| (subnet, SlotState::Ready, 0usize))
             .collect();
         let mut monitors: Vec<thread::ScopedJoinHandle<'_, ()>> = Vec::new();
@@ -138,13 +128,17 @@ fn run_pool(root: &Path, jobs: &[Job]) -> Result<()> {
                     break;
                 };
                 let cost = container_cost(job.1);
-                if cost > 12 {
+                if cost > budget.max_containers {
                     cancelled = true;
-                    failure
-                        .get_or_insert_with(|| fail("swarm round exceeds the 12-container budget"));
+                    failure.get_or_insert_with(|| {
+                        fail(format!(
+                            "swarm round exceeds the {}-container budget",
+                            budget.max_containers
+                        ))
+                    });
                     break;
                 }
-                if used + cost > 12 {
+                if used + cost > budget.max_containers {
                     break;
                 }
                 let Some((subnet, _, _)) = slots.get(slot).copied() else {

@@ -12,16 +12,19 @@ use super::transfer::{entry, verify_files};
 use super::{Data, Result, ensure, fail, fixture};
 
 pub(super) fn stage_fixture(work: &Path, case: Case, round: Round, subnet: u8) -> Result<()> {
+    let dir = work.join("fixture");
+    fs::create_dir_all(&dir)?;
     if case.kind == Kind::Blocklist {
+        fs::create_dir_all(dir.join("payload"))?;
         fs::write(
-            work.join("payload/blocklist.txt"),
+            dir.join("payload/blocklist.txt"),
             b"test-fixture:192.0.2.10-192.0.2.20\n",
         )?;
     }
     let mut routes = serde_json::Map::new();
     match round.trace {
         Trace::FaultedUdp => fs::write(
-            work.join("tracker-faults"),
+            dir.join("tracker-faults"),
             br#"{"seed":7,"drop_per_mille":35,"reorder_per_mille":200,"reorder_delay_ms":25,"jitter_ms":12}"#,
         )?,
         Trace::Encryption { .. } | Trace::Transport { .. } => {
@@ -51,7 +54,7 @@ pub(super) fn stage_fixture(work: &Path, case: Case, round: Round, subnet: u8) -
     }
     if !routes.is_empty() {
         fs::write(
-            work.join("tracker-routes.json"),
+            dir.join("tracker-routes.json"),
             serde_json::to_vec(&routes).map_err(std::io::Error::other)?,
         )?;
     }
@@ -221,22 +224,9 @@ pub(super) fn action(swarm: &Swarm<'_, '_>, node: Node, data: &Data, method: &st
 }
 
 fn queue(swarm: &Swarm<'_, '_>, node: Node, work: &Path, data: &Data, kind: Kind) -> Result<()> {
-    let first = Data::create(
-        work,
-        "queued-first",
-        kind,
-        Trace::Payload(super::matrix::Payload::Tiny),
-        40,
-        swarm.subnet,
-    )?;
-    let second = Data::create(
-        work,
-        "queued-second",
-        kind,
-        Trace::Payload(super::matrix::Payload::Tiny),
-        41,
-        swarm.subnet,
-    )?;
+    let tiny = Trace::Payload(super::matrix::Payload::Tiny);
+    let first = Data::create(work, "queued-first", kind, tiny, 40, swarm.subnet, None)?;
+    let second = Data::create(work, "queued-second", kind, tiny, 41, swarm.subnet, None)?;
     for item in [&first, &second] {
         let source = format!("/tmp/{}.torrent", item.root);
         swarm.push(node, &item.torrent, &source)?;

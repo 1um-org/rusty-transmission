@@ -1,26 +1,22 @@
+use crate::sbom::se;
+use crate::{TmpDir, tmp_dir};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::{fmt::Display, fs, process::Command};
+use std::{fs, process::Command};
 const ALLOW: &str = "adler2|base64|bytes|crypto-bigint|http|http-body-util|httparse|hyper|hyper-util|log|memoffset|miniz_oxide|nix|rustls|rustls-graviola|rustls-pki-types|rustls-webpki|serde|serde_json|sha1|sha2|subtle|thiserror|tokio|tokio-rustls|tr-codec|tr-engine|tr-harness|transmission-daemon";
-struct Tmp(PathBuf);
-impl Drop for Tmp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-fn mktmp() -> Result<Tmp, String> {
-    let t = std::time::UNIX_EPOCH.elapsed().map_or(0, |x| x.as_nanos());
-    let p = std::env::temp_dir().join(format!("xa-{}-{t}", std::process::id()));
-    fs::create_dir(&p).map(|()| Tmp(p)).map_err(se)
-}
-fn se(e: impl Display) -> String {
-    e.to_string()
+fn mktmp() -> Result<TmpDir, String> {
+    let p = tmp_dir("xa");
+    fs::create_dir(&p).map(|()| TmpDir(p)).map_err(se)
 }
 fn unq(s: &str) -> &str {
     s.trim().trim_matches(['"', '\''])
 }
+type DenyCheck<'a> = (&'a Path, Option<&'a Path>);
 pub fn run(root: &Path) -> Result<(), String> {
+    run_with_extra_deny(root, &[])
+}
+pub(crate) fn run_with_extra_deny(root: &Path, extra: &[DenyCheck<'_>]) -> Result<(), String> {
     let mut ps = vec![root.join("Cargo.toml"), root.join("xtask/Cargo.toml")];
     if let Ok(es) = fs::read_dir(root.join("crates")) {
         ps.extend(es.flatten().map(|e| e.path().join("Cargo.toml")));
@@ -35,7 +31,10 @@ pub fn run(root: &Path) -> Result<(), String> {
         println!("audit: pre-lock manifests ok");
         return Ok(());
     }
-    run_deny(root, &root.join("deny.toml"), None)?;
+    let root_deny = root.join("deny.toml");
+    let mut batch = vec![(root_deny.as_path(), None)];
+    batch.extend_from_slice(extra);
+    run_deny_batch(root, &batch)?;
     let mc = "metadata|--format-version|1|--locked|--offline|--filter-platform|{}";
     let mut dirs = HashSet::new();
     for t in "x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu".split('|') {
@@ -49,11 +48,10 @@ pub fn run(root: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-pub(crate) fn run_deny(
-    root: &Path,
-    deny_toml: &Path,
-    manifest_path: Option<&Path>,
-) -> Result<(), String> {
+pub(crate) fn run_deny(root: &Path, deny: &Path, mf: Option<&Path>) -> Result<(), String> {
+    run_deny_batch(root, &[(deny, mf)])
+}
+pub(crate) fn run_deny_batch(root: &Path, checks: &[DenyCheck<'_>]) -> Result<(), String> {
     let tmp = mktmp()?;
     let adv = tmp.0.join("advisory-db-3157b0e258782691");
     copy_skip_git(&root.join("tools/advisory-db"), &adv)?;
@@ -61,25 +59,27 @@ pub(crate) fn run_deny(
     for c in "init|-q|-b|main;add|-A;-c|user.name=ci|-c|user.email=ci@localhost|commit|-qm|x;remote|add|origin|{};fetch|-q|origin|main".split(';') {
         sh(&adv, "git", c, a)?;
     }
-    let deny = tmp.0.join("deny.toml");
-    let raw = fs::read_to_string(deny_toml).map_err(se)?;
-    fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
-    let mut command = Command::new("cargo");
-    command.current_dir(root).arg("deny");
-    if let Some(manifest) = manifest_path {
-        command.arg("--manifest-path").arg(manifest);
+    let flags = "--offline|--locked|check|advisories|bans|licenses";
+    for (idx, (deny_toml, mf)) in checks.iter().enumerate() {
+        let deny = tmp.0.join(format!("deny-{idx}.toml"));
+        let raw = fs::read_to_string(deny_toml).map_err(se)?;
+        fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
+        let mut c = Command::new("cargo");
+        c.current_dir(root).arg("deny");
+        if let Some(m) = mf {
+            c.arg("--manifest-path").arg(m);
+        }
+        let st = c
+            .arg("--config")
+            .arg(deny)
+            .args(flags.split('|'))
+            .status()
+            .map_err(se)?;
+        if !st.success() {
+            return Err(format!("cargo deny: {st}"));
+        }
     }
-    let status = command
-        .arg("--config")
-        .arg(deny)
-        .args(["--offline", "--locked", "check"])
-        .args(["advisories", "bans", "licenses"])
-        .status()
-        .map_err(se)?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("cargo deny: {status}"))
+    Ok(())
 }
 fn sh(dir: &Path, p: &str, spec: &str, arg: &str) -> Result<String, String> {
     let args = spec.split('|').map(|s| if s == "{}" { arg } else { s });

@@ -85,7 +85,7 @@ fn lines_md_and_non_rust_rules() -> Result<(), String> {
     vm("tall.md", &"a\n".repeat(301), &mut errs);
     assert_eq!(errs.len(), 2);
     let ok = lines::is_allowed_tracked_path;
-    let allow31 = "Cargo.toml|xtask/Cargo.toml|crates/tr-codec/Cargo.toml|\
+    let allow32 = "Cargo.toml|xtask/Cargo.toml|crates/tr-codec/Cargo.toml|\
         crates/tr-engine/Cargo.toml|crates/transmission-daemon/Cargo.toml|\
         crates/tr-harness/Cargo.toml|Cargo.lock|fuzz/Cargo.lock|.cargo/config.toml|\
         rustfmt.toml|clippy.toml|deny.toml|fuzz/Cargo.toml|fuzz/deny.toml|\
@@ -94,11 +94,11 @@ fn lines_md_and_non_rust_rules() -> Result<(), String> {
         docker/daemon/compose.yaml|docker/daemon/compose.vpn.yaml|\
         docker/daemon/copy-sources.txt|docker/swarm/compose.yaml|.gitignore|\
         .gitmodules|.github/workflows/ci.yml|COPYING|\
-        crates/tr-codec/data/public_suffix_list.dat|crates/tr-codec/data/PSL-LICENSE|\
-        crates/tr-harness/data/rpc-corpus.jsonl|crates/tr-harness/data/normalise.json|\
-        crates/tr-harness/data/allowlist.json";
-    assert_eq!(allow31.split('|').count(), 31);
-    assert!(allow31.split('|').all(ok));
+        crates/tr-codec/data/public_suffix_list.dat|crates/tr-codec/data/psl.bin|\
+        crates/tr-codec/data/PSL-LICENSE|crates/tr-harness/data/rpc-corpus.jsonl|\
+        crates/tr-harness/data/normalise.json|crates/tr-harness/data/allowlist.json";
+    assert_eq!(allow32.split('|').count(), 32);
+    assert!(allow32.split('|').all(ok));
     let imm = "vendor/a.c|tools/advisory-db/a.toml|upstream|upstream/lib.c|\
         rewrite-plan/00.md|crates/tr-codec/tests/fixtures/a.bin|crates/tr-codec/src/lib.rs";
     assert!(imm.split('|').all(ok));

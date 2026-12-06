@@ -36,41 +36,40 @@ fn run_profile(
     env: &EnvMode,
     profile: &str,
     strict: bool,
+    writer: Target,
     platforms: &platform::Platforms,
 ) -> Result<(), HarnessError> {
-    let sandbox = Sandbox::start(profile, "matrix", platforms)?;
+    let sandbox = Sandbox::start(profile, &format!("matrix-{}", tag(writer)), platforms)?;
     let stage = |label: &str| sandbox.root.join(format!("{profile}-{label}"));
     let prep = stage("prep");
     prepare(&prep)?;
     let mut failures = Vec::new();
-    for writer in TARGETS {
-        let source = stage(&format!("a-{}", tag(writer)));
-        clone_state(&prep, &source)?;
-        let a = boot(env, &sandbox, &source, writer, strict, true)?;
-        let mut self_boot = None;
-        for reader in TARGETS {
-            let dest = stage(&format!("b-{}-by-{}", tag(writer), tag(reader)));
-            clone_state(&source, &dest)?;
-            let b = boot(env, &sandbox, &dest, reader, strict, false)?;
-            let label = format!("{profile} B {}→{}", tag(writer), tag(reader));
-            if writer != Target::Reference || reader != Target::Reference {
-                failures.extend(a.compare(&b, &label).err());
-            }
-            if reader != writer {
-                let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
-                clone_state(&dest, &dest_roundtrip)?;
-                let c = boot(env, &sandbox, &dest_roundtrip, writer, strict, false)?;
-                let files = if writer == Target::Reference {
-                    self_boot.as_ref().unwrap_or(&b)
-                } else {
-                    &b
-                };
-                let (w, r) = (tag(writer), tag(reader));
-                let label = format!("{profile} C {w}→{r}→{w}");
-                failures.extend(b.compare_split(files, &c, &label, false, false).err());
+    let source = stage(&format!("a-{}", tag(writer)));
+    clone_state(&prep, &source)?;
+    let a = boot(env, &sandbox, &source, writer, strict, true)?;
+    let mut self_boot = None;
+    for reader in TARGETS {
+        let dest = stage(&format!("b-{}-by-{}", tag(writer), tag(reader)));
+        clone_state(&source, &dest)?;
+        let b = boot(env, &sandbox, &dest, reader, strict, false)?;
+        let label = format!("{profile} B {}→{}", tag(writer), tag(reader));
+        if writer != Target::Reference || reader != Target::Reference {
+            failures.extend(a.compare(&b, &label).err());
+        }
+        if reader != writer {
+            let dest_roundtrip = stage(&format!("c-{}-via-{}", tag(writer), tag(reader)));
+            clone_state(&dest, &dest_roundtrip)?;
+            let c = boot(env, &sandbox, &dest_roundtrip, writer, strict, false)?;
+            let files = if writer == Target::Reference {
+                self_boot.as_ref().unwrap_or(&b)
             } else {
-                self_boot = Some(b);
-            }
+                &b
+            };
+            let (w, r) = (tag(writer), tag(reader));
+            let label = format!("{profile} C {w}→{r}→{w}");
+            failures.extend(b.compare_split(files, &c, &label, false, false).err());
+        } else {
+            self_boot = Some(b);
         }
     }
     let messages: Vec<_> = failures.iter().map(ToString::to_string).collect();

@@ -1,8 +1,5 @@
 //! Transfer real payloads between the selected daemon roles and check wire evidence.
-use std::io;
-use std::path::Path;
-use std::thread;
-use std::time::Duration;
+use std::{io, path::Path, thread, time::Duration};
 
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
@@ -20,17 +17,12 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
     name: &str,
     work: &Path,
     (case, round, index, subnet): (Case, Round, usize, u8),
+    env: &super::pool_job::PoolEnv<'_>,
     teardown_scope: &'scope std::thread::Scope<'scope, 'env>,
     teardown: super::teardown::SenderTicket,
 ) -> Result<()> {
-    let data = Data::create(
-        work,
-        "fixture",
-        case.kind,
-        round.trace,
-        index as u64 + 1,
-        subnet,
-    )?;
+    let (seed, cache) = (index as u64 + 1, Some(env.cache));
+    let data = Data::create(work, "fixture", case.kind, round.trace, seed, subnet, cache)?;
     let seeders = if round.trace == Trace::Webseed(false) {
         &[]
     } else {
@@ -38,11 +30,12 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
     };
     let nodes: Vec<_> = seeders.iter().chain(round.leechers).copied().collect();
     storage::stage_fixture(work, case, round, subnet)?;
+    let cfg = (subnet, case.kind == Kind::Webseed, env.product_platform);
     let swarm = Swarm::setup(
         name,
         work,
         nodes.iter().copied(),
-        subnet,
+        cfg,
         teardown_scope,
         teardown,
     )?;
@@ -144,6 +137,7 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
             }
             thread::sleep(Duration::from_secs(1));
         }
+        super::ops::verify_all(&swarm, seeders, work, DOWNLOADS, &data)?;
     } else {
         rates::measure(&swarm, &data, case.kind, round)?;
         let mut peaks = vec![serde_json::Map::new(); nodes.len()];
@@ -183,14 +177,15 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
             };
             let source_map = route_proof(&peaks, seeders.len() + position, route, case.name);
             super::rpc::assert_route(&swarm, &data, route, round.trace, &source_map)?;
-            verify_files(&swarm, leech, work, DOWNLOADS, &data)?;
+        }
+        super::ops::verify_all(&swarm, &nodes, work, DOWNLOADS, &data)?;
+        for &leech in round.leechers {
             storage::after_transfer(&swarm, leech, work, &data, case.kind)?;
         }
-    }
-    for &seed in seeders {
-        verify_files(&swarm, seed, work, DOWNLOADS, &data)?;
         if round.trace == Trace::Webseed(true) {
-            super::rpc::assert_uploaded(&swarm, seed, &data)?;
+            for &seed in seeders {
+                super::rpc::assert_uploaded(&swarm, seed, &data)?;
+            }
         }
     }
     super::ops::stop_all(&swarm, &nodes)?;
@@ -207,7 +202,7 @@ pub(super) fn verify_files(
     let paths: Vec<_> = data
         .files
         .iter()
-        .map(|(path, _)| format!("{remote}/{path}"))
+        .map(|(p, _)| format!("{remote}/{p}"))
         .collect();
     let mut args = vec!["sha256sum", "-z", "--"];
     args.extend(paths.iter().map(String::as_str));
@@ -219,10 +214,7 @@ pub(super) fn verify_files(
     {
         let text = std::str::from_utf8(record).map_err(io::Error::other)?;
         let actual = text.split_whitespace().next().unwrap_or_default();
-        let expected = digest
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
+        let expected: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         ensure(
             actual == expected,
             format!("{} SHA-256 mismatch for {path}", node.service()),

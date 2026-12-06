@@ -1,6 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
+
+use crate::sbom::se;
+use crate::{cache_root, docker_build_stdin, join_workers, tmp_dir};
 
 const REF_IMG: &str = "rusty-transmission/reference:4.1.4";
 const PORT_IMG: &str = "rusty-transmission/port:ab9000611";
@@ -32,25 +35,17 @@ fn run_crypto() -> Result<(), rustls::Error> {
     } } Ok(())
 }
 fn main() -> std::process::ExitCode { if !ok() { println!("TlsCpuFloor"); return std::process::ExitCode::FAILURE; } if run_crypto().is_err() { return std::process::ExitCode::FAILURE; } println!("TLS_FLOOR_OK"); std::process::ExitCode::SUCCESS }"#;
+type Ctx<'a> = (&'a Path, &'a Path, &'a Path, &'a str, bool, bool);
 pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
     let dir = tmp_dir("tr-tls-floor");
-    let res = if build_oracle {
-        std::thread::scope(|s| {
-            let (o, p) = (
-                s.spawn(|| ensure_oracles(root)),
-                s.spawn(|| probe_all(root, &dir)),
-            );
-            let a = o
-                .join()
-                .unwrap_or_else(|_| Err("oracle worker panicked".into()));
-            let b = p
-                .join()
-                .unwrap_or_else(|_| Err("probe worker panicked".into()));
-            a.and(b).map(|_| ())
-        })
-    } else {
-        probe_all(root, &dir)
-    };
+    let res = std::thread::scope(|s| {
+        let p = s.spawn(|| probe_all(root, &dir));
+        if build_oracle {
+            join_workers([s.spawn(|| ensure_oracles(root)), p], "tls-floor")
+        } else {
+            join_workers([p], "tls-floor")
+        }
+    });
     let _ = fs::remove_dir_all(&dir);
     res
 }
@@ -60,9 +55,9 @@ fn ensure_oracles(root: &Path) -> Result<(), String> {
         let r = s.spawn(|| {
             if sh(root, &format!("docker image inspect {REF_IMG}")).is_err() {
                 let df = "docker/reference/Dockerfile";
-                (up && root.join(df).is_file())
-                    .then_some(())
-                    .ok_or_else(|| format!("missing {REF_IMG}"))?;
+                if !(up && root.join(df).is_file()) {
+                    return Err(format!("missing {REF_IMG}"));
+                }
                 sh(root, &format!("docker build -f {df} -t {REF_IMG} ."))?;
             }
             validate_ref_version(&sh(root, &format!("docker run --rm {REF_IMG} --version"))?)
@@ -73,19 +68,10 @@ fn ensure_oracles(root: &Path) -> Result<(), String> {
                     .ok_or_else(|| format!("missing {PORT_IMG} and upstream"))?;
                 build_port_worktree(root)?;
             }
-            validate_oci_revision(&sv(
-                root,
-                "docker",
-                &["image", "inspect", PORT_IMG, "--format", REV_FMT],
-            )?)
+            let args = ["image", "inspect", PORT_IMG, "--format", REV_FMT];
+            validate_oci_revision(&sv(root, "docker", &args)?)
         });
-        let a = r
-            .join()
-            .unwrap_or_else(|_| Err("reference worker panicked".into()));
-        let b = p
-            .join()
-            .unwrap_or_else(|_| Err("port worker panicked".into()));
-        a.and(b).map(|_| ())
+        join_workers([r, p], "oracle")
     })
 }
 fn build_port_worktree(root: &Path) -> Result<(), String> {
@@ -105,64 +91,91 @@ fn build_port_worktree(root: &Path) -> Result<(), String> {
     res
 }
 fn probe_all(root: &Path, dir: &Path) -> Result<(), String> {
-    let wr = |p: &str, s: &str| fs::write(dir.join(p), s).map_err(|e| e.to_string());
-    fs::create_dir_all(dir.join("src")).map_err(|e| e.to_string())?;
-    wr("Cargo.toml", PROBE_TOML)?;
-    wr("src/main.rs", PROBE_SRC)?;
     let has = |b: &str| {
         env::var_os("PATH").is_some_and(|p| env::split_paths(&p).any(|d| d.join(b).is_file()))
     };
-    let (v, dk) = (root.join("vendor"), Path::new("/vendor"));
+    let vendor = root.join("vendor");
     let host = select_backend(has("qemu-x86_64"), has("qemu-aarch64")) == "host-qemu";
-    let off = v.is_dir();
-    if let Some(cfg) = probe_cargo_config(off.then_some(if host { v.as_path() } else { dk })) {
-        fs::create_dir_all(dir.join(".cargo")).map_err(|e| e.to_string())?;
+    let mut k = format!("{BUILDER}\n{PROBE_TOML}\n{PROBE_SRC}\n").into_bytes();
+    k.extend(fs::read(root.join("Cargo.lock")).unwrap_or_default());
+    let hex = crate::sbom::sha256_hex(&k);
+    let key = hex.get(..16).unwrap_or(&hex);
+    let ctx: Ctx<'_> = (root, dir, &vendor, key, host, vendor.is_dir());
+    let [s0, s1] = SPECS;
+    std::thread::scope(|s| {
+        let w = [
+            s.spawn(|| probe_one(ctx, s0)),
+            s.spawn(|| probe_one(ctx, s1)),
+        ];
+        join_workers(w, "tls-floor-probe")
+    })
+}
+fn probe_one((root, dir, vendor, key, host, off): Ctx<'_>, spec: &str) -> Result<(), String> {
+    let p: Vec<_> = spec.split('|').collect();
+    let [tr, plat, qemu, at, lo] = *p.as_slice() else {
+        return Ok(());
+    };
+    let sub = dir.join(tr);
+    let wr = |rel: &str, s: &str| fs::write(sub.join(rel), s).map_err(se);
+    fs::create_dir_all(sub.join("src")).map_err(se)?;
+    wr("Cargo.toml", PROBE_TOML)?;
+    wr("src/main.rs", PROBE_SRC)?;
+    let vp = if host { vendor } else { Path::new("/vendor") };
+    if let Some(cfg) = probe_cargo_config(off.then_some(vp)) {
+        fs::create_dir_all(sub.join(".cargo")).map_err(se)?;
         wr(".cargo/config.toml", &cfg)?;
     }
+    let cache = cache_root().join(format!("tls-floor/target-{tr}-{key}"));
+    fs::create_dir_all(&cache).map_err(se)?;
     let of = if off { " --offline" } else { "" };
-    for spec in SPECS {
-        let p: Vec<_> = spec.split('|').collect();
-        let [tr, plat, qemu, at, lo] = *p.as_slice() else {
-            continue;
-        };
-        if host {
-            sh(dir, &format!("cargo build --target {tr}{of}"))?;
-            let bin = dir.join(format!("target/{tr}/debug/tls-floor-probe"));
-            for (below, cpu) in [(false, at), (true, lo)] {
-                let ev = (below && qemu == "qemu-aarch64").then_some(("TR_MASK_ARM64_CRYPTO", "1"));
-                let (c, s, out) = raw(dir, qemu, &["-cpu", cpu, &bin.to_string_lossy()], ev)?;
-                eval_outcome(below, c, s, &out)?;
-                println!("{tr} {cpu}: {}", out.trim());
-            }
-            continue;
-        }
-        let (dm, vm) = (
-            format!("{}:/probe", dir.display()),
-            format!("{}:/vendor:ro", v.display()),
+    if host {
+        let cmd = format!(
+            "cargo build --target {tr} --target-dir {}{of}",
+            cache.display()
         );
-        let script = docker_probe_script(tr, of, qemu, at, lo);
-        let mut args = vec!["run", "--rm", "--platform", plat, "-v", &dm, "-w", "/probe"];
-        args.extend(off.then_some(["-v", vm.as_str()]).into_iter().flatten());
-        args.extend([BUILDER, "sh", "-c", &script]);
-        let (c, s, out) = raw(dir, "docker", &args, None)?;
-        if c == Some(132) || s == Some(4) {
-            return Err("SIGILL (exit 132) during tls-floor probe".into());
+        sh(&sub, &cmd)?;
+        let bin = cache.join(format!("{tr}/debug/tls-floor-probe"));
+        for (below, cpu) in [(false, at), (true, lo)] {
+            let ev = (below && qemu == "qemu-aarch64").then_some(("TR_MASK_ARM64_CRYPTO", "1"));
+            let (c, s, out) = raw(&sub, qemu, &["-cpu", cpu, &bin.to_string_lossy()], ev)?;
+            eval_outcome(below, c, s, &out)?;
+            println!("{tr} {cpu}: {}", out.trim());
         }
-        if c != Some(0) {
-            return Err(format!("docker-qemu-user {tr} failed ({c:?}): {out}"));
-        }
-        let [(ac, ao), (lc, lo_out)] = parse_docker_qemu_output(&out)?;
-        eval_outcome(false, Some(ac), None, ao)?;
-        eval_outcome(true, Some(lc), None, lo_out)?;
-        println!("{tr} {at}: {}\n{tr} {lo}: {}", ao.trim(), lo_out.trim());
+        return Ok(());
     }
+    let arch = plat.strip_prefix("linux/").unwrap_or(plat);
+    let img = format!("rusty-transmission/tls-floor-qemu:{arch}");
+    if sh(root, &format!("docker image inspect {img}")).is_err() {
+        let df = format!(
+            "FROM {BUILDER}\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-user && apt-get clean\n"
+        );
+        docker_build_stdin(root, plat, &img, &df)?;
+    }
+    let dm = format!("{}:/probe", sub.display());
+    let tm = format!("{}:/probe/target-{tr}", cache.display());
+    let vm = format!("{}:/vendor:ro", vendor.display());
+    let script = docker_probe_script(tr, of, qemu, at, lo);
+    let base = format!("run|--rm|--platform|{plat}|-v|{dm}|-v|{tm}|-w|/probe");
+    let mut args: Vec<&str> = base.split('|').collect();
+    args.extend(off.then_some(["-v", vm.as_str()]).into_iter().flatten());
+    args.extend([img.as_str(), "sh", "-c", &script]);
+    let (c, s, out) = raw(&sub, "docker", &args, None)?;
+    if c == Some(132) || s == Some(4) {
+        return Err("SIGILL (exit 132) during tls-floor probe".into());
+    }
+    if c != Some(0) {
+        return Err(format!("docker-qemu-user {tr} failed ({c:?}): {out}"));
+    }
+    let [(ac, ao), (lc, lo_out)] = parse_docker_qemu_output(&out)?;
+    eval_outcome(false, Some(ac), None, ao)?;
+    eval_outcome(true, Some(lc), None, lo_out)?;
+    println!("{tr} {at}: {}\n{tr} {lo}: {}", ao.trim(), lo_out.trim());
     Ok(())
 }
 fn docker_probe_script(tr: &str, of: &str, qemu: &str, at: &str, lo: &str) -> String {
-    let ev = if qemu == "qemu-aarch64" {
-        "TR_MASK_ARM64_CRYPTO=1 "
-    } else {
-        ""
+    let ev = match qemu {
+        "qemu-aarch64" => "TR_MASK_ARM64_CRYPTO=1 ",
+        _ => "",
     };
     format!(
         "cargo build --target-dir target-{tr}{of} && (command -v {qemu} >/dev/null || \
@@ -204,37 +217,26 @@ fn validate_oci_revision(rev: &str) -> Result<(), String> {
         .ok_or_else(|| format!("{PORT_IMG} rev != {PORT_REV}"))
 }
 fn select_backend(amd64: bool, arm64: bool) -> &'static str {
-    if amd64 && arm64 {
-        "host-qemu"
-    } else {
-        "docker-qemu-user"
+    match (amd64, arm64) {
+        (true, true) => "host-qemu",
+        _ => "docker-qemu-user",
     }
 }
 fn probe_cargo_config(vendor: Option<&Path>) -> Option<String> {
     vendor.map(|p| format!("[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.vendored-sources]\ndirectory = \"{}\"\n", p.display()))
 }
-fn tmp_dir(prefix: &str) -> PathBuf {
-    let ns = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    std::env::temp_dir().join(format!("{prefix}-{}-{ns}", std::process::id()))
-}
 type RawOut = Result<(Option<i32>, Option<i32>, String), String>;
 fn raw(dir: &Path, bin: &str, args: &[&str], ev: Option<(&str, &str)>) -> RawOut {
-    let o = Command::new(bin)
-        .current_dir(dir)
-        .args(args)
-        .envs(ev)
-        .output()
-        .map_err(|e| format!("{bin}: {e}"))?;
+    let mut c = Command::new(bin);
+    c.current_dir(dir).args(args).envs(ev);
+    let o = c.output().map_err(|e| format!("{bin}: {e}"))?;
     #[cfg(unix)]
     let sig = std::os::unix::process::ExitStatusExt::signal(&o.status);
     #[cfg(not(unix))]
     let sig = None;
-    let txt = [o.stdout, o.stderr]
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .join("\n");
-    Ok((o.status.code(), sig, txt))
+    let out = String::from_utf8_lossy(&o.stdout);
+    let err = String::from_utf8_lossy(&o.stderr);
+    Ok((o.status.code(), sig, format!("{out}\n{err}")))
 }
 fn sv(dir: &Path, bin: &str, args: &[&str]) -> Result<String, String> {
     let (c, _, out) = raw(dir, bin, args, None)?;

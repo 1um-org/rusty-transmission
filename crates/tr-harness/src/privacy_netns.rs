@@ -1,6 +1,6 @@
 //! Docker orchestration for the isolated two-network privacy gate.
 
-use std::io;
+use std::io::{self, Write as _};
 use std::time::Duration;
 
 use serde_json::json;
@@ -15,7 +15,10 @@ mod http;
 pub use http::{Worker, worker};
 pub(crate) use http::{check, connect, fetch_torrent as fetch, remove_daemon, v4, v6};
 
-use docker::{Fixture, HELPER, Result, docker, fail, product_image, result, rpc, stop, wait_for};
+use docker::{
+    Fixture, HELPER, PRODUCT_SANDBOX, Result, docker, fail, product_image, result, rpc, stop,
+    wait_for,
+};
 
 pub const RPC: &str = "127.0.0.1:9091";
 const DIRECT: &str = "http://fixture.test:8080/announce";
@@ -33,17 +36,15 @@ pub(crate) struct Netns {
 impl Netns {
     fn new(slot: u8) -> Result<Self> {
         let mut fixture = Fixture::new(slot)?;
-        let mut net_cfg =
-            |name: &str, sub: String, sub6: String| fixture.network(name, &sub, &sub6);
-        let vpn = net_cfg(
+        let vpn = fixture.network(
             "net-vpn",
-            format!("10.200.{}.0/24", 10 * slot + 1),
-            format!("fd00:200:{}1::/64", slot),
+            &format!("10.200.{}.0/24", 10 * slot + 1),
+            &format!("fd00:200:{}1::/64", slot),
         )?;
-        let physical = net_cfg(
+        let physical = fixture.network(
             "net-phys",
-            format!("10.200.{}.0/24", 10 * slot + 2),
-            format!("fd00:200:{}2::/64", slot),
+            &format!("10.200.{}.0/24", 10 * slot + 2),
+            &format!("fd00:200:{}2::/64", slot),
         )?;
         let (vpn_stub, phys_stub) = (v4(slot, 1, 10), v4(slot, 2, 10));
         let (v6_vpn, slot_env) = (v6(slot, 1, 10), format!("TR_NETNS_SLOT={slot}"));
@@ -92,16 +93,13 @@ impl Netns {
         allow: bool,
         discovery: bool,
     ) -> Result<String> {
-        let profile = if strict {
-            "vpn-strict"
-        } else {
-            "upstream-compat"
-        };
-        let private = if allow {
-            "--allow-private-fetch"
-        } else {
-            "--allow-private-fetch=false"
-        };
+        let pick = |ok, a, b| if ok { a } else { b };
+        let profile = pick(strict, "vpn-strict", "upstream-compat");
+        let private = pick(
+            allow,
+            "--allow-private-fetch",
+            "--allow-private-fetch=false",
+        );
         let prod_platform = self.fixture.product_platform().to_owned();
         let (v4_ip, v6_ip, dns) = (
             v4(self.slot, 1, 20),
@@ -118,25 +116,10 @@ impl Netns {
             "TR_SETTING_RPC_BIND_ADDRESS=127.0.0.1".into(),
             "TR_SETTING_WATCH_DIR_ENABLED=false".into(),
         ];
-        let mut args = vec![
-            "--platform",
-            &prod_platform,
-            "--network",
-            &self.vpn,
-            "--ip",
-            &v4_ip,
-            "--ip6",
-            &v6_ip,
-            "--dns",
-            &dns,
-            "--cap-drop",
-            "ALL",
-            "--read-only",
-            "--security-opt",
-            "no-new-privileges",
-            "--tmpfs",
-            "/tmp",
-        ];
+        let mut args = vec!["--platform", &prod_platform, "--network", &self.vpn];
+        args.extend(["--ip", &v4_ip, "--ip6", &v6_ip]);
+        args.extend(["--dns", &dns, "--tmpfs", "/tmp"]);
+        args.extend_from_slice(PRODUCT_SANDBOX);
         for e in &envs {
             args.extend(["--env", e.as_str()]);
         }
@@ -205,10 +188,10 @@ impl Netns {
         Ok(traffic)
     }
 
-    fn preflight(&mut self) -> Result<()> {
+    fn preflight_direct(&mut self) -> Result<Traffic> {
         let direct = self.daemon(false, &v4(self.slot, 1, 20), "", true, true)?;
         let (stub, slot) = (self.stub.clone(), self.slot);
-        let mut traffic = self.observe(&direct, PREFLIGHT, |worker| {
+        let traffic = self.observe(&direct, PREFLIGHT, |worker| {
             let probe = format!("{}:51413", v4(slot, 1, 20));
             docker(&[
                 "exec",
@@ -230,65 +213,80 @@ impl Netns {
             "SSDP responder advertised a foreign HTTP target",
         )?;
         remove_daemon(&direct)?;
+        Ok(traffic)
+    }
+
+    fn preflight_proxy(&mut self) -> Result<u64> {
         let socks = format!("socks5h://{}:1080", v4(self.slot, 1, 10));
         let proxy = self.daemon(false, &v4(self.slot, 1, 20), &socks, true, false)?;
-        let fetch_url = "http://fixture.test:8080/payload";
-        traffic.proxy = self
-            .observe(&proxy, PREFLIGHT, |w| fetch(w, fetch_url))?
-            .proxy;
+        let url = "http://fixture.test:8080/payload";
+        let count = self.observe(&proxy, PREFLIGHT, |w| fetch(w, url))?.proxy;
         remove_daemon(&proxy)?;
-        if let Some(class) = traffic.missing_control() {
-            return Err(fail(format!(
-                "positive-control preflight did not observe {class}"
-            )));
-        }
-        Ok(())
+        Ok(count)
     }
 }
 
 fn add_tracker(worker: &str, url: &str) -> Result<()> {
-    let added = result(rpc(
-        worker,
-        RPC,
-        "torrent_add",
-        json!({"filename":MAGNET,"paused":false}),
-    )?)?;
+    let add = json!({"filename": MAGNET, "paused": false});
+    let added = result(rpc(worker, RPC, "torrent_add", add)?)?;
     let id = added
         .pointer("/torrent_added/id")
         .or_else(|| added.pointer("/torrent_duplicate/id"))
         .ok_or_else(|| fail("tracker fixture was not added"))?;
-    result(rpc(
-        worker,
-        RPC,
-        "torrent_set",
-        json!({"ids":[id],"tracker_add":[url]}),
-    )?)?;
-    result(rpc(worker, RPC, "torrent_reannounce", json!({"ids":[id]}))?)?;
+    let set = json!({"ids": [id], "tracker_add": [url]});
+    result(rpc(worker, RPC, "torrent_set", set)?)?;
+    let reannounce = json!({"ids": [id]});
+    result(rpc(worker, RPC, "torrent_reannounce", reannounce)?)?;
     Ok(())
 }
+
 pub fn run() -> Result<()> {
+    let (mut s0, mut s1, mut s2) = std::thread::scope(|scope| -> Result<_> {
+        let (h0, h1, h2) = (
+            scope.spawn(|| Netns::new(0)),
+            scope.spawn(|| Netns::new(1)),
+            scope.spawn(|| Netns::new(2)),
+        );
+        let (r0, r1, r2) = (join(h0), join(h1), join(h2));
+        Ok((r0?, r1?, r2?))
+    })?;
+    let (direct, proxy) = std::thread::scope(|scope| {
+        let (h0, h1) = (
+            scope.spawn(|| s0.preflight_direct()),
+            scope.spawn(|| s1.preflight_proxy()),
+        );
+        (join(h0), join(h1))
+    });
+    let mut traffic = direct?;
+    traffic.proxy = proxy?;
+    if let Some(class) = traffic.missing_control() {
+        return Err(fail(format!(
+            "positive-control preflight did not observe {class}"
+        )));
+    }
+    progress("preflight ok (slot 0 direct + slot 1 proxy)");
     std::thread::scope(|scope| {
-        let workers = (0..=2)
-            .map(|slot| scope.spawn(move || run_slot(slot)))
-            .collect::<Vec<_>>();
-        let mut error = None;
-        for w in workers {
-            let res = w
-                .join()
-                .map_err(|_| fail("privacy worker panicked"))
-                .and_then(|r| r);
-            if let Err(err) = res {
-                error.get_or_insert(err);
-            }
-        }
-        error.map_or(Ok(()), Err)
+        let (h0, h1, h2) = (
+            scope.spawn(|| vectors::check_slot0(&mut s0)),
+            scope.spawn(|| vectors::dns_policy(&mut s1)),
+            scope.spawn(|| vectors::rebind(&mut s2)),
+        );
+        let (r0, r1, r2) = (join(h0), join(h1), join(h2));
+        r0?;
+        r1?;
+        r2
     })
 }
 
-fn run_slot(slot: u8) -> Result<()> {
-    let mut sandbox = Netns::new(slot)?;
-    sandbox.preflight()?;
-    vectors::check_vectors(&mut sandbox)
+fn join<T>(handle: std::thread::ScopedJoinHandle<'_, Result<T>>) -> Result<T> {
+    handle
+        .join()
+        .map_err(|_| fail("privacy worker panicked"))
+        .and_then(|res| res)
+}
+
+fn progress(msg: &str) {
+    let _ = writeln!(io::stderr().lock(), "privacy-netns: {msg}");
 }
 
 #[path = "privacy_netns_vectors.rs"]

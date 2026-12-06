@@ -32,7 +32,7 @@ pub(crate) fn docker(args: &[&str]) -> Result<String> {
 pub(crate) fn wait_for(duration: Duration, poll: impl FnMut() -> Result<bool>) -> Result<()> {
     crate::docker_util::wait_for(
         duration,
-        Duration::from_millis(200),
+        Duration::from_millis(50),
         "fixture readiness deadline expired",
         poll,
     )

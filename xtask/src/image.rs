@@ -1,42 +1,45 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{env, fs};
 
 use serde_json::Value;
 
 use crate::sbom::{self, DOC_DIR, dk, image_arch_and_debs, run_spec, se, sha256_hex};
+use crate::{TmpDir, tmp_dir};
 
 const MAX_BIN_BYTES: u64 = 8_912_896;
 const MAX_IMAGE_BYTES: u64 = 95 * 1024 * 1024;
-const PLAT: &str = "--platform|linux/amd64";
 const LABELS: &str = "org.rusty-transmission.git-commit=|org.rusty-transmission.git-dirty=|\
 org.rusty-transmission.source-hash-file=/usr/share/doc/transmission/source-hash.txt|\
 org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json|\
 org.opencontainers.image.title=|org.opencontainers.image.description=|\
 org.opencontainers.image.licenses=GPL-2.0-only OR GPL-3.0-only|org.opencontainers.image.revision=";
 
-struct TmpDir(PathBuf);
-impl Drop for TmpDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+fn target_platform(val: Option<&str>) -> Result<&'static str, String> {
+    match val.map(str::trim).filter(|v| !v.is_empty()) {
+        None | Some("linux/amd64") => Ok("--platform|linux/amd64"),
+        Some("linux/arm64") => Ok("--platform|linux/arm64"),
+        Some(other) => Err(format!("invalid TR_IMAGE_PLATFORM `{other}`")),
     }
 }
-
 pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
+    let plat = match env::var("TR_IMAGE_PLATFORM") {
+        Ok(v) => target_platform(Some(&v))?,
+        Err(env::VarError::NotPresent) => target_platform(None)?,
+        Err(_) => return Err("invalid TR_IMAGE_PLATFORM (non-UTF-8)".into()),
+    };
     let (tag, (commit, dirty)) = (sbom::target_image(tag_opt), git_meta(root));
     let base = format!("{tag}-base");
     let ba = format!("--build-arg|GIT_COMMIT={commit}|--build-arg|GIT_DIRTY={dirty}");
-    let build =
-        format!("build|{PLAT}|--target|runtime-base|-f|docker/daemon/Dockerfile|{ba}|-t|{base}|.");
-    dk(root, &build)?;
-    let ns = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
-    let tmp = TmpDir(env::temp_dir().join(format!("xtask-img-{}-{ns}", std::process::id())));
+    let b =
+        format!("build|{plat}|--target|runtime-base|-f|docker/daemon/Dockerfile|{ba}|-t|{base}|.");
+    dk(root, &b)?;
+    let tmp = TmpDir(tmp_dir("xtask-img"));
     fs::create_dir_all(&tmp.0).map_err(se)?;
     let bin = tmp.0.join("transmission-daemon");
-    let cid = dk(root, &format!("create|{PLAT}|{base}"))?
-        .trim()
-        .to_owned();
+    let cid = dk(root, &format!("create|{plat}|{base}"))?;
+    let cid = cid.trim();
     let bd = bin.display();
     let c = format!("cp|{cid}:/usr/local/bin/transmission-daemon|{bd}");
     let cp = dk(root, &c);
@@ -56,12 +59,12 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
          RUN chmod 0644 {DOC_DIR}/source-hash.txt {DOC_DIR}/sbom.cdx.json\nUSER 1000:1000\n"
     );
     fs::write(tmp.0.join("Dockerfile"), df).map_err(se)?;
-    dk(&tmp.0, &format!("build|{PLAT}|-f|Dockerfile|-t|{tag}|."))?;
+    dk(&tmp.0, &format!("build|{plat}|-f|Dockerfile|-t|{tag}|."))?;
     let _ = dk(root, &format!("rmi|{base}"));
     let ins_cmd = format!("image|inspect|{tag}|--format|{{{{json .}}}}");
     validate_image_inspect(&dk(root, &ins_cmd)?)?;
     let cmd = format!(
-        "run|--rm|{PLAT}|--entrypoint|sh|{tag}|-ec|for f in COPYING PSL-LICENSE source-hash.txt sbom.cdx.json; do test -s {DOC_DIR}/\"$f\"; done"
+        "run|--rm|{plat}|--entrypoint|sh|{tag}|-ec|for f in COPYING PSL-LICENSE source-hash.txt sbom.cdx.json; do test -s {DOC_DIR}/\"$f\"; done"
     );
     dk(root, &cmd)?;
     println!("image ok: {tag} (bin={}B)", bin_bytes.len());
@@ -92,19 +95,10 @@ pub(crate) fn compute_source_hash(root: &Path) -> Result<String, String> {
 
 fn collect_files(root: &Path, path: &Path, out: &mut BTreeSet<String>) -> Result<(), String> {
     if path.is_file() {
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        let keep = !rel.starts_with("crates/tr-harness/")
-            || matches!(
-                rel.as_str(),
-                "crates/tr-harness/Cargo.toml"
-                    | "crates/tr-harness/src/main.rs"
-                    | "crates/tr-harness/src/lib.rs"
-            );
-        if keep {
+        let p = path.strip_prefix(root).unwrap_or(path);
+        let rel = p.to_string_lossy().replace('\\', "/");
+        let h_ok = "crates/tr-harness/Cargo.toml|crates/tr-harness/src/main.rs|crates/tr-harness/src/lib.rs";
+        if !rel.starts_with("crates/tr-harness/") || h_ok.split('|').any(|k| k == rel) {
             out.insert(rel);
         }
         return Ok(());
@@ -193,10 +187,8 @@ pub(crate) fn validate_image_inspect(raw: &str) -> Result<String, String> {
             return Err(format!("bad label `{k}`"));
         }
     }
-    Ok(v.get("Architecture")
-        .and_then(Value::as_str)
-        .unwrap_or("amd64")
-        .to_owned())
+    let arch = v.get("Architecture").and_then(Value::as_str);
+    Ok(arch.unwrap_or("amd64").to_owned())
 }
 
 fn le(b: &[u8], off: usize, n: usize) -> Result<u64, String> {
@@ -293,6 +285,9 @@ mod tests {
         ] {
             assert!(validate_image_inspect(&ok.replace(a, b)).is_err());
         }
+        assert_eq!(target_platform(None)?, "--platform|linux/amd64");
+        let arm = target_platform(Some("linux/arm64"))?;
+        assert!(arm == "--platform|linux/arm64" && target_platform(Some("linux/386")).is_err());
         Ok(())
     }
 }

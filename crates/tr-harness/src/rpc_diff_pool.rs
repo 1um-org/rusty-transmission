@@ -1,7 +1,10 @@
-//! Small, ordered worker pool for independent RPC groups.
-//! Two workers cap live resources at two networks and four containers.
+//! Dynamic, ordered worker pool for independent RPC groups.
 
+#![allow(clippy::disallowed_types)]
+
+use std::cmp::Reverse;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 
@@ -9,27 +12,85 @@ use tr_engine::EnvMode;
 
 use crate::HarnessError;
 
+#[cfg(test)]
+use super::Inputs;
 use super::http_client::Client;
 use super::live::{Container, Sandbox};
 use super::{Case, Profile, error};
 use crate::oracle::Target;
 
-pub(super) fn run<T, F>(len: usize, work: F) -> Result<Vec<T>, HarnessError>
+const DEFAULT_WORKERS: usize = 3;
+const MAX_WORKERS: usize = 6;
+
+#[derive(Clone, Copy)]
+pub(super) struct Task<'a> {
+    pub(super) profile_idx: usize,
+    pub(super) profile: Profile,
+    pub(super) group_idx: usize,
+    pub(super) group: &'a [Case],
+}
+
+pub(super) fn plan_tasks<'a>(
+    cases: &'a [Case],
+    profiles: &[Profile],
+    group_filter: Option<&str>,
+) -> (Vec<Task<'a>>, Vec<usize>) {
+    let groups: Vec<_> = cases
+        .chunk_by(|a, b| a.group == b.group)
+        .filter(|g| group_filter.is_none_or(|w| g.first().is_some_and(|c| c.group == w)))
+        .collect();
+    let tasks: Vec<_> = profiles
+        .iter()
+        .enumerate()
+        .flat_map(|(profile_idx, &profile)| {
+            groups
+                .iter()
+                .enumerate()
+                .map(move |(group_idx, &group)| Task {
+                    profile_idx,
+                    profile,
+                    group_idx,
+                    group,
+                })
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..tasks.len()).collect();
+    order.sort_by_key(|&i| (Reverse(tasks.get(i).map_or(0, |t| t.group.len())), i));
+    (tasks, order)
+}
+
+pub(super) fn worker_limit(env: &EnvMode) -> usize {
+    env.var("TR_RPC_DIFF_JOBS")
+        .and_then(|value| value.parse::<usize>().ok())
+        .map_or(DEFAULT_WORKERS, |n| n.clamp(1, MAX_WORKERS))
+}
+
+pub(super) fn run<T, F>(
+    order: &[usize],
+    max_workers: usize,
+    work: F,
+) -> Result<Vec<T>, HarnessError>
 where
     T: Send,
     F: Fn(usize) -> Result<T, HarnessError> + Sync,
 {
-    if len == 0 {
+    if order.is_empty() {
         return Ok(Vec::new());
     }
-    let workers = len.min(2);
+    let workers = order.len().min(max_workers.max(1));
+    let next = AtomicUsize::new(0);
     let (sender, receiver) = mpsc::channel();
     thread::scope(|scope| {
-        for worker in 0..workers {
+        for _ in 0..workers {
             let sender = sender.clone();
             let work = &work;
+            let next = &next;
             scope.spawn(move || {
-                for index in (worker..len).step_by(workers) {
+                loop {
+                    let pos = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&index) = order.get(pos) else {
+                        return;
+                    };
                     if sender.send((index, work(index))).is_err() {
                         return;
                     }
@@ -37,8 +98,8 @@ where
             });
         }
         drop(sender);
-        let mut results = Vec::with_capacity(len);
-        for _ in 0..len {
+        let mut results = Vec::with_capacity(order.len());
+        for _ in 0..order.len() {
             let result = receiver
                 .recv()
                 .map_err(|_| crate::HarnessError::Argument("RPC worker stopped".into()))?;
@@ -117,12 +178,60 @@ fn product_timeout_ms(timeout_ms: Option<u64>) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::product_timeout_ms;
+    use std::collections::BTreeMap;
+    use std::ffi::OsString;
+
+    use tr_engine::EnvMode;
+
+    use crate::HarnessError;
+
+    use super::{Inputs, Profile, plan_tasks, product_timeout_ms, run, worker_limit};
 
     #[test]
     fn product_timeout_floors_short_corpus_timeouts_without_affecting_default() {
         assert_eq!(product_timeout_ms(Some(1_000)), Some(5_000));
         assert_eq!(product_timeout_ms(Some(8_000)), Some(8_000));
         assert_eq!(product_timeout_ms(None), None);
+    }
+
+    #[test]
+    fn worker_limit_defaults_and_clamps_env() {
+        let with_env = |val: Option<&str>| {
+            let mut map = BTreeMap::new();
+            if let Some(val) = val {
+                map.insert(OsString::from("TR_RPC_DIFF_JOBS"), OsString::from(val));
+            }
+            worker_limit(&EnvMode::Fixed(map))
+        };
+        assert_eq!(with_env(None), 3);
+        assert_eq!(with_env(Some("0")), 1);
+        assert_eq!(with_env(Some("4")), 4);
+        assert_eq!(with_env(Some("99")), 6);
+        assert_eq!(with_env(Some("invalid")), 3);
+    }
+
+    #[test]
+    fn run_dispatches_largest_first_and_replays_canonically() -> Result<(), HarnessError> {
+        let out = run(&[3, 1, 2, 0], 2, |idx| Ok(idx * 10))?;
+        assert_eq!(out, vec![0, 10, 20, 30]);
+        Ok(())
+    }
+
+    #[test]
+    fn plan_tasks_flattens_profiles_and_orders_largest_first() -> Result<(), HarnessError> {
+        let inputs = Inputs::load()?;
+        let (tasks, order) = plan_tasks(&inputs.cases, &[Profile::Compat, Profile::Strict], None);
+        assert_eq!(tasks.len(), 78);
+        assert_eq!(order.len(), 78);
+        let sizes: Vec<_> = order
+            .iter()
+            .map(|&i| tasks.get(i).map_or(0, |t| t.group.len()))
+            .collect();
+        assert!(sizes.windows(2).all(|w| w.first() >= w.get(1)));
+        assert_eq!(sizes.first().copied(), Some(1156));
+        let (single, _) = plan_tasks(&inputs.cases, &[Profile::Strict], None);
+        assert_eq!(single.len(), 39);
+        assert!(single.iter().all(|t| t.profile == Profile::Strict));
+        Ok(())
     }
 }

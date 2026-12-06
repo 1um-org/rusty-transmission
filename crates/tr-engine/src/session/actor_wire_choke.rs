@@ -152,9 +152,17 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn strike_ip(&mut self, ip: std::net::IpAddr) {
         let now = (self.now_utp() / 1000) as i64;
-        if self.network.strikes.record_strike(ip, now) {
-            log::info!("Peer address {ip} is temporarily banned");
+        if !self.network.strikes.record_strike(ip, now) {
+            return;
         }
+        log::info!("Peer address {ip} is temporarily banned");
+        let (peers, book) = (&self.network.peers_by_id, &self.network.book);
+        let hits = |&p: &PeerConnectionId| {
+            book.get(p)
+                .is_some_and(|a| a.connection.addr.socket_addr().ip() == ip)
+        };
+        let banned: Vec<_> = peers.keys().copied().filter(hits).collect();
+        banned.into_iter().for_each(|p| self.disconnect(p));
     }
 
     pub(in crate::session::actor) fn prune_utp_orphans(&mut self) {

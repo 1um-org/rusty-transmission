@@ -4,7 +4,9 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::check::{TierArgs, check_t2_suites, run_check, run_self, run_t2, run_tier};
+use crate::check::{
+    TierArgs, check_t2_suites, has_integration_tests, run_check, run_self, run_t2, run_tier,
+};
 use crate::check_dag::{card_reached, run as run_dag};
 
 const MINI_TOML: &str = "[package]\nname = \"mini\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
@@ -229,7 +231,11 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     let root = &tmp.0;
     err_has(run_self(root, "xtask/src/audit.rs", "audit"), "audit.rs")?;
     err_has(run_t2(root, Some("w0"), false), "tls_floor.rs")?;
+    assert!(!has_integration_tests(root, "tr-engine"));
+    wr(root, "crates/tr-engine/tests/sub/mod.rs", "")?;
+    assert!(!has_integration_tests(root, "tr-engine"));
     wr(root, "crates/tr-engine/tests/a.rs", "")?;
+    assert!(has_integration_tests(root, "tr-engine"));
     err_has(
         check_t2_suites(root, "tr-engine", "--test a --test b"),
         "b.rs",
@@ -237,6 +243,8 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     wr(root, "crates/tr-engine/tests/b.rs", "")?;
     check_t2_suites(root, "tr-engine", "--test a --test b")?;
     let workspace = ws_root()?;
+    assert!(has_integration_tests(workspace, "tr-engine"));
+    assert!(has_integration_tests(workspace, "transmission-daemon"));
     assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
     assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
     Ok(())

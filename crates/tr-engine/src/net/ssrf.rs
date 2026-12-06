@@ -60,7 +60,8 @@ impl AllowedUrl {
         if !input.bytes().all(valid_url_byte) {
             return Err(EngineError::InvalidUrl("invalid URL character".into()));
         }
-        let url = Url::parse(input).map_err(|error| EngineError::InvalidUrl(error.to_string()))?;
+        let url = Url::parse_endpoint(input)
+            .map_err(|error| EngineError::InvalidUrl(error.to_string()))?;
         if !matches!(url.scheme.as_str(), "http" | "https") || !valid_authority(&url) {
             return Err(EngineError::InvalidUrl(
                 "expected an HTTP(S) URL with a valid host and port".into(),

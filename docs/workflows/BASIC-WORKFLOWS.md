@@ -145,6 +145,8 @@ Every test suite (`tr-engine/tests`, `transmission-daemon/tests`, `tr-harness`) 
 6. **No mode-only socket checks:** Unix-socket RPC tests must execute a real `session_get` over `/config/rpc.sock`.
 7. **No dead-wire unit tests:** Every engine primitive (rates, `TorrentMetrics`, `alt-speed` timer, `is_backpressure`,
    `Outbound::stalled`, `ResponseKind::{Webseed,Announce}`, selection) must be exercised on the **live actor path**.
+8. **Zero orphaned suites:** Every new integration test under `crates/*/tests/*.rs` must be auto-discovered by the full
+   release gate (`cargo xtask tier t1` / `tier t2` via `--tests`) — never left orphaned in ad-hoc manual commands.
 
 ---
 
@@ -180,3 +182,22 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   power cut before that async sync lands can drop the newly-added `.torrent`/`.magnet`. Watch-dir adds and duplicate
   watch-dir adds sync their stored `.torrent`/`.magnet` and directory synchronously before trash/rename; magnet
   metadata materialization, `settings.json`, JSON state files, and `relocate` sync atomically on write.
+
+---
+
+## 5. Full Production Release Gate Checklist
+
+Run once on final frozen `HEAD` (zero skips, `suites > 0 && passed > 0 && failed == 0 && ignored == 0`):
+- **`cargo xtask tier t1`:** `fmt --check`, `xtask check` (12 static/safety/line rules), `xtask check-dag`, offline
+  `xtask audit`, `clippy --workspace --all-targets -- -D warnings`, workspace `--lib --bins`, `tr-codec --tests`
+  (**11** integration suites), `difftest --all`, `rpc-diff --inject-diff`, and `fuzz/` check/deny.
+- **`cargo xtask tier t2` (full `--tests` auto-discovery):** `tls-floor --build-oracle`, **`tr-engine --tests`** (**30**
+  integration suites) + **`transmission-daemon --tests`** (**14** integration suites) + `tr-harness --tests` when
+  `crates/tr-harness/tests/*.rs` exists (**44** T2 integration suites; **55** T1+T2 total covering timing,
+  basic-workflows, cross-seed/parity, persona, sweep/opt, tamper-rehash, hardening, and memleak; `--milestone w2..w6`
+  retains scoped per-wave selection), `xtask image`, `sbom --check`, `rpc-diff --profiles both`, `disk-compat`,
+  `privacy-netns`, `docker-smoke`, and `52`-scenario `swarm`.
+- **`cargo xtask tier t3`:** `13` libFuzzer targets `>= 1,000,000` runs each + quiet-host 7-run `tr-harness bench`
+  vs `reference:4.1.4` and `port:ab9000611` (`STABILITY = 0.05` and all caps untouched).
+- **`WAITING ON USER` (manual / long-running):** quiet/overnight `tr-harness bench --runs 7` (if host noisy),
+  `24h soak`, and live public `tr-harness real-torrent`.

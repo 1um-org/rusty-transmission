@@ -104,3 +104,7 @@ invariants that must hold across CPU/HDD freezes, clock steps, slow storage, and
 - **T13.01–T13.12:** Verify combined stress across: `10k` torrents + `10s` freeze + `1s` `torrent-get`; `100k`-file
   `100 MiB/s` upload + `CompleteMove`; `950/1000` troll peers + `30s` HDD freeze; `cache=16 MiB` + `64 MiB` piece +
   slow disk; `500` watchdir adds + `ENOSPC` + `SIGTERM`; NTP `-1h`/`+10y` + `VpnStrict` flap + `SIGHUP` rebind.
+
+## 14. Release Gate Wiring
+- All `timing_*` suites in `crates/tr-engine/tests/` and `crates/transmission-daemon/tests/` are auto-discovered by
+  full `cargo xtask tier t2` via `--tests` (see [BASIC-WORKFLOWS.md](BASIC-WORKFLOWS.md) §5).

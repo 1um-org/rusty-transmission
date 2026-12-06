@@ -1,31 +1,47 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use super::{
-    SUITES, check_t2_suite_args as suite_args, check_t2_suites as check_suites, run_self, sh,
+    SUITES, check_t2_suites as check_suites, count_test_results, has_integration_tests, run_self,
+    sh, spawn,
 };
+use crate::{join_workers, parse_cargo_artifacts, print_json_errors, print_timings, timed};
+
+pub(super) type TestBin = (PathBuf, PathBuf);
+pub(super) type PrebuiltT1 = (Vec<TestBin>, Vec<TestBin>, Option<PathBuf>);
 
 pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
     let Some(tag) = ms else {
         return run_all(r, off);
     };
-    let mut ran = run_milestone(r, tag, off)?;
+    let (start, mut timings) = (Instant::now(), Vec::new());
+    let res = run_tagged(r, tag, ms, off, &mut timings);
+    print_timings("t2", start, &timings);
+    res
+}
+
+fn run_tagged(
+    r: &Path,
+    tag: &str,
+    ms: Option<&str>,
+    off: bool,
+    timings: &mut Vec<(&'static str, Duration)>,
+) -> Result<(), String> {
+    let mut ran = run_milestone(r, tag, off, timings)?;
     if tag == "w6" {
-        run_self(r, "xtask/src/image.rs", "image")?;
-        run_self(r, "xtask/src/sbom.rs", "sbom --check")?;
+        timed("image", timings, || {
+            run_self(r, "xtask/src/image.rs", "image")
+        })?;
+        timed("sbom-check", timings, || {
+            run_self(r, "xtask/src/sbom.rs", "sbom --check")
+        })?;
         ran += 2;
     }
     if tag == "w7" {
-        for cmd in [
-            "rpc-diff --profiles both",
-            "disk-compat",
-            "swarm",
-            "docker-smoke",
-            "privacy-netns",
-        ] {
-            sh(r, &format!("run -p tr-harness -- {cmd}"), off, false)?;
-            ran += 1;
-        }
+        run_w7(r, off, timings)?;
+        ran += 5;
     }
     (ran != 0)
         .then_some(())
@@ -33,85 +49,245 @@ pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
 }
 
 fn run_all(r: &Path, off: bool) -> Result<(), String> {
+    let (start, mut timings) = (Instant::now(), Vec::new());
+    let res = run_all_stages(r, off, &mut timings);
+    print_timings("t2", start, &timings);
+    res
+}
+
+fn run_all_stages(
+    r: &Path,
+    off: bool,
+    timings: &mut Vec<(&'static str, Duration)>,
+) -> Result<(), String> {
     for &(_, pkg, tests) in &SUITES {
         check_suites(r, pkg, tests)?;
     }
-    let engine = suite_args("tr-engine");
-    let daemon = suite_args("transmission-daemon");
-    thread::scope(|scope| {
-        let workers = [
-            scope.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
-            scope.spawn(|| sh(r, &format!("test -p tr-engine {engine}"), off, true)),
-            scope.spawn(|| {
-                sh(
-                    r,
-                    &format!("test -p transmission-daemon {daemon}"),
-                    off,
-                    true,
-                )
-                .and_then(|()| sh(r, "build -p tr-harness", off, false))
-            }),
-            scope.spawn(|| {
-                run_self(r, "xtask/src/image.rs", "image")
-                    .and_then(|()| run_self(r, "xtask/src/sbom.rs", "sbom --check"))
-            }),
-        ];
-        join_workers(workers, "t2")
+    let harness_tests = has_integration_tests(r, "tr-harness");
+    timed("phase1", timings, || {
+        thread::scope(|s| {
+            let workers = [
+                s.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
+                s.spawn(|| sh(r, "test -p tr-engine --tests", off, true)),
+                s.spawn(|| {
+                    sh(r, "test -p transmission-daemon --tests", off, true)?;
+                    if harness_tests {
+                        sh(r, "test -p tr-harness --tests", off, true)?;
+                    }
+                    sh(r, "build -p tr-harness", off, false)
+                }),
+                s.spawn(|| {
+                    run_self(r, "xtask/src/image.rs", "image")
+                        .and_then(|()| run_self(r, "xtask/src/sbom.rs", "sbom --check"))
+                }),
+            ];
+            join_workers(workers, "t2")
+        })
     })?;
-    // Pre-exec tr-harness once serially so macOS AMFI/Gatekeeper validates the
-    // freshly-linked Mach-O before parallel rpc-diff || disk-compat spawns.
-    sh(r, "run -p tr-harness -- --help", off, false)?;
-    thread::scope(|scope| {
-        let workers = [
-            scope.spawn(|| {
-                sh(
-                    r,
-                    "run -p tr-harness -- rpc-diff --profiles both",
-                    off,
-                    false,
-                )
-            }),
-            scope.spawn(|| sh(r, "run -p tr-harness -- disk-compat", off, false)),
-        ];
-        join_workers(workers, "w7")
-    })?;
-    for cmd in ["privacy-netns", "docker-smoke", "swarm"] {
-        sh(r, &format!("run -p tr-harness -- {cmd}"), off, false)?;
-    }
-    Ok(())
+    run_w7(r, off, timings)
 }
 
-fn run_milestone(r: &Path, tag: &str, off: bool) -> Result<usize, String> {
+fn run_w7(r: &Path, off: bool, timings: &mut Vec<(&'static str, Duration)>) -> Result<(), String> {
+    // Pre-exec tr-harness once serially so macOS AMFI/Gatekeeper validates the
+    // freshly-linked Mach-O (and builds tr-harness under --milestone w7) first.
+    timed("harness-help", timings, || {
+        sh(r, "run -p tr-harness -- --help", off, false)
+    })?;
+    let run_h = |cmd: &'static str| {
+        let t = Instant::now();
+        let res = sh(r, &format!("run -p tr-harness -- {cmd}"), off, false);
+        println!("t2 w7 {cmd}: {:.1}s", t.elapsed().as_secs_f64());
+        res
+    };
+    let stagger = std::env::var("TR_T2_STAGGER").ok().as_deref() == Some("1");
+    if stagger {
+        timed("w7-rpc+disk", timings, || {
+            thread::scope(|s| {
+                let w = [
+                    s.spawn(|| run_h("rpc-diff --profiles both")),
+                    s.spawn(|| run_h("disk-compat")),
+                ];
+                join_workers(w, "w7")
+            })
+        })?;
+        timed("w7-netns+smoke", timings, || {
+            thread::scope(|s| {
+                let w = [
+                    s.spawn(|| run_h("privacy-netns")),
+                    s.spawn(|| run_h("docker-smoke")),
+                ];
+                join_workers(w, "w7")
+            })
+        })?;
+    } else {
+        timed("w7-4way", timings, || {
+            thread::scope(|s| {
+                let w = [
+                    s.spawn(|| run_h("rpc-diff --profiles both")),
+                    s.spawn(|| run_h("disk-compat")),
+                    s.spawn(|| run_h("privacy-netns")),
+                    s.spawn(|| run_h("docker-smoke")),
+                ];
+                join_workers(w, "w7")
+            })
+        })?;
+    }
+    timed("swarm", timings, || run_h("swarm"))
+}
+
+fn run_milestone(
+    r: &Path,
+    tag: &str,
+    off: bool,
+    timings: &mut Vec<(&'static str, Duration)>,
+) -> Result<usize, String> {
     let mut ran = 0;
     if tag == "w0" {
-        run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")?;
+        timed("tls-floor", timings, || {
+            run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")
+        })?;
         ran += 1;
     }
     for &(gate, pkg, tests) in &SUITES {
         if tag == gate {
             check_suites(r, pkg, tests)?;
-            sh(r, &format!("test -p {pkg} {tests}"), off, true)?;
+            timed(gate, timings, || {
+                sh(r, &format!("test -p {pkg} {tests}"), off, true)
+            })?;
             ran += 1;
         }
     }
     Ok(ran)
 }
 
-fn join_workers<'a>(
-    workers: impl IntoIterator<Item = thread::ScopedJoinHandle<'a, Result<(), String>>>,
-    label: &str,
+pub(super) fn prebuild_t1(
+    r: &Path,
+    tc: &str,
+    codec: bool,
+    harness: bool,
+    off: bool,
+) -> Result<PrebuiltT1, String> {
+    let unit = build_test_bins(r, tc, off)?;
+    let c = if codec {
+        build_test_bins(r, "test -p tr-codec --tests", off)?
+    } else {
+        Vec::new()
+    };
+    let h = if harness {
+        Some(build_bin(r, "build -p tr-harness", "tr-harness", off)?)
+    } else {
+        None
+    };
+    Ok((unit, c, h))
+}
+
+pub(super) fn run_codec_and_inject(
+    r: &Path,
+    codec: bool,
+    codec_bins: &[TestBin],
+    harness_exe: Option<&Path>,
 ) -> Result<(), String> {
-    let mut error = None;
-    for worker in workers {
-        match worker.join() {
-            Ok(Ok(())) => {}
-            Ok(Err(err)) => {
-                error.get_or_insert(err);
-            }
-            Err(_) => {
-                error.get_or_insert_with(|| format!("{label} worker panicked"));
-            }
+    if codec {
+        run_test_bins(codec_bins)?;
+    }
+    if let Some(exe) = harness_exe {
+        let out = Command::new(exe)
+            .current_dir(r)
+            .args(["rpc-diff", "--inject-diff"])
+            .output()
+            .map_err(|e| format!("{e}"))?;
+        if out.status.code() != Some(1) {
+            return Err("rpc-diff --inject-diff must exit 1".into());
         }
     }
-    error.map_or(Ok(()), Err)
+    Ok(())
+}
+
+pub(super) fn run_exe(r: &Path, exe: &Path, args: &[&str]) -> Result<(), String> {
+    let out = Command::new(exe)
+        .current_dir(r)
+        .args(args)
+        .output()
+        .map_err(|e| format!("{e}"))?;
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(format!("{} {} failed", exe.display(), args.join(" ")));
+    }
+    Ok(())
+}
+
+fn build_test_bins(r: &Path, cmd: &str, off: bool) -> Result<Vec<TestBin>, String> {
+    let out = spawn(r, &format!("{cmd} --no-run --message-format=json"), off)?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        print_json_errors(&stdout, &out.stderr);
+        return Err(format!("cargo {cmd} --no-run failed"));
+    }
+    parse_cargo_artifacts(&stdout, true, None)
+}
+
+fn build_bin(r: &Path, cmd: &str, name: &str, off: bool) -> Result<PathBuf, String> {
+    let out = spawn(r, &format!("{cmd} --message-format=json"), off)?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        print_json_errors(&stdout, &out.stderr);
+        return Err(format!("cargo {cmd} failed"));
+    }
+    let bins = parse_cargo_artifacts(&stdout, false, Some(name))?;
+    bins.into_iter()
+        .next()
+        .map(|(exe, _)| exe)
+        .ok_or_else(|| format!("missing `{name}` executable from `cargo {cmd}`"))
+}
+
+pub(super) fn run_t1_audit_fuzz(r: &Path, audit: bool, fuzz: bool) -> Result<(), String> {
+    let (fd, fm) = (r.join("fuzz/deny.toml"), Some(Path::new("fuzz/Cargo.toml")));
+    if audit {
+        let ex: &[(&Path, Option<&Path>)] = if fuzz { &[(fd.as_path(), fm)] } else { &[] };
+        crate::audit::run_with_extra_deny(r, ex)?;
+    }
+    if fuzz {
+        let dir = crate::tier_t3::fuzz_cache_dir().join("check-target");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
+        let args = "check --locked --offline --manifest-path fuzz/Cargo.toml";
+        let mut c = Command::new("cargo");
+        c.current_dir(r)
+            .args(args.split_whitespace())
+            .env("CARGO_TARGET_DIR", &dir);
+        let out = c.output().map_err(|e| format!("{e}"))?;
+        print!("{}", String::from_utf8_lossy(&out.stdout));
+        eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        if !out.status.success() {
+            return Err("cargo check --manifest-path fuzz/Cargo.toml failed".into());
+        }
+        if !audit {
+            crate::audit::run_deny(r, &fd, fm)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn run_test_bins(bins: &[TestBin]) -> Result<(), String> {
+    let (mut suites, mut passed) = (0u64, 0u64);
+    for (exe, dir) in bins {
+        let out = Command::new(exe)
+            .current_dir(dir)
+            .env("CARGO_MANIFEST_DIR", dir)
+            .output()
+            .map_err(|e| format!("{}: {e}", exe.display()))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        print!("{stdout}");
+        eprint!("{}", String::from_utf8_lossy(&out.stderr));
+        if !out.status.success() {
+            return Err(format!("test binary {} failed", exe.display()));
+        }
+        let (s, p) = count_test_results(&stdout)?;
+        suites += s;
+        passed += p;
+    }
+    if suites == 0 || passed == 0 {
+        return Err(format!("0 tests passed ({suites}/{passed})"));
+    }
+    Ok(())
 }
