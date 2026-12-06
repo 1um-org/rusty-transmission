@@ -43,6 +43,20 @@ pub(super) fn speed_budget() -> Result<PoolBudget> {
     })
 }
 
+pub(super) fn speed_pool_startup(rounds: usize, active: usize, configured: usize) -> String {
+    format!("swarm speed pool: rounds={rounds} workers={active} TR_SWARM_SPEED_JOBS={configured}")
+}
+
+pub(super) fn speed_pool_error(
+    err: &crate::HarnessError,
+    active: usize,
+    configured: usize,
+) -> crate::HarnessError {
+    fail(format!(
+        "{err} (workers={active} TR_SWARM_SPEED_JOBS={configured})"
+    ))
+}
+
 pub(super) fn selected_round(cases: &[Case]) -> Result<Option<usize>> {
     match std::env::var("TR_SWARM_ROUND") {
         Err(std::env::VarError::NotPresent) => Ok(None),
@@ -166,6 +180,15 @@ mod tests {
         assert!(parse_selected_round("22", &[speed]).is_err());
         assert!(parse_selected_round("1", &[]).is_err());
         assert!(parse_selected_round("1", &CASES).is_err());
+
+        let start = speed_pool_startup(42, 2, 2);
+        assert!(start.contains("workers=2") && start.contains("TR_SWARM_SPEED_JOBS=2"));
+        let err = speed_pool_error(&fail("u8-speed-down round 21: rate drift"), 2, 2).to_string();
+        assert!(
+            err.contains("u8-speed-down round 21")
+                && err.contains("workers=2")
+                && err.contains("TR_SWARM_SPEED_JOBS=2")
+        );
         Ok(())
     }
 }

@@ -18,18 +18,20 @@ org.opencontainers.image.licenses=GPL-2.0-only OR GPL-3.0-only|org.opencontainer
 
 fn target_platform(val: Option<&str>) -> Result<&'static str, String> {
     match val.map(str::trim).filter(|v| !v.is_empty()) {
-        None | Some("linux/amd64") => Ok("--platform|linux/amd64"),
-        Some("linux/arm64") => Ok("--platform|linux/arm64"),
+        None | Some("linux/amd64") => Ok("linux/amd64"),
+        Some("linux/arm64") => Ok("linux/arm64"),
         Some(other) => Err(format!("invalid TR_IMAGE_PLATFORM `{other}`")),
     }
 }
 pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
-    let plat = match env::var("TR_IMAGE_PLATFORM") {
+    let plat_name = match env::var("TR_IMAGE_PLATFORM") {
         Ok(v) => target_platform(Some(&v))?,
         Err(env::VarError::NotPresent) => target_platform(None)?,
         Err(_) => return Err("invalid TR_IMAGE_PLATFORM (non-UTF-8)".into()),
     };
+    let plat = format!("--platform|{plat_name}");
     let (tag, (commit, dirty)) = (sbom::target_image(tag_opt), git_meta(root));
+    eprintln!("image: building {tag} with TR_IMAGE_PLATFORM={plat_name}");
     let base = format!("{tag}-base");
     let ba = format!("--build-arg|GIT_COMMIT={commit}|--build-arg|GIT_DIRTY={dirty}");
     let b =
@@ -67,7 +69,10 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
         "run|--rm|{plat}|--entrypoint|sh|{tag}|-ec|for f in COPYING PSL-LICENSE source-hash.txt sbom.cdx.json; do test -s {DOC_DIR}/\"$f\"; done"
     );
     dk(root, &cmd)?;
-    println!("image ok: {tag} (bin={}B)", bin_bytes.len());
+    println!(
+        "image ok: {tag} (TR_IMAGE_PLATFORM={plat_name}, bin={}B)",
+        bin_bytes.len()
+    );
     Ok(())
 }
 
@@ -285,9 +290,9 @@ mod tests {
         ] {
             assert!(validate_image_inspect(&ok.replace(a, b)).is_err());
         }
-        assert_eq!(target_platform(None)?, "--platform|linux/amd64");
+        assert_eq!(target_platform(None)?, "linux/amd64");
         let arm = target_platform(Some("linux/arm64"))?;
-        assert!(arm == "--platform|linux/arm64" && target_platform(Some("linux/386")).is_err());
+        assert!(arm == "linux/arm64" && target_platform(Some("linux/386")).is_err());
         Ok(())
     }
 }

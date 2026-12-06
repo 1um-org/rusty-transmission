@@ -5,7 +5,8 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::check::{
-    TierArgs, check_t2_suites, has_integration_tests, run_check, run_self, run_t2, run_tier,
+    TierArgs, check_t2_image_platform, check_t2_suites, has_integration_tests, run_check, run_self,
+    run_t2, run_tier,
 };
 use crate::check_dag::{card_reached, run as run_dag};
 
@@ -57,10 +58,7 @@ fn targs(tier: &'static str, card: Option<&str>, milestone: Option<&str>) -> Tie
         tier,
         card: card.map(str::to_owned),
         milestone: milestone.map(str::to_owned),
-        image: None,
-        port_image: None,
-        waive_port_bench: false,
-        with_soak: false,
+        ..TierArgs::default()
     }
 }
 
@@ -169,13 +167,18 @@ fn check_dag_progressive_and_strict_rules() -> Result<(), String> {
 #[test]
 fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     let root = ws_root()?;
-    assert!(card_reached(root, Some("W0-C1"), "W0-A1")?);
-    assert!(card_reached(root, Some("W0-C1"), "W0-C1")?);
-    assert!(!card_reached(root, Some("W0-C1"), "W1-A1")?);
-    assert!(!card_reached(root, Some("W0-C1"), "W8-C1")?);
+    assert!(
+        card_reached(root, Some("W0-C1"), "W0-A1")? && card_reached(root, Some("W0-C1"), "W0-C1")?
+    );
+    assert!(
+        !card_reached(root, Some("W0-C1"), "W1-A1")?
+            && !card_reached(root, Some("W0-C1"), "W8-C1")?
+    );
     assert!(card_reached(root, None, "W8-C1")?);
-    assert!(card_reached(root, Some("BAD"), "W0-A1").is_err());
-    assert!(card_reached(root, Some("W0-C1"), "BAD").is_err());
+    assert!(
+        card_reached(root, Some("BAD"), "W0-A1").is_err()
+            && card_reached(root, Some("W0-C1"), "BAD").is_err()
+    );
 
     let tmp = Tmp::new("gate")?;
     let r = &tmp.0;
@@ -247,6 +250,14 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     assert!(has_integration_tests(workspace, "transmission-daemon"));
     assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
     assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
+    let p = check_t2_image_platform;
+    use std::env::VarError;
+    p(Err(VarError::NotPresent))?;
+    p(Ok(String::new()))?;
+    p(Ok(" linux/amd64 ".into()))?;
+    err_has(p(Ok("linux/arm64".into())), "linux/amd64")?;
+    err_has(p(Ok("linux/386".into())), "linux/amd64")?;
+    err_has(p(Err(VarError::NotUnicode("x".into()))), "non-UTF-8")?;
     Ok(())
 }
 

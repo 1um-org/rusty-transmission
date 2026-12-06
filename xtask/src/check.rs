@@ -8,6 +8,8 @@ use serde_json::Value;
 use crate::{join_workers, print_timings, rules_dag, rules_lines, rules_safety, timed};
 #[path = "check_t2.rs"]
 mod check_t2;
+#[cfg(test)]
+pub(crate) use check_t2::check_t2_image_platform;
 
 const SUITES: [(&str, &str, &str); 5] = [
     ("w2", "tr-engine", "--test disk_cross_open"),
@@ -33,6 +35,7 @@ const SUITES: [(&str, &str, &str); 5] = [
     ),
 ];
 
+#[derive(Default)]
 pub struct TierArgs {
     pub tier: &'static str,
     pub card: Option<String>,
@@ -281,4 +284,16 @@ fn count_test_results(stdout: &str) -> Result<(u64, u64), String> {
         }
     }
     Ok((suites, passed))
+}
+
+pub(super) fn print_json_errors(stdout: &str, stderr: &[u8]) {
+    for line in stdout.lines() {
+        if let Ok(v) = serde_json::from_str::<Value>(line)
+            && v.get("reason").and_then(Value::as_str) == Some("compiler-message")
+            && let Some(r) = v.pointer("/message/rendered").and_then(Value::as_str)
+        {
+            eprint!("{r}");
+        }
+    }
+    eprint!("{}", String::from_utf8_lossy(stderr));
 }

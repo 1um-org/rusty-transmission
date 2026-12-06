@@ -4,10 +4,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{
-    SUITES, check_t2_suites as check_suites, count_test_results, has_integration_tests, run_self,
-    sh, spawn,
+    SUITES, check_t2_suites as check_suites, count_test_results, has_integration_tests,
+    print_json_errors, run_self, sh, spawn,
 };
-use crate::{join_workers, parse_cargo_artifacts, print_json_errors, print_timings, timed};
+use crate::{join_workers, parse_cargo_artifacts, print_timings, timed};
 
 pub(super) type TestBin = (PathBuf, PathBuf);
 pub(super) type PrebuiltT1 = (Vec<TestBin>, Vec<TestBin>, Option<PathBuf>);
@@ -48,7 +48,24 @@ fn run_tagged(
         .ok_or_else(|| format!("tier t2 matched 0 gates (milestone={ms:?})"))
 }
 
+pub(crate) fn check_t2_image_platform(
+    val: Result<String, std::env::VarError>,
+) -> Result<(), String> {
+    match val {
+        Err(std::env::VarError::NotPresent) => Ok(()),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            Err("tier t2 requires TR_IMAGE_PLATFORM=linux/amd64 (got non-UTF-8)".into())
+        }
+        Ok(v) if matches!(v.trim(), "" | "linux/amd64") => Ok(()),
+        Ok(v) => Err(format!(
+            "tier t2 requires TR_IMAGE_PLATFORM=linux/amd64 (got `{}`); unset it or use standalone `cargo xtask image` for dev arm64 builds",
+            v.trim()
+        )),
+    }
+}
+
 fn run_all(r: &Path, off: bool) -> Result<(), String> {
+    check_t2_image_platform(std::env::var("TR_IMAGE_PLATFORM"))?;
     let (start, mut timings) = (Instant::now(), Vec::new());
     let res = run_all_stages(r, off, &mut timings);
     print_timings("t2", start, &timings);
@@ -99,37 +116,28 @@ fn run_w7(r: &Path, off: bool, timings: &mut Vec<(&'static str, Duration)>) -> R
         println!("t2 w7 {cmd}: {:.1}s", t.elapsed().as_secs_f64());
         res
     };
-    let stagger = std::env::var("TR_T2_STAGGER").ok().as_deref() == Some("1");
-    if stagger {
+    let run_h = &run_h;
+    let par = |cmds: &[&'static str]| {
+        thread::scope(|s| {
+            let w: Vec<_> = cmds.iter().map(|&c| s.spawn(move || run_h(c))).collect();
+            join_workers(w, "w7")
+        })
+    };
+    if std::env::var("TR_T2_STAGGER").ok().as_deref() == Some("1") {
         timed("w7-rpc+disk", timings, || {
-            thread::scope(|s| {
-                let w = [
-                    s.spawn(|| run_h("rpc-diff --profiles both")),
-                    s.spawn(|| run_h("disk-compat")),
-                ];
-                join_workers(w, "w7")
-            })
+            par(&["rpc-diff --profiles both", "disk-compat"])
         })?;
         timed("w7-netns+smoke", timings, || {
-            thread::scope(|s| {
-                let w = [
-                    s.spawn(|| run_h("privacy-netns")),
-                    s.spawn(|| run_h("docker-smoke")),
-                ];
-                join_workers(w, "w7")
-            })
+            par(&["privacy-netns", "docker-smoke"])
         })?;
     } else {
         timed("w7-4way", timings, || {
-            thread::scope(|s| {
-                let w = [
-                    s.spawn(|| run_h("rpc-diff --profiles both")),
-                    s.spawn(|| run_h("disk-compat")),
-                    s.spawn(|| run_h("privacy-netns")),
-                    s.spawn(|| run_h("docker-smoke")),
-                ];
-                join_workers(w, "w7")
-            })
+            par(&[
+                "rpc-diff --profiles both",
+                "disk-compat",
+                "privacy-netns",
+                "docker-smoke",
+            ])
         })?;
     }
     timed("swarm", timings, || run_h("swarm"))
@@ -173,11 +181,9 @@ pub(super) fn prebuild_t1(
     } else {
         Vec::new()
     };
-    let h = if harness {
-        Some(build_bin(r, "build -p tr-harness", "tr-harness", off)?)
-    } else {
-        None
-    };
+    let h = harness
+        .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
+        .transpose()?;
     Ok((unit, c, h))
 }
 
@@ -237,7 +243,7 @@ fn build_bin(r: &Path, cmd: &str, name: &str, off: bool) -> Result<PathBuf, Stri
     let bins = parse_cargo_artifacts(&stdout, false, Some(name))?;
     bins.into_iter()
         .next()
-        .map(|(exe, _)| exe)
+        .map(|(e, _)| e)
         .ok_or_else(|| format!("missing `{name}` executable from `cargo {cmd}`"))
 }
 

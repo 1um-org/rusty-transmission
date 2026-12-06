@@ -10,6 +10,7 @@ use super::data::PayloadCache;
 use super::matrix::{Case, Kind, Round};
 use super::pool_job::{
     PoolBudget, PoolEnv, container_cost, heavy_budget, run_job, selected_round, speed_budget,
+    speed_pool_error, speed_pool_startup,
 };
 use super::{Result, fail};
 
@@ -50,7 +51,16 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
         product_platform: &product_platform,
     };
     run_pool(&env, &pooled, heavy)?;
-    run_pool(&env, &solo, speed)?;
+    if !solo.is_empty() {
+        let active = speed.workers.min(solo.len());
+        writeln!(
+            io::stdout(),
+            "{}",
+            speed_pool_startup(solo.len(), active, speed.workers)
+        )?;
+        run_pool(&env, &solo, speed)
+            .map_err(|err| speed_pool_error(&err, active, speed.workers))?;
+    }
     Ok(())
 }
 

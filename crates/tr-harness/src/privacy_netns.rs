@@ -188,19 +188,20 @@ impl Netns {
         Ok(traffic)
     }
 
-    fn preflight_direct(&mut self) -> Result<Traffic> {
+    fn preflight(&mut self) -> Result<()> {
         let direct = self.daemon(false, &v4(self.slot, 1, 20), "", true, true)?;
         let (stub, slot) = (self.stub.clone(), self.slot);
-        let traffic = self.observe(&direct, PREFLIGHT, |worker| {
+        let mut traffic = self.observe(&direct, PREFLIGHT, |worker| {
             let probe = format!("{}:51413", v4(slot, 1, 20));
-            docker(&[
+            let args = [
                 "exec",
                 &stub,
                 HELPER,
                 "privacy-netns",
                 "--probe-worker",
                 &probe,
-            ])?;
+            ];
+            docker(&args)?;
             result(rpc(worker, RPC, "session_set", json!({"peer_port":51414}))?)?;
             add_tracker(worker, DIRECT)?;
             let url = format!("http://[{}]:8080/payload", v6(slot, 1, 10));
@@ -213,16 +214,19 @@ impl Netns {
             "SSDP responder advertised a foreign HTTP target",
         )?;
         remove_daemon(&direct)?;
-        Ok(traffic)
-    }
-
-    fn preflight_proxy(&mut self) -> Result<u64> {
         let socks = format!("socks5h://{}:1080", v4(self.slot, 1, 10));
         let proxy = self.daemon(false, &v4(self.slot, 1, 20), &socks, true, false)?;
         let url = "http://fixture.test:8080/payload";
-        let count = self.observe(&proxy, PREFLIGHT, |w| fetch(w, url))?.proxy;
+        traffic.proxy = self.observe(&proxy, PREFLIGHT, |w| fetch(w, url))?.proxy;
         remove_daemon(&proxy)?;
-        Ok(count)
+        if let Some(class) = traffic.missing_control() {
+            return Err(fail(format!(
+                "slot {} positive-control preflight did not observe {class}",
+                self.slot
+            )));
+        }
+        progress(&format!("slot {} preflight ok (direct + proxy)", self.slot));
+        Ok(())
     }
 }
 
@@ -250,21 +254,18 @@ pub fn run() -> Result<()> {
         let (r0, r1, r2) = (join(h0), join(h1), join(h2));
         Ok((r0?, r1?, r2?))
     })?;
-    let (direct, proxy) = std::thread::scope(|scope| {
-        let (h0, h1) = (
-            scope.spawn(|| s0.preflight_direct()),
-            scope.spawn(|| s1.preflight_proxy()),
+    std::thread::scope(|scope| {
+        let (h0, h1, h2) = (
+            scope.spawn(|| s0.preflight()),
+            scope.spawn(|| s1.preflight()),
+            scope.spawn(|| s2.preflight()),
         );
-        (join(h0), join(h1))
-    });
-    let mut traffic = direct?;
-    traffic.proxy = proxy?;
-    if let Some(class) = traffic.missing_control() {
-        return Err(fail(format!(
-            "positive-control preflight did not observe {class}"
-        )));
-    }
-    progress("preflight ok (slot 0 direct + slot 1 proxy)");
+        let (r0, r1, r2) = (join(h0), join(h1), join(h2));
+        r0?;
+        r1?;
+        r2
+    })?;
+    progress("preflight ok (slots 0, 1, 2 direct + proxy)");
     std::thread::scope(|scope| {
         let (h0, h1, h2) = (
             scope.spawn(|| vectors::check_slot0(&mut s0)),

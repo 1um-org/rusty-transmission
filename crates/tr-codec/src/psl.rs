@@ -112,8 +112,18 @@ fn parse_rule(raw: &str) -> Option<(u8, &str)> {
 }
 
 fn apply_psl_rules(psl_list: &str, cs: &mut [Cand<'_>]) {
-    for (k, rule) in psl_list.lines().filter_map(parse_rule) {
-        if let Some(i) = cs.iter().position(|c| c.1 == rule) {
+    let tld = cs
+        .last()
+        .and_then(|c| c.1.rsplit('.').next())
+        .unwrap_or("")
+        .as_bytes();
+    for raw in psl_list.lines() {
+        if !raw.trim_ascii_end().as_bytes().ends_with(tld) {
+            continue;
+        }
+        if let Some((k, rule)) = parse_rule(raw)
+            && let Some(i) = cs.iter().position(|c| c.1 == rule)
+        {
             if let Some(c) = cs.get_mut(i) {
                 c.2 |= k;
             }
@@ -234,24 +244,56 @@ mod tests {
         assert_eq!(PSL_BIN, exp.as_slice());
     }
 
+    fn suffix2(s: &str) -> Option<&str> {
+        let mut it = s.rmatch_indices('.');
+        it.next()?;
+        Some(it.next().map_or(s, |(i, _)| s.get(i + 1..).unwrap_or(s)))
+    }
+
     #[test]
     fn embedded_matches_from_list_exhaustively() {
         let map = dat_map();
-        let eq = |d: &str| assert_eq!((ps(d), rd(d)), (psl(d, PSL_DAT), rdl(d, PSL_DAT)), "{d}");
-        for (i, (&rule, &flags)) in map.iter().enumerate() {
+        let (mut by_tld1, mut by_s2) = (BTreeMap::<_, String>::new(), BTreeMap::<_, String>::new());
+        let mut count = 0usize;
+        for line in PSL_DAT.lines() {
+            if let Some((_, rule)) = parse_rule(line) {
+                count += 1;
+                let b = match suffix2(rule) {
+                    Some(s2) => by_s2.entry(s2).or_default(),
+                    None => by_tld1.entry(rule).or_default(),
+                };
+                b.push_str(line);
+                b.push('\n');
+            }
+        }
+        assert!(map.len() == 9_564 && count == 9_564);
+        let eq = |d: &str, l: &str| assert_eq!((ps(d), rd(d)), (psl(d, l), rdl(d, l)), "{d}");
+        let mut buf = String::new();
+        for (&rule, &flags) in &map {
             assert_eq!(lookup_embedded(rule.as_bytes()), Some(flags), "{rule}");
             let (sub, deep) = (format!("leaf.{rule}"), format!("x.leaf.{rule}"));
-            let chk = |d: &str| assert_eq!((ps(d), rd(d)), map_eval(d, &map), "{d}");
-            [rule, &sub, &deep].into_iter().for_each(chk);
-            if (flags & (WILD | EXC)) != 0 || i % 500 == 0 {
-                [rule, sub.as_str()].into_iter().for_each(eq);
+            [rule, &sub, &deep]
+                .into_iter()
+                .for_each(|d| assert_eq!((ps(d), rd(d)), map_eval(d, &map), "{d}"));
+            let tld = rule.rsplit('.').next().unwrap_or(rule);
+            for d in [rule, sub.as_str()] {
+                buf.clear();
+                by_tld1.get(tld).into_iter().for_each(|s| buf.push_str(s));
+                suffix2(d)
+                    .and_then(|s2| by_s2.get(s2))
+                    .into_iter()
+                    .for_each(|s| buf.push_str(s));
+                eq(d, &buf);
+                if (flags & (WILD | EXC)) != 0 {
+                    eq(d, PSL_DAT);
+                }
             }
         }
         let edges = "|.|..|..ck|..co.uk|com|example.com.|a.|co.uk.|WWW.EXAMPLE.CO.UK|\
             www.Bücher.DE|sub.公司.香港|WWW.КОМ.УКР|1.2.3.4.5.6.7.8.9.10.co.uk";
-        edges.split('|').for_each(eq);
-        eq(&("a".repeat(260) + ".ck"));
-        eq(&("sub.".to_owned() + &"b".repeat(260) + ".co.uk"));
-        eq(&("x.".repeat(255) + "com"));
+        edges.split('|').for_each(|d| eq(d, PSL_DAT));
+        eq(&("a".repeat(260) + ".ck"), PSL_DAT);
+        eq(&("sub.".to_owned() + &"b".repeat(260) + ".co.uk"), PSL_DAT);
+        eq(&("x.".repeat(255) + "com"), PSL_DAT);
     }
 }
