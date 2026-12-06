@@ -1,19 +1,15 @@
 //! Bounded layout preparation: queued, dispatched, and pumped on completion.
 
 use super::{Completion, SessionActor, accepts_wire};
-use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
+use crate::disk::DiskJobKind;
 use crate::error::EngineError;
-use crate::seams::{EngineSeams, HookInvocation, PrivacyProfile, VERSION, load_local_zone};
 use crate::session::actor::actor_verify::post::verified_completeness;
+use crate::session::layout_queue::{layout_matches_spec, unchecked_complete_pieces};
 use crate::session::on_io::{ReadyLayout, layout_spec_with, resolve_layout};
-use crate::session::{EngineConfig, EngineEvent, on_peer::effective_peer_limit};
+use crate::session::{EngineEvent, on_peer::effective_peer_limit};
 use crate::torrent::completion::Completeness;
-use crate::torrent::state::{TorrentEntry, check_tampered_files, is_complete};
+use crate::torrent::state::{check_tampered_files, is_complete};
 use crate::torrent::{TorrentId, TorrentState};
-use nix::fcntl::OFlag;
-use std::path::{Path, PathBuf};
-use std::{collections::BTreeMap, ffi::OsString};
-use tr_codec::{json::Value, url::Url};
 
 impl SessionActor {
     pub(super) fn sync_swarm_state(&mut self, id: TorrentId) {
@@ -63,7 +59,17 @@ impl SessionActor {
             self.network.local.layout_pending.remove(&id);
             return;
         }
-        if layout_spec_with(entry, &self.inbox.config.raw_settings).is_err() {
+        let Ok(spec) = layout_spec_with(entry, &self.inbox.config.raw_settings) else {
+            return;
+        };
+        if !entry.flags.needs_tamper_check
+            && !self.network.local.layout_pending.contains_key(&id)
+            && self
+                .network
+                .layouts
+                .get(&id)
+                .is_some_and(|l| layout_matches_spec(l, &spec))
+        {
             return;
         }
         // A newer request supersedes any queued or in-flight preparation.
@@ -120,10 +126,22 @@ impl SessionActor {
             return;
         }
         let profile = self.inbox.config.profile;
+        let mut deferred = Vec::new();
         while let Some(id) = self.network.layout_queue.pop_ready() {
+            if self.work.torrent_jobs.contains(&id) {
+                self.network.layout_queue.complete(id);
+                deferred.push(id);
+                continue;
+            }
             let epoch = self.network.local.layout_pending.get(&id).copied();
             let raw = &self.inbox.config.raw_settings;
-            let entry = self.inbox.state.torrents.torrents.get(&id);
+            let entry = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get(&id)
+                .filter(|e| accepts_wire(e) || self.inbox.state.cache.has_torrent_blocks(id.0));
             let spec = entry.and_then(|e| layout_spec_with(e, raw).ok());
             let (Some(epoch), Some(spec)) = (epoch, spec) else {
                 self.network.layout_queue.remove(id);
@@ -138,9 +156,12 @@ impl SessionActor {
             if submitted.is_err() {
                 // Pool is busy: keep it queued and retry on the next pump.
                 self.network.layout_queue.complete(id);
-                self.network.layout_queue.enqueue(id);
+                deferred.push(id);
                 break;
             }
+        }
+        for id in deferred {
+            let _ = self.network.layout_queue.enqueue(id);
         }
     }
 
@@ -157,14 +178,26 @@ impl SessionActor {
             let entry = self.inbox.state.torrents.torrents.get(&id);
             let active =
                 entry.is_some_and(|e| !matches!(e.torrent.state, TorrentState::Relocating(_)));
-            if active
-                && !self.work.torrent_jobs.contains(&id)
+            let wanted = entry.is_some_and(|e| {
+                accepts_wire(e) || self.inbox.state.cache.has_torrent_blocks(id.0)
+            });
+            if active && wanted && self.work.torrent_jobs.contains(&id) {
+                self.network.local.reserve_layout(id);
+                self.network.layout_queue.enqueue(id);
+            } else if active
+                && wanted
                 && let Ok(layout) = res
                 && !self.check_layout_data(id, &layout)
             {
                 self.network.layouts.insert(id, layout);
                 self.work.layout_invalidated.remove(&id);
                 self.bump_layout_gen(id);
+                if let Some(e) = self.inbox.state.torrents.torrents.get(&id) {
+                    let pieces = unchecked_complete_pieces(e);
+                    if !pieces.is_empty() {
+                        let _ = self.stage_pieces(id, pieces);
+                    }
+                }
                 let (opts, now) = (self.wire_options(), self.now_utp());
                 for p in self.network.book.torrent_peers(id).to_vec() {
                     self.refill_peer(p, id, opts, now);
@@ -210,87 +243,4 @@ impl SessionActor {
         }
         false
     }
-}
-
-pub(super) fn prepare_done_hook(
-    cfg: &EngineConfig,
-    seams: &EngineSeams,
-    entry: &TorrentEntry,
-    dir: &Path,
-) -> Option<impl FnOnce() -> Result<(), EngineError> + Send + 'static> {
-    let raw = &cfg.raw_settings;
-    let en = raw.get("script_torrent_done_enabled");
-    if !cfg.allow_scripts
-        || en != Some(&Value::Bool(true))
-        || (cfg.profile.is_strict() && cfg.hook_root.is_none())
-    {
-        return None;
-    }
-    let Some(Value::String(script)) = raw.get("script_torrent_done_filename") else {
-        return None;
-    };
-    if script.is_empty() {
-        return None;
-    }
-    let mut trackers = String::new();
-    if let Some(m) = &entry.torrent.metainfo {
-        for t in m.announce_list.entries() {
-            if let Ok(u) = Url::parse_tracker(&t.announce) {
-                trackers.push_str(&format!("{}:{},", u.host, u.port));
-            }
-        }
-    }
-    let (t, r) = (&entry.torrent, &entry.resume);
-    let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
-    let mut vars: BTreeMap<OsString, OsString> = BTreeMap::new();
-    vars.insert("TR_APP_VERSION".into(), ver.into());
-    vars.insert(
-        "TR_TORRENT_BYTES_DOWNLOADED".into(),
-        r.downloaded.unwrap_or(0).to_string().into(),
-    );
-    vars.insert("TR_TORRENT_DIR".into(), dir.as_os_str().to_owned());
-    vars.insert("TR_TORRENT_HASH".into(), t.info_hash.to_hex().into());
-    vars.insert("TR_TORRENT_ID".into(), t.id.0.to_string().into());
-    vars.insert("TR_TORRENT_LABELS".into(), r.labels.join(",").into());
-    vars.insert(
-        "TR_TORRENT_NAME".into(),
-        r.name.as_deref().unwrap_or_default().into(),
-    );
-    vars.insert(
-        "TR_TORRENT_PRIORITY".into(),
-        r.bandwidth_priority.unwrap_or(0).to_string().into(),
-    );
-    vars.insert("TR_TORRENT_TRACKERS".into(), trackers.into());
-    let (mut program, root) = (PathBuf::from(script), cfg.hook_root.clone());
-    let (env, mode, clock) = (seams.env.clone(), seams.hooks.clone(), seams.clock.clone());
-    Some(move || {
-        if let Some(root) = root {
-            let root = root.canonicalize()?;
-            let prog = root.join(&program).canonicalize()?;
-            if !prog.starts_with(&root) || prog == root || !prog.is_file() {
-                return Err(EngineError::PathEscape(prog));
-            }
-            program = prog;
-        }
-        let time = load_local_zone(&env).format_ctime(clock.now_unix());
-        vars.insert("TR_TIME_LOCALTIME".into(), time.into());
-        let _ = mode.run(HookInvocation::new(program, &env, &vars))?;
-        Ok(())
-    })
-}
-
-/// Creates the given zero-byte files (and their parent dirs) under `root`.
-pub(super) fn create_empty_files<'a>(
-    root: &ConfinedDir,
-    profile: PrivacyProfile,
-    subs: impl Iterator<Item = &'a Path>,
-) -> Result<(), EngineError> {
-    let opts = FileOpenOptions::new(OFlag::O_WRONLY | OFlag::O_CREAT, 0o644);
-    for sub in subs {
-        if let Some(parent) = sub.parent().filter(|p| !p.as_os_str().is_empty()) {
-            root.create_subdir_all(parent, profile)?;
-        }
-        root.open_file(sub, opts, profile)?;
-    }
-    Ok(())
 }

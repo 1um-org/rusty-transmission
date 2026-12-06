@@ -267,7 +267,7 @@ impl SessionActor {
         let entry = run_hook
             .then(|| self.inbox.state.torrents.torrents.get(&id))
             .flatten();
-        let hook = entry.and_then(|e| super::actor_layout::prepare_done_hook(cfg, seams, e, &dest));
+        let hook = entry.and_then(|e| super::actor_reload::prepare_done_hook(cfg, seams, e, &dest));
         if hook.is_some() && self.work.pending + 1 >= WORK_CAPACITY {
             self.finish_move_defer(id, run_hook, true);
             return false;

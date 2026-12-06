@@ -85,6 +85,7 @@ impl SessionActor {
         if !self.work.closing {
             let stalled = !self.work.pending_pieces.is_empty() && self.work.disk_flush.is_none();
             self.flush_wire_disk_if_needed(stalled);
+            self.pump_layouts();
             if self.work.pool_throttled
                 && self.inbox.state.blocks.used_bytes() < self.wire_pool_ceiling()
             {

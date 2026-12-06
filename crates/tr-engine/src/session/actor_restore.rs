@@ -64,3 +64,73 @@ impl SessionActor {
         Ok(ids.len())
     }
 }
+
+pub(in crate::session::actor) fn prepare_done_hook(
+    cfg: &crate::session::EngineConfig,
+    seams: &crate::seams::EngineSeams,
+    entry: &crate::torrent::state::TorrentEntry,
+    dir: &std::path::Path,
+) -> Option<impl FnOnce() -> Result<(), EngineError> + Send + 'static> {
+    use crate::seams::{HookInvocation, VERSION, load_local_zone};
+    use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
+    use tr_codec::{json::Value, url::Url};
+    let raw = &cfg.raw_settings;
+    let en = raw.get("script_torrent_done_enabled");
+    if !cfg.allow_scripts
+        || en != Some(&Value::Bool(true))
+        || (cfg.profile.is_strict() && cfg.hook_root.is_none())
+    {
+        return None;
+    }
+    let Some(Value::String(script)) = raw.get("script_torrent_done_filename") else {
+        return None;
+    };
+    if script.is_empty() {
+        return None;
+    }
+    let mut trackers = String::new();
+    if let Some(m) = &entry.torrent.metainfo {
+        for t in m.announce_list.entries() {
+            if let Ok(u) = Url::parse_tracker(&t.announce) {
+                trackers.push_str(&format!("{}:{},", u.host, u.port));
+            }
+        }
+    }
+    let (t, r) = (&entry.torrent, &entry.resume);
+    let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
+    let mut vars: BTreeMap<OsString, OsString> = BTreeMap::new();
+    vars.insert("TR_APP_VERSION".into(), ver.into());
+    vars.insert(
+        "TR_TORRENT_BYTES_DOWNLOADED".into(),
+        r.downloaded.unwrap_or(0).to_string().into(),
+    );
+    vars.insert("TR_TORRENT_DIR".into(), dir.as_os_str().to_owned());
+    vars.insert("TR_TORRENT_HASH".into(), t.info_hash.to_hex().into());
+    vars.insert("TR_TORRENT_ID".into(), t.id.0.to_string().into());
+    vars.insert("TR_TORRENT_LABELS".into(), r.labels.join(",").into());
+    vars.insert(
+        "TR_TORRENT_NAME".into(),
+        r.name.as_deref().unwrap_or_default().into(),
+    );
+    vars.insert(
+        "TR_TORRENT_PRIORITY".into(),
+        r.bandwidth_priority.unwrap_or(0).to_string().into(),
+    );
+    vars.insert("TR_TORRENT_TRACKERS".into(), trackers.into());
+    let (mut program, root) = (PathBuf::from(script), cfg.hook_root.clone());
+    let (env, mode, clock) = (seams.env.clone(), seams.hooks.clone(), seams.clock.clone());
+    Some(move || {
+        if let Some(root) = root {
+            let root = root.canonicalize()?;
+            let prog = root.join(&program).canonicalize()?;
+            if !prog.starts_with(&root) || prog == root || !prog.is_file() {
+                return Err(EngineError::PathEscape(prog));
+            }
+            program = prog;
+        }
+        let time = load_local_zone(&env).format_ctime(clock.now_unix());
+        vars.insert("TR_TIME_LOCALTIME".into(), time.into());
+        let _ = mode.run(HookInvocation::new(program, &env, &vars))?;
+        Ok(())
+    })
+}

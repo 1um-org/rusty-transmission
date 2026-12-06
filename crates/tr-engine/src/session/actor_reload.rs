@@ -32,6 +32,7 @@ use super::{Completion, SessionActor, busy};
 
 #[path = "actor_restore.rs"]
 mod actor_restore;
+pub(super) use actor_restore::prepare_done_hook;
 
 pub(super) struct DialState {
     pub(super) proxy: Option<ProxyConfig>,

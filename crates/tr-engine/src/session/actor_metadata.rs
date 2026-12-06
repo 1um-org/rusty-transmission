@@ -113,6 +113,7 @@ impl SessionActor {
         };
         let MetadataInstallDone { key, result } = *install;
         self.work.torrent_jobs.remove(&key.torrent);
+        self.pump_layouts();
         let entry = self.inbox.state.torrents.torrents.get(&key.torrent);
         if !entry.is_some_and(|e| current_metadata(e, key)) {
             return;

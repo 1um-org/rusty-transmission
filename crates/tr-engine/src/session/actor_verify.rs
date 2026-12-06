@@ -179,12 +179,14 @@ impl SessionActor {
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
             self.work.torrent_jobs.remove(&id);
+            self.pump_layouts();
             return;
         }
         let (next, step) = match c.result {
             Ok(v) => v,
             Err(error) => {
                 self.work.torrent_jobs.remove(&id);
+                self.pump_layouts();
                 let _ = self.inbox.state.torrents.stop(id, now, false);
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                     record_io_fault(entry, IoFault::Verify, &error.to_string(), now);
@@ -251,6 +253,7 @@ impl SessionActor {
             if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
                 self.work.torrent_jobs.remove(&id);
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
+                self.pump_layouts();
             } else {
                 let progress = work.progress();
                 if self
@@ -258,10 +261,12 @@ impl SessionActor {
                     .is_err()
                 {
                     self.work.torrent_jobs.remove(&id);
+                    self.pump_layouts();
                 }
             }
         } else {
             self.work.torrent_jobs.remove(&id);
+            self.pump_layouts();
         }
     }
 

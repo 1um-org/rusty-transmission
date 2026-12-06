@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::matrix::{Case, Kind, Node, Payload, Round, Trace};
 use super::rpc::{FIELDS, assert_fields};
 use super::runtime::{DOWNLOADS, Swarm, wait};
+use super::runtime_util::transfer_timeout_diag;
 use super::transfer_exec::{add, baseline, checked, start};
 use super::{Data, Result, ensure, fail, fixture, rates, storage};
 use serde_json::{Map, Value, json};
@@ -171,7 +172,8 @@ pub(super) fn run_round<'scope, 'env: 'scope>(
                 }
             }
             Ok(all)
-        })?;
+        })
+        .map_err(|e| transfer_timeout_diag(&swarm, &nodes, &data.hash, e))?;
         for (position, &leech) in round.leechers.iter().enumerate() {
             assert_fields(&entry(&swarm, leech, &data, &FIELDS)?, &data.hash)?;
             let route = if case.kind == Kind::Pex && position == 0 {

@@ -221,3 +221,53 @@ fn receive_cached_backpressure_clears_pending_request() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn receive_fragment_backpressure_clears_pending_request() -> TestResult {
+    // 24 KiB pieces straddle 16 KiB storage blocks: block 1 is split into two 8 KiB wire fragments.
+    let geometry = BlockInfo::new(48 * 1024, 24 * 1024)?;
+    let peer = crate::peer::wire::PeerWire::new(false, Default::default(), 0);
+    let mut engine = PieceIo::new(geometry);
+    let reqs: Vec<_> = engine.requests_for_block(1).collect();
+    let [r0, r1] = reqs.as_slice().try_into().map_err(|_| "two fragments")?;
+    assert!(engine.track(&peer, r0, 10)? && engine.track(&peer, r1, 10)?);
+    let mut cache = BlockCache::default();
+    let mut pool = BlockPool::with_limits(16_384, 16_384);
+    pool.reserve_bytes(16_384)?;
+    let Err(err1) = engine.receive_cached(
+        &mut cache,
+        &mut pool,
+        TorrentId(1),
+        r0.piece,
+        r0.offset,
+        Bytes::from(vec![1; r0.length as usize]),
+    ) else {
+        return Err("full pool must return backpressure for first fragment".into());
+    };
+    assert!(crate::disk::cache::is_backpressure(&err1) && !engine.is_pending(&r0));
+    pool.release_bytes(16_384);
+    assert!(engine.track(&peer, r0, 11)?);
+    assert_eq!(
+        engine.receive_cached(
+            &mut cache,
+            &mut pool,
+            TorrentId(1),
+            r0.piece,
+            r0.offset,
+            Bytes::from(vec![1; r0.length as usize]),
+        )?,
+        PieceStatus::Buffered
+    );
+    let Err(err2) = engine.receive_cached(
+        &mut cache,
+        &mut pool,
+        TorrentId(1),
+        r1.piece,
+        r1.offset,
+        Bytes::from(vec![2; r1.length as usize]),
+    ) else {
+        return Err("full pool must return backpressure for second fragment combine".into());
+    };
+    assert!(crate::disk::cache::is_backpressure(&err2) && !engine.is_pending(&r1));
+    Ok(())
+}

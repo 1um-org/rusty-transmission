@@ -229,7 +229,9 @@ impl PieceIo {
                 }
             }
         } else if let Some(prior) = self.partial.get(&loc.block) {
-            let mut combined = pool.allocate(block_size as usize)?;
+            let mut combined = pool.allocate(block_size as usize).inspect_err(|_| {
+                let _ = self.requests.remove(&req);
+            })?;
             copy_fragment(&mut combined, prior.0, &prior.1)
                 .and_then(|()| copy_fragment(&mut combined, loc.block_offset, &data))
                 .inspect_err(|_| pool.release_bytes(block_size as usize))?;
@@ -239,7 +241,9 @@ impl PieceIo {
             if self.partial.len() >= MAX_PARTIAL_BLOCKS {
                 return Err(invalid().into());
             }
-            pool.reserve_bytes(data.len())?;
+            pool.reserve_bytes(data.len()).inspect_err(|_| {
+                let _ = self.requests.remove(&req);
+            })?;
             self.partial
                 .insert(loc.block, Fragment(loc.block_offset, data));
             self.requests.remove(&req);

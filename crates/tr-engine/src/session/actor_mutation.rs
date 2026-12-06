@@ -233,6 +233,7 @@ impl SessionActor {
                 let _ = done.reply.send(Err(error));
             }
         }
+        self.pump_layouts();
         self.reannounce_survivors(&done.stopping);
     }
 

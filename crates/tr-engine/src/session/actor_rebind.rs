@@ -114,7 +114,7 @@ impl SessionActor {
                 .map(|(id, _)| *id)
                 .collect();
             for id in ids {
-                self.prepare_layout(id);
+                self.invalidate_layout(id);
             }
         }
         if cache_changed {

@@ -2,12 +2,11 @@
 
 use std::path::PathBuf;
 
-use super::verified_completeness;
+use super::{create_empty_files, verified_completeness};
 use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::actor::SessionActor;
-use crate::session::actor::actor_layout::create_empty_files;
 use crate::session::actor::actor_work::{Completion, VerifiedPathsDone};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::settings;
@@ -88,6 +87,7 @@ impl SessionActor {
         if submitted.is_err() {
             self.work.torrent_jobs.remove(&id);
             self.work.pending_verify_moves.remove(&id);
+            self.pump_layouts();
             if finished {
                 if let Some(prev) = pending_move {
                     self.recheck_after_commit(id, prev, true, Some(0));

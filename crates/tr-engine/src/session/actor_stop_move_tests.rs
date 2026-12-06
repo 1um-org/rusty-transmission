@@ -241,3 +241,58 @@ pub(super) async fn complete_move_ordering(wire_while_busy: bool) -> TestResult 
     assert!(r.resume.mtimes.iter().all(|&t| t > 0));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn layout_survives_torrent_set_and_invalidation_during_wire_disk_job() -> TestResult {
+    use tr_codec::json::{Map, Value};
+    let clock = ManualClock::new(200_009_000);
+    let (mut a, dir) = actor(&clock)?;
+    let (p0, p1) = (vec![1u8; 16_384], vec![2u8; 16_384]);
+    let mut m = meta(21, &[32_768], 16_384);
+    m.pieces = vec![sha1_digest(&p0), sha1_digest(&p1)];
+    let id = add_ctor(&mut a, m, &dir.0.join("downloads").to_string_lossy(), None)?;
+    a.inbox
+        .state
+        .torrents
+        .start(id, true, Some(false), 1, true)?;
+    a.prepare_layout(id);
+    pump_all(&mut a, false).await?;
+    assert!(a.network.layouts.contains_key(&id));
+    let flush = |a: &mut SessionActor, blk: u32, data: &[u8]| -> TestResult {
+        let st = &mut a.inbox.state;
+        st.cache
+            .insert_block(&mut st.blocks, id.0, blk, Bytes::copy_from_slice(data))?;
+        on_block_received(st.torrents.torrents.get_mut(&id).ok_or("e")?, blk)?;
+        a.stage_pieces(id, vec![blk])?;
+        a.flush_wire_disk_if_needed(true);
+        Ok(())
+    };
+    flush(&mut a, 0, &p0)?;
+    assert!(a.work.torrent_jobs.contains(&id));
+    // (a) Non-layout torrent_set (rate uncap) must NOT tear down the live layout.
+    let mut args = Map::new();
+    args.insert("ids".into(), Value::Array(vec![Value::from(id.0)]));
+    args.insert("download_limited".into(), Value::Bool(false));
+    args.insert("group".into(), Value::String(String::new()));
+    let (tx, _rx) = tokio::sync::oneshot::channel();
+    a.with_torrents(tx, |c| c.set(&Value::Object(args)));
+    assert!(a.network.layouts.contains_key(&id));
+    // (b) Explicit layout invalidation + completion racing with `torrent_jobs` must recover.
+    a.invalidate_layout(id);
+    let ep = a.network.local.reserve_layout(id);
+    let e = a.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
+    let spec = crate::session::on_io::layout_spec_with(e, &a.inbox.config.raw_settings)?;
+    let ready = crate::session::on_io::resolve_layout(spec, a.inbox.config.profile)?;
+    a.finish_layout(id, ep, Ok(ready));
+    pump_all(&mut a, false).await?;
+    assert!(a.work.torrent_jobs.is_empty() && a.network.layouts.contains_key(&id));
+    // Subsequent wire write + verification after layout recovery completes the torrent.
+    flush(&mut a, 1, &p1)?;
+    pump_all(&mut a, false).await?;
+    let t = &a.inbox.state.torrents.torrents;
+    assert!(
+        t.get(&id)
+            .is_some_and(|e| e.torrent.checked_pieces.has_all())
+    );
+    Ok(())
+}

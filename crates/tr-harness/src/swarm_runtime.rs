@@ -216,7 +216,7 @@ impl<'scope, 'env: 'scope> Swarm<'scope, 'env> {
         checked("docker exec", command.output()?)
     }
 
-    fn daemon(&self, node: Node) -> Result<&str> {
+    pub(super) fn daemon(&self, node: Node) -> Result<&str> {
         self.daemons
             .iter()
             .find(|(candidate, _)| *candidate == node)

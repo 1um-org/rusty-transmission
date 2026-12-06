@@ -4,15 +4,17 @@ use std::path::Path;
 
 use bytes::Bytes;
 
-use crate::disk::ConfinedDir;
+use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::seams::PrivacyProfile;
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::storage_loc::{file_subpath, file_wanted, refresh_current_dir};
+use nix::fcntl::OFlag;
 
 use super::{SessionActor, accepts_wire};
 
@@ -158,9 +160,7 @@ impl SessionActor {
                 file_wanted(entry, f) && map.byte_span_for_file(f).is_some_and(|s| s.begin == s.end)
             })
             .filter_map(|f| file_subpath(entry, f).map(Path::new));
-        if let Err(e) =
-            crate::session::actor::actor_layout::create_empty_files(&root, profile, subs)
-        {
+        if let Err(e) = create_empty_files(&root, profile, subs) {
             log::warn!("Creating empty files failed for torrent {}: {e}", id.0);
         }
     }
@@ -209,4 +209,20 @@ pub(in crate::session) fn will_be_complete(entry: &TorrentEntry, pieces: &[u32])
                 (s.begin..s.end).all(|p| t.checked_pieces.test(p as usize) || pieces.contains(&p))
             })
         })
+}
+
+/// Creates the given zero-byte files (and their parent dirs) under `root`.
+pub(super) fn create_empty_files<'a>(
+    root: &ConfinedDir,
+    profile: PrivacyProfile,
+    subs: impl Iterator<Item = &'a Path>,
+) -> Result<(), EngineError> {
+    let opts = FileOpenOptions::new(OFlag::O_WRONLY | OFlag::O_CREAT, 0o644);
+    for sub in subs {
+        if let Some(parent) = sub.parent().filter(|p| !p.as_os_str().is_empty()) {
+            root.create_subdir_all(parent, profile)?;
+        }
+        root.open_file(sub, opts, profile)?;
+    }
+    Ok(())
 }

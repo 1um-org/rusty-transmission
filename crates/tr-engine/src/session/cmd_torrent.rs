@@ -127,10 +127,8 @@ impl TorrentCommands<'_> {
             };
             let hash = entry.torrent.info_hash;
             let was_running = entry.torrent.state == TorrentState::Running;
-            let idle_backed = matches!(
-                entry.torrent.state,
-                TorrentState::Stopped | TorrentState::Queued
-            ) && entry.torrent.completed_blocks.count() > 0;
+            let start_backed = matches!(action, TorrentAction::Start | TorrentAction::StartNow)
+                && entry.torrent.completed_blocks.count() > 0;
             match action {
                 TorrentAction::Start | TorrentAction::StartNow => {
                     if let Some(e) = lc.torrents.get_mut(&id) {
@@ -149,7 +147,7 @@ impl TorrentCommands<'_> {
             if let Some(entry) = lc.torrents.get_mut(&id) {
                 entry.torrent.mark_changed(now);
                 let running = entry.torrent.state == TorrentState::Running;
-                if idle_backed && running {
+                if start_backed && running {
                     entry.flags.needs_tamper_check = true;
                 }
                 let announce = match (was_running, running) {
