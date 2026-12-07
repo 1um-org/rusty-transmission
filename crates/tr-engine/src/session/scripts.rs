@@ -182,7 +182,9 @@ impl PieceCheck {
                 let fspan = map.file_span_for_piece(piece);
                 let mut completing = Vec::new();
                 for f in fspan.begin..fspan.end {
-                    if file_complete(&entry.torrent, f) {
+                    if !crate::torrent::storage_loc::is_pad_file(&entry.torrent, f)
+                        && file_complete(&entry.torrent, f)
+                    {
                         let sub = file_subpath(entry, f)
                             .ok_or_else(|| io::Error::other("missing file path"))?;
                         let empty = map.byte_span_for_file(f).is_some_and(|s| s.begin == s.end)

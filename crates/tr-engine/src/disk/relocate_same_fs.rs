@@ -53,16 +53,7 @@ pub(super) fn relocate_same_fs(
                 };
                 return match relocate_cross_fs(&tail) {
                     Ok(RelocateOutcome::Moved { files_moved, .. }) => {
-                        if let Err(sync_err) =
-                            sync_dst_parents(ctx, renamed.iter().map(|(path, _)| *path))
-                        {
-                            log::warn!("Syncing same-fs destination parents failed: {sync_err}");
-                        }
-                        drop_backups(ctx, &renamed);
-                        Ok(RelocateOutcome::Moved {
-                            files_moved: moved + files_moved,
-                            cross_fs: true,
-                        })
+                        finish_mixed_fs(ctx, &renamed, moved, files_moved)
                     }
                     Ok(RelocateOutcome::SameParent) => {
                         if let Err(sync_err) =
@@ -104,6 +95,20 @@ pub(super) fn relocate_same_fs(
     })
 }
 
+fn finish_mixed_fs(
+    ctx: &MoveCtx<'_>,
+    renamed: &[Renamed<'_>],
+    moved: usize,
+    files_moved: usize,
+) -> Result<RelocateOutcome, RelocateError> {
+    sync_dst_parents(ctx, renamed.iter().map(|(path, _)| *path))?;
+    drop_backups(ctx, renamed);
+    Ok(RelocateOutcome::Moved {
+        files_moved: moved + files_moved,
+        cross_fs: true,
+    })
+}
+
 fn drop_backups(ctx: &MoveCtx<'_>, renamed: &[Renamed<'_>]) {
     for (rel, backup) in renamed {
         if let Some(backup) = backup.as_ref() {
@@ -136,4 +141,82 @@ pub(super) fn with_parent(
         log::warn!("Relocate cleanup step failed: {err}");
         false
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use nix::errno::Errno;
+
+    use super::{MoveCtx, RelocateOutcome, finish_mixed_fs};
+    use crate::disk::ConfinedDir;
+    use crate::seams::PrivacyProfile;
+
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn mixed_fs_finish_propagates_parent_sync_error_and_keeps_backups()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let base = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-mixed-sync-{}-{nanos}", std::process::id()));
+        let (src, dst, cfg) = (base.join("src"), base.join("dst"), base.join("cfg"));
+        fs::create_dir(&base)?;
+        let _guard = TempDir(base);
+        for d in [&src, &dst, &cfg] {
+            fs::create_dir(d)?;
+        }
+        let profile = PrivacyProfile::VpnStrict;
+        let (src_dir, dst_dir, cfg_dir) = (
+            ConfinedDir::open_root(&src, profile)?,
+            ConfinedDir::open_root(&dst, profile)?,
+            ConfinedDir::open_root(&cfg, profile)?,
+        );
+        fs::write(dst.join("a.bin"), b"NEW")?;
+        fs::write(dst.join("a.bin.tr-reloc.1.0.bak"), b"OLD")?;
+        let ctx = MoveCtx {
+            src_root: &src,
+            dst_root: &dst,
+            src_dir: &src_dir,
+            dst_dir: &dst_dir,
+            cfg_dir: &cfg_dir,
+            profile,
+        };
+        let renamed = [
+            (
+                Path::new("a.bin"),
+                Some(OsString::from("a.bin.tr-reloc.1.0.bak")),
+            ),
+            (Path::new("missing/b.bin"), None),
+        ];
+        let err = finish_mixed_fs(&ctx, &renamed, 2, 1)
+            .err()
+            .ok_or("expected sync_dst_parents ENOENT")?;
+        assert_eq!(err.errno, Some(Errno::ENOENT as i32));
+        assert_eq!(fs::read(dst.join("a.bin.tr-reloc.1.0.bak"))?, b"OLD");
+
+        fs::create_dir(dst.join("missing"))?;
+        let out = finish_mixed_fs(&ctx, &renamed, 2, 1)?;
+        assert_eq!(
+            out,
+            RelocateOutcome::Moved {
+                files_moved: 3,
+                cross_fs: true,
+            }
+        );
+        assert!(!dst.join("a.bin.tr-reloc.1.0.bak").exists());
+        Ok(())
+    }
 }

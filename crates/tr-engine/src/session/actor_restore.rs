@@ -195,7 +195,7 @@ mod boot_hardening_tests {
         let res_path = t.0.join("cfg/resume").join(resume_filename(&hash));
         let (absent, stub) = (t.0.join("unmounted/dl"), t.0.join("stub_mount"));
         fs::create_dir_all(&stub)?;
-        for (dir, done) in [(&absent, None), (&stub, Some(99))] {
+        for (dir, done) in [(&absent, None), (&stub, Some(99)), (&stub, None)] {
             fs::write(&res_path, full_resume(dir, done))?;
             let cfg = mk_cfg(&t.0, dir, "")?;
             let mut st = StartupState::load(&cfg, &seams)?;
@@ -245,6 +245,26 @@ mod boot_hardening_tests {
             e3.resume.download_dir.as_deref(),
             Some(new_d.to_string_lossy().as_ref())
         );
+        Ok(())
+    }
+
+    #[test]
+    fn corrupt_canonical_torrent_is_replaced_by_legacy_migration() -> Res {
+        let (t, seams) = (tmp("f13")?, EngineSeams::default());
+        let (bytes, hash) = mk_torrent("pack", 5)?;
+        let hex = hash.to_hex();
+        let canonical = t.0.join(format!("cfg/torrents/{hex}.torrent"));
+        let prefix = hex.get(..16).ok_or("hex")?;
+        let legacy = t.0.join(format!("cfg/torrents/pack.{prefix}.torrent"));
+        fs::write(&canonical, b"not-a-valid-bencode-torrent")?;
+        fs::write(&legacy, &bytes)?;
+        let cfg = mk_cfg(&t.0, &t.0.join("dl"), "")?;
+        let mut st = StartupState::load(&cfg, &seams)?;
+        assert_eq!(st.load_torrents(&cfg, &seams, true)?, 1);
+        assert_eq!(fs::read(&canonical)?, bytes);
+        assert!(!legacy.exists());
+        let mut st2 = StartupState::load(&cfg, &seams)?;
+        assert_eq!(st2.load_torrents(&cfg, &seams, true)?, 1);
         Ok(())
     }
 }

@@ -96,11 +96,7 @@ impl StartupState {
             return Ok(false);
         }
         if magnet.is_none() && is_legacy {
-            let existing =
-                read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE)?;
-            if existing.is_none() {
-                write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
-            }
+            write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
             unlink_sync(&self.dirs.torrents, path);
         }
         let name = meta
@@ -114,9 +110,6 @@ impl StartupState {
             ResumeLoad::Unreadable => (None, true),
         };
         let has_resume = resume.is_some();
-        let had_history = resume
-            .as_deref()
-            .is_some_and(|r| r.mtimes.iter().any(|&m| m > 0) || r.done_date.unwrap_or(0) > 0);
         let rolled_forward = self.move_destinations.contains_key(&hash);
         let download_dir = self
             .move_destinations
@@ -172,7 +165,7 @@ impl StartupState {
             has_resume && failure.is_none(),
             self.torrents.torrents.get_mut(&id),
         ) {
-            (true, Some(e)) => invalidate_stale_files(e, cfg.profile, roots, had_history),
+            (true, Some(e)) => invalidate_stale_files(e, cfg.profile, roots),
             _ => StaleCheck::Clean,
         };
         match (failure, stale) {

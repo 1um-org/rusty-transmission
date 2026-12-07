@@ -179,7 +179,9 @@ pub(crate) async fn close_session_with_dns(
             runtime.block_on(dht.shutdown_save(&dir, io.may_write_config))
         })
     {
-        let _ = await_disk(&mut io.disk, reply, deadline).await;
+        report.dht_saved = await_disk(&mut io.disk, reply, deadline)
+            .await
+            .is_some_and(|result| result.unwrap_or(false));
     }
     let _ = timeout_at(deadline, stopped(active, &mut io.dns)).await;
     for peer in io.peers {

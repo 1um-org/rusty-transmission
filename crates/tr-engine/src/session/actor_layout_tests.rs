@@ -17,8 +17,9 @@ use crate::seams::{ManualClock, PrivacyProfile};
 use crate::session::EngineEvent;
 use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
 use crate::session::actor::actor_work::{Completion, VerifySlot, VerifyWork};
-use crate::session::on_io::{ReadyLayout, layout_spec};
+use crate::session::on_io::{ReadyLayout, layout_spec, resolve_layout};
 use crate::torrent::lifecycle::AddTorrentParams;
+use crate::torrent::storage_loc::{find_torrent_file, refresh_current_dir};
 use crate::torrent::verify::{VerifyCursor, VerifyTarget};
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -103,10 +104,10 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn check_layout_data_no_data_found_stops_even_with_cached_block() -> TestResult {
+async fn check_layout_data_respects_cached_blocks_and_stops_when_unbacked() -> TestResult {
     let (mut actor, tmp) = make_actor(&ManualClock::new(200_001_000), "nodata")?;
     let dl = tmp.0.join("downloads");
-    let mut meta = sample_meta(3, 16_384, 16_384);
+    let mut meta = sample_meta(3, 32_768, 32_768);
     meta.announce_list = AnnounceList::from_tiers(&[vec!["http://t.example/announce".into()]]);
     let hash = meta.info_hash.ok_or("hash")?;
     let id = actor.inbox.state.torrents.add(AddTorrentParams {
@@ -136,10 +137,7 @@ async fn check_layout_data_no_data_found_stops_even_with_cached_block() -> TestR
     ann.register(hash, &meta.announce_list, 200_001);
     ann.queue_event(hash, AnnounceEvent::Started, 200_001);
 
-    let ep = actor.network.local.reserve_layout(id);
-    actor.network.layout_queue.enqueue(id);
-    let _ = actor.network.layout_queue.pop_ready();
-    let empty_layout = ReadyLayout {
+    let empty = ReadyLayout {
         root_path: dl,
         file_pieces,
         paths: vec![PathBuf::from("f0")],
@@ -147,17 +145,26 @@ async fn check_layout_data_no_data_found_stops_even_with_cached_block() -> TestR
         any_found: false,
         stamps: vec![None],
     };
-    actor.finish_layout(id, ep, Ok(empty_layout));
+    let ep1 = actor.network.local.reserve_layout(id);
+    actor.network.layout_queue.enqueue(id);
+    let _ = actor.network.layout_queue.pop_ready();
+    actor.finish_layout(id, ep1, Ok(empty.clone()));
+    let entry = actor.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
+    assert_eq!(entry.torrent.state, TorrentState::Running);
+    assert!(entry.flags.local_error.is_none() && actor.network.layouts.contains_key(&id));
+    assert!(!actor.inbox.state.preserve_resume.contains(&hash));
 
-    let entry = actor
-        .inbox
-        .state
-        .torrents
-        .torrents
-        .get(&id)
-        .ok_or("entry")?;
+    for (_, data) in actor.inbox.state.cache.take_torrent_blocks(id.0) {
+        actor.inbox.state.blocks.reclaim(data);
+    }
+    let ep2 = actor.network.local.reserve_layout(id);
+    actor.network.layout_queue.enqueue(id);
+    let _ = actor.network.layout_queue.pop_ready();
+    actor.finish_layout(id, ep2, Ok(empty));
+    let entry = actor.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
     assert_eq!(entry.torrent.state, TorrentState::Stopped);
     assert_eq!(entry.flags.local_error.as_deref(), Some("No data found!"));
+    assert!(!entry.flags.dirty_resume && actor.inbox.state.preserve_resume.contains(&hash));
     assert!(!actor.network.layouts.contains_key(&id));
     let due = actor.network.discovery.announcer.tick(200_001);
     assert!(
@@ -198,17 +205,17 @@ async fn start_verify_arms_flush_for_subpiece_cached_blocks() -> TestResult {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn layout_spec_honors_inc_when_done_and_paused_verify_stays_untouched() -> TestResult {
+async fn state_aware_probe_order_and_paused_verify_stays_untouched() -> TestResult {
     let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "incprobe")?;
     let (dl, inc) = (tmp.0.join("downloads/dl"), tmp.0.join("downloads/inc"));
+    let prof = PrivacyProfile::UpstreamCompat;
     fs::create_dir_all(&dl)?;
     fs::create_dir_all(&inc)?;
-    fs::write(dl.join("f0"), vec![1u8; 100])?;
-    fs::write(inc.join("f0"), vec![2u8; 16_384])?;
+    fs::write(dl.join("f0"), vec![1u8; 16_384])?;
+    fs::write(inc.join("f0"), vec![2u8; 100])?;
     let meta = sample_meta(5, 16_384, 16_384);
-    let hash = meta.info_hash.ok_or("hash")?;
     let id = actor.inbox.state.torrents.add(AddTorrentParams {
-        info_hash: hash,
+        info_hash: meta.info_hash.ok_or("hash")?,
         metainfo: Some(meta),
         resume_bytes: None,
         is_new_torrent: false,
@@ -225,15 +232,32 @@ async fn layout_spec_honors_inc_when_done_and_paused_verify_stays_untouched() ->
             .torrents
             .torrents
             .get_mut(&id)
-            .ok_or("entry")?;
+            .ok_or("e")?;
+        // Completed torrent resolves to `dl` first even with a partial file in `inc`.
         e.torrent.completed_blocks.set_has_all();
         e.torrent.checked_pieces.set_has_all();
         let spec = layout_spec(e)?;
-        assert_eq!(spec.base, inc);
-        assert_eq!(spec.download_dir, Some(dl.clone()));
-        // Now test paused verify with downloaded > 0 and incomplete piece leaves inc/f0 untouched.
+        assert_eq!((&spec.base, spec.download_dir.as_ref()), (&dl, Some(&inc)));
+        assert_eq!(
+            find_torrent_file(e, 0, prof)?,
+            Some((dl.clone(), "f0".into()))
+        );
+        assert_eq!(refresh_current_dir(e, prof)?, Some(dl.clone()));
+        assert_eq!(resolve_layout(spec, prof)?.root_path, dl);
+        // Incomplete torrent resolves to `inc` first; paused verify leaves inc/f0 untouched.
         e.torrent.completed_blocks.set_has_none();
         e.torrent.checked_pieces.set_has_none();
+        let spec_inc = layout_spec(e)?;
+        assert_eq!(
+            (&spec_inc.base, spec_inc.download_dir.as_ref()),
+            (&inc, Some(&dl))
+        );
+        assert_eq!(
+            find_torrent_file(e, 0, prof)?,
+            Some((inc.clone(), "f0".into()))
+        );
+        assert_eq!(refresh_current_dir(e, prof)?, Some(inc.clone()));
+        assert_eq!(resolve_layout(spec_inc, prof)?.root_path, inc);
         e.resume.downloaded = Some(16_384);
         e.flags.start_when_stable = false;
     }
@@ -249,13 +273,24 @@ async fn layout_spec_honors_inc_when_done_and_paused_verify_stays_untouched() ->
         .state
         .torrents
         .torrents
-        .get(&id)
-        .ok_or("entry")?;
+        .get_mut(&id)
+        .ok_or("e")?;
     assert_eq!(
         e.file_stamps.first().and_then(|s| s.map(|st| st.len)),
-        Some(16_384)
+        Some(100)
     );
     assert!(inc.join("f0").is_file() && !inc.join("f0.part").exists());
     assert!(dl.join("f0").is_file() && !dl.join("f0.part").exists());
+    // Completed torrent stranded in `inc` with nothing in `dl` falls back to `inc`.
+    fs::remove_file(dl.join("f0"))?;
+    e.torrent.completed_blocks.set_has_all();
+    e.torrent.checked_pieces.set_has_all();
+    assert_eq!(
+        find_torrent_file(e, 0, prof)?,
+        Some((inc.clone(), "f0".into()))
+    );
+    assert_eq!(refresh_current_dir(e, prof)?, Some(inc.clone()));
+    let stranded = resolve_layout(layout_spec(e)?, prof)?;
+    assert!(stranded.any_found && stranded.root_path == inc);
     Ok(())
 }

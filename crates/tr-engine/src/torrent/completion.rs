@@ -3,9 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use super::state::{TorrentEntry, is_complete};
-use super::storage_loc::{file_subpath, file_wanted, find_file, parent_dir, with_part_suffix};
+use super::storage_loc::{
+    file_subpath, file_wanted, find_file, is_pad_file, parent_dir, with_part_suffix,
+};
 use super::{Torrent, TorrentState};
 use crate::disk::ConfinedDir;
+use crate::disk::cache::is_pad_path;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::error::TorrentError;
 use crate::seams::PrivacyProfile;
@@ -19,13 +22,8 @@ pub struct CompletionIo<'a> {
 
 impl CompletionIo<'_> {
     fn rename(&self, path: &str, ok: bool) {
-        update_file_path(
-            self.root,
-            Path::new(path),
-            ok,
-            self.rename_partial_files,
-            self.profile,
-        );
+        let p = Path::new(path);
+        update_file_path(self.root, p, ok, self.rename_partial_files, self.profile);
     }
 }
 
@@ -77,6 +75,9 @@ pub fn update_file_path(
     rename_partial_files: bool,
     profile: PrivacyProfile,
 ) -> bool {
+    if is_pad_path(path) {
+        return false;
+    }
     let target = if rename_partial_files && !complete {
         with_part_suffix(path)
     } else {
@@ -96,12 +97,9 @@ pub fn update_file_path(
     };
     match change() {
         Ok(changed) => changed,
-        Err(error) => {
-            log::error!(
-                "Couldn't move '{}' to '{}': {error}",
-                path.display(),
-                target.display()
-            );
+        Err(e) => {
+            let (src, dst) = (path.display(), target.display());
+            log::error!("Couldn't move '{src}' to '{dst}': {e}");
             false
         }
     }
@@ -112,11 +110,8 @@ fn invalid_file(path: &Path) -> TorrentError {
 }
 
 pub fn file_complete(torrent: &Torrent, file: usize) -> bool {
-    let Some(span) = torrent
-        .file_pieces
-        .as_ref()
-        .and_then(|m| m.byte_span_for_file(file))
-    else {
+    let map = torrent.file_pieces.as_ref();
+    let Some(span) = map.and_then(|m| m.byte_span_for_file(file)) else {
         return false;
     };
     if span.begin == span.end {
@@ -130,11 +125,9 @@ pub fn file_complete(torrent: &Torrent, file: usize) -> bool {
 }
 
 fn piece_complete(torrent: &Torrent, piece: u32) -> bool {
-    let span = torrent.blocks.block_span_for_piece(piece);
-    torrent
-        .completed_blocks
-        .count_range(span.begin as usize, span.end as usize)
-        == (span.end - span.begin) as usize
+    let s = torrent.blocks.block_span_for_piece(piece);
+    let (b, e) = (s.begin as usize, s.end as usize);
+    torrent.completed_blocks.count_range(b, e) == e - b
 }
 
 /// Marks the piece verified, flushes writes, closes finished files, and updates their names and mtimes.
@@ -158,7 +151,7 @@ pub fn on_piece_completed(
     torrent.checked_pieces.set(piece as usize, true);
     let span = map.file_span_for_piece(piece);
     let completed_files: Vec<_> = (span.begin..span.end)
-        .filter(|&file| file_complete(torrent, file))
+        .filter(|&file| !is_pad_file(torrent, file) && file_complete(torrent, file))
         .collect();
     entry.flags.mark_dirty(&mut entry.torrent);
 
@@ -180,16 +173,17 @@ pub fn on_file_completed(
     files: &mut OpenFiles,
     io: &CompletionIo<'_>,
 ) -> Result<(), TorrentError> {
+    if is_pad_file(&entry.torrent, file) {
+        return Ok(());
+    }
     let path = file_subpath(entry, file)
         .ok_or_else(|| TorrentError::InvalidArgument(format!("invalid file index {file}")))?;
     let file_index =
         u32::try_from(file).map_err(|error| TorrentError::InvalidArgument(error.to_string()))?;
     files.close_file(entry.torrent.id.0, file_index);
     let map = entry.torrent.file_pieces.as_ref();
-    let empty = map
-        .and_then(|m| m.byte_span_for_file(file))
-        .is_some_and(|s| s.begin == s.end);
-    if empty && file_wanted(entry, file) {
+    let span = map.and_then(|m| m.byte_span_for_file(file));
+    if span.is_some_and(|s| s.begin == s.end) && file_wanted(entry, file) {
         files.get_or_open(
             entry.torrent.id.0,
             file_index,
@@ -220,7 +214,9 @@ pub fn refresh_file_paths_after_verify(entry: &TorrentEntry, io: &CompletionIo<'
         return;
     };
     for file in 0..map.file_count() {
-        if let Some(path) = file_subpath(entry, file) {
+        if !is_pad_file(&entry.torrent, file)
+            && let Some(path) = file_subpath(entry, file)
+        {
             io.rename(path, file_complete(&entry.torrent, file));
         }
     }

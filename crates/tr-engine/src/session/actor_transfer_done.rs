@@ -128,15 +128,15 @@ impl SessionActor {
         if pieces.is_empty() || inc.is_empty() || dl.is_empty() || inc == dl {
             return Ok(None);
         }
-        let Some(map) = entry.torrent.file_pieces.as_ref() else {
+        let Some(meta) = entry.torrent.metainfo.as_ref() else {
             return Ok(None);
         };
         if !will_be_complete(entry, pieces) {
             return Ok(None);
         }
-        let paths = (0..map.file_count())
-            .filter_map(|i| file_subpath(entry, i).map(PathBuf::from))
-            .collect();
+        let paths = crate::disk::cache::layout_paths_with_pads(&meta.files, |i, f| {
+            PathBuf::from(file_subpath(entry, i).unwrap_or(&f.path))
+        });
         Ok(Some(CompleteMove {
             info_hash: entry.torrent.info_hash,
             source_root: inc.into(),

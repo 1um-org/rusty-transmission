@@ -191,3 +191,87 @@ impl SessionActor {
         }
     }
 }
+
+#[cfg(test)]
+mod rebind_tests {
+    use tr_codec::{Port, json::Value};
+
+    use crate::seams::ManualClock;
+    use crate::session::actor::SessionActor;
+    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+    use crate::session::settings::SettingsChange;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    async fn bind_any_v4(a: &mut SessionActor) -> Result<u16, Box<dyn std::error::Error>> {
+        let mut last = None;
+        for _ in 0..8 {
+            match a.apply_settings(change("0.0.0.0", 0)).await {
+                Ok(()) => return Ok(a.network.port.ok_or("bound port")?.get()),
+                Err(err) => last = Some(err),
+            }
+        }
+        Err(last.ok_or("bind_any_v4 failed")?.into())
+    }
+
+    fn change(v4: &str, port: u16) -> SettingsChange {
+        let pairs = [
+            ("bind_address_ipv4", Value::from(v4)),
+            ("bind_address_ipv6", Value::from("")),
+            ("peer_port", Value::from(u64::from(port))),
+            ("dht_enabled", Value::from(false)),
+            ("lpd_enabled", Value::from(false)),
+            ("port_forwarding_enabled", Value::from(false)),
+        ];
+        let raw = Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+        SettingsChange {
+            raw,
+            rebind: true,
+            network_flags_changed: false,
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn c14_03_same_port_rebind_succeeds_and_failed_rebind_rolls_back() -> TestResult {
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "c1403")?;
+        let orig_origin = actor.network.timers.origin();
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        let p1 = bind_any_v4(&mut actor).await?;
+        let (expected1, id_key) = (
+            Port::new(p1)?,
+            (actor.network.peer_id, actor.network.tracker_key),
+        );
+        assert_eq!(
+            (actor.network.port, actor.network.timers.origin()),
+            (Some(expected1), orig_origin)
+        );
+        let ok_state = |a: &SessionActor, p: Port| {
+            assert_eq!(
+                (a.network.port, a.session_view().tcp_enabled),
+                (Some(p), true)
+            );
+            assert_eq!(
+                (
+                    a.network.peer_id,
+                    a.network.tracker_key,
+                    a.network.timers.origin()
+                ),
+                (id_key.0, id_key.1, orig_origin)
+            );
+        };
+        actor.apply_settings(change("127.0.0.1", p1)).await?;
+        ok_state(&actor, expected1);
+        let _c1 = tokio::net::TcpStream::connect(("127.0.0.1", p1)).await?;
+        assert!(actor.network.tcp.recv().await.is_some());
+        let p2 = bind_any_v4(&mut actor).await?;
+        assert!(actor.apply_settings(change("192.0.2.1", p2)).await.is_err());
+        ok_state(&actor, Port::new(p2)?);
+        let _c2 = tokio::net::TcpStream::connect(("127.0.0.1", p2)).await?;
+        assert!(actor.network.tcp.recv().await.is_some());
+        tokio::join!(
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
+        Ok(())
+    }
+}

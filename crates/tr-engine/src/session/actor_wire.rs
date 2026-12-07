@@ -47,9 +47,7 @@ impl SessionActor {
                 .get(peer)
                 .is_some_and(|a| a.uploads.contains(req))
         {
-            self.work
-                .upload_queue
-                .retain(|&(p, _, r)| p != peer || r != *req);
+            self.work.remove_upload_req(peer, *req);
         }
         let state = &mut self.inbox.state;
         let Some(entry) = state
@@ -156,12 +154,12 @@ impl SessionActor {
         let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
         let now_unix = self.inbox.seams.clock.now_unix();
         let mut next = Some(first);
-        for _ in 0..32 {
+        for i in 0..32 {
             let Some(event) = next else { break };
             if let Err(error) = self.on_peer_event(event, options, now, now_unix) {
                 log::debug!("Peer event dropped: {error}");
             }
-            next = (!self.work.closing)
+            next = (i + 1 < 32 && !self.work.closing)
                 .then(|| self.network.peers.try_recv().ok())
                 .flatten();
         }

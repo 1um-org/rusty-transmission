@@ -40,9 +40,49 @@ impl HttpWebseedFetch<'_, '_> {
             .await
     }
 
+    /// Fetch and assemble a block using only the precomputed overlapping file spans.
+    pub async fn fetch_block_spans_keepalive(
+        &mut self,
+        idle: &mut KeepAlive,
+        geometry: BlockInfo,
+        spans: (&[WebseedFileSpan], bool),
+        block: BlockRequest,
+        lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+        transferred: &mut u64,
+    ) -> Result<Bytes, EngineError> {
+        let (spans, multi_file) = spans;
+        let end_in_piece = u64::from(block.offset) + u64::from(block.length);
+        let offset = geometry.piece_loc(block.piece, block.offset, 0).byte;
+        let end = offset + u64::from(block.length);
+        let valid = block.piece < geometry.piece_count()
+            && (1..=BlockInfo::BLOCK_SIZE).contains(&block.length)
+            && end_in_piece <= u64::from(geometry.piece_size_at(block.piece))
+            && end <= geometry.total_size();
+        if !valid {
+            return Err(invalid("invalid webseed block or file layout"));
+        }
+        self.fetch_block_with(
+            Some(idle),
+            (offset, end),
+            multi_file,
+            lazy_tls,
+            transferred,
+            |off| {
+                let idx = spans.partition_point(|s| s.end <= off);
+                let span = spans
+                    .get(idx)
+                    .filter(|s| s.begin <= off && off < s.end)
+                    .ok_or_else(|| invalid("webseed block has no file"))?;
+                let len = (end.min(span.end) - off) as u32;
+                Ok((span.path.as_str(), off - span.begin, len, span.is_pad))
+            },
+        )
+        .await
+    }
+
     async fn fetch_block_inner(
         &mut self,
-        mut idle: Option<&mut KeepAlive>,
+        idle: Option<&mut KeepAlive>,
         geometry: BlockInfo,
         layout: &FilePieceMap,
         files: &[TorrentFile],
@@ -57,14 +97,17 @@ impl HttpWebseedFetch<'_, '_> {
         if !valid {
             return Err(invalid("invalid webseed block or file layout"));
         }
-        let mut offset = geometry.piece_loc(block.piece, block.offset, 0).byte;
+        let offset = geometry.piece_loc(block.piece, block.offset, 0).byte;
         let end = offset + u64::from(block.length);
-        within_timeout(async {
-            let start = offset;
-            let mut assembled = BytesMut::new();
-            while offset < end {
+        self.fetch_block_with(
+            idle,
+            (offset, end),
+            files.len() > 1,
+            None,
+            transferred,
+            |off| {
                 let (index, file_offset) = layout
-                    .file_offset(offset)
+                    .file_offset(off)
                     .ok_or_else(|| invalid("webseed block has no file"))?;
                 let file = files
                     .get(index)
@@ -73,30 +116,57 @@ impl HttpWebseedFetch<'_, '_> {
                     .byte_span_for_file(index)
                     .filter(|span| span.end - span.begin == file.length)
                     .ok_or_else(|| invalid("inconsistent webseed file span"))?;
-                let length = (end.min(span.end) - offset) as u32;
-                if file.is_pad {
-                    if offset == start && offset + u64::from(length) == end {
+                let len = (end.min(span.end) - off) as u32;
+                Ok((file.path.as_str(), file_offset, len, file.is_pad))
+            },
+        )
+        .await
+    }
+
+    async fn fetch_block_with<'a, F>(
+        &mut self,
+        mut idle: Option<&mut KeepAlive>,
+        range: (u64, u64),
+        multi_file: bool,
+        mut lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+        transferred: &mut u64,
+        resolve: F,
+    ) -> Result<Bytes, EngineError>
+    where
+        F: Fn(u64) -> Result<(&'a str, u64, u32, bool), EngineError>,
+    {
+        let (mut offset, end) = range;
+        within_timeout(async {
+            let (start, mut assembled) = (offset, BytesMut::new());
+            while offset < end {
+                let (path, file_offset, length, is_pad) = resolve(offset)?;
+                let next = offset + u64::from(length);
+                if is_pad {
+                    if offset == start && next == end {
                         return Ok(Bytes::from(vec![0u8; length as usize]));
                     }
                     assembled.resize(assembled.len() + length as usize, 0);
-                    offset += u64::from(length);
-                    continue;
+                } else {
+                    let lazy = lazy_tls.as_mut().map(|(env, slot)| {
+                        let env: &EnvMode = env;
+                        let slot: &mut Option<SharedTlsConfig> = slot;
+                        (env, slot)
+                    });
+                    let bytes = self
+                        .get_range_with(
+                            idle.as_deref_mut(),
+                            (path, multi_file),
+                            (file_offset, length),
+                            lazy,
+                            transferred,
+                        )
+                        .await?;
+                    if offset == start && next == end {
+                        return Ok(bytes);
+                    }
+                    assembled.extend_from_slice(&bytes);
                 }
-                let bytes = self
-                    .get_range_with(
-                        idle.as_deref_mut(),
-                        &file.path,
-                        file_offset,
-                        length,
-                        files.len() > 1,
-                        transferred,
-                    )
-                    .await?;
-                if offset == start && offset + u64::from(length) == end {
-                    return Ok(bytes);
-                }
-                assembled.extend_from_slice(&bytes);
-                offset += u64::from(length);
+                offset = next;
             }
             Ok(assembled.freeze())
         })
@@ -106,18 +176,14 @@ impl HttpWebseedFetch<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use std::error::Error;
-    use std::io;
-    use std::time::Duration;
+    use std::{error::Error, io, time::Duration};
 
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::{TcpListener, TcpStream};
     use tr_codec::geometry::{BlockInfo, FilePieceMap};
     use tr_codec::metainfo::TorrentFile;
 
-    use crate::net::http_client::HttpClient;
-    use crate::net::http_pool::KeepAlive;
-    use crate::net::ssrf::SsrfPolicy;
+    use crate::net::{http_client::HttpClient, http_pool::KeepAlive, ssrf::SsrfPolicy};
     use crate::peer::BlockRequest;
     use crate::peer::webseed::{HttpWebseedFetch, Webseed};
     use crate::seams::{EnvMode, PrivacyProfile};
@@ -176,9 +242,11 @@ mod tests {
         ];
         let geometry = BlockInfo::new(10, 16_384)?;
         let layout = FilePieceMap::from_file_sizes(&geometry, &[2, 2, 2, 4])?;
-        let seed = Webseed::from_url(url)?;
-        let mut dns = DnsProcPool::new(2);
-        let mut idle = KeepAlive::default();
+        let (seed, mut dns, mut idle) = (
+            Webseed::from_url(url)?,
+            DnsProcPool::new(2),
+            KeepAlive::default(),
+        );
         let mut fetcher = HttpWebseedFetch {
             seed: &seed,
             client: &client,
@@ -188,64 +256,44 @@ mod tests {
             now_unix: 1,
         };
         let serve = async {
-            let (socket, _) = listener.accept().await?;
-            let mut stream = BufReader::new(socket);
+            let mut stream = BufReader::new(listener.accept().await?.0);
             let r1 = read_http_req(&mut stream).await?;
-            let resp1 = concat!(
-                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-1/2\r\n",
-                "Content-Length: 2\r\n\r\nab",
-            );
+            let resp1 = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-1/2\r\nContent-Length: 2\r\n\r\nab";
             stream.get_mut().write_all(resp1.as_bytes()).await?;
             let r2 = read_http_req(&mut stream).await?;
-            let resp2 = concat!(
-                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-1/2\r\n",
-                "Content-Length: 2\r\nConnection: close\r\n\r\ncd",
-            );
+            let resp2 = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-1/2\r\nContent-Length: 2\r\nConnection: close\r\n\r\ncd";
             stream.get_mut().write_all(resp2.as_bytes()).await?;
             Ok::<_, io::Error>((r1, r2))
         };
         let fetch = async {
-            let mut transferred = 0;
-            let mixed = fetcher
-                .fetch_block_accounted_keepalive(
-                    &mut idle,
-                    geometry,
-                    &layout,
-                    &files,
-                    BlockRequest {
-                        piece: 0,
-                        offset: 0,
-                        length: 6,
-                    },
-                    &mut transferred,
-                )
-                .await?;
-            let pure_pad = fetcher
-                .fetch_block_accounted_keepalive(
-                    &mut idle,
-                    geometry,
-                    &layout,
-                    &files,
-                    BlockRequest {
-                        piece: 0,
-                        offset: 6,
-                        length: 4,
-                    },
-                    &mut transferred,
-                )
-                .await?;
-            Ok::<_, crate::error::EngineError>((mixed, pure_pad, transferred))
+            let (mut tx, mut out) = (0, Vec::new());
+            for (offset, length) in [(0, 6), (6, 4)] {
+                let req = BlockRequest {
+                    piece: 0,
+                    offset,
+                    length,
+                };
+                out.push(
+                    fetcher
+                        .fetch_block_accounted_keepalive(
+                            &mut idle, geometry, &layout, &files, req, &mut tx,
+                        )
+                        .await?,
+                );
+            }
+            Ok::<_, crate::error::EngineError>((out, tx))
         };
         let (served, fetched) =
             tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(serve, fetch) })
                 .await
                 .map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))?;
-        let (r1, r2) = served?;
-        let (mixed, pure_pad, transferred) = fetched?;
-        assert!(r1.starts_with("get /ws/a.bin "));
-        assert!(r2.starts_with("get /ws/b.bin "));
-        assert_eq!(mixed.as_ref(), b"ab\0\0cd");
-        assert_eq!(pure_pad.as_ref(), &[0, 0, 0, 0]);
+        let ((r1, r2), (out, transferred)) = (served?, fetched?);
+        assert!(r1.starts_with("get /ws/a.bin ") && r2.starts_with("get /ws/b.bin "));
+        assert_eq!(
+            out.first().map(|b| b.as_ref()),
+            Some(b"ab\0\0cd".as_slice())
+        );
+        assert_eq!(out.get(1).map(|b| b.as_ref()), Some([0u8; 4].as_slice()));
         assert_eq!(transferred, 4);
         Ok(())
     }

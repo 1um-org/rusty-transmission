@@ -112,39 +112,41 @@ impl TorrentCommands<'_> {
         }
 
         let (mut changed, lc) = (Vec::new(), &mut self.state.torrents);
+        let preserve = &mut self.state.preserve_resume;
         let ann = &mut self.discovery.announcer;
         let start_now = action == TorrentAction::StartNow;
         for id in selected {
             let Some(entry) = lc.torrents.get(&id) else {
                 continue;
             };
-            let hash = entry.torrent.info_hash;
+            let (hash, has_meta) = (entry.torrent.info_hash, entry.torrent.has_metadata());
             let was_running = entry.torrent.state == TorrentState::Running;
             let is_start = matches!(action, TorrentAction::Start | TorrentAction::StartNow);
             let start_backed = is_start && entry.torrent.completed_blocks.count() > 0;
-            let needs_verify =
-                is_start && entry.flags.needs_verify_on_start && entry.torrent.has_metadata();
+            let needs_verify = is_start && entry.flags.needs_verify_on_start && has_meta;
+            if (is_start || (action == TorrentAction::Verify && has_meta))
+                && let Some(e) = lc.torrents.get_mut(&id)
+            {
+                e.flags.needs_verify_on_start = false;
+                if e.flags.local_error.take().is_some() {
+                    preserve.remove(&hash);
+                    e.flags.mark_dirty(&mut e.torrent);
+                }
+            }
             match action {
                 TorrentAction::Start | TorrentAction::StartNow if needs_verify => {
                     if let Some(e) = lc.torrents.get_mut(&id) {
-                        (e.flags.local_error, e.flags.start_when_stable) = (None, true);
-                        e.flags.needs_verify_on_start = false;
+                        e.flags.start_when_stable = true;
                         e.flags.mark_dirty(&mut e.torrent);
                     }
                     lc.request_verify(id, now).map_err(command_error)?;
                 }
                 TorrentAction::Start | TorrentAction::StartNow => {
-                    if let Some(e) = lc.torrents.get_mut(&id) {
-                        (e.flags.local_error, e.flags.needs_verify_on_start) = (None, false);
-                    }
                     lc.start(id, start_now, None, now, true)
                         .map_err(command_error)?;
                 }
                 TorrentAction::Stop => lc.stop(id, now, true).map_err(command_error)?,
-                TorrentAction::Verify if entry.torrent.has_metadata() => {
-                    if let Some(e) = lc.torrents.get_mut(&id) {
-                        e.flags.needs_verify_on_start = false;
-                    }
+                TorrentAction::Verify if has_meta => {
                     lc.request_verify(id, now).map_err(command_error)?;
                 }
                 TorrentAction::Reannounce if was_running && ann.manual_announce(hash, now) => {}

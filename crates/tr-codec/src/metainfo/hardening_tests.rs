@@ -145,7 +145,7 @@ fn bep47_pad_files_allow_duplicate_paths_and_mark_is_pad() {
 }
 
 #[test]
-fn magnet_preserves_btmh_percent_xt_indexed_fragment_and_uppercase() {
+fn magnet_preserves_btmh_percent_xt_indexed_hash_and_uppercase() {
     let v1 = "d2354010a3ca4ade5b7427bb093a62a3899ff381";
     let v2 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     let uri = format!(
@@ -160,7 +160,7 @@ fn magnet_preserves_btmh_percent_xt_indexed_fragment_and_uppercase() {
         assert_eq!(mm.info_hash_v2.map(|h| h.to_hex()).as_deref(), Some(v2));
         assert_eq!(mm.name, "Test");
         assert_eq!(mm.announce_list.len(), 1);
-        assert_eq!(mm.webseeds, ["HTTP://ws.example.com/file"]);
+        assert_eq!(mm.webseeds, ["HTTP://ws.example.com/file#frag"]);
         let round = mm.to_magnet();
         assert!(
             round
@@ -172,14 +172,31 @@ fn magnet_preserves_btmh_percent_xt_indexed_fragment_and_uppercase() {
         }
     }
 
-    // V2-only magnet roundtrips `btmh` instead of returning `None`.
+    // V2-only magnet preserves literal `#` in `dn` and roundtrips `btmh` instead of `None`.
     let v2_only = format!("magnet:?xt=urn:btmh:1220{v2}&dn=OnlyV2#tail");
     let parsed_v2 = parse_magnet(&v2_only);
     assert!(parsed_v2.is_ok(), "{parsed_v2:?}");
     if let Ok(mm2) = parsed_v2 {
         assert!(mm2.info_hash.is_none());
+        assert_eq!(mm2.name, "OnlyV2#tail");
         let formatted = mm2.to_magnet();
-        let want = format!("magnet:?xt=urn:btmh:1220{v2}&dn=OnlyV2");
+        let want = format!("magnet:?xt=urn:btmh:1220{v2}&dn=OnlyV2%23tail");
         assert_eq!(formatted.as_deref(), Some(want.as_str()));
+        assert_eq!(parse_magnet(&want).ok(), Some(mm2));
+    }
+}
+
+#[test]
+fn magnet_unencoded_hash_in_dn_preserves_following_params() {
+    let v1 = "d2354010a3ca4ade5b7427bb093a62a3899ff381";
+    let uri = format!(
+        "magnet:?dn=Track #1&xt=urn:btih:{v1}&tr=https%3A%2F%2Ftracker.example.com%2Fannounce"
+    );
+    let parsed = parse_magnet(&uri);
+    assert!(parsed.is_ok(), "{parsed:?}");
+    if let Ok(mm) = parsed {
+        assert_eq!(mm.name, "Track #1");
+        assert_eq!(mm.info_hash.map(|h| h.to_hex()).as_deref(), Some(v1));
+        assert_eq!(mm.announce_list.len(), 1);
     }
 }

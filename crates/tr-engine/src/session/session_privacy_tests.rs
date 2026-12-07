@@ -120,3 +120,77 @@ async fn save_state_decouples_metainfo_sync_error_from_resume_queue_and_stats() 
     assert!(report.disk_pool_drained && !report.timed_out);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn close_session_reports_dht_saved_when_routing_table_ready() -> TestResult {
+    use std::{net::Ipv4Addr, path::PathBuf};
+    use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply};
+
+    use crate::discovery::{
+        DiscoveryPolicy, DiscoveryToggles,
+        dht::{DhtConfig, DhtHandle},
+    };
+    use crate::net::{bind::BindAddresses, udp_mux::UdpTx};
+    use crate::session::{
+        init::StartupState,
+        listeners::dht_event_channel,
+        shutdown::{ShutdownIo, close_session},
+    };
+    use crate::spawner::{DnsProcPool, ReactorTasks};
+
+    let fixture = Fixture::new()?;
+    let (config, seams) = (
+        fixture.config(PrivacyProfile::UpstreamCompat)?,
+        fixture.seams(),
+    );
+    let state = StartupState::load(&config, &seams)?;
+    let lock = crate::acquire_config_lock(&fixture.config)?;
+    let binds = BindAddresses::parse("127.0.0.1", "", PrivacyProfile::UpstreamCompat)?;
+    let policy = DiscoveryPolicy::new(
+        PrivacyProfile::UpstreamCompat,
+        binds,
+        DiscoveryToggles::default(),
+    );
+    let ((udp, mut sent), (peers_tx, _peers_rx)) = (UdpTx::channel(), dht_event_channel());
+    let (mut tasks, mut dns) = (ReactorTasks::default(), DnsProcPool::new(2));
+    let dht_cfg = DhtConfig {
+        bootstrap_file: PathBuf::new(),
+        bootstrap_host: String::new(),
+        max_nodes: 300,
+        state_dir: state.dirs.config.try_clone()?,
+        v4_enabled: true,
+        v6_enabled: false,
+    };
+    let dht = DhtHandle::start(dht_cfg, &seams, policy, udp, peers_tx, &mut tasks, &mut dns)?;
+    for n in 1..=40u8 {
+        dht.add_node((Ipv4Addr::LOCALHOST, 7000 + u16::from(n)).into());
+    }
+    for n in 1..=40u8 {
+        let pkt = tokio::time::timeout(Duration::from_secs(2), sent.recv())
+            .await?
+            .ok_or("probe")?;
+        let probe = KrpcMessage::decode(&pkt.payload)?;
+        let body = KrpcBody::Reply(KrpcReply {
+            id: [n; 20],
+            ..KrpcReply::default()
+        });
+        dht.handle_packet(
+            pkt.destination,
+            &KrpcMessage {
+                tid: probe.tid,
+                body,
+            }
+            .encode()?,
+        );
+    }
+    let io = ShutdownIo {
+        dht: Some(dht),
+        tasks,
+        ..ShutdownIo::default()
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let report = close_session(state, &config, &seams, &lock, io, deadline, |_| async {}).await;
+    assert!(report.dht_saved && !report.timed_out && report.disk_pool_drained);
+    assert!(fixture.config.join("dht.dat").is_file());
+    Ok(())
+}

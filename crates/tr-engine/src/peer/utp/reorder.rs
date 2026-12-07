@@ -95,12 +95,36 @@ impl ReceiveQueue {
                 self.ready.push_back(bytes);
             }
             if self.fin == Some(seq) {
-                self.ended = true;
-                self.bytes -= self.pending.values().map(Bytes::len).sum::<usize>();
-                self.pending.clear();
+                self.mark_ended();
                 break;
             }
         }
+    }
+
+    fn mark_ended(&mut self) {
+        self.ended = true;
+        self.bytes -= self.pending.values().map(Bytes::len).sum::<usize>();
+        self.pending.clear();
+    }
+
+    pub fn discard_closing_data(&mut self, seq: u16) -> bool {
+        if self.ended {
+            return false;
+        }
+        if seq != self.next {
+            return usize::from(self.next.wrapping_sub(seq)) <= MAX_SEQUENCE_WINDOW;
+        }
+        self.next = self.next.wrapping_add(1);
+        while let Some(bytes) = self.pending.remove(&self.next) {
+            let s = self.next;
+            self.next = self.next.wrapping_add(1);
+            self.bytes -= bytes.len();
+            if self.fin == Some(s) {
+                self.mark_ended();
+                break;
+            }
+        }
+        true
     }
 
     pub fn sack(&self) -> [u8; SACK_BYTES] {
@@ -161,6 +185,7 @@ pub(super) struct SendQueue {
     duplicates: u8,
 }
 
+#[derive(Default)]
 pub(super) struct Acknowledgment {
     pub bytes: usize,
     pub rtt: Option<u64>,
@@ -232,12 +257,7 @@ impl SendQueue {
             0
         };
         self.last_ack = ack;
-        let mut result = Acknowledgment {
-            bytes: 0,
-            rtt: None,
-            probe: None,
-            fin: false,
-        };
+        let mut result = Acknowledgment::default();
         let mut selective = Vec::new();
         self.sent.retain(|sent| {
             if !packet.acknowledges(sent.seq) {
@@ -262,12 +282,7 @@ impl SendQueue {
         let mut marked = 0;
         for sent in self.sent.iter_mut().filter(|sent| sent.tries == 0) {
             let distance = sent.seq.wrapping_sub(ack);
-            let lost = selective
-                .iter()
-                .filter(|&&acked| acked > distance)
-                .take(3)
-                .count()
-                == 3;
+            let lost = selective.iter().filter(|&&a| a > distance).take(3).count() == 3;
             if lost || (marked == 0 && self.duplicates == 3) {
                 sent.fast_resend = true;
                 marked += 1;

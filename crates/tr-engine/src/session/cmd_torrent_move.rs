@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use bytes::Bytes;
 use tr_codec::json::Value;
 
+use crate::disk::cache::layout_paths_with_pads;
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::disk::{MoveJournal, MovePhase};
 use crate::error::EngineError;
 use crate::session::on_io::{DiskAction, DiskCompletion, MoveCompletion, on_disk_complete};
 use crate::session::settings;
-use crate::torrent::state::VerifyState;
+use crate::torrent::state::{VerifyState, is_done};
 use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -72,14 +73,17 @@ impl TorrentCommands<'_> {
                 base(&entry.resume.download_dir),
                 base(&entry.resume.incomplete_dir),
             );
-            let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
-            let paths = (0..count)
-                .filter_map(|index| file_subpath(entry, index).map(PathBuf::from))
-                .collect();
-            let source_root = incomplete
-                .clone()
-                .or_else(|| download.clone())
-                .unwrap_or_else(|| target.into());
+            let done = is_done(entry);
+            let paths = entry.torrent.metainfo.as_ref().map_or_else(Vec::new, |m| {
+                layout_paths_with_pads(&m.files, |i, f| {
+                    PathBuf::from(file_subpath(entry, i).unwrap_or(&f.path))
+                })
+            });
+            let source_root = match done {
+                true => download.clone().or_else(|| incomplete.clone()),
+                false => incomplete.clone().or_else(|| download.clone()),
+            }
+            .unwrap_or_else(|| target.into());
             let ticket = MoveTicket {
                 id,
                 previous: entry.torrent.state.clone(),
@@ -95,6 +99,7 @@ impl TorrentCommands<'_> {
             work.push(MoveWork {
                 download,
                 incomplete,
+                is_done: done,
                 paths,
                 pieces: entry.torrent.file_pieces.clone(),
                 preallocation,

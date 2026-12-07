@@ -35,6 +35,7 @@ pub(super) struct LocalDiscovery {
     pub(super) dht_sweeping: bool,
     pub(super) dht_due: BTreeMap<InfoHash, i64>,
     pub(super) layout_pending: BTreeMap<crate::torrent::TorrentId, u64>,
+    pub(super) rebind_retry: Option<(Option<tr_codec::Port>, Instant)>,
 }
 
 impl LocalDiscovery {
@@ -288,8 +289,7 @@ pub(super) fn discover_ip_routes(
 #[cfg(test)]
 #[test]
 fn agy01_reset_lpd_clears_lpd_due() {
-    let mut local = LocalDiscovery::default();
-    let h = InfoHash::from_bytes([7; 20]);
+    let (mut local, h) = (LocalDiscovery::default(), InfoHash::from_bytes([7; 20]));
     local.lpd_due.insert(h, 999);
     local.remove_lpd_due(&h);
     assert!(local.lpd_due.is_empty());

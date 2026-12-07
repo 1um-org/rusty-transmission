@@ -69,6 +69,7 @@ pub(super) struct Work {
     pub(super) http_queue: VecDeque<HttpWork>,
     pub(super) webseeds: WebseedState,
     pub(super) upload_queue: VecDeque<(PeerConnectionId, TorrentId, BlockRequest)>,
+    pub(super) upload_queued: BTreeMap<PeerConnectionId, usize>,
     pub(super) upload_inflight: BTreeMap<PeerConnectionId, usize>,
     pub(super) piece_blame: BTreeMap<(TorrentId, u32), Option<PeerConnectionId>>,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
@@ -112,6 +113,7 @@ impl Work {
             http_queue: VecDeque::new(),
             webseeds: WebseedState::default(),
             upload_queue: VecDeque::new(),
+            upload_queued: BTreeMap::new(),
             upload_inflight: BTreeMap::new(),
             piece_blame: BTreeMap::new(),
             pending_pieces: BTreeMap::new(),
@@ -142,17 +144,9 @@ impl Work {
             free_space: -1,
         }
     }
-    pub(super) fn sub_upload_inflight(&mut self, peer: PeerConnectionId, bytes: usize) {
-        if let Some(v) = self.upload_inflight.get_mut(&peer) {
-            *v = v.saturating_sub(bytes);
-            if *v == 0 {
-                self.upload_inflight.remove(&peer);
-            }
-        }
-    }
     pub(super) fn clear_peer_uploads(&mut self, peer: PeerConnectionId) {
         self.upload_inflight.remove(&peer);
-        self.upload_queue.retain(|(p, ..)| *p != peer);
+        self.clear_peer_upload_queue(peer);
         self.piece_blame.retain(|_, p| *p != Some(peer));
     }
     pub(super) fn record_piece_peer(&mut self, id: TorrentId, piece: u32, peer: PeerConnectionId) {

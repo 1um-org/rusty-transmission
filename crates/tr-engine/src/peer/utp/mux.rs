@@ -3,15 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::net::FamilyPolicy;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::conn::{Connection, Outcome};
 use crate::peer::utp::pkt::Header;
 use crate::peer::utp::{
-    MAX_UTP_CONNECTIONS, UTP_IN_FLIGHT_LIMIT, UtpCommand, UtpCommandRx, UtpCommandTx,
-    UtpConnectionId, UtpEvent, UtpMux as _, UtpStream, command_channel,
+    MAX_UTP_CONNECTIONS, UTP_IN_FLIGHT_LIMIT, UTP_INTERVAL, UTP_MIN_TICK, UtpCommand, UtpCommandRx,
+    UtpCommandTx, UtpConnectionId, UtpEvent, UtpStream, command_channel,
+    jittered_tick_delay_limited,
 };
 use crate::seams::RngMode;
 use bytes::Bytes;
@@ -43,6 +44,7 @@ pub struct Mux {
     next_id: u64,
     buffered: usize,
     now: u64,
+    last_rng_warn: Option<Instant>,
 }
 
 impl Mux {
@@ -62,6 +64,7 @@ impl Mux {
             next_id: 0,
             buffered: 0,
             now: 0,
+            last_rng_warn: None,
         };
         (mux, rx)
     }
@@ -69,16 +72,22 @@ impl Mux {
         self.enabled = enabled;
     }
     pub fn tick_delay(&mut self) -> io::Result<Duration> {
-        if self.enabled {
-            Self::next_tick_delay(&mut self.rng)
+        let (base, span, fallback) = if self.enabled {
+            (UTP_MIN_TICK, 51, UTP_INTERVAL)
         } else {
-            Ok(crate::peer::utp::jittered_tick_delay(
-                self.rng.next_u64(),
+            (
                 Duration::from_millis(2000),
                 1001,
                 Duration::from_millis(2500),
-            ))
-        }
+            )
+        };
+        Ok(jittered_tick_delay_limited(
+            self.rng.next_u64(),
+            base,
+            span,
+            fallback,
+            &mut self.last_rng_warn,
+        ))
     }
 
     pub fn connect(&mut self, remote: SocketAddr, now: u64) -> io::Result<UtpConnectionId> {
@@ -141,6 +150,14 @@ impl Mux {
 
     pub const fn buffered(&self) -> usize {
         self.buffered
+    }
+
+    #[cfg(test)]
+    pub fn rx_buffered(&self) -> usize {
+        self.connections
+            .values()
+            .map(|slot| slot.connection.rx_buffered())
+            .sum()
     }
 
     pub fn connection_count(&self) -> usize {

@@ -6,7 +6,7 @@ use tokio::task::JoinError;
 use tokio::time::Instant;
 
 use crate::error::EngineError;
-use crate::peer::handshake::HandshakeAttempt;
+use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::{UtpCommand, UtpEvent, UtpMux};
 use crate::peer::{PeerAddr, PeerConnectionId};
@@ -141,14 +141,19 @@ impl SessionActor {
             Some(hash) => hs.can_start_outbound((hash, addr)),
             None => hs.can_accept_peer(addr.ip(), true),
         };
-        if !ok {
+        let context = ok
+            .then(|| self.handshake_context())
+            .transpose()?
+            .filter(|c| {
+                plain_override != Some(true) || c.mode != EncryptionMode::EncryptionRequired
+            });
+        let Some(context) = context else {
             if let Some(id) = utp {
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
             }
             return Ok(false);
-        }
-        let context = self.handshake_context()?;
+        };
         let fut = async move {
             let transport = transport.await.map_err(|e| (e, None))?;
             context

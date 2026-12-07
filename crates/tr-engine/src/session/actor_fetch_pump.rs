@@ -121,7 +121,7 @@ impl SessionActor {
         let mut cancel = self.network.http_cancel.subscribe();
         self.work.spawn_reserved(&handle, async move {
             let mut pool = DnsProcPool::new(2);
-            let mut transferred = 0;
+            let (mut transferred, mut lazy_tls) = (0, None);
             let webseed = match &operation {
                 Operation::Webseed(task) => Some(task),
                 _ => None,
@@ -137,18 +137,30 @@ impl SessionActor {
                     transferred = webseed.map_or(0, WebseedTask::requested_bytes);
                     Err(crate::session::EngineHandleError::Closed.into())
                 },
-                result = job.run_op_tls(&mut pool, tls.as_ref(), kind, webseed, &mut transferred) => result,
+                result = job.run_op_lazy(
+                    &mut pool,
+                    tls.as_ref(),
+                    kind,
+                    webseed,
+                    &mut transferred,
+                    &mut lazy_tls,
+                ) => result,
             };
             if let Operation::Webseed(task) = &mut operation {
                 task.transferred = transferred;
             }
-            Completion::Http(Box::new(HttpDone { category, operation, result }))
+            Completion::Http(Box::new(HttpDone {
+                category,
+                operation,
+                result,
+                lazy_tls,
+            }))
         });
         self.network.http_in_flight.enter(category);
         true
     }
 
-    pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
+    pub(in crate::session::actor) fn next_webseed_work(&mut self) -> Option<HttpWork> {
         if self.inbox.state.blocks.used_bytes() >= self.wire_pool_ceiling() {
             return None;
         }
@@ -275,6 +287,10 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {
         self.network.http_in_flight.leave(done.category);
+        if let Some(tls) = done.lazy_tls {
+            self.network.tls.get_or_insert(tls);
+            self.network.http_in_flight.tls_err_until = None;
+        }
         self.apply_http_result(done.operation, done.result);
         self.pump_http();
     }

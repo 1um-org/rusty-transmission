@@ -56,7 +56,6 @@ impl SessionActor {
         self.promote_queued(now_unix);
         self.pulse_peer_bandwidth();
         self.dial_peers();
-        self.sync_default_trackers(now_unix);
         let (due, expired) = self.network.discovery.upkeep(now_unix, now.into_std());
         for outcome in expired {
             self.tracker_udp_result(outcome);

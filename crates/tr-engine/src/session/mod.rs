@@ -200,6 +200,7 @@ pub struct CloseReport {
     pub timed_out: bool,
     pub torrents_saved: usize,
     pub stats_saved: bool,
+    pub dht_saved: bool,
     pub portmap_unmapped: bool,
     pub disk_pool_drained: bool,
     pub dns_proc_dropped_queued: usize,

@@ -1,6 +1,6 @@
 //! URL, direct endpoint, and redirect policy for outbound HTTP requests.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use http::HeaderMap;
 use http::header::{AUTHORIZATION, COOKIE, REFERER};
@@ -53,13 +53,12 @@ pub struct AllowedUrl(Url);
 impl AllowedUrl {
     pub fn parse(input: &str) -> Result<Self, EngineError> {
         if !input.bytes().all(valid_url_byte) {
-            return Err(EngineError::InvalidUrl("invalid URL character".into()));
+            return Err(invalid_url("invalid URL character"));
         }
-        let url = Url::parse_endpoint(input)
-            .map_err(|error| EngineError::InvalidUrl(error.to_string()))?;
+        let url = Url::parse_endpoint(input).map_err(|e| invalid_url(e.to_string()))?;
         if !matches!(url.scheme.as_str(), "http" | "https") || !valid_authority(&url) {
-            return Err(EngineError::InvalidUrl(
-                "expected an HTTP(S) URL with a valid host and port".into(),
+            return Err(invalid_url(
+                "expected an HTTP(S) URL with a valid host and port",
             ));
         }
         Ok(Self(url))
@@ -100,7 +99,7 @@ fn valid_authority(url: &Url) -> bool {
     } else {
         url.host
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
+            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
     };
     let port_ok = url.authority.strip_prefix(&url.host).is_some_and(|tail| {
         tail.is_empty()
@@ -129,17 +128,11 @@ impl SsrfPolicy {
     ) -> Result<Self, EngineError> {
         let raw = env.var("TR_ALLOWED_REDIRECT_ORIGINS").unwrap_or_default();
         let mut redirect_origins = Vec::new();
-        for origin in raw
-            .split(',')
-            .map(str::trim)
-            .filter(|origin| !origin.is_empty())
-        {
+        for origin in raw.split(',').map(str::trim).filter(|o| !o.is_empty()) {
             let origin = AllowedUrl::parse(origin)?;
             let url = origin.as_url();
             if !matches!(url.path.as_str(), "" | "/") || url.full.contains(['?', '#']) {
-                return Err(EngineError::InvalidUrl(
-                    "redirect exception must be a bare origin".into(),
-                ));
+                return Err(invalid_url("redirect exception must be a bare origin"));
             }
             redirect_origins.push(origin);
         }
@@ -162,7 +155,7 @@ impl SsrfPolicy {
         }
         let raw = host
             .strip_prefix('[')
-            .and_then(|inner| inner.strip_suffix(']'))
+            .and_then(|s| s.strip_suffix(']'))
             .unwrap_or(host);
         if let Ok(ip) = raw.parse::<IpAddr>() {
             return self.check_ip(ip, None, false);
@@ -170,7 +163,8 @@ impl SsrfPolicy {
         let name = raw.trim_end_matches('.').to_ascii_lowercase();
         if name.is_empty()
             || name.parse::<IpAddr>().is_ok()
-            || is_blocked_proxy_name(&name)
+            || host_matches(&name, IMDS_EXACT, IMDS_SFX)
+            || (!self.allow_private && host_matches(&name, LOCAL_EXACT, LOCAL_SFX))
             || is_inet_aton_ipv4(&name)
         {
             return Err(blocked("proxy fetch targets a restricted host"));
@@ -203,21 +197,33 @@ impl SsrfPolicy {
     }
 
     fn origin_allowed(&self, to: &AllowedUrl) -> bool {
-        self.redirect_origins
-            .iter()
-            .any(|origin| origin.same_origin(to))
+        self.redirect_origins.iter().any(|o| o.same_origin(to))
     }
 
-    fn check_ip(
-        &self,
-        ip: IpAddr,
-        port: Option<u16>,
-        approved_origin: bool,
-    ) -> Result<(), EngineError> {
+    fn check_ip(&self, ip: IpAddr, port: Option<u16>, ok: bool) -> Result<(), EngineError> {
         if self.allow_any {
             return Ok(());
         }
         let ip = ip.to_canonical();
+        if let IpAddr::V6(v6) = ip {
+            let v4_from = |hi: u16, lo: u16| {
+                let ([a, b], [c, d]) = (hi.to_be_bytes(), lo.to_be_bytes());
+                self.check_ip(IpAddr::V4(Ipv4Addr::new(a, b, c, d)), port, ok)
+            };
+            match v6.segments() {
+                [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => v4_from(hi, lo)?,
+                [0x0064, 0xff9b, 0x0001, s3, s4, s5, hi, lo] => {
+                    if [s3, s4, s5] == [0; 3] {
+                        v4_from(hi, lo)?;
+                    }
+                    if !self.allow_private && !ok {
+                        return Err(blocked("fetch targets a private address"));
+                    }
+                }
+                [0, 0, 0, 0, 0, 0, hi, lo] if !(hi == 0 && lo <= 1) => v4_from(hi, lo)?,
+                _ => {}
+            }
+        }
         if (ip.is_loopback() || ip.is_unspecified()) && port == Some(self.rpc_port) {
             return Err(blocked("fetch targets the local RPC service"));
         }
@@ -231,32 +237,29 @@ impl SsrfPolicy {
                 "fetch targets a non-routable local or multicast address",
             ));
         }
-        if !self.allow_private
-            && !approved_origin
-            && (ip.is_loopback() || in_list(&PRIVATE_NETWORKS))
-        {
+        if !self.allow_private && !ok && (ip.is_loopback() || in_list(&PRIVATE_NETWORKS)) {
             return Err(blocked("fetch targets a private address"));
         }
         Ok(())
     }
 }
 
-fn is_blocked_proxy_name(host: &str) -> bool {
-    let exact = "localhost|localhost.localdomain|ip6-localhost|ip6-loopback|\
-        metadata|metadata.google.internal|metadata.goog|instance-data|\
-        instance-data.ec2.internal|metadata.tencentyun.com";
-    let suffixes = ".localhost|.localhost.localdomain|.metadata.google.internal|.metadata.goog";
-    exact.split('|').any(|name| host == name)
-        || suffixes.split('|').any(|suffix| host.ends_with(suffix))
+const IMDS_EXACT: &str = "metadata|metadata.google.internal|metadata.goog|\
+    instance-data|instance-data.ec2.internal|metadata.tencentyun.com";
+const IMDS_SFX: &str = ".metadata.google.internal|.metadata.goog";
+const LOCAL_EXACT: &str = "localhost|localhost.localdomain|ip6-localhost|ip6-loopback";
+const LOCAL_SFX: &str = ".localhost|.localhost.localdomain";
+
+fn host_matches(host: &str, exact: &str, sfx: &str) -> bool {
+    exact.split('|').any(|n| host == n) || sfx.split('|').any(|s| host.ends_with(s))
 }
 
 fn parse_aton_part(part: &str) -> Option<u32> {
     if let Some(hex) = part.strip_prefix("0x") {
-        return (!hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .then(|| u32::from_str_radix(hex, 16).ok())
-            .flatten();
+        return (!hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| u32::from_str_radix(hex, 16).ok())?;
     }
-    if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+    if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     if part.len() > 1 && part.starts_with('0') {
@@ -288,4 +291,8 @@ pub fn sanitize_fetch_headers(headers: &mut HeaderMap, redirected: bool) {
 
 fn blocked(reason: &str) -> EngineError {
     EngineError::PrivacyBlocked(reason.into())
+}
+
+fn invalid_url(msg: impl Into<String>) -> EngineError {
+    EngineError::InvalidUrl(msg.into())
 }

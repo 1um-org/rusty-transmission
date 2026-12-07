@@ -10,6 +10,7 @@ use tr_codec::crypto::Sha1Hasher;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
 use super::{VERIFY_SPAN_SIZE, VerifyThrottle};
+use crate::disk::cache::is_pad_path;
 use crate::disk::inout::read_at_all;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::prealloc::Preallocation;
@@ -60,6 +61,9 @@ impl VerifyTarget {
         path: &Path,
         wanted: &impl Fn(usize) -> bool,
     ) -> bool {
+        if is_pad_path(path) {
+            return false;
+        }
         let empty = self
             .file_pieces
             .byte_span_for_file(idx)
@@ -196,27 +200,32 @@ impl VerifyCursor {
             && let Ok(fidx) = u32::try_from(idx)
             && let Some(slice) = buf.get_mut(..to_read)
         {
-            let expected = span.end.saturating_sub(span.begin);
-            // `expected_len = u64::MAX` keeps read-only verify from ever truncating.
-            let request = OpenFileRequest {
-                root: &tgt.root,
-                path,
-                writable: false,
-                expected_len: u64::MAX,
-                preallocation: Preallocation::None,
-                profile: tgt.profile,
-            };
-            match open.get_or_open(tgt.torrent_id.0, fidx, request) {
-                Ok(fd)
-                    if fd.as_file().metadata().ok().is_some_and(|m| {
-                        m.nlink() > 0
-                            && m.len() <= expected
-                            && m.len() >= off.saturating_add(to_read as u64)
-                    }) && read_at_all(fd.as_file(), slice, off).is_ok() =>
-                {
-                    self.hasher.update(slice);
+            if is_pad_path(path) {
+                slice.fill(0);
+                self.hasher.update(slice);
+            } else {
+                let expected = span.end.saturating_sub(span.begin);
+                // `expected_len = u64::MAX` keeps read-only verify from ever truncating.
+                let request = OpenFileRequest {
+                    root: &tgt.root,
+                    path,
+                    writable: false,
+                    expected_len: u64::MAX,
+                    preallocation: Preallocation::None,
+                    profile: tgt.profile,
+                };
+                match open.get_or_open(tgt.torrent_id.0, fidx, request) {
+                    Ok(fd)
+                        if fd.as_file().metadata().ok().is_some_and(|m| {
+                            m.nlink() > 0
+                                && m.len() <= expected
+                                && m.len() >= off.saturating_add(to_read as u64)
+                        }) && read_at_all(fd.as_file(), slice, off).is_ok() =>
+                    {
+                        self.hasher.update(slice);
+                    }
+                    _ => self.piece_bad = true,
                 }
-                _ => self.piece_bad = true,
             }
         } else {
             self.piece_bad = true;

@@ -7,6 +7,7 @@ use nix::sys::stat::SFlag;
 use tr_codec::geometry::FilePieceMap;
 
 use crate::disk::ConfinedDir;
+use crate::disk::cache::is_pad_path;
 use crate::disk::prealloc::Preallocation;
 use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
@@ -128,7 +129,9 @@ fn missing_paths(spec_paths: &[PathBuf], missing_part: &[bool]) -> Vec<PathBuf> 
         .iter()
         .enumerate()
         .map(|(idx, p)| {
-            if missing_part.get(idx).copied().unwrap_or(false) {
+            if is_pad_path(p) {
+                PathBuf::new()
+            } else if missing_part.get(idx).copied().unwrap_or(false) {
                 with_part_suffix(p)
             } else {
                 p.clone()
@@ -200,6 +203,11 @@ fn probe_paths(
     let mut paths = Vec::with_capacity(spec_paths.len());
     let mut stamps = Vec::with_capacity(spec_paths.len());
     for (idx, p) in spec_paths.iter().enumerate() {
+        if is_pad_path(p) {
+            paths.push(PathBuf::new());
+            stamps.push(None);
+            continue;
+        }
         let miss = || {
             if missing_part.get(idx).copied().unwrap_or(false) {
                 with_part_suffix(p)

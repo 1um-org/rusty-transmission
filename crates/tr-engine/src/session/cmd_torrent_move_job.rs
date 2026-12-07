@@ -7,7 +7,7 @@ use bytes::Bytes;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
 use crate::disk::ConfinedDir;
-use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
+use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout, is_pad_path};
 use crate::disk::open_files::OpenFiles;
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateOutcome, RelocateRequest, relocate_files};
@@ -30,6 +30,7 @@ pub(in crate::session) struct MoveJob {
 pub(super) struct MoveWork {
     pub(super) download: Option<PathBuf>,
     pub(super) incomplete: Option<PathBuf>,
+    pub(super) is_done: bool,
     pub(super) paths: Vec<PathBuf>,
     pub(super) pieces: Option<FilePieceMap>,
     pub(super) preallocation: Preallocation,
@@ -71,23 +72,19 @@ impl MoveWork {
     fn relocate_once(&self, job: &MoveJob) -> MoveResult {
         let target = &self.ticket.journal.destination_root;
         let destination = open_or_create(job, target).map_err(|error| self.ticket.error(error))?;
-        let source = self
-            .find_source(job)
-            .map_err(|error| self.ticket.error(error))?;
+        let source = self.find_source(job).map_err(|e| self.ticket.error(e))?;
         let Some((base, dir)) = source else {
-            return Ok((
-                RelocateOutcome::Moved {
-                    files_moved: 0,
-                    cross_fs: false,
-                },
-                Vec::new(),
-            ));
+            let moved = RelocateOutcome::Moved {
+                files_moved: 0,
+                cross_fs: false,
+            };
+            return Ok((moved, Vec::new()));
         };
         self.flush_blocks(job, &dir)
-            .map_err(|error| self.ticket.error(error))?;
+            .map_err(|e| self.ticket.error(e))?;
         let paths = self
             .existing_paths(&dir, job.profile)
-            .map_err(|error| self.ticket.error(error))?;
+            .map_err(|e| self.ticket.error(e))?;
         let paths: Vec<_> = paths.into_iter().flatten().collect();
         let outcome = relocate_files(&RelocateRequest {
             info_hash: self.ticket.journal.info_hash,
@@ -110,7 +107,10 @@ impl MoveWork {
     ) -> Result<Vec<Option<PathBuf>>, EngineError> {
         self.paths
             .iter()
-            .map(|p| find_file(dir, p, profile).map_err(command_error))
+            .map(|p| match is_pad_path(p) {
+                true => Ok(None),
+                false => find_file(dir, p, profile).map_err(command_error),
+            })
             .collect()
     }
 
@@ -126,14 +126,11 @@ impl MoveWork {
             .existing_paths(dir, job.profile)?
             .into_iter()
             .zip(&self.paths)
-            .map(|(ex, p)| {
-                ex.unwrap_or_else(|| {
-                    if self.rename_partial {
-                        with_part_suffix(p)
-                    } else {
-                        p.clone()
-                    }
-                })
+            .map(|(ex, p)| match ex {
+                _ if is_pad_path(p) => PathBuf::new(),
+                Some(path) => path,
+                None if self.rename_partial => with_part_suffix(p),
+                None => p.clone(),
             })
             .collect();
         let id = self.ticket.id.0;
@@ -163,7 +160,7 @@ impl MoveWork {
         dir: &ConfinedDir,
         profile: PrivacyProfile,
     ) -> Result<bool, EngineError> {
-        for path in &self.paths {
+        for path in self.paths.iter().filter(|p| !is_pad_path(p)) {
             if find_file(dir, path, profile)
                 .map_err(command_error)?
                 .is_some()
@@ -175,8 +172,12 @@ impl MoveWork {
     }
 
     fn find_source(&self, job: &MoveJob) -> Result<Option<(&Path, ConfinedDir)>, EngineError> {
+        let [first, second] = match self.is_done {
+            true => [self.download.as_deref(), self.incomplete.as_deref()],
+            false => [self.incomplete.as_deref(), self.download.as_deref()],
+        };
         let mut fallback = None;
-        for path in [&self.incomplete, &self.download].into_iter().flatten() {
+        for path in [first, second].into_iter().flatten() {
             if job.profile.is_strict() {
                 job.roots.validate(path)?;
             }
@@ -186,15 +187,13 @@ impl MoveWork {
             if self.has_any_file(&dir, job.profile)? {
                 return Ok(Some((path, dir)));
             }
-            if self.incomplete.as_ref() == Some(path) || self.incomplete.is_none() {
-                fallback = Some((path.as_path(), dir));
+            if first == Some(path) || first.is_none() {
+                fallback = Some((path, dir));
             }
         }
         if fallback.is_none() && !self.blocks.is_empty() {
-            let base = self
-                .incomplete
-                .as_deref()
-                .or(self.download.as_deref())
+            let base = first
+                .or(second)
                 .ok_or_else(|| io::Error::other("cached move has no source root"))?;
             fallback = Some((base, open_or_create(job, base)?));
         }
@@ -253,6 +252,7 @@ pub(super) fn stamp_written_files(
                 ready
                     .paths
                     .get(idx)
+                    .filter(|p| !is_pad_path(p))
                     .and_then(|p| stat_stamp(root, p, profile))
             })
     };

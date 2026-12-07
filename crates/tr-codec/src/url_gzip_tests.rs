@@ -171,7 +171,7 @@ fn tracker_log_name_redaction_and_diff29() {
 
 #[test]
 fn gzip_crc32_headers_caps_and_errors() -> Result<(), String> {
-    assert_eq!((MAX_HTTP_BODY, MAX_BLOCKLIST_BODY), (64 << 20, 32 << 20));
+    assert_eq!((MAX_HTTP_BODY, MAX_BLOCKLIST_BODY), (64 << 20, 256 << 20));
     assert_eq!(
         (crc32_ieee(b"123456789"), crc32_ieee(b"")),
         (0xCBF4_3926, 0)

@@ -13,7 +13,7 @@ pub use mux::Mux;
 
 use std::io;
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use tokio::sync::mpsc;
@@ -133,6 +133,16 @@ pub trait UtpMux {
     }
 }
 
+const RNG_WARN_INTERVAL: Duration = Duration::from_secs(60);
+
+pub(crate) fn should_warn_rng(now: Instant, last: &mut Option<Instant>) -> bool {
+    if last.is_some_and(|prev| now.saturating_duration_since(prev) < RNG_WARN_INTERVAL) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
 /// Draw a fresh delay for each single-shot tick.
 pub fn next_tick_delay(rng: &mut RngMode) -> io::Result<Duration> {
     Ok(jittered_tick_delay(
@@ -149,11 +159,39 @@ pub(crate) fn jittered_tick_delay(
     span: u64,
     fallback: Duration,
 ) -> Duration {
+    let mut once = None;
+    jittered_tick_delay_limited(draw, base, span, fallback, &mut once)
+}
+
+pub(crate) fn jittered_tick_delay_limited(
+    draw: io::Result<u64>,
+    base: Duration,
+    span: u64,
+    fallback: Duration,
+    last_warn: &mut Option<Instant>,
+) -> Duration {
     match draw {
         Ok(value) => base + Duration::from_millis(value % span.max(1)),
         Err(error) => {
-            log::warn!("uTP tick RNG failed; falling back to default delay: {error}");
+            if should_warn_rng(Instant::now(), last_warn) {
+                log::warn!("uTP tick RNG failed; falling back to default delay: {error}");
+            }
             fallback
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn rng_fallback_warning_is_rate_limited_to_60s_window() {
+    let t0 = Instant::now();
+    let mut last = None;
+    assert!(should_warn_rng(t0, &mut last));
+    assert!(!should_warn_rng(t0, &mut last));
+    assert!(!should_warn_rng(t0 + Duration::from_secs(1), &mut last));
+    assert!(!should_warn_rng(t0 + Duration::from_secs(59), &mut last));
+    assert!(should_warn_rng(t0 + Duration::from_secs(60), &mut last));
+    assert!(!should_warn_rng(t0 + Duration::from_secs(60), &mut last));
+    assert!(!should_warn_rng(t0 + Duration::from_secs(119), &mut last));
+    assert!(should_warn_rng(t0 + Duration::from_secs(120), &mut last));
 }

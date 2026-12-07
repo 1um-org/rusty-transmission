@@ -20,10 +20,11 @@ use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::http_pool::KeepAlive;
 use crate::net::ip_cache::IpCache;
+use crate::net::tls::SharedTlsConfig;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
 use crate::peer::utp::Mux;
 use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind};
-use crate::seams::PrivacyProfile;
+use crate::seams::{EnvMode, PrivacyProfile};
 use crate::session::listeners::UdpIngress;
 use crate::spawner::DnsProcPool;
 
@@ -197,6 +198,30 @@ pub async fn run_webseed_batch(
     now_unix: i64,
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
+    let ctx = (cookies, profile, now_unix);
+    run_webseed_batch_inner(client, dns, task, ctx, None, charged_bytes).await
+}
+
+pub async fn run_webseed_batch_lazy(
+    client: &HttpClient<'_>,
+    dns: &mut DnsProcPool,
+    task: &WebseedTask,
+    ctx: (&[CookieEntry], PrivacyProfile, i64),
+    lazy_tls: (&EnvMode, &mut Option<SharedTlsConfig>),
+    charged_bytes: &mut u64,
+) -> Result<(Vec<u8>, u64), WebseedBatchError> {
+    run_webseed_batch_inner(client, dns, task, ctx, Some(lazy_tls), charged_bytes).await
+}
+
+async fn run_webseed_batch_inner(
+    client: &HttpClient<'_>,
+    dns: &mut DnsProcPool,
+    task: &WebseedTask,
+    ctx: (&[CookieEntry], PrivacyProfile, i64),
+    mut lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+    charged_bytes: &mut u64,
+) -> Result<(Vec<u8>, u64), WebseedBatchError> {
+    let (cookies, profile, now_unix) = ctx;
     *charged_bytes = 0;
     let seed =
         Webseed::new(WebseedKind::Bep19GetRight, &task.url).map_err(|error| WebseedBatchError {
@@ -214,15 +239,14 @@ pub async fn run_webseed_batch(
     let mut idle = KeepAlive::default();
     let mut out = Vec::new();
     for &(idx, req) in &task.blocks {
+        let lazy = lazy_tls.as_mut().map(|(env, slot)| {
+            let env: &EnvMode = env;
+            let slot: &mut Option<SharedTlsConfig> = slot;
+            (env, slot)
+        });
+        let spans = (task.file_spans.as_slice(), task.multi_file);
         let data = match fetcher
-            .fetch_block_accounted_keepalive(
-                &mut idle,
-                task.geometry,
-                &task.layout,
-                &task.files,
-                req,
-                charged_bytes,
-            )
+            .fetch_block_spans_keepalive(&mut idle, task.geometry, spans, req, lazy, charged_bytes)
             .await
         {
             Ok(data) => data,

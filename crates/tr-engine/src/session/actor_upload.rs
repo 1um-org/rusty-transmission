@@ -83,13 +83,15 @@ impl SessionActor {
             if submitted.is_err() {
                 for (peer, torrent, req, frame_len) in rollback.into_iter().rev() {
                     self.work.sub_upload_inflight(peer, frame_len);
-                    self.work.upload_queue.push_front((peer, torrent, req));
+                    self.work.push_upload_front((peer, torrent, req));
                 }
                 break;
             }
             self.work.upload_active += 1;
         }
-        self.work.upload_queue.extend(deferred);
+        for item in deferred {
+            self.work.push_upload_back(item);
+        }
     }
 
     fn drain_upload_batch(
@@ -106,7 +108,7 @@ impl SessionActor {
             if avail < 14 {
                 break;
             }
-            let Some((peer, torrent, req)) = self.work.upload_queue.pop_front() else {
+            let Some((peer, torrent, req)) = self.work.pop_upload() else {
                 break;
             };
             let book = &self.network.book;

@@ -195,7 +195,8 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
 - **Container seed hardening:** Fresh `entrypoint` seed writes `settings.json` (`0o600`) with
   `rpc-host-whitelist-enabled: true` (blocking DNS rebinding), `rpc-bind-address: "127.0.0.1"` under `VpnStrict`
   (`"0.0.0.0"` under `UpstreamCompat`, logging a startup warning if RPC authentication is disabled), and creates
-  `/downloads/{complete,incomplete}` when writable.
+  `/downloads/{complete,incomplete}` when writable. Non-loopback requests with auth disabled need a matching
+  `rpc-host-whitelist` entry (HTTP `421` otherwise) or `rpc-authentication-required: true`.
 
 ---
 

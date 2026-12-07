@@ -8,11 +8,11 @@ use nix::fcntl::OFlag;
 use nix::sys::stat::SFlag;
 use tr_codec::metainfo::is_subpath_sanitized;
 
-use super::state::TorrentEntry;
-use crate::disk::{ConfinedDir, FileOpenOptions};
-use crate::error::{EngineError, TorrentError};
+use super::Torrent;
+use super::state::{TorrentEntry, is_done};
+use crate::disk::{ConfinedDir, FileOpenOptions, cache::is_pad_path};
+use crate::error::{EngineError, TorrentError, TorrentError::InvalidArgument};
 use crate::seams::PrivacyProfile;
-use TorrentError::InvalidArgument;
 
 pub const PART_SUFFIX: &str = ".part";
 type Outcome<T> = Result<T, TorrentError>;
@@ -32,6 +32,9 @@ fn optional<T>(result: Result<T, EngineError>) -> Outcome<Option<T>> {
 }
 
 pub fn find_file(root: &ConfinedDir, path: &Path, p: PrivacyProfile) -> Outcome<Option<PathBuf>> {
+    if is_pad_path(path) {
+        return Ok(None);
+    }
     let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
     for candidate in [path.to_path_buf(), with_part_suffix(path)] {
         if optional(root.open_file(&candidate, opts, p))?.is_some() {
@@ -41,18 +44,25 @@ pub fn find_file(root: &ConfinedDir, path: &Path, p: PrivacyProfile) -> Outcome<
     Ok(None)
 }
 
-/// Searches the incomplete directory before the download directory for this file.
+pub fn probe_dirs(entry: &TorrentEntry) -> [Option<&str>; 2] {
+    let r = &entry.resume;
+    let dl = r.download_dir.as_deref().filter(|s| !s.is_empty());
+    let inc = r.incomplete_dir.as_deref().filter(|s| !s.is_empty());
+    if is_done(entry) { [dl, inc] } else { [inc, dl] }
+}
+
+/// Searches active storage directories in state-aware order (`dl` first when done, else `inc`).
 pub fn find_torrent_file(
     entry: &TorrentEntry,
     index: usize,
     profile: PrivacyProfile,
 ) -> Outcome<Option<(PathBuf, PathBuf)>> {
-    let Some(file) = file_subpath(entry, index) else {
+    let Some(file) = file_subpath(entry, index).filter(|_| !is_pad_file(&entry.torrent, index))
+    else {
         return Ok(None);
     };
-    for base in [&entry.resume.incomplete_dir, &entry.resume.download_dir] {
-        if let Some(base) = base.as_deref().filter(|p| !p.is_empty())
-            && let Some(root) = optional(ConfinedDir::open_root(base, profile))?
+    for base in probe_dirs(entry).into_iter().flatten() {
+        if let Some(root) = optional(ConfinedDir::open_root(base, profile))?
             && let Some(path) = find_file(&root, Path::new(file), profile)?
         {
             return Ok(Some((base.into(), path)));
@@ -65,12 +75,8 @@ pub fn refresh_current_dir(
     entry: &TorrentEntry,
     profile: PrivacyProfile,
 ) -> Outcome<Option<PathBuf>> {
-    let inc = entry
-        .resume
-        .incomplete_dir
-        .as_deref()
-        .filter(|p| !p.is_empty());
-    if inc.is_some() {
+    let [first, second] = probe_dirs(entry);
+    if first.is_some() && second.is_some() {
         // Sparse torrents may lack file 0; any existing file identifies the live directory.
         for index in 0..file_count(entry) {
             if let Some((base, _)) = find_torrent_file(entry, index, profile)? {
@@ -78,9 +84,7 @@ pub fn refresh_current_dir(
             }
         }
     }
-    Ok(inc
-        .or(entry.resume.download_dir.as_deref())
-        .map(PathBuf::from))
+    Ok(first.or(second).map(PathBuf::from))
 }
 
 pub fn file_subpath(entry: &TorrentEntry, index: usize) -> Option<&str> {
@@ -88,7 +92,10 @@ pub fn file_subpath(entry: &TorrentEntry, index: usize) -> Option<&str> {
     let custom = entry.resume.filenames.get(index).filter(|p| !p.is_empty());
     Some(custom.map_or(&file.path, String::as_str))
 }
-
+pub fn is_pad_file(t: &Torrent, i: usize) -> bool {
+    let files = t.metainfo.as_ref().map(|m| m.files.as_slice());
+    files.and_then(|f| f.get(i)).is_some_and(|f| f.is_pad)
+}
 pub fn file_wanted(entry: &TorrentEntry, index: usize) -> bool {
     !entry.resume.dnd.get(index).copied().unwrap_or(false)
 }
@@ -121,9 +128,8 @@ pub fn rename_path(
         validate_relative(old, true)?;
         validate_relative(new_name, false)?;
         let new_p = old_p.with_file_name(new_name);
-        let mut names: Vec<_> = (0..count)
-            .filter_map(|i| file_subpath(entry, i).map(str::to_owned))
-            .collect();
+        let sub = |i| file_subpath(entry, i).map(str::to_owned);
+        let mut names: Vec<_> = (0..count).filter_map(sub).collect();
         let has = |p: &Path| names.iter().filter(|n| Path::new(n).starts_with(p)).count();
         let affected = has(old_p);
         if affected == 0 {
@@ -143,10 +149,9 @@ pub fn rename_path(
         }
         for name in &mut names {
             if let Ok(sfx) = Path::new(name).strip_prefix(old_p) {
-                let p = if sfx.as_os_str().is_empty() {
-                    new_p.clone()
-                } else {
-                    new_p.join(sfx)
+                let p = match sfx.as_os_str().is_empty() {
+                    true => new_p.clone(),
+                    false => new_p.join(sfx),
                 };
                 *name = p.to_str().ok_or_else(|| bad_path(&p))?.to_owned();
             }
@@ -157,10 +162,9 @@ pub fn rename_path(
         }
         Ok(true)
     })();
-    if result.is_ok() {
-        entry.mark_edited(now);
-    } else {
-        entry.torrent.mark_changed(now);
+    match &result {
+        Ok(_) => entry.mark_edited(now),
+        Err(_) => entry.torrent.mark_changed(now),
     }
     result
 }
@@ -199,10 +203,8 @@ fn rename_entry(dir: &ConfinedDir, old: &OsStr, new: &str, profile: PrivacyProfi
 }
 
 fn validate_relative(text: &str, allow_slash: bool) -> Outcome<()> {
-    let ok = (allow_slash || !text.contains('/'))
-        && text
-            .split('/')
-            .all(|s| !s.is_empty() && !s.contains('\0') && is_subpath_sanitized(s, true));
+    let seg = |s: &str| !s.is_empty() && !s.contains('\0') && is_subpath_sanitized(s, true);
+    let ok = (allow_slash || !text.contains('/')) && text.split('/').all(seg);
     ok.then_some(()).ok_or_else(|| bad_path(Path::new(text)))
 }
 
@@ -216,7 +218,6 @@ fn file_count(entry: &TorrentEntry) -> usize {
 pub fn set_files_wanted(entry: &mut TorrentEntry, files: &[usize], wanted: bool) -> Outcome<bool> {
     update_file_resume(entry, files, !wanted, false, |e| &mut e.resume.dnd)
 }
-
 pub fn set_file_priorities(entry: &mut TorrentEntry, files: &[usize], prio: i8) -> Outcome<bool> {
     if !(-1..=1).contains(&prio) {
         return Err(InvalidArgument(format!("invalid file priority {prio}")));
@@ -241,8 +242,7 @@ fn update_file_resume<T: Copy + PartialEq>(
         if let Some(slot) = vec.get_mut(file)
             && *slot != val
         {
-            *slot = val;
-            changed = true;
+            (*slot, changed) = (val, true);
         }
     }
     if changed {
@@ -254,8 +254,8 @@ fn update_file_resume<T: Copy + PartialEq>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::torrent::TorrentId;
     use crate::torrent::torrent_core_tests::{TempDir, TestResult, meta};
-    use crate::torrent::{Torrent, TorrentId};
     use std::fs;
     const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
 

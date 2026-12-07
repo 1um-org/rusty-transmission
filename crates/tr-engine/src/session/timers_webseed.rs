@@ -6,7 +6,7 @@ use std::time::Instant as StdInstant;
 
 use crate::bandwidth::WebseedReservation;
 use crate::peer::BlockRequest;
-use crate::peer::webseed::Webseed;
+use crate::peer::webseed::{Webseed, WebseedFileSpan};
 use crate::session::mediators::WebseedTask;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
@@ -224,6 +224,38 @@ impl WebseedState {
             blocks: blocks.iter().map(|(b, _)| *b).collect(),
             reservation: None,
         });
+        let mut file_indices = Vec::new();
+        for &(_, req) in &blocks {
+            let mut off = geometry.piece_loc(req.piece, req.offset, 0).byte;
+            let end = off.saturating_add(u64::from(req.length));
+            while off < end {
+                let Some((idx, _)) = layout.file_offset(off) else {
+                    break;
+                };
+                let Some(span) = layout.byte_span_for_file(idx).filter(|s| s.end > off) else {
+                    break;
+                };
+                file_indices.push(idx);
+                off = span.end;
+            }
+        }
+        file_indices.sort_unstable();
+        file_indices.dedup();
+        let file_spans: Vec<WebseedFileSpan> = file_indices
+            .into_iter()
+            .filter_map(|idx| {
+                let file = meta.files.get(idx)?;
+                let span = layout
+                    .byte_span_for_file(idx)
+                    .filter(|s| s.end - s.begin == file.length)?;
+                Some(WebseedFileSpan {
+                    begin: span.begin,
+                    end: span.end,
+                    path: file.path.clone(),
+                    is_pad: file.is_pad,
+                })
+            })
+            .collect();
         *self.active.entry(id).or_default() += 1;
         Some(WebseedTask {
             task_id,
@@ -232,8 +264,8 @@ impl WebseedState {
             url,
             ticket,
             geometry,
-            layout: layout.clone(),
-            files: meta.files.clone(),
+            multi_file: meta.files.len() > 1,
+            file_spans,
             blocks,
             transferred: 0,
             now_unix: None,

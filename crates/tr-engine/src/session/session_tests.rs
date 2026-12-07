@@ -244,6 +244,6 @@ async fn discovery_toggles_do_not_rebind_live_port() -> TestResult {
         );
     }
     let (report, _lock) = engine.close(std::time::Duration::from_secs(2)).await;
-    assert!(!report.timed_out);
+    assert!(!report.timed_out && !report.dht_saved);
     Ok(())
 }

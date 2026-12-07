@@ -15,7 +15,7 @@ use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::EngineConfig;
 use crate::torrent::state::{TorrentEntry, file_backing, record_file_stamp};
-use crate::torrent::storage_loc::file_subpath;
+use crate::torrent::storage_loc::{file_subpath, probe_dirs};
 
 use super::init_stat::{DiskFile, RootCache, probe_file};
 
@@ -148,7 +148,6 @@ pub(super) fn invalidate_stale_files(
     entry: &mut TorrentEntry,
     profile: PrivacyProfile,
     roots: &mut RootCache,
-    had_history: bool,
 ) -> StaleCheck {
     let (Some(meta), Some(map)) = (&entry.torrent.metainfo, &entry.torrent.file_pieces) else {
         return StaleCheck::Clean;
@@ -160,13 +159,13 @@ pub(super) fn invalidate_stale_files(
     {
         return StaleCheck::Clean;
     }
-    let dirs: Vec<&str> = [&entry.resume.incomplete_dir, &entry.resume.download_dir]
-        .into_iter()
-        .filter_map(|d| d.as_deref().filter(|s| !s.is_empty()))
-        .collect();
+    let dirs: Vec<&str> = probe_dirs(entry).into_iter().flatten().collect();
     let (mut stale, mut stamps) = (Vec::new(), Vec::new());
     let (mut backed, mut found, mut any_transient) = (0usize, 0usize, false);
     for (index, file) in meta.files.iter().enumerate() {
+        if file.is_pad {
+            continue;
+        }
         let (Some(span), Some(bytes)) = (
             map.piece_span_for_file(index),
             map.byte_span_for_file(index),
@@ -207,13 +206,7 @@ pub(super) fn invalidate_stale_files(
         }
     }
     if backed > 0 && found == 0 && !any_transient {
-        let all_roots_absent = dirs.is_empty()
-            || dirs
-                .iter()
-                .all(|d| ConfinedDir::open_root(d, profile).is_err());
-        if all_roots_absent || had_history {
-            return StaleCheck::NoData;
-        }
+        return StaleCheck::NoData;
     }
     for (index, stamp) in stamps {
         record_file_stamp(entry, index, stamp);

@@ -198,7 +198,7 @@ fn peerguardian_colons_comments_emule_zero_pad_and_latin1() {
 
 #[test]
 fn gzip_multi_member_cap_and_corrupt_rejection() {
-    assert_eq!(MAX_BLOCKLIST_BODY, 32 * 1024 * 1024);
+    assert_eq!(MAX_BLOCKLIST_BODY, 256 * 1024 * 1024);
 
     let m1 = encode(b"one:10.0.0.1-10.0.0.2\n");
     let m2 = encode(b"two:10.0.0.5-10.0.0.6\n");

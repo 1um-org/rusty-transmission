@@ -4,9 +4,10 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use nix::dir::Dir;
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
-use nix::sys::stat::{Mode, fchmod, fstat};
+use nix::sys::stat::{Mode, SFlag, fchmod, fstat};
 use tr_codec::json::state_files::parse_object;
 
 use super::confined_fs::{ConfinedDir, FileIdentity, io_error, optional, read_existing};
@@ -38,13 +39,64 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
     !bytes.is_empty() && parse_object(bytes).is_ok()
 }
 
-pub(super) fn sweep(dir: &ConfinedDir) -> Res {
+pub fn is_staged_temp(name: &str) -> bool {
+    let Some((rest, hex)) = name.strip_suffix(".tmp").and_then(|s| s.rsplit_once('.')) else {
+        return false;
+    };
+    let Some((base, pid)) = rest.rsplit_once('.') else {
+        return false;
+    };
+    !base.is_empty()
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && hex.len() == 16
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn sweep_stale_temps(dir: &ConfinedDir) -> Res {
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC;
+    let mut entries = Dir::openat(dir, ".", flags, Mode::empty()).map_err(io_error)?;
+    let mut stale = Vec::new();
+    for entry in entries.iter() {
+        let entry = entry.map_err(io_error)?;
+        if entry.file_name().to_str().is_ok_and(is_staged_temp) {
+            stale.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    drop(entries);
+    let mut changed = false;
+    for name in stale {
+        let is_reg = match optional(dir.stat_entry(&name, false)) {
+            Ok(Some(st)) => SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFREG,
+            Ok(None) | Err(EngineError::PathEscape(_)) => false,
+            Err(err) => return Err(err),
+        };
+        if is_reg {
+            changed |= optional(dir.unlink(&name))?.is_some();
+        }
+    }
+    if changed {
+        dir.sync_dir()?;
+    }
+    Ok(())
+}
+
+pub(super) fn sweep_legacy(dir: &ConfinedDir) -> Res {
     let mut changed = false;
     for name in [BACKUP, "settings.json.tmp", "settings.json.bak.tmp"] {
         changed |= optional(dir.unlink(name))?.is_some();
     }
     if changed {
         dir.sync_dir()?;
+    }
+    Ok(())
+}
+
+pub(super) fn sweep(dir: &ConfinedDir, profile: PrivacyProfile) -> Res {
+    sweep_legacy(dir)?;
+    sweep_stale_temps(dir)?;
+    if let Some(resume) = optional(dir.open_subdir("resume", profile))? {
+        sweep_stale_temps(&resume)?;
     }
     Ok(())
 }
@@ -81,7 +133,7 @@ pub(super) fn recover_settings_backup(
     let dir = locked_dir(path, lock, p)?;
     let settings = read_existing(&dir, SETTINGS, p, OFlag::O_RDONLY)?;
     if settings.as_ref().is_some_and(|(_, bytes)| valid(bytes)) {
-        sweep(&dir)?;
+        sweep(&dir, p)?;
         return Ok(SettingsRecovery::Valid);
     }
     if let Some((backup, bytes)) = read_existing(&dir, BACKUP, p, OFlag::O_NOFOLLOW)? {
@@ -96,13 +148,13 @@ pub(super) fn recover_settings_backup(
             dir.rename_within(BACKUP, SETTINGS)?;
             dir.sync_dir()?;
         }
-        sweep(&dir)?;
+        sweep(&dir, p)?;
         return Ok(SettingsRecovery::RestoredFromBackup);
     }
     if settings.is_some_and(|(_, bytes)| !bytes.is_empty()) {
         return Err(EngineError::ConfigCorrupt);
     }
-    sweep(&dir)?;
+    sweep(&dir, p)?;
     Ok(SettingsRecovery::NeedsSeed)
 }
 
@@ -112,9 +164,11 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use super::is_staged_temp;
     use crate::disk::ConfinedDir;
     use crate::disk::lock::{
-        acquire_config_lock, stage, write_settings_atomic_with_ebusy_sim, write_state_sync_file,
+        SettingsRecovery, acquire_config_lock, recover_settings_backup, stage,
+        write_settings_atomic_with_ebusy_sim, write_state_sync_file,
     };
     use crate::error::EngineError;
     use crate::seams::PrivacyProfile;
@@ -207,6 +261,34 @@ mod tests {
         );
         // Only `lock` and `settings.json` remain — no leaked unique `.tmp`.
         assert_eq!(fs::read_dir(&tmp.0)?.count(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn boot_recovery_sweeps_unique_staged_temps_in_config_and_resume() -> TestResult {
+        let bads = ".12345.0123456789abcdef.tmp|a.12x.0123456789abcdef.tmp|\
+            a.123.0123456789abcde.tmp|unrelated.tmp";
+        assert!(bads.split('|').all(|n| !is_staged_temp(n)));
+        let tmp = TempDir::new("boot-sweep")?;
+        let lock = acquire_config_lock(&tmp.0)?;
+        let resume = tmp.0.join("resume");
+        fs::create_dir(&resume)?;
+        fs::write(tmp.0.join("settings.json"), br#"{"rpc_port":9091}"#)?;
+        fs::write(tmp.0.join("settings.json.12345.0123456789abcdef.tmp"), b"x")?;
+        fs::write(tmp.0.join("unrelated.tmp"), b"keep")?;
+        fs::write(resume.join("abcd.resume"), b"real")?;
+        fs::write(resume.join("abcd.resume.12345.fedcba9876543210.tmp"), b"y")?;
+        fs::write(resume.join("state.resume.tmp"), b"keep-r")?;
+        assert_eq!(
+            recover_settings_backup(&tmp.0, &lock, PrivacyProfile::VpnStrict)?,
+            SettingsRecovery::Valid
+        );
+        let cfg_tmp = tmp.0.join("settings.json.12345.0123456789abcdef.tmp");
+        let res_tmp = resume.join("abcd.resume.12345.fedcba9876543210.tmp");
+        assert!(!cfg_tmp.exists() && !res_tmp.exists());
+        assert_eq!(fs::read(tmp.0.join("unrelated.tmp"))?, b"keep");
+        assert_eq!(fs::read(resume.join("abcd.resume"))?, b"real");
+        assert_eq!(fs::read(resume.join("state.resume.tmp"))?, b"keep-r");
         Ok(())
     }
 }

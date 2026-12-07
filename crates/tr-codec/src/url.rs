@@ -111,12 +111,10 @@ impl Url {
             .get(..8)
             .is_some_and(|p| p.eq_ignore_ascii_case("magnet:?"))
         {
-            let tail = url.get(8..).unwrap_or_default();
-            let (query, fragment) = tail.split_once('#').unwrap_or((tail, ""));
             return Ok(Self {
                 scheme: "magnet".into(),
-                query: query.into(),
-                fragment: fragment.into(),
+                query: url.get(8..).unwrap_or_default().into(),
+                fragment: String::new(),
                 full,
                 ..Self::default()
             });

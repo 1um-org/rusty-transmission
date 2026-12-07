@@ -125,16 +125,7 @@ async fn finish_layout_err_stops_torrent_and_queues_stopped_announce() -> TestRe
 #[tokio::test(flavor = "current_thread")]
 async fn default_trackers_overlay_skips_private_and_magnets() -> TestResult {
     let (mut actor, dir) = actor(&ManualClock::new(200_012_000))?;
-    actor
-        .inbox
-        .config
-        .raw_settings
-        .as_object_mut()
-        .ok_or("settings")?
-        .insert(
-            "default_trackers".into(),
-            Value::from("http://def.example/announce"),
-        );
+    actor.network.discovery.announcer = crate::discovery::announcer::Announcer::new(false);
     let dl = dir.0.join("downloads").to_string_lossy().into_owned();
     let (mut pub_m, mut priv_m) = (meta(33, &[16_384], 16_384), meta(34, &[16_384], 16_384));
     pub_m.announce_list = AnnounceList::from_tiers(&[vec!["http://pub.example/announce".into()]]);
@@ -166,11 +157,22 @@ async fn default_trackers_overlay_skips_private_and_magnets() -> TestResult {
             ..MagnetMetainfo::default()
         },
     );
+    actor.register_torrents();
 
-    actor.sync_default_trackers(100);
-    let urls = |h| -> Vec<String> {
-        actor
-            .network
+    // Direct mutation + maintenance() must NOT call sync_default_trackers.
+    actor
+        .inbox
+        .config
+        .raw_settings
+        .as_object_mut()
+        .ok_or("settings")?
+        .insert(
+            "default_trackers".into(),
+            Value::from("http://stale.example/announce"),
+        );
+    actor.maintenance(tokio::time::Instant::now())?;
+    let urls = |a: &crate::session::actor::SessionActor, h| -> Vec<String> {
+        a.network
             .discovery
             .announcer
             .tracker_stats(h)
@@ -178,11 +180,27 @@ async fn default_trackers_overlay_skips_private_and_magnets() -> TestResult {
             .map(|s| s.announce_url)
             .collect()
     };
-    let pub_urls = urls(pub_h);
+    assert_eq!(urls(&actor, pub_h), vec!["http://pub.example/announce"]);
+
+    // Changing default_trackers via apply_settings syncs public torrents only.
+    let mut raw = actor.inbox.config.raw_settings.clone();
+    raw.as_object_mut().ok_or("settings")?.insert(
+        "default_trackers".into(),
+        Value::from("http://def.example/announce"),
+    );
+    actor
+        .apply_settings(crate::session::settings::SettingsChange {
+            raw,
+            rebind: false,
+            network_flags_changed: false,
+        })
+        .await?;
+    let pub_urls = urls(&actor, pub_h);
     assert!(pub_urls.contains(&"http://pub.example/announce".to_owned()));
     assert!(pub_urls.contains(&"http://def.example/announce".to_owned()));
-    assert_eq!(urls(priv_h), vec!["http://priv.example/announce"]);
-    assert_eq!(urls(mag_h), vec!["http://mag.example/announce"]);
+    assert!(!pub_urls.contains(&"http://stale.example/announce".to_owned()));
+    assert_eq!(urls(&actor, priv_h), vec!["http://priv.example/announce"]);
+    assert_eq!(urls(&actor, mag_h), vec!["http://mag.example/announce"]);
     Ok(())
 }
 

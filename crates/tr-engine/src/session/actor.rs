@@ -127,7 +127,13 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = &mut self.inbox.close => break,
-                () = &mut timer => self.on_timer(),
+                () = &mut timer => {
+                    let res = self.on_timer();
+                    if res.is_ok() {
+                        self.maybe_retry_rebind().await;
+                    }
+                    res
+                }
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
                     self.on_command(command).await;

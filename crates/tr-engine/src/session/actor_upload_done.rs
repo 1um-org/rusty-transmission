@@ -38,17 +38,13 @@ impl SessionActor {
         torrent: TorrentId,
         request: BlockRequest,
     ) {
-        let peer_queued = self
-            .work
-            .upload_queue
-            .iter()
-            .filter(|(p, ..)| *p == peer)
-            .count();
-        if self.work.upload_queue.len() >= UPLOAD_GLOBAL_CAP || peer_queued >= UPLOAD_QUEUE_CAP {
+        if self.work.upload_queue.len() >= UPLOAD_GLOBAL_CAP
+            || self.work.peer_upload_queued(peer) >= UPLOAD_QUEUE_CAP
+        {
             self.reject_upload_request(peer, request);
             return;
         }
-        self.work.upload_queue.push_back((peer, torrent, request));
+        self.work.push_upload_back((peer, torrent, request));
         self.pump_uploads();
     }
 
@@ -117,7 +113,7 @@ impl SessionActor {
         if queued.is_err() || gone {
             self.disconnect(peer);
         } else if held && self.work.upload_queue.len() < UPLOAD_GLOBAL_CAP {
-            self.work.upload_queue.push_front((peer, id, req));
+            self.work.push_upload_front((peer, id, req));
         } else if held {
             self.reject_upload_request(peer, req);
         }
@@ -228,12 +224,13 @@ mod tests {
         expect_reject(&mut srv, 0).await?;
 
         // 2. Global upload cap sends FextReject without disconnecting healthy peer.
+        let other = PeerConnectionId(999);
         for i in 0..UPLOAD_GLOBAL_CAP {
             actor
                 .work
-                .upload_queue
-                .push_back((PeerConnectionId(999), tid, req_at((i % 4) as u32)));
+                .push_upload_back((other, tid, req_at((i % 4) as u32)));
         }
+        assert_eq!(actor.work.peer_upload_queued(other), UPLOAD_GLOBAL_CAP);
         actor.read_upload(pid, tid, req_at(1));
         assert!(
             actor
@@ -245,10 +242,12 @@ mod tests {
         expect_reject(&mut srv, 1).await?;
 
         // 3. Per-peer upload queue cap sends FextReject without disconnecting peer.
-        actor.work.upload_queue.clear();
+        actor.work.clear_peer_upload_queue(other);
+        assert_eq!(actor.work.peer_upload_queued(other), 0);
         for _ in 0..UPLOAD_QUEUE_CAP {
-            actor.work.upload_queue.push_back((pid, tid, req_at(3)));
+            actor.work.push_upload_back((pid, tid, req_at(3)));
         }
+        assert_eq!(actor.work.peer_upload_queued(pid), UPLOAD_QUEUE_CAP);
         actor.read_upload(pid, tid, req_at(2));
         assert!(
             actor
@@ -283,6 +282,8 @@ mod tests {
         ));
         expect_reject(&mut srv, 3).await?;
         actor.disconnect(pid);
+        assert_eq!(actor.work.peer_upload_queued(pid), 0);
+        assert!(actor.work.upload_queued.is_empty());
         actor.work.tasks.shutdown().await;
         actor.network.sockets.shutdown().await;
         actor.network.tasks.shutdown().await;

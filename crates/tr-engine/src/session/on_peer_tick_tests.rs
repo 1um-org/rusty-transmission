@@ -122,3 +122,69 @@ async fn choke_dnd_stats_and_active_torrents() -> Res {
     tasks.shutdown().await;
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn drive_mse_with_plain_refuses_plaintext_under_encryption_required() -> Res {
+    use crate::peer::handshake::mse::{DhPool, drive_mse_with_plain};
+    use crate::seams::RngMode;
+    use std::io;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tr_codec::wire::BT_PROTOCOL_HEADER;
+
+    struct OneTorrent(HandshakeTorrent);
+    impl HandshakeMediator for OneTorrent {
+        fn lookup(&self, hash: &InfoHash) -> Option<HandshakeTorrent> {
+            (self.0.info_hash == *hash).then_some(self.0)
+        }
+        fn lookup_obfuscated(&self, _: &[u8; 20]) -> Option<HandshakeTorrent> {
+            None
+        }
+        fn allows_dht(&self, _: TorrentId, _: PeerAddr) -> bool {
+            false
+        }
+        fn set_utp_failed(&mut self, _: InfoHash, _: PeerAddr) {}
+    }
+
+    let ln = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = ln.local_addr()?;
+    let (mut cli, (mut srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+    let hash = InfoHash([0x33; 20]);
+    let peer = PeerAddr::new(addr)?;
+    let attempt = HandshakeAttempt {
+        peer,
+        transport: TransportKind::Tcp,
+        direction: PeerDirection::Outbound,
+        expected_hash: Some(hash),
+    };
+    let med = OneTorrent(HandshakeTorrent {
+        torrent: TorrentId(1),
+        info_hash: hash,
+        peer_id: PeerId([1; 20]),
+        private: false,
+    });
+    let (mut pool, mut rng) = (DhPool::default(), RngMode::Seeded(9));
+    let (res, peer_res) = tokio::join!(
+        drive_mse_with_plain(
+            &mut cli,
+            attempt,
+            EncryptionMode::EncryptionRequired,
+            &med,
+            &mut pool,
+            &mut rng,
+            true,
+        ),
+        async {
+            let mut head = [0u8; 20];
+            srv.read_exact(&mut head).await?;
+            let mut bt = [0u8; 68];
+            if let Some(dst) = bt.get_mut(..20) {
+                dst.copy_from_slice(&BT_PROTOCOL_HEADER);
+            }
+            srv.write_all(&bt).await?;
+            Ok::<[u8; 20], io::Error>(head)
+        },
+    );
+    assert_ne!(peer_res?, BT_PROTOCOL_HEADER);
+    assert!(res.is_err());
+    Ok(())
+}

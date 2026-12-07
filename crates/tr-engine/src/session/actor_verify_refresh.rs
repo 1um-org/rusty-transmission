@@ -13,8 +13,8 @@ use crate::session::settings;
 use crate::torrent::completion::{
     Completeness, completeness, file_complete, paths_equal, update_file_path,
 };
-use crate::torrent::state::{FileStamp, TorrentEntry, record_file_stamp};
-use crate::torrent::storage_loc::{file_subpath, file_wanted, find_file};
+use crate::torrent::state::{FileStamp, TorrentEntry, is_done, record_file_stamp};
+use crate::torrent::storage_loc::{file_subpath, file_wanted, find_file, is_pad_file};
 use crate::torrent::{TorrentId, TorrentState};
 
 impl SessionActor {
@@ -37,9 +37,10 @@ impl SessionActor {
             self.work.pending_verify_moves.remove(&id);
             return;
         };
-        let (dl, inc) = (
+        let (dl, inc, done) = (
             entry.resume.download_dir.clone(),
             entry.resume.incomplete_dir.clone(),
+            is_done(entry),
         );
         // A paused checksum-only check must leave untouched user files alone.
         let untouched = !entry.flags.start_when_stable;
@@ -48,6 +49,9 @@ impl SessionActor {
         let file_count = map.map_or(0, |m| m.file_count());
         let files: Vec<_> = (0..file_count)
             .filter_map(|f| {
+                if is_pad_file(&entry.torrent, f) {
+                    return None;
+                }
                 let path = PathBuf::from(file_subpath(entry, f)?);
                 let complete = file_complete(&entry.torrent, f);
                 let zero =
@@ -70,7 +74,7 @@ impl SessionActor {
                 dl.as_deref(),
                 inc.as_deref(),
                 &files,
-                (profile, rename, untouched, need_empty, finished),
+                (profile, rename, untouched, need_empty, finished, done),
             )
         };
         let submitted = self.work.disk(DiskJobKind::DurableWrite, job, move |res| {
@@ -194,19 +198,32 @@ fn run_verified_paths(
     dl: Option<&str>,
     inc: Option<&str>,
     files: &[(usize, PathBuf, bool, bool)],
-    (profile, rename, untouched, need_empty, finished): (PrivacyProfile, bool, bool, bool, bool),
+    (profile, rename, untouched, need_empty, finished, done): (
+        PrivacyProfile,
+        bool,
+        bool,
+        bool,
+        bool,
+        bool,
+    ),
 ) -> Result<Vec<(usize, bool, FileStamp)>, EngineError> {
     let (inc, dl) = (inc.filter(|p| !p.is_empty()), dl.filter(|p| !p.is_empty()));
-    let hit = inc.and_then(|_| {
-        [inc, dl].into_iter().flatten().find(|&b| {
+    let [first, second] = match done {
+        true => [dl, inc],
+        false => [inc, dl],
+    };
+    let hit = if first.is_some() && second.is_some() {
+        [first, second].into_iter().flatten().find(|&b| {
             ConfinedDir::open_root(b, profile).is_ok_and(|r| {
                 files
                     .iter()
                     .any(|(_, p, _, _)| matches!(find_file(&r, p, profile), Ok(Some(_))))
             })
         })
-    });
-    let Some(base) = hit.or(inc).or(dl) else {
+    } else {
+        None
+    };
+    let Some(base) = hit.or(first).or(second) else {
         return Ok(Vec::new());
     };
     let root = match ConfinedDir::open_root(base, profile) {

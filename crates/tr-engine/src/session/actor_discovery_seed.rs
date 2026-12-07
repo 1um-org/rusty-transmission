@@ -165,3 +165,136 @@ pub(in crate::session) fn effective_trackers(
     }
     list
 }
+
+#[cfg(test)]
+mod review_fix_tests {
+    use std::{io, net::SocketAddr};
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tokio::net::TcpListener;
+    use tr_codec::{InfoHash, Port, json::Value, wire::BT_PROTOCOL_HEADER};
+
+    use crate::net::proxy::ProxyConfig;
+    use crate::peer::{PeerAddr, TransportKind, handshake::mse::RetryPlan};
+    use crate::seams::ManualClock;
+    use crate::session::actor::actor_verify::post::memleak_tests::{
+        attach_fext_seed_peer, make_actor,
+    };
+    use crate::session::actor::{SessionActor, actor_dial::DialDone, actor_work::Completion};
+    use crate::session::listeners::HandshakeRetry;
+
+    type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    async fn step_proxy(ln: &TcpListener, a: &mut SessionActor) -> Res<([u8; 20], DialDone)> {
+        let accept = async {
+            let (mut s, mut req, mut head) = (ln.accept().await?.0, Vec::new(), [0u8; 20]);
+            while !req.ends_with(b"\r\n\r\n") && req.len() < 4096 {
+                req.push(s.read_u8().await?);
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
+            s.read_exact(&mut head).await?;
+            Ok::<[u8; 20], io::Error>(head)
+        };
+        let (hdr, ev) = tokio::join!(accept, a.work.completed.recv());
+        a.work.pending = a.work.pending.saturating_sub(1);
+        match ev {
+            Some(Completion::Dial(done)) => Ok((hdr?, *done)),
+            _ => Err("expected Dial".into()),
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn proxy_dial_preserves_retry_plain_and_honors_encryption_required() -> Res {
+        let clock = ManualClock::new(200_000);
+        let (mut actor, tmp) = make_actor(&clock, "proxy-retry")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+        let ln = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://127.0.0.1:{}", ln.local_addr()?.port());
+        actor.network.dial.proxy = Some(ProxyConfig::parse(&url)?);
+        let (hash, transport) = (InfoHash::from_bytes([0x55; 20]), TransportKind::Tcp);
+        let peer = PeerAddr::new(SocketAddr::from(([127, 0, 0, 1], 51413)))?;
+        let (target, plain) = (
+            (hash, peer.socket_addr()),
+            RetryPlan::RetryPlain { transport },
+        );
+        assert!(actor.dial_tcp(peer, hash)?);
+        let (h1, d1) = step_proxy(&ln, &mut actor).await?;
+        assert!(h1 != BT_PROTOCOL_HEADER && d1.retry.map(|r| r.plan) == Some(plain));
+        actor.finish_dial(d1);
+        assert!(actor.network.dial.in_flight_proxy.contains(&target));
+        let (h2, d2) = step_proxy(&ln, &mut actor).await?;
+        assert!(h2 == BT_PROTOCOL_HEADER && d2.retry.is_none());
+        actor.finish_dial(d2);
+        let raw = &mut actor.inbox.config.raw_settings;
+        raw.as_object_mut()
+            .ok_or("obj")?
+            .insert("encryption".into(), Value::from("required"));
+        let retry = Some(HandshakeRetry {
+            hash,
+            peer,
+            plan: plain,
+            utp: None,
+        });
+        actor.finish_dial(DialDone {
+            target,
+            result: Err(io::Error::other("drop").into()),
+            retry,
+        });
+        assert!(!actor.network.dial.in_flight_proxy.contains(&target));
+        assert!(!actor.dial_tcp_with_plain(peer, hash, Some(true))?);
+        actor.disconnect(pid);
+        tokio::join!(
+            actor.work.tasks.shutdown(),
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn rollback_failure_schedules_rebind_retry_and_recovers_when_port_freed() -> Res {
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "rebind-retry")?;
+        let blocker = loop {
+            let l = TcpListener::bind("127.0.0.1:0").await?;
+            if std::net::UdpSocket::bind(("127.0.0.1", l.local_addr()?.port())).is_ok() {
+                break l;
+            }
+        };
+        let port = blocker.local_addr()?.port();
+        let expected = Port::new(port)?;
+        let pairs = [
+            ("bind_address_ipv4", Value::from("127.0.0.1")),
+            ("bind_address_ipv6", Value::from("")),
+            ("peer_port", Value::from(u64::from(port))),
+            ("dht_enabled", Value::from(false)),
+            ("lpd_enabled", Value::from(false)),
+            ("port_forwarding_enabled", Value::from(false)),
+        ];
+        actor.inbox.config.raw_settings =
+            Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+        actor.network.port = None;
+        actor.rollback_network(Some(expected)).await;
+        assert!(actor.network.port.is_none() && actor.network.local.rebind_retry.is_some());
+        actor.maybe_retry_rebind().await;
+        assert!(actor.network.port.is_none());
+        drop(blocker);
+        if let Some((_, at)) = &mut actor.network.local.rebind_retry {
+            *at = tokio::time::Instant::now();
+        }
+        actor.maybe_retry_rebind().await;
+        assert_eq!(
+            (
+                actor.network.port,
+                actor.network.local.rebind_retry.is_none()
+            ),
+            (Some(expected), true)
+        );
+        let _c = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        assert!(actor.network.tcp.recv().await.is_some());
+        tokio::join!(
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
+        Ok(())
+    }
+}

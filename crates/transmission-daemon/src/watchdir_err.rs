@@ -65,14 +65,14 @@ pub(super) fn is_transient(error: &EngineError) -> bool {
     )
 }
 
-/// Read-only filesystem or permission denial during `finalize` won't heal by spinning.
+/// Read-only fs, permission denial, or overlong name during `finalize` won't heal by spinning.
 pub(super) fn is_permanent_finalize(error: &EngineError) -> bool {
     let EngineError::Io(io) = error else {
         return false;
     };
     matches!(
         io.raw_os_error().map(Errno::from_raw),
-        Some(Errno::EROFS | Errno::EACCES | Errno::EPERM)
+        Some(Errno::EROFS | Errno::EACCES | Errno::EPERM | Errno::ENAMETOOLONG)
     ) || io.kind() == ErrorKind::PermissionDenied
 }
 
@@ -87,7 +87,12 @@ mod tests {
 
     #[test]
     fn erofs_and_eacces_finalize_errors_are_permanent() {
-        for errno in [Errno::EROFS, Errno::EACCES, Errno::EPERM] {
+        for errno in [
+            Errno::EROFS,
+            Errno::EACCES,
+            Errno::EPERM,
+            Errno::ENAMETOOLONG,
+        ] {
             let err = EngineError::from(io::Error::from(errno));
             assert!(is_permanent_finalize(&err), "{errno:?}");
         }

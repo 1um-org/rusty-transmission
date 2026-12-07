@@ -10,7 +10,7 @@ use crate::error::EngineError;
 use crate::net::bind::connect_tcp;
 use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
-use crate::peer::handshake::HandshakeAttempt;
+use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
 use crate::peer::{PeerAddr, TransportKind};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
@@ -181,6 +181,9 @@ impl SessionActor {
             None
         };
         let context = self.handshake_context()?;
+        if plain_override == Some(true) && context.mode == EncryptionMode::EncryptionRequired {
+            return Ok(false);
+        }
         self.work.reserve()?;
         let mut pool = DnsProcPool::new(4);
         let mut aborted = self.network.http_cancel.subscribe();
@@ -199,20 +202,28 @@ impl SessionActor {
                     tls.as_ref(),
                     Some(binds),
                 )
-                .await?;
+                .await
+                .map_err(|err| (err, None))?;
                 context
                     .run_planned(transport, attempt, None, plain_override)
                     .await
-                    .map_err(|(err, _)| err)
             };
-            let result = tokio::select! {
+            let (result, retry) = tokio::select! {
                 biased;
-                _ = aborted.wait_for(|c| *c) => Err(crate::session::EngineHandleError::Closed.into()),
-                result = timeout_at(deadline, operation) => {
-                    result.unwrap_or_else(|e| Err(io::Error::new(io::ErrorKind::TimedOut, e).into()))
+                _ = aborted.wait_for(|c| *c) => {
+                    (Err(crate::session::EngineHandleError::Closed.into()), None)
                 }
+                res = timeout_at(deadline, operation) => match res {
+                    Ok(Ok(ready)) => (Ok(ready), None),
+                    Ok(Err((err, retry))) => (Err(err), retry),
+                    Err(e) => (Err(io::Error::new(io::ErrorKind::TimedOut, e).into()), None),
+                },
             };
-            Completion::Dial(Box::new(DialDone { target, result }))
+            Completion::Dial(Box::new(DialDone {
+                target,
+                result,
+                retry,
+            }))
         }) {
             self.network.dial.in_flight_proxy.remove(&target);
             return Err(err);
@@ -223,7 +234,9 @@ impl SessionActor {
     pub(super) fn finish_dial(&mut self, done: DialDone) {
         self.network.dial.in_flight_proxy.remove(&done.target);
         if !self.work.closing {
-            if let Err(ref err) = done.result {
+            if let Some(retry) = done.retry {
+                self.network.handshakes.push_retry(retry);
+            } else if let Err(ref err) = done.result {
                 let timed_out =
                     matches!(err, EngineError::Io(e) if e.kind() == io::ErrorKind::TimedOut);
                 self.record_dial_err(done.target.0, done.target.1, timed_out);
@@ -231,5 +244,51 @@ impl SessionActor {
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();
         }
+    }
+}
+
+#[cfg(test)]
+mod retry_enc_tests {
+    use super::*;
+    use crate::seams::ManualClock;
+    use crate::session::actor::actor_verify::post::memleak_tests::{
+        attach_fext_seed_peer, make_actor,
+    };
+    use std::time::Duration;
+    use tokio::io::AsyncReadExt as _;
+    use tokio::net::TcpListener;
+    use tr_codec::{json::Value, wire::BT_PROTOCOL_HEADER};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn queued_retry_plain_is_dropped_under_encryption_required()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let clock = ManualClock::new(200_000);
+        let (mut actor, tmp) = make_actor(&clock, "retry-enc")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+        let ln = TcpListener::bind("127.0.0.1:0").await?;
+        let (target, hash) = (ln.local_addr()?, InfoHash::from_bytes([0x55; 20]));
+        let peer = PeerAddr::new(target)?;
+        assert!(actor.dial_tcp(peer, hash)?);
+        let accept = async {
+            let (mut s, mut head) = (ln.accept().await?.0, [0u8; 20]);
+            s.read_exact(&mut head).await?;
+            Ok::<[u8; 20], io::Error>(head)
+        };
+        let (hdr, done) = tokio::join!(accept, actor.network.handshakes.join_next());
+        assert!(hdr? != BT_PROTOCOL_HEADER && done.is_some());
+        let raw = &mut actor.inbox.config.raw_settings;
+        raw.as_object_mut()
+            .ok_or("obj")?
+            .insert("encryption".into(), Value::from("required"));
+        actor.drain_handshake_retries();
+        assert!(!actor.network.handshakes.has_outbound(&(hash, target)));
+        let wait = tokio::time::timeout(Duration::from_millis(50), ln.accept());
+        assert!(wait.await.is_err() && !actor.dial_tcp_with_plain(peer, hash, Some(true))?);
+        actor.disconnect(pid);
+        actor.work.tasks.shutdown().await;
+        actor.network.sockets.shutdown().await;
+        actor.network.tasks.shutdown().await;
+        Ok(())
     }
 }

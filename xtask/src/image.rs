@@ -57,8 +57,7 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
     fs::write(tmp.0.join("source-hash.txt"), compute_source_hash(root)?).map_err(se)?;
     fs::write(tmp.0.join("sbom.cdx.json"), sb).map_err(se)?;
     let df = format!(
-        "FROM {base}\nUSER 0:0\nCOPY source-hash.txt sbom.cdx.json {DOC_DIR}/\n\
-         RUN chmod 0644 {DOC_DIR}/source-hash.txt {DOC_DIR}/sbom.cdx.json\nUSER 1000:1000\n"
+        "FROM {base}\nUSER 0:0\nCOPY --chmod=0644 source-hash.txt sbom.cdx.json {DOC_DIR}/\nUSER 1000:1000\n"
     );
     fs::write(tmp.0.join("Dockerfile"), df).map_err(se)?;
     dk(&tmp.0, &format!("build|{plat}|-f|Dockerfile|-t|{tag}|."))?;

@@ -184,6 +184,10 @@ fn file_paths(
 ) -> Result<Vec<PathBuf>, EngineError> {
     let mut paths = Vec::with_capacity(count);
     for index in 0..count {
+        if crate::torrent::storage_loc::is_pad_file(&entry.torrent, index) {
+            paths.push(PathBuf::new());
+            continue;
+        }
         let path = Path::new(
             file_subpath(entry, index).ok_or_else(|| invalid("missing torrent file path"))?,
         );

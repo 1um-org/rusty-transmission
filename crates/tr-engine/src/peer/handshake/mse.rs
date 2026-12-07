@@ -204,7 +204,9 @@ pub async fn drive_mse_with_plain<S: AsyncRead + AsyncWrite + Unpin>(
     rng: &mut RngMode,
     plain: bool,
 ) -> Result<HandshakeOutcome, HandshakeError> {
-    let plain = attempt.direction == PeerDirection::Outbound && plain;
+    let plain = attempt.direction == PeerDirection::Outbound
+        && plain
+        && mode != EncryptionMode::EncryptionRequired;
     let pair = (!plain).then(|| dh_pool.take(rng)).transpose()?;
     let mut guard = DhGuard(dh_pool, pair, false);
     let dh = guard.1.clone();

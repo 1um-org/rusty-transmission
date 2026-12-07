@@ -83,7 +83,20 @@ impl Connection {
             self.phase,
             Phase::Closing(_) | Phase::FinSent | Phase::Linger(_)
         ) || self.feed.is_closed();
-        if header.kind == PacketKind::Data && (closing || packet.payload.is_empty()) {
+        if header.kind == PacketKind::Data && packet.payload.is_empty() {
+            return if connected {
+                Outcome::Connected
+            } else {
+                Outcome::Active
+            };
+        }
+        if header.kind == PacketKind::Data && closing {
+            if self.rx.discard_closing_data(header.seq) {
+                self.ack_pending = true;
+                if self.rx.ended() && self.phase == Phase::Established {
+                    self.phase = Phase::Closing(None);
+                }
+            }
             return if connected {
                 Outcome::Connected
             } else {

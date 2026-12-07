@@ -235,10 +235,16 @@ impl SessionActor {
             ),
             _ => return false,
         };
-        if !layout.any_found && has_blocks {
+        let has_cached = self.inbox.state.cache.has_torrent_blocks(id.0);
+        if !layout.any_found && !has_cached && has_blocks {
             self.stop_faulted_torrent(id, now, |entry| {
                 entry.flags.local_error = Some("No data found!".into());
             });
+            if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                let hash = entry.torrent.info_hash;
+                entry.flags.clear_dirty(&mut entry.torrent);
+                self.inbox.state.preserve_resume.insert(hash);
+            }
             return true;
         }
         if !check {

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use bytes::Bytes;
 use http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
-    CONTENT_SECURITY_POLICY, CONTENT_TYPE, DATE, LOCATION, SERVER, WWW_AUTHENTICATE,
+    CONTENT_SECURITY_POLICY, CONTENT_TYPE, DATE, HOST, LOCATION, SERVER, WWW_AUTHENTICATE,
     X_FRAME_OPTIONS,
 };
 use http::{HeaderValue, Method, Request, Response, StatusCode};
@@ -212,6 +212,11 @@ impl State {
         }
         let host_ok = self.hosts.as_ref().is_none_or(|a| a.allows_host(headers));
         if address.is_some() && self.credentials.is_none() && !host_ok {
+            let host = sanitized_host(headers);
+            log::warn!(
+                "RPC rejected Host '{host}' (421); add it to rpc-host-whitelist or enable \
+                 rpc-authentication-required"
+            );
             let msg = "<p>The RPC hostname is not allowed.</p>";
             return Some(html(StatusCode::MISDIRECTED_REQUEST, msg));
         }
@@ -277,4 +282,15 @@ fn not_found<B>(request: &Request<B>) -> GateResponse {
         }
     }
     html(StatusCode::NOT_FOUND, &location)
+}
+
+fn sanitized_host(headers: &http::HeaderMap) -> String {
+    let Some(value) = headers.get(HOST) else {
+        return "<missing>".into();
+    };
+    String::from_utf8_lossy(value.as_bytes())
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(128)
+        .collect()
 }

@@ -131,6 +131,10 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         std::mem::take(&mut self.retries)
     }
 
+    pub(crate) fn push_retry(&mut self, retry: HandshakeRetry) {
+        self.retries.push(retry);
+    }
+
     pub(crate) fn take_closed_utp(&mut self) -> Vec<UtpConnectionId> {
         self.drain_released();
         std::mem::take(&mut self.closed_utp)

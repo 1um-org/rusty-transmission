@@ -125,6 +125,11 @@ impl Connection {
         self.rx.bytes() + self.tx.bytes()
     }
 
+    #[cfg(test)]
+    pub fn rx_buffered(&self) -> usize {
+        self.rx.bytes()
+    }
+
     pub fn command(
         &mut self,
         command: &UtpStreamCmd,

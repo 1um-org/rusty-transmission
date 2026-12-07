@@ -2,6 +2,7 @@
 
 //! Reactor-side application of disk results and torrent completion effects.
 
+use crate::disk::cache::{is_pad_path, layout_paths_with_pads};
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
@@ -11,7 +12,7 @@ use crate::seams::PrivacyProfile;
 use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
 use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, set_state};
-use crate::torrent::storage_loc::file_subpath;
+use crate::torrent::storage_loc::{file_subpath, probe_dirs};
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
 use std::{
@@ -200,7 +201,7 @@ pub(crate) fn finish_checked_files(
 ) -> Result<Vec<(usize, FileStamp)>, EngineError> {
     let mut files = Vec::new();
     for (f, path, empty_wanted) in completing {
-        if failed_files.contains(&f) {
+        if failed_files.contains(&f) || is_pad_path(&path) {
             continue;
         }
         if empty_wanted {
@@ -234,24 +235,28 @@ pub(in crate::session) struct LayoutSpec {
 }
 
 pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec, EngineError> {
-    let (err, t, r) = (io::Error::other, &entry.torrent, &entry.resume);
+    let (err, t) = (io::Error::other, &entry.torrent);
     let Some(pieces) = t.file_pieces.clone() else {
         return Err(err("missing file layout").into());
     };
-    let inc = r.incomplete_dir.as_deref().filter(|p| !p.is_empty());
-    let dl = r.download_dir.as_deref().filter(|p| !p.is_empty());
-    let Some(base) = inc.or(dl) else {
+    let Some(meta) = &t.metainfo else {
+        return Err(err("missing metainfo").into());
+    };
+    let [first, second] = probe_dirs(entry);
+    let Some(base) = first.or(second) else {
         return Err(err("missing download dir").into());
     };
-    let mut paths = Vec::with_capacity(pieces.file_count());
-    for i in 0..pieces.file_count() {
-        let p = file_subpath(entry, i).ok_or_else(|| err("missing path"))?;
-        paths.push(p.into());
-    }
+    let paths = layout_paths_with_pads(&meta.files, |i, f| {
+        PathBuf::from(file_subpath(entry, i).unwrap_or(&f.path))
+    });
     let missing_part = vec![false; paths.len()];
+    let secondary = first
+        .and(second)
+        .filter(|s| Some(*s) != first)
+        .map(PathBuf::from);
     Ok(LayoutSpec {
         base: base.into(),
-        download_dir: inc.and(dl).map(PathBuf::from),
+        download_dir: secondary,
         paths,
         pieces,
         preallocation: Preallocation::default(),
@@ -271,6 +276,9 @@ pub(in crate::session) fn layout_spec_with(
     };
     if super::settings::flag(raw, "rename_partial_files", true) {
         for (i, slot) in spec.missing_part.iter_mut().enumerate() {
+            if spec.paths.get(i).is_some_and(|p| is_pad_path(p)) {
+                continue;
+            }
             *slot = !crate::torrent::completion::file_complete(&entry.torrent, i);
         }
     }

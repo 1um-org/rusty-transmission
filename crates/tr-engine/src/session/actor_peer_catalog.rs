@@ -54,7 +54,7 @@ pub(in crate::session::actor) fn torrent_changed(id: TorrentId) -> crate::sessio
 
 pub(in crate::session::actor) struct HandshakeContext {
     pub(super) catalog: TorrentCatalog,
-    pub(super) mode: EncryptionMode,
+    pub(in crate::session::actor) mode: EncryptionMode,
     pub(super) rng: RngMode,
 }
 
@@ -66,10 +66,11 @@ impl HandshakeContext {
         utp: Option<UtpConnectionId>,
         plain_override: Option<bool>,
     ) -> Result<HandshakeReady, (EngineError, Option<HandshakeRetry>)> {
-        let was_plain = plain_override.unwrap_or(
-            attempt.direction == PeerDirection::Outbound
-                && self.mode == EncryptionMode::ClearPreferred,
-        );
+        let was_plain = self.mode != EncryptionMode::EncryptionRequired
+            && plain_override.unwrap_or(
+                attempt.direction == PeerDirection::Outbound
+                    && self.mode == EncryptionMode::ClearPreferred,
+            );
         match drive_mse_with_plain(
             &mut transport,
             attempt,
@@ -111,25 +112,24 @@ impl HandshakeContext {
 }
 
 impl SessionActor {
-    pub(in crate::session::actor) fn handshake_context(
-        &mut self,
-    ) -> Result<HandshakeContext, EngineError> {
-        let mode = match self
-            .inbox
-            .config
-            .raw_settings
+    pub(in crate::session::actor) fn encryption_mode(&self) -> EncryptionMode {
+        let raw = &self.inbox.config.raw_settings;
+        match raw
             .get("encryption")
             .and_then(tr_codec::json::Value::as_str)
         {
             Some("required") => EncryptionMode::EncryptionRequired,
             Some("allowed") => EncryptionMode::ClearPreferred,
             _ => EncryptionMode::EncryptionPreferred,
-        };
-        let torrents = self
-            .inbox
-            .state
-            .torrents
-            .torrents
+        }
+    }
+
+    pub(in crate::session::actor) fn handshake_context(
+        &mut self,
+    ) -> Result<HandshakeContext, EngineError> {
+        let mode = self.encryption_mode();
+        let all = &self.inbox.state.torrents.torrents;
+        let torrents = all
             .values()
             .filter(|e| self.accepts_handshake(e))
             .map(|e| HandshakeTorrent {
@@ -159,7 +159,7 @@ impl SessionActor {
         }
         let (_, tcp_ok, _) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
-        let mono_secs = (now / 1000) as i64;
+        let (mode, mono_secs) = (self.encryption_mode(), (now / 1000) as i64);
         for retry in self.network.handshakes.take_retries() {
             if let Some(id) = retry.utp {
                 self.network.dial.waiting.remove(&id);
@@ -170,12 +170,13 @@ impl SessionActor {
                 .id_by_hash(&retry.hash)
                 .and_then(|id| tor.torrents.get(&id))
                 .is_some_and(accepts_wire);
+            let plain = matches!(retry.plan, RetryPlan::RetryPlain { .. });
             let can = !self.work.closing
                 && tcp_ok
                 && ok_tor
+                && !(plain && mode == EncryptionMode::EncryptionRequired)
                 && !self.inbox.state.blocklist.is_blocked(addr.ip())
                 && !self.network.strikes.is_banned(addr.ip(), mono_secs);
-            let plain = matches!(retry.plan, RetryPlan::RetryPlain { .. });
             let started = can
                 && matches!(
                     self.dial_tcp_with_plain(retry.peer, retry.hash, Some(plain)),
@@ -214,9 +215,10 @@ mod retry_tests {
             peer_id: PeerId::from_bytes([peer_byte; 20]),
             private: false,
         };
+        let torrents = vec![t];
         let catalog = TorrentCatalog {
             policy,
-            torrents: vec![t],
+            torrents,
             index,
         };
         let rng = RngMode::Seeded(seed);
@@ -258,16 +260,14 @@ mod retry_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn plan_reconnect_retries_once_between_mse_and_plain() -> Res {
-        let plain = Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp,
-        });
-        let mse = Some(RetryPlan::RetryMse {
-            transport: TransportKind::Tcp,
-        });
+        let transport = TransportKind::Tcp;
+        let plain = Some(RetryPlan::RetryPlain { transport });
+        let mse = Some(RetryPlan::RetryMse { transport });
         for (mode, ov, want) in [
             (EncryptionMode::EncryptionPreferred, None, plain),
             (EncryptionMode::EncryptionPreferred, Some(true), None),
             (EncryptionMode::EncryptionRequired, None, None),
+            (EncryptionMode::EncryptionRequired, Some(true), None),
             (EncryptionMode::ClearPreferred, None, mse),
             (EncryptionMode::ClearPreferred, Some(false), None),
         ] {

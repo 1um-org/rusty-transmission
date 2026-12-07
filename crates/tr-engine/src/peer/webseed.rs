@@ -17,10 +17,12 @@ use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{
     ByteRange, CookieEntry, FetchOptions, fetch_kind, fetch_kind_keepalive,
+    fetch_kind_keepalive_lazy, fetch_kind_lazy,
 };
 use crate::net::http_pool::KeepAlive;
 use crate::net::ssrf::AllowedUrl;
-use crate::seams::PrivacyProfile;
+use crate::net::tls::SharedTlsConfig;
+use crate::seams::{EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
 
 #[path = "webseed_accounted.rs"]
@@ -33,6 +35,14 @@ use super::{BlockRequest, WebseedRequest, WebseedSource};
 pub const MAX_CONNECTIONS: usize = 4;
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebseedFileSpan {
+    pub begin: u64,
+    pub end: u64,
+    pub path: String,
+    pub is_pad: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebseedKind {
@@ -175,15 +185,11 @@ impl WebseedSource for HttpWebseedFetch<'_, '_> {
             return Err(invalid("webseed range must fit its block"));
         }
         let mut transferred = 0;
-        within_timeout(self.get_range_with(
-            None,
-            request.file_path,
-            request.file_offset,
-            request.length,
-            false,
-            &mut transferred,
-        ))
-        .await
+        let (file, range) = (
+            (request.file_path, false),
+            (request.file_offset, request.length),
+        );
+        within_timeout(self.get_range_with(None, file, range, None, &mut transferred)).await
     }
 }
 
@@ -198,26 +204,22 @@ impl HttpWebseedFetch<'_, '_> {
             return Err(invalid("webseed range must fit its block"));
         }
         let mut transferred = 0;
-        within_timeout(self.get_range_with(
-            Some(idle),
-            request.file_path,
-            request.file_offset,
-            request.length,
-            false,
-            &mut transferred,
-        ))
-        .await
+        let (file, range) = (
+            (request.file_path, false),
+            (request.file_offset, request.length),
+        );
+        within_timeout(self.get_range_with(Some(idle), file, range, None, &mut transferred)).await
     }
 
     async fn get_range_with(
         &mut self,
         idle: Option<&mut KeepAlive>,
-        path: &str,
-        start: u64,
-        length: u32,
-        multi_file: bool,
+        file: (&str, bool),
+        range: (u64, u32),
+        lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
         transferred: &mut u64,
     ) -> Result<Bytes, EngineError> {
+        let ((path, multi_file), (start, length)) = (file, range);
         let end = u64::from(length)
             .checked_sub(1)
             .and_then(|n| start.checked_add(n))
@@ -238,12 +240,19 @@ impl HttpWebseedFetch<'_, '_> {
             profile: self.profile,
             now_unix: self.now_unix,
         };
-        let response = match idle {
-            Some(idle) => {
-                fetch_kind_keepalive(self.client, self.dns, idle, options, ResponseKind::Webseed)
+        let kind = ResponseKind::Webseed;
+        let response = match (idle, lazy_tls) {
+            (Some(idle), Some((env, tls))) => {
+                fetch_kind_keepalive_lazy(self.client, self.dns, idle, options, kind, env, tls)
                     .await?
             }
-            None => fetch_kind(self.client, self.dns, options, ResponseKind::Webseed).await?,
+            (Some(idle), None) => {
+                fetch_kind_keepalive(self.client, self.dns, idle, options, kind).await?
+            }
+            (None, Some((env, tls))) => {
+                fetch_kind_lazy(self.client, self.dns, options, kind, env, tls).await?
+            }
+            (None, None) => fetch_kind(self.client, self.dns, options, kind).await?,
         };
         *transferred = before.saturating_add(response.body().len() as u64);
         let content_range = response.headers().get(CONTENT_RANGE);

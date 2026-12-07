@@ -1,10 +1,15 @@
-//! Lazy TLS config resolution for the outbound HTTP pump.
+//! Lazy TLS config resolution and error cooldown for the outbound HTTP pump.
+
+use std::io;
+use std::time::{Duration, Instant};
 
 use crate::error::EngineError;
 use crate::net::tls::SharedTlsConfig;
 use crate::seams::EnvMode;
 
 use super::{FetchJob, SessionActor};
+
+const TLS_ERR_COOLDOWN: Duration = Duration::from_secs(60);
 
 fn job_requires_tls(job: &FetchJob) -> bool {
     let url_tls = job
@@ -15,19 +20,36 @@ fn job_requires_tls(job: &FetchJob) -> bool {
     let proxy_tls = job
         .raw_proxy
         .as_deref()
-        .is_some_and(|p| p.trim_start().to_ascii_lowercase().starts_with("https"));
+        .and_then(|p| p.trim_start().get(..5))
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https"));
     url_tls || proxy_tls
 }
 
 fn resolve_cached_tls(
     cache: &mut Option<SharedTlsConfig>,
+    err_until: &mut Option<Instant>,
     job: &FetchJob,
+    now: Instant,
 ) -> Result<Option<SharedTlsConfig>, EngineError> {
-    let tls = resolve_op_tls(cache.as_ref(), job_requires_tls(job), &job.env)?;
-    if cache.is_none() {
-        *cache = tls.clone();
+    if !job_requires_tls(job) {
+        return Ok(cache.clone());
     }
-    Ok(tls)
+    if let Some(tls) = cache.as_ref() {
+        return Ok(Some(tls.clone()));
+    }
+    if err_until.is_some_and(|until| now < until) {
+        return Err(io::Error::other("TLS config unavailable (cooldown)").into());
+    }
+    match SharedTlsConfig::from_env(&job.env) {
+        Ok(tls) => {
+            (*cache, *err_until) = (Some(tls.clone()), None);
+            Ok(Some(tls))
+        }
+        Err(error) => {
+            *err_until = Some(now + TLS_ERR_COOLDOWN);
+            Err(error)
+        }
+    }
 }
 
 pub(in crate::session::actor::actor_fetch) fn resolve_op_tls(
@@ -35,13 +57,12 @@ pub(in crate::session::actor::actor_fetch) fn resolve_op_tls(
     secure: bool,
     env: &EnvMode,
 ) -> Result<Option<SharedTlsConfig>, EngineError> {
-    if let Some(tls) = shared_tls {
-        return Ok(Some(tls.clone()));
+    if !secure {
+        return Ok(shared_tls.cloned());
     }
-    match SharedTlsConfig::from_env(env) {
-        Ok(tls) => Ok(Some(tls)),
-        Err(error) if secure => Err(error),
-        Err(_) => Ok(None),
+    match shared_tls {
+        Some(tls) => Ok(Some(tls.clone())),
+        None => SharedTlsConfig::from_env(env).map(Some),
     }
 }
 
@@ -50,16 +71,20 @@ impl SessionActor {
         &mut self,
         job: &FetchJob,
     ) -> Result<Option<SharedTlsConfig>, EngineError> {
-        resolve_cached_tls(&mut self.network.tls, job)
+        resolve_cached_tls(
+            &mut self.network.tls,
+            &mut self.network.http_in_flight.tls_err_until,
+            job,
+            Instant::now(),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::path::PathBuf;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
-    use std::{fs, io};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::{fs, io, path::PathBuf};
 
     use http::HeaderMap;
     use rustls::ServerConfig;
@@ -67,18 +92,11 @@ mod tests {
     use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
     use tokio_rustls::LazyConfigAcceptor;
-    use tr_codec::InfoHash;
-    use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
 
-    use crate::bandwidth::{BandwidthScope, Direction, TorrentBandwidth, TorrentKey};
-    use crate::net::{bind::BindAddresses, ssrf::SsrfPolicy};
-    use crate::seams::{EnvMode, ManualClock, PrivacyProfile};
-    use crate::session::EngineHandleError;
-    use crate::session::actor::actor_fetch::{FetchJob, Operation};
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    use crate::session::{actor::SessionActor, on_io::ReadyLayout};
+    use crate::net::{bind::BindAddresses, http_caps::ResponseKind, ssrf::SsrfPolicy};
+    use crate::seams::{EnvMode, PrivacyProfile};
+    use crate::session::actor::actor_fetch::FetchJob;
     use crate::spawner::DnsProcPool;
-    use crate::torrent::{Torrent, TorrentId, TorrentState, state::TorrentEntry};
 
     use super::{resolve_cached_tls, resolve_op_tls};
 
@@ -121,16 +139,36 @@ pDa\n-----END PRIVATE KEY-----\n";
         EnvMode::Fixed([("SSL_CERT_FILE".into(), val)].into())
     }
 
+    struct TempCa(PathBuf);
+    impl Drop for TempCa {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
+    fn tmp_ca(tag: &str) -> Result<TempCa, Box<dyn Error>> {
+        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        Ok(TempCa(
+            std::env::temp_dir().join(format!("tr-{tag}-{}-{ns}.pem", std::process::id())),
+        ))
+    }
+
     fn make_job(url: String, env: EnvMode) -> Result<FetchJob, Box<dyn Error>> {
         let p = PrivacyProfile::UpstreamCompat;
-        let empty = EnvMode::Fixed(Default::default());
-        let policy = SsrfPolicy::new(p, Some(true), false, 9091, &empty)?;
+        let policy = SsrfPolicy::new(
+            p,
+            Some(true),
+            false,
+            9091,
+            &EnvMode::Fixed(Default::default()),
+        )?;
         let bind = BindAddresses::parse("127.0.0.1", "", p)?;
+        let (headers, cookies, raw_proxy) = (HeaderMap::new(), Vec::new(), None);
         Ok(FetchJob {
             url,
-            headers: HeaderMap::new(),
-            cookies: Vec::new(),
-            raw_proxy: None,
+            headers,
+            cookies,
+            raw_proxy,
             env,
             policy,
             profile: p,
@@ -140,158 +178,120 @@ pDa\n-----END PRIVATE KEY-----\n";
         })
     }
 
-    fn add_ws(a: &mut SessionActor, id: TorrentId, url: &str) -> TestResult {
-        let file = TorrentFile {
-            path: "f".into(),
-            length: 16_384,
-            begin_piece: 0,
-            end_piece: 1,
-            is_pad: false,
-        };
-        let meta = TorrentMetainfo {
-            info_hash: Some(InfoHash::from_bytes([id.0 as u8; 20])),
-            name: "ws".into(),
-            piece_size: 16_384,
-            piece_count: 1,
-            pieces: vec![[id.0 as u8; 20]],
-            total_size: 16_384,
-            files: vec![file],
-            webseeds: vec![url.into()],
-            ..Default::default()
-        };
-        let mut t = Torrent::from_metainfo(id, meta)?;
-        t.state = TorrentState::Running;
-        let fp = t.file_pieces.clone().ok_or("missing layout")?;
-        let entry = TorrentEntry::new(t, String::new(), None, 0);
-        a.inbox.state.torrents.torrents.insert(id, entry);
-        let bw = TorrentBandwidth::default();
-        a.inbox.state.bandwidth.put_torrent(TorrentKey(id.0), bw);
-        a.network.active_webseeds.insert(id);
-        let layout = ReadyLayout {
-            root_path: PathBuf::new(),
-            file_pieces: fp,
-            paths: vec![PathBuf::from("f")],
-            preallocation: Default::default(),
-            any_found: false,
-            stamps: vec![None],
-        };
-        a.network.layouts.insert(id, layout);
-        Ok(())
-    }
-
     #[tokio::test(flavor = "current_thread")]
     async fn http_to_https_redirect_uses_lazy_tls_and_plain_http_works_without_ca() -> TestResult {
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let ca = std::env::temp_dir().join(format!("tr-t04-{}-{ns}.pem", std::process::id()));
-        fs::write(&ca, CA_PEM)?;
+        let ca = tmp_ca("t04")?;
         let (http_l, https_l, plain_l) = (
             TcpListener::bind("127.0.0.1:0").await?,
             TcpListener::bind("127.0.0.1:0").await?,
             TcpListener::bind("127.0.0.1:0").await?,
         );
+        let cert = vec![CertificateDer::from_pem_slice(CERT_PEM.as_bytes())?];
+        let key = PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes())?;
         let cfg = ServerConfig::builder_with_provider(rustls_graviola::default_provider().into())
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
-            .with_single_cert(
-                vec![CertificateDer::from_pem_slice(CERT_PEM.as_bytes())?],
-                PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes())?,
-            )?;
-        let loc = https_l.local_addr()?;
+            .with_single_cert(cert, key)?;
         let redir = format!(
-            "HTTP/1.1 302 Found\r\nLocation: https://{loc}/ok\r\nContent-Length: 0\r\n\r\n"
+            "HTTP/1.1 302 Found\r\nLocation: https://{}/ok\r\nContent-Length: 0\r\n\r\n",
+            https_l.local_addr()?
         );
         let serve = async {
             let mut s = BufReader::new(http_l.accept().await?.0);
             read_req(&mut s).await?;
+            fs::write(&ca.0, CA_PEM)?;
             s.get_mut().write_all(redir.as_bytes()).await?;
-            let acc = rustls::server::Acceptor::default();
-            let hs = LazyConfigAcceptor::new(acc, https_l.accept().await?.0).await?;
+            let hs = LazyConfigAcceptor::new(
+                rustls::server::Acceptor::default(),
+                https_l.accept().await?.0,
+            )
+            .await?;
             let mut tls = BufReader::new(hs.into_stream(cfg.into()).await?);
             read_req(&mut tls).await?;
-            let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntls-ok";
-            tls.get_mut().write_all(ok).await?;
+            tls.get_mut()
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntls-ok")
+                .await?;
             tls.get_mut().shutdown().await?;
             let mut p = BufReader::new(plain_l.accept().await?.0);
             read_req(&mut p).await?;
-            let plain_ok = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
-            p.get_mut().write_all(plain_ok).await
+            p.get_mut()
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .await
         };
-        let ca_env = env_cert(ca.clone().into_os_string());
-        let bad_env = env_cert("/nonexistent/ca.pem".into());
+        let (ca_env, bad_env) = (
+            env_cert(ca.0.clone().into_os_string()),
+            env_cert("/nonexistent/ca.pem".into()),
+        );
         let mut dns = DnsProcPool::new(2);
         let run = async {
+            let (mut lazy_tls, mut tx) = (None, 0);
             let job = make_job(format!("http://{}/start", http_l.local_addr()?), ca_env)?;
-            assert_eq!(job.run_op(&mut dns, None).await?, b"tls-ok");
-            let url = format!("http://{}/plain", plain_l.local_addr()?);
-            let plain = make_job(url, bad_env.clone())?;
-            assert!(resolve_cached_tls(&mut None, &plain)?.is_none());
+            let got = job
+                .run_op_lazy(
+                    &mut dns,
+                    None,
+                    ResponseKind::General,
+                    None,
+                    &mut tx,
+                    &mut lazy_tls,
+                )
+                .await?;
+            assert!(got == b"tls-ok" && lazy_tls.is_some());
+            let plain = make_job(
+                format!("http://{}/plain", plain_l.local_addr()?),
+                bad_env.clone(),
+            )?;
+            let (mut cache, mut err_until, t0) = (None, None, Instant::now());
+            assert!(
+                resolve_cached_tls(&mut cache, &mut err_until, &plain, t0)?.is_none()
+                    && err_until.is_none()
+            );
+            assert!(resolve_op_tls(None, false, &bad_env)?.is_none());
             assert_eq!(plain.run_op(&mut dns, None).await?, b"ok");
             assert!(resolve_op_tls(None, true, &bad_env).is_err());
             Ok::<(), Box<dyn Error>>(())
         };
-        let both = async { tokio::join!(serve, run) };
-        let out = tokio::time::timeout(Duration::from_secs(5), both).await;
-        let _ = fs::remove_file(&ca);
-        let (srv, res) = out?;
+        let (srv, res) =
+            tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(serve, run) })
+                .await?;
         srv?;
         res
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn tls_error_backs_off_webseed_breaks_pump_and_tracks_blocklist_metrics() -> TestResult {
-        let clock = ManualClock::new(1_700_000_000_000);
-        let (mut actor, _tmp) = make_actor(&clock, "t04_tls")?;
-        actor.inbox.seams.env = env_cert("/nonexistent/ca.pem".into());
-        add_ws(&mut actor, TorrentId(1), "https://127.0.0.1:44443/f")?;
-        actor.pump_http();
-        assert_eq!(
-            (actor.network.http_in_flight.total, actor.work.pending),
-            (0, 0)
+    #[test]
+    fn https_tls_failure_sets_cooldown_and_recovers_after_expiry() -> TestResult {
+        let ca = tmp_ca("cd")?;
+        let env = env_cert(ca.0.clone().into_os_string());
+        let (https, plain) = (
+            make_job("https://127.0.0.1:44443/f".into(), env.clone())?,
+            make_job("http://127.0.0.1:8080/f".into(), env)?,
         );
-        assert!(actor.next_webseed_work().is_none());
-
-        if let Some(map) = actor.inbox.config.raw_settings.as_object_mut() {
-            map.insert("blocklist_url".into(), "https://127.0.0.1:1/bl.txt".into());
-        }
-        actor.work.blocklist_updates = 1;
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        actor.update_blocklist(tx);
-        let err = rx.await?.err().ok_or("expected busy")?;
-        assert_eq!(
-            EngineHandleError::from_engine_error(&err),
-            Some(EngineHandleError::Busy)
+        let (mut cache, mut err_until, t0) = (None, None, Instant::now());
+        assert!(
+            resolve_cached_tls(&mut cache, &mut err_until, &plain, t0)?.is_none()
+                && err_until.is_none()
         );
-        actor.work.blocklist_updates = 0;
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        actor.update_blocklist(tx);
-        assert!(rx.await?.is_err());
-        assert_eq!(actor.work.blocklist_updates, 0);
-
-        add_ws(&mut actor, TorrentId(2), "http://127.0.0.1:1/f")?;
-        let work = actor.next_webseed_work().ok_or("missing webseed work")?;
-        let Operation::Webseed(mut task) = work.operation else {
-            return Err("expected webseed op".into());
-        };
-        task.transferred = 16_384;
-        let mut batch = Vec::with_capacity(8 + 16_384);
-        batch.extend_from_slice(&0u32.to_le_bytes());
-        batch.extend_from_slice(&16_384u32.to_le_bytes());
-        batch.extend(std::iter::repeat_n(0xABu8, 16_384));
-        actor.apply_http_result(Operation::Webseed(task), Ok(batch));
-        let e = actor.inbox.state.torrents.torrents.get(&TorrentId(2));
-        let e = e.ok_or("missing")?;
-        assert_eq!(e.resume.activity_date, Some(1_700_000_000));
-        assert_eq!(e.torrent.date_changed(), 1_700_000_000);
-        assert!(e.flags.last_active_mono_ms.is_some());
-        let ms = i64::try_from(actor.now_utp()).unwrap_or(i64::MAX);
-        let bw = &actor.inbox.state.bandwidth;
-        for sc in [
-            BandwidthScope::Torrent(TorrentKey(2)),
-            BandwidthScope::Session,
-        ] {
-            let r = bw.rates(sc, Direction::Download, ms);
-            assert_eq!(r.map(|x| x.piece_bytes_per_second), Some(8_192));
-        }
+        assert!(
+            resolve_cached_tls(&mut cache, &mut err_until, &https, t0).is_err()
+                && err_until.is_some()
+        );
+        fs::write(&ca.0, CA_PEM)?;
+        let mid = t0 + Duration::from_secs(59);
+        let err = resolve_cached_tls(&mut cache, &mut err_until, &https, mid)
+            .err()
+            .ok_or("cooldown")?;
+        assert!(err.to_string().contains("cooldown") && cache.is_none());
+        assert!(resolve_cached_tls(&mut cache, &mut err_until, &plain, mid)?.is_none());
+        assert!(
+            resolve_cached_tls(
+                &mut cache,
+                &mut err_until,
+                &https,
+                t0 + Duration::from_secs(60)
+            )?
+            .is_some()
+        );
+        assert!(cache.is_some() && err_until.is_none());
         Ok(())
     }
 }

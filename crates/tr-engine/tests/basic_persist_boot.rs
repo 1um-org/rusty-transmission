@@ -19,7 +19,7 @@ use tr_engine::bandwidth::TorrentKey;
 use tr_engine::session::init::StartupState;
 use tr_engine::torrent::TorrentState;
 use tr_engine::{
-    Engine, EngineSeams, EnvMode, TorrentGetFormat, TorrentGetIds, TorrentGetReq,
+    Engine, EngineSeams, EnvMode, TorrentAction, TorrentGetFormat, TorrentGetIds, TorrentGetReq,
     acquire_config_lock,
 };
 
@@ -47,11 +47,8 @@ fn bits(count: usize, set: &[usize]) -> Bitfield {
 }
 
 fn mtime(path: &Path) -> TestResult<i64> {
-    let secs = fs::metadata(path)?
-        .modified()?
-        .duration_since(UNIX_EPOCH)?
-        .as_secs();
-    Ok(i64::try_from(secs)?)
+    let mod_t = fs::metadata(path)?.modified()?;
+    Ok(i64::try_from(mod_t.duration_since(UNIX_EPOCH)?.as_secs())?)
 }
 
 fn boot_one<'a>(
@@ -88,7 +85,7 @@ fn resume_claiming_unflushed_blocks_boots_them_as_missing() -> TestResult {
     let fx = Fixture::new("unflushed")?;
     let a = pattern(PIECE as usize, 2);
     let b = pattern(PIECE as usize, 6);
-    let built = build("pack", &[("a.bin", a), ("b.bin", b)], PIECE)?;
+    let built = build("pack", &[("a.bin", a.clone()), ("b.bin", b)], PIECE)?;
     built.store(&fx)?;
     let r = ResumeData {
         pieces: Some(bits(2, &[0, 1])),
@@ -96,10 +93,23 @@ fn resume_claiming_unflushed_blocks_boots_them_as_missing() -> TestResult {
         ..ResumeData::default()
     };
     write_resume(&fx, &built, &r)?;
+    // (b) Existing empty download_dir without timestamps (unmounted mount point):
+    // stop with "No data found!", preserve progress, set preserve_resume, and never seed.
+    let unmounted = boot(&fx)?;
+    let u = boot_one(&unmounted, &built.hash)?;
+    assert_eq!(u.torrent.state, TorrentState::Stopped);
+    assert_eq!(u.flags.local_error.as_deref(), Some("No data found!"));
+    assert_eq!(u.torrent.checked_pieces.count(), 2);
+    assert_eq!(u.torrent.completed_blocks.count(), 4);
+    assert!(unmounted.preserve_resume.contains(&built.hash));
+    // (a) `a.bin` flushed (`found == 1`) while `b.bin` missing: clear piece 1 & blocks 2..4.
+    fs::create_dir_all(fx.download.join("pack"))?;
+    fs::write(fx.download.join("pack/a.bin"), &a)?;
     let state = boot(&fx)?;
     let e = boot_one(&state, &built.hash)?;
-    assert!(!e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
-    assert_eq!(e.torrent.completed_blocks.count(), 0);
+    assert!(e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
+    assert_eq!(e.torrent.completed_blocks.count(), 2);
+    assert!(!e.torrent.completed_blocks.test(2) && !e.torrent.completed_blocks.test(3));
     assert_eq!(e.torrent.state, TorrentState::Verifying);
     Ok(())
 }
@@ -124,38 +134,23 @@ async fn restored_torrent_reattaches_limits_group_and_priority() -> TestResult {
     write_resume(&fx, &built, &r)?;
     let state = boot(&fx)?;
     let id = state.torrents.id_by_hash(&built.hash).ok_or("dropped")?;
-    let att = state
-        .bandwidth
-        .torrent(TorrentKey::from(id))
-        .ok_or("unattached")?;
+    let att = state.bandwidth.torrent(TorrentKey::from(id)).ok_or("att")?;
     assert_eq!(att.group.as_deref(), Some("slow"));
     assert_eq!(att.limits.download, Some(64_000));
     let engine = start(&fx, "").await?;
     let handle = engine.handle();
     assert_eq!(handle.load_torrents(false).await?, 1);
-    let fields = [
-        "group",
-        "download_limit",
-        "download_limited",
-        "bandwidth_priority",
-    ];
+    let f = "group download_limit download_limited bandwidth_priority";
     let req = TorrentGetReq {
         ids: TorrentGetIds::All,
-        fields: fields.iter().map(|f| (*f).into()).collect(),
+        fields: f.split_whitespace().map(str::to_owned).collect(),
         format: TorrentGetFormat::Object,
     };
     let rows = handle.torrent_get(req).await?.torrents;
-    let v = rows
-        .as_array()
-        .and_then(|r| r.first())
-        .cloned()
-        .unwrap_or_default();
+    let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
     assert_eq!(v.get("group").and_then(Value::as_str), Some("slow"));
     assert_eq!(v.get("download_limit").and_then(Value::as_u64), Some(64));
-    assert_eq!(
-        v.get("download_limited").and_then(Value::as_bool),
-        Some(true)
-    );
+    assert_eq!(v.get("download_limited"), Some(&Value::Bool(true)));
     assert_eq!(v.get("bandwidth_priority").and_then(Value::as_i64), Some(1));
     assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
     Ok(())
@@ -186,10 +181,8 @@ fn file_truncated_or_touched_while_stopped_is_reverified_at_boot() -> TestResult
     write_resume(&fx, &built, &r)?;
     fs::write(&pa, a.get(..a.len() / 2).unwrap_or_default())?;
     let later = UNIX_EPOCH + Duration::from_secs(u64::try_from(mb + 100)?);
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&pb)?
-        .set_modified(later)?;
+    let f = fs::OpenOptions::new().write(true).open(&pb)?;
+    f.set_modified(later)?;
     let state = boot(&fx)?;
     let e = boot_one(&state, &built.hash)?;
     assert!(!e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
@@ -266,5 +259,32 @@ fn partial_resume_with_zero_mtimes_restarts_running_when_part_exists() -> TestRe
     assert_eq!(e.torrent.state, TorrentState::Running);
     assert!(e.flags.local_error.is_none());
     assert!(e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn recovered_no_data_torrent_resumes_persisting_state() -> TestResult {
+    let fx = Fixture::new("recover-preserve")?;
+    let built = solo(&fx, 1, 7)?;
+    let r = ResumeData {
+        paused: Some(false),
+        pieces: Some(bits(1, &[0])),
+        blocks: Some(bits(2, &[0, 1])),
+        ..ResumeData::default()
+    };
+    let original = write_resume(&fx, &built, &r)?;
+    let engine = start(&fx, "").await?;
+    let h = engine.handle();
+    assert_eq!(h.load_torrents(false).await?, 1);
+    built.write_payload(&fx, "")?;
+    h.torrent_action(TorrentGetIds::All, TorrentAction::Start)
+        .await?;
+    h.torrent_set(tr_codec::json::parse(br#"{"labels":["recovered"]}"#)?)
+        .await?;
+    h.save_state().await?;
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+    let saved = fs::read(built.resume_path(&fx))?;
+    assert_ne!(saved, original);
+    assert_eq!(resume::decode(&saved, None)?.labels, vec!["recovered"]);
     Ok(())
 }

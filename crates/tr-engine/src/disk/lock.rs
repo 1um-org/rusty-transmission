@@ -15,8 +15,9 @@ use nix::sys::stat::{Mode, SFlag, fstat};
 use super::confined_fs::{
     ConfinedDir, FileOpenOptions, io_error, is_errno, optional, read_existing, single_component,
 };
+pub(crate) use super::lock_recover::sweep_stale_temps;
 use super::lock_recover::{
-    BACKUP, LOCK_FILE, SETTINGS, locked_dir, private_mode, sweep, try_lock, valid,
+    BACKUP, LOCK_FILE, SETTINGS, locked_dir, private_mode, sweep_legacy, try_lock, valid,
 };
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -264,7 +265,7 @@ fn write_settings(
             let snapshot = if valid(&prior.1) { &prior.1 } else { payload };
             write_state_atomic(&dir, BACKUP, snapshot, true)?;
             rewrite_pinned(&dir, profile, payload)?;
-            sweep(&dir)
+            sweep_legacy(&dir)
         }
         Err(error) => {
             drop(dir.unlink(&temp));

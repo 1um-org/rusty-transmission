@@ -79,6 +79,8 @@ impl SessionActor {
         let paths_changed = ["download_dir", "incomplete_dir", "incomplete_dir_enabled"]
             .iter()
             .any(|k| self.inbox.config.raw_settings.get(k) != change.raw.get(k));
+        let trackers_changed = self.inbox.config.raw_settings.get("default_trackers")
+            != change.raw.get("default_trackers");
         let cache_mib = |v: &Value| settings::number(v, "cache_size_mib", 4).min(64) as usize;
         let new_cache = cache_mib(&change.raw);
         let cache_changed = new_cache != cache_mib(&self.inbox.config.raw_settings);
@@ -99,6 +101,9 @@ impl SessionActor {
             }
         }
         let now = self.inbox.seams.clock.now_unix();
+        if trackers_changed {
+            self.sync_default_trackers(now);
+        }
         for (id, hash) in &demoted {
             let torrents = &self.inbox.state.torrents.torrents;
             let done = torrents.get(id).is_some_and(is_done);

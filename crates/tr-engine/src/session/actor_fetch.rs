@@ -1,36 +1,30 @@
 //! Outbound HTTP jobs return their DNS/process pool to the reactor.
-use http::header::COOKIE;
-use http::{HeaderMap, StatusCode};
-use std::io;
-use std::time::Duration;
+use http::{HeaderMap, StatusCode, header::COOKIE};
+use std::{io, time::Duration};
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
-use crate::net::IpFamily;
-use crate::net::bind::BindAddresses;
-use crate::net::http_caps::ResponseKind;
-use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind};
-use crate::net::ip_cache::IpQuery;
-use crate::net::proxy::ProxyConfig;
+use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind_lazy};
 use crate::net::ssrf::{AllowedUrl, SsrfPolicy};
-use crate::net::tls::SharedTlsConfig;
+use crate::net::{
+    IpFamily, bind::BindAddresses, http_caps::ResponseKind, http_client::HttpClient,
+    ip_cache::IpQuery, proxy::ProxyConfig, tls::SharedTlsConfig,
+};
 use crate::seams::{EnvMode, PrivacyProfile};
-use crate::session::Reply;
-use crate::session::cmd_torrent::AddRequest;
+use crate::session::mediators::{WebseedTask, run_webseed_batch_lazy};
+use crate::session::{Reply, cmd_torrent::AddRequest};
 use crate::spawner::DnsProcPool;
 
-use super::actor_commands::invalid;
-use super::{SessionActor, busy};
+use super::{SessionActor, actor_commands::invalid, busy};
 
 #[path = "actor_fetch_pump.rs"]
 mod actor_fetch_pump;
-use crate::session::mediators::{WebseedTask, run_webseed_batch};
 
 pub(super) struct HttpDone {
     category: actor_fetch_pump::Category,
     operation: Operation,
     result: Result<Vec<u8>, EngineError>,
+    lazy_tls: Option<SharedTlsConfig>,
 }
 
 pub(super) struct HttpWork {
@@ -99,6 +93,20 @@ impl FetchJob {
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
     ) -> Result<Vec<u8>, EngineError> {
+        let mut lazy_tls = None;
+        self.run_op_lazy(pool, shared_tls, kind, webseed, transferred, &mut lazy_tls)
+            .await
+    }
+
+    pub(super) async fn run_op_lazy(
+        self,
+        pool: &mut DnsProcPool,
+        shared_tls: Option<&SharedTlsConfig>,
+        kind: ResponseKind,
+        webseed: Option<&WebseedTask>,
+        transferred: &mut u64,
+        lazy_tls: &mut Option<SharedTlsConfig>,
+    ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let url = AllowedUrl::parse(&self.url)?;
         let secure = url.as_url().scheme == "https"
@@ -115,19 +123,20 @@ impl FetchJob {
             timeout: Duration::from_secs(if webseed.is_some() { 30 } else { 20 }),
         };
         if let Some(task) = webseed {
-            let (c, p, n) = (&self.cookies, self.profile, self.now);
-            return match run_webseed_batch(&client, pool, task, c, p, n, transferred).await {
-                Ok((bytes, count)) => {
+            let ctx = (self.cookies.as_slice(), self.profile, self.now);
+            let lazy = (&self.env, lazy_tls);
+            return run_webseed_batch_lazy(&client, pool, task, ctx, lazy, transferred)
+                .await
+                .map(|(bytes, count)| {
                     *transferred = count;
-                    Ok(bytes)
-                }
-                Err(error) => {
+                    bytes
+                })
+                .map_err(|error| {
                     *transferred = error.transferred;
-                    Err(error.error)
-                }
-            };
+                    error.error
+                });
         }
-        let response = fetch_kind(
+        let response = fetch_kind_lazy(
             &client,
             pool,
             FetchOptions {
@@ -139,6 +148,8 @@ impl FetchJob {
                 now_unix: self.now,
             },
             kind,
+            &self.env,
+            lazy_tls,
         )
         .await?;
         if response.status() != StatusCode::OK {
@@ -258,23 +269,25 @@ impl SessionActor {
         }
     }
 
-    fn apply_http_result(&mut self, operation: Operation, result: Result<Vec<u8>, EngineError>) {
-        if let Operation::Webseed(mut task) = operation {
+    pub(in crate::session::actor) fn apply_http_result(
+        &mut self,
+        op: Operation,
+        res: Result<Vec<u8>, EngineError>,
+    ) {
+        if let Operation::Webseed(mut task) = op {
             task.now_unix = Some(self.inbox.seams.clock.now_unix());
-            return self.finish_webseed(task, result);
+            return self.finish_webseed(task, res);
         }
-        let bytes = match result {
+        let bytes = match res {
             Ok(bytes) => bytes,
-            Err(error) => return operation.reject(error, self),
+            Err(error) => return op.reject(error, self),
         };
-        match operation {
+        match op {
             Operation::Tracker(job) => self.tracker_http_result(job, bytes),
             Operation::GlobalIp(port, query) => self.finish_ip(port, query, 200, &bytes),
-            Operation::Metainfo(request, reply) => {
-                self.complete_add(request, reply, Some(Ok(bytes)))
-            }
-            Operation::Port(family, reply) => {
-                let _ = reply.send(Ok(super::actor_view::port_result(family, &bytes)));
+            Operation::Metainfo(req, reply) => self.complete_add(req, reply, Some(Ok(bytes))),
+            Operation::Port(fam, reply) => {
+                let _ = reply.send(Ok(super::actor_view::port_result(fam, &bytes)));
             }
             Operation::Blocklist(reply) => self.replace_blocklist(bytes, reply),
             Operation::Webseed(_) => {}

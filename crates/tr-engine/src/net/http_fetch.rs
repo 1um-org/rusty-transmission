@@ -9,9 +9,11 @@ use super::http_client::{HttpClient, is_redirect};
 pub(super) use super::http_cookies::cookie_header;
 pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
 use super::http_pool::KeepAlive;
+use super::proxy::ProxyScheme;
 use super::ssrf::AllowedUrl;
+use super::tls::SharedTlsConfig;
 use crate::error::EngineError;
-use crate::seams::PrivacyProfile;
+use crate::seams::{EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,19 +89,7 @@ pub async fn fetch_kind(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let (mut current, headers, range_request) = prepare(options)?;
-    let mut redirects = 0;
-    loop {
-        let response = client
-            .get_kind(pool, &current, headers.clone(), redirects > 0, kind)
-            .await?;
-        if !is_redirect(response.status()) {
-            return decode_body(response, range_request, kind.cap());
-        }
-        let next = next_hop(client, &current, response.headers(), redirects)?;
-        redirects += 1;
-        current = next;
-    }
+    fetch_inner(client, pool, None, options, kind, None, None).await
 }
 
 /// Like `fetch_kind`, reusing idle HTTP/1.1 connections from `idle` when possible.
@@ -110,12 +100,87 @@ pub async fn fetch_kind_keepalive(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
+    fetch_inner(client, pool, Some(idle), options, kind, None, None).await
+}
+
+/// Like `fetch_kind`, lazily building TLS config from `env` only if an HTTPS hop is reached.
+pub async fn fetch_kind_lazy(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+    env: &EnvMode,
+    lazy_tls: &mut Option<SharedTlsConfig>,
+) -> Result<Response<BoundedBody>, EngineError> {
+    fetch_inner(client, pool, None, options, kind, Some(env), Some(lazy_tls)).await
+}
+
+/// Like `fetch_kind_keepalive`, lazily building TLS config from `env` only on an HTTPS hop.
+pub async fn fetch_kind_keepalive_lazy(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    idle: &mut KeepAlive,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+    env: &EnvMode,
+    lazy_tls: &mut Option<SharedTlsConfig>,
+) -> Result<Response<BoundedBody>, EngineError> {
+    fetch_inner(
+        client,
+        pool,
+        Some(idle),
+        options,
+        kind,
+        Some(env),
+        Some(lazy_tls),
+    )
+    .await
+}
+
+async fn fetch_inner(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    mut idle: Option<&mut KeepAlive>,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+    env: Option<&EnvMode>,
+    mut lazy_tls: Option<&mut Option<SharedTlsConfig>>,
+) -> Result<Response<BoundedBody>, EngineError> {
     let (mut current, headers, range_request) = prepare(options)?;
     let mut redirects = 0;
     loop {
-        let response = client
-            .get_keepalive(pool, idle, &current, headers.clone(), redirects > 0, kind)
-            .await?;
+        let needs_tls = current.as_url().scheme == "https"
+            || client
+                .proxy
+                .is_some_and(|p| p.scheme() == ProxyScheme::Https);
+        let hop_tls = if client.tls.is_some() {
+            client.tls
+        } else if needs_tls && let (Some(env), Some(slot)) = (env, lazy_tls.as_deref_mut()) {
+            if slot.is_none() {
+                *slot = Some(SharedTlsConfig::from_env(env)?);
+            }
+            slot.as_ref()
+        } else {
+            None
+        };
+        let hop = HttpClient {
+            tls: hop_tls,
+            proxy: client.proxy,
+            policy: client.policy,
+            bind: client.bind,
+            ipv6_enabled: client.ipv6_enabled,
+            timeout: client.timeout,
+        };
+        let response = match idle.as_deref_mut() {
+            Some(idle) => {
+                hop.get_keepalive(pool, idle, &current, headers.clone(), redirects > 0, kind)
+                    .await?
+            }
+            None => {
+                hop.get_kind(pool, &current, headers.clone(), redirects > 0, kind)
+                    .await?
+            }
+        };
         if !is_redirect(response.status()) {
             return decode_body(response, range_request, kind.cap());
         }

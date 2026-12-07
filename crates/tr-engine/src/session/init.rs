@@ -102,6 +102,11 @@ pub struct StartupState {
 impl StartupState {
     pub fn load(cfg: &EngineConfig, seams: &EngineSeams) -> Result<Self, EngineError> {
         let (dirs, settings_dirty) = ConfigDirs::open(cfg)?;
+        for dir in [&dirs.config, &dirs.resume, &dirs.torrents, &dirs.blocklists] {
+            if let Err(err) = crate::disk::lock::sweep_stale_temps(dir) {
+                log::debug!("Skipping stale temp sweep: {err}");
+            }
+        }
         let read = |name| read_optional(&dirs.config, name, cfg.profile, MAX_STATE_FILE);
         let queue_order: BTreeMap<String, usize> = read(QUEUE_FILENAME)?
             .as_deref()
@@ -217,12 +222,14 @@ pub(super) fn load_blocklist(
         // One file at a time: its bytes are dropped before the next is read.
         if let Some(bytes) = bytes {
             let mut part = Blocklist::new(enabled);
-            if part.reload(&bytes).is_ok() {
-                ranges.extend(part.ranges().iter().copied());
+            match part.reload(&bytes) {
+                Ok(_) => ranges.extend(part.ranges().iter().copied()),
+                Err(err @ EngineError::Codec(CodecError::TooLarge { .. })) => return Err(err),
+                Err(error) => log::warn!("Skipping invalid blocklist {path:?}: {error}"),
             }
         }
     }
-    Ok(Blocklist::from_codec_ranges(enabled, ranges))
+    Blocklist::try_from_codec_ranges(enabled, ranges)
 }
 
 fn names(dir: &ConfinedDir) -> Result<Vec<PathBuf>, EngineError> {

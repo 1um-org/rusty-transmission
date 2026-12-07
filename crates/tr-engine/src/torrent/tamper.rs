@@ -108,6 +108,9 @@ pub fn check_tampered_files(entry: &TorrentEntry, stamps: &[Option<FileStamp>]) 
         return false;
     }
     for (index, file) in meta.files.iter().enumerate() {
+        if file.is_pad {
+            continue;
+        }
         let (Some(span), Some(bytes)) = (
             map.piece_span_for_file(index),
             map.byte_span_for_file(index),

@@ -9,7 +9,7 @@ use bytes::Bytes;
 use crate::peer::utp::pkt::{Packet, PacketKind};
 use crate::peer::utp::reorder::{RECEIVE_WINDOW, ReceiveQueue};
 use crate::peer::utp::{
-    UTP_IN_FLIGHT_LIMIT, UTP_INTERVAL, UTP_MIN_TICK, UtpCommand, UtpMux, UtpStreamCmd,
+    UTP_IN_FLIGHT_LIMIT, UTP_INTERVAL, UTP_MIN_TICK, UtpCommand, UtpEvent, UtpMux, UtpStreamCmd,
     jittered_tick_delay,
 };
 
@@ -207,5 +207,80 @@ fn post_close_and_zero_byte_data_are_dropped_by_connection() -> TestResult {
     )?;
     assert!(s2.mux.handle_packet(A, &pkt, 10));
     assert_eq!(s2.mux.buffered(), 0);
+    Ok(())
+}
+
+#[test]
+fn simultaneous_close_with_inflight_data_completes_fin_without_timeout() -> TestResult {
+    let mut rx = ReceiveQueue::new(10);
+    rx.insert(11, b"", true, RECEIVE_WINDOW);
+    assert!(!rx.discard_closing_data(12));
+    assert!(rx.discard_closing_data(9));
+    assert!(rx.discard_closing_data(10));
+    assert!(rx.ended() && rx.bytes() == 0 && rx.ack() == 11 && !rx.discard_closing_data(10));
+
+    let (mut a, mut b) = (Node::new(51), Node::new(52));
+    let id_a = a.mux.connect(B, 0)?;
+    a.forward(&mut b, A, 1);
+    b.forward(&mut a, B, 2);
+    let mut stream_a = a.stream().ok_or("stream_a")?;
+    stream_a.try_write(Bytes::from_static(b"init"))?;
+    a.command(3)?;
+    a.forward(&mut b, A, 4);
+    let mut stream_b = b.stream().ok_or("stream_b")?;
+    let id_b = stream_b.id();
+    assert_eq!(stream_b.try_recv()?.as_ref(), b"init");
+    stream_b.read_drained()?;
+    b.command(5)?;
+    b.mux.issue_deferred_acks();
+    b.forward(&mut a, B, 6);
+    assert_eq!((a.mux.buffered(), b.mux.buffered()), (0, 0));
+
+    // Queue outbound data and initiate close on BOTH sides before in-flight data is ACKed.
+    stream_a.try_write(Bytes::from(vec![b'A'; 4096]))?;
+    stream_b.try_write(Bytes::from(vec![b'B'; 4096]))?;
+    stream_a.close()?;
+    stream_b.close()?;
+    a.command(10)?;
+    a.command(10)?;
+    b.command(10)?;
+    b.command(10)?;
+
+    let (mut closed_a, mut closed_b) = (false, false);
+    for step in 1..=200u64 {
+        let now = 10 + step * 50;
+        a.forward(&mut b, A, now);
+        b.forward(&mut a, B, now);
+        a.mux.tick(now);
+        b.mux.tick(now);
+        a.mux.issue_deferred_acks();
+        b.mux.issue_deferred_acks();
+        assert!(stream_a.try_recv().is_err() && stream_b.try_recv().is_err());
+        assert_eq!((a.mux.rx_buffered(), b.mux.rx_buffered()), (0, 0));
+        for ev in a.mux.drain_events() {
+            match ev {
+                UtpEvent::Closed(id) if id == id_a => closed_a = true,
+                UtpEvent::TimedOut(_) | UtpEvent::Reset(_) => {
+                    return Err(format!("A {ev:?}").into());
+                }
+                _ => {}
+            }
+        }
+        for ev in b.mux.drain_events() {
+            match ev {
+                UtpEvent::Closed(id) if id == id_b => closed_b = true,
+                UtpEvent::TimedOut(_) | UtpEvent::Reset(_) => {
+                    return Err(format!("B {ev:?}").into());
+                }
+                _ => {}
+            }
+        }
+        if closed_a && closed_b {
+            break;
+        }
+    }
+    assert!(closed_a && closed_b);
+    assert_eq!((a.mux.connection_count(), b.mux.connection_count()), (0, 0));
+    assert_eq!((a.mux.buffered(), b.mux.buffered()), (0, 0));
     Ok(())
 }

@@ -8,7 +8,7 @@ use crate::seams::PrivacyProfile;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
-use crate::torrent::storage_loc::{file_subpath, file_wanted, refresh_current_dir};
+use crate::torrent::storage_loc::{file_subpath, file_wanted, is_pad_file, refresh_current_dir};
 use nix::fcntl::OFlag;
 
 use super::{SessionActor, VerifySlot};
@@ -75,10 +75,9 @@ impl SessionActor {
         let Ok(root) = ConfinedDir::open_root(&base, profile) else {
             return;
         };
+        let empty = |f| map.byte_span_for_file(f).is_some_and(|s| s.begin == s.end);
         let subs = (0..map.file_count())
-            .filter(|&f| {
-                file_wanted(entry, f) && map.byte_span_for_file(f).is_some_and(|s| s.begin == s.end)
-            })
+            .filter(|&f| !is_pad_file(&entry.torrent, f) && file_wanted(entry, f) && empty(f))
             .filter_map(|f| file_subpath(entry, f).map(Path::new));
         if let Err(e) = create_empty_files(&root, profile, subs) {
             log::warn!("Creating empty files failed for torrent {}: {e}", id.0);
