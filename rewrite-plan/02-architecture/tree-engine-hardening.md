@@ -130,3 +130,30 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/hardening_chaos/memleak_session.rs` | Integ: AGY-01/02A/03/08/NOTE-1 session leak guards | W5 | 297 |
 | `tests/hardening_adversarial/memleak_magnet.rs` | Integ: PEER-BONUS-P1 magnet lockup/stall guards | W5 | 291 |
 | `tests/hardening_scale/memleak_disk_groups.rs` | Integ: AGY-04/09/NOTE-3 disk/tracker/group caps | W5 | 296 |
+
+## 6. Final 16-Category Hardening Splits (`22` `.rs`, `5,160`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/log_tests.rs` | Unit: hourly log budget reset & `set_max_level` | W2 | 120 |
+| `src/disk/confined_sync.rs` | Confined dir sync fsync/ENOSYS tolerance helper | W2 | 70 |
+| `src/disk/lock_recover.rs` | State file backup recovery & atomic write helper | W2 | 212 |
+| `src/disk/relocate_same_fs.rs` | Same-FS O(1) FD relocate & rollback helper | W2 | 139 |
+| `src/disk/disk_relocate_rollback_tests.rs` | Unit: same-FS rollback, journal cap & leaf clamp | W2 | 297 |
+| `src/net/net_privacy_tests.rs` | Unit: IPv4-mapped canonicalization, SSRF & TLS CA | W3 | 233 |
+| `src/discovery/announcer_tier_err.rs` | Tracker error classification & backoff helpers | W3 | 249 |
+| `src/discovery/dht_bootstrap_tests.rs` | Unit: DHT 60s bootstrap re-seed & dual-stack ready | W3 | 255 |
+| `src/peer/utp/utp_mux_reserve_tests.rs` | Unit: uTP OOO caps, 0B/post-close drop & WouldBlock | W4 | 211 |
+| `src/session/actor_dial_prime.rs` | Outbound peer priming & LTEP version handshake | W5 | 269 |
+| `src/session/actor_fetch_tls.rs` | Lazy webseed TLS init & backoff helper | W5 | 297 |
+| `src/session/actor_layout_tests.rs` | Unit: missing download-dir, layout & verify faults | W5 | 261 |
+| `src/session/actor_rebind_bind.rs` | Async listener drain, same-port rebind & rollback | W5 | 296 |
+| `src/session/actor_reload_pin.rs` | Boot security pin & deferred reload/remove queues | W6 | 290 |
+| `src/session/actor_upload_done.rs` | Upload queue caps & NotFound FextReject dispatch | W5 | 291 |
+| `src/session/actor_verify_start.rs` | Unified `fail_torrent_io` & verify start helper | W5 | 174 |
+| `src/session/actor_view_runtime_tests.rs` | Unit: runtime view, PartialSeed & tracker errors | W5 | 282 |
+| `src/session/cmd_torrent_location.rs` | `set-location` drain, remove & rename guards | W5 | 297 |
+| `src/session/cmd_torrent_set_validate.rs` | `torrent-set` pre-validation & Relocating skip | W5 | 289 |
+| `src/session/init_layout_root.rs` | Boot layout root creation & read-only probe helper | W5 | 242 |
+| `src/session/listeners_bind.rs` | Listener bind & unsupported-family tolerance | W5 | 244 |
+| `tests/basic_net_cmds_extra.rs` | Integ: extra net commands split (`basic_net_cmds`) | W5 | 142 |

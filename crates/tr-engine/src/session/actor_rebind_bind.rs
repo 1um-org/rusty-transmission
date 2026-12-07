@@ -11,6 +11,7 @@ use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::net::{bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
+use crate::session::EngineConfig;
 use crate::session::actor::{Network, SessionActor};
 use crate::session::layout_queue::LayoutQueue;
 use crate::session::listeners::{UdpIngressReceiver, dht_event_channel};
@@ -26,6 +27,27 @@ fn ip_clash(a: Option<IpAddr>, b: Option<IpAddr>) -> bool {
 }
 
 impl SessionActor {
+    async fn start_rebind(&mut self, cfg: &EngineConfig, ov: bool) -> Result<Network, EngineError> {
+        let rpc = self.reload_pin.live_rpc_port();
+        let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
+        let (st, s) = (&self.inbox.state, &self.inbox.seams);
+        let mut res = Network::start(cfg, st, s, dns, rpc);
+        #[cfg(not(target_os = "linux"))]
+        if ov {
+            for _ in 0..8 {
+                let busy = matches!(&res, Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::AddrInUse);
+                if !busy {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                res = Network::start(cfg, st, s, dns, rpc);
+            }
+        }
+        #[cfg(target_os = "linux")]
+        let _ = ov;
+        res
+    }
+
     fn disconnect_all(&mut self) {
         for peer in self.network.peers_by_id.keys().copied().collect::<Vec<_>>() {
             self.disconnect(peer);
@@ -51,11 +73,8 @@ impl SessionActor {
         if overlap {
             self.drop_sockets().await;
         }
-        let live_rpc_port = self.reload_pin.live_rpc_port();
-        let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
-        let (state, seams) = (&self.inbox.state, &self.inbox.seams);
         // Fallible bind happens before teardown unless the new IP/port overlaps live sockets.
-        let next = match Network::start(&config, state, seams, dns, live_rpc_port) {
+        let next = match self.start_rebind(&config, overlap).await {
             Ok(next) => next,
             Err(err) => {
                 if overlap {
@@ -69,18 +88,11 @@ impl SessionActor {
     }
 
     async fn rollback_network(&mut self, prior_port: Option<Port>) {
-        let Some(dns) = self.work.dns.as_mut() else {
+        if self.work.dns.is_none() {
             return;
-        };
-        let (state, seams, rpc) = (
-            &self.inbox.state,
-            &self.inbox.seams,
-            self.reload_pin.live_rpc_port(),
-        );
-        let start = |cfg, dns: &mut crate::spawner::DnsProcPool| {
-            Network::start(cfg, state, seams, dns, rpc)
-        };
-        let mut rollback = self.inbox.config.clone();
+        }
+        let base = self.inbox.config.clone();
+        let mut rollback = base.clone();
         let was_zero = rollback
             .raw_settings
             .get("peer_port")
@@ -91,12 +103,12 @@ impl SessionActor {
             && let Some(map) = rollback.raw_settings.as_object_mut()
         {
             map.insert("peer_port".into(), Value::from(u64::from(port.get())));
-            match start(&rollback, dns) {
+            match self.start_rebind(&rollback, true).await {
                 Ok(net) => Ok(net),
-                Err(_) => start(&self.inbox.config, dns),
+                Err(_) => self.start_rebind(&base, true).await,
             }
         } else {
-            start(&self.inbox.config, dns)
+            self.start_rebind(&base, true).await
         };
         match restored {
             Ok(net) => {
@@ -211,38 +223,31 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn free_non_ephemeral_port(start: u16) -> Result<u16, Box<dyn std::error::Error>> {
-        for p in start..start + 256 {
-            let v6_tcp = std::net::TcpListener::bind(("::", p))
-                .map_or_else(|e| e.kind() != std::io::ErrorKind::AddrInUse, |_| true);
-            let v6_udp = std::net::UdpSocket::bind(("::", p))
-                .map_or_else(|e| e.kind() != std::io::ErrorKind::AddrInUse, |_| true);
-            if std::net::TcpListener::bind(("0.0.0.0", p)).is_ok()
-                && std::net::UdpSocket::bind(("0.0.0.0", p)).is_ok()
-                && v6_tcp
-                && v6_udp
-            {
-                return Ok(p);
+    async fn bind_any_v4(
+        actor: &mut crate::session::actor::SessionActor,
+    ) -> Result<u16, Box<dyn std::error::Error>> {
+        let mut last = None;
+        for _ in 0..8 {
+            match actor.apply_settings(change("0.0.0.0", 0)).await {
+                Ok(()) => return Ok(actor.network.port.ok_or("bound port")?.get()),
+                Err(err) => last = Some(err),
             }
         }
-        Err(std::io::Error::other("could not allocate free non-ephemeral port").into())
+        Err(last.ok_or("bind_any_v4 failed")?.into())
     }
 
     fn change(v4: &str, port: u16) -> SettingsChange {
+        let pairs = [
+            ("bind_address_ipv4", Value::from(v4)),
+            ("bind_address_ipv6", Value::from("")),
+            ("peer_port", Value::from(u64::from(port))),
+            ("dht_enabled", Value::from(false)),
+            ("lpd_enabled", Value::from(false)),
+            ("port_forwarding_enabled", Value::from(false)),
+        ];
+        let raw = Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
         SettingsChange {
-            raw: Value::Object(
-                [
-                    ("bind_address_ipv4", Value::from(v4)),
-                    ("bind_address_ipv6", Value::from("")),
-                    ("peer_port", Value::from(u64::from(port))),
-                    ("dht_enabled", Value::from(false)),
-                    ("lpd_enabled", Value::from(false)),
-                    ("port_forwarding_enabled", Value::from(false)),
-                ]
-                .into_iter()
-                .map(|(k, v)| (k.to_owned(), v))
-                .collect(),
-            ),
+            raw,
             rebind: true,
             network_flags_changed: false,
         }
@@ -254,38 +259,33 @@ mod tests {
         let (mut actor, _tmp) = make_actor(&clock, "c1403")?;
         let orig_origin = actor.network.timers.origin();
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-        let base = 20_000u16 + u16::try_from(std::process::id() % 8_000).unwrap_or(0);
-        let p1 = free_non_ephemeral_port(base)?;
-        let expected1 = Port::new(p1)?;
-        actor.apply_settings(change("0.0.0.0", p1)).await?;
-        assert_eq!(actor.network.port, Some(expected1));
-        assert_eq!(actor.network.timers.origin(), orig_origin);
-        let (orig_peer_id, orig_key) = (actor.network.peer_id, actor.network.tracker_key);
+        let p1 = bind_any_v4(&mut actor).await?;
+        let (expected1, id_key) = (
+            Port::new(p1)?,
+            (actor.network.peer_id, actor.network.tracker_key),
+        );
+        assert_eq!(
+            (actor.network.port, actor.network.timers.origin()),
+            (Some(expected1), orig_origin)
+        );
+        let ok_state = |a: &crate::session::actor::SessionActor, p: Port| {
+            assert_eq!(a.network.port, Some(p));
+            assert!(a.session_view().tcp_enabled);
+            assert_eq!((a.network.peer_id, a.network.tracker_key), id_key);
+            assert_eq!(a.network.timers.origin(), orig_origin);
+        };
 
         // Overlapping same-port rebind 0.0.0.0:P -> 127.0.0.1:P must succeed on current_thread.
         actor.apply_settings(change("127.0.0.1", p1)).await?;
-        assert_eq!(actor.network.port, Some(expected1));
-        assert!(actor.session_view().tcp_enabled);
-        assert_eq!(
-            (actor.network.peer_id, actor.network.tracker_key),
-            (orig_peer_id, orig_key)
-        );
-        assert_eq!(actor.network.timers.origin(), orig_origin);
+        ok_state(&actor, expected1);
         let _c1 = tokio::net::TcpStream::connect(("127.0.0.1", p1)).await?;
         assert!(actor.network.tcp.recv().await.is_some());
 
         // Overlapping rebind to an unbindable IP on the same port must fail AND roll back live.
-        let p2 = free_non_ephemeral_port(p1 + 1)?;
+        let p2 = bind_any_v4(&mut actor).await?;
         let expected2 = Port::new(p2)?;
-        actor.apply_settings(change("0.0.0.0", p2)).await?;
         assert!(actor.apply_settings(change("192.0.2.1", p2)).await.is_err());
-        assert_eq!(actor.network.port, Some(expected2));
-        assert!(actor.session_view().tcp_enabled);
-        assert_eq!(
-            (actor.network.peer_id, actor.network.tracker_key),
-            (orig_peer_id, orig_key)
-        );
-        assert_eq!(actor.network.timers.origin(), orig_origin);
+        ok_state(&actor, expected2);
         let _c2 = tokio::net::TcpStream::connect(("127.0.0.1", p2)).await?;
         assert!(actor.network.tcp.recv().await.is_some());
 

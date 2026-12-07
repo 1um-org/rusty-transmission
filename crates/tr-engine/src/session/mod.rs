@@ -199,7 +199,6 @@ pub struct CloseReport {
     pub elapsed: Duration,
     pub timed_out: bool,
     pub torrents_saved: usize,
-    pub dht_saved: bool,
     pub stats_saved: bool,
     pub portmap_unmapped: bool,
     pub disk_pool_drained: bool,

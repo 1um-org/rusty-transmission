@@ -145,11 +145,11 @@ async fn busy_status_and_response_only_gzip() -> TestResult {
         headers.insert(ACCEPT_ENCODING, HeaderValue::from_static(input));
         assert_eq!(codec::accepts_gzip(&headers), expected);
     }
-    let plain = codec::json_response(StatusCode::OK, json!(null), true);
+    let plain = codec::json_response_async(StatusCode::OK, json!(null), true).await;
     assert!(plain.headers().get(CONTENT_ENCODING).is_none());
 
     let long = json!({"payload":"tests".repeat(5000),"nonfinite":f64::NAN});
-    let encoded = codec::json_response(StatusCode::OK, long.clone(), true);
+    let encoded = codec::json_response_async(StatusCode::OK, long.clone(), true).await;
     assert_eq!(
         encoded.headers().get(CONTENT_ENCODING),
         Some(&HeaderValue::from_static("gzip"))

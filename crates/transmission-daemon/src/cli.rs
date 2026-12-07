@@ -60,8 +60,6 @@ pub struct Cli {
     edits: Vec<Edit>,
 }
 
-pub type CliArgs = Cli;
-
 #[derive(Clone)]
 enum Edit {
     Set(&'static str, Value),

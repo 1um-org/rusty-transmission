@@ -5,13 +5,12 @@ use std::time::Instant;
 
 use bytes::Bytes;
 use http::HeaderMap;
-use tr_codec::{InfoHash, Port};
+use tr_codec::InfoHash;
 
 use crate::discovery::announcer::{Announcer, Upkeep, filter_tracker_peers};
 use crate::discovery::blocklist::Blocklist;
 use crate::discovery::dht::DhtHandle;
-use crate::discovery::lpd::{Lpd, LpdTorrent};
-use crate::discovery::natpmp::Gateway;
+use crate::discovery::lpd::Lpd;
 use crate::discovery::portmap::Portmap;
 use crate::discovery::tracker_udp::{UdpOutcome, UdpTracker};
 use crate::discovery::{DhtEvent, DiscoveryPolicy};
@@ -97,12 +96,6 @@ impl DiscoveryMediator {
                 && address.port() != 0
         });
         (!event.peers.is_empty()).then_some(event)
-    }
-
-    pub fn announce_lpd(&mut self, now: i64, running: &[LpdTorrent]) -> Vec<InfoHash> {
-        self.lpd
-            .as_mut()
-            .map_or_else(Vec::new, |lpd| lpd.announce(now, running))
     }
 
     pub fn lpd_peers(
@@ -193,16 +186,6 @@ impl DiscoveryMediator {
 
 pub fn reload_blocklist(blocklist: &mut Blocklist, bytes: &[u8]) -> Result<usize, EngineError> {
     blocklist.reload(bytes)
-}
-
-/// Run off the actor's turn and return the lease owner for the next pulse or teardown.
-pub async fn pulse_portmap(
-    mut portmap: Portmap,
-    gateway: Option<Gateway>,
-) -> (Portmap, Option<Port>) {
-    portmap.pulse(gateway.as_ref()).await;
-    let advertised = portmap.advertised_port();
-    (portmap, advertised)
 }
 
 pub async fn run_webseed_batch(

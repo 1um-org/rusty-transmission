@@ -2,13 +2,9 @@
 
 use std::path::Path;
 
-use tr_codec::crypto::Sha1Hasher;
-use tr_codec::geometry::BlockInfo;
-
 use crate::disk::ConfinedDir;
 use crate::disk::open_files::OpenFiles;
 use crate::error::{EngineError, TorrentError};
-use crate::peer::wire::piece_io::PieceStorage;
 use crate::seams::EngineSeams;
 use crate::session::EngineConfig;
 use crate::session::scripts::{HookResult, ScriptEvent, submit_hook};
@@ -18,8 +14,6 @@ use crate::torrent::state::TorrentEntry;
 use crate::torrent::verify::apply_piece_result;
 
 use super::invalid;
-
-pub use crate::torrent::completion::recheck_completeness as completion_actions;
 
 pub fn on_block_received(entry: &mut TorrentEntry, block: u32) -> Result<Vec<u32>, TorrentError> {
     let geometry = entry.torrent.blocks;
@@ -55,45 +49,6 @@ fn piece_ready(entry: &TorrentEntry, piece: u32) -> bool {
             .completed_blocks
             .count_range(span.begin as usize, span.end as usize)
             == (span.end - span.begin) as usize
-}
-
-pub fn check_piece(
-    entry: &TorrentEntry,
-    piece: u32,
-    storage: &mut PieceStorage<'_>,
-) -> Result<bool, TorrentError> {
-    let torrent = &entry.torrent;
-    let expected = torrent
-        .metainfo
-        .as_ref()
-        .and_then(|m| m.pieces.get(piece as usize))
-        .ok_or_else(|| invalid("piece has no expected hash"))?;
-    let mut block = [0; BlockInfo::BLOCK_SIZE as usize];
-    let mut hasher = Sha1Hasher::new();
-    let span = torrent.blocks.byte_span_for_piece(piece);
-    let mut offset = span.begin;
-    while offset < span.end {
-        let loc = torrent.blocks.byte_loc(offset);
-        let available = torrent
-            .blocks
-            .block_size_at(loc.block)
-            .saturating_sub(loc.block_offset);
-        let len = (span.end - offset).min(u64::from(available)) as usize;
-        let chunk = block
-            .get_mut(..len)
-            .filter(|slice| !slice.is_empty())
-            .ok_or_else(|| invalid("piece hash made no progress"))?;
-        storage.cache.read_block(
-            torrent.id.0,
-            loc.block,
-            loc.block_offset,
-            chunk,
-            storage.files,
-        )?;
-        hasher.update(chunk);
-        offset += len as u64;
-    }
-    Ok(&hasher.finalize() == expected)
 }
 
 pub fn on_piece_failed(entry: &mut TorrentEntry, piece: u32, now: i64) -> Result<(), TorrentError> {
@@ -135,11 +90,6 @@ pub fn on_piece_completed(
     let result = completion::on_piece_completed(entry, piece, files, io, flush)?;
     entry.torrent.mark_changed(now);
     Ok(result)
-}
-
-pub fn on_verified_files(entry: &TorrentEntry, files: &mut OpenFiles, io: &CompletionIo<'_>) {
-    files.close_torrent(entry.torrent.id.0);
-    completion::refresh_file_paths_after_verify(entry, io);
 }
 
 pub fn run_done_hook(

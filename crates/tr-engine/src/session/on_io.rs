@@ -7,7 +7,6 @@ use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateError, RelocateOutcome};
 use crate::disk::{ConfinedDir, MoveJournal};
 use crate::error::{EngineError, TorrentError};
-use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
 use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
@@ -15,7 +14,6 @@ use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, set_state}
 use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
-use bytes::Bytes;
 use std::{
     collections::BTreeSet,
     io,
@@ -24,9 +22,8 @@ use std::{
 #[path = "on_io_completion.rs"]
 mod on_io_completion;
 pub use on_io_completion::{
-    MetadataServeDone, can_serve_metadata, check_piece, completion_actions, on_block_received,
-    on_piece_completed, on_piece_failed, on_verified_files, prepare_metadata_serve,
-    read_metadata_piece, run_done_hook, transport_prefs,
+    MetadataServeDone, can_serve_metadata, on_block_received, on_piece_completed, on_piece_failed,
+    prepare_metadata_serve, read_metadata_piece, run_done_hook, transport_prefs,
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerifyResult {
@@ -34,9 +31,7 @@ pub enum VerifyResult {
     Finished,
 }
 pub enum DiskCompletion {
-    Read(PeerConnectionId, BlockRequest, Result<Bytes, EngineError>),
     Write(u32, Result<(), EngineError>),
-    CacheFlush(Result<(), EngineError>),
     Verify(u64, VerifyResult),
     Relocate(Box<MoveCompletion>),
 }
@@ -48,14 +43,12 @@ pub struct MoveCompletion {
 #[derive(Debug)]
 pub enum DiskAction {
     Stale,
-    Upload(PeerConnectionId, BlockRequest, Bytes),
     CheckPieces(Vec<u32>),
-    CacheFlushed,
     VerifyApplied(VerifyResult),
     Relocated(RelocateOutcome),
 }
 
-/// Apply a completed disk job. Read buffers retain their ownership for the upload consumer.
+/// Apply a completed disk job.
 pub fn on_disk_complete(
     lc: &mut TorrentLifecycle,
     files: &mut OpenFiles,
@@ -70,23 +63,12 @@ pub fn on_disk_complete(
             DiskAction::Stale
         }),
         _ if !lc.torrents.contains_key(&id) => Ok(DiskAction::Stale),
-        DiskCompletion::Read(peer, req, res) => {
-            let bytes = finish_io(lc, files, id, res, now)?;
-            if bytes.len() != req.length as usize {
-                return Err(invalid("disk read length differs from the peer request"));
-            }
-            Ok(DiskAction::Upload(peer, req, bytes))
-        }
         DiskCompletion::Write(block, res) => {
             finish_io(lc, files, id, res, now)?;
             let entry = lc.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;
             let ready = on_block_received(entry, block)?;
             entry.torrent.mark_changed(now);
             Ok(DiskAction::CheckPieces(ready))
-        }
-        DiskCompletion::CacheFlush(res) => {
-            finish_io(lc, files, id, res, now)?;
-            Ok(DiskAction::CacheFlushed)
         }
         DiskCompletion::Relocate(comp) => {
             let entry = lc.torrents.get_mut(&id).ok_or(TorrentError::NotFound)?;

@@ -167,7 +167,7 @@ mod tests {
     use tr_codec::{crypto::sha1_digest, json::Value};
 
     use crate::seams::{EngineSeams, EnvMode, PrivacyProfile, StorageRoots};
-    use crate::session::{EngineConfig, EngineHandleError, init::StartupState};
+    use crate::session::{EngineConfig, init::StartupState};
     use crate::torrent::{TorrentState, lifecycle::AddTorrentParams, state::FileStamp};
 
     use super::{TorrentCommands, object};
@@ -236,11 +236,6 @@ mod tests {
             dns: None,
             torrent_jobs: &jobs,
         };
-        let busy = ctx.ensure_idle(&[id]).err().ok_or("busy")?;
-        assert_eq!(
-            EngineHandleError::from_engine_error(&busy),
-            Some(EngineHandleError::Busy)
-        );
         let dl_s = dl.to_string_lossy().into_owned();
         let mv = object([
             ("ids", Value::from(1u64)),

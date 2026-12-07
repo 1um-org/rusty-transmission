@@ -168,10 +168,6 @@ impl HandshakeSlots {
         Ok(pending)
     }
 
-    pub fn finish(&mut self, id: HandshakeId) -> Option<PendingHandshake> {
-        self.slots.remove(&id)
-    }
-
     pub fn expire(&mut self, now: Instant) -> Vec<PendingHandshake> {
         let mut expired = Vec::new();
         self.slots.retain(|_, slot| {
@@ -183,10 +179,6 @@ impl HandshakeSlots {
             }
         });
         expired
-    }
-
-    pub fn next_deadline(&self) -> Option<Instant> {
-        self.slots.values().map(|slot| slot.deadline).min()
     }
 
     pub fn len(&self) -> usize {

@@ -227,7 +227,6 @@ impl PeerBook {
                     }
                     Some(peer)
                 }
-                PeerIoEvent::UploadReleased { peer, .. } => Some(peer),
                 PeerIoEvent::Read { .. } => None,
             };
             if let Some(p) = flush

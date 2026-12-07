@@ -144,17 +144,6 @@ pub(crate) fn empty(status: StatusCode) -> HttpResponse {
 }
 
 #[cfg(test)]
-pub(crate) fn json_response(status: StatusCode, value: Value, gzip: bool) -> HttpResponse {
-    let Ok(plain) = serde_json::to_vec(&value) else {
-        return empty(StatusCode::INTERNAL_SERVER_ERROR);
-    };
-    let compressed = (gzip && plain.len() > GZIP_MIN)
-        .then(|| tr_codec::gzip::encode_level(&plain, 1))
-        .filter(|bytes| bytes.len() < plain.len());
-    finish(status, plain, compressed)
-}
-
-#[cfg(test)]
 fn gzip_level1(input: &[u8]) -> Vec<u8> {
     tr_codec::gzip::encode_level(input, 1)
 }

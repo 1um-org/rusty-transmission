@@ -81,10 +81,6 @@ impl Webseed {
         Self::new(WebseedKind::Bep19GetRight, &url)
     }
 
-    pub fn from_urls(kind: WebseedKind, urls: &[String]) -> Result<Vec<Self>, EngineError> {
-        urls.iter().map(|url| Self::new(kind, url)).collect()
-    }
-
     pub fn available(&self, now: Instant) -> usize {
         if self.paused_until.is_some_and(|end| now < end) {
             return 0;

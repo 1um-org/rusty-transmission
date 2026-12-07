@@ -126,10 +126,6 @@ pub enum PeerIoEvent {
         upload_credit: usize,
         piece_bytes: usize,
     },
-    UploadReleased {
-        peer: PeerConnectionId,
-        bytes: usize,
-    },
     Closed {
         peer: PeerConnectionId,
         error: Option<IoError>,
@@ -202,9 +198,6 @@ pub fn account_io(
                 tree.consume(key, Direction::Upload, *piece_bytes as u64, true, now_ms);
             }
             credit.release(*peer, *upload_credit);
-        }
-        PeerIoEvent::UploadReleased { peer, bytes } => {
-            credit.release(*peer, *bytes);
         }
         PeerIoEvent::Closed { peer, .. } => {
             credit.release_peer(*peer);

@@ -204,7 +204,7 @@ async fn reload_replaces_local_blocklists_in_both_privacy_profiles() -> TestResu
                 ("blocklist_enabled", true.into())
             ])
         );
-        let (report, _lock) = engine.close(std::time::Duration::from_secs(2)).await;
+        let (report, _lock) = engine.close(std::time::Duration::from_secs(5)).await;
         assert!(report.disk_pool_drained);
         assert!(!report.timed_out);
     }

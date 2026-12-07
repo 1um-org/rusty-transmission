@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`261` `.rs` files, `43,452`L budget). For `crates/tr-engine` (`369`
-`.rs` / `60,527`L) and the Grand Workspace Rollup (`630` `.rs` / `103,979`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`273` `.rs` files, `45,604`L budget). For `crates/tr-engine` (`391`
+`.rs` / `65,687`L) and the Grand Workspace Rollup (`664` `.rs` / `111,291`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy
@@ -10,9 +10,9 @@ For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](.
 Planned `<=225`L; CI warns `>260`L / fails `>300`L (see `enforcement-budgets.md`);
 splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-dag.json`.
 
-## 1. `crates/tr-codec` (`55` src + `18` unit + `17` integ = `90` `.rs`, `14,144`L budget, `W1`)
+## 1. `crates/tr-codec` (`56` src + `18` unit + `18` integ = `92` `.rs`, `14,461`L budget, `W1`)
 
-`tests/` (`17` `.rs`) holds parity/hardening/bench suites + `tests/common/mod.rs` (`asset`/`fixture` readers only).
+`tests/` (`18` `.rs`) holds parity/hardening/bench suites + `tests/common/mod.rs` (`asset`/`fixture` readers only).
 
 | Path (`crates/tr-codec/...`) | Responsibility | LOC |
 |---|---|---:|
@@ -102,9 +102,10 @@ splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-da
 | `tests/opt_benchmarks.rs` | Codec hotpath optimization benchmarks (`>= 3%`) | 186 |
 | `src/metainfo/limits.rs` | Metainfo name/path/total-path/piece-size caps & builder | 121 |
 | `tests/hardening_codec/memleak_metainfo.rs` | Integ: AGY-10..14 metainfo/magnet/resume leak guards | 280 |
-| **Subtotal (`90` files)** | **`55` src (`9,158`L) + `18` unit (`2,307`L) + `17` integ (`2,702`L)** | **14,144** |
+| `src/metainfo/torrent_files.rs`, `tests/blocklist_parse.rs` | Metainfo files split & blocklist parse | 317 |
+| **Subtotal (`92` files)** | **`56` src (`9,224`L) + `18` unit (`2,307`L) + `18` integ (`2,953`L)** | **14,461** |
 
-## 2. `crates/transmission-daemon` (`37` src + `16` unit + `22` integ = `75` `.rs`, `12,232`L, `W6`)
+## 2. `crates/transmission-daemon` (`40` src + `16` unit + `22` integ = `78` `.rs`, `12,644`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -185,9 +186,10 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/persona_watch_settings.rs` | Integ: watchdir symlink ingest & wrong-typed settings log warning | 179 |
 | `tests/sweep_daemon.rs` | Integ: Step C SIGHUP coalesced ABF & log-flush sweep | 288 |
 | `tests/hardening_daemon/memleak_daemon.rs` | Integ: AGY-05..07 timeout/watchdir leak guards | 286 |
-| **Subtotal (`75` files)** | **`37` src + `16` unit + `22` integ (`3,714`L)** | **12,232** |
+| `src/{rpc/prescan,run_reload,watchdir_err}.rs` | RPC JSON prescan, SIGHUP reload & watchdir errors | 412 |
+| **Subtotal (`78` files)** | **`40` src + `16` unit + `22` integ (`3,714`L)** | **12,644** |
 
-## 3. `xtask` (`13` src + `3` unit + `0` integ = `16` `.rs`, `2,584`L, `W0`, `W6`, `W8`)
+## 3. `xtask` (`16` src + `3` unit + `0` integ = `19` `.rs`, `3,310`L, `W0`, `W6`, `W8`)
 
 | Path (`xtask/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -207,9 +209,10 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/sbom.rs` | Offline CycloneDX 1.5 SBOM (`cargo metadata` + piped `dpkg-query`) + `--check` verify | W6 | 180 |
 | `src/image.rs` | Multi-arch Docker build, `copy-sources.txt`->`source-hash`, `DT_NEEDED`, `dpkg-query` | W6 | 190 |
 | `src/check_t2.rs` | Tier `t2` integration & Docker runner split (`check.rs`) | W0 | 114 |
-| **Subtotal (`16` files)** | **`13` src (`2,179`L) + `3` unit (`405`L)** | **W0/W6/W8** | **2,584** |
+| `src/{check_suites,tls_floor_probe,tier_t3_host}.rs` | Suite floors, TLS floor probe & host settle | W0/W8 | 726 |
+| **Subtotal (`19` files)** | **`16` src (`2,905`L) + `3` unit (`405`L)** | **W0/W6/W8** | **3,310** |
 
-## 4. `crates/tr-harness` (`64` src + `3` unit + `0` integ = `67` `.rs`, `13,707`L, `W7` & `W8`)
+## 4. `crates/tr-harness` (`68` src + `3` unit + `0` integ = `71` `.rs`, `14,404`L, `W7` & `W8`)
 
 CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`smoke` cmds (`swarm` covers them).
 
@@ -274,7 +277,8 @@ CLI adds W8 `soak`, `bench`, `real-torrent`; no `tracker`/`webseed`/`dhtlab`/`sm
 | `src/swarm_{batch,data,ops,teardown,transfer_exec}.rs` | Swarm batching, data, ops, teardown, exec | W7 | 467 |
 | `src/swarm_{pool,pool_job,runtime_util}.rs` | Swarm container pool, job runner & runtime helpers | W7 | 387 |
 | `src/swarm_rate_{peers,sample}.rs` | Multi-peer rate harness & per-tick rate sampler | W7 | 168 |
-| **Subtotal (`67` files)** | **`64` src (`13,197`L) + `3` unit (`510`L)** | **W7/W8** | **13,707** |
+| `src/{rpc_diff_norm,soak_validate,privacy_netns_{route,vectors_strict}}.rs` | Diff/soak/netns splits | W7/W8 | 697 |
+| **Subtotal (`71` files)** | **`68` src (`13,894`L) + `3` unit (`510`L)** | **W7/W8** | **14,404** |
 
 ## 5. `fuzz/` (`tr-fuzz`, `13` `.rs`, `785`L, `W8`, excluded `edition = "2021"`)
 

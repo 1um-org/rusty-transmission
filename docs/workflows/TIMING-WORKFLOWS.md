@@ -31,7 +31,7 @@ invariants that must hold across CPU/HDD freezes, clock steps, slow storage, and
 ## 3. Downloading, Cache, Pool & Flush (`T3`)
 - **T3.01–T3.03 (duplicate, endgame, hash fail):** Late/duplicate blocks ignored without double-counting; failed
   pieces clear blocks and remain re-downloadable.
-- **T3.04–T3.06 / T3.08 (flush & tail stall):** `disk_flush` (`25ms`) always re-arms whenever `pending_pieces` is
+- **T3.04–T3.06 / T3.08 (flush & tail stall):** `disk_flush` (`50ms`) always re-arms whenever `pending_pieces` is
   non-empty — including when `wire_disk_active >= 1` or `reserve()` fails — preventing tail-of-download stalls;
   setup errors (`EMFILE`) never silently drop `pending_pieces`.
 - **T3.07 / T3.09–T3.12 (webseed, `ENOSPC`, huge piece):** Webseed cancels use monotonic `now_utp()` (never

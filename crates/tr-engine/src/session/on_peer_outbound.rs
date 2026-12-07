@@ -178,38 +178,6 @@ impl PeerBook {
         }
     }
 
-    pub fn request_download(
-        &mut self,
-        control: &mut PeerControl<'_>,
-        id: PeerConnectionId,
-        request: BlockRequest,
-        options: WireOptions,
-        now: u64,
-    ) -> Result<bool, EngineError> {
-        let Some(peer) = self.peers.get_mut(&id) else {
-            return Ok(false);
-        };
-        if !peer.pieces.track(&peer.wire, request, now)? {
-            return Ok(false);
-        }
-        let msg = BtMsg::Request {
-            index: request.piece,
-            offset: request.offset,
-            length: request.length,
-        };
-        let queued = peer
-            .outbound
-            .enqueue(&peer.wire, &mut self.credit, options, msg);
-        if matches!(queued, Ok(QueueStatus::Queued)) {
-            let flushed = self.flush(control, id, options, now);
-            return Ok(flushed || self.peers.contains_key(&id));
-        }
-        if let Some(peer) = self.peers.get_mut(&id) {
-            peer.pieces.cancel(request);
-        }
-        queued.map(|_| false).map_err(Into::into)
-    }
-
     pub fn request_downloads(
         &mut self,
         control: &mut PeerControl<'_>,

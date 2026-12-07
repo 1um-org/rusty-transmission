@@ -182,7 +182,6 @@ impl SessionActor {
             PeerIoEvent::Written {
                 peer, piece_bytes, ..
             } => (*peer, true, *piece_bytes as u64),
-            PeerIoEvent::UploadReleased { peer, .. } => (*peer, true, 0),
         };
         let Some(&torrent) = self.network.peers_by_id.get(&peer) else {
             return Ok(());

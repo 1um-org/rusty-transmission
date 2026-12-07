@@ -196,7 +196,13 @@ async fn engine_with_sixteen_mib_cache_processes_a_larger_payload_without_stalli
     let mut done = false;
     for _ in 0..600 {
         let rows = handle.torrent_get(req.clone()).await?.torrents;
-        if percent_done(&rows).is_some_and(|pct| pct >= 1.0) {
+        let valid = rows
+            .as_array()
+            .and_then(|arr| arr.first())
+            .and_then(|row| row.get("have_valid"))
+            .and_then(Value::as_u64);
+        if percent_done(&rows).is_some_and(|pct| pct >= 1.0) && valid == Some(PAYLOAD_BYTES as u64)
+        {
             done = true;
             break;
         }

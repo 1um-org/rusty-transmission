@@ -102,7 +102,7 @@ pub fn submit_hook(
     .map_err(|error| io::Error::new(io::ErrorKind::WouldBlock, error).into())
 }
 
-fn torrent_env(entry: &TorrentEntry, current_dir: &Path) -> BTreeMap<OsString, OsString> {
+pub(super) fn torrent_env(entry: &TorrentEntry, dir: &Path) -> BTreeMap<OsString, OsString> {
     let trackers = entry
         .torrent
         .metainfo
@@ -117,7 +117,7 @@ fn torrent_env(entry: &TorrentEntry, current_dir: &Path) -> BTreeMap<OsString, O
         });
     let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
     let dl = entry.resume.downloaded.unwrap_or(0).to_string();
-    let dir = current_dir.as_os_str().to_owned();
+    let dir = dir.as_os_str().to_owned();
     let prio = entry.resume.bandwidth_priority.unwrap_or(0).to_string();
     let name = entry.resume.name.as_deref().unwrap_or_default();
     let kv: [(&str, OsString); 9] = [

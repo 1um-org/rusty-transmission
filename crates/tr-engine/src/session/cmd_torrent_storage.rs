@@ -3,7 +3,7 @@
 use tr_codec::json::Value;
 
 use crate::torrent::limits::{SeedLimitState, SessionLimitValues};
-use crate::torrent::state::{TorrentEntry, VerifyState, is_done};
+use crate::torrent::state::{TorrentEntry, is_done};
 use crate::torrent::{TorrentId, TorrentState};
 use crate::{
     error::EngineError,
@@ -98,17 +98,6 @@ impl TorrentCommands<'_> {
         }
     }
 
-    pub(super) fn ensure_idle(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
-        self.ensure_not_busy(ids)?;
-        let verifying = ids.iter().any(|id| {
-            self.state.torrents.torrents.get(id).is_some_and(|e| {
-                e.torrent.state == TorrentState::Verifying
-                    || e.flags.verify_state != VerifyState::None
-            })
-        });
-        if verifying { Err(busy()) } else { Ok(()) }
-    }
-
     pub(super) fn ensure_not_busy(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
         if ids.iter().any(|id| self.torrent_jobs.contains(id)) {
             Err(busy())
@@ -135,7 +124,7 @@ impl TorrentCommands<'_> {
         action: TorrentAction,
     ) -> Result<(), EngineError> {
         if action == TorrentAction::Verify {
-            self.ensure_idle(selected)?;
+            self.ensure_not_busy(selected)?;
         }
         let skip_reloc = matches!(
             action,

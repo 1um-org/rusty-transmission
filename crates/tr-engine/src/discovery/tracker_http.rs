@@ -43,7 +43,6 @@ pub struct AnnounceResponse {
     pub complete: Option<u64>,
     pub incomplete: Option<u64>,
     pub downloaded: Option<u64>,
-    pub external_ip: Option<Ipv4Addr>,
     pub peers: Vec<SocketAddr>,
     pub peers6: Vec<SocketAddr>,
     pub warning: Option<String>,
@@ -209,11 +208,6 @@ pub fn parse_announce(bytes: &[u8], ipv6_enabled: bool) -> Result<AnnounceRespon
         complete: number(&root, b"complete"),
         incomplete: number(&root, b"incomplete"),
         downloaded: number(&root, b"downloaded"),
-        external_ip: root
-            .get(b"external ip")
-            .and_then(BencValue::as_bytes)
-            .and_then(|ip| <[u8; 4]>::try_from(ip).ok())
-            .map(Ipv4Addr::from),
         warning: string(&root, b"warning message"),
         failure: string(&root, b"failure reason"),
         tracker_id: string(&root, b"tracker id"),

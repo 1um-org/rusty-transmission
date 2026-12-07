@@ -187,6 +187,15 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   power cut before that async sync lands can drop the newly-added `.torrent`/`.magnet`. Watch-dir adds and duplicate
   watch-dir adds sync their stored `.torrent`/`.magnet` and directory synchronously before trash/rename; magnet
   metadata materialization, `settings.json`, JSON state files, and `relocate` sync atomically on write.
+- **Container healthcheck (`--healthcheck`):** Bounded `10 s` JSON-RPC `session_get` probe (`0.0.0.0 -> 127.0.0.1`,
+  `::`/`[::] -> ::1`, or Unix socket) with one `409` CSRF retry; `200 OK` requires a valid JSON-RPC success envelope.
+  Without probe env credentials (`TR_AUTH` / `TRANSMISSION_RPC_{USERNAME,PASSWORD}`), `401 Unauthorized` counts as
+  RPC listener liveness (`exit 0`, verifying the gate is up and enforcing auth without reaching `SessionActor`); when
+  credentials are provided in the probe environment, `401` fails closed (`exit 1`).
+- **Container seed hardening:** Fresh `entrypoint` seed writes `settings.json` (`0o600`) with
+  `rpc-host-whitelist-enabled: true` (blocking DNS rebinding), `rpc-bind-address: "127.0.0.1"` under `VpnStrict`
+  (`"0.0.0.0"` under `UpstreamCompat`, logging a startup warning if RPC authentication is disabled), and creates
+  `/downloads/{complete,incomplete}` when writable.
 
 ---
 

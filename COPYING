@@ -13,3 +13,6 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
 Some of Transmission's source files have more permissive licenses.
 Those files may, of course, be used on their own under their own terms.
+
+Embedded Public Suffix List (crates/tr-codec/data/psl.bin, from public_suffix_list.dat): Mozilla Public License 2.0.
+License text: PSL-LICENSE (https://mozilla.org/MPL/2.0/); source: https://publicsuffix.org/list/public_suffix_list.dat.

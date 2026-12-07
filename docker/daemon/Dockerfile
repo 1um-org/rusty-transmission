@@ -35,6 +35,8 @@ RUN apt-get update \
  && chown -R "$UID:$GID" /config /downloads /watch
 
 COPY --from=builder /out/transmission-daemon /usr/local/bin/transmission-daemon
+# Embedded Public Suffix List (crates/tr-codec/data/psl.bin, from public_suffix_list.dat): Mozilla Public License 2.0.
+# License: /usr/share/doc/transmission/PSL-LICENSE; source: https://publicsuffix.org/list/public_suffix_list.dat.
 COPY COPYING /usr/share/doc/transmission/COPYING
 COPY crates/tr-codec/data/PSL-LICENSE /usr/share/doc/transmission/PSL-LICENSE
 RUN chmod 0644 /usr/share/doc/transmission/COPYING /usr/share/doc/transmission/PSL-LICENSE

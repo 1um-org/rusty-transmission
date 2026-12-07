@@ -15,7 +15,7 @@ use crate::seams::ClockMode;
 
 use super::{
     HandshakeAttempt, HandshakeCrypto, HandshakeError, HandshakeMediator, HandshakeOutcome,
-    HandshakeTorrent, PendingHandshake, advertised_flags,
+    HandshakeTorrent, advertised_flags,
 };
 
 pub enum BtStep {
@@ -173,16 +173,6 @@ pub async fn drive_bt_handshake<S: AsyncRead + AsyncWrite + Unpin>(
             BtStep::Done(outcome) => return Ok(outcome),
         }
     }
-}
-
-pub async fn run_bt_handshake<S: AsyncRead + AsyncWrite + Unpin>(
-    pending: PendingHandshake,
-    stream: &mut S,
-    mediator: &impl HandshakeMediator,
-) -> Result<HandshakeOutcome, HandshakeError> {
-    pending
-        .run(drive_bt_handshake(stream, pending.attempt, mediator))
-        .await
 }
 
 /// Bridges `ClockMode` (`System` or `ManualClock`) into monotonic `Instant` values for `HandshakeSlots`.

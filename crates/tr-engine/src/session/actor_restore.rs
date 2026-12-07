@@ -79,9 +79,9 @@ pub(in crate::session::actor) fn prepare_done_hook(
     entry: &crate::torrent::state::TorrentEntry,
     dir: &std::path::Path,
 ) -> Option<impl FnOnce() -> Result<(), EngineError> + Send + 'static> {
-    use crate::seams::{HookInvocation, VERSION, load_local_zone};
-    use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
-    use tr_codec::{json::Value, url::Url};
+    use crate::seams::{HookInvocation, load_local_zone};
+    use std::path::PathBuf;
+    use tr_codec::json::Value;
     let raw = &cfg.raw_settings;
     let en = raw.get("script_torrent_done_enabled");
     if !cfg.allow_scripts
@@ -94,39 +94,7 @@ pub(in crate::session::actor) fn prepare_done_hook(
         .get("script_torrent_done_filename")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())?;
-    let mut trackers = String::new();
-    if let Some(m) = &entry.torrent.metainfo {
-        for t in m.announce_list.entries() {
-            if let Ok(u) = Url::parse_tracker(&t.announce) {
-                trackers.push_str(&format!("{}:{},", u.host, u.port));
-            }
-        }
-    }
-    let (t, r) = (&entry.torrent, &entry.resume);
-    let ver = VERSION.split_whitespace().next().unwrap_or(VERSION);
-    let mut vars: BTreeMap<OsString, OsString> = [
-        ("TR_APP_VERSION", OsString::from(ver)),
-        (
-            "TR_TORRENT_BYTES_DOWNLOADED",
-            r.downloaded.unwrap_or(0).to_string().into(),
-        ),
-        ("TR_TORRENT_DIR", dir.as_os_str().to_owned()),
-        ("TR_TORRENT_HASH", t.info_hash.to_hex().into()),
-        ("TR_TORRENT_ID", t.id.0.to_string().into()),
-        ("TR_TORRENT_LABELS", r.labels.join(",").into()),
-        (
-            "TR_TORRENT_NAME",
-            r.name.as_deref().unwrap_or_default().into(),
-        ),
-        (
-            "TR_TORRENT_PRIORITY",
-            r.bandwidth_priority.unwrap_or(0).to_string().into(),
-        ),
-        ("TR_TORRENT_TRACKERS", trackers.into()),
-    ]
-    .into_iter()
-    .map(|(k, v)| (OsString::from(k), v))
-    .collect();
+    let mut vars = crate::session::scripts::torrent_env(entry, dir);
     let (mut program, root) = (PathBuf::from(script), cfg.hook_root.clone());
     let (env, mode, clock) = (seams.env.clone(), seams.hooks.clone(), seams.clock.clone());
     Some(move || {

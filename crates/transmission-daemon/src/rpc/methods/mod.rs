@@ -133,26 +133,12 @@ fn torrent_error(error: &EngineError) -> Option<&TorrentError> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HttpFailure {
-    BadRequest,
-    Unauthorized,
-    Forbidden,
-    Conflict,
-    PayloadTooLarge,
-    MisdirectedRequest,
-    RequestHeaderFieldsTooLarge,
     ServiceUnavailable,
 }
 
 impl HttpFailure {
     pub const fn status(self) -> StatusCode {
         match self {
-            Self::BadRequest => StatusCode::BAD_REQUEST,
-            Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::Conflict => StatusCode::CONFLICT,
-            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::MisdirectedRequest => StatusCode::MISDIRECTED_REQUEST,
-            Self::RequestHeaderFieldsTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
             Self::ServiceUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -244,15 +230,6 @@ impl From<EngineError> for RpcError {
             _ => RpcErrorCode::InternalError,
         };
         Self::new(code).with_detail(error.to_string())
-    }
-}
-
-impl From<TorrentError> for RpcError {
-    fn from(error: TorrentError) -> Self {
-        match error {
-            TorrentError::Storage(error) => error.into(),
-            error => classify_torrent(&error),
-        }
     }
 }
 
