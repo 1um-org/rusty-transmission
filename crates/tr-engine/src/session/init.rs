@@ -178,14 +178,15 @@ impl StartupState {
 pub(crate) fn save_bandwidth_groups(
     config: &ConfinedDir,
     bytes: &[u8],
-    backup: bool,
+    backup_needed: &mut bool,
 ) -> Result<(), EngineError> {
-    if backup {
+    if *backup_needed {
         match config.rename_within("bandwidth-groups.json", "bandwidth-groups.json.bak") {
             Ok(()) => {}
             Err(EngineError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {}
             Err(err) => return Err(err),
         }
+        *backup_needed = false;
     }
     write_state_atomic(config, "bandwidth-groups.json", bytes, false)
 }

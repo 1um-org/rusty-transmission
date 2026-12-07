@@ -237,15 +237,12 @@ pub(super) fn prepare_snapshot(
         .into_iter()
         .collect();
     let job_sync = synced.clone();
-    let backup_groups = state.backup_bandwidth_groups;
+    let mut backup_groups = state.backup_bandwidth_groups;
     let job = move || -> SnapshotOut {
-        let mut groups_saved = false;
         let res = (|| -> Result<SyncBatchReport, EngineError> {
             if let Some(queue) = queue {
                 write_state_atomic(&config, QUEUE_FILENAME, queue.as_bytes(), false)?;
             }
-            save_bandwidth_groups(&config, groups.as_bytes(), backup_groups)?;
-            groups_saved = true;
             write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
             if !resume.is_empty() {
                 for (name, bytes) in resume {
@@ -253,9 +250,11 @@ pub(super) fn prepare_snapshot(
                 }
                 resumes.sync_dir()?;
             }
-            Ok(sync_files_and_dir(&torrents, &job_sync))
+            let report = sync_files_and_dir(&torrents, &job_sync);
+            save_bandwidth_groups(&config, groups.as_bytes(), &mut backup_groups)?;
+            Ok(report)
         })();
-        (groups_saved, res)
+        (!backup_groups, res)
     };
     Ok((Box::new(job), written, queue_gen, synced))
 }

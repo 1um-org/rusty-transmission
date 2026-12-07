@@ -2,7 +2,7 @@
 //! and AGY-04/S6 (bandwidth group caps, atomic `torrent_set`, shutdown prune, legacy load & `.bak`).
 
 use std::fs::{self, File};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -14,14 +14,15 @@ use tr_engine::bandwidth::{BandwidthTree, MAX_BANDWIDTH_GROUPS, MAX_GROUP_NAME_B
 use tr_engine::discovery::tracker_http::{parse_announce, parse_scrape};
 use tr_engine::session::init::StartupState;
 use tr_engine::{
-    EngineError, EngineHandle, PrivacyProfile, TorrentError, TorrentGetFormat, TorrentGetIds,
-    TorrentGetReq, acquire_config_lock, write_settings_atomic,
+    Engine, EngineError, EngineHandle, PrivacyProfile, TorrentError, TorrentGetFormat,
+    TorrentGetIds, TorrentGetReq, acquire_config_lock, write_settings_atomic,
 };
 
 use super::common::{TempFixture, obj};
 
 type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const STAGE_CHILD_ENV: &str = "TR_MEMLEAK_STAGE_CHILD_DIR";
+const GRP: &str = "bandwidth-groups.json";
 
 fn assert_invalid(res: Result<Value, EngineError>, ctx: &str) -> Res {
     let err = res.err().ok_or(ctx)?;
@@ -94,10 +95,8 @@ fn stage_unlinks_tmp_on_write_failure() -> Res {
         .output()?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "child failed: {stderr}");
-    assert!(
-        !fx.cfg_dir().join("settings.json.tmp").exists(),
-        "leaked .tmp"
-    );
+    let tmp = fx.cfg_dir().join("settings.json.tmp");
+    assert!(!tmp.exists(), "leaked .tmp");
     assert!(!fx.cfg_dir().join("settings.json").exists());
     Ok(())
 }
@@ -110,12 +109,11 @@ fn tracker_http_rejects_over_network_node_budget() -> Res {
         payload.extend_from_slice(b"i0e");
     }
     payload.extend_from_slice(b"ee");
-    let max = MAX_NODES_NETWORK;
-    assert_eq!(
-        parse_announce(&payload, false),
-        Err(CodecError::TooLarge { max })
-    );
-    assert_eq!(parse_scrape(&payload), Err(CodecError::TooLarge { max }));
+    let exp = || CodecError::TooLarge {
+        max: MAX_NODES_NETWORK,
+    };
+    assert_eq!(parse_announce(&payload, false), Err(exp()));
+    assert_eq!(parse_scrape(&payload), Err(exp()));
     Ok(())
 }
 
@@ -126,24 +124,20 @@ async fn rpc_group_set_and_torrent_set_enforce_caps_atomically() -> Res {
     let h = engine.handle();
     let over = "x".repeat(MAX_GROUP_NAME_BYTES + 1);
     let max_n = "m".repeat(MAX_GROUP_NAME_BYTES);
-
     assert_invalid(gset(&h, &over).await, "group_set >256")?;
     gset(&h, &max_n).await?;
     assert_invalid(tset(&h, id, &over, Some(555)).await, "torrent_set >256")?;
     let (g, up) = row_state(&h).await?;
     assert!(g.is_empty() && up != 555);
-
     for i in 1..MAX_BANDWIDTH_GROUPS {
         gset(&h, &format!("g{i:04}")).await?;
     }
     gset_down(&h, &max_n, 42).await?;
     assert_invalid(gset(&h, "overflow").await, "group_set >1024")?;
-
     tset(&h, id, &max_n, None).await?;
     assert_invalid(tset(&h, id, "overflow", Some(777)).await, "tset >1024")?;
     let (g, up) = row_state(&h).await?;
     assert!(g == max_n && up != 777);
-
     tset(&h, id, "", None).await?;
     assert!(row_state(&h).await?.0.is_empty());
     assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
@@ -166,43 +160,43 @@ async fn shutdown_prunes_unused_default_groups() -> Res {
     Ok(())
 }
 
+fn grp_paths(cfg: &Path) -> (PathBuf, PathBuf) {
+    (cfg.join(GRP), cfg.join(format!("{GRP}.bak")))
+}
+
+async fn verify_retry_ok(engine: Engine, path: &Path, bak: &Path, orig: &[u8]) -> Res {
+    engine.handle().save_state().await?;
+    assert_eq!(fs::read(bak)?, orig);
+    assert!(parse_bandwidth_groups(&fs::read(path)?)?.is_empty());
+    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
+    assert_eq!(fs::read(bak)?, orig);
+    Ok(())
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_decode_groups_skips_over_cap_and_preserves_bak_before_overwrite() -> Res {
     let long_name = "l".repeat(MAX_GROUP_NAME_BYTES + 44);
     let mut map = Map::new();
     map.insert(long_name.clone(), obj([("download_limit", 10.into())]));
+    let (k1, k2) = ("download_limit", "download_limited");
+    let lim = obj([(k1, 5.into()), (k2, true.into())]);
     for i in 0..(MAX_BANDWIDTH_GROUPS + 6) {
-        map.insert(
-            format!("g{i:04}"),
-            obj([
-                ("download_limit", 5.into()),
-                ("download_limited", true.into()),
-            ]),
-        );
+        map.insert(format!("g{i:04}"), lim.clone());
     }
     let bytes = tr_codec::json::encode_rpc(&Value::Object(map))?;
     let mut tree = BandwidthTree::default();
     assert_eq!(tree.decode_groups_checked(bytes.as_bytes())?, 7);
     assert_eq!(tree.groups().len(), MAX_BANDWIDTH_GROUPS);
     assert!(tree.group(&long_name).is_none());
-    assert!(
-        tree.groups()
-            .iter()
-            .all(|g| g.name().len() <= MAX_GROUP_NAME_BYTES)
-    );
-
+    let max_n = MAX_GROUP_NAME_BYTES;
+    assert!(tree.groups().iter().all(|g| g.name().len() <= max_n));
     let fx = TempFixture::new("legacy-bak")?;
-    let cfg = fx.cfg_dir();
-    let (path, bak) = (
-        cfg.join("bandwidth-groups.json"),
-        cfg.join("bandwidth-groups.json.bak"),
-    );
+    let (path, bak) = grp_paths(&fx.cfg_dir());
     fs::write(&path, bytes.as_bytes())?;
     let seams = TempFixture::seams();
     let state = StartupState::load(&fx.config(&seams)?, &seams)?;
     assert_eq!(state.bandwidth.groups().len(), MAX_BANDWIDTH_GROUPS);
     assert!(state.backup_bandwidth_groups);
-
     // Boot + close overwrites bandwidth-groups.json but preserves exact legacy bytes in .bak.
     let engine = fx.start_engine().await?;
     assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
@@ -210,7 +204,6 @@ async fn legacy_decode_groups_skips_over_cap_and_preserves_bak_before_overwrite(
     let saved = parse_bandwidth_groups(&fs::read(&path)?)?;
     assert_eq!(saved.len(), MAX_BANDWIDTH_GROUPS);
     assert!(!saved.contains_key(&long_name));
-
     // A second clean boot + close MUST NOT clobber the preserved .bak file.
     let engine2 = fx.start_engine().await?;
     assert!(!engine2.close(Duration::from_secs(5)).await.0.timed_out);
@@ -222,8 +215,7 @@ async fn legacy_decode_groups_skips_over_cap_and_preserves_bak_before_overwrite(
 async fn init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups() -> Res {
     let fx_big = TempFixture::new("oversized-groups")?;
     let big_len = 32 * 1024 * 1024 + 1024;
-    let big_path = fx_big.cfg_dir().join("bandwidth-groups.json");
-    let big_bak = fx_big.cfg_dir().join("bandwidth-groups.json.bak");
+    let (big_path, big_bak) = grp_paths(&fx_big.cfg_dir());
     File::create(&big_path)?.set_len(big_len)?;
     let engine = fx_big.start_engine().await?;
     assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
@@ -231,8 +223,7 @@ async fn init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups() -> Res {
     assert!(parse_bandwidth_groups(&fs::read(&big_path)?)?.is_empty());
 
     let fx_bad = TempFixture::new("corrupt-groups")?;
-    let bad_path = fx_bad.cfg_dir().join("bandwidth-groups.json");
-    let bad_bak = fx_bad.cfg_dir().join("bandwidth-groups.json.bak");
+    let (bad_path, bad_bak) = grp_paths(&fx_bad.cfg_dir());
     fs::write(&bad_path, b"{corrupt")?;
     let engine = fx_bad.start_engine().await?;
     assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
@@ -245,36 +236,27 @@ async fn init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups() -> Res {
 async fn bak_conflict_fails_save_without_clobbering_or_clearing_backup_intent() -> Res {
     let fx = TempFixture::new("bak-conflict")?;
     let cfg = fx.cfg_dir();
-    let (path, bak) = (
-        cfg.join("bandwidth-groups.json"),
-        cfg.join("bandwidth-groups.json.bak"),
-    );
+    let (path, bak) = grp_paths(&cfg);
     let orig = b"{legacy-corrupt";
     fs::write(&path, orig)?;
     fs::create_dir(&bak)?;
 
-    let engine = fx.start_engine().await?;
+    let (engine, _) = fx.start_with_torrent().await?;
     assert!(engine.handle().save_state().await.is_err());
     assert_eq!(fs::read(&path)?, orig);
     assert!(bak.is_dir());
+    assert!(cfg.join("queue.json").exists() && cfg.join("stats.json").exists());
+    assert!(fs::read_dir(cfg.join("resume"))?.next().is_some());
 
     fs::remove_dir(&bak)?;
-    engine.handle().save_state().await?;
-    assert_eq!(fs::read(&bak)?, orig);
-    assert!(parse_bandwidth_groups(&fs::read(&path)?)?.is_empty());
-    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
-    assert_eq!(fs::read(&bak)?, orig);
-    Ok(())
+    verify_retry_ok(engine, &path, &bak, orig).await
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn queue_failure_before_groups_save_preserves_backup_intent_for_retry() -> Res {
     let fx = TempFixture::new("queue-fail-bak")?;
     let cfg = fx.cfg_dir();
-    let (path, bak) = (
-        cfg.join("bandwidth-groups.json"),
-        cfg.join("bandwidth-groups.json.bak"),
-    );
+    let (path, bak) = grp_paths(&cfg);
     let orig = b"{legacy-queue-fail";
     fs::write(&path, orig)?;
 
@@ -286,10 +268,25 @@ async fn queue_failure_before_groups_save_preserves_backup_intent_for_retry() ->
     assert!(!bak.exists());
 
     fs::remove_dir(&queue_path)?;
-    engine.handle().save_state().await?;
+    verify_retry_ok(engine, &path, &bak, orig).await
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn partial_retry_after_bak_rename_preserves_original_bak() -> Res {
+    let fx = TempFixture::new("partial-retry-bak")?;
+    let cfg = fx.cfg_dir();
+    let (path, bak) = grp_paths(&cfg);
+    let tmp = cfg.join("bandwidth-groups.json.tmp");
+    let orig = b"{legacy-partial-retry";
+    fs::write(&path, orig)?;
+    fs::create_dir(&tmp)?;
+
+    let engine = fx.start_engine().await?;
+    assert!(engine.handle().save_state().await.is_err());
     assert_eq!(fs::read(&bak)?, orig);
-    assert!(parse_bandwidth_groups(&fs::read(&path)?)?.is_empty());
-    assert!(!engine.close(Duration::from_secs(5)).await.0.timed_out);
-    assert_eq!(fs::read(&bak)?, orig);
-    Ok(())
+
+    // Model sanitized primary installed before a post-rename write/sync failure, then retry.
+    fs::remove_dir(&tmp)?;
+    fs::write(&path, b"{}")?;
+    verify_retry_ok(engine, &path, &bak, orig).await
 }

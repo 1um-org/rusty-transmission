@@ -26,7 +26,7 @@ pub(super) struct SaveCompletion {
     synced_torrents: Vec<String>,
     was_dir: bool,
     settings: bool,
-    groups_saved: bool,
+    backup_done: bool,
 }
 
 impl SessionActor {
@@ -61,7 +61,7 @@ impl SessionActor {
         let returned = returned.take();
         let backup = synced_torrents.clone();
         let submit = self.work.disk(DiskJobKind::DurableWrite, job, move |r| {
-            let (groups_saved, result) = r.unwrap_or_else(|e| (false, Err(e)));
+            let (backup_done, result) = r.unwrap_or_else(|e| (false, Err(e)));
             super::Completion::Save(SaveCompletion {
                 returned,
                 result,
@@ -70,7 +70,7 @@ impl SessionActor {
                 synced_torrents,
                 was_dir,
                 settings: settings_dirty,
-                groups_saved,
+                backup_done,
             })
         });
         if submit.is_err() {
@@ -91,7 +91,7 @@ impl SessionActor {
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
-        if finished.groups_saved {
+        if finished.backup_done {
             self.inbox.state.backup_bandwidth_groups = false;
         }
         let had_sync = !finished.synced_torrents.is_empty() || finished.was_dir;
