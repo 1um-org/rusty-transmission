@@ -36,6 +36,7 @@ pub fn ten_tib_meta(n: u32) -> TorrentMetainfo {
         length,
         begin_piece: 0,
         end_piece: 0,
+        is_pad: false,
     };
     TorrentMetainfo {
         info_hash: Some(hash(n)),

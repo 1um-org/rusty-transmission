@@ -5,12 +5,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{
-    SUITES, check_t2_suites as check_suites, count_test_results, has_integration_tests,
-    print_json_errors, run_self, sh, spawn,
+    MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, SUITES, TestBin, check_suite_floor,
+    check_t2_suites as check_suites, has_integration_tests, print_json_errors, run_self,
+    run_test_bins, sh, sh_tests, spawn,
 };
 use crate::{join_workers, parse_cargo_artifacts, print_timings, timed};
 
-pub(super) type TestBin = (PathBuf, PathBuf);
 pub(super) type PrebuiltT1 = (Vec<TestBin>, Vec<TestBin>, Option<PathBuf>);
 
 pub(super) fn run(r: &Path, ms: Option<&str>, off: bool) -> Result<(), String> {
@@ -75,18 +75,25 @@ fn run_all_stages(
     for &(_, pkg, tests) in &SUITES {
         check_suites(r, pkg, tests)?;
     }
-    let harness_tests = has_integration_tests(r, "tr-harness");
+    check_suite_floor(r, "tr-engine", MIN_ENGINE_SUITES)?;
+    check_suite_floor(r, "transmission-daemon", MIN_DAEMON_SUITES)?;
+    let harness_tests = has_integration_tests(r, "tr-harness")?;
     timed("phase1", timings, || {
         thread::scope(|s| {
             let workers = [
                 s.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
-                s.spawn(|| sh(r, "test -p tr-engine --tests", off, true)),
+                s.spawn(|| sh_tests(r, "test -p tr-engine --tests", off, MIN_ENGINE_SUITES)),
                 s.spawn(|| {
-                    sh(r, "test -p transmission-daemon --tests", off, true)?;
+                    sh_tests(
+                        r,
+                        "test -p transmission-daemon --tests",
+                        off,
+                        MIN_DAEMON_SUITES,
+                    )?;
                     if harness_tests {
-                        sh(r, "test -p tr-harness --tests", off, true)?;
+                        sh_tests(r, "test -p tr-harness --tests", off, 1)?;
                     }
-                    sh(r, "build -p tr-harness", off, false)
+                    sh(r, "build -p tr-harness", off)
                 }),
                 s.spawn(|| {
                     run_self(r, "xtask/src/image.rs", "image")
@@ -103,11 +110,11 @@ fn run_w7(r: &Path, off: bool, timings: &mut Vec<(&'static str, Duration)>) -> R
     // Pre-exec tr-harness once serially so macOS AMFI/Gatekeeper validates the
     // freshly-linked Mach-O (and builds tr-harness under --milestone w7) first.
     timed("harness-help", timings, || {
-        sh(r, "run -p tr-harness -- --help", off, false)
+        sh(r, "run -p tr-harness -- --help", off)
     })?;
     let run_h = |cmd: &'static str| {
         let t = Instant::now();
-        let res = sh(r, &format!("run -p tr-harness -- {cmd}"), off, false);
+        let res = sh(r, &format!("run -p tr-harness -- {cmd}"), off);
         println!("t2 w7 {cmd}: {:.1}s", t.elapsed().as_secs_f64());
         res
     };
@@ -152,9 +159,9 @@ fn run_milestone(
     }
     for &(gate, pkg, tests) in &SUITES {
         if tag == gate {
-            check_suites(r, pkg, tests)?;
+            let min = check_suites(r, pkg, tests)?;
             timed(gate, timings, || {
-                sh(r, &format!("test -p {pkg} {tests}"), off, true)
+                sh_tests(r, &format!("test -p {pkg} {tests}"), off, min)
             })?;
             ran += 1;
         }
@@ -192,10 +199,11 @@ pub(super) fn run_codec_and_inject(
     r: &Path,
     codec: bool,
     codec_bins: &[TestBin],
+    min_codec: u64,
     harness_exe: Option<&Path>,
 ) -> Result<(), String> {
     if codec {
-        run_test_bins(codec_bins)?;
+        run_test_bins(codec_bins, true, min_codec)?;
     }
     if let Some(exe) = harness_exe {
         let out = Command::new(exe)
@@ -266,31 +274,6 @@ pub(super) fn run_t1_audit_fuzz(r: &Path, audit: bool, fuzz: bool) -> Result<(),
         if !out.status.success() {
             return Err("cargo check --manifest-path fuzz/Cargo.toml failed".into());
         }
-        if !audit {
-            crate::audit::run_deny(r, &fd, fm)?;
-        }
     }
     Ok(())
-}
-
-pub(super) fn run_test_bins(bins: &[TestBin]) -> Result<(), String> {
-    let (mut suites, mut passed) = (0u64, 0u64);
-    for (exe, dir) in bins {
-        let out = Command::new(exe)
-            .current_dir(dir)
-            .env("CARGO_MANIFEST_DIR", dir)
-            .output()
-            .map_err(|e| format!("{}: {e}", exe.display()))?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        print!("{stdout}");
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        if !out.status.success() {
-            return Err(format!("test binary {} failed", exe.display()));
-        }
-        let (s, p) = count_test_results(&stdout)?;
-        (suites, passed) = (suites + s, passed + p);
-    }
-    (suites != 0 && passed != 0)
-        .then_some(())
-        .ok_or_else(|| format!("0 tests passed ({suites}/{passed})"))
 }

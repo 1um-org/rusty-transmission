@@ -13,7 +13,6 @@ use crate::bencode::{
 use crate::{CodecError, IpAddr};
 
 pub const LTEP_MAX_BENCODE_DEPTH: usize = 32;
-pub const PEER_REQQ_DEFAULT: u32 = 500;
 pub const CLIENT_REQQ_DEFAULT: u32 = 2000;
 
 pub(super) type Dict = std::collections::BTreeMap<Vec<u8>, BencValue>;

@@ -44,7 +44,7 @@ pub(super) fn run_cases(cases: &[Case]) -> Result<()> {
     }
     pooled.sort_by_key(|(case, round, _)| std::cmp::Reverse(weight(*case, *round)));
     let cache = PayloadCache::new(&root)?;
-    let product_platform = super::runtime::product_platform();
+    let product_platform = super::runtime::product_platform()?;
     let env = PoolEnv {
         root: &root,
         cache: &cache,

@@ -1,17 +1,11 @@
 //! In-process soak schedule and process resource checks.
 
+use std::io::{self, Write as _};
 use std::time::Duration;
-use std::{
-    fs,
-    io::{self, Write as _},
-    path::Path,
-};
 
 use serde_json::{Value, json};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::{Instant, MissedTickBehavior};
-use tr_codec::IpAddr;
-use tr_codec::blocklist::{Range, encode_v3};
 use tr_engine::spawner::ReactorTasks;
 use tr_engine::{EngineHandle, TorrentGetReq};
 
@@ -21,6 +15,8 @@ use crate::cli::SoakOpts;
 
 #[path = "soak_relay.rs"]
 mod relay;
+#[path = "soak_validate.rs"]
+mod validate;
 #[path = "soak_workload.rs"]
 mod workload;
 
@@ -61,7 +57,7 @@ async fn execute(duration: Duration) -> Result<(), HarnessError> {
     let observations = observations?;
     integrity?;
     close?;
-    validate(&observations)
+    validate::validate(&observations, duration)
 }
 
 async fn observe(
@@ -106,7 +102,7 @@ async fn observe(
                 let elapsed = started.elapsed();
                 let value = ProcSample::read(std::process::id())?;
                 let steady = last_fault.elapsed() >= SAMPLE;
-                enforce_sample(value, steady)?;
+                validate::enforce_sample(value, steady)?;
                 observations.push((elapsed.as_secs_f64(), value));
                 writeln!(io::stdout().lock(), "{}", json!({
                     "elapsed_s":elapsed.as_secs_f64(),"rss_mib":value.rss_mib,"fds":value.fds,
@@ -122,11 +118,14 @@ async fn observe(
         }
     }
     clients.shutdown().await;
-    if !interrupted {
-        lab.verify_torrents().await?;
+    if interrupted {
+        return Err(error("soak interrupted before target duration"));
     }
+    lab.verify_torrents().await?;
+    lab.check_relay()?;
+    lab.assert_relay_activity()?;
     let final_sample = ProcSample::read(std::process::id())?;
-    enforce_sample(final_sample, true)?;
+    validate::enforce_sample(final_sample, true)?;
     observations.push((started.elapsed().as_secs_f64(), final_sample));
     Ok(observations)
 }
@@ -157,19 +156,6 @@ async fn exercise_rpc(handle: &EngineHandle) -> Result<(), HarnessError> {
     Ok(())
 }
 
-fn install_blocklist(config: &Path, count: usize) -> io::Result<()> {
-    let ranges: Vec<_> = (0..count as u32)
-        .map(|i| {
-            let ip = IpAddr::V4((0x0a00_0000 + i * 2).to_be_bytes());
-            Range {
-                first: ip,
-                second: ip,
-            }
-        })
-        .collect();
-    fs::write(config.join("blocklists/soak.bin"), encode_v3(&ranges))
-}
-
 async fn view(handle: &EngineHandle) -> Result<Vec<Value>, HarnessError> {
     let reply = handle
         .torrent_get(TorrentGetReq {
@@ -187,108 +173,22 @@ async fn view(handle: &EngineHandle) -> Result<Vec<Value>, HarnessError> {
     }
 }
 
-fn enforce_sample(sample: ProcSample, steady: bool) -> Result<(), HarnessError> {
-    let max_fds = if steady { 75 } else { 346 };
-    ensure(
-        sample.rss_mib <= 66.0 && sample.threads <= 6 && sample.fds <= max_fds,
-        format!("soak resource ceiling exceeded: {sample:?}, fd limit {max_fds}"),
-    )
-}
-
-fn validate(values: &[(f64, ProcSample)]) -> Result<(), HarnessError> {
-    let (Some((_, initial)), Some((end, final_sample))) = (values.first(), values.last()) else {
-        return Err(error("no soak observations"));
-    };
-    let total = slope(values.iter().copied());
-    let tail = slope(
-        values
-            .iter()
-            .copied()
-            .filter(|(time, _)| *time >= end - 6.0 * 3600.0),
-    );
-    let delta = final_sample.rss_mib - initial.rss_mib;
-    writeln!(
-        io::stdout().lock(),
-        "{}",
-        json!({
-            "samples":values.len(),"rss_slope_mib_per_hour":total,"tail_mib_per_hour":tail,
-            "delta_mib":delta
-        })
-    )?;
-    ensure(
-        total <= 0.25 && tail <= 0.25,
-        "hard failure: RSS slope exceeds 0.25 MiB/h",
-    )?;
-    ensure(
-        total <= 0.20 && tail <= 0.20,
-        "RSS slope exceeds 0.20 MiB/h acceptance bar",
-    )?;
-    ensure(delta <= 8.0, "RSS start-to-end delta exceeds 8 MiB")
-}
-
-fn slope(values: impl Iterator<Item = (f64, ProcSample)> + Clone) -> f64 {
-    let n = values.clone().count() as f64;
-    if n < 2.0 {
-        return 0.0;
-    }
-    let (time, rss) = values.clone().fold((0.0, 0.0), |(time, rss), (x, y)| {
-        (time + x, rss + y.rss_mib)
-    });
-    let (time, rss) = (time / n, rss / n);
-    let (cov, variance) = values.fold((0.0, 0.0), |(cov, var), (x, y)| {
-        let dx = x - time;
-        (cov + dx * (y.rss_mib - rss), var + dx * dx)
-    });
-    if variance == 0.0 {
-        0.0
-    } else {
-        3600.0 * cov / variance
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn soak_slope_and_thresholds() -> Result<(), HarnessError> {
-        let sample = |rss_mib| ProcSample {
-            rss_mib,
-            threads: 6,
-            fds: 75,
-            cpu_ticks: 0,
-        };
-        let observations = [
-            (0.0, sample(21.0)),
-            (3600.0, sample(21.1)),
-            (7200.0, sample(21.2)),
-        ];
-        assert!((slope(observations.into_iter()) - 0.1).abs() < 1.0e-8);
-        validate(&observations)?;
-        assert!(
-            enforce_sample(
-                ProcSample {
-                    fds: 76,
-                    ..sample(40.0)
-                },
-                true
-            )
-            .is_err()
-        );
-        assert!(enforce_sample(sample(67.0), false).is_err());
-        Ok(())
-    }
-
-    #[test]
     fn soak_short_engine_session() -> Result<(), HarnessError> {
         let dir = RunDirectory::new("soak-test")?;
         runtime()?.block_on(async {
-            let lab = workload::Lab::start(dir.path(), 2, 4, 12).await?;
+            let mut lab = workload::Lab::start(dir.path(), 2, 4, 12).await?;
             let result = async {
                 let handle = lab.handle();
                 tokio::try_join!(exercise_rpc(&handle), exercise_rpc(&handle))?;
                 lab.fault(3).await?;
                 lab.verify_torrents().await?;
+                lab.wait_relay_activity(Duration::from_secs(5)).await?;
+                lab.check_relay()?;
                 lab.verify_files()
             }
             .await;

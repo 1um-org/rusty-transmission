@@ -18,6 +18,8 @@ mod compare;
 mod http_client;
 #[path = "rpc_diff_live.rs"]
 mod live;
+#[path = "rpc_diff_norm.rs"]
+mod norm;
 #[path = "rpc_diff_pool.rs"]
 mod pool;
 
@@ -165,7 +167,6 @@ enum Expected {
     Object,
     Value(Value),
     ArrayLen(usize),
-    Prefix(String),
 }
 
 impl Case {
@@ -214,15 +215,16 @@ impl Inputs {
         let group_runs = cases
             .chunk_by(|left, right| left.group == right.group)
             .count();
-        let ordered_ids = cases.iter().map(|case| case.id).eq(1..=2944);
+        let ordered_ids = cases.iter().map(|case| case.id).eq(1..=2955);
         let reviewed_ids = cases.iter().filter_map(|case| case.case.as_deref());
         let seen_reviewed_ids: BTreeSet<_> = reviewed_ids.clone().collect();
-        if cases.len() != 2944
+        if cases.len() != 2955
             || groups.len() != 39
             || group_runs != groups.len()
             || !ordered_ids
             || seen_reviewed_ids.len() != reviewed_ids.count()
             || !normalise.valid_peer_id_format()
+            || !normalise.valid_type_only_fields()
         {
             return Err(error(
                 "RPC corpus or historical classification counts differ",

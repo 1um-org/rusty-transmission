@@ -1,7 +1,7 @@
 //! Bounded local tracker and uTP peer fixtures for the relay transport.
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use tokio::net::UdpSocket;
 use tokio::sync::watch;
@@ -18,24 +18,34 @@ use crate::HarnessError;
 use crate::bench::error;
 use crate::udp_relay::{Datagram, Faults, RelayQueue};
 
-pub(super) const TRACKER: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(
-    std::net::Ipv4Addr::LOCALHOST,
-    6969,
-));
+pub(super) const TRACKER: SocketAddr =
+    SocketAddr::V4(std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 6969));
 const TRACKER_CONNECTION: u64 = 20_261_115;
 const FIRST_PORT: u16 = 6200;
 const PEER_SEQ: u16 = 123;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct RelayStats {
+    pub(super) announces: u64,
+    pub(super) decode_errors: u64,
+}
+
+fn peer_ip(offset: usize) -> [u8; 4] {
+    [127, 0, 1 + (offset / 254) as u8, 1 + (offset % 254) as u8]
+}
 
 pub(super) async fn relay_traffic(
     socket: UdpSocket,
     peers: usize,
     mut phases: watch::Receiver<u64>,
+    stats: watch::Sender<RelayStats>,
 ) -> Result<(), HarnessError> {
     let started = tokio::time::Instant::now();
     let mut queue = RelayQueue::new(Faults::default(), 20_261_115)?;
     let mut bytes = [0; 4096];
     let mut phase = 0;
     let mut routes = BTreeMap::new();
+    let mut counts = RelayStats::default();
     loop {
         while let Some(packet) = queue.pop_due(started.elapsed()) {
             socket.send_to(&packet.payload, packet.destination).await?;
@@ -50,8 +60,17 @@ pub(super) async fn relay_traffic(
             receive = socket.recv_from(&mut bytes) => {
                 let (length, engine) = receive?;
                 let Some(raw) = bytes.get(..length) else { continue };
-                let Ok((remote, wire)) = decode_relay_frame(raw) else { continue };
-                let Some(reply) = relay_reply(remote, wire, peers, phase, &mut routes) else { continue };
+                let prev = counts;
+                let Ok((remote, wire)) = decode_relay_frame(raw) else {
+                    counts.decode_errors += 1;
+                    stats.send_replace(counts);
+                    continue;
+                };
+                let reply = relay_reply(remote, wire, peers, phase, &mut routes, &mut counts);
+                if counts != prev {
+                    stats.send_replace(counts);
+                }
+                let Some(reply) = reply else { continue };
                 queue.enqueue(started.elapsed(), Datagram { destination:engine, payload:encode_relay_frame(remote, &reply).map_err(error)? });
             }
             _ = async { if let Some(next) = next { tokio::time::sleep_until(next).await } else { std::future::pending().await } } => {}
@@ -65,26 +84,33 @@ fn relay_reply(
     peers: usize,
     phase: u64,
     routes: &mut BTreeMap<InfoHash, usize>,
+    counts: &mut RelayStats,
 ) -> Option<Vec<u8>> {
     if remote == TRACKER {
         return if phase % 4 == 1 {
             None
         } else {
-            tracker_reply(wire, peers, routes)
+            tracker_reply(wire, peers, routes, counts)
         };
     }
-    if remote.ip() != std::net::Ipv4Addr::new(127, 0, 1, 1)
-        || !(FIRST_PORT..FIRST_PORT + peers as u16).contains(&remote.port())
-    {
+    let offset = usize::from(remote.port().checked_sub(FIRST_PORT)?);
+    if offset >= peers || remote.ip() != Ipv4Addr::from(peer_ip(offset)) {
         return None;
     }
-    peer_reply(remote, Packet::decode(wire).ok()?)
+    match Packet::decode(wire) {
+        Ok(packet) => peer_reply(remote, packet),
+        Err(_) => {
+            counts.decode_errors += 1;
+            None
+        }
+    }
 }
 
 fn tracker_reply(
     wire: &[u8],
     peers: usize,
     routes: &mut BTreeMap<InfoHash, usize>,
+    counts: &mut RelayStats,
 ) -> Option<Vec<u8>> {
     let connection = u64::from_be_bytes(wire.get(..8)?.try_into().ok()?);
     let action = u32::from_be_bytes(wire.get(8..12)?.try_into().ok()?);
@@ -106,8 +132,9 @@ fn tracker_reply(
                 routes.insert(hash, slot);
                 slot
             };
+            counts.announces += 1;
             let addresses = [slot, slot + 1].map(|offset| SocketAddr4 {
-                ip: [127, 0, 1, 1],
+                ip: peer_ip(offset),
                 port: FIRST_PORT + offset as u16,
             });
             for value in [20_u32, 1, 0] {
@@ -180,7 +207,9 @@ mod tests {
     #[test]
     fn soak_relay_assigns_two_distinct_peers_per_torrent() -> Result<(), HarnessError> {
         let mut routes = BTreeMap::new();
+        let mut counts = RelayStats::default();
         let mut endpoints = Vec::new();
+        let mut ips = Vec::new();
         for tag in 0..100_u8 {
             let request = UdpAnnounceReq {
                 conn_id: TRACKER_CONNECTION,
@@ -197,10 +226,10 @@ mod tests {
                 port: 6881,
             };
             let request = request.encode();
-            let reply = tracker_reply(&request, 200, &mut routes)
+            let reply = tracker_reply(&request, 200, &mut routes, &mut counts)
                 .ok_or_else(|| error("missing soak tracker reply"))?;
             assert_eq!(
-                tracker_reply(&request, 200, &mut routes),
+                tracker_reply(&request, 200, &mut routes, &mut counts),
                 Some(reply.clone())
             );
             let UdpResponse::Announce { tid, peers, .. } =
@@ -209,12 +238,24 @@ mod tests {
                 return Err(error("unexpected soak tracker response"));
             };
             assert_eq!(tid, u32::from(tag));
-            assert_eq!(peers.len(), 2);
+            let [CompactAddr::V4(first), CompactAddr::V4(second)] = peers.as_slice() else {
+                return Err(error("expected 2 soak IPv4 peers"));
+            };
+            assert_ne!(first.ip, second.ip);
+            ips.extend([first.ip, second.ip]);
             endpoints.extend(peers);
         }
+        assert_eq!(counts.announces, 200);
+        assert_eq!(counts.decode_errors, 0);
+        ips.sort_unstable();
+        ips.dedup();
+        assert_eq!(ips.len(), 200);
         endpoints.sort_unstable();
         endpoints.dedup();
         assert_eq!(endpoints.len(), 200);
+        let peer1 = SocketAddr::new(Ipv4Addr::new(127, 0, 1, 2).into(), FIRST_PORT + 1);
+        assert!(relay_reply(peer1, b"bad", 200, 0, &mut routes, &mut counts).is_none());
+        assert_eq!(counts.decode_errors, 1);
         Ok(())
     }
 }

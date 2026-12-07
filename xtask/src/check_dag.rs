@@ -206,13 +206,8 @@ fn str_vec<'a>(v: &'a Value, k: &'static str) -> Result<Vec<&'a str>, &'static s
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct Tmp(PathBuf);
-    impl Drop for Tmp {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-    fn mk(tot: [u64; 4], spec: &str) -> Result<Tmp, String> {
+    use crate::TmpDir;
+    fn mk(tot: [u64; 4], spec: &str) -> Result<TmpDir, String> {
         let d = std::env::temp_dir().join(format!("xtask_dag_{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(d.join("rewrite-plan/05-waves")).map_err(|e| format!("{e}"))?;
@@ -230,7 +225,7 @@ mod tests {
             r#"{{"schema_version":2,"waves":["W0","W1","W2","W3","W4","W5","W6","W7","W8","W9"],"totals":{{"rs_files":{a},"loc_budget":{b},"non_rust_files":{c},"cards":{e}}},"cards":[{cs}]}}"#
         );
         fs::write(d.join("rewrite-plan/05-waves/task-dag.json"), j).map_err(|e| format!("{e}"))?;
-        Ok(Tmp(d))
+        Ok(TmpDir(d))
     }
     fn err_has(res: Result<(), String>, needle: &str) -> Result<(), String> {
         let err = res.err().ok_or_else(|| format!("expected `{needle}`"))?;

@@ -11,6 +11,7 @@ fn dnd_entry() -> Result<TorrentEntry, Box<dyn std::error::Error>> {
         length: len,
         begin_piece,
         end_piece,
+        is_pad: false,
     };
     let meta = TorrentMetainfo {
         info_hash: Some(InfoHash::from_bytes([1; 20])),
@@ -215,6 +216,7 @@ async fn tick_peers_and_keepalive_refill_idle_unchoked_peer()
             length: 4 * 32_768,
             begin_piece: 0,
             end_piece: 4,
+            is_pad: false,
         }],
         ..TorrentMetainfo::default()
     };

@@ -62,14 +62,25 @@ pub fn check_dead_code(rel: &str, src: &str) -> Result<(), String> {
     scan_attrs(rel, src, 2)
 }
 
+fn unq_key(s: &str) -> &str {
+    s.trim().trim_matches(['"', '\''])
+}
+
 pub fn check_cargo_toml(rel: &str, src: &str) -> Result<(), String> {
-    let (mut pkg, mut errs) = (false, Vec::new());
+    let (mut in_root, mut pkg, mut errs) = (true, false, Vec::new());
     for (idx, line) in src.lines().enumerate() {
         let s = line.split('#').next().unwrap_or("").trim();
         if s.starts_with('[') && s.ends_with(']') {
-            pkg = !s.starts_with("[[") && s.trim_matches(['[', ']', ' ']) == "package";
-        } else if pkg && s.split_once('=').is_some_and(|(k, _)| k.trim() == "build") {
-            errs.push(format!("build-rs-ban: {rel}:{}: build= banned", idx + 1));
+            in_root = false;
+            let hdr = s.trim_matches(['[', ']', ' ']);
+            pkg = !s.starts_with("[[") && unq_key(hdr) == "package";
+        } else if let Some((lhs, _)) = s.split_once('=') {
+            let parts: Vec<_> = lhs.split('.').map(unq_key).collect();
+            let hit = (pkg && parts.as_slice() == ["build"])
+                || (in_root && parts.as_slice() == ["package", "build"]);
+            if hit {
+                errs.push(format!("build-rs-ban: {rel}:{}: build= banned", idx + 1));
+            }
         }
     }
     finish(errs)
@@ -77,7 +88,6 @@ pub fn check_cargo_toml(rel: &str, src: &str) -> Result<(), String> {
 
 pub fn check_no_stubs(rel: &str, src: &str) -> Result<(), String> {
     if rel != "xtask/src/rules_safety.rs"
-        && rel != "xtask/src/check_tests.rs"
         && let Some(x) = STUBS.split('|').find(|x| src.contains(x))
     {
         return Err(format!("no-stubs: {rel}: `{x}`"));
@@ -95,6 +105,10 @@ fn is_forbid_root(rel: &str) -> bool {
     matches!(rel, "xtask/src/lib.rs" | "xtask/src/main.rs")
         || matches!(m, (Some(_), Some("src"), Some("lib.rs" | "main.rs"), None))
         || matches!(m, (Some(_), Some("tests"), Some(f), None) if f.ends_with(".rs"))
+        || (matches!(m, (Some(_), Some("tests"), Some(_), Some("main.rs"))) && s.next().is_none())
+        || rel
+            .strip_prefix("fuzz/fuzz_targets/")
+            .is_some_and(|f| f.ends_with(".rs") && !f.contains('/'))
 }
 
 fn scan_attrs(rel: &str, src: &str, mask: u8) -> Result<(), String> {
@@ -124,14 +138,18 @@ fn scan_attrs(rel: &str, src: &str, mask: u8) -> Result<(), String> {
             }
             Tok::Other(')') => (allow, cfg) = stk.pop().unwrap_or((false, false)),
             Tok::ColonColon if mask & 1 != 0 && allow && prev.is_some_and(|x| id(x, "clippy")) => {
-                if let Some(Tok::Ident(l)) = t.get(i + 1)
-                    && !is_allowed(l, rel)
-                {
-                    errs.push(format!("clippy-allow-audit: {rel}: `clippy::{l}` banned"));
+                if let Some(Tok::Ident(raw)) = t.get(i + 1) {
+                    let l = raw.strip_prefix("r#").unwrap_or(raw);
+                    if !is_allowed(l, rel) {
+                        errs.push(format!("clippy-allow-audit: {rel}: `clippy::{l}` banned"));
+                    }
                 }
             }
-            Tok::Ident(s) if mask & 2 != 0 && (allow || cfg) && s == "dead_code" => {
-                errs.push(format!("dead-code-ban: {rel}: `dead_code` banned"));
+            Tok::Ident(raw) if mask & 2 != 0 && (allow || cfg) => {
+                let s = raw.strip_prefix("r#").unwrap_or(raw);
+                if matches!(s, "dead_code" | "unused" | "warnings") {
+                    errs.push(format!("dead-code-ban: {rel}: `{s}` banned"));
+                }
             }
             _ => {}
         }
@@ -148,8 +166,9 @@ fn is_allowed(lint: &str, rel: &str) -> bool {
     };
     let (eng, dmn) = ("crates/tr-engine/src/", "crates/transmission-daemon/src/");
     match lint {
-        "all" | "unwrap_used" | "expect_used" | "panic" | "unreachable" | "todo"
-        | "unimplemented" | "indexing_slicing" => false,
+        "all" | "restriction" | "style" | "correctness" | "suspicious" | "complexity" | "perf"
+        | "pedantic" | "nursery" | "cargo" | "unwrap_used" | "expect_used" | "panic"
+        | "unreachable" | "todo" | "unimplemented" | "indexing_slicing" => false,
         "disallowed_types" => {
             h || has(eng, ENG_T)
                 || has(dmn, "rpc/gate.rs")
@@ -221,25 +240,50 @@ mod tests {
         assert!(c("crates/tr-engine/src/log.rs", dt).is_ok());
         assert!(c("crates/tr-engine/src/x.rs", dt).is_err());
         assert!(c("a.rs", "#[allow(clippy::print_literal)]").is_err());
+        assert!(c("a.rs", "#[allow(clippy::restriction)]").is_err());
+        assert!(c("a.rs", "#[allow(clippy::style)]").is_err());
+        assert!(c("a.rs", "#[allow(clippy::pedantic)]").is_err());
         assert!(c("a.rs", "#[cfg_attr(test, expect(clippy::unwrap_used))]").is_err());
         assert!(c("a.rs", "static mut X: u8 = 0;").is_err());
         assert!(check_dead_code("a.rs", "#[warn(dead_code)]").is_ok());
         assert!(check_dead_code("a.rs", "#![expect(dead_code)]").is_err());
+        assert!(check_dead_code("a.rs", "#[allow(unused)]").is_err());
+        assert!(check_dead_code("a.rs", "#[allow(warnings)]").is_err());
         assert!(check_dead_code("a.rs", "#[cfg_attr(unix, allow(dead_code))]").is_err());
         assert!(check_cargo_toml("Cargo.toml", "[package]\n[dependencies]\nbuild=\"1\"").is_ok());
         assert!(check_cargo_toml("Cargo.toml", "[package]\nbuild=\"b.rs\"").is_err());
+        assert!(check_cargo_toml("Cargo.toml", "[package]\n\"build\"=\"b.rs\"").is_err());
+        assert!(check_cargo_toml("Cargo.toml", "package.build=\"b.rs\"").is_err());
+        assert!(check_cargo_toml("Cargo.toml", "\"package\".'build'=\"b.rs\"").is_err());
         assert!(n("xtask/src/rules_safety.rs", concat!("TO", "DO")).is_ok());
         assert!(n("a.rs", "phase-a").is_err() && n("a.rs", concat!("todo", "!(x)")).is_err());
-        let tmp = std::env::temp_dir().join(format!("xtask_safety_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        assert!(fs::create_dir_all(tmp.join("crates/a/src")).is_ok());
-        assert!(fs::create_dir_all(tmp.join("crates/a/tests/helper")).is_ok());
-        assert!(fs::write(tmp.join("Cargo.toml"), "[package]\nname=\"a\"\n").is_ok());
-        assert!(fs::write(tmp.join("crates/a/src/lib.rs"), "#![forbid(unsafe_code)]\n").is_ok());
-        assert!(fs::write(tmp.join("crates/a/tests/helper/mod.rs"), "pub fn h() {}\n").is_ok());
-        assert!(run(&tmp).is_ok());
-        assert!(fs::write(tmp.join("crates/a/tests/integ.rs"), "fn t() {}\n").is_ok());
-        assert!(run(&tmp).is_err());
-        let _ = fs::remove_dir_all(&tmp);
+        let tmp = crate::TmpDir(
+            std::env::temp_dir().join(format!("xtask_safety_{}", std::process::id())),
+        );
+        let _ = fs::remove_dir_all(&tmp.0);
+        assert!(fs::create_dir_all(tmp.0.join("crates/a/src")).is_ok());
+        assert!(fs::create_dir_all(tmp.0.join("crates/a/tests/helper")).is_ok());
+        assert!(fs::write(tmp.0.join("Cargo.toml"), "[package]\nname=\"a\"\n").is_ok());
+        assert!(
+            fs::write(
+                tmp.0.join("crates/a/src/lib.rs"),
+                "#![forbid(unsafe_code)]\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            fs::write(
+                tmp.0.join("crates/a/tests/helper/mod.rs"),
+                "pub fn h() {}\n"
+            )
+            .is_ok()
+        );
+        assert!(run(&tmp.0).is_ok());
+        assert!(fs::write(tmp.0.join("crates/a/tests/integ.rs"), "fn t() {}\n").is_ok());
+        assert!(run(&tmp.0).is_err());
+        let _ = fs::remove_file(tmp.0.join("crates/a/tests/integ.rs"));
+        assert!(fs::create_dir_all(tmp.0.join("fuzz/fuzz_targets")).is_ok());
+        assert!(fs::write(tmp.0.join("fuzz/fuzz_targets/x.rs"), "fn f() {}\n").is_ok());
+        assert!(run(&tmp.0).is_err());
     }
 }

@@ -220,17 +220,12 @@ fn cleanup(args: &[&str]) {
 }
 
 pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(), HarnessError> {
-    let self_test = env.var("SELF").as_deref() == Some("1");
     let reference = if options.port {
         Target::Port
     } else {
         Target::Reference
     };
-    let product = if self_test {
-        reference
-    } else {
-        Target::Product
-    };
+    let product = Target::Product;
     let (tasks, order) =
         super::pool::plan_tasks(&inputs.cases, &options.profiles, options.group.as_deref())?;
     let ref_plat = image_platform(reference, env)?;
@@ -251,7 +246,7 @@ pub(super) fn run(inputs: &Inputs, options: &Options, env: &EnvMode) -> Result<(
     let mut comparisons: Vec<_> = options
         .profiles
         .iter()
-        .map(|&profile| Comparison::new(inputs, profile, !self_test))
+        .map(|&profile| Comparison::new(inputs, profile, true))
         .collect();
     let mut executed = 0usize;
     for (task, delta) in tasks.iter().zip(deltas) {

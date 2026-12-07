@@ -81,7 +81,6 @@ pub struct LaunchOptions {
     pub detached: bool,
     pub mounts: Vec<BindMount>,
     pub environment: BTreeMap<String, OsString>,
-    pub config_dir: Option<PathBuf>,
     pub daemon_args: Vec<OsString>,
 }
 
@@ -119,12 +118,7 @@ pub fn command(
         arg.push(value);
         command.arg("--env").arg(arg);
     }
-    command.arg(image).args(["-f", "-g"]).arg(
-        options
-            .config_dir
-            .as_deref()
-            .unwrap_or(Path::new("/config")),
-    );
+    command.arg(image).args(["-f", "-g", "/config"]);
     command.args(&options.daemon_args);
     Ok(command)
 }

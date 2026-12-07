@@ -8,8 +8,12 @@ use tr_codec::resume::{
 };
 use tr_codec::{SocketAddr4, Style};
 
+const MAX_RAW_RESUME: usize = 1_048_576;
+
 fuzz_target!(|input: &[u8]| {
-    let raw = input.get(..input.len().min(16_384)).unwrap_or_default();
+    let raw = input
+        .get(..input.len().min(MAX_RAW_RESUME))
+        .unwrap_or_default();
     if !check_raw(raw) {
         std::process::abort();
     }

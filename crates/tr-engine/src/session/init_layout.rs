@@ -227,6 +227,7 @@ mod tests {
                 length: 1024,
                 begin_piece: 0,
                 end_piece: 1,
+                is_pad: false,
             }],
             ..TorrentMetainfo::default()
         };

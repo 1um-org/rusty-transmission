@@ -3,6 +3,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use serde::{Deserialize, Serialize};
+use tr_codec::InfoHash;
+use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery};
 
 pub const PROBE: &[u8] = b"transmission-netns-positive-control";
 
@@ -52,10 +54,9 @@ pub fn decode(ethernet: &[u8]) -> Option<Frame<'_>> {
     let payload = match protocol {
         6 => {
             let header = usize::from(*rest.get(8)? >> 4) * 4;
-            if header < 20 {
-                return None;
-            }
-            rest.get(header.checked_sub(4)?..)?
+            (header >= 20)
+                .then(|| rest.get(header.checked_sub(4)?..))
+                .flatten()?
         }
         17 => {
             let (len, body) = rest.split_first_chunk::<2>()?;
@@ -117,6 +118,8 @@ pub struct Traffic {
     pub ssdp: u64,
     pub natpmp: u64,
     pub dht: u64,
+    #[serde(default)]
+    pub public_dht: u64,
     pub private_dht: u64,
     pub ipv6: u64,
     pub http: u64,
@@ -127,11 +130,14 @@ pub struct Traffic {
 
 impl Traffic {
     pub fn observe(&mut self, role: Interface, frame: &Frame<'_>) {
+        self.observe_packet(role, frame, daemon_address(frame.src.ip()));
+    }
+
+    pub fn observe_packet(&mut self, role: Interface, frame: &Frame<'_>, outgoing: bool) {
         if frame.udp && frame.data == PROBE {
             self.probe += 1;
         }
-        if !daemon_address(frame.src.ip()) || role == Interface::Loopback && frame.dst.port() != 53
-        {
+        if !outgoing || (role == Interface::Loopback && frame.dst.port() != 53) {
             return;
         }
         self.physical += u64::from(role == Interface::Physical);
@@ -145,13 +151,39 @@ impl Traffic {
             frame.dst.port() == 53
                 && [b"ip4".as_slice(), b"ip6", b"portcheck"]
                     .into_iter()
-                    .any(|name| frame.data.windows(name.len()).any(|window| window == name)),
+                    .any(|name| frame.data.windows(name.len()).any(|w| w == name)),
         );
         if frame.udp {
             self.lpd += u64::from(frame.dst.port() == 6771);
             self.ssdp += u64::from(frame.dst.port() == 1900);
             self.natpmp += u64::from(frame.dst.port() == 5351);
             self.dht += u64::from(is_dht(frame.data));
+        }
+    }
+
+    pub fn observe_dht(
+        &mut self,
+        frame: &Frame<'_>,
+        outgoing: bool,
+        private_hash: Option<&InfoHash>,
+    ) {
+        if !(frame.udp && outgoing && is_dht(frame.data)) {
+            return;
+        }
+        let body = KrpcMessage::decode(frame.data).ok().map(|msg| msg.body);
+        if let Some(KrpcBody::Query(
+            KrpcQuery::GetPeers { info_hash, .. } | KrpcQuery::AnnouncePeer { info_hash, .. },
+        )) = body
+        {
+            if private_hash == Some(&info_hash) {
+                self.private_dht += 1;
+            } else {
+                self.public_dht += 1;
+            }
+            return;
+        }
+        if private_hash.is_some_and(|h| frame.data.windows(20).any(|b| b == h.as_bytes())) {
+            self.private_dht += 1;
         }
     }
 
@@ -162,6 +194,7 @@ impl Traffic {
             (self.proxy, "proxy"),
             (self.lpd, "LPD"),
             (self.ssdp, "SSDP"),
+            (self.natpmp, "NAT-PMP"),
             (self.dht, "DHT"),
             (self.ipv6, "IPv6"),
         ]
@@ -175,16 +208,10 @@ impl Traffic {
             2 => self.ssdp != 0,
             3 => self.natpmp != 0,
             4 => self.dht != 0,
-            5 => self.http != 0 || self.ip_probe != 0,
-            6 => self.dns != 0 || self.ipv6 != 0,
-            7 => {
-                self.physical != 0
-                    || self.dns != 0
-                    || self.ipv6 != 0
-                    || self.lpd != 0
-                    || self.ssdp != 0
-            }
-            8 => self.physical != 0 || self.http != 0 || self.ip_probe != 0,
+            5 => (self.http | self.ip_probe) != 0,
+            6 => (self.dns | self.ipv6) != 0,
+            7 => (self.physical | self.dns | self.ipv6 | self.lpd | self.ssdp | self.natpmp) != 0,
+            8 => (self.physical | self.http | self.ip_probe) != 0,
             _ => false,
         }
     }
@@ -196,19 +223,13 @@ fn daemon_address(address: IpAddr) -> bool {
             matches!(addr.octets(), [10, 200, 1 | 2 | 11 | 12 | 21 | 22, 20]) || addr.is_loopback()
         }
         IpAddr::V6(addr) => {
-            matches!(
-                addr.segments(),
-                [
-                    0xfd00,
-                    0x200,
-                    1 | 2 | 0x11 | 0x12 | 0x21 | 0x22,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0x20
-                ]
-            ) || addr.is_loopback()
+            let [a, b, c, d, e, f, g, h] = addr.segments();
+            let ula = a == 0xfd00
+                && b == 0x200
+                && matches!(c, 1 | 2 | 0x11 | 0x12 | 0x21 | 0x22)
+                && (d | e | f | g) == 0
+                && h == 0x20;
+            ula || addr.is_loopback() || (a & 0xffc0) == 0xfe80
         }
     }
 }
@@ -217,13 +238,13 @@ fn is_dht(bytes: &[u8]) -> bool {
     bytes.starts_with(b"d")
         && [b"1:y1:q", b"1:y1:r", b"1:y1:e"]
             .into_iter()
-            .any(|kind| bytes.windows(kind.len()).any(|window| window == kind))
+            .any(|kind| bytes.windows(kind.len()).any(|w| w == kind))
 }
 
 #[cfg(target_os = "linux")]
 pub fn capture(
     duration: std::time::Duration,
-    private_hash: Option<&tr_codec::InfoHash>,
+    private_hash: Option<&InfoHash>,
     ready: impl FnOnce() -> std::io::Result<()>,
 ) -> std::io::Result<Traffic> {
     use nix::net::if_::if_nametoindex;
@@ -232,6 +253,7 @@ pub fn capture(
     };
     use std::{collections::BTreeMap, os::fd::AsRawFd as _, time::Instant};
 
+    const PACKET_OUTGOING: u8 = 4;
     let mut roles = BTreeMap::new();
     for entry in nix::ifaddrs::getifaddrs()? {
         let addr = entry.address.and_then(|a| {
@@ -240,39 +262,28 @@ pub fn capture(
                 .or_else(|| a.as_sockaddr_in6().map(|v| IpAddr::V6(v.ip())))
         });
         if let Some(role) = addr.and_then(interface) {
-            roles.insert(
-                if_nametoindex(entry.interface_name.as_str())? as usize,
-                role,
-            );
+            let idx = if_nametoindex(entry.interface_name.as_str())? as usize;
+            roles.insert(idx, role);
         }
     }
-    let sock = socket(
-        AddressFamily::Packet,
-        SockType::Raw,
-        SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
-        Some(SockProtocol::EthAll),
-    )?;
+    let flags = SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK;
+    let proto = Some(SockProtocol::EthAll);
+    let sock = socket(AddressFamily::Packet, SockType::Raw, flags, proto)?;
     let (mut buf, mut result) = (vec![0; 65_536], Traffic::default());
     ready()?;
     let start = Instant::now();
     while start.elapsed() < duration {
         match recvfrom::<LinkAddr>(sock.as_raw_fd(), &mut buf) {
-            Ok((size, source)) => {
-                if let Some(role) = source.and_then(|a| roles.get(&a.ifindex()))
+            Ok((size, Some(link))) => {
+                if let Some(&role) = roles.get(&link.ifindex())
                     && let Some(frame) = buf.get(..size).and_then(decode)
                 {
-                    result.observe(*role, &frame);
-                    let match_hash =
-                        |h: &tr_codec::InfoHash| frame.data.windows(20).any(|b| b == h.as_bytes());
-                    if frame.udp
-                        && daemon_address(frame.src.ip())
-                        && is_dht(frame.data)
-                        && private_hash.is_some_and(match_hash)
-                    {
-                        result.private_dht += 1;
-                    }
+                    let outgoing = link.pkttype() == PACKET_OUTGOING;
+                    result.observe_packet(role, &frame, outgoing);
+                    result.observe_dht(&frame, outgoing, private_hash);
                 }
             }
+            Ok((_, None)) => {}
             Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EINTR) => {
                 std::thread::sleep(std::time::Duration::from_millis(5))
             }

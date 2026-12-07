@@ -6,8 +6,7 @@ use crate::HarnessError;
 use serde_json::{Value, json};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs;
-use std::io::{self, Read};
+use std::io;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -155,21 +154,39 @@ pub(super) fn subnet_string(subnet: u8) -> String {
     subnet.to_string()
 }
 
-pub(super) fn validate_worker(path: &Path, platform: &str) -> Result<()> {
-    let machine = match platform {
-        "linux/arm64" => 183u16,
-        "linux/amd64" => 62,
-        _ => {
-            return Err(fail(
-                "TR_SWARM_HELPER_PLATFORM must be linux/arm64 or linux/amd64",
-            ));
+pub(super) fn product_platform() -> Result<String> {
+    if let Ok(p) = std::env::var("TR_SWARM_PRODUCT_PLATFORM") {
+        let p = p.trim();
+        if !p.is_empty() {
+            ensure(
+                matches!(p, "linux/amd64" | "linux/arm64"),
+                format!("unsupported TR_SWARM_PRODUCT_PLATFORM `{p}`"),
+            )?;
+            let _ = io::Write::write_fmt(
+                &mut io::stderr().lock(),
+                format_args!("swarm: using TR_SWARM_PRODUCT_PLATFORM={p}\n"),
+            );
+            return Ok(p.to_owned());
         }
-    };
-    let mut header = [0; 20];
-    fs::File::open(path)?.read_exact(&mut header)?;
+    }
+    let img = std::env::var("TR_IMAGE")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "rusty-transmission/transmission:latest".into());
+    let args = ["image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", &img];
+    let platform = as_text(docker(&args)?)?;
     ensure(
-        header.starts_with(b"\x7fELF\x02\x01")
-            && header.get(18..20) == Some(machine.to_le_bytes().as_slice()),
-        "TR_HARNESS_LINUX must point to a Linux ELF tr-harness for the selected helper platform",
-    )
+        matches!(platform.as_str(), "linux/amd64" | "linux/arm64"),
+        format!("unsupported Docker platform `{platform}` for image `{img}`"),
+    )?;
+    Ok(platform)
+}
+
+pub(super) fn validate_worker(path: &Path, platform: &str) -> Result<()> {
+    ensure(
+        matches!(platform, "linux/arm64" | "linux/amd64"),
+        "TR_SWARM_HELPER_PLATFORM must be linux/arm64 or linux/amd64",
+    )?;
+    crate::docker_util::validate_linux_elf(path, Some(platform))?;
+    Ok(())
 }

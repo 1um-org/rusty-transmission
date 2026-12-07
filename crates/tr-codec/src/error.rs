@@ -13,8 +13,6 @@ pub enum CodecError {
     TooLarge { max: usize },
     #[error("{count} trailing byte(s) remaining")]
     TrailingBytes { count: usize },
-    #[error("unsupported feature: {0}")]
-    Unsupported(&'static str),
     #[error("json error: {0}")]
     Json(String),
     #[error("bencode error: {0}")]

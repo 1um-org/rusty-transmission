@@ -7,7 +7,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-const TARGETS: &str = "bencode|wildmat_url|blocklist|magnet|metainfo|resume|compat|json_rpc|\
+#[path = "tier_t3_host.rs"]
+mod tier_t3_host;
+
+pub(crate) const TARGETS: &str = "bencode|wildmat_url|blocklist|magnet|metainfo|resume|compat|json_rpc|\
 bt_wire|ltep|tracker_udp|dht_msg|clients";
 const TARGET_COUNT: usize = 13;
 const FUZZ_FLAGS: &str = "-seed=20261115|-runs=1000000|-max_total_time=3600|-timeout=5|\
@@ -41,14 +44,7 @@ fn run_t3_stages(
              cargo xtask tier t3 --with-soak"
         );
     }
-    let miss: Vec<_> = TARGETS
-        .split('|')
-        .map(|t| format!("fuzz/fuzz_targets/{t}.rs"))
-        .filter(|p| !root.join(p).is_file())
-        .collect();
-    if !miss.is_empty() {
-        return Err(format!("missing T3 property targets: {}", miss.join(", ")));
-    }
+    tier_t3_host::verify_fuzz_targets(root, TARGETS)?;
     let ncpu = thread::available_parallelism().map_or(4, usize::from);
     let jobs = resolve_fuzz_jobs(env::var("TR_FUZZ_JOBS").ok().as_deref(), ncpu)?;
     let (c, pid) = (fuzz_cache_dir(), std::process::id());
@@ -84,7 +80,7 @@ fn run_t3_stages(
         collect_failures(res?)?;
     }
     hr.0?;
-    check_bench_host_load(ncpu)?;
+    tier_t3_host::check_bench_host_load(ncpu)?;
     let mut bench = cargo_harness(root, "run", offline);
     bench.args(["--", "bench", "--runs", "7"]);
     if let Some(img) = &args.image {
@@ -178,6 +174,7 @@ fn fuzz(root: &Path, target: &str, dirs: FuzzDirs<'_>, off: bool) -> Result<(), 
     let (cd, ad) = (cr.join(target), ar.join(target));
     fs::create_dir_all(&cd).map_err(|e| format!("{target}: corpus dir: {e}"))?;
     fs::create_dir_all(&ad).map_err(|e| format!("{target}: artifact dir: {e}"))?;
+    tier_t3_host::seed_fuzz_corpus(root, target, &cd)?;
     let mut cmd = fuzz_cmd(root, "run", td, off);
     cmd.arg(target).arg(&cd).arg("--");
     cmd.args(FUZZ_FLAGS.split('|'));
@@ -188,31 +185,6 @@ fn fuzz(root: &Path, target: &str, dirs: FuzzDirs<'_>, off: bool) -> Result<(), 
         .map_err(|e| format!("{e}\nartifacts: {}", ad.display()))?;
     println!("{target}: passed");
     Ok(())
-}
-fn parse_bench_cfg(m: Option<&str>, s: Option<&str>, ncpu: usize) -> Result<(f64, u64), String> {
-    let max = match m.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) => {
-            let ok = v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0);
-            ok.ok_or_else(|| format!("invalid TR_BENCH_MAX_LOAD `{v}`"))?
-        }
-        None => (ncpu as f64 * 0.5).max(2.0),
-    };
-    let sec = match s.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) => v
-            .parse::<u64>()
-            .map_err(|_| format!("invalid TR_BENCH_SETTLE_SECS `{v}`"))?,
-        None => 120,
-    };
-    Ok((max, sec))
-}
-fn check_bench_host_load(ncpu: usize) -> Result<(), String> {
-    let ev = |k| env::var(k).ok();
-    let (a, m) = (ev("TR_BENCH_ALLOW_BUSY"), ev("TR_BENCH_MAX_LOAD"));
-    let s = ev("TR_BENCH_SETTLE_SECS");
-    let (max, sec) = parse_bench_cfg(m.as_deref(), s.as_deref(), ncpu)?;
-    let slp = |d| thread::sleep(Duration::from_secs(d));
-    let cfg = (a.as_deref() == Some("1"), ncpu, max, sec, 5);
-    crate::check_load_with(cfg, crate::read_host_load1, slp, |msg| eprintln!("{msg}"))
 }
 pub(crate) fn validate_result(target: &str, ok: bool, st: &str, err: &str) -> Result<(), String> {
     if !ok {
@@ -269,10 +241,16 @@ mod tests {
         assert!(resolve_fuzz_jobs(None, 2)? == 4 && resolve_fuzz_jobs(None, 12)? == 6);
         assert!(resolve_fuzz_jobs(Some("0"), 12)? == 1 && resolve_fuzz_jobs(Some("99"), 12)? == 13);
         assert!(resolve_fuzz_jobs(Some("abc"), 8).is_err());
-        assert_eq!(parse_bench_cfg(None, None, 10)?, (5.0, 120));
-        assert_eq!(parse_bench_cfg(Some("3.5"), Some("0"), 2)?, (3.5, 0));
-        assert!(parse_bench_cfg(Some("0"), None, 8).is_err());
-        assert!(parse_bench_cfg(None, Some("x"), 8).is_err());
+        assert_eq!(
+            tier_t3_host::parse_bench_cfg(None, None, 10, |_| {})?,
+            (5.0, 120)
+        );
+        assert_eq!(
+            tier_t3_host::parse_bench_cfg(Some("3.5"), Some("0"), 2, |_| {})?,
+            (3.5, 0)
+        );
+        assert!(tier_t3_host::parse_bench_cfg(Some("0"), None, 8, |_| {}).is_err());
+        assert!(tier_t3_host::parse_bench_cfg(None, Some("x"), 8, |_| {}).is_err());
         let probe = |cfg, r: &mut dyn FnMut() -> Result<f64, String>| {
             let (mut s, mut l) = (0u64, Vec::new());
             let res = check_load_with(cfg, r, |d| s += d, |m| l.push(m.to_owned()));

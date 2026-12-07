@@ -16,6 +16,12 @@ pub(super) fn stage_fixture(work: &Path, case: Case, round: Round, subnet: u8) -
     fs::create_dir_all(&dir)?;
     if case.kind == Kind::Blocklist {
         fs::create_dir_all(dir.join("payload"))?;
+        let block = format!(
+            "block-r2:{}-{}\n",
+            Node::Product1.ip(subnet),
+            Node::Reference2.ip(subnet)
+        );
+        fs::write(dir.join("payload/blocklist-r2.txt"), block)?;
         fs::write(
             dir.join("payload/blocklist.txt"),
             b"test-fixture:192.0.2.10-192.0.2.20\n",
@@ -69,9 +75,10 @@ pub(super) fn configure(kind: Kind, trace: Trace, settings: &mut Value, subnet: 
         );
     }
     if kind == Kind::Blocklist {
+        let url = format!("http://{}:8080/seed/blocklist-r2.txt", fixture(subnet));
         set(
             settings,
-            json!({"blocklist_enabled":true,"blocklist_url":format!("http://{}:8080/seed/blocklist.txt", fixture(subnet))}),
+            json!({"blocklist_enabled":true,"blocklist_url":url}),
         );
     }
     if matches!(trace, Trace::Webseed(true)) {
@@ -96,11 +103,7 @@ pub(super) fn before_start(
     trace: Trace,
 ) -> Result<()> {
     if kind == Kind::Blocklist {
-        let reply = swarm.rpc(node, "blocklist_update", &json!({}))?;
-        ensure(
-            reply.get("blocklist_size").and_then(Value::as_u64) == Some(1),
-            format!("unexpected blocklist: {reply}"),
-        )?;
+        blocklist_negative_control(swarm, node, data)?;
     }
     if let Trace::Limit(limit) = trace
         && kind == Kind::SpeedDown
@@ -108,6 +111,34 @@ pub(super) fn before_start(
         super::rates::configure_limit(swarm, node, data, limit, "down", "download")?;
     }
     Ok(())
+}
+
+fn blocklist_negative_control(swarm: &Swarm<'_, '_>, node: Node, data: &Data) -> Result<()> {
+    let load = || -> Result<()> {
+        let reply = swarm.rpc(node, "blocklist_update", &json!({}))?;
+        ensure(
+            reply.get("blocklist_size").and_then(Value::as_u64) == Some(1),
+            format!("unexpected blocklist: {reply}"),
+        )
+    };
+    load()?;
+    action(swarm, node, data, "torrent_start")?;
+    let until = std::time::Instant::now() + Duration::from_secs(4);
+    while std::time::Instant::now() < until {
+        let fields = ["peers_connected", "have_valid", "corrupt_ever"];
+        let row = entry(swarm, node, data, &fields)?;
+        ensure(
+            row.get("peers_connected") == Some(&json!(0))
+                && row.get("have_valid") == Some(&json!(0))
+                && row.get("corrupt_ever") == Some(&json!(0)),
+            format!("blocklist failed to block R2 on {}: {row}", node.service()),
+        )?;
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    action(swarm, node, data, "torrent_stop")?;
+    let url = format!("http://{}:8080/seed/blocklist.txt", fixture(swarm.subnet));
+    swarm.rpc(node, "session_set", &json!({"blocklist_url": url}))?;
+    load()
 }
 
 pub(super) fn apply_started(
@@ -122,14 +153,12 @@ pub(super) fn apply_started(
     } else if let Trace::Webseed(with_peer) = trace
         && !seed
     {
-        swarm.http(
-            8080,
-            if with_peer {
-                "/_admin/set?rate=150000"
-            } else {
-                "/_admin/set?rate=0"
-            },
-        )?;
+        let path = if with_peer {
+            "/_admin/set?rate=150000"
+        } else {
+            "/_admin/set?rate=0"
+        };
+        swarm.http(8080, path)?;
     }
     Ok(())
 }
@@ -164,27 +193,16 @@ pub(super) fn after_transfer(
     match kind {
         Kind::Move => {
             swarm.exec(node, &["mkdir", "-p", "/downloads/moved"])?;
-            swarm.rpc(
-                node,
-                "torrent_set_location",
-                &json!({"ids":[data.hash],"location":"/downloads/moved","move":true}),
-            )?;
+            let args = json!({"ids":[data.hash],"location":"/downloads/moved","move":true});
+            swarm.rpc(node, "torrent_set_location", &args)?;
             verify_files(swarm, node, work, "/downloads/moved", data)?;
-            swarm.exec(
-                node,
-                &["test", "!", "-e", &format!("{DOWNLOADS}/{}", data.root)],
-            )?;
+            let gone = format!("{DOWNLOADS}/{}", data.root);
+            swarm.exec(node, &["test", "!", "-e", &gone])?;
         }
         Kind::Rename => {
-            let (path, digest) = data
-                .files
-                .first()
-                .ok_or_else(|| fail("rename fixture missing"))?;
-            swarm.rpc(
-                node,
-                "torrent_rename_path",
-                &json!({"ids":[data.hash],"path":path,"name":"renamed.bin"}),
-            )?;
+            let (path, digest) = data.files.first().ok_or_else(|| fail("rename missing"))?;
+            let args = json!({"ids":[data.hash],"path":path,"name":"renamed.bin"});
+            swarm.rpc(node, "torrent_rename_path", &args)?;
             let renamed = Path::new(path).with_file_name("renamed.bin");
             let target = work.join("renamed");
             swarm.pull(node, &format!("{DOWNLOADS}/{}", renamed.display()), &target)?;
@@ -200,17 +218,15 @@ pub(super) fn after_transfer(
             swarm.rpc(node, "torrent_remove", &keep)?;
             ensure(
                 entry(swarm, node, data, &["name"])?.is_null(),
-                "remove retained torrent",
+                "remove kept",
             )?;
             verify_files(swarm, node, work, DOWNLOADS, data)?;
             let add = json!({"filename":"/tmp/fixture.torrent","paused":true});
             swarm.rpc(node, "torrent_add", &add)?;
             let purge = json!({"ids":[data.hash],"delete_local_data":true});
             swarm.rpc(node, "torrent_remove", &purge)?;
-            swarm.exec(
-                node,
-                &["test", "!", "-e", &format!("{DOWNLOADS}/{}", data.root)],
-            )?;
+            let gone = format!("{DOWNLOADS}/{}", data.root);
+            swarm.exec(node, &["test", "!", "-e", &gone])?;
         }
         Kind::Queue | Kind::QueueVerify => queue(swarm, node, work, data, kind)?,
         _ => {}
@@ -230,11 +246,8 @@ fn queue(swarm: &Swarm<'_, '_>, node: Node, work: &Path, data: &Data, kind: Kind
     for item in [&first, &second] {
         let source = format!("/tmp/{}.torrent", item.root);
         swarm.push(node, &item.torrent, &source)?;
-        swarm.rpc(
-            node,
-            "torrent_add",
-            &json!({"filename":source,"paused":true}),
-        )?;
+        let add = json!({"filename":source,"paused":true});
+        swarm.rpc(node, "torrent_add", &add)?;
     }
     let status = |item| -> Result<u64> {
         Ok(entry(swarm, node, item, &["status"])?
@@ -272,11 +285,8 @@ fn queue(swarm: &Swarm<'_, '_>, node: Node, work: &Path, data: &Data, kind: Kind
         Ok(status(&second)? == 4 && status(&first)? == 0)
     })?;
     for item in [&first, &second] {
-        swarm.rpc(
-            node,
-            "torrent_remove",
-            &json!({"ids":[item.hash],"delete_local_data":true}),
-        )?;
+        let rm = json!({"ids":[item.hash],"delete_local_data":true});
+        swarm.rpc(node, "torrent_remove", &rm)?;
     }
     action(swarm, node, data, "torrent_stop")
 }

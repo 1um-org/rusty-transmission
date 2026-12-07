@@ -6,7 +6,7 @@ use crate::gzip::{
 };
 use crate::upnp_xml::{MAX_URL_LEN, MAX_XML_BYTES, parse_igd, parse_soap_reply};
 use crate::url::{
-    Url, is_valid, is_valid_tracker, parse_tracker, percent_decode, percent_encode, query_entries,
+    Url, is_valid, is_valid_tracker, percent_decode, percent_encode, query_entries,
     tracker_log_name,
 };
 
@@ -60,7 +60,7 @@ fn url_parse_and_sitename_parity() -> Result<(), String> {
         "http://e.com:0/p",
         "http://e.com:-1/p",
         "http://e.com:65536/p",
-        "http://user:pw@e.com/a",
+        "http://user:pw@/a",
     ];
     for bad in bads {
         assert!(Url::parse(bad).is_err());
@@ -73,13 +73,13 @@ fn url_parse_and_sitename_parity() -> Result<(), String> {
         "http://e.com/a"
     );
     for ok in ["http://e.com/a", "https://e.com/a", "udp://e.com:80/a"] {
-        assert!(is_valid(ok) && is_valid_tracker(ok) && parse_tracker(ok).is_ok());
+        assert!(is_valid(ok) && is_valid_tracker(ok) && Url::parse_tracker(ok).is_ok());
     }
     let tr = Url::parse_tracker("http://tracker.example.com:80/announce").map_err(e_str)?;
     assert_eq!(tr.sitename, "example");
     assert_eq!(Url::parse(&tr.full), Ok(tr));
-    for non_tr in ["ftp://e.com/a", "sftp://e.com/a"] {
-        assert!(is_valid(non_tr) && !is_valid_tracker(non_tr) && parse_tracker(non_tr).is_err());
+    for nt in ["ftp://e.com/a", "sftp://e.com/a"] {
+        assert!(is_valid(nt) && !is_valid_tracker(nt) && Url::parse_tracker(nt).is_err());
     }
     for inv in [
         "http://\u{1F600}.e",
@@ -171,7 +171,7 @@ fn tracker_log_name_redaction_and_diff29() {
 
 #[test]
 fn gzip_crc32_headers_caps_and_errors() -> Result<(), String> {
-    assert_eq!((MAX_HTTP_BODY, MAX_BLOCKLIST_BODY), (64 << 20, 256 << 20));
+    assert_eq!((MAX_HTTP_BODY, MAX_BLOCKLIST_BODY), (64 << 20, 32 << 20));
     assert_eq!(
         (crc32_ieee(b"123456789"), crc32_ieee(b"")),
         (0xCBF4_3926, 0)

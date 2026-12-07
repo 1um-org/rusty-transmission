@@ -37,6 +37,7 @@ fn meta(n: u32, files: usize, piece_size: u32, total_size: u64) -> TorrentMetain
             length: total_size / files as u64,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         })
         .collect();
     TorrentMetainfo {

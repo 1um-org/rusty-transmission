@@ -37,7 +37,12 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 pub fn check_engine_source(rel: &str, src: &str) -> Result<(), String> {
-    let (paths, mut errs) = (lexer::extract_paths(src), Vec::new());
+    let ((paths, aliases), mut errs) = (lexer::extract_paths_and_aliases(src), Vec::new());
+    for a in &aliases {
+        if matches!(a.as_str(), "crate" | "super" | "tr_engine") {
+            errs.push(format!("dag: {rel}: aliasing `{a}` banned"));
+        }
+    }
     if paths.iter().any(|p| p.contains("super::super")) {
         errs.push(format!("dag: {rel}: `super::super::` banned"));
     }
@@ -90,8 +95,11 @@ pub fn check_engine_lib(src: &str) -> Result<(), String> {
 }
 
 pub fn check_engine_boundary(rel: &str, src: &str, hidden: &[String]) -> Result<(), String> {
-    let mut errs = Vec::new();
-    for p in lexer::extract_paths(src) {
+    let ((paths, aliases), mut errs) = (lexer::extract_paths_and_aliases(src), Vec::new());
+    if aliases.iter().any(|a| a == "tr_engine") {
+        errs.push(format!("boundary: {rel}: aliasing `tr_engine` banned"));
+    }
+    for p in paths {
         if let Some(r) = p.strip_prefix("tr_engine::") {
             let seg = r.split("::").next().unwrap_or("");
             if hidden.iter().any(|m| m == seg) {
@@ -103,8 +111,18 @@ pub fn check_engine_boundary(rel: &str, src: &str, hidden: &[String]) -> Result<
 }
 
 pub fn check_codec_purity(rel: &str, src: &str) -> Result<(), String> {
-    let mut errs = Vec::new();
-    for p in lexer::extract_paths(src) {
+    let ((paths, aliases), mut errs) = (lexer::extract_paths_and_aliases(src), Vec::new());
+    for a in aliases {
+        let bad = BANNED_CODEC.split('|').any(|b| {
+            has_pfx(&a, b)
+                || b.strip_prefix(a.as_str())
+                    .is_some_and(|r| r.starts_with("::"))
+        });
+        if bad {
+            errs.push(format!("codec: {rel}: aliasing `{a}` banned"));
+        }
+    }
+    for p in paths {
         if BANNED_CODEC.split('|').any(|b| has_pfx(&p, b)) {
             errs.push(format!("codec: {rel}: `{p}`"));
         }
@@ -161,7 +179,7 @@ fn scan_lib(src: &str) -> (Vec<String>, Vec<String>) {
             } else if id == "mod" && !cfg {
                 let mut n = "";
                 if let Some(Ident(x)) = toks.get(i) {
-                    n = x;
+                    n = x.strip_prefix("r#").unwrap_or(x);
                 }
                 if pb && doc && rule_for(n).is_some() {
                     hid.push(n.to_owned());
@@ -248,5 +266,23 @@ mod tests {
         assert!(check_codec_purity("a.rs", "let s = \"tokio::spawn\"; // std::fs").is_ok());
         assert!(check_codec_purity("a.rs", "fn f() { tokio::spawn(async {}); }").is_err());
         assert!(check_codec_purity("a.rs", "use std::{io, fs};").is_err());
+        assert!(
+            check_codec_purity(
+                "a.rs",
+                "fn f<'a>() -> impl Sized + use<'a> { std::fs::read(\"x\"); }"
+            )
+            .is_err()
+        );
+        assert!(check_codec_purity("a.rs", "use std::r#fs::File;").is_err());
+        assert!(check_codec_purity("a.rs", "use std as s;").is_err());
+        assert!(check_codec_purity("a.rs", "use std::os as o;").is_err());
+        assert!(check_engine_boundary("a.rs", "use tr_engine::r#disk::open;", &h).is_err());
+        assert!(check_engine_boundary("a.rs", "use tr_engine as e;", &h).is_err());
+        assert!(check_engine_source("disk/lock.rs", "use crate as c;").is_err());
+        assert!(check_engine_source("disk/lock.rs", "use super as s;").is_err());
+        let utf8_char = "let c = 'é'; let s = \"std::fs\"; std::fs::read(\"x\");";
+        assert!(check_codec_purity("a.rs", utf8_char).is_err());
+        let ok_utf8 = "let c = 'é'; let s = \"std::fs\";";
+        assert!(check_codec_purity("a.rs", ok_utf8).is_ok());
     }
 }

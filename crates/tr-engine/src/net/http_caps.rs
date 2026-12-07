@@ -40,7 +40,7 @@ mod tests {
     fn caps_per_kind() {
         assert_eq!(ResponseKind::Webseed.cap(), 256 << 10);
         assert_eq!(ResponseKind::Announce.cap(), 4 << 20);
-        assert_eq!(ResponseKind::Blocklist.cap(), 256 << 20);
+        assert_eq!(ResponseKind::Blocklist.cap(), 32 << 20);
         assert_eq!(ResponseKind::default().cap(), 64 << 20);
     }
 

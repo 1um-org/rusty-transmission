@@ -48,24 +48,29 @@ fn parse_port_prefix(port_s: &str) -> Result<u16, CodecError> {
 }
 
 fn parse_authority<'a>(authority: &'a str, scheme: &str) -> Result<(&'a str, u16), CodecError> {
-    let (host, remain) = if authority.starts_with('[') {
-        let end = authority
+    let has_at = authority.contains('@');
+    let hostport = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let (host, remain) = if hostport.starts_with('[') {
+        let end = hostport
             .find(']')
             .ok_or_else(|| inv("unclosed IPv6 bracket"))?;
         (
-            authority.get(..end + 1).unwrap_or_default(),
-            authority.get(end + 1..).unwrap_or_default(),
+            hostport.get(..end + 1).unwrap_or_default(),
+            hostport.get(end + 1..).unwrap_or_default(),
         )
-    } else if authority.bytes().filter(|&b| b == b':').count() > 1 {
-        (authority, "")
-    } else if let Some(colon) = authority.find(':') {
+    } else if hostport.bytes().filter(|&b| b == b':').count() > 1 {
+        (hostport, "")
+    } else if let Some(colon) = hostport.find(':') {
         (
-            authority.get(..colon).unwrap_or_default(),
-            authority.get(colon..).unwrap_or_default(),
+            hostport.get(..colon).unwrap_or_default(),
+            hostport.get(colon..).unwrap_or_default(),
         )
     } else {
-        (authority, "")
+        (hostport, "")
     };
+    if has_at && host.is_empty() {
+        return Err(inv("empty URL host"));
+    }
 
     let port = match remain.strip_prefix(':') {
         Some(port_s) => parse_port_prefix(port_s)?,
@@ -102,10 +107,16 @@ impl Url {
         let url =
             url.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'));
         let full = url.to_owned();
-        if let Some(q) = url.strip_prefix("magnet:?") {
+        if url
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("magnet:?"))
+        {
+            let tail = url.get(8..).unwrap_or_default();
+            let (query, fragment) = tail.split_once('#').unwrap_or((tail, ""));
             return Ok(Self {
                 scheme: "magnet".into(),
-                query: q.into(),
+                query: query.into(),
+                fragment: fragment.into(),
                 full,
                 ..Self::default()
             });
@@ -114,10 +125,11 @@ impl Url {
             return Err(inv("invalid URL"));
         }
 
-        let (scheme, mut rest) = url.split_once(':').unwrap_or((url, ""));
-        if scheme.is_empty() {
+        let (raw_scheme, mut rest) = url.split_once(':').unwrap_or((url, ""));
+        if raw_scheme.is_empty() {
             return Err(inv("empty URL scheme"));
         }
+        let scheme = raw_scheme.to_ascii_lowercase();
 
         let (mut authority, mut host, mut port) = ("", "", 0);
         if let Some(after_slashes) = rest.strip_prefix("//") {
@@ -126,7 +138,7 @@ impl Url {
                 .unwrap_or(after_slashes.len());
             authority = after_slashes.get(..auth_end).unwrap_or_default();
             rest = after_slashes.get(auth_end..).unwrap_or_default();
-            (host, port) = parse_authority(authority, scheme)?;
+            (host, port) = parse_authority(authority, &scheme)?;
         }
 
         let host_wo_brackets = host
@@ -138,7 +150,7 @@ impl Url {
         let (path, query) = before_frag.split_once('?').unwrap_or((before_frag, ""));
 
         Ok(Self {
-            scheme: scheme.into(),
+            scheme,
             authority: authority.into(),
             host: host.into(),
             host_wo_brackets: host_wo_brackets.into(),
@@ -162,10 +174,13 @@ impl Url {
     pub fn query_entries(&self) -> Vec<(&str, &str)> {
         query_entries(&self.query)
     }
-}
 
-pub fn parse_tracker(url: &str) -> Result<Url, CodecError> {
-    Url::parse_tracker(url)
+    pub fn query_entries_iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.query
+            .split('&')
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| entry.split_once('=').unwrap_or((entry, "")))
+    }
 }
 
 pub fn is_valid(url: &str) -> bool {

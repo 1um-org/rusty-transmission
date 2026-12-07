@@ -2942,3 +2942,14 @@
 {"group":"client-compat","id":2942,"style":"legacy","request":{"jsonrpc":"2.0","method":"session_get","params":{"fields":["idle_seeding_limit","seed_ratio_limit"]},"id":2942}}
 {"group":"client-compat","id":2943,"style":"legacy","request":{"jsonrpc":"2.0","method":"session_get","params":{"fields":["idle_seeding_limit_enabled","seed_ratio_limited"]},"id":2943}}
 {"group":"client-compat","id":2944,"style":"legacy","request":{"jsonrpc":"2.0","method":"session_get","params":{"fields":["incomplete_dir_enabled","rename_partial_files"]},"id":2944}}
+{"group":"client-compat","id":2945,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_add","params":{"metainfo":"ZDQ6aW5mb2Q2Omxlbmd0aGk0ZTQ6bmFtZTY6aW5saW5lMTI6cGllY2UgbGVuZ3RoaTE2Mzg0ZTY6cGllY2VzMjA6oXyaqmHoChv3HQ2FCvTluqmAC71lZQ==","paused":true},"id":2945}}
+{"group":"client-compat","id":2946,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":[1],"fields":["id","name","total_size","piece_count","piece_size","download_dir","is_private"]},"id":2946}}
+{"group":"client-compat","id":2947,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_reannounce","params":{"ids":[1]},"id":2947}}
+{"group":"client-compat","id":2948,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_set_location","params":{"ids":[1],"location":"/downloads","move":false},"id":2948},"settle":true}
+{"group":"client-compat","id":2949,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_rename_path","params":{"ids":[1],"path":"inline","name":"renamed"},"id":2949}}
+{"group":"client-compat","id":2950,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":[1],"fields":["id","name","files"]},"id":2950}}
+{"group":"client-compat","id":2951,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_remove","params":{"ids":[1],"delete_local_data":false},"id":2951}}
+{"group":"client-compat","id":2952,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently_active","fields":["id"]},"id":2952}}
+{"group":"client-compat","id":2953,"style":"jsonrpc","request":{"jsonrpc":"2.0","method":"blocklist_update"}}
+{"group":"client-compat","id":2954,"style":"legacy","request":{"jsonrpc":"2.0","method":"torrent_add","params":{"metainfo":"ZDQ6aW5mb2Q2Omxlbmd0aGk0ZTQ6bmFtZTY6aW5saW5lMTI6cGllY2UgbGVuZ3RoaTE2Mzg0ZTY6cGllY2VzMjA6oXyaqmHoChv3HQ2FCvTluqmAC71lZQ==","paused":true},"id":2954}}
+{"group":"client-compat","id":2955,"style":"legacy","request":{"jsonrpc":"2.0","method":"torrent_remove","params":{"ids":[2],"delete_local_data":false},"id":2955}}

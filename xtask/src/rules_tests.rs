@@ -1,16 +1,9 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::{check, lexer, rules_dag as dag, rules_lines as lines, rules_safety as safety};
-
-struct TmpDir(PathBuf);
-impl Drop for TmpDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use crate::{TmpDir, check, lexer, rules_dag as dag, rules_lines as lines, rules_safety as safety};
 
 fn wr(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     let p = root.join(rel);
@@ -136,13 +129,17 @@ fn safety_rules() -> Result<(), String> {
         crates/a/src/lib.rs|#[allow(clippy::unwrap_used)]|0\n\
         crates/a/src/lib.rs|#[cfg_attr(test, expect(clippy::expect_used))]|0\n\
         crates/tr-codec/src/lib.rs|#[allow(clippy::print_stdout)]|0\n\
+        crates/a/src/lib.rs|#[allow(clippy::restriction)]|0\n\
+        crates/a/src/lib.rs|#[allow(clippy::style)]|0\n\
         crates/a/src/lib.rs|static mut X: u8 = 0;|0";
     tbl(safety::check_clippy_audit, audit);
     let ct = safety::check_cargo_toml;
     assert!(ct("Cargo.toml", "[package]\n[dependencies]\nbuild=\"1\"\n").is_ok());
     assert!(ct("Cargo.toml", "[package]\nbuild=\"b.rs\"\n").is_err());
-    assert!(ct("fuzz/Cargo.toml", "[package]\nbuild=\"b.rs\"\n").is_err());
+    assert!(ct("Cargo.toml", "package.build=\"b.rs\"\n").is_err());
+    assert!(ct("fuzz/Cargo.toml", "[package]\n\"build\"=\"b.rs\"\n").is_err());
     let dc = "a.rs|#[warn(dead_code)]|1\na.rs|#[allow(dead_code)]|0\n\
+        a.rs|#[allow(unused)]|0\na.rs|#[allow(warnings)]|0\n\
         a.rs|#[cfg_attr(test, allow(dead_code))]|0\na.rs|#![expect(dead_code)]|0";
     tbl(safety::check_dead_code, dc);
     let ns = safety::check_no_stubs;
@@ -156,7 +153,7 @@ fn safety_rules() -> Result<(), String> {
         assert!(ns("crates/a/src/lib.rs", m).is_err());
         assert!(ns("xtask/src/rules_tests.rs", m).is_err());
         assert!(ns("xtask/src/rules_safety.rs", m).is_ok());
-        assert!(ns("xtask/src/check_tests.rs", m).is_ok());
+        assert!(ns("xtask/src/check_tests.rs", m).is_err());
     }
     let tmp = ws("safety")?;
     let integ = "crates/tr-engine/tests/integ.rs";
@@ -164,6 +161,8 @@ fn safety_rules() -> Result<(), String> {
     wr(&tmp.0, integ, "fn t() {}\n")?;
     must_err(safety::run(&tmp.0), fu);
     wr(&tmp.0, integ, bm)?;
+    wr(&tmp.0, fp, "fn f() {}\n")?;
+    must_err(safety::run(&tmp.0), fu);
     wr(&tmp.0, fp, "fn f() { unsafe {} }\n")?;
     must_err(safety::run(&tmp.0), fz);
     let _ = fs::remove_file(tmp.0.join(fp));

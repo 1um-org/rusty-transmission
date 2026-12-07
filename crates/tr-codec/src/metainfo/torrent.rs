@@ -2,9 +2,7 @@ use core::ops::Range;
 use std::collections::BTreeMap;
 #[cfg(test)]
 mod tests;
-use super::limits;
-use super::{AnnounceList, TorrentFile, TorrentMetainfo};
-use super::{convert_utf8, ensure_unique_paths, sanitize_subpath};
+use super::{AnnounceList, TorrentMetainfo, convert_utf8, limits, torrent_files};
 use crate::bencode::BencValue::{Bytes, Dict, Int, List};
 use crate::bencode::{self, BencEvent, BencValue, BencVisitor, MAX_DEPTH_METAINFO};
 use crate::crypto::{sha1_digest, sha256_digest};
@@ -39,14 +37,6 @@ fn bv(s: &str) -> BencValue {
 fn put_ne(m: &mut BTreeMap<Vec<u8>, BencValue>, k: &[u8], s: &str) {
     if !s.is_empty() {
         m.insert(k.to_vec(), bv(s));
-    }
-}
-fn new_file(path: String, length: u64) -> TorrentFile {
-    TorrentFile {
-        path,
-        length,
-        begin_piece: 0,
-        end_piece: 0,
     }
 }
 fn key_at(stack: &[Option<Vec<u8>>], i: usize) -> Option<&[u8]> {
@@ -136,7 +126,8 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMetainfo, CodecError> {
     let t = &mut p.tm;
     if t.files.is_empty() && p.single_length > 0 && !t.name.is_empty() {
         let path = limits::checked_single_file_path(&t.name)?;
-        t.files.push(new_file(path, p.single_length));
+        t.files
+            .push(torrent_files::new_file(path, p.single_length, false));
     }
     if t.info_dict_size == 0 {
         return req(t.info_hash.is_some(), "no info_dict found").map(|()| p.tm);
@@ -170,8 +161,8 @@ struct Parser<'a> {
     piece_size: u32,
     single_length: u64,
     tier: u32,
-    paths: limits::PathBuilder,
-    file_length: u64,
+    seen_utf8_name: bool,
+    file: torrent_files::FileEntryAcc,
     seeds: super::webseed::WebseedSet,
 }
 impl BencVisitor for Parser<'_> {
@@ -191,20 +182,23 @@ impl BencVisitor for Parser<'_> {
             Int(v) => {
                 let u = u64::try_from(v).map_err(|_| inv("negative length"));
                 match (sk, d) {
-                    (Some(b"creation date"), _) => self.tm.date_created = v,
-                    (Some(b"piece length"), _) => self.piece_size = limits::checked_piece_size(v)?,
+                    (Some(b"creation date"), 1) => self.tm.date_created = v,
+                    (Some(b"piece length"), 2) => self.piece_size = limits::checked_piece_size(v)?,
                     (Some(b"private"), 2) => self.tm.is_private = v != 0,
                     (Some(b"length"), 2) => self.single_length = u?,
                     _ if in_files && d == 4 && key_at(st, 3) == Some(b"length") => {
-                        self.file_length = u?;
+                        self.file.set_length(u?);
                     }
                     _ => {}
                 }
             }
             Bytes(b) if in_files && d == 5 && key_at(st, 4).is_none() => {
-                if matches!(key_at(st, 3), Some(b"path" | b"path.utf-8")) {
-                    self.paths.push_component(b)?;
+                if let Some(k) = key_at(st, 3) {
+                    self.file.on_path_component(k, b)?;
                 }
+            }
+            Bytes(b) if in_files && d == 4 && key_at(st, 3) == Some(b"attr") => {
+                self.file.on_attr(b);
             }
             Bytes(b) => {
                 let is_src = |k: &[u8]| matches!(k, b"source" | b"publisher" | b"publisher.utf-8");
@@ -217,7 +211,11 @@ impl BencVisitor for Parser<'_> {
                     (_, Some(b"announce-list"), _) => _ = t.announce_list.add(&s(), tier),
                     (1, Some(b"url-list"), _) => _ = self.seeds.add(t, &s()),
                     (2, Some(b"url-list" | b"httpseeds"), None) => _ = self.seeds.add(t, &s()),
-                    (2, Some(b"info"), Some(b"name" | b"name.utf-8")) => {
+                    (2, Some(b"info"), Some(b"name.utf-8")) => {
+                        t.name = limits::checked_name(b)?;
+                        self.seen_utf8_name = true;
+                    }
+                    (2, Some(b"info"), Some(b"name")) if !self.seen_utf8_name => {
                         t.name = limits::checked_name(b)?;
                     }
                     (2, Some(b"info"), Some(b"pieces")) => {
@@ -230,9 +228,9 @@ impl BencVisitor for Parser<'_> {
                     (2, Some(b"magnet-info"), Some(b"display-name")) if t.name.is_empty() => {
                         t.name = limits::checked_name(b)?;
                     }
-                    (2, Some(b"magnet-info"), Some(b"info_hash")) => {
+                    (2, Some(b"magnet-info"), Some(b"info_hash")) if t.info_dict_size == 0 => {
                         let ih = <[u8; 20]>::try_from(b).ok().map(InfoHash::from_bytes);
-                        t.info_hash = ih.or(t.info_hash);
+                        t.info_hash = t.info_hash.or(ih);
                     }
                     _ => {}
                 }
@@ -246,8 +244,12 @@ impl BencVisitor for Parser<'_> {
                     self.ignore_depth = Some(d);
                 } else if no_ig && !is_d && (d, k0, k1) == (2, Some(b"info"), Some(b"files")) {
                     self.ignore_depth = (!self.tm.files.is_empty()).then_some(d);
-                } else if !is_d && in_files && d == 4 && key_at(st, 3) == Some(b"path.utf-8") {
-                    self.paths.clear_current();
+                } else if !is_d
+                    && in_files
+                    && d == 4
+                    && let Some(k) = key_at(st, 3)
+                {
+                    self.file.on_path_list_start(k);
                 }
                 self.stack.push(None);
             }
@@ -267,19 +269,12 @@ impl BencVisitor for Parser<'_> {
                     let raw = raw.ok_or_else(|| inv("no info_dict found"))?;
                     let t = &mut self.tm;
                     req(!t.pieces.is_empty(), "missing v1 metadata")?;
-                    let root = sanitize_subpath(&t.name, true);
-                    limits::validate_joined_paths(&t.files, &root)?;
-                    ensure_unique_paths(&t.files)?;
-                    for f in t.files.iter_mut().filter(|_| !root.is_empty()) {
-                        f.path = format!("{root}/{}", f.path);
-                    }
+                    torrent_files::finalize_info_paths(t)?;
                     (t.info_dict_offset, t.info_dict_size) = (span.start, raw.len());
                     t.info_hash = Some(InfoHash::from_bytes(sha1_digest(raw)));
                     t.info_hash_v2 = Some(InfoHashV2::from_bytes(sha256_digest(raw)));
                 } else if in_files && d == 4 {
-                    let p = self.paths.finish_file()?;
-                    self.tm.files.push(new_file(p, self.file_length));
-                    self.file_length = 0;
+                    self.tm.files.push(self.file.finish_file()?);
                 }
             }
         }

@@ -18,9 +18,8 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 pub(crate) fn run_with_extra_deny(root: &Path, extra: &[DenyCheck<'_>]) -> Result<(), String> {
     let mut ps = vec![root.join("Cargo.toml"), root.join("xtask/Cargo.toml")];
-    if let Ok(es) = fs::read_dir(root.join("crates")) {
-        ps.extend(es.flatten().map(|e| e.path().join("Cargo.toml")));
-    }
+    let cr = fs::read_dir(root.join("crates")).into_iter().flatten();
+    ps.extend(cr.flatten().map(|e| e.path().join("Cargo.toml")));
     ps.sort();
     for p in ps.into_iter().filter(|p| p.is_file()) {
         let r = p.strip_prefix(root).unwrap_or(&p).to_string_lossy();
@@ -48,9 +47,6 @@ pub(crate) fn run_with_extra_deny(root: &Path, extra: &[DenyCheck<'_>]) -> Resul
     }
     Ok(())
 }
-pub(crate) fn run_deny(root: &Path, deny: &Path, mf: Option<&Path>) -> Result<(), String> {
-    run_deny_batch(root, &[(deny, mf)])
-}
 pub(crate) fn run_deny_batch(root: &Path, checks: &[DenyCheck<'_>]) -> Result<(), String> {
     let tmp = mktmp()?;
     let adv = tmp.0.join("advisory-db-3157b0e258782691");
@@ -59,25 +55,17 @@ pub(crate) fn run_deny_batch(root: &Path, checks: &[DenyCheck<'_>]) -> Result<()
     for c in "init|-q|-b|main;add|-A;-c|user.name=ci|-c|user.email=ci@localhost|commit|-qm|x;remote|add|origin|{};fetch|-q|origin|main".split(';') {
         sh(&adv, "git", c, a)?;
     }
-    let flags = "--offline|--locked|check|advisories|bans|licenses";
+    let flags = "--offline|--locked|check|advisories|bans|licenses|sources";
     for (idx, (deny_toml, mf)) in checks.iter().enumerate() {
         let deny = tmp.0.join(format!("deny-{idx}.toml"));
         let raw = fs::read_to_string(deny_toml).map_err(se)?;
         fs::write(&deny, rewrite_deny_db_path(&raw, &tmp.0)?).map_err(se)?;
         let mut c = Command::new("cargo");
-        c.current_dir(root).arg("deny");
-        if let Some(m) = mf {
-            c.arg("--manifest-path").arg(m);
-        }
-        let st = c
-            .arg("--config")
-            .arg(deny)
-            .args(flags.split('|'))
-            .status()
-            .map_err(se)?;
-        if !st.success() {
-            return Err(format!("cargo deny: {st}"));
-        }
+        let a = mf.iter().flat_map(|&m| [Path::new("--manifest-path"), m]);
+        let st = c.current_dir(root).arg("deny").args(a).arg("--config");
+        let st = st.arg(deny).args(flags.split('|')).status().map_err(se)?;
+        let err = || format!("cargo deny: {st}");
+        st.success().then_some(()).ok_or_else(err)?;
     }
     Ok(())
 }
@@ -106,11 +94,9 @@ fn copy_skip_git(src: &Path, dst: &Path) -> Result<(), String> {
 }
 fn rewrite_deny_db_path(deny: &str, tmp: &Path) -> Result<String, String> {
     let esc = tmp.display().to_string().replace('\\', "\\\\");
-    let new = format!("db-path = \"{esc}\"");
-    let (mut ok, mut out) = (false, String::new());
+    let (new, mut ok, mut out) = (format!("db-path = \"{esc}\""), false, String::new());
     for l in deny.lines() {
-        let (k, _) = l.split_once('=').unwrap_or(("", ""));
-        let hit = k.trim() == "db-path";
+        let hit = l.split_once('=').map_or("", |x| x.0).trim() == "db-path";
         ok |= hit;
         out.push_str(&format!("{}\n", if hit { &new } else { l }));
     }
@@ -145,11 +131,13 @@ fn check_manifest_str(rel: &str, text: &str) -> Result<(), String> {
         (_, true) => Err(format!("{rel}: tokio rt-multi-thread")),
         _ => Ok(()),
     };
-    let rt_f = |v: &str| v.contains("\"rt-multi-thread\"") || v.contains("'rt-multi-thread'");
+    let rt_ks = "\"rt-multi-thread\"|'rt-multi-thread'|\"full\"|'full'";
+    let rt_f = |v: &str| rt_ks.split('|').any(|f| v.contains(f));
+    let tk_ks = "\"tokio/rt-multi-thread\"|'tokio/rt-multi-thread'|\"tokio/full\"|'tokio/full'";
     let ds = "dependencies|dev-dependencies|build-dependencies";
     let ks = ".dependencies|.dev-dependencies|.build-dependencies";
     for s in st.lines() {
-        if s.contains("\"tokio/rt-multi-thread\"") || s.contains("'tokio/rt-multi-thread'") {
+        if tk_ks.split('|').any(|f| s.contains(f)) {
             return Err(format!("{rel}: tokio/rt-multi-thread"));
         }
         if let Some(h) = s.strip_prefix('[').and_then(|x| x.strip_suffix(']')) {
@@ -170,17 +158,39 @@ fn check_manifest_str(rel: &str, text: &str) -> Result<(), String> {
                 *rt |= unq(k) == "features" && rt_f(v);
             } else if in_d {
                 let (a, r) = k.split_once('.').unwrap_or((k, ""));
-                let mut p = (unq(r) == "package").then(|| unq(v));
-                if r.is_empty() && v.starts_with('{') {
-                    let tail = v.split("package").nth(1);
-                    let eq = tail.and_then(|x| x.trim_start().strip_prefix('='));
-                    p = eq.and_then(|x| x.split([',', '}']).next()).map(unq);
-                }
+                let ip = (r.is_empty() && v.starts_with('{')).then(|| inline_table_pkg(v));
+                let p = ip
+                    .flatten()
+                    .or_else(|| (unq(r) == "package").then(|| unq(v)));
                 ok(p.unwrap_or(unq(a)), rt_f(v))?;
             }
         }
     }
     sub.map_or(Ok(()), |(p, rt)| ok(p, rt))
+}
+fn inline_table_pkg(v: &str) -> Option<&str> {
+    let body = v.strip_prefix('{')?.strip_suffix('}')?;
+    let (mut dep, mut q, mut esc, mut start) = (0usize, '\0', false, 0usize);
+    let it = body.char_indices().chain([(body.len(), ',')]);
+    for (i, c) in it {
+        match (esc, q, c) {
+            (true, _, _) => esc = false,
+            (_, '"', '\\') => esc = true,
+            (_, x, y) if x == y => q = '\0',
+            (_, '\0', '"' | '\'') => q = c,
+            (_, '\0', '[' | '{') => dep += 1,
+            (_, '\0', ']' | '}') => dep = dep.saturating_sub(1),
+            (_, '\0', ',') if dep == 0 => {
+                let kv = body.get(start..i).unwrap_or("").split_once('=');
+                if let Some((_, val)) = kv.filter(|(k, _)| unq(k) == "package") {
+                    return Some(unq(val));
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 fn arr<'a>(v: Option<&'a Value>, k: &str) -> Result<&'a Vec<Value>, String> {
     v.and_then(|x| x.get(k)?.as_array()).ok_or_else(|| k.into())
@@ -188,7 +198,7 @@ fn arr<'a>(v: Option<&'a Value>, k: &str) -> Result<&'a Vec<Value>, String> {
 fn gs<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
-fn edge_active(p: &Value, n: &Value, dn: &str) -> bool {
+pub(crate) fn edge_active(p: &Value, n: &Value, dn: &str) -> bool {
     let mut ks = Vec::new();
     for x in arr(Some(p), "dependencies").into_iter().flatten() {
         if gs(x, "name") == dn && x.get("kind").is_some_and(|v| v.is_null() || v == "build") {
@@ -204,11 +214,11 @@ fn edge_active(p: &Value, n: &Value, dn: &str) -> bool {
             || t.strip_prefix("dep:") == Some(k)
             || t.strip_prefix(k).is_some_and(|r| r.starts_with('/'))
     };
-    ks.is_empty()
-        || fs(Some(n), "features").any(|f| {
-            ks.iter()
-                .any(|&k| f == k || fs(p.get("features"), f).any(|t| hit(k, t)))
-        })
+    let act = |f| {
+        ks.iter()
+            .any(|&k| f == k || fs(p.get("features"), f).any(|t| hit(k, t)))
+    };
+    ks.is_empty() || fs(Some(n), "features").any(act)
 }
 fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, String> {
     let pkgs = arr(Some(val), "packages")?;
@@ -231,14 +241,15 @@ fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, Strin
             if let Some(p) = pmap.get(id).copied().filter(|p| ext(p)) {
                 let k = gs(p, "name");
                 let bad = k == "windows-sys" || k.ends_with("-sys") || !gs(p, "links").is_empty();
-                if bad || ban.split('|').any(|b| b == k) {
-                    return Err(format!("audit({tgt}): `{k}`"));
+                let mut fs = arr(nmap.get(id).copied(), "features").into_iter().flatten();
+                let mt = k == "tokio" && fs.any(|f| f.as_str() == Some("rt-multi-thread"));
+                if bad || mt || ban.split('|').any(|b| b == k) {
+                    let sfx = if mt { " rt-multi-thread" } else { "" };
+                    return Err(format!("audit({tgt}): `{k}`{sfx}"));
                 }
                 count += 1;
-                let mp = Path::new(gs(p, "manifest_path"));
-                if let Some(d) = mp.parent().filter(|x| !x.as_os_str().is_empty()) {
-                    dirs.insert(d.to_path_buf());
-                }
+                let d = Path::new(gs(p, "manifest_path")).parent();
+                dirs.extend(d.filter(|x| !x.as_os_str().is_empty()).map(PathBuf::from));
             }
             let pn = pmap.get(id).zip(nmap.get(id));
             for d in arr(nmap.get(id).copied(), "deps").into_iter().flatten() {
@@ -249,19 +260,20 @@ fn check_metadata_json(val: &Value, tgt: &str) -> Result<HashSet<PathBuf>, Strin
             }
         }
     }
-    (count <= 68)
-        .then_some(dirs)
-        .ok_or_else(|| format!("audit({tgt}): {count} > 68"))
+    let msg = || format!("audit({tgt}): {count} > 68");
+    (count <= 68).then_some(dirs).ok_or_else(msg)
 }
 fn inventory_lock_windows_sys(lock: &str) -> Vec<String> {
+    let hit = |b: &str| b.lines().any(|l| l.trim() == "name = \"windows-sys\"");
     lock.split("[[package]]")
-        .filter(|b| b.lines().any(|l| l.trim() == "name = \"windows-sys\""))
+        .filter(|b| hit(b))
         .filter_map(|b| b.lines().find_map(|l| l.trim().strip_prefix("version = ")))
         .map(|v| unq(v).into())
         .collect()
 }
 fn count_vendor_unsafe(dirs: &HashSet<PathBuf>) -> Result<usize, String> {
     let (mut tot, sep) = (0usize, |c: char| !c.is_ascii_alphanumeric() && c != '_');
+    let has_u = |l: &str| l.split(sep).any(|t| t == "unsafe");
     let mut stack: Vec<PathBuf> = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
     while let Some(dir) = stack.pop() {
         for e in fs::read_dir(&dir).map_err(se)? {
@@ -271,21 +283,10 @@ fn count_vendor_unsafe(dirs: &HashSet<PathBuf>) -> Result<usize, String> {
             if ft.is_dir() && !matches!(n, "tests" | "benches" | "examples") {
                 stack.push(p);
             } else if ft.is_file() && p.extension().is_some_and(|x| x == "rs") {
-                let mut blk = 0usize;
-                for l in String::from_utf8_lossy(&fs::read(&p).map_err(se)?).lines() {
-                    let (mut code, mut it) = (String::new(), l.chars().peekable());
-                    while let Some(c) = it.next() {
-                        match (blk > 0, c) {
-                            (true, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
-                            (true, '*') if it.next_if_eq(&'/').is_some() => blk -= 1,
-                            (true, _) => {}
-                            (false, '/') if it.peek() == Some(&'/') => break,
-                            (false, '/') if it.next_if_eq(&'*').is_some() => blk += 1,
-                            _ => code.push(c),
-                        }
-                    }
-                    tot += usize::from(code.split(sep).any(|t| t == "unsafe"));
-                }
+                let bytes = fs::read(&p).map_err(se)?;
+                let raw = String::from_utf8_lossy(&bytes);
+                let s = crate::lexer::strip_comments_and_strings(&raw);
+                tot += s.lines().filter(|l| has_u(l)).count();
             }
         }
     }

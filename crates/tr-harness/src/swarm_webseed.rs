@@ -1,7 +1,7 @@
 //! Bounded file and piece ranges over the swarm fixture payload.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::net::IpAddr;
 use std::ops::Range;
@@ -25,7 +25,7 @@ pub async fn serve(listener: TcpListener, root: &Path) -> io::Result<()> {
     let root = root.canonicalize()?;
     let (sender, mut receiver) = http_channel();
     let requests = async {
-        let mut server = Webseed::new(root)?;
+        let mut server = Webseed::new(root);
         let (mut tasks, mut active) = (ReactorTasks::default(), 0usize);
         loop {
             tokio::select! {
@@ -60,7 +60,6 @@ struct Counts {
 
 struct Webseed {
     root: PathBuf,
-    piece_size: u64,
     rate: u64,
     counters: Counts,
     clients: BTreeMap<IpAddr, Counts>,
@@ -69,26 +68,15 @@ struct Webseed {
 }
 
 impl Webseed {
-    fn new(root: PathBuf) -> io::Result<Self> {
-        let piece_size = match fs::read_to_string(root.join("piece-length")) {
-            Ok(text) => text
-                .trim()
-                .parse::<u64>()
-                .ok()
-                .filter(|size| (1..=MAX_REPLY).contains(size))
-                .ok_or_else(|| io::Error::other("invalid webseed piece-length"))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => 16_384,
-            Err(error) => return Err(error),
-        };
-        Ok(Self {
+    fn new(root: PathBuf) -> Self {
+        Self {
             root,
-            piece_size,
             rate: 0,
             counters: Counts::default(),
             clients: BTreeMap::new(),
             paths: BTreeMap::new(),
             missing: 0,
-        })
+        }
     }
 
     fn answer(&mut self, event: &HttpEvent, delay: &mut Duration) -> Reply {
@@ -119,18 +107,13 @@ impl Webseed {
         };
         let length = meta.len();
         let range = request.headers().get(header::RANGE);
-        let piece = path == "/webseed";
-        let ranges = if piece {
-            self.piece_ranges(request.uri().query().unwrap_or_default(), length)
-        } else {
-            match range {
-                Some(header) => header
-                    .to_str()
-                    .ok()
-                    .and_then(|t| range_for_file(t, length))
-                    .map(|s| vec![s]),
-                None => Some(std::iter::once(0..length).collect()),
-            }
+        let ranges = match range {
+            Some(header) => header
+                .to_str()
+                .ok()
+                .and_then(|t| range_for_file(t, length))
+                .map(|s| vec![s]),
+            None => Some(std::iter::once(0..length).collect()),
         };
         let Some(ranges) = ranges else {
             let mut reply = empty(StatusCode::RANGE_NOT_SATISFIABLE);
@@ -144,7 +127,7 @@ impl Webseed {
         let Ok(bytes) = read_ranges(file, &ranges) else {
             return empty(StatusCode::INTERNAL_SERVER_ERROR);
         };
-        let partial = !piece && range.is_some();
+        let partial = range.is_some();
         let status = if partial {
             StatusCode::PARTIAL_CONTENT
         } else {
@@ -155,7 +138,7 @@ impl Webseed {
         } else {
             total
         };
-        self.record(event.source.ip(), path, piece || partial, sent);
+        self.record(event.source.ip(), path, partial, sent);
         if self.rate > 0 && sent > 0 {
             *delay = Duration::from_secs_f64(sent as f64 / self.rate as f64);
         }
@@ -173,55 +156,20 @@ impl Webseed {
     }
 
     fn open(&self, url: &str) -> Option<File> {
-        let relative = match url {
-            "/webseed" => PathBuf::from("payload.bin"),
-            "/blocklist" => PathBuf::from("rd-list"),
-            other => {
-                let decoded = percent_decode(other.strip_prefix("/seed/")?);
-                let path = PathBuf::from(String::from_utf8(decoded).ok()?);
-                if path.as_os_str().is_empty()
-                    || !path
-                        .components()
-                        .all(|part| matches!(part, Component::Normal(_)))
-                {
-                    return None;
-                }
-                Path::new("payload").join(path)
-            }
-        };
-        let path = self.root.join(relative).canonicalize().ok()?;
+        let decoded = percent_decode(url.strip_prefix("/seed/")?);
+        let path = PathBuf::from(String::from_utf8(decoded).ok()?);
+        if path.as_os_str().is_empty()
+            || !path
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return None;
+        }
+        let path = self.root.join("payload").join(path).canonicalize().ok()?;
         if !path.starts_with(&self.root) || !path.is_file() {
             return None;
         }
         File::open(path).ok()
-    }
-
-    fn piece_ranges(&self, query: &str, length: u64) -> Option<Vec<Range<u64>>> {
-        let params: BTreeMap<_, _> = query
-            .split('&')
-            .filter_map(|part| part.split_once('='))
-            .collect();
-        let piece: u64 = params.get("piece")?.parse().ok()?;
-        let start = piece.checked_mul(self.piece_size)?;
-        let limit = length.checked_sub(start)?.min(self.piece_size);
-        if limit == 0 {
-            return None;
-        }
-        let Some(encoded) = params.get("ranges") else {
-            return Some(std::iter::once(start..start + limit).collect());
-        };
-        let decoded = percent_decode(encoded);
-        let ranges: Vec<_> = std::str::from_utf8(&decoded)
-            .ok()?
-            .split(',')
-            .take(17)
-            .map(|text| {
-                let (first, last) = text.split_once('-')?;
-                let (first, last): (u64, u64) = (first.parse().ok()?, last.parse().ok()?);
-                (first <= last && last < limit).then_some(start + first..start + last + 1)
-            })
-            .collect::<Option<_>>()?;
-        (ranges.len() <= 16).then_some(ranges)
     }
 
     fn record(&mut self, client: IpAddr, path: &str, range: bool, bytes: u64) {
@@ -282,17 +230,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn translates_bep19_range_headers_and_bep17_piece_offsets() -> io::Result<()> {
+    fn translates_bep19_range_headers() {
         assert_eq!(range_for_file("bytes=1-4", 8), Some(1..5));
         assert_eq!(range_for_file("bytes=-3", 8), Some(5..8));
         assert_eq!(range_for_file("bytes=6-", 8), Some(6..8));
         assert_eq!(range_for_file("bytes=9-10", 8), None);
-        let webseed = Webseed::new(PathBuf::from("."))?;
-        assert_eq!(
-            webseed.piece_ranges("piece=1&ranges=1-4,6-8", 20_000),
-            Some(vec![16_385..16_389, 16_390..16_393])
-        );
-        assert_eq!(webseed.piece_ranges("piece=3", 20_000), None);
-        Ok(())
+        let webseed = Webseed::new(PathBuf::from("."));
+        assert!(webseed.open("/webseed").is_none());
+        assert!(webseed.open("/blocklist").is_none());
     }
 }

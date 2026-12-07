@@ -1,10 +1,11 @@
-use std::{fs, path::Path, path::PathBuf, process::Command};
+use std::{ffi::OsStr, fs, path::Path, process::Command};
 
 use serde_json::Value;
 
+use crate::TmpDir;
 use crate::check::{
     TierArgs, check_t2_image_platform, check_t2_suites, has_integration_tests, run_check, run_self,
-    run_t2, run_tier, verify_inject_diff,
+    run_t2, run_tier_with_ci, verify_inject_diff,
 };
 use crate::check_dag::{card_reached, run as run_dag};
 
@@ -14,21 +15,11 @@ const LIB_IG: &str = "#![forbid(unsafe_code)]\n\n#[test]\n#[ignore]\nfn ig() {}\
 const LIB_OK: &str = "#![forbid(unsafe_code)]\n\n#[test]\nfn ok() {}\n";
 const DAG_REL: &str = "rewrite-plan/05-waves/task-dag.json";
 
-struct Tmp(PathBuf);
-
-impl Tmp {
-    fn new(tag: &str) -> Result<Self, String> {
-        let dir = std::env::temp_dir().join(format!("xtask_chk_{tag}_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
-        Ok(Self(dir))
-    }
-}
-
-impl Drop for Tmp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+fn mk_tmp(tag: &str) -> Result<TmpDir, String> {
+    let dir = std::env::temp_dir().join(format!("xtask_chk_{tag}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
+    Ok(TmpDir(dir))
 }
 
 fn wr(root: &Path, rel: &str, body: &str) -> Result<(), String> {
@@ -67,18 +58,30 @@ fn err_has<T>(res: Result<T, String>, needle: &str) -> Result<(), String> {
         .ok_or_else(|| format!("expected `{needle}` in `{err}`"))
 }
 
+fn rt(r: &Path, args: TierArgs) -> Result<(), String> {
+    run_tier_with_ci(r, args, None)
+}
+
 #[test]
 fn tier_t0_nonzero_test_enforcement_and_errors() -> Result<(), String> {
-    let tmp = Tmp::new("t0")?;
+    let tmp = mk_tmp("t0")?;
     let r = &tmp.0;
-    err_has(run_tier(r, targs("t0", None, None)), "--card")?;
-    err_has(run_tier(r, targs("t9", None, None)), "unknown tier")?;
+    err_has(rt(r, targs("t0", None, None)), "--card")?;
+    err_has(
+        run_tier_with_ci(
+            r,
+            targs("t1", Some("W0-A1"), None),
+            Some(OsStr::new("true")),
+        ),
+        "--card",
+    )?;
+    err_has(rt(r, targs("t9", None, None)), "unknown tier")?;
     wr(r, "Cargo.toml", MINI_TOML)?;
     let dag = r#"{"cards":[{"id":"W0-A1","verify_t0":"cargo test -p mini"}]}"#;
     wr(r, DAG_REL, dag)?;
-    err_has(run_tier(r, targs("t0", Some("NOPE"), None)), "NOPE")?;
+    err_has(rt(r, targs("t0", Some("NOPE"), None)), "NOPE")?;
 
-    let t0 = || run_tier(r, targs("t0", Some("W0-A1"), None));
+    let t0 = || rt(r, targs("t0", Some("W0-A1"), None));
     wr(r, "src/lib.rs", "#![forbid(unsafe_code)]\n")?;
     err_has(t0(), "0 tests passed")?;
 
@@ -100,7 +103,7 @@ fn check_dag_progressive_and_strict_rules() -> Result<(), String> {
     run_dag(root, None)?;
     err_has(run_dag(root, Some("BAD")), "unknown card")?;
 
-    let tmp = Tmp::new("dag")?;
+    let tmp = mk_tmp("dag")?;
     let r = &tmp.0;
     let raw = fs::read_to_string(root.join(DAG_REL)).map_err(|e| format!("{e}"))?;
     wr(r, DAG_REL, &raw)?;
@@ -177,15 +180,12 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
             && card_reached(root, Some("W0-C1"), "BAD").is_err()
     );
 
-    let tmp = Tmp::new("gate")?;
+    let tmp = mk_tmp("gate")?;
     let r = &tmp.0;
-    err_has(
-        run_tier(r, targs("t2", None, Some("w1"))),
-        "matched 0 gates",
-    )?;
-    err_has(run_tier(r, targs("t2", None, Some("w0"))), "tls_floor.rs")?;
+    err_has(rt(r, targs("t2", None, Some("w1"))), "matched 0 gates")?;
+    err_has(rt(r, targs("t2", None, Some("w0"))), "tls_floor.rs")?;
     for ms in ["w2", "w3", "w4", "w5", "w6"] {
-        err_has(run_tier(r, targs("t2", None, Some(ms))), "missing `crates/")?;
+        err_has(rt(r, targs("t2", None, Some(ms))), "missing `crates/")?;
     }
 
     let raw = fs::read_to_string(root.join(DAG_REL)).map_err(|e| format!("{e}"))?;
@@ -211,29 +211,29 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     }
 
     run_check(r)?;
-    run_tier(r, targs("t1", Some("W0-B2"), None))?;
-    err_has(run_tier(r, targs("t1", Some("W0-C1"), None)), "rule 4")?;
+    rt(r, targs("t1", Some("W0-B2"), None))?;
+    err_has(rt(r, targs("t1", Some("W0-C1"), None)), "rule 4")?;
     Ok(())
 }
 
 #[test]
 fn fail_closed_gates_and_card_gating() -> Result<(), String> {
-    let tmp = Tmp::new("inline")?;
+    let tmp = mk_tmp("inline")?;
     let root = &tmp.0;
     err_has(run_self(root, "xtask/src/audit.rs", "audit"), "audit.rs")?;
     err_has(run_t2(root, Some("w0"), false), "tls_floor.rs")?;
-    assert!(!has_integration_tests(root, "tr-engine"));
+    assert!(!has_integration_tests(root, "tr-engine")?);
     wr(root, "crates/tr-engine/tests/sub/mod.rs", "")?;
-    assert!(!has_integration_tests(root, "tr-engine"));
+    assert!(!has_integration_tests(root, "tr-engine")?);
     wr(root, "crates/tr-engine/tests/a.rs", "")?;
-    assert!(has_integration_tests(root, "tr-engine"));
+    assert!(has_integration_tests(root, "tr-engine")?);
     let suites = "--test a --test b";
     err_has(check_t2_suites(root, "tr-engine", suites), "b.rs")?;
     wr(root, "crates/tr-engine/tests/b.rs", "")?;
-    check_t2_suites(root, "tr-engine", suites)?;
+    assert_eq!(check_t2_suites(root, "tr-engine", suites)?, 2);
     let workspace = ws_root()?;
-    assert!(has_integration_tests(workspace, "tr-engine"));
-    assert!(has_integration_tests(workspace, "transmission-daemon"));
+    assert!(has_integration_tests(workspace, "tr-engine")?);
+    assert!(has_integration_tests(workspace, "transmission-daemon")?);
     assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
     assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
     let p = check_t2_image_platform;

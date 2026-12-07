@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -6,8 +7,15 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::{join_workers, print_timings, rules_dag, rules_lines, rules_safety, timed};
+#[path = "check_suites.rs"]
+mod check_suites;
 #[path = "check_t2.rs"]
 mod check_t2;
+pub(crate) use check_suites::{
+    MIN_CODEC_SUITES, MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, TestBin, check_suite_floor,
+    check_t2_suites, count_test_results, has_integration_tests, reject_card_in_ci, run_test_bins,
+    verify_suite_totals,
+};
 #[cfg(test)]
 pub(crate) use check_t2::{check_t2_image_platform, verify_inject_diff};
 
@@ -68,31 +76,13 @@ pub fn run_t2(r: &Path, milestone: Option<&str>, off: bool) -> Result<(), String
     check_t2::run(r, milestone, off)
 }
 
-pub(crate) fn check_t2_suites(r: &Path, pkg: &str, tests: &str) -> Result<(), String> {
-    let mut it = tests.split_whitespace();
-    while let Some(tok) = it.next() {
-        if tok == "--test" {
-            let name = it.next().ok_or("bad T2 suites")?;
-            let path = format!("crates/{pkg}/tests/{name}.rs");
-            if !r.join(&path).is_file() {
-                return Err(format!("missing `{path}`"));
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn has_integration_tests(r: &Path, pkg: &str) -> bool {
-    let Ok(entries) = fs::read_dir(r.join(format!("crates/{pkg}/tests"))) else {
-        return false;
-    };
-    entries.flatten().any(|e| {
-        let p = e.path();
-        p.is_file() && p.extension().is_some_and(|s| s == "rs")
-    })
-}
-
 pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
+    let ci = std::env::var_os("CI");
+    run_tier_with_ci(r, args, ci.as_deref())
+}
+
+pub(crate) fn run_tier_with_ci(r: &Path, args: TierArgs, ci: Option<&OsStr>) -> Result<(), String> {
+    reject_card_in_ci(ci, args.card.as_deref())?;
     let cfg = fs::read_to_string(r.join(".cargo/config.toml"));
     let off = r.join("Cargo.lock").exists() && cfg.is_ok_and(|s| s.contains("vendored-sources"));
     match args.tier {
@@ -107,7 +97,7 @@ pub fn run_tier(r: &Path, args: TierArgs) -> Result<(), String> {
 fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
     let id = card.ok_or("tier t0 requires --card <ID>")?;
     let verify = lookup_verify_t0(r, id)?;
-    sh(r, "fmt --all -- --check", false, false)?;
+    sh(r, "fmt --all -- --check", false)?;
     let (mut sc, mut prev) = (String::new(), "");
     for tok in verify.split_whitespace() {
         if prev == "-p" && !sc.split_whitespace().any(|x| x == tok) {
@@ -121,7 +111,7 @@ fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         sc.trim()
     };
     let cl = format!("clippy {scope} --all-targets -- -D warnings");
-    sh(r, &cl, off, false)?;
+    sh(r, &cl, off)?;
     for seg in verify.split("&&") {
         let rest = seg.trim().strip_prefix("cargo ").ok_or("bad verify_t0")?;
         let mut toks: Vec<&str> = rest.split_whitespace().collect();
@@ -129,12 +119,9 @@ fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
             toks.retain(|t| *t != "--offline" && *t != "--locked");
         }
         let uo = off && toks.first().copied() != Some("xtask");
-        sh(
-            r,
-            &toks.join(" "),
-            uo,
-            toks.first().copied() == Some("test"),
-        )?;
+        let is_test = toks.first().copied() == Some("test");
+        let each = toks.iter().any(|&t| t == "--tests" || t == "--test");
+        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1)))?;
     }
     run_check(r)?;
     crate::check_dag::run(r, Some(id))
@@ -154,9 +141,7 @@ fn run_t1_stages(
     timings: &mut Vec<(&'static str, Duration)>,
 ) -> Result<(), String> {
     let reached = |id| crate::check_dag::card_reached(r, card, id);
-    timed("fmt", timings, || {
-        sh(r, "fmt --all -- --check", false, false)
-    })?;
+    timed("fmt", timings, || sh(r, "fmt --all -- --check", false))?;
     timed("check", timings, || run_check(r))?;
     if reached("W0-B3")? {
         timed("check-dag", timings, || crate::check_dag::run(r, card))?;
@@ -179,6 +164,10 @@ fn run_t1_stages(
     if codec && !r.join("crates/tr-codec/tests").is_dir() {
         return Err("missing `crates/tr-codec/tests`".into());
     }
+    let min_codec = if card.is_none() { MIN_CODEC_SUITES } else { 1 };
+    if codec && card.is_none() {
+        check_suite_floor(r, "tr-codec", MIN_CODEC_SUITES)?;
+    }
     let (unit_bins, codec_bins, harness_exe) = timed("prebuild+audit", timings, || {
         std::thread::scope(|s| {
             let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, codec, harness, off));
@@ -197,9 +186,9 @@ fn run_t1_stages(
     timed("clippy+tests", timings, || {
         std::thread::scope(|s| {
             let w = [
-                s.spawn(|| sh(r, cl, off, false)),
-                s.spawn(|| check_t2::run_test_bins(&unit_bins)),
-                s.spawn(|| check_t2::run_codec_and_inject(r, codec, &codec_bins, h)),
+                s.spawn(|| sh(r, cl, off)),
+                s.spawn(|| run_test_bins(&unit_bins, false, 1)),
+                s.spawn(|| check_t2::run_codec_and_inject(r, codec, &codec_bins, min_codec, h)),
             ];
             join_workers(w, "t1")
         })
@@ -254,7 +243,15 @@ fn spawn(r: &Path, cmd: &str, off: bool) -> Result<Output, String> {
     c.output().map_err(|e| format!("{e}"))
 }
 
-fn sh(r: &Path, cmd: &str, off: bool, chk: bool) -> Result<(), String> {
+fn sh(r: &Path, cmd: &str, off: bool) -> Result<(), String> {
+    sh_checked(r, cmd, off, None)
+}
+
+pub(super) fn sh_tests(r: &Path, cmd: &str, off: bool, min_suites: u64) -> Result<(), String> {
+    sh_checked(r, cmd, off, Some((true, min_suites)))
+}
+
+fn sh_checked(r: &Path, cmd: &str, off: bool, chk: Option<(bool, u64)>) -> Result<(), String> {
     let out = spawn(r, cmd, off)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     print!("{stdout}");
@@ -262,28 +259,11 @@ fn sh(r: &Path, cmd: &str, off: bool, chk: bool) -> Result<(), String> {
     if !out.status.success() {
         return Err(format!("cargo {cmd} failed"));
     }
-    if chk {
-        let (suites, passed) = count_test_results(&stdout)?;
-        if suites == 0 || passed == 0 {
-            return Err(format!("0 tests passed ({suites}/{passed})"));
-        }
+    if let Some((each, min_suites)) = chk {
+        let (suites, passed) = count_test_results(&stdout, each)?;
+        verify_suite_totals(suites, passed, min_suites)?;
     }
     Ok(())
-}
-
-fn count_test_results(stdout: &str) -> Result<(u64, u64), String> {
-    let (mut suites, mut passed) = (0u64, 0u64);
-    for l in stdout.lines() {
-        if let Some(rest) = l.trim_start().strip_prefix("test result:") {
-            suites += 1;
-            let mut it = rest.split_whitespace().skip(1);
-            passed += it.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
-            if it.nth(1) != Some("0") || it.nth(1) != Some("0") {
-                return Err(format!("test fail/ignore: {rest}"));
-            }
-        }
-    }
-    Ok((suites, passed))
 }
 
 pub(super) fn print_json_errors(stdout: &str, stderr: &[u8]) {

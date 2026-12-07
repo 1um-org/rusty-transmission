@@ -59,6 +59,7 @@ fn meta(tag: u8, sizes: &[u64], piece_size: u32) -> TorrentMetainfo {
                 length,
                 begin_piece: 0,
                 end_piece: 0,
+                is_pad: false,
             })
             .collect(),
         ..TorrentMetainfo::default()

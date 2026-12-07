@@ -106,6 +106,7 @@ pub mod dh768 {
     use super::Sha1Hasher;
     use crate::CodecError;
 
+    const OAKLEY_P_HEX: &str = "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563";
     const_monty_params!(
         OakleyPrime,
         U768,
@@ -114,6 +115,9 @@ pub mod dh768 {
 
     type Monty768 = ConstMontyForm<OakleyPrime, { U768::LIMBS }>;
     const GEN_2: Monty768 = Monty768::new(&U768::from_u8(2));
+    const MIN_PUBKEY: U768 = U768::from_u8(2);
+    const P: U768 = U768::from_be_hex(OAKLEY_P_HEX);
+    const P_MINUS_1: U768 = P.wrapping_sub(&U768::from_u8(1));
 
     /// 768-bit DH keypair backed by a 160-bit private exponent.
     #[derive(Clone)]
@@ -147,12 +151,14 @@ pub mod dh768 {
                 .into()
         }
 
-        /// Computes `peer_pub^priv_key mod P`; rejects an all-zero `peer_pub`.
+        /// Computes `peer_pub^priv_key mod P`; rejects weak/out-of-range keys (`<= 1` or `>= P - 1`).
         pub fn shared_secret(&self, peer_pub: &[u8; 96]) -> Result<[u8; 96], CodecError> {
-            if peer_pub.iter().all(|&b| b == 0) {
-                return Err(CodecError::Invalid("all-zero DH public key".into()));
-            }
             let base = U768::from_be_slice(peer_pub);
+            if base < MIN_PUBKEY || base >= P_MINUS_1 {
+                return Err(CodecError::Invalid(
+                    "weak or out-of-range DH public key".into(),
+                ));
+            }
             let exp = self.priv_exp();
             Ok(Monty768::new(&base)
                 .pow_bounded_exp(&exp, 160)
@@ -177,5 +183,38 @@ pub mod dh768 {
             derive_key(b"keyA", secret, ih),
             derive_key(b"keyB", secret, ih),
         )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn to_bytes(v: U768) -> [u8; 96] {
+            v.to_be_bytes().into()
+        }
+
+        #[test]
+        fn rejects_weak_and_out_of_range_pubkeys() {
+            let dh = Dh768::from_private([0x11; 20]);
+            let one = U768::from_u8(1);
+            let two = U768::from_u8(2);
+            let p_minus_2 = P.wrapping_sub(&two);
+            let p_plus_1 = P.wrapping_add(&one);
+            for bad in [
+                [0u8; 96],
+                to_bytes(one),
+                to_bytes(P_MINUS_1),
+                to_bytes(P),
+                to_bytes(p_plus_1),
+                [0xff; 96],
+            ] {
+                assert!(matches!(
+                    dh.shared_secret(&bad),
+                    Err(CodecError::Invalid(_))
+                ));
+            }
+            assert!(dh.shared_secret(&to_bytes(two)).is_ok());
+            assert!(dh.shared_secret(&to_bytes(p_minus_2)).is_ok());
+        }
     }
 }

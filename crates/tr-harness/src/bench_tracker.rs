@@ -1,8 +1,7 @@
 //! Local HTTP tracker process for the benchmark's private Docker network.
 
 use std::ffi::OsStr;
-use std::fs::{self, File};
-use std::io::Read as _;
+use std::fs;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -90,18 +89,7 @@ impl Drop for Tracker {
 fn native_worker(platform: &str) -> Result<PathBuf, HarnessError> {
     let path = std::env::var_os("TR_HARNESS_LINUX")
         .map_or_else(std::env::current_exe, |path| Ok(PathBuf::from(path)))?;
-    let machine: u16 = match platform {
-        "linux/amd64" => 62,
-        "linux/arm64" => 183,
-        _ => return Err(error("unsupported benchmark tracker architecture")),
-    };
-    let mut header = [0; 20];
-    File::open(&path)?.read_exact(&mut header)?;
-    ensure(
-        header.starts_with(b"\x7fELF\x02\x01")
-            && header.get(18..20) == Some(machine.to_le_bytes().as_slice()),
-        format!("TR_HARNESS_LINUX must point to a native {platform} tr-harness binary"),
-    )?;
+    crate::docker_util::validate_linux_elf(&path, Some(platform))?;
     Ok(path)
 }
 

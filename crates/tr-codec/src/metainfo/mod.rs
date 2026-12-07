@@ -13,6 +13,7 @@ pub mod magnet;
 #[cfg(test)]
 mod metainfo_tests;
 pub mod torrent;
+mod torrent_files;
 mod webseed;
 
 pub use limits::{MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_TOTAL_PATH_BYTES};
@@ -21,12 +22,13 @@ pub use torrent::{
     MakemetaInput, default_piece_size, is_legal_piece_size, makemeta, parse_torrent,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TorrentFile {
     pub path: String,
     pub length: u64,
     pub begin_piece: u32,
     pub end_piece: u32,
+    pub is_pad: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +106,7 @@ impl TorrentMetainfo {
 
     pub fn primary_mime_type(&self) -> &'static str {
         let mut by_mime: BTreeMap<&'static str, u64> = BTreeMap::new();
-        for file in &self.files {
+        for file in self.files.iter().filter(|f| !f.is_pad) {
             let total = by_mime
                 .entry(mime_type_for_filename(&file.path))
                 .or_insert(0);
@@ -164,24 +166,26 @@ fn is_win32_reserved(comp: &str) -> bool {
 pub fn sanitize_subpath(path: &str, os_specific: bool) -> String {
     let win32 = !os_specific || cfg!(windows);
     let mut out = String::with_capacity(path.len());
-    for (i, comp) in path.trim_matches('/').split('/').enumerate() {
-        if i > 0 {
-            out.push('/');
-        }
-        let trimmed = if matches!(comp, "." | "..") {
-            out.push('_');
-            comp
+    for comp in path.split('/').filter(|c| !c.is_empty()) {
+        let (prefix, trimmed) = if matches!(comp, "." | "..") {
+            (true, comp)
         } else if win32 {
             let s = comp
                 .trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
                 .trim_end_matches('.');
-            if is_win32_reserved(s) {
-                out.push('_');
+            if s.is_empty() {
+                continue;
             }
-            s
+            (is_win32_reserved(s), s)
         } else {
-            comp
+            (false, comp)
         };
+        if !out.is_empty() {
+            out.push('/');
+        }
+        if prefix {
+            out.push('_');
+        }
         for ch in trimmed.chars() {
             let bad = ch == '/'
                 || (win32
@@ -190,21 +194,31 @@ pub fn sanitize_subpath(path: &str, os_specific: bool) -> String {
             out.push(if bad { '_' } else { ch });
         }
     }
-    if out.starts_with('/') || out.ends_with('/') {
-        out.trim_matches('/').to_owned()
-    } else {
-        out
-    }
+    out
 }
 
 pub fn is_subpath_sanitized(path: &str, os_specific: bool) -> bool {
     sanitize_subpath(path, os_specific) == path
 }
 
-pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
-    let mut paths: Vec<String> = files.iter().map(|f| f.path.to_lowercase()).collect();
-    paths.sort_unstable_by(|a, b| a.split('/').cmp(b.split('/')));
-    for pair in paths.windows(2) {
+fn normalize_unique_key(p: &str) -> String {
+    let lower = p.to_lowercase();
+    if !lower.contains("//") && !lower.starts_with('/') && !lower.ends_with('/') {
+        return lower;
+    }
+    lower
+        .split('/')
+        .filter(|c| !c.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+pub(crate) fn ensure_unique_str_paths<'a>(
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<(), CodecError> {
+    let mut norm: Vec<String> = paths.into_iter().map(normalize_unique_key).collect();
+    norm.sort_unstable_by(|a, b| a.split('/').cmp(b.split('/')));
+    for pair in norm.windows(2) {
         if let [cur, next] = pair {
             if cur == next {
                 return Err(CodecError::Invalid(format!("duplicate path: {next}")));
@@ -215,6 +229,10 @@ pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
         }
     }
     Ok(())
+}
+
+pub fn ensure_unique_paths(files: &[TorrentFile]) -> Result<(), CodecError> {
+    ensure_unique_str_paths(files.iter().filter(|f| !f.is_pad).map(|f| f.path.as_str()))
 }
 
 pub(crate) fn convert_utf8(bytes: &[u8]) -> String {
@@ -232,6 +250,7 @@ mod subpath_collision_tests {
             length: 1,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         }
     }
 

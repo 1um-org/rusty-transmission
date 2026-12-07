@@ -223,6 +223,7 @@ fn stale_verify_cannot_complete_a_piece_and_live_completion_replaces_part() -> T
             length: 4,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         }],
         ..TorrentMetainfo::default()
     };

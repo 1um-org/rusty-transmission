@@ -260,7 +260,7 @@ pub struct BoundedBody {
 impl BoundedBody {
     pub const MAX_RPC_BODY: usize = 32 * 1024 * 1024;
     pub const MAX_HTTP_BODY: usize = 64 * 1024 * 1024;
-    pub const MAX_BLOCKLIST_BODY: usize = 256 * 1024 * 1024;
+    pub const MAX_BLOCKLIST_BODY: usize = 32 * 1024 * 1024;
     pub fn new(data: Vec<u8>, max_bytes: usize) -> Result<Self, CodecError> {
         (data.len() <= max_bytes)
             .then_some(Self { data, max_bytes })

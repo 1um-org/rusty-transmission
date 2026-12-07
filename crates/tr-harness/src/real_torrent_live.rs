@@ -176,7 +176,6 @@ async fn verify_local(
     let download = root.join("downloads");
     fs::create_dir(&config_dir)?;
     fs::create_dir(&download)?;
-    fs::write(download.join("fixture.dat"), bytes)?;
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
@@ -211,7 +210,7 @@ async fn verify_local(
             let view = handle
                 .torrent_get(TorrentGetReq {
                     ids: TorrentGetIds::All,
-                    fields: ["corrupt_ever", "have_valid"]
+                    fields: ["corrupt_ever", "downloaded_ever", "have_valid"]
                         .into_iter()
                         .map(str::to_owned)
                         .collect(),
@@ -227,7 +226,12 @@ async fn verify_local(
                 row.get("corrupt_ever").and_then(serde_json::Value::as_u64) == Some(0),
                 "local transfer corruption",
             )?;
-            if row.get("have_valid").and_then(serde_json::Value::as_u64) == Some(bytes.len() as u64)
+            let want = Some(bytes.len() as u64);
+            if row.get("have_valid").and_then(serde_json::Value::as_u64) == want
+                && row
+                    .get("downloaded_ever")
+                    .and_then(serde_json::Value::as_u64)
+                    == want
             {
                 return Ok::<(), HarnessError>(());
             }

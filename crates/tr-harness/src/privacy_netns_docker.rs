@@ -253,29 +253,6 @@ pub(crate) fn ready(id: &str, duration: Duration) -> Result<()> {
     })
 }
 
-pub(crate) fn reject_environment(fixture: &mut Fixture, value: &str) -> Result<()> {
-    let prod_platform = fixture.product_platform().to_owned();
-    let id = fixture.create(
-        &[
-            "--platform",
-            &prod_platform,
-            "--network",
-            "none",
-            "--env",
-            "TR_PRIVACY_PROFILE=vpn-strict",
-            "--env",
-            value,
-        ],
-        &product_image(),
-        &[],
-    )?;
-    docker(&["start", &id])?;
-    if exit_code(&id, Duration::from_secs(12))? != "1" {
-        return Err(fail("invalid privacy configuration was accepted"));
-    }
-    Ok(())
-}
-
 fn fixture_name(pid: u32, slot: u8, nonce: u128) -> String {
     format!("tr-{pid}-s{slot}-{nonce:x}")
 }

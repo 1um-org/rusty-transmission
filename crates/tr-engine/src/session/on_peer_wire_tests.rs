@@ -80,8 +80,8 @@ fn make_entry(
     let file = |i, len| TorrentFile {
         path: format!("f{i}"),
         length: len,
-        begin_piece: 0,
-        end_piece: 0,
+        is_pad: false,
+        ..Default::default()
     };
     let meta = TorrentMetainfo {
         info_hash: Some(InfoHash::from_bytes([1; 20])),

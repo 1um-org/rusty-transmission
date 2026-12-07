@@ -32,8 +32,8 @@ pub(crate) fn dk(dir: &Path, spec: &str) -> Result<String, String> {
 pub(crate) fn target_image(flag: Option<&str>) -> String {
     let e = env::var("TR_IMAGE").ok().filter(|s| !s.is_empty());
     let f = flag.filter(|s| !s.is_empty()).map(str::to_owned);
-    f.or(e)
-        .unwrap_or_else(|| "rusty-transmission/transmission:latest".into())
+    let d = "rusty-transmission/transmission:latest";
+    f.or(e).unwrap_or_else(|| d.into())
 }
 
 pub(crate) fn sha256_hex(data: &[u8]) -> String {
@@ -127,10 +127,8 @@ pub(crate) fn generate_for_arch(
     debs: &str,
     arch: Option<&str>,
 ) -> Result<String, String> {
-    let da = debs
-        .lines()
-        .filter_map(|l| l.split('\t').nth(2))
-        .find(|a| *a == "amd64" || *a == "arm64");
+    let mut da = debs.lines().filter_map(|l| l.split('\t').nth(2));
+    let da = da.find(|a| matches!(*a, "amd64" | "arm64"));
     let tgt = match arch.or(da).unwrap_or(env::consts::ARCH) {
         "amd64" | "x86_64" => "x86_64-unknown-linux-gnu",
         "arm64" | "aarch64" => "aarch64-unknown-linux-gnu",
@@ -149,11 +147,8 @@ pub(crate) fn check_diff(es: &str, as_: &str, eh: &str, ah: &str) -> Result<(), 
 }
 pub(crate) fn run_spec(cwd: &Path, bin: &str, spec: &str) -> Result<String, String> {
     let mut c = Command::new(bin);
-    let out = c
-        .current_dir(cwd)
-        .args(spec.split('|'))
-        .output()
-        .map_err(se)?;
+    let out = c.current_dir(cwd).args(spec.split('|')).output();
+    let out = out.map_err(se)?;
     if !out.status.success() {
         let e = String::from_utf8_lossy(&out.stderr);
         return Err(format!("{bin} failed: {e}"));
@@ -166,7 +161,6 @@ fn gs<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
 fn ga<'a>(v: &'a Value, k: &str) -> Option<&'a Vec<Value>> {
     v.get(k).and_then(Value::as_array)
 }
-
 pub(crate) fn build_sbom_json(
     meta_json: &str,
     lock_text: &str,
@@ -174,28 +168,30 @@ pub(crate) fn build_sbom_json(
 ) -> Result<String, String> {
     let meta: Value = serde_json::from_str(meta_json).map_err(se)?;
     let locks = parse_cargo_lock(lock_text);
-    let p_arr = ga(&meta, "packages").ok_or("pkgs")?;
-    let pkgs: BTreeMap<_, _> = p_arr
-        .iter()
-        .filter_map(|p| Some((gs(p, "id")?, p)))
-        .collect();
+    let ps = ga(&meta, "packages").ok_or("pkgs")?;
+    let pkgs: BTreeMap<_, _> = ps.iter().filter_map(|p| Some((gs(p, "id")?, p))).collect();
     let mut deps: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     let nodes = meta.pointer("/resolve/nodes").and_then(Value::as_array);
     for node in nodes.ok_or("nodes")? {
+        let nid = gs(node, "id").ok_or("id")?;
+        let pkg = pkgs.get(nid).copied();
         let is_norm = |k: &Value| k.get("kind").is_some_and(Value::is_null);
-        let ok =
-            |d: &Value| ga(d, "dep_kinds").is_none_or(|k| k.is_empty() || k.iter().any(is_norm));
+        let nm = |d: &Value| gs(d, "pkg").and_then(|i| gs(pkgs.get(i)?, "name"));
+        let ok = |d: &Value| {
+            let act = pkg.zip(nm(d));
+            let act = act.is_none_or(|(p, n)| crate::audit::edge_active(p, node, n));
+            act && ga(d, "dep_kinds").is_none_or(|k| k.is_empty() || k.iter().any(is_norm))
+        };
         let ds = ga(node, "deps").into_iter().flatten();
-        let set: BTreeSet<_> = ds.filter(|d| ok(d)).filter_map(|d| gs(d, "pkg")).collect();
-        deps.insert(gs(node, "id").ok_or("id")?, set);
+        let set = ds.filter(|d| ok(d)).filter_map(|d| gs(d, "pkg")).collect();
+        deps.insert(nid, set);
     }
     let is_root = |p: &Value| {
         gs(p, "name") == Some("transmission-daemon") && p.get("source").is_none_or(Value::is_null)
     };
     let roots: BTreeSet<_> = pkgs
         .iter()
-        .filter(|(_, p)| is_root(p))
-        .map(|(&i, _)| i)
+        .filter_map(|(&i, p)| is_root(p).then_some(i))
         .collect();
     if roots.is_empty() {
         return Err("missing transmission-daemon root".into());
@@ -280,7 +276,7 @@ mod tests {
         let v1 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         assert!(sha256_hex(b"") == v0 && sha256_hex(b"abc") == v1);
         assert_eq!(sha256_hex(&[b'a'; 130]).len(), 64);
-        let meta = r#"{"packages":[{"id":"d","name":"transmission-daemon","version":"0.1.0","source":null,"license":"GPL-2.0-only OR GPL-3.0-only"},{"id":"l","name":"log","version":"0.4.35","source":"r","license":"MIT/Apache-2.0"},{"id":"x","name":"devonly","version":"1.0.0","source":"r","license":"MIT"}],"resolve":{"nodes":[{"id":"d","deps":[{"pkg":"l","dep_kinds":[{"kind":null}]},{"pkg":"x","dep_kinds":[{"kind":"dev"}]}]},{"id":"l","deps":[]},{"id":"x","deps":[]}]}}"#;
+        let meta = r#"{"packages":[{"id":"d","name":"transmission-daemon","version":"0.1.0","source":null,"license":"GPL-2.0-only OR GPL-3.0-only"},{"id":"l","name":"log","version":"0.4.35","source":"r","license":"MIT/Apache-2.0","dependencies":[{"name":"ring","kind":null,"optional":true}],"features":{"alloc":["ring?/alloc"]}},{"id":"r","name":"ring","version":"0.17.14","source":"r","license":"ISC"},{"id":"x","name":"devonly","version":"1.0.0","source":"r","license":"MIT"}],"resolve":{"nodes":[{"id":"d","deps":[{"pkg":"l","dep_kinds":[{"kind":null}]},{"pkg":"x","dep_kinds":[{"kind":"dev"}]}]},{"id":"l","features":["alloc"],"deps":[{"pkg":"r","dep_kinds":[{"kind":null}]}]},{"id":"r","deps":[]},{"id":"x","deps":[]}]}}"#;
         let lock = "[[package]]\nname = \"log\"\nversion = \"0.4.35\"\nsource = \"r\"\nchecksum = \"deadbeef\"\n";
         let a = build_sbom_json(meta, lock, "tz\t1\tall\nlibc6\t2\tamd64\n")?;
         let b = build_sbom_json(meta, lock, "libc6\t2\tamd64\ntz\t1\tall\n")?;
@@ -288,7 +284,8 @@ mod tests {
         assert!(a == b && gs(&v, "bomFormat") == Some("CycloneDX"));
         assert!(gs(&v, "specVersion") == Some("1.5") && v.get("serialNumber").is_none());
         assert!(ga(&v, "components").map(Vec::len) == Some(4) && !a.contains("devonly"));
-        assert!(a.contains("MIT OR Apache-2.0") && a.contains("deadbeef"));
+        assert!(!a.contains("\"ring\"") && a.contains("MIT OR Apache-2.0"));
+        assert!(a.contains("deadbeef"));
         check_diff(&a, &b, "abc\n", "abc\n")?;
         assert!(check_diff(&a, &format!("{b} "), "abc\n", "abc\n").is_err());
         assert!(check_diff(&a, &b, "abc\n", "abd\n").is_err());

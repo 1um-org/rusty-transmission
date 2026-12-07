@@ -6,15 +6,19 @@ use std::collections::BTreeMap;
 use libfuzzer_sys::fuzz_target;
 use tr_codec::bencode::{self, BencValue};
 use tr_codec::json::state_files::{
-    encode_queue_json, encode_stats_json, parse_object, parse_queue_json, parse_stats_benc,
-    parse_stats_json, StatsData,
+    encode_bandwidth_groups, encode_queue_json, encode_stats_json, parse_bandwidth_groups,
+    parse_object, parse_queue_json, parse_stats_benc, parse_stats_json, StatsData,
 };
 use tr_codec::json::{
     encode_rpc, parse_rpc, rpc_error_response, sanitize_non_finite_f64, RpcPayload, Value,
 };
 
+const MAX_RAW_JSON: usize = 1_048_576;
+
 fuzz_target!(|input: &[u8]| {
-    let raw = input.get(..input.len().min(16_384)).unwrap_or_default();
+    let raw = input
+        .get(..input.len().min(MAX_RAW_JSON))
+        .unwrap_or_default();
     if !check_raw(raw) {
         std::process::abort();
     }
@@ -50,7 +54,14 @@ fn check_raw(data: &[u8]) -> bool {
     let stats = parse_stats_benc(data).ok().is_none_or(|stats| {
         encode_stats_json(&stats).is_ok_and(|text| parse_stats_json(text.as_bytes()) == Ok(stats))
     });
-    rpc && object && queue && stats
+    let stats_json = parse_stats_json(data).ok().is_none_or(|stats| {
+        encode_stats_json(&stats).is_ok_and(|text| parse_stats_json(text.as_bytes()) == Ok(stats))
+    });
+    let groups = parse_bandwidth_groups(data).ok().is_none_or(|groups| {
+        encode_bandwidth_groups(&groups)
+            .is_ok_and(|text| parse_bandwidth_groups(text.as_bytes()) == Ok(groups))
+    });
+    rpc && object && queue && stats && stats_json && groups
 }
 
 fn check(seed: u32) -> bool {

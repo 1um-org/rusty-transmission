@@ -3,13 +3,19 @@
 
 use libfuzzer_sys::fuzz_target;
 use tr_codec::crypto::{sha1_digest, sha256_digest};
-use tr_codec::metainfo::magnet::{get_metadata_piece, is_valid_metadata_size};
+use tr_codec::metainfo::magnet::{
+    get_metadata_piece, is_valid_metadata_size, MAX_MAGNET_URI_BYTES,
+};
 use tr_codec::metainfo::{makemeta, parse_magnet, parse_torrent, MakemetaInput, MetadataDownload};
 use tr_codec::wire::{MAX_METADATA_SIZE, METADATA_PIECE_SIZE};
 use tr_codec::{InfoHash, InfoHashV2};
 
+const MAX_RAW_MAGNET: usize = MAX_MAGNET_URI_BYTES + 1;
+
 fuzz_target!(|input: &[u8]| {
-    let raw = input.get(..input.len().min(16_384)).unwrap_or_default();
+    let raw = input
+        .get(..input.len().min(MAX_RAW_MAGNET))
+        .unwrap_or_default();
     if !check_raw(raw) {
         std::process::abort();
     }
@@ -33,9 +39,14 @@ fn check_raw(data: &[u8]) -> bool {
     let Ok(mut download) = MetadataDownload::new(data.len()) else {
         return false;
     };
-    download.set_metadata_piece(0, data) == Ok(true)
-        && download.metadata() == data
-        && download.is_complete()
+    let count = download.piece_count();
+    for (index, chunk) in data.chunks(METADATA_PIECE_SIZE).enumerate() {
+        let expect_complete = index + 1 == count;
+        if download.set_metadata_piece(index, chunk) != Ok(expect_complete) {
+            return false;
+        }
+    }
+    download.metadata() == data && download.is_complete()
 }
 
 fn check(tag: u8, length: u8) -> bool {

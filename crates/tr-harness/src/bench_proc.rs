@@ -262,15 +262,13 @@ impl Probe<'_> {
             let q = json!({"fields":["id","corrupt_ever","total_size","have_valid","peers_connected","status"]});
             let torrents = self.rpc("torrent_get", q).await?;
             let rows = peers::rows(&torrents)?;
-            let col = |k| rows.iter().filter_map(move |r| peers::number(r, k));
-            let (min_p, max_c) = (col("peers_connected").min(), col("corrupt_ever").max());
             let ok = rows.len() == exp
-                && (exp == 0 || (min_p == Some(2) && max_c == Some(0)))
-                && (exp != peers::STEADY_TORRENTS || col("status").all(|s| s == 4));
-            ensure(
-                ok,
-                format!("{exp}: n={} p={min_p:?} c={max_c:?}", rows.len()),
-            )?;
+                && rows.iter().all(|r| {
+                    peers::number(r, "peers_connected") == Some(2)
+                        && peers::number(r, "corrupt_ever") == Some(0)
+                        && (exp != peers::STEADY_TORRENTS || peers::number(r, "status") == Some(4))
+                });
+            ensure(ok, format!("{exp}: n={} rows failed check", rows.len()))?;
             let (sample, _) = self.s.read()?;
             rss.push(sample.rss_mib);
             self.res.push(sample);

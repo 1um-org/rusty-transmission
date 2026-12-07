@@ -12,21 +12,7 @@ use tr_codec::compat::{Style, convert_outgoing};
 pub(super) const DOWNLOADS: &str = "/downloads/complete";
 const STOP: Duration = Duration::from_secs(8);
 
-pub(super) fn product_platform() -> String {
-    if let Ok(p) = std::env::var("TR_SWARM_PRODUCT_PLATFORM")
-        && !p.trim().is_empty()
-    {
-        return p;
-    }
-    let img = std::env::var("TR_IMAGE")
-        .unwrap_or_else(|_| "rusty-transmission/transmission:latest".into());
-    let args = ["image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", &img];
-    docker(&args)
-        .and_then(as_text)
-        .ok()
-        .filter(|p| matches!(p.as_str(), "linux/amd64" | "linux/arm64"))
-        .unwrap_or_else(|| "linux/amd64".into())
-}
+pub(super) use super::runtime_util::product_platform;
 
 pub(super) struct Swarm<'scope, 'env: 'scope> {
     teardown_scope: &'scope std::thread::Scope<'scope, 'env>,

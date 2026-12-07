@@ -11,6 +11,8 @@ use crate::netns_pcap::Traffic;
 pub(crate) mod docker;
 #[path = "privacy_netns_http.rs"]
 mod http;
+#[path = "privacy_netns_route.rs"]
+pub(crate) mod route;
 
 pub use http::{Worker, worker};
 pub(crate) use http::{check, connect, fetch_torrent as fetch, remove_daemon, v4, v6};
@@ -134,6 +136,7 @@ impl Netns {
         )?;
         docker(&["start", &id])?;
         docker::ready(&id, Duration::from_secs(15))?;
+        route::add_default_route(&self.fixture, &id, &v4(self.slot, 1, 10))?;
         Ok(id)
     }
 

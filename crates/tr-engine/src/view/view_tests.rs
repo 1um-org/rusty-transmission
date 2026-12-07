@@ -37,12 +37,14 @@ fn fixture(id: u32, changed: i64) -> TestResult<TorrentEntry> {
             length: 8_192,
             begin_piece: 0,
             end_piece: 1,
+            is_pad: false,
         },
         TorrentFile {
             path: "root/video.mp4".into(),
             length: 16_384,
             begin_piece: 0,
             end_piece: 2,
+            is_pad: false,
         },
     ];
     let torrent = Torrent::from_metainfo(

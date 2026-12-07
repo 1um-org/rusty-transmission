@@ -127,6 +127,7 @@ fn names_and_transports(index: u32, output: &mut Transcript) -> Result<(), Harne
             length: 1,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         }],
         ..TorrentMetainfo::default()
     };

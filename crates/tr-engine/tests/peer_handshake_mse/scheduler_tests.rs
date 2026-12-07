@@ -116,6 +116,7 @@ async fn http_webseed_assembles_files_and_rejects_mismatched_content_ranges() ->
             length,
             begin_piece: 0,
             end_piece: 1,
+            is_pad: false,
         })
         .collect::<Vec<_>>();
     let geometry = BlockInfo::new(4, 16_384)?;

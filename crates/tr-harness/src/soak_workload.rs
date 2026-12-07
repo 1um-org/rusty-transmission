@@ -7,8 +7,6 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 use tokio::sync::watch;
-use tr_codec::crypto::{sha1_digest, sha256_digest};
-use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta};
 use tr_engine::spawner::ReactorTasks;
 use tr_engine::{
     Engine, EngineConfig, EngineHandle, EngineSeams, EnvMode, PrivacyProfile, RngMode,
@@ -19,16 +17,16 @@ use crate::HarnessError;
 use crate::bench::{ensure, error};
 
 use super::{
-    CLOSE, install_blocklist,
-    relay::{TRACKER, relay_traffic},
+    CLOSE,
+    relay::{RelayStats, relay_traffic},
+    validate::{PIECE, ResidentFiles, install_blocklist, populate, verify_resident_files},
     view,
 };
-const PIECE: usize = 16_384;
-type ResidentFiles = Vec<(PathBuf, [u8; 32])>;
 
 pub(super) struct Lab {
     engine: Engine,
     relay: ReactorTasks<Result<(), HarnessError>>,
+    relay_stats: watch::Receiver<RelayStats>,
     epoch: watch::Sender<u64>,
     resident: ResidentFiles,
     relocated: PathBuf,
@@ -86,9 +84,10 @@ impl Lab {
         .map_err(error)?;
 
         let (epoch, phases) = watch::channel(0);
+        let (stats_tx, relay_stats) = watch::channel(RelayStats::default());
         let mut relay = ReactorTasks::default();
         relay
-            .spawn(relay_traffic(socket, peers, phases))
+            .spawn(relay_traffic(socket, peers, phases, stats_tx))
             .map_err(error)?;
         let handle = engine.handle();
         let result = async {
@@ -113,6 +112,7 @@ impl Lab {
         let lab = Self {
             engine,
             relay,
+            relay_stats,
             epoch,
             resident,
             relocated,
@@ -157,21 +157,7 @@ impl Lab {
     }
 
     pub(super) fn verify_files(&self) -> Result<(), HarnessError> {
-        for (path, expected) in &self.resident {
-            let actual = if path.is_file() {
-                path.clone()
-            } else {
-                self.relocated.join(
-                    path.file_name()
-                        .ok_or_else(|| error("missing fixture path name"))?,
-                )
-            };
-            ensure(
-                sha256_digest(&fs::read(actual)?) == *expected,
-                format!("soak SHA-256 mismatch at {}", path.display()),
-            )?;
-        }
-        Ok(())
+        verify_resident_files(&self.resident, &self.relocated)
     }
 
     pub(super) fn check_relay(&mut self) -> Result<(), HarnessError> {
@@ -179,7 +165,32 @@ impl Lab {
             result.map_err(error)??;
             return Err(error("soak relay stopped early"));
         }
-        Ok(())
+        let stats = *self.relay_stats.borrow();
+        ensure(
+            stats.decode_errors == 0,
+            format!("soak relay decode errors: {stats:?}"),
+        )
+    }
+
+    pub(super) fn assert_relay_activity(&self) -> Result<(), HarnessError> {
+        let stats = *self.relay_stats.borrow();
+        ensure(
+            stats.announces > 0 && stats.decode_errors == 0,
+            format!("soak relay observed insufficient activity: {stats:?}"),
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) async fn wait_relay_activity(&mut self, wait: Duration) -> Result<(), HarnessError> {
+        tokio::time::timeout(wait, async {
+            while self.relay_stats.borrow_and_update().announces == 0 {
+                self.relay_stats.changed().await.map_err(error)?;
+            }
+            Ok::<(), HarnessError>(())
+        })
+        .await
+        .map_err(error)??;
+        self.assert_relay_activity()
     }
 
     pub(super) fn handle(&self) -> EngineHandle {
@@ -256,45 +267,4 @@ impl Lab {
             format!("soak shutdown: {report:?}"),
         )
     }
-}
-
-async fn populate(
-    root: &Path,
-    downloads: &Path,
-    handle: &EngineHandle,
-    count: usize,
-) -> Result<(ResidentFiles, u64), HarnessError> {
-    let trackers = AnnounceList::from_tiers(&[vec![format!("udp://{TRACKER}/announce")]]);
-    let mut items = Vec::new();
-    let mut first_id = None;
-    for index in 0..count {
-        let name = format!("soak-{index:03}.dat");
-        let content = vec![index as u8; PIECE];
-        let path = downloads.join(&name);
-        let metainfo = root.join(format!("soak-{index:03}.torrent"));
-        fs::write(&path, &content)?;
-        fs::write(
-            &metainfo,
-            makemeta(&MakemetaInput {
-                name: &name,
-                files: &[(&name, PIECE as u64)],
-                piece_size: PIECE as u32,
-                piece_hashes: &[sha1_digest(&content)],
-                announce_list: Some(&trackers),
-                ..MakemetaInput::default()
-            })
-            .map_err(error)?,
-        )?;
-        let reply = handle
-            .torrent_add(json!({"filename":metainfo,"paused":false}))
-            .await
-            .map_err(error)?;
-        let id = reply
-            .pointer("/torrent_added/id")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| error("missing soak torrent id"))?;
-        first_id.get_or_insert(id);
-        items.push((path, sha256_digest(&content)));
-    }
-    Ok((items, first_id.ok_or_else(|| error("no soak torrents"))?))
 }

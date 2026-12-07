@@ -163,13 +163,7 @@ fn walk_files(root: &Path, start: &Path, ext: &str) -> Result<Vec<PathBuf>, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    struct Temp(PathBuf);
-    impl Drop for Temp {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::TmpDir;
 
     fn wr(d: &Path, rel: &str, s: &str) -> Result<(), String> {
         let p = d.join(rel);
@@ -209,7 +203,7 @@ mod tests {
     fn walk_anchor_tracked_and_symlinks() -> Result<(), String> {
         let d = std::env::temp_dir().join(format!("1um_rl_{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        let _g = Temp(d.clone());
+        let _g = TmpDir(d.clone());
         assert!(run(&d).is_err());
         wr(&d, "xtask/Cargo.toml", "[package]\n")?;
         assert!(run(&d).is_err());

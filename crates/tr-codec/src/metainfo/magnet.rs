@@ -33,13 +33,13 @@ pub struct MagnetMetainfo {
 
 impl MagnetMetainfo {
     pub fn to_magnet(&self) -> Option<String> {
-        let ih = self.info_hash?;
-        Some(format_magnet(
-            ih,
+        format_magnet_opt(
+            self.info_hash,
+            self.info_hash_v2,
             &self.name,
             &self.announce_list,
             &self.webseeds,
-        ))
+        )
     }
 }
 
@@ -49,7 +49,31 @@ pub(crate) fn format_magnet(
     announce_list: &AnnounceList,
     webseeds: &[String],
 ) -> String {
-    let mut out = format!("magnet:?xt=urn:btih:{}", info_hash.to_hex());
+    format_magnet_opt(Some(info_hash), None, name, announce_list, webseeds).unwrap_or_default()
+}
+
+fn format_magnet_opt(
+    info_hash: Option<InfoHash>,
+    info_hash_v2: Option<InfoHashV2>,
+    name: &str,
+    announce_list: &AnnounceList,
+    webseeds: &[String],
+) -> Option<String> {
+    if info_hash.is_none() && info_hash_v2.is_none() {
+        return None;
+    }
+    let mut out = String::from("magnet:?");
+    if let Some(ih) = info_hash {
+        out.push_str("xt=urn:btih:");
+        out.push_str(&ih.to_hex());
+    }
+    if let Some(ih2) = info_hash_v2 {
+        if info_hash.is_some() {
+            out.push('&');
+        }
+        out.push_str("xt=urn:btmh:1220");
+        out.push_str(&ih2.to_hex());
+    }
     let mut push = |tag: &str, val: &str| {
         out.push_str(tag);
         out.push_str(&url::percent_encode(val.as_bytes(), true));
@@ -61,7 +85,14 @@ pub(crate) fn format_magnet(
     for ws in webseeds {
         push("&ws=", ws);
     }
-    out
+    Some(out)
+}
+
+fn strip_ascii_prefix<'a>(s: &'a str, pfx: &str) -> Option<&'a str> {
+    let head = s.get(..pfx.len())?;
+    head.eq_ignore_ascii_case(pfx)
+        .then(|| s.get(pfx.len()..))
+        .flatten()
 }
 
 fn parse_v1_hash(s: &str) -> Option<InfoHash> {
@@ -71,13 +102,11 @@ fn parse_v1_hash(s: &str) -> Option<InfoHash> {
 }
 
 fn apply_xt(mm: &mut MagnetMetainfo, val: &str) -> bool {
-    if let Some(ih) = val.strip_prefix("urn:btih:").and_then(parse_v1_hash) {
+    if let Some(ih) = strip_ascii_prefix(val, "urn:btih:").and_then(parse_v1_hash) {
         mm.info_hash = Some(ih);
         return true;
     }
-    let v2 = val
-        .strip_prefix("urn:btmh:1220")
-        .and_then(|h| InfoHashV2::from_hex(h).ok());
+    let v2 = strip_ascii_prefix(val, "urn:btmh:1220").and_then(|h| InfoHashV2::from_hex(h).ok());
     if let Some(ih2) = v2 {
         mm.info_hash_v2 = Some(ih2);
         return true;
@@ -104,18 +133,18 @@ pub fn parse_magnet(input: &str) -> Result<MagnetMetainfo, CodecError> {
     let dec = |v: &str| convert_utf8(&url::percent_decode(v));
     let mut seeds = super::webseed::WebseedSet::default();
     let mut ws_tm = TorrentMetainfo::default();
-    for (key, val) in url.query_entries() {
+    for (key, val) in url.query_entries_iter() {
         match key {
             "dn" => mm.name = dec(val),
             k if k == "tr" || k.starts_with("tr.") => {
                 let tier = mm.announce_list.next_tier();
                 mm.announce_list.add(&dec(val), tier);
             }
-            "ws" => {
+            k if k == "ws" || k.starts_with("ws.") => {
                 let d = dec(val);
                 let _ = seeds.add(&mut ws_tm, trim_c_ws(&d));
             }
-            "xt" => got_hash |= apply_xt(&mut mm, val),
+            k if k == "xt" || k.starts_with("xt.") => got_hash |= apply_xt(&mut mm, &dec(val)),
             _ => {}
         }
     }

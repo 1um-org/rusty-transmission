@@ -23,6 +23,7 @@ fn scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure() {
             length: 16_384,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         }],
         webseeds: vec!["https://example.com/f".into()],
         ..Default::default()

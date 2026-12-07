@@ -15,7 +15,28 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 #[test]
 fn corpus_and_profiles_are_checked_without_docker() -> TestResult {
     let inputs = Inputs::load()?;
-    assert_eq!(inputs.cases.len(), 2944);
+    assert_eq!(inputs.cases.len(), 2955);
+    for method in [
+        "torrent_remove",
+        "torrent_set_location",
+        "torrent_rename_path",
+        "torrent_reannounce",
+        "blocklist_update",
+    ] {
+        assert!(
+            inputs
+                .cases
+                .iter()
+                .any(|c| c.request.get("method").and_then(Value::as_str) == Some(method)),
+            "missing corpus method {method}"
+        );
+    }
+    assert!(
+        inputs
+            .cases
+            .iter()
+            .any(|c| c.request.pointer("/params/metainfo").is_some())
+    );
     assert_eq!(
         inputs
             .cases
@@ -237,5 +258,25 @@ fn table_format_normalises_dynamic_columns_by_header_name() -> TestResult {
             .and_then(|c| c.profile),
         Some(Profile::Strict)
     );
+    Ok(())
+}
+
+#[test]
+fn group_run_enforces_stale_rules_only_for_executed_cases() -> TestResult {
+    let inputs = Inputs::load()?;
+    let strict_case = inputs
+        .cases
+        .iter()
+        .find(|c| c.case.as_deref() == Some("diff-72-strict-dht-lock"))
+        .ok_or_else(|| io::Error::other("no diff-72 fixture"))?;
+    let mut group_cmp = Comparison::new(&inputs, Profile::Strict, true);
+    let same = json!({"body":{"result":{}}});
+    group_cmp.add(strict_case, &same, &same);
+    let err = group_cmp
+        .finish(false)
+        .err()
+        .ok_or_else(|| io::Error::other("group stale rule was accepted"))?;
+    assert!(err.to_string().contains("diff-72-strict-dht-lock"));
+    assert!(!err.to_string().contains("diff-73-strict-blocklist-lock"));
     Ok(())
 }

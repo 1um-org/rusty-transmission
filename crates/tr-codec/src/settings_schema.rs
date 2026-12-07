@@ -103,9 +103,74 @@ impl SettingsSchema {
     }
 }
 
+fn parse_prealloc(s: &str) -> Option<i64> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "off" | "none" => Some(0),
+        "fast" | "sparse" => Some(1),
+        "full" => Some(2),
+        _ => None,
+    }
+}
+
+fn parse_msg_level(s: &str) -> Option<i64> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "off" | "none" => Some(0),
+        "critical" => Some(1),
+        "error" => Some(2),
+        "warn" | "warning" => Some(3),
+        "info" => Some(4),
+        "debug" => Some(5),
+        "trace" => Some(6),
+        _ => None,
+    }
+}
+
+/// Coerces valid Transmission 3.x / 4.1.4 dual-type `settings.json` values to canonical schema types.
+pub fn normalize_setting_value(key: &str, value: &mut Value) {
+    let Some(spec) = SettingsSchema::canonical().lookup(key) else {
+        return;
+    };
+    let (iv, uv) = (value.as_i64(), value.as_u64());
+    let next = match spec.key {
+        "umask" => uv
+            .filter(|&n| n <= 0o777)
+            .map(|n| Value::String(format!("{n:03o}"))),
+        "rpc_socket_mode" => uv
+            .filter(|&n| n <= 0o7777)
+            .map(|n| Value::String(format!("{n:04o}"))),
+        "preallocation" => value.as_str().and_then(parse_prealloc).map(Value::from),
+        "message_level" => value.as_str().and_then(parse_msg_level).map(Value::from),
+        "torrent_added_verify_mode" => match iv {
+            Some(0) => Some(Value::String("fast".into())),
+            Some(1) => Some(Value::String("full".into())),
+            _ => None,
+        },
+        "peer_socket_diffserv" => uv
+            .filter(|&n| n <= 255)
+            .map(|n| Value::String(n.to_string())),
+        "preferred_transports" => value
+            .as_str()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|t| matches!(t.as_str(), "utp" | "tcp"))
+            .or_else(|| match iv {
+                Some(0) => Some("utp".into()),
+                Some(1) => Some("tcp".into()),
+                _ => None,
+            })
+            .map(|t| Value::Array(vec![Value::String(t)])),
+        _ => None,
+    };
+    if let Some(v) = next {
+        *value = v;
+    }
+}
+
 fn parse_typed_json(key: &'static str, ty: SettingType, raw: &str) -> Result<Value, CodecError> {
-    let val: Value = serde_json::from_str(raw)
-        .map_err(|_| CodecError::Invalid(format!("invalid value for {key}: {raw}")))?;
+    let mut val = match serde_json::from_str::<Value>(raw) {
+        Ok(v) => v,
+        Err(_) => Value::String(raw.to_owned()),
+    };
+    normalize_setting_value(key, &mut val);
     let ok = match (&val, ty) {
         (Value::Bool(_), T::Bool) | (Value::Array(_), T::Array) | (Value::Number(_), T::Double) => {
             true

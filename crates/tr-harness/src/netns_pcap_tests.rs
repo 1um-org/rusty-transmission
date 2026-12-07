@@ -169,3 +169,64 @@ fn positive_control_and_privacy_vector_counters_distinguish_direction_and_dns() 
     assert!(localhost.leak(6));
     Ok(())
 }
+
+#[test]
+fn missing_control_requires_natpmp_and_classifies_fe80_outgoing_and_dht_hashes() -> TestResult {
+    use tr_codec::InfoHash;
+    use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcWant};
+
+    let without_natpmp = Traffic {
+        probe: 1,
+        dns: 1,
+        proxy: 1,
+        lpd: 1,
+        ssdp: 1,
+        natpmp: 0,
+        dht: 1,
+        ipv6: 1,
+        ..Traffic::default()
+    };
+    assert_eq!(without_natpmp.missing_control(), Some("NAT-PMP"));
+
+    let mut link_local = Traffic::default();
+    let fe80_frame = Frame {
+        src: "[fe80::1]:51413".parse()?,
+        dst: "[ff02::c]:1900".parse()?,
+        udp: true,
+        data: b"M-SEARCH",
+    };
+    link_local.observe_packet(Interface::Vpn, &fe80_frame, false);
+    assert_eq!(link_local.ssdp, 0);
+    assert_eq!(link_local.ipv6, 0);
+    link_local.observe(Interface::Vpn, &fe80_frame);
+    assert_eq!(link_local.ssdp, 1);
+    assert_eq!(link_local.ipv6, 1);
+
+    let priv_hash = InfoHash::from_bytes([0xaa; 20]);
+    let pub_hash = InfoHash::from_bytes([0xbb; 20]);
+    let encode_get_peers = |hash| {
+        KrpcMessage {
+            tid: b"aa".to_vec(),
+            body: KrpcBody::Query(KrpcQuery::GetPeers {
+                id: [0x11; 20],
+                info_hash: hash,
+                want: KrpcWant::default(),
+            }),
+        }
+        .encode()
+    };
+    let pub_wire = encode_get_peers(pub_hash)?;
+    let priv_wire = encode_get_peers(priv_hash)?;
+    let mut dht = Traffic::default();
+    let frame_of = |data| Frame {
+        src: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 200, 1, 20)), 51413),
+        dst: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 200, 1, 10)), 6881),
+        udp: true,
+        data,
+    };
+    dht.observe_dht(&frame_of(&pub_wire), true, Some(&priv_hash));
+    assert_eq!((dht.public_dht, dht.private_dht), (1, 0));
+    dht.observe_dht(&frame_of(&priv_wire), true, Some(&priv_hash));
+    assert_eq!((dht.public_dht, dht.private_dht), (1, 1));
+    Ok(())
+}

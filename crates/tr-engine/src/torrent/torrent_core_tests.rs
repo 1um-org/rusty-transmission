@@ -62,6 +62,7 @@ pub fn meta(tag: u8, name: &str, ps: u32, files: &[(&str, &[u8])]) -> TorrentMet
             length: data.len() as u64,
             begin_piece: 0,
             end_piece: 0,
+            is_pad: false,
         });
         total = total.saturating_add(data.len() as u64);
     }

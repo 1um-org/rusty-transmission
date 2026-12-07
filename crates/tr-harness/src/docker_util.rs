@@ -13,14 +13,8 @@ pub(crate) fn fail(message: impl Into<String>) -> HarnessError {
     HarnessError::Argument(message.into())
 }
 
-pub(crate) fn run(mut command: Command) -> Result<Output> {
-    Ok(command.output()?)
-}
-
 pub(crate) fn raw(args: &[&str]) -> Result<Output> {
-    let mut command = Command::new("docker");
-    command.args(args);
-    run(command)
+    Ok(Command::new("docker").args(args).output()?)
 }
 
 pub(crate) fn docker_text(args: &[&str]) -> Result<String> {

@@ -8,8 +8,13 @@ use tr_codec::metainfo::{
 };
 use tr_codec::InfoHash;
 
+const MAX_RAW_METAINFO: usize = 1_048_576;
+const MAX_RAW_PATH: usize = 4_096;
+
 fuzz_target!(|input: &[u8]| {
-    let raw = input.get(..input.len().min(16_384)).unwrap_or_default();
+    let raw = input
+        .get(..input.len().min(MAX_RAW_METAINFO))
+        .unwrap_or_default();
     if !check_raw(raw) {
         std::process::abort();
     }
@@ -21,7 +26,8 @@ fuzz_target!(|input: &[u8]| {
 });
 
 fn check_raw(data: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(data);
+    let path_slice = data.get(..data.len().min(MAX_RAW_PATH)).unwrap_or_default();
+    let text = String::from_utf8_lossy(path_slice);
     for os_specific in [false, true] {
         let out = sanitize_subpath(&text, os_specific);
         if out.starts_with('/')
@@ -31,12 +37,19 @@ fn check_raw(data: &[u8]) -> bool {
         {
             return false;
         }
-        let parts: Vec<_> = text
-            .trim_matches('/')
+        let parts_strict: Vec<_> = text
             .split('/')
             .map(|part| sanitize_subpath(part, os_specific))
+            .filter(|part| !part.is_empty())
             .collect();
-        if out != parts.join("/").trim_matches('/') {
+        let parts_nonempty_in: Vec<_> = text
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(|part| sanitize_subpath(part, os_specific))
+            .collect();
+        let strict = parts_strict.join("/");
+        let fallback = parts_nonempty_in.join("/").trim_matches('/').to_owned();
+        if out != strict && (os_specific || out != fallback) {
             return false;
         }
     }

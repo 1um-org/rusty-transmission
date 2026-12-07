@@ -155,12 +155,6 @@ impl Xoshiro256 {
         }
     }
 
-    /// Constructs `Xoshiro256` directly from a 256-bit state array.
-    #[must_use]
-    pub const fn from_state(state: [u64; 4]) -> Self {
-        Self { state }
-    }
-
     /// Generates the next 64-bit output via `xoshiro256**`.
     pub fn next_u64(&mut self) -> u64 {
         let [mut s0, mut s1, mut s2, mut s3] = self.state;

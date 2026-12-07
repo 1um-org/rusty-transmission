@@ -6,12 +6,19 @@ fn manifest_and_metadata_checks() -> Result<(), String> {
         [target.'cfg(unix)'.dependencies]\nnix=\"0.31\"\n[dependencies.j]\npackage=\"serde_json\"\n";
     assert!(check_manifest_str("ok", ok).is_ok());
     let bads = "[dependencies]\nchrono=\"0.4\"|[dependencies]\ntokio={features=[\"rt-multi-thread\"]}\
+        |[dependencies]\ntokio={features=[\"full\"]}\
+        |[dependencies]\nalt={path=\"../package-x\",\"package\"=\"chrono\"}\
         |[dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|\
         [workspace.dependencies.tokio]\nfeatures=[\"rt-multi-thread\"]|\
-        [features]\nmt=[\"tokio/rt-multi-thread\"]";
+        [features]\nmt=[\"tokio/rt-multi-thread\"]|\
+        [features]\nmt=[\"tokio/full\"]";
     for b in bads.split('|') {
-        assert!(check_manifest_str("bad", b).is_err());
+        assert!(check_manifest_str("bad", b).is_err(), "{b}");
     }
+    assert_eq!(
+        inline_table_pkg("{path=\"../package-dir\", \"package\"=\"serde_json\"}"),
+        Some("serde_json")
+    );
     let jv = |s: &str| check_metadata_json(&serde_json::from_str(s).map_err(se)?, "x");
     let j = |nm: &str, lnk: &str, k: &str| {
         let s = format!(
@@ -33,6 +40,14 @@ fn manifest_and_metadata_checks() -> Result<(), String> {
     };
     assert!(opt("alloc")?.is_empty());
     assert!(opt("ring").is_err() && opt("tls").is_err() && opt("sub").is_err());
+    let tokio_mt = r#"{"packages":[{"id":"a","name":"tr-engine"},{"id":"t","name":"tokio","source":"r"}],"workspace_members":["a"],"resolve":{"nodes":[{"id":"a","deps":[{"pkg":"t","dep_kinds":[{"kind":null}]}]},{"id":"t","features":["rt","rt-multi-thread"],"deps":[]}]}}"#;
+    assert!(
+        jv(tokio_mt)
+            .err()
+            .is_some_and(|e| e.contains("rt-multi-thread"))
+    );
+    let tokio_ok = tokio_mt.replace(",\"rt-multi-thread\"", "");
+    assert!(jv(&tokio_ok).is_ok());
     Ok(())
 }
 
@@ -58,7 +73,7 @@ fn dep_cap_vendor_unsafe_and_deny() -> Result<(), String> {
     let lk = "[[package]]\nname = \"windows-sys\"\nversion = \"0.59.0\"\n";
     assert_eq!(inventory_lock_windows_sys(lk), ["0.59.0"]);
     let tmp = mktmp()?;
-    let files = "ok/src|// unsafe\n/* unsafe */\nlet unsafe_var = 1;\nunsafe { }\n\
+    let files = "ok/src|// unsafe\n/* unsafe */\nlet s = \"/*\";\nlet unsafe_var = 1;\nunsafe { }\n\
         @inactive/src|unsafe {}\n@ok/tests|unsafe {}\n";
     for x in files.split('@') {
         if let Some((d, b)) = x.split_once('|') {

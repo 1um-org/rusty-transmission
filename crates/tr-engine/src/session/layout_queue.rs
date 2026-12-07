@@ -130,6 +130,7 @@ mod tests {
                 length: 65_536,
                 begin_piece: 0,
                 end_piece: 2,
+                is_pad: false,
             }],
             ..Default::default()
         };

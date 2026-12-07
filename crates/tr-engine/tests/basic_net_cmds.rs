@@ -50,6 +50,7 @@ fn file(path: &str) -> TorrentFile {
         length: 1,
         begin_piece: 0,
         end_piece: 1,
+        is_pad: false,
     }
 }
 

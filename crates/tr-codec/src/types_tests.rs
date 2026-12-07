@@ -25,6 +25,7 @@ fn tf(path: &str, length: u64) -> TorrentFile {
         length,
         begin_piece: 0,
         end_piece: 1,
+        is_pad: false,
     }
 }
 

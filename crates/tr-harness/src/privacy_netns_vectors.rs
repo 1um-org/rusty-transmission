@@ -3,9 +3,14 @@ use serde_json::json;
 use crate::HarnessError;
 use crate::privacy_netns::docker::{Result, docker, product_image, rpc};
 use crate::privacy_netns::{
-    DIRECT, MAGNET, Netns, PREFLIGHT, RPC, add_tracker, check, fetch, progress, remove_daemon, v4,
+    MAGNET, Netns, PREFLIGHT, RPC, add_tracker, check, fetch, progress, remove_daemon, route, v4,
     v6,
 };
+
+#[path = "privacy_netns_vectors_strict.rs"]
+mod strict;
+
+use strict::{assert_rpc_error, private_torrent, strict_v1_v5};
 
 pub(super) fn check_slot0(net: &mut Netns) -> Result<()> {
     strict_v1_v5(net)?;
@@ -17,70 +22,6 @@ pub(super) fn check_slot0(net: &mut Netns) -> Result<()> {
     hooks(net)?;
     progress("slot 0 ok: hooks (V8)");
     Ok(())
-}
-
-fn strict_v1_v5(net: &mut Netns) -> Result<()> {
-    let strict = net.daemon(true, "", "", false, true)?;
-    let slot = net.slot;
-    let traffic = net.observe(&strict, PREFLIGHT, |worker| {
-        add_tracker(worker, DIRECT)?;
-        let locked = rpc(worker, RPC, "session_set", json!({
-            "lpd_enabled":false,"dht_enabled":false,"blocklist_url":"http://fixture.test:8080/payload"
-        }))?;
-        check(4, locked.get("error").is_some(), "discovery settings were writable")?;
-        let port = rpc(worker, RPC, "port_test", json!({}))?;
-        check(5, port.get("error").is_some(), "strict port_test was accepted")?;
-        fetch(worker, &format!("http://{}:8080/payload", v4(slot, 1, 10)))
-    })?;
-    for vector in 1..=5 {
-        check(
-            vector,
-            !traffic.leak(vector),
-            format!("strict traffic: {traffic:?}"),
-        )?;
-    }
-    remove_daemon(&strict)
-}
-
-fn private_torrent(net: &mut Netns) -> Result<()> {
-    use crate::privacy_netns::docker::result;
-    use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta, parse_torrent};
-
-    let address = format!("http://{}:8080/announce", v4(net.slot, 1, 10));
-    let mut tracker = AnnounceList::new();
-    tracker.add(&address, 0);
-    let bytes = makemeta(&MakemetaInput {
-        name: "private.bin",
-        files: &[("private.bin", 4)],
-        piece_size: 16384,
-        piece_hashes: &[tr_codec::crypto::sha1_digest(b"test")],
-        announce_list: Some(&tracker),
-        is_private: true,
-        ..MakemetaInput::default()
-    })
-    .map_err(std::io::Error::other)?;
-    let meta = parse_torrent(&bytes).map_err(std::io::Error::other)?;
-    let hash = meta
-        .info_hash
-        .ok_or_else(|| crate::privacy_netns::docker::fail("missing private v1 hash"))?
-        .to_string();
-    let path = net.fixture.temporary("private.torrent");
-    std::fs::write(&path, bytes)?;
-    let id = net.daemon(true, &v4(net.slot, 1, 20), "", true, true)?;
-    net.fixture
-        .copy(&path, &format!("{id}:/downloads/complete/private.torrent"))?;
-    let traffic = net.observe_hash(&id, PREFLIGHT, Some(&hash), |worker| {
-        result(rpc(worker, RPC, "session_set", json!({"peer_port":51414}))?)?;
-        let args = json!({"filename":"/downloads/complete/private.torrent","paused":false});
-        result(rpc(worker, RPC, "torrent_add", args)?)?;
-        Ok(())
-    })?;
-    check(
-        4,
-        traffic.dht > 0 && traffic.private_dht == 0,
-        "private torrent DHT privacy or scoped DHT control failed",
-    )?;
-    remove_daemon(&id)
 }
 
 pub(super) fn dns_policy(net: &mut Netns) -> Result<()> {
@@ -121,7 +62,7 @@ pub(super) fn dns_policy(net: &mut Netns) -> Result<()> {
 pub(super) fn rebind(net: &mut Netns) -> Result<()> {
     for strict in [false, true] {
         let vpn = v4(net.slot, 1, 20);
-        let id = net.daemon(strict, if strict { &vpn } else { "" }, "", true, false)?;
+        let id = net.daemon(strict, if strict { &vpn } else { "" }, "", true, true)?;
         docker(&["network", "disconnect", &net.vpn, &id])?;
         let seconds = if strict { 35 } else { PREFLIGHT };
         let slot = net.slot;
@@ -143,7 +84,7 @@ pub(super) fn rebind(net: &mut Netns) -> Result<()> {
             Ok(())
         })?;
         let ok = if strict {
-            !traffic.leak(7)
+            !traffic.leak(7) && traffic.dht == 0
         } else {
             traffic.physical != 0 && traffic.http != 0
         };
@@ -212,17 +153,11 @@ fn os_policy(net: &mut Netns) -> Result<()> {
                 "an RPC path escaped immutable storage roots",
             )?;
         }
-        let reply = rpc(
-            worker,
-            RPC,
-            "session_set",
-            json!({"download_dir":"/config","incomplete_dir":"/config"}),
-        )?;
-        check(
-            8,
-            reply.get("error").is_some(),
-            "session settings escaped storage roots",
-        )
+        for key in ["download_dir", "incomplete_dir"] {
+            let reply = rpc(worker, RPC, "session_set", json!({ key: "/config" }))?;
+            assert_rpc_error(8, &reply, "path escapes confined storage")?;
+        }
+        Ok(())
     })?;
     check(
         8,
@@ -235,12 +170,12 @@ fn os_policy(net: &mut Netns) -> Result<()> {
             "TR_SETTING_PROXY_URL={scheme}://{}:1080",
             v4(net.slot, 1, 10)
         );
-        crate::privacy_netns::docker::reject_environment(&mut net.fixture, &proxy).map_err(
-            |error| HarnessError::Privacy {
+        route::reject_environment(&mut net.fixture, &proxy).map_err(|error| {
+            HarnessError::Privacy {
                 vector: 5,
                 detail: error.to_string(),
-            },
-        )?;
+            }
+        })?;
     }
     Ok(())
 }

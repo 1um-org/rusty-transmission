@@ -2,11 +2,12 @@
 
 use core::cmp::Ordering;
 
-use crate::ip::parse_ip;
+use crate::ip::{parse_ip, parse_ipv4, parse_ipv6};
 use crate::{CodecError, IpAddr, IpCidr};
 
 pub const BIN_V3_PREFIX: &[u8] = b"-tr-blocklist-file-format-v3-"; // 29 bytes
 pub const BIN_V3_RECORD_LEN: usize = 40; // 20B first + 20B second
+const MERGE_CHUNK: usize = 32_768;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Range {
@@ -73,7 +74,12 @@ pub fn parse_v3(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
 }
 
 pub fn encode_v3(ranges: &[Range]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(BIN_V3_PREFIX.len() + ranges.len() * BIN_V3_RECORD_LEN);
+    let cap = ranges
+        .len()
+        .checked_mul(BIN_V3_RECORD_LEN)
+        .and_then(|n| n.checked_add(BIN_V3_PREFIX.len()))
+        .unwrap_or(0);
+    let mut out = Vec::with_capacity(cap);
     out.extend_from_slice(BIN_V3_PREFIX);
     for r in ranges {
         encode_addr20(&mut out, r.first);
@@ -83,20 +89,54 @@ pub fn encode_v3(ranges: &[Range]) -> Vec<u8> {
 }
 
 fn parse_peerguardian(line: &str) -> Option<Range> {
-    let (_, rest) = line.split_once(':')?;
-    let (a_s, b_s) = rest.split_once('-')?;
-    Some(Range {
-        first: parse_ip(a_s).ok()?,
-        second: parse_ip(b_s).ok()?,
-    })
+    let (left, b_s) = line.rsplit_once('-')?;
+    let second = parse_ip(b_s).ok()?;
+    let first = match second {
+        IpAddr::V4(_) => {
+            let (_, a_s) = left.rsplit_once(':')?;
+            IpAddr::V4(parse_ipv4(a_s).ok()?)
+        }
+        IpAddr::V6(_) => {
+            let tail = left.len().saturating_sub(46);
+            left.as_bytes()
+                .iter()
+                .enumerate()
+                .skip(tail)
+                .filter(|&(_, &b)| b == b':')
+                .find_map(|(i, _)| left.get(i + 1..).and_then(|s| parse_ipv6(s).ok()))
+                .map(IpAddr::V6)?
+        }
+    };
+    Some(Range { first, second })
+}
+
+fn parse_emule_ipv4(s: &str) -> Option<[u8; 4]> {
+    let (mut out, mut n) = ([0u8; 4], 0usize);
+    for part in s.split('.') {
+        if n >= 4 || !(1..=3).contains(&part.len()) || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        *out.get_mut(n)? = part.parse::<u8>().ok()?;
+        n += 1;
+    }
+    (n == 4).then_some(out)
+}
+
+fn parse_emule_ip(s: &str) -> Option<IpAddr> {
+    let s = s.trim();
+    if s.contains(':') {
+        parse_ipv6(s).ok().map(IpAddr::V6)
+    } else {
+        parse_emule_ipv4(s).map(IpAddr::V4)
+    }
 }
 
 fn parse_emule_dat(line: &str) -> Option<Range> {
-    let (a_s, rest) = line.split_once(" - ")?;
-    let (b_s, _) = rest.split_once(" , ")?;
+    let (a_s, rest) = line.split_once('-')?;
+    let (b_s, _) = rest.split_once(',')?;
     Some(Range {
-        first: parse_ip(a_s).ok()?,
-        second: parse_ip(b_s).ok()?,
+        first: parse_emule_ip(a_s)?,
+        second: parse_emule_ip(b_s)?,
     })
 }
 
@@ -127,8 +167,12 @@ fn parse_cidr(line: &str) -> Option<Range> {
 }
 
 pub fn parse_text_line(line: &str) -> Option<Range> {
-    let mut r = parse_peerguardian(line)
-        .or_else(|| parse_emule_dat(line))
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') {
+        return None;
+    }
+    let mut r = parse_emule_dat(line)
+        .or_else(|| parse_peerguardian(line))
         .or_else(|| parse_cidr(line))?;
     let same = matches!(
         (r.first, r.second),
@@ -141,6 +185,11 @@ pub fn parse_text_line(line: &str) -> Option<Range> {
         core::mem::swap(&mut r.first, &mut r.second);
     }
     Some(r)
+}
+
+pub fn parse_text_line_bytes(line: &[u8]) -> Option<Range> {
+    let text = String::from_utf8_lossy(line);
+    parse_text_line(&text)
 }
 
 pub fn merge_ranges(ranges: &mut Vec<Range>) {
@@ -163,7 +212,34 @@ pub fn merge_ranges(ranges: &mut Vec<Range>) {
 }
 
 pub fn parse_text(input: &str) -> Vec<Range> {
-    let mut ranges: Vec<Range> = input.lines().filter_map(parse_text_line).collect();
+    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
+    let mut ranges = Vec::new();
+    let mut next_merge = MERGE_CHUNK;
+    for range in input.lines().filter_map(parse_text_line) {
+        ranges.push(range);
+        if ranges.len() >= next_merge {
+            merge_ranges(&mut ranges);
+            next_merge = ranges.len().saturating_add(MERGE_CHUNK);
+        }
+    }
+    merge_ranges(&mut ranges);
+    ranges
+}
+
+pub fn parse_text_bytes(input: &[u8]) -> Vec<Range> {
+    let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
+    let mut ranges = Vec::new();
+    let mut next_merge = MERGE_CHUNK;
+    for range in input
+        .split(|&b| b == b'\n')
+        .filter_map(parse_text_line_bytes)
+    {
+        ranges.push(range);
+        if ranges.len() >= next_merge {
+            merge_ranges(&mut ranges);
+            next_merge = ranges.len().saturating_add(MERGE_CHUNK);
+        }
+    }
     merge_ranges(&mut ranges);
     ranges
 }
@@ -180,101 +256,4 @@ pub fn lookup(ranges: &[Range], addr: IpAddr) -> bool {
             }
         })
         .is_ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn v4(a: u8, b: u8, c: u8, d: u8) -> IpAddr {
-        IpAddr::V4([a, b, c, d])
-    }
-
-    #[test]
-    fn v3_roundtrip_and_errors() {
-        assert_eq!(
-            parse_v3(b"short"),
-            Err(CodecError::Truncated("blocklist v3 header"))
-        );
-        assert!(matches!(parse_v3(&[b'x'; 29]), Err(CodecError::Invalid(_))));
-        let bad_len = [BIN_V3_PREFIX, &[0]].concat();
-        assert!(matches!(parse_v3(&bad_len), Err(CodecError::Invalid(_))));
-        let rs = [
-            Range {
-                first: v4(1, 2, 3, 4),
-                second: v4(1, 2, 3, 9),
-            },
-            Range {
-                first: IpAddr::V6([1; 16]),
-                second: IpAddr::V6([2; 16]),
-            },
-        ];
-        let mut bin = encode_v3(&rs);
-        if let Some(p) = bin.get_mut(BIN_V3_PREFIX.len() + 1) {
-            *p = 0xff;
-        }
-        assert_eq!(parse_v3(&bin), Ok(rs.to_vec()));
-        if let Some(s) = bin.get_mut(BIN_V3_PREFIX.len()) {
-            *s = 2;
-        }
-        assert!(matches!(parse_v3(&bin), Err(CodecError::Invalid(_))));
-    }
-
-    #[test]
-    fn text_merge_and_lookup() {
-        assert_eq!(parse_text_line("10.0.0.1"), None);
-        assert_eq!(parse_text_line("bad:10.0.0.1-::1"), None);
-        assert_eq!(parse_text_line("10.0.0.1/33"), None);
-        assert_eq!(
-            parse_text_line("0.0.0.0/0"),
-            Some(Range {
-                first: v4(0, 0, 0, 0),
-                second: v4(255, 255, 255, 255)
-            })
-        );
-        assert_eq!(
-            parse_text_line("::/0"),
-            Some(Range {
-                first: IpAddr::V6([0; 16]),
-                second: IpAddr::V6([0xff; 16])
-            })
-        );
-        let rs = parse_text(
-            "# c\npg:10.0.0.10-10.0.0.5\n10.0.0.1 - 10.0.0.3 , 1 , e\n10.0.0.4 - 10.0.0.6 , 1 , s\n192.168.1.5/24\n2001:db8::/126\n",
-        );
-        assert_eq!(rs.len(), 4);
-        assert!(
-            lookup(&rs, v4(10, 0, 0, 3))
-                && lookup(&rs, v4(10, 0, 0, 4))
-                && lookup(&rs, v4(10, 0, 0, 10))
-        );
-        assert!(!lookup(&rs, v4(10, 0, 0, 11)) && lookup(&rs, v4(192, 168, 1, 255)));
-        assert!(lookup(
-            &rs,
-            IpAddr::V6([0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3])
-        ));
-        assert!(!lookup(
-            &rs,
-            IpAddr::V6([0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4])
-        ));
-    }
-
-    #[test]
-    fn merge_ranges_compacts_capacity() {
-        let mut ranges: Vec<Range> = (0u32..10_000)
-            .map(|i| Range {
-                first: IpAddr::V4((0x0a00_0000 + i).to_be_bytes()),
-                second: IpAddr::V4((0x0a00_0000 + i + 2).to_be_bytes()),
-            })
-            .collect();
-        merge_ranges(&mut ranges);
-        assert_eq!(
-            ranges,
-            vec![Range {
-                first: IpAddr::V4(0x0a00_0000u32.to_be_bytes()),
-                second: IpAddr::V4((0x0a00_0000u32 + 10_001).to_be_bytes()),
-            }]
-        );
-        assert!(ranges.capacity() < 128);
-    }
 }

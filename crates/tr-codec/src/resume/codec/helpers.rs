@@ -1,5 +1,4 @@
 use core::ops::Range;
-use std::collections::BTreeSet;
 
 use super::state::ProgressAcc;
 use crate::bencode::BencEvent;
@@ -129,8 +128,18 @@ pub(super) fn end_list<T: Clone>(
     }
 }
 pub(super) fn end_files_list(v: &mut Vec<String>, sh: Option<ResumeShape<'_>>, ld: &mut u64) {
-    let mut seen = BTreeSet::new();
-    if realign(v, sh, String::new()) && v.iter().all(|s| s.is_empty() || seen.insert(s.as_str())) {
+    let valid = realign(v, sh, String::new())
+        && v.iter().all(|s| {
+            s.is_empty()
+                || (!s.contains('\0')
+                    && s.len() <= crate::metainfo::MAX_PATH_BYTES
+                    && crate::metainfo::is_subpath_sanitized(s, true))
+        })
+        && crate::metainfo::ensure_unique_str_paths(
+            v.iter().filter(|s| !s.is_empty()).map(String::as_str),
+        )
+        .is_ok();
+    if valid {
         *ld |= F::FILENAMES;
     } else {
         v.clear();
@@ -190,4 +199,44 @@ pub(super) fn finish_progress(
     r.blocks = raw_to_bf(sh.map(|s| s.block_count as usize), blk_bytes, has_blk)?;
     r.fields_loaded |= F::PROGRESS;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shape(file_sizes: &[u64]) -> ResumeShape<'_> {
+        ResumeShape {
+            file_sizes,
+            piece_count: 1,
+            block_count: 1,
+        }
+    }
+
+    #[test]
+    fn end_files_list_rejects_aliases_case_dups_prefixes_and_escapes() {
+        let cases: &[(&[&str], &[u64])] = &[
+            (&["a//b", "a/c"], &[1, 1]),
+            (&["Foo.txt", "foo.txt"], &[1, 1]),
+            (&["a", "a/b"], &[1, 1]),
+            (&["a/b", "A"], &[1, 1]),
+            (&["/abs/path", "ok"], &[1, 1]),
+            (&["trail/", "ok"], &[1, 1]),
+            (&["../escape", "ok"], &[1, 1]),
+            (&["a/./b", "ok"], &[1, 1]),
+            (&["a\0b", "ok"], &[1, 1]),
+        ];
+        for &(names, sizes) in cases {
+            let mut v: Vec<String> = names.iter().map(|&s| s.to_owned()).collect();
+            let mut ld = 0u64;
+            end_files_list(&mut v, Some(shape(sizes)), &mut ld);
+            assert!(v.is_empty() && ld == 0, "should reject {names:?}");
+        }
+
+        let mut ok = vec!["root/renamed".into(), String::new(), "root/other".into()];
+        let mut ld = 0u64;
+        end_files_list(&mut ok, Some(shape(&[1, 0, 1, 1])), &mut ld);
+        assert_eq!(ok, ["root/renamed", "", "", "root/other"]);
+        assert_eq!(ld, F::FILENAMES);
+    }
 }

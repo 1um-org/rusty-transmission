@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const JSONRPC_VERSION: &str = "2.0";
 pub const RPC_VERSION: u16 = 19;
 pub const RPC_VERSION_MIN: u16 = 14;
 pub const RPC_VERSION_SEMVER: &str = "6.0.1";
@@ -59,16 +58,6 @@ define_error_codes! {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct JsonRpcRequest {
-    pub jsonrpc: String,
-    pub method: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub params: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<Value>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcErrorData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_string: Option<String>,
@@ -82,16 +71,6 @@ pub struct JsonRpcErrorObj {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<JsonRpcErrorData>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct JsonRpcResponse {
-    pub jsonrpc: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<JsonRpcErrorObj>,
-    pub id: Value,
 }
 
 pub fn is_valid_id(val: &Value) -> bool {

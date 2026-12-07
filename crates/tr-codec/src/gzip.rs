@@ -120,7 +120,12 @@ fn header_end(body: &[u8]) -> Result<usize, CodecError> {
     Ok(pos)
 }
 
-pub fn decode_capped(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, CodecError> {
+fn decode_member(
+    input: &[u8],
+    decomp: &mut DecompressorOxide,
+    out: &mut Vec<u8>,
+    max_bytes: usize,
+) -> Result<usize, CodecError> {
     if input.len() < 18 {
         return Err(inv("truncated gzip stream"));
     }
@@ -133,35 +138,41 @@ pub fn decode_capped(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, CodecErr
         .get(pos..end_before_footer)
         .ok_or_else(|| inv("truncated gzip deflate"))?;
 
-    let mut decomp = Box::<DecompressorOxide>::default();
-    let mut out = if max_bytes == 0 {
-        Vec::new()
+    decomp.init();
+    let base = out.len();
+    let rem_cap = max_bytes.saturating_sub(base);
+    let init_extra = if rem_cap == 0 {
+        0
     } else {
-        vec![0u8; deflate_slice.len().saturating_mul(2).max(64).min(max_bytes)]
+        deflate_slice.len().saturating_mul(2).max(64).min(rem_cap)
     };
-    let (mut in_pos, mut out_pos) = (0usize, 0usize);
+    out.resize(base.saturating_add(init_extra), 0);
+
+    let (mut in_pos, mut local_out) = (0usize, 0usize);
     loop {
         let in_slice = deflate_slice.get(in_pos..).unwrap_or(&[]);
+        let out_slice = out.get_mut(base..).unwrap_or(&mut []);
         let (status, in_consumed, out_consumed) = decompress(
-            &mut decomp,
+            decomp,
             in_slice,
-            &mut out,
-            out_pos,
+            out_slice,
+            local_out,
             inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
         );
-        in_pos += in_consumed;
-        out_pos += out_consumed;
+        in_pos = in_pos.saturating_add(in_consumed);
+        local_out = local_out.saturating_add(out_consumed);
         match status {
             TINFLStatus::Done => {
-                out.truncate(out_pos);
+                out.truncate(base.saturating_add(local_out));
                 break;
             }
             TINFLStatus::HasMoreOutput => {
-                if out.len() >= max_bytes {
+                let cur_extra = out.len().saturating_sub(base);
+                if cur_extra >= rem_cap {
                     return Err(CodecError::TooLarge { max: max_bytes });
                 }
-                let next_len = out.len().saturating_mul(2).min(max_bytes);
-                out.resize(next_len, 0);
+                let next_extra = cur_extra.saturating_mul(2).max(64).min(rem_cap);
+                out.resize(base.saturating_add(next_extra), 0);
             }
             _ => return Err(inv("invalid gzip deflate stream")),
         }
@@ -177,10 +188,27 @@ pub fn decode_capped(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, CodecErr
     else {
         return Err(inv("truncated gzip footer"));
     };
+    let member_out = out.get(base..).unwrap_or(&[]);
     let footer_crc32 = u32::from_le_bytes([c0, c1, c2, c3]);
     let footer_isize = u32::from_le_bytes([s0, s1, s2, s3]);
-    if crc32_ieee(&out) != footer_crc32 || (out.len() as u32) != footer_isize {
+    if crc32_ieee(member_out) != footer_crc32 || (member_out.len() as u32) != footer_isize {
         return Err(inv("gzip footer mismatch"));
+    }
+    Ok(footer_end)
+}
+
+pub fn decode_capped(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, CodecError> {
+    let mut decomp = Box::<DecompressorOxide>::default();
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+    loop {
+        let slice = input.get(offset..).unwrap_or(&[]);
+        let consumed = decode_member(slice, &mut decomp, &mut out, max_bytes)?;
+        offset = offset.saturating_add(consumed);
+        match input.get(offset..) {
+            Some([0x1F, 0x8B, ..]) => continue,
+            _ => break,
+        }
     }
     Ok(out)
 }

@@ -9,7 +9,9 @@ use tr_codec::psl::{
 use tr_codec::tzif::LocalZone;
 use tr_codec::tzif_posix::PosixTz;
 use tr_codec::upnp_xml::{parse_igd, parse_soap_reply, MAX_URL_LEN};
-use tr_codec::url::{is_valid, is_valid_tracker, percent_decode, percent_encode, Url};
+use tr_codec::url::{
+    is_valid, is_valid_tracker, percent_decode, percent_encode, tracker_log_name, Url,
+};
 use tr_codec::wildmat;
 
 #[derive(Arbitrary)]
@@ -134,6 +136,7 @@ fn check_url(port: u16, ipv6: bool, data: &[u8], run_psl: bool) {
         let Ok(url) = Url::parse_tracker(&text) else {
             std::process::abort();
         };
+        let _ = std::hint::black_box(tracker_log_name(&text));
         require(is_valid_tracker(&text));
         require(Url::parse(&url.full) == Ok(url.clone()));
         require(url.host == host && url.port == port && url.path == "/announce");
@@ -153,23 +156,26 @@ fn check_raw(bytes: &[u8], run_psl: bool) {
         ));
     }
     let text = String::from_utf8_lossy(short);
+    let url_slice = short.get(1..).unwrap_or_default();
+    let url_text = String::from_utf8_lossy(url_slice);
     let _ = std::hint::black_box(LocalZone::from_tzif(bytes));
     let _ = std::hint::black_box(PosixTz::parse(&text));
     const FIXTURE: &str = "fixture\n*.fixture\n!city.fixture\n";
     let _ = std::hint::black_box(is_public_suffix_from_list(&text, FIXTURE));
     let _ = std::hint::black_box(registrable_domain_from_list(&text, FIXTURE));
+    let _ = std::hint::black_box(Url::parse(&url_text));
+    let _ = std::hint::black_box(tracker_log_name(&url_text));
 
     let xml = String::from_utf8_lossy(bytes);
     let _ = std::hint::black_box(parse_igd(xml.as_bytes()));
     let _ = std::hint::black_box(parse_soap_reply(xml.as_bytes()));
 
     if run_psl {
-        let _ = std::hint::black_box(is_public_suffix(&text));
-        let _ = std::hint::black_box(registrable_domain(&text));
-        let _ = std::hint::black_box(Url::parse(&text));
-        let _ = std::hint::black_box(Url::parse_tracker(&text));
-        let _ = std::hint::black_box(is_valid(&text));
-        let _ = std::hint::black_box(is_valid_tracker(&text));
+        let _ = std::hint::black_box(is_public_suffix(&url_text));
+        let _ = std::hint::black_box(registrable_domain(&url_text));
+        let _ = std::hint::black_box(Url::parse_tracker(&url_text));
+        let _ = std::hint::black_box(is_valid(&url_text));
+        let _ = std::hint::black_box(is_valid_tracker(&url_text));
     }
 }
 
