@@ -19,6 +19,7 @@ use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
+use crate::net::http_pool::KeepAlive;
 use crate::net::ip_cache::IpCache;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
 use crate::peer::utp::Mux;
@@ -227,10 +228,18 @@ pub async fn run_webseed_batch(
         cookies,
         now_unix,
     };
+    let mut idle = KeepAlive::default();
     let mut out = Vec::new();
     for &(idx, req) in &task.blocks {
         let data = match fetcher
-            .fetch_block_accounted(task.geometry, &task.layout, &task.files, req, charged_bytes)
+            .fetch_block_accounted_keepalive(
+                &mut idle,
+                task.geometry,
+                &task.layout,
+                &task.files,
+                req,
+                charged_bytes,
+            )
             .await
         {
             Ok(data) => data,

@@ -1,7 +1,8 @@
 //! Incremental SHA-1 verify cursor reading `1..=4 MiB` spans through a reusable FD cache.
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nix::fcntl::OFlag;
@@ -34,21 +35,45 @@ pub struct VerifyTarget {
 impl VerifyTarget {
     /// True when every wanted zero-byte file already exists on disk.
     pub fn all_wanted_empty_exist(&self, wanted: impl Fn(usize) -> bool) -> bool {
-        self.file_paths.iter().enumerate().all(|(idx, path)| {
-            let empty = self
-                .file_pieces
-                .byte_span_for_file(idx)
-                .is_some_and(|span| span.begin == span.end);
-            !(empty && wanted(idx))
-                || matches!(
-                    self.root.open_file(
-                        path,
-                        FileOpenOptions::new(OFlag::O_RDONLY, 0),
-                        self.profile
-                    ),
-                    Ok((file, _)) if file.metadata().ok().map(|m| m.len()) == Some(0)
-                )
-        })
+        self.file_paths
+            .iter()
+            .enumerate()
+            .all(|(idx, path)| !self.is_missing_wanted_empty(idx, path, &wanted))
+    }
+
+    /// Pieces spanned by any wanted zero-byte file missing or non-empty on disk.
+    pub fn missing_wanted_empty_pieces(&self, wanted: impl Fn(usize) -> bool) -> BTreeSet<u32> {
+        let mut bad = BTreeSet::new();
+        for (idx, path) in self.file_paths.iter().enumerate() {
+            if self.is_missing_wanted_empty(idx, path, &wanted)
+                && let Some(span) = self.file_pieces.piece_span_for_file(idx)
+            {
+                bad.extend(span.begin..span.end);
+            }
+        }
+        bad
+    }
+
+    fn is_missing_wanted_empty(
+        &self,
+        idx: usize,
+        path: &Path,
+        wanted: &impl Fn(usize) -> bool,
+    ) -> bool {
+        let empty = self
+            .file_pieces
+            .byte_span_for_file(idx)
+            .is_some_and(|span| span.begin == span.end);
+        empty
+            && wanted(idx)
+            && !matches!(
+                self.root.open_file(
+                    path,
+                    FileOpenOptions::new(OFlag::O_RDONLY, 0),
+                    self.profile,
+                ),
+                Ok((file, _)) if file.metadata().ok().map(|m| m.len()) == Some(0)
+            )
     }
 }
 
@@ -72,12 +97,20 @@ pub struct VerifyCursor {
     piece_pos: u32,
     global_offset: u64,
     piece_bad: bool,
+    missing_empty_pieces: BTreeSet<u32>,
     hasher: Sha1Hasher,
 }
 
 impl VerifyCursor {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_bad_pieces(missing_empty_pieces: BTreeSet<u32>) -> Self {
+        Self {
+            missing_empty_pieces,
+            ..Self::default()
+        }
     }
 
     pub fn progress(&self, tgt: &VerifyTarget) -> f64 {
@@ -132,7 +165,9 @@ impl VerifyCursor {
             return VerifyStep::Chunk(self.piece);
         }
         let digest = std::mem::take(&mut self.hasher).finalize();
-        let passed = !self.piece_bad && tgt.piece_hashes.get(self.piece as usize) == Some(&digest);
+        let passed = !self.piece_bad
+            && !self.missing_empty_pieces.contains(&self.piece)
+            && tgt.piece_hashes.get(self.piece as usize) == Some(&digest);
         self.piece_bad = false;
         let checked = self.piece;
         self.piece = self.piece.saturating_add(1);

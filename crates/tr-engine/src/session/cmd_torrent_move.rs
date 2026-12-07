@@ -53,7 +53,7 @@ impl TorrentCommands<'_> {
         let target = location(args)?;
         let now = self.seams.clock.now_unix();
         let ids = select_ids(self.state, &parse_ids(args.get("ids")), now);
-        self.ensure_idle(&ids)?;
+        self.ensure_not_busy(&ids)?;
         let mut work = Vec::new();
         let config_dir = self.state.dirs.config.try_clone()?;
         let preallocation = match settings::number(&self.config.raw_settings, "preallocation", 1) {
@@ -213,6 +213,7 @@ impl TorrentCommands<'_> {
                     (Err(error), Vec::new())
                 }
             };
+            let was_verifying = ticket.previous == TorrentState::Verifying;
             let completion = MoveCompletion {
                 previous: ticket.previous,
                 journal: ticket.journal,
@@ -230,6 +231,11 @@ impl TorrentCommands<'_> {
                         && !stamps.is_empty()
                     {
                         crate::torrent::state::apply_file_stamps(entry, &stamps);
+                    }
+                    if was_verifying
+                        && let Err(error) = self.state.torrents.request_verify(ticket.id, now)
+                    {
+                        log::warn!("resume verify after relocation: {error}");
                     }
                     changed.push(ticket.id);
                 }

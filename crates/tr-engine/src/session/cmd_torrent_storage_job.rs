@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use bytes::Bytes;
 use nix::unistd::{UnlinkatFlags, unlinkat};
 use tr_codec::geometry::BlockInfo;
-use tr_codec::metainfo::TorrentMetainfo;
+use tr_codec::metainfo::{TorrentMetainfo, is_subpath_sanitized};
 use tr_codec::resume::resume_filename;
 
 use crate::disk::ConfinedDir;
@@ -49,10 +49,34 @@ impl RemovalWork {
         } else if !self.blocks.is_empty() {
             flush_blocks(&self.snapshot, &self.blocks, config)?;
         }
-        let name = self.snapshot.store_filename();
         let hash = self.snapshot.torrent.info_hash;
-        unlink_if_exists(&dirs.torrents, Path::new(&name))?;
-        unlink_if_exists(&dirs.resume, Path::new(&resume_filename(&hash)))
+        let hex = hash.to_hex();
+        let prefix = hex.get(..16).unwrap_or(&hex);
+        unlink_if_exists(&dirs.torrents, Path::new(&format!("{hex}.torrent")))?;
+        unlink_if_exists(&dirs.torrents, Path::new(&format!("{hex}.magnet")))?;
+        unlink_if_exists(&dirs.resume, Path::new(&resume_filename(&hash)))?;
+        let meta = self.snapshot.torrent.metainfo.as_ref();
+        let meta_name = meta.map(|m| m.name.as_str());
+        let resume_name = self
+            .snapshot
+            .resume
+            .name
+            .as_deref()
+            .filter(|r| Some(*r) != meta_name);
+        for legacy in [meta_name, resume_name].into_iter().flatten() {
+            let targets = [
+                (&dirs.torrents, "torrent"),
+                (&dirs.torrents, "magnet"),
+                (&dirs.resume, "resume"),
+            ];
+            for (dir, ext) in targets {
+                if let Some(file) = legacy_file(legacy, prefix, ext) {
+                    unlink_if_exists(dir, Path::new(&file))?;
+                }
+            }
+        }
+        dirs.torrents.sync_dir()?;
+        dirs.resume.sync_dir()
     }
 }
 
@@ -60,6 +84,7 @@ pub(super) fn snapshot(entry: &TorrentEntry) -> TorrentEntry {
     let t = &entry.torrent;
     let mut torrent = Torrent::from_magnet(t.id, t.info_hash);
     torrent.metainfo = t.metainfo.as_ref().map(|meta| TorrentMetainfo {
+        name: meta.name.clone(),
         files: meta.files.clone(),
         ..TorrentMetainfo::default()
     });
@@ -112,22 +137,8 @@ fn flush_blocks(
         .map_err(command_error)?
         .ok_or_else(|| invalid("missing torrent data directory"))?;
     validate_storage(config, &base)?;
-    let root = match ConfinedDir::open_root(&base, profile) {
-        Ok(root) => root,
-        Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
-            let root = Path::new("/");
-            let relative = base
-                .strip_prefix(root)
-                .map_err(|_| EngineError::PathEscape(base.clone()))?;
-            ConfinedDir::open_root(root, profile)?.create_subdir_all(relative, profile)?
-        }
-        Err(error) => return Err(error),
-    };
-    let count = entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .map_or(0, |meta| meta.files.len());
+    let root = crate::session::init::open_or_create_root(&base, profile)?;
+    let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
     let partial = settings::flag(&config.raw_settings, "rename_partial_files", true);
     let paths = file_paths(entry, &root, count, partial, profile)?;
     let pieces = entry
@@ -190,11 +201,7 @@ fn file_paths(
 
 fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), EngineError> {
     let profile = config.profile;
-    let count = entry
-        .torrent
-        .metainfo
-        .as_ref()
-        .map_or(0, |meta| meta.files.len());
+    let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
     // Open one parent directory at a time so large torrents cannot exhaust descriptors.
     for index in 0..count {
         let Some((base, path)) = find_torrent_file(entry, index, profile).map_err(command_error)?
@@ -246,6 +253,18 @@ fn prune_parents(profile: PrivacyProfile, base: &Path, parent: &Path) {
     }
 }
 
+fn legacy_file(name: &str, prefix: &str, ext: &str) -> Option<String> {
+    let bad = name.is_empty()
+        || name.contains(['/', '\0'])
+        || matches!(name, "." | "..")
+        || !is_subpath_sanitized(name, true);
+    if bad {
+        return None;
+    }
+    let out = format!("{name}.{prefix}.{ext}");
+    (out.len() <= 255).then_some(out)
+}
+
 fn unlink_if_exists(dir: &ConfinedDir, name: &Path) -> Result<(), EngineError> {
     match dir.unlink(name) {
         Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -257,14 +276,11 @@ fn validate_entry_locations(
     entry: &TorrentEntry,
     config: &EngineConfig,
 ) -> Result<(), EngineError> {
-    for text in [
+    let dirs = [
         entry.resume.download_dir.as_deref(),
         entry.resume.incomplete_dir.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|text| !text.is_empty())
-    {
+    ];
+    for text in dirs.into_iter().flatten().filter(|t| !t.is_empty()) {
         validate_storage(config, Path::new(text))?;
     }
     Ok(())

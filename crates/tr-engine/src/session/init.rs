@@ -13,7 +13,7 @@ use tr_codec::gzip::MAX_BLOCKLIST_BODY;
 use tr_codec::json::Value;
 use tr_codec::json::state_files::parse_settings;
 use tr_codec::metainfo::MagnetMetainfo;
-use tr_codec::{CodecError, InfoHash, IpAddr as CodecIp};
+use tr_codec::{CodecError, InfoHash};
 
 use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::Blocklist;
@@ -31,7 +31,9 @@ use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
 
 #[path = "init_layout.rs"]
 mod init_layout;
-pub(in crate::session) use init_layout::{ReadyLayout, open_layout_checked, resolve_layout};
+pub(in crate::session) use init_layout::{
+    ReadyLayout, open_layout_checked, open_or_create_root, resolve_layout,
+};
 #[path = "init_torrents.rs"]
 pub(super) mod init_torrents;
 
@@ -216,15 +218,11 @@ pub(super) fn load_blocklist(
         if let Some(bytes) = bytes {
             let mut part = Blocklist::new(enabled);
             if part.reload(&bytes).is_ok() {
-                for r in part.ranges() {
-                    if let (CodecIp::V4(a), CodecIp::V4(b)) = (&r.first, &r.second) {
-                        ranges.push((std::net::Ipv4Addr::from(*a), std::net::Ipv4Addr::from(*b)));
-                    }
-                }
+                ranges.extend(part.ranges().iter().copied());
             }
         }
     }
-    Ok(Blocklist::from_merged_ranges(enabled, ranges))
+    Ok(Blocklist::from_codec_ranges(enabled, ranges))
 }
 
 fn names(dir: &ConfinedDir) -> Result<Vec<PathBuf>, EngineError> {

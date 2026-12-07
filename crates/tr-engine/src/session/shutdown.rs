@@ -13,7 +13,9 @@ use tr_codec::resume::{encode, resume_filename};
 use tr_codec::{InfoHash, Style};
 
 use crate::discovery::{dht::DhtHandle, portmap::Portmap};
-use crate::disk::lock::{ConfigLock, sync_files_and_dir, write_state_atomic, write_state_nosync};
+use crate::disk::lock::{
+    ConfigLock, sync_files_and_dir, write_state_atomic, write_state_sync_file,
+};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, DiskJobKind};
 use crate::error::EngineError;
@@ -246,7 +248,7 @@ fn save_session(
     let mut saved = Saved::default();
     for (_, id) in order {
         if StdInstant::now() >= deadline {
-            return saved;
+            break;
         }
         if state.torrents.stop(id, now, false).is_ok()
             && let Some(e) = state.torrents.torrents.get_mut(&id)
@@ -255,7 +257,7 @@ fn save_session(
         {
             let payload = encode(&e.snapshot_resume(), style);
             let name = resume_filename(&e.torrent.info_hash);
-            match write_state_nosync(&state.dirs.resume, &name, &payload) {
+            match write_state_sync_file(&state.dirs.resume, &name, &payload) {
                 Ok(()) => {
                     e.flags.clear_dirty(&mut e.torrent);
                     saved.torrents += 1;

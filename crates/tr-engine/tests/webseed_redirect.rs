@@ -1,21 +1,24 @@
 #![forbid(unsafe_code)]
 
-use std::error::Error;
-use std::io;
-use std::time::Duration;
+use std::{error::Error, io, time::Duration};
 
-use http::HeaderMap;
-use http::header::{AUTHORIZATION, REFERER};
+use http::{
+    HeaderMap,
+    header::{AUTHORIZATION, REFERER},
+};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 use tr_codec::{BoundedBody, CodecError};
 use tr_engine::EngineError;
 use tr_engine::net::http_client::HttpClient;
 use tr_engine::net::http_fetch::{ByteRange, FetchOptions, fetch, parse_cookies_txt};
+use tr_engine::net::http_pool::KeepAlive;
 use tr_engine::net::ssrf::{AllowedUrl, MAX_REDIRECTS, SsrfPolicy};
+use tr_engine::peer::{BlockRequest, HttpWebseedFetch, Webseed, WebseedRequest};
 use tr_engine::seams::{EnvMode, PrivacyProfile};
 use tr_engine::spawner::DnsProcPool;
+use tr_engine::torrent::TorrentId;
 
 type TestResult = Result<(), Box<dyn Error>>;
 const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
@@ -23,13 +26,8 @@ const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 fn policy(allow_private: Option<bool>, rpc_port: u16) -> Result<SsrfPolicy, EngineError> {
-    SsrfPolicy::new(
-        COMPAT,
-        allow_private,
-        false,
-        rpc_port,
-        &EnvMode::Fixed(Default::default()),
-    )
+    let env = EnvMode::Fixed(Default::default());
+    SsrfPolicy::new(COMPAT, allow_private, false, rpc_port, &env)
 }
 
 fn client(policy: &SsrfPolicy) -> HttpClient<'_> {
@@ -54,9 +52,7 @@ fn options(url: &str) -> FetchOptions<'_> {
     }
 }
 
-async fn serve(listener: &TcpListener, response: &[u8]) -> io::Result<String> {
-    let (stream, _) = listener.accept().await?;
-    let mut stream = BufReader::new(stream);
+async fn serve_on(stream: &mut BufReader<TcpStream>, response: &[u8]) -> io::Result<String> {
     let mut request = String::new();
     loop {
         let before = request.len();
@@ -68,6 +64,11 @@ async fn serve(listener: &TcpListener, response: &[u8]) -> io::Result<String> {
             return Ok(request.to_ascii_lowercase());
         }
     }
+}
+
+async fn serve(listener: &TcpListener, response: &[u8]) -> io::Result<String> {
+    let (stream, _) = listener.accept().await?;
+    serve_on(&mut BufReader::new(stream), response).await
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -237,5 +238,63 @@ async fn fetch_refuses_a_declared_body_above_sixty_four_mib() -> TestResult {
     assert!(
         matches!(result, Err(EngineError::Codec(CodecError::TooLarge { max })) if max == limit)
     );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn fetch_range_keepalive_reuses_single_connection() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let policy = policy(Some(true), 9091)?;
+    let client = client(&policy);
+    let seed = Webseed::from_url(format!("http://{}/f", listener.local_addr()?))?;
+    let (mut dns, mut idle) = (DnsProcPool::new(2), KeepAlive::default());
+    let mut fetcher = HttpWebseedFetch {
+        seed: &seed,
+        client: &client,
+        dns: &mut dns,
+        profile: COMPAT,
+        cookies: &[],
+        now_unix: 1,
+    };
+    let resp = |r, c, b| {
+        format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {r}/6\r\n\
+             Content-Length: 3\r\n{c}\r\n{b}"
+        )
+    };
+    let server = async {
+        let mut s = BufReader::new(listener.accept().await?.0);
+        let r1 = serve_on(&mut s, resp("0-2", "", "abc").as_bytes()).await?;
+        let r2 = serve_on(
+            &mut s,
+            resp("3-5", "Connection: close\r\n", "def").as_bytes(),
+        )
+        .await?;
+        Ok::<_, io::Error>((r1, r2))
+    };
+    let block = BlockRequest {
+        piece: 0,
+        offset: 0,
+        length: 6,
+    };
+    let req = |file_offset| WebseedRequest {
+        torrent: TorrentId(1),
+        block,
+        file_path: "f",
+        file_offset,
+        length: 3,
+    };
+    let fetch = async {
+        let a = fetcher.fetch_range_keepalive(&mut idle, req(0)).await?;
+        assert_eq!(idle.idle_len(), 1);
+        Ok::<_, EngineError>((a, fetcher.fetch_range_keepalive(&mut idle, req(3)).await?))
+    };
+    let (fetched, reqs) = timeout(TIMEOUT, async { tokio::join!(fetch, server) }).await?;
+    let ((a, b), (r1, r2)) = (fetched?, reqs?);
+    assert_eq!(
+        (a.as_ref(), b.as_ref()),
+        (b"abc".as_slice(), b"def".as_slice())
+    );
+    assert!(r1.contains("\r\nrange: bytes=0-2\r\n") && r2.contains("\r\nrange: bytes=3-5\r\n"));
     Ok(())
 }

@@ -1,24 +1,19 @@
 //! Bound peer sockets and bounded queues on the session ingress path.
 
 use std::collections::BTreeSet;
-use std::future::pending;
 use std::io;
 use std::net::SocketAddr;
-use std::time::Duration;
 
 use bytes::Bytes;
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio::time::Instant;
 use tr_codec::resume::{encode, resume_filename};
 
 use crate::discovery::DhtEvent;
 use crate::disk::lock::{
-    SyncBatchReport, sync_files_and_dir, write_state_atomic, write_state_nosync,
+    SyncBatchReport, sync_files_and_dir, write_state_atomic, write_state_sync_file,
 };
 use crate::error::EngineError;
-use crate::net::IpFamily;
-use crate::net::bind::{BindAddresses, SocketOptions, bind_tcp};
+use crate::net::bind::{BindAddresses, SocketOptions};
 use crate::net::udp_mux::{DualUdpSockets, UdpMux, UdpProtocol, UdpTx};
 use crate::peer::utp::{Mux, UtpCommand, UtpConnectionId, UtpMux, UtpStreamCmd};
 use crate::seams::{EngineSeams, UdpMode};
@@ -29,6 +24,9 @@ use crate::torrent::TorrentId;
 use crate::torrent::queue::QUEUE_FILENAME;
 use crate::torrent::state::TorrentEntry;
 
+#[path = "listeners_bind.rs"]
+mod listeners_bind;
+pub use listeners_bind::{AcceptedPeer, TcpPeerListeners};
 #[path = "listeners_mask.rs"]
 mod listeners_mask;
 pub(in crate::session) use listeners_mask::masked_resume;
@@ -39,98 +37,6 @@ pub use listeners_pending::{
 };
 
 pub const INGRESS_CAPACITY: usize = 256;
-const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
-
-pub struct TcpPeerListeners {
-    v4: Option<TcpListener>,
-    v6: Option<TcpListener>,
-}
-
-impl TcpPeerListeners {
-    pub fn bind(
-        addresses: BindAddresses,
-        port: u16,
-        options: SocketOptions,
-    ) -> Result<Self, EngineError> {
-        let v4 = addresses
-            .addr(IpFamily::V4, port)
-            .map(|addr| bind_tcp(addr, options, 64))
-            .transpose()?;
-        let port = match &v4 {
-            Some(listener) => listener.local_addr()?.port(),
-            None => port,
-        };
-        let v6 = addresses
-            .addr(IpFamily::V6, port)
-            .map(|addr| bind_tcp(addr, options, 64))
-            .transpose()?;
-        Ok(Self { v4, v6 })
-    }
-
-    pub fn local_addr(&self, family: IpFamily) -> io::Result<Option<SocketAddr>> {
-        match family {
-            IpFamily::V4 => self.v4.as_ref().map(TcpListener::local_addr).transpose(),
-            IpFamily::V6 => self.v6.as_ref().map(TcpListener::local_addr).transpose(),
-        }
-    }
-
-    /// Send accepted sockets to the actor without letting it poll a listener.
-    pub fn start(
-        self,
-        tasks: &mut ReactorTasks<Result<(), EngineError>>,
-    ) -> Result<mpsc::Receiver<AcceptedPeer>, EngineError> {
-        let (sender, receiver) = mpsc::channel(PENDING_HANDSHAKE_CAPACITY);
-        tasks
-            .spawn(async move {
-                loop {
-                    let accepted = tokio::select! {
-                        result = self.accept() => result,
-                        () = sender.closed() => return Ok(()),
-                    };
-                    let (stream, remote) = match accepted {
-                        Ok(pair) => pair,
-                        Err(error) => {
-                            // EMFILE/ENFILE and other transient errors: back off, keep listening.
-                            log::warn!("TCP accept failed: {error}");
-                            tokio::select! {
-                                () = tokio::time::sleep(ACCEPT_BACKOFF) => {}
-                                () = sender.closed() => return Ok(()),
-                            }
-                            continue;
-                        }
-                    };
-                    let peer = AcceptedPeer {
-                        stream,
-                        remote,
-                        expires: Instant::now() + HANDSHAKE_TIMEOUT,
-                    };
-                    let _ = sender.try_send(peer);
-                }
-            })
-            .map_err(io::Error::other)?;
-        Ok(receiver)
-    }
-
-    pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        tokio::select! {
-            result = accept_on(&self.v4) => result,
-            result = accept_on(&self.v6) => result,
-        }
-    }
-}
-
-async fn accept_on(listener: &Option<TcpListener>) -> io::Result<(TcpStream, SocketAddr)> {
-    match listener {
-        Some(listener) => listener.accept().await,
-        None => pending().await,
-    }
-}
-
-pub struct AcceptedPeer {
-    pub stream: TcpStream,
-    pub remote: SocketAddr,
-    pub expires: Instant,
-}
 
 #[derive(Debug)]
 pub enum UdpIngress {
@@ -147,6 +53,15 @@ pub struct UdpIngressReceiver {
     pub packets: mpsc::Receiver<UdpIngress>,
 }
 
+pub fn start_bound_udp(
+    sockets: DualUdpSockets,
+    tasks: &mut ReactorTasks<Result<(), EngineError>>,
+) -> Result<UdpIngressReceiver, EngineError> {
+    let (sender, packets) = mpsc::channel(INGRESS_CAPACITY);
+    let tx = sockets.start(Ingress(sender), tasks)?;
+    Ok(UdpIngressReceiver { tx, packets })
+}
+
 pub fn start_udp(
     addresses: BindAddresses,
     port: u16,
@@ -155,9 +70,7 @@ pub fn start_udp(
     tasks: &mut ReactorTasks<Result<(), EngineError>>,
 ) -> Result<UdpIngressReceiver, EngineError> {
     let sockets = DualUdpSockets::bind(addresses, port, options, mode)?;
-    let (sender, packets) = mpsc::channel(INGRESS_CAPACITY);
-    let tx = sockets.start(Ingress(sender), tasks)?;
-    Ok(UdpIngressReceiver { tx, packets })
+    start_bound_udp(sockets, tasks)
 }
 
 pub fn dht_event_channel() -> (mpsc::Sender<DhtEvent>, mpsc::Receiver<DhtEvent>) {
@@ -226,6 +139,7 @@ pub(super) fn prepare_snapshot(
     let (mut resume, mut written) = (Vec::new(), Vec::new());
     for (&id, e) in &state.torrents.torrents {
         if (e.flags.dirty_resume || e.torrent.dirty)
+            && !e.flags.is_deleting
             && !state.preserve_resume.contains(&e.torrent.info_hash)
         {
             let bytes = encode(&masked_resume(e, id, &state.cache, in_flight), style);
@@ -246,7 +160,7 @@ pub(super) fn prepare_snapshot(
             write_state_atomic(&config, "stats.json", stats.as_bytes(), false)?;
             if !resume.is_empty() {
                 for (name, bytes) in resume {
-                    write_state_nosync(&resumes, &name, &bytes)?;
+                    write_state_sync_file(&resumes, &name, &bytes)?;
                 }
                 resumes.sync_dir()?;
             }

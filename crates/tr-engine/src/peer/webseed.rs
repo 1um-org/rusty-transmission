@@ -15,7 +15,10 @@ use tr_codec::url::percent_encode;
 use crate::error::EngineError;
 use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{ByteRange, CookieEntry, FetchOptions, fetch_kind};
+use crate::net::http_fetch::{
+    ByteRange, CookieEntry, FetchOptions, fetch_kind, fetch_kind_keepalive,
+};
+use crate::net::http_pool::KeepAlive;
 use crate::net::ssrf::AllowedUrl;
 use crate::seams::PrivacyProfile;
 use crate::spawner::DnsProcPool;
@@ -176,7 +179,8 @@ impl WebseedSource for HttpWebseedFetch<'_, '_> {
             return Err(invalid("webseed range must fit its block"));
         }
         let mut transferred = 0;
-        within_timeout(self.get_range(
+        within_timeout(self.get_range_with(
+            None,
             request.file_path,
             request.file_offset,
             request.length,
@@ -188,8 +192,30 @@ impl WebseedSource for HttpWebseedFetch<'_, '_> {
 }
 
 impl HttpWebseedFetch<'_, '_> {
-    async fn get_range(
+    /// Like `WebseedSource::fetch_range`, reusing idle HTTP/1.1 connections from `idle`.
+    pub async fn fetch_range_keepalive(
         &mut self,
+        idle: &mut KeepAlive,
+        request: WebseedRequest<'_>,
+    ) -> Result<Bytes, EngineError> {
+        if request.length == 0 || request.length > request.block.length {
+            return Err(invalid("webseed range must fit its block"));
+        }
+        let mut transferred = 0;
+        within_timeout(self.get_range_with(
+            Some(idle),
+            request.file_path,
+            request.file_offset,
+            request.length,
+            false,
+            &mut transferred,
+        ))
+        .await
+    }
+
+    async fn get_range_with(
+        &mut self,
+        idle: Option<&mut KeepAlive>,
         path: &str,
         start: u64,
         length: u32,
@@ -208,20 +234,21 @@ impl HttpWebseedFetch<'_, '_> {
         };
         let before = *transferred;
         *transferred = before.saturating_add(u64::from(length));
-        let response = fetch_kind(
-            self.client,
-            self.dns,
-            FetchOptions {
-                url: &url,
-                headers: HeaderMap::new(),
-                range: Some(range),
-                cookies: self.cookies,
-                profile: self.profile,
-                now_unix: self.now_unix,
-            },
-            ResponseKind::Webseed,
-        )
-        .await?;
+        let options = FetchOptions {
+            url: &url,
+            headers: HeaderMap::new(),
+            range: Some(range),
+            cookies: self.cookies,
+            profile: self.profile,
+            now_unix: self.now_unix,
+        };
+        let response = match idle {
+            Some(idle) => {
+                fetch_kind_keepalive(self.client, self.dns, idle, options, ResponseKind::Webseed)
+                    .await?
+            }
+            None => fetch_kind(self.client, self.dns, options, ResponseKind::Webseed).await?,
+        };
         *transferred = before.saturating_add(response.body().len() as u64);
         let content_range = response.headers().get(CONTENT_RANGE);
         let content_range = content_range.and_then(|value| value.to_str().ok());

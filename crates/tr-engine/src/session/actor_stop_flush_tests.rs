@@ -11,16 +11,18 @@ use tr_codec::metainfo::TorrentMetainfo;
 
 #[path = "actor_stop_move_tests.rs"]
 mod move_tests;
+#[path = "actor_view_runtime_tests.rs"]
+mod runtime_tests;
 
-use super::{Dir, add};
-pub(super) use super::{TestResult, actor, meta};
+use super::Dir;
+pub(super) use super::{TestResult, actor, add, meta};
 use crate::seams::ManualClock;
 use crate::session::TorrentAction;
 use crate::session::actor::SessionActor;
 use crate::torrent::TorrentId;
 use crate::torrent::TorrentState;
 use crate::torrent::lifecycle::AddTorrentParams;
-use crate::view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetReq};
+use crate::view::{TorrentGetId, TorrentGetIds};
 
 const TAG: u8 = 9;
 
@@ -83,7 +85,7 @@ pub(super) async fn recv_one(actor: &mut SessionActor) -> TestResult {
         .await
         .ok_or("completion channel closed")?;
     actor.work.pending = actor.work.pending.saturating_sub(1);
-    actor.on_completion(done);
+    actor.on_completion(done).await;
     Ok(())
 }
 
@@ -128,28 +130,23 @@ async fn stop_during_flush_keeps_data_intact() -> TestResult {
         Some(TorrentState::Stopped)
     );
     deliver_flush(&mut actor).await?;
-    let entry = actor
-        .inbox
-        .state
-        .torrents
-        .torrents
-        .get(&id)
-        .ok_or("entry")?;
-    let have = entry.torrent.completed_blocks.count();
-    assert!(
-        have == 0 || have == 1,
-        "never a partial or unverified have: {have}"
-    );
-    actor.save_state(&mut None)?;
-    assert_eq!(
-        fs::read(dir.0.join("downloads/f0"))?,
-        data,
-        "flushed bytes must reach disk"
-    );
-    assert!(
-        !actor.inbox.state.cache.has_torrent_blocks(id.0),
-        "no block left in cache"
-    );
+    let hash = {
+        let e = actor.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
+        assert_eq!(e.torrent.state, TorrentState::Stopped);
+        assert_eq!(e.torrent.completed_blocks.count(), 1);
+        assert!(e.torrent.checked_pieces.test(0) && e.resume.done_date.is_some());
+        assert!(e.flags.local_error.is_none());
+        e.torrent.info_hash.to_hex()
+    };
+    assert!(actor.work.saving, "SaveResume must schedule resume save");
+    while actor.work.pending > 0 {
+        recv_one(&mut actor).await?;
+    }
+    assert!(!actor.work.saving);
+    assert!(dir.0.join(format!("config/resume/{hash}.resume")).is_file());
+    assert_eq!(fs::read(dir.0.join("downloads/f0"))?, data);
+    assert!(!dir.0.join("downloads/f0.part").exists());
+    assert!(!actor.inbox.state.cache.has_torrent_blocks(id.0));
     Ok(())
 }
 
@@ -185,38 +182,10 @@ async fn other_controls_during_flush() -> TestResult {
         Some(crate::session::EngineHandleError::Busy)
     );
     deliver_flush(&mut actor).await?;
+    while actor.work.pending > 0 {
+        recv_one(&mut actor).await?;
+    }
     actor.with_context(|c| c.action(&sel, TorrentAction::Verify))?;
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn runtime_fields_are_wired_for_idle_torrent() -> TestResult {
-    let clock = ManualClock::new(200_000_000);
-    let (mut actor, _dir) = actor(&clock)?;
-    add(&mut actor, 1, &[16_384, 16_384], 1)?;
-    let fields = [
-        "peers",
-        "tracker_stats",
-        "availability",
-        "error_string",
-        "desired_available",
-        "manual_announce_time",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    let get = TorrentGetReq {
-        ids: TorrentGetIds::All,
-        fields,
-        format: TorrentGetFormat::Object,
-    };
-    let page = actor.torrent_get(&get, TorrentGetMode::SyncSnapshot)?;
-    let row = page.rows.first().ok_or("row")?;
-    assert_eq!(row.get("peers"), Some(&Value::Array(Vec::new())));
-    assert_eq!(row.get("availability"), Some(&Value::from(vec![0, 0])));
-    assert_eq!(row.get("desired_available"), Some(&Value::from(0u64)));
-    assert_eq!(row.get("manual_announce_time"), Some(&Value::from(0i64)));
-    assert_eq!(row.get("error_string"), Some(&Value::from("")));
     Ok(())
 }
 

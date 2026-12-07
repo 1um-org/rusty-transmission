@@ -1,18 +1,14 @@
 //! Restore stored torrents and complete interrupted moves.
 
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{ffi::OsStr, io};
 
 use tr_codec::json::Value;
-use tr_codec::metainfo::MagnetMetainfo;
-use tr_codec::metainfo::{parse_magnet, parse_torrent};
 use tr_codec::{CodecError, InfoHash};
 
-use crate::disk::ConfinedDir;
-use crate::disk::lock::write_state_atomic;
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
+use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::EngineSeams;
 use crate::session::{EngineConfig, settings};
@@ -24,7 +20,10 @@ pub(crate) use init_hash::hash_piece;
 #[path = "init_resume.rs"]
 mod init_resume;
 mod init_stat;
-use init_resume::{ResumeLoad, invalidate_stale_files, load_resume};
+use init_resume::{
+    ResumeLoad, StaleCheck, invalidate_stale_files, load_resume, parse_stored, torrent_file_rank,
+    unlink_sync,
+};
 use init_stat::RootCache;
 
 use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
@@ -41,9 +40,11 @@ impl StartupState {
     ) -> Result<usize, EngineError> {
         let mut files = names(&self.dirs.torrents)?;
         files.sort_by_key(|p| {
-            p.to_str()
-                .and_then(|name| self.queue_order.get(name).copied())
-                .unwrap_or(usize::MAX)
+            let name = p.to_str();
+            let order = name
+                .and_then(|n| self.queue_order.get(n).copied())
+                .unwrap_or(usize::MAX);
+            (torrent_file_rank(name), order)
         });
         let mut loaded = 0;
         let mut roots = RootCache::default();
@@ -77,46 +78,30 @@ impl StartupState {
         else {
             return Ok(false);
         };
-        let (mut meta, mut magnet) = if magnet {
-            let text = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
-            (None, Some(parse_magnet(text.trim())?))
-        } else {
-            let parsed = parse_torrent(&bytes)?;
-            if parsed.has_v1_metadata() {
-                (Some(parsed), None)
-            } else {
-                // No v1 pieces: a 0-block torrent would be useless; keep it as a magnet.
-                let link = MagnetMetainfo {
-                    info_hash: parsed.info_hash,
-                    info_hash_v2: parsed.info_hash_v2,
-                    name: parsed.name,
-                    announce_list: parsed.announce_list,
-                    webseeds: parsed.webseeds,
-                };
-                (None, Some(link))
-            }
-        };
+        let (mut meta, magnet) = parse_stored(&bytes, magnet)?;
         if let Some(m) = meta.as_mut() {
             settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, m.is_private);
-        } else if let Some(m) = magnet.as_mut() {
-            settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, false);
         }
         let hash = meta
             .as_ref()
             .and_then(|m| m.info_hash)
             .or_else(|| magnet.as_ref().and_then(|m| m.info_hash))
             .ok_or_else(|| CodecError::Invalid("stored torrent has no v1 info hash".into()))?;
+        let canonical = format!("{}.torrent", hash.to_hex());
+        let is_legacy = path != Path::new(&canonical);
         if self.torrents.id_by_hash(&hash).is_some() {
+            if is_legacy {
+                unlink_sync(&self.dirs.torrents, path);
+            }
             return Ok(false);
         }
-        if magnet.is_none() {
-            let canonical = format!("{}.torrent", hash.to_hex());
-            if path != Path::new(&canonical)
-                && read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE)?
-                    .is_none()
-            {
+        if magnet.is_none() && is_legacy {
+            let existing =
+                read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE)?;
+            if existing.is_none() {
                 write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
             }
+            unlink_sync(&self.dirs.torrents, path);
         }
         let name = meta
             .as_ref()
@@ -128,32 +113,30 @@ impl StartupState {
             ResumeLoad::Missing => (None, false),
             ResumeLoad::Unreadable => (None, true),
         };
-        let def_dir = cfg.raw_settings.get("download_dir").and_then(Value::as_str);
+        let has_resume = resume.is_some();
+        let had_history = resume
+            .as_deref()
+            .is_some_and(|r| r.mtimes.iter().any(|&m| m > 0) || r.done_date.unwrap_or(0) > 0);
+        let rolled_forward = self.move_destinations.contains_key(&hash);
         let download_dir = self
             .move_destinations
             .get(&hash)
             .and_then(|p| p.to_str())
-            .or(def_dir)
+            .or_else(|| cfg.raw_settings.get("download_dir").and_then(Value::as_str))
             .unwrap_or_default();
-        let rolled_forward = self.move_destinations.contains_key(&hash);
+        let inc_on = !rolled_forward
+            && !has_resume
+            && settings::flag(&cfg.raw_settings, "incomplete_dir_enabled", false);
         let incomplete_dir = cfg
             .raw_settings
             .get("incomplete_dir")
             .and_then(Value::as_str)
-            .filter(|s| {
-                !rolled_forward
-                    && !s.is_empty()
-                    && settings::flag(&cfg.raw_settings, "incomplete_dir_enabled", false)
-            });
+            .filter(|s| inc_on && !s.is_empty());
         if cfg.profile.is_strict() {
             cfg.roots.validate(Path::new(download_dir))?;
-            if let Some(path) = incomplete_dir {
-                cfg.roots.validate(Path::new(path))?;
-            }
+            incomplete_dir.map_or(Ok(()), |p| cfg.roots.validate(Path::new(p)).map(|_| ()))?;
         }
-        let has_resume = resume.is_some();
-        let cold_no_resume = !has_resume && magnet.is_none();
-        let now = seams.clock.now_unix();
+        let (cold_no_resume, now) = (!has_resume && magnet.is_none(), seams.clock.now_unix());
         let ctor_paused =
             Some(paused || !settings::flag(&cfg.raw_settings, "start_added_torrents", true));
         let id = self
@@ -173,10 +156,11 @@ impl StartupState {
                 resume,
             )
             .map_err(torrent_error)?;
-        let mut invalidated = false;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
-            if has_resume {
-                invalidated = invalidate_stale_files(entry, cfg.profile, roots);
+            if rolled_forward {
+                entry.resume.download_dir = Some(download_dir.to_owned());
+                entry.resume.incomplete_dir = None;
+                entry.flags.mark_dirty(&mut entry.torrent);
             }
             set_bandwidth(&mut self.bandwidth, entry, cfg);
         }
@@ -184,33 +168,62 @@ impl StartupState {
             self.preserve_resume.insert(hash);
         }
         let failure = self.move_failures.get(&hash).cloned();
-        if let Some(message) = &failure {
-            // Unmounted or unreadable move root: keep the torrent, stopped, with the reason.
-            self.torrents.stop(id, now, true).map_err(torrent_error)?;
-            if let Some(entry) = self.torrents.torrents.get_mut(&id) {
-                entry.flags.local_error = Some(message.clone());
+        let stale = match (
+            has_resume && failure.is_none(),
+            self.torrents.torrents.get_mut(&id),
+        ) {
+            (true, Some(e)) => invalidate_stale_files(e, cfg.profile, roots, had_history),
+            _ => StaleCheck::Clean,
+        };
+        match (failure, stale) {
+            (Some(msg), _) => self.stop_preserved(id, hash, now, msg)?,
+            (None, StaleCheck::NoData) => {
+                self.stop_preserved(id, hash, now, "No data found!".into())?;
             }
-        } else if cold_no_resume || invalidated {
-            let _ = self
-                .torrents
-                .request_verify(id, now)
-                .map_err(torrent_error)?;
+            (None, s) if cold_no_resume || s == StaleCheck::Invalidated => {
+                if paused {
+                    self.torrents.stop(id, now, true).map_err(torrent_error)?;
+                    if let Some(e) = self.torrents.torrents.get_mut(&id) {
+                        e.flags.needs_verify_on_start = true;
+                    }
+                } else {
+                    let _ = self
+                        .torrents
+                        .request_verify(id, now)
+                        .map_err(torrent_error)?;
+                }
+            }
+            (None, StaleCheck::Clean) if paused => {
+                self.torrents.stop(id, now, true).map_err(torrent_error)?;
+            }
+            _ => {}
         }
-        if paused && failure.is_none() {
-            self.torrents.stop(id, now, true).map_err(torrent_error)?;
-        }
-        if let Some(entry) = self.torrents.torrents.get_mut(&id) {
-            if self.move_destinations.contains_key(&hash) {
-                entry.resume.download_dir = Some(download_dir.to_owned());
-                entry.resume.incomplete_dir = None;
-                entry.flags.mark_dirty(&mut entry.torrent);
-            }
-            if let Some(magnet) = magnet {
-                entry.resume.name.get_or_insert_with(|| magnet.name.clone());
-                self.magnets.insert(hash, magnet);
-            }
+        if let Some(magnet) = magnet
+            && let Some(entry) = self.torrents.torrents.get_mut(&id)
+        {
+            entry.resume.name.get_or_insert_with(|| magnet.name.clone());
+            self.magnets.insert(hash, magnet);
         }
         Ok(true)
+    }
+
+    fn stop_preserved(
+        &mut self,
+        id: crate::torrent::TorrentId,
+        hash: InfoHash,
+        now: i64,
+        msg: String,
+    ) -> Result<(), EngineError> {
+        if let Some(e) = self.torrents.torrents.get_mut(&id) {
+            e.date_started = 0;
+        }
+        self.torrents.stop(id, now, false).map_err(torrent_error)?;
+        if let Some(e) = self.torrents.torrents.get_mut(&id) {
+            e.flags.local_error = Some(msg);
+            e.flags.clear_dirty(&mut e.torrent);
+        }
+        self.preserve_resume.insert(hash);
+        Ok(())
     }
 }
 
@@ -222,30 +235,37 @@ pub(super) fn recover_moves(
     dir: &ConfinedDir,
     cfg: &EngineConfig,
 ) -> Result<Recovered, EngineError> {
-    let mut destinations = BTreeMap::new();
-    let mut failures = BTreeMap::new();
+    let (mut destinations, mut failures) = (BTreeMap::new(), BTreeMap::new());
     for path in names(dir)? {
         let Some(name) = path.to_str().filter(|n| n.ends_with(".move.pending")) else {
             continue;
         };
-        let Some(bytes) = read_optional(dir, name, cfg.profile, MAX_STATE_FILE)? else {
-            continue;
-        };
-        let journal = match parse_journal(&bytes) {
-            Ok(journal) if journal.file_name() == name => journal,
-            _ => {
-                log::warn!("Ignoring invalid move journal {name}");
+        let bytes = match read_optional(dir, name, cfg.profile, MAX_STATE_FILE) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => continue,
+            Err(error) => {
+                log::warn!("Move journal {name} unreadable: {error}");
+                if let Some(h) = name
+                    .strip_suffix(".move.pending")
+                    .and_then(|hex| InfoHash::from_hex(hex).ok())
+                {
+                    failures.insert(h, format!("move journal unavailable: {error}"));
+                }
                 continue;
             }
+        };
+        let Some(journal) = parse_journal(&bytes).ok().filter(|j| j.file_name() == name) else {
+            log::warn!("Ignoring invalid move journal {name}");
+            continue;
         };
         let attempt = (|| -> Result<JournalRecovery, EngineError> {
             if cfg.profile.is_strict() {
                 cfg.roots.validate(&journal.source_root)?;
                 cfg.roots.validate(&journal.destination_root)?;
             }
-            let source = ConfinedDir::open_root(&journal.source_root, cfg.profile)?;
-            let destination = ConfinedDir::open_root(&journal.destination_root, cfg.profile)?;
-            recover_journal(&journal, &source, &destination, dir, cfg.profile).map_err(|e| e.source)
+            let src = ConfinedDir::open_root(&journal.source_root, cfg.profile)?;
+            let dst = ConfinedDir::open_root(&journal.destination_root, cfg.profile)?;
+            recover_journal(&journal, &src, &dst, dir, cfg.profile).map_err(|e| e.source)
         })();
         match attempt {
             Ok(JournalRecovery::RolledForward { .. }) => {

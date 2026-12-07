@@ -1,14 +1,16 @@
 //! Concurrent HTTP pump: per-category quotas, shared TLS config, cooperative cancel.
 
-use crate::error::EngineError;
 use crate::net::http_caps::ResponseKind;
-use crate::net::tls::SharedTlsConfig;
 use crate::session::actor::actor_network::HttpInFlight;
 use crate::session::mediators::WebseedTask;
 use crate::spawner::DnsProcPool;
 
 use super::{FetchJob, HttpDone, HttpWork, Operation, SessionActor};
 use crate::session::actor::Completion;
+
+#[path = "actor_fetch_tls.rs"]
+mod actor_fetch_tls;
+pub(super) use actor_fetch_tls::resolve_op_tls;
 
 const MAX_TOTAL: usize = 16;
 const MAX_TRACKER: usize = 8;
@@ -85,44 +87,39 @@ impl SessionActor {
             let _ = self.network.http_cancel.send(true);
             return;
         }
-        while self.work.reserve().is_ok() && self.network.http_in_flight.total < MAX_TOTAL {
+        let mut attempts = 0;
+        while self.work.reserve().is_ok()
+            && self.network.http_in_flight.total < MAX_TOTAL
+            && attempts < MAX_TOTAL
+        {
             let Some(HttpWork { operation, job }) = self.take_http_work() else {
                 return;
             };
-            self.spawn_http(operation, job);
+            attempts += 1;
+            if !self.spawn_http(operation, job) {
+                break;
+            }
         }
     }
 
-    fn shared_tls(&mut self, job: &FetchJob) -> Result<Option<SharedTlsConfig>, EngineError> {
-        let proxy_tls = job
-            .raw_proxy
-            .as_deref()
-            .is_some_and(|p| p.trim_start().to_ascii_lowercase().starts_with("https"));
-        if !(job.url.starts_with("https://") || proxy_tls) {
-            return Ok(None);
-        }
-        if self.network.tls.is_none() {
-            self.network.tls = Some(SharedTlsConfig::from_env(&job.env)?);
-        }
-        Ok(self.network.tls.clone())
-    }
-
-    fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) {
+    fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
         let tls = match self.shared_tls(&job) {
             Ok(tls) => tls,
-            Err(error) => return operation.reject(error, self),
+            Err(error) => {
+                operation.reject(error, self);
+                return false;
+            }
+        };
+        let handle = match self.work.reserve_handle() {
+            Ok(handle) => handle,
+            Err(error) => {
+                operation.reject(error, self);
+                return false;
+            }
         };
         let category = operation.category();
-        let webseed_ticket = match &operation {
-            Operation::Webseed(task) => Some((task.torrent, task.ticket)),
-            _ => None,
-        };
-        // Reserve before spawn because a full queue can reject this operation.
-        if let Err(error) = self.work.reserve() {
-            return operation.reject(error, self);
-        }
         let mut cancel = self.network.http_cancel.subscribe();
-        let spawned = self.work.spawn(async move {
+        self.work.spawn_reserved(&handle, async move {
             let mut pool = DnsProcPool::new(2);
             let mut transferred = 0;
             let webseed = match &operation {
@@ -147,15 +144,8 @@ impl SessionActor {
             }
             Completion::Http(Box::new(HttpDone { category, operation, result }))
         });
-        match spawned {
-            Ok(()) => self.network.http_in_flight.enter(category),
-            Err(error) => {
-                if let Some((torrent, ticket)) = webseed_ticket {
-                    self.abort_webseed_ticket(torrent, ticket);
-                }
-                log::warn!("HTTP work could not start: {error}");
-            }
-        }
+        self.network.http_in_flight.enter(category);
+        true
     }
 
     pub(super) fn next_webseed_work(&mut self) -> Option<HttpWork> {
@@ -262,29 +252,25 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn cancel_webseed(&mut self, task: WebseedTask) {
-        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        self.work.webseeds.cancel_task(
+    pub(in crate::session::actor) fn fail_webseed(&mut self, task: WebseedTask) {
+        let ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let bw = &mut self.inbox.state.bandwidth;
+        self.work.webseeds.finish_reserved_task(
             &task,
-            &mut self.inbox.state.bandwidth,
-            now_ms,
+            false,
+            Some(0),
+            bw,
+            ms,
             std::time::Instant::now(),
         );
     }
 
-    fn abort_webseed_ticket(
-        &mut self,
-        torrent: crate::torrent::TorrentId,
-        ticket: crate::peer::webseed::WebseedTicket,
-    ) {
-        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        self.work.webseeds.abort_ticket(
-            torrent,
-            ticket,
-            &mut self.inbox.state.bandwidth,
-            now_ms,
-            std::time::Instant::now(),
-        );
+    pub(super) fn cancel_webseed(&mut self, task: WebseedTask) {
+        let ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let bw = &mut self.inbox.state.bandwidth;
+        self.work
+            .webseeds
+            .cancel_task(&task, bw, ms, std::time::Instant::now());
     }
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {

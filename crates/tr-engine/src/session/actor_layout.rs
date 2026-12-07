@@ -4,6 +4,7 @@ use super::{Completion, SessionActor, accepts_wire};
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::actor::actor_verify::post::verified_completeness;
+use crate::session::io_faults::IoFault;
 use crate::session::layout_queue::{layout_matches_spec, unchecked_complete_pieces};
 use crate::session::on_io::{ReadyLayout, layout_spec_with, resolve_layout};
 use crate::session::{EngineEvent, on_peer::effective_peer_limit};
@@ -42,7 +43,7 @@ impl SessionActor {
         })
     }
 
-    fn clear_layout_state(&mut self, id: TorrentId) {
+    pub(super) fn clear_layout_state(&mut self, id: TorrentId) {
         self.network.layouts.remove(&id);
         self.network.layout_gen.remove(&id);
         self.work.layout_invalidated.remove(&id);
@@ -113,8 +114,12 @@ impl SessionActor {
                 let (torrents, local) = (&self.inbox.state.torrents, &mut self.network.local);
                 if let Some(e) = torrents.torrents.get(&id_t) {
                     local.remove_lpd_due(&e.torrent.info_hash);
+                    local.dht_due.remove(&e.torrent.info_hash);
                 }
                 local.retain_lpd_due(|h| torrents.id_by_hash(h).is_some());
+                local
+                    .dht_due
+                    .retain(|h, _| torrents.id_by_hash(h).is_some());
                 self.clear_layout_state(id_t);
                 self.network.dial.want_plans.remove(&id_t);
                 self.work.dnd_synced.remove(&id_t);
@@ -192,23 +197,28 @@ impl SessionActor {
             if active && wanted && self.work.torrent_jobs.contains(&id) {
                 self.network.local.reserve_layout(id);
                 self.network.layout_queue.enqueue(id);
-            } else if active
-                && wanted
-                && let Ok(layout) = res
-                && !self.check_layout_data(id, &layout)
-            {
-                self.network.layouts.insert(id, layout);
-                self.work.layout_invalidated.remove(&id);
-                self.bump_layout_gen(id);
-                if let Some(e) = self.inbox.state.torrents.torrents.get(&id) {
-                    let pieces = unchecked_complete_pieces(e);
-                    if !pieces.is_empty() {
-                        let _ = self.stage_pieces(id, pieces);
+            } else if active && wanted {
+                match res {
+                    Ok(layout) if !self.check_layout_data(id, &layout) => {
+                        self.network.layouts.insert(id, layout);
+                        self.work.layout_invalidated.remove(&id);
+                        self.bump_layout_gen(id);
+                        if let Some(e) = self.inbox.state.torrents.torrents.get(&id) {
+                            let pieces = unchecked_complete_pieces(e);
+                            if !pieces.is_empty() {
+                                let _ = self.stage_pieces(id, pieces);
+                            }
+                        }
+                        let (opts, now) = (self.wire_options(), self.now_utp());
+                        for p in self.network.book.torrent_peers(id).to_vec() {
+                            self.refill_peer(p, id, opts, now);
+                        }
                     }
-                }
-                let (opts, now) = (self.wire_options(), self.now_utp());
-                for p in self.network.book.torrent_peers(id).to_vec() {
-                    self.refill_peer(p, id, opts, now);
+                    Ok(_) => {}
+                    Err(error) => {
+                        let now = self.inbox.seams.clock.now_unix();
+                        self.fail_torrent_io(id, IoFault::Layout, &error.to_string(), now);
+                    }
                 }
             }
         }
@@ -218,23 +228,25 @@ impl SessionActor {
     /// Stops on total data loss, or re-verifies on start if any backed file changed on disk.
     fn check_layout_data(&mut self, id: TorrentId, layout: &ReadyLayout) -> bool {
         let now = self.inbox.seams.clock.now_unix();
-        let cached = self.inbox.state.cache.has_torrent_blocks(id.0);
-        let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
-            return false;
+        let (check, has_blocks) = match self.inbox.state.torrents.torrents.get_mut(&id) {
+            Some(entry) if entry.torrent.state == TorrentState::Running => (
+                std::mem::take(&mut entry.flags.needs_tamper_check),
+                entry.torrent.completed_blocks.count() > 0,
+            ),
+            _ => return false,
         };
-        if entry.torrent.state != TorrentState::Running || cached {
-            return false;
-        }
-        let check = std::mem::take(&mut entry.flags.needs_tamper_check);
-        if !layout.any_found && entry.torrent.completed_blocks.count() > 0 {
-            let _ = entry.stop_entry(now);
-            entry.flags.local_error = Some("No data found!".into());
-            self.touch_view();
-            return false;
+        if !layout.any_found && has_blocks {
+            self.stop_faulted_torrent(id, now, |entry| {
+                entry.flags.local_error = Some("No data found!".into());
+            });
+            return true;
         }
         if !check {
             return false;
         }
+        let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
+            return false;
+        };
         if !check_tampered_files(entry, &layout.stamps) {
             entry.file_stamps.clone_from(&layout.stamps);
             return false;
@@ -254,44 +266,5 @@ impl SessionActor {
 }
 
 #[cfg(test)]
-#[tokio::test(flavor = "current_thread")]
-async fn agy02a_and_note1_cleanup() -> Result<(), Box<dyn std::error::Error>> {
-    use super::actor_verify::post::memleak_tests::make_actor;
-    use super::actor_work::{VerifySlot, VerifyWork};
-    use crate::disk::{ConfinedDir, open_files::OpenFiles};
-    use crate::peer::PeerConnectionId;
-    use crate::seams::{ManualClock, PrivacyProfile};
-    use crate::torrent::verify::{VerifyCursor, VerifyTarget};
-    use tr_codec::geometry::{BlockInfo, FilePieceMap};
-
-    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "layout")?;
-    let (id, p1, p2) = (TorrentId(1), PeerConnectionId(1), PeerConnectionId(2));
-    actor.work.record_piece_peer(id, 0, p1);
-    actor.work.record_piece_peer(id, 0, p2);
-    actor.work.clear_peer_uploads(p1);
-    actor.work.clear_peer_uploads(p2);
-    assert_eq!(actor.work.piece_blame.get(&(id, 0)), Some(&None));
-    let (blocks, dl) = (BlockInfo::new(16_384, 16_384)?, tmp.0.join("downloads"));
-    let target = VerifyTarget {
-        torrent_id: id,
-        verify_gen: 1,
-        root: ConfinedDir::open_root(&dl, PrivacyProfile::UpstreamCompat)?,
-        profile: PrivacyProfile::UpstreamCompat,
-        file_paths: vec!["f0".into()],
-        blocks,
-        file_pieces: FilePieceMap::from_file_sizes(&blocks, &[16_384])?,
-        piece_hashes: vec![[0; 20]],
-    };
-    let work = VerifyWork {
-        target,
-        cursor: VerifyCursor::new(),
-        files: OpenFiles::new(),
-        buf: vec![0; 64],
-    };
-    actor.work.verifying = VerifySlot::Paused(id, 1, Box::new(work));
-    actor.apply_event_effects(&EngineEvent::TorrentRemoved(2));
-    assert!(matches!(actor.work.verifying, VerifySlot::Paused(p, ..) if p == id));
-    actor.apply_event_effects(&EngineEvent::TorrentRemoved(1));
-    assert!(actor.work.piece_blame.is_empty() && matches!(actor.work.verifying, VerifySlot::Idle));
-    Ok(())
-}
+#[path = "actor_layout_tests.rs"]
+mod tests;

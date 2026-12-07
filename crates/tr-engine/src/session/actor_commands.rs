@@ -18,7 +18,7 @@ use crate::view::session_view::group_get;
 use super::{Completion, SessionActor};
 
 impl SessionActor {
-    pub(super) fn on_command(&mut self, command: EngineCommand) {
+    pub(super) async fn on_command(&mut self, command: EngineCommand) {
         match command {
             EngineCommand::LoadTorrents(paused, reply) => {
                 respond(reply, self.activate_restored(paused))
@@ -56,12 +56,16 @@ impl SessionActor {
                 }
             }
             EngineCommand::TorrentRemove(args, reply) => {
-                self.torrent_disk(reply, |ctx| ctx.prepare_remove(&args))
+                if self.work.saving {
+                    if let Err(reply) = self.reload_pin.defer_remove(args, reply) {
+                        respond(reply, Err(busy("state save is pending")));
+                    }
+                } else {
+                    self.torrent_disk(reply, |ctx| ctx.prepare_remove(&args));
+                }
             }
             EngineCommand::TorrentSetLocation(args, reply) => self.set_location(args, reply),
-            EngineCommand::TorrentRenamePath(args, reply) => {
-                self.torrent_disk(reply, |ctx| ctx.prepare_rename(&args))
-            }
+            EngineCommand::TorrentRenamePath(args, reply) => self.rename_path(args, reply),
             EngineCommand::SessionGet(fields, reply) => {
                 let _ = reply.send(Ok(self.session_view().session_get(fields.as_deref())));
             }
@@ -79,10 +83,16 @@ impl SessionActor {
                 let _ = reply.send(Ok(group_get(&groups, names.as_deref())));
             }
             EngineCommand::GroupSet(args, reply) => respond(reply, self.group_set(&args)),
-            EngineCommand::BlocklistUpdate(reply) => self.update_blocklist(reply),
+            EngineCommand::BlocklistUpdate(reply) => {
+                if self.work.reloading_blocklist || self.work.blocklist_updates != 0 {
+                    respond(reply, Err(busy("blocklist update is pending")));
+                } else {
+                    self.update_blocklist(reply);
+                }
+            }
             EngineCommand::PortTest(args, reply) => self.port_test(args, reply),
             EngineCommand::FreeSpace(path, reply) => self.query_space(path, reply),
-            EngineCommand::Reload(new, reply) => self.reload(new, reply),
+            EngineCommand::Reload(new, reply) => self.reload(new, reply).await,
             EngineCommand::Settings(reply) => {
                 respond(reply, Ok(self.inbox.config.raw_settings.clone()))
             }
@@ -119,24 +129,26 @@ impl SessionActor {
         reply: Reply<tr_codec::json::Value>,
     ) {
         if self.work.reloading_blocklist {
+            self.work.blocklist_updates = self.work.blocklist_updates.saturating_sub(1);
             return respond(reply, Err(busy("blocklist reload is pending")));
         }
-        let state = &self.inbox.state;
-        let prepared = self
-            .work
-            .reserve()
-            .and_then(|()| state.dirs.blocklists.try_clone());
-        let dir = match prepared {
-            Ok(dir) => dir,
+        let prepared = self.work.admit().and_then(|()| {
+            let handle = self.work.reserve_handle()?;
+            let dir = self.inbox.state.dirs.blocklists.try_clone()?;
+            Ok((handle, dir))
+        });
+        let (handle, dir) = match prepared {
+            Ok(pair) => pair,
             Err(error) => {
-                let _ = reply.send(Err(error));
-                return;
+                self.work.blocklist_updates = self.work.blocklist_updates.saturating_sub(1);
+                return respond(reply, Err(error));
             }
         };
-        let enabled = state.blocklist.is_enabled();
-        let submitted = self.work.disk(
-            DiskJobKind::DurableWrite,
-            move || {
+        let enabled = self.inbox.state.blocklist.is_enabled();
+        let rx = match self
+            .work
+            .disk
+            .try_submit(DiskJobKind::DurableWrite, move || {
                 let mut blocklist = crate::discovery::blocklist::Blocklist::new(enabled);
                 crate::session::mediators::reload_blocklist(&mut blocklist, &bytes)?;
                 crate::disk::lock::write_state_atomic(
@@ -146,17 +158,21 @@ impl SessionActor {
                     false,
                 )?;
                 Ok(blocklist)
-            },
-            |result| {
-                Completion::Blocklist(
-                    BlocklistReply::Update(reply),
-                    result.and_then(std::convert::identity),
-                )
-            },
-        );
-        if submitted.is_ok() {
-            self.work.blocklist_updates += 1;
-        }
+            }) {
+            Ok(rx) => rx,
+            Err(error) => {
+                self.work.blocklist_updates = self.work.blocklist_updates.saturating_sub(1);
+                return respond(reply, Err(busy(error)));
+            }
+        };
+        self.work.spawn_reserved(&handle, async move {
+            let result = rx
+                .await
+                .map_err(|e| EngineError::from(io::Error::other(e)))
+                .and_then(std::convert::identity);
+            Completion::Blocklist(BlocklistReply::Update(reply), result)
+        });
+        self.work.blocklist_updates = self.work.blocklist_updates.max(1);
     }
 }
 
@@ -231,5 +247,48 @@ mod tests {
             EngineHandleError::from_engine_error(&error),
             Some(EngineHandleError::Busy)
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn blocklist_single_flight_and_remove_save_guard()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let clock = crate::seams::ManualClock::new(200_000_000);
+        let (mut actor, _tmp) =
+            crate::session::actor::actor_verify::post::memleak_tests::make_actor(&clock, "cmd")?;
+        let is_busy = |res: Result<Value, EngineError>| {
+            res.err()
+                .and_then(|e| EngineHandleError::from_engine_error(&e))
+                == Some(EngineHandleError::Busy)
+        };
+        actor.work.blocklist_updates = 1;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        actor.on_command(EngineCommand::BlocklistUpdate(tx)).await;
+        assert!(is_busy(rx.await?));
+        actor.work.reloading_blocklist = true;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        actor.replace_blocklist(Vec::new(), tx);
+        assert_eq!(actor.work.blocklist_updates, 0);
+        assert!(is_busy(rx.await?));
+        actor.work.reloading_blocklist = false;
+        actor.work.blocklist_updates = 1;
+        actor.work.pending = WORK_CAPACITY;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        actor.replace_blocklist(Vec::new(), tx);
+        assert_eq!(actor.work.blocklist_updates, 0);
+        assert!(is_busy(rx.await?));
+        actor.work.pending = 0;
+        actor.work.saving = true;
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        actor
+            .on_command(EngineCommand::TorrentRemove(object([]), tx))
+            .await;
+        assert!(rx.try_recv().is_err() && actor.work.torrent_jobs.is_empty());
+        actor.work.saving = false;
+        actor.drain_deferred_removes();
+        let done = actor.work.completed.recv().await.ok_or("done")?;
+        actor.work.pending = actor.work.pending.saturating_sub(1);
+        actor.on_completion(done).await;
+        assert!(rx.await?.is_ok());
+        Ok(())
     }
 }

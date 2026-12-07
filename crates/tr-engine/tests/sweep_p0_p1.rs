@@ -228,8 +228,7 @@ async fn p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validat
 {
     let env = Env::new("mag")?;
     let l = TcpListener::bind("127.0.0.1:0").await?;
-    let p = tokio::net::UdpSocket::bind("127.0.0.1:0")
-        .await?
+    let p = std::net::UdpSocket::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
     let cfg = format!(
@@ -239,8 +238,7 @@ async fn p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validat
     let sess = e1.handle().session_get(None).await?;
     assert_eq!(sess.get("tcp_enabled"), Some(&Value::Bool(false)));
     let fr = sess.get("download_dir_free_space").and_then(Value::as_i64);
-    assert!(fr.is_some_and(|n| n > 0));
-    assert!(std::net::TcpStream::connect(("127.0.0.1", p)).is_err());
+    assert!(fr.is_some_and(|n| n > 0) && std::net::TcpStream::connect(("127.0.0.1", p)).is_err());
     let lp = l.local_addr()?.port();
     let m_url = format!("magnet:?xt=urn:btih:{H0}&tr=http://127.0.0.1:{lp}/announce");
     let m_add = vec![
@@ -261,17 +259,21 @@ async fn p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validat
     assert_eq!(h.load_torrents(false).await?, 1);
     assert!(accept_tr(&l).await?.contains("event=started"));
     let hashes = [sha1_digest(&[5u8; 100])];
-    let inp = MakemetaInput {
-        name: "priv",
-        files: &[("q.bin", 100)],
-        piece_size: PIECE,
-        piece_hashes: &hashes,
-        is_private: true,
-        ..Default::default()
-    };
-    let priv_t = env.root.join("priv.torrent");
-    fs::write(&priv_t, makemeta(&inp)?)?;
-    let pid = addf(&h, &priv_t, true).await?;
+    let mut pid = 0i64;
+    for (name, is_private) in [("priv", true), ("pub", false)] {
+        let path = env.root.join(format!("{name}.torrent"));
+        let inp = MakemetaInput {
+            name,
+            files: &[("q.bin", 100)],
+            piece_size: PIECE,
+            piece_hashes: &hashes,
+            is_private,
+            ..Default::default()
+        };
+        fs::write(&path, makemeta(&inp)?)?;
+        let id = addf(&h, &path, true).await?;
+        pid = if is_private { id } else { pid };
+    }
     for (n, k, v) in [
         (1, "bandwidth_priority", "high".into()),
         (2, "files_unwanted", arr("bad".into())),
@@ -279,16 +281,18 @@ async fn p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validat
         let m: Value = format!("magnet:?xt=urn:btih:{n:040x}").into();
         assert!(h.torrent_add(obj([("filename", m), (k, v)])).await.is_err());
     }
-    let bp = "bandwidth_priority";
-    let bs = obj([("ids", arr(pid.into())), (bp, 9i64.into())]);
+    let bs = obj([
+        ("ids", arr(pid.into())),
+        ("bandwidth_priority", 9i64.into()),
+    ]);
     assert!(h.torrent_set(bs).await.is_err());
     let req = TorrentGetReq {
         fields: vec!["trackers".into()],
-        ..TorrentGetReq::default()
+        ..Default::default()
     };
-    let rows = h.torrent_get(req).await?.torrents;
-    let (t0, t1) = (rows.pointer("/0/trackers"), rows.pointer("/1/trackers"));
-    assert!(tr_has(t0, "def.example") && !tr_has(t1, "def.example"));
+    let r = h.torrent_get(req).await?.torrents;
+    let has = |ptr| tr_has(r.pointer(ptr), "def.example");
+    assert!(!has("/0/trackers") && !has("/1/trackers") && has("/2/trackers"));
     shutdown(e2).await;
     Ok(())
 }

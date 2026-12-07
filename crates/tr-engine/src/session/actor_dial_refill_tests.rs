@@ -233,7 +233,7 @@ async fn tick_peers_and_keepalive_refill_idle_unchoked_peer()
     })?;
     actor.prepare_layout(tid);
     let done = actor.work.completed.recv().await.ok_or("layout missing")?;
-    actor.on_completion(done);
+    actor.on_completion(done).await;
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let remote = listener.local_addr()?;

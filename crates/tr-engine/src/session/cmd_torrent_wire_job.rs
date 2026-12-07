@@ -255,7 +255,15 @@ fn worker_root<'a>(
         if dirs.len() >= 8 {
             dirs.pop_first();
         }
-        dirs.insert(path.to_path_buf(), ConfinedDir::open_root(path, profile)?);
+        let dir = match ConfinedDir::open_root(path, profile) {
+            Ok(dir) => dir,
+            Err(EngineError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {
+                let clean: PathBuf = path.components().collect();
+                crate::session::init::open_or_create_root(&clean, profile)?
+            }
+            Err(err) => return Err(err),
+        };
+        dirs.insert(path.to_path_buf(), dir);
     }
     dirs.get(path)
         .ok_or_else(|| io::Error::other("missing worker root").into())

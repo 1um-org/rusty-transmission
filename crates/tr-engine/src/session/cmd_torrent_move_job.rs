@@ -176,7 +176,7 @@ impl MoveWork {
 
     fn find_source(&self, job: &MoveJob) -> Result<Option<(&Path, ConfinedDir)>, EngineError> {
         let mut fallback = None;
-        for path in [&self.download, &self.incomplete].into_iter().flatten() {
+        for path in [&self.incomplete, &self.download].into_iter().flatten() {
             if job.profile.is_strict() {
                 job.roots.validate(path)?;
             }

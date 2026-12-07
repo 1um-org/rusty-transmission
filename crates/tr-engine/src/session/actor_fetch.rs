@@ -6,6 +6,7 @@ use std::time::Duration;
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
+use crate::net::IpFamily;
 use crate::net::bind::BindAddresses;
 use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
@@ -14,7 +15,6 @@ use crate::net::ip_cache::IpQuery;
 use crate::net::proxy::ProxyConfig;
 use crate::net::ssrf::{AllowedUrl, SsrfPolicy};
 use crate::net::tls::SharedTlsConfig;
-use crate::net::{FamilyPolicy, IpFamily};
 use crate::seams::{EnvMode, PrivacyProfile};
 use crate::session::Reply;
 use crate::session::cmd_torrent::AddRequest;
@@ -56,8 +56,12 @@ impl Operation {
                 return actor.tracker_failed_with_message(job, Some(&message));
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
-            Self::Webseed(task) => return actor.cancel_webseed(task),
-            Self::Metainfo(_, reply) | Self::Port(_, reply) | Self::Blocklist(reply) => reply,
+            Self::Webseed(task) => return actor.fail_webseed(task),
+            Self::Blocklist(reply) => {
+                actor.work.blocklist_updates = actor.work.blocklist_updates.saturating_sub(1);
+                reply
+            }
+            Self::Metainfo(_, reply) | Self::Port(_, reply) => reply,
         };
         let _ = reply.send(Err(error));
     }
@@ -76,6 +80,7 @@ pub(super) struct FetchJob {
     pub(super) now: i64,
 }
 impl FetchJob {
+    #[cfg(test)]
     pub(super) async fn run_op(
         self,
         pool: &mut DnsProcPool,
@@ -100,12 +105,7 @@ impl FetchJob {
             || proxy
                 .as_ref()
                 .is_some_and(|p| p.scheme() == crate::net::proxy::ProxyScheme::Https);
-        let tls = match shared_tls {
-            Some(tls) => Some(tls.clone()),
-            None => secure
-                .then(|| SharedTlsConfig::from_env(&self.env))
-                .transpose()?,
-        };
+        let tls = actor_fetch_pump::resolve_op_tls(shared_tls, secure, &self.env)?;
         let client = HttpClient {
             tls: tls.as_ref(),
             proxy: proxy.as_ref(),
@@ -167,6 +167,10 @@ impl SessionActor {
         self.http(Operation::Metainfo(request, reply), url, headers, None);
     }
     pub(super) fn update_blocklist(&mut self, reply: Reply<Value>) {
+        if self.work.reloading_blocklist || self.work.blocklist_updates != 0 {
+            let _ = reply.send(Err(busy("blocklist update is pending")));
+            return;
+        }
         let raw = &self.inbox.config.raw_settings;
         let url = raw
             .get("blocklist_url")
@@ -174,12 +178,15 @@ impl SessionActor {
             .unwrap_or_default();
         match self.network.discovery.blocklist_download_url(url) {
             Ok("") => _ = reply.send(Err(invalid("blocklist URL is empty"))),
-            Ok(url) => self.http(
-                Operation::Blocklist(reply),
-                url.to_owned(),
-                HeaderMap::new(),
-                None,
-            ),
+            Ok(url) => {
+                self.work.blocklist_updates += 1;
+                self.http(
+                    Operation::Blocklist(reply),
+                    url.to_owned(),
+                    HeaderMap::new(),
+                    None,
+                );
+            }
             Err(error) => _ = reply.send(Err(error)),
         }
     }
@@ -191,10 +198,8 @@ impl SessionActor {
         }
         let disc = &self.network.discovery;
         let family = match args.get("ip_protocol").and_then(Value::as_str) {
-            Some("ipv4") => Some(IpFamily::V4),
-            Some("ipv6") if disc.policy.family_policy() == FamilyPolicy::DualStack => {
-                Some(IpFamily::V6)
-            }
+            Some("ipv4") if disc.policy.family_policy().allows(IpFamily::V4) => Some(IpFamily::V4),
+            Some("ipv6") if disc.policy.family_policy().allows(IpFamily::V6) => Some(IpFamily::V6),
             None if args.get("ip_protocol").is_none() => None,
             _ => return drop(reply.send(Err(invalid("invalid or disabled IP protocol")))),
         };
@@ -254,7 +259,8 @@ impl SessionActor {
     }
 
     fn apply_http_result(&mut self, operation: Operation, result: Result<Vec<u8>, EngineError>) {
-        if let Operation::Webseed(task) = operation {
+        if let Operation::Webseed(mut task) = operation {
+            task.now_unix = Some(self.inbox.seams.clock.now_unix());
             return self.finish_webseed(task, result);
         }
         let bytes = match result {

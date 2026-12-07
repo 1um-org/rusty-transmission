@@ -85,6 +85,14 @@ impl SessionTimers {
         u64::try_from(now.saturating_duration_since(self.origin).as_millis()).unwrap_or(u64::MAX)
     }
 
+    pub fn origin(&self) -> Instant {
+        self.origin
+    }
+
+    pub fn set_origin(&mut self, origin: Instant) {
+        self.origin = origin;
+    }
+
     /// Advance all due timers once, even when the reactor has missed several intervals.
     pub fn advance(&mut self, now: Instant, mux: &mut Mux) -> io::Result<TimerPulse> {
         let utp_events = if self.utp.is_some_and(|u| u <= now) {
@@ -141,12 +149,10 @@ fn collect_grants_tree(
     for dir in [Direction::Download, Direction::Upload] {
         for grant in bandwidth.grant_pulse(dir, BANDWIDTH_PERIOD_MS, rng) {
             let slot = out.entry(grant.peer.0).or_default();
-            let side = if dir == Direction::Download {
-                &mut slot.0
-            } else {
-                &mut slot.1
-            };
-            *side = grant.bytes;
+            match dir {
+                Direction::Download => slot.0 = grant.bytes,
+                Direction::Upload => slot.1 = grant.bytes,
+            }
         }
     }
     out
@@ -229,21 +235,22 @@ pub(crate) fn apply_webseed_blocks(
             cancel.push(idx);
         }
     }
-    let delta = entry
-        .resume
-        .downloaded
-        .unwrap_or_default()
-        .saturating_sub(before);
+    let delta = entry.resume.downloaded.unwrap_or(0).saturating_sub(before);
+    let now_u64 = now_ms.max(0) as u64;
     if delta > 0 {
-        entry.torrent.mark_changed(now_ms / 1000);
+        let now_unix = task.now_unix.unwrap_or(now_ms / 1000);
+        entry.resume.activity_date = Some(now_unix);
+        entry.flags.touch_activity_mono(now_u64);
+        entry.torrent.mark_changed(now_unix);
         state.stats.add_downloaded(delta);
+        let key = crate::bandwidth::TorrentKey(task.torrent.0);
+        state.bandwidth.record_webseed_piece(key, delta, now_ms);
     }
     let mut control = PeerControl {
         manager,
         bandwidth: &mut state.bandwidth,
         pool: &mut state.blocks,
     };
-    let now_u64 = now_ms.max(0) as u64;
     for idx in cancel {
         let _ = book.cancel_download_block(&mut control, task.torrent, idx, options, now_u64);
     }
@@ -272,5 +279,22 @@ mod tests {
         assert_eq!(down, 500_000);
         assert_eq!(up, 250_000);
         assert!(grants.values().all(|&(r, w)| r == 250_000 && w == 125_000));
+    }
+
+    #[test]
+    fn set_origin_shifts_utp_millis() {
+        use crate::net::{FamilyPolicy::V4Only, udp_mux::UdpTx};
+        use std::time::Duration;
+        let (mut mux, _cmd) = super::Mux::new(UdpTx::channel().0, V4Only, RngMode::Seeded(1));
+        let t0 = tokio::time::Instant::from_std(std::time::Instant::now());
+        let timers = super::SessionTimers::new(t0, &mut mux);
+        assert!(timers.is_ok());
+        if let Ok(mut timers) = timers {
+            assert_eq!(timers.origin(), t0);
+            let shifted = t0 + Duration::from_secs(2);
+            timers.set_origin(shifted);
+            assert_eq!(timers.origin(), shifted);
+            assert_eq!(timers.utp_millis(shifted + Duration::from_millis(250)), 250);
+        }
     }
 }

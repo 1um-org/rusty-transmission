@@ -56,32 +56,8 @@ pub(super) use super::timers::{accepts_wire, survive};
 pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 use actor_network::Network;
+use actor_reload::{ReloadPin, RemovedLog};
 use actor_work::{Completion, Work};
-
-#[derive(Default)]
-pub(super) struct RemovedLog {
-    by_age: std::collections::BTreeSet<(i64, u32)>,
-}
-
-impl RemovedLog {
-    /// Drops entries recorded at or before `cutoff`.
-    fn prune(&mut self, cutoff: i64) {
-        if self.by_age.first().is_some_and(|&(at, _)| at <= cutoff) {
-            self.by_age.retain(|&(at, _)| at > cutoff);
-        }
-    }
-
-    /// Sorted, deduplicated ids removed at or after `cutoff`.
-    pub(super) fn since(&self, cutoff: i64) -> Vec<u32> {
-        let mut ids: Vec<_> = self.by_age.range((cutoff, 0)..).map(|p| p.1).collect();
-        ids.dedup();
-        ids
-    }
-
-    fn push(&mut self, id: u32, at: i64) {
-        self.by_age.insert((at, id));
-    }
-}
 
 pub(super) struct SessionActor {
     inbox: EngineInbox,
@@ -89,6 +65,7 @@ pub(super) struct SessionActor {
     lock: ConfigLock,
     network: Network,
     work: Work,
+    reload_pin: ReloadPin,
     revision: u64,
     removed: RemovedLog,
     session_id: String,
@@ -98,10 +75,17 @@ impl SessionActor {
     fn new(mut inbox: EngineInbox, log: LogRing, lock: ConfigLock) -> Result<Self, EngineError> {
         let mut work = Work::new();
         work.free_space = actor_work::download_free_space(&inbox.config);
+        let reload_pin = ReloadPin::from_boot(&inbox.config)?;
         let Some(dns) = work.dns.as_mut() else {
             return Err(busy("DNS/process pool is unavailable"));
         };
-        let network = Network::start(&inbox.config, &inbox.state, &inbox.seams, dns)?;
+        let network = Network::start(
+            &inbox.config,
+            &inbox.state,
+            &inbox.seams,
+            dns,
+            reload_pin.live_rpc_port(),
+        )?;
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
             inbox,
@@ -109,6 +93,7 @@ impl SessionActor {
             lock,
             network,
             work,
+            reload_pin,
             revision: 0,
             removed: RemovedLog::default(),
             session_id,
@@ -145,12 +130,12 @@ impl SessionActor {
                 () = &mut timer => self.on_timer(),
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
-                    self.on_command(command);
+                    self.on_command(command).await;
                     Ok(())
                 }
                 Some(event) = self.work.completed.recv() => {
                     self.work.pending = self.work.pending.saturating_sub(1);
-                    self.on_completion(event);
+                    self.on_completion(event).await;
                     self.work.disk.pump();
                     self.pump_uploads();
                     Ok(())
@@ -179,9 +164,9 @@ impl SessionActor {
         self
     }
 
-    fn on_completion(&mut self, event: Completion) {
+    async fn on_completion(&mut self, event: Completion) {
         match event {
-            Completion::Settings(done) => self.finish_settings(*done),
+            Completion::Settings(done) => self.finish_settings(*done).await,
             Completion::Dial(done) => self.finish_dial(*done),
             Completion::Metadata(done) => self.finish_metadata(*done),
             Completion::WireDisk(done) => self.finish_wire_disk(*done),
@@ -192,7 +177,11 @@ impl SessionActor {
             Completion::Blocklist(reply, result) => self.finish_blocklist(reply, result),
             Completion::Http(done) => self.finish_http(*done),
             Completion::Move(tickets, reply, res) => self.finish_relocation(tickets, reply, res),
-            Completion::Save(done) => self.finish_save(done),
+            Completion::Save(done) => {
+                self.finish_save(done);
+                self.drain_deferred_removes();
+                self.drain_deferred_reload().await;
+            }
             Completion::TorrentSync(report) => self.finish_torrent_sync(report),
             Completion::DuplicateSync(done) => self.finish_duplicate_sync(*done),
             Completion::Space(reply, result) => drop(reply.send(result)),

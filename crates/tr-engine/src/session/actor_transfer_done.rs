@@ -5,7 +5,7 @@ use crate::disk::cache::{BLOCK_SIZE, POOL_CEILING_BYTES};
 use crate::error::EngineError;
 use crate::session::actor::actor_verify::post::{verified_completeness, will_be_complete};
 use crate::session::cmd_torrent::CompleteMove;
-use crate::session::io_faults::{IoFault, record_io_fault};
+use crate::session::io_faults::IoFault;
 use crate::session::on_io::run_done_hook;
 use crate::session::scripts::CheckedPiece;
 use crate::torrent::TorrentId;
@@ -72,11 +72,7 @@ impl SessionActor {
             self.commit_pieces(id, pieces, move_fault.is_none());
             if let Some(err) = move_fault {
                 self.work.retry_moves.remove(&id);
-                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                    record_io_fault(entry, IoFault::Write, &err.to_string(), now);
-                    entry.flags.mark_dirty(&mut entry.torrent);
-                }
-                self.touch_view();
+                self.fail_torrent_io(id, IoFault::Write, &err.to_string(), now);
             } else if relocated {
                 self.prepare_layout(id);
                 self.touch_view();
@@ -173,8 +169,8 @@ impl SessionActor {
             .or(r.download_dir.as_deref())
             .unwrap_or_default()
             .to_owned();
-        let (hash, mut move_to, mut run_hook, mut announce) =
-            (entry.torrent.info_hash, None, false, false);
+        let (hash, mut move_to, mut run_hook, mut announce, mut save_resume) =
+            (entry.torrent.info_hash, None, false, false, false);
         let ok = allow_done_hook && entry.flags.local_error.is_none();
         let check = CompletionCheck {
             previous,
@@ -197,7 +193,12 @@ impl SessionActor {
                 CompletionAction::AnnounceCompleted => announce = ok,
                 CompletionAction::RunDoneHook if ok && !had_done => run_hook = true,
                 CompletionAction::MoveTo(dest) if ok => move_to = Some(dest),
-                _ => {}
+                CompletionAction::SaveResume => save_resume = true,
+                CompletionAction::Verify
+                | CompletionAction::Done { .. }
+                | CompletionAction::Changed { .. }
+                | CompletionAction::MoveTo(_)
+                | CompletionAction::RunDoneHook => {}
             }
         }
         let moved = move_to
@@ -229,6 +230,17 @@ impl SessionActor {
                 Path::new(&dir),
             );
         }
+        if save_resume {
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                e.flags.mark_dirty(&mut e.torrent);
+            }
+            if !self.work.closing
+                && !self.work.saving
+                && let Err(err) = self.save_state(&mut None)
+            {
+                log::debug!("completion resume save deferred: {err}");
+            }
+        }
         self.touch_view();
     }
 
@@ -242,7 +254,6 @@ impl SessionActor {
     ) {
         let now = self.inbox.seams.clock.now_unix();
         self.work.pending_pieces.remove(&id);
-        self.network.dial.want_plans.remove(&id);
         let state = &mut self.inbox.state;
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();
         writes
@@ -255,12 +266,8 @@ impl SessionActor {
         if let Some(entry) = state.torrents.torrents.get_mut(&id) {
             lost.into_iter()
                 .for_each(|b| entry.torrent.completed_blocks.set(b as usize, false));
-            record_io_fault(entry, fault, &error.to_string(), now);
-            entry.flags.mark_dirty(&mut entry.torrent);
-            entry.torrent.mark_changed(now);
         }
-        self.work.close_torrent_files(id);
-        self.touch_view();
+        self.fail_torrent_io(id, fault, &error.to_string(), now);
     }
 
     fn refill_idle_peers(&mut self) {

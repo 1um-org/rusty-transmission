@@ -1,7 +1,6 @@
 //! Validate live configuration off the actor and commit compatible settings.
 
 use std::collections::BTreeMap;
-use std::io;
 
 use http::HeaderMap;
 use tr_codec::InfoHash;
@@ -16,13 +15,21 @@ use crate::discovery::tracker_http::announce_url;
 use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpTracker};
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
+use crate::net::http_caps::ResponseKind;
+use crate::net::tls::SharedTlsConfig;
 use crate::net::udp_mux::UdpProtocol;
-use crate::net::{FamilyPolicy, IpFamily, dns, ssrf::SsrfPolicy};
+use crate::net::{IpFamily, dns, ssrf::SsrfPolicy};
 use crate::seams::{EnvMode, RngMode};
 use crate::session::listeners::{UdpIngress, UdpIngressReceiver};
 use crate::session::on_io::transport_prefs;
 use crate::session::{Reply, settings};
 use crate::spawner::DnsProcPool;
+
+pub(super) struct SettingsDone {
+    reply: Reply<Value>,
+    prior: Value,
+    result: Result<settings::SettingsChange, EngineError>,
+}
 
 impl SessionActor {
     pub(super) fn session_view(&self) -> crate::view::session_view::SessionView<'_> {
@@ -36,15 +43,7 @@ impl SessionActor {
             tcp_enabled: self.network.port.is_some() && tcp_pref,
         }
     }
-}
 
-pub(super) struct SettingsDone {
-    reply: Reply<Value>,
-    prior: Value,
-    result: Result<settings::SettingsChange, EngineError>,
-}
-
-impl SessionActor {
     pub(super) fn prepare_settings(&mut self, args: Value, reply: Reply<Value>) {
         if let Err(error) = self.work.admit() {
             return respond(reply, Err(error));
@@ -64,11 +63,12 @@ impl SessionActor {
         );
     }
 
-    pub(super) fn finish_settings(&mut self, done: SettingsDone) {
+    pub(super) async fn finish_settings(&mut self, done: SettingsDone) {
         let result = if self.inbox.config.raw_settings == done.prior {
-            done.result
-                .and_then(|change| self.apply_settings(change))
-                .map(|()| object([]))
+            match done.result {
+                Ok(change) => self.apply_settings(change).await.map(|()| object([])),
+                Err(error) => Err(error),
+            }
         } else {
             Err(super::busy(
                 "session settings changed while validating the request",
@@ -76,21 +76,7 @@ impl SessionActor {
         };
         respond(done.reply, result);
     }
-}
 
-enum StopJob {
-    Http(FetchJob),
-    Udp(String, UdpAnnounceReq),
-}
-
-pub(super) struct StoppedAnnouncements {
-    jobs: BTreeMap<InfoHash, Vec<StopJob>>,
-    options: UdpOptions,
-    rng: RngMode,
-    ssrf: Option<SsrfPolicy>,
-}
-
-impl SessionActor {
     pub(super) fn prepare_stopped(&mut self) -> StoppedAnnouncements {
         let pending = std::mem::take(&mut self.network.tracker_jobs);
         for (_, job) in pending {
@@ -98,14 +84,8 @@ impl SessionActor {
         }
         let now = self.inbox.seams.clock.now_unix();
         let announcer = &mut self.network.discovery.announcer;
-        for entry in self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .values()
-            .filter(|e| super::accepts_wire(e))
-        {
+        let torrents = &self.inbox.state.torrents.torrents;
+        for entry in torrents.values().filter(|e| super::accepts_wire(e)) {
             announcer.queue_event(entry.torrent.info_hash, AnnounceEvent::Stopped, now);
         }
         let options = self.udp_options();
@@ -135,13 +115,69 @@ impl SessionActor {
             jobs.entry(due.tier.info_hash).or_default().push(job);
         }
         let rng = self.inbox.seams.rng.clone();
+        let tls = self.network.tls.clone();
         StoppedAnnouncements {
             jobs,
             options,
             rng,
             ssrf,
+            tls,
         }
     }
+
+    pub(super) fn ssrf_policy(&self) -> Result<SsrfPolicy, EngineError> {
+        let pin = &self.reload_pin;
+        let redirects = pin.allowed_redirect_origins().join(",");
+        let overrides =
+            EnvMode::Fixed([("TR_ALLOWED_REDIRECT_ORIGINS".into(), redirects.into())].into());
+        SsrfPolicy::new(
+            self.inbox.config.profile,
+            Some(pin.allow_private_fetch()),
+            pin.allow_any_fetch_target(),
+            pin.live_rpc_port(),
+            &overrides,
+        )
+    }
+
+    pub(super) fn fetch_job(
+        &self,
+        url: String,
+        headers: HeaderMap,
+        family: Option<IpFamily>,
+    ) -> Result<FetchJob, EngineError> {
+        let config = &self.inbox.config;
+        let proxy = config.raw_settings.get("proxy_url").and_then(Value::as_str);
+        let policy = self.network.discovery.policy;
+        let mut bind = policy.binds();
+        if family == Some(IpFamily::V6) {
+            bind.ipv4_enabled = false;
+        }
+        Ok(FetchJob {
+            url,
+            headers,
+            env: self.inbox.seams.env.clone(),
+            policy: self.ssrf_policy()?,
+            cookies: self.inbox.state.cookies.clone(),
+            raw_proxy: proxy.map(str::to_owned),
+            profile: config.profile,
+            bind,
+            ipv6: family != Some(IpFamily::V4) && policy.family_policy().allows(IpFamily::V6),
+            now: self.inbox.seams.clock.now_unix(),
+        })
+    }
+}
+
+enum StopJob {
+    Http(FetchJob),
+    Udp(String, UdpAnnounceReq),
+}
+
+pub(super) struct StoppedAnnouncements {
+    jobs: BTreeMap<InfoHash, Vec<StopJob>>,
+    options: UdpOptions,
+    rng: RngMode,
+    ssrf: Option<SsrfPolicy>,
+    tls: Option<SharedTlsConfig>,
 }
 
 impl StoppedAnnouncements {
@@ -160,14 +196,23 @@ impl StoppedAnnouncements {
                     let secs = std::time::Duration::from_secs(1);
                     match job {
                         StopJob::Http(job) => {
-                            let _ = tokio::time::timeout(secs, job.run_op(dns, None)).await;
+                            if self.tls.is_none() && job_needs_tls(&job) {
+                                self.tls = SharedTlsConfig::from_env(&job.env).ok();
+                            }
+                            let mut transferred = 0;
+                            let tls = self.tls.as_ref();
+                            let fut = job.run_op_tls(
+                                dns,
+                                tls,
+                                ResponseKind::Announce,
+                                None,
+                                &mut transferred,
+                            );
+                            let _ = tokio::time::timeout(secs, fut).await;
                         }
                         StopJob::Udp(url, request) => {
-                            let _ = tokio::time::timeout(
-                                secs,
-                                self.send_udp(&url, request, dns, &mut udp),
-                            )
-                            .await;
+                            let fut = self.send_udp(&url, request, dns, &mut udp);
+                            let _ = tokio::time::timeout(secs, fut).await;
                         }
                     }
                 }
@@ -184,11 +229,11 @@ impl StoppedAnnouncements {
         udp: &mut UdpIngressReceiver,
     ) -> Result<(), EngineError> {
         let target = tr_codec::url::Url::parse_tracker(url)?;
-        let dual_stack = self.options.family == FamilyPolicy::DualStack;
-        let Some(endpoint) = dns::resolve(pool, &target.host_wo_brackets, target.port, dual_stack)
+        let allow_v6 = self.options.family.allows(IpFamily::V6);
+        let Some(endpoint) = dns::resolve(pool, &target.host_wo_brackets, target.port, allow_v6)
             .await?
             .into_iter()
-            .next()
+            .find(|&addr| self.options.family.allows_addr(addr))
         else {
             return Ok(());
         };
@@ -221,45 +266,12 @@ impl StoppedAnnouncements {
     }
 }
 
-impl SessionActor {
-    fn ssrf_policy(&self) -> Result<SsrfPolicy, EngineError> {
-        let config = &self.inbox.config;
-        let rpc_port = u16::try_from(settings::number(&config.raw_settings, "rpc_port", 9091))
-            .map_err(io::Error::other)?;
-        let redirects = config.allowed_redirect_origins.join(",");
-        let overrides =
-            EnvMode::Fixed([("TR_ALLOWED_REDIRECT_ORIGINS".into(), redirects.into())].into());
-        SsrfPolicy::new(
-            config.profile,
-            Some(config.allow_private_fetch),
-            config.allow_any_fetch_target,
-            rpc_port,
-            &overrides,
-        )
-    }
-
-    pub(super) fn fetch_job(
-        &self,
-        url: String,
-        headers: HeaderMap,
-        family: Option<IpFamily>,
-    ) -> Result<FetchJob, EngineError> {
-        let config = &self.inbox.config;
-        let proxy = config.raw_settings.get("proxy_url").and_then(Value::as_str);
-        Ok(FetchJob {
-            url,
-            headers,
-            env: self.inbox.seams.env.clone(),
-            policy: self.ssrf_policy()?,
-            cookies: self.inbox.state.cookies.clone(),
-            raw_proxy: proxy.map(str::to_owned),
-            profile: config.profile,
-            bind: self.network.discovery.policy.binds(),
-            ipv6: family != Some(IpFamily::V4)
-                && self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack,
-            now: self.inbox.seams.clock.now_unix(),
-        })
-    }
+fn job_needs_tls(job: &FetchJob) -> bool {
+    job.url.starts_with("https://")
+        || job
+            .raw_proxy
+            .as_deref()
+            .is_some_and(|p| p.trim_start().to_ascii_lowercase().starts_with("https"))
 }
 
 pub(super) fn handshake_attempt(

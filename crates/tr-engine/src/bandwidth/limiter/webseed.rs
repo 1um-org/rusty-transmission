@@ -257,6 +257,20 @@ impl BandwidthTree {
         }
         self.bands.down.raw.add(now_ms, used);
     }
+
+    /// Record accepted webseed payload bytes in piece-rate history across ancestors.
+    pub(crate) fn record_webseed_piece(&mut self, key: TorrentKey, bytes: u64, now_ms: i64) {
+        if bytes == 0 {
+            return;
+        }
+        if let Some(node) = self.torrents.get_mut(&key) {
+            node.bands.down.piece.add(now_ms, bytes);
+            if let Some(group) = node.group.and_then(|index| self.groups.get_mut(index)) {
+                group.bands.down.piece.add(now_ms, bytes);
+            }
+        }
+        self.bands.down.piece.add(now_ms, bytes);
+    }
 }
 
 impl WebseedReservation {

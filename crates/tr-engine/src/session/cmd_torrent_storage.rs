@@ -3,18 +3,24 @@
 use tr_codec::json::Value;
 
 use crate::torrent::limits::{SeedLimitState, SessionLimitValues};
-use crate::torrent::state::{TorrentEntry, is_complete};
+use crate::torrent::state::{TorrentEntry, VerifyState, is_done};
 use crate::torrent::{TorrentId, TorrentState};
 use crate::{
-    error::{EngineError, TorrentError},
+    error::EngineError,
     session::{EngineHandleError, settings},
 };
 
+use super::cmd_torrent_move::location as move_location;
 use super::cmd_torrent_storage_job::{RemovalDirs, RemovalWork, rename_data, snapshot};
 use super::{
     EngineEvent, TorrentAction, TorrentCommands, TorrentReply, command_error, invalid, object,
     parse_ids, rpc_id, select_ids, validate_storage,
 };
+
+#[path = "cmd_torrent_location.rs"]
+mod location;
+
+use location::{RemoveBackup, clear_progress, restore_removed_entry};
 
 pub(in crate::session) fn seed_limit_args(
     raw: &Value,
@@ -56,6 +62,8 @@ pub(in crate::session) struct TorrentDiskPlan {
     pub cancel: Option<TorrentDiskCancel>,
     /// Running torrents whose Stopped announce the actor sends before the commit drops their tiers.
     pub stopping: Vec<tr_codec::InfoHash>,
+    pub drain_pending: bool,
+    pub disconnect: bool,
 }
 
 fn busy() -> EngineError {
@@ -68,6 +76,8 @@ fn plain_plan(ids: Vec<TorrentId>, job: TorrentDiskJob) -> Result<TorrentDiskPla
         job,
         cancel: None,
         stopping: Vec::new(),
+        drain_pending: false,
+        disconnect: false,
     })
 }
 
@@ -79,7 +89,7 @@ impl TorrentCommands<'_> {
         let (defaults, ratio, _) = seed_limit_args(&self.config.raw_settings);
         for id in ids {
             if let Some(e) = self.state.torrents.torrents.get_mut(id)
-                && is_complete(&e.torrent)
+                && is_done(e)
             {
                 let state =
                     e.seed_limit_state(false, true, e.torrent.blocks.total_size(), now, None);
@@ -89,8 +99,18 @@ impl TorrentCommands<'_> {
     }
 
     pub(super) fn ensure_idle(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
-        let jobs = ids.iter().any(|id| self.torrent_jobs.contains(id));
-        if jobs {
+        self.ensure_not_busy(ids)?;
+        let verifying = ids.iter().any(|id| {
+            self.state.torrents.torrents.get(id).is_some_and(|e| {
+                e.torrent.state == TorrentState::Verifying
+                    || e.flags.verify_state != VerifyState::None
+            })
+        });
+        if verifying { Err(busy()) } else { Ok(()) }
+    }
+
+    pub(super) fn ensure_not_busy(&self, ids: &[TorrentId]) -> Result<(), EngineError> {
+        if ids.iter().any(|id| self.torrent_jobs.contains(id)) {
             Err(busy())
         } else {
             self.ensure_not_relocating(ids)
@@ -108,95 +128,36 @@ impl TorrentCommands<'_> {
         if relocating { Err(busy()) } else { Ok(()) }
     }
 
-    pub(in crate::session) fn prepare_location(
+    pub(super) fn filter_action_targets(
         &self,
-        args: &Value,
-    ) -> Result<TorrentDiskPlan, EngineError> {
-        let target = super::cmd_torrent_move::location(args)?.to_owned();
-        let now = self.seams.clock.now_unix();
-        let ids = select_ids(self.state, &parse_ids(args.get("ids")), now);
-        self.ensure_idle(&ids)?;
-        let selected = ids.clone();
-        let config = self.config.clone();
-        let job = Box::new(move || -> TorrentDiskCommit {
-            let validated = validate_storage(&config, &target);
-            Box::new(move |commands| {
-                validated?;
-                let path = target.to_str().ok_or_else(|| invalid("invalid location"))?;
-                for id in &selected {
-                    if let Some(entry) = commands.state.torrents.torrents.get_mut(id) {
-                        entry.resume.download_dir = Some(path.to_owned());
-                        entry.resume.incomplete_dir = None;
-                        entry.resume.done_date = None;
-                        entry.resume.mtimes.clear();
-                        entry.torrent.checked_pieces.set_has_none();
-                        entry.torrent.completed_blocks.set_has_none();
-                        entry.mark_edited(now);
-                    }
-                    // Re-verify against the new path instead of seeding zeroes.
-                    let _ = commands.state.torrents.request_verify(*id, now);
-                }
-                Ok(TorrentReply::changed(selected))
-            })
-        });
-        plain_plan(ids, job)
-    }
-
-    pub(in crate::session) fn prepare_rename(
-        &mut self,
-        args: &Value,
-    ) -> Result<TorrentDiskPlan, EngineError> {
-        let now = self.seams.clock.now_unix();
-        let ids = select_ids(self.state, &parse_ids(args.get("ids")), now);
-        self.ensure_idle(&ids)?;
-        let [id] = ids.as_slice() else {
-            return Err(invalid("torrent_rename_path requires one torrent"));
-        };
-        let id = *id;
-        let str_arg = |k, m| {
-            args.get(k)
-                .and_then(Value::as_str)
-                .ok_or_else(|| invalid(m))
-                .map(str::to_owned)
-        };
-        let (old, new) = (
-            str_arg("path", "missing path")?,
-            str_arg("name", "missing name")?,
-        );
-        let entry = self
-            .state
-            .torrents
-            .torrents
-            .get(&id)
-            .ok_or_else(|| command_error(TorrentError::NotFound))?;
-        let mut entry = snapshot(entry);
-        let config = self.config.clone();
-        let job = Box::new(move || -> TorrentDiskCommit {
-            let result = rename_data(&mut entry, &config, &old, &new, now);
-            Box::new(move |commands| {
-                let active = commands
+        ids: &crate::view::TorrentGetIds,
+        selected: &mut Vec<TorrentId>,
+        action: TorrentAction,
+    ) -> Result<(), EngineError> {
+        if action == TorrentAction::Verify {
+            self.ensure_idle(selected)?;
+        }
+        let skip_reloc = matches!(
+            action,
+            TorrentAction::Start
+                | TorrentAction::StartNow
+                | TorrentAction::Stop
+                | TorrentAction::Reannounce
+        ) && (selected.len() > 1
+            || !matches!(ids, crate::view::TorrentGetIds::Selected(_)));
+        if skip_reloc {
+            selected.retain(|id| {
+                !self
                     .state
                     .torrents
                     .torrents
-                    .get_mut(&id)
-                    .ok_or_else(|| command_error(TorrentError::NotFound))?;
-                active.torrent.mark_changed(now);
-                if let Err(error) = result {
-                    return Ok(TorrentReply::changed(vec![id]).with_error(Some(error)));
-                }
-                active.resume.filenames = entry.resume.filenames;
-                active.resume.name = entry.resume.name;
-                active.mark_edited(now);
-                let mut reply = TorrentReply::changed(vec![id]);
-                reply.result = object([
-                    ("id", rpc_id(id).map_or(Value::Null, Value::from)),
-                    ("path", Value::from(old)),
-                    ("name", Value::from(new)),
-                ]);
-                Ok(reply)
-            })
-        });
-        plain_plan(ids, job)
+                    .get(id)
+                    .is_some_and(|e| matches!(e.torrent.state, TorrentState::Relocating(_)))
+            });
+            Ok(())
+        } else {
+            self.ensure_not_relocating(selected)
+        }
     }
 
     pub(in crate::session) fn prepare_remove(
@@ -205,7 +166,7 @@ impl TorrentCommands<'_> {
     ) -> Result<TorrentDiskPlan, EngineError> {
         let now = self.seams.clock.now_unix();
         let ids = select_ids(self.state, &parse_ids(args.get("ids")), now);
-        self.ensure_idle(&ids)?;
+        self.ensure_not_busy(&ids)?;
         let delete = args
             .get("delete_local_data")
             .and_then(Value::as_bool)
@@ -217,58 +178,82 @@ impl TorrentCommands<'_> {
         };
         let (mut work, mut stopping, mut restore) =
             (Vec::with_capacity(ids.len()), Vec::new(), Vec::new());
-        for id in &ids {
-            let Some(entry) = self.state.torrents.torrents.get(id) else {
+        for &id in &ids {
+            let Some(entry) = self.state.torrents.torrents.get(&id) else {
                 continue;
             };
-            if entry.torrent.state == TorrentState::Running {
-                stopping.push(entry.torrent.info_hash);
+            let hash = entry.torrent.info_hash;
+            let prev_state = entry.torrent.state.clone();
+            let prev_stable = entry.flags.start_when_stable;
+            if prev_state == TorrentState::Running {
+                stopping.push(hash);
             }
-            let tid = entry.torrent.id.0;
-            let blocks = self.state.cache.take_torrent_blocks(tid);
-            if !blocks.is_empty() {
-                restore.push((tid, blocks.clone()));
+            let snap = snapshot(entry);
+            let blocks = self.state.cache.take_torrent_blocks(id.0);
+            let was_preserved = !self.state.preserve_resume.insert(hash);
+            if let Some(entry) = self.state.torrents.torrents.get_mut(&id) {
+                entry.flags.is_deleting = true;
             }
-            work.push(RemovalWork {
-                snapshot: snapshot(entry),
-                blocks,
-            });
+            let _ = self.state.torrents.stop(id, now, false);
+            let backup = RemoveBackup {
+                id,
+                hash,
+                prev_state,
+                prev_stable,
+                was_preserved,
+            };
+            restore.push((backup.clone(), blocks.clone()));
+            work.push((
+                backup,
+                RemovalWork {
+                    snapshot: snap,
+                    blocks,
+                },
+            ));
         }
         let cancel = Box::new(move |c: &mut TorrentCommands<'_>| {
-            for (id, blocks) in restore {
-                c.state
-                    .cache
-                    .restore_torrent_blocks(id, blocks, &mut c.state.blocks);
+            for (backup, blocks) in restore {
+                restore_removed_entry(c, &backup, blocks, now);
             }
         });
         let job = Box::new(move || -> TorrentDiskCommit {
             let completed: Vec<_> = work
                 .into_iter()
-                .map(|item| {
+                .map(|(backup, item)| {
                     let result = item.run(&config, &dirs, delete);
-                    (item.snapshot.torrent.id, result, item.blocks)
+                    (backup, result, item.blocks)
                 })
                 .collect();
             Box::new(move |commands| {
                 let mut events = Vec::new();
                 let mut first_error = None;
-                let st = &mut commands.state;
-                for (id, result, blocks) in completed {
+                for (backup, result, blocks) in completed {
                     if let Err(error) = result {
-                        st.cache
-                            .restore_torrent_blocks(id.0, blocks, &mut st.blocks);
+                        if delete {
+                            fail_deleted_entry(commands, &backup, blocks, &error, now);
+                        } else {
+                            restore_removed_entry(commands, &backup, blocks, now);
+                        }
+                        if let Some(id) = rpc_id(backup.id) {
+                            events.push(EngineEvent::TorrentChanged(id));
+                        }
                         first_error.get_or_insert(error);
                         continue;
                     }
+                    let st = &mut commands.state;
                     for (_, block) in blocks {
                         st.blocks.reclaim(block);
                     }
-                    let entry = st.torrents.remove(id, false, now).map_err(command_error)?;
+                    let entry = st
+                        .torrents
+                        .remove(backup.id, false, now)
+                        .map_err(command_error)?;
                     let hash = entry.torrent.info_hash;
+                    st.preserve_resume.remove(&hash);
                     st.magnets.remove(&hash);
-                    st.bandwidth.remove_torrent(id.into());
+                    st.bandwidth.remove_torrent(backup.id.into());
                     commands.discovery.announcer.remove(hash);
-                    if let Some(id) = rpc_id(id) {
+                    if let Some(id) = rpc_id(backup.id) {
                         events.push(EngineEvent::TorrentRemoved(id));
                     }
                 }
@@ -284,6 +269,28 @@ impl TorrentCommands<'_> {
             job,
             cancel: Some(cancel),
             stopping,
+            drain_pending: true,
+            disconnect: true,
         })
+    }
+}
+
+fn fail_deleted_entry(
+    commands: &mut TorrentCommands<'_>,
+    backup: &RemoveBackup,
+    blocks: Vec<(u32, bytes::Bytes)>,
+    error: &EngineError,
+    now: i64,
+) {
+    let st = &mut commands.state;
+    for (_, block) in blocks {
+        st.blocks.reclaim(block);
+    }
+    if !backup.was_preserved {
+        st.preserve_resume.remove(&backup.hash);
+    }
+    if let Some(entry) = st.torrents.torrents.get_mut(&backup.id) {
+        (entry.flags.is_deleting, entry.flags.local_error) = (false, Some(error.to_string()));
+        clear_progress(entry, now);
     }
 }

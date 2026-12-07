@@ -44,6 +44,7 @@ pub(in crate::session) struct PreparedAdd {
     priority: Option<i8>,
     paused: bool,
     sync: bool,
+    profile: crate::seams::PrivacyProfile,
 }
 
 impl PreparedAdd {
@@ -52,6 +53,10 @@ impl PreparedAdd {
     }
 
     pub(in crate::session) fn persist(mut self: Box<Self>) -> Result<Box<Self>, EngineError> {
+        crate::session::init::open_or_create_root(Path::new(&self.download_dir), self.profile)?;
+        if let Some(inc) = &self.incomplete_dir {
+            crate::session::init::open_or_create_root(Path::new(inc), self.profile)?;
+        }
         let filename = self.stored_name();
         let bytes = if let Some(magnet) = &self.magnet {
             magnet
@@ -143,6 +148,7 @@ impl TorrentCommands<'_> {
             priority,
             paused,
             sync,
+            profile: self.config.profile,
         })))
     }
 
@@ -154,7 +160,7 @@ impl TorrentCommands<'_> {
         let PreparedAdd {
             hash,
             mut metadata,
-            mut magnet,
+            magnet,
             download_dir,
             incomplete_dir,
             file_opts,
@@ -169,7 +175,7 @@ impl TorrentCommands<'_> {
         let trackers = merge_trackers(
             &self.config.raw_settings,
             metadata.as_mut(),
-            magnet.as_mut(),
+            magnet.as_ref(),
         );
         let now = self.seams.clock.now_unix();
         let id = self

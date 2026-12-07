@@ -138,14 +138,23 @@ impl SessionActor {
             Ok(result) => result,
             Err(error) => {
                 log::warn!("metadata disk job failed: {error}");
-                self.restart_metadata(key);
+                if self
+                    .inbox
+                    .state
+                    .torrents
+                    .torrents
+                    .get(&key.torrent)
+                    .is_some_and(accepts_wire)
+                {
+                    self.restart_metadata(key);
+                }
                 if let Some(p) = key.peer {
                     self.disconnect(p);
                 }
                 return;
             }
         };
-        let mut metainfo = match metainfo {
+        let metainfo = match metainfo {
             Ok(metainfo) => metainfo,
             Err(error) => {
                 self.on_metadata_install_error(key, &download, &error);
@@ -155,13 +164,15 @@ impl SessionActor {
         let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&key.torrent) else {
             return;
         };
-        crate::session::settings::merge_default_trackers(
-            &self.inbox.config.raw_settings,
-            &mut metainfo.announce_list,
-            metainfo.is_private,
-        );
         let (name, is_private) = (metainfo.name.clone(), metainfo.is_private);
-        let trackers = metainfo.announce_list.clone();
+        let mut trackers = metainfo.announce_list.clone();
+        if !is_private {
+            crate::session::settings::merge_default_trackers(
+                &self.inbox.config.raw_settings,
+                &mut trackers,
+                false,
+            );
+        }
         if let Err(error) = entry.torrent.apply_metainfo(metainfo) {
             log::warn!("metadata completion could not update the torrent: {error}");
             if let Some(p) = key.peer {
@@ -189,7 +200,7 @@ impl SessionActor {
             mgr.remove_torrent(key.torrent);
         }
         mgr.register_torrent(key.torrent, Some(peer_limit));
-        mgr.set_torrent_state(key.torrent, true, done);
+        mgr.set_torrent_state(key.torrent, running, done);
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);
         if running && !ann.is_running(key.hash) {
@@ -215,7 +226,7 @@ fn current_metadata(entry: &TorrentEntry, key: MetadataKey) -> bool {
     entry.torrent.id == key.torrent
         && entry.torrent.info_hash == key.hash
         && entry.torrent.verify_generation == key.generation
-        && accepts_wire(entry)
+        && !entry.flags.is_deleting
         && !entry.torrent.has_metadata()
 }
 
@@ -249,7 +260,7 @@ mod metadata_session_tests {
     use super::*;
 
     #[test]
-    fn completion_is_current_only_for_the_matching_running_generation() {
+    fn completion_is_current_unless_deleting_or_mismatched_generation() {
         let (peer, hash) = (PeerConnectionId(1), InfoHash::from_bytes([7; 20]));
         let key = MetadataKey {
             peer: Some(peer),
@@ -261,9 +272,14 @@ mod metadata_session_tests {
         let torrent = Torrent::from_magnet(key.torrent, key.hash);
         let mut entry = TorrentEntry::new(torrent, String::new(), None, 0);
         entry.torrent.verify_generation = key.generation;
-        assert!(!current_metadata(&entry, key));
+        assert!(current_metadata(&entry, key));
+        entry.torrent.state = TorrentState::Queued;
+        assert!(current_metadata(&entry, key));
         entry.torrent.state = TorrentState::Running;
         assert!(current_metadata(&entry, key));
+        entry.flags.is_deleting = true;
+        assert!(!current_metadata(&entry, key));
+        entry.flags.is_deleting = false;
         entry.torrent.verify_generation += 1;
         assert!(!current_metadata(&entry, key));
     }

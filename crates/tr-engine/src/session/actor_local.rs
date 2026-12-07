@@ -33,6 +33,7 @@ pub(super) struct LocalDiscovery {
     lpd_next: i64,
     pub(super) seed_cursor: Option<crate::torrent::TorrentId>,
     pub(super) dht_sweeping: bool,
+    pub(super) dht_due: BTreeMap<InfoHash, i64>,
     pub(super) layout_pending: BTreeMap<crate::torrent::TorrentId, u64>,
 }
 

@@ -4,10 +4,14 @@ use std::path::Path;
 
 use tr_codec::InfoHash;
 use tr_codec::bitfield::Bitfield;
-use tr_codec::metainfo::TorrentMetainfo;
+use tr_codec::metainfo::{
+    MagnetMetainfo, TorrentMetainfo, is_subpath_sanitized, parse_magnet, parse_torrent,
+};
 use tr_codec::resume::{ResumeData, ResumeShape, decode, legacy_resume_filename, resume_filename};
 
 use crate::disk::ConfinedDir;
+use crate::disk::lock::write_state_atomic;
+use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::EngineConfig;
 use crate::torrent::state::{TorrentEntry, file_backing, record_file_stamp};
@@ -17,8 +21,15 @@ use super::init_stat::{DiskFile, RootCache, probe_file};
 
 use super::read_optional;
 
-/// Resume files may be large (many pieces); cap well above ordinary state files.
-const MAX_RESUME_FILE: usize = 128 * 1024 * 1024;
+/// Resume files may be large (10 TiB torrents); cap well above ordinary state files.
+const MAX_RESUME_FILE: usize = 160 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum StaleCheck {
+    Clean,
+    Invalidated,
+    NoData,
+}
 
 pub(super) enum ResumeLoad {
     Found(Box<ResumeData>),
@@ -51,13 +62,16 @@ pub(super) fn load_resume(
             piece_count,
             block_count,
         });
+    let canonical = resume_filename(&hash);
+    let legacy_name = legacy.and_then(|n| safe_legacy_resume(n, &hash));
     let mut unreadable = false;
-    let names_iter = std::iter::once(resume_filename(&hash))
-        .chain(legacy.map(|n| legacy_resume_filename(n, &hash)));
-    for name in names_iter {
+    let names_iter =
+        std::iter::once((false, canonical.clone())).chain(legacy_name.clone().map(|n| (true, n)));
+    for (is_legacy, name) in names_iter {
         let bytes = match read_optional(dir, &name, cfg.profile, MAX_RESUME_FILE) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => continue,
+            Err(error) if is_legacy && is_legacy_ignorable(&error) => continue,
             Err(error) => {
                 log::warn!("Ignoring unreadable resume file {name}: {error}");
                 unreadable = true;
@@ -82,6 +96,15 @@ pub(super) fn load_resume(
                 continue;
             }
         }
+        if is_legacy && !unreadable {
+            if let Err(err) = write_state_atomic(dir, &canonical, &bytes, false) {
+                log::warn!("Migrating legacy resume {name} failed: {err}");
+            } else {
+                unlink_sync(dir, Path::new(&name));
+            }
+        } else if !is_legacy && let Some(old) = legacy_name.as_deref() {
+            unlink_sync(dir, Path::new(old));
+        }
         return ResumeLoad::Found(Box::new(data));
     }
     if unreadable {
@@ -91,6 +114,28 @@ pub(super) fn load_resume(
     }
 }
 
+fn safe_legacy_resume(name: &str, hash: &InfoHash) -> Option<String> {
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\0')
+        || name == "."
+        || name == ".."
+        || !is_subpath_sanitized(name, true)
+    {
+        return None;
+    }
+    let candidate = legacy_resume_filename(name, hash);
+    (candidate.len() <= 255).then_some(candidate)
+}
+
+fn is_legacy_ignorable(error: &EngineError) -> bool {
+    matches!(error, EngineError::PathEscape(_))
+        || matches!(
+            error,
+            EngineError::Io(e) if e.raw_os_error() == Some(nix::errno::Errno::ENAMETOOLONG as i32)
+        )
+}
+
 fn clear_range(bits: &mut Bitfield, begin: usize, end: usize) {
     if !bits.is_empty() {
         bits.unset_span(begin, end);
@@ -98,28 +143,29 @@ fn clear_range(bits: &mut Bitfield, begin: usize, end: usize) {
 }
 
 /// Unsets progress for files that are missing, resized or modified since the resume was
-/// written. Returns true when any piece lost its verified state.
+/// written, or signals `NoData` when an entire backed torrent's volume appears unmounted.
 pub(super) fn invalidate_stale_files(
     entry: &mut TorrentEntry,
     profile: PrivacyProfile,
     roots: &mut RootCache,
-) -> bool {
+    had_history: bool,
+) -> StaleCheck {
     let (Some(meta), Some(map)) = (&entry.torrent.metainfo, &entry.torrent.file_pieces) else {
-        return false;
+        return StaleCheck::Clean;
     };
     let t = &entry.torrent;
     if (!t.checked_pieces.has_all() && (t.checked_pieces.is_empty() || t.checked_pieces.has_none()))
         && (!t.completed_blocks.has_all()
             && (t.completed_blocks.is_empty() || t.completed_blocks.has_none()))
     {
-        return false;
+        return StaleCheck::Clean;
     }
     let dirs: Vec<&str> = [&entry.resume.incomplete_dir, &entry.resume.download_dir]
         .into_iter()
         .filter_map(|d| d.as_deref().filter(|s| !s.is_empty()))
         .collect();
-    let mut stale = Vec::new();
-    let mut stamps = Vec::new();
+    let (mut stale, mut stamps) = (Vec::new(), Vec::new());
+    let (mut backed, mut found, mut any_transient) = (0usize, 0usize, false);
     for (index, file) in meta.files.iter().enumerate() {
         let (Some(span), Some(bytes)) = (
             map.piece_span_for_file(index),
@@ -136,11 +182,16 @@ pub(super) fn invalidate_stale_files(
         let Some(rel) = file_subpath(entry, index) else {
             continue;
         };
+        backed += 1;
         let recorded = entry.resume.mtimes.get(index).copied().unwrap_or(0);
         let bad = match probe_file(&dirs, rel, profile, roots) {
-            DiskFile::Transient => false,
+            DiskFile::Transient => {
+                any_transient = true;
+                false
+            }
             DiskFile::Missing => true,
             DiskFile::Found(stamp) => {
+                found += 1;
                 let bad = stamp.len > file.length
                     || (complete && stamp.len != file.length)
                     || (!complete && stamp.len < backed_len)
@@ -155,6 +206,15 @@ pub(super) fn invalidate_stale_files(
             stale.push((span.begin, span.end));
         }
     }
+    if backed > 0 && found == 0 && !any_transient {
+        let all_roots_absent = dirs.is_empty()
+            || dirs
+                .iter()
+                .all(|d| ConfinedDir::open_root(d, profile).is_err());
+        if all_roots_absent || had_history {
+            return StaleCheck::NoData;
+        }
+    }
     for (index, stamp) in stamps {
         record_file_stamp(entry, index, stamp);
     }
@@ -167,6 +227,71 @@ pub(super) fn invalidate_stale_files(
     }
     if !stale.is_empty() {
         entry.flags.mark_dirty(&mut entry.torrent);
+        StaleCheck::Invalidated
+    } else {
+        StaleCheck::Clean
     }
-    !stale.is_empty()
+}
+
+pub(super) fn unlink_sync(dir: &ConfinedDir, path: &Path) {
+    if dir.unlink(path).is_ok() {
+        let _ = dir.sync_dir();
+    }
+}
+
+pub(super) fn parse_stored(
+    bytes: &[u8],
+    magnet: bool,
+) -> Result<(Option<TorrentMetainfo>, Option<MagnetMetainfo>), EngineError> {
+    if magnet {
+        let text = std::str::from_utf8(bytes).map_err(std::io::Error::other)?;
+        return Ok((None, Some(parse_magnet(text.trim())?)));
+    }
+    let p = parse_torrent(bytes)?;
+    if p.has_v1_metadata() {
+        return Ok((Some(p), None));
+    }
+    let link = MagnetMetainfo {
+        info_hash: p.info_hash,
+        info_hash_v2: p.info_hash_v2,
+        name: p.name,
+        announce_list: p.announce_list,
+        webseeds: p.webseeds,
+    };
+    Ok((None, Some(link)))
+}
+
+pub(super) fn torrent_file_rank(name: Option<&str>) -> u8 {
+    let Some(name) = name else { return 3 };
+    if let Some(stem) = name.strip_suffix(".torrent") {
+        u8::from(!(stem.len() == 40 && InfoHash::from_hex(stem).is_ok()))
+    } else if name.ends_with(".magnet") {
+        2
+    } else {
+        3
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn max_resume_cap_and_legacy_name_filter() {
+    assert_eq!(MAX_RESUME_FILE, 160 * 1024 * 1024);
+    let hash = InfoHash::from_bytes([0xab; 20]);
+    let long = "a".repeat(240);
+    for bad in [long.as_str(), "/leading", "a/b", "..", ".", ""] {
+        assert!(safe_legacy_resume(bad, &hash).is_none(), "{bad}");
+    }
+    assert!(safe_legacy_resume("ubuntu", &hash).is_some());
+    assert_eq!(
+        torrent_file_rank(Some(&format!("{}.torrent", hash.to_hex()))),
+        0
+    );
+    assert_eq!(
+        torrent_file_rank(Some("ubuntu.abababababababab.torrent")),
+        1
+    );
+    assert_eq!(
+        torrent_file_rank(Some(&format!("{}.magnet", hash.to_hex()))),
+        2
+    );
 }

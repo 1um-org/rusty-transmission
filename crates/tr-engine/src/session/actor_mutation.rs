@@ -10,16 +10,25 @@ use crate::session::cmd_torrent::{
     TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan, TorrentReply, prepare_add,
 };
 
+use super::actor_commands::respond;
 use super::{Completion, SessionActor};
+
+pub(super) struct DiskDone {
+    ids: Vec<crate::torrent::TorrentId>,
+    reply: Reply<Value>,
+    cancel: Option<TorrentDiskCancel>,
+    result: Result<TorrentDiskCommit, EngineError>,
+    stopping: Vec<tr_codec::InfoHash>,
+    drain_pending: bool,
+}
 
 impl SessionActor {
     pub(super) fn add(&mut self, args: Value, sync: bool, reply: Reply<Value>) {
         if !sync && let Some(result) = self.magnet_duplicate(&args) {
-            let _ = reply.send(result);
-            return;
+            return respond(reply, result);
         }
         if let Err(error) = self.work.admit() {
-            return super::actor_commands::respond(reply, Err(error));
+            return respond(reply, Err(error));
         }
         let cfg = self.inbox.config.clone();
         let _ = self.work.disk(
@@ -36,19 +45,14 @@ impl SessionActor {
     ) {
         let request = match result {
             Ok(request) => *request,
-            Err(error) => {
-                let _ = reply.send(Err(error));
-                return;
-            }
+            Err(error) => return respond(reply, Err(error)),
         };
         match &request.source {
             AddSource::Url { url, cookies } => {
-                let (url, cookies) = (url.clone(), cookies.clone());
-                self.add_from_url(request, url, cookies, reply);
+                let (u, c) = (url.clone(), cookies.clone());
+                self.add_from_url(request, u, c, reply);
             }
-            AddSource::Metainfo(_) | AddSource::Magnet(_) => {
-                self.complete_add(request, reply, None)
-            }
+            _ => self.complete_add(request, reply, None),
         }
     }
 
@@ -60,10 +64,7 @@ impl SessionActor {
     ) {
         match bytes {
             Some(Ok(bytes)) => request.source = AddSource::Metainfo(bytes),
-            Some(Err(error)) => {
-                let _ = reply.send(Err(error));
-                return;
-            }
+            Some(Err(error)) => return respond(reply, Err(error)),
             None => {}
         }
         self.start_loaded_add(request, reply);
@@ -73,7 +74,7 @@ impl SessionActor {
         &mut self,
         reply: Reply<Value>,
         apply: impl FnOnce(&mut TorrentCommands<'_>) -> Result<TorrentReply, EngineError>,
-    ) {
+    ) -> bool {
         let result = self.with_context(apply).and_then(|reply| {
             for event in reply.events {
                 self.apply_event_effects(&event);
@@ -81,7 +82,9 @@ impl SessionActor {
             }
             reply.error.map_or(Ok(reply.result), Err)
         });
-        let _ = reply.send(result);
+        let ok = result.is_ok();
+        respond(reply, result);
+        ok
     }
 
     pub(super) fn with_context<T>(
@@ -103,29 +106,21 @@ impl SessionActor {
         if args.get("move").and_then(Value::as_bool) != Some(true) {
             return self.torrent_disk(reply, |ctx| ctx.prepare_location(&args));
         }
-        let plan = match self
-            .work
-            .admit()
-            .and_then(|()| self.with_context(|ctx| ctx.prepare_move(&args)))
-        {
+        let admitted = self.work.admit();
+        let plan = match admitted.and_then(|()| self.with_context(|ctx| ctx.prepare_move(&args))) {
             Ok(plan) => plan,
-            Err(error) => {
-                let _ = reply.send(Err(error));
-                return;
-            }
+            Err(error) => return respond(reply, Err(error)),
         };
         let tickets = plan.tickets;
         for t in &tickets {
             self.work.close_torrent_files(t.id);
+            self.cancel_paused_verify(t.id);
             self.work.pending_move_torrents.insert(t.id);
         }
         let complete = tickets.clone();
         let cb = move |r: Result<_, _>| Completion::Move(complete, reply, r.and_then(|x| x));
-        if self
-            .work
-            .disk(DiskJobKind::DurableWrite, move || plan.job.run(), cb)
-            .is_ok()
-        {
+        let run = move || plan.job.run();
+        if self.work.disk(DiskJobKind::DurableWrite, run, cb).is_ok() {
             self.work.pending_moves += 1;
             let _ = self.with_context(|ctx| {
                 ctx.mark_move_started(&tickets);
@@ -154,17 +149,19 @@ impl SessionActor {
         }
         self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results));
     }
-}
 
-pub(super) struct DiskDone {
-    ids: Vec<crate::torrent::TorrentId>,
-    reply: Reply<Value>,
-    cancel: Option<TorrentDiskCancel>,
-    result: Result<TorrentDiskCommit, EngineError>,
-    stopping: Vec<tr_codec::InfoHash>,
-}
+    pub(super) fn rename_path(&mut self, args: Value, reply: Reply<Value>) {
+        if let super::actor_work::VerifySlot::Paused(pid, ..) = self.work.verifying {
+            let now = self.inbox.seams.clock.now_unix();
+            if crate::session::cmd_torrent::select_ids_for_args(&self.inbox.state, &args, now)
+                .contains(&pid)
+            {
+                return respond(reply, Err(super::busy("verification is in progress")));
+            }
+        }
+        self.torrent_disk(reply, |ctx| ctx.prepare_rename(&args));
+    }
 
-impl SessionActor {
     pub(super) fn torrent_disk(
         &mut self,
         reply: Reply<Value>,
@@ -172,26 +169,24 @@ impl SessionActor {
     ) {
         let plan = match self.work.admit().and_then(|()| self.with_context(prepare)) {
             Ok(plan) => plan,
-            Err(error) => return super::actor_commands::respond(reply, Err(error)),
+            Err(error) => return respond(reply, Err(error)),
         };
         let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
+        let (drain_pending, disconnect) = (plan.drain_pending, plan.disconnect);
         let submitted = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
             self.work.reserve_handle().and_then(|handle| {
                 ids.iter().for_each(|&id| self.work.release_torrent(id));
-                self.work
-                    .disk
-                    .try_submit(DiskJobKind::DurableWrite, job)
-                    .map(|rx| (handle, rx))
-                    .map_err(super::busy)
+                let rx = self.work.disk.try_submit(DiskJobKind::DurableWrite, job);
+                rx.map(|rx| (handle, rx)).map_err(super::busy)
             })
         };
         let (handle, receiver) = match submitted {
             Ok(pair) => pair,
             Err(error) => {
                 self.cancel_torrent_disk(cancel);
-                return super::actor_commands::respond(reply, Err(error));
+                return respond(reply, Err(error));
             }
         };
         let (track, announce) = (ids.clone(), stopping.clone());
@@ -203,8 +198,24 @@ impl SessionActor {
                 cancel,
                 result,
                 stopping,
+                drain_pending,
             }))
         });
+        if drain_pending {
+            track.iter().for_each(|&id| self.cancel_paused_verify(id));
+        }
+        if disconnect {
+            for &id in &track {
+                self.work.pending_pieces.remove(&id);
+                self.cancel_paused_verify(id);
+                self.clear_layout_state(id);
+                self.network.layout_queue.remove(id);
+                self.network.local.layout_pending.remove(&id);
+                for peer in self.network.manager.remove_torrent(id) {
+                    self.disconnect(peer);
+                }
+            }
+        }
         self.work.torrent_jobs.extend(track);
         self.announce_stopped(&announce);
     }
@@ -224,10 +235,19 @@ impl SessionActor {
             self.network.dial.want_plans.remove(&id);
         }
         match done.result {
-            Ok(commit) => self.with_torrents(done.reply, commit),
+            Ok(commit) => {
+                let ok = self.with_torrents(done.reply, commit);
+                if ok && done.drain_pending {
+                    for &id in &done.ids {
+                        self.work.pending_pieces.remove(&id);
+                        self.work.release_torrent(id);
+                        self.cancel_paused_verify(id);
+                    }
+                }
+            }
             Err(error) => {
                 self.cancel_torrent_disk(done.cancel);
-                let _ = done.reply.send(Err(error));
+                respond(done.reply, Err(error));
             }
         }
         self.pump_layouts();
@@ -236,10 +256,8 @@ impl SessionActor {
 
     pub(super) fn start_loaded_add(&mut self, request: AddRequest, reply: Reply<Value>) {
         let sync = request.sync;
-        let plan = self
-            .work
-            .admit()
-            .and_then(|()| self.with_context(|ctx| ctx.prepare_loaded_add(request)));
+        let admitted = self.work.admit();
+        let plan = admitted.and_then(|()| self.with_context(|ctx| ctx.prepare_loaded_add(request)));
         let prepared = match plan {
             Ok(AddPlan::New(prepared)) => prepared,
             Ok(AddPlan::Duplicate(duplicate, stored_name)) => {
@@ -247,25 +265,19 @@ impl SessionActor {
                 if sync {
                     self.sync_duplicate_add(stored_name, reply, out);
                 } else {
-                    let _ = reply.send(out);
+                    respond(reply, out);
                 }
                 return;
             }
-            Err(error) => return super::actor_commands::respond(reply, Err(error)),
+            Err(error) => return respond(reply, Err(error)),
         };
         let hash = prepared.hash();
         if !self.work.pending_adds.insert(hash) {
-            return super::actor_commands::respond(
-                reply,
-                Err(super::busy("torrent add already pending")),
-            );
+            return respond(reply, Err(super::busy("torrent add already pending")));
         }
         let cb = move |r: Result<_, _>| Completion::Add(hash, reply, r.and_then(|x| x));
-        if self
-            .work
-            .disk(DiskJobKind::DurableWrite, move || prepared.persist(), cb)
-            .is_err()
-        {
+        let run = move || prepared.persist();
+        if self.work.disk(DiskJobKind::DurableWrite, run, cb).is_err() {
             self.work.pending_adds.remove(&hash);
         }
     }
@@ -278,12 +290,7 @@ impl SessionActor {
     ) {
         self.work.pending_adds.remove(&hash);
         let rollback = result.as_ref().ok().and_then(|add| add.rollback_target());
-        let mut committed = false;
-        self.with_torrents(reply, |ctx| {
-            let out = ctx.commit_add(result?);
-            committed = out.is_ok();
-            out
-        });
+        let committed = self.with_torrents(reply, |ctx| ctx.commit_add(result?));
         if committed {
             self.flush_due_announces();
         } else {

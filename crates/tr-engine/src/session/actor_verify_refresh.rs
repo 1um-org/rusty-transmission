@@ -8,7 +8,7 @@ use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_work::{Completion, VerifiedPathsDone};
-use crate::session::io_faults::{IoFault, record_io_fault};
+use crate::session::io_faults::IoFault;
 use crate::session::settings;
 use crate::torrent::completion::{
     Completeness, completeness, file_complete, paths_equal, update_file_path,
@@ -42,7 +42,7 @@ impl SessionActor {
             entry.resume.incomplete_dir.clone(),
         );
         // A paused checksum-only check must leave untouched user files alone.
-        let untouched = entry.resume.downloaded.unwrap_or(0) == 0 && !entry.flags.start_when_stable;
+        let untouched = !entry.flags.start_when_stable;
         let need_empty = finished && completeness(entry) != Completeness::Leech;
         let map = entry.torrent.file_pieces.as_ref();
         let file_count = map.map_or(0, |m| m.file_count());
@@ -111,14 +111,11 @@ impl SessionActor {
         let mtimes = match done.mtimes {
             Ok(mtimes) => mtimes,
             Err(error) => {
-                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                    record_io_fault(entry, IoFault::Write, &error.to_string(), done.now);
-                    entry.flags.mark_dirty(&mut entry.torrent);
-                }
+                self.fail_torrent_io(id, IoFault::Write, &error.to_string(), done.now);
                 if !self.work.closing {
-                    self.invalidate_layout(id);
+                    self.pump_layouts();
                 }
-                return self.touch_view();
+                return;
             }
         };
         if done.finished
@@ -201,7 +198,7 @@ fn run_verified_paths(
 ) -> Result<Vec<(usize, bool, FileStamp)>, EngineError> {
     let (inc, dl) = (inc.filter(|p| !p.is_empty()), dl.filter(|p| !p.is_empty()));
     let hit = inc.and_then(|_| {
-        [dl, inc].into_iter().flatten().find(|&b| {
+        [inc, dl].into_iter().flatten().find(|&b| {
             ConfinedDir::open_root(b, profile).is_ok_and(|r| {
                 files
                     .iter()

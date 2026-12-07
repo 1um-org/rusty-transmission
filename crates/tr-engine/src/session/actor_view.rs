@@ -15,7 +15,7 @@ use crate::net::IpFamily;
 use crate::session::settings;
 use crate::torrent::TorrentId;
 use crate::torrent::limits::SessionLimitValues;
-use crate::torrent::state::{TorrentEntry, is_complete};
+use crate::torrent::state::{TorrentEntry, is_complete, is_done};
 use crate::view::session_view::SessionStatsView;
 use crate::view::{TorrentGetId, TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq};
 
@@ -140,16 +140,12 @@ impl SessionActor {
 
     pub(super) fn session_stats(&self) -> Value {
         let state = &self.inbox.state;
+        let torrents = &state.torrents.torrents;
         SessionStatsView {
             stats: &state.stats,
             clock: &self.inbox.seams.clock,
-            torrent_count: state.torrents.torrents.len(),
-            active_torrent_count: state
-                .torrents
-                .torrents
-                .values()
-                .filter(|entry| accepts_wire(entry))
-                .count(),
+            torrent_count: torrents.len(),
+            active_torrent_count: torrents.values().filter(|e| accepts_wire(e)).count(),
             download_bps: self.rate(BandwidthScope::Session, Direction::Download),
             upload_bps: self.rate(BandwidthScope::Session, Direction::Upload),
         }
@@ -157,25 +153,14 @@ impl SessionActor {
     }
 
     fn rate(&self, scope: BandwidthScope<'_>, direction: Direction) -> u64 {
+        let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
         self.inbox
             .state
             .bandwidth
-            .rates(
-                scope,
-                direction,
-                i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
-            )
+            .rates(scope, direction, now)
             .map_or(0, |r| r.piece_bytes_per_second)
     }
-}
 
-pub(super) use super::actor_reload::IpRouteDone;
-pub(super) use super::actor_wire::port_result;
-
-/// Nonzero `left` announced for magnets whose metadata is still unknown.
-const MAGNET_LEFT_BYTES: u64 = 16_384;
-
-impl SessionActor {
     pub(super) fn announce_request<'a>(
         &self,
         announce: &'a DueAnnounce,
@@ -187,33 +172,24 @@ impl SessionActor {
             .id_by_hash(&hash)
             .and_then(|id| state.torrents.torrents.get(&id))
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "tracker torrent is missing"))?;
-        let port = self
-            .network
-            .discovery
+        let disc = &self.network.discovery;
+        let port = disc
             .portmap
             .as_ref()
             .and_then(|portmap| portmap.advertised_port())
             .or(self.network.port)
             .ok_or_else(|| io::Error::other("no peer listener"))?;
+        let (full, done) = (is_complete(&entry.torrent), is_done(entry));
         // Magnets have no metadata yet: report a nonzero `left` so trackers return seeders.
-        let missing = if entry.torrent.has_metadata() {
-            actor_view_row::missing_bytes(&entry.torrent)
-        } else {
+        let missing = if !entry.torrent.has_metadata() {
             MAGNET_LEFT_BYTES
+        } else if done {
+            0
+        } else {
+            actor_view_row::missing_bytes(&entry.torrent)
         };
-        let done = is_complete(&entry.torrent);
-        let stopping = matches!(
-            announce.event,
-            crate::discovery::announcer::AnnounceEvent::Stopped
-        );
-        let ip = |fam| {
-            self.network
-                .discovery
-                .ip_cache
-                .global_addr(fam)
-                .ok()
-                .flatten()
-        };
+        let stopping = announce.event == crate::discovery::announcer::AnnounceEvent::Stopped;
+        let ip = |fam| disc.ip_cache.global_addr(fam).ok().flatten();
         let ipv4 = match ip(IpFamily::V4) {
             Some(IpAddr::V4(ip)) => Some(ip),
             _ => None,
@@ -222,6 +198,7 @@ impl SessionActor {
             Some(IpAddr::V6(ip)) => Some(ip),
             _ => None,
         };
+        let raw = &self.inbox.config.raw_settings;
         Ok(AnnounceRequest {
             info_hash: hash,
             peer_id: self.network.peer_id.0,
@@ -230,25 +207,23 @@ impl SessionActor {
             downloaded: entry.resume.downloaded.unwrap_or_default(),
             left: missing,
             corrupt: entry.resume.corrupt.unwrap_or_default(),
-            key: u32::from(port.get()),
+            key: self.network.tracker_key,
             num_want: if stopping { 0 } else { 80 },
             event: announce.event,
-            partial_seed: !done
-                && crate::torrent::completion::completeness(entry)
-                    == crate::torrent::completion::Completeness::PartialSeed,
-            require_crypto: self
-                .inbox
-                .config
-                .raw_settings
-                .get("encryption")
-                .and_then(tr_codec::json::Value::as_str)
-                == Some("required"),
+            partial_seed: done && !full,
+            require_crypto: raw.get("encryption").and_then(Value::as_str) == Some("required"),
             ipv4,
             ipv6,
             tracker_id: announce.tracker_token.as_deref(),
         })
     }
 }
+
+pub(super) use super::actor_reload::IpRouteDone;
+pub(super) use super::actor_wire::port_result;
+
+/// Nonzero `left` announced for magnets whose metadata is still unknown.
+const MAGNET_LEFT_BYTES: u64 = 16_384;
 
 #[path = "actor_view_tracker.rs"]
 mod actor_view_tracker;
@@ -263,3 +238,57 @@ mod actor_view_metrics;
 mod actor_view_row;
 #[path = "actor_view_scratch.rs"]
 mod actor_view_scratch;
+
+#[cfg(test)]
+#[tokio::test(flavor = "current_thread")]
+async fn f19_tracker_key_partial_seed_left_and_f02_magnet_defaults()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::discovery::announcer::AnnounceEvent;
+    use crate::torrent::lifecycle::AddTorrentParams;
+    use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
+
+    let clock = crate::seams::ManualClock::new(10_000);
+    let (mut a, _tmp) = super::actor_verify::post::memleak_tests::make_actor(&clock, "f19")?;
+    let port = tr_codec::Port::new(51_413)?;
+    a.network.port = Some(port);
+    let m = parse_torrent(&makemeta(&MakemetaInput {
+        name: "pair",
+        files: &[("a", 16_384), ("b", 16_384)],
+        piece_size: 16_384,
+        piece_hashes: &[[5; 20], [6; 20]],
+        ..Default::default()
+    })?)?;
+    let hash = m.info_hash.ok_or("hash")?;
+    let add = |a: &mut SessionActor, info_hash, metainfo| {
+        a.inbox.state.torrents.add(AddTorrentParams {
+            info_hash,
+            metainfo,
+            resume_bytes: None,
+            is_new_torrent: true,
+            ctor_paused: Some(true),
+            download_dir: "/dl".into(),
+            incomplete_dir: None,
+            now_unix: 10,
+            has_local_data_override: None,
+        })
+    };
+    let id = add(&mut a, hash, Some(m))?;
+    let mag = tr_codec::InfoHash::from_bytes([9; 20]);
+    let _ = add(&mut a, mag, None)?;
+    let raw = a.inbox.config.raw_settings.as_object_mut().ok_or("obj")?;
+    raw.insert("default_trackers".into(), "http://def.example/ann".into());
+    a.register_torrents();
+    assert!(a.network.discovery.announcer.tracker_stats(mag).is_empty());
+    let ann = &mut a.network.discovery.announcer;
+    ann.queue_event(hash, AnnounceEvent::Started, 10);
+    let due = ann.tick(10).announces.into_iter().next().ok_or("due")?;
+    let leech = a.announce_request(&due)?;
+    assert_eq!((leech.key, leech.left), (a.network.tracker_key, 32_768));
+    assert_ne!(leech.key, u32::from(port.get()));
+    let e = a.inbox.state.torrents.torrents.get_mut(&id).ok_or("e")?;
+    e.torrent.completed_blocks.set(0, true);
+    e.resume.dnd = vec![false, true];
+    let partial = a.announce_request(&due)?;
+    assert_eq!((partial.left, partial.partial_seed), (0, true));
+    Ok(())
+}

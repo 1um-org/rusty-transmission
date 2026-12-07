@@ -168,7 +168,7 @@ impl MagnetDownload {
         let hex = hash.to_hex();
         write_state_atomic(dir, &format!("{hex}.torrent"), &bytes, false)?;
         match dir.unlink(format!("{hex}.magnet")) {
-            Ok(()) => {}
+            Ok(()) => dir.sync_dir()?,
             Err(EngineError::Io(error)) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }

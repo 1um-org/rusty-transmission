@@ -31,7 +31,13 @@ fn eligible(e: &TorrentEntry) -> bool {
             .is_some_and(|m| !m.webseeds.is_empty())
 }
 
-type WebseedEntry = (Vec<String>, Vec<(String, Webseed)>, usize);
+#[derive(Default)]
+struct WebseedEntry {
+    urls: Vec<String>,
+    seeds: Vec<(String, Webseed)>,
+    next_url: usize,
+    generation: u64,
+}
 
 #[derive(Default)]
 pub struct WebseedState {
@@ -41,13 +47,16 @@ pub struct WebseedState {
     piece_cursor: BTreeMap<TorrentId, u32>,
     scan_cursor: Option<TorrentId>,
     rr_cursor: Option<TorrentId>,
+    next_task_id: u64,
     pending: Vec<PendingTask>,
 }
 
 struct PendingTask {
+    task_id: u64,
     torrent: TorrentId,
     ticket: crate::peer::webseed::WebseedTicket,
     url_idx: usize,
+    seed_gen: u64,
     blocks: Vec<u32>,
     reservation: Option<WebseedReservation>,
 }
@@ -64,8 +73,10 @@ impl WebseedState {
         candidates: &mut BTreeSet<TorrentId>,
     ) {
         candidates.retain(|id| torrents.contains_key(id));
-        self.entries.retain(|id, _| candidates.contains(id));
-        self.piece_cursor.retain(|id, _| candidates.contains(id));
+        self.entries
+            .retain(|id, _| candidates.contains(id) || self.active.contains_key(id));
+        self.piece_cursor
+            .retain(|id, _| candidates.contains(id) || self.active.contains_key(id));
         let lower = self.scan_cursor.map_or(Unbounded, Excluded);
         let (mut last, mut seen) = (None, 0);
         for (&id, entry) in torrents.range((lower, Unbounded)).take(SCAN_PER_CALL) {
@@ -116,9 +127,9 @@ impl WebseedState {
         let meta = entry.torrent.metainfo.as_ref()?;
         let layout = entry.torrent.file_pieces.as_ref()?;
         let state = self.entries.entry(id).or_default();
-        if state.0 != meta.webseeds {
-            state.0.clone_from(&meta.webseeds);
-            state.1 = meta
+        if state.urls != meta.webseeds {
+            state.urls.clone_from(&meta.webseeds);
+            state.seeds = meta
                 .webseeds
                 .iter()
                 .filter_map(|u| {
@@ -127,32 +138,35 @@ impl WebseedState {
                         .map(|seed| (u.clone(), seed))
                 })
                 .collect();
-            state.2 = 0;
+            state.next_url = 0;
+            state.generation = state.generation.wrapping_add(1);
         }
-        let seed_start = state.2.checked_rem(state.1.len())?;
-        let (url_idx, ticket, url) = (0..state.1.len()).find_map(|off| {
-            let idx = (seed_start + off) % state.1.len();
-            let (url, seed) = state.1.get_mut(idx)?;
+        let seed_gen = state.generation;
+        let seed_start = state.next_url.checked_rem(state.seeds.len())?;
+        let (url_idx, ticket, url) = (0..state.seeds.len()).find_map(|off| {
+            let idx = (seed_start + off) % state.seeds.len();
+            let (url, seed) = state.seeds.get_mut(idx)?;
             let ticket = seed.try_start(now)?;
             Some((idx, ticket, url.clone()))
         })?;
-        state.2 = url_idx.wrapping_add(1);
+        state.next_url = url_idx.wrapping_add(1);
         let geometry = entry.torrent.blocks;
         let pieces = geometry.piece_count();
         let first = self.piece_cursor.get(&id).copied().unwrap_or(0);
-        let mut blocks: Vec<(u32, BlockRequest)> = Vec::new();
+        let mut blocks = Vec::with_capacity(BLOCKS_PER_TASK);
         let mut next = first;
         for step in 0..pieces.min(PIECES_PER_CALL) {
             let piece = first.wrapping_add(step).checked_rem(pieces).unwrap_or(0);
-            next = piece.wrapping_add(1);
             let span = layout.file_span_for_piece(piece);
             let wanted = entry.resume.dnd.is_empty()
                 || (span.begin..span.end)
                     .any(|f| !entry.resume.dnd.get(f).copied().unwrap_or(false));
             if !wanted {
+                next = piece.wrapping_add(1);
                 continue;
             }
             let range = geometry.block_span_for_piece(piece);
+            let mut piece_exhausted = true;
             for b in range.begin..range.end {
                 let (loc, len) = (geometry.block_loc(b), geometry.block_size_at(b));
                 if entry.torrent.completed_blocks.test(b as usize)
@@ -162,24 +176,36 @@ impl WebseedState {
                 {
                     continue;
                 }
-                let (piece, offset, length) = (loc.piece, loc.piece_offset, len);
                 blocks.push((
                     b,
                     BlockRequest {
-                        piece,
-                        offset,
-                        length,
+                        piece: loc.piece,
+                        offset: loc.piece_offset,
+                        length: len,
                     },
                 ));
+                if blocks.len() >= BLOCKS_PER_TASK {
+                    piece_exhausted = b + 1 >= range.end;
+                    break;
+                }
             }
-            if blocks.len() >= BLOCKS_PER_TASK {
+            next = if piece_exhausted {
+                piece.wrapping_add(1)
+            } else {
+                piece
+            };
+            if !piece_exhausted || blocks.len() >= BLOCKS_PER_TASK {
                 break;
             }
         }
         self.piece_cursor
             .insert(id, next.checked_rem(pieces).unwrap_or(0));
         if blocks.is_empty() {
-            if let Some(seed) = self.entries.get_mut(&id).and_then(|s| s.1.get_mut(url_idx)) {
+            if let Some(seed) = self
+                .entries
+                .get_mut(&id)
+                .and_then(|s| s.seeds.get_mut(url_idx))
+            {
                 seed.1.cancel(ticket);
             }
             return None;
@@ -187,15 +213,20 @@ impl WebseedState {
         for &(b, _) in &blocks {
             self.in_flight.insert((id, b));
         }
+        let task_id = self.next_task_id;
+        self.next_task_id = self.next_task_id.wrapping_add(1);
         self.pending.push(PendingTask {
+            task_id,
             torrent: id,
             ticket,
             url_idx,
+            seed_gen,
             blocks: blocks.iter().map(|(b, _)| *b).collect(),
             reservation: None,
         });
         *self.active.entry(id).or_default() += 1;
         Some(WebseedTask {
+            task_id,
             torrent: id,
             url_idx,
             url,
@@ -205,6 +236,7 @@ impl WebseedState {
             files: meta.files.clone(),
             blocks,
             transferred: 0,
+            now_unix: None,
         })
     }
 }

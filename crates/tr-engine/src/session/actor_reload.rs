@@ -2,10 +2,9 @@
 
 //! Apply reload settings and read local blocklists through the disk pool.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::{io, net::SocketAddr};
+use std::io;
 
-use tr_codec::{InfoHash, json::Value};
+use tr_codec::json::Value;
 
 use crate::bandwidth::GroupUpdate;
 use crate::discovery::blocklist::Blocklist;
@@ -13,8 +12,6 @@ use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::net::bind::BindAddresses;
 use crate::net::ip_cache::{IpCache, IpQuery};
-use crate::net::proxy::ProxyConfig;
-use crate::peer::{PeerAddr, PeerConnectionId, utp::UtpConnectionId};
 use crate::session::init::load_blocklist;
 use crate::session::on_io::on_piece_failed;
 use crate::session::on_peer::PeerControl;
@@ -24,45 +21,16 @@ use crate::torrent::TorrentState;
 use crate::torrent::verify::apply_piece_result;
 
 use super::actor_commands::{invalid, object, respond};
-use super::actor_dial::WantPlan;
 use super::actor_local::LocalCompletion;
-use super::actor_network::HandshakeReady;
 use super::actor_peer::torrent_changed;
 use super::{Completion, SessionActor, busy};
 
+#[path = "actor_reload_pin.rs"]
+mod actor_reload_pin;
+pub(super) use actor_reload_pin::{DialDone, DialState, ReloadPin, RemovedLog};
 #[path = "actor_restore.rs"]
 mod actor_restore;
 pub(super) use actor_restore::prepare_done_hook;
-
-pub(super) struct DialState {
-    pub(super) proxy: Option<ProxyConfig>,
-    pub(super) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
-    pub(super) in_flight_proxy: BTreeSet<(InfoHash, SocketAddr)>,
-    pub(super) cursor: BTreeMap<PeerConnectionId, u32>,
-    pub(super) want_plans: BTreeMap<crate::torrent::TorrentId, WantPlan>,
-}
-
-impl DialState {
-    pub(super) fn new(
-        config: &EngineConfig,
-        env: &crate::seams::EnvMode,
-    ) -> Result<Self, EngineError> {
-        let url = config.raw_settings.get("proxy_url").and_then(Value::as_str);
-        let proxy = ProxyConfig::from_settings(url, env)?;
-        Ok(Self {
-            proxy,
-            waiting: BTreeMap::new(),
-            in_flight_proxy: BTreeSet::new(),
-            cursor: BTreeMap::new(),
-            want_plans: BTreeMap::new(),
-        })
-    }
-}
-
-pub(super) struct DialDone {
-    pub(super) target: (InfoHash, SocketAddr),
-    pub(super) result: Result<HandshakeReady, EngineError>,
-}
 
 pub(super) enum BlocklistReply {
     Update(Reply<Value>),
@@ -70,7 +38,7 @@ pub(super) enum BlocklistReply {
 }
 
 impl SessionActor {
-    pub(super) fn reload(&mut self, mut config: EngineConfig, reply: Reply<()>) {
+    pub(super) async fn reload(&mut self, mut config: EngineConfig, reply: Reply<()>) {
         let prior = &self.inbox.config;
         let err = Err(EngineError::PrivacyBlocked(
             "startup configuration differs".into(),
@@ -78,11 +46,18 @@ impl SessionActor {
         if config.config_dir != prior.config_dir
             || config.profile != prior.profile
             || config.roots.roots() != prior.roots.roots()
+            || !self.reload_pin.matches_boot(&config)
         {
             return respond(reply, err);
         }
         if let Err(error) = settings::normalize(&mut config.raw_settings) {
             return respond(reply, Err(error));
+        }
+        if self.work.saving {
+            if let Some((_, old)) = self.reload_pin.defer(config, reply) {
+                respond(old, Err(busy("superseded by newer reload")));
+            }
+            return;
         }
         if self.work.reloading_blocklist || self.work.blocklist_updates != 0 {
             return respond(reply, Err(busy("blocklist work is pending")));
@@ -96,14 +71,15 @@ impl SessionActor {
             Err(error) => return respond(reply, Err(error)),
         };
         let change = settings::SettingsChange {
-            rebind: [
-                "peer_port",
-                "bind_address_ipv4",
-                "bind_address_ipv6",
-                "proxy_url",
-            ]
-            .into_iter()
-            .any(|k| config.raw_settings.get(k) != prior.raw_settings.get(k)),
+            rebind: self.network.port.is_none()
+                || [
+                    "peer_port",
+                    "bind_address_ipv4",
+                    "bind_address_ipv6",
+                    "proxy_url",
+                ]
+                .into_iter()
+                .any(|k| config.raw_settings.get(k) != prior.raw_settings.get(k)),
             network_flags_changed: settings::has_network_changes(
                 &prior.raw_settings,
                 &config.raw_settings,
@@ -120,11 +96,10 @@ impl SessionActor {
             Err(error) => return respond(reply, Err(busy(error))),
         };
         self.work.pending += 1;
-        if let Err(error) = self.apply_settings(change) {
+        if let Err(error) = self.apply_settings(change).await {
             self.work.pending = self.work.pending.saturating_sub(1);
             return respond(reply, Err(error));
         }
-        self.inbox.config = config;
         self.work.pending = self.work.pending.saturating_sub(1);
         let fut = async move {
             let res = work

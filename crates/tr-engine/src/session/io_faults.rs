@@ -37,5 +37,7 @@ pub(super) fn record_io_fault(
         );
     }
     entry.flags.local_error = Some(message.clone());
+    entry.flags.mark_dirty(&mut entry.torrent);
+    entry.torrent.mark_changed(now);
     message
 }

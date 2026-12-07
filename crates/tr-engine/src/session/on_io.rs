@@ -11,7 +11,7 @@ use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
 use crate::torrent::completion::update_file_path;
 use crate::torrent::lifecycle::TorrentLifecycle;
-use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, is_complete, set_state};
+use crate::torrent::state::{FileStamp, TorrentEntry, finish_relocate, set_state};
 use crate::torrent::storage_loc::file_subpath;
 use crate::torrent::verify::apply_piece_result;
 use crate::torrent::{TorrentId, TorrentState};
@@ -256,11 +256,9 @@ pub(in crate::session) fn layout_spec(entry: &TorrentEntry) -> Result<LayoutSpec
     let Some(pieces) = t.file_pieces.clone() else {
         return Err(err("missing file layout").into());
     };
-    let done = is_complete(t) && (t.blocks.piece_count() == 0 || t.checked_pieces.has_all());
-    let inc = r.incomplete_dir.as_deref();
-    let inc = inc.filter(|p| !p.is_empty() && !done);
+    let inc = r.incomplete_dir.as_deref().filter(|p| !p.is_empty());
     let dl = r.download_dir.as_deref().filter(|p| !p.is_empty());
-    let Some(base) = inc.or(r.download_dir.as_deref()) else {
+    let Some(base) = inc.or(dl) else {
         return Err(err("missing download dir").into());
     };
     let mut paths = Vec::with_capacity(pieces.file_count());

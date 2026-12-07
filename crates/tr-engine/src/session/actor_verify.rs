@@ -4,29 +4,29 @@ use tr_codec::wire::ltep::UtMetadata;
 
 use crate::discovery::announcer::AnnounceEvent;
 use crate::disk::DiskJobKind;
-use crate::disk::open_files::OpenFiles;
 use crate::error::EngineError;
 use crate::peer::PeerConnectionId;
 use crate::peer::wire::WireOptions;
-use crate::session::io_faults::{IoFault, record_io_fault};
-pub(super) use crate::session::on_io::layout_spec;
+use crate::session::io_faults::IoFault;
 use crate::session::on_io::{
-    MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, open_layout_checked,
-    prepare_metadata_serve, read_metadata_piece,
+    MetadataServeDone, VerifyResult, can_serve_metadata, on_verify_result, prepare_metadata_serve,
+    read_metadata_piece,
 };
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness, paths_equal};
-use crate::torrent::verify::{VERIFY_SPAN_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
+use crate::torrent::verify::VerifyStep;
 
 use super::{
     SessionActor, accepts_wire,
     actor_metadata::MetadataDiskDone,
     actor_persist::Completion,
-    actor_work::{VerifyCompletion, VerifySlot, VerifyWork},
+    actor_work::{VerifyCompletion, VerifySlot},
 };
 
 #[path = "actor_verify_post.rs"]
 pub(super) mod post;
+#[path = "actor_verify_start.rs"]
+mod start;
 
 impl SessionActor {
     pub(super) fn serve_metadata(
@@ -77,104 +77,6 @@ impl SessionActor {
 }
 
 impl SessionActor {
-    fn dispatch_verify<F>(
-        &mut self,
-        id: TorrentId,
-        generation: u64,
-        progress: f64,
-        job: F,
-    ) -> Result<(), EngineError>
-    where
-        F: FnOnce() -> Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError> + Send + 'static,
-    {
-        self.work.reserve()?;
-        self.work.disk(DiskJobKind::Verify, job, move |result| {
-            super::Completion::Verify(VerifyCompletion {
-                id,
-                generation,
-                result: result.and_then(std::convert::identity),
-            })
-        })?;
-        self.work.verifying = VerifySlot::Running(id, progress);
-        self.work.torrent_jobs.insert(id);
-        Ok(())
-    }
-
-    pub(super) fn start_verify(&mut self) -> Result<(), EngineError> {
-        let Some((id, generation)) = self.inbox.state.torrents.verify.active() else {
-            if matches!(self.work.verifying, VerifySlot::Paused(..)) {
-                self.work.verifying = VerifySlot::Idle;
-            }
-            return Ok(());
-        };
-        if matches!(self.work.verifying, VerifySlot::Running(..))
-            || self.work.torrent_jobs.contains(&id)
-            || self.inbox.state.cache.has_torrent_blocks(id.0)
-        {
-            // Cached blocks must reach disk first or verify would hash them as missing;
-            // the periodic tick retries once the cache is drained.
-            return Ok(());
-        }
-        if let VerifySlot::Paused(pid, pgen, work) = std::mem::take(&mut self.work.verifying)
-            && (pid, pgen) == (id, generation)
-        {
-            if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
-                self.work.verifying = VerifySlot::Paused(id, generation, work);
-                return Ok(());
-            }
-            let progress = work.progress();
-            return self
-                .dispatch_verify(id, generation, progress, move || Ok(step_verify_work(work)));
-        }
-        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
-            return Ok(());
-        };
-        let (profile, spec, blocks) = (
-            self.inbox.config.profile,
-            layout_spec(entry)?,
-            entry.torrent.blocks,
-        );
-        let wanted: Vec<bool> = (0..entry
-            .torrent
-            .file_pieces
-            .as_ref()
-            .map_or(0, |m| m.file_count()))
-            .map(|f| crate::torrent::storage_loc::file_wanted(entry, f))
-            .collect();
-        let hashes = entry
-            .torrent
-            .metainfo
-            .as_ref()
-            .map_or_else(Vec::new, |m| m.pieces.clone());
-        self.dispatch_verify(id, generation, 0.0, move || {
-            let (layout, any_found) = open_layout_checked(spec, profile)?;
-            if !any_found {
-                return Ok((None, VerifyStep::Finished));
-            }
-            let target = VerifyTarget {
-                torrent_id: id,
-                verify_gen: generation,
-                root: layout.root,
-                profile,
-                file_paths: layout.paths,
-                blocks,
-                file_pieces: layout.file_pieces,
-                piece_hashes: hashes,
-            };
-            let w = |i: usize| wanted.get(i).copied().unwrap_or(false);
-            if !target.all_wanted_empty_exist(w) {
-                return Ok((None, VerifyStep::Finished));
-            }
-            let work = Box::new(VerifyWork {
-                target,
-                cursor: VerifyCursor::new(),
-                files: OpenFiles::new(),
-                buf: vec![0; VERIFY_SPAN_SIZE],
-            });
-            Ok(step_verify_work(work))
-        })
-    }
-
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
         self.network.dial.want_plans.remove(&c.id);
@@ -188,12 +90,10 @@ impl SessionActor {
             Ok(v) => v,
             Err(error) => {
                 self.work.torrent_jobs.remove(&id);
+                self.fail_torrent_io(id, IoFault::Verify, &error.to_string(), now);
                 self.pump_layouts();
-                let _ = self.inbox.state.torrents.stop(id, now, false);
-                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                    record_io_fault(entry, IoFault::Verify, &error.to_string(), now);
-                }
-                return self.touch_view();
+                let _ = self.start_verify();
+                return;
             }
         };
         if next.is_none()
@@ -259,7 +159,9 @@ impl SessionActor {
             } else {
                 let progress = work.progress();
                 if self
-                    .dispatch_verify(id, vgen, progress, move || Ok(step_verify_work(work)))
+                    .dispatch_verify(id, vgen, progress, move || {
+                        Ok(start::step_verify_work(work))
+                    })
                     .is_err()
                 {
                     self.work.torrent_jobs.remove(&id);
@@ -288,11 +190,4 @@ impl SessionActor {
             self.touch_view();
         }
     }
-}
-
-fn step_verify_work(mut work: Box<VerifyWork>) -> (Option<Box<VerifyWork>>, VerifyStep) {
-    let step = work
-        .cursor
-        .step_span(&work.target, &mut work.files, &mut work.buf);
-    (Some(work), step)
 }

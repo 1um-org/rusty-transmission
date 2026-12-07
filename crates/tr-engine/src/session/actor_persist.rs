@@ -82,10 +82,13 @@ impl SessionActor {
         Ok(())
     }
 
-    /// Torrents with a running job or queued piece writes; their unverified blocks are unsafe.
+    /// Torrents with a running job, move, or queued writes; their unverified blocks are unsafe.
     fn in_flight(&self) -> BTreeSet<TorrentId> {
-        let jobs = self.work.torrent_jobs.iter().copied();
-        jobs.chain(self.work.pending_pieces.keys().copied())
+        let a = self.work.torrent_jobs.iter();
+        let b = self.work.pending_move_torrents.iter();
+        a.chain(b)
+            .chain(self.work.pending_pieces.keys())
+            .copied()
             .collect()
     }
 
@@ -165,7 +168,7 @@ impl SessionActor {
                 break;
             };
             self.work.pending = self.work.pending.saturating_sub(1);
-            self.on_completion(event);
+            self.on_completion(event).await;
         }
         self.work.closing = true;
     }

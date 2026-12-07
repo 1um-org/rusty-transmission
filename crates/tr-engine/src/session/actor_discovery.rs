@@ -56,6 +56,7 @@ impl SessionActor {
         self.promote_queued(now_unix);
         self.pulse_peer_bandwidth();
         self.dial_peers();
+        self.sync_default_trackers(now_unix);
         let (due, expired) = self.network.discovery.upkeep(now_unix, now.into_std());
         for outcome in expired {
             self.tracker_udp_result(outcome);
@@ -90,7 +91,7 @@ impl SessionActor {
 
     fn udp_tracker(&mut self, job: TrackerJob, url: &Url) {
         if self.udp_options().check_privacy().is_err() {
-            return self.tracker_failed(job);
+            return self.tracker_failed_privacy(job);
         }
         let request = match &job {
             TrackerJob::Scrape(scrape) => TrackerRequest::Scrape(scrape.hashes.clone()),
@@ -228,8 +229,7 @@ impl SessionActor {
                 );
             }
             (job, result) => {
-                let message = result.err().and(tracker_message.as_deref());
-                self.tracker_failed_with_message(job, message);
+                self.tracker_failed_udp(job, result.err(), tracker_message.as_deref());
             }
         }
     }

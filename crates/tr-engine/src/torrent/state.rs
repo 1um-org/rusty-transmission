@@ -84,6 +84,7 @@ pub struct TorrentFlags {
     pub pending_file_options: Option<PendingFileOptions>,
     pub metadata_failures: u8,
     pub needs_tamper_check: bool,
+    pub needs_verify_on_start: bool,
 }
 
 impl TorrentFlags {

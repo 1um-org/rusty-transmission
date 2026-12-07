@@ -1,56 +1,50 @@
 //! Apply settings changes, rebinding listeners in place when the port changes.
 
-use std::mem::{replace, swap, take};
-use std::net::IpAddr;
 use std::path::PathBuf;
 
-use tokio::sync::mpsc;
 use tr_codec::json::Value;
 
-use super::{Network, SessionActor, actor_peer::torrent_changed};
+use super::{SessionActor, actor_peer::torrent_changed};
 use crate::discovery::announcer::AnnounceEvent;
 use crate::discovery::dht::{DhtConfig, DhtHandle};
-use crate::discovery::{DiscoveryPolicy, DiscoveryToggles, lpd::Lpd, portmap::Portmap};
+use crate::discovery::{lpd::Lpd, portmap::Portmap};
 use crate::error::EngineError;
-use crate::net::{IpFamily, bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
-use crate::seams::PrivacyProfile;
-use crate::session::listeners::{UdpIngressReceiver, dht_event_channel};
+use crate::net::{IpFamily, proxy::ProxyConfig};
+use crate::session::listeners::dht_event_channel;
 use crate::session::on_peer::effective_peer_limit;
-use crate::session::{layout_queue::LayoutQueue, on_io::transport_prefs, settings};
-use crate::spawner::ReactorTasks;
-use crate::torrent::state::is_complete;
+use crate::session::{on_io::transport_prefs, settings};
+use crate::torrent::state::is_done;
 
-fn str_setting<'a>(src: &'a Value, key: &str) -> &'a str {
-    src.get(key).and_then(Value::as_str).unwrap_or_default()
-}
+#[path = "actor_rebind_bind.rs"]
+mod actor_rebind_bind;
+use actor_rebind_bind::str_setting;
 
-fn kernel_udp(profile: PrivacyProfile, raw: &Value) -> bool {
+pub(super) fn kernel_udp(profile: crate::seams::PrivacyProfile, raw: &Value) -> bool {
     !(profile.is_strict() && !str_setting(raw, "proxy_url").is_empty())
 }
 
-fn busy_dns() -> EngineError {
+pub(super) fn busy_dns() -> EngineError {
     super::busy("DNS/process pool is busy")
 }
 
-fn ip_clash(a: Option<IpAddr>, b: Option<IpAddr>) -> bool {
-    matches!((a, b), (Some(x), Some(y)) if x == y || x.is_unspecified() || y.is_unspecified())
-}
-
 pub(super) fn discovery_policy(
-    profile: PrivacyProfile,
-    addresses: BindAddresses,
+    profile: crate::seams::PrivacyProfile,
+    addresses: crate::net::bind::BindAddresses,
     raw: &Value,
-) -> (DiscoveryPolicy, bool) {
+) -> (crate::discovery::DiscoveryPolicy, bool) {
     let udp = kernel_udp(profile, raw);
-    let mut toggles = DiscoveryToggles::defaults_for(profile);
+    let mut toggles = crate::discovery::DiscoveryToggles::defaults_for(profile);
     toggles.dht = udp && settings::flag(raw, "dht_enabled", false);
     toggles.lpd = udp && settings::flag(raw, "lpd_enabled", false);
     toggles.portmap = udp && settings::flag(raw, "port_forwarding_enabled", false);
-    (DiscoveryPolicy::new(profile, addresses, toggles), udp)
+    (
+        crate::discovery::DiscoveryPolicy::new(profile, addresses, toggles),
+        udp,
+    )
 }
 
 impl SessionActor {
-    pub(super) fn apply_settings(
+    pub(super) async fn apply_settings(
         &mut self,
         change: settings::SettingsChange,
     ) -> Result<(), EngineError> {
@@ -60,14 +54,15 @@ impl SessionActor {
         let mut run_toggles = change.network_flags_changed
             && keys.iter().any(|k| flag(cfg, k) != flag(&change.raw, k));
         let profile = self.inbox.config.profile;
-        if change.rebind && !self.same_listener_binding(&change.raw) {
+        let rebind = change.rebind || self.network.port.is_none();
+        if rebind && !self.same_listener_binding(&change.raw) {
             let same_binds = self.parse_binding(&change.raw).is_some_and(|(s, _)| s);
             let old_udp = kernel_udp(profile, &self.inbox.config.raw_settings);
             if same_binds && old_udp == kernel_udp(profile, &change.raw) {
                 let url = change.raw.get("proxy_url").and_then(Value::as_str);
                 self.network.dial.proxy = ProxyConfig::from_settings(url, &self.inbox.seams.env)?;
             } else {
-                self.rebind_network(change.raw.clone())?;
+                self.rebind_network(change.raw.clone()).await?;
                 run_toggles = false;
             }
         }
@@ -87,12 +82,26 @@ impl SessionActor {
         let cache_mib = |v: &Value| settings::number(v, "cache_size_mib", 4).min(64) as usize;
         let new_cache = cache_mib(&change.raw);
         let cache_changed = new_cache != cache_mib(&self.inbox.config.raw_settings);
-        let clock = &self.inbox.seams.clock;
-        let demoted = settings::apply(&mut self.inbox.config, &mut self.inbox.state, change, clock);
-        let now = clock.now_unix();
+        let was_bl = self.inbox.state.blocklist.is_enabled();
+        let demoted = settings::apply(
+            &mut self.inbox.config,
+            &mut self.inbox.state,
+            change,
+            &self.inbox.seams.clock,
+        );
+        if !was_bl && self.inbox.state.blocklist.is_enabled() {
+            for peer in self
+                .network
+                .manager
+                .prune_blocked(&self.inbox.state.blocklist)
+            {
+                self.disconnect(peer);
+            }
+        }
+        let now = self.inbox.seams.clock.now_unix();
         for (id, hash) in &demoted {
             let torrents = &self.inbox.state.torrents.torrents;
-            let done = torrents.get(id).is_some_and(|e| is_complete(&e.torrent));
+            let done = torrents.get(id).is_some_and(is_done);
             self.network.manager.set_torrent_state(*id, false, done);
             let ann = &mut self.network.discovery.announcer;
             ann.queue_event(*hash, AnnounceEvent::Stopped, now);
@@ -127,108 +136,6 @@ impl SessionActor {
         self.network.utp.set_enabled(utp_ok && has_port);
         self.publish(crate::session::EngineEvent::SessionChanged);
         Ok(())
-    }
-
-    fn disconnect_all(&mut self) {
-        for peer in self.network.peers_by_id.keys().copied().collect::<Vec<_>>() {
-            self.disconnect(peer);
-        }
-    }
-
-    /// Swap listeners (TCP/UDP/LPD/portmap/DHT) while keeping layouts, metadata and announcer.
-    fn rebind_network(&mut self, raw: Value) -> Result<(), EngineError> {
-        let mut config = self.inbox.config.clone();
-        config.raw_settings = raw;
-        if self.work.dns.is_none() {
-            return Err(busy_dns());
-        }
-        let pb = self.parse_binding(&config.raw_settings);
-        if pb.is_some_and(|(_, o)| o) {
-            self.drop_sockets();
-        }
-        let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
-        // Fallible bind happens before teardown unless the new IP/port overlaps live sockets.
-        let mut next = Network::start(&config, &self.inbox.state, &self.inbox.seams, dns)?;
-        next.local.generation = self.network.local.generation.wrapping_add(1);
-        next.local.lpd_gen = self.network.local.lpd_gen.wrapping_add(1);
-        self.disconnect_all();
-        let mut old = replace(&mut self.network, next);
-        // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
-        old.discovery.announcer.abort_udp_in_flight();
-        old.tracker_jobs.clear();
-        let net = &mut self.network;
-        if net.discovery.policy.binds() == old.discovery.policy.binds() {
-            swap(&mut net.discovery.ip_cache, &mut old.discovery.ip_cache);
-        }
-        net.layouts = take(&mut old.layouts);
-        net.metadata = take(&mut old.metadata);
-        net.active_webseeds = take(&mut old.active_webseeds);
-        net.layout_queue = replace(&mut old.layout_queue, LayoutQueue::new(64));
-        net.layout_gen = take(&mut old.layout_gen);
-        net.layout_epoch = old.layout_epoch;
-        swap(&mut net.http_in_flight, &mut old.http_in_flight);
-        swap(&mut net.http_cancel, &mut old.http_cancel);
-        swap(&mut net.tls, &mut old.tls);
-        swap(&mut net.strikes, &mut old.strikes);
-        swap(&mut net.dns, &mut old.dns);
-        for &id in old.local.layout_pending.keys() {
-            net.layout_queue.remove(id);
-            net.local.reserve_layout(id);
-            net.layout_queue.enqueue(id);
-        }
-        // register_torrents reads the live settings; expose the new ones until apply commits them.
-        let prior = replace(&mut self.inbox.config.raw_settings, config.raw_settings);
-        self.register_torrents();
-        self.inbox.config.raw_settings = prior;
-        let ann = &mut self.network.discovery.announcer;
-        swap(ann, &mut old.discovery.announcer);
-        self.pump_layouts();
-        Ok(())
-    }
-
-    fn drop_sockets(&mut self) {
-        self.disconnect_all();
-        let n = &mut self.network;
-        (n.discovery.lpd, n.discovery.dht, n.discovery.portmap) = (None, None, None);
-        n.local.reset_portmap();
-        n.local.reset_lpd();
-        let (tx, packets) = (UdpTx::channel().0, mpsc::channel(1).1);
-        n.tcp = mpsc::channel(1).1;
-        n.udp = UdpIngressReceiver { tx, packets };
-        n.dht = dht_event_channel().1;
-        n.tasks = ReactorTasks::default();
-        n.sockets = ReactorTasks::default();
-        n.port = None;
-        n.utp.set_enabled(false);
-    }
-
-    fn parse_binding(&self, raw: &Value) -> Option<(bool, bool)> {
-        let v4 = str_setting(raw, "bind_address_ipv4");
-        let v6 = str_setting(raw, "bind_address_ipv6");
-        let addresses = BindAddresses::parse(v4, v6, self.inbox.config.profile).ok()?;
-        let port_val = raw.get("peer_port").map(|p| p.as_u64().unwrap_or(51413));
-        let req = port_val.map(u16::try_from).transpose().ok()?;
-        let same_port = match (req, self.network.port) {
-            (Some(r), Some(live)) => r == live.get(),
-            (None, None) => true,
-            _ => false,
-        };
-        let old = self.network.discovery.policy.binds();
-        let ov = ip_clash(
-            old.effective_ipv4().map(IpAddr::V4),
-            addresses.effective_ipv4().map(IpAddr::V4),
-        ) || ip_clash(old.ipv6.map(IpAddr::V6), addresses.ipv6.map(IpAddr::V6));
-        let (a, b) = (
-            same_port && addresses == old,
-            req.is_some() && same_port && ov,
-        );
-        Some((a, b))
-    }
-
-    fn same_listener_binding(&self, raw: &Value) -> bool {
-        let cfg = &self.inbox.config.raw_settings;
-        self.parse_binding(raw).is_some_and(|(s, _)| s)
-            && str_setting(cfg, "proxy_url") == str_setting(raw, "proxy_url")
     }
 
     /// Toggle DHT/LPD/portmap in place while keeping live TCP/UDP listeners bound.
@@ -285,6 +192,101 @@ impl SessionActor {
             n.discovery.portmap = Some(portmap);
         }
         n.discovery.policy = policy;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use http::HeaderMap;
+    use tr_codec::json::Value;
+
+    use crate::discovery::blocklist::Blocklist;
+    use crate::net::{FamilyPolicy, IpFamily, bind::BindAddresses};
+    use crate::peer::PeerSource;
+    use crate::seams::{ManualClock, PrivacyProfile};
+    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+    use crate::session::mediators::reload_blocklist;
+    use crate::session::settings::SettingsChange;
+    use crate::torrent::TorrentId;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn apply_settings_recovers_missing_port_prunes_blocklist_and_propagates_v6_only()
+    -> TestResult {
+        let clock = ManualClock::new(200_000_000);
+        let (mut actor, _tmp) = make_actor(&clock, "rebind-f05")?;
+        assert!(actor.network.port.is_none());
+
+        // Forced rebind when `port.is_none()` even if `change.rebind == false`.
+        let mut raw = actor.inbox.config.raw_settings.clone();
+        raw.as_object_mut()
+            .ok_or("settings object")?
+            .insert("peer_port".into(), Value::from(0u64));
+        actor
+            .apply_settings(SettingsChange {
+                raw,
+                rebind: false,
+                network_flags_changed: false,
+            })
+            .await?;
+        assert!(actor.network.port.is_some());
+
+        // Enabling blocklist prunes already-queued blocked candidates immediately without rebind.
+        let mut bl = Blocklist::new(false);
+        reload_blocklist(&mut bl, b"bad:198.51.100.1-198.51.100.10\n")?;
+        actor.inbox.state.blocklist = bl;
+        let tid = TorrentId(7);
+        actor.network.manager.register_torrent(tid, Some(20));
+        assert!(actor.network.manager.add_candidate(
+            tid,
+            "198.51.100.7:51413".parse()?,
+            PeerSource::Tracker,
+            &actor.inbox.state.blocklist,
+        )?);
+        let mut enable_bl = actor.inbox.config.raw_settings.clone();
+        enable_bl
+            .as_object_mut()
+            .ok_or("settings object")?
+            .insert("blocklist_enabled".into(), Value::from(true));
+        actor
+            .apply_settings(SettingsChange {
+                raw: enable_bl,
+                rebind: false,
+                network_flags_changed: false,
+            })
+            .await?;
+        assert!(
+            actor
+                .network
+                .manager
+                .swarm(tid)
+                .ok_or("swarm")?
+                .candidates
+                .is_empty()
+        );
+
+        // V6Only family policy must propagate ipv6=true in fetch_job (not drop IPv6).
+        let v6_only = BindAddresses::parse("", "::1", PrivacyProfile::VpnStrict)?;
+        let (policy, _) = super::discovery_policy(
+            PrivacyProfile::VpnStrict,
+            v6_only,
+            &actor.inbox.config.raw_settings,
+        );
+        assert_eq!(policy.family_policy(), FamilyPolicy::V6Only);
+        actor.network.discovery.policy = policy;
+        let job = actor.fetch_job("http://[::1]:80/".into(), HeaderMap::new(), None)?;
+        assert!(job.ipv6 && !job.bind.ipv4_enabled && job.bind.ipv6.is_some());
+        let v4_job = actor.fetch_job(
+            "http://127.0.0.1:80/".into(),
+            HeaderMap::new(),
+            Some(IpFamily::V4),
+        )?;
+        assert!(!v4_job.ipv6);
+
+        actor.network.sockets.shutdown().await;
+        actor.network.tasks.shutdown().await;
         Ok(())
     }
 }

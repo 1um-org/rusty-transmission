@@ -64,15 +64,11 @@ impl TorrentReply {
     }
 
     fn changed(ids: Vec<TorrentId>) -> Self {
-        let events = ids
-            .into_iter()
-            .filter_map(rpc_id)
-            .map(EngineEvent::TorrentChanged)
-            .collect();
+        let events = ids.into_iter().filter_map(rpc_id);
         Self {
             result: object([]),
             error: None,
-            events,
+            events: events.map(EngineEvent::TorrentChanged).collect(),
         }
     }
 }
@@ -95,11 +91,8 @@ impl TorrentCommands<'_> {
         action: TorrentAction,
     ) -> Result<TorrentReply, EngineError> {
         let now = self.seams.clock.now_unix();
-        let selected = select_ids(self.state, ids, now);
-        if action == TorrentAction::Verify {
-            self.ensure_idle(&selected)?;
-        }
-        self.ensure_not_relocating(&selected)?;
+        let mut selected = select_ids(self.state, ids, now);
+        self.filter_action_targets(ids, &mut selected, action)?;
         self.lift_ratio_limits(&selected, action, now);
         let queue = &mut self.state.torrents.queue;
         let moved = match action {
@@ -127,18 +120,31 @@ impl TorrentCommands<'_> {
             };
             let hash = entry.torrent.info_hash;
             let was_running = entry.torrent.state == TorrentState::Running;
-            let start_backed = matches!(action, TorrentAction::Start | TorrentAction::StartNow)
-                && entry.torrent.completed_blocks.count() > 0;
+            let is_start = matches!(action, TorrentAction::Start | TorrentAction::StartNow);
+            let start_backed = is_start && entry.torrent.completed_blocks.count() > 0;
+            let needs_verify =
+                is_start && entry.flags.needs_verify_on_start && entry.torrent.has_metadata();
             match action {
+                TorrentAction::Start | TorrentAction::StartNow if needs_verify => {
+                    if let Some(e) = lc.torrents.get_mut(&id) {
+                        (e.flags.local_error, e.flags.start_when_stable) = (None, true);
+                        e.flags.needs_verify_on_start = false;
+                        e.flags.mark_dirty(&mut e.torrent);
+                    }
+                    lc.request_verify(id, now).map_err(command_error)?;
+                }
                 TorrentAction::Start | TorrentAction::StartNow => {
                     if let Some(e) = lc.torrents.get_mut(&id) {
-                        e.flags.local_error = None;
+                        (e.flags.local_error, e.flags.needs_verify_on_start) = (None, false);
                     }
                     lc.start(id, start_now, None, now, true)
                         .map_err(command_error)?;
                 }
                 TorrentAction::Stop => lc.stop(id, now, true).map_err(command_error)?,
                 TorrentAction::Verify if entry.torrent.has_metadata() => {
+                    if let Some(e) = lc.torrents.get_mut(&id) {
+                        e.flags.needs_verify_on_start = false;
+                    }
                     lc.request_verify(id, now).map_err(command_error)?;
                 }
                 TorrentAction::Reannounce if was_running && ann.manual_announce(hash, now) => {}
@@ -150,13 +156,12 @@ impl TorrentCommands<'_> {
                 if start_backed && running {
                     entry.flags.needs_tamper_check = true;
                 }
-                let announce = match (was_running, running) {
+                if let Some(ev) = match (was_running, running) {
                     (false, true) => Some(AnnounceEvent::Started),
                     (true, false) => Some(AnnounceEvent::Stopped),
                     _ => None,
-                };
-                if let Some(announce) = announce {
-                    ann.queue_event(hash, announce, now);
+                } {
+                    ann.queue_event(hash, ev, now);
                 }
             }
             changed.push(id);
@@ -174,19 +179,22 @@ impl TorrentCommands<'_> {
     }
 }
 
+pub(super) fn select_ids_for_args(state: &StartupState, args: &Value, now: i64) -> Vec<TorrentId> {
+    select_ids(state, &parse_ids(args.get("ids")), now)
+}
+
 pub(super) fn select_ids(state: &StartupState, sel: &TorrentGetIds, now: i64) -> Vec<TorrentId> {
-    let lifecycle = &state.torrents;
+    let lc = &state.torrents;
     let cutoff = now.saturating_sub(RECENTLY_ACTIVE_SECONDS);
     let recent = || {
-        lifecycle
-            .torrents
+        lc.torrents
             .iter()
-            .filter(|(_, entry)| entry.torrent.date_changed() > cutoff)
+            .filter(|(_, e)| e.torrent.date_changed() > cutoff)
             .map(|(id, _)| *id)
     };
     let mut selected = Vec::new();
     match sel {
-        TorrentGetIds::All => selected.extend(lifecycle.torrents.keys().copied()),
+        TorrentGetIds::All => selected.extend(lc.torrents.keys().copied()),
         TorrentGetIds::RecentlyActive => selected.extend(recent()),
         TorrentGetIds::Selected(ids) => {
             for id in ids {
@@ -194,11 +202,9 @@ pub(super) fn select_ids(state: &StartupState, sel: &TorrentGetIds, now: i64) ->
                     TorrentGetId::RecentlyActive => selected.extend(recent()),
                     TorrentGetId::Id(id) => {
                         let key = TorrentId(u64::from(*id));
-                        if let Some((k, _)) = lifecycle.torrents.get_key_value(&key) {
-                            selected.push(*k);
-                        }
+                        selected.extend(lc.torrents.get_key_value(&key).map(|(k, _)| *k));
                     }
-                    TorrentGetId::Hash(hash) => selected.extend(lifecycle.id_by_hash(hash)),
+                    TorrentGetId::Hash(hash) => selected.extend(lc.id_by_hash(hash)),
                 }
             }
         }
@@ -223,11 +229,9 @@ pub(super) fn parse_ids(value: Option<&Value>) -> TorrentGetIds {
 
 fn parse_id(value: &Value) -> Option<TorrentGetId> {
     if let Some(text) = value.as_str() {
-        return if text == "recently_active" {
-            Some(TorrentGetId::RecentlyActive)
-        } else {
-            InfoHash::from_hex(text).ok().map(TorrentGetId::Hash)
-        };
+        return (text == "recently_active")
+            .then_some(TorrentGetId::RecentlyActive)
+            .or_else(|| InfoHash::from_hex(text).ok().map(TorrentGetId::Hash));
     }
     u32::try_from(value.as_u64()?).ok().map(TorrentGetId::Id)
 }
@@ -261,12 +265,11 @@ pub(super) const MAX_METAINFO_BYTES: usize = tr_codec::wire::MAX_METADATA_SIZE;
 
 pub(super) fn read_metainfo_path(cfg: &EngineConfig, path: &Path) -> Result<Vec<u8>, EngineError> {
     let (root, relative) = if cfg.profile.is_strict() {
-        let validated = cfg.roots.validate(path)?;
-        let root = validated.root().to_path_buf();
-        let relative = path
+        let root = cfg.roots.validate(path)?.root().to_path_buf();
+        let rel = path
             .strip_prefix(&root)
             .map_err(|_| EngineError::PathEscape(path.into()))?;
-        (root, relative)
+        (root, rel)
     } else {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(invalid("missing torrent file path"));
@@ -274,16 +277,17 @@ pub(super) fn read_metainfo_path(cfg: &EngineConfig, path: &Path) -> Result<Vec<
         (parent.to_path_buf(), Path::new(name))
     };
     let dir = ConfinedDir::open_root(root, cfg.profile)?;
-    let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
-    let (file, _) = dir.open_file(relative, opts, cfg.profile)?;
+    let (file, _) = dir.open_file(
+        relative,
+        FileOpenOptions::new(OFlag::O_RDONLY, 0),
+        cfg.profile,
+    )?;
     let mut bytes = Vec::new();
-    let lim = MAX_METAINFO_BYTES as u64 + 1;
-    file.take(lim).read_to_end(&mut bytes)?;
+    file.take(MAX_METAINFO_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_METAINFO_BYTES {
-        return Err(CodecError::TooLarge {
-            max: MAX_METAINFO_BYTES,
-        }
-        .into());
+        let max = MAX_METAINFO_BYTES;
+        return Err(CodecError::TooLarge { max }.into());
     }
     Ok(bytes)
 }
