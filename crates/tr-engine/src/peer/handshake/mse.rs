@@ -192,6 +192,19 @@ pub async fn drive_mse_handshake<S: AsyncRead + AsyncWrite + Unpin>(
 ) -> Result<HandshakeOutcome, HandshakeError> {
     let plain = attempt.direction == PeerDirection::Outbound
         && (force_plain || mode == EncryptionMode::ClearPreferred);
+    drive_mse_with_plain(stream, attempt, mode, mediator, dh_pool, rng, plain).await
+}
+
+pub async fn drive_mse_with_plain<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    attempt: HandshakeAttempt,
+    mode: EncryptionMode,
+    mediator: &impl HandshakeMediator,
+    dh_pool: &mut DhPool,
+    rng: &mut RngMode,
+    plain: bool,
+) -> Result<HandshakeOutcome, HandshakeError> {
+    let plain = attempt.direction == PeerDirection::Outbound && plain;
     let pair = (!plain).then(|| dh_pool.take(rng)).transpose()?;
     let mut guard = DhGuard(dh_pool, pair, false);
     let dh = guard.1.clone();
@@ -258,7 +271,13 @@ pub fn plan_reconnect(
             }
         });
     }
-    (!was_plain && mode == EncryptionMode::EncryptionPreferred).then_some(RetryPlan::RetryPlain {
-        transport: TransportKind::Tcp,
-    })
+    match (was_plain, mode) {
+        (false, EncryptionMode::EncryptionPreferred) => Some(RetryPlan::RetryPlain {
+            transport: TransportKind::Tcp,
+        }),
+        (true, EncryptionMode::ClearPreferred) => Some(RetryPlan::RetryMse {
+            transport: TransportKind::Tcp,
+        }),
+        _ => None,
+    }
 }

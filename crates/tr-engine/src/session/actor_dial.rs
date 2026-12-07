@@ -5,8 +5,6 @@ use std::net::SocketAddr;
 
 use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
-use tr_codec::wire::bt_msg::BtMsg;
-use tr_codec::wire::ltep::{LtepExtIds, LtepHandshake};
 
 use crate::error::EngineError;
 use crate::net::bind::connect_tcp;
@@ -14,19 +12,18 @@ use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::HandshakeAttempt;
 use crate::peer::io::PeerTransport;
-use crate::peer::{PeerAddr, PeerConnectionId, TransportKind};
+use crate::peer::{PeerAddr, TransportKind};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
-use crate::session::on_peer::PeerControl;
-use crate::torrent::TorrentId;
 
 #[path = "actor_dial_pieces.rs"]
 mod actor_dial_pieces;
+#[path = "actor_dial_prime.rs"]
+mod actor_dial_prime;
 #[path = "actor_dial_refill.rs"]
 mod actor_dial_refill;
 #[path = "actor_dial_select.rs"]
 mod actor_dial_select;
-use actor_dial_pieces::wants_more;
-pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces};
+pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces, with_plan};
 
 pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
@@ -59,6 +56,7 @@ impl SessionActor {
         }
         let now = self.inbox.seams.clock.now_unix();
         self.drain_failed_dials();
+        self.drain_handshake_retries();
         if self.network.handshakes.is_full_for(false) {
             return;
         }
@@ -136,6 +134,15 @@ impl SessionActor {
     }
 
     pub(super) fn dial_tcp(&mut self, peer: PeerAddr, hash: InfoHash) -> Result<bool, EngineError> {
+        self.dial_tcp_with_plain(peer, hash, None)
+    }
+
+    pub(super) fn dial_tcp_with_plain(
+        &mut self,
+        peer: PeerAddr,
+        hash: InfoHash,
+        plain_override: Option<bool>,
+    ) -> Result<bool, EngineError> {
         let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
@@ -143,9 +150,9 @@ impl SessionActor {
         let attempt =
             super::actor_settings::handshake_attempt(peer, TransportKind::Tcp, Some(hash));
         if let Some(proxy) = self.network.dial.proxy.clone() {
-            return self.dial_proxy(proxy, attempt, deadline);
+            return self.dial_proxy(proxy, attempt, deadline, plain_override);
         }
-        self.schedule_handshake(attempt, deadline, None, async move {
+        self.schedule_handshake(attempt, deadline, None, plain_override, async move {
             let stream = connect_tcp(endpoint, Some(binds)).await?;
             PeerTransport::tcp(stream, peer, family)
         })
@@ -156,6 +163,7 @@ impl SessionActor {
         proxy: ProxyConfig,
         attempt: HandshakeAttempt,
         deadline: Instant,
+        plain_override: Option<bool>,
     ) -> Result<bool, EngineError> {
         let target = (
             attempt.expected_hash.unwrap_or(InfoHash([0; 20])),
@@ -192,7 +200,10 @@ impl SessionActor {
                     Some(binds),
                 )
                 .await?;
-                context.run(transport, attempt, None).await
+                context
+                    .run_planned(transport, attempt, None, plain_override)
+                    .await
+                    .map_err(|(err, _)| err)
             };
             let result = tokio::select! {
                 biased;
@@ -220,79 +231,5 @@ impl SessionActor {
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();
         }
-    }
-
-    pub(super) fn prime_peer(&mut self, id: PeerConnectionId, torrent: TorrentId) {
-        let (have, interested, complete, metadata_size, has_metadata) = {
-            let Some(entry) = self.inbox.state.torrents.torrents.get(&torrent) else {
-                return;
-            };
-            let data = &entry.torrent;
-            let have = data.checked_pieces.clone();
-            let interested = wants_more(&wanted_pieces(entry), &have);
-            let complete = have.size() > 0 && have.count() == have.size();
-            let metadata_size = data
-                .metainfo
-                .as_ref()
-                .filter(|m| {
-                    !m.is_private
-                        && (1..=tr_codec::wire::MAX_METADATA_SIZE).contains(&m.info_dict_size)
-                })
-                .map(|m| m.info_dict_size);
-            (
-                have,
-                interested,
-                complete,
-                metadata_size,
-                data.has_metadata(),
-            )
-        };
-        let fext = self
-            .network
-            .book
-            .get(id)
-            .is_some_and(|a| a.wire.remote_flags.fext);
-        let bitfield = have.raw();
-        let (options, now) = (self.wire_options(), self.now_utp());
-        let (state, net) = (&mut self.inbox.state, &mut self.network);
-        let mut control = PeerControl {
-            manager: &mut net.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        let first = match (fext, complete, have.count()) {
-            (true, true, _) => Some(BtMsg::FextHaveAll),
-            (true, false, 0) => Some(BtMsg::FextHaveNone),
-            (_, _, 0) => None,
-            _ => Some(BtMsg::Bitfield(&bitfield)),
-        };
-        if let Some(msg) = first {
-            let _ = net.book.queue(&mut control, id, msg, options, now);
-        }
-        if interested {
-            let _ = net
-                .book
-                .queue(&mut control, id, BtMsg::Interested, options, now);
-        }
-        let extensions = LtepExtIds {
-            ut_pex: Some(1),
-            ut_metadata: Some(tr_codec::wire::UT_METADATA_ID),
-            ut_holepunch: None,
-        };
-        let handshake = LtepHandshake {
-            listen_port: net.port.map(|p| p.get()),
-            client_version: Some(crate::seams::VERSION.into()),
-            metadata_size,
-            upload_only: Some(has_metadata && !interested),
-            extensions,
-            reqq: Some(crate::session::on_peer::UPLOAD_QUEUE_CAP as u32),
-            ..LtepHandshake::default()
-        };
-        if let Some(a) = net.book.get(id)
-            && let Ok(Some(f)) = a.wire.extension_handshake(&handshake, options)
-        {
-            let _ = net.book.queue_extension(&mut control, id, &f, options, now);
-        }
-        self.prune_utp_orphans();
     }
 }

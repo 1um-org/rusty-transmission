@@ -39,20 +39,28 @@ async fn same_fs_relocate_failure_rolls_back_every_moved_file() -> TestResult {
             ("move", true.into()),
         ]))
         .await;
-    let _ = result;
-    // Whatever the outcome, the payload is whole in exactly one place.
+    assert!(
+        result.is_err(),
+        "move into obstructing directory must fail: {result:?}"
+    );
+    // Same-FS move failed midway on `b.bin`: `a.bin` must roll back and both stay at source.
     let (src_a, src_b) = (
         env.download.join("set/a.bin"),
         env.download.join("set/b.bin"),
     );
     let moved_a = dest.join("set/a.bin");
-    if src_a.exists() {
-        assert!(!moved_a.exists(), "a.bin duplicated after failed move");
-        assert_eq!(fs::read(src_a)?, a);
-        assert_eq!(fs::read(src_b)?, b);
-    }
+    assert!(src_a.exists(), "a.bin must be rolled back to source");
+    assert!(src_b.exists(), "b.bin must remain at source");
+    assert!(!moved_a.exists(), "a.bin must not remain at destination");
+    assert!(dest.join("set/b.bin").is_dir(), "obstructing dir intact");
+    assert_eq!(fs::read(&src_a)?, a);
+    assert_eq!(fs::read(&src_b)?, b);
     let dir = field(&handle, "download_dir").await?;
-    assert!(dir.as_str().is_some());
+    assert_eq!(
+        dir.as_str(),
+        Some(env.download.to_string_lossy().as_ref()),
+        "download_dir must remain unchanged after failed move"
+    );
     shutdown(engine).await;
     Ok(())
 }

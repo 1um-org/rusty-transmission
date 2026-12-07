@@ -186,34 +186,20 @@ pub fn account_io(
     now_ms: i64,
 ) {
     match event {
-        PeerIoEvent::Read { peer, bytes } => tree.consume(
-            PeerKey(peer.0),
-            Direction::Download,
-            bytes.len() as u64,
-            false,
-            now_ms,
-        ),
+        PeerIoEvent::Read { peer, bytes } => {
+            let key = PeerKey(peer.0);
+            tree.consume(key, Direction::Download, bytes.len() as u64, false, now_ms);
+        }
         PeerIoEvent::Written {
             peer,
             bytes,
             upload_credit,
             piece_bytes,
         } => {
-            tree.consume(
-                PeerKey(peer.0),
-                Direction::Upload,
-                *bytes as u64,
-                false,
-                now_ms,
-            );
+            let key = PeerKey(peer.0);
+            tree.consume(key, Direction::Upload, *bytes as u64, false, now_ms);
             if *piece_bytes > 0 {
-                tree.consume(
-                    PeerKey(peer.0),
-                    Direction::Upload,
-                    *piece_bytes as u64,
-                    true,
-                    now_ms,
-                );
+                tree.consume(key, Direction::Upload, *piece_bytes as u64, true, now_ms);
             }
             credit.release(*peer, *upload_credit);
         }
@@ -273,13 +259,14 @@ mod account_io_tests {
         let mut tree = BandwidthTree::default();
         tree.session = Limits {
             download: Some(1_000),
-            upload: None,
+            upload: Some(1_000),
         };
         let peer = PeerConnectionId(1);
         tree.put_torrent(TorrentKey(1), TorrentBandwidth::default());
         assert!(tree.set_peer_torrent(PeerKey(1), TorrentKey(1)));
         let mut credit = UploadCredit::default();
         tree.refill(Direction::Download, 1_000);
+        tree.refill(Direction::Upload, 1_000);
         let read = PeerIoEvent::Read {
             peer,
             bytes: Bytes::from_static(&[0u8; 100]),
@@ -288,5 +275,17 @@ mod account_io_tests {
         assert_eq!(tree.clamp(PeerKey(1), Direction::Download, u64::MAX), 900);
         tree.consume(PeerKey(1), Direction::Download, 40, true, 1);
         assert_eq!(tree.clamp(PeerKey(1), Direction::Download, u64::MAX), 900);
+        assert!(credit.try_reserve(peer, 120));
+        let written = PeerIoEvent::Written {
+            peer,
+            bytes: 120,
+            upload_credit: 120,
+            piece_bytes: 100,
+        };
+        account_io(&mut tree, &mut credit, &written, 2);
+        assert_eq!(tree.clamp(PeerKey(1), Direction::Upload, u64::MAX), 880);
+        assert_eq!(credit.used(), 0);
+        account_io(&mut tree, &mut credit, &written, 3);
+        assert_eq!(credit.used(), 0);
     }
 }

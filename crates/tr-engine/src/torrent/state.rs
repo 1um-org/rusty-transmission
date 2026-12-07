@@ -93,8 +93,8 @@ impl TorrentFlags {
             || self
                 .last_active_mono_ms
                 .is_none_or(|prev| now_ms.saturating_sub(prev) >= 1_000);
-        self.last_active_mono_ms = Some(now_ms);
         if refresh {
+            self.last_active_mono_ms = Some(now_ms);
             self.last_active_instant = Some(Instant::now());
         }
     }
@@ -268,5 +268,30 @@ impl TorrentEntry {
             is_done: done,
             idle_secs,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::TorrentFlags;
+
+    #[test]
+    fn touch_activity_mono_refreshes_instant_under_subsecond_activity() {
+        let mut flags = TorrentFlags::default();
+        flags.touch_activity_mono(1_000);
+        let first = flags.last_active_instant;
+        assert_eq!(flags.last_active_mono_ms, Some(1_000));
+        assert!(first.is_some());
+        // Rapid sub-second touches must not advance the anchor and starve refreshes.
+        flags.touch_activity_mono(1_400);
+        flags.touch_activity_mono(1_800);
+        assert_eq!(flags.last_active_mono_ms, Some(1_000));
+        assert_eq!(flags.last_active_instant, first);
+        std::thread::sleep(Duration::from_millis(2));
+        flags.touch_activity_mono(2_200);
+        assert_eq!(flags.last_active_mono_ms, Some(2_200));
+        assert!(flags.last_active_instant > first);
     }
 }

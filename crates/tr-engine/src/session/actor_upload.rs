@@ -99,7 +99,13 @@ impl SessionActor {
     ) -> (Vec<UploadReadItem>, BTreeMap<TorrentId, (u64, ReadyLayout)>) {
         let mut batch = Vec::with_capacity(UPLOAD_BATCH_SIZE);
         let mut layouts = BTreeMap::new();
+        let mut total: usize = self.work.upload_inflight.values().sum();
+        let credit_avail = self.network.book.upload_credit_available();
         while batch.len() < UPLOAD_BATCH_SIZE {
+            let avail = credit_avail.saturating_sub(total);
+            if avail < 14 {
+                break;
+            }
             let Some((peer, torrent, req)) = self.work.upload_queue.pop_front() else {
                 break;
             };
@@ -112,19 +118,14 @@ impl SessionActor {
             let frame_len = 13 + req.length as usize;
             let inflight = self.work.upload_inflight.get(&peer).copied().unwrap_or(0);
             let peer_used = book.peer_upload_backlog(peer).saturating_add(inflight);
-            let total: usize = self.work.upload_inflight.values().sum();
-            let avail = book.upload_credit_available().saturating_sub(total);
             if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || avail < frame_len {
                 deferred.push((peer, torrent, req));
                 continue;
             }
             let t = &self.inbox.state.torrents.torrents;
-            let Some(entry) = t.get(&torrent) else {
+            let Some(entry) = t.get(&torrent).filter(|e| accepts_wire(e)) else {
                 continue;
             };
-            if !accepts_wire(entry) {
-                continue;
-            }
             let offset =
                 entry.torrent.blocks.byte_span_for_piece(req.piece).begin + u64::from(req.offset);
             let Some(layout_gen) = self.ensure_layout_gen(torrent) else {
@@ -139,6 +140,7 @@ impl SessionActor {
                 layouts.insert(torrent, (layout_gen, layout));
             }
             *self.work.upload_inflight.entry(peer).or_default() += frame_len;
+            total = total.saturating_add(frame_len);
             batch.push((peer, torrent, req, frame_len, offset, layout_gen));
         }
         (batch, layouts)

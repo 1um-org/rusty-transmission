@@ -16,14 +16,14 @@ use crate::seams::RngMode;
 
 use crate::peer::utp::utp_tests::{A, B, TestResult, frame, header};
 
-struct Node {
-    mux: Mux,
-    output: mpsc::Receiver<UdpOutPacket>,
-    commands: crate::peer::utp::UtpCommandRx,
+pub(super) struct Node {
+    pub(super) mux: Mux,
+    pub(super) output: mpsc::Receiver<UdpOutPacket>,
+    pub(super) commands: crate::peer::utp::UtpCommandRx,
 }
 
 impl Node {
-    fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64) -> Self {
         let (tx, output) = UdpTx::channel();
         let (mux, commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(seed));
         Self {
@@ -33,7 +33,7 @@ impl Node {
         }
     }
 
-    fn stream(&mut self) -> Option<UtpStream> {
+    pub(super) fn stream(&mut self) -> Option<UtpStream> {
         self.mux
             .drain_events()
             .into_iter()
@@ -43,13 +43,13 @@ impl Node {
             })
     }
 
-    fn forward(&mut self, other: &mut Self, source: SocketAddr, now: u64) {
+    pub(super) fn forward(&mut self, other: &mut Self, source: SocketAddr, now: u64) {
         while let Ok(packet) = self.output.try_recv() {
             assert!(other.mux.handle_packet(source, &packet.payload, now));
         }
     }
 
-    fn command(&mut self, now: u64) -> TestResult {
+    pub(super) fn command(&mut self, now: u64) -> TestResult {
         self.mux
             .handle_command(self.commands.try_recv()?, now)
             .map_err(|(_, error)| error)?;

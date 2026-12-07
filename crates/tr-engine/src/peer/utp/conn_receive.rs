@@ -15,7 +15,9 @@ impl Connection {
         let Ok(packet) = Packet::decode(&bytes) else {
             return Outcome::Closed;
         };
-        let payload = if bytes.len().saturating_sub(packet.payload.len()) <= 128 {
+        let payload = if packet.payload.len() >= 64
+            && bytes.len().saturating_sub(packet.payload.len()) <= 128
+        {
             bytes.slice_ref(packet.payload)
         } else {
             Bytes::copy_from_slice(packet.payload)
@@ -77,17 +79,26 @@ impl Connection {
         let room = room
             .saturating_add(before - self.tx.bytes())
             .min(self.rx_cap().saturating_sub(self.rx.bytes()));
+        let closing = matches!(
+            self.phase,
+            Phase::Closing(_) | Phase::FinSent | Phase::Linger(_)
+        ) || self.feed.is_closed();
+        if header.kind == PacketKind::Data && (closing || packet.payload.is_empty()) {
+            return if connected {
+                Outcome::Connected
+            } else {
+                Outcome::Active
+            };
+        }
         if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
             if let Some(payload) = payload {
+                let payload = if closing { Bytes::new() } else { payload };
                 self.rx
                     .insert_bytes(header.seq, payload, header.kind == PacketKind::Fin, room);
             } else {
-                self.rx.insert(
-                    header.seq,
-                    packet.payload,
-                    header.kind == PacketKind::Fin,
-                    room,
-                );
+                let slice: &[u8] = if closing { &[] } else { packet.payload };
+                self.rx
+                    .insert(header.seq, slice, header.kind == PacketKind::Fin, room);
             }
             self.ack_pending = true;
             if self.rx.ended() && self.phase == Phase::Established {

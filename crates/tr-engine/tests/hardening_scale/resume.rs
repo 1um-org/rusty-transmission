@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tr_codec::bitfield::Bitfield;
-use tr_codec::resume::{Style, decode, encode};
+use tr_codec::resume::{ResumeShape, Style, decode, encode};
 use tr_engine::torrent::lifecycle::{AddTorrentParams, TorrentLifecycle};
 use tr_engine::torrent::queue::QueueConfig;
 
@@ -65,25 +65,54 @@ fn ten_tib_resume_rejects_wrong_shape_and_complete_is_compact() -> TestResult {
     let mut entry = ten_tib_entry()?;
     entry.torrent.completed_blocks.set_has_all();
     entry.torrent.checked_pieces.set_has_all();
+    entry.resume.dnd = vec![true, false, true];
     let bytes = encode(&entry.snapshot_resume(), Style::Tr5);
+    assert!(
+        bytes.len() < 4_096,
+        "complete 10 TiB resume must be compact, got {} bytes",
+        bytes.len()
+    );
     let mut again = ten_tib_entry()?;
     again.apply_resume_bytes(&bytes, false)?;
     assert!(again.torrent.completed_blocks.has_all());
     assert_eq!(again.torrent.completed_blocks.size(), 671_088_640);
+    assert_eq!(again.resume.dnd, vec![true, false, true]);
 
-    // A resume for a different file layout must not be silently accepted for dnd shape.
+    // A non-empty block bitfield whose byte length does not match the 10 TiB shape must fail.
+    let mut wrong_bf = Bitfield::new(8);
+    wrong_bf.set(0, true);
+    let mut bad_blocks = entry.snapshot_resume();
+    bad_blocks.blocks = Some(wrong_bf);
+    let bad_blocks_bytes = encode(&bad_blocks, Style::Tr5);
+    let mut victim = ten_tib_entry()?;
+    assert!(
+        victim.apply_resume_bytes(&bad_blocks_bytes, false).is_err(),
+        "non-empty wrong-sized block bitfield must be rejected"
+    );
+    assert!(victim.torrent.completed_blocks.has_none());
+
+    // A mismatched dnd list is dropped and an empty ("none") bitfield resizes cleanly.
     let mut other = entry.snapshot_resume();
     other.dnd = vec![true; 2];
     other.blocks = Some(Bitfield::new(8));
     let bad = encode(&other, Style::Tr5);
-    let mut victim = ten_tib_entry()?;
-    // The codec drops a dnd list whose length mismatches the 3-file layout and
-    // re-sizes the empty 8-bit block bitfield to the torrent's real shape.
-    assert!(victim.apply_resume_bytes(&bad, false).is_ok());
+    victim.apply_resume_bytes(&bad, false)?;
     assert!(victim.resume.dnd.is_empty());
     assert_eq!(victim.torrent.completed_blocks.size(), 671_088_640);
     assert!(victim.torrent.completed_blocks.has_none());
+
+    // Decoding the 3-file complete resume against a 2-file shape drops mismatched dnd.
     let sizes = [FILE0, FILE1];
-    assert!(decode(&bytes, None).is_ok() && sizes.len() == 2);
+    let wrong_shape = ResumeShape {
+        file_sizes: &sizes,
+        piece_count: 1,
+        block_count: 8,
+    };
+    let decoded = decode(&bytes, Some(wrong_shape))?;
+    assert!(
+        decoded.dnd.is_empty(),
+        "3-file dnd must be dropped for 2-file shape"
+    );
+    assert!(decoded.blocks.as_ref().is_some_and(Bitfield::has_all));
     Ok(())
 }

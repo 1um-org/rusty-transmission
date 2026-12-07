@@ -32,6 +32,7 @@ mod listeners_mask;
 pub(in crate::session) use listeners_mask::masked_resume;
 #[path = "listeners_pending.rs"]
 mod listeners_pending;
+pub(crate) use listeners_pending::HandshakeRetry;
 pub use listeners_pending::{
     HANDSHAKE_TIMEOUT, PENDING_HANDSHAKE_CAPACITY, PENDING_PER_IP, PendingHandshakes,
 };
@@ -184,8 +185,8 @@ pub(super) fn resume_digest(resume: &tr_codec::resume::ResumeData, style: tr_cod
     digest(&encode(resume, style))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum UtpCmdErr {
-    WouldBlock,
     Fail(UtpConnectionId),
 }
 
@@ -196,10 +197,7 @@ pub(super) fn apply_utp_command(mux: &mut Mux, cmd: UtpCommand, now: u64) -> Res
         return Ok(());
     }
     mux.handle_command(cmd, now)
-        .map_err(|(_, e)| match e.kind() {
-            std::io::ErrorKind::WouldBlock => UtpCmdErr::WouldBlock,
-            _ => UtpCmdErr::Fail(id),
-        })
+        .map_err(|_| UtpCmdErr::Fail(id))
 }
 
 pub(super) fn close_conn(mux: &mut Mux, id: UtpConnectionId, now: u64) {
@@ -208,4 +206,35 @@ pub(super) fn close_conn(mux: &mut Mux, id: UtpConnectionId, now: u64) {
         command: UtpStreamCmd::Close,
     };
     let _ = apply_utp_command(mux, cmd, now);
+}
+
+#[cfg(test)]
+mod utp_cmd_tests {
+    use super::*;
+    use crate::net::FamilyPolicy;
+    use crate::peer::utp::UTP_IN_FLIGHT_LIMIT;
+    use crate::seams::RngMode;
+
+    #[test]
+    fn would_block_maps_to_fail_instead_of_silently_dropping_bytes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (tx, _out) = UdpTx::channel();
+        let (mut mux, _rx) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(9));
+        let remote: SocketAddr = "127.0.0.1:6881".parse()?;
+        let id = mux.connect(remote, 0)?;
+        let fill = UtpCommand {
+            conn_id: id,
+            command: UtpStreamCmd::Write(Bytes::from(vec![0u8; UTP_IN_FLIGHT_LIMIT])),
+        };
+        assert_eq!(apply_utp_command(&mut mux, fill, 1), Ok(()));
+        let overflow = UtpCommand {
+            conn_id: id,
+            command: UtpStreamCmd::Write(Bytes::from_static(b"x")),
+        };
+        assert_eq!(
+            apply_utp_command(&mut mux, overflow, 2),
+            Err(UtpCmdErr::Fail(id))
+        );
+        Ok(())
+    }
 }

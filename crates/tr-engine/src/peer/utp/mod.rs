@@ -135,6 +135,25 @@ pub trait UtpMux {
 
 /// Draw a fresh delay for each single-shot tick.
 pub fn next_tick_delay(rng: &mut RngMode) -> io::Result<Duration> {
-    let offset = rng.next_u64()? % 51;
-    Ok(UTP_MIN_TICK + Duration::from_millis(offset))
+    Ok(jittered_tick_delay(
+        rng.next_u64(),
+        UTP_MIN_TICK,
+        51,
+        UTP_INTERVAL,
+    ))
+}
+
+pub(crate) fn jittered_tick_delay(
+    draw: io::Result<u64>,
+    base: Duration,
+    span: u64,
+    fallback: Duration,
+) -> Duration {
+    match draw {
+        Ok(value) => base + Duration::from_millis(value % span.max(1)),
+        Err(error) => {
+            log::warn!("uTP tick RNG failed; falling back to default delay: {error}");
+            fallback
+        }
+    }
 }

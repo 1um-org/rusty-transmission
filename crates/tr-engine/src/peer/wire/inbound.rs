@@ -48,19 +48,16 @@ impl Inbound {
 
     /// Apply the metainfo's true geometry to availability reported before the magnet resolved.
     pub fn set_piece_count(&mut self, count: usize) -> Result<(), CodecError> {
-        let mut availability = Bitfield::new(count);
+        let mut avail = Bitfield::new(count);
         if self.availability.size() != 0 {
-            availability.set_raw(&self.availability.raw())?;
+            avail.set_raw(&self.availability.raw())?;
         } else if self.availability.has_all() {
-            availability.set_has_all();
+            avail.set_has_all();
         } else if self.availability.has_none() {
-            availability.set_has_none();
+            avail.set_has_none();
         }
-        for piece in &self.early_haves {
-            availability.set(*piece, true);
-        }
-        self.piece_count = Some(count);
-        self.availability = availability;
+        self.early_haves.iter().for_each(|&p| avail.set(p, true));
+        (self.piece_count, self.availability) = (Some(count), avail);
         self.early_haves.clear();
         Ok(())
     }
@@ -119,10 +116,9 @@ impl Inbound {
         }
         let result = match msg {
             BtMsg::Bitfield(bits) => {
-                let count = self.piece_count.unwrap_or(bits.len() * 8);
-                let mut availability = Bitfield::new(count);
-                availability.set_raw(bits)?;
-                self.availability = availability;
+                let mut avail = Bitfield::new(self.piece_count.unwrap_or(bits.len() * 8));
+                avail.set_raw(bits)?;
+                self.availability = avail;
                 self.early_haves.clear();
                 InboundFrame::Event(WireEvent::Bitfield(input.take_tail(consumed, 5)))
             }
@@ -175,11 +171,15 @@ impl Inbound {
                 WireEvent::Have(piece)
             }
             BtMsg::FextHaveAll | BtMsg::FextHaveNone => {
+                let all = matches!(msg, BtMsg::FextHaveAll);
+                if (all && self.availability.has_all()) || (!all && self.availability.has_none()) {
+                    return Ok(None);
+                }
                 if self.piece_count.is_none() {
                     self.availability = Bitfield::default();
                 }
                 self.early_haves.clear();
-                if matches!(msg, BtMsg::FextHaveAll) {
+                if all {
                     self.availability.set_has_all();
                     WireEvent::HaveAll
                 } else {
@@ -264,14 +264,11 @@ mod tests {
 
     #[test]
     fn upload_only_from_have_all_and_flag() {
-        let mut inbound = Inbound::new(Some(8));
-        assert!(!inbound.is_upload_only());
+        let (mut inbound, mut flagged) = (Inbound::new(Some(8)), Inbound::new(None));
+        assert!(!inbound.is_upload_only() && !flagged.is_upload_only());
         inbound.availability.set_has_all();
-        assert!(inbound.is_upload_only());
-        let mut flagged = Inbound::new(None);
-        assert!(!flagged.is_upload_only());
         flagged.remote_upload_only = true;
-        assert!(flagged.is_upload_only());
+        assert!(inbound.is_upload_only() && flagged.is_upload_only());
     }
 
     #[test]
@@ -282,8 +279,7 @@ mod tests {
         };
         let (mut wire, mut inbound) = (PeerWire::new(false, flags, 0), Inbound::new(None));
         let payload = b"d1:md11:ut_metadatai9ee11:upload_onlyi1ee";
-        let mut input = BytesMut::new();
-        input.extend_from_slice(&((payload.len() + 2) as u32).to_be_bytes());
+        let mut input = BytesMut::from(((payload.len() + 2) as u32).to_be_bytes().as_slice());
         input.extend_from_slice(&[20, 0]);
         input.extend_from_slice(payload);
         let frame = inbound.receive(&mut wire, &mut input, WireOptions::default(), 5)?;

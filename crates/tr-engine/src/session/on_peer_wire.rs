@@ -62,6 +62,18 @@ impl PeerBook {
         options: WireOptions,
         now_ms: u64,
     ) -> Result<PeerAction, TorrentError> {
+        self.apply_wire_with_endgame(control, id, event, input, options, (now_ms, None))
+    }
+
+    pub(in crate::session) fn apply_wire_with_endgame(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        event: WireEvent,
+        input: WireInput<'_>,
+        options: WireOptions,
+        (now_ms, endgame): (u64, Option<bool>),
+    ) -> Result<PeerAction, TorrentError> {
         let Some(peer) = self
             .peers
             .get_mut(&id)
@@ -115,7 +127,7 @@ impl PeerBook {
                 let completed = on_block_received(input.entry, block)?;
                 input.entry.flags.touch_activity_mono(now_ms);
                 input.entry.torrent.mark_changed(input.now_unix);
-                if is_endgame(input.entry) {
+                if endgame.unwrap_or_else(|| is_endgame(input.entry)) {
                     self.cancel_download_block(
                         control,
                         input.entry.torrent.id,
@@ -153,6 +165,10 @@ impl PeerBook {
             }
             WireEvent::DhtPort(_) if !peer.wire.allows_dht(options.dht_enabled) => {
                 Ok(PeerAction::Ignored)
+            }
+            WireEvent::Choke(true) => {
+                let _ = peer.pieces.on_remote_choke(&peer.wire);
+                Ok(PeerAction::Forward(WireEvent::Choke(true)))
             }
             WireEvent::Have(_)
             | WireEvent::Bitfield(_)
@@ -200,6 +216,25 @@ impl PeerBook {
     }
 }
 
+pub(crate) fn wanted_block_counts(
+    t: &crate::torrent::Torrent,
+    wanted: &tr_codec::bitfield::Bitfield,
+) -> (u64, u64) {
+    let (mut total, mut done, mut next_b) = (0u64, 0u64, 0u32);
+    for p in (0..t.blocks.piece_count()).filter(|&p| wanted.test(p as usize)) {
+        let bs = t.blocks.block_span_for_piece(p);
+        let begin = bs.begin.max(next_b);
+        if begin < bs.end {
+            total += u64::from(bs.end - begin);
+            done += t
+                .completed_blocks
+                .count_range(begin as usize, bs.end as usize) as u64;
+            next_b = bs.end;
+        }
+    }
+    (total, done)
+}
+
 fn is_endgame(entry: &TorrentEntry) -> bool {
     let t = &entry.torrent;
     if !entry.resume.dnd.iter().any(|&dnd| dnd) {
@@ -209,41 +244,12 @@ fn is_endgame(entry: &TorrentEntry) -> bool {
     let Some(meta) = t.metainfo.as_ref() else {
         return false;
     };
-    let (pieces, mut left, mut next_p, mut next_b) = (t.blocks.piece_count(), 0usize, 0u32, 0u32);
+    let mut wanted = tr_codec::bitfield::Bitfield::new(t.blocks.piece_count() as usize);
     for (idx, file) in meta.files.iter().enumerate() {
-        if entry.resume.dnd.get(idx).copied().unwrap_or(false) || file.length == 0 {
-            continue;
-        }
-        let span = t
-            .file_pieces
-            .as_ref()
-            .and_then(|fp| fp.piece_span_for_file(idx));
-        let (bp, ep) = (
-            span.map_or(file.begin_piece, |s| s.begin).max(next_p),
-            span.map_or(file.end_piece, |s| s.end).min(pieces),
-        );
-        if bp >= ep {
-            continue;
-        }
-        next_p = ep;
-        for p in bp..ep {
-            let bs = t.blocks.block_span_for_piece(p);
-            if t.checked_pieces.test(p as usize) {
-                next_b = next_b.max(bs.end);
-                continue;
-            }
-            let begin = bs.begin.max(next_b);
-            if begin < bs.end {
-                let done = t
-                    .completed_blocks
-                    .count_range(begin as usize, bs.end as usize);
-                left += ((bs.end - begin) as usize).saturating_sub(done);
-                next_b = bs.end;
-                if left > ENDGAME_BLOCKS {
-                    return false;
-                }
-            }
+        if !entry.resume.dnd.get(idx).copied().unwrap_or(false) && file.length > 0 {
+            wanted.set_span(file.begin_piece as usize, file.end_piece as usize, true);
         }
     }
-    true
+    let (total, done) = wanted_block_counts(t, &wanted);
+    total.saturating_sub(done) <= ENDGAME_BLOCKS as u64
 }

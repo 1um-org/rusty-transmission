@@ -19,7 +19,7 @@ impl PeerBook {
         })
     }
 
-    /// Applies a choke decision only when it changes state; choking drops queued uploads.
+    /// Applies a choke decision only when it changes state; choking rejects queued uploads.
     pub fn set_choke(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -31,13 +31,33 @@ impl PeerBook {
         if let Some(peer) = self.peers.get_mut(&id)
             && peer.wire.local_choking != choke
         {
-            if choke {
+            let dropped = if choke {
                 peer.wire.local_choking = true;
-                peer.uploads.clear();
-            }
+                std::mem::take(&mut peer.uploads)
+            } else {
+                Default::default()
+            };
             let msg = if choke { BtMsg::Choke } else { BtMsg::Unchoke };
             let _ = self.queue(control, id, msg, options, now);
+            for req in dropped {
+                let _ = self.reject(control, id, req, options, now);
+            }
         }
+    }
+
+    /// Drops one queued upload request and emits `FextReject` when negotiated.
+    pub fn reject_upload(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        req: BlockRequest,
+        options: WireOptions,
+        now: u64,
+    ) {
+        if let Some(peer) = self.peers.get_mut(&id) {
+            peer.uploads.remove(&req);
+        }
+        let _ = self.reject(control, id, req, options, now);
     }
 
     /// Peers that are upload-only while our torrent is complete (redundant seed-to-seed links).

@@ -13,6 +13,7 @@ use crate::torrent::TorrentId;
 #[path = "actor_wire_choke.rs"]
 mod actor_wire_choke;
 
+use super::actor_dial::{WantPlan, note_block, with_plan};
 use super::{SessionActor, accepts_wire};
 
 impl SessionActor {
@@ -24,7 +25,7 @@ impl SessionActor {
         options: WireOptions,
         now: u64,
         now_unix: i64,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, EngineError> {
         if let WireEvent::MetadataData {
             piece,
             total_size,
@@ -34,40 +35,52 @@ impl SessionActor {
             if self.try_stage_metadata(peer, torrent, piece, total_size, bytes)? {
                 self.request_metadata(peer, torrent, options, now)?;
             }
-            return Ok(());
+            return Ok(false);
         }
         if matches!(&event, WireEvent::ExtensionHandshake(_)) {
             self.seed_metadata_from_peer(peer, torrent, now);
         }
-        let state = &mut self.inbox.state;
-        let Some(entry) = state.torrents.torrents.get_mut(&torrent) else {
-            return Ok(());
-        };
-        if !accepts_wire(entry) {
-            return Ok(());
+        if let WireEvent::Cancel(req) = &event
+            && self
+                .network
+                .book
+                .get(peer)
+                .is_some_and(|a| a.uploads.contains(req))
+        {
+            self.work
+                .upload_queue
+                .retain(|&(p, _, r)| p != peer || r != *req);
         }
-        let storage = self
-            .network
-            .layouts
-            .contains_key(&torrent)
-            .then_some(WireStorage {
-                cache: &mut state.cache,
-            });
-        let mut control = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
+        let state = &mut self.inbox.state;
+        let Some(entry) = state
+            .torrents
+            .torrents
+            .get_mut(&torrent)
+            .filter(|e| accepts_wire(e))
+        else {
+            return Ok(false);
         };
         let blamed = match &event {
             WireEvent::Piece { piece, offset, .. } => Some((*piece, *offset)),
             _ => None,
+        };
+        let plans = &mut self.network.dial.want_plans;
+        let endgame = blamed.map(|_| with_plan(plans, torrent, entry, WantPlan::is_endgame));
+        let has_layout = self.network.layouts.contains_key(&torrent);
+        let storage = has_layout.then_some(WireStorage {
+            cache: &mut state.cache,
+        });
+        let mut control = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
         };
         let block_info = blamed.map(|(p, off)| {
             let g = entry.torrent.blocks;
             (g, g.piece_loc(p, off, 0).block)
         });
         let before_dl = entry.resume.downloaded.unwrap_or_default();
-        let applied = self.network.book.apply_wire(
+        let applied = self.network.book.apply_wire_with_endgame(
             &mut control,
             peer,
             event,
@@ -79,13 +92,10 @@ impl SessionActor {
                 now_unix,
             },
             options,
-            now,
+            (now, endgame),
         );
-        let delta_dl = entry
-            .resume
-            .downloaded
-            .unwrap_or_default()
-            .saturating_sub(before_dl);
+        let after_dl = entry.resume.downloaded.unwrap_or_default();
+        let delta_dl = after_dl.saturating_sub(before_dl);
         if delta_dl > 0 {
             state.stats.add_downloaded(delta_dl);
         }
@@ -96,13 +106,13 @@ impl SessionActor {
             {
                 self.work.pool_throttled = true;
                 self.flush_wire_disk_if_needed(true);
-                return Ok(());
+                return Ok(false);
             }
             Err(error) => {
                 log::debug!("Peer wire work rejected: {error}");
                 self.strike_peer(peer);
                 self.disconnect(peer);
-                return Ok(());
+                return Ok(false);
             }
         };
         if delta_dl > 0 {
@@ -114,17 +124,11 @@ impl SessionActor {
                     PeerAction::CheckPieces(pieces) => pieces.as_slice(),
                     _ => &[],
                 };
-                super::actor_dial::note_block(
-                    &mut self.network.dial.want_plans,
-                    torrent,
-                    g,
-                    blk,
-                    done,
-                );
+                note_block(&mut self.network.dial.want_plans, torrent, g, blk, done);
             }
         }
         match applied {
-            PeerAction::AvailabilityChanged => self.sync_peer_interest(peer, torrent, options, now),
+            PeerAction::AvailabilityChanged => return Ok(true),
             PeerAction::CheckPieces(pieces) => self.stage_pieces(torrent, pieces)?,
             PeerAction::RequestUpload(request) => self.read_upload(peer, torrent, request),
             PeerAction::Forward(WireEvent::DhtPort(port)) => {
@@ -144,26 +148,22 @@ impl SessionActor {
             }
             _ => {}
         }
-        Ok(())
+        Ok(false)
     }
 
     pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
         let options = self.wire_options();
         let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
         let now_unix = self.inbox.seams.clock.now_unix();
-        if let Err(error) = self.on_peer_event(first, options, now, now_unix) {
-            log::debug!("Peer event dropped: {error}");
-        }
-        for _ in 0..31 {
-            if self.work.closing {
-                break;
-            }
-            let Ok(event) = self.network.peers.try_recv() else {
-                break;
-            };
+        let mut next = Some(first);
+        for _ in 0..32 {
+            let Some(event) = next else { break };
             if let Err(error) = self.on_peer_event(event, options, now, now_unix) {
                 log::debug!("Peer event dropped: {error}");
             }
+            next = (!self.work.closing)
+                .then(|| self.network.peers.try_recv().ok())
+                .flatten();
         }
         self.flush_wire_disk_if_needed(false);
         Ok(())
@@ -224,9 +224,8 @@ impl SessionActor {
             self.disconnect(peer);
             return Ok(());
         }
-        let mut need_refill = false;
+        let (mut need_refill, mut avail_changed, ms) = (false, false, now.max(0) as u64);
         if let Ok(events) = events {
-            let ms = now.max(0) as u64;
             for event in events {
                 need_refill |= matches!(
                     event,
@@ -238,21 +237,27 @@ impl SessionActor {
                         | WireEvent::Reject(_)
                         | WireEvent::KeepAlive
                 );
-                if let Err(error) = self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
-                    if crate::disk::cache::is_backpressure(&error) {
+                match self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
+                    Ok(changed) => avail_changed |= changed,
+                    Err(error) if crate::disk::cache::is_backpressure(&error) => {
                         self.work.pool_throttled = true;
                         self.flush_wire_disk_if_needed(true);
                         break;
                     }
-                    log::debug!("Peer work failed: {error}");
-                    self.strike_peer(peer);
-                    self.disconnect(peer);
-                    break;
+                    Err(error) => {
+                        log::debug!("Peer work failed: {error}");
+                        self.strike_peer(peer);
+                        self.disconnect(peer);
+                        break;
+                    }
                 }
             }
         }
+        if avail_changed && self.network.book.get(peer).is_some() {
+            self.sync_peer_interest(peer, torrent, o, ms);
+        }
         if is_read && need_refill {
-            self.refill_peer(peer, torrent, o, now.max(0) as u64);
+            self.refill_peer(peer, torrent, o, ms);
         }
         if drained {
             self.pump_uploads();

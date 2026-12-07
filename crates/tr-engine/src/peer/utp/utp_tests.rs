@@ -9,6 +9,8 @@ use crate::peer::utp::reorder::{RECEIVE_WINDOW, ReceiveQueue, SendQueue, SentPac
 
 #[path = "utp_mux_tests.rs"]
 mod mux_tests;
+#[path = "utp_mux_reserve_tests.rs"]
+mod utp_mux_reserve_tests;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 const A: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6001);

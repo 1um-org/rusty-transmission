@@ -34,8 +34,8 @@ mod on_peer_outbound;
 mod on_peer_tick;
 #[path = "on_peer_wire.rs"]
 mod on_peer_wire;
-pub(crate) use on_peer_wire::UPLOAD_QUEUE_CAP;
 pub use on_peer_wire::{PeerAction, WireInput, WireStorage};
+pub(crate) use on_peer_wire::{UPLOAD_QUEUE_CAP, wanted_block_counts};
 
 /// The one peer-limit resolution: the torrent's own override, else the session default.
 pub fn effective_peer_limit(entry: &TorrentEntry, raw: &tr_codec::json::Value) -> usize {
@@ -282,9 +282,7 @@ impl PeerBook {
         }
         if peer.input.is_empty() && peer.input.capacity() != 0 {
             peer.input = BytesMut::new();
-        } else if peer.input.capacity() > 64 * 1024
-            || (!peer.input.is_empty() && peer.input.len() <= 256)
-        {
+        } else if peer.input.capacity() > peer.input.len().saturating_mul(2).max(64 * 1024) {
             peer.input = BytesMut::from(peer.input.as_ref());
         }
         if !peer.outbound.is_empty() {

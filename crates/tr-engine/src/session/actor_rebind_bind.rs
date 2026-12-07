@@ -118,6 +118,7 @@ impl SessionActor {
         let net = &mut self.network;
         net.peer_id = old.peer_id;
         net.tracker_key = old.tracker_key;
+        net.timers.set_origin(old.timers.origin());
         if net.discovery.policy.binds() == old.discovery.policy.binds() {
             swap(&mut net.discovery.ip_cache, &mut old.discovery.ip_cache);
         }
@@ -251,11 +252,14 @@ mod tests {
     async fn c14_03_same_port_rebind_succeeds_and_failed_rebind_rolls_back() -> TestResult {
         let clock = ManualClock::new(200_000_000);
         let (mut actor, _tmp) = make_actor(&clock, "c1403")?;
+        let orig_origin = actor.network.timers.origin();
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         let base = 20_000u16 + u16::try_from(std::process::id() % 8_000).unwrap_or(0);
         let p1 = free_non_ephemeral_port(base)?;
         let expected1 = Port::new(p1)?;
         actor.apply_settings(change("0.0.0.0", p1)).await?;
         assert_eq!(actor.network.port, Some(expected1));
+        assert_eq!(actor.network.timers.origin(), orig_origin);
         let (orig_peer_id, orig_key) = (actor.network.peer_id, actor.network.tracker_key);
 
         // Overlapping same-port rebind 0.0.0.0:P -> 127.0.0.1:P must succeed on current_thread.
@@ -266,6 +270,7 @@ mod tests {
             (actor.network.peer_id, actor.network.tracker_key),
             (orig_peer_id, orig_key)
         );
+        assert_eq!(actor.network.timers.origin(), orig_origin);
         let _c1 = tokio::net::TcpStream::connect(("127.0.0.1", p1)).await?;
         assert!(actor.network.tcp.recv().await.is_some());
 
@@ -280,6 +285,7 @@ mod tests {
             (actor.network.peer_id, actor.network.tracker_key),
             (orig_peer_id, orig_key)
         );
+        assert_eq!(actor.network.timers.origin(), orig_origin);
         let _c2 = tokio::net::TcpStream::connect(("127.0.0.1", p2)).await?;
         assert!(actor.network.tcp.recv().await.is_some());
 

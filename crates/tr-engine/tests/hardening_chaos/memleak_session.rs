@@ -129,9 +129,7 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
     let mut toggles = DiscoveryToggles::defaults_for(PrivacyProfile::UpstreamCompat);
     toggles.lpd = true;
     let policy = DiscoveryPolicy::new(PrivacyProfile::UpstreamCompat, bind, toggles);
-    let Ok(mut observer) = Lpd::bind(policy, Port::new(51_413)?, &mut RngMode::Seeded(99)) else {
-        return Ok(());
-    };
+    let mut observer = Lpd::bind(policy, Port::new(51_413)?, &mut RngMode::Seeded(99))?;
 
     let engine = Engine::start(
         local_config(&fixture, "0.0.0.0", true)?,

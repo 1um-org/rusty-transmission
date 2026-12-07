@@ -9,6 +9,7 @@ use crate::peer::wire::piece_io::PieceIo;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
+#[cfg(test)]
 use crate::torrent::state::TorrentEntry;
 
 use super::actor_dial_pieces::with_plan;
@@ -17,41 +18,11 @@ use crate::session::actor::{SessionActor, accepts_wire};
 
 /// Default local `reqq` when settings do not configure one.
 const DEFAULT_REQQ: usize = 512;
-/// Duplicate requests only run once remaining wanted blocks reach this threshold.
-const ENDGAME_BLOCKS: usize = 512;
 
-fn is_endgame(entry: &TorrentEntry, wanted: &Bitfield, wanted_blocks: u64) -> bool {
-    let t = &entry.torrent;
-    if wanted_blocks <= ENDGAME_BLOCKS as u64 {
-        return true;
-    }
-    if wanted.has_all() {
-        return (t.blocks.block_count() as usize).saturating_sub(t.completed_blocks.count())
-            <= ENDGAME_BLOCKS;
-    }
-    let (mut left, mut next_block) = (0usize, 0u32);
-    for p in 0..t.blocks.piece_count() {
-        if !wanted.test(p as usize) {
-            continue;
-        }
-        let bs = t.blocks.block_span_for_piece(p);
-        if t.checked_pieces.test(p as usize) {
-            next_block = next_block.max(bs.end);
-            continue;
-        }
-        let begin = bs.begin.max(next_block);
-        if begin < bs.end {
-            let done = t
-                .completed_blocks
-                .count_range(begin as usize, bs.end as usize);
-            left += ((bs.end - begin) as usize).saturating_sub(done);
-            next_block = bs.end;
-            if left > ENDGAME_BLOCKS {
-                return false;
-            }
-        }
-    }
-    true
+#[cfg(test)]
+fn is_endgame(entry: &TorrentEntry, wanted: &Bitfield, _wanted_blocks: u64) -> bool {
+    let (total, done) = crate::session::on_peer::wanted_block_counts(&entry.torrent, wanted);
+    total.saturating_sub(done) <= super::actor_dial_pieces::ENDGAME_BLOCKS
 }
 
 struct PickSource<'a> {
@@ -199,7 +170,7 @@ impl SessionActor {
                 let picked = select_pieces(&ctx, |p| {
                     all + partial.iter().filter(|a| a.test(p)).count() as u32
                 });
-                (picked, is_endgame(entry, &plan.wanted, plan.wanted_blocks))
+                (picked, plan.is_endgame())
             });
         if candidates.is_empty() {
             return;

@@ -6,18 +6,16 @@ use tokio::task::JoinError;
 use tokio::time::Instant;
 
 use crate::error::EngineError;
-use crate::peer::handshake::{EncryptionMode, HandshakeAttempt, HandshakeTorrent};
+use crate::peer::handshake::HandshakeAttempt;
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::{UtpCommand, UtpEvent, UtpMux};
 use crate::peer::{PeerAddr, PeerConnectionId};
-use crate::seams::RngMode;
 use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT, UtpCmdErr};
 use crate::session::on_peer::PeerControl;
 
 #[path = "actor_peer_catalog.rs"]
 mod actor_peer_catalog;
-use actor_peer_catalog::TorrentCatalog;
-pub(super) use actor_peer_catalog::{HandshakeContext, torrent_changed};
+pub(super) use actor_peer_catalog::torrent_changed;
 
 use super::actor_network::HandshakeReady;
 use super::actor_settings::handshake_attempt;
@@ -44,7 +42,7 @@ impl SessionActor {
             let family = self.network.discovery.policy.family_policy();
             let transport = PeerTransport::tcp(peer.stream, addr, family)?;
             let attempt = handshake_attempt(addr, transport.kind(), None);
-            self.schedule_handshake(attempt, peer.expires, None, ready(Ok(transport)))
+            self.schedule_handshake(attempt, peer.expires, None, None, ready(Ok(transport)))
                 .map(|_| ())
         })();
         if let Err(error) = admitted {
@@ -79,8 +77,14 @@ impl SessionActor {
                         let transport = PeerTransport::utp(stream, peer, family)?;
                         let attempt = handshake_attempt(peer, transport.kind(), hash);
                         let expires = Instant::now() + HANDSHAKE_TIMEOUT;
-                        self.schedule_handshake(attempt, expires, Some(id), ready(Ok(transport)))
-                            .map(|_| ())
+                        self.schedule_handshake(
+                            attempt,
+                            expires,
+                            Some(id),
+                            None,
+                            ready(Ok(transport)),
+                        )
+                        .map(|_| ())
                     })();
                     if let Err(error) = admitted {
                         log::debug!("Dropped uTP peer {remote}: {error}");
@@ -128,6 +132,7 @@ impl SessionActor {
         attempt: HandshakeAttempt,
         expires: Instant,
         utp: Option<crate::peer::utp::UtpConnectionId>,
+        plain_override: Option<bool>,
         transport: impl Future<Output = Result<PeerTransport, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
         let addr = attempt.peer.socket_addr();
@@ -144,11 +149,18 @@ impl SessionActor {
             return Ok(false);
         }
         let context = self.handshake_context()?;
-        let fut = async move { context.run(transport.await?, attempt, utp).await };
+        let fut = async move {
+            let transport = transport.await.map_err(|e| (e, None))?;
+            context
+                .run_planned(transport, attempt, utp, plain_override)
+                .await
+        };
         let hs = &mut self.network.handshakes;
         let queued = match attempt.expected_hash {
-            Some(hash) => hs.try_start_outbound((hash, addr), expires, fut)?,
-            None => hs.try_start_peer(addr.ip(), true, expires, fut)?,
+            Some(hash) => hs.try_start_outbound_planned((hash, addr), utp, expires, fut)?,
+            None => hs.try_start_peer(addr.ip(), true, expires, async move {
+                fut.await.map_err(|(e, _)| e)
+            })?,
         };
         if !queued && let Some(id) = utp {
             let now = self.now_utp();
@@ -157,49 +169,12 @@ impl SessionActor {
         Ok(queued)
     }
 
-    pub(super) fn handshake_context(&mut self) -> Result<HandshakeContext, EngineError> {
-        let enc = self
-            .inbox
-            .config
-            .raw_settings
-            .get("encryption")
-            .and_then(tr_codec::json::Value::as_str);
-        let mode = match enc {
-            Some("required") => EncryptionMode::EncryptionRequired,
-            Some("allowed") => EncryptionMode::ClearPreferred,
-            _ => EncryptionMode::EncryptionPreferred,
-        };
-        let torrents = self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .values()
-            .filter(|e| self.accepts_handshake(e))
-            .map(|e| HandshakeTorrent {
-                torrent: e.torrent.id,
-                info_hash: e.torrent.info_hash,
-                peer_id: self.network.peer_id,
-                private: e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private),
-            })
-            .collect();
-        let catalog = TorrentCatalog {
-            policy: self.network.discovery.policy,
-            torrents,
-            index: self.network.mse_index.clone(),
-        };
-        let rng = match &mut self.inbox.seams.rng {
-            RngMode::Os => RngMode::Os,
-            seeded => RngMode::Seeded(seeded.next_u64()?),
-        };
-        Ok(HandshakeContext { catalog, mode, rng })
-    }
-
     pub(super) fn on_handshake(
         &mut self,
         ready: Result<Result<HandshakeReady, EngineError>, JoinError>,
     ) -> Result<(), EngineError> {
         self.drain_failed_dials();
+        self.drain_handshake_retries();
         let ready = match ready {
             Ok(Ok(ready)) => ready,
             Ok(Err(error)) => {
@@ -218,6 +193,7 @@ impl SessionActor {
             .is_banned(ready.outcome.peer.socket_addr().ip(), mono_secs)
         {
             if let Some(id) = ready.utp {
+                self.network.dial.waiting.remove(&id);
                 let now = self.now_utp();
                 close_conn(&mut self.network.utp, id, now);
             }
@@ -273,6 +249,7 @@ impl SessionActor {
                 self.dial_peers();
             }
         } else if let Some(id) = ready.utp {
+            self.network.dial.waiting.remove(&id);
             let now = self.now_utp();
             close_conn(&mut self.network.utp, id, now);
         }

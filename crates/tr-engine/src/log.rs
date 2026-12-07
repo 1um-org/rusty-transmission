@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record, SetLoggerError};
 use tr_codec::tzif::LocalZone;
@@ -11,8 +11,9 @@ use tr_codec::url::tracker_log_name;
 
 pub const LOG_CAPACITY: usize = 10_000;
 const MAX_REPEAT: u8 = 30;
+const REPEAT_WINDOW: Duration = Duration::from_secs(3600);
 const REPEAT_NOTICE: &str =
-    "Too many messages like this! I won't log this message anymore this session.";
+    "Too many messages like this! I won't log this message again this hour.";
 const FULL_REDACT: &str =
     "authorization|cookie|rpc_password|rpc-password|rpc password|password:|password=";
 
@@ -26,9 +27,10 @@ pub struct LogEntry {
 
 struct Queue {
     level: LevelFilter,
+    registered: bool,
     enabled: bool,
     entries: VecDeque<LogEntry>,
-    repeat_counts: BTreeMap<(String, u32), u8>,
+    repeat_counts: BTreeMap<(String, u32), (u8, Instant)>,
 }
 
 struct Shared {
@@ -47,6 +49,7 @@ impl LogRing {
             time_override,
             queue: Mutex::new(Queue {
                 level: LevelFilter::Error,
+                registered: false,
                 enabled: false,
                 entries: VecDeque::new(),
                 repeat_counts: BTreeMap::new(),
@@ -56,12 +59,18 @@ impl LogRing {
 
     pub fn register(&self) -> Result<(), SetLoggerError> {
         log::set_boxed_logger(Box::new(self.clone()))?;
-        log::set_max_level(LevelFilter::Trace);
+        let mut queue = self.queue();
+        queue.registered = true;
+        log::set_max_level(queue.level);
         Ok(())
     }
 
     pub fn set_level(&self, level: LevelFilter) {
-        self.queue().level = level;
+        let mut queue = self.queue();
+        queue.level = level;
+        if queue.registered {
+            log::set_max_level(level);
+        }
     }
 
     pub fn set_queue_enabled(&self, enabled: bool) {
@@ -97,20 +106,8 @@ impl LogRing {
         let subsec = u16::try_from(elapsed.rem_euclid(1000)).unwrap_or(0);
         self.0.zone.format_log_ts(secs, subsec)
     }
-}
 
-impl Default for LogRing {
-    fn default() -> Self {
-        Self::new(LocalZone::utc(), None)
-    }
-}
-
-impl Log for LogRing {
-    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.level() <= self.queue().level
-    }
-
-    fn log(&self, record: &Record<'_>) {
+    fn log_at_instant(&self, record: &Record<'_>, now: Instant) {
         if !self.enabled(record.metadata()) {
             return;
         }
@@ -128,15 +125,18 @@ impl Log for LogRing {
         if entry.level <= Level::Warn
             && let (Some(file), Some(line)) = (record.file(), record.line())
         {
-            let repeats = queue
+            let state = queue
                 .repeat_counts
                 .entry((file.to_owned(), line))
-                .or_default();
-            if *repeats >= MAX_REPEAT {
+                .or_insert((0, now));
+            if now.saturating_duration_since(state.1) >= REPEAT_WINDOW {
+                *state = (0, now);
+            }
+            if state.0 >= MAX_REPEAT {
                 return;
             }
-            *repeats += 1;
-            last_repeat = *repeats == MAX_REPEAT;
+            state.0 += 1;
+            last_repeat = state.0 == MAX_REPEAT;
         }
         let notice = last_repeat.then(|| LogEntry {
             message: REPEAT_NOTICE.into(),
@@ -161,6 +161,22 @@ impl Log for LogRing {
                 );
             }
         }
+    }
+}
+
+impl Default for LogRing {
+    fn default() -> Self {
+        Self::new(LocalZone::utc(), None)
+    }
+}
+
+impl Log for LogRing {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.level() <= self.queue().level
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        self.log_at_instant(record, Instant::now());
     }
 
     fn flush(&self) {
@@ -266,24 +282,5 @@ fn skip_control_string(chars: &mut std::str::Chars<'_>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::log::sanitize;
-    #[test]
-    fn redacts_passkey_secret_proxy_url_and_trims_wrapped_urls() {
-        for (msg, want) in [
-            ("'https://t.test/secretpasskey/a'", "'https://t.test:443'"),
-            ("proxy_url=socks5h://u:p@127.0.0.1:9050", "[redacted]"),
-            ("PROXY-URL: http://u:p@1.1:80", "PROXY-URL: [redacted]"),
-            ("a passkey=1 secret: 2", "a [redacted] secret: [redacted]"),
-            ("t ('https://u:p@t.test:80/p').", "t ('https://t.test:80')."),
-            ("passkey = abc", "[redacted] = [redacted]"),
-            ("secret = xyz", "[redacted] = [redacted]"),
-            ("proxy_url = http://u:p@1.1:80", "[redacted] = [redacted]"),
-            ("proxy-url = socks5://u:p@1.1:9", "[redacted] = [redacted]"),
-            ("passkey =abc", "[redacted] =[redacted]"),
-            ("passkey : xyz", "[redacted] : [redacted]"),
-        ] {
-            assert_eq!(sanitize(msg), want, "{msg}");
-        }
-    }
-}
+#[path = "log_tests.rs"]
+mod tests;

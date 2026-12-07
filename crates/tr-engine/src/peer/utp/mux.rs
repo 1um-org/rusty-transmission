@@ -72,7 +72,12 @@ impl Mux {
         if self.enabled {
             Self::next_tick_delay(&mut self.rng)
         } else {
-            Ok(Duration::from_millis(2000 + self.rng.next_u64()? % 1001))
+            Ok(crate::peer::utp::jittered_tick_delay(
+                self.rng.next_u64(),
+                Duration::from_millis(2000),
+                1001,
+                Duration::from_millis(2500),
+            ))
         }
     }
 

@@ -8,6 +8,9 @@ use crate::peer::utp::pkt::{Packet, PacketKind};
 
 pub const RECEIVE_WINDOW: usize = 256 * 1024;
 const MAX_SEQUENCE_WINDOW: usize = 1024;
+const MAX_OOO_SMALL_PACKETS: usize = 64;
+const MAX_OOO_PACKETS: usize = 264;
+const SMALL_OOO_PAYLOAD: usize = 512;
 const SACK_BYTES: usize = 4;
 const MAX_FAST_RESENDS: usize = 4;
 
@@ -51,6 +54,10 @@ impl ReceiveQueue {
     pub const fn ended(&self) -> bool {
         self.ended
     }
+    #[cfg(test)]
+    pub(super) fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
 
     pub fn insert(&mut self, seq: u16, payload: &[u8], fin: bool, global_room: usize) {
         self.insert_bytes(seq, Bytes::copy_from_slice(payload), fin, global_room);
@@ -58,11 +65,23 @@ impl ReceiveQueue {
 
     pub fn insert_bytes(&mut self, seq: u16, payload: Bytes, fin: bool, global_room: usize) {
         if self.ended
+            || (!fin && payload.is_empty())
+            || (fin && self.fin.is_some())
             || usize::from(seq.wrapping_sub(self.next)) >= MAX_SEQUENCE_WINDOW
             || self.pending.contains_key(&seq)
             || payload.len() > self.window().min(global_room)
         {
             return;
+        }
+        if seq != self.next {
+            let cap = if payload.len() < SMALL_OOO_PAYLOAD {
+                MAX_OOO_SMALL_PACKETS
+            } else {
+                MAX_OOO_PACKETS
+            };
+            if self.pending.len() >= cap {
+                return;
+            }
         }
         if fin && self.fin.is_none() {
             self.fin = Some(seq);

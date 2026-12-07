@@ -1,38 +1,32 @@
 #![forbid(unsafe_code)]
 
 use std::error::Error;
+use std::io;
 use std::net::Ipv6Addr;
 use std::time::{Duration, Instant};
-use std::{fs, io};
 
 use http::HeaderMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
 use tr_codec::bitfield::Bitfield;
-use tr_codec::json::{Value, parse};
+use tr_codec::metainfo::{TorrentFile, ensure_unique_paths, is_subpath_sanitized, parse_magnet};
 use tr_codec::tzif::LocalZone;
 use tr_engine::bandwidth::{
     AltSpeeds, BandwidthTree, Direction, Limits, PeerKey, TorrentBandwidth, TorrentKey,
 };
-use tr_engine::peer::PeerConnectionId;
-use tr_engine::peer::choke::{ChokePeerInput, ChokeScheduler, RechokeConfig};
-use tr_engine::{
-    ClockMode, Engine, EngineSeams, ManualClock, RngMode, TorrentGetFormat, TorrentGetIds,
-    TorrentGetReq, acquire_config_lock,
-};
-#[path = "hardening_chaos/common.rs"]
-mod common;
-use common::{Fixture, build, pattern};
-use tr_codec::metainfo::{TorrentFile, ensure_unique_paths, is_subpath_sanitized, parse_magnet};
 use tr_engine::net::http_caps::ResponseKind;
 use tr_engine::net::http_client::HttpClient;
 use tr_engine::net::http_fetch::{FetchOptions, fetch_kind};
 use tr_engine::net::proxy::ProxyConfig;
 use tr_engine::net::ssrf::SsrfPolicy;
+use tr_engine::peer::PeerConnectionId;
+use tr_engine::peer::choke::{ChokeDecision, ChokePeerInput, ChokeScheduler, RechokeConfig};
 use tr_engine::seams::{EnvMode, PrivacyProfile};
 use tr_engine::spawner::DnsProcPool;
 use tr_engine::torrent::magnet_dl::MagnetDownload;
+use tr_engine::{ClockMode, EngineError, ManualClock, RngMode};
+
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -54,8 +48,6 @@ fn file(path: &str) -> TorrentFile {
     }
 }
 
-// No public seam: dual-stack, vpn proxy, add_webseed, seed-to-seed.
-
 #[tokio::test(flavor = "current_thread")]
 async fn socks5h_encodes_an_ipv6_literal_as_atyp_4() -> TestResult {
     let proxy = ProxyConfig::parse("socks5h://relay.test:1080")?;
@@ -64,6 +56,7 @@ async fn socks5h_encodes_an_ipv6_literal_as_atyp_4() -> TestResult {
     let socks = async move {
         let mut greeting = [0u8; 3];
         mock.read_exact(&mut greeting).await?;
+        assert_eq!(greeting, [5, 1, 0]);
         mock.write_all(&[5, 0]).await?;
         // VER CMD RSV ATYP + 16-byte address + 2-byte port.
         let mut request = [0u8; 22];
@@ -136,7 +129,11 @@ async fn webseed_200_ok_is_rejected_before_reading_a_64_mib_body() -> TestResult
     let ((result, elapsed), served) =
         timeout(TIMEOUT * 2, async { tokio::join!(fetching, serve) }).await?;
     served?;
-    assert!(result.is_err());
+    assert!(matches!(
+        result,
+        Err(EngineError::Io(ref e))
+            if e.kind() == io::ErrorKind::InvalidData && e.to_string().contains("HTTP 200")
+    ));
     assert!(elapsed < TIMEOUT);
     Ok(())
 }
@@ -163,7 +160,8 @@ fn bep3_non_zero_spare_bitfield_bits_are_rejected() -> TestResult {
 fn magnet_metadata_size_outside_range_is_rejected() -> TestResult {
     let magnet = parse_magnet(&format!("magnet:?xt=urn:btih:{INFO_HASH_HEX}"))?;
     assert!(MagnetDownload::new(magnet.clone(), 0).is_err());
-    assert!(MagnetDownload::new(magnet, usize::MAX).is_err());
+    assert!(MagnetDownload::new(magnet.clone(), usize::MAX).is_err());
+    assert!(MagnetDownload::new(magnet, 16_384).is_ok());
     Ok(())
 }
 
@@ -208,83 +206,30 @@ fn per_torrent_choke_slots_are_isolated() {
         upload_slots: 1,
         ..RechokeConfig::default()
     };
-    let unchoked = |seed: u64, base: u64| {
-        let mut sched = ChokeScheduler::new(seed);
-        let out = sched.rechoke_uploads(&peers(base), cfg, 0);
-        out.iter().filter(|d| !d.choke && !d.optimistic).count()
+    let (mut sched_a, mut sched_b) = (ChokeScheduler::new(1), ChokeScheduler::new(2));
+    let out_a = sched_a.rechoke_uploads(&peers(0), cfg, 0);
+    let out_b = sched_b.rechoke_uploads(&peers(100), cfg, 0);
+    let regular = |out: &[ChokeDecision]| -> Vec<PeerConnectionId> {
+        out.iter()
+            .filter(|d| !d.choke && !d.optimistic)
+            .map(|d| d.peer)
+            .collect()
     };
-    assert_eq!(unchoked(1, 0), 1);
-    assert_eq!(unchoked(2, 100), 1);
-}
-
-type Booted = (Fixture, common::Built, Engine, tr_engine::EngineHandle);
-
-async fn boot(label: &str, extra: &str) -> TestResult<Booted> {
-    let fx = Fixture::new(label)?;
-    let files = [
-        ("solo/a.bin", pattern(40_000, 1)),
-        ("solo/b.bin", pattern(40_000, 2)),
-    ];
-    let built = build("solo", &files, 16_384)?;
-    built.store(&fx)?;
-    built.write_payload(&fx, "")?;
-    let (cfg, lock) = (fx.config(extra)?, acquire_config_lock(&fx.config)?);
-    let engine = Engine::start(cfg, EngineSeams::default(), lock).await?;
-    let handle = engine.handle();
-    handle.load_torrents(true).await?;
-    Ok((fx, built, engine, handle))
-}
-
-fn args(text: &str) -> TestResult<Value> {
-    Ok(parse(text.as_bytes())?)
-}
-#[tokio::test(flavor = "current_thread")]
-async fn rename_path_collision_fails_and_keeps_resume() -> TestResult {
-    let (fx, built, _engine, h) = boot("rename", "").await?;
-    h.save_state().await?;
-    let before = fs::read(built.resume_path(&fx)).ok();
-    let call = r#"{"ids":[1],"path":"solo/a.bin","name":"b.bin"}"#;
-    assert!(h.torrent_rename_path(args(call)?).await.is_err());
-    assert!(fx.download.join("solo/a.bin").exists() && fx.download.join("solo/b.bin").exists());
-    h.save_state().await?;
-    assert_eq!(fs::read(built.resume_path(&fx)).ok(), before);
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn remove_with_data_prunes_empty_dirs() -> TestResult {
-    let (fx, _built, _engine, h) = boot("remove", "").await?;
-    h.torrent_remove(args(r#"{"ids":[1],"delete_local_data":true}"#)?)
-        .await?;
-    assert!(!fx.download.join("solo").exists());
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn torrent_set_rejects_non_string_labels_and_reads_ratio_limit() -> TestResult {
-    let (_fx, _built, _engine, h) = boot("set", r#""ratio_limit":3.5"#).await?;
-    let bad = args(r#"{"ids":[1],"labels":[1]}"#)?;
-    assert!(h.torrent_set(bad).await.is_err());
-    let req = TorrentGetReq {
-        ids: TorrentGetIds::All,
-        fields: vec!["seed_ratio_limit".into()],
-        format: TorrentGetFormat::Object,
+    let opt = |out: &[ChokeDecision]| -> Option<PeerConnectionId> {
+        out.iter()
+            .find_map(|d| (!d.choke && d.optimistic).then_some(d.peer))
     };
-    let rows = h.torrent_get(req).await?.torrents;
-    let limit = rows
-        .as_array()
-        .and_then(|r| r.first())
-        .and_then(|r| r.get("seed_ratio_limit"));
-    assert_eq!(limit.and_then(Value::as_f64), Some(3.5));
-    Ok(())
-}
+    assert_eq!(regular(&out_a), vec![PeerConnectionId(0)]);
+    assert_eq!(regular(&out_b), vec![PeerConnectionId(100)]);
+    let opt_a = opt(&out_a);
+    let opt_b = opt(&out_b);
+    assert!(opt_a.is_some_and(|p| p.0 == 1 || p.0 == 2));
+    assert!(opt_b.is_some_and(|p| p.0 == 101 || p.0 == 102));
 
-#[test]
-fn read_only_open_never_truncates() -> TestResult {
-    let fx = Fixture::new("ro")?;
-    let path = fx.download.join("keep.bin");
-    fs::write(&path, b"payload")?;
-    drop(fs::OpenOptions::new().read(true).open(&path)?);
-    assert_eq!(fs::read(&path)?, b"payload");
-    Ok(())
+    // Rotating torrent B across passes does not disturb torrent A's immune optimistic slot.
+    for pass in 1..=6i64 {
+        let _ = sched_b.rechoke_uploads(&peers(100), cfg, pass * 10_000);
+    }
+    let next_a = sched_a.rechoke_uploads(&peers(0), cfg, 10_000);
+    assert_eq!(opt(&next_a), opt_a);
 }

@@ -216,7 +216,9 @@ impl DualUdpSockets {
             match socket.poll_recv_ready(cx) {
                 Poll::Ready(Ok(())) => {}
                 Poll::Ready(Err(error)) if is_transient(&error) => {
-                    log::debug!("UDP readiness error: {error}");
+                    if should_log_transient(&error) {
+                        log::debug!("UDP readiness error: {error}");
+                    }
                     break;
                 }
                 Poll::Ready(Err(error)) => return Err(error),
@@ -225,7 +227,9 @@ impl DualUdpSockets {
             let (len, source) = match socket.try_recv_from(buf) {
                 Ok(packet) => packet,
                 Err(error) if is_transient(&error) => {
-                    log::debug!("UDP recv error: {error}");
+                    if should_log_transient(&error) {
+                        log::debug!("UDP recv error: {error}");
+                    }
                     continue;
                 }
                 Err(error) => return Err(error),
@@ -261,5 +265,33 @@ impl DualUdpSockets {
         };
         let source = canonical(source);
         (self.family.allows_addr(source) && !payload.is_empty()).then_some((source, payload))
+    }
+}
+
+fn should_log_transient(error: &io::Error) -> bool {
+    is_transient(error) && error.kind() != io::ErrorKind::WouldBlock
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, ErrorKind};
+
+    use super::{is_transient, should_log_transient};
+
+    #[test]
+    fn would_block_is_transient_but_silenced_in_debug_logs() {
+        let wb = io::Error::from(ErrorKind::WouldBlock);
+        assert!(is_transient(&wb));
+        assert!(!should_log_transient(&wb));
+        for kind in [
+            ErrorKind::ConnectionReset,
+            ErrorKind::HostUnreachable,
+            ErrorKind::Interrupted,
+        ] {
+            assert!(should_log_transient(&io::Error::from(kind)));
+        }
+        assert!(!should_log_transient(&io::Error::from(
+            ErrorKind::PermissionDenied
+        )));
     }
 }

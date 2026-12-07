@@ -2,111 +2,23 @@
 
 use std::path::Path;
 
-use bytes::Bytes;
-
 use crate::disk::{ConfinedDir, FileOpenOptions};
 use crate::error::EngineError;
-use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
-use crate::session::io_faults::{IoFault, record_io_fault};
-use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::storage_loc::{file_subpath, file_wanted, refresh_current_dir};
 use nix::fcntl::OFlag;
 
-use super::{SessionActor, VerifySlot, accepts_wire};
+use super::{SessionActor, VerifySlot};
 
+#[path = "actor_upload_done.rs"]
+mod actor_upload_done;
 #[path = "actor_verify_refresh.rs"]
 mod refresh;
 
 impl SessionActor {
-    pub(in crate::session) fn read_upload(
-        &mut self,
-        peer: PeerConnectionId,
-        torrent: TorrentId,
-        request: BlockRequest,
-    ) {
-        if self.work.upload_queue.len() >= 4096 {
-            return self.disconnect(peer);
-        }
-        self.work.upload_queue.push_back((peer, torrent, request));
-        self.pump_uploads();
-    }
-
-    pub(in crate::session) fn finish_upload(
-        &mut self,
-        peer: PeerConnectionId,
-        req: BlockRequest,
-        res: Result<Bytes, EngineError>,
-    ) {
-        self.work
-            .sub_upload_inflight(peer, 13 + req.length as usize);
-        let Some(&id) = self.network.peers_by_id.get(&peer) else {
-            return;
-        };
-        if !self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&id)
-            .is_some_and(accepts_wire)
-        {
-            return self.disconnect(peer);
-        }
-        let bytes = match res {
-            Ok(bytes) => bytes,
-            Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                // The layout moved or is being relocated: drop this request, refresh the layout.
-                self.invalidate_layout(id);
-                return self.pump_uploads();
-            }
-            Err(error) => {
-                let now = self.inbox.seams.clock.now_unix();
-                if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                    record_io_fault(entry, IoFault::Read, &error.to_string(), now);
-                }
-                self.work.close_torrent_files(id);
-                self.touch_view();
-                return self.disconnect(peer);
-            }
-        };
-        let (o, now, state) = (self.wire_options(), self.now_utp(), &mut self.inbox.state);
-        let (mgr, bw, pool) = (
-            &mut self.network.manager,
-            &mut state.bandwidth,
-            &mut state.blocks,
-        );
-        let mut c = PeerControl {
-            manager: mgr,
-            bandwidth: bw,
-            pool,
-        };
-        let book = &mut self.network.book;
-        let queued = book.queue_upload(&mut c, peer, req, bytes, o, now);
-        // Drop peer if request is still held (neither sent nor released) so upload slot cannot leak.
-        let (held, gone) = (
-            book.get(peer).is_some_and(|a| a.uploads.contains(&req)),
-            book.get(peer).is_none(),
-        );
-        if queued.is_ok() {
-            let mono = self.now_utp();
-            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
-                e.flags.touch_activity_mono(mono);
-            }
-        }
-        if queued.is_err() || gone {
-            self.disconnect(peer);
-        } else if held && self.work.upload_queue.len() < 4096 {
-            self.work.upload_queue.push_front((peer, id, req));
-        } else if held {
-            self.disconnect(peer);
-        }
-        self.prune_utp_orphans();
-    }
-
     /// Leech unless a completion date already exists, so verify never rewrites it.
     pub(in crate::session) fn previous_completeness(&self, id: TorrentId) -> Completeness {
         match self.inbox.state.torrents.torrents.get(&id) {
@@ -294,5 +206,94 @@ pub(in crate::session::actor) mod memleak_tests {
         };
         let actor = SessionActor::new(inbox, LogRing::default(), acquire_config_lock(&cfg_dir)?)?;
         Ok((actor, Tmp(root)))
+    }
+
+    pub(in crate::session::actor) type SeedPeer = (
+        TorrentId,
+        crate::peer::PeerConnectionId,
+        tokio::net::TcpStream,
+    );
+
+    pub(in crate::session::actor) async fn attach_fext_seed_peer(
+        actor: &mut SessionActor,
+        dl_dir: String,
+    ) -> Result<SeedPeer, Box<dyn std::error::Error>> {
+        use crate::net::FamilyPolicy;
+        use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
+        use crate::peer::{PeerAddr, PeerDirection, TransportKind, io::PeerTransport};
+        use crate::session::on_peer::PeerControl;
+        use crate::torrent::lifecycle::AddTorrentParams;
+        use tokio::net::{TcpListener, TcpStream};
+        use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
+        use tr_codec::{InfoHash, PeerId, wire::handshake_frame::BtHandshakeFlags};
+
+        let hash = InfoHash::from_bytes([0x55; 20]);
+        let meta = TorrentMetainfo {
+            info_hash: Some(hash),
+            name: "u.bin".into(),
+            piece_size: 16_384,
+            piece_count: 4,
+            pieces: vec![[0x55; 20]; 4],
+            total_size: 4 * 16_384,
+            files: vec![TorrentFile {
+                path: "u.bin".into(),
+                length: 4 * 16_384,
+                begin_piece: 0,
+                end_piece: 4,
+                is_pad: false,
+            }],
+            ..TorrentMetainfo::default()
+        };
+        let tid = actor.inbox.state.torrents.add(AddTorrentParams {
+            info_hash: hash,
+            metainfo: Some(meta),
+            resume_bytes: None,
+            is_new_torrent: false,
+            ctor_paused: Some(false),
+            download_dir: dl_dir,
+            incomplete_dir: None,
+            now_unix: 100,
+            has_local_data_override: Some(true),
+        })?;
+        if let Some(e) = actor.inbox.state.torrents.torrents.get_mut(&tid) {
+            e.torrent.checked_pieces.set_has_all();
+            e.torrent.completed_blocks.set_has_all();
+        }
+        let ln = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = ln.local_addr()?;
+        let (cli, (srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+        let peer_addr = PeerAddr::new(addr)?;
+        let tp = PeerTransport::tcp(cli, peer_addr, FamilyPolicy::V4Only)?;
+        let hs = HandshakeOutcome {
+            torrent: HandshakeTorrent {
+                torrent: tid,
+                info_hash: hash,
+                peer_id: PeerId([1; 20]),
+                private: false,
+            },
+            peer: peer_addr,
+            peer_id: PeerId([2; 20]),
+            flags: BtHandshakeFlags {
+                fext: true,
+                ..Default::default()
+            },
+            transport: TransportKind::Tcp,
+            direction: PeerDirection::Outbound,
+            crypto: HandshakeCrypto::Plaintext,
+            buffered: bytes::Bytes::new(),
+        };
+        let (st, net) = (&mut actor.inbox.state, &mut actor.network);
+        let entry = st.torrents.torrents.get(&tid).ok_or("missing torrent")?;
+        let mut ctrl = PeerControl {
+            manager: &mut net.manager,
+            bandwidth: &mut st.bandwidth,
+            pool: &mut st.blocks,
+        };
+        let tasks = (&mut net.tasks, net.peer_tx.clone());
+        let pid = net
+            .book
+            .attach(&mut ctrl, entry, hs, tp, &st.blocklist, tasks)?;
+        net.peers_by_id.insert(pid, tid);
+        Ok((tid, pid, srv))
     }
 }

@@ -12,6 +12,9 @@ use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
 
 use crate::error::EngineError;
+use crate::peer::PeerAddr;
+use crate::peer::handshake::mse::RetryPlan;
+use crate::peer::utp::UtpConnectionId;
 use crate::spawner::ReactorTasks;
 
 pub const PENDING_HANDSHAKE_CAPACITY: usize = 64;
@@ -22,16 +25,38 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) type DialKey = (InfoHash, SocketAddr);
 type Slot = Option<(IpAddr, bool, Option<DialKey>)>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HandshakeRetry {
+    pub(crate) hash: InfoHash,
+    pub(crate) peer: PeerAddr,
+    pub(crate) plan: RetryPlan,
+    pub(crate) utp: Option<UtpConnectionId>,
+}
+
+struct SlotRelease {
+    slot: Slot,
+    failed: Option<bool>,
+    retry: Option<HandshakeRetry>,
+    close_utp: Option<UtpConnectionId>,
+}
+
 /// Releases its slot when the task finishes, panics, or is aborted.
 struct SlotGuard {
     slot: Slot,
     failed: Option<bool>,
-    tx: mpsc::Sender<(Slot, Option<bool>)>,
+    retry: Option<HandshakeRetry>,
+    close_utp: Option<UtpConnectionId>,
+    tx: mpsc::Sender<SlotRelease>,
 }
 
 impl Drop for SlotGuard {
     fn drop(&mut self) {
-        let _ = self.tx.try_send((self.slot, self.failed));
+        let _ = self.tx.try_send(SlotRelease {
+            slot: self.slot,
+            failed: self.failed,
+            retry: self.retry,
+            close_utp: self.close_utp,
+        });
     }
 }
 
@@ -43,21 +68,26 @@ pub struct PendingHandshakes<T> {
     per_ip: BTreeMap<IpAddr, usize>,
     dialing: BTreeSet<DialKey>,
     failed: Vec<(DialKey, bool)>,
-    release_tx: mpsc::Sender<(Slot, Option<bool>)>,
-    release_rx: mpsc::Receiver<(Slot, Option<bool>)>,
+    retries: Vec<HandshakeRetry>,
+    closed_utp: Vec<UtpConnectionId>,
+    release_tx: mpsc::Sender<SlotRelease>,
+    release_rx: mpsc::Receiver<SlotRelease>,
 }
 
 impl<T: Send + 'static> Default for PendingHandshakes<T> {
     fn default() -> Self {
         let (release_tx, release_rx) = mpsc::channel(PENDING_HANDSHAKE_CAPACITY * 2);
+        let (count, inbound, outbound) = (0, 0, 0);
         Self {
             tasks: ReactorTasks::default(),
-            count: 0,
-            inbound: 0,
-            outbound: 0,
+            count,
+            inbound,
+            outbound,
             per_ip: BTreeMap::new(),
             dialing: BTreeSet::new(),
             failed: Vec::new(),
+            retries: Vec::new(),
+            closed_utp: Vec::new(),
             release_tx,
             release_rx,
         }
@@ -96,6 +126,16 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         std::mem::take(&mut self.failed)
     }
 
+    pub(crate) fn take_retries(&mut self) -> Vec<HandshakeRetry> {
+        self.drain_released();
+        std::mem::take(&mut self.retries)
+    }
+
+    pub(crate) fn take_closed_utp(&mut self) -> Vec<UtpConnectionId> {
+        self.drain_released();
+        std::mem::take(&mut self.closed_utp)
+    }
+
     pub fn try_start_peer(
         &mut self,
         ip: IpAddr,
@@ -106,26 +146,51 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         if !self.can_accept_peer(ip, is_inbound) {
             return Ok(false);
         }
-        self.start(expires, Some((ip, is_inbound, None)), handshake)
+        self.start(expires, Some((ip, is_inbound, None)), None, async move {
+            handshake.await.map_err(|e| (e, None))
+        })
     }
 
+    #[cfg(test)]
     pub(crate) fn try_start_outbound(
         &mut self,
         key: DialKey,
         expires: Instant,
         handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
     ) -> Result<bool, EngineError> {
+        self.try_start_outbound_planned(key, None, expires, async move {
+            handshake.await.map_err(|e| (e, None))
+        })
+    }
+
+    pub(crate) fn try_start_outbound_planned(
+        &mut self,
+        key: DialKey,
+        utp: Option<UtpConnectionId>,
+        expires: Instant,
+        handshake: impl Future<Output = Result<T, (EngineError, Option<HandshakeRetry>)>>
+        + Send
+        + 'static,
+    ) -> Result<bool, EngineError> {
         if !self.can_start_outbound(key) {
             return Ok(false);
         }
-        self.start(expires, Some((key.1.ip(), false, Some(key))), handshake)
+        self.start(
+            expires,
+            Some((key.1.ip(), false, Some(key))),
+            utp,
+            handshake,
+        )
     }
 
     fn start(
         &mut self,
         expires: Instant,
         slot: Slot,
-        handshake: impl Future<Output = Result<T, EngineError>> + Send + 'static,
+        utp: Option<UtpConnectionId>,
+        handshake: impl Future<Output = Result<T, (EngineError, Option<HandshakeRetry>)>>
+        + Send
+        + 'static,
     ) -> Result<bool, EngineError> {
         if self.is_full() || Instant::now() >= expires {
             return Ok(false);
@@ -133,18 +198,26 @@ impl<T: Send + 'static> PendingHandshakes<T> {
         let mut guard = SlotGuard {
             slot,
             failed: None,
+            retry: None,
+            close_utp: None,
             tx: self.release_tx.clone(),
         };
         self.tasks
             .spawn(async move {
-                let res = timeout_at(expires, handshake)
-                    .await
-                    .map_err(|e| EngineError::from(io::Error::new(io::ErrorKind::TimedOut, e)))
-                    .and_then(|r| r);
-                guard.failed = match &res {
-                    Ok(_) => None,
-                    Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut => Some(true),
-                    Err(_) => Some(false),
+                let res = match timeout_at(expires, handshake).await {
+                    Ok(Ok(val)) => Ok(val),
+                    Ok(Err((err, retry))) => {
+                        guard.retry = retry;
+                        if retry.is_none() {
+                            let to = matches!(&err, EngineError::Io(e) if e.kind() == io::ErrorKind::TimedOut);
+                            (guard.failed, guard.close_utp) = (Some(to), utp);
+                        }
+                        Err(err)
+                    }
+                    Err(e) => {
+                        (guard.failed, guard.close_utp) = (Some(true), utp);
+                        Err(io::Error::new(io::ErrorKind::TimedOut, e).into())
+                    }
                 };
                 drop(guard);
                 res
@@ -169,8 +242,14 @@ impl<T: Send + 'static> PendingHandshakes<T> {
     }
 
     pub(crate) fn drain_released(&mut self) {
-        while let Ok((slot, failed)) = self.release_rx.try_recv() {
-            match slot {
+        while let Ok(rel) = self.release_rx.try_recv() {
+            if let Some(id) = rel.close_utp {
+                self.closed_utp.push(id);
+            }
+            if let Some(retry) = rel.retry {
+                self.retries.push(retry);
+            }
+            match rel.slot {
                 Some((ip, inbound, dial)) => {
                     let used = if inbound {
                         &mut self.inbound
@@ -186,7 +265,7 @@ impl<T: Send + 'static> PendingHandshakes<T> {
                     }
                     if let Some(key) = dial {
                         self.dialing.remove(&key);
-                        if let Some(timed_out) = failed {
+                        if let Some(timed_out) = rel.failed {
                             self.failed.push((key, timed_out));
                         }
                     }
@@ -205,12 +284,12 @@ impl<T: Send + 'static> PendingHandshakes<T> {
 
     pub async fn shutdown(&mut self) {
         self.tasks.shutdown().await;
-        self.count = 0;
+        (self.count, self.inbound, self.outbound) = (0, 0, 0);
         self.drain_released();
-        self.inbound = 0;
-        self.outbound = 0;
         self.per_ip.clear();
         self.dialing.clear();
         self.failed.clear();
+        self.retries.clear();
+        self.closed_utp.clear();
     }
 }
