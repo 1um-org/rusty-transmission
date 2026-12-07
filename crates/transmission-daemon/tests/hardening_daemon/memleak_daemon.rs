@@ -183,7 +183,7 @@ fn keep_alive_rpc_does_not_retain_peak_response_buffers() -> TestResult {
     let retained_kib = settled_kib.saturating_sub(warm_kib);
     drop(conns);
     assert!(
-        retained_kib < 32 * 1024,
+        warm_kib > 0 && settled_kib > 0 && retained_kib < 32 * 1024,
         "keep-alive pinned buffers: warm={warm_kib} settled={settled_kib} retained={retained_kib} KiB"
     );
     Ok(())
@@ -258,7 +258,7 @@ async fn watchdir_failed_is_capped_at_4096_and_shrinks_after_burst() -> TestResu
         "resumed scan spawned duplicate scan_dir"
     );
     let (len, _) = watch.failed_stats();
-    assert!(len <= 4_096, "Watchdir::failed exceeded cap: {len}");
+    assert_eq!(len, 4_096, "Watchdir::failed must populate to cap: {len}");
     // S5: a second scan over > 4096 persistent invalid files evicts at cap without arming retry.
     watch.next(&handle).await?;
     assert!(
@@ -272,8 +272,8 @@ async fn watchdir_failed_is_capped_at_4096_and_shrinks_after_burst() -> TestResu
     watch.next(&handle).await?;
     let (len, cap) = watch.failed_stats();
     assert!(
-        len <= 20 && cap <= 256,
-        "failed did not shrink: len={len} cap={cap}"
+        len == 20 && cap <= 256,
+        "failed did not retain remaining entries and shrink: len={len} cap={cap}"
     );
 
     for idx in 0..20 {

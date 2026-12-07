@@ -41,7 +41,7 @@ pub fn find_file(root: &ConfinedDir, path: &Path, p: PrivacyProfile) -> Outcome<
     Ok(None)
 }
 
-/// Searches the download directory before the incomplete directory for this file.
+/// Searches the incomplete directory before the download directory for this file.
 pub fn find_torrent_file(
     entry: &TorrentEntry,
     index: usize,
@@ -50,7 +50,7 @@ pub fn find_torrent_file(
     let Some(file) = file_subpath(entry, index) else {
         return Ok(None);
     };
-    for base in [&entry.resume.download_dir, &entry.resume.incomplete_dir] {
+    for base in [&entry.resume.incomplete_dir, &entry.resume.download_dir] {
         if let Some(base) = base.as_deref().filter(|p| !p.is_empty())
             && let Some(root) = optional(ConfinedDir::open_root(base, profile))?
             && let Some(path) = find_file(&root, Path::new(file), profile)?

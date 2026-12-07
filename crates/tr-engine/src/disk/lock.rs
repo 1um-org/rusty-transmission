@@ -1,23 +1,25 @@
 #![allow(clippy::disallowed_methods)]
 
+use std::collections::hash_map::RandomState;
+use std::fs::File;
+use std::hash::BuildHasher;
+use std::io::Write;
+use std::os::fd::OwnedFd;
+use std::path::Path;
 use std::time::{Duration, Instant};
-use std::{fs::File, io::Write, os::fd::OwnedFd, path::Path};
 
 use nix::errno::Errno;
 use nix::fcntl::{OFlag, openat};
-use nix::sys::stat::{Mode, SFlag, fchmod, fstat};
-use tr_codec::json::state_files::parse_object;
+use nix::sys::stat::{Mode, SFlag, fstat};
 
 use super::confined_fs::{
-    ConfinedDir, FileIdentity, FileOpenOptions, io_error, is_errno, optional, read_existing,
-    single_component,
+    ConfinedDir, FileOpenOptions, io_error, is_errno, optional, read_existing, single_component,
+};
+use super::lock_recover::{
+    BACKUP, LOCK_FILE, SETTINGS, locked_dir, private_mode, sweep, try_lock, valid,
 };
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
-
-const SETTINGS: &str = "settings.json";
-const BACKUP: &str = "settings.json.bak";
-const LOCK_FILE: &str = "lock";
 
 type Res<T = ()> = Result<T, EngineError>;
 
@@ -35,6 +37,10 @@ pub struct ConfigLock(OwnedFd);
 impl ConfigLock {
     pub(crate) fn try_clone(&self) -> std::io::Result<Self> {
         self.0.try_clone().map(Self)
+    }
+
+    pub(super) fn fd(&self) -> &OwnedFd {
+        &self.0
     }
 }
 
@@ -78,56 +84,12 @@ pub fn acquire_config_lock_with_timeout(
     }
 }
 
-#[cfg(target_os = "linux")]
-fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
-    use nix::fcntl::{FcntlArg, fcntl};
-    let lock = nix::libc::flock {
-        l_type: nix::libc::F_WRLCK as nix::libc::c_short,
-        l_whence: nix::libc::SEEK_SET as nix::libc::c_short,
-        l_start: 0,
-        l_len: 0,
-        l_pid: 0,
-    };
-    fcntl(fd, FcntlArg::F_OFD_SETLK(&lock)).map(drop)
-}
-
-#[cfg(not(target_os = "linux"))]
-#[allow(deprecated)]
-fn try_lock(fd: &OwnedFd) -> nix::Result<()> {
-    use std::os::fd::AsRawFd;
-    nix::fcntl::flock(fd.as_raw_fd(), nix::fcntl::FlockArg::LockExclusiveNonblock)
-}
-
-fn locked_dir(path: &Path, lock: &ConfigLock, profile: PrivacyProfile) -> Res<ConfinedDir> {
-    let dir = ConfinedDir::open_root(path, profile)?;
-    let entry = dir.stat_entry(LOCK_FILE, false)?;
-    let locked = fstat(&lock.0).map_err(io_error)?;
-    if FileIdentity::from(&entry) != FileIdentity::from(&locked) {
-        return Err(io_error(Errno::EINVAL));
-    }
-    Ok(dir)
-}
-
-fn valid(bytes: &[u8]) -> bool {
-    !bytes.is_empty() && parse_object(bytes).is_ok()
-}
-
-fn sweep(dir: &ConfinedDir) -> Res {
-    let mut changed = false;
-    for name in [BACKUP, "settings.json.tmp", "settings.json.bak.tmp"] {
-        changed |= optional(dir.unlink(name))?.is_some();
-    }
-    if changed {
-        dir.sync_dir()?;
-    }
+pub(super) fn sync_file(file: &File) -> Res {
+    file.sync_all()?;
     Ok(())
 }
 
-fn private_mode(file: &File) -> nix::Result<()> {
-    fchmod(file, Mode::from_bits_truncate(0o600))
-}
-
-fn rewrite_pinned(dir: &ConfinedDir, profile: PrivacyProfile, payload: &[u8]) -> Res {
+pub(super) fn rewrite_pinned(dir: &ConfinedDir, profile: PrivacyProfile, payload: &[u8]) -> Res {
     let flags = OFlag::O_WRONLY | OFlag::O_TRUNC | OFlag::O_NOFOLLOW;
     let (mut file, _) = dir.open_file(SETTINGS, FileOpenOptions::new(flags, 0), profile)?;
     if let Err(e) = private_mode(&file)
@@ -145,41 +107,44 @@ pub fn recover_settings_backup(
     lock: &ConfigLock,
     p: PrivacyProfile,
 ) -> Res<SettingsRecovery> {
-    let dir = locked_dir(path, lock, p)?;
-    let settings = read_existing(&dir, SETTINGS, p, OFlag::O_RDONLY)?;
-    if settings.as_ref().is_some_and(|(_, bytes)| valid(bytes)) {
-        sweep(&dir)?;
-        return Ok(SettingsRecovery::Valid);
-    }
-    if let Some((backup, bytes)) = read_existing(&dir, BACKUP, p, OFlag::O_NOFOLLOW)? {
-        if !valid(&bytes) {
-            return Err(EngineError::ConfigCorrupt);
-        }
-        if settings.is_some() {
-            rewrite_pinned(&dir, p, &bytes)?;
-        } else {
-            private_mode(&backup).map_err(io_error)?;
-            backup.sync_all()?;
-            dir.rename_within(BACKUP, SETTINGS)?;
-            dir.sync_dir()?;
-        }
-        sweep(&dir)?;
-        return Ok(SettingsRecovery::RestoredFromBackup);
-    }
-    if settings.is_some_and(|(_, bytes)| !bytes.is_empty()) {
-        return Err(EngineError::ConfigCorrupt);
-    }
-    sweep(&dir)?;
-    Ok(SettingsRecovery::NeedsSeed)
+    super::lock_recover::recover_settings_backup(path, lock, p)
 }
 
-fn stage(dir: &ConfinedDir, name: &str, data: &[u8], priv_: bool, sync: bool) -> Res<String> {
+fn unique_temp_name(name: &str, attempt: u32) -> String {
+    let pid = std::process::id();
+    let nonce = RandomState::new().hash_one((pid, attempt));
+    let suffix = format!(".{pid}.{nonce:016x}.tmp");
+    let cap = 255usize.saturating_sub(suffix.len());
+    let mut end = cap.min(name.len());
+    while end > 0 && !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{suffix}", name.get(..end).unwrap_or_default())
+}
+
+pub(super) fn stage(
+    dir: &ConfinedDir,
+    name: &str,
+    data: &[u8],
+    priv_: bool,
+    sync: bool,
+) -> Res<String> {
     single_component(Path::new(name))?;
-    let temp = format!("{name}.tmp");
-    optional(dir.unlink(&temp))?;
     let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW;
     let opts = FileOpenOptions::new(flags, if priv_ { 0o600 } else { 0o666 });
-    let (mut file, _) = dir.open_file(&temp, opts, PrivacyProfile::VpnStrict)?;
+    let mut opened = None;
+    for attempt in 0..64u32 {
+        let temp = unique_temp_name(name, attempt);
+        match dir.open_file(&temp, opts, PrivacyProfile::VpnStrict) {
+            Ok((file, _)) => {
+                opened = Some((temp, file));
+                break;
+            }
+            Err(err) if is_errno(&err, Errno::EEXIST) => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    let (temp, mut file) = opened.ok_or_else(|| io_error(Errno::EEXIST))?;
     let write = (move || -> Res {
         if priv_ {
             private_mode(&file).map_err(io_error)?;
@@ -202,6 +167,14 @@ pub(crate) fn write_state_atomic(dir: &ConfinedDir, name: &str, data: &[u8], m06
     dir.rename_within(&temp, name)
         .inspect_err(|_| drop(dir.unlink(&temp)))?;
     dir.sync_dir()
+}
+
+/// Atomically writes a state file (e.g. `.resume`) syncing its file data before rename without
+/// fsyncing the parent directory per file so batch writers can sync the directory once.
+pub fn write_state_sync_file(dir: &ConfinedDir, name: &str, payload: &[u8]) -> Res {
+    let temp = stage(dir, name, payload, false, true)?;
+    dir.rename_within(&temp, name)
+        .inspect_err(|_| drop(dir.unlink(&temp)))
 }
 
 pub(crate) fn write_state_nosync(dir: &ConfinedDir, name: &str, payload: &[u8]) -> Res {
@@ -285,6 +258,7 @@ fn write_settings(
     match publish(&dir, &temp) {
         Ok(()) => dir.sync_dir(),
         Err(error) if is_errno(&error, Errno::EBUSY) => {
+            drop(dir.unlink(&temp));
             let prior = read_existing(&dir, SETTINGS, profile, OFlag::O_NOFOLLOW)?
                 .ok_or_else(|| io_error(Errno::ENOENT))?;
             let snapshot = if valid(&prior.1) { &prior.1 } else { payload };

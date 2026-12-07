@@ -6,19 +6,24 @@ use tr_codec::InfoHash;
 
 pub mod cache;
 pub mod confined_fs;
+mod confined_sync;
 pub mod inout;
 pub mod lock;
+mod lock_recover;
 pub mod open_files;
 mod pool;
 pub mod prealloc;
 pub mod relocate;
 mod relocate_fs;
 mod relocate_journal;
+mod relocate_same_fs;
 
 #[cfg(test)]
 mod disk_cache_tests;
 #[cfg(test)]
 mod disk_confine_tests;
+#[cfg(test)]
+mod disk_relocate_rollback_tests;
 
 pub use crate::spawner::DiskJobKind;
 pub use confined_fs::{ConfinedDir, FileIdentity, FileOpenOptions};

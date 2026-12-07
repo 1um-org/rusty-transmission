@@ -252,16 +252,25 @@ async fn cancelled_waits_preserve_the_retry_deadline() -> TestResult {
     Ok(())
 }
 
-#[tokio::test]
-async fn set_trash_updates_live_watcher_flag() -> TestResult {
+#[tokio::test(flavor = "current_thread")]
+async fn bind_trash_updates_live_watcher_flag_and_behavior() -> TestResult {
     let fixture = Fixture::new("set-trash")?;
     let config = fixture.config(COMPAT, true, false)?;
+    let engine = fixture.start(config.clone()).await?;
+    let handle = engine.handle();
     let mut watch = Watchdir::from_config(&config)?
         .ok_or_else(|| io::Error::other("watchdir should be enabled"))?;
+    let tx = watch.bind_trash();
     assert!(!watch.trash());
-    watch.set_trash(true);
+    tx.send_replace(true);
     assert!(watch.trash());
-    watch.set_trash(false);
+    let drop_path = fixture.watch.join("live.torrent");
+    fs::write(&drop_path, torrent_bytes()?)?;
+    tokio::time::timeout(WAIT, watch.next(&handle)).await??;
+    assert!(!drop_path.exists());
+    assert!(!fixture.watch.join("live.torrent.added").exists());
+    tx.send_replace(false);
     assert!(!watch.trash());
+    close(engine).await;
     Ok(())
 }

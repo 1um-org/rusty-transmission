@@ -1,18 +1,17 @@
 //! One HTTP/1.1 exchange over a checked, pinned connection.
 
 use std::io::{self, ErrorKind};
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use bytes::Bytes;
-use http::header::HOST;
-use http::{HeaderMap, Request, Response};
+use http::header::{ACCEPT, HOST, USER_AGENT};
+use http::{HeaderMap, HeaderValue, Request, Response};
 use http_body_util::Empty;
 use tr_codec::BoundedBody;
 
-use super::FamilyPolicy;
 use super::bind::{BindAddresses, connect_tcp};
-use super::dns::{check_socket_addr, resolve};
+use super::dns::resolve;
 #[cfg(test)]
 pub(super) use super::http_body::append_body;
 pub(super) use super::http_body::is_redirect;
@@ -23,8 +22,11 @@ pub(super) use super::http_pool::Transport;
 use super::proxy::{ProxyConfig, ProxyScheme};
 use super::ssrf::{AllowedUrl, SsrfPolicy, sanitize_fetch_headers};
 use super::tls::SharedTlsConfig;
+use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
 use crate::spawner::DnsProcPool;
+
+pub const USER_AGENT_VALUE: &str = "Transmission/4.1.4";
 
 pub struct HttpClient<'a> {
     pub tls: Option<&'a SharedTlsConfig>,
@@ -36,6 +38,72 @@ pub struct HttpClient<'a> {
 }
 
 impl HttpClient<'_> {
+    pub fn with_family(mut self, family: FamilyPolicy) -> Self {
+        let (allow_v4, allow_v6) = (family.allows(IpFamily::V4), family.allows(IpFamily::V6));
+        self.ipv6_enabled = allow_v6;
+        self.bind = if self.bind.is_some() || !allow_v4 {
+            let binds = self.bind.unwrap_or(BindAddresses {
+                ipv4: Ipv4Addr::UNSPECIFIED,
+                ipv4_enabled: true,
+                ipv6: None,
+                ipv4_explicit: false,
+                ipv6_explicit: false,
+            });
+            Some(BindAddresses {
+                ipv4: if allow_v4 {
+                    binds.ipv4
+                } else {
+                    Ipv4Addr::UNSPECIFIED
+                },
+                ipv4_enabled: allow_v4,
+                ipv6: allow_v6.then_some(binds.ipv6.unwrap_or(Ipv6Addr::UNSPECIFIED)),
+                ipv4_explicit: allow_v4 && binds.ipv4_explicit,
+                ipv6_explicit: allow_v6 && binds.ipv6_explicit,
+            })
+        } else {
+            None
+        };
+        self
+    }
+
+    fn allows_family(&self, family: IpFamily) -> bool {
+        match family {
+            IpFamily::V4 => self.bind.is_none_or(|b| b.ipv4_enabled),
+            IpFamily::V6 => self.ipv6_enabled && self.bind.is_none_or(|b| b.ipv6.is_some()),
+        }
+    }
+
+    fn family_policy(&self) -> FamilyPolicy {
+        match (
+            self.allows_family(IpFamily::V4),
+            self.allows_family(IpFamily::V6),
+        ) {
+            (true, true) => FamilyPolicy::DualStack,
+            (false, true) => FamilyPolicy::V6Only,
+            _ => FamilyPolicy::V4Only,
+        }
+    }
+
+    fn require_addr_family(&self, addr: SocketAddr) -> Result<(), EngineError> {
+        let family = IpFamily::of(addr.ip().to_canonical());
+        self.allows_family(family)
+            .then_some(())
+            .ok_or_else(|| FamilyPolicy::disabled(family))
+    }
+
+    fn check_policy(
+        &self,
+        url: &AllowedUrl,
+        addr: SocketAddr,
+        redirected: bool,
+    ) -> Result<(), EngineError> {
+        if redirected {
+            self.policy.check_redirect_target(url, addr)
+        } else {
+            self.policy.check_target(addr)
+        }
+    }
+
     pub async fn get(
         &self,
         pool: &mut DnsProcPool,
@@ -71,37 +139,34 @@ impl HttpClient<'_> {
         url: &AllowedUrl,
         redirected: bool,
     ) -> Result<Transport, EngineError> {
-        if let Some(address) = url.literal_socket_addr() {
-            check_socket_addr(address, self.ipv6_enabled)?;
+        let literal = url.literal_socket_addr();
+        if let Some(address) = literal {
+            self.require_addr_family(address)?;
             if self.proxy.is_some() {
-                if redirected {
-                    self.policy.check_redirect_target(url, address)?;
-                } else {
-                    self.policy.check_target(address)?;
-                }
+                self.check_policy(url, address, redirected)?;
             }
+        } else if self.proxy.is_some() {
+            self.policy
+                .check_proxy_host(&url.as_url().host_wo_brackets)?;
         }
         let target = url.as_url();
-        if target.scheme == "https"
-            || self
-                .proxy
-                .is_some_and(|proxy| proxy.scheme() == ProxyScheme::Https)
-        {
+        let https = target.scheme == "https";
+        if https || self.proxy.is_some_and(|p| p.scheme() == ProxyScheme::Https) {
             self.tls()?;
         }
+        let canonical_host = literal.map(|address| address.ip().to_string());
+        let host = canonical_host
+            .as_deref()
+            .unwrap_or(&target.host_wo_brackets);
         let stream = if let Some(proxy) = self.proxy {
-            self.connect_via_proxy(pool, proxy, &target.host_wo_brackets, target.port)
+            self.connect_via_proxy(pool, proxy, host, target.port)
                 .await?
         } else {
             let addresses = self.direct_addresses(pool, url, redirected).await?;
             Box::new(connect_any(addresses, self.bind).await?) as Transport
         };
-        if target.scheme == "https" {
-            Ok(Box::new(
-                self.tls()?
-                    .connect(&target.host_wo_brackets, stream)
-                    .await?,
-            ))
+        if https {
+            Ok(Box::new(self.tls()?.connect(host, stream).await?))
         } else {
             Ok(stream)
         }
@@ -113,26 +178,16 @@ impl HttpClient<'_> {
         url: &AllowedUrl,
         redirected: bool,
     ) -> Result<Vec<SocketAddr>, EngineError> {
+        let v6 = self.allows_family(IpFamily::V6);
         let addresses = match url.literal_socket_addr() {
             Some(address) => vec![address],
-            None => {
-                resolve(
-                    pool,
-                    &url.as_url().host_wo_brackets,
-                    url.as_url().port,
-                    self.ipv6_enabled,
-                )
-                .await?
-            }
+            None => resolve(pool, &url.as_url().host_wo_brackets, url.as_url().port, v6).await?,
         };
-        let mut denied = None;
-        let mut permitted = Vec::new();
+        let (mut denied, mut permitted) = (None, Vec::new());
         for address in addresses {
-            let check = if redirected {
-                self.policy.check_redirect_target(url, address)
-            } else {
-                self.policy.check_target(address)
-            };
+            let check = self
+                .require_addr_family(address)
+                .and_then(|()| self.check_policy(url, address, redirected));
             match check {
                 Ok(()) => permitted.push(address),
                 Err(error) => denied = Some(error),
@@ -153,15 +208,15 @@ impl HttpClient<'_> {
         host: &str,
         port: u16,
     ) -> Result<Transport, EngineError> {
-        let family = if self.ipv6_enabled {
-            FamilyPolicy::DualStack
-        } else {
-            FamilyPolicy::V4Only
-        };
+        let (family, v6) = (self.family_policy(), self.allows_family(IpFamily::V6));
         // The configured proxy is operator-chosen: no SSRF check on its own address.
-        let addresses = resolve(pool, proxy.host(), proxy.port(), self.ipv6_enabled).await?;
+        let addresses = resolve(pool, proxy.host(), proxy.port(), v6).await?;
         let mut last = None;
         for address in addresses {
+            if let Err(error) = self.require_addr_family(address) {
+                last = Some(error);
+                continue;
+            }
             match proxy
                 .connect_and_handshake(address, family, self.bind, self.tls, host, port)
                 .await
@@ -212,6 +267,12 @@ pub(super) fn build_request(
     }
     sanitize_fetch_headers(&mut headers, redirected);
     headers.insert(HOST, url.authority.parse().map_err(invalid_data)?);
+    if !headers.contains_key(USER_AGENT) {
+        headers.insert(USER_AGENT, HeaderValue::from_static(USER_AGENT_VALUE));
+    }
+    if !headers.contains_key(ACCEPT) {
+        headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
+    }
     let mut request = Request::get(resource)
         .body(Empty::new())
         .map_err(invalid_data)?;

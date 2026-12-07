@@ -15,9 +15,9 @@ use super::relocate_fs::{
     split_rel_path, stash_existing,
 };
 use super::relocate_journal::{
-    drop_backups, roll_forward, rollback_renames, settle_journal, sync_dst_parents,
-    verify_destinations, with_dst_parent, with_parent, write_journal,
+    roll_forward, settle_journal, sync_dst_parents, verify_destinations, write_journal,
 };
+use super::relocate_same_fs::{relocate_same_fs, with_dst_parent, with_parent};
 use super::{MoveFileEntry, MoveJournal, MovePhase};
 
 pub use super::relocate_fs::{RelocateError, RelocateOutcome, RelocateRequest};
@@ -50,65 +50,7 @@ pub fn relocate_files(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, Relo
     if src_dev != dst_dev {
         return relocate_cross_fs(req);
     }
-
-    let mut moved = 0usize;
-    let mut renamed = Vec::new();
-    for (idx, rel) in req.files.iter().enumerate() {
-        let Some((src_parent, dst_parent, leaf, _)) = ctx.prepare_pair(rel)? else {
-            continue;
-        };
-        let backup = match stash_existing(&dst_parent, leaf) {
-            Ok(backup) => backup,
-            Err(err) => {
-                rollback_renames(renamed);
-                return Err(ctx.err(rel, err));
-            }
-        };
-        match src_parent.rename_to(leaf, &dst_parent, leaf) {
-            Ok(()) => {
-                moved += 1;
-                renamed.push((src_parent, dst_parent, leaf, backup));
-            }
-            Err(err) if is_errno(&err, Errno::EXDEV) => {
-                settle_backup(&dst_parent, leaf, backup.as_ref(), true);
-                let tail = RelocateRequest {
-                    files: req.files.get(idx..).unwrap_or_default(),
-                    ..*req
-                };
-                return match relocate_cross_fs(&tail) {
-                    Ok(RelocateOutcome::Moved { files_moved, .. }) => {
-                        drop_backups(&renamed);
-                        Ok(RelocateOutcome::Moved {
-                            files_moved: moved + files_moved,
-                            cross_fs: true,
-                        })
-                    }
-                    Ok(RelocateOutcome::SameParent) => {
-                        drop_backups(&renamed);
-                        Ok(RelocateOutcome::Moved {
-                            files_moved: moved,
-                            cross_fs: false,
-                        })
-                    }
-                    Err(err) => {
-                        rollback_renames(renamed);
-                        Err(err)
-                    }
-                };
-            }
-            Err(err) => {
-                settle_backup(&dst_parent, leaf, backup.as_ref(), true);
-                rollback_renames(renamed);
-                return Err(ctx.err(rel, err));
-            }
-        }
-    }
-    drop_backups(&renamed);
-    prune_empty_dirs(ctx.src_dir, req.files, ctx.profile);
-    Ok(RelocateOutcome::Moved {
-        files_moved: moved,
-        cross_fs: false,
-    })
+    relocate_same_fs(&ctx, req)
 }
 
 pub fn relocate_cross_fs(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, RelocateError> {
@@ -188,9 +130,9 @@ fn place_and_verify(
     for entry in &journal.files {
         placement.stage(ctx, entry)?;
     }
-    sync_dst_parents(ctx, &journal.files)?;
+    sync_dst_parents(ctx, journal.files.iter().map(|e| e.destination.as_path()))?;
     placement.commit(ctx)?;
-    sync_dst_parents(ctx, &journal.files)?;
+    sync_dst_parents(ctx, journal.files.iter().map(|e| e.destination.as_path()))?;
     journal.phase = MovePhase::Verifying;
     persist(ctx, journal)?;
     verify_destinations(ctx, &journal.files)?;

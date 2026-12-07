@@ -276,7 +276,10 @@ async fn partial_download_flush_and_shutdown_restarts_running() -> TestResult {
         actor.lock.try_clone()?,
     );
     let report = actor
-        .shutdown(&lock, tokio::time::Instant::now() + Duration::from_secs(8))
+        .shutdown(
+            &lock,
+            (tokio::time::Instant::now() + Duration::from_secs(8), true),
+        )
         .await;
     assert!(!report.timed_out && report.torrents_saved >= 1);
     let mut reloaded = crate::session::init::StartupState::load(&cfg, &seams)?;

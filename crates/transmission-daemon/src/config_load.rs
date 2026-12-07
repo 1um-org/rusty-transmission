@@ -16,9 +16,10 @@ use tr_engine::{
 
 use crate::DaemonError;
 use crate::cli::{Cli, apply_env_mode, default_download_dir};
-use crate::rpc::{RpcBind, RpcSettings};
+use crate::rpc::{RpcBind, RpcSettings, Whitelist};
 
 const MAX_SETTINGS_BYTES: usize = 32 * 1024 * 1024;
+type Res<T> = Result<T, DaemonError>;
 
 #[path = "config_credentials.rs"]
 mod credentials;
@@ -38,30 +39,37 @@ pub struct LoadedConfig {
     pub warnings: Vec<String>,
 }
 
-pub fn config_load(
-    directory: &Path,
-    lock: &ConfigLock,
+pub fn config_load(dir: &Path, lock: &ConfigLock, cli: &Cli, env: &EnvMode) -> Res<LoadedConfig> {
+    load_with_policy(dir, lock, cli, env, false)
+}
+
+pub(crate) fn load_with_policy(
+    dir: &Path,
+    _lock: &ConfigLock,
     cli: &Cli,
     env: &EnvMode,
-) -> Result<LoadedConfig, DaemonError> {
-    let (mut loaded, env_warnings) = config_load_with(
-        directory,
-        lock,
-        cli,
-        env,
-        &mut RngMode::Os,
-        |file, _, rng| {
-            let mut settings = file.unwrap_or_default();
-            let warnings = apply_overrides_with_warnings(&mut settings, env, rng)?;
-            Ok((settings, warnings))
-        },
-    )?;
+    reject_empty: bool,
+) -> Res<LoadedConfig> {
+    let profile = cli.profile(env)?;
+    let file = read_existing_checked(dir, profile, reject_empty)?.unwrap_or_default();
+    finish_load(dir, cli, env, profile, file)
+}
+
+pub(crate) fn finish_load(
+    dir: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+    profile: PrivacyProfile,
+    mut file: Map<String, Value>,
+) -> Res<LoadedConfig> {
+    let mut rng = RngMode::Os;
+    let env_warnings = apply_overrides_with_warnings(&mut file, env, &mut rng)?;
+    let mut loaded = assemble(dir, cli, env, profile, file, &mut rng)?;
     loaded.warnings.extend(env_warnings);
     Ok(loaded)
 }
 
-/// The entrypoint preserves its sparse on-disk settings while validating the same merged
-/// configuration as the daemon. Both callers have already performed backup recovery.
+/// Preserves sparse on-disk settings while validating the merged configuration.
 pub(crate) fn config_load_with<T>(
     directory: &Path,
     _lock: &ConfigLock,
@@ -76,22 +84,29 @@ pub(crate) fn config_load_with<T>(
 ) -> Result<(LoadedConfig, T), DaemonError> {
     let profile = cli.profile(env)?;
     let (file, persistence) = prepare(read_existing(directory, profile)?, profile, rng)?;
-    let loaded = assemble(directory, cli, env, profile, file, rng)?;
-    Ok((loaded, persistence))
+    Ok((
+        assemble(directory, cli, env, profile, file, rng)?,
+        persistence,
+    ))
 }
 
-pub(crate) fn read_existing(
-    directory: &Path,
+pub(crate) fn read_existing(dir: &Path, p: PrivacyProfile) -> Res<Option<Map<String, Value>>> {
+    read_existing_checked(dir, p, false)
+}
+
+pub(crate) fn read_existing_checked(
+    dir: &Path,
     profile: PrivacyProfile,
-) -> Result<Option<Map<String, Value>>, DaemonError> {
-    let Some(file) = open_settings(directory, profile, profile.is_strict())? else {
+    reject_empty: bool,
+) -> Res<Option<Map<String, Value>>> {
+    let Some(file) = open_settings(dir, profile, profile.is_strict())? else {
         return Ok(None);
     };
     let mut bytes = Vec::new();
     file.take(MAX_SETTINGS_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(EngineError::from)?;
-    if bytes.len() > MAX_SETTINGS_BYTES {
+    if bytes.len() > MAX_SETTINGS_BYTES || (bytes.is_empty() && reject_empty) {
         return Err(EngineError::ConfigCorrupt.into());
     }
     if bytes.is_empty() {
@@ -99,24 +114,18 @@ pub(crate) fn read_existing(
     }
     let mut value = Value::Object(parse_settings(&bytes).map_err(|_| EngineError::ConfigCorrupt)?);
     convert_incoming(&mut value, Style::Tr5);
-    let Value::Object(settings) = value else {
-        return Err(EngineError::ConfigCorrupt.into());
-    };
-    Ok(Some(settings))
+    match value {
+        Value::Object(settings) => Ok(Some(settings)),
+        _ => Err(EngineError::ConfigCorrupt.into()),
+    }
 }
 
-pub(crate) fn open_settings(
-    directory: &Path,
-    profile: PrivacyProfile,
-    no_follow: bool,
-) -> Result<Option<File>, DaemonError> {
-    let path = directory.join("settings.json");
-    let flags = OFlag::O_RDONLY | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
-    let flags = if no_follow {
-        flags | OFlag::O_NOFOLLOW
-    } else {
-        flags
-    };
+pub(crate) fn open_settings(dir: &Path, p: PrivacyProfile, no_follow: bool) -> Res<Option<File>> {
+    let path = dir.join("settings.json");
+    let mut flags = OFlag::O_RDONLY | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    if no_follow {
+        flags |= OFlag::O_NOFOLLOW;
+    }
     let file = match open(&path, flags, Mode::empty()) {
         Ok(fd) => File::from(fd),
         Err(nix::errno::Errno::ENOENT) => return Ok(None),
@@ -126,7 +135,7 @@ pub(crate) fn open_settings(
         Err(error) => return Err(EngineError::from(io::Error::from(error)).into()),
     };
     let meta = file.metadata().map_err(EngineError::from)?;
-    if !meta.is_file() || (profile.is_strict() && meta.nlink() > 1) {
+    if !meta.is_file() || (p.is_strict() && meta.nlink() > 1) {
         return Err(EngineError::PathEscape(path).into());
     }
     Ok(Some(file))
@@ -199,15 +208,16 @@ fn assemble(
         .var("TR_ALLOWED_REDIRECT_ORIGINS")
         .unwrap_or_default()
         .split(',')
-        .map(str::trim)
-        .filter(|origin| !origin.is_empty())
-        .map(str::to_owned)
+        .filter_map(|s| {
+            let s = s.trim();
+            (!s.is_empty()).then(|| s.to_owned())
+        })
         .collect();
-    let secret_mode = ["rpc_password", "proxy_url"].into_iter().any(|key| {
+    let secret_mode = ["rpc_password", "proxy_url"].into_iter().any(|k| {
         settings
-            .get(key)
+            .get(k)
             .and_then(Value::as_str)
-            .is_some_and(|value| !value.is_empty())
+            .is_some_and(|v| !v.is_empty())
     });
     let engine = EngineConfig {
         raw_settings: Value::Object(settings),
@@ -258,34 +268,26 @@ fn validate_hook_root(root: PathBuf) -> Result<PathBuf, EngineError> {
         .ok_or(EngineError::PathEscape(root))
 }
 
-/// True for ACL entries that admit every address: `*`, `*.*`, `**`, `*:*`, `::ffff:*`, ...
+#[cfg(test)]
 fn is_wildcard_entry(entry: &str) -> bool {
-    let lower = entry.to_ascii_lowercase();
-    let rest = lower.strip_prefix("::ffff:").unwrap_or(&lower);
-    !rest.is_empty() && rest.contains('*') && rest.chars().all(|c| matches!(c, '*' | '.' | ':'))
+    Whitelist::parse(entry).has_wildcard()
 }
 
-fn check_rpc_bind(profile: PrivacyProfile, rpc: &RpcSettings) -> Result<(), EngineError> {
+pub(crate) fn check_rpc_bind(
+    profile: PrivacyProfile,
+    rpc: &RpcSettings,
+) -> Result<(), EngineError> {
     let RpcBind::Tcp(addr) = rpc.bind else {
         return Ok(());
     };
-    let ip = addr.ip();
-    let wildcard = ip.is_unspecified()
-        || match ip {
-            std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| v4.is_unspecified()),
-            std::net::IpAddr::V4(_) => false,
-        };
-    if profile.is_strict() && rpc.enabled && wildcard {
-        let mut entries = rpc.whitelist.split([',', ';']).map(str::trim);
-        let restricted_acl = rpc.whitelist_enabled
-            && entries.clone().any(|entry| !entry.is_empty())
-            && !entries.any(is_wildcard_entry);
-        let credentials =
+    if profile.is_strict() && rpc.enabled && !addr.ip().to_canonical().is_loopback() {
+        let wl = Whitelist::parse(&rpc.whitelist);
+        let restricted = rpc.whitelist_enabled && !wl.is_empty() && !wl.has_wildcard();
+        let creds =
             rpc.authentication_required && !rpc.username.is_empty() && !rpc.password.is_empty();
-        if !credentials && !restricted_acl {
-            return Err(EngineError::PrivacyBlocked(
-                "wildcard RPC bind requires authentication or a restricted IP whitelist".into(),
-            ));
+        if !creds && !restricted {
+            let msg = "non-loopback RPC bind requires authentication or a restricted IP whitelist";
+            return Err(EngineError::PrivacyBlocked(msg.into()));
         }
     }
     Ok(())

@@ -258,6 +258,10 @@ impl Engine {
     }
 
     pub async fn close(self, deadline: Duration) -> (CloseReport, ConfigLock) {
-        actor::close_actor(self, deadline).await
+        actor::close_actor(self, deadline, true).await
+    }
+
+    pub async fn close_without_saving(self, deadline: Duration) -> (CloseReport, ConfigLock) {
+        actor::close_actor(self, deadline, false).await
     }
 }

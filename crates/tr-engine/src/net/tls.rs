@@ -15,7 +15,13 @@ use tokio_rustls::client::TlsStream;
 use crate::error::EngineError;
 use crate::seams::EnvMode;
 
-const SYSTEM_CA_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
+const SYSTEM_CA_BUNDLES: [&str; 5] = [
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+];
 
 /// The feature floor is checked before the provider can execute cryptographic code.
 pub fn require_cpu_floor(env: &EnvMode) -> Result<(), EngineError> {
@@ -60,10 +66,7 @@ pub struct SharedTlsConfig(Arc<ClientConfig>);
 impl SharedTlsConfig {
     pub fn from_env(env: &EnvMode) -> Result<Self, EngineError> {
         require_cpu_floor(env)?;
-        let bundle = env
-            .var_os("CURL_CA_BUNDLE")
-            .filter(|bundle| !bundle.is_empty())
-            .map_or_else(|| PathBuf::from(SYSTEM_CA_BUNDLE), PathBuf::from);
+        let bundle = resolve_ca_bundle(env)?;
         let roots = load_roots(&bundle)?;
         let provider = Arc::new(rustls_graviola::default_provider());
         let mut config = ClientConfig::builder_with_provider(provider)
@@ -94,17 +97,46 @@ impl SharedTlsConfig {
     }
 }
 
+fn resolve_ca_bundle(env: &EnvMode) -> Result<PathBuf, EngineError> {
+    for key in ["CURL_CA_BUNDLE", "SSL_CERT_FILE"] {
+        if let Some(bundle) = env.var_os(key).filter(|bundle| !bundle.is_empty()) {
+            return Ok(PathBuf::from(bundle));
+        }
+    }
+    SYSTEM_CA_BUNDLES
+        .into_iter()
+        .find(|&path| Path::new(path).is_file())
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "no system CA bundle found").into())
+}
+
 pub(super) fn load_roots(path: &Path) -> Result<RootCertStore, EngineError> {
     let mut store = RootCertStore::empty();
     let certificates = CertificateDer::pem_file_iter(path).map_err(pem_error)?;
+    let mut parsed = Vec::new();
     for certificate in certificates {
-        store
-            .add(certificate.map_err(pem_error)?)
-            .map_err(invalid_data)?;
+        match certificate {
+            Ok(certificate) => parsed.push(certificate),
+            Err(rustls_pki_types::pem::Error::Io(error)) => return Err(error.into()),
+            Err(error) => {
+                log::warn!(
+                    "Skipping malformed PEM block in {}: {error}",
+                    path.display()
+                );
+            }
+        }
+    }
+    let (added, ignored) = store.add_parsable_certificates(parsed);
+    if ignored > 0 {
+        log::warn!(
+            "Skipped {ignored} unparsable certificate(s) in {}",
+            path.display()
+        );
     }
     if store.is_empty() {
         return Err(invalid_data("CA bundle has no certificates"));
     }
+    log::debug!("Loaded {added} root certificate(s) from {}", path.display());
     Ok(store)
 }
 

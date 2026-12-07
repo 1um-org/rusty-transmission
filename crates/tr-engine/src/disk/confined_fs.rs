@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use nix::errno::Errno;
 use nix::fcntl::{AT_FDCWD, AtFlags, OFlag, openat, renameat};
 use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat, mkdirat};
-use nix::unistd::{UnlinkatFlags, fsync, ftruncate, unlinkat};
+use nix::unistd::{UnlinkatFlags, ftruncate, unlinkat};
 use tr_codec::metainfo::is_subpath_sanitized;
 
 use crate::error::EngineError;
@@ -247,10 +247,6 @@ impl ConfinedDir {
 
     pub fn try_clone(&self) -> Result<Self, EngineError> {
         Ok(Self(self.0.try_clone()?))
-    }
-
-    pub(crate) fn sync_dir(&self) -> Result<(), EngineError> {
-        fsync(self).map_err(io_error)
     }
 }
 

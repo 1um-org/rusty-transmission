@@ -8,6 +8,7 @@ use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, is_redirect};
 pub(super) use super::http_cookies::cookie_header;
 pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
+use super::http_pool::KeepAlive;
 use super::ssrf::AllowedUrl;
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -91,6 +92,29 @@ pub async fn fetch_kind(
     loop {
         let response = client
             .get_kind(pool, &current, headers.clone(), redirects > 0, kind)
+            .await?;
+        if !is_redirect(response.status()) {
+            return decode_body(response, range_request, kind.cap());
+        }
+        let next = next_hop(client, &current, response.headers(), redirects)?;
+        redirects += 1;
+        current = next;
+    }
+}
+
+/// Like `fetch_kind`, reusing idle HTTP/1.1 connections from `idle` when possible.
+pub async fn fetch_kind_keepalive(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    idle: &mut KeepAlive,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+) -> Result<Response<BoundedBody>, EngineError> {
+    let (mut current, headers, range_request) = prepare(options)?;
+    let mut redirects = 0;
+    loop {
+        let response = client
+            .get_keepalive(pool, idle, &current, headers.clone(), redirects > 0, kind)
             .await?;
         if !is_redirect(response.status()) {
             return decode_body(response, range_request, kind.cap());

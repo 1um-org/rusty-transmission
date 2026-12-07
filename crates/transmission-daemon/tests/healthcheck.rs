@@ -81,10 +81,26 @@ fn accept<T>(mut next: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     }
 }
 
+const OK_BODY: &str = r#"{"arguments":{},"result":"success"}"#;
+
 fn respond(
     stream: &mut (impl Read + Write),
     status: &str,
     challenge: bool,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let body = if status.starts_with("200") {
+        OK_BODY
+    } else {
+        ""
+    };
+    respond_body(stream, status, challenge, body)
+}
+
+fn respond_body(
+    stream: &mut (impl Read + Write),
+    status: &str,
+    challenge: bool,
+    reply_body: &str,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut reader = BufReader::new(stream);
     let mut headers = Vec::new();
@@ -115,7 +131,8 @@ fn respond(
     };
     write!(
         reader.get_mut(),
-        "HTTP/1.1 {status}\r\n{session}Content-Length: 0\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status}\r\n{session}Content-Length: {}\r\nConnection: close\r\n\r\n{reply_body}",
+        reply_body.len()
     )?;
     Ok(headers)
 }
@@ -177,4 +194,40 @@ fn unix_rpc_socket_accepts_200() -> TestResult {
     })();
     fs::remove_file(socket)?;
     result
+}
+
+#[test]
+fn non_json_or_error_200_body_fails_healthcheck() -> TestResult {
+    for (case, body) in [
+        ("empty", ""),
+        ("html", "<html>ok</html>"),
+        ("err", r#"{"result":"error"}"#),
+        (
+            "v2err",
+            r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603}}"#,
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let mut probe = Probe::start(case, "127.0.0.1", port, false)?;
+        let (mut stream, _) = accept(|| listener.accept())?;
+        stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+        respond_body(&mut stream, "200 OK", false, body)?;
+        probe.finish(1)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ipv6_unspecified_bind_probes_ipv6_loopback() -> TestResult {
+    let listener = TcpListener::bind("[::1]:0")?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let mut probe = Probe::start("v6any", "::", port, false)?;
+    let (mut stream, _) = accept(|| listener.accept())?;
+    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    let headers = respond(&mut stream, "200 OK", false)?;
+    assert!(headers.contains(&format!("host: [::1]:{port}")));
+    probe.finish(0)
 }

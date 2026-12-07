@@ -12,11 +12,17 @@ use super::{TestResult, env};
 
 #[tokio::test]
 async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
-    for bind in ["", "0.0.0.0", "::", "[::]"] {
+    for (bind, expected) in [
+        ("", "127.0.0.1:9091"),
+        ("0.0.0.0", "127.0.0.1:9091"),
+        ("::", "[::1]:9091"),
+        ("[::]", "[::1]:9091"),
+    ] {
         let settings = Map::from_iter([("rpc_bind_address".into(), json!(bind))]);
         assert_eq!(
             Probe::new(&settings, &env(&[]))?.target,
-            RpcBind::Tcp("127.0.0.1:9091".parse()?)
+            RpcBind::Tcp(expected.parse()?),
+            "{bind}"
         );
     }
     let settings = Map::from_iter([("rpc_bind_address".into(), json!("unix:/tmp/test.sock"))]);
@@ -28,6 +34,7 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
                 Ok(ProbeResponse {
                     status: StatusCode::UNAUTHORIZED,
                     session: None,
+                    body: Bytes::new(),
                 })
             })
             .await
@@ -40,6 +47,7 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
                 Ok(ProbeResponse {
                     status: StatusCode::UNAUTHORIZED,
                     session: None,
+                    body: Bytes::new(),
                 })
             })
             .await
@@ -54,6 +62,7 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
                     Ok(ProbeResponse {
                         status: StatusCode::CONFLICT,
                         session: Some(http::HeaderValue::from_static("test")),
+                        body: Bytes::new(),
                     })
                 }
             })
@@ -61,6 +70,56 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
             .is_err()
     );
     assert_eq!(requests, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn healthcheck_validates_json_rpc_200_envelopes() -> TestResult {
+    let settings = Map::from_iter([("rpc_bind_address".into(), json!("127.0.0.1"))]);
+    let probe = Probe::new(&settings, &env(&[]))?;
+    for good in [
+        br#"{"arguments":{},"result":"success"}"#.as_slice(),
+        br#"{"jsonrpc":"2.0","id":1,"result":{"version":"6.0.1"}}"#.as_slice(),
+    ] {
+        assert!(
+            probe
+                .run_with(|_| async {
+                    Ok(ProbeResponse {
+                        status: StatusCode::OK,
+                        session: None,
+                        body: Bytes::copy_from_slice(good),
+                    })
+                })
+                .await
+                .is_ok(),
+            "{}",
+            String::from_utf8_lossy(good)
+        );
+    }
+    for bad in [
+        b"".as_slice(),
+        b"<html>ok</html>".as_slice(),
+        b"{}".as_slice(),
+        b"[]".as_slice(),
+        br#"{"result":"error"}"#.as_slice(),
+        br#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"fail"}}"#.as_slice(),
+        br#"{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-32603}}"#.as_slice(),
+    ] {
+        assert!(
+            probe
+                .run_with(|_| async {
+                    Ok(ProbeResponse {
+                        status: StatusCode::OK,
+                        session: None,
+                        body: Bytes::copy_from_slice(bad),
+                    })
+                })
+                .await
+                .is_err(),
+            "{}",
+            String::from_utf8_lossy(bad)
+        );
+    }
     Ok(())
 }
 
@@ -103,15 +162,21 @@ async fn healthcheck_hyper_drives_session_get_and_challenge_retry() -> TestResul
                         .and_then(|value| value.get("method").cloned()),
                     Some(json!("session_get"))
                 );
-                let response = if retried {
-                    Response::builder().status(200)
+                let (response, reply_body) = if retried {
+                    (
+                        Response::builder().status(200),
+                        Bytes::from_static(br#"{"arguments":{},"result":"success"}"#),
+                    )
                 } else {
-                    Response::builder()
-                        .status(409)
-                        .header("x-transmission-session-id", "test-id")
+                    (
+                        Response::builder()
+                            .status(409)
+                            .header("x-transmission-session-id", "test-id"),
+                        Bytes::new(),
+                    )
                 };
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(
-                    response.body(Full::new(Bytes::new()))?,
+                    response.body(Full::new(reply_body))?,
                 )
             });
             let connection = hyper::server::conn::http1::Builder::new()

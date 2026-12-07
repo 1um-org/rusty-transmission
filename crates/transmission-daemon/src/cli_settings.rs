@@ -8,7 +8,9 @@ use serde_json::{Map, Value};
 use tr_codec::CodecError;
 use tr_codec::compat::{Style, convert_incoming};
 use tr_codec::json::state_files::{encode_settings, parse_settings};
-use tr_codec::settings_schema::{SettingDefault, SettingType, SettingsSchema};
+use tr_codec::settings_schema::{
+    SettingDefault, SettingType, SettingsSchema, normalize_setting_value,
+};
 use tr_engine::EnvMode;
 
 use super::{Cli, CliError, Edit};
@@ -52,7 +54,9 @@ impl Cli {
             .collect();
         let mut file = Value::Object(file);
         convert_incoming(&mut file, Style::Tr5);
-        if let Value::Object(file) = file {
+        if let Value::Object(mut file) = file {
+            file.iter_mut()
+                .for_each(|(k, v)| normalize_setting_value(k, v));
             let (mut good, bad): (Vec<_>, Vec<_>) = file.into_iter().partition(|(key, value)| {
                 schema
                     .lookup(key)

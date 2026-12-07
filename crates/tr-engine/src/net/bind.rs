@@ -172,6 +172,7 @@ pub async fn connect_tcp(
     target: SocketAddr,
     bind: Option<BindAddresses>,
 ) -> Result<tokio::net::TcpStream, EngineError> {
+    let target = SocketAddr::new(target.ip().to_canonical(), target.port());
     if let Some(binds) = bind {
         let family = IpFamily::of(target.ip());
         let local = binds

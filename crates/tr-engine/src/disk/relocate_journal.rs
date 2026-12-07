@@ -21,6 +21,8 @@ use super::{MoveFileEntry, MoveJournal, MovePhase};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 
+pub(super) const MAX_STATE_FILE: usize = 32 * 1024 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JournalRecovery {
     RolledForward { files: usize },
@@ -61,17 +63,16 @@ pub fn recover_journal(
 }
 
 pub fn encode_journal(journal: &MoveJournal) -> Result<String, EngineError> {
+    let str_val =
+        |p: &Path| -> Result<Value, EngineError> { Ok(Value::String(path_str(p)?.to_owned())) };
     let files = journal
         .files
         .iter()
         .map(|e| {
             Ok(json_obj([
-                (
-                    "destination",
-                    Value::String(path_str(&e.destination)?.to_owned()),
-                ),
+                ("destination", str_val(&e.destination)?),
                 ("expected_len", Value::from(e.expected_len)),
-                ("source", Value::String(path_str(&e.source)?.to_owned())),
+                ("source", str_val(&e.source)?),
             ]))
         })
         .collect::<Result<Vec<_>, EngineError>>()?;
@@ -81,22 +82,17 @@ pub fn encode_journal(journal: &MoveJournal) -> Result<String, EngineError> {
         MovePhase::UnlinkingSource => "unlinking_source",
     };
     let root = json_obj([
-        (
-            "destination_root",
-            Value::String(path_str(&journal.destination_root)?.to_owned()),
-        ),
+        ("destination_root", str_val(&journal.destination_root)?),
         ("files", Value::Array(files)),
         ("info_hash", Value::String(journal.info_hash.to_hex())),
         ("phase", Value::String(phase.to_owned())),
-        (
-            "source_root",
-            Value::String(path_str(&journal.source_root)?.to_owned()),
-        ),
+        ("source_root", str_val(&journal.source_root)?),
     ]);
     Ok(encode_pretty(&root)?)
 }
 
 pub fn parse_journal(bytes: &[u8]) -> Result<MoveJournal, EngineError> {
+    check_journal_size(bytes.len() as u64)?;
     let map = parse_object(bytes)?;
     let phase = match json_str(map.get("phase"), "phase")? {
         "copying" => MovePhase::Copying,
@@ -139,10 +135,22 @@ pub fn read_journal_file(
     name: &str,
     profile: PrivacyProfile,
 ) -> Result<MoveJournal, EngineError> {
-    let (mut file, _) = dir.open_file(name, FileOpenOptions::new(OFlag::O_RDONLY, 0), profile)?;
+    let (file, _) = dir.open_file(name, FileOpenOptions::new(OFlag::O_RDONLY, 0), profile)?;
+    check_journal_size(file.metadata()?.len())?;
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    file.take((MAX_STATE_FILE as u64).saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    check_journal_size(bytes.len() as u64)?;
     parse_journal(&bytes)
+}
+
+fn check_journal_size(len: u64) -> Result<(), EngineError> {
+    (len <= MAX_STATE_FILE as u64).then_some(()).ok_or_else(|| {
+        CodecError::TooLarge {
+            max: MAX_STATE_FILE,
+        }
+        .into()
+    })
 }
 
 pub(super) fn verify_destinations(
@@ -181,16 +189,19 @@ pub(super) fn roll_forward(ctx: &MoveCtx<'_>, journal: &MoveJournal) -> Result<(
     settle_journal(ctx, journal, true)
 }
 
-/// Fsyncs each unique destination parent directory once.
-pub(super) fn sync_dst_parents(
+/// Fsyncs each unique destination parent directory (and ancestor subdirs) once.
+pub(super) fn sync_dst_parents<'a>(
     ctx: &MoveCtx<'_>,
-    files: &[MoveFileEntry],
+    paths: impl IntoIterator<Item = &'a Path>,
 ) -> Result<(), RelocateError> {
     let mut unique = BTreeMap::new();
-    for entry in files {
-        let rel = &entry.destination;
+    for rel in paths {
         let (parents, _) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
-        unique.entry(parents).or_insert(rel);
+        for len in 0..=parents.len() {
+            if let Some(prefix) = parents.get(..len) {
+                unique.entry(prefix.to_vec()).or_insert(rel);
+            }
+        }
     }
     for (parents, rel) in unique {
         let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
@@ -217,43 +228,28 @@ pub(super) fn settle_journal(
     }
 }
 
-pub(super) fn with_dst_parent<T>(
-    ctx: &MoveCtx<'_>,
-    rel: &Path,
-    op: impl FnOnce(&ConfinedDir, &OsStr) -> Result<T, EngineError>,
-) -> Result<T, RelocateError> {
-    let (parents, leaf) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
-    let dir = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
-        .map_err(|e| ctx.err(rel, e))?
-        .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
-    op(&dir, leaf).map_err(|e| ctx.err(rel, e))
-}
-
-/// Logging wrapper for undo steps: `false` when the step did not complete.
-pub(super) fn with_parent(
-    ctx: &MoveCtx<'_>,
-    rel: &Path,
-    op: impl FnOnce(&ConfinedDir, &OsStr) -> Result<bool, EngineError>,
-) -> bool {
-    with_dst_parent(ctx, rel, op).unwrap_or_else(|err| {
-        log::warn!("Relocate cleanup step failed: {err}");
-        false
-    })
-}
-
-pub(super) type Renamed<'a> = (ConfinedDir, ConfinedDir, &'a OsStr, Option<OsString>);
-
-pub(super) fn drop_backups(renamed: &[Renamed<'_>]) {
-    for (_, dst_parent, leaf, backup) in renamed {
-        settle_backup(dst_parent, leaf, backup.as_ref(), false);
-    }
-}
+pub(super) type Renamed<'a> = (&'a Path, Option<OsString>);
 
 /// Best-effort: moves renamed entries back to source (newest first) and restores replaced files.
-pub(super) fn rollback_renames(renamed: Vec<Renamed<'_>>) {
-    for (src_parent, dst_parent, leaf, backup) in renamed.into_iter().rev() {
+/// On a failed reverse rename, leaves destination and any backup intact to avoid overwriting data.
+pub(super) fn rollback_renames(ctx: &MoveCtx<'_>, renamed: Vec<Renamed<'_>>) {
+    let open = |root: &ConfinedDir, parents: &[&OsStr]| {
+        open_parent(root, parents, ctx.profile, false)
+            .and_then(|d| d.ok_or_else(|| EngineError::Io(Errno::ENOENT.into())))
+    };
+    for (rel, backup) in renamed.into_iter().rev() {
+        let pair = split_rel_path(rel)
+            .and_then(|(p, leaf)| Ok((open(ctx.src_dir, &p)?, open(ctx.dst_dir, &p)?, leaf)));
+        let (src_parent, dst_parent, leaf) = match pair {
+            Ok(triple) => triple,
+            Err(err) => {
+                log::warn!("Rollback of relocated file failed: {err}");
+                continue;
+            }
+        };
         if let Err(err) = dst_parent.rename_to(leaf, &src_parent, leaf) {
             log::warn!("Rollback of relocated file failed: {err}");
+            continue;
         }
         settle_backup(&dst_parent, leaf, backup.as_ref(), true);
     }

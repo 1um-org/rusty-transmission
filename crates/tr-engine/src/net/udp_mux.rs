@@ -1,4 +1,5 @@
 use super::bind::{BindAddresses, SocketOptions, bind_udp};
+use super::dns::canonical;
 use super::udp_errors::{is_transient, unsupported_family};
 use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
@@ -96,8 +97,8 @@ impl DualUdpSockets {
         mode: UdpMode,
     ) -> Self {
         Self {
-            ipv4,
-            ipv6: ipv6.filter(|_| family == FamilyPolicy::DualStack),
+            ipv4: ipv4.filter(|_| family.allows(IpFamily::V4)),
+            ipv6: ipv6.filter(|_| family.allows(IpFamily::V6)),
             family,
             mode,
         }
@@ -127,7 +128,7 @@ impl DualUdpSockets {
             .transpose()
         {
             Err(EngineError::Io(error))
-                if !addresses.ipv6_explicit && unsupported_family(&error) =>
+                if ipv4.is_some() && !addresses.ipv6_explicit && unsupported_family(&error) =>
             {
                 None
             }
@@ -181,16 +182,17 @@ impl DualUdpSockets {
     }
 
     fn send(&self, packet: UdpOutPacket) {
-        if !self.family.allows_addr(packet.destination) {
+        let destination = canonical(packet.destination);
+        if !self.family.allows_addr(destination) {
             return;
         }
         let (dst, payload) = match self.mode {
-            UdpMode::Kernel => (packet.destination, packet.payload),
-            UdpMode::Relay(relay) if self.family.allows_addr(relay) => {
-                let Ok(frame) = encode_relay_frame(packet.destination, &packet.payload) else {
+            UdpMode::Kernel => (destination, packet.payload),
+            UdpMode::Relay(relay) if self.family.allows_addr(canonical(relay)) => {
+                let Ok(frame) = encode_relay_frame(destination, &packet.payload) else {
                     return;
                 };
-                (relay, frame)
+                (canonical(relay), frame)
             }
             UdpMode::Relay(_) => return,
         };
@@ -249,11 +251,15 @@ impl DualUdpSockets {
         source: SocketAddr,
         bytes: &'a [u8],
     ) -> Option<(SocketAddr, &'a [u8])> {
+        let source = canonical(source);
         let (source, payload) = match self.mode {
             UdpMode::Kernel => (source, bytes),
-            UdpMode::Relay(relay) if relay == source => decode_relay_frame(bytes).ok()?,
+            UdpMode::Relay(relay) if canonical(relay) == source => {
+                decode_relay_frame(bytes).ok()?
+            }
             UdpMode::Relay(_) => return None,
         };
+        let source = canonical(source);
         (self.family.allows_addr(source) && !payload.is_empty()).then_some((source, payload))
     }
 }

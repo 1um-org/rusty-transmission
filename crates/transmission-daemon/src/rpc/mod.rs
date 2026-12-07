@@ -8,11 +8,13 @@ mod codec;
 mod csrf;
 mod dispatch;
 mod gate;
+mod prescan;
 mod server;
 
 #[cfg(test)]
 mod rpc_gate_tests;
 
+pub(crate) use acl::Whitelist;
 pub use server::BoundRpcServer;
 
 /// Live updater for the gate's anti-brute-force threshold.
@@ -115,11 +117,15 @@ impl RpcSettings {
             "0.0.0.0"
         };
         let bind = RpcBind::parse(get("rpc_bind_address", default_ip)?, port)?;
-        let mode = get("rpc_socket_mode", "0750")?;
-        let socket_mode = u32::from_str_radix(mode, 8)
-            .ok()
-            .filter(|mode| *mode <= 0o7777)
-            .ok_or_else(|| bind_failed("invalid RPC socket mode"))?;
+        let socket_mode = match raw.get("rpc_socket_mode") {
+            None => 0o750,
+            Some(value) => value
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .or_else(|| value.as_str().and_then(|s| u32::from_str_radix(s, 8).ok()))
+                .filter(|&mode| mode <= 0o7777)
+                .ok_or_else(|| bind_failed("invalid RPC socket mode"))?,
+        };
         let url = normalize_url(get("rpc_url", "/transmission/")?)?;
         Ok(Self {
             enabled: flag("rpc_enabled", true)?,

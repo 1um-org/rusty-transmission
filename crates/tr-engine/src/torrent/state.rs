@@ -21,8 +21,8 @@ pub use tamper::{
     stamp_dir_files,
 };
 pub use transitions::{
-    active_secs, derive_activity, finish_relocate, has_total_bytes, is_complete, queue_direction,
-    set_state,
+    active_secs, derive_activity, finish_relocate, has_total_bytes, is_complete, is_done,
+    queue_direction, set_state,
 };
 
 const NO_DATA_MSG: &str = "No data found! Ensure your drives are connected or use \"Set Location\". \
@@ -130,7 +130,7 @@ impl TorrentEntry {
     pub fn new(torrent: Torrent, dl: String, inc: Option<String>, now: i64) -> Self {
         let r = ResumeData {
             added_date: Some(now),
-            incomplete_dir: inc,
+            incomplete_dir: inc.filter(|p| !p.is_empty()),
             download_dir: (!dl.is_empty()).then_some(dl),
             name: torrent.metainfo.as_ref().map(|m| m.name.clone()),
             ..Default::default()
@@ -155,7 +155,7 @@ impl TorrentEntry {
     }
 
     pub fn activity(&self, cfg: &QueueConfig) -> Activity {
-        let done = is_complete(&self.torrent);
+        let done = is_done(self);
         let (dl, sd) = (cfg.download_queue_enabled, cfg.seed_queue_enabled);
         derive_activity(&self.torrent.state, &self.flags, done, dl, sd)
     }
@@ -195,7 +195,7 @@ impl TorrentEntry {
         let r = &mut self.resume;
         src.added_date = src.added_date.or(r.added_date);
         src.download_dir = src.download_dir.or_else(|| r.download_dir.take());
-        src.incomplete_dir = src.incomplete_dir.or_else(|| r.incomplete_dir.take());
+        src.incomplete_dir = src.incomplete_dir.filter(|p| !p.is_empty());
         src.name = src.name.or_else(|| r.name.take());
         *r = src;
         (t.dirty, self.flags.dirty_resume) = (is_new, is_new);
@@ -223,7 +223,7 @@ impl TorrentEntry {
     pub fn stop_entry(&mut self, now: i64) -> Result<(), TorrentError> {
         if matches!(self.torrent.state, TorrentState::Running) && self.date_started > 0 {
             let secs = active_secs(now.saturating_sub(self.date_started), self.started_mono);
-            let dst = match is_complete(&self.torrent) {
+            let dst = match is_done(self) {
                 true => &mut self.resume.seconds_seeding,
                 false => &mut self.resume.seconds_downloading,
             };
@@ -250,7 +250,7 @@ impl TorrentEntry {
     }
 
     pub fn to_candidate(&self, cfg: &QueueConfig, now: i64) -> QueueCandidate {
-        let (is_done, activity) = (is_complete(&self.torrent), self.activity(cfg));
+        let (done, activity) = (is_done(self), self.activity(cfg));
         let act_dt = self.resume.activity_date.unwrap_or(0);
         // Without a recorded rx/tx touch, a started entry idles monotonically from its start.
         let mono = self
@@ -264,7 +264,7 @@ impl TorrentEntry {
             id,
             activity,
             is_queued,
-            is_done,
+            is_done: done,
             idle_secs,
         }
     }

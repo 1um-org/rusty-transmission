@@ -10,6 +10,8 @@ use super::{
 };
 use crate::seams::RngMode;
 
+#[path = "announcer_tier_err.rs"]
+mod announcer_tier_err;
 #[path = "announcer_tier/util.rs"]
 mod util;
 use util::derive_scrape_url;
@@ -37,14 +39,14 @@ impl Announcer {
             let interval = match &result {
                 Ok(update) => {
                     if let Some(tracker) = tier.trackers.front_mut() {
-                        tracker.failures = 0;
+                        tracker.scrape_failures = 0;
                         if let Some(counts) = update.rows.get(&key.info_hash) {
                             tracker.update_counts(*counts);
                         }
                     }
                     SCRAPE_INTERVAL.max(update.min_interval)
                 }
-                Err(failure) => tier.fail(rng).max(failure.retry_after),
+                Err(failure) => tier.scrape_fail(rng).max(failure.retry_after),
             };
             tier.scrape_at =
                 (tier.running || self.scrape_paused).then(|| round_scrape(at(now, interval)));
@@ -106,7 +108,10 @@ impl Tier {
             return None;
         }
         let announce = (!self.events.is_empty()).then_some(self.announce_at);
-        match (announce, self.scrape_at) {
+        let scrape = self
+            .scrape_at
+            .filter(|_| self.trackers.front().is_some_and(|t| t.scrape.is_some()));
+        match (announce, scrape) {
             (Some(a), Some(s)) => Some(a.min(s)),
             (a, s) => a.or(s),
         }
@@ -184,24 +189,6 @@ impl Tier {
             && self.scrape_at.is_some_and(|deadline| deadline <= now)
     }
 
-    pub(super) fn fail(&mut self, rng: &mut RngMode) -> u64 {
-        if let Some(mut tracker) = self.trackers.pop_front() {
-            tracker.failures = tracker.failures.saturating_add(1);
-            self.trackers.push_back(tracker);
-        }
-        self.announce_interval = None;
-        self.manual_interval = None;
-        let failures = self.trackers.front().map_or(0, |tracker| tracker.failures);
-        retry_delay(
-            failures,
-            if failures >= 2 {
-                rng.next_u64().unwrap_or_default() % 60
-            } else {
-                0
-            },
-        )
-    }
-
     pub(super) fn announce_success(
         &mut self,
         event: AnnounceEvent,
@@ -245,6 +232,7 @@ pub(super) struct Tracker {
     pub(super) announce: String,
     pub(super) scrape: Option<String>,
     failures: u32,
+    scrape_failures: u32,
     counts: TrackerCounts,
     pub(super) token: Option<String>,
 }
@@ -259,6 +247,7 @@ impl Tracker {
                 .clone()
                 .or_else(|| derive_scrape_url(&entry.announce)),
             failures: 0,
+            scrape_failures: 0,
             counts: TrackerCounts::default(),
             token: None,
         }
@@ -277,18 +266,4 @@ impl Tracker {
 fn is_udp(url: &str) -> bool {
     url.get(..6)
         .is_some_and(|s| s.eq_ignore_ascii_case("udp://"))
-}
-
-impl TrackerFailure<'_> {
-    pub(super) fn unregistered(&self) -> bool {
-        let message = self.message.to_ascii_lowercase();
-        message.contains("unregistered torrent") || message.contains("torrent not registered")
-    }
-
-    fn scrape_too_long(&self) -> bool {
-        let message = self.message.to_ascii_lowercase();
-        ["bad request", "get string too long", "uri too long"]
-            .iter()
-            .any(|text| message.contains(text))
-    }
 }

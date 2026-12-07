@@ -169,8 +169,8 @@ impl SessionActor {
         }
         self.work.closing = true;
     }
-    pub(super) async fn shutdown(mut self, lock: &ConfigLock, deadline: Instant) -> CloseReport {
-        self.settle_jobs(deadline).await;
+    pub(super) async fn shutdown(mut self, lock: &ConfigLock, at: (Instant, bool)) -> CloseReport {
+        self.settle_jobs(at.0).await;
         let stopped = self.prepare_stopped();
         let SessionActor {
             inbox,
@@ -200,7 +200,7 @@ impl SessionActor {
             );
         }
         let peers = super::actor_local::shutdown_peers(&network);
-        let _ = timeout_at(deadline, network.handshakes.shutdown()).await;
+        let _ = timeout_at(at.0, network.handshakes.shutdown()).await;
         drop(network.tcp);
         let Some(dns) = work.dns.take() else {
             return CloseReport {
@@ -218,7 +218,7 @@ impl SessionActor {
             roots,
             unsettled_moves: std::mem::take(&mut work.pending_move_torrents),
             layouts,
-            may_write_config: true,
+            may_write_config: at.1,
         };
         let mut sockets = network.sockets;
         let report = close_session_with_dns(
@@ -227,11 +227,11 @@ impl SessionActor {
             &inbox.seams,
             lock,
             io,
-            deadline,
+            at.0,
             async move |active, dns| stopped.run(active, dns, network.udp).await,
         )
         .await;
-        let _ = timeout_at(deadline, sockets.shutdown()).await;
+        let _ = timeout_at(at.0, sockets.shutdown()).await;
         report
     }
 

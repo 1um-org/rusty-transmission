@@ -63,12 +63,17 @@ pub(in crate::session) fn spawn_actor(
 pub(in crate::session) async fn close_actor(
     mut engine: Engine,
     duration: Duration,
+    may_write_config: bool,
 ) -> (CloseReport, ConfigLock) {
     let start = Instant::now();
     let deadline = start + duration.min(MAX_CLOSE_TIME);
     let _ = engine.close.send(deadline);
     let mut report = match timeout_at(deadline, engine.task.join_next()).await {
-        Ok(Some(Ok(actor))) => actor.shutdown(&engine.lock, deadline).await,
+        Ok(Some(Ok(actor))) => {
+            actor
+                .shutdown(&engine.lock, (deadline, may_write_config))
+                .await
+        }
         Ok(Some(Err(error))) => {
             log::warn!("Session reactor stopped before shutdown: {error}");
             CloseReport::default()

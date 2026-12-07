@@ -5,10 +5,11 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use nix::errno::Errno;
-use nix::sys::stat::{FileStat, SFlag, fstat};
+use nix::sys::stat::{SFlag, fstat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 use tr_codec::InfoHash;
 
+pub(super) use super::confined_fs::is_errno;
 use super::confined_fs::{ConfinedDir, FileIdentity, io_error, optional, single_component};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
@@ -70,15 +71,12 @@ impl<'a> MoveCtx<'a> {
     pub fn root_err(&self, source: EngineError) -> RelocateError {
         reloc_err(self.src_root, self.dst_root, source)
     }
-
     pub fn err(&self, rel: &Path, source: EngineError) -> RelocateError {
         reloc_err(&self.src_root.join(rel), &self.dst_root.join(rel), source)
     }
-
     pub fn errno(&self, rel: &Path, errno: Errno) -> RelocateError {
         self.err(rel, io_error(errno))
     }
-
     pub fn same_dir(&self) -> Result<bool, RelocateError> {
         if self.src_root == self.dst_root {
             return Ok(true);
@@ -106,10 +104,9 @@ impl<'a> MoveCtx<'a> {
         let dst_parent = open_parent(self.dst_dir, &parents, self.profile, true)
             .map_err(|e| self.err(rel, e))?
             .ok_or_else(|| self.errno(rel, Errno::ENOENT))?;
-        if let Some(dst_stat) =
-            stat_opt(&dst_parent, leaf, self.profile).map_err(|e| self.err(rel, e))?
-            && FileIdentity::from(&dst_stat) == src_id
-        {
+        let dst_stat = optional(dst_parent.stat_entry(leaf, !self.profile.is_strict()))
+            .map_err(|e| self.err(rel, e))?;
+        if dst_stat.is_some_and(|st| FileIdentity::from(&st) == src_id) {
             return Ok(None);
         }
         Ok(Some((src_parent, dst_parent, leaf, expected_len)))
@@ -140,25 +137,13 @@ pub(super) fn open_parent(
     Ok(Some(dir))
 }
 
-pub(super) fn stat_opt(
-    dir: &ConfinedDir,
-    leaf: &OsStr,
-    profile: PrivacyProfile,
-) -> Result<Option<FileStat>, EngineError> {
-    match dir.stat_entry(leaf, !profile.is_strict()) {
-        Ok(stat) => Ok(Some(stat)),
-        Err(err) if is_errno(&err, Errno::ENOENT) => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
 pub(super) fn stat_regular(
     dir: &ConfinedDir,
     leaf: &OsStr,
     rel: &Path,
     profile: PrivacyProfile,
 ) -> Result<Option<(FileIdentity, u64)>, EngineError> {
-    let Some(stat) = stat_opt(dir, leaf, profile)? else {
+    let Some(stat) = optional(dir.stat_entry(leaf, !profile.is_strict()))? else {
         return Ok(None);
     };
     if SFlag::from_bits_truncate(stat.st_mode) != SFlag::S_IFREG
@@ -178,10 +163,8 @@ pub(super) fn prune_empty_dirs(root: &ConfinedDir, files: &[PathBuf], profile: P
             if parent.as_os_str().is_empty() {
                 break;
             }
-            dirs.insert((
-                std::cmp::Reverse(parent.components().count()),
-                parent.to_path_buf(),
-            ));
+            let depth = std::cmp::Reverse(parent.components().count());
+            dirs.insert((depth, parent.to_path_buf()));
             cur = parent.parent();
         }
     }
@@ -211,36 +194,55 @@ pub(super) fn split_rel_path(rel: &Path) -> Result<(Vec<&OsStr>, &OsStr), Engine
     Ok((parents.to_vec(), leaf))
 }
 
-pub(super) fn is_errno(error: &EngineError, errno: Errno) -> bool {
-    matches!(error, EngineError::Io(inner) if inner.raw_os_error() == Some(errno as i32))
-}
-
 pub(super) fn reloc_err(src: &Path, dst: &Path, source: EngineError) -> RelocateError {
     let errno = match &source {
         EngineError::Io(inner) => inner.raw_os_error(),
         _ => None,
     };
+    let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
     RelocateError {
-        src: src.to_path_buf(),
-        dst: dst.to_path_buf(),
+        src,
+        dst,
         errno,
         source,
     }
 }
 
-/// Per-run sibling names (`<leaf>.tr-reloc.<pid>.<n>.<ext>`) that are only ever claimed
-/// exclusively, so a move never removes or overwrites a file it did not create.
+const MAX_LEAF_BYTES: usize = 255;
+
+/// Per-run sibling names (`<leaf>.tr-reloc.<pid>.<n>.<ext>`) capped at 255 bytes on a UTF-8
+/// boundary and only claimed exclusively, so a move never overwrites a file it did not create.
 pub(super) fn reloc_names(leaf: &OsStr, ext: &str) -> impl Iterator<Item = OsString> {
     let (leaf, pid) = (leaf.to_owned(), std::process::id());
-    (0..64u32).map(move |n| {
-        let mut name = leaf.clone();
-        name.push(format!(".tr-reloc.{pid}.{n}.{ext}"));
-        name
-    })
+    (0..64u32).map(move |n| bounded_reloc_name(&leaf, &format!(".tr-reloc.{pid}.{n}.{ext}")))
 }
 
-pub(super) fn lstat_opt(dir: &ConfinedDir, leaf: &OsStr) -> Result<Option<FileStat>, EngineError> {
-    optional(dir.stat_entry(leaf, false))
+fn bounded_reloc_name(leaf: &OsStr, suffix: &str) -> OsString {
+    use std::os::unix::ffi::OsStrExt;
+    let raw = leaf.as_bytes();
+    if raw.len().saturating_add(suffix.len()) <= MAX_LEAF_BYTES {
+        let mut name = leaf.to_owned();
+        name.push(suffix);
+        return name;
+    }
+    let h = raw.iter().fold(0x811c_9dc5u32, |a, &b| {
+        (a ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    let tail = format!(".{h:08x}{suffix}");
+    let cap = MAX_LEAF_BYTES.saturating_sub(tail.len());
+    let prefix = leaf.to_str().map_or_else(
+        || OsStr::from_bytes(raw.get(..cap).unwrap_or_default()),
+        |s| {
+            let mut end = cap.min(s.len());
+            while end > 0 && !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            OsStr::new(s.get(..end).unwrap_or_default())
+        },
+    );
+    let mut name = prefix.to_owned();
+    name.push(&tail);
+    name
 }
 
 /// Moves an existing non-directory at `leaf` to a fresh backup name so a rename over it
@@ -249,13 +251,13 @@ pub(super) fn stash_existing(
     dir: &ConfinedDir,
     leaf: &OsStr,
 ) -> Result<Option<OsString>, EngineError> {
-    match lstat_opt(dir, leaf)? {
+    match optional(dir.stat_entry(leaf, false))? {
         None => return Ok(None),
         Some(st) if SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFDIR => return Ok(None),
         Some(_) => {}
     }
     for backup in reloc_names(leaf, "bak") {
-        if lstat_opt(dir, &backup)?.is_none() {
+        if optional(dir.stat_entry(&backup, false))?.is_none() {
             dir.rename_to(leaf, dir, &backup)?;
             return Ok(Some(backup));
         }

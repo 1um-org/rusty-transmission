@@ -1,11 +1,12 @@
 //! Single-owner `BlockPool` byte budget, `BytesMut` slab reuse, and `TorrentDiskIo`.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bytes::{Bytes, BytesMut};
 use nix::errno::Errno;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
+use tr_codec::metainfo::TorrentFile;
 
 use super::ConfinedDir;
 use super::inout::{read_at_all, write_at_all};
@@ -149,6 +150,35 @@ pub struct TorrentFileLayout<'a> {
     pub profile: PrivacyProfile,
 }
 
+/// Returns `true` when a layout path entry represents a virtual BEP-47 pad file (no disk backing).
+pub fn is_pad_path(path: &Path) -> bool {
+    path.as_os_str().is_empty()
+}
+
+/// Maps metainfo files onto `TorrentFileLayout::paths`, replacing `TorrentFile::is_pad` entries
+/// with empty sentinel paths so `TorrentDiskIo` zero-fills reads and ignores writes without I/O.
+pub fn layout_paths_with_pads(
+    files: &[TorrentFile],
+    mut resolve: impl FnMut(usize, &TorrentFile) -> PathBuf,
+) -> Vec<PathBuf> {
+    files
+        .iter()
+        .enumerate()
+        .map(|(idx, file)| {
+            if file.is_pad {
+                PathBuf::new()
+            } else {
+                resolve(idx, file)
+            }
+        })
+        .collect()
+}
+
+enum SliceTarget {
+    File(SharedFd, u64, usize),
+    Pad(usize),
+}
+
 /// Bridges `BlockCache` byte operations onto `OpenFiles` using `FilePieceMap`.
 pub struct TorrentDiskIo<'a, F> {
     pub open_files: &'a mut OpenFiles,
@@ -162,7 +192,7 @@ impl<'a, F: FnMut(u64) -> Option<TorrentFileLayout<'a>>> TorrentDiskIo<'a, F> {
         off: u64,
         rem: usize,
         writable: bool,
-    ) -> Result<(SharedFd, u64, usize), EngineError> {
+    ) -> Result<SliceTarget, EngineError> {
         let lay = (self.resolve)(id).ok_or_else(einval)?;
         let (idx, foff) = lay.file_pieces.file_offset(off).ok_or_else(einval)?;
         let sp = lay.file_pieces.byte_span_for_file(idx).ok_or_else(einval)?;
@@ -171,15 +201,19 @@ impl<'a, F: FnMut(u64) -> Option<TorrentFileLayout<'a>>> TorrentDiskIo<'a, F> {
         if take == 0 {
             return Err(einval());
         }
+        let path = lay.paths.get(idx).ok_or_else(einval)?;
+        if is_pad_path(path) {
+            return Ok(SliceTarget::Pad(take));
+        }
         let req = OpenFileRequest {
             root: lay.root,
-            path: lay.paths.get(idx).ok_or_else(einval)?,
+            path,
             writable,
             expected_len,
             preallocation: lay.preallocation,
             profile: lay.profile,
         };
-        Ok((
+        Ok(SliceTarget::File(
             self.open_files.get_or_open(id, idx as u32, req)?,
             foff,
             take,
@@ -195,11 +229,20 @@ impl<'a, F: FnMut(u64) -> Option<TorrentFileLayout<'a>>> BlockStorage for Torren
         mut dst: &mut [u8],
     ) -> Result<(), EngineError> {
         while !dst.is_empty() {
-            let (fd, foff, take) = self.open_slice(id, off, dst.len(), false)?;
-            let (head, tail) = dst.split_at_mut(take);
-            read_at_all(fd.as_file(), head, foff)?;
-            dst = tail;
-            off += take as u64;
+            match self.open_slice(id, off, dst.len(), false)? {
+                SliceTarget::File(fd, foff, take) => {
+                    let (head, tail) = dst.split_at_mut(take);
+                    read_at_all(fd.as_file(), head, foff)?;
+                    dst = tail;
+                    off += take as u64;
+                }
+                SliceTarget::Pad(take) => {
+                    let (head, tail) = dst.split_at_mut(take);
+                    head.fill(0);
+                    dst = tail;
+                    off += take as u64;
+                }
+            }
         }
         Ok(())
     }
@@ -211,8 +254,13 @@ impl<'a, F: FnMut(u64) -> Option<TorrentFileLayout<'a>>> BlockStorage for Torren
         mut src: &[u8],
     ) -> Result<(), EngineError> {
         while !src.is_empty() {
-            let (fd, foff, take) = self.open_slice(id, off, src.len(), true)?;
-            write_at_all(fd.as_file(), src.get(..take).ok_or_else(einval)?, foff)?;
+            let take = match self.open_slice(id, off, src.len(), true)? {
+                SliceTarget::File(fd, foff, take) => {
+                    write_at_all(fd.as_file(), src.get(..take).ok_or_else(einval)?, foff)?;
+                    take
+                }
+                SliceTarget::Pad(take) => take,
+            };
             src = src.get(take..).ok_or_else(einval)?;
             off += take as u64;
         }

@@ -65,11 +65,17 @@ impl HookMode {
     pub fn run(&self, invocation: HookInvocation) -> io::Result<Option<ExitStatus>> {
         match self {
             Self::Exec => {
-                let child = Command::new(invocation.program)
+                let program = invocation.program;
+                let child = Command::new(&program)
                     .env_clear()
                     .envs(invocation.env)
-                    .spawn()?;
-                wait_or_kill(child, HOOK_TIMEOUT).map(Some)
+                    .spawn()
+                    .inspect_err(|err| {
+                        log::warn!("Hook script {program:?} failed to spawn: {err}");
+                    })?;
+                wait_or_kill(child, HOOK_TIMEOUT)
+                    .inspect_err(|err| log::warn!("Hook script {program:?} wait failed: {err}"))
+                    .map(Some)
             }
             Self::DryRun(recorder) => {
                 recorder.record(invocation)?;
@@ -89,11 +95,16 @@ pub(crate) fn wait_or_kill(
     let deadline = Instant::now() + timeout;
     loop {
         if let Some(status) = child.try_wait()? {
+            if !status.success() {
+                log::warn!("Hook script exited with {status}");
+            }
             return Ok(status);
         }
         if Instant::now() >= deadline {
             child.kill()?;
-            return child.wait();
+            let status = child.wait()?;
+            log::warn!("Hook script timed out after {timeout:?} and was killed ({status})");
+            return Ok(status);
         }
         std::thread::sleep(Duration::from_millis(20));
     }

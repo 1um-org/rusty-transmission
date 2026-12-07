@@ -7,7 +7,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, HeaderValue};
 use http::{Request, StatusCode};
-use http_body_util::Full;
+use http_body_util::{BodyExt as _, Full, Limited};
 use hyper_util::rt::TokioIo;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -21,6 +21,7 @@ use crate::rpc::{RpcBind, normalize_url};
 
 const SESSION_ID: &str = "x-transmission-session-id";
 const SESSION_GET: &[u8] = br#"{"jsonrpc":"2.0","method":"session_get","id":1}"#;
+const MAX_PROBE_BODY: usize = 1024 * 1024;
 
 pub(crate) struct Probe {
     pub(crate) target: RpcBind,
@@ -32,6 +33,7 @@ pub(crate) struct Probe {
 pub(crate) struct ProbeResponse {
     pub(crate) status: StatusCode,
     pub(crate) session: Option<HeaderValue>,
+    pub(crate) body: Bytes,
 }
 
 type ProbeRequest = Request<Full<Bytes>>;
@@ -90,7 +92,8 @@ impl Probe {
             .and_then(Value::as_str)
             .unwrap_or_default();
         let normalized = match bind {
-            "" | "0.0.0.0" | "::" | "[::]" => "127.0.0.1",
+            "" | "0.0.0.0" => "127.0.0.1",
+            "::" | "[::]" => "::1",
             text => text
                 .strip_prefix('[')
                 .and_then(|text| text.strip_suffix(']'))
@@ -134,7 +137,13 @@ impl Probe {
             response
         };
         match response.status {
-            StatusCode::OK => Ok(()),
+            StatusCode::OK => {
+                if valid_rpc_envelope(&response.body) {
+                    Ok(())
+                } else {
+                    Err(failure("RPC returned invalid JSON-RPC envelope"))
+                }
+            }
             StatusCode::UNAUTHORIZED if self.authorization.is_none() => Ok(()),
             status => Err(failure(format!("RPC returned HTTP {status}"))),
         }
@@ -160,24 +169,49 @@ pub(crate) async fn exchange<Io: AsyncRead + AsyncWrite + Unpin>(
     stream: Io,
     request: ProbeRequest,
 ) -> Result<ProbeResponse, DaemonError> {
-    let (mut client, mut connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+    let (mut client, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
         .await
         .map_err(probe_error)?;
-    let response = client.send_request(request);
-    tokio::pin!(response);
-    let response = tokio::select! {
+    let work = async {
+        let response = client.send_request(request).await.map_err(probe_error)?;
+        let status = response.status();
+        let session = response.headers().get(SESSION_ID).cloned();
+        let body = if status == StatusCode::OK {
+            Limited::new(response.into_body(), MAX_PROBE_BODY)
+                .collect()
+                .await
+                .map_err(probe_error)?
+                .to_bytes()
+        } else {
+            Bytes::new()
+        };
+        Ok(ProbeResponse {
+            status,
+            session,
+            body,
+        })
+    };
+    tokio::pin!(work);
+    tokio::pin!(connection);
+    tokio::select! {
         biased;
-        response = &mut response => response,
-        result = &mut connection => {
-            result.map_err(probe_error)?;
-            response.await
+        result = &mut work => result,
+        conn = &mut connection => {
+            conn.map_err(probe_error)?;
+            work.await
         }
     }
-    .map_err(probe_error)?;
-    Ok(ProbeResponse {
-        status: response.status(),
-        session: response.headers().get(SESSION_ID).cloned(),
-    })
+}
+
+fn valid_rpc_envelope(body: &[u8]) -> bool {
+    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+        return false;
+    };
+    let tr5_ok = map.get("jsonrpc").and_then(Value::as_str) == Some("2.0")
+        && map.contains_key("result")
+        && !map.contains_key("error");
+    let tr4_ok = map.get("result").and_then(Value::as_str) == Some("success");
+    tr5_ok || tr4_ok
 }
 
 fn credentials(env: &EnvMode) -> Result<Option<HeaderValue>, DaemonError> {

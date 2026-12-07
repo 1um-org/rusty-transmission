@@ -1,8 +1,12 @@
 //! RPC size, depth, batch, and gzip limits.
 
+use std::io::{self, Read as _, Write as _};
+use std::net::TcpStream;
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
-use crate::common::{Daemon, TestResult};
+use crate::common::{Daemon, Endpoint, TestResult};
 use crate::support::magnet;
 
 const MIB: usize = 1024 * 1024;
@@ -31,6 +35,30 @@ fn send(daemon: &Daemon, token: &str, body: &[u8]) -> TestResult<crate::common::
     )
 }
 
+fn send_declared_length(daemon: &Daemon, token: &str, declared: usize) -> TestResult<u16> {
+    let Endpoint::Tcp(addr) = daemon.endpoint else {
+        return Err(io::Error::other("expected TCP endpoint").into());
+    };
+    let mut stream = TcpStream::connect(addr)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    write!(
+        stream,
+        "POST {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {declared}\r\n{}: {token}\r\n\r\n",
+        crate::common::RPC,
+        crate::common::SESSION_ID
+    )?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw)?;
+    let head = std::str::from_utf8(&raw)?;
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .ok_or_else(|| io::Error::other("missing HTTP status"))?
+        .parse::<u16>()?;
+    Ok(status)
+}
+
 #[test]
 fn torrent_add_accepts_48_mib_but_other_methods_stop_at_32() -> TestResult {
     let daemon = Daemon::start("hd-big", &json!({}), false)?;
@@ -43,15 +71,21 @@ fn torrent_add_accepts_48_mib_but_other_methods_stop_at_32() -> TestResult {
         "torrent_add must be accepted at 48 MiB"
     );
     drop(exact);
-    // One byte past the torrent_add allowance is refused (or the connection is cut).
-    let excess = sized("torrent_add", 48 * MIB + 1);
-    let refused = send(&daemon, &token, &excess);
-    assert!(refused.map_or(true, |response| response.status == 413));
-    drop(excess);
+    // One byte past the torrent_add allowance must strictly return 413.
+    let status = send_declared_length(&daemon, &token, 48 * MIB + 1)?;
+    assert_eq!(status, 413, "48 MiB + 1 must strictly return 413");
     let other = sized("session_get", 33 * MIB);
-    let rejected = send(&daemon, &token, &other);
-    // The server may reset the connection while we are still uploading.
-    assert!(rejected.map_or(true, |response| response.status == 413));
+    let rejected = send(&daemon, &token, &other)?;
+    assert_eq!(
+        rejected.status, 413,
+        "non-torrent_add at 33 MiB must strictly return 413"
+    );
+    drop(other);
+    // Liveness check: daemon still serves normal requests after oversized rejections.
+    let ping =
+        json!({"jsonrpc":"2.0","id":1,"method":"session_get","params":{"fields":["version"]}});
+    let alive = daemon.endpoint.call(&token, &ping)?;
+    assert_eq!(alive.status, 200, "daemon must remain alive after 413");
     Ok(())
 }
 
@@ -92,6 +126,12 @@ fn json_depth_over_63_and_batches_over_256_are_rejected() -> TestResult {
     assert_eq!(status, 200, "{body}");
     let (status, body) = post(&daemon, &token, &batch(257))?;
     assert!(body.contains("batch exceeds 256"), "{status} {body}");
+    let many_nodes = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"session_get","params":{{"x":[{}]}}}}"#,
+        vec!["0"; 65_600].join(",")
+    );
+    let (status, body) = post(&daemon, &token, &many_nodes)?;
+    assert!(body.contains("65536 nodes"), "{status} {body}");
     Ok(())
 }
 

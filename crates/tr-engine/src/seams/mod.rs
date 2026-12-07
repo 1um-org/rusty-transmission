@@ -5,7 +5,8 @@ mod hooks;
 mod privacy;
 
 use std::collections::HashMap;
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,6 +19,44 @@ pub use hooks::{HOOK_ENV_KEYS, HOOK_TIMEOUT, HookInvocation, HookMode};
 pub use privacy::{PrivacyProfile, StorageRoots, ValidatedRootPath};
 
 pub const VERSION: &str = "4.1.4 (0)";
+pub const CLIENT_LTEP_NAME: &str = "Transmission 4.1.4";
+
+static URANDOM: Mutex<Option<File>> = Mutex::new(None);
+
+fn fill_from_slot(slot: &mut Option<File>, bytes: &mut [u8]) -> io::Result<()> {
+    if slot.is_none() {
+        *slot = Some(File::open("/dev/urandom")?);
+    }
+    let result = match slot.as_mut() {
+        Some(file) => file.read_exact(bytes),
+        None => Err(io::Error::other("urandom handle unavailable")),
+    };
+    if let Err(err) = result {
+        *slot = None;
+        return Err(err);
+    }
+    Ok(())
+}
+
+pub(super) fn os_fill_bytes(bytes: &mut [u8]) -> io::Result<()> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let mut guard = URANDOM
+        .lock()
+        .map_err(|_| io::Error::other("urandom handle poisoned"))?;
+    fill_from_slot(&mut guard, bytes)
+}
+
+#[cfg(test)]
+fn cached_urandom_fd() -> Option<std::os::fd::RawFd> {
+    use std::os::fd::AsRawFd;
+
+    URANDOM
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(AsRawFd::as_raw_fd))
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct EngineSeams {

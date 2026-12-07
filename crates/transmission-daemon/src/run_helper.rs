@@ -1,16 +1,14 @@
 //! Small async helpers for the daemon drive loop.
 
 use std::future::{Future, pending};
-use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 use log::LevelFilter;
 use tokio::sync::watch;
-use tr_engine::{ConfigLock, Engine, EngineConfig, EngineError, EngineHandle, PrivacyProfile};
+use tr_engine::{ConfigLock, Engine, EngineConfig, EngineError, EngineHandle};
 
 use crate::DaemonError;
-use crate::config_load::open_settings;
 use crate::rpc::BoundRpcServer;
 use crate::watchdir::Watchdir;
 
@@ -104,7 +102,10 @@ pub(super) async fn close_engine(engine: Engine, deadline: Instant) -> ConfigLoc
 
 pub(super) async fn fail_exit(engine: Engine, error: DaemonError, grace: Duration) -> Exit {
     let deadline = Instant::now() + grace;
-    let lock = close_engine(engine, deadline).await;
+    let (report, lock) = engine.close_without_saving(grace).await;
+    if report.timed_out {
+        log::warn!("Session shutdown reached its deadline");
+    }
     Exit {
         result: Err(error),
         lock,
@@ -156,32 +157,6 @@ pub(super) async fn sync_session(
     }
 }
 
-/// A zero-byte `settings.json` is a torn write; boot and reload must not reset to defaults.
-pub(super) fn reject_empty_settings(directory: &Path) -> Result<(), DaemonError> {
-    match std::fs::metadata(directory.join("settings.json")) {
-        Ok(meta) if meta.is_file() && meta.len() == 0 => Err(EngineError::ConfigCorrupt.into()),
-        _ => Ok(()),
-    }
-}
-
-/// Validates that `settings.json` exists and is non-empty off the reactor (no symlinks in strict mode).
-pub(super) async fn prepare_reload_fs(
-    directory: PathBuf,
-    profile: PrivacyProfile,
-) -> Result<(), DaemonError> {
-    BoundRpcServer::run_blocking(move || {
-        let Some(file) = open_settings(&directory, profile, profile.is_strict())? else {
-            return Err(EngineError::ConfigCorrupt.into());
-        };
-        if file.metadata().map_err(EngineError::from)?.len() == 0 {
-            return Err(EngineError::ConfigCorrupt.into());
-        }
-        Ok(())
-    })
-    .await
-    .map_err(EngineError::from)?
-}
-
 /// Opens any configured watch directory off the single-threaded reactor.
 pub(super) async fn open_watchdir(config: EngineConfig) -> Result<Option<Watchdir>, DaemonError> {
     BoundRpcServer::run_blocking(move || Watchdir::from_config(&config).map_err(DaemonError::from))
@@ -191,69 +166,11 @@ pub(super) async fn open_watchdir(config: EngineConfig) -> Result<Option<Watchdi
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::symlink;
     use std::time::Duration;
 
-    use tr_engine::PrivacyProfile;
-
-    use super::{WatchDriver, prepare_reload_fs, reject_empty_settings};
+    use super::WatchDriver;
     use crate::watchdir::Watchdir;
     use crate::watchdir_tests::{COMPAT, Fixture, close};
-
-    #[test]
-    fn sighup_rejects_zero_byte_settings() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = std::env::temp_dir().join(format!("trd-sighup-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        assert!(reject_empty_settings(&dir).is_ok());
-        std::fs::write(dir.join("settings.json"), b"")?;
-        assert!(reject_empty_settings(&dir).is_err());
-        std::fs::write(dir.join("settings.json"), b"{}")?;
-        assert!(reject_empty_settings(&dir).is_ok());
-        std::fs::remove_dir_all(&dir)?;
-        Ok(())
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn reload_fs_prep_rejects_missing_empty_and_symlink()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let dir = std::env::temp_dir().join(format!("trd-reload-fs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)?;
-        assert!(
-            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
-                .await
-                .is_err()
-        );
-        std::fs::write(dir.join("settings.json"), b"")?;
-        assert!(
-            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
-                .await
-                .is_err()
-        );
-        std::fs::remove_file(dir.join("settings.json"))?;
-        let target = dir.join("real.json");
-        std::fs::write(&target, b"{}")?;
-        symlink(&target, dir.join("settings.json"))?;
-        assert!(
-            prepare_reload_fs(dir.clone(), PrivacyProfile::VpnStrict)
-                .await
-                .is_err()
-        );
-        assert!(
-            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
-                .await
-                .is_ok()
-        );
-        std::fs::remove_file(dir.join("settings.json"))?;
-        std::fs::write(dir.join("settings.json"), b"{}")?;
-        assert!(
-            prepare_reload_fs(dir.clone(), PrivacyProfile::UpstreamCompat)
-                .await
-                .is_ok()
-        );
-        std::fs::remove_dir_all(&dir)?;
-        Ok(())
-    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn watch_driver_keeps_single_pinned_scan_across_events_and_trash_toggle()

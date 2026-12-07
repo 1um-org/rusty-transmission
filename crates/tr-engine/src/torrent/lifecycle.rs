@@ -11,7 +11,7 @@ use crate::torrent::queue::{
     QueueCandidate, QueueConfig, TorrentQueue, count_queue_free_slots, is_stalled_for_queue,
 };
 use crate::torrent::state::{
-    Activity, TorrentEntry, VerifyState, is_complete, queue_direction, set_state,
+    Activity, TorrentEntry, VerifyState, is_done, queue_direction, set_state,
 };
 use crate::torrent::verify::{VerifyQueue, VerifyRequest};
 use crate::torrent::{Torrent, TorrentId, TorrentState};
@@ -79,7 +79,7 @@ impl TorrentLifecycle {
         if e.resume.paused.is_none() {
             e.flags.start_when_stable = !p.ctor_paused.unwrap_or(true);
         }
-        if is_complete(&e.torrent) && e.resume.done_date.unwrap_or(0) == 0 {
+        if is_done(&e) && e.resume.done_date.unwrap_or(0) == 0 {
             e.resume.done_date = Some(p.now_unix);
         }
         let (has_meta, auto) = (e.torrent.has_metadata(), e.flags.start_when_stable);
@@ -173,7 +173,7 @@ impl TorrentLifecycle {
             e.flags.verify_state = VerifyState::None;
             let next = if !e.flags.start_when_stable || e.flags.is_deleting {
                 TorrentState::Stopped
-            } else if queue_full(&e.torrent, &cfg, &cands) {
+            } else if queue_full(e, &cfg, &cands) {
                 e.flags.set_is_queued(&mut e.torrent, true);
                 TorrentState::Queued
             } else {
@@ -239,6 +239,6 @@ impl TorrentLifecycle {
         t.values().map(|e| e.to_candidate(c, now)).collect()
     }
 }
-fn queue_full(tor: &Torrent, cfg: &QueueConfig, cands: &[QueueCandidate]) -> bool {
-    count_queue_free_slots(queue_direction(is_complete(tor)), cfg, cands) == 0
+fn queue_full(entry: &TorrentEntry, cfg: &QueueConfig, cands: &[QueueCandidate]) -> bool {
+    count_queue_free_slots(queue_direction(is_done(entry)), cfg, cands) == 0
 }

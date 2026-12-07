@@ -46,6 +46,12 @@ impl Signals {
     }
 }
 
+pub fn set_no_new_privs() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    nix::sys::prctl::set_no_new_privs()?;
+    Ok(())
+}
+
 pub(crate) fn protect_process() -> io::Result<()> {
     #[cfg(target_os = "linux")]
     nix::sys::prctl::set_dumpable(false)?;
@@ -144,5 +150,18 @@ impl Drop for PidFile {
         {
             let _ = fs::remove_file(&self.path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::set_no_new_privs;
+
+    #[test]
+    fn no_new_privs_succeeds() -> std::io::Result<()> {
+        set_no_new_privs()?;
+        #[cfg(target_os = "linux")]
+        assert!(nix::sys::prctl::get_no_new_privs()?);
+        Ok(())
     }
 }

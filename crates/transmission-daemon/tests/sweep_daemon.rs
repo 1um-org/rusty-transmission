@@ -4,9 +4,9 @@
 pub mod common;
 
 use std::fs::{self, File};
-use std::io::{self, BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -84,9 +84,21 @@ fn read_hc(l: &TcpListener) -> TestResult<String> {
     let mut r = BufReader::new(s);
     let mut head = String::new();
     while !head.ends_with("\r\n\r\n") && r.read_line(&mut head)? > 0 {}
-    r.get_mut()
-        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
-    Ok(head.to_ascii_lowercase())
+    let head = head.to_ascii_lowercase();
+    let len = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    r.read_exact(&mut vec![0u8; len])?;
+    let ok = r#"{"arguments":{},"result":"success"}"#;
+    write!(
+        r.get_mut(),
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ok}",
+        ok.len()
+    )?;
+    r.get_mut().flush()?;
+    Ok(head)
 }
 
 #[test]
@@ -255,20 +267,16 @@ fn p1_12_watchdir_transient_retry_and_unlinked_dir_reopen() -> TestResult {
     let d_dir = dir("wd")?;
     let watch = d_dir.0.join("watch");
     fs::create_dir(&watch)?;
+    // Dangling symlink yields ENOENT on stat even when running as root (not root-bypassable).
+    let target = d_dir.0.join("late-drop.magnet");
     let p1 = watch.join("drop.magnet");
-    fs::write(&p1, format!("magnet:?xt=urn:btih:{H1}"))?;
-    let non_root = !nix::unistd::geteuid().is_root();
-    if non_root {
-        fs::set_permissions(&p1, fs::Permissions::from_mode(0o000))?;
-    }
+    symlink(&target, &p1)?;
     let cfg = json!({"watch_dir_enabled":true,"watch_dir":watch,"watch_dir_force_generic":true,"start_added_torrents":false});
     let d = Daemon::start("sw-wd", &cfg, false)?;
     let tok = d.endpoint.session()?;
-    if non_root {
-        nap(1400);
-        assert!(p1.exists());
-        fs::set_permissions(&p1, fs::Permissions::from_mode(0o644))?;
-    }
+    nap(1400);
+    assert!(p1.symlink_metadata().is_ok() && !watch.join("drop.magnet.added").exists());
+    fs::write(&target, format!("magnet:?xt=urn:btih:{H1}"))?;
     wait_until("first magnet", 8, || {
         Ok(watch.join("drop.magnet.added").exists())
     })?;

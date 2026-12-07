@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use http::HeaderMap;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use tr_codec::CodecError;
 
 use super::dns::resolve_cached;
 use super::http_caps::ResponseKind;
@@ -192,7 +193,7 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
             let (stream, _) = listener.accept().await?;
             let mut stream = BufReader::new(stream);
             read_request(&mut stream).await?;
-            let head = "HTTP/1.1 200 OK\r\nContent-Length: 300000\r\n\r\n";
+            let head = "HTTP/1.1 206 Partial Content\r\nContent-Length: 300000\r\n\r\n";
             stream.get_mut().write_all(head.as_bytes()).await
         };
         let policy = SsrfPolicy::new(
@@ -219,7 +220,11 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
         })
         .await?;
         served?;
-        assert!(result.is_err());
+        assert!(matches!(
+            result,
+            Err(EngineError::Codec(CodecError::TooLarge { max }))
+                if max == ResponseKind::Webseed.cap()
+        ));
         assert_eq!(idle.idle_len(), 0);
         Ok(())
     })

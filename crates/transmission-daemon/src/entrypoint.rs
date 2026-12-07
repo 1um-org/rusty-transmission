@@ -19,8 +19,10 @@ use tr_engine::{
 use crate::DaemonError;
 use crate::cli::{Cli, CliError};
 use crate::config_load::{apply_overrides, config_load_with, open_settings, salt_password};
+use crate::rpc::{RpcBind, RpcSettings};
 
 const CONFIG_DIR: &str = "/config";
+const DOWNLOADS_DIR: &str = "/downloads";
 const DAEMON: &str = "transmission-daemon";
 
 /// Prepare the container settings and replace this process with the requested command.
@@ -44,6 +46,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<Infallible, Daemo
                 .collect::<Result<Vec<_>, _>>()?,
         )?;
         prepare_config(directory, &cli, &env, &mut RngMode::Os)?;
+        ensure_download_dirs(Path::new(DOWNLOADS_DIR));
     }
 
     execvp(program, &encoded).map_err(|error| CliError::Io(io::Error::from(error)).into())
@@ -105,7 +108,7 @@ pub(crate) fn prepare_config(
     let lock = acquire_config_lock(directory)?;
     let profile = cli.profile(env)?;
     recover_settings_backup(directory, &lock, profile)?;
-    let (_, (changed, persisted)) =
+    let (loaded, (changed, persisted)) =
         config_load_with(directory, &lock, cli, env, rng, |existing, profile, rng| {
             let mut persisted = existing.clone().unwrap_or_else(|| seed(profile));
             apply_overrides(&mut persisted, env, rng)?;
@@ -113,12 +116,46 @@ pub(crate) fn prepare_config(
             let changed = existing.as_ref() != Some(&persisted);
             Ok((persisted.clone(), (changed, persisted)))
         })?;
+    warn_unauthenticated_rpc(&loaded.rpc);
     if !changed && enforce_mode(directory, profile)? {
         return Ok(());
     }
     let payload = encode_for_disk(persisted, env)?;
     write_settings_atomic(directory, &lock, profile, payload.as_bytes(), true)?;
     Ok(())
+}
+
+pub(crate) fn is_unauthenticated_wildcard(rpc: &RpcSettings) -> bool {
+    let RpcBind::Tcp(addr) = rpc.bind else {
+        return false;
+    };
+    rpc.enabled && !rpc.authentication_required && addr.ip().to_canonical().is_unspecified()
+}
+
+fn warn_unauthenticated_rpc(rpc: &RpcSettings) {
+    if is_unauthenticated_wildcard(rpc)
+        && let RpcBind::Tcp(addr) = rpc.bind
+    {
+        log::warn!(
+            "WARNING: RPC is bound to {addr} with authentication disabled; \
+             set RPC credentials or bind to 127.0.0.1"
+        );
+    }
+}
+
+pub(crate) fn ensure_download_dirs(base: &Path) {
+    if !base.is_dir() || access(base, AccessFlags::W_OK | AccessFlags::X_OK).is_err() {
+        return;
+    }
+    for sub in ["complete", "incomplete"] {
+        let path = base.join(sub);
+        if let Err(error) = std::fs::create_dir_all(&path) {
+            log::warn!(
+                "Could not create download directory {}: {error}",
+                path.display()
+            );
+        }
+    }
 }
 
 /// An unchanged read-only mount can remain active. A symlink with incorrect mode is
@@ -151,7 +188,7 @@ fn seed(profile: PrivacyProfile) -> Map<String, Value> {
     [
         ("rpc_bind_address", Value::from(bind)),
         ("rpc_whitelist_enabled", false.into()),
-        ("rpc_host_whitelist_enabled", false.into()),
+        ("rpc_host_whitelist_enabled", true.into()),
         ("download_dir", "/downloads/complete".into()),
         ("incomplete_dir", "/downloads/incomplete".into()),
         ("incomplete_dir_enabled", true.into()),

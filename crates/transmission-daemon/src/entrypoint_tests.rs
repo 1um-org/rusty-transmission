@@ -15,7 +15,9 @@ use tr_engine::{
 use crate::DaemonError;
 use crate::cli::Cli;
 use crate::config_load::config_load;
-use crate::entrypoint::{command_args, prepare_config, validate_ids};
+use crate::entrypoint::{
+    command_args, ensure_download_dirs, is_unauthenticated_wildcard, prepare_config, validate_ids,
+};
 use crate::rpc::RpcBind;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -24,15 +26,13 @@ struct ConfigDir(PathBuf);
 
 impl ConfigDir {
     fn new(label: &str) -> io::Result<Self> {
-        let time = SystemTime::now()
+        let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(io::Error::other)?;
-        let root = std::env::temp_dir().canonicalize()?;
-        let path = root.join(format!(
-            "tr-entry-{}-{label}-{}",
-            std::process::id(),
-            time.as_nanos()
-        ));
+            .map_err(io::Error::other)?
+            .as_nanos();
+        let path = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-entry-{}-{label}-{nanos}", std::process::id()));
         fs::create_dir(&path)?;
         Ok(Self(path))
     }
@@ -62,12 +62,7 @@ impl Drop for ConfigDir {
 }
 
 fn env(entries: &[(&str, &str)]) -> EnvMode {
-    EnvMode::Fixed(
-        entries
-            .iter()
-            .map(|&(key, value)| (key.into(), value.into()))
-            .collect(),
-    )
+    EnvMode::Fixed(entries.iter().map(|&(k, v)| (k.into(), v.into())).collect())
 }
 
 #[test]
@@ -90,12 +85,10 @@ fn uid_gid_and_exec_arguments() -> TestResult {
         command_args(Path::new("/config"), args(&["echo", "file"])),
         (args(&["echo", "file"]), false)
     );
+    let expected = args(&["transmission-daemon", "-f", "-g", "/config", "--paused"]);
     assert_eq!(
         command_args(Path::new("/config"), args(&["--paused"])),
-        (
-            args(&["transmission-daemon", "-f", "-g", "/config", "--paused"]),
-            true
-        )
+        (expected, true)
     );
     Ok(())
 }
@@ -114,13 +107,19 @@ fn settings_cases_one_and_two_seed_and_mode() -> TestResult {
         directory.prepare(&env)?;
         let saved = directory.read()?;
         assert_eq!(saved.len(), 10);
-        assert_eq!(saved.get("rpc-bind-address"), Some(&json!(bind)));
-        assert_eq!(
-            saved.get("download-dir"),
-            Some(&json!("/downloads/complete"))
-        );
-        assert_eq!(saved.get("peer-port"), Some(&json!(51413)));
+        for (k, v) in [
+            ("rpc-bind-address", json!(bind)),
+            ("rpc-host-whitelist-enabled", json!(true)),
+            ("download-dir", json!("/downloads/complete")),
+            ("peer-port", json!(51413)),
+        ] {
+            assert_eq!(saved.get(k), Some(&v), "{k}");
+        }
         assert_eq!(fs::metadata(directory.settings())?.mode() & 0o777, 0o600);
+        let lock = acquire_config_lock(&directory.0)?;
+        let loaded = config_load(&directory.0, &lock, &Cli::default(), &env)?;
+        assert_eq!(is_unauthenticated_wildcard(&loaded.rpc), bind == "0.0.0.0");
+        drop(lock);
         fs::set_permissions(directory.settings(), fs::Permissions::from_mode(0o644))?;
         let inode = fs::metadata(directory.settings())?.ino();
         directory.prepare(&env)?;
@@ -142,24 +141,19 @@ fn settings_cases_three_four_five_recover_and_sweep() -> TestResult {
         if let Some(prior) = prior {
             fs::write(directory.settings(), prior)?;
         }
-        let inode = fs::metadata(directory.settings())
-            .ok()
-            .map(|meta| meta.ino());
+        let inode = fs::metadata(directory.settings()).ok().map(|m| m.ino());
         let backup = directory.0.join("settings.json.bak");
         let scratch = directory.0.join("settings.json.tmp");
-        fs::write(
-            &backup,
-            if label == "valid" {
-                "{}"
-            } else {
-                r#"{"rpc-port":9843}"#
-            },
-        )?;
+        let bak = if label == "valid" {
+            "{}"
+        } else {
+            r#"{"rpc-port":9843}"#
+        };
+        fs::write(&backup, bak)?;
         fs::write(&scratch, "partial")?;
         directory.prepare(&env(&[]))?;
         assert_eq!(directory.read()?.get("rpc-port"), Some(&json!(9843)));
-        assert!(!backup.exists());
-        assert!(!scratch.exists());
+        assert!(!backup.exists() && !scratch.exists());
         if let Some(inode) = inode {
             assert_eq!(fs::metadata(directory.settings())?.ino(), inode);
         }
@@ -199,8 +193,9 @@ fn settings_case_six_corrupt_has_no_defaults_and_loader_does_not_recover() -> Te
     let backup = directory.0.join("settings.json.bak");
     fs::write(&backup, "{}")?;
     let lock = acquire_config_lock(&directory.0)?;
+    let res = config_load(&directory.0, &lock, &Cli::default(), &env(&[]));
     assert!(matches!(
-        config_load(&directory.0, &lock, &Cli::default(), &env(&[])),
+        res,
         Err(DaemonError::Engine(EngineError::ConfigCorrupt))
     ));
     assert!(backup.exists());
@@ -219,7 +214,7 @@ fn env_typed_aliases_credentials_and_precedence() -> TestResult {
     for (key, value) in [
         ("TR_SETTING_UNKNOWN", "anything"),
         ("TR_SETTING_PEER_PORT", "string"),
-        ("TR_SETTING_PREFERRED_TRANSPORTS", r#""tcp""#),
+        ("TR_SETTING_PREFERRED_TRANSPORTS", r#""udp""#),
         ("TRANSMISSION_RPC_USERNAME", "user"),
     ] {
         assert!(directory.prepare(&env(&[(key, value)])).is_err());
@@ -242,18 +237,16 @@ fn env_typed_aliases_credentials_and_precedence() -> TestResult {
     directory.prepare(&env)?;
     assert_eq!(fs::read(directory.settings())?, first);
     let map = parse_settings(&first)?;
-    assert_eq!(map.get("cache_size_mib"), Some(&json!(12)));
     assert!(!map.contains_key("cache-size-mb"));
-    assert_eq!(
-        map.get("preferred_transports"),
-        Some(&json!(["tcp", "utp"]))
-    );
-    assert_eq!(map.get("proxy_url"), Some(&Value::Null));
-    assert_eq!(map.get("peer_port"), Some(&json!(51413)));
-    assert_eq!(
-        map.get("rpc_authentication_required"),
-        Some(&Value::Bool(true))
-    );
+    for (k, v) in [
+        ("cache_size_mib", json!(12)),
+        ("preferred_transports", json!(["tcp", "utp"])),
+        ("proxy_url", Value::Null),
+        ("peer_port", json!(51413)),
+        ("rpc_authentication_required", Value::Bool(true)),
+    ] {
+        assert_eq!(map.get(k), Some(&v), "{k}");
+    }
     let hash = map
         .get("rpc_password")
         .and_then(Value::as_str)
@@ -261,12 +254,21 @@ fn env_typed_aliases_credentials_and_precedence() -> TestResult {
     assert_eq!(hash.len(), 49);
     assert!(ssha1::verify(hash, "test-password"));
     let lock = acquire_config_lock(&directory.0)?;
-    let cli = Cli::parse(["--port=9010"])?;
-    let loaded = config_load(&directory.0, &lock, &cli, &env)?;
+    let loaded = config_load(&directory.0, &lock, &Cli::parse(["--port=9010"])?, &env)?;
     assert_eq!(loaded.rpc.bind, RpcBind::Tcp("0.0.0.0:9010".parse()?));
-    assert!(loaded.secret_mode);
+    assert!(!is_unauthenticated_wildcard(&loaded.rpc) && loaded.secret_mode);
     assert_eq!(loaded.rpc.username, "name");
     assert!(ssha1::verify(&loaded.rpc.password, "test-password"));
+    Ok(())
+}
+
+#[test]
+fn ensure_download_dirs_creates_subdirs_when_writable() -> TestResult {
+    let base = ConfigDir::new("dl")?;
+    ensure_download_dirs(&base.0);
+    assert!(base.0.join("complete").is_dir() && base.0.join("incomplete").is_dir());
+    ensure_download_dirs(&base.0.join("missing"));
+    assert!(!base.0.join("missing").exists());
     Ok(())
 }
 
@@ -277,21 +279,19 @@ fn strict_wildcard_rpc_requires_auth_or_restricted_acl() -> TestResult {
         ("TR_PRIVACY_PROFILE", "vpn-strict"),
         ("TR_SETTING_RPC_BIND_ADDRESS", "0.0.0.0"),
     ]);
+    let blocked = directory.prepare(&env);
     assert!(matches!(
-        directory.prepare(&env),
+        blocked,
         Err(DaemonError::Engine(EngineError::PrivacyBlocked(_)))
     ));
     assert!(!directory.settings().exists());
-    fs::write(
-        directory.settings(),
-        br#"{"rpc-whitelist-enabled":true,"rpc-whitelist":"127.0.0.1"}"#,
-    )?;
+    let cfg = br#"{"rpc-whitelist-enabled":true,"rpc-whitelist":"127.0.0.1"}"#;
+    fs::write(directory.settings(), cfg)?;
     directory.prepare(&env)?;
     let lock = acquire_config_lock(&directory.0)?;
     let loaded = config_load(&directory.0, &lock, &Cli::default(), &env)?;
     assert_eq!(loaded.rpc.bind, RpcBind::Tcp("0.0.0.0:9091".parse()?));
-    assert!(!loaded.engine.allow_private_fetch);
-    assert!(!loaded.engine.allow_scripts);
+    assert!(!loaded.engine.allow_private_fetch && !loaded.engine.allow_scripts);
     Ok(())
 }
 

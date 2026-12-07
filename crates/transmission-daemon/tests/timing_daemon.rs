@@ -68,7 +68,18 @@ fn watch_settings(watch: &Path) -> Value {
         "start_added_torrents":false,"trash_original_torrent_files":true})
 }
 
-/// Replaces `<watch>/same.torrent` repeatedly; a trashed file must always have been ingested.
+fn wait_fast(what: &str, secs: u64, mut done: impl FnMut() -> TestResult<bool>) -> TestResult {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    while !done()? {
+        if Instant::now() >= deadline {
+            return Err(format!("timed out: {what}").into());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
+/// Replaces `<watch>/same.torrent` while a scan is actively running; never trashed without ingest.
 #[test]
 fn same_name_replacement_is_never_trashed_without_ingest() -> TestResult {
     let watch = Path::new("/tmp")
@@ -82,12 +93,29 @@ fn same_name_replacement_is_never_trashed_without_ingest() -> TestResult {
     let token = daemon.endpoint.session()?;
     let mut expected = Vec::new();
     for round in 0..6u8 {
-        // Write the first version, then immediately replace it before the scan settles.
         let (first, second) = (format!("first-{round}"), format!("second-{round}"));
+        let pads: Vec<_> = (0..16u8)
+            .map(|i| watch.join(format!("pad-{round}-{i:02}.magnet")))
+            .collect();
+        for (i, pad) in pads.iter().enumerate() {
+            let hash = format!("{round:02x}{i:02x}{:036x}", 1u8);
+            fs::write(pad, format!("magnet:?xt=urn:btih:{hash}\n"))?;
+        }
         fs::write(&file, torrent(&first, round)?)?;
-        fs::write(&file, torrent(&second, round.wrapping_add(100))?)?;
+        // Wait until the watcher is actively mid-scan (a sibling pad was just consumed),
+        // then replace `same.torrent` inside the live scan window.
+        wait_fast("watcher mid-scan", 15, || {
+            Ok(pads.iter().any(|p| !p.exists()))
+        })?;
+        let next_bytes = torrent(&second, round.wrapping_add(100))?;
+        if round % 2 == 0 {
+            fs::write(&file, next_bytes)?;
+        } else {
+            let tmp = watch.join(".same.torrent.tmp");
+            fs::write(&tmp, next_bytes)?;
+            fs::rename(&tmp, &file)?;
+        }
         wait_for("file consumed", 15, || Ok(!file.exists()))?;
-        // The file is gone, so the latest content must be in the engine.
         wait_for("replacement ingested", 5, || {
             Ok(names(&daemon, &token)?.contains(&second))
         })?;

@@ -71,11 +71,11 @@ impl StorageRoots {
 
     pub fn validate(&self, path: &Path) -> Result<ValidatedRootPath, EngineError> {
         check_absolute(path)?;
-        if path.starts_with("/config")
-            || self
-                .config_dir
-                .as_ref()
-                .is_some_and(|dir| path.starts_with(dir))
+        let excluded = [Some(Path::new("/config")), self.config_dir.as_deref()];
+        if excluded
+            .into_iter()
+            .flatten()
+            .any(|excl| path.starts_with(excl) || excl.starts_with(path))
         {
             return Err(escape(path));
         }

@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -58,11 +58,48 @@ fn zero_fill_exactly_one_chunk() -> TestResult {
 #[test]
 fn zero_fill_spans_chunks_and_resumes() -> TestResult {
     let temp = Temp::new()?;
-    let file = temp.create("b")?;
-    file.set_len(10)?;
+    let mut file = temp.create("b")?;
+    let sentinel = *b"0123456789";
+    file.write_all(&sentinel)?;
     let length = ZERO_CHUNK as u64 * 2 + 17;
     extend_with_zeroes(&file, length)?;
     assert_eq!(file.metadata()?.len(), length);
+    file.seek(SeekFrom::Start(0))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    assert_eq!(bytes.len(), length as usize);
+    assert_eq!(bytes.get(..sentinel.len()), Some(sentinel.as_slice()));
+    assert!(
+        bytes
+            .get(sentinel.len()..)
+            .is_some_and(|tail| tail.iter().all(|&b| b == 0))
+    );
+    Ok(())
+}
+
+#[test]
+fn preallocation_preserves_nonzero_prefix_sentinel() -> TestResult {
+    let temp = Temp::new()?;
+    let sentinel = *b"PREALLOC-SENTINEL!";
+    let length = 256 * 1024;
+    for (name, policy) in [
+        ("sparse-sentinel", Preallocation::Sparse),
+        ("full-sentinel", Preallocation::Full),
+    ] {
+        let mut file = temp.create(name)?;
+        file.write_all(&sentinel)?;
+        policy.apply(&file, length)?;
+        assert_eq!(file.metadata()?.len(), length);
+        file.seek(SeekFrom::Start(0))?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        assert_eq!(bytes.get(..sentinel.len()), Some(sentinel.as_slice()));
+        assert!(
+            bytes
+                .get(sentinel.len()..)
+                .is_some_and(|tail| tail.iter().all(|&b| b == 0))
+        );
+    }
     Ok(())
 }
 

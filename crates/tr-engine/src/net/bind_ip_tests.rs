@@ -255,3 +255,41 @@ async fn connect_tcp_binds_explicit_ip_and_rejects_unassignable_bind() -> TestRe
     ));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn connect_tcp_canonicalizes_mapped_ipv4_and_udp_mux_keeps_v6_only() -> TestResult {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let mapped: SocketAddr = format!("[::ffff:127.0.0.1]:{port}").parse()?;
+    let v6_only = BindAddresses::parse("", "::1", PrivacyProfile::VpnStrict)?;
+    assert!(matches!(
+        connect_tcp(mapped, Some(v6_only)).await,
+        Err(EngineError::PrivacyBlocked(_))
+    ));
+    let missing_v4 = BindAddresses::parse("203.0.113.254", "", PrivacyProfile::UpstreamCompat)?;
+    let err = connect_tcp(mapped, Some(missing_v4))
+        .await
+        .err()
+        .ok_or("bypassed bind")?;
+    assert!(err.to_string().contains("BindFailed: 203.0.113.254:0:"));
+    let v4_strict = BindAddresses::parse("127.0.0.1", "", PrivacyProfile::VpnStrict)?;
+    let (stream, accepted) = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::try_join!(connect_tcp(mapped, Some(v4_strict)), async {
+            listener.accept().await.map_err(EngineError::from)
+        })
+    })
+    .await??;
+    assert_eq!(stream.local_addr()?.ip(), Ipv4Addr::LOCALHOST);
+    assert_eq!(accepted.1.ip(), Ipv4Addr::LOCALHOST);
+    let v4 = bind_udp(loopback(0), SocketOptions::default())?;
+    let v6 = bind_udp((Ipv6Addr::LOCALHOST, 0).into(), SocketOptions::default())?;
+    let mux = DualUdpSockets::new(Some(v4), Some(v6), FamilyPolicy::V6Only, UdpMode::Kernel);
+    assert!(mux.local_addr(IpFamily::V4)?.is_none() && mux.local_addr(IpFamily::V6)?.is_some());
+    let bound = DualUdpSockets::bind(v6_only, 0, SocketOptions::default(), UdpMode::Kernel)?;
+    assert!(bound.local_addr(IpFamily::V4)?.is_none());
+    assert_eq!(
+        bound.local_addr(IpFamily::V6)?.map(|addr| addr.ip()),
+        Some(IpAddr::V6(Ipv6Addr::LOCALHOST))
+    );
+    Ok(())
+}

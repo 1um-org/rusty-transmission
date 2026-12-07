@@ -169,30 +169,34 @@ fn cli_tests_control_flags_and_longest_short_args() -> TestResult {
     let shortest = Cli::parse(["-e=file", "-er", "-gsr1.2", "-SEQ", "-g/config"])?;
     assert_eq!(shortest.logfile, Some(PathBuf::from("file")));
     assert_eq!(shortest.config_dir, Some(PathBuf::from("/config")));
-    let (settings, _) = shortest.merged_settings(Map::new(), [], Path::new("/downloads"))?;
-    assert_eq!(settings.get("encryption"), Some(&json!("required")));
-    assert_eq!(settings.get("ratio_limit"), Some(&json!(1.2)));
-    assert_eq!(settings.get("sequential_download"), Some(&json!(false)));
+    let (s, _) = shortest.merged_settings(Map::new(), [], Path::new("/downloads"))?;
     assert_eq!(
-        usage().lines().filter(|line| line.contains("--")).count(),
-        52
+        (
+            s.get("encryption"),
+            s.get("ratio_limit"),
+            s.get("sequential_download")
+        ),
+        (
+            Some(&json!("required")),
+            Some(&json!(1.2)),
+            Some(&json!(false))
+        )
     );
+    assert_eq!(usage().lines().filter(|l| l.contains("--")).count(), 52);
     Ok(())
 }
 
 #[test]
 fn cli_tests_positional_and_invalid_flags_are_errors() {
     for arg in ["file.torrent", "--unknown", "--foreground=yes", "--"] {
-        assert!(matches!(Cli::parse([arg]), Err(CliError::Unexpected(found)) if found == arg));
+        assert!(matches!(Cli::parse([arg]), Err(CliError::Unexpected(f)) if f == arg));
     }
     assert!(matches!(
         Cli::parse(["--port", "-f"]),
         Err(CliError::Missing("port"))
     ));
-    assert!(matches!(
-        Cli::parse(["--allow-private-fetch=maybe"]),
-        Err(CliError::Invalid("allow-private-fetch"))
-    ));
+    let bad = Cli::parse(["--allow-private-fetch=maybe"]);
+    assert!(matches!(bad, Err(CliError::Invalid("allow-private-fetch"))));
 }
 
 #[test]
@@ -201,8 +205,7 @@ fn cli_tests_privacy_flags_and_profile_precedence() -> TestResult {
     let defaults = Cli::default();
     let strict = defaults.profile(&env)?;
     assert_eq!(strict, PrivacyProfile::VpnStrict);
-    assert!(!defaults.effective_private_fetch(strict));
-    assert!(!defaults.effective_scripts(strict));
+    assert!(!defaults.effective_private_fetch(strict) && !defaults.effective_scripts(strict));
     let cli = Cli::parse([
         "--privacy-profile",
         "upstream-compat",
@@ -212,8 +215,7 @@ fn cli_tests_privacy_flags_and_profile_precedence() -> TestResult {
     ])?;
     let compat = cli.profile(&env)?;
     assert_eq!(compat, PrivacyProfile::UpstreamCompat);
-    assert!(!cli.effective_private_fetch(compat));
-    assert!(cli.allow_any_fetch_target);
+    assert!(!cli.effective_private_fetch(compat) && cli.allow_any_fetch_target);
     assert!(cli.effective_scripts(compat));
     Ok(())
 }
@@ -239,18 +241,25 @@ fn cli_tests_schema_union_and_layer_precedence() -> TestResult {
         r#"{"rpc-port":9094,"rpc-password":"disk","cache-size-mb":8,"proxy_url":"http://proxy.test"}"#,
     )?;
     let merged = settings(&["-p9096", "--utp", "--password=cli"], file, &env)?;
-    assert_eq!(merged.get("rpc_port"), Some(&json!(9096)));
     assert!(!merged.contains_key("rpc-port"));
-    assert_eq!(
-        merged.get("preferred_transports"),
-        Some(&json!(["utp", "tcp"]))
-    );
-    assert_eq!(merged.get("rpc_password"), Some(&json!("cli")));
-    assert_eq!(merged.get("cache_size_mib"), Some(&json!(8)));
-    assert_eq!(merged.get("proxy_url"), Some(&Value::Null));
-    assert_eq!(merged.get("message_level"), Some(&json!(4)));
+    for (k, v) in [
+        ("rpc_port", json!(9096)),
+        ("preferred_transports", json!(["utp", "tcp"])),
+        ("rpc_password", json!("cli")),
+        ("cache_size_mib", json!(8)),
+        ("proxy_url", Value::Null),
+        ("message_level", json!(4)),
+    ] {
+        assert_eq!(merged.get(k), Some(&v), "{k}");
+    }
+    let single = settings(
+        &[],
+        Map::new(),
+        &[("TR_SETTING_PREFERRED_TRANSPORTS", "\"tcp\"")],
+    )?;
+    assert_eq!(single.get("preferred_transports"), Some(&json!(["tcp"])));
     for env in [
-        ("TR_SETTING_PREFERRED_TRANSPORTS", "\"tcp\""),
+        ("TR_SETTING_PREFERRED_TRANSPORTS", "\"udp\""),
         ("TR_SETTING_UNKNOWN", "1"),
     ] {
         assert!(matches!(

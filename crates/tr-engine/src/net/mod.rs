@@ -23,6 +23,8 @@ mod http_pool_tests;
 #[cfg(test)]
 mod http_tls_tests;
 #[cfg(test)]
+mod net_privacy_tests;
+#[cfg(test)]
 mod net_ssrf_tests;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};

@@ -216,7 +216,7 @@ impl lifecycle::TorrentLifecycle {
                 && e.flags.verify_state == state::VerifyState::None
             {
                 let item = (self.queue.get_pos(e.torrent.id), e.torrent.id);
-                if state::is_complete(&e.torrent) {
+                if state::is_done(e) {
                     up_q.push(item);
                 } else {
                     down_q.push(item);

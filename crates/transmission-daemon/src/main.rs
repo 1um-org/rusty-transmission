@@ -4,10 +4,11 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use tr_engine::{EnvMode, LogRing, VERSION};
+use tr_engine::{EngineError, EnvMode, LogRing, VERSION};
 use transmission_daemon::DaemonError;
 use transmission_daemon::cli::{Cli, CliError, Mode, usage};
 use transmission_daemon::run::{DaemonApp, run_healthcheck};
+use transmission_daemon::signals;
 
 fn main() -> ExitCode {
     match run() {
@@ -20,6 +21,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), DaemonError> {
+    signals::set_no_new_privs().map_err(EngineError::from)?;
     let mut args = std::env::args_os().skip(1).peekable();
     if args.next_if(|arg| arg == "entrypoint").is_some() {
         let ring = LogRing::default();

@@ -15,6 +15,8 @@ pub mod tracker_udp;
 pub mod upnp;
 
 #[cfg(test)]
+mod dht_bootstrap_tests;
+#[cfg(test)]
 mod dht_tests;
 #[cfg(test)]
 mod lpd_portmap_tests;

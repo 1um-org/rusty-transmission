@@ -1,6 +1,6 @@
 //! RPC accept-time and pre-auth gating.
 
-use std::io::{Read as _, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::net::TcpStream;
 use std::time::Duration;
 
@@ -39,11 +39,10 @@ fn acl_denied_peer_gets_no_service() -> TestResult {
         false,
     )?;
     for method in ["OPTIONS", "POST"] {
-        let result = daemon.endpoint.request(method, RPC, "localhost", &[], b"");
-        assert!(
-            result.map_or(true, |response| response.status == 403),
-            "{method}"
-        );
+        let response = daemon
+            .endpoint
+            .request(method, RPC, "localhost", &[], b"")?;
+        assert_eq!(response.status, 403, "{method}");
     }
     Ok(())
 }
@@ -56,13 +55,29 @@ fn per_ip_connection_cap_is_enforced_at_accept() -> TestResult {
     for _ in 0..8 {
         held.push(TcpStream::connect(addr)?);
     }
-    let mut ninth = TcpStream::connect(addr)?;
-    ninth.set_read_timeout(Some(Duration::from_secs(3)))?;
-    let _ = ninth.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    // Loopback is exempt from the per-IP cap of 8, so a 9th request still succeeds.
+    assert!(
+        daemon.endpoint.session().is_ok(),
+        "loopback must be exempt from per-IP cap"
+    );
+    // Holding all 64 global slots blocks the 65th connection at accept.
+    for _ in 8..64 {
+        held.push(TcpStream::connect(addr)?);
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    let mut extra = TcpStream::connect(addr)?;
+    extra.set_read_timeout(Some(Duration::from_millis(500)))?;
+    extra.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
     let mut buffer = Vec::new();
-    let read = ninth.read_to_end(&mut buffer);
-    assert!(buffer.is_empty(), "ninth connection must not be served");
-    assert!(read.is_ok() || read.is_err());
+    let read = extra.read_to_end(&mut buffer);
+    assert!(buffer.is_empty(), "65th connection must not be served");
+    assert!(
+        matches!(
+            read,
+            Err(ref e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+        ),
+        "expected read timeout while at global cap, got {read:?}"
+    );
     drop(held);
     wait_until("capacity returns after release", 8, || {
         Ok(daemon.endpoint.session().is_ok())

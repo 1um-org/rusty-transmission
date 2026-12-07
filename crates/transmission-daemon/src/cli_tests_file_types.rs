@@ -75,3 +75,30 @@ fn wrong_typed_warnings_never_contain_values() -> TestResult {
     assert_eq!(merged.get("rpc_password"), Some(&json!("")));
     Ok(())
 }
+
+#[test]
+fn dual_type_settings_and_rpc_socket_mode() -> TestResult {
+    let raw = r#"{"umask":18,"rpc-socket-mode":488,"preallocation":"fast","message-level":"warn",
+        "torrent-added-verify-mode":1,"peer-socket-tos":32,"preferred_transports":"utp"}"#;
+    let dual = tr_codec::json::state_files::parse_settings(raw.as_bytes())?;
+    let (merged, warnings) =
+        Cli::default().merged_settings(dual, [], Path::new("/home/test/Downloads"))?;
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for (k, v) in [
+        ("umask", json!("022")),
+        ("rpc_socket_mode", json!("0750")),
+        ("preallocation", json!(1)),
+        ("message_level", json!(3)),
+        ("torrent_added_verify_mode", json!("full")),
+        ("peer_socket_diffserv", json!("32")),
+        ("preferred_transports", json!(["utp"])),
+    ] {
+        assert_eq!(merged.get(k), Some(&v), "{k}");
+    }
+    let rpc_num = crate::rpc::RpcSettings::from_settings(
+        &Map::from_iter([("rpc_socket_mode".into(), json!(0o750))]),
+        tr_engine::PrivacyProfile::UpstreamCompat,
+    )?;
+    assert_eq!(rpc_num.socket_mode, 0o750);
+    Ok(())
+}

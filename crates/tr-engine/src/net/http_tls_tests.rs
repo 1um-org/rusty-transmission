@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
@@ -40,6 +40,15 @@ IQCSvS5LDsF1Jt2E9hbUojY0VaKmcE0VmLsH4VixmNtbEQ==
 
 struct TempDir(PathBuf);
 
+impl TempDir {
+    fn new(tag: &str) -> Result<Self, Box<dyn Error>> {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let path = std::env::temp_dir().join(format!("{tag}-{}-{stamp}", std::process::id()));
+        fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -68,39 +77,70 @@ fn client(policy: &SsrfPolicy) -> HttpClient<'_> {
     }
 }
 
+fn fixed_env(pairs: &[(&str, &OsStr)]) -> EnvMode {
+    let entries = pairs
+        .iter()
+        .map(|&(k, v)| (OsString::from(k), v.to_os_string()));
+    EnvMode::Fixed(entries.collect())
+}
+
 #[test]
 fn ca_bundle_loading_and_cpu_probe_fail_closed() -> TestResult {
     #[cfg(target_arch = "aarch64")]
     {
-        let mask = EnvMode::Fixed([("TR_MASK_ARM64_CRYPTO".into(), "1".into())].into());
+        let mask = fixed_env(&[("TR_MASK_ARM64_CRYPTO", OsStr::new("1"))]);
         assert!(matches!(
             SharedTlsConfig::from_env(&mask),
             Err(EngineError::TlsCpuFloor)
         ));
     }
     require_cpu_floor(&empty_env())?;
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let path = std::env::temp_dir().join(format!("tr-b2-{}-{stamp}", std::process::id()));
-    fs::create_dir(&path)?;
-    let temp = TempDir(path);
+    let temp = TempDir::new("tr-b2")?;
     let cert = temp.0.join("fixture.pem");
-    let env = EnvMode::Fixed(
-        [(
-            OsString::from("CURL_CA_BUNDLE"),
-            cert.clone().into_os_string(),
-        )]
-        .into(),
-    );
-    assert!(
-        matches!(SharedTlsConfig::from_env(&env), Err(EngineError::Io(error)) if error.kind() == ErrorKind::NotFound)
-    );
+    let env = fixed_env(&[("CURL_CA_BUNDLE", cert.as_os_str())]);
+    assert!(matches!(
+        SharedTlsConfig::from_env(&env),
+        Err(EngineError::Io(e)) if e.kind() == ErrorKind::NotFound
+    ));
     fs::write(&cert, "invalid")?;
-    assert!(
-        matches!(SharedTlsConfig::from_env(&env), Err(EngineError::Io(error)) if error.kind() == ErrorKind::InvalidData)
-    );
+    assert!(matches!(
+        SharedTlsConfig::from_env(&env),
+        Err(EngineError::Io(e)) if e.kind() == ErrorKind::InvalidData
+    ));
     fs::write(&cert, TEST_CA)?;
     assert_eq!(load_roots(&cert)?.len(), 1);
     SharedTlsConfig::from_env(&env)?;
+    Ok(())
+}
+
+#[test]
+fn ssl_cert_file_fallback_and_malformed_cert_survival() -> TestResult {
+    let temp = TempDir::new("tr-f20")?;
+    let (good, mixed) = (temp.0.join("good.pem"), temp.0.join("mixed.pem"));
+    let (only_bad, missing) = (temp.0.join("bad.pem"), temp.0.join("missing.pem"));
+    let bad_der = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    let bad_pem = "-----BEGIN CERTIFICATE-----\n!!!bad!!!\n-----END CERTIFICATE-----\n";
+    fs::write(&good, TEST_CA)?;
+    fs::write(&mixed, format!("{bad_der}{bad_pem}{TEST_CA}"))?;
+    fs::write(&only_bad, bad_der)?;
+    assert_eq!(load_roots(&mixed)?.len(), 1);
+    assert!(matches!(
+        load_roots(&only_bad),
+        Err(EngineError::Io(e)) if e.kind() == ErrorKind::InvalidData
+    ));
+    let (g, m, miss) = (good.as_os_str(), mixed.as_os_str(), missing.as_os_str());
+    for env in [
+        fixed_env(&[("SSL_CERT_FILE", m)]),
+        fixed_env(&[("CURL_CA_BUNDLE", OsStr::new("")), ("SSL_CERT_FILE", m)]),
+        fixed_env(&[("CURL_CA_BUNDLE", g), ("SSL_CERT_FILE", miss)]),
+    ] {
+        SharedTlsConfig::from_env(&env)?;
+    }
+    let curl_missing = fixed_env(&[("CURL_CA_BUNDLE", miss), ("SSL_CERT_FILE", g)]);
+    assert!(matches!(
+        SharedTlsConfig::from_env(&curl_missing),
+        Err(EngineError::Io(e)) if e.kind() == ErrorKind::NotFound
+    ));
     Ok(())
 }
 
@@ -206,6 +246,8 @@ fn loopback_fetch_keeps_range_and_drops_credentials_on_redirect() -> TestResult 
             let first = request_text(&mut stream).await?;
             assert!(first.starts_with("get /begin http/1.1\r\n"));
             assert!(first.contains("range: bytes=1-3\r\n"));
+            assert!(first.contains("user-agent: transmission/4.1.4\r\n"));
+            assert!(first.contains("accept: */*\r\n"));
             assert!(first.contains("authorization: basic fixture\r\n"));
             assert!(first.contains("cookie: fromjar=yes\r\n"));
             assert!(!first.contains("referer:"));
@@ -215,6 +257,8 @@ fn loopback_fetch_keeps_range_and_drops_credentials_on_redirect() -> TestResult 
             let second = request_text(&mut stream).await?;
             assert!(second.starts_with("get /next http/1.1\r\n"));
             assert!(second.contains("range: bytes=1-3\r\n"));
+            assert!(second.contains("user-agent: transmission/4.1.4\r\n"));
+            assert!(second.contains("accept: */*\r\n"));
             for field in ["authorization:", "cookie:", "referer:"] {
                 assert!(!second.contains(field), "{field}");
             }

@@ -17,9 +17,10 @@ use tr_engine::{ClockMode, RngMode};
 
 use crate::DaemonError;
 use crate::rpc::codec::{self, HttpResponse};
-use crate::rpc::dispatch;
 use crate::rpc::gate::{Gate, RequestPeer};
-use crate::rpc::{AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, validate_unix_path};
+use crate::rpc::{
+    AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, dispatch, validate_unix_path,
+};
 
 mod bind;
 #[cfg(test)]
@@ -63,19 +64,25 @@ impl RpcServer {
             tokio::runtime::Handle::try_current()
                 .map_err(|_| bind_failed("RPC bind requires an entered Tokio runtime"))?;
         }
-        let listener = self
-            .settings
-            .enabled
+        let enabled = self.settings.enabled;
+        let listener = enabled
             .then(|| Listener::bind(&self.settings.bind, self.settings.socket_mode))
             .transpose()?;
         let gate = Gate::new(&self.settings, ClockMode::System, RngMode::Os)?;
+        let (methods, shutdown) = (self.methods, self.shutdown);
         Ok(BoundRpcServer {
             listener,
             gate,
-            methods: self.methods,
-            shutdown: self.shutdown,
+            methods,
+            shutdown,
         })
     }
+}
+
+/// Canonical peer IP subject to `PER_IP_LIMIT`; loopback peers are exempt.
+pub(super) fn tracked_ip(ip: IpAddr) -> Option<IpAddr> {
+    let ip = ip.to_canonical();
+    (!ip.is_loopback()).then_some(ip)
 }
 
 /// Drop one connection from `ip`'s count, forgetting the entry at zero.
@@ -138,8 +145,7 @@ impl BoundRpcServer {
             wait_for_shutdown(&mut self.shutdown).await;
             return Ok(());
         };
-        let mut connections: JoinSet<Option<IpAddr>> = JoinSet::new();
-        let mut per_ip: BTreeMap<IpAddr, usize> = BTreeMap::new();
+        let (mut connections, mut per_ip) = (JoinSet::<Option<IpAddr>>::new(), BTreeMap::new());
         while !*self.shutdown.borrow() {
             tokio::select! {
                 biased;
@@ -160,7 +166,7 @@ impl BoundRpcServer {
                         Err(error) => return Err(DaemonError::BindFailed(error)),
                     };
                     let ip = match &accepted {
-                        Accepted::Tcp(_, addr) => Some(addr.ip().to_canonical()),
+                        Accepted::Tcp(_, addr) => tracked_ip(addr.ip()),
                         Accepted::Unix(_) => None,
                     };
                     if let Some(ip) = ip {
@@ -170,9 +176,7 @@ impl BoundRpcServer {
                         }
                         per_ip.insert(ip, count.saturating_add(1));
                     }
-                    let gate = self.gate.clone();
-                    let methods = self.methods.clone();
-                    let shutdown = self.shutdown.clone();
+                    let (gate, methods, shutdown) = (self.gate.clone(), self.methods.clone(), self.shutdown.clone());
                     connections.spawn(async move {
                         match accepted {
                             Accepted::Tcp(stream, addr) => serve(stream, RequestPeer::Tcp(addr.ip()), gate, methods, shutdown).await,
@@ -276,11 +280,9 @@ async fn serve_request(
         let body = codec::read_body_capped(request.into_body(), codec::TORRENT_ADD_LIMIT).await;
         match body {
             Ok(body) => {
-                let session = gate
-                    .session_id()
-                    .ok()
-                    .and_then(|value| value.to_str().ok().map(str::to_owned));
-                dispatch::dispatch(methods, &body, gzip, session.as_deref()).await
+                let id = gate.session_id().ok();
+                let session = id.as_ref().and_then(|v| v.to_str().ok());
+                dispatch::dispatch(methods, &body, gzip, session).await
             }
             Err(status) => codec::empty(status),
         }

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::fs;
+use std::io;
 use std::path::{Component, Path};
 
 use tr_codec::crypto::Xoshiro256;
@@ -22,7 +22,7 @@ impl RngMode {
             return Ok(());
         }
         match self {
-            Self::Os => File::open("/dev/urandom")?.read_exact(bytes),
+            Self::Os => super::os_fill_bytes(bytes),
             Self::Seeded(seed) => {
                 let mut rng = Xoshiro256::from_seed(*seed);
                 *seed = rng.next_u64();

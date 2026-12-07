@@ -10,8 +10,8 @@ use tr_engine::{acquire_config_lock, recover_settings_backup};
 
 use crate::DaemonError;
 use crate::cli::Cli;
-use crate::config_load::{LoadedConfig, config_load};
-use crate::rpc::{AntiBruteForce, BoundRpcServer, MethodCtx, RpcServer, RpcShutdown};
+use crate::config_load::{LoadedConfig, load_with_policy};
+use crate::rpc::{AntiBruteForce, BoundRpcServer, MethodCtx, RpcBind, RpcServer, RpcShutdown};
 use crate::signals::{self, PidFile, SignalEvent, Signals};
 use crate::watchdir::Watchdir;
 
@@ -19,10 +19,12 @@ use crate::watchdir::Watchdir;
 mod run_helper;
 #[path = "run_logging.rs"]
 mod run_logging;
+#[path = "run_reload.rs"]
+mod run_reload;
 
 use run_helper::{
-    Exit, ReloadFuture, Reloaded, WatchDriver, boot_load_torrents, close_engine, fail_exit,
-    open_watchdir, optional, prepare_reload_fs, reject_empty_settings, start_paused, sync_session,
+    Exit, ReloadFuture, WatchDriver, boot_load_torrents, close_engine, fail_exit, optional,
+    start_paused, sync_session,
 };
 
 #[cfg(test)]
@@ -138,6 +140,7 @@ impl DaemonApp {
         let mut events_open = true;
         let mut tick = tokio::time::interval(LOG_INTERVAL);
         let abf = server.anti_brute_force_handle();
+        let live_bind = server.local_bind();
         let rpc = server.run();
         tokio::pin!(rpc);
         let mut reload: Option<ReloadFuture<'_>> = None;
@@ -149,7 +152,7 @@ impl DaemonApp {
                 event = signals.next() => match event {
                     SignalEvent::Stop => break DriveExit::Stop(Ok(())),
                     SignalEvent::Reload if reload.is_none() => {
-                        reload = Some(self.start_reload(&engine, &abf, logs));
+                        reload = Some(self.start_reload(&engine, &abf, live_bind.clone(), logs));
                     }
                     SignalEvent::Reload => reload_pending = true,
                 },
@@ -184,7 +187,7 @@ impl DaemonApp {
                     }
                     logs.flush();
                     if std::mem::take(&mut reload_pending) {
-                        reload = Some(self.start_reload(&engine, &abf, logs));
+                        reload = Some(self.start_reload(&engine, &abf, live_bind.clone(), logs));
                     }
                 }
                 _ = tick.tick() => logs.flush(),
@@ -221,28 +224,16 @@ impl DaemonApp {
         &'a self,
         engine: &'a Engine,
         abf: &'a AntiBruteForce,
+        live_bind: Option<RpcBind>,
         logs: &mut LogOutput,
     ) -> ReloadFuture<'a> {
         logs.reopen(self.cli.logfile.as_deref());
         log::info!("Reloading settings");
         logs.flush();
         signals::notify(&self.env, "RELOADING=1\nSTATUS=Reloading settings");
-        Box::pin(self.reload(engine, abf))
-    }
-
-    async fn reload(&self, engine: &Engine, abf: &AntiBruteForce) -> Result<Reloaded, DaemonError> {
-        let directory = self.cli.config_path(&self.env);
-        let profile = self.cli.profile(&self.env)?;
-        recover_settings_backup(&directory, engine.config_lock(), profile)?;
-        prepare_reload_fs(directory.clone(), profile).await?;
-        let loaded = config_load(&directory, engine.config_lock(), &self.cli, &self.env)?;
-        loaded.warnings.iter().for_each(|line| log::warn!("{line}"));
-        let watcher = open_watchdir(loaded.engine.clone()).await?;
-        let level = log_level(&loaded.engine);
-        engine.handle().reload(loaded.engine.clone()).await?;
-        abf.apply(&loaded.rpc);
-        signals::apply_umask(&loaded.engine);
-        Ok((level, watcher))
+        Box::pin(run_reload::reload(
+            &self.cli, &self.env, engine, abf, live_bind,
+        ))
     }
 }
 
@@ -263,8 +254,7 @@ pub(crate) fn prepare(cli: &Cli, env: &EnvMode) -> Result<(LoadedConfig, ConfigL
     fs::create_dir_all(&directory).map_err(EngineError::from)?;
     let lock = acquire_config_lock(&directory)?;
     recover_settings_backup(&directory, &lock, profile)?;
-    reject_empty_settings(&directory)?;
-    let loaded = config_load(&directory, &lock, cli, env)?;
+    let loaded = load_with_policy(&directory, &lock, cli, env, true)?;
     if loaded.secret_mode {
         crate::entrypoint::enforce_mode(&directory, profile)?;
     }

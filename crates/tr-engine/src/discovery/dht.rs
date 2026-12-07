@@ -15,15 +15,12 @@ use super::dht_table::Routing;
 use super::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
-use crate::net::IpFamily;
-use crate::net::dns;
-use crate::net::udp_mux::UdpTx;
+use crate::net::{IpFamily, dns, udp_mux::UdpTx};
 use crate::seams::{ClockMode, EngineSeams};
 use crate::spawner::{DnsProcPool, ReactorTasks};
 
 pub const DHT_COMMAND_CAPACITY: usize = 256;
 const MAX_DATAGRAM: usize = 4096;
-const DEFAULT_BOOTSTRAP: &str = "dht.transmissionbt.com";
 
 pub struct DhtConfig {
     /// Relative to `state_dir`. An empty path disables file-based bootstrap.
@@ -85,22 +82,21 @@ impl DhtHandle {
                 if krpc.allows(addr) && !nodes.contains(&addr) && nodes.len() < MAX_NODES * 2 {
                     nodes.push(addr);
                 }
-            } else {
-                match dns::submit_lookup(dns, &host, port, enabled.v6) {
-                    Ok(reply) => pending_dns.push(reply),
-                    Err(error) => {
-                        log::debug!("DHT bootstrap DNS lookup skipped for {host}: {error}");
-                    }
-                }
+            } else if let Ok(reply) = dns::submit_lookup(dns, &host, port, enabled.v6)
+                .inspect_err(|e| log::debug!("DHT bootstrap DNS lookup skipped for {host}: {e}"))
+            {
+                pending_dns.push(reply);
             }
         }
-        let routing = Routing::new(identity.id, cfg.max_nodes);
         let (tx, rx) = mpsc::channel(DHT_COMMAND_CAPACITY);
+        let routing = Routing::new(identity.id, cfg.max_nodes);
         let actor = Actor {
             identity,
             krpc,
             routing,
             clock: seams.clock.clone(),
+            enabled,
+            seeds: nodes.clone(),
         };
         tasks
             .spawn(actor.run(rx, nodes.into(), pending_dns))
@@ -159,7 +155,7 @@ impl DhtHandle {
 }
 
 impl DhtConfig {
-    pub const DEFAULT_BOOTSTRAP: &str = DEFAULT_BOOTSTRAP;
+    pub const DEFAULT_BOOTSTRAP: &str = "dht.transmissionbt.com";
 }
 
 struct Actor {
@@ -167,9 +163,21 @@ struct Actor {
     krpc: Krpc,
     routing: Routing,
     clock: ClockMode,
+    enabled: KrpcWant,
+    seeds: Vec<SocketAddr>,
 }
 
 impl Actor {
+    fn family_ready(&self, family: IpFamily, now: i64) -> bool {
+        let on = (family == IpFamily::V4 && self.enabled.v4)
+            || (family == IpFamily::V6 && self.enabled.v6);
+        !on || self.routing.table(family).ready(now)
+    }
+
+    fn ready(&self, now: i64) -> bool {
+        self.family_ready(IpFamily::V4, now) && self.family_ready(IpFamily::V6, now)
+    }
+
     async fn run(
         mut self,
         mut commands: mpsc::Receiver<DhtCmd>,
@@ -206,23 +214,31 @@ impl Actor {
                 resolved = next_dns(&mut pending_dns), if !pending_dns.is_empty() => {
                     if let Some(Ok(addresses)) = resolved {
                         for addr in addresses.into_iter().take(MAX_NODES) {
-                            if bootstrap.len() >= MAX_NODES * 2 {
-                                break;
-                            }
-                            if self.krpc.allows(addr) && !bootstrap.contains(&addr) {
-                                bootstrap.push_back(addr);
+                            if self.krpc.allows(addr) {
+                                if self.seeds.len() < MAX_NODES * 2 && !self.seeds.contains(&addr) {
+                                    self.seeds.push(addr);
+                                }
+                                if bootstrap.len() < MAX_NODES * 2 && !bootstrap.contains(&addr) {
+                                    bootstrap.push_back(addr);
+                                }
                             }
                         }
                     }
                 }
                 _ = sleep_until(next_bootstrap), if !bootstrap.is_empty() => {
                     let now = self.clock.now_unix();
-                    if self.routing.table(IpFamily::V4).ready(now) && self.routing.table(IpFamily::V6).ready(now) {
+                    if self.ready(now) {
                         bootstrap.clear();
-                    } else if let Some(addr) = bootstrap.pop_front() {
-                        self.krpc.probe(addr, now);
-                        bootstrapped += 1;
-                        next_bootstrap = Instant::now() + Duration::from_secs(bootstrap_delay(bootstrapped));
+                    } else {
+                        while let Some(addr) = bootstrap.pop_front() {
+                            if !self.family_ready(IpFamily::of(addr.ip()), now) {
+                                self.krpc.probe(addr, now);
+                                bootstrapped += 1;
+                                next_bootstrap = Instant::now()
+                                    + Duration::from_secs(bootstrap_delay(bootstrapped));
+                                break;
+                            }
+                        }
                     }
                 }
                 _ = requests.tick() => self.krpc.tick(self.clock.now_unix(), &mut self.routing),
@@ -232,6 +248,17 @@ impl Actor {
                     for family in [IpFamily::V4, IpFamily::V6] {
                         for addr in self.routing.refresh_targets(family, now) {
                             self.krpc.refresh(addr, now);
+                        }
+                    }
+                    if !self.ready(now) && bootstrap.is_empty() {
+                        for &addr in &self.seeds {
+                            if !self.family_ready(IpFamily::of(addr.ip()), now) {
+                                bootstrap.push_back(addr);
+                            }
+                        }
+                        if !bootstrap.is_empty() {
+                            bootstrapped = 0;
+                            next_bootstrap = Instant::now();
                         }
                     }
                 }

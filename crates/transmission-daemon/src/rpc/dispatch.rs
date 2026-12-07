@@ -7,49 +7,8 @@ use serde_json::{Map, Value, json};
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::rpc_types::{RpcErrorCode, RpcMethod, RpcMethodSpec};
 
+use crate::rpc::prescan::{MAX_BATCH, prescan};
 use crate::rpc::{MethodCtx, RpcError, codec, methods};
-
-const MAX_BATCH: usize = 256;
-
-const MAX_JSON_DEPTH: usize = 63;
-
-/// Cheap structural pass run before `from_slice`: bounds nesting depth and top-level batch size.
-fn prescan(bytes: &[u8]) -> Result<(), &'static str> {
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    let (mut top_array, mut elements) = (false, 0usize);
-    for &byte in bytes {
-        if in_string {
-            match (escaped, byte) {
-                (true, _) => escaped = false,
-                (false, b'\\') => escaped = true,
-                (false, b'"') => in_string = false,
-                _ => {}
-            }
-            continue;
-        }
-        match byte {
-            b'"' => in_string = true,
-            b'[' | b'{' => {
-                depth = depth.saturating_add(1);
-                if depth > MAX_JSON_DEPTH {
-                    return Err("JSON nesting exceeds 63 levels");
-                }
-                if depth == 1 {
-                    top_array = byte == b'[';
-                }
-            }
-            b']' | b'}' => depth = depth.saturating_sub(1),
-            b',' if depth == 1 && top_array => {
-                elements = elements.saturating_add(1);
-                if elements >= MAX_BATCH {
-                    return Err("batch exceeds 256 requests");
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
 
 struct Call {
     style: Style,
@@ -281,20 +240,4 @@ fn parse_object(mut raw: Map<String, Value>, style: Style) -> Result<Call, Reply
         method,
         params: raw.remove("params").unwrap_or(Value::Null),
     })
-}
-
-#[cfg(test)]
-mod prescan_tests {
-    use super::prescan;
-
-    #[test]
-    fn depth_and_batch_are_bounded_before_parsing() {
-        assert!(prescan(br#"{"a":[1,2,{"b":"]]]\"["}]}"#).is_ok());
-        let deep = format!("{}{}", "[".repeat(64), "]".repeat(64));
-        assert!(prescan(deep.as_bytes()).is_err());
-        let ok = format!("[{}]", vec!["{}"; 256].join(","));
-        assert!(prescan(ok.as_bytes()).is_ok());
-        let big = format!("[{}]", vec!["{}"; 257].join(","));
-        assert!(prescan(big.as_bytes()).is_err());
-    }
 }

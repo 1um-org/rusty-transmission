@@ -11,12 +11,14 @@ use std::pin::Pin;
 use nix::sys::stat::FileStat;
 use serde_json::Value;
 use tokio::sync::watch;
-use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError, TorrentError};
+use tr_engine::{EngineConfig, EngineError, EngineHandle, EngineHandleError};
 
 use crate::rpc::BoundRpcServer;
 
 #[path = "watchdir_backend.rs"]
 mod watchdir_backend;
+#[path = "watchdir_err.rs"]
+mod watchdir_err;
 #[path = "watchdir_input.rs"]
 mod watchdir_input;
 
@@ -24,13 +26,15 @@ mod watchdir_input;
 mod cache_tests;
 
 use watchdir_backend::Backend;
+use watchdir_err::{IngestError, is_transient};
+#[cfg(test)]
+use watchdir_err::{MAX_FAILED_ENTRIES, record_failed_key};
 use watchdir_input::{
     FailKey, Input, Prepared, ScannedDir, fail_key, finalize, open_directory, prepare, scan_dir,
 };
 #[cfg(test)]
 use watchdir_input::{regular, unchanged};
 
-const MAX_FAILED_ENTRIES: usize = 4_096;
 const MIN_FAILED_CAPACITY: usize = 64;
 
 type BlockingScan =
@@ -97,11 +101,6 @@ impl Watchdir {
         self.retry = true;
         self.retry = self.scan(engine).await?;
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_trash(&mut self, trash: bool) {
-        self.trash = trash;
     }
 
     pub(crate) fn bind_trash(&mut self) -> watch::Sender<bool> {
@@ -185,14 +184,24 @@ impl Watchdir {
                 }
                 Ok(false) => {}
                 Err(boxed) => {
-                    let (error, stat) = *boxed;
+                    let IngestError {
+                        error,
+                        stat,
+                        permanent_finalize,
+                    } = *boxed;
                     if EngineHandleError::from_engine_error(&error)
                         == Some(EngineHandleError::Closed)
                     {
                         self.shrink_failed();
                         return Err(error);
                     }
-                    if is_transient(&error) || self.record_failure(name, stat) {
+                    if permanent_finalize {
+                        log::warn!(
+                            "Watchdir could not finalize {}: {error}; skipping until file changes",
+                            name.to_string_lossy()
+                        );
+                        let _ = self.record_failure(name, stat);
+                    } else if is_transient(&error) || self.record_failure(name, stat) {
                         retry = true;
                     }
                 }
@@ -206,7 +215,7 @@ impl Watchdir {
         let Some(stat) = stat else {
             return true;
         };
-        record_failed_key(&mut self.failed, name, fail_key(&stat))
+        watchdir_err::record_failed_key(&mut self.failed, name, fail_key(&stat))
     }
 
     fn shrink_failed(&mut self) {
@@ -227,22 +236,26 @@ impl Watchdir {
         name: &OsStr,
         kind: Input,
         engine: &EngineHandle,
-    ) -> Result<bool, Box<(EngineError, Option<FileStat>)>> {
-        let box_io = |e: io::Error, s| Box::new((EngineError::from(e), s));
+    ) -> Result<bool, Box<IngestError>> {
+        let box_io = |e: io::Error, s| IngestError::new(EngineError::from(e), s);
         let dir = self.dir.try_clone().map_err(|e| box_io(e, None))?;
         let (entry_name, strict, cached) =
             (name.to_owned(), self.strict, self.failed.get(name).copied());
         let Some(Prepared { before, arguments }) =
             BoundRpcServer::run_blocking(move || prepare(&dir, &entry_name, kind, strict, cached))
                 .await
-                .map_err(|e| box_io(e, None))??
+                .map_err(|e| box_io(e, None))?
+                .map_err(|boxed| {
+                    let (error, stat) = *boxed;
+                    IngestError::new(error, stat)
+                })?
         else {
             return Ok(false);
         };
         let result = engine
             .torrent_add_synced(arguments)
             .await
-            .map_err(|e| Box::new((e, Some(before))))?;
+            .map_err(|e| IngestError::new(e, Some(before)))?;
         if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
             return Err(box_io(
                 io::Error::other("missing watchdir add result"),
@@ -254,35 +267,7 @@ impl Watchdir {
         BoundRpcServer::run_blocking(move || finalize(&dir, &entry_name, &before, strict, trash))
             .await
             .map_err(|e| box_io(e, Some(before)))?
-            .map_err(|e| Box::new((e, Some(before))))
+            .map_err(|e| IngestError::from_finalize(e, before))
             .map(|()| true)
     }
-}
-
-fn record_failed_key(
-    failed: &mut HashMap<OsString, FailKey>,
-    name: OsString,
-    key: FailKey,
-) -> bool {
-    if let Some(existing) = failed.get_mut(&name) {
-        *existing = key;
-        return false;
-    }
-    let evicted = failed.len() >= MAX_FAILED_ENTRIES;
-    while failed.len() >= MAX_FAILED_ENTRIES {
-        let Some(evict) = failed.keys().next().cloned() else {
-            break;
-        };
-        failed.remove(&evict);
-    }
-    failed.insert(name, key);
-    !evicted
-}
-
-/// Transient I/O and back-pressure errors retry; only permanent codec/parse/path errors are cached.
-fn is_transient(error: &EngineError) -> bool {
-    matches!(
-        error,
-        EngineError::Io(io) if io.get_ref().and_then(|s| s.downcast_ref::<TorrentError>()).is_none()
-    )
 }
