@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
+pub mod common;
+
 use std::fs;
 use std::io::{self, BufRead as _, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -140,7 +142,7 @@ fn respond_body(
 #[test]
 fn tcp_unauthorized_only_counts_as_alive_without_credentials() -> TestResult {
     for (case, credentials, exit) in [("anonymous", false, 0), ("credentials", true, 1)] {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let listener = common::bind_test_listener(IpAddr::V4(Ipv4Addr::LOCALHOST))?;
         listener.set_nonblocking(true)?;
         let mut probe = Probe::start(case, "0.0.0.0", listener.local_addr()?.port(), credentials)?;
         let (mut stream, _) = accept(|| listener.accept())?;
@@ -159,7 +161,7 @@ fn tcp_unauthorized_only_counts_as_alive_without_credentials() -> TestResult {
 
 #[test]
 fn ipv6_host_and_session_challenge_retry() -> TestResult {
-    let listener = TcpListener::bind("[::1]:0")?;
+    let listener = common::bind_test_listener(IpAddr::V6(Ipv6Addr::LOCALHOST))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let mut probe = Probe::start("v6", "[::1]", port, true)?;
@@ -207,7 +209,7 @@ fn non_json_or_error_200_body_fails_healthcheck() -> TestResult {
             r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603}}"#,
         ),
     ] {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let listener = common::bind_test_listener(IpAddr::V4(Ipv4Addr::LOCALHOST))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let mut probe = Probe::start(case, "127.0.0.1", port, false)?;
@@ -221,7 +223,7 @@ fn non_json_or_error_200_body_fails_healthcheck() -> TestResult {
 
 #[test]
 fn ipv6_unspecified_bind_probes_ipv6_loopback() -> TestResult {
-    let listener = TcpListener::bind("[::1]:0")?;
+    let listener = common::bind_test_listener(IpAddr::V6(Ipv6Addr::LOCALHOST))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let mut probe = Probe::start("v6any", "::", port, false)?;

@@ -5,7 +5,7 @@ pub mod common;
 
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -105,7 +105,7 @@ fn read_hc(l: &TcpListener) -> TestResult<String> {
 fn p1_01_healthcheck_honors_env_cli_and_wrong_type_fallback() -> TestResult {
     let d = dir("hc")?;
     for (case, cli) in [("env", false), ("cli", true)] {
-        let l = TcpListener::bind("127.0.0.1:0")?;
+        let l = common::bind_test_listener(IpAddr::V4(Ipv4Addr::LOCALHOST))?;
         l.set_nonblocking(true)?;
         let port = l.local_addr()?.port();
         fs::write(

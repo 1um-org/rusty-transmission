@@ -4,13 +4,12 @@ pub mod common;
 
 use std::fs;
 use std::io::{self, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
-use std::process::{Command, Stdio};
+use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use common::{Daemon, RPC, TestResult};
+use common::{Daemon, Endpoint, RPC, TestResult, spawn_child};
 
 const GOOD: (&str, &str) = ("Authorization", "Basic dXNlcjpwYXNz");
 const BAD: (&str, &str) = ("Authorization", "Basic ZmFrZTp3cm9uZw==");
@@ -79,26 +78,24 @@ fn v6_daemon(case: &str, pattern: &str) -> TestResult<V6Daemon> {
         .canonicalize()?
         .join(format!("tr-{case}-{}", std::process::id()));
     fs::create_dir(&dir)?;
-    let port = TcpListener::bind("[::1]:0")?.local_addr()?.port();
-    let settings = json!({
-        "rpc_bind_address":"::1", "rpc_port":port, "download_dir":dir, "peer_port":0,
-        "bind_address_ipv4":"127.0.0.1", "bind_address_ipv6":"::1", "dht_enabled":false,
-        "lpd_enabled":false, "port_forwarding_enabled":false, "watch_dir_enabled":false,
-        "rpc_whitelist_enabled":true, "rpc_whitelist":pattern
-    });
-    fs::write(dir.join("settings.json"), settings.to_string())?;
-    let child = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"))
-        .env_clear()
-        .args(["-f", "-g"])
-        .arg(&dir)
-        .arg("-x")
-        .arg(dir.join("daemon.pid"))
-        .arg("--logfile")
-        .arg(dir.join("daemon.log"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    Ok(V6Daemon { child, dir, port })
+    let overrides = json!({"rpc_whitelist_enabled": true, "rpc_whitelist": pattern});
+    match spawn_child(&dir, &overrides, false, true, &[]) {
+        Ok((child, Endpoint::Tcp(addr))) => Ok(V6Daemon {
+            child,
+            dir,
+            port: addr.port(),
+        }),
+        Ok((mut child, Endpoint::Unix(_))) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_dir_all(&dir);
+            Err(io::Error::other("expected TCP endpoint").into())
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&dir);
+            Err(error)
+        }
+    }
 }
 
 fn v6_status(daemon: &mut V6Daemon) -> TestResult<u16> {

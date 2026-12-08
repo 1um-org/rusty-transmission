@@ -2,16 +2,15 @@
 
 use std::fs;
 use std::io;
-use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tr_codec::crypto::sha1_digest;
 use tr_codec::metainfo::{MakemetaInput, makemeta};
 
-use crate::common::{Endpoint, TestResult};
+use crate::common::{Endpoint, TestResult, spawn_child};
 
 pub struct Proc {
     child: Child,
@@ -43,53 +42,17 @@ pub fn launch(dir: &Path, overrides: &Value, v6: bool) -> TestResult<Proc> {
 
 /// Starts the daemon in an existing config directory, optionally in `vpn-strict` mode.
 pub fn launch_profile(dir: &Path, overrides: &Value, v6: bool, strict: bool) -> TestResult<Proc> {
-    let host = if v6 { "[::1]:0" } else { "127.0.0.1:0" };
-    let listener = TcpListener::bind(host)?;
-    let addr = listener.local_addr()?;
-    drop(listener);
-    let mut settings = json!({
-        "rpc_bind_address": addr.ip().to_string(), "rpc_port": addr.port(),
-        "download_dir": dir, "peer_port": 0,
-        "bind_address_ipv4": "127.0.0.1", "bind_address_ipv6": "::1",
-        "dht_enabled": false, "lpd_enabled": false, "port_forwarding_enabled": false,
-        "watch_dir_enabled": false
-    });
-    if let (Some(map), Some(extra)) = (settings.as_object_mut(), overrides.as_object()) {
-        map.extend(extra.clone());
-    }
-    fs::write(dir.join("settings.json"), settings.to_string())?;
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"));
-    cmd.env_clear()
-        .args(["-f", "-g"])
-        .arg(dir)
-        .arg("-x")
-        .arg(dir.join("daemon.pid"))
-        .arg("--logfile")
-        .arg(dir.join("daemon.log"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if strict {
-        cmd.env("TR_PRIVACY_PROFILE", "vpn-strict");
-    }
-    let child = cmd.spawn()?;
-    let proc = Proc {
+    let env: &[(&str, &str)] = if strict {
+        &[("TR_PRIVACY_PROFILE", "vpn-strict")]
+    } else {
+        &[]
+    };
+    let (child, endpoint) = spawn_child(dir, overrides, false, v6, env)?;
+    Ok(Proc {
         child,
         dir: dir.into(),
-        endpoint: Endpoint::Tcp(addr),
-    };
-    wait_listening(addr)?;
-    Ok(proc)
-}
-
-fn wait_listening(addr: SocketAddr) -> TestResult {
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_err() {
-        if Instant::now() >= deadline {
-            return Err(io::Error::other("RPC did not listen").into());
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    Ok(())
+        endpoint,
+    })
 }
 
 pub fn wait_until(what: &str, secs: u64, mut done: impl FnMut() -> TestResult<bool>) -> TestResult {

@@ -1,13 +1,14 @@
 //! SIGHUP hardening: torn settings and in-place peer port rebind.
 
 use std::fs;
-use std::net::{TcpListener, TcpStream};
+use std::io;
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use nix::sys::signal::Signal;
 use serde_json::{Value, json};
 
-use crate::common::{Daemon, TestResult};
+use crate::common::{BIND_ATTEMPTS, Daemon, TestResult, pick_test_addr};
 use crate::support::{rpc, torrent_count, wait_until};
 
 const HASH: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -66,7 +67,15 @@ fn sighup_peer_port_change_rebinds_and_keeps_torrents() -> TestResult {
         json!({"filename": format!("magnet:?xt=urn:btih:{HASH}"), "paused": true}),
     )?;
     assert!(added.pointer("/result/torrent_added").is_some(), "{added}");
-    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let port = (0..BIND_ATTEMPTS)
+        .find_map(|_| {
+            let p = pick_test_addr(false).ok()?.port();
+            UdpSocket::bind(("127.0.0.1", p)).ok()?;
+            TcpListener::bind(("::1", p)).ok()?;
+            UdpSocket::bind(("::1", p)).ok()?;
+            Some(p)
+        })
+        .ok_or_else(|| io::Error::other("no free dual-stack peer port"))?;
     let settings = daemon.directory.join("settings.json");
     let mut next: Value = serde_json::from_slice(&fs::read(&settings)?)?;
     if let Some(map) = next.as_object_mut() {
