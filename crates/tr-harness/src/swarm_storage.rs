@@ -136,6 +136,10 @@ fn blocklist_negative_control(swarm: &Swarm<'_, '_>, node: Node, data: &Data) ->
         std::thread::sleep(Duration::from_millis(500));
     }
     action(swarm, node, data, "torrent_stop")?;
+    // Wait for upstream async stop completion before subsequent torrent_start.
+    wait(Duration::from_secs(15), || {
+        Ok(entry(swarm, node, data, &["status"])?.get("status") == Some(&json!(0)))
+    })?;
     let url = format!("http://{}:8080/seed/blocklist.txt", fixture(swarm.subnet));
     swarm.rpc(node, "session_set", &json!({"blocklist_url": url}))?;
     load()
