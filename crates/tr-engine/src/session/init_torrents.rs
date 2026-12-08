@@ -1,8 +1,8 @@
 //! Restore stored torrents and complete interrupted moves.
 
-use std::collections::BTreeMap;
+use nix::sys::stat::SFlag;
 use std::path::{Path, PathBuf};
-use std::{ffi::OsStr, io};
+use std::{collections::BTreeMap, ffi::OsStr, io};
 use tr_codec::{CodecError, InfoHash, json::Value};
 
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
@@ -39,8 +39,7 @@ impl StartupState {
             let order = name.and_then(|n| self.queue_order.get(n)).copied();
             (torrent_file_rank(name), order.unwrap_or(usize::MAX))
         });
-        let mut loaded = 0;
-        let mut roots = RootCache::default();
+        let (mut loaded, mut roots) = (0, RootCache::default());
         for path in files {
             let ext = path.extension().and_then(OsStr::to_str);
             if !matches!(ext, Some("torrent" | "magnet")) {
@@ -82,19 +81,20 @@ impl StartupState {
             .ok_or_else(|| CodecError::Invalid("stored torrent has no v1 info hash".into()))?;
         let canonical = format!("{}.torrent", hash.to_hex());
         let is_legacy = path != Path::new(&canonical);
-        let inspect = || inspect_canonical(&self.dirs.torrents, &canonical, cfg.profile, hash);
+        let td = &self.dirs.torrents;
+        let inspect = || inspect_canonical(td, (&canonical, path), cfg.profile, hash);
         if self.torrents.id_by_hash(&hash).is_some() {
             if is_legacy && inspect() == Canonical::Valid {
-                unlink_sync(&self.dirs.torrents, path);
+                unlink_sync(td, path);
             }
             return Ok(false);
         }
         if magnet.is_none() && is_legacy {
             match inspect() {
-                Canonical::Valid => unlink_sync(&self.dirs.torrents, path),
+                Canonical::Valid => unlink_sync(td, path),
                 Canonical::Replace => {
-                    write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
-                    unlink_sync(&self.dirs.torrents, path);
+                    write_state_atomic(td, &canonical, &bytes, false)?;
+                    unlink_sync(td, path);
                 }
                 Canonical::Preserve => {}
             }
@@ -122,25 +122,20 @@ impl StartupState {
             incomplete_dir.map_or(Ok(()), |p| cfg.roots.validate(Path::new(p)).map(|_| ()))?;
         }
         let (cold_no_resume, now) = (!has_resume && magnet.is_none(), seams.clock.now_unix());
-        let ctor_paused =
-            Some(paused || !settings::flag(&cfg.raw_settings, "start_added_torrents", true));
-        let id = self
-            .torrents
-            .add_with_resume(
-                AddTorrentParams {
-                    info_hash: hash,
-                    metainfo: meta,
-                    resume_bytes: None,
-                    is_new_torrent: false,
-                    ctor_paused,
-                    download_dir: download_dir.to_owned(),
-                    incomplete_dir: incomplete_dir.map(str::to_owned),
-                    now_unix: now,
-                    has_local_data_override: None,
-                },
-                resume,
-            )
-            .map_err(torrent_error)?;
+        let ctor_paused = Some(paused || !settings::flag(raw, "start_added_torrents", true));
+        let params = AddTorrentParams {
+            info_hash: hash,
+            metainfo: meta,
+            resume_bytes: None,
+            is_new_torrent: false,
+            ctor_paused,
+            download_dir: download_dir.to_owned(),
+            incomplete_dir: incomplete_dir.map(str::to_owned),
+            now_unix: now,
+            has_local_data_override: None,
+        };
+        let res = self.torrents.add_with_resume(params, resume);
+        let id = res.map_err(torrent_error)?;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
             if rolled_forward {
                 entry.resume.download_dir = Some(download_dir.to_owned());
@@ -154,11 +149,9 @@ impl StartupState {
             self.unreadable_resume.insert(hash);
         }
         let failure = self.move_failures.get(&hash).cloned();
-        let stale = match (
-            has_resume && failure.is_none(),
-            self.torrents.torrents.get_mut(&id),
-        ) {
-            (true, Some(e)) => invalidate_stale_files(e, cfg.profile, roots),
+        let p = cfg.profile;
+        let stale = match self.torrents.torrents.get_mut(&id) {
+            Some(e) if has_resume && failure.is_none() => invalidate_stale_files(e, p, roots),
             _ => StaleCheck::Clean,
         };
         match (failure, stale) {
@@ -182,9 +175,7 @@ impl StartupState {
             }
             _ => {}
         }
-        if let Some(magnet) = magnet
-            && let Some(entry) = self.torrents.torrents.get_mut(&id)
-        {
+        if let (Some(magnet), Some(entry)) = (magnet, self.torrents.torrents.get_mut(&id)) {
             entry.resume.name.get_or_insert_with(|| magnet.name.clone());
             self.magnets.insert(hash, magnet);
         }
@@ -213,10 +204,9 @@ impl StartupState {
         &mut self,
         cfg: &EngineConfig,
         seams: &EngineSeams,
-        paused: bool,
         path: &Path,
     ) -> Result<bool, EngineError> {
-        self.load_one(cfg, seams, paused, path, false, &mut RootCache::default())
+        self.load_one(cfg, seams, true, path, false, &mut RootCache::default())
     }
 }
 
@@ -278,7 +268,19 @@ enum Canonical {
     Replace,
     Preserve,
 }
-fn inspect_canonical(d: &ConfinedDir, name: &str, p: PrivacyProfile, hash: InfoHash) -> Canonical {
+fn inspect_canonical(
+    d: &ConfinedDir,
+    (name, src): (&str, &Path),
+    p: PrivacyProfile,
+    hash: InfoHash,
+) -> Canonical {
+    if let Ok(st) = d.stat_entry(Path::new(name), false) {
+        let reg = SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFREG;
+        let diff = |s: &nix::sys::stat::FileStat| (st.st_dev, st.st_ino) != (s.st_dev, s.st_ino);
+        if !reg || !d.stat_entry(src, !p.is_strict()).is_ok_and(|s| diff(&s)) {
+            return Canonical::Preserve;
+        }
+    }
     match read_optional(d, name, p, MAX_STATE_FILE) {
         Ok(None) | Err(EngineError::Codec(CodecError::TooLarge { .. })) => Canonical::Replace,
         Err(_) => Canonical::Preserve,
