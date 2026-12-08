@@ -276,7 +276,7 @@ impl SessionActor {
                 continue;
             };
             let (hash, dest) = (entry.torrent.info_hash, PathBuf::from(dl));
-            if self.finish_completion_move(id, hash, dest, run_hook) {
+            if self.finish_completion_move(id, hash, None, dest, run_hook) {
                 self.work.retry_moves.remove(&id);
                 if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)
                     && e.resume.done_date.is_none()

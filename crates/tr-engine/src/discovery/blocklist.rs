@@ -5,14 +5,16 @@ use std::net::{IpAddr, Ipv4Addr};
 
 pub use tr_codec::blocklist::Range as IpRange;
 use tr_codec::blocklist::{
-    BIN_V3_PREFIX, encode_v3, lookup, merge_ranges, parse_text_line_bytes, parse_v3,
+    BIN_V3_PREFIX, compact_ranges, decode_v3_record, encode_v3, lookup, merge_ranges,
+    parse_text_line_bytes, v3_chunks,
 };
 use tr_codec::gzip::{MAX_BLOCKLIST_BODY, decode_blocklist};
 use tr_codec::{CodecError, IpAddr as CodecIp};
 
 use crate::error::EngineError;
 
-const MERGE_CHUNK: usize = 32_768;
+const MIN_MERGE_CHUNK: usize = 65_536;
+const MAX_MERGE_SLACK: usize = 524_288;
 pub const MAX_BLOCKLIST_RANGES: usize = 2_000_000;
 
 /// A single-owner snapshot. An invalid reload leaves the prior snapshot intact.
@@ -31,7 +33,6 @@ impl Blocklist {
             ..Self::default()
         }
     }
-
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
     }
@@ -43,42 +44,30 @@ impl Blocklist {
         self.reload_with_cap(bytes, MAX_BLOCKLIST_RANGES)
     }
     fn reload_with_cap(&mut self, bytes: &[u8], max_ranges: usize) -> Result<usize, EngineError> {
-        let ranges = if bytes.starts_with(&[0x1f, 0x8b]) {
-            match decode_blocklist(bytes) {
-                Ok(body) => parse_ranges_with_cap(body.as_slice(), max_ranges)?,
-                Err(CodecError::Invalid(_)) => parse_ranges_with_cap(bytes, max_ranges)?,
-                Err(error) => return Err(error.into()),
-            }
-        } else {
-            parse_ranges_with_cap(bytes, max_ranges)?
-        };
-        self.install(ranges);
+        let mut builder = BlocklistBuilder::new(max_ranges);
+        builder.push_bytes(bytes)?;
+        *self = builder.finish(self.enabled)?;
         Ok(self.ranges.len())
     }
     pub fn ranges(&self) -> &[IpRange] {
         &self.ranges
     }
-    /// Build a merged IPv4+IPv6 blocklist from codec ranges, preserving `enabled`.
     pub fn try_from_codec_ranges(
         enabled: bool,
         ranges: impl IntoIterator<Item = IpRange>,
     ) -> Result<Self, EngineError> {
-        let mut list = Self::new(enabled);
-        list.install(merge_bounded_with_cap(
-            &mut ranges.into_iter(),
-            MAX_BLOCKLIST_RANGES,
-        )?);
-        Ok(list)
+        let merged = merge_bounded(&mut ranges.into_iter(), MAX_BLOCKLIST_RANGES)?;
+        Ok(Self::new(enabled).installed(merged))
     }
-    fn install(&mut self, ranges: Vec<IpRange>) {
+    fn installed(mut self, ranges: Vec<IpRange>) -> Self {
         let v6_start = ranges.partition_point(|r| matches!(r.first, CodecIp::V4(_)));
         self.v6_has_mapped = v6_has_mapped(ranges.get(v6_start..).unwrap_or_default());
         (self.v6_start, self.ranges) = (v6_start, ranges);
+        self
     }
     pub fn encode_v3(&self) -> Vec<u8> {
         encode_v3(&self.ranges)
     }
-
     pub fn is_blocked(&self, ip: IpAddr) -> bool {
         if !self.enabled {
             return false;
@@ -86,19 +75,105 @@ impl Blocklist {
         let v4 = self.ranges.get(..self.v6_start).unwrap_or_default();
         let v6 = self.ranges.get(self.v6_start..).unwrap_or_default();
         match ip {
-            IpAddr::V4(address) => {
-                (!v4.is_empty() && lookup_v4(v4, address.octets()))
-                    || (self.v6_has_mapped
-                        && lookup(v6, CodecIp::V6(address.to_ipv6_mapped().octets())))
+            IpAddr::V4(a) => {
+                (!v4.is_empty() && lookup_v4(v4, a.octets()))
+                    || (self.v6_has_mapped && lookup(v6, CodecIp::V6(a.to_ipv6_mapped().octets())))
             }
-            IpAddr::V6(address) => {
-                (!v6.is_empty() && lookup(v6, CodecIp::V6(address.octets())))
+            IpAddr::V6(a) => {
+                (!v6.is_empty() && lookup(v6, CodecIp::V6(a.octets())))
                     || (!v4.is_empty()
-                        && address
-                            .to_ipv4_mapped()
-                            .is_some_and(|mapped| lookup_v4(v4, mapped.octets())))
+                        && a.to_ipv4_mapped()
+                            .is_some_and(|m| lookup_v4(v4, m.octets())))
             }
         }
+    }
+}
+
+pub(crate) struct BlocklistBuilder {
+    merged: Vec<IpRange>,
+    max_ranges: usize,
+    next_merge: usize,
+}
+
+impl BlocklistBuilder {
+    pub(crate) fn new(max_ranges: usize) -> Self {
+        Self {
+            merged: Vec::new(),
+            max_ranges,
+            next_merge: MIN_MERGE_CHUNK,
+        }
+    }
+    pub(crate) fn push_bytes(&mut self, bytes: &[u8]) -> Result<(), EngineError> {
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            match decode_blocklist(bytes) {
+                Ok(body) => return self.push_body(body.as_slice()).map_err(Into::into),
+                Err(CodecError::Invalid(_)) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        self.push_body(bytes).map_err(Into::into)
+    }
+    pub(crate) fn finish(self, enabled: bool) -> Result<Blocklist, EngineError> {
+        Ok(Blocklist::new(enabled).installed(self.finish_ranges()?))
+    }
+    fn check_cap(&self) -> Result<(), CodecError> {
+        let max = self.max_ranges;
+        (self.merged.len() <= max)
+            .then_some(())
+            .ok_or(CodecError::TooLarge { max })
+    }
+    fn push_range(&mut self, range: IpRange) -> Result<(), CodecError> {
+        self.merged.push(range);
+        if self.merged.len() >= self.next_merge {
+            compact_ranges(&mut self.merged);
+            self.check_cap()?;
+            let slack = self.merged.len().clamp(MIN_MERGE_CHUNK, MAX_MERGE_SLACK);
+            self.next_merge = self.merged.len().saturating_add(slack);
+        }
+        Ok(())
+    }
+    fn push_body(&mut self, body: &[u8]) -> Result<(), CodecError> {
+        let max = MAX_BLOCKLIST_BODY;
+        if body.len() > max {
+            return Err(CodecError::TooLarge { max });
+        }
+        let inv = |msg: &str| CodecError::Invalid(msg.into());
+        if body.starts_with(BIN_V3_PREFIX) {
+            let chunks = v3_chunks(body)?;
+            for c in chunks {
+                if !same_family(&decode_v3_record(c)?) {
+                    return Err(inv("mixed address families in blocklist range"));
+                }
+            }
+            return chunks
+                .iter()
+                .try_for_each(|c| self.push_range(decode_v3_record(c)?));
+        }
+        let text = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
+        let (mut parsed, mut dropped) = (0usize, 0usize);
+        for line in text.split(|&b| b == b'\n').map(<[u8]>::trim_ascii) {
+            if !line.is_empty() && !line.starts_with(b"#") {
+                match parse_text_line_bytes(line) {
+                    Some(r) => {
+                        parsed += 1;
+                        self.push_range(r)?;
+                    }
+                    None => dropped += 1,
+                }
+            }
+        }
+        if dropped > 0 {
+            log::warn!("Blocklist skipped {dropped} unparseable line(s)");
+        }
+        if parsed == 0 {
+            return Err(inv("blocklist contains no valid rules"));
+        }
+        Ok(())
+    }
+    fn finish_ranges(mut self) -> Result<Vec<IpRange>, CodecError> {
+        merge_ranges(&mut self.merged);
+        self.check_cap()?;
+        Ok(self.merged)
     }
 }
 
@@ -112,160 +187,91 @@ fn lookup_v4(ranges: &[IpRange], target: [u8; 4]) -> bool {
         })
         .is_ok()
 }
-
 fn v6_has_mapped(v6: &[IpRange]) -> bool {
     let lo = CodecIp::V6(Ipv4Addr::UNSPECIFIED.to_ipv6_mapped().octets());
     let hi = CodecIp::V6(Ipv4Addr::BROADCAST.to_ipv6_mapped().octets());
-    let idx = v6.partition_point(|r| r.second < lo);
-    v6.get(idx).is_some_and(|r| r.first <= hi)
+    v6.get(v6.partition_point(|r| r.second < lo))
+        .is_some_and(|r| r.first <= hi)
 }
-
-fn same_family(range: &IpRange) -> bool {
+fn same_family(r: &IpRange) -> bool {
     matches!(
-        (range.first, range.second),
+        (r.first, r.second),
         (CodecIp::V4(_), CodecIp::V4(_)) | (CodecIp::V6(_), CodecIp::V6(_))
     )
 }
-
-fn merge_bounded_with_cap(
+fn merge_bounded(
     ranges: &mut dyn Iterator<Item = IpRange>,
-    max_ranges: usize,
+    cap: usize,
 ) -> Result<Vec<IpRange>, CodecError> {
-    let mut merged = Vec::new();
-    let mut next_merge = MERGE_CHUNK;
-    let compact = |m: &mut Vec<IpRange>| -> Result<(), CodecError> {
-        merge_ranges(m);
-        if m.len() > max_ranges {
-            return Err(CodecError::TooLarge { max: max_ranges });
-        }
-        Ok(())
-    };
-    for range in ranges.filter(same_family) {
-        merged.push(range);
-        if merged.len() >= next_merge {
-            compact(&mut merged)?;
-            next_merge = merged.len().saturating_add(MERGE_CHUNK);
-        }
-    }
-    compact(&mut merged)?;
-    Ok(merged)
-}
-
-fn parse_ranges_with_cap(bytes: &[u8], max_ranges: usize) -> Result<Vec<IpRange>, CodecError> {
-    if bytes.len() > MAX_BLOCKLIST_BODY {
-        let max = MAX_BLOCKLIST_BODY;
-        return Err(CodecError::TooLarge { max });
-    }
-    let inv = |msg: &str| CodecError::Invalid(msg.into());
-    if bytes.starts_with(BIN_V3_PREFIX) {
-        let ranges = parse_v3(bytes)?;
-        if ranges.iter().any(|range| !same_family(range)) {
-            return Err(inv("mixed address families in blocklist range"));
-        }
-        merge_bounded_with_cap(&mut ranges.into_iter(), max_ranges)
-    } else {
-        let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-        let mut dropped = 0usize;
-        let ranges = merge_bounded_with_cap(
-            &mut text.split(|&byte| byte == b'\n').filter_map(|line| {
-                let trimmed = line.trim_ascii();
-                if trimmed.is_empty() || trimmed.starts_with(b"#") {
-                    return None;
-                }
-                parse_text_line_bytes(trimmed).or_else(|| {
-                    dropped += 1;
-                    None
-                })
-            }),
-            max_ranges,
-        )?;
-        if dropped > 0 {
-            log::warn!("Blocklist skipped {dropped} unparseable line(s)");
-        }
-        if ranges.is_empty() {
-            return Err(inv("blocklist contains no valid rules"));
-        }
-        Ok(ranges)
-    }
+    let mut b = BlocklistBuilder::new(cap);
+    ranges
+        .filter(same_family)
+        .try_for_each(|r| b.push_range(r))?;
+    b.finish_ranges()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv6Addr;
-
     use super::*;
-
+    use std::net::Ipv6Addr;
     type TestResult = Result<(), Box<dyn std::error::Error>>;
+    fn range(first: CodecIp, second: CodecIp) -> IpRange {
+        IpRange { first, second }
+    }
+    fn v4(a: [u8; 4], b: [u8; 4]) -> IpRange {
+        range(CodecIp::V4(a), CodecIp::V4(b))
+    }
+    fn v6(lo: u16, hi: u16) -> IpRange {
+        let mk = |n| CodecIp::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, n).octets());
+        range(mk(lo), mk(hi))
+    }
+    fn hit(list: &Blocklist, ip: &str) -> Result<bool, std::net::AddrParseError> {
+        Ok(list.is_blocked(ip.parse()?))
+    }
 
     #[test]
     fn mapped_v6_matches_v4_rule_and_back() -> TestResult {
-        let mut list = Blocklist::new(true);
+        let [mut list, mut mapped, mut wide] = std::array::from_fn(|_| Blocklist::new(true));
         list.reload(b"bad:10.1.2.3-10.1.2.3\n")?;
-        assert_eq!(
-            (list.v6_start, list.ranges().len(), list.v6_has_mapped),
-            (1, 1, false)
-        );
-        assert!(list.is_blocked("10.1.2.3".parse()?) && !list.is_blocked("10.1.2.4".parse()?));
-        assert!(
-            list.is_blocked("::ffff:10.1.2.3".parse()?)
-                && !list.is_blocked("::ffff:10.1.2.4".parse()?)
-        );
-        let mut mapped = Blocklist::new(true);
+        assert!((list.v6_start, list.ranges().len(), list.v6_has_mapped) == (1, 1, false));
+        assert!(hit(&list, "10.1.2.3")? && !hit(&list, "10.1.2.4")?);
+        assert!(hit(&list, "::ffff:10.1.2.3")? && !hit(&list, "::ffff:10.1.2.4")?);
         mapped.reload(b"bad:::ffff:10.9.9.9-::ffff:10.9.9.9\n")?;
-        assert_eq!((mapped.v6_start, mapped.v6_has_mapped), (0, true));
-        assert!(mapped.is_blocked("10.9.9.9".parse()?));
-        let mut wide = Blocklist::new(true);
+        assert!((mapped.v6_start, mapped.v6_has_mapped) == (0, true) && hit(&mapped, "10.9.9.9")?);
         wide.reload(b"all:::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n")?;
-        assert!(wide.v6_has_mapped && wide.is_blocked("198.51.100.1".parse()?));
+        assert!(wide.v6_has_mapped && hit(&wide, "198.51.100.1")?);
         Ok(())
-    }
-
-    fn v4_range(a: [u8; 4], b: [u8; 4]) -> IpRange {
-        let (first, second) = (CodecIp::V4(a), CodecIp::V4(b));
-        IpRange { first, second }
-    }
-
-    fn v6_range(lo: u16, hi: u16) -> IpRange {
-        let mk = |n| CodecIp::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, n).octets());
-        let (first, second) = (mk(lo), mk(hi));
-        IpRange { first, second }
     }
 
     #[test]
     fn try_from_codec_ranges_merges_v4_and_v6_preserves_enabled() -> TestResult {
-        let (v4_a, v4_b) = (
-            v4_range([10, 0, 0, 1], [10, 0, 0, 10]),
-            v4_range([10, 0, 0, 5], [10, 0, 0, 20]),
+        let v4_a = v4([10, 0, 0, 1], [10, 0, 0, 10]);
+        let v4_b = v4([10, 0, 0, 5], [10, 0, 0, 20]);
+        let (v6_a, v6_b) = (v6(1, 0x10), v6(0x08, 0x20));
+        let mix = range(
+            CodecIp::V4([1; 4]),
+            CodecIp::V6(Ipv6Addr::LOCALHOST.octets()),
         );
-        let (v6_a, v6_b) = (v6_range(1, 0x10), v6_range(0x08, 0x20));
-        let mixed = IpRange {
-            first: CodecIp::V4([1, 1, 1, 1]),
-            second: CodecIp::V6(Ipv6Addr::LOCALHOST.octets()),
-        };
-        let en = Blocklist::try_from_codec_ranges(true, [v6_b, v4_b, mixed, v6_a, v4_a])?;
+        let en = Blocklist::try_from_codec_ranges(true, [v6_b, v4_b, mix, v6_a, v4_a])?;
         assert!(en.is_enabled() && !en.v6_has_mapped && (en.ranges().len(), en.v6_start) == (2, 1));
-        assert!(en.is_blocked("10.0.0.15".parse()?) && en.is_blocked("2001:db8::18".parse()?));
-        assert!(!en.is_blocked("2001:db8::21".parse()?) && !en.is_blocked("1.1.1.1".parse()?));
-
+        assert!(hit(&en, "10.0.0.15")? && hit(&en, "2001:db8::18")?);
+        assert!(!hit(&en, "2001:db8::21")? && !hit(&en, "1.1.1.1")?);
         let dis = Blocklist::try_from_codec_ranges(false, [v4_a, v6_a])?;
         assert!(!dis.is_enabled() && (dis.ranges().len(), dis.v6_start) == (2, 1));
-        assert!(!dis.is_blocked("10.0.0.5".parse()?) && !dis.is_blocked("2001:db8::5".parse()?));
+        assert!(!hit(&dis, "10.0.0.5")? && !hit(&dis, "2001:db8::5")?);
         let mut reloaded = Blocklist::new(true);
         assert_eq!(reloaded.reload(&en.encode_v3())?, 2);
-        assert!(reloaded.v6_start == 1 && reloaded.is_blocked("2001:db8::18".parse()?));
+        assert!(reloaded.v6_start == 1 && hit(&reloaded, "2001:db8::18")?);
         Ok(())
     }
 
     #[test]
     fn reload_over_cap_rejects_and_preserves_prior_snapshot() -> TestResult {
         assert_eq!(MAX_BLOCKLIST_RANGES, 2_000_000);
-        let (v4, v6) = (v4_range([10, 0, 0, 1], [10, 0, 0, 10]), v6_range(1, 9));
-        let collapsed = Blocklist::try_from_codec_ranges(
-            true,
-            (0..40_000u32).map(|i| if i.is_multiple_of(2) { v4 } else { v6 }),
-        )?;
+        let (a, b) = (v4([10, 0, 0, 1], [10, 0, 0, 10]), v6(1, 9));
+        let dups = (0..70_000u32).map(|i| if i.is_multiple_of(2) { a } else { b });
+        let collapsed = Blocklist::try_from_codec_ranges(true, dups)?;
         assert_eq!((collapsed.ranges().len(), collapsed.v6_start), (2, 1));
-
         let mut list = Blocklist::new(true);
         list.reload(b"keep:10.0.0.1-10.0.0.2\n")?;
         let over = b"a:10.1.0.1-10.1.0.1\nb:10.1.0.3-10.1.0.3\nc:10.1.0.5-10.1.0.5\n";
@@ -274,13 +280,9 @@ mod tests {
             err,
             Err(EngineError::Codec(CodecError::TooLarge { max: 2 }))
         ));
-        assert_eq!(list.ranges().len(), 1);
-        assert!(list.is_blocked("10.0.0.1".parse()?) && !list.is_blocked("10.1.0.1".parse()?));
-        let chunk_err = merge_bounded_with_cap(
-            &mut (0..40_000u32).map(|i| v4_range((i * 2).to_be_bytes(), (i * 2).to_be_bytes())),
-            100,
-        );
-        assert_eq!(chunk_err, Err(CodecError::TooLarge { max: 100 }));
+        assert!(list.ranges().len() == 1 && hit(&list, "10.0.0.1")? && !hit(&list, "10.1.0.1")?);
+        let mut big = (0..70_000u32).map(|i| v4((i * 2).to_be_bytes(), (i * 2).to_be_bytes()));
+        assert!(merge_bounded(&mut big, 100) == Err(CodecError::TooLarge { max: 100 }));
         Ok(())
     }
 
@@ -289,7 +291,7 @@ mod tests {
         let mut list = Blocklist::new(true);
         let raw = b"# comment\nCaf\xe9:10.20.30.1-10.20.30.2\nbad line\n";
         assert_eq!(list.reload(raw)?, 1);
-        assert!(list.is_blocked("10.20.30.1".parse()?) && !list.is_blocked("10.20.30.3".parse()?));
+        assert!(hit(&list, "10.20.30.1")? && !hit(&list, "10.20.30.3")?);
         Ok(())
     }
 }

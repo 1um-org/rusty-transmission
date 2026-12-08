@@ -49,8 +49,8 @@ pub(in crate::session) fn resolve_layout(
 pub(in crate::session) fn open_layout_checked(
     spec: LayoutSpec,
     profile: PrivacyProfile,
-) -> Result<(CacheLayout, bool), EngineError> {
-    resolve_with_root(spec, profile, false).map(|(_, layout, _, found)| (layout, found))
+) -> Result<(PathBuf, CacheLayout, bool), EngineError> {
+    resolve_with_root(spec, profile, false).map(|(root, layout, _, found)| (root, layout, found))
 }
 
 type ResolvedLayout = (PathBuf, CacheLayout, Vec<Option<FileStamp>>, bool);

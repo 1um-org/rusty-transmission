@@ -64,7 +64,6 @@ impl SessionActor {
         }
         Ok(())
     }
-
     pub(super) fn finish_serve_metadata(&mut self, done: MetadataServeDone) {
         let torrents = &self.inbox.state.torrents.torrents;
         if self.network.peers_by_id.get(&done.peer) == Some(&done.torrent)
@@ -74,9 +73,6 @@ impl SessionActor {
             let _ = self.send_metadata_msg(done.peer, done.into_msg(), options, now);
         }
     }
-}
-
-impl SessionActor {
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
         self.network.dial.want_plans.remove(&c.id);
@@ -86,7 +82,7 @@ impl SessionActor {
             self.pump_layouts();
             return;
         }
-        let (next, step) = match c.result {
+        let (next, step, any_found, verified_root) = match c.result {
             Ok(v) => v,
             Err(error) => {
                 self.work.torrent_jobs.remove(&id);
@@ -96,6 +92,30 @@ impl SessionActor {
                 return;
             }
         };
+        let st = &mut self.inbox.state;
+        if any_found == Some(true)
+            && let Some(e) = st.torrents.torrents.get_mut(&id)
+            && !st.unreadable_resume.contains(&e.torrent.info_hash)
+            && st.preserve_resume.remove(&e.torrent.info_hash)
+        {
+            e.flags.mark_dirty(&mut e.torrent);
+        }
+        if next.is_none()
+            && any_found == Some(false)
+            && let Some(hash) = self.preserved_unmounted_hash(id)
+        {
+            self.work.torrent_jobs.remove(&id);
+            self.stop_faulted_torrent(id, now, |e| {
+                e.flags.local_error = Some("No data found!".into());
+            });
+            if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
+                e.flags.clear_dirty(&mut e.torrent);
+            }
+            self.inbox.state.preserve_resume.insert(hash);
+            self.pump_layouts();
+            let _ = self.start_verify();
+            return;
+        }
         if next.is_none()
             && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
         {
@@ -129,7 +149,9 @@ impl SessionActor {
                 && completeness(e) != Completeness::Leech
             {
                 let dl = e.resume.download_dir.as_deref().unwrap_or_default();
-                (pending_move, in_dl) = (!paths_equal(inc, dl), paths_equal(inc, dl));
+                let vr = verified_root.as_deref().and_then(|p| p.to_str());
+                in_dl = vr.is_some_and(|vr| paths_equal(vr, dl)) || paths_equal(inc, dl);
+                pending_move = !in_dl;
             }
             if finished && let Some(hash) = running {
                 let ann = &mut self.network.discovery.announcer;
@@ -145,7 +167,7 @@ impl SessionActor {
                 e.flags.mark_dirty(&mut e.torrent);
             }
             let move_prev = (finished && pending_move).then(|| self.previous_completeness(id));
-            self.refresh_verified_paths(id, now, finished, move_prev);
+            self.refresh_verified_paths(id, now, finished, move_prev, verified_root);
             self.promote_queued(now);
             self.touch_view();
             let _ = self.start_verify();
@@ -158,12 +180,8 @@ impl SessionActor {
                 self.pump_layouts();
             } else {
                 let progress = work.progress();
-                if self
-                    .dispatch_verify(id, vgen, progress, move || {
-                        Ok(start::step_verify_work(work))
-                    })
-                    .is_err()
-                {
+                let job = move || Ok(start::step_verify_work(work));
+                if self.dispatch_verify(id, vgen, progress, job).is_err() {
                     self.work.torrent_jobs.remove(&id);
                     self.pump_layouts();
                 }
@@ -173,7 +191,6 @@ impl SessionActor {
             self.pump_layouts();
         }
     }
-
     pub(super) fn promote_queued(&mut self, now: i64) {
         let mut ann = self.inbox.state.torrents.promote_queued(now);
         for (qid, qhash) in ann.drain(..) {
@@ -213,7 +230,6 @@ mod rebind_tests {
         }
         Err(last.ok_or("bind_any_v4 failed")?.into())
     }
-
     fn change(v4: &str, port: u16) -> SettingsChange {
         let pairs = [
             ("bind_address_ipv4", Value::from(v4)),
@@ -230,34 +246,21 @@ mod rebind_tests {
             network_flags_changed: false,
         }
     }
-
     #[tokio::test(flavor = "current_thread")]
     async fn c14_03_same_port_rebind_succeeds_and_failed_rebind_rolls_back() -> TestResult {
         let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "c1403")?;
         let orig_origin = actor.network.timers.origin();
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         let p1 = bind_any_v4(&mut actor).await?;
-        let (expected1, id_key) = (
-            Port::new(p1)?,
-            (actor.network.peer_id, actor.network.tracker_key),
-        );
-        assert_eq!(
-            (actor.network.port, actor.network.timers.origin()),
-            (Some(expected1), orig_origin)
-        );
+        let expected1 = Port::new(p1)?;
+        let id_key = (actor.network.peer_id, actor.network.tracker_key);
+        assert_eq!(actor.network.port, Some(expected1));
+        assert_eq!(actor.network.timers.origin(), orig_origin);
         let ok_state = |a: &SessionActor, p: Port| {
-            assert_eq!(
-                (a.network.port, a.session_view().tcp_enabled),
-                (Some(p), true)
-            );
-            assert_eq!(
-                (
-                    a.network.peer_id,
-                    a.network.tracker_key,
-                    a.network.timers.origin()
-                ),
-                (id_key.0, id_key.1, orig_origin)
-            );
+            assert_eq!(a.network.port, Some(p));
+            assert!(a.session_view().tcp_enabled);
+            assert_eq!((a.network.peer_id, a.network.tracker_key), id_key);
+            assert_eq!(a.network.timers.origin(), orig_origin);
         };
         actor.apply_settings(change("127.0.0.1", p1)).await?;
         ok_state(&actor, expected1);

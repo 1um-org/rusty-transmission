@@ -21,7 +21,7 @@ use crate::net::http_fetch::{
 };
 use crate::net::http_pool::KeepAlive;
 use crate::net::ssrf::AllowedUrl;
-use crate::net::tls::SharedTlsConfig;
+use crate::net::tls::LazyTls;
 use crate::seams::{EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
 
@@ -216,7 +216,7 @@ impl HttpWebseedFetch<'_, '_> {
         idle: Option<&mut KeepAlive>,
         file: (&str, bool),
         range: (u64, u32),
-        lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+        lazy_tls: Option<(&EnvMode, &mut LazyTls)>,
         transferred: &mut u64,
     ) -> Result<Bytes, EngineError> {
         let ((path, multi_file), (start, length)) = (file, range);

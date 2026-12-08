@@ -24,6 +24,7 @@ use super::{Completion, SessionActor};
 
 #[path = "actor_discovery_seed.rs"]
 mod actor_discovery_seed;
+pub(in crate::session) use actor_discovery_seed::effective_trackers;
 
 pub(super) enum TrackerJob {
     Announce(DueAnnounce),

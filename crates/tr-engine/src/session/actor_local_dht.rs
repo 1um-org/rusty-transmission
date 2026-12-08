@@ -76,20 +76,28 @@ impl SessionActor {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-    use std::time::Duration;
+    use std::{io, net::SocketAddr, path::PathBuf, time::Duration};
 
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tokio::net::{TcpListener, TcpStream};
     use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
-    use tr_codec::{InfoHash, Port};
+    use tr_codec::{InfoHash, Port, json::Value, wire::BT_PROTOCOL_HEADER};
 
     use super::{DHT_TORRENT_INTERVAL_SECS, dht_cooldown_allows};
     use crate::discovery::dht::{DhtConfig, DhtHandle};
     use crate::discovery::{DiscoveryPolicy, DiscoveryToggles};
-    use crate::net::bind::BindAddresses;
+    use crate::error::EngineError;
+    use crate::net::{bind::BindAddresses, proxy::ProxyConfig};
+    use crate::peer::{PeerAddr, TransportKind, handshake::mse::RetryPlan};
     use crate::seams::{ManualClock, PrivacyProfile};
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+    use crate::session::actor::actor_verify::post::memleak_tests::{
+        attach_fext_seed_peer, make_actor,
+    };
+    use crate::session::actor::{actor_dial::DialDone, actor_work::Completion};
     use crate::session::listeners::dht_event_channel;
     use crate::torrent::lifecycle::AddTorrentParams;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     fn sample_meta(tag: u8, is_private: bool) -> TorrentMetainfo {
         TorrentMetainfo {
@@ -123,22 +131,18 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn announce_dht_page_enforces_cooldown_and_skips_private()
-    -> Result<(), Box<dyn std::error::Error>> {
+    async fn announce_dht_page_enforces_cooldown_and_skips_private() -> TestResult {
         let clock = ManualClock::new(1_000_000);
         let (mut actor, tmp) = make_actor(&clock, "dht-cd")?;
         let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
         let binds = BindAddresses::parse("127.0.0.1", "", PrivacyProfile::UpstreamCompat)?;
-        let policy = DiscoveryPolicy::new(
-            PrivacyProfile::UpstreamCompat,
-            binds,
-            DiscoveryToggles {
-                dht: true,
-                lpd: false,
-                portmap: false,
-                cookies: false,
-            },
-        );
+        let toggles = DiscoveryToggles {
+            dht: true,
+            lpd: false,
+            portmap: false,
+            cookies: false,
+        };
+        let policy = DiscoveryPolicy::new(PrivacyProfile::UpstreamCompat, binds, toggles);
         let (dht_tx, dht_rx) = dht_event_channel();
         let udp_tx = actor.network.udp.tx.clone();
         let dns = actor.work.dns.as_mut().ok_or("dns")?;
@@ -164,8 +168,9 @@ mod tests {
 
         let (pub_m, priv_m) = (sample_meta(1, false), sample_meta(2, true));
         let (pub_h, priv_h) = (pub_m.info_hash.ok_or("h1")?, priv_m.info_hash.ok_or("h2")?);
+        let tor = &mut actor.inbox.state.torrents;
         for (h, m) in [(pub_h, pub_m), (priv_h, priv_m)] {
-            let id = actor.inbox.state.torrents.add(AddTorrentParams {
+            let id = tor.add(AddTorrentParams {
                 info_hash: h,
                 metainfo: Some(m),
                 resume_bytes: None,
@@ -176,40 +181,103 @@ mod tests {
                 now_unix: 1_000,
                 has_local_data_override: Some(false),
             })?;
-            actor
-                .inbox
-                .state
-                .torrents
-                .start(id, true, Some(false), 1_000, true)?;
+            tor.start(id, true, Some(false), 1_000, true)?;
         }
 
-        actor.announce_dht();
-        actor.announce_dht_page();
-        assert_eq!(
-            actor.network.local.dht_due.get(&pub_h),
-            Some(&(1_000 + DHT_TORRENT_INTERVAL_SECS))
-        );
-        assert!(!actor.network.local.dht_due.contains_key(&priv_h));
-
-        clock.advance(Duration::from_secs(1_499));
-        actor.announce_dht();
-        actor.announce_dht_page();
-        assert_eq!(
-            actor.network.local.dht_due.get(&pub_h),
-            Some(&(1_000 + DHT_TORRENT_INTERVAL_SECS))
-        );
-
-        clock.advance(Duration::from_secs(1));
-        actor.announce_dht();
-        actor.announce_dht_page();
-        assert_eq!(
-            actor.network.local.dht_due.get(&pub_h),
-            Some(&(2_500 + DHT_TORRENT_INTERVAL_SECS))
-        );
+        for (step, want) in [(0, 1_000), (1_499, 1_000), (1, 2_500)] {
+            if step > 0 {
+                clock.advance(Duration::from_secs(step));
+            }
+            actor.announce_dht();
+            actor.announce_dht_page();
+            assert_eq!(
+                actor.network.local.dht_due.get(&pub_h),
+                Some(&(want + DHT_TORRENT_INTERVAL_SECS))
+            );
+            assert!(!actor.network.local.dht_due.contains_key(&priv_h));
+        }
 
         actor.network.discovery.dht = None;
-        actor.network.tasks.shutdown().await;
-        actor.work.tasks.shutdown().await;
+        tokio::join!(actor.network.tasks.shutdown(), actor.work.tasks.shutdown());
+        Ok(())
+    }
+
+    async fn drive_paused<T>(
+        fut: impl std::future::Future<Output = io::Result<T>>,
+    ) -> io::Result<T> {
+        tokio::pin!(fut);
+        let limit = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            tokio::select! {
+                biased;
+                out = &mut fut => return out,
+                () = tokio::task::yield_now() => {
+                    if std::time::Instant::now() >= limit {
+                        return Err(io::Error::new(io::ErrorKind::TimedOut, "setup"));
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
+
+    async fn accept_proxy(ln: &TcpListener, reply_ok: bool) -> io::Result<TcpStream> {
+        let (mut s, mut req) = (ln.accept().await?.0, Vec::new());
+        while !req.ends_with(b"\r\n\r\n") && req.len() < 4096 {
+            req.push(s.read_u8().await?);
+        }
+        if reply_ok {
+            s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
+            let mut head = [0u8; 20];
+            s.read_exact(&mut head).await?;
+            assert!(head != BT_PROTOCOL_HEADER);
+        }
+        Ok(s)
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not() -> TestResult
+    {
+        let (mut actor, tmp) = make_actor(&ManualClock::new(200_000), "proxy-to")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+        let ln = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://127.0.0.1:{}", ln.local_addr()?.port());
+        actor.network.dial.proxy = Some(ProxyConfig::parse(&url)?);
+        let hash = InfoHash::from_bytes([0x55; 20]);
+        let peer = PeerAddr::new(SocketAddr::from(([127, 0, 0, 1], 51413)))?;
+        let plain = RetryPlan::RetryPlain {
+            transport: TransportKind::Tcp,
+        };
+        let is_to = |d: &DialDone| matches!(&d.result, Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut);
+        for (enc, ok, want) in [
+            ("preferred", true, Some(plain)),
+            ("required", true, None),
+            ("preferred", false, None),
+        ] {
+            let raw = &mut actor.inbox.config.raw_settings;
+            raw.as_object_mut()
+                .ok_or("obj")?
+                .insert("encryption".into(), Value::from(enc));
+            assert!(actor.dial_tcp(peer, hash)?);
+            let _held = drive_paused(accept_proxy(&ln, ok)).await?;
+            let ev = actor.work.completed.recv().await;
+            actor.work.pending = actor.work.pending.saturating_sub(1);
+            let Some(Completion::Dial(done)) = ev else {
+                return Err("expected Dial".into());
+            };
+            assert!(
+                is_to(&done) && done.retry.map(|r| r.plan) == want,
+                "{enc}/{ok}"
+            );
+            actor.network.dial.in_flight_proxy.remove(&done.target);
+        }
+        actor.disconnect(pid);
+        tokio::join!(
+            actor.work.tasks.shutdown(),
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
         Ok(())
     }
 }

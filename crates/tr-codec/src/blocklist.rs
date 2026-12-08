@@ -7,7 +7,8 @@ use crate::{CodecError, IpAddr, IpCidr};
 
 pub const BIN_V3_PREFIX: &[u8] = b"-tr-blocklist-file-format-v3-"; // 29 bytes
 pub const BIN_V3_RECORD_LEN: usize = 40; // 20B first + 20B second
-const MERGE_CHUNK: usize = 32_768;
+const MIN_MERGE_CHUNK: usize = 65_536;
+const MAX_MERGE_SLACK: usize = 524_288;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Range {
@@ -47,7 +48,7 @@ fn encode_addr20(out: &mut Vec<u8>, addr: IpAddr) {
     }
 }
 
-pub fn parse_v3(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
+pub fn v3_chunks(bytes: &[u8]) -> Result<&[[u8; BIN_V3_RECORD_LEN]], CodecError> {
     if bytes.len() < BIN_V3_PREFIX.len() {
         return Err(CodecError::Truncated("blocklist v3 header"));
     }
@@ -59,16 +60,24 @@ pub fn parse_v3(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
             "invalid blocklist v3 record length".into(),
         ));
     }
-    let mut out = Vec::with_capacity(rest.len() / BIN_V3_RECORD_LEN);
-    let (chunks, _) = rest.as_chunks::<BIN_V3_RECORD_LEN>();
+    Ok(rest.as_chunks::<BIN_V3_RECORD_LEN>().0)
+}
+
+pub fn decode_v3_record(chunk: &[u8; BIN_V3_RECORD_LEN]) -> Result<Range, CodecError> {
+    let (first_buf, second_buf) = chunk
+        .split_at_checked(20)
+        .ok_or(CodecError::Truncated("blocklist v3 record"))?;
+    Ok(Range {
+        first: decode_addr20(first_buf)?,
+        second: decode_addr20(second_buf)?,
+    })
+}
+
+pub fn parse_v3(bytes: &[u8]) -> Result<Vec<Range>, CodecError> {
+    let chunks = v3_chunks(bytes)?;
+    let mut out = Vec::with_capacity(chunks.len().min(65_536));
     for chunk in chunks {
-        let (first_buf, second_buf) = chunk
-            .split_at_checked(20)
-            .ok_or(CodecError::Truncated("blocklist v3 record"))?;
-        out.push(Range {
-            first: decode_addr20(first_buf)?,
-            second: decode_addr20(second_buf)?,
-        });
+        out.push(decode_v3_record(chunk)?);
     }
     Ok(out)
 }
@@ -192,7 +201,7 @@ pub fn parse_text_line_bytes(line: &[u8]) -> Option<Range> {
     parse_text_line(&text)
 }
 
-pub fn merge_ranges(ranges: &mut Vec<Range>) {
+pub fn compact_ranges(ranges: &mut Vec<Range>) {
     for r in ranges.iter_mut() {
         if r.first > r.second {
             core::mem::swap(&mut r.first, &mut r.second);
@@ -208,18 +217,26 @@ pub fn merge_ranges(ranges: &mut Vec<Range>) {
         }
         true
     });
+}
+
+pub fn merge_ranges(ranges: &mut Vec<Range>) {
+    compact_ranges(ranges);
     ranges.shrink_to_fit();
+}
+
+fn next_merge_limit(len: usize) -> usize {
+    len.saturating_add(len.clamp(MIN_MERGE_CHUNK, MAX_MERGE_SLACK))
 }
 
 pub fn parse_text(input: &str) -> Vec<Range> {
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut ranges = Vec::new();
-    let mut next_merge = MERGE_CHUNK;
+    let mut next_merge = MIN_MERGE_CHUNK;
     for range in input.lines().filter_map(parse_text_line) {
         ranges.push(range);
         if ranges.len() >= next_merge {
-            merge_ranges(&mut ranges);
-            next_merge = ranges.len().saturating_add(MERGE_CHUNK);
+            compact_ranges(&mut ranges);
+            next_merge = next_merge_limit(ranges.len());
         }
     }
     merge_ranges(&mut ranges);
@@ -229,15 +246,15 @@ pub fn parse_text(input: &str) -> Vec<Range> {
 pub fn parse_text_bytes(input: &[u8]) -> Vec<Range> {
     let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
     let mut ranges = Vec::new();
-    let mut next_merge = MERGE_CHUNK;
+    let mut next_merge = MIN_MERGE_CHUNK;
     for range in input
         .split(|&b| b == b'\n')
         .filter_map(parse_text_line_bytes)
     {
         ranges.push(range);
         if ranges.len() >= next_merge {
-            merge_ranges(&mut ranges);
-            next_merge = ranges.len().saturating_add(MERGE_CHUNK);
+            compact_ranges(&mut ranges);
+            next_merge = next_merge_limit(ranges.len());
         }
     }
     merge_ranges(&mut ranges);

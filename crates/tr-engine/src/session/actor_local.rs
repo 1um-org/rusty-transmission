@@ -141,10 +141,7 @@ impl SessionActor {
             .local
             .retain_lpd_due(|h| live.id_by_hash(h).is_some());
         let due = &self.network.local.lpd_due;
-        let torrents: Vec<_> = self
-            .inbox
-            .state
-            .torrents
+        let torrents: Vec<_> = live
             .torrents
             .values()
             .filter(|entry| self.accepts_handshake(entry))
@@ -156,7 +153,7 @@ impl SessionActor {
                         .torrent
                         .metainfo
                         .as_ref()
-                        .is_some_and(|meta| meta.is_private),
+                        .is_some_and(|m| m.is_private),
                     downloading: !is_complete(&entry.torrent),
                     announce_after: due.get(&info_hash).copied().unwrap_or_default(),
                 }
@@ -168,6 +165,12 @@ impl SessionActor {
                 .lpd_due
                 .insert(hash, now.saturating_add(LPD_TORRENT_INTERVAL_SECS));
         }
+    }
+
+    pub(super) fn unmap_stale_portmap(&mut self, pm: Portmap) {
+        let _ = self.work.tasks.spawn(async move {
+            let _ = pm.shutdown(Instant::now() + Duration::from_secs(2)).await;
+        });
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
@@ -204,9 +207,10 @@ impl SessionActor {
                 self.network.local.portmap_cancel = None;
                 self.network.local.portmap_busy = false;
             }
-            LocalCompletion::Lpd(..)
-            | LocalCompletion::Gateway(..)
-            | LocalCompletion::Portmap(..) => {}
+            LocalCompletion::Gateway(_, portmap, _) | LocalCompletion::Portmap(_, portmap) => {
+                self.unmap_stale_portmap(portmap);
+            }
+            LocalCompletion::Lpd(..) => {}
         }
     }
 
@@ -217,13 +221,8 @@ impl SessionActor {
                 .torrents
                 .id_by_hash(&hash)
                 .and_then(|id| state.torrents.torrents.get(&id))
-                .is_some_and(|entry| {
-                    accepts_wire(entry)
-                        && !entry
-                            .torrent
-                            .metainfo
-                            .as_ref()
-                            .is_some_and(|meta| meta.is_private)
+                .is_some_and(|e| {
+                    accepts_wire(e) && !e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
                 })
         };
         let now = self.inbox.seams.clock.now_unix();

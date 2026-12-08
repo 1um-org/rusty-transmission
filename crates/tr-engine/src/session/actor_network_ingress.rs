@@ -203,6 +203,13 @@ mod tests {
         actor.pump_http();
         assert_eq!(
             (actor.network.http_in_flight.total, actor.work.pending),
+            (1, 1)
+        );
+        let done = actor.work.completed.recv().await.ok_or("http done")?;
+        actor.work.pending = actor.work.pending.saturating_sub(1);
+        actor.on_completion(done).await;
+        assert_eq!(
+            (actor.network.http_in_flight.total, actor.work.pending),
             (0, 0)
         );
         assert!(actor.next_webseed_work().is_none());

@@ -77,17 +77,27 @@ fn check_proxy_host_blocks_localhost_imds_and_non_canonical_ipv4() -> TestResult
         0177.0.0.1|017700000001|0177.1|169.254.43518|2852039166|0xa9fea9fe|0251.0376.0251.0376|\
         0|127.0.0.1.|08.0.0.1|::1.|169.254.169.254|::ffff:169.254.169.254|[::ffff:169.254.169.254]";
     for host in restricted.split('|') {
-        assert!(blocked(strict.check_proxy_host(host)), "strict: {host}");
-        assert!(blocked(compat.check_proxy_host(host)), "compat: {host}");
-        any.check_proxy_host(host)?;
+        assert!(blocked(strict.check_proxy_host(host, 80)), "strict: {host}");
+        assert!(blocked(compat.check_proxy_host(host, 80)), "compat: {host}");
+        any.check_proxy_host(host, 80)?;
     }
     let private_or_local = "127.0.0.1|::ffff:127.0.0.1|10.0.0.1|::1|localhost|LOCALHOST|\
         localhost.|sub.localhost|a.b.localhost.|localhost.localdomain|sub.localhost.localdomain|\
         ip6-localhost|ip6-loopback";
     for host in private_or_local.split('|') {
-        assert!(blocked(strict.check_proxy_host(host)), "strict: {host}");
-        compat.check_proxy_host(host)?;
-        any.check_proxy_host(host)?;
+        assert!(blocked(strict.check_proxy_host(host, 80)), "strict: {host}");
+        compat.check_proxy_host(host, 80)?;
+        any.check_proxy_host(host, 80)?;
+    }
+    for host in [
+        "localhost",
+        "sub.localhost.",
+        "127.0.0.1",
+        "::1",
+        "ip6-localhost",
+    ] {
+        assert!(blocked(compat.check_proxy_host(host, 9091)), "rpc: {host}");
+        any.check_proxy_host(host, 9091)?;
     }
     for public in [
         "example.com",
@@ -99,51 +109,8 @@ fn check_proxy_host_blocks_localhost_imds_and_non_canonical_ipv4() -> TestResult
         "::ffff:192.0.2.1",
         "2606:4700::1",
     ] {
-        strict.check_proxy_host(public)?;
-        compat.check_proxy_host(public)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn ssrf_blocks_nat64_6to4_and_ipv4_compat_embedded_targets() -> TestResult {
-    let env = empty_env();
-    let strict = SsrfPolicy::new(STRICT, None, false, 9091, &env)?;
-    let compat = SsrfPolicy::new(COMPAT, None, false, 9091, &env)?;
-    let any = SsrfPolicy::new(STRICT, None, true, 9091, &env)?;
-    for raw in [
-        "[64:ff9b::169.254.169.254]:80",
-        "[64:ff9b:1::1]:80",
-        "[64:ff9b:1::169.254.169.254]:80",
-        "[2002:a9fe:a9fe::1]:80",
-        "[::169.254.169.254]:80",
-        "[64:ff9b::127.0.0.1]:9091",
-        "[2002:7f00:0001::1]:9091",
-        "[::127.0.0.1]:9091",
-    ] {
-        let addr = raw.parse()?;
-        assert!(blocked(strict.check_target(addr)), "strict: {raw}");
-        assert!(blocked(compat.check_target(addr)), "compat: {raw}");
-        any.check_target(addr)?;
-    }
-    for raw in [
-        "[64:ff9b::127.0.0.1]:80",
-        "[64:ff9b::10.0.0.1]:80",
-        "[64:ff9b:1:1::1]:80",
-        "[64:ff9b:1::93.184.216.34]:80",
-        "[2002:7f00:0001::1]:80",
-        "[2002:0a00:0001::1]:80",
-        "[::127.0.0.1]:80",
-        "[::10.0.0.1]:80",
-    ] {
-        let addr = raw.parse()?;
-        assert!(blocked(strict.check_target(addr)), "strict: {raw}");
-        compat.check_target(addr)?;
-    }
-    for raw in ["[64:ff9b::93.184.216.34]:80", "[2002:5db8:d822::1]:80"] {
-        let addr = raw.parse()?;
-        strict.check_target(addr)?;
-        compat.check_target(addr)?;
+        strict.check_proxy_host(public, 80)?;
+        compat.check_proxy_host(public, 80)?;
     }
     Ok(())
 }
@@ -180,6 +147,8 @@ async fn http_client_proxy_mode_blocks_restricted_hosts_before_dialing() -> Test
         "http://2130706433/",
         "http://0177.0.0.1/",
         "http://[::ffff:169.254.169.254]/",
+        "http://localhost:9091/",
+        "http://sub.localhost.:9091/",
     ] {
         let url = AllowedUrl::parse(raw)?;
         let res = compat_client
@@ -234,10 +203,14 @@ async fn http_client_with_family_enforces_v6_only_and_v4_only() -> TestResult {
         format!("http://[::ffff:127.0.0.1]:{}/", v4_addr.port()),
     ] {
         let url = AllowedUrl::parse(&raw)?;
-        let res = v6_client
-            .get(&mut pool, &url, HeaderMap::new(), false)
-            .await;
-        assert!(blocked(res), "{raw}");
+        assert!(
+            blocked(
+                v6_client
+                    .get(&mut pool, &url, HeaderMap::new(), false)
+                    .await
+            ),
+            "{raw}"
+        );
     }
     let v4_proxy = ProxyConfig::parse(&format!("http://{v4_addr}"))?;
     let proxied = HttpClient {

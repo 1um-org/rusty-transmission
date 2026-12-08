@@ -185,3 +185,41 @@ fn connect_any_falls_back_when_first_address_refuses() -> TestResult {
         Ok(())
     })
 }
+
+#[test]
+fn ssrf_blocks_nat64_6to4_and_ipv4_compat_embedded_targets() -> TestResult {
+    let env = empty_env();
+    let strict = SsrfPolicy::new(STRICT, None, false, 9091, &env)?;
+    let compat = SsrfPolicy::new(COMPAT, None, false, 9091, &env)?;
+    let any = SsrfPolicy::new(STRICT, None, true, 9091, &env)?;
+    let always_blocked = "[64:ff9b::169.254.169.254]:80|[64:ff9b:1::1]:80|\
+        [64:ff9b:1::169.254.169.254]:80|[64:ff9b:1:1::1]:80|[64:ff9b:1:a9fe:a9fe::1]:80|\
+        [64:ff9b:1:7f00:1::1]:9091|[2002:a9fe:a9fe::1]:80|[::169.254.169.254]:80|\
+        [64:ff9b::127.0.0.1]:9091|[2002:7f00:0001::1]:9091|[::127.0.0.1]:9091";
+    for raw in always_blocked.split('|') {
+        let addr = raw.parse()?;
+        assert!(blocked(strict.check_target(addr)), "strict: {raw}");
+        assert!(blocked(compat.check_target(addr)), "compat: {raw}");
+        any.check_target(addr)?;
+    }
+    let origin = "http://[64:ff9b:1:a9fe:a9fe::1]:80";
+    let ex_env = EnvMode::Fixed([("TR_ALLOWED_REDIRECT_ORIGINS".into(), origin.into())].into());
+    let ex = SsrfPolicy::new(COMPAT, None, false, 9091, &ex_env)?;
+    let nat64 = AllowedUrl::parse(&format!("{origin}/x"))?;
+    let nat64_addr = "[64:ff9b:1:a9fe:a9fe::1]:80".parse()?;
+    assert!(blocked(ex.check_redirect_target(&nat64, nat64_addr)));
+    let strict_only = "[64:ff9b::127.0.0.1]:80|[64:ff9b::10.0.0.1]:80|\
+        [64:ff9b:1::93.184.216.34]:80|[2002:7f00:0001::1]:80|[2002:0a00:0001::1]:80|\
+        [::127.0.0.1]:80|[::10.0.0.1]:80";
+    for raw in strict_only.split('|') {
+        let addr = raw.parse()?;
+        assert!(blocked(strict.check_target(addr)), "strict: {raw}");
+        compat.check_target(addr)?;
+    }
+    for raw in ["[64:ff9b::93.184.216.34]:80", "[2002:5db8:d822::1]:80"] {
+        let addr = raw.parse()?;
+        strict.check_target(addr)?;
+        compat.check_target(addr)?;
+    }
+    Ok(())
+}

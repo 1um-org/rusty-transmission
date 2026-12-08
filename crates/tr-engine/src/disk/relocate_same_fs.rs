@@ -47,32 +47,7 @@ pub(super) fn relocate_same_fs(
                 settle_backup(&dst_parent, leaf, backup.as_ref(), true);
                 drop(src_parent);
                 drop(dst_parent);
-                let tail = RelocateRequest {
-                    files: req.files.get(idx..).unwrap_or_default(),
-                    ..*req
-                };
-                return match relocate_cross_fs(&tail) {
-                    Ok(RelocateOutcome::Moved { files_moved, .. }) => {
-                        finish_mixed_fs(ctx, &renamed, moved, files_moved)
-                    }
-                    Ok(RelocateOutcome::SameParent) => {
-                        if let Err(sync_err) =
-                            sync_dst_parents(ctx, renamed.iter().map(|(path, _)| *path))
-                        {
-                            rollback_renames(ctx, renamed);
-                            return Err(sync_err);
-                        }
-                        drop_backups(ctx, &renamed);
-                        Ok(RelocateOutcome::Moved {
-                            files_moved: moved,
-                            cross_fs: false,
-                        })
-                    }
-                    Err(err) => {
-                        rollback_renames(ctx, renamed);
-                        Err(err)
-                    }
-                };
+                return finish_exdev(ctx, req, idx, moved, renamed, &mut relocate_cross_fs);
             }
             Err(err) => {
                 settle_backup(&dst_parent, leaf, backup.as_ref(), true);
@@ -95,18 +70,52 @@ pub(super) fn relocate_same_fs(
     })
 }
 
-fn finish_mixed_fs(
+fn finish_exdev<'a>(
     ctx: &MoveCtx<'_>,
-    renamed: &[Renamed<'_>],
+    req: &RelocateRequest<'_>,
+    idx: usize,
     moved: usize,
-    files_moved: usize,
+    renamed: Vec<Renamed<'a>>,
+    cross_fs: &mut dyn FnMut(&RelocateRequest<'_>) -> Result<RelocateOutcome, RelocateError>,
 ) -> Result<RelocateOutcome, RelocateError> {
-    sync_dst_parents(ctx, renamed.iter().map(|(path, _)| *path))?;
-    drop_backups(ctx, renamed);
-    Ok(RelocateOutcome::Moved {
-        files_moved: moved + files_moved,
-        cross_fs: true,
-    })
+    if let Err(sync_err) = sync_dst_parents(ctx, renamed.iter().map(|(p, _)| *p)) {
+        rollback_renames(ctx, renamed);
+        return Err(sync_err);
+    }
+    let tail = RelocateRequest {
+        files: req.files.get(idx..).unwrap_or_default(),
+        ..*req
+    };
+    match cross_fs(&tail) {
+        Ok(RelocateOutcome::Moved { files_moved, .. }) => {
+            drop_backups(ctx, &renamed);
+            prune_empty_dirs(
+                ctx.src_dir,
+                req.files.get(..idx).unwrap_or_default(),
+                ctx.profile,
+            );
+            Ok(RelocateOutcome::Moved {
+                files_moved: moved + files_moved,
+                cross_fs: true,
+            })
+        }
+        Ok(RelocateOutcome::SameParent) => {
+            drop_backups(ctx, &renamed);
+            prune_empty_dirs(
+                ctx.src_dir,
+                req.files.get(..idx).unwrap_or_default(),
+                ctx.profile,
+            );
+            Ok(RelocateOutcome::Moved {
+                files_moved: moved,
+                cross_fs: false,
+            })
+        }
+        Err(err) => {
+            rollback_renames(ctx, renamed);
+            Err(err)
+        }
+    }
 }
 
 fn drop_backups(ctx: &MoveCtx<'_>, renamed: &[Renamed<'_>]) {
@@ -152,9 +161,10 @@ mod tests {
 
     use nix::errno::Errno;
 
-    use super::{MoveCtx, RelocateOutcome, finish_mixed_fs};
+    use super::{MoveCtx, RelocateOutcome, RelocateRequest, finish_exdev};
     use crate::disk::ConfinedDir;
     use crate::seams::PrivacyProfile;
+    use tr_codec::InfoHash;
 
     struct TempDir(PathBuf);
     impl Drop for TempDir {
@@ -164,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn mixed_fs_finish_propagates_parent_sync_error_and_keeps_backups()
+    fn exdev_syncs_prefix_before_tail_and_rolls_back_on_error()
     -> Result<(), Box<dyn std::error::Error>> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -184,39 +194,88 @@ mod tests {
             ConfinedDir::open_root(&dst, profile)?,
             ConfinedDir::open_root(&cfg, profile)?,
         );
-        fs::write(dst.join("a.bin"), b"NEW")?;
-        fs::write(dst.join("a.bin.tr-reloc.1.0.bak"), b"OLD")?;
-        let ctx = MoveCtx {
-            src_root: &src,
-            dst_root: &dst,
-            src_dir: &src_dir,
-            dst_dir: &dst_dir,
-            cfg_dir: &cfg_dir,
+        let files = vec![
+            PathBuf::from("a.bin"),
+            PathBuf::from("missing/b.bin"),
+            PathBuf::from("tail.bin"),
+        ];
+        let req = RelocateRequest {
+            info_hash: InfoHash::from_bytes([1; 20]),
+            source_root_path: &src,
+            destination_root_path: &dst,
+            source_dir: &src_dir,
+            destination_dir: &dst_dir,
+            config_dir: &cfg_dir,
+            files: &files,
             profile,
         };
-        let renamed = [
-            (
-                Path::new("a.bin"),
-                Some(OsString::from("a.bin.tr-reloc.1.0.bak")),
-            ),
-            (Path::new("missing/b.bin"), None),
-        ];
-        let err = finish_mixed_fs(&ctx, &renamed, 2, 1)
-            .err()
-            .ok_or("expected sync_dst_parents ENOENT")?;
-        assert_eq!(err.errno, Some(Errno::ENOENT as i32));
-        assert_eq!(fs::read(dst.join("a.bin.tr-reloc.1.0.bak"))?, b"OLD");
+        let ctx = MoveCtx::from_req(&req);
+        let bak = "a.bin.tr-reloc.1.0.bak";
+        let mk_renamed = || {
+            vec![
+                (Path::new("a.bin"), Some(OsString::from(bak))),
+                (Path::new("missing/b.bin"), None),
+            ]
+        };
 
+        // 1. Prefix parent sync fails: cross_fs tail is NEVER called, prefix rolled back & backup restored.
+        fs::write(dst.join("a.bin"), b"NEW")?;
+        fs::write(dst.join(bak), b"OLD")?;
+        let mut tail_called = false;
+        let err = finish_exdev(&ctx, &req, 2, 2, mk_renamed(), &mut |_| {
+            tail_called = true;
+            Ok(RelocateOutcome::Moved {
+                files_moved: 1,
+                cross_fs: true,
+            })
+        })
+        .err()
+        .ok_or("expected sync_dst_parents ENOENT")?;
+        assert_eq!(err.errno, Some(Errno::ENOENT as i32));
+        assert!(!tail_called);
+        assert_eq!(fs::read(src.join("a.bin"))?, b"NEW");
+        assert_eq!(fs::read(dst.join("a.bin"))?, b"OLD");
+        assert!(!dst.join(bak).exists());
+
+        // 2. Prefix parent sync succeeds, cross_fs tail fails: prefix rolled back & backup restored.
+        fs::create_dir(src.join("missing"))?;
         fs::create_dir(dst.join("missing"))?;
-        let out = finish_mixed_fs(&ctx, &renamed, 2, 1)?;
+        fs::remove_file(src.join("a.bin"))?;
+        fs::write(dst.join("a.bin"), b"NEW")?;
+        fs::write(dst.join(bak), b"OLD")?;
+        fs::write(dst.join("missing/b.bin"), b"B")?;
+        let err = finish_exdev(&ctx, &req, 2, 2, mk_renamed(), &mut |_| {
+            Err(ctx.errno(Path::new("tail.bin"), Errno::EIO))
+        })
+        .err()
+        .ok_or("expected tail EIO")?;
+        assert_eq!(err.errno, Some(Errno::EIO as i32));
+        assert_eq!(fs::read(src.join("a.bin"))?, b"NEW");
+        assert_eq!(fs::read(dst.join("a.bin"))?, b"OLD");
+        assert_eq!(fs::read(src.join("missing/b.bin"))?, b"B");
+        assert!(!dst.join(bak).exists());
+
+        // 3. Both succeed: backups dropped, empty src prefix subdirs pruned, counts combined.
+        fs::remove_file(src.join("a.bin"))?;
+        fs::remove_file(src.join("missing/b.bin"))?;
+        fs::write(dst.join("a.bin"), b"NEW")?;
+        fs::write(dst.join(bak), b"OLD")?;
+        fs::write(dst.join("missing/b.bin"), b"B")?;
+        let out = finish_exdev(&ctx, &req, 2, 2, mk_renamed(), &mut |tail| {
+            assert_eq!(tail.files, &[PathBuf::from("tail.bin")]);
+            Ok(RelocateOutcome::Moved {
+                files_moved: 1,
+                cross_fs: true,
+            })
+        })?;
         assert_eq!(
             out,
             RelocateOutcome::Moved {
                 files_moved: 3,
-                cross_fs: true,
+                cross_fs: true
             }
         );
-        assert!(!dst.join("a.bin.tr-reloc.1.0.bak").exists());
+        assert!(!dst.join(bak).exists() && !src.join("missing").exists());
         Ok(())
     }
 }

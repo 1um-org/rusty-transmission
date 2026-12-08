@@ -120,12 +120,14 @@ fn select_uniform(
             .copied()
             .filter(|&p| p < pieces && eligible(ctx, p))
             .map(|p| {
-                let dist = if p >= start {
-                    p - start
-                } else {
-                    pieces - start + p
-                };
-                (dist, p)
+                (
+                    if p >= start {
+                        p - start
+                    } else {
+                        pieces - start + p
+                    },
+                    p,
+                )
             })
             .collect();
         partials.sort_unstable();
@@ -206,42 +208,38 @@ mod tests {
         };
         let picked = select_pieces(&ctx, |p| if p == 10 { 1 } else { 5 });
         assert_eq!(picked, vec![4_500, 4_600, 10, 0]);
-
         let seq_ctx = SelectCtx {
             sequential_from: Some(0),
             ..ctx
         };
-        let seq_picked = select_pieces(&seq_ctx, |_| 1);
-        assert_eq!(seq_picked, vec![4_600, 0, 1, 2]);
-
+        assert_eq!(select_pieces(&seq_ctx, |_| 1), vec![4_600, 0, 1, 2]);
         let uniform_tiers = vec![1u8; pieces];
         let partial_set: BTreeSet<u32> = [4_600, 12].into_iter().collect();
         let mut comp2 = completed.clone();
         comp2.set(12 * 2, true);
         for start in [0u32, 10, 4_599, 4_601] {
+            let base = SelectCtx {
+                tiers: &uniform_tiers,
+                completed: &comp2,
+                start,
+                limit: 8,
+                ..ctx
+            };
             let slow = select_pieces(
                 &SelectCtx {
-                    tiers: &uniform_tiers,
-                    completed: &comp2,
                     partial: None,
                     uniform_tier: false,
                     uniform_rarity: false,
-                    start,
-                    limit: 8,
-                    ..ctx
+                    ..base
                 },
                 |_| 2,
             );
             let fast = select_pieces(
                 &SelectCtx {
-                    tiers: &uniform_tiers,
-                    completed: &comp2,
                     partial: Some(&partial_set),
                     uniform_tier: true,
                     uniform_rarity: true,
-                    start,
-                    limit: 8,
-                    ..ctx
+                    ..base
                 },
                 |_| 2,
             );

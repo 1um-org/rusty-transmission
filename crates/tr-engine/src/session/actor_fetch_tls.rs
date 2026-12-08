@@ -4,8 +4,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use crate::error::EngineError;
-use crate::net::tls::SharedTlsConfig;
-use crate::seams::EnvMode;
+use crate::net::tls::{LazyTls, SharedTlsConfig};
 
 use super::{FetchJob, SessionActor};
 
@@ -25,104 +24,85 @@ fn job_requires_tls(job: &FetchJob) -> bool {
     url_tls || proxy_tls
 }
 
-fn resolve_cached_tls(
-    cache: &mut Option<SharedTlsConfig>,
-    err_until: &mut Option<Instant>,
+fn check_tls_state(
+    cache: Option<&SharedTlsConfig>,
+    err_until: Option<Instant>,
     job: &FetchJob,
     now: Instant,
-) -> Result<Option<SharedTlsConfig>, EngineError> {
-    if !job_requires_tls(job) {
-        return Ok(cache.clone());
-    }
-    if let Some(tls) = cache.as_ref() {
-        return Ok(Some(tls.clone()));
-    }
-    if err_until.is_some_and(|until| now < until) {
+) -> Result<(Option<SharedTlsConfig>, bool), EngineError> {
+    let cooled_down = err_until.is_some_and(|until| now < until);
+    if job_requires_tls(job) && cache.is_none() && cooled_down {
         return Err(io::Error::other("TLS config unavailable (cooldown)").into());
     }
-    match SharedTlsConfig::from_env(&job.env) {
-        Ok(tls) => {
-            (*cache, *err_until) = (Some(tls.clone()), None);
-            Ok(Some(tls))
-        }
-        Err(error) => {
-            *err_until = Some(now + TLS_ERR_COOLDOWN);
-            Err(error)
-        }
-    }
+    Ok((cache.cloned(), cooled_down))
 }
 
-pub(in crate::session::actor::actor_fetch) fn resolve_op_tls(
-    shared_tls: Option<&SharedTlsConfig>,
-    secure: bool,
-    env: &EnvMode,
-) -> Result<Option<SharedTlsConfig>, EngineError> {
-    if !secure {
-        return Ok(shared_tls.cloned());
-    }
-    match shared_tls {
-        Some(tls) => Ok(Some(tls.clone())),
-        None => SharedTlsConfig::from_env(env).map(Some),
+fn apply_lazy_tls(
+    cache: &mut Option<SharedTlsConfig>,
+    err_until: &mut Option<Instant>,
+    lazy: LazyTls,
+    now: Instant,
+) {
+    if let Some(tls) = lazy.config {
+        cache.get_or_insert(tls);
+        *err_until = None;
+    } else if lazy.failed {
+        *err_until = Some(now + TLS_ERR_COOLDOWN);
     }
 }
 
 impl SessionActor {
-    pub(super) fn shared_tls(
-        &mut self,
+    pub(super) fn tls_state(
+        &self,
         job: &FetchJob,
-    ) -> Result<Option<SharedTlsConfig>, EngineError> {
-        resolve_cached_tls(
-            &mut self.network.tls,
-            &mut self.network.http_in_flight.tls_err_until,
+    ) -> Result<(Option<SharedTlsConfig>, bool), EngineError> {
+        check_tls_state(
+            self.network.tls.as_ref(),
+            self.network.http_in_flight.tls_err_until,
             job,
             Instant::now(),
         )
+    }
+
+    pub(super) fn record_lazy_tls(&mut self, lazy: LazyTls) {
+        apply_lazy_tls(
+            &mut self.network.tls,
+            &mut self.network.http_in_flight.tls_err_until,
+            lazy,
+            Instant::now(),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-    use std::{fs, io, path::PathBuf};
+    use std::time::{Duration, Instant};
+    use std::{fs, io};
 
     use http::HeaderMap;
+    use nix::{errno::Errno, fcntl::OFlag, sys::stat::Mode};
     use rustls::ServerConfig;
     use rustls_pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
     use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
     use tokio_rustls::LazyConfigAcceptor;
 
-    use crate::net::{bind::BindAddresses, http_caps::ResponseKind, ssrf::SsrfPolicy};
+    use crate::error::EngineError;
+    use crate::net::tls::test_support::{CA_PEM, CERT_PEM, KEY_PEM, env_cert, tmp_ca};
+    use crate::net::{
+        bind::BindAddresses,
+        http_caps::ResponseKind,
+        ssrf::SsrfPolicy,
+        tls::{LazyTls, SharedTlsConfig},
+    };
     use crate::seams::{EnvMode, PrivacyProfile};
     use crate::session::actor::actor_fetch::FetchJob;
     use crate::spawner::DnsProcPool;
 
-    use super::{resolve_cached_tls, resolve_op_tls};
+    use super::{apply_lazy_tls, check_tls_state};
 
     type TestResult = Result<(), Box<dyn Error>>;
-
-    const CA_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
-MIIBizCCATKgAwIBAgIUP6ymFMBKPzMSqYsk9R+MgxL5zMgwCgYIKoZIzj0EAwIw\nJDEiMCAGA1UEAwwZdHItZW5naW\
-5lIHRyYWNrZXIgdGVzdCBDQTAeFw0yMDAxMDEw\nMDAwMDBaFw00MDAxMDEwMDAwMDBaMCQxIjAgBgNVBAMMGXRyLWVu\
-Z2luZSB0cmFj\na2VyIHRlc3QgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARMdvrms6Qnksqo\nibD5X2Ny2Mxz\
-QeYoW2pAUyC1ERYxs0EnGYRRNS0hAcpi0u98x4oQmw5m51oajMCI\naV4UfXivo0IwQDAPBgNVHRMBAf8EBTADAQH/MA\
-4GA1UdDwEB/wQEAwICBDAdBgNV\nHQ4EFgQUDaog7aWblQafetqRzVQlz0eq+6kwCgYIKoZIzj0EAwIDRwAwRAIgEuv+\
-\ntRSyqmB/4HWp1YE1MTAHs+lEuLvi0g0eHwwXeYcCIFSZ8T3zUmRLGNlIDXyGcyGs\nqwu+rJGNsxszchH4X2VI\n\
------END CERTIFICATE-----\n";
-    const CERT_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
-MIIBwjCCAWigAwIBAgIUd7//lqCZdcho8K8TTBneYBlpogAwCgYIKoZIzj0EAwIw\nJDEiMCAGA1UEAwwZdHItZW5naW\
-5lIHRyYWNrZXIgdGVzdCBDQTAeFw0yMDAxMDEw\nMDAwMDBaFw00MDAxMDEwMDAwMDBaMBQxEjAQBgNVBAMMCWxvY2Fs\
-aG9zdDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABDSsmNi9FFr1/qVX268LeLYBKHOIkACXA8jm\nlsU6AP5BsPMX\
-hJoUACN0SPqLr6rerU7GkaVSHtfJBcONpxyGkNqjgYcwgYQwDAYD\nVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEw\
-YDVR0lBAwwCgYIKwYBBQUHAwEw\nDwYDVR0RBAgwBocEfwAAATAdBgNVHQ4EFgQUOrFVBDkR4z44xlXh3DpMQ+7yafAw\
-\nHwYDVR0jBBgwFoAUDaog7aWblQafetqRzVQlz0eq+6kwCgYIKoZIzj0EAwIDSAAw\nRQIhAOobI0d2XP2RXrq6G05p\
-Zzpx+5TjPVWnZ7/9x+IpFMVNAiBkLIc/qOWZ0r6R\nFup7KJCsqc9NmRnaMgoFLfa0zRAZ4Q==\n\
------END CERTIFICATE-----\n";
-    const KEY_PEM: &str = "-----BEGIN PRIVATE KEY-----\n\
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgwm1ArVmeEY1Sr/Ic\nlYSicrjen4Ip+XOSDEAao7Oouo\
-yhRANCAAQ0rJjYvRRa9f6lV9uvC3i2AShziJAA\nlwPI5pbFOgD+QbDzF4SaFAAjdEj6i6+q3q1OxpGlUh7XyQXDjacch\
-pDa\n-----END PRIVATE KEY-----\n";
 
     async fn read_req<S: AsyncRead + Unpin>(s: &mut BufReader<S>) -> io::Result<()> {
         let mut line = String::new();
@@ -135,40 +115,40 @@ pDa\n-----END PRIVATE KEY-----\n";
         Err(io::ErrorKind::UnexpectedEof.into())
     }
 
-    fn env_cert(val: std::ffi::OsString) -> EnvMode {
-        EnvMode::Fixed([("SSL_CERT_FILE".into(), val)].into())
+    async fn reply_http(ln: &TcpListener, resp: &[u8]) -> io::Result<()> {
+        let mut s = BufReader::new(ln.accept().await?.0);
+        read_req(&mut s).await?;
+        s.get_mut().write_all(resp).await
     }
 
-    struct TempCa(PathBuf);
-    impl Drop for TempCa {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
+    fn lazy_with(cooled_down: bool) -> LazyTls {
+        LazyTls {
+            cooled_down,
+            ..LazyTls::default()
         }
     }
 
-    fn tmp_ca(tag: &str) -> Result<TempCa, Box<dyn Error>> {
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        Ok(TempCa(
-            std::env::temp_dir().join(format!("tr-{tag}-{}-{ns}.pem", std::process::id())),
-        ))
+    async fn run_lazy(
+        job: FetchJob,
+        dns: &mut DnsProcPool,
+        tls: Option<&SharedTlsConfig>,
+        lazy: &mut LazyTls,
+    ) -> Result<Vec<u8>, EngineError> {
+        let mut tx = 0;
+        let kind = ResponseKind::General;
+        job.run_op_lazy(dns, tls, kind, None, &mut tx, lazy).await
     }
 
     fn make_job(url: String, env: EnvMode) -> Result<FetchJob, Box<dyn Error>> {
         let p = PrivacyProfile::UpstreamCompat;
-        let policy = SsrfPolicy::new(
-            p,
-            Some(true),
-            false,
-            9091,
-            &EnvMode::Fixed(Default::default()),
-        )?;
+        let empty = EnvMode::Fixed(Default::default());
+        let policy = SsrfPolicy::new(p, Some(true), false, 9091, &empty)?;
         let bind = BindAddresses::parse("127.0.0.1", "", p)?;
-        let (headers, cookies, raw_proxy) = (HeaderMap::new(), Vec::new(), None);
         Ok(FetchJob {
             url,
-            headers,
-            cookies,
-            raw_proxy,
+            headers: HeaderMap::new(),
+            cookies: Vec::new(),
+            raw_proxy: None,
             env,
             policy,
             profile: p,
@@ -179,13 +159,12 @@ pDa\n-----END PRIVATE KEY-----\n";
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn http_to_https_redirect_uses_lazy_tls_and_plain_http_works_without_ca() -> TestResult {
-        let ca = tmp_ca("t04")?;
-        let (http_l, https_l, plain_l) = (
-            TcpListener::bind("127.0.0.1:0").await?,
-            TcpListener::bind("127.0.0.1:0").await?,
-            TcpListener::bind("127.0.0.1:0").await?,
-        );
+    async fn http_to_https_redirect_loads_tls_off_reactor_via_fifo() -> TestResult {
+        let ca = tmp_ca("fifo")?;
+        nix::unistd::mkfifo(&ca.0, Mode::S_IRUSR | Mode::S_IWUSR)?;
+        let http_l = TcpListener::bind("127.0.0.1:0").await?;
+        let https_l = TcpListener::bind("127.0.0.1:0").await?;
+        let plain_l = TcpListener::bind("127.0.0.1:0").await?;
         let cert = vec![CertificateDer::from_pem_slice(CERT_PEM.as_bytes())?];
         let key = PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes())?;
         let cfg = ServerConfig::builder_with_provider(rustls_graviola::default_provider().into())
@@ -197,10 +176,18 @@ pDa\n-----END PRIVATE KEY-----\n";
             https_l.local_addr()?
         );
         let serve = async {
-            let mut s = BufReader::new(http_l.accept().await?.0);
-            read_req(&mut s).await?;
-            fs::write(&ca.0, CA_PEM)?;
-            s.get_mut().write_all(redir.as_bytes()).await?;
+            reply_http(&http_l, redir.as_bytes()).await?;
+            let writer = loop {
+                match nix::fcntl::open(&ca.0, OFlag::O_WRONLY | OFlag::O_NONBLOCK, Mode::empty()) {
+                    Ok(fd) => break fd,
+                    Err(Errno::ENXIO) => tokio::time::sleep(Duration::from_millis(5)).await,
+                    Err(e) => return Err(io::Error::from(e)),
+                }
+            };
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let mut file = fs::File::from(writer);
+            io::Write::write_all(&mut file, CA_PEM.as_bytes())?;
+            drop(file);
             let hs = LazyConfigAcceptor::new(
                 rustls::server::Acceptor::default(),
                 https_l.accept().await?.0,
@@ -212,43 +199,83 @@ pDa\n-----END PRIVATE KEY-----\n";
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntls-ok")
                 .await?;
             tls.get_mut().shutdown().await?;
-            let mut p = BufReader::new(plain_l.accept().await?.0);
-            read_req(&mut p).await?;
-            p.get_mut()
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-                .await
+            reply_http(&plain_l, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").await?;
+            Ok::<bool, io::Error>(true)
         };
-        let (ca_env, bad_env) = (
-            env_cert(ca.0.clone().into_os_string()),
-            env_cert("/nonexistent/ca.pem".into()),
-        );
+        let ca_env = env_cert(ca.0.clone().into_os_string());
+        let bad_env = env_cert("/no/ca.pem".into());
         let mut dns = DnsProcPool::new(2);
         let run = async {
-            let (mut lazy_tls, mut tx) = (None, 0);
+            let mut lazy_tls = LazyTls::default();
             let job = make_job(format!("http://{}/start", http_l.local_addr()?), ca_env)?;
-            let got = job
-                .run_op_lazy(
-                    &mut dns,
-                    None,
-                    ResponseKind::General,
-                    None,
-                    &mut tx,
-                    &mut lazy_tls,
-                )
-                .await?;
-            assert!(got == b"tls-ok" && lazy_tls.is_some());
-            let plain = make_job(
-                format!("http://{}/plain", plain_l.local_addr()?),
-                bad_env.clone(),
-            )?;
-            let (mut cache, mut err_until, t0) = (None, None, Instant::now());
-            assert!(
-                resolve_cached_tls(&mut cache, &mut err_until, &plain, t0)?.is_none()
-                    && err_until.is_none()
-            );
-            assert!(resolve_op_tls(None, false, &bad_env)?.is_none());
+            let got = run_lazy(job, &mut dns, None, &mut lazy_tls).await?;
+            assert!(got == b"tls-ok" && lazy_tls.config.is_some() && !lazy_tls.failed);
+            let plain = make_job(format!("http://{}/plain", plain_l.local_addr()?), bad_env)?;
             assert_eq!(plain.run_op(&mut dns, None).await?, b"ok");
-            assert!(resolve_op_tls(None, true, &bad_env).is_err());
+            Ok::<(), Box<dyn Error>>(())
+        };
+        let (srv, res) =
+            tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(serve, run) })
+                .await?;
+        assert!(srv?);
+        res
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn failed_redirect_tls_arms_cooldown_and_recovers_after_expiry() -> TestResult {
+        let ca = tmp_ca("cd")?;
+        let env = env_cert(ca.0.clone().into_os_string());
+        let http_l = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://{}/r", http_l.local_addr()?);
+        let redir = "HTTP/1.1 302 Found\r\nLocation: https://127.0.0.1:44443/ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let serve = async {
+            for _ in 0..2 {
+                reply_http(&http_l, redir.as_bytes()).await?;
+            }
+            Ok::<(), io::Error>(())
+        };
+        let run = async {
+            let (mut cache, mut err_until, t0, mut dns) =
+                (None, None, Instant::now(), DnsProcPool::new(2));
+            let j1 = make_job(url.clone(), env.clone())?;
+            let j2 = make_job(url, env.clone())?;
+            let https = make_job("https://127.0.0.1:44443/ok".into(), env.clone())?;
+            let (tls, cd) = check_tls_state(cache.as_ref(), err_until, &j1, t0)?;
+            assert!(tls.is_none() && !cd);
+            let mut lazy1 = lazy_with(cd);
+            assert!(
+                run_lazy(j1, &mut dns, tls.as_ref(), &mut lazy1)
+                    .await
+                    .is_err()
+            );
+            assert!(lazy1.failed && lazy1.config.is_none());
+            apply_lazy_tls(&mut cache, &mut err_until, lazy1, t0);
+            assert!(cache.is_none() && err_until.is_some());
+
+            fs::write(&ca.0, CA_PEM)?;
+            let mid = t0 + Duration::from_secs(59);
+            let err = check_tls_state(cache.as_ref(), err_until, &https, mid)
+                .err()
+                .ok_or("cd")?;
+            assert!(err.to_string().contains("cooldown"));
+            let (tls, cd) = check_tls_state(cache.as_ref(), err_until, &j2, mid)?;
+            assert!(tls.is_none() && cd);
+            let mut lazy2 = lazy_with(cd);
+            let err = run_lazy(j2, &mut dns, tls.as_ref(), &mut lazy2)
+                .await
+                .err()
+                .ok_or("cd")?;
+            assert!(
+                err.to_string().contains("cooldown") && lazy2.config.is_none() && !lazy2.failed
+            );
+
+            let after = t0 + Duration::from_secs(60);
+            let (tls, cd) = check_tls_state(cache.as_ref(), err_until, &https, after)?;
+            assert!(tls.is_none() && !cd);
+            let mut lazy3 = lazy_with(cd);
+            lazy3.get_or_load(&mut dns, &env).await?;
+            apply_lazy_tls(&mut cache, &mut err_until, lazy3, after);
+            assert!(cache.is_some() && err_until.is_none());
             Ok::<(), Box<dyn Error>>(())
         };
         let (srv, res) =
@@ -256,42 +283,5 @@ pDa\n-----END PRIVATE KEY-----\n";
                 .await?;
         srv?;
         res
-    }
-
-    #[test]
-    fn https_tls_failure_sets_cooldown_and_recovers_after_expiry() -> TestResult {
-        let ca = tmp_ca("cd")?;
-        let env = env_cert(ca.0.clone().into_os_string());
-        let (https, plain) = (
-            make_job("https://127.0.0.1:44443/f".into(), env.clone())?,
-            make_job("http://127.0.0.1:8080/f".into(), env)?,
-        );
-        let (mut cache, mut err_until, t0) = (None, None, Instant::now());
-        assert!(
-            resolve_cached_tls(&mut cache, &mut err_until, &plain, t0)?.is_none()
-                && err_until.is_none()
-        );
-        assert!(
-            resolve_cached_tls(&mut cache, &mut err_until, &https, t0).is_err()
-                && err_until.is_some()
-        );
-        fs::write(&ca.0, CA_PEM)?;
-        let mid = t0 + Duration::from_secs(59);
-        let err = resolve_cached_tls(&mut cache, &mut err_until, &https, mid)
-            .err()
-            .ok_or("cooldown")?;
-        assert!(err.to_string().contains("cooldown") && cache.is_none());
-        assert!(resolve_cached_tls(&mut cache, &mut err_until, &plain, mid)?.is_none());
-        assert!(
-            resolve_cached_tls(
-                &mut cache,
-                &mut err_until,
-                &https,
-                t0 + Duration::from_secs(60)
-            )?
-            .is_some()
-        );
-        assert!(cache.is_some() && err_until.is_none());
-        Ok(())
     }
 }

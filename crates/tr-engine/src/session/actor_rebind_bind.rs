@@ -2,11 +2,9 @@
 
 //! Async listener rebind with socket-task drain, rollback, and session identity preservation.
 
-use std::{
-    mem::{replace, swap, take},
-    net::IpAddr,
-    time::Duration,
-};
+use std::io::ErrorKind;
+use std::mem::{replace, swap, take};
+use std::{net::IpAddr, time::Duration};
 
 use tokio::{sync::mpsc, time::Instant};
 use tr_codec::{Port, json::Value};
@@ -39,26 +37,17 @@ impl SessionActor {
         let rpc = self.reload_pin.live_rpc_port();
         let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
         let (st, s) = (&self.inbox.state, &self.inbox.seams);
-        #[cfg(target_os = "linux")]
-        {
-            let _ = ov;
-            Network::start(cfg, st, s, dns, rpc)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let mut res = Network::start(cfg, st, s, dns, rpc);
-            if ov {
-                for _ in 0..8 {
-                    if !matches!(&res, Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::AddrInUse)
-                    {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                    res = Network::start(cfg, st, s, dns, rpc);
+        let mut res = Network::start(cfg, st, s, dns, rpc);
+        if !cfg!(target_os = "linux") && ov {
+            for _ in 0..8 {
+                if !matches!(&res, Err(EngineError::Io(e)) if e.kind() == ErrorKind::AddrInUse) {
+                    break;
                 }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                res = Network::start(cfg, st, s, dns, rpc);
             }
-            res
         }
+        res
     }
 
     fn disconnect_all(&mut self) {
@@ -72,6 +61,7 @@ impl SessionActor {
         &mut self,
         raw: Value,
     ) -> Result<(), EngineError> {
+        self.network.local.rebind_retry = None;
         let mut config = self.inbox.config.clone();
         config.raw_settings = raw;
         if self.work.dns.is_none() {
@@ -111,14 +101,11 @@ impl SessionActor {
         }
         let base = self.inbox.config.clone();
         let mut rollback = base.clone();
-        let was_zero = rollback
-            .raw_settings
-            .get("peer_port")
-            .and_then(Value::as_u64)
-            == Some(0);
+        let rs = &mut rollback.raw_settings;
+        let was_zero = rs.get("peer_port").and_then(Value::as_u64) == Some(0);
         let restored = if was_zero
             && let Some(port) = prior_port
-            && let Some(map) = rollback.raw_settings.as_object_mut()
+            && let Some(map) = rs.as_object_mut()
         {
             map.insert("peer_port".into(), Value::from(u64::from(port.get())));
             match self.start_rebind(&rollback, true).await {
@@ -143,13 +130,10 @@ impl SessionActor {
     pub(in crate::session::actor) async fn maybe_retry_rebind(&mut self) {
         if !self.work.closing
             && self.network.port.is_none()
-            && self
-                .network
-                .local
-                .rebind_retry
-                .is_some_and(|(_, at)| Instant::now() >= at)
-            && let Some((prior_port, _)) = self.network.local.rebind_retry.take()
+            && let Some((prior_port, at)) = self.network.local.rebind_retry
+            && Instant::now() >= at
         {
+            self.network.local.rebind_retry = None;
             self.rollback_network(prior_port).await;
         }
     }
@@ -157,6 +141,7 @@ impl SessionActor {
     async fn install_network(&mut self, mut next: Network, raw: Value) {
         next.local.generation = self.network.local.generation.wrapping_add(1);
         next.local.lpd_gen = self.network.local.lpd_gen.wrapping_add(1);
+        next.local.rebind_retry = None;
         self.disconnect_all();
         let mut old = replace(&mut self.network, next);
         // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
@@ -169,17 +154,10 @@ impl SessionActor {
         if net.discovery.policy.binds() == old.discovery.policy.binds() {
             swap(&mut net.discovery.ip_cache, &mut old.discovery.ip_cache);
         }
-        (
-            net.layouts,
-            net.metadata,
-            net.active_webseeds,
-            net.layout_gen,
-        ) = (
-            take(&mut old.layouts),
-            take(&mut old.metadata),
-            take(&mut old.active_webseeds),
-            take(&mut old.layout_gen),
-        );
+        net.layouts = take(&mut old.layouts);
+        net.metadata = take(&mut old.metadata);
+        net.active_webseeds = take(&mut old.active_webseeds);
+        net.layout_gen = take(&mut old.layout_gen);
         net.layout_queue = replace(&mut old.layout_queue, LayoutQueue::new(64));
         swap(&mut net.http_in_flight, &mut old.http_in_flight);
         swap(&mut net.http_cancel, &mut old.http_cancel);
@@ -195,10 +173,8 @@ impl SessionActor {
         let prior = replace(&mut self.inbox.config.raw_settings, raw);
         self.register_torrents();
         self.inbox.config.raw_settings = prior;
-        swap(
-            &mut self.network.discovery.announcer,
-            &mut old.discovery.announcer,
-        );
+        let net = &mut self.network;
+        swap(&mut net.discovery.announcer, &mut old.discovery.announcer);
         old.local.cancel_portmap();
         unmap_portmap(old.discovery.portmap.take()).await;
         old.sockets.shutdown().await;
@@ -216,16 +192,12 @@ impl SessionActor {
         n.local.reset_lpd();
         n.utp.set_enabled(false);
         let (tx, packets) = (UdpTx::channel().0, mpsc::channel(1).1);
-        (n.tcp, n.udp, n.dht) = (
-            mpsc::channel(1).1,
-            UdpIngressReceiver { tx, packets },
-            dht_event_channel().1,
-        );
-        let (mut old_tasks, mut old_sockets, mut old_handshakes) = (
-            take(&mut n.tasks),
-            take(&mut n.sockets),
-            take(&mut n.handshakes),
-        );
+        n.tcp = mpsc::channel(1).1;
+        n.udp = UdpIngressReceiver { tx, packets };
+        n.dht = dht_event_channel().1;
+        let mut old_tasks = take(&mut n.tasks);
+        let mut old_sockets = take(&mut n.sockets);
+        let mut old_handshakes = take(&mut n.handshakes);
         unmap_portmap(old_pm).await;
         old_sockets.shutdown().await;
         old_tasks.shutdown().await;
@@ -258,5 +230,58 @@ impl SessionActor {
         let cfg = &self.inbox.config.raw_settings;
         self.parse_binding(raw).is_some_and(|(s, _)| s)
             && str_setting(cfg, "proxy_url") == str_setting(raw, "proxy_url")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::discovery::{DiscoveryPolicy, DiscoveryToggles};
+    use crate::seams::{ManualClock, PrivacyProfile, RngMode};
+    use crate::session::actor::actor_local::LocalCompletion;
+    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+    use crate::session::settings::SettingsChange;
+
+    fn port_change(base: &Value, port: u16) -> Result<SettingsChange, &'static str> {
+        let mut raw = base.clone();
+        let obj = raw.as_object_mut().ok_or("obj")?;
+        obj.insert("peer_port".into(), Value::from(u64::from(port)));
+        Ok(SettingsChange {
+            raw,
+            rebind: true,
+            network_flags_changed: false,
+        })
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn apply_settings_clears_rebind_retry_and_stale_portmap_unmaps()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "rebind-clr")?;
+        let blocker = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let old_port = Port::new(blocker.local_addr()?.port())?;
+        let raw_old = port_change(&actor.inbox.config.raw_settings, old_port.get())?.raw;
+        actor.inbox.config.raw_settings = raw_old;
+        actor.rollback_network(Some(old_port)).await;
+        assert!(actor.network.local.rebind_retry.is_some());
+        drop(blocker);
+        let change = port_change(&actor.inbox.config.raw_settings, 0)?;
+        actor.apply_settings(change).await?;
+        assert!(actor.network.port.is_some() && actor.network.local.rebind_retry.is_none());
+        actor.network.port = None;
+        tokio::time::advance(Duration::from_secs(6)).await;
+        actor.maybe_retry_rebind().await;
+        assert!(actor.network.port.is_none());
+        let prof = PrivacyProfile::UpstreamCompat;
+        let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
+        let pol = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::default());
+        let pm = Portmap::new(pol, old_port, &mut RngMode::Seeded(1))?;
+        let stale = actor.network.local.generation.wrapping_sub(1);
+        actor.finish_local(LocalCompletion::Portmap(stale, pm));
+        assert!(actor.work.tasks.join_next().await.is_some());
+        tokio::join!(
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
+        Ok(())
     }
 }

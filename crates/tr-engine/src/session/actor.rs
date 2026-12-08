@@ -55,6 +55,7 @@ mod actor_work;
 pub(super) use super::timers::{accepts_wire, survive};
 pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
+pub(in crate::session) use actor_discovery::effective_trackers;
 use actor_network::Network;
 use actor_reload::{ReloadPin, RemovedLog};
 use actor_work::{Completion, Work};

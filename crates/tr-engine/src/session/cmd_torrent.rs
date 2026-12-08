@@ -112,7 +112,6 @@ impl TorrentCommands<'_> {
         }
 
         let (mut changed, lc) = (Vec::new(), &mut self.state.torrents);
-        let preserve = &mut self.state.preserve_resume;
         let ann = &mut self.discovery.announcer;
         let start_now = action == TorrentAction::StartNow;
         for id in selected {
@@ -129,7 +128,6 @@ impl TorrentCommands<'_> {
             {
                 e.flags.needs_verify_on_start = false;
                 if e.flags.local_error.take().is_some() {
-                    preserve.remove(&hash);
                     e.flags.mark_dirty(&mut e.torrent);
                 }
             }

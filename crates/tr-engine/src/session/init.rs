@@ -1,26 +1,19 @@
 //! Confined startup state and persisted torrent restoration.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use nix::dir::Dir;
-use nix::fcntl::OFlag;
-use nix::sys::stat::Mode;
-use tr_codec::gzip::MAX_BLOCKLIST_BODY;
-use tr_codec::json::Value;
-use tr_codec::json::state_files::parse_settings;
-use tr_codec::metainfo::MagnetMetainfo;
-use tr_codec::{CodecError, InfoHash};
+use nix::{dir::Dir, fcntl::OFlag, sys::stat::Mode};
+use tr_codec::json::{Value, state_files::parse_settings};
+use tr_codec::{CodecError, InfoHash, gzip::MAX_BLOCKLIST_BODY, metainfo::MagnetMetainfo};
 
 use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
-use crate::discovery::blocklist::Blocklist;
+use crate::discovery::blocklist::{Blocklist, BlocklistBuilder, MAX_BLOCKLIST_RANGES};
 use crate::disk::cache::{BlockCache, BlockPool};
-use crate::disk::lock::write_state_atomic;
-use crate::disk::open_files::OpenFiles;
-use crate::disk::{ConfinedDir, FileOpenOptions};
+use crate::disk::{ConfinedDir, FileOpenOptions, lock::write_state_atomic, open_files::OpenFiles};
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, parse_cookies_txt};
 use crate::seams::{EngineSeams, PrivacyProfile};
@@ -31,13 +24,11 @@ use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
 
 #[path = "init_layout.rs"]
 mod init_layout;
+#[path = "init_torrents.rs"]
+pub(super) mod init_torrents;
 pub(in crate::session) use init_layout::{
     ReadyLayout, open_layout_checked, open_or_create_root, resolve_layout,
 };
-#[path = "init_torrents.rs"]
-pub(super) mod init_torrents;
-
-use init_torrents::recover_moves;
 
 const MAX_STATE_FILE: usize = 32 * 1024 * 1024;
 
@@ -86,9 +77,10 @@ pub struct StartupState {
     pub cookies: Vec<CookieEntry>,
     pub stats: SessionStats,
     /// Torrents whose resume file was unreadable at boot; never overwritten with a blank one.
-    pub preserve_resume: std::collections::BTreeSet<InfoHash>,
+    pub preserve_resume: BTreeSet<InfoHash>,
+    pub unreadable_resume: BTreeSet<InfoHash>,
     /// Newly added `.torrent`/`.magnet` filenames awaiting async `sync_all` + `sync_dir`.
-    pub pending_sync_torrents: std::collections::BTreeSet<String>,
+    pub pending_sync_torrents: BTreeSet<String>,
     pub backup_bandwidth_groups: bool,
     pub settings_dirty: bool,
     pub cache: BlockCache,
@@ -104,7 +96,7 @@ impl StartupState {
         let (dirs, settings_dirty) = ConfigDirs::open(cfg)?;
         for dir in [&dirs.config, &dirs.resume, &dirs.torrents, &dirs.blocklists] {
             if let Err(err) = crate::disk::lock::sweep_stale_temps(dir) {
-                log::debug!("Skipping stale temp sweep: {err}");
+                log::warn!("Skipping stale temp sweep: {err}");
             }
         }
         let read = |name| read_optional(&dirs.config, name, cfg.profile, MAX_STATE_FILE);
@@ -116,18 +108,15 @@ impl StartupState {
             .map(|(index, name)| (name, index))
             .rev()
             .collect();
-        let stats = match SessionStats::load(
-            read("stats.json")?.as_deref(),
-            read("stats.benc")?.as_deref(),
-            &seams.clock,
-        ) {
+        let (js, benc) = (read("stats.json")?, read("stats.benc")?);
+        let stats = match SessionStats::load(js.as_deref(), benc.as_deref(), &seams.clock) {
             Ok(stats) => stats,
             Err(error) => {
                 log::warn!("Ignoring invalid session stats: {error}");
                 SessionStats::load(None, None, &seams.clock)?
             }
         };
-        let (move_destinations, move_failures) = recover_moves(&dirs.config, cfg)?;
+        let (move_destinations, move_failures) = init_torrents::recover_moves(&dirs.config, cfg)?;
         let cookies = if cfg.profile.is_strict() {
             Vec::new()
         } else {
@@ -137,14 +126,13 @@ impl StartupState {
         };
         let mut bandwidth = BandwidthTree::default();
         let backup_bandwidth_groups = match read("bandwidth-groups.json") {
-            Ok(Some(groups)) => match bandwidth.decode_groups_checked(&groups) {
-                Ok(0) => false,
-                Ok(_) => true,
-                Err(error) => {
+            Ok(Some(groups)) => bandwidth.decode_groups_checked(&groups).map_or_else(
+                |error| {
                     log::warn!("Ignoring invalid bandwidth groups: {error}");
                     true
-                }
-            },
+                },
+                |count| count != 0,
+            ),
             Ok(None) => false,
             Err(EngineError::Codec(CodecError::TooLarge { max })) => {
                 log::warn!("Ignoring oversized bandwidth-groups.json (cap {max} bytes)");
@@ -157,7 +145,8 @@ impl StartupState {
         let ordinary = settings::speed_limits(&cfg.raw_settings);
         bandwidth.session.download = alt_speeds.active_limit(Direction::Download, ordinary);
         bandwidth.session.upload = alt_speeds.active_limit(Direction::Upload, ordinary);
-        let blocklist = load_blocklist(&dirs.blocklists, cfg)?;
+        let bl_en = settings::flag(&cfg.raw_settings, "blocklist_enabled", false);
+        let blocklist = load_blocklist_with(&dirs.blocklists, cfg, bl_en, MAX_BLOCKLIST_RANGES)?;
         let cache_size = settings::number(&cfg.raw_settings, "cache_size_mib", 4).min(64) as usize;
         Ok(Self {
             dirs,
@@ -168,8 +157,9 @@ impl StartupState {
             blocklist,
             cookies,
             stats,
-            preserve_resume: std::collections::BTreeSet::new(),
-            pending_sync_torrents: std::collections::BTreeSet::new(),
+            preserve_resume: BTreeSet::new(),
+            unreadable_resume: BTreeSet::new(),
+            pending_sync_torrents: BTreeSet::new(),
             backup_bandwidth_groups,
             settings_dirty,
             cache: BlockCache::new(cache_size * 1024 * 1024),
@@ -202,15 +192,41 @@ pub(super) fn load_blocklist(
     dir: &ConfinedDir,
     cfg: &EngineConfig,
 ) -> Result<Blocklist, EngineError> {
+    load_blocklist_with(dir, cfg, true, MAX_BLOCKLIST_RANGES)
+}
+
+#[cfg(test)]
+pub(in crate::session) fn load_blocklist_capped(
+    dir: &ConfinedDir,
+    cfg: &EngineConfig,
+    fail_on_oversize: bool,
+    max_ranges: usize,
+) -> Result<Blocklist, EngineError> {
+    load_blocklist_with(dir, cfg, fail_on_oversize, max_ranges)
+}
+
+fn load_blocklist_with(
+    dir: &ConfinedDir,
+    cfg: &EngineConfig,
+    fail_on_oversize: bool,
+    max_ranges: usize,
+) -> Result<Blocklist, EngineError> {
+    use CodecError::TooLarge;
     let enabled = settings::flag(&cfg.raw_settings, "blocklist_enabled", false);
-    let mut ranges = Vec::new();
+    let skip = |max| {
+        log::warn!("Skipping oversized blocklists while disabled (cap {max} ranges)");
+        Ok(Blocklist::new(false))
+    };
+    let mut builder = BlocklistBuilder::new(max_ranges);
     for path in names(dir)? {
         if path.extension().and_then(OsStr::to_str) == Some("tmp") {
             continue;
         }
         let bytes = match read_optional(dir, &path, cfg.profile, MAX_BLOCKLIST_BODY) {
-            Ok(bytes) => bytes,
-            Err(EngineError::Codec(CodecError::TooLarge { max })) => {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => continue,
+            Err(err @ EngineError::Codec(TooLarge { .. })) if fail_on_oversize => return Err(err),
+            Err(EngineError::Codec(TooLarge { max })) => {
                 log::warn!("Skipping oversized blocklist {path:?} (cap {max} bytes)");
                 continue;
             }
@@ -220,24 +236,25 @@ pub(super) fn load_blocklist(
             }
         };
         // One file at a time: its bytes are dropped before the next is read.
-        if let Some(bytes) = bytes {
-            let mut part = Blocklist::new(enabled);
-            match part.reload(&bytes) {
-                Ok(_) => ranges.extend(part.ranges().iter().copied()),
-                Err(err @ EngineError::Codec(CodecError::TooLarge { .. })) => return Err(err),
-                Err(error) => log::warn!("Skipping invalid blocklist {path:?}: {error}"),
-            }
+        match builder.push_bytes(&bytes) {
+            Ok(()) => {}
+            Err(err @ EngineError::Codec(TooLarge { .. })) if fail_on_oversize => return Err(err),
+            Err(EngineError::Codec(TooLarge { max })) => return skip(max),
+            Err(error) => log::warn!("Skipping invalid blocklist {path:?}: {error}"),
         }
     }
-    Blocklist::try_from_codec_ranges(enabled, ranges)
+    match builder.finish(enabled) {
+        Err(EngineError::Codec(TooLarge { max })) if !fail_on_oversize => skip(max),
+        result => result,
+    }
 }
 
 fn names(dir: &ConfinedDir) -> Result<Vec<PathBuf>, EngineError> {
     let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC;
-    let mut entries = Dir::openat(dir, ".", flags, Mode::empty()).map_err(errno)?;
+    let mut entries = Dir::openat(dir, ".", flags, Mode::empty()).map_err(io::Error::from)?;
     let mut files = Vec::new();
     for entry in entries.iter() {
-        let entry = entry.map_err(errno)?;
+        let entry = entry.map_err(io::Error::from)?;
         let name = entry.file_name().to_bytes();
         if name != b"." && name != b".." {
             files.push(PathBuf::from(OsStr::from_bytes(name)));
@@ -259,6 +276,12 @@ pub fn read_optional(
         Err(EngineError::Io(error)) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
+    if file
+        .metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > cap as u64)
+    {
+        return Err(CodecError::TooLarge { max: cap }.into());
+    }
     let mut bytes = Vec::new();
     file.take((cap as u64).saturating_add(1))
         .read_to_end(&mut bytes)?;
@@ -266,8 +289,4 @@ pub fn read_optional(
         return Err(CodecError::TooLarge { max: cap }.into());
     }
     Ok(Some(bytes))
-}
-
-fn errno(error: nix::errno::Errno) -> io::Error {
-    io::Error::from_raw_os_error(error as i32)
 }

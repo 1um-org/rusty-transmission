@@ -2,10 +2,11 @@
 
 use std::io;
 
+use crate::discovery::announcer::AnnounceEvent;
 use crate::error::EngineError;
-use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
-
 use crate::session::actor::SessionActor;
+use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
+use crate::torrent::{TorrentState, state::VerifyState};
 
 impl SessionActor {
     pub(in crate::session) fn activate_restored(
@@ -19,9 +20,9 @@ impl SessionActor {
                 let torrents = &mut self.inbox.state.torrents;
                 let (was_verifying, preserve_stopped) =
                     torrents.torrents.get(&id).map_or((false, false), |e| {
-                        let ver = e.torrent.state == crate::torrent::TorrentState::Verifying
-                            || e.flags.verify_state != crate::torrent::state::VerifyState::None;
-                        let keep = e.torrent.state == crate::torrent::TorrentState::Stopped
+                        let ver = e.torrent.state == TorrentState::Verifying
+                            || e.flags.verify_state != VerifyState::None;
+                        let keep = e.torrent.state == TorrentState::Stopped
                             && e.flags.local_error.is_some();
                         (ver, keep)
                     });
@@ -36,27 +37,20 @@ impl SessionActor {
             if let Some(entry) = state.torrents.torrents.get(&id) {
                 set_bandwidth(&mut state.bandwidth, entry, &self.inbox.config);
                 let torrent = &entry.torrent;
-                let announce_list =
-                    torrent
-                        .metainfo
-                        .as_ref()
-                        .map(|m| &m.announce_list)
-                        .or_else(|| {
-                            state
-                                .magnets
-                                .get(&torrent.info_hash)
-                                .map(|m| &m.announce_list)
-                        });
+                let meta = torrent.metainfo.as_ref();
+                let mag = state.magnets.get(&torrent.info_hash);
+                let announce_list = meta
+                    .map(|m| &m.announce_list)
+                    .or_else(|| mag.map(|m| &m.announce_list));
                 if let Some(trackers) = announce_list {
                     let ann = &mut self.network.discovery.announcer;
                     ann.register(torrent.info_hash, trackers, now);
-                    if torrent.state == crate::torrent::TorrentState::Running {
-                        let ev = crate::discovery::announcer::AnnounceEvent::Started;
-                        ann.queue_event(torrent.info_hash, ev, now);
+                    if torrent.state == TorrentState::Running {
+                        ann.queue_event(torrent.info_hash, AnnounceEvent::Started, now);
                     }
                 }
-                if let Some(meta) = &torrent.metainfo
-                    && !meta.webseeds.is_empty()
+                if let Some(m) = meta
+                    && !m.webseeds.is_empty()
                 {
                     self.network.active_webseeds.insert(torrent.id);
                 }
@@ -115,10 +109,8 @@ pub(in crate::session::actor) fn prepare_done_hook(
 
 #[cfg(test)]
 mod boot_hardening_tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-    };
+    use std::fs;
+    use std::path::{Path, PathBuf};
     use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
     use tr_codec::resume::{ResumeData, encode, resume_filename};
     use tr_codec::{InfoHash, Style, bitfield::Bitfield, crypto::sha1_digest};
@@ -128,6 +120,7 @@ mod boot_hardening_tests {
     use crate::torrent::TorrentState;
 
     type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
+    type LegCtx = (Tmp, EngineConfig, PathBuf, String, PathBuf);
     struct Tmp(PathBuf);
     impl Drop for Tmp {
         fn drop(&mut self) {
@@ -159,13 +152,15 @@ mod boot_hardening_tests {
             allowed_redirect_origins: Vec::new(),
         })
     }
-    fn mk_torrent(name: &str, seed: u8) -> Res<(Vec<u8>, InfoHash)> {
+    fn mk_torrent(name: &str, seed: u8, tracker: Option<&str>) -> Res<(Vec<u8>, InfoHash)> {
         let h = [sha1_digest(&vec![seed; 32_768]); 2];
+        let al = tracker.map(|u| tr_codec::metainfo::AnnounceList::from_tiers(&[vec![u.into()]]));
         let bytes = makemeta(&MakemetaInput {
             name,
             files: &[("a.bin", 32_768), ("b.bin", 32_768)],
             piece_size: 32_768,
             piece_hashes: &h,
+            announce_list: al.as_ref(),
             ..Default::default()
         })?;
         let hash = parse_torrent(&bytes)?.info_hash.ok_or("h")?;
@@ -185,11 +180,28 @@ mod boot_hardening_tests {
         };
         encode(&data, Style::Tr5)
     }
+    fn boot_one(cfg: &EngineConfig, paused: bool) -> Res<StartupState> {
+        let seams = EngineSeams::default();
+        let mut st = StartupState::load(cfg, &seams)?;
+        assert_eq!(st.load_torrents(cfg, &seams, paused)?, 1);
+        Ok(st)
+    }
+    fn legacy_setup(tag: &str, h: InfoHash, canon: &[u8], leg: &[u8]) -> Res<LegCtx> {
+        let t = tmp(tag)?;
+        let hex = h.to_hex();
+        let canonical = t.0.join(format!("cfg/torrents/{hex}.torrent"));
+        let legacy_name = format!("pack.{}.torrent", hex.get(..16).ok_or("hex")?);
+        let legacy = t.0.join("cfg/torrents").join(&legacy_name);
+        fs::write(&canonical, canon)?;
+        fs::write(&legacy, leg)?;
+        let cfg = mk_cfg(&t.0, &t.0.join("dl"), "")?;
+        Ok((t, cfg, canonical, legacy_name, legacy))
+    }
 
     #[test]
     fn f09_unmounted_volume_and_rolled_forward_move() -> Res {
-        let (t, seams) = (tmp("f09")?, EngineSeams::default());
-        let (bytes, hash) = mk_torrent("pack", 3)?;
+        let t = tmp("f09")?;
+        let (bytes, hash) = mk_torrent("pack", 3, None)?;
         let hex = hash.to_hex();
         fs::write(t.0.join(format!("cfg/torrents/{hex}.torrent")), &bytes)?;
         let res_path = t.0.join("cfg/resume").join(resume_filename(&hash));
@@ -197,9 +209,7 @@ mod boot_hardening_tests {
         fs::create_dir_all(&stub)?;
         for (dir, done) in [(&absent, None), (&stub, Some(99)), (&stub, None)] {
             fs::write(&res_path, full_resume(dir, done))?;
-            let cfg = mk_cfg(&t.0, dir, "")?;
-            let mut st = StartupState::load(&cfg, &seams)?;
-            assert_eq!(st.load_torrents(&cfg, &seams, false)?, 1);
+            let st = boot_one(&mk_cfg(&t.0, dir, "")?, false)?;
             let id = st.torrents.id_by_hash(&hash).ok_or("id")?;
             let e = st.torrents.torrents.get(&id).ok_or("e")?;
             assert_eq!(e.torrent.checked_pieces.count(), 2);
@@ -216,6 +226,7 @@ mod boot_hardening_tests {
             fs::write(new_d.join("pack").join(f), [3u8; 32_768])?;
         }
         fs::write(&res_path, full_resume(&old_d, Some(99)))?;
+        let (nd, od) = (new_d.to_string_lossy(), old_d.to_string_lossy());
         let j = format!(
             concat!(
                 r#"{{"destination_root":{:?},"files":["#,
@@ -223,48 +234,52 @@ mod boot_hardening_tests {
                 r#"{{"destination":"pack/b.bin","expected_len":32768,"source":"pack/b.bin"}}],"#,
                 r#""info_hash":{:?},"phase":"unlinking_source","source_root":{:?}}}"#
             ),
-            new_d.to_string_lossy(),
-            hex,
-            old_d.to_string_lossy()
+            nd, hex, od
         );
         fs::write(t.0.join(format!("cfg/{hex}.move.pending")), j)?;
-        let cfg3 = mk_cfg(&t.0, &old_d, "")?;
-        let mut st3 = StartupState::load(&cfg3, &seams)?;
-        assert_eq!(st3.load_torrents(&cfg3, &seams, false)?, 1);
+        let st3 = boot_one(&mk_cfg(&t.0, &old_d, "")?, false)?;
         let id3 = st3.torrents.id_by_hash(&hash).ok_or("id3")?;
         let e3 = st3.torrents.torrents.get(&id3).ok_or("e3")?;
-        assert_eq!(
-            (
-                e3.torrent.checked_pieces.count(),
-                e3.torrent.completed_blocks.count()
-            ),
-            (2, 4)
-        );
+        assert_eq!(e3.torrent.checked_pieces.count(), 2);
+        assert_eq!(e3.torrent.completed_blocks.count(), 4);
         assert_eq!(e3.torrent.state, TorrentState::Running);
-        assert_eq!(
-            e3.resume.download_dir.as_deref(),
-            Some(new_d.to_string_lossy().as_ref())
-        );
+        assert_eq!(e3.resume.download_dir.as_deref(), Some(nd.as_ref()));
         Ok(())
     }
-
     #[test]
     fn corrupt_canonical_torrent_is_replaced_by_legacy_migration() -> Res {
-        let (t, seams) = (tmp("f13")?, EngineSeams::default());
-        let (bytes, hash) = mk_torrent("pack", 5)?;
-        let hex = hash.to_hex();
-        let canonical = t.0.join(format!("cfg/torrents/{hex}.torrent"));
-        let prefix = hex.get(..16).ok_or("hex")?;
-        let legacy = t.0.join(format!("cfg/torrents/pack.{prefix}.torrent"));
-        fs::write(&canonical, b"not-a-valid-bencode-torrent")?;
-        fs::write(&legacy, &bytes)?;
-        let cfg = mk_cfg(&t.0, &t.0.join("dl"), "")?;
-        let mut st = StartupState::load(&cfg, &seams)?;
-        assert_eq!(st.load_torrents(&cfg, &seams, true)?, 1);
-        assert_eq!(fs::read(&canonical)?, bytes);
-        assert!(!legacy.exists());
-        let mut st2 = StartupState::load(&cfg, &seams)?;
-        assert_eq!(st2.load_torrents(&cfg, &seams, true)?, 1);
+        let (bytes, hash) = mk_torrent("pack", 5, None)?;
+        let (_t, cfg, canonical, _, legacy) =
+            legacy_setup("f13", hash, b"not-a-valid-bencode-torrent", &bytes)?;
+        let _ = boot_one(&cfg, true)?;
+        assert!(fs::read(&canonical)? == bytes && !legacy.exists());
+        let _ = boot_one(&cfg, true)?;
+        Ok(())
+    }
+    #[test]
+    fn valid_canonical_torrent_is_not_overwritten_by_legacy() -> Res {
+        let (canon_bytes, hash) = mk_torrent("pack", 7, Some("http://canonical.example/a"))?;
+        let (legacy_bytes, hash2) = mk_torrent("pack", 7, Some("http://legacy.example/a"))?;
+        assert!(hash == hash2 && canon_bytes != legacy_bytes);
+        let (_t, cfg, canonical, legacy_name, legacy) =
+            legacy_setup("canon", hash, &canon_bytes, &legacy_bytes)?;
+        let seams = EngineSeams::default();
+        // Direct load_one on legacy path before canonical never overwrites valid canonical.
+        let mut st1 = StartupState::load(&cfg, &seams)?;
+        assert!(st1.load_torrent_file(&cfg, &seams, true, Path::new(&legacy_name))?);
+        assert!(fs::read(&canonical)? == canon_bytes && !legacy.exists());
+        // Full load_torrents loads canonical tracker and unlinks legacy without overwriting canonical.
+        fs::write(&legacy, &legacy_bytes)?;
+        let st2 = boot_one(&cfg, true)?;
+        let id = st2.torrents.id_by_hash(&hash).ok_or("id")?;
+        let entry = st2.torrents.torrents.get(&id).ok_or("m")?;
+        let meta = entry.torrent.metainfo.as_ref().ok_or("m")?;
+        let first = meta.announce_list.entries().first();
+        assert_eq!(
+            first.map(|a| a.announce.as_str()),
+            Some("http://canonical.example/a")
+        );
+        assert!(fs::read(&canonical)? == canon_bytes && !legacy.exists());
         Ok(())
     }
 }

@@ -47,7 +47,7 @@ impl HttpWebseedFetch<'_, '_> {
         geometry: BlockInfo,
         spans: (&[WebseedFileSpan], bool),
         block: BlockRequest,
-        lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+        lazy_tls: Option<(&EnvMode, &mut LazyTls)>,
         transferred: &mut u64,
     ) -> Result<Bytes, EngineError> {
         let (spans, multi_file) = spans;
@@ -128,7 +128,7 @@ impl HttpWebseedFetch<'_, '_> {
         mut idle: Option<&mut KeepAlive>,
         range: (u64, u64),
         multi_file: bool,
-        mut lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+        mut lazy_tls: Option<(&EnvMode, &mut LazyTls)>,
         transferred: &mut u64,
         resolve: F,
     ) -> Result<Bytes, EngineError>
@@ -149,7 +149,7 @@ impl HttpWebseedFetch<'_, '_> {
                 } else {
                     let lazy = lazy_tls.as_mut().map(|(env, slot)| {
                         let env: &EnvMode = env;
-                        let slot: &mut Option<SharedTlsConfig> = slot;
+                        let slot: &mut LazyTls = slot;
                         (env, slot)
                     });
                     let bytes = self

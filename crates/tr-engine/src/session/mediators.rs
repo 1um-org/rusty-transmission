@@ -20,7 +20,7 @@ use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::http_pool::KeepAlive;
 use crate::net::ip_cache::IpCache;
-use crate::net::tls::SharedTlsConfig;
+use crate::net::tls::LazyTls;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
 use crate::peer::utp::Mux;
 use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind};
@@ -207,7 +207,7 @@ pub async fn run_webseed_batch_lazy(
     dns: &mut DnsProcPool,
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
-    lazy_tls: (&EnvMode, &mut Option<SharedTlsConfig>),
+    lazy_tls: (&EnvMode, &mut LazyTls),
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
     run_webseed_batch_inner(client, dns, task, ctx, Some(lazy_tls), charged_bytes).await
@@ -218,7 +218,7 @@ async fn run_webseed_batch_inner(
     dns: &mut DnsProcPool,
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
-    mut lazy_tls: Option<(&EnvMode, &mut Option<SharedTlsConfig>)>,
+    mut lazy_tls: Option<(&EnvMode, &mut LazyTls)>,
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
     let (cookies, profile, now_unix) = ctx;
@@ -241,7 +241,7 @@ async fn run_webseed_batch_inner(
     for &(idx, req) in &task.blocks {
         let lazy = lazy_tls.as_mut().map(|(env, slot)| {
             let env: &EnvMode = env;
-            let slot: &mut Option<SharedTlsConfig> = slot;
+            let slot: &mut LazyTls = slot;
             (env, slot)
         });
         let spans = (task.file_spans.as_slice(), task.multi_file);

@@ -54,6 +54,9 @@ impl SessionActor {
         let mut run_toggles = change.network_flags_changed
             && keys.iter().any(|k| flag(cfg, k) != flag(&change.raw, k));
         let profile = self.inbox.config.profile;
+        if change.rebind {
+            self.network.local.rebind_retry = None;
+        }
         let rebind = change.rebind || self.network.port.is_none();
         if rebind && !self.same_listener_binding(&change.raw) {
             let same_binds = self.parse_binding(&change.raw).is_some_and(|(s, _)| s);
@@ -190,13 +193,19 @@ impl SessionActor {
                 .inspect_err(|err| log::warn!("LPD sockets unavailable: {err}"))
                 .ok();
         }
-        if !allow_pm {
-            n.discovery.portmap = None;
-            n.local.reset_portmap();
-        } else if let Some(portmap) = new_pm {
+        let stale_pm = (!allow_pm)
+            .then(|| {
+                n.local.reset_portmap();
+                n.discovery.portmap.take()
+            })
+            .flatten();
+        if allow_pm && let Some(portmap) = new_pm {
             n.discovery.portmap = Some(portmap);
         }
         n.discovery.policy = policy;
+        if let Some(pm) = stale_pm {
+            self.unmap_stale_portmap(pm);
+        }
         Ok(())
     }
 }
@@ -217,6 +226,19 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+    async fn apply_key(actor: &mut super::SessionActor, key: &str, val: Value) -> TestResult {
+        let mut raw = actor.inbox.config.raw_settings.clone();
+        let obj = raw.as_object_mut().ok_or("settings object")?;
+        obj.insert(key.into(), val);
+        let change = SettingsChange {
+            raw,
+            rebind: false,
+            network_flags_changed: false,
+        };
+        actor.apply_settings(change).await?;
+        Ok(())
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn apply_settings_recovers_missing_port_prunes_blocklist_and_propagates_v6_only()
     -> TestResult {
@@ -225,17 +247,7 @@ mod tests {
         assert!(actor.network.port.is_none());
 
         // Forced rebind when `port.is_none()` even if `change.rebind == false`.
-        let mut raw = actor.inbox.config.raw_settings.clone();
-        raw.as_object_mut()
-            .ok_or("settings object")?
-            .insert("peer_port".into(), Value::from(0u64));
-        actor
-            .apply_settings(SettingsChange {
-                raw,
-                rebind: false,
-                network_flags_changed: false,
-            })
-            .await?;
+        apply_key(&mut actor, "peer_port", Value::from(0u64)).await?;
         assert!(actor.network.port.is_some());
 
         // Enabling blocklist prunes already-queued blocked candidates immediately without rebind.
@@ -250,48 +262,26 @@ mod tests {
             PeerSource::Tracker,
             &actor.inbox.state.blocklist,
         )?);
-        let mut enable_bl = actor.inbox.config.raw_settings.clone();
-        enable_bl
-            .as_object_mut()
-            .ok_or("settings object")?
-            .insert("blocklist_enabled".into(), Value::from(true));
-        actor
-            .apply_settings(SettingsChange {
-                raw: enable_bl,
-                rebind: false,
-                network_flags_changed: false,
-            })
-            .await?;
-        assert!(
-            actor
-                .network
-                .manager
-                .swarm(tid)
-                .ok_or("swarm")?
-                .candidates
-                .is_empty()
-        );
+        apply_key(&mut actor, "blocklist_enabled", Value::from(true)).await?;
+        let swarm = actor.network.manager.swarm(tid).ok_or("swarm")?;
+        assert!(swarm.candidates.is_empty());
 
         // V6Only family policy must propagate ipv6=true in fetch_job (not drop IPv6).
         let v6_only = BindAddresses::parse("", "::1", PrivacyProfile::VpnStrict)?;
-        let (policy, _) = super::discovery_policy(
-            PrivacyProfile::VpnStrict,
-            v6_only,
-            &actor.inbox.config.raw_settings,
-        );
+        let raw = &actor.inbox.config.raw_settings;
+        let (policy, _) = super::discovery_policy(PrivacyProfile::VpnStrict, v6_only, raw);
         assert_eq!(policy.family_policy(), FamilyPolicy::V6Only);
         actor.network.discovery.policy = policy;
         let job = actor.fetch_job("http://[::1]:80/".into(), HeaderMap::new(), None)?;
         assert!(job.ipv6 && !job.bind.ipv4_enabled && job.bind.ipv6.is_some());
-        let v4_job = actor.fetch_job(
-            "http://127.0.0.1:80/".into(),
-            HeaderMap::new(),
-            Some(IpFamily::V4),
-        )?;
+        let v4_url = "http://127.0.0.1:80/".into();
+        let v4_job = actor.fetch_job(v4_url, HeaderMap::new(), Some(IpFamily::V4))?;
         assert!(!v4_job.ipv6);
 
-        actor.network.sockets.shutdown().await;
-        actor.network.tasks.shutdown().await;
+        tokio::join!(
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown()
+        );
         Ok(())
     }
 }

@@ -5,10 +5,15 @@ use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind_lazy};
-use crate::net::ssrf::{AllowedUrl, SsrfPolicy};
+use crate::net::ssrf::SsrfPolicy;
 use crate::net::{
-    IpFamily, bind::BindAddresses, http_caps::ResponseKind, http_client::HttpClient,
-    ip_cache::IpQuery, proxy::ProxyConfig, tls::SharedTlsConfig,
+    IpFamily,
+    bind::BindAddresses,
+    http_caps::ResponseKind,
+    http_client::HttpClient,
+    ip_cache::IpQuery,
+    proxy::ProxyConfig,
+    tls::{LazyTls, SharedTlsConfig},
 };
 use crate::seams::{EnvMode, PrivacyProfile};
 use crate::session::mediators::{WebseedTask, run_webseed_batch_lazy};
@@ -24,7 +29,7 @@ pub(super) struct HttpDone {
     category: actor_fetch_pump::Category,
     operation: Operation,
     result: Result<Vec<u8>, EngineError>,
-    lazy_tls: Option<SharedTlsConfig>,
+    lazy_tls: LazyTls,
 }
 
 pub(super) struct HttpWork {
@@ -93,7 +98,7 @@ impl FetchJob {
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
     ) -> Result<Vec<u8>, EngineError> {
-        let mut lazy_tls = None;
+        let mut lazy_tls = LazyTls::default();
         self.run_op_lazy(pool, shared_tls, kind, webseed, transferred, &mut lazy_tls)
             .await
     }
@@ -105,17 +110,11 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        lazy_tls: &mut Option<SharedTlsConfig>,
+        lazy_tls: &mut LazyTls,
     ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
-        let url = AllowedUrl::parse(&self.url)?;
-        let secure = url.as_url().scheme == "https"
-            || proxy
-                .as_ref()
-                .is_some_and(|p| p.scheme() == crate::net::proxy::ProxyScheme::Https);
-        let tls = actor_fetch_pump::resolve_op_tls(shared_tls, secure, &self.env)?;
         let client = HttpClient {
-            tls: tls.as_ref(),
+            tls: shared_tls,
             proxy: proxy.as_ref(),
             policy: &self.policy,
             bind: Some(self.bind),
@@ -136,22 +135,15 @@ impl FetchJob {
                     error.error
                 });
         }
-        let response = fetch_kind_lazy(
-            &client,
-            pool,
-            FetchOptions {
-                url: &self.url,
-                headers: self.headers,
-                range: None,
-                cookies: &self.cookies,
-                profile: self.profile,
-                now_unix: self.now,
-            },
-            kind,
-            &self.env,
-            lazy_tls,
-        )
-        .await?;
+        let opts = FetchOptions {
+            url: &self.url,
+            headers: self.headers,
+            range: None,
+            cookies: &self.cookies,
+            profile: self.profile,
+            now_unix: self.now,
+        };
+        let response = fetch_kind_lazy(&client, pool, opts, kind, &self.env, lazy_tls).await?;
         if response.status() != StatusCode::OK {
             return Err(io::Error::other(response.status().to_string()).into());
         }
@@ -203,9 +195,8 @@ impl SessionActor {
     }
     pub(super) fn port_test(&mut self, args: Value, reply: Reply<Value>) {
         if self.inbox.config.profile.is_strict() {
-            return drop(reply.send(Err(EngineError::PrivacyBlocked(
-                "port testing is disabled".into(),
-            ))));
+            let err = EngineError::PrivacyBlocked("port testing is disabled".into());
+            return drop(reply.send(Err(err)));
         }
         let disc = &self.network.discovery;
         let family = match args.get("ip_protocol").and_then(Value::as_str) {
@@ -222,12 +213,9 @@ impl SessionActor {
         else {
             return drop(reply.send(Err(invalid("peer listener is disabled"))));
         };
-        self.http(
-            Operation::Port(family, reply),
-            format!("https://portcheck.transmissionbt.com/{}", port.get()),
-            HeaderMap::new(),
-            family,
-        );
+        let url = format!("https://portcheck.transmissionbt.com/{}", port.get());
+        let op = Operation::Port(family, reply);
+        self.http(op, url, HeaderMap::new(), family);
     }
     pub(super) fn http(
         &mut self,
@@ -236,23 +224,20 @@ impl SessionActor {
         headers: HeaderMap,
         family: Option<IpFamily>,
     ) {
-        let full =
-            self.work.reserve().is_err() || self.work.http_queue.len() == super::WORK_CAPACITY;
+        let reserved = self.work.reserve();
+        let queue_full = self.work.http_queue.len() == super::WORK_CAPACITY;
+        let full = reserved.is_err() || queue_full;
         if full && let Operation::Tracker(job) = operation {
             return self.defer_tracker(job);
         }
-        let mut job = match self
-            .work
-            .reserve()
-            .and_then(|()| self.fetch_job(url, headers, family))
-        {
+        let mut job = match reserved.and_then(|()| self.fetch_job(url, headers, family)) {
             Ok(job) => job,
             Err(error) => return operation.reject(error, self),
         };
         if matches!(operation, Operation::GlobalIp(..)) {
             job.cookies.clear();
         }
-        if self.work.http_queue.len() == super::WORK_CAPACITY {
+        if queue_full {
             return operation.reject(busy("HTTP work queue is full"), self);
         }
         self.work.http_queue.push_back(HttpWork { operation, job });

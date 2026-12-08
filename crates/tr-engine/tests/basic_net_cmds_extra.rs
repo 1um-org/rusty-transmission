@@ -5,12 +5,18 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use tr_codec::Style;
+use tr_codec::bitfield::Bitfield;
 use tr_codec::json::{Value, parse};
+use tr_codec::resume::{self, ResumeData, SpeedLimitResume};
+use tr_engine::bandwidth::TorrentKey;
 use tr_engine::disk::ConfinedDir;
 use tr_engine::disk::open_files::{OpenFileRequest, OpenFiles};
 use tr_engine::disk::prealloc::Preallocation;
+use tr_engine::session::init::StartupState;
+use tr_engine::torrent::TorrentState;
 use tr_engine::{
-    Engine, EngineHandle, EngineSeams, TorrentGetFormat, TorrentGetIds, TorrentGetReq,
+    Engine, EngineHandle, EngineSeams, EnvMode, TorrentGetFormat, TorrentGetIds, TorrentGetReq,
     acquire_config_lock,
 };
 
@@ -138,5 +144,123 @@ fn read_only_open_never_truncates() -> TestResult {
     let rw = files.get_or_open(1, 0, req(true))?;
     assert_eq!(rw.as_file().metadata()?.len(), 3);
     assert_eq!(fs::read(&path)?, b"pay");
+    Ok(())
+}
+
+const PIECE: u32 = 32 * 1024;
+
+fn write_resume(fx: &Fixture, built: &Built, data: &ResumeData) -> TestResult<Vec<u8>> {
+    fs::create_dir_all(fx.config.join("resume"))?;
+    let bytes = resume::encode(data, Style::Tr5);
+    fs::write(built.resume_path(fx), &bytes)?;
+    Ok(bytes)
+}
+
+fn bits(count: usize, set: &[usize]) -> Bitfield {
+    let mut bitfield = Bitfield::new(count);
+    set.iter().for_each(|&i| bitfield.set(i, true));
+    bitfield
+}
+
+fn solo(fx: &Fixture, pieces: usize, seed: u8) -> TestResult<Built> {
+    let built = build(
+        "solo",
+        &[("solo.bin", pattern(PIECE as usize * pieces, seed))],
+        PIECE,
+    )?;
+    built.store(fx)?;
+    Ok(built)
+}
+
+fn fixed_seams() -> EngineSeams {
+    EngineSeams {
+        env: EnvMode::Fixed(Default::default()),
+        ..EngineSeams::default()
+    }
+}
+
+fn boot_state(fx: &Fixture) -> TestResult<StartupState> {
+    let (cfg, seams) = (fx.config("")?, fixed_seams());
+    let mut state = StartupState::load(&cfg, &seams)?;
+    let _ = state.load_torrents(&cfg, &seams, false)?;
+    Ok(state)
+}
+
+async fn start_fixed(fx: &Fixture, extra: &str) -> TestResult<Engine> {
+    let lock = acquire_config_lock(&fx.config)?;
+    Ok(Engine::start(fx.config(extra)?, fixed_seams(), lock).await?)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn restored_torrent_reattaches_limits_group_and_priority() -> TestResult {
+    let fx = Fixture::new("bandwidth")?;
+    let built = solo(&fx, 1, 4)?;
+    let grp = br#"{"slow":{"download_limit":50,"download_limited":true}}"#;
+    fs::write(fx.config.join("bandwidth-groups.json"), grp)?;
+    let lim = SpeedLimitResume {
+        speed_bps: Some(64_000),
+        use_speed_limit: Some(true),
+        use_global_speed_limit: Some(false),
+    };
+    let r = ResumeData {
+        speed_limit_down: Some(lim),
+        group: Some("slow".into()),
+        bandwidth_priority: Some(1),
+        ..ResumeData::default()
+    };
+    write_resume(&fx, &built, &r)?;
+    let state = boot_state(&fx)?;
+    let id = state.torrents.id_by_hash(&built.hash).ok_or("dropped")?;
+    let att = state.bandwidth.torrent(TorrentKey::from(id)).ok_or("att")?;
+    assert_eq!(att.group.as_deref(), Some("slow"));
+    assert_eq!(att.limits.download, Some(64_000));
+    let engine = start_fixed(&fx, "").await?;
+    let handle = engine.handle();
+    assert_eq!(handle.load_torrents(false).await?, 1);
+    let req = TorrentGetReq {
+        ids: TorrentGetIds::All,
+        fields: "group download_limit download_limited bandwidth_priority"
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+        format: TorrentGetFormat::Object,
+    };
+    let rows = handle.torrent_get(req).await?.torrents;
+    let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
+    assert_eq!(v.get("group").and_then(Value::as_str), Some("slow"));
+    assert_eq!(v.get("download_limit").and_then(Value::as_u64), Some(64));
+    assert_eq!(v.get("download_limited"), Some(&Value::Bool(true)));
+    assert_eq!(v.get("bandwidth_priority").and_then(Value::as_i64), Some(1));
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn oversize_dht_state_does_not_abort_boot() -> TestResult {
+    let fx = Fixture::new("dht")?;
+    solo(&fx, 1, 1)?;
+    fs::write(fx.config.join("dht.dat"), vec![b'd'; 40_000])?;
+    let engine = start_fixed(&fx, r#""dht_enabled":true"#).await?;
+    assert_eq!(engine.handle().load_torrents(false).await?, 1);
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+    Ok(())
+}
+
+#[test]
+fn mismatched_resume_bitfield_falls_back_to_cold_verify() -> TestResult {
+    let fx = Fixture::new("mismatch")?;
+    let built = solo(&fx, 2, 9)?;
+    let r = ResumeData {
+        blocks: Some(bits(999, &[0, 1, 2])),
+        pieces: Some(bits(999, &[0])),
+        ..ResumeData::default()
+    };
+    write_resume(&fx, &built, &r)?;
+    let state = boot_state(&fx)?;
+    let id = state.torrents.id_by_hash(&built.hash).ok_or("dropped")?;
+    let e = state.torrents.torrents.get(&id).ok_or("missing entry")?;
+    assert_eq!(e.torrent.state, TorrentState::Verifying);
+    assert_eq!(e.torrent.completed_blocks.count(), 0);
+    assert!(e.flags.local_error.is_none());
     Ok(())
 }

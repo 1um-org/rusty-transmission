@@ -113,3 +113,160 @@ pub(super) fn splice_tracker_list(
     out.push(b'e');
     Ok(out)
 }
+
+#[cfg(test)]
+use super::{TrackerEdits, TrackerWrite};
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, path::PathBuf};
+
+    use tr_codec::InfoHash;
+    use tr_codec::metainfo::{AnnounceList, TorrentFile, TorrentMetainfo};
+
+    use super::{TrackerEdits, TrackerWrite};
+    use crate::seams::{EngineSeams, EnvMode, PrivacyProfile, StorageRoots};
+    use crate::session::cmd_torrent::TorrentCommands;
+    use crate::session::{EngineConfig, init::StartupState};
+    use crate::torrent::TorrentId;
+    use crate::torrent::lifecycle::AddTorrentParams;
+
+    struct Tmp(PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn tracker_list_replace_preserves_default_trackers_for_public_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
+        let root = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("tr-trk-{}-{ns}", std::process::id()));
+        let (cfg_dir, dl_dir) = (root.join("cfg"), root.join("dl"));
+        std::fs::create_dir_all(&cfg_dir)?;
+        std::fs::create_dir_all(&dl_dir)?;
+        let _tmp = Tmp(root);
+        let env = EnvMode::Fixed(Default::default());
+        let roots = StorageRoots::new(&dl_dir, None, None, &env)?.with_config_dir(&cfg_dir)?;
+        let raw = tr_codec::json::parse(br#"{"default_trackers":"http://def.test/announce"}"#)?;
+        let config = EngineConfig {
+            raw_settings: raw,
+            config_dir: cfg_dir,
+            profile: PrivacyProfile::UpstreamCompat,
+            roots,
+            allow_scripts: false,
+            hook_root: None,
+            allow_private_fetch: false,
+            allow_any_fetch_target: false,
+            allowed_redirect_origins: Vec::new(),
+        };
+        let seams = EngineSeams {
+            env,
+            ..EngineSeams::default()
+        };
+        let mut state = StartupState::load(&config, &seams)?;
+        let dl = dl_dir.to_string_lossy().into_owned();
+        let mut add = |b: u8,
+                       is_private: bool|
+         -> Result<(TorrentId, InfoHash), Box<dyn std::error::Error>> {
+            let hash = InfoHash::from_bytes([b; 20]);
+            let mut announce_list = AnnounceList::new();
+            announce_list.add("http://old.test/announce", 0);
+            let file = TorrentFile {
+                path: "f".into(),
+                length: 16_384,
+                begin_piece: 0,
+                end_piece: 1,
+                is_pad: false,
+            };
+            let meta = TorrentMetainfo {
+                info_hash: Some(hash),
+                name: format!("t{b}"),
+                piece_size: 16_384,
+                piece_count: 1,
+                pieces: vec![[b; 20]],
+                total_size: 16_384,
+                is_private,
+                announce_list,
+                files: vec![file],
+                ..TorrentMetainfo::default()
+            };
+            let id = state.torrents.add(AddTorrentParams {
+                info_hash: hash,
+                metainfo: Some(meta),
+                resume_bytes: None,
+                is_new_torrent: false,
+                ctor_paused: Some(true),
+                download_dir: dl.clone(),
+                incomplete_dir: None,
+                now_unix: 100,
+                has_local_data_override: None,
+            })?;
+            Ok((id, hash))
+        };
+        let ((pub_id, pub_h), (priv_id, priv_h)) = (add(1, false)?, add(2, true)?);
+        let edits = TrackerEdits::parse(&tr_codec::json::parse(
+            br#"{"tracker_list":"http://new.test/announce"}"#,
+        )?)?;
+        let pub_w = TrackerWrite::prepare(
+            &edits,
+            state.torrents.torrents.get(&pub_id).ok_or("pub")?,
+            None,
+        )?
+        .ok_or("w")?;
+        let priv_w = TrackerWrite::prepare(
+            &edits,
+            state.torrents.torrents.get(&priv_id).ok_or("priv")?,
+            None,
+        )?
+        .ok_or("w")?;
+        let (mut discovery, jobs) = (
+            crate::session::cmd_torrent::cmd_torrent_set::test_discovery()?,
+            BTreeSet::new(),
+        );
+        let mut cmds = TorrentCommands {
+            state: &mut state,
+            config: &config,
+            seams: &seams,
+            discovery: &mut discovery,
+            dns: None,
+            torrent_jobs: &jobs,
+        };
+        assert_eq!(pub_w.apply(&mut cmds), Some(pub_id));
+        assert_eq!(priv_w.apply(&mut cmds), Some(priv_id));
+        let pub_urls: Vec<_> = discovery
+            .announcer
+            .tracker_stats(pub_h)
+            .into_iter()
+            .map(|s| s.announce_url)
+            .collect();
+        let priv_urls: Vec<_> = discovery
+            .announcer
+            .tracker_stats(priv_h)
+            .into_iter()
+            .map(|s| s.announce_url)
+            .collect();
+        assert_eq!(
+            pub_urls,
+            ["http://new.test/announce", "http://def.test/announce"]
+        );
+        assert_eq!(priv_urls, ["http://new.test/announce"]);
+        let meta = state
+            .torrents
+            .torrents
+            .get(&pub_id)
+            .and_then(|e| e.torrent.metainfo.as_ref())
+            .ok_or("meta")?;
+        let meta_urls: Vec<_> = meta
+            .announce_list
+            .entries()
+            .iter()
+            .map(|e| e.announce.as_str())
+            .collect();
+        assert_eq!(meta_urls, ["http://new.test/announce"]);
+        Ok(())
+    }
+}

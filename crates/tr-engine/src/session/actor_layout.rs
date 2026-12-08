@@ -236,7 +236,11 @@ impl SessionActor {
             _ => return false,
         };
         let has_cached = self.inbox.state.cache.has_torrent_blocks(id.0);
-        if !layout.any_found && !has_cached && has_blocks {
+        let has_physical = layout
+            .paths
+            .iter()
+            .any(|p| !crate::disk::cache::is_pad_path(p));
+        if !layout.any_found && !has_cached && has_blocks && has_physical {
             self.stop_faulted_torrent(id, now, |entry| {
                 entry.flags.local_error = Some("No data found!".into());
             });
@@ -246,6 +250,14 @@ impl SessionActor {
                 self.inbox.state.preserve_resume.insert(hash);
             }
             return true;
+        }
+        let st = &mut self.inbox.state;
+        if (layout.any_found || has_cached)
+            && let Some(entry) = st.torrents.torrents.get_mut(&id)
+            && !st.unreadable_resume.contains(&entry.torrent.info_hash)
+            && st.preserve_resume.remove(&entry.torrent.info_hash)
+        {
+            entry.flags.mark_dirty(&mut entry.torrent);
         }
         if !check {
             return false;

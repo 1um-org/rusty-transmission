@@ -140,7 +140,7 @@ fn bep47_pad_files_write_and_verify_without_touching_disk() -> Result<(), Box<dy
     assert!(root.join("a.bin").is_file() && root.join("b.bin").is_file());
     assert!(!root.join(".pad").exists());
 
-    let (checked, any_found) = open_layout_checked(layout_spec(&entry)?, profile)?;
+    let (_, checked, any_found) = open_layout_checked(layout_spec(&entry)?, profile)?;
     assert!(any_found);
     let target = VerifyTarget {
         torrent_id: TorrentId(1),
@@ -172,5 +172,120 @@ fn bep47_pad_files_write_and_verify_without_touching_disk() -> Result<(), Box<dy
     }
     assert_eq!(passed, vec![(0, true), (1, true), (2, true)]);
     assert!(!root.join(".pad").exists());
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn verify_completion_move_replaces_stale_download_dir_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::time::Duration;
+    use tr_codec::crypto::sha1_digest;
+    use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
+    use tr_codec::resume::{ResumeData, encode, resume_filename};
+    use tr_codec::{Style, json::Value};
+
+    use crate::disk::lock::acquire_config_lock;
+    use crate::seams::{EngineSeams, EnvMode, StorageRoots};
+    use crate::session::{Engine, EngineConfig, TorrentAction};
+    use crate::view::{TorrentGetFormat, TorrentGetIds, TorrentGetReq};
+
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let root = std::env::temp_dir()
+        .canonicalize()?
+        .join(format!("tr-vermove-{}-{nanos}", std::process::id()));
+    let (cfg_dir, dl, inc) = (root.join("cfg"), root.join("dl"), root.join("inc"));
+    for d in [&cfg_dir, &dl, &inc] {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::create_dir_all(cfg_dir.join("torrents"))?;
+    std::fs::create_dir_all(cfg_dir.join("resume"))?;
+    let _tmp = TempDir(root.clone());
+
+    let (valid, stale) = (vec![0x42u8; 16_384], vec![0x99u8; 16_384]);
+    let hashes = [sha1_digest(&valid)];
+    let meta_bytes = makemeta(&MakemetaInput {
+        name: "f0",
+        files: &[("f0", 16_384)],
+        piece_size: 16_384,
+        piece_hashes: &hashes,
+        ..Default::default()
+    })?;
+    let hash = parse_torrent(&meta_bytes)?.info_hash.ok_or("hash")?;
+    std::fs::write(
+        cfg_dir.join(format!("torrents/{}.torrent", hash.to_hex())),
+        &meta_bytes,
+    )?;
+    let resume_path = cfg_dir.join("resume").join(resume_filename(&hash));
+    let resume = ResumeData {
+        paused: Some(true),
+        download_dir: Some(dl.to_string_lossy().into_owned()),
+        incomplete_dir: Some(inc.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    std::fs::write(&resume_path, encode(&resume, Style::Tr5))?;
+    std::fs::write(dl.join("f0"), &stale)?;
+    std::fs::write(inc.join("f0"), &valid)?;
+
+    let env = EnvMode::Fixed(Default::default());
+    let raw_json = format!(
+        r#"{{"download_dir":{:?},"incomplete_dir":{:?},"incomplete_dir_enabled":true,"peer_port":0,"dht_enabled":false,"lpd_enabled":false,"port_forwarding_enabled":false}}"#,
+        dl.to_string_lossy(),
+        inc.to_string_lossy(),
+    );
+    let cfg = EngineConfig {
+        raw_settings: tr_codec::json::parse(raw_json.as_bytes())?,
+        config_dir: cfg_dir.clone(),
+        profile: PrivacyProfile::UpstreamCompat,
+        roots: StorageRoots::new(&root, None, None, &env)?.with_config_dir(&cfg_dir)?,
+        allow_scripts: false,
+        hook_root: None,
+        allow_private_fetch: false,
+        allow_any_fetch_target: false,
+        allowed_redirect_origins: Vec::new(),
+    };
+    let seams = EngineSeams {
+        env,
+        ..EngineSeams::default()
+    };
+    let engine = Engine::start(cfg, seams, acquire_config_lock(&cfg_dir)?).await?;
+    let handle = engine.handle();
+    assert_eq!(handle.load_torrents(false).await?, 1);
+    handle
+        .torrent_action(TorrentGetIds::All, TorrentAction::Verify)
+        .await?;
+    let mut moved = false;
+    for _ in 0..200 {
+        let rows = handle
+            .torrent_get(TorrentGetReq {
+                ids: TorrentGetIds::All,
+                fields: vec![
+                    "status".into(),
+                    "percent_done".into(),
+                    "error_string".into(),
+                ],
+                format: TorrentGetFormat::Object,
+            })
+            .await?
+            .torrents;
+        let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
+        let st = v.get("status").and_then(Value::as_u64);
+        let pct = v.get("percent_done").and_then(Value::as_f64).unwrap_or(0.0);
+        let err = v.get("error_string").and_then(Value::as_str).unwrap_or("");
+        if st == Some(0) && (pct - 1.0).abs() < f64::EPSILON && !inc.join("f0").exists() {
+            assert_eq!(err, "");
+            moved = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(
+        moved,
+        "verified file in incomplete_dir was not moved to download_dir"
+    );
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
+    assert_eq!(std::fs::read(dl.join("f0"))?, valid);
+    assert!(!inc.join("f0").exists());
+    let saved = tr_codec::resume::decode(&std::fs::read(&resume_path)?, None)?;
+    assert!(saved.incomplete_dir.is_none());
     Ok(())
 }

@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, io, net::IpAddr, net::SocketAddr, path::PathBuf, time::Duration};
+use std::{collections::VecDeque, io, net::SocketAddr, path::PathBuf, time::Duration};
 
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
@@ -6,19 +6,18 @@ use tr_codec::wire::krpc::{KrpcMessage, KrpcWant};
 use tr_codec::{InfoHash, Port};
 
 use super::dht_krpc::Krpc;
-use super::dht_persist::{self, Identity, MAX_NODES};
+use super::dht_persist::{self, DnsQueue, Identity, bootstrap_delay, next_dns, record_dns_seeds};
 use super::dht_table::Routing;
 use super::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
-use crate::net::{IpFamily, dns, udp_mux::UdpTx};
+use crate::net::{IpFamily, udp_mux::UdpTx};
 use crate::seams::{ClockMode, EngineSeams};
 use crate::spawner::{DnsProcPool, ReactorTasks};
 
-type DnsQueue = VecDeque<dns::DnsReply>;
-
 pub const DHT_COMMAND_CAPACITY: usize = 256;
 const MAX_DATAGRAM: usize = 4096;
+const DNS_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
 pub struct DhtConfig {
     /// Relative to `state_dir`. An empty path disables file-based bootstrap.
@@ -36,6 +35,8 @@ enum DhtCmd {
     Announce(InfoHash, Port),
     AddNode(SocketAddr),
     ShutdownSave(oneshot::Sender<Option<Vec<u8>>>),
+    #[cfg(test)]
+    DnsLookups(oneshot::Sender<u64>),
 }
 
 #[derive(Clone)]
@@ -56,9 +57,8 @@ impl DhtHandle {
             v6: cfg.v6_enabled && policy.allows_dht(false, IpFamily::V6),
         };
         if !enabled.v4 && !enabled.v6 {
-            return Err(EngineError::PrivacyBlocked(
-                "DHT has no enabled bind family".into(),
-            ));
+            let msg = "DHT has no enabled bind family".into();
+            return Err(EngineError::PrivacyBlocked(msg));
         }
         let (mut rng, now, profile) = (seams.rng.clone(), seams.clock.now_unix(), policy.profile());
         let (identity, mut nodes) = Identity::load(&cfg.state_dir, profile, &mut rng, now)?;
@@ -70,18 +70,10 @@ impl DhtHandle {
         rng.fill_bytes(&mut secret)?;
         let krpc = Krpc::new(identity.id, udp, peers, enabled, secret, now);
         nodes.retain(|&node| krpc.allows(node));
-        let (mut pending_dns, mut bootstrap_hosts) = (VecDeque::new(), Vec::new());
-        for (host, port) in hosts {
-            if let Ok(ip) = host.parse::<IpAddr>() {
-                let addr = SocketAddr::new(ip, port);
-                if krpc.allows(addr) && !nodes.contains(&addr) && nodes.len() < MAX_NODES * 2 {
-                    nodes.push(addr);
-                }
-            } else {
-                queue_dns(dns, &host, port, enabled.v6, &mut pending_dns);
-                bootstrap_hosts.push((host, port));
-            }
-        }
+        let mut pending_dns = DnsQueue::new();
+        let bootstrap_hosts =
+            dht_persist::collect_bootstrap_hosts(hosts, &mut nodes, &|addr| krpc.allows(addr));
+        dht_persist::queue_dns_hosts(dns, &bootstrap_hosts, enabled.v6, &mut pending_dns);
         let (tx, rx) = mpsc::channel(DHT_COMMAND_CAPACITY);
         let actor = Actor {
             routing: Routing::new(identity.id, cfg.max_nodes),
@@ -90,13 +82,15 @@ impl DhtHandle {
             clock: seams.clock.clone(),
             enabled,
             seeds: nodes.clone(),
+            dns_seeds: Vec::new(),
             bootstrap_hosts,
             dns: DnsProcPool::new(2),
-            dns_seeded: false,
+            last_dns_refresh: (!pending_dns.is_empty()).then(Instant::now),
+            #[cfg(test)]
+            dns_lookups: pending_dns.len() as u64,
         };
-        tasks
-            .spawn(actor.run(rx, nodes.into(), pending_dns))
-            .map_err(io::Error::other)?;
+        let run = actor.run(rx, nodes.into(), pending_dns);
+        tasks.spawn(run).map_err(io::Error::other)?;
         Ok(Self(tx))
     }
 
@@ -133,16 +127,21 @@ impl DhtHandle {
     ) -> Result<bool, EngineError> {
         let (tx, rx) = oneshot::channel();
         let pipe = || io::Error::new(io::ErrorKind::BrokenPipe, "DHT actor stopped");
-        self.0
-            .send(DhtCmd::ShutdownSave(tx))
-            .await
-            .map_err(|_| pipe())?;
+        let sent = self.0.send(DhtCmd::ShutdownSave(tx)).await;
+        sent.map_err(|_| pipe())?;
         let snapshot = rx.await.map_err(|_| pipe())?;
         if let Some(bytes) = snapshot.filter(|_| write_dat) {
             dht_persist::save(dir, &bytes)?;
             return Ok(true);
         }
         Ok(false)
+    }
+
+    #[cfg(test)]
+    pub(super) async fn dns_lookups(&self) -> u64 {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.0.send(DhtCmd::DnsLookups(tx)).await;
+        rx.await.unwrap_or_default()
     }
 }
 
@@ -157,9 +156,12 @@ struct Actor {
     clock: ClockMode,
     enabled: KrpcWant,
     seeds: Vec<SocketAddr>,
+    dns_seeds: Vec<SocketAddr>,
     bootstrap_hosts: Vec<(String, u16)>,
     dns: DnsProcPool,
-    dns_seeded: bool,
+    last_dns_refresh: Option<Instant>,
+    #[cfg(test)]
+    dns_lookups: u64,
 }
 
 impl Actor {
@@ -196,31 +198,23 @@ impl Actor {
                                 self.krpc.packet(src, msg, &mut self.routing, now);
                             }
                         }
-                        Some(DhtCmd::Announce(hash, port)) => {
-                            self.krpc.start_lookup(hash, port, &self.routing, now);
-                        }
+                        Some(DhtCmd::Announce(h, p)) => self.krpc.start_lookup(h, p, &self.routing, now),
                         Some(DhtCmd::AddNode(addr)) => self.krpc.probe(addr, now),
                         Some(DhtCmd::ShutdownSave(reply)) => {
                             let _ = reply.send(self.identity.snapshot(&self.routing, now));
                             break;
                         }
+                        #[cfg(test)]
+                        Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }
                         None => break,
                     }
                 }
                 resolved = next_dns(&mut pending_dns), if !pending_dns.is_empty() => {
                     self.dns.pump();
                     let was_empty = bootstrap.is_empty();
-                    let addrs = resolved.and_then(Result::ok).into_iter().flatten();
-                    for addr in addrs.take(MAX_NODES) {
-                        if self.krpc.allows(addr) {
-                            self.dns_seeded = true;
-                            if self.seeds.len() < MAX_NODES * 2 && !self.seeds.contains(&addr) {
-                                self.seeds.push(addr);
-                            }
-                            if bootstrap.len() < MAX_NODES * 2 && !bootstrap.contains(&addr) {
-                                bootstrap.push_back(addr);
-                            }
-                        }
+                    if let Some(Ok(addrs)) = resolved {
+                        let (seeds, krpc) = (&mut self.dns_seeds, &self.krpc);
+                        record_dns_seeds(addrs, seeds, &mut bootstrap, &|a| krpc.allows(a));
                     }
                     if was_empty && !bootstrap.is_empty() {
                         (bootstrapped, next_bootstrap) = (0, Instant::now());
@@ -235,8 +229,8 @@ impl Actor {
                             if !self.family_ready(IpFamily::of(addr.ip()), now) {
                                 self.krpc.probe(addr, now);
                                 bootstrapped += 1;
-                                next_bootstrap = Instant::now()
-                                    + Duration::from_secs(bootstrap_delay(bootstrapped));
+                                let delay = Duration::from_secs(bootstrap_delay(bootstrapped));
+                                next_bootstrap = Instant::now() + delay;
                                 break;
                             }
                         }
@@ -252,19 +246,38 @@ impl Actor {
                             self.krpc.refresh(addr, now);
                         }
                     }
-                    if !self.ready(now) && bootstrap.is_empty() {
-                        for &addr in &self.seeds {
-                            if !self.family_ready(IpFamily::of(addr.ip()), now) {
-                                bootstrap.push_back(addr);
+                    if !self.ready(now) {
+                        let dns_due = !self.bootstrap_hosts.is_empty()
+                            && pending_dns.is_empty()
+                            && self.last_dns_refresh.is_none_or(|at| {
+                                Instant::now().saturating_duration_since(at) >= DNS_REFRESH_INTERVAL
+                            });
+                        if dns_due {
+                            self.dns_seeds.clear();
+                            let queued = dht_persist::queue_dns_hosts(
+                                &mut self.dns,
+                                &self.bootstrap_hosts,
+                                self.enabled.v6,
+                                &mut pending_dns,
+                            );
+                            if queued > 0 {
+                                self.last_dns_refresh = Some(Instant::now());
+                                #[cfg(test)]
+                                {
+                                    self.dns_lookups += queued;
+                                }
                             }
                         }
-                        if !bootstrap.is_empty() {
-                            (bootstrapped, next_bootstrap) = (0, Instant::now());
-                        }
-                        if pending_dns.is_empty() && (bootstrap.is_empty() || !self.dns_seeded) {
-                            let (dns, v6) = (&mut self.dns, self.enabled.v6);
-                            for (host, port) in &self.bootstrap_hosts {
-                                queue_dns(dns, host, *port, v6, &mut pending_dns);
+                        if bootstrap.is_empty() {
+                            for &addr in self.seeds.iter().chain(&self.dns_seeds) {
+                                if !self.family_ready(IpFamily::of(addr.ip()), now)
+                                    && !bootstrap.contains(&addr)
+                                {
+                                    bootstrap.push_back(addr);
+                                }
+                            }
+                            if !bootstrap.is_empty() {
+                                (bootstrapped, next_bootstrap) = (0, Instant::now());
                             }
                         }
                     }
@@ -272,25 +285,4 @@ impl Actor {
             }
         }
     }
-}
-
-fn bootstrap_delay(added: usize) -> u64 {
-    match added {
-        0..=7 => 2,
-        8..=15 => 15,
-        _ => 40,
-    }
-}
-
-fn queue_dns(p: &mut DnsProcPool, h: &str, port: u16, v6: bool, q: &mut DnsQueue) {
-    match dns::submit_lookup(p, h, port, v6) {
-        Ok(reply) => q.push_back(reply),
-        Err(e) => log::debug!("DHT bootstrap DNS lookup skipped for {h}: {e}"),
-    }
-}
-
-async fn next_dns(p: &mut DnsQueue) -> Option<Result<Vec<SocketAddr>, EngineError>> {
-    let result = p.front_mut()?.await;
-    p.pop_front();
-    result.ok()
 }

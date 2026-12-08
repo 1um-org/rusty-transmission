@@ -51,6 +51,14 @@ impl TorrentCommands<'_> {
         &mut self,
         args: &Value,
     ) -> Result<MovePlan, EngineError> {
+        self.prepare_move_from(args, None)
+    }
+
+    pub(in crate::session) fn prepare_move_from(
+        &mut self,
+        args: &Value,
+        source_override: Option<PathBuf>,
+    ) -> Result<MovePlan, EngineError> {
         let target = location(args)?;
         let now = self.seams.clock.now_unix();
         let ids = select_ids(self.state, &parse_ids(args.get("ids")), now);
@@ -69,21 +77,25 @@ impl TorrentCommands<'_> {
                 continue;
             };
             let base = |p: &Option<String>| p.as_ref().filter(|s| !s.is_empty()).map(PathBuf::from);
-            let (download, incomplete) = (
-                base(&entry.resume.download_dir),
-                base(&entry.resume.incomplete_dir),
-            );
-            let done = is_done(entry);
+            let (download, incomplete, done, source_root) = match source_override.as_ref() {
+                Some(src) => (None, Some(src.clone()), false, src.clone()),
+                None => {
+                    let dl = base(&entry.resume.download_dir);
+                    let inc = base(&entry.resume.incomplete_dir);
+                    let done = is_done(entry);
+                    let src = match done {
+                        true => dl.clone().or_else(|| inc.clone()),
+                        false => inc.clone().or_else(|| dl.clone()),
+                    }
+                    .unwrap_or_else(|| target.into());
+                    (dl, inc, done, src)
+                }
+            };
             let paths = entry.torrent.metainfo.as_ref().map_or_else(Vec::new, |m| {
                 layout_paths_with_pads(&m.files, |i, f| {
                     PathBuf::from(file_subpath(entry, i).unwrap_or(&f.path))
                 })
             });
-            let source_root = match done {
-                true => download.clone().or_else(|| incomplete.clone()),
-                false => incomplete.clone().or_else(|| download.clone()),
-            }
-            .unwrap_or_else(|| target.into());
             let ticket = MoveTicket {
                 id,
                 previous: entry.torrent.state.clone(),

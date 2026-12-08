@@ -203,7 +203,7 @@ impl SessionActor {
         }
         let moved = move_to
             .as_ref()
-            .is_none_or(|d| self.finish_completion_move(id, hash, d.clone(), run_hook));
+            .is_none_or(|d| self.finish_completion_move(id, hash, None, d.clone(), run_hook));
         if !moved
             && !had_done
             && let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id)

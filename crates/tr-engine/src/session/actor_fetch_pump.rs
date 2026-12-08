@@ -1,6 +1,6 @@
 //! Concurrent HTTP pump: per-category quotas, shared TLS config, cooperative cancel.
 
-use crate::net::http_caps::ResponseKind;
+use crate::net::{http_caps::ResponseKind, tls::LazyTls};
 use crate::session::actor::actor_network::HttpInFlight;
 use crate::session::mediators::WebseedTask;
 use crate::spawner::DnsProcPool;
@@ -10,7 +10,6 @@ use crate::session::actor::Completion;
 
 #[path = "actor_fetch_tls.rs"]
 mod actor_fetch_tls;
-pub(super) use actor_fetch_tls::resolve_op_tls;
 
 const MAX_TOTAL: usize = 16;
 const MAX_TRACKER: usize = 8;
@@ -103,8 +102,8 @@ impl SessionActor {
     }
 
     fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
-        let tls = match self.shared_tls(&job) {
-            Ok(tls) => tls,
+        let (tls, cooled_down) = match self.tls_state(&job) {
+            Ok(state) => state,
             Err(error) => {
                 operation.reject(error, self);
                 return false;
@@ -121,7 +120,13 @@ impl SessionActor {
         let mut cancel = self.network.http_cancel.subscribe();
         self.work.spawn_reserved(&handle, async move {
             let mut pool = DnsProcPool::new(2);
-            let (mut transferred, mut lazy_tls) = (0, None);
+            let (mut transferred, mut lazy_tls) = (
+                0,
+                LazyTls {
+                    cooled_down,
+                    ..LazyTls::default()
+                },
+            );
             let webseed = match &operation {
                 Operation::Webseed(task) => Some(task),
                 _ => None,
@@ -287,10 +292,7 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {
         self.network.http_in_flight.leave(done.category);
-        if let Some(tls) = done.lazy_tls {
-            self.network.tls.get_or_insert(tls);
-            self.network.http_in_flight.tls_err_until = None;
-        }
+        self.record_lazy_tls(done.lazy_tls);
         self.apply_http_result(done.operation, done.result);
         self.pump_http();
     }

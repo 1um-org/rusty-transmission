@@ -161,6 +161,11 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
   `path <= 4096 B` (`<= 32 MiB` total), `piece_size <= 256 MiB`, and `n_blocks <= 2^30`; magnet URIs are capped at
   `<= 1 MiB` with `<= 256` deduped `ws=` webseeds; LTEP, KRPC, and HTTP tracker bencode decoding enforces
   `MAX_NODES_NETWORK = 65_536`.
+- **Blocklist caps & fail-closed boot/reload:** Blocklists cap individual files at `256 MiB` (`MAX_BLOCKLIST_BODY`)
+  and the merged rule set at `2,000,000` ranges (`MAX_BLOCKLIST_RANGES`). When `blocklist-enabled: true`, startup
+  fails closed (`TooLarge`) rather than booting silently unprotected; operators upgrading with oversized lists can
+  set `blocklist-enabled: false` to boot and trim/split files. Live reloads (`SIGHUP` / `blocklist-update`) always
+  propagate `TooLarge` and keep the active snapshot intact.
 - **Strict input validation:** `ftp://`/`sftp://` URL adds rejected; invalid `bandwidth_priority`, negative group
   limits, and non-string `labels` return errors instead of silent acceptance.
 - **Privacy profiles:** `VpnStrict` locks `dht_enabled`, `lpd_enabled`, `port_forwarding_enabled`, `blocklist_url`,
@@ -212,6 +217,9 @@ Run once on final frozen `HEAD` (zero skips, `suites > 0 && passed > 0 && failed
   basic-workflows, cross-seed/parity, persona, sweep/opt, tamper-rehash, hardening, and memleak; `--milestone w2..w6`
   retains scoped per-wave selection), `xtask image`, `sbom --check`, `rpc-diff --profiles both`, `disk-compat`,
   `privacy-netns`, `docker-smoke`, and `52`-scenario `swarm`.
+- **`privacy-netns` scope note:** `privacy-netns` attaches to `container:{daemon}` after daemon start (so the brief
+  pre-attach startup window is a documented residual, while `V1..V8` runtime, rebind, default-route, and NAT-PMP
+  positive controls are verified).
 - **`cargo xtask tier t3`:** `13` libFuzzer targets `>= 1,000,000` runs each + quiet-host 7-run `tr-harness bench`
   vs `reference:4.1.4` and `port:ab9000611` (`STABILITY = 0.05` and all caps untouched).
 - **`WAITING ON USER` (manual / long-running):** quiet/overnight `tr-harness bench --runs 7` (if host noisy),

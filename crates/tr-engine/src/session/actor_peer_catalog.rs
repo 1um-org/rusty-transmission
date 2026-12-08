@@ -4,7 +4,7 @@
 
 use std::io;
 
-use tr_codec::InfoHash;
+use tr_codec::{InfoHash, json::Value};
 
 use crate::discovery::DiscoveryPolicy;
 use crate::error::EngineError;
@@ -12,7 +12,7 @@ use crate::peer::handshake::mse::{
     DhPool, Req2Index, RetryPlan, drive_mse_with_plain, is_timeout_error, plan_reconnect,
 };
 use crate::peer::handshake::{
-    EncryptionMode, HandshakeAttempt, HandshakeMediator, HandshakeTorrent,
+    EncryptionMode, HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeTorrent,
 };
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::UtpConnectionId;
@@ -20,7 +20,7 @@ use crate::peer::{PeerAddr, PeerDirection};
 use crate::seams::RngMode;
 use crate::session::actor::actor_network::HandshakeReady;
 use crate::session::actor::{SessionActor, accepts_wire, close_conn};
-use crate::session::listeners::HandshakeRetry;
+use crate::session::{EngineEvent, listeners::HandshakeRetry, on_io::transport_prefs};
 use crate::torrent::TorrentId;
 
 pub(super) struct TorrentCatalog {
@@ -48,8 +48,8 @@ impl HandshakeMediator for TorrentCatalog {
     fn set_utp_failed(&mut self, _hash: InfoHash, _peer: PeerAddr) {}
 }
 
-pub(in crate::session::actor) fn torrent_changed(id: TorrentId) -> crate::session::EngineEvent {
-    crate::session::EngineEvent::TorrentChanged(u32::try_from(id.0).unwrap_or(u32::MAX))
+pub(in crate::session::actor) fn torrent_changed(id: TorrentId) -> EngineEvent {
+    EngineEvent::TorrentChanged(u32::try_from(id.0).unwrap_or(u32::MAX))
 }
 
 pub(in crate::session::actor) struct HandshakeContext {
@@ -65,23 +65,27 @@ impl HandshakeContext {
         attempt: HandshakeAttempt,
         utp: Option<UtpConnectionId>,
         plain_override: Option<bool>,
+        deadline: tokio::time::Instant,
     ) -> Result<HandshakeReady, (EngineError, Option<HandshakeRetry>)> {
         let was_plain = self.mode != EncryptionMode::EncryptionRequired
             && plain_override.unwrap_or(
                 attempt.direction == PeerDirection::Outbound
                     && self.mode == EncryptionMode::ClearPreferred,
             );
-        match drive_mse_with_plain(
+        let mut dh = DhPool::default();
+        let fut = drive_mse_with_plain(
             &mut transport,
             attempt,
             self.mode,
             &self.catalog,
-            &mut DhPool::default(),
+            &mut dh,
             &mut self.rng,
             was_plain,
-        )
-        .await
-        {
+        );
+        let res = tokio::time::timeout_at(deadline, fut)
+            .await
+            .unwrap_or(Err(HandshakeError::Timeout));
+        match res {
             Ok(outcome) => Ok(HandshakeReady {
                 outcome,
                 transport,
@@ -114,10 +118,7 @@ impl HandshakeContext {
 impl SessionActor {
     pub(in crate::session::actor) fn encryption_mode(&self) -> EncryptionMode {
         let raw = &self.inbox.config.raw_settings;
-        match raw
-            .get("encryption")
-            .and_then(tr_codec::json::Value::as_str)
-        {
+        match raw.get("encryption").and_then(Value::as_str) {
             Some("required") => EncryptionMode::EncryptionRequired,
             Some("allowed") => EncryptionMode::ClearPreferred,
             _ => EncryptionMode::EncryptionPreferred,
@@ -157,8 +158,7 @@ impl SessionActor {
             self.network.dial.waiting.remove(&id);
             close_conn(&mut self.network.utp, id, now);
         }
-        let (_, tcp_ok, _) =
-            crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
+        let (_, tcp_ok, _) = transport_prefs(&self.inbox.config.raw_settings);
         let (mode, mono_secs) = (self.encryption_mode(), (now / 1000) as i64);
         for retry in self.network.handshakes.take_retries() {
             if let Some(id) = retry.utp {
@@ -209,20 +209,25 @@ mod retry_tests {
         let prof = PrivacyProfile::UpstreamCompat;
         let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
         let policy = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::defaults_for(prof));
-        let t = HandshakeTorrent {
+        let torrents = vec![HandshakeTorrent {
             torrent: TorrentId(1),
             info_hash: hash,
             peer_id: PeerId::from_bytes([peer_byte; 20]),
             private: false,
-        };
-        let torrents = vec![t];
+        }];
         let catalog = TorrentCatalog {
             policy,
             torrents,
             index,
         };
-        let rng = RngMode::Seeded(seed);
-        Ok((HandshakeContext { catalog, mode, rng }, hash))
+        Ok((
+            HandshakeContext {
+                catalog,
+                mode,
+                rng: RngMode::Seeded(seed),
+            },
+            hash,
+        ))
     }
 
     async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
@@ -230,11 +235,8 @@ mod retry_tests {
         let addr = ln.local_addr()?;
         let (client, (server, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
         let peer = PeerAddr::new(addr)?;
-        Ok((
-            PeerTransport::tcp(client, peer, FamilyPolicy::V4Only)?,
-            server,
-            peer,
-        ))
+        let tp = PeerTransport::tcp(client, peer, FamilyPolicy::V4Only)?;
+        Ok((tp, server, peer))
     }
 
     fn att(peer: PeerAddr, expected_hash: Option<InfoHash>) -> HandshakeAttempt {
@@ -250,7 +252,8 @@ mod retry_tests {
     async fn run_drop(mode: EncryptionMode, plain_ov: Option<bool>) -> Res<Option<RetryPlan>> {
         let (tp, mut srv, peer) = tcp_pair().await?;
         let (c, hash) = ctx(mode, 1, 1)?;
-        let req = c.run_planned(tp, att(peer, Some(hash)), None, plain_ov);
+        let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let req = c.run_planned(tp, att(peer, Some(hash)), None, plain_ov, due);
         let (res, _) = tokio::join!(req, async {
             let _ = srv.read_exact(&mut [0u8; 20]).await;
             drop(srv);
@@ -273,26 +276,19 @@ mod retry_tests {
         ] {
             assert_eq!(run_drop(mode, ov).await?, want);
         }
-        let (tp, mut srv, peer) = tcp_pair().await?;
+        let (tp, srv, peer) = tcp_pair().await?;
+        let srv_peer = PeerAddr::new(srv.peer_addr()?)?;
+        let srv_tp = PeerTransport::tcp(srv, srv_peer, FamilyPolicy::V4Only)?;
         let (c_out, hash) = ctx(EncryptionMode::ClearPreferred, 4, 1)?;
         let (c_in, _) = ctx(EncryptionMode::EncryptionRequired, 5, 2)?;
-        let (mut pool, mut rng) = (DhPool::default(), RngMode::Seeded(6));
-        let srv_fut = drive_mse_with_plain(
-            &mut srv,
-            att(peer, None),
-            EncryptionMode::EncryptionRequired,
-            &c_in.catalog,
-            &mut pool,
-            &mut rng,
-            false,
-        );
+        let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
         let (r_out, r_in) = tokio::join!(
-            c_out.run_planned(tp, att(peer, Some(hash)), None, Some(false)),
-            srv_fut,
+            c_out.run_planned(tp, att(peer, Some(hash)), None, Some(false), due),
+            c_in.run_planned(srv_tp, att(srv_peer, None), None, None, due),
         );
-        let out = r_out.map_err(|(e, _)| e)?;
+        let (out, inc) = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
         assert!(matches!(out.outcome.crypto, HandshakeCrypto::Rc4(_)));
-        assert!(matches!(r_in?.crypto, HandshakeCrypto::Rc4(_)));
+        assert!(matches!(inc.outcome.crypto, HandshakeCrypto::Rc4(_)));
         Ok(())
     }
 }

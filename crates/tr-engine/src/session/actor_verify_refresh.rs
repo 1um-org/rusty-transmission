@@ -1,6 +1,6 @@
 //! Refresh verified file paths and record post-verify file mtimes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{create_empty_files, verified_completeness};
 use crate::disk::{ConfinedDir, DiskJobKind, FileOpenOptions};
@@ -25,6 +25,7 @@ impl SessionActor {
         now: i64,
         finished: bool,
         pending_move: Option<Completeness>,
+        verified_root: Option<PathBuf>,
     ) {
         let profile = self.inbox.config.profile;
         let rename = settings::flag(
@@ -69,10 +70,12 @@ impl SessionActor {
         if let Some(prev) = pending_move {
             self.work.pending_verify_moves.insert(id, prev);
         }
+        let job_root = verified_root.clone();
         let job = move || {
             run_verified_paths(
                 dl.as_deref(),
                 inc.as_deref(),
+                job_root.as_deref(),
                 &files,
                 (profile, rename, untouched, need_empty, finished, done),
             )
@@ -84,6 +87,7 @@ impl SessionActor {
                 now,
                 finished,
                 pending_move,
+                verified_root,
                 file_count,
                 mtimes,
             }))
@@ -138,7 +142,7 @@ impl SessionActor {
         if let Some(prev) = pending_move.filter(|_| ready_dest.is_some()) {
             self.recheck_after_commit(id, prev, true, Some(0));
             if let Some((hash, dest, false)) = self.stranded_move_dest(id) {
-                self.finish_completion_move(id, hash, dest, false);
+                self.finish_completion_move(id, hash, done.verified_root.clone(), dest, false);
             }
         } else if done.finished {
             self.recheck_after_verify(id, done.now);
@@ -146,7 +150,7 @@ impl SessionActor {
                 if busy {
                     self.finish_move_defer(id, false, true);
                 } else {
-                    self.finish_completion_move(id, hash, dest, false);
+                    self.finish_completion_move(id, hash, done.verified_root.clone(), dest, false);
                 }
             }
         } else if let Some((hash, dest, busy)) = move_dest.filter(|_| {
@@ -160,7 +164,7 @@ impl SessionActor {
             if busy {
                 self.finish_move_defer(id, false, true);
             } else {
-                self.finish_completion_move(id, hash, dest, false);
+                self.finish_completion_move(id, hash, done.verified_root.clone(), dest, false);
             }
         }
         self.invalidate_layout(id);
@@ -197,6 +201,7 @@ impl SessionActor {
 fn run_verified_paths(
     dl: Option<&str>,
     inc: Option<&str>,
+    verified_root: Option<&Path>,
     files: &[(usize, PathBuf, bool, bool)],
     (profile, rename, untouched, need_empty, finished, done): (
         PrivacyProfile,
@@ -207,24 +212,24 @@ fn run_verified_paths(
         bool,
     ),
 ) -> Result<Vec<(usize, bool, FileStamp)>, EngineError> {
-    let (inc, dl) = (inc.filter(|p| !p.is_empty()), dl.filter(|p| !p.is_empty()));
-    let [first, second] = match done {
-        true => [dl, inc],
-        false => [inc, dl],
-    };
-    let hit = if first.is_some() && second.is_some() {
-        [first, second].into_iter().flatten().find(|&b| {
-            ConfinedDir::open_root(b, profile).is_ok_and(|r| {
-                files
-                    .iter()
-                    .any(|(_, p, _, _)| matches!(find_file(&r, p, profile), Ok(Some(_))))
-            })
-        })
+    let base: &Path = if let Some(vr) = verified_root.filter(|p| !p.as_os_str().is_empty()) {
+        vr
     } else {
-        None
-    };
-    let Some(base) = hit.or(first).or(second) else {
-        return Ok(Vec::new());
+        let (inc, dl) = (inc.filter(|p| !p.is_empty()), dl.filter(|p| !p.is_empty()));
+        let [first, second] = if done { [dl, inc] } else { [inc, dl] };
+        let hit = (first.is_some() && second.is_some()).then(|| {
+            [first, second].into_iter().flatten().find(|&b| {
+                ConfinedDir::open_root(b, profile).is_ok_and(|r| {
+                    files
+                        .iter()
+                        .any(|(_, p, _, _)| matches!(find_file(&r, p, profile), Ok(Some(_))))
+                })
+            })
+        });
+        let Some(base) = hit.flatten().or(first).or(second) else {
+            return Ok(Vec::new());
+        };
+        Path::new(base)
     };
     let root = match ConfinedDir::open_root(base, profile) {
         Ok(root) => root,

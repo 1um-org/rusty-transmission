@@ -57,9 +57,8 @@ impl AllowedUrl {
         }
         let url = Url::parse_endpoint(input).map_err(|e| invalid_url(e.to_string()))?;
         if !matches!(url.scheme.as_str(), "http" | "https") || !valid_authority(&url) {
-            return Err(invalid_url(
-                "expected an HTTP(S) URL with a valid host and port",
-            ));
+            let msg = "expected an HTTP(S) URL with a valid host and port";
+            return Err(invalid_url(msg));
         }
         Ok(Self(url))
     }
@@ -74,15 +73,11 @@ impl AllowedUrl {
     }
 
     fn same_origin(&self, other: &Self) -> bool {
-        let (left, right) = (&self.0, &other.0);
-        left.scheme == right.scheme
-            && left.port == right.port
-            && (left
-                .host_wo_brackets
-                .eq_ignore_ascii_case(&right.host_wo_brackets)
-                || self
-                    .literal_socket_addr()
-                    .is_some_and(|addr| Some(addr) == other.literal_socket_addr()))
+        let (l, r) = (&self.0, &other.0);
+        let (lh, rh) = (&l.host_wo_brackets, &r.host_wo_brackets);
+        let lit = self.literal_socket_addr();
+        let same_ip = lit.is_some() && lit == other.literal_socket_addr();
+        l.scheme == r.scheme && l.port == r.port && (lh.eq_ignore_ascii_case(rh) || same_ip)
     }
 }
 
@@ -97,16 +92,14 @@ fn valid_authority(url: &Url) -> bool {
     let host_ok = if url.host.starts_with('[') {
         url.host_wo_brackets.parse::<std::net::Ipv6Addr>().is_ok()
     } else {
-        url.host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+        let ok = |b: u8| b.is_ascii_alphanumeric() || b".-_".contains(&b);
+        url.host.bytes().all(ok)
     };
-    let port_ok = url.authority.strip_prefix(&url.host).is_some_and(|tail| {
-        tail.is_empty()
-            || tail.strip_prefix(':').is_some_and(|port| {
-                !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit())
-            })
-    });
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let port_ok = url
+        .authority
+        .strip_prefix(&url.host)
+        .is_some_and(|tail| tail.is_empty() || tail.strip_prefix(':').is_some_and(digits));
     host_ok && port_ok
 }
 
@@ -149,7 +142,7 @@ impl SsrfPolicy {
     }
 
     /// Zero-DNS policy check for proxied targets whose hostname is resolved by the proxy.
-    pub fn check_proxy_host(&self, host: &str) -> Result<(), EngineError> {
+    pub fn check_proxy_host(&self, host: &str, port: u16) -> Result<(), EngineError> {
         if self.allow_any {
             return Ok(());
         }
@@ -158,13 +151,17 @@ impl SsrfPolicy {
             .and_then(|s| s.strip_suffix(']'))
             .unwrap_or(host);
         if let Ok(ip) = raw.parse::<IpAddr>() {
-            return self.check_ip(ip, None, false);
+            return self.check_ip(ip, Some(port), false);
         }
         let name = raw.trim_end_matches('.').to_ascii_lowercase();
+        let is_local = host_matches(&name, LOCAL_EXACT, LOCAL_SFX);
+        if is_local && port == self.rpc_port {
+            return Err(blocked("fetch targets the local RPC service"));
+        }
         if name.is_empty()
             || name.parse::<IpAddr>().is_ok()
             || host_matches(&name, IMDS_EXACT, IMDS_SFX)
-            || (!self.allow_private && host_matches(&name, LOCAL_EXACT, LOCAL_SFX))
+            || (!self.allow_private && is_local)
             || is_inet_aton_ipv4(&name)
         {
             return Err(blocked("proxy fetch targets a restricted host"));
@@ -213,9 +210,10 @@ impl SsrfPolicy {
             match v6.segments() {
                 [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => v4_from(hi, lo)?,
                 [0x0064, 0xff9b, 0x0001, s3, s4, s5, hi, lo] => {
-                    if [s3, s4, s5] == [0; 3] {
-                        v4_from(hi, lo)?;
+                    if [s3, s4, s5] != [0; 3] {
+                        return Err(blocked("fetch targets an unsupported local NAT64 prefix"));
                     }
+                    v4_from(hi, lo)?;
                     if !self.allow_private && !ok {
                         return Err(blocked("fetch targets a private address"));
                     }
@@ -233,9 +231,8 @@ impl SsrfPolicy {
         };
         let in_list = |nets: &[IpCidr]| nets.iter().any(|net| net.contains(codec_ip));
         if ip.is_unspecified() || in_list(&LOCAL_NETWORKS) {
-            return Err(blocked(
-                "fetch targets a non-routable local or multicast address",
-            ));
+            let msg = "fetch targets a non-routable local or multicast address";
+            return Err(blocked(msg));
         }
         if !self.allow_private && !ok && (ip.is_loopback() || in_list(&PRIVATE_NETWORKS)) {
             return Err(blocked("fetch targets a private address"));
@@ -262,12 +259,10 @@ fn parse_aton_part(part: &str) -> Option<u32> {
     if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    if part.len() > 1 && part.starts_with('0') {
-        return u32::from_str_radix(part, 8)
-            .ok()
-            .or_else(|| part.parse().ok());
-    }
-    part.parse().ok()
+    (part.len() > 1 && part.starts_with('0'))
+        .then(|| u32::from_str_radix(part, 8).ok())
+        .flatten()
+        .or_else(|| part.parse().ok())
 }
 
 fn is_inet_aton_ipv4(host: &str) -> bool {

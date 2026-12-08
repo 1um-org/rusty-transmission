@@ -193,19 +193,23 @@ impl SessionActor {
         if let Err(err) = self.work.spawn(async move {
             let operation = async {
                 let addr = attempt.peer.socket_addr();
-                let transport = PeerTransport::dial_tcp(
-                    &mut pool,
-                    &addr.ip().to_string(),
-                    addr.port(),
-                    family,
-                    Some(&proxy),
-                    tls.as_ref(),
-                    Some(binds),
+                let transport = timeout_at(
+                    deadline,
+                    PeerTransport::dial_tcp(
+                        &mut pool,
+                        &addr.ip().to_string(),
+                        addr.port(),
+                        family,
+                        Some(&proxy),
+                        tls.as_ref(),
+                        Some(binds),
+                    ),
                 )
                 .await
+                .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))?
                 .map_err(|err| (err, None))?;
                 context
-                    .run_planned(transport, attempt, None, plain_override)
+                    .run_planned(transport, attempt, None, plain_override, deadline)
                     .await
             };
             let (result, retry) = tokio::select! {
@@ -213,10 +217,9 @@ impl SessionActor {
                 _ = aborted.wait_for(|c| *c) => {
                     (Err(crate::session::EngineHandleError::Closed.into()), None)
                 }
-                res = timeout_at(deadline, operation) => match res {
-                    Ok(Ok(ready)) => (Ok(ready), None),
-                    Ok(Err((err, retry))) => (Err(err), retry),
-                    Err(e) => (Err(io::Error::new(io::ErrorKind::TimedOut, e).into()), None),
+                res = operation => match res {
+                    Ok(ready) => (Ok(ready), None),
+                    Err((err, retry)) => (Err(err), retry),
                 },
             };
             Completion::Dial(Box::new(DialDone {

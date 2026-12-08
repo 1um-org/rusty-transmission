@@ -139,6 +139,7 @@ impl HttpClient<'_> {
         url: &AllowedUrl,
         redirected: bool,
     ) -> Result<Transport, EngineError> {
+        let target = url.as_url();
         let literal = url.literal_socket_addr();
         if let Some(address) = literal {
             self.require_addr_family(address)?;
@@ -147,9 +148,8 @@ impl HttpClient<'_> {
             }
         } else if self.proxy.is_some() {
             self.policy
-                .check_proxy_host(&url.as_url().host_wo_brackets)?;
+                .check_proxy_host(&target.host_wo_brackets, target.port)?;
         }
-        let target = url.as_url();
         let https = target.scheme == "https";
         if https || self.proxy.is_some_and(|p| p.scheme() == ProxyScheme::Https) {
             self.tls()?;

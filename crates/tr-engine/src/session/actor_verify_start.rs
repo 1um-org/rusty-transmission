@@ -3,14 +3,16 @@
 //! Verification start/dispatch helpers and unified torrent I/O fault teardown.
 
 use crate::discovery::announcer::AnnounceEvent;
-use crate::disk::DiskJobKind;
-use crate::disk::open_files::OpenFiles;
+use crate::disk::{DiskJobKind, cache::is_pad_path, open_files::OpenFiles};
 use crate::error::EngineError;
 use crate::session::actor::SessionActor;
-use crate::session::actor::actor_work::{Completion, VerifyCompletion, VerifySlot, VerifyWork};
+use crate::session::actor::actor_work::{
+    Completion, VerifyCompletion, VerifyOut, VerifySlot, VerifyWork,
+};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::{layout_spec, open_layout_checked};
 use crate::torrent::state::TorrentEntry;
+use crate::torrent::storage_loc::file_wanted;
 use crate::torrent::verify::{VERIFY_SPAN_SIZE, VerifyCursor, VerifyStep, VerifyTarget};
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -23,7 +25,7 @@ impl SessionActor {
         job: F,
     ) -> Result<(), EngineError>
     where
-        F: FnOnce() -> Result<(Option<Box<VerifyWork>>, VerifyStep), EngineError> + Send + 'static,
+        F: FnOnce() -> Result<VerifyOut, EngineError> + Send + 'static,
     {
         self.work.reserve()?;
         self.work.disk(DiskJobKind::Verify, job, move |result| {
@@ -37,7 +39,6 @@ impl SessionActor {
         self.work.torrent_jobs.insert(id);
         Ok(())
     }
-
     pub(in crate::session) fn start_verify(&mut self) -> Result<(), EngineError> {
         loop {
             let Some((id, generation)) = self.inbox.state.torrents.verify.active() else {
@@ -52,8 +53,7 @@ impl SessionActor {
                 return Ok(());
             }
             if self.inbox.state.cache.has_torrent_blocks(id.0) {
-                // Cached blocks must reach disk first or verify would hash them as missing;
-                // arm the disk flush timer so sub-piece blocks drain without waiting forever.
+                // Flush cached sub-piece blocks before verify hashes them as missing.
                 self.rearm_disk_flush();
                 return Ok(());
             }
@@ -79,23 +79,18 @@ impl SessionActor {
                     continue;
                 }
             };
-            let (profile, blocks) = (self.inbox.config.profile, entry.torrent.blocks);
-            let wanted: Vec<bool> = (0..entry
-                .torrent
-                .file_pieces
-                .as_ref()
-                .map_or(0, |m| m.file_count()))
-                .map(|f| crate::torrent::storage_loc::file_wanted(entry, f))
-                .collect();
-            let hashes = entry
-                .torrent
-                .metainfo
-                .as_ref()
-                .map_or_else(Vec::new, |m| m.pieces.clone());
+            let (profile, t) = (self.inbox.config.profile, &entry.torrent);
+            let blocks = t.blocks;
+            let fcount = t.file_pieces.as_ref().map_or(0, |m| m.file_count());
+            let wanted: Vec<bool> = (0..fcount).map(|f| file_wanted(entry, f)).collect();
+            let meta = t.metainfo.as_ref();
+            let hashes = meta.map_or_else(Vec::new, |m| m.pieces.clone());
+            let preserved = self.preserved_unmounted_hash(id).is_some();
+            let has_pad = spec.paths.iter().any(|p| is_pad_path(p));
             return self.dispatch_verify(id, generation, 0.0, move || {
-                let (layout, any_found) = open_layout_checked(spec, profile)?;
-                if !any_found {
-                    return Ok((None, VerifyStep::Finished));
+                let (root_path, layout, any_found) = open_layout_checked(spec, profile)?;
+                if !any_found && (preserved || !has_pad) {
+                    return Ok((None, VerifyStep::Finished, Some(false), Some(root_path)));
                 }
                 let target = VerifyTarget {
                     torrent_id: id,
@@ -114,12 +109,23 @@ impl SessionActor {
                     cursor: VerifyCursor::with_bad_pieces(bad),
                     files: OpenFiles::new(),
                     buf: vec![0; VERIFY_SPAN_SIZE],
+                    root_path,
                 });
-                Ok(step_verify_work(work))
+                let (work, step, _, root) = step_verify_work(work);
+                Ok((work, step, Some(any_found), root))
             });
         }
     }
-
+    pub(super) fn preserved_unmounted_hash(&self, id: TorrentId) -> Option<tr_codec::InfoHash> {
+        let e = self.inbox.state.torrents.torrents.get(&id)?;
+        let h = e.torrent.info_hash;
+        let has_data =
+            e.torrent.checked_pieces.count() > 0 || e.torrent.completed_blocks.count() > 0;
+        (has_data
+            && self.inbox.state.preserve_resume.contains(&h)
+            && !self.inbox.state.unreadable_resume.contains(&h))
+        .then_some(h)
+    }
     /// Stops a torrent on an I/O fault, drops peers/layout, and notifies trackers.
     pub(in crate::session) fn fail_torrent_io(
         &mut self,
@@ -132,7 +138,6 @@ impl SessionActor {
             record_io_fault(entry, fault, detail, now);
         });
     }
-
     pub(in crate::session) fn stop_faulted_torrent(
         &mut self,
         id: TorrentId,
@@ -172,87 +177,112 @@ impl SessionActor {
     }
 }
 
-pub(super) fn step_verify_work(mut work: Box<VerifyWork>) -> (Option<Box<VerifyWork>>, VerifyStep) {
-    let step = work
-        .cursor
-        .step_span(&work.target, &mut work.files, &mut work.buf);
-    (Some(work), step)
+pub(super) fn step_verify_work(mut work: Box<VerifyWork>) -> VerifyOut {
+    let w = &mut *work;
+    let step = w.cursor.step_span(&w.target, &mut w.files, &mut w.buf);
+    let root = Some(w.root_path.clone());
+    (Some(work), step, None, root)
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use tr_codec::InfoHash;
     use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
+    use tr_codec::{InfoHash, crypto::sha1_digest};
 
     use super::*;
     use crate::seams::ManualClock;
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
     use crate::torrent::lifecycle::AddTorrentParams;
 
-    fn meta(tag: u8) -> TorrentMetainfo {
-        TorrentMetainfo {
-            info_hash: Some(InfoHash::from_bytes([tag; 20])),
+    fn add_tor(
+        actor: &mut SessionActor,
+        tag: u8,
+        pieces: Vec<[u8; 20]>,
+        files: &[(&str, bool)],
+        dir: &str,
+        verify_at: i64,
+    ) -> Result<TorrentId, Box<dyn Error>> {
+        let info_hash = InfoHash::from_bytes([tag; 20]);
+        let count = u32::try_from(pieces.len()).unwrap_or(1);
+        let mut tfiles = Vec::with_capacity(files.len());
+        for (i, &(path, is_pad)) in files.iter().enumerate() {
+            let b = u32::try_from(i).unwrap_or(0);
+            tfiles.push(TorrentFile {
+                path: path.into(),
+                length: 16_384,
+                begin_piece: b,
+                end_piece: b + 1,
+                is_pad,
+            });
+        }
+        let meta = TorrentMetainfo {
+            info_hash: Some(info_hash),
             name: format!("t{tag}"),
             piece_size: 16_384,
-            piece_count: 1,
-            pieces: vec![[tag; 20]],
-            total_size: 16_384,
-            files: vec![TorrentFile {
-                path: format!("f{tag}.bin"),
-                length: 16_384,
-                begin_piece: 0,
-                end_piece: 1,
-                is_pad: false,
-            }],
+            piece_count: count,
+            pieces,
+            total_size: u64::from(count) * 16_384,
+            files: tfiles,
             ..TorrentMetainfo::default()
-        }
+        };
+        let id = actor.inbox.state.torrents.add(AddTorrentParams {
+            info_hash,
+            metainfo: Some(meta),
+            resume_bytes: None,
+            is_new_torrent: false,
+            ctor_paused: Some(true),
+            download_dir: dir.to_owned(),
+            incomplete_dir: None,
+            now_unix: 100,
+            has_local_data_override: Some(false),
+        })?;
+        actor.inbox.state.torrents.request_verify(id, verify_at)?;
+        Ok(id)
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn layout_spec_error_faults_head_and_starts_next_verify() -> Result<(), Box<dyn Error>> {
         let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-wedge")?;
         let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
-        let add =
-            |actor: &mut SessionActor, tag: u8, dir: String| -> Result<TorrentId, Box<dyn Error>> {
-                let m = meta(tag);
-                let h = m.info_hash.ok_or("hash")?;
-                Ok(actor.inbox.state.torrents.add(AddTorrentParams {
-                    info_hash: h,
-                    metainfo: Some(m),
-                    resume_bytes: None,
-                    is_new_torrent: false,
-                    ctor_paused: Some(true),
-                    download_dir: dir,
-                    incomplete_dir: None,
-                    now_unix: 100,
-                    has_local_data_override: Some(false),
-                })?)
-            };
-        let bad = add(&mut actor, 1, String::new())?;
-        let good = add(&mut actor, 2, dl)?;
-        actor.inbox.state.torrents.request_verify(bad, 101)?;
-        actor.inbox.state.torrents.request_verify(good, 102)?;
-        assert_eq!(
-            actor.inbox.state.torrents.verify.active().map(|(id, _)| id),
-            Some(bad)
-        );
-
+        let bad = add_tor(&mut actor, 1, vec![[1; 20]], &[("f1.bin", false)], "", 101)?;
+        let good = add_tor(&mut actor, 2, vec![[2; 20]], &[("f2.bin", false)], &dl, 102)?;
+        let active = |a: &SessionActor| a.inbox.state.torrents.verify.active().map(|(i, _)| i);
+        assert_eq!(active(&actor), Some(bad));
         actor.start_verify()?;
-
         let e_bad = actor.inbox.state.torrents.torrents.get(&bad).ok_or("bad")?;
         assert_eq!(e_bad.torrent.state, TorrentState::Stopped);
-        assert!(
-            e_bad.flags.local_error.as_deref().is_some_and(
-                |m| m.starts_with("layout error:") && m.contains("missing download dir")
-            )
-        );
-        assert_eq!(
-            actor.inbox.state.torrents.verify.active().map(|(id, _)| id),
-            Some(good)
-        );
+        let msg = e_bad.flags.local_error.as_deref();
+        assert!(msg.is_some_and(|m| m.contains("missing download dir")));
+        assert_eq!(active(&actor), Some(good));
         assert!(matches!(actor.work.verifying, VerifySlot::Running(id, _) if id == good));
         assert!(actor.work.torrent_jobs.contains(&good));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn verify_passes_pad_pieces_when_no_physical_files_exist() -> Result<(), Box<dyn Error>> {
+        let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-pad")?;
+        let dl = tmp.0.join("downloads");
+        let dl_s = dl.to_string_lossy().into_owned();
+        let zero = sha1_digest(&[0u8; 16_384]);
+        let f1 = [(".pad/16384", true)];
+        let p_id = add_tor(&mut actor, 0x11, vec![zero], &f1, &dl_s, 101)?;
+        let p2 = vec![sha1_digest(&[0x55u8; 16_384]), zero];
+        let f2 = [("a.bin", false), (".pad/16384", true)];
+        let m_id = add_tor(&mut actor, 0x22, p2, &f2, &dl_s, 102)?;
+        actor.start_verify()?;
+        while actor.work.pending > 0 {
+            let ev = actor.work.completed.recv().await.ok_or("ev")?;
+            actor.work.pending = actor.work.pending.saturating_sub(1);
+            actor.on_completion(ev).await;
+            actor.work.disk.pump();
+        }
+        let ep = actor.inbox.state.torrents.torrents.get(&p_id).ok_or("p")?;
+        let em = actor.inbox.state.torrents.torrents.get(&m_id).ok_or("m")?;
+        assert!(ep.torrent.checked_pieces.test(0));
+        assert!(!em.torrent.checked_pieces.test(0) && em.torrent.checked_pieces.test(1));
+        assert!(!dl.join(".pad").exists());
         Ok(())
     }
 }

@@ -3,15 +3,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::{ffi::OsStr, io};
-
-use tr_codec::json::Value;
-use tr_codec::{CodecError, InfoHash};
+use tr_codec::{CodecError, InfoHash, json::Value};
 
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
 use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::EngineSeams;
-use crate::session::{EngineConfig, settings};
+use crate::session::{EngineConfig, cmd_torrent::cmd_torrent_set::set_bandwidth, settings};
 use crate::torrent::lifecycle::AddTorrentParams;
 
 #[path = "init_hash.rs"]
@@ -20,15 +18,12 @@ pub(crate) use init_hash::hash_piece;
 #[path = "init_resume.rs"]
 mod init_resume;
 mod init_stat;
+use super::{MAX_STATE_FILE, StartupState, names, read_optional};
 use init_resume::{
     ResumeLoad, StaleCheck, invalidate_stale_files, load_resume, parse_stored, torrent_file_rank,
     unlink_sync,
 };
 use init_stat::RootCache;
-
-use crate::session::cmd_torrent::cmd_torrent_set::set_bandwidth;
-
-use super::{MAX_STATE_FILE, StartupState, names, read_optional};
 
 impl StartupState {
     /// Called after startup flags are known. Stored queue order decides which entries start first.
@@ -41,10 +36,8 @@ impl StartupState {
         let mut files = names(&self.dirs.torrents)?;
         files.sort_by_key(|p| {
             let name = p.to_str();
-            let order = name
-                .and_then(|n| self.queue_order.get(n).copied())
-                .unwrap_or(usize::MAX);
-            (torrent_file_rank(name), order)
+            let order = name.and_then(|n| self.queue_order.get(n)).copied();
+            (torrent_file_rank(name), order.unwrap_or(usize::MAX))
         });
         let mut loaded = 0;
         let mut roots = RootCache::default();
@@ -96,13 +89,19 @@ impl StartupState {
             return Ok(false);
         }
         if magnet.is_none() && is_legacy {
-            write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+            let replace =
+                match read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE) {
+                    Ok(None) => true,
+                    Ok(Some(raw)) => parse_stored(&raw, false).is_err(),
+                    Err(_) => false,
+                };
+            if replace {
+                write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+            }
             unlink_sync(&self.dirs.torrents, path);
         }
-        let name = meta
-            .as_ref()
-            .map(|m| m.name.as_str())
-            .or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
+        let m_name = meta.as_ref().map(|m| m.name.as_str());
+        let name = m_name.or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
         let loaded = load_resume(&self.dirs.resume, cfg, hash, meta.as_ref(), name);
         let (resume, preserve) = match loaded {
             ResumeLoad::Found(data) => (Some(data), false),
@@ -111,20 +110,14 @@ impl StartupState {
         };
         let has_resume = resume.is_some();
         let rolled_forward = self.move_destinations.contains_key(&hash);
-        let download_dir = self
-            .move_destinations
-            .get(&hash)
-            .and_then(|p| p.to_str())
-            .or_else(|| cfg.raw_settings.get("download_dir").and_then(Value::as_str))
-            .unwrap_or_default();
-        let inc_on = !rolled_forward
-            && !has_resume
-            && settings::flag(&cfg.raw_settings, "incomplete_dir_enabled", false);
-        let incomplete_dir = cfg
-            .raw_settings
-            .get("incomplete_dir")
-            .and_then(Value::as_str)
-            .filter(|s| inc_on && !s.is_empty());
+        let raw = &cfg.raw_settings;
+        let fallback_dir = raw.get("download_dir").and_then(Value::as_str);
+        let moved_dir = self.move_destinations.get(&hash).and_then(|p| p.to_str());
+        let download_dir = moved_dir.or(fallback_dir).unwrap_or_default();
+        let inc_on =
+            !rolled_forward && !has_resume && settings::flag(raw, "incomplete_dir_enabled", false);
+        let inc_raw = raw.get("incomplete_dir").and_then(Value::as_str);
+        let incomplete_dir = inc_raw.filter(|s| inc_on && !s.is_empty());
         if cfg.profile.is_strict() {
             cfg.roots.validate(Path::new(download_dir))?;
             incomplete_dir.map_or(Ok(()), |p| cfg.roots.validate(Path::new(p)).map(|_| ()))?;
@@ -159,6 +152,7 @@ impl StartupState {
         }
         if preserve {
             self.preserve_resume.insert(hash);
+            self.unreadable_resume.insert(hash);
         }
         let failure = self.move_failures.get(&hash).cloned();
         let stale = match (
@@ -180,10 +174,8 @@ impl StartupState {
                         e.flags.needs_verify_on_start = true;
                     }
                 } else {
-                    let _ = self
-                        .torrents
-                        .request_verify(id, now)
-                        .map_err(torrent_error)?;
+                    let res = self.torrents.request_verify(id, now);
+                    let _ = res.map_err(torrent_error)?;
                 }
             }
             (None, StaleCheck::Clean) if paused => {
@@ -218,6 +210,17 @@ impl StartupState {
         self.preserve_resume.insert(hash);
         Ok(())
     }
+
+    #[cfg(test)]
+    pub(in crate::session) fn load_torrent_file(
+        &mut self,
+        cfg: &EngineConfig,
+        seams: &EngineSeams,
+        paused: bool,
+        path: &Path,
+    ) -> Result<bool, EngineError> {
+        self.load_one(cfg, seams, paused, path, false, &mut RootCache::default())
+    }
 }
 
 type Recovered = (BTreeMap<InfoHash, PathBuf>, BTreeMap<InfoHash, String>);
@@ -238,9 +241,8 @@ pub(super) fn recover_moves(
             Ok(None) => continue,
             Err(error) => {
                 log::warn!("Move journal {name} unreadable: {error}");
-                if let Some(h) = name
-                    .strip_suffix(".move.pending")
-                    .and_then(|hex| InfoHash::from_hex(hex).ok())
+                if let Some(hex) = name.strip_suffix(".move.pending")
+                    && let Ok(h) = InfoHash::from_hex(hex)
                 {
                     failures.insert(h, format!("move journal unavailable: {error}"));
                 }

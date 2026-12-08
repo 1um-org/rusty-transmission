@@ -30,9 +30,8 @@ pub(super) struct TrackerEdits {
 impl TrackerEdits {
     pub(super) fn parse(args: &Value) -> Result<Self, EngineError> {
         let array = |key| -> Result<&[Value], EngineError> {
-            args.get(key).map_or(Ok(&[]), |value| {
-                value
-                    .as_array()
+            args.get(key).map_or(Ok(&[]), |v| {
+                v.as_array()
                     .map(Vec::as_slice)
                     .ok_or_else(|| invalid(format!("invalid {key}")))
             })
@@ -238,8 +237,13 @@ impl TrackerWrite {
         }
         let now = commands.seams.clock.now_unix();
         entry.mark_edited(now);
+        let effective = crate::session::actor::effective_trackers(
+            entry,
+            commands.state.magnets.get(&self.hash),
+            &commands.config.raw_settings,
+        );
         let announcer = &mut commands.discovery.announcer;
-        announcer.register(self.hash, &self.list, now);
+        announcer.register(self.hash, &effective, now);
         if entry.torrent.state == TorrentState::Running {
             announcer.queue_event(self.hash, super::AnnounceEvent::Started, now);
         }

@@ -11,7 +11,7 @@ pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
 use super::http_pool::KeepAlive;
 use super::proxy::ProxyScheme;
 use super::ssrf::AllowedUrl;
-use super::tls::SharedTlsConfig;
+use super::tls::LazyTls;
 use crate::error::EngineError;
 use crate::seams::{EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
@@ -110,7 +110,7 @@ pub async fn fetch_kind_lazy(
     options: FetchOptions<'_>,
     kind: ResponseKind,
     env: &EnvMode,
-    lazy_tls: &mut Option<SharedTlsConfig>,
+    lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
     fetch_inner(client, pool, None, options, kind, Some(env), Some(lazy_tls)).await
 }
@@ -123,7 +123,7 @@ pub async fn fetch_kind_keepalive_lazy(
     options: FetchOptions<'_>,
     kind: ResponseKind,
     env: &EnvMode,
-    lazy_tls: &mut Option<SharedTlsConfig>,
+    lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
     fetch_inner(
         client,
@@ -144,7 +144,7 @@ async fn fetch_inner(
     options: FetchOptions<'_>,
     kind: ResponseKind,
     env: Option<&EnvMode>,
-    mut lazy_tls: Option<&mut Option<SharedTlsConfig>>,
+    mut lazy_tls: Option<&mut LazyTls>,
 ) -> Result<Response<BoundedBody>, EngineError> {
     let (mut current, headers, range_request) = prepare(options)?;
     let mut redirects = 0;
@@ -156,10 +156,7 @@ async fn fetch_inner(
         let hop_tls = if client.tls.is_some() {
             client.tls
         } else if needs_tls && let (Some(env), Some(slot)) = (env, lazy_tls.as_deref_mut()) {
-            if slot.is_none() {
-                *slot = Some(SharedTlsConfig::from_env(env)?);
-            }
-            slot.as_ref()
+            Some(slot.get_or_load(pool, env).await?)
         } else {
             None
         };

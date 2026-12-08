@@ -1,22 +1,20 @@
 //! Completion events and the bounded work pools they come from.
 
 use super::{WORK_CAPACITY, actor_fetch::HttpWork, actor_persist::SaveCompletion, busy};
-use crate::discovery::blocklist::Blocklist;
-use crate::disk::DiskJobKind;
 use crate::disk::open_files::{LayoutCache, OpenFiles};
-use crate::error::EngineError;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
 use crate::session::{EngineConfig, Reply, on_io::ReadyLayout, timers::WebseedState};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::torrent::verify::{VerifyCursor, VerifyStep, VerifyTarget};
 use crate::torrent::{TorrentId, completion::Completeness, state::FileStamp};
+use crate::{discovery::blocklist::Blocklist, disk::DiskJobKind, error::EngineError};
 use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::{future::Future, io, path::Path};
+use std::path::{Path, PathBuf};
+use std::{future::Future, io};
 use tokio::{runtime::Handle, sync::mpsc, time::Instant};
 use tr_codec::{InfoHash, json::Value};
-
 type Res<T> = Result<T, EngineError>;
 pub(super) enum Completion {
     Settings(Box<super::actor_settings::SettingsDone>),
@@ -56,6 +54,7 @@ pub(in crate::session) struct VerifiedPathsDone {
     pub(super) now: i64,
     pub(super) finished: bool,
     pub(super) pending_move: Option<Completeness>,
+    pub(super) verified_root: Option<PathBuf>,
     pub(super) file_count: usize,
     pub(super) mtimes: Res<Vec<(usize, bool, FileStamp)>>,
 }
@@ -99,7 +98,6 @@ pub(super) struct Work {
     pub(super) disk_flush: Option<Instant>,
     pub(super) free_space: i64,
 }
-
 impl Work {
     pub(super) fn new() -> Self {
         let (completion, completed) = mpsc::channel(WORK_CAPACITY);
@@ -238,18 +236,15 @@ impl Work {
     }
     pub(super) fn admit(&mut self) -> Res<()> {
         self.reserve()?;
-        self.disk
-            .has_capacity()
-            .then_some(())
-            .ok_or_else(|| busy("disk pool is full"))
+        guard(self.disk.has_capacity(), "disk pool is full")
     }
     pub(super) fn reserve(&self) -> Res<()> {
-        (self.pending < WORK_CAPACITY)
-            .then_some(())
-            .ok_or_else(|| busy("session work queue is full"))
+        guard(self.pending < WORK_CAPACITY, "session work queue is full")
     }
 }
-
+fn guard(ok: bool, msg: &str) -> Res<()> {
+    ok.then_some(()).ok_or_else(|| busy(msg))
+}
 #[derive(Default)]
 pub(super) enum VerifySlot {
     #[default]
@@ -266,28 +261,35 @@ impl VerifySlot {
         }
     }
 }
+pub(super) type VerifyOut = (
+    Option<Box<VerifyWork>>,
+    VerifyStep,
+    Option<bool>,
+    Option<PathBuf>,
+);
 pub(super) struct VerifyCompletion {
     pub(super) id: TorrentId,
     pub(super) generation: u64,
-    pub(super) result: Res<(Option<Box<VerifyWork>>, VerifyStep)>,
+    pub(super) result: Res<VerifyOut>,
 }
 pub(super) struct VerifyWork {
     pub(super) target: VerifyTarget,
     pub(super) cursor: VerifyCursor,
     pub(super) files: OpenFiles,
     pub(super) buf: Vec<u8>,
+    pub(super) root_path: PathBuf,
 }
 impl VerifyWork {
     pub(super) fn progress(&self) -> f64 {
         self.cursor.progress(&self.target)
     }
 }
-
 pub(super) fn download_free_space(cfg: &EngineConfig) -> i64 {
+    use crate::session::cmd_torrent::free_space;
     let dir = cfg.raw_settings.get("download_dir").and_then(Value::as_str);
     let val = dir
         .filter(|p| !p.is_empty())
-        .and_then(|d| crate::session::cmd_torrent::free_space(cfg, Path::new(d)).ok());
-    val.and_then(|v| v.get("size_bytes").and_then(Value::as_u64))
-        .map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
+        .and_then(|p| free_space(cfg, Path::new(p)).ok());
+    let sz = val.as_ref().and_then(|v| v.get("size_bytes")?.as_u64());
+    sz.map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX))
 }

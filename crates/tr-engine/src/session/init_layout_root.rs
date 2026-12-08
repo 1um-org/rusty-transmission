@@ -161,7 +161,7 @@ mod tests {
         )?;
         assert_eq!(full.preallocation, Preallocation::Full);
 
-        let (sparse, _) = open_layout_checked(
+        let (_, sparse, _) = open_layout_checked(
             layout_spec_with(&entry, &raw_prealloc(1))?,
             PrivacyProfile::UpstreamCompat,
         )?;
@@ -198,7 +198,8 @@ mod tests {
         let missing = guard.0.join("nested/category/dl");
         let entry = make_entry(&missing, None)?;
 
-        let (_, found) = open_layout_checked(layout_spec(&entry)?, PrivacyProfile::UpstreamCompat)?;
+        let (_, _, found) =
+            open_layout_checked(layout_spec(&entry)?, PrivacyProfile::UpstreamCompat)?;
         assert!(!found);
         assert!(!missing.exists(), "read-only verify must not create dirs");
 

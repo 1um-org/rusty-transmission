@@ -19,7 +19,8 @@ use crate::session::settings;
 use crate::torrent::Torrent;
 use crate::torrent::state::TorrentEntry;
 use crate::torrent::storage_loc::{
-    file_subpath, find_file, find_torrent_file, refresh_current_dir, rename_path, with_part_suffix,
+    file_subpath, find_file, find_torrent_file_in, probe_dirs, refresh_current_dir, rename_path,
+    with_part_suffix,
 };
 
 use super::{EngineConfig, command_error, invalid, validate_storage};
@@ -206,9 +207,11 @@ fn file_paths(
 fn delete_files(entry: &TorrentEntry, config: &EngineConfig) -> Result<(), EngineError> {
     let profile = config.profile;
     let count = entry.torrent.metainfo.as_ref().map_or(0, |m| m.files.len());
+    let dirs = probe_dirs(entry);
     // Open one parent directory at a time so large torrents cannot exhaust descriptors.
     for index in 0..count {
-        let Some((base, path)) = find_torrent_file(entry, index, profile).map_err(command_error)?
+        let Some((base, path)) =
+            find_torrent_file_in(entry, dirs, index, profile).map_err(command_error)?
         else {
             continue;
         };

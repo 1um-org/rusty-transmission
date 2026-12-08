@@ -189,6 +189,7 @@ impl SessionActor {
     pub(in crate::session) fn start_completion_move(
         &mut self,
         hash: InfoHash,
+        source: Option<PathBuf>,
         dest: PathBuf,
     ) -> Result<Option<Receiver<Result<Value, EngineError>>>, bool> {
         let mut map = tr_codec::json::Map::new();
@@ -198,7 +199,7 @@ impl SessionActor {
         map.insert("location".into(), loc);
         map.insert("move".into(), Value::Bool(true));
         let (reply, mut rx) = oneshot::channel();
-        self.set_location(Value::Object(map), reply);
+        self.set_location_from(Value::Object(map), source, reply);
         let msg = match rx.try_recv() {
             Err(TryRecvError::Empty) => return Ok(Some(rx)),
             Ok(Ok(_)) => return Ok(None),

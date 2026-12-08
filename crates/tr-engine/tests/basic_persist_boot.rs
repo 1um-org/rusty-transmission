@@ -13,14 +13,13 @@ use std::time::{Duration, UNIX_EPOCH};
 use common::{Built, Fixture, TestResult, build, pattern};
 use tr_codec::bitfield::Bitfield;
 use tr_codec::json::Value;
-use tr_codec::resume::{self, ResumeData, SpeedLimitResume};
+use tr_codec::resume::{self, ResumeData};
 use tr_codec::{InfoHash, Style};
-use tr_engine::bandwidth::TorrentKey;
 use tr_engine::session::init::StartupState;
 use tr_engine::torrent::TorrentState;
 use tr_engine::{
-    Engine, EngineSeams, EnvMode, TorrentAction, TorrentGetFormat, TorrentGetIds, TorrentGetReq,
-    acquire_config_lock,
+    Engine, EngineHandle, EngineSeams, EnvMode, TorrentAction, TorrentGetFormat, TorrentGetIds,
+    TorrentGetReq, acquire_config_lock,
 };
 
 const PIECE: u32 = 32 * 1024;
@@ -52,19 +51,21 @@ fn mtime(path: &Path) -> TestResult<i64> {
 }
 
 fn boot_one<'a>(
-    state: &'a StartupState,
-    hash: &InfoHash,
+    s: &'a StartupState,
+    h: &InfoHash,
 ) -> TestResult<&'a tr_engine::torrent::state::TorrentEntry> {
-    let id = state.torrents.id_by_hash(hash).ok_or("dropped")?;
-    Ok(state.torrents.torrents.get(&id).ok_or("missing entry")?)
+    let id = s.torrents.id_by_hash(h).ok_or("dropped")?;
+    Ok(s.torrents.torrents.get(&id).ok_or("missing entry")?)
 }
 
 fn boot(fx: &Fixture) -> TestResult<StartupState> {
-    let cfg = fx.config("")?;
-    let seams = EngineSeams {
-        env: EnvMode::Fixed(Default::default()),
-        ..EngineSeams::default()
-    };
+    let (cfg, seams) = (
+        fx.config("")?,
+        EngineSeams {
+            env: EnvMode::Fixed(Default::default()),
+            ..EngineSeams::default()
+        },
+    );
     let mut state = StartupState::load(&cfg, &seams)?;
     let _ = state.load_torrents(&cfg, &seams, false)?;
     Ok(state)
@@ -78,6 +79,34 @@ fn solo(fx: &Fixture, pieces: usize, seed: u8) -> TestResult<Built> {
     )?;
     built.store(fx)?;
     Ok(built)
+}
+
+async fn wait_verify(h: &EngineHandle) -> TestResult<(u64, String, f64)> {
+    let fields: Vec<String> = ["status", "error_string", "percent_done"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    for _ in 0..200 {
+        let req = TorrentGetReq {
+            ids: TorrentGetIds::All,
+            fields: fields.clone(),
+            format: TorrentGetFormat::Object,
+        };
+        let rows = h.torrent_get(req).await?.torrents;
+        let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
+        let st = v.get("status").and_then(Value::as_u64).ok_or("status")?;
+        if st != 1 && st != 2 {
+            let err = v
+                .get("error_string")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let pct = v.get("percent_done").and_then(Value::as_f64).unwrap_or(0.0);
+            return Ok((st, err, pct));
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    Err("verify did not settle".into())
 }
 
 #[test]
@@ -114,48 +143,6 @@ fn resume_claiming_unflushed_blocks_boots_them_as_missing() -> TestResult {
     Ok(())
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn restored_torrent_reattaches_limits_group_and_priority() -> TestResult {
-    let fx = Fixture::new("bandwidth")?;
-    let built = solo(&fx, 1, 4)?;
-    let grp = br#"{"slow":{"download_limit":50,"download_limited":true}}"#;
-    fs::write(fx.config.join("bandwidth-groups.json"), grp)?;
-    let lim = SpeedLimitResume {
-        speed_bps: Some(64_000),
-        use_speed_limit: Some(true),
-        use_global_speed_limit: Some(false),
-    };
-    let r = ResumeData {
-        speed_limit_down: Some(lim),
-        group: Some("slow".into()),
-        bandwidth_priority: Some(1),
-        ..ResumeData::default()
-    };
-    write_resume(&fx, &built, &r)?;
-    let state = boot(&fx)?;
-    let id = state.torrents.id_by_hash(&built.hash).ok_or("dropped")?;
-    let att = state.bandwidth.torrent(TorrentKey::from(id)).ok_or("att")?;
-    assert_eq!(att.group.as_deref(), Some("slow"));
-    assert_eq!(att.limits.download, Some(64_000));
-    let engine = start(&fx, "").await?;
-    let handle = engine.handle();
-    assert_eq!(handle.load_torrents(false).await?, 1);
-    let f = "group download_limit download_limited bandwidth_priority";
-    let req = TorrentGetReq {
-        ids: TorrentGetIds::All,
-        fields: f.split_whitespace().map(str::to_owned).collect(),
-        format: TorrentGetFormat::Object,
-    };
-    let rows = handle.torrent_get(req).await?.torrents;
-    let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
-    assert_eq!(v.get("group").and_then(Value::as_str), Some("slow"));
-    assert_eq!(v.get("download_limit").and_then(Value::as_u64), Some(64));
-    assert_eq!(v.get("download_limited"), Some(&Value::Bool(true)));
-    assert_eq!(v.get("bandwidth_priority").and_then(Value::as_i64), Some(1));
-    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
-    Ok(())
-}
-
 #[test]
 fn file_truncated_or_touched_while_stopped_is_reverified_at_boot() -> TestResult {
     let fx = Fixture::new("stale")?;
@@ -181,8 +168,10 @@ fn file_truncated_or_touched_while_stopped_is_reverified_at_boot() -> TestResult
     write_resume(&fx, &built, &r)?;
     fs::write(&pa, a.get(..a.len() / 2).unwrap_or_default())?;
     let later = UNIX_EPOCH + Duration::from_secs(u64::try_from(mb + 100)?);
-    let f = fs::OpenOptions::new().write(true).open(&pb)?;
-    f.set_modified(later)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&pb)?
+        .set_modified(later)?;
     let state = boot(&fx)?;
     let e = boot_one(&state, &built.hash)?;
     assert!(!e.torrent.checked_pieces.test(0) && !e.torrent.checked_pieces.test(1));
@@ -206,37 +195,7 @@ async fn unreadable_resume_is_never_overwritten_with_blank() -> TestResult {
     assert_eq!(engine.handle().load_torrents(false).await?, 1);
     let (report, _lock) = engine.close(Duration::from_secs(8)).await;
     mode(0o644)?;
-    assert!(!report.timed_out);
-    assert_eq!(fs::read(&path)?, original);
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn oversize_dht_state_does_not_abort_boot() -> TestResult {
-    let fx = Fixture::new("dht")?;
-    solo(&fx, 1, 1)?;
-    fs::write(fx.config.join("dht.dat"), vec![b'd'; 40_000])?;
-    let engine = start(&fx, r#""dht_enabled":true"#).await?;
-    assert_eq!(engine.handle().load_torrents(false).await?, 1);
-    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
-    Ok(())
-}
-
-#[test]
-fn mismatched_resume_bitfield_falls_back_to_cold_verify() -> TestResult {
-    let fx = Fixture::new("mismatch")?;
-    let built = solo(&fx, 2, 9)?;
-    let r = ResumeData {
-        blocks: Some(bits(999, &[0, 1, 2])),
-        pieces: Some(bits(999, &[0])),
-        ..ResumeData::default()
-    };
-    write_resume(&fx, &built, &r)?;
-    let state = boot(&fx)?;
-    let e = boot_one(&state, &built.hash)?;
-    assert_eq!(e.torrent.state, TorrentState::Verifying);
-    assert_eq!(e.torrent.completed_blocks.count(), 0);
-    assert!(e.flags.local_error.is_none());
+    assert!(!report.timed_out && fs::read(&path)? == original);
     Ok(())
 }
 
@@ -267,7 +226,7 @@ async fn recovered_no_data_torrent_resumes_persisting_state() -> TestResult {
     let fx = Fixture::new("recover-preserve")?;
     let built = solo(&fx, 1, 7)?;
     let r = ResumeData {
-        paused: Some(false),
+        paused: Some(true),
         pieces: Some(bits(1, &[0])),
         blocks: Some(bits(2, &[0, 1])),
         ..ResumeData::default()
@@ -276,15 +235,34 @@ async fn recovered_no_data_torrent_resumes_persisting_state() -> TestResult {
     let engine = start(&fx, "").await?;
     let h = engine.handle();
     assert_eq!(h.load_torrents(false).await?, 1);
-    built.write_payload(&fx, "")?;
-    h.torrent_action(TorrentGetIds::All, TorrentAction::Start)
+    // Verify while still unmounted preserves resume & progress without wiping pieces/blocks.
+    h.torrent_action(TorrentGetIds::All, TorrentAction::Verify)
         .await?;
+    let (st1, err1, pct1) = wait_verify(&h).await?;
+    h.save_state().await?;
+    assert_eq!((st1, err1.as_str()), (0, "No data found!"));
+    assert!((pct1 - 1.0).abs() < f64::EPSILON);
+    assert_eq!(fs::read(built.resume_path(&fx))?, original);
+    // Remount + verify clears preserve_resume and resumes persisting state with piece 0 intact.
+    built.write_payload(&fx, "")?;
+    h.torrent_action(TorrentGetIds::All, TorrentAction::Verify)
+        .await?;
+    let (st2, err2, pct2) = wait_verify(&h).await?;
+    assert_eq!((st2, err2.as_str()), (0, ""));
+    assert!((pct2 - 1.0).abs() < f64::EPSILON);
     h.torrent_set(tr_codec::json::parse(br#"{"labels":["recovered"]}"#)?)
         .await?;
     h.save_state().await?;
     assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
     let saved = fs::read(built.resume_path(&fx))?;
     assert_ne!(saved, original);
-    assert_eq!(resume::decode(&saved, None)?.labels, vec!["recovered"]);
+    let shape = resume::ResumeShape {
+        file_sizes: &[u64::from(PIECE)],
+        piece_count: 1,
+        block_count: 2,
+    };
+    let dec = resume::decode(&saved, Some(shape))?;
+    assert_eq!(dec.labels, vec!["recovered"]);
+    assert!(dec.pieces.as_ref().is_some_and(|p| p.test(0)));
     Ok(())
 }

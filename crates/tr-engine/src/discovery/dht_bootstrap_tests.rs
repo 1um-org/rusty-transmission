@@ -67,6 +67,17 @@ async fn recv_msg(
     Ok((pkt.destination, KrpcMessage::decode(&pkt.payload)?))
 }
 
+fn assert_ping(dest: SocketAddr, msg: &KrpcMessage, want: SocketAddr) {
+    assert_eq!(dest, want);
+    assert!(matches!(msg.body, KrpcBody::Query(KrpcQuery::Ping(_))));
+}
+
+async fn shutdown_dht(mut h: Harness) -> TestResult {
+    assert!(!h.handle.shutdown_save(&h.dir, false).await?);
+    h.tasks.join_next().await.ok_or("DHT actor join")??;
+    Ok(())
+}
+
 async fn verify_forty_v4_nodes(
     handle: &DhtHandle,
     sent: &mut mpsc::Receiver<UdpOutPacket>,
@@ -76,8 +87,7 @@ async fn verify_forty_v4_nodes(
     }
     for n in 1..=40 {
         let (dest, probe) = recv_msg(sent, Duration::from_secs(2)).await?;
-        assert_eq!(dest, v4(7000 + n));
-        assert!(matches!(probe.body, KrpcBody::Query(KrpcQuery::Ping(_))));
+        assert_ping(dest, &probe, v4(7000 + n));
         let reply = KrpcMessage {
             tid: probe.tid,
             body: KrpcBody::Reply(KrpcReply {
@@ -154,63 +164,38 @@ fn start_dht(
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn maintenance_tick_reseeds_bootstrap_nodes_when_unready() -> TestResult {
-    let mut h = start_dht(
-        "reseed",
-        None,
-        "127.0.0.1",
-        false,
-        11,
-        &mut DnsProcPool::new(2),
-    )?;
+    let mut dns = DnsProcPool::new(2);
+    let mut h = start_dht("reseed", None, "127.0.0.1", false, 11, &mut dns)?;
     let (dest, first) = recv_msg(&mut h.sent, Duration::from_secs(2)).await?;
-    assert_eq!(dest, v4(6881));
-    assert!(matches!(first.body, KrpcBody::Query(KrpcQuery::Ping(_))));
+    assert_ping(dest, &first, v4(6881));
     assert!(h.sent.try_recv().is_err());
 
     h.clock.advance(Duration::from_secs(60));
     let (retry_dest, retry) = recv_msg(&mut h.sent, Duration::from_secs(65)).await?;
-    assert_eq!(retry_dest, v4(6881));
-    assert!(matches!(retry.body, KrpcBody::Query(KrpcQuery::Ping(_))));
-
-    assert!(!h.handle.shutdown_save(&h.dir, false).await?);
-    h.tasks.join_next().await.ok_or("DHT actor join")??;
-    Ok(())
+    assert_ping(retry_dest, &retry, v4(6881));
+    shutdown_dht(h).await
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn v4_only_readiness_clears_bootstrap_without_waiting_for_v6() -> TestResult {
-    let mut h = start_dht(
-        "v4ready",
-        Some(b"127.0.0.1 6881\n127.0.0.1 6882\n"),
-        "",
-        false,
-        12,
-        &mut DnsProcPool::new(2),
-    )?;
+    let mut dns = DnsProcPool::new(2);
+    let seeds = b"127.0.0.1 6881\n127.0.0.1 6882\n";
+    let mut h = start_dht("v4ready", Some(seeds), "", false, 12, &mut dns)?;
     verify_forty_v4_nodes(&h.handle, &mut h.sent).await?;
     tokio::time::advance(Duration::from_secs(5)).await;
     tokio::task::yield_now().await;
     assert!(h.sent.try_recv().is_err());
-
-    assert!(!h.handle.shutdown_save(&h.dir, false).await?);
-    h.tasks.join_next().await.ok_or("DHT actor join")??;
-    Ok(())
+    shutdown_dht(h).await
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn dual_stack_skips_ready_v4_and_keeps_bootstrapping_unready_v6() -> TestResult {
-    let mut h = start_dht(
-        "dualready",
-        Some(b"127.0.0.1 6881\n::1 6882\n"),
-        "",
-        true,
-        13,
-        &mut DnsProcPool::new(2),
-    )?;
+    let mut dns = DnsProcPool::new(2);
+    let seeds = b"127.0.0.1 6881\n::1 6882\n";
+    let mut h = start_dht("dualready", Some(seeds), "", true, 13, &mut dns)?;
     verify_forty_v4_nodes(&h.handle, &mut h.sent).await?;
     let (dest, msg) = recv_msg(&mut h.sent, Duration::from_secs(2)).await?;
-    assert_eq!(dest, v6(6882));
-    assert!(matches!(msg.body, KrpcBody::Query(KrpcQuery::Ping(_))));
+    assert_ping(dest, &msg, v6(6882));
     assert!(h.sent.try_recv().is_err());
 
     h.clock.advance(Duration::from_secs(60));
@@ -224,10 +209,7 @@ async fn dual_stack_skips_ready_v4_and_keeps_bootstrapping_unready_v6() -> TestR
         }
     }
     assert!(retried_v6);
-
-    assert!(!h.handle.shutdown_save(&h.dir, false).await?);
-    h.tasks.join_next().await.ok_or("DHT actor join")??;
-    Ok(())
+    shutdown_dht(h).await
 }
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
@@ -255,10 +237,51 @@ async fn offline_boot_retriggers_bootstrap_dns_on_maintenance_tick() -> TestResu
     tokio::task::yield_now().await;
     tokio::time::resume();
     let (dest, msg) = recv_msg(&mut h.sent, Duration::from_secs(5)).await?;
-    assert_eq!(dest, v4(6881));
-    assert!(matches!(msg.body, KrpcBody::Query(KrpcQuery::Ping(_))));
+    assert_ping(dest, &msg, v4(6881));
+    shutdown_dht(h).await
+}
 
-    assert!(!h.handle.shutdown_save(&h.dir, false).await?);
-    h.tasks.join_next().await.ok_or("DHT actor join")??;
-    Ok(())
+async fn wait_pkt(
+    sent: &mut mpsc::Receiver<UdpOutPacket>,
+) -> Result<(SocketAddr, KrpcMessage), Box<dyn std::error::Error>> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        tokio::time::advance(Duration::from_millis(1)).await;
+        if let Ok(pkt) = sent.try_recv() {
+            return Ok((pkt.destination, KrpcMessage::decode(&pkt.payload)?));
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err("timed out waiting for DHT UDP packet".into());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn unreachable_resolved_seed_triggers_periodic_dns_refresh() -> TestResult {
+    let mut boot_dns = DnsProcPool::new(2);
+    let mut h = start_dht("dns-refresh", None, "localhost", false, 15, &mut boot_dns)?;
+    let (d1, m1) = wait_pkt(&mut h.sent).await?;
+    assert_ping(d1, &m1, v4(6881));
+    assert_eq!(h.handle.dns_lookups().await, 1);
+
+    h.clock.advance(Duration::from_secs(60));
+    tokio::time::advance(Duration::from_secs(60)).await;
+    let (d2, m2) = wait_pkt(&mut h.sent).await?;
+    assert_ping(d2, &m2, v4(6881));
+    assert_eq!(h.handle.dns_lookups().await, 1);
+
+    h.clock.advance(Duration::from_secs(181));
+    tokio::time::advance(Duration::from_secs(181)).await;
+    let (d3, m3) = wait_pkt(&mut h.sent).await?;
+    assert_ping(d3, &m3, v4(6881));
+    while h.sent.try_recv().is_ok() {}
+    assert_eq!(h.handle.dns_lookups().await, 1);
+
+    h.clock.advance(Duration::from_secs(60));
+    tokio::time::advance(Duration::from_secs(60)).await;
+    let (d4, m4) = wait_pkt(&mut h.sent).await?;
+    assert_ping(d4, &m4, v4(6881));
+    assert!(h.handle.dns_lookups().await >= 2);
+    shutdown_dht(h).await
 }

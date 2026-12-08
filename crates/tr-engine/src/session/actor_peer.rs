@@ -157,7 +157,7 @@ impl SessionActor {
         let fut = async move {
             let transport = transport.await.map_err(|e| (e, None))?;
             context
-                .run_planned(transport, attempt, utp, plain_override)
+                .run_planned(transport, attempt, utp, plain_override, expires)
                 .await
         };
         let hs = &mut self.network.handshakes;
