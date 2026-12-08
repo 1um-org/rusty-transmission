@@ -6,8 +6,8 @@ use crate::error::EngineError;
 use crate::session::actor::actor_verify::post::{verified_completeness, will_be_complete};
 use crate::session::cmd_torrent::CompleteMove;
 use crate::session::io_faults::IoFault;
-use crate::session::on_io::run_done_hook;
-use crate::session::scripts::CheckedPiece;
+use crate::session::on_io::submit_hook_outcome;
+use crate::session::scripts::{CheckedPiece, ScriptEvent};
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{
     Completeness, CompletionAction, CompletionCheck, recheck_completeness,
@@ -221,14 +221,16 @@ impl SessionActor {
                 self.work.dns.as_mut(),
                 self.inbox.state.torrents.torrents.get(&id),
             )
-        {
-            let _ = run_done_hook(
+            && let Ok(Some(rx)) = submit_hook_outcome(
                 dns,
                 &self.inbox.config,
                 &self.inbox.seams,
+                ScriptEvent::Done,
                 e,
                 Path::new(&dir),
-            );
+            )
+        {
+            self.watch_hook(rx);
         }
         if save_resume {
             if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
@@ -253,6 +255,7 @@ impl SessionActor {
         error: &EngineError,
     ) {
         let now = self.inbox.seams.clock.now_unix();
+        self.count_fault(fault);
         self.work.pending_pieces.remove(&id);
         let state = &mut self.inbox.state;
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();

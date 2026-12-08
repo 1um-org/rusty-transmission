@@ -1,21 +1,16 @@
 //! Concurrent HTTP pump: per-category quotas, shared TLS config, cooperative cancel.
 
-use crate::net::{http_caps::ResponseKind, tls::LazyTls};
-use crate::session::actor::actor_network::HttpInFlight;
-use crate::session::mediators::WebseedTask;
-use crate::spawner::DnsProcPool;
-
 use super::{FetchJob, HttpDone, HttpWork, Operation, SessionActor};
-use crate::session::actor::Completion;
+use crate::net::{http_caps::ResponseKind, tls::LazyTls};
+use crate::session::{
+    actor::Completion, actor::actor_network::HttpInFlight, mediators::WebseedTask,
+};
+use crate::spawner::DnsProcPool;
 
 #[path = "actor_fetch_tls.rs"]
 mod actor_fetch_tls;
 
 const MAX_TOTAL: usize = 16;
-const MAX_TRACKER: usize = 8;
-const MAX_WEBSEED: usize = 8;
-const MAX_METAINFO: usize = 4;
-const MAX_OTHER: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Category {
@@ -39,10 +34,10 @@ impl Operation {
 impl HttpInFlight {
     fn slot(&mut self, category: Category) -> (&mut usize, usize) {
         match category {
-            Category::Tracker => (&mut self.tracker, MAX_TRACKER),
-            Category::Webseed => (&mut self.webseed, MAX_WEBSEED),
-            Category::Metainfo => (&mut self.metainfo, MAX_METAINFO),
-            Category::Other => (&mut self.other, MAX_OTHER),
+            Category::Tracker => (&mut self.tracker, 8),
+            Category::Webseed => (&mut self.webseed, 8),
+            Category::Metainfo => (&mut self.metainfo, 4),
+            Category::Other => (&mut self.other, 4),
         }
     }
 
@@ -122,6 +117,7 @@ impl SessionActor {
         self.work.spawn_reserved(&handle, async move {
             let mut pool = DnsProcPool::new(2);
             let mut transferred = 0;
+            let mut net = crate::net::telemetry::NetCounters::default();
             let mut lazy_tls = LazyTls {
                 config: None,
                 cooldown: Some(cooldown),
@@ -147,7 +143,7 @@ impl SessionActor {
                     kind,
                     webseed,
                     &mut transferred,
-                    &mut lazy_tls,
+                    (&mut lazy_tls, &mut net),
                 ) => result,
             };
             if let Operation::Webseed(task) = &mut operation {
@@ -158,6 +154,7 @@ impl SessionActor {
                 operation,
                 result,
                 lazy_tls,
+                net,
             }))
         });
         self.network.http_in_flight.enter(category);
@@ -178,43 +175,40 @@ impl SessionActor {
             torrents,
             &self.network.active_webseeds,
             |id| {
-                if !layouts.contains_key(&id) {
-                    return false;
-                }
-                let Some(entry) = torrents.get(&id) else {
+                use crate::bandwidth::{Direction::Download, TorrentKey};
+                let key = TorrentKey(id.0);
+                let Some(entry) = layouts
+                    .contains_key(&id)
+                    .then(|| torrents.get(&id))
+                    .flatten()
+                else {
                     return false;
                 };
                 if entry.torrent.blocks.block_count() == 0 {
                     return false;
                 }
                 let block = u64::from(entry.torrent.blocks.block_size_at(0));
-                if block == 0
-                    || bandwidth.webseed_capacity(crate::bandwidth::TorrentKey(id.0), block, block)
-                        < block
-                {
+                if block == 0 || bandwidth.webseed_capacity(key, block, block) < block {
                     return false;
                 }
-                let Some(limit) = bandwidth.torrent(crate::bandwidth::TorrentKey(id.0)) else {
+                let Some(limit) = bandwidth.torrent(key) else {
                     return false;
                 };
                 let group = limit
                     .honors_session_limits
                     .then_some(limit.group.as_deref())
                     .flatten()
-                    .and_then(|name| bandwidth.group(name));
-                let group_limit =
-                    group.and_then(|g| g.limit(crate::bandwidth::Direction::Download));
-                let session = (limit.honors_session_limits
-                    && group.is_none_or(|g| {
-                        g.honors_session_limits(crate::bandwidth::Direction::Download)
-                    }))
+                    .and_then(|n| bandwidth.group(n));
+                let g_lim = group.and_then(|g| g.limit(Download));
+                let s_lim = (limit.honors_session_limits
+                    && group.is_none_or(|g| g.honors_session_limits(Download)))
                 .then_some(bandwidth.session.download)
                 .flatten();
-                [limit.limits.download, group_limit, session]
+                [limit.limits.download, g_lim, s_lim]
                     .into_iter()
                     .flatten()
                     .min()
-                    .is_none_or(|rate| rate > 0)
+                    .is_none_or(|r| r > 0)
             },
             std::time::Instant::now(),
         )?;
@@ -269,15 +263,17 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) fn fail_webseed(&mut self, task: WebseedTask) {
-        let ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        let bw = &mut self.inbox.state.bandwidth;
+        let (ms, now) = (
+            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+            std::time::Instant::now(),
+        );
         self.work.webseeds.finish_reserved_task(
             &task,
             false,
             Some(0),
-            bw,
+            &mut self.inbox.state.bandwidth,
             ms,
-            std::time::Instant::now(),
+            now,
         );
     }
 
@@ -291,6 +287,11 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {
         self.network.http_in_flight.leave(done.category);
+        self.network
+            .discovery
+            .announcer
+            .net_counters()
+            .merge(&done.net);
         self.record_lazy_tls(done.lazy_tls);
         self.apply_http_result(done.operation, done.result);
         self.pump_http();

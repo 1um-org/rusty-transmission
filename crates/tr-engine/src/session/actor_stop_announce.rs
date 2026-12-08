@@ -69,11 +69,16 @@ impl SessionActor {
     }
 
     pub(super) fn dispatch_upkeep(&mut self, due: Upkeep) {
+        let now = std::time::Instant::now();
         for job in due
             .scrapes
             .into_iter()
-            .map(TrackerJob::Scrape)
-            .chain(due.announces.into_iter().map(TrackerJob::Announce))
+            .map(|s| TrackerJob::Scrape(s, now))
+            .chain(
+                due.announces
+                    .into_iter()
+                    .map(|a| TrackerJob::Announce(a, now)),
+            )
         {
             self.dispatch_tracker(job);
         }
@@ -127,6 +132,7 @@ impl SessionActor {
 
     fn bump_sync_backoff(&mut self) {
         self.work.sync_failures = self.work.sync_failures.saturating_add(1);
+        self.tel().sync_failures_total += 1;
         let delay = torrent_sync_backoff(self.work.sync_failures);
         self.work.sync_retry_at = Some(tokio::time::Instant::now() + delay);
     }

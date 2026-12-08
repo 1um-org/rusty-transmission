@@ -9,6 +9,7 @@ use super::DhtEvent;
 use super::dht_persist::{compact_addr, socket_addr};
 use super::dht_search::{Queries, RateLimit, Request};
 use super::dht_table::{NodeId, PeerStorage, Routing};
+use super::telemetry::DiscoveryCounters;
 use crate::net::IpFamily;
 use crate::net::udp_mux::UdpTx;
 
@@ -22,6 +23,7 @@ pub(super) struct Krpc {
     limiter: RateLimit,
     storage: PeerStorage,
     secret: [u8; 32],
+    counters: DiscoveryCounters,
 }
 
 impl Krpc {
@@ -41,6 +43,7 @@ impl Krpc {
             secret,
             limiter: RateLimit::new(now),
             storage: PeerStorage::default(),
+            counters: DiscoveryCounters::default(),
         }
     }
 
@@ -64,6 +67,7 @@ impl Krpc {
 
     fn request(&mut self, addr: SocketAddr, request: Request, token: Option<Vec<u8>>, now: i64) {
         if self.allows(addr) {
+            self.counters.dht_query_sent();
             self.queries.request(addr, request, token, now);
         }
     }
@@ -92,6 +96,7 @@ impl Krpc {
             }
             KrpcBody::Reply(reply) => {
                 if let Some(request) = self.queries.complete(src, msg.tid, now) {
+                    self.counters.dht_query_result(true);
                     self.reply(src, reply, request, routing, now);
                 }
             }
@@ -100,7 +105,7 @@ impl Krpc {
                     self.queries.drive(hash, src.is_ipv4(), now);
                 }
             }
-            KrpcBody::Query(_) => {}
+            KrpcBody::Query(_) => self.counters.dht_rate_limit_drop(),
         }
     }
 
@@ -235,6 +240,7 @@ impl Krpc {
                     .map(socket_addr)
                     .filter(|addr| addr.port() > 1 && self.allows(*addr))
                     .collect();
+                self.counters.dht_peers_found(peers.len());
                 if !peers.is_empty() {
                     let _ = self.peers.try_send(DhtEvent {
                         info_hash: hash,
@@ -260,11 +266,22 @@ impl Krpc {
 
     pub fn tick(&mut self, now: i64, routing: &mut Routing) {
         for addr in self.queries.tick(now) {
+            self.counters.dht_query_result(false);
             routing.missed(addr);
         }
     }
 
     pub fn expire_peers(&mut self, now: i64) {
         self.storage.expire(now);
+    }
+
+    /// Takes the counters accumulated since the last call, stamped with the live node count.
+    pub fn take_counters(&mut self, routing: &Routing) -> DiscoveryCounters {
+        let nodes = [IpFamily::V4, IpFamily::V6]
+            .into_iter()
+            .map(|family| routing.table(family).node_count())
+            .sum();
+        self.counters.set_dht_nodes(nodes);
+        std::mem::take(&mut self.counters)
     }
 }

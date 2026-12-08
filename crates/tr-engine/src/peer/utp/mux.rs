@@ -11,7 +11,7 @@ use crate::peer::utp::conn::{Connection, Outcome};
 use crate::peer::utp::pkt::Header;
 use crate::peer::utp::{
     MAX_UTP_CONNECTIONS, UTP_IN_FLIGHT_LIMIT, UTP_INTERVAL, UTP_MIN_TICK, UtpCommand, UtpCommandRx,
-    UtpCommandTx, UtpConnectionId, UtpEvent, UtpStream, command_channel,
+    UtpCommandTx, UtpConnectionId, UtpEvent, UtpStream, UtpTelemetry, command_channel,
     jittered_tick_delay_limited,
 };
 use crate::seams::RngMode;
@@ -45,6 +45,7 @@ pub struct Mux {
     buffered: usize,
     now: u64,
     last_rng_warn: Option<Instant>,
+    retired: UtpTelemetry,
 }
 
 impl Mux {
@@ -65,8 +66,17 @@ impl Mux {
             buffered: 0,
             now: 0,
             last_rng_warn: None,
+            retired: UtpTelemetry::default(),
         };
         (mux, rx)
+    }
+    /// Returns counters since the last call, including closed connections.
+    pub fn take_telemetry(&mut self) -> UtpTelemetry {
+        let mut total = std::mem::take(&mut self.retired);
+        for slot in self.connections.values_mut() {
+            total.merge(&slot.connection.take_telemetry());
+        }
+        total
     }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
@@ -257,7 +267,8 @@ impl Mux {
                 }
             }
         } else if let Some(slot) = self.connections.remove(&id) {
-            let conn = slot.connection;
+            let mut conn = slot.connection;
+            self.retired.merge(&conn.take_telemetry());
             self.routes.remove(&(conn.remote, conn.recv_cid));
             self.routes.remove(&(conn.remote, conn.send_cid));
             self.buffered -= conn.buffered();

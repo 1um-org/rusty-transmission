@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use super::telemetry::NetCounters;
 use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
 use crate::seams::DnsHandle;
@@ -75,9 +76,40 @@ pub async fn resolve_cached(
     port: u16,
     ipv6_enabled: bool,
 ) -> Result<Vec<SocketAddr>, EngineError> {
-    if let Some(hit) = handle.cached(host, port) {
-        return filter_addresses(hit, ipv6_enabled);
-    }
+    resolve_counted(
+        handle,
+        host,
+        port,
+        ipv6_enabled,
+        &mut NetCounters::default(),
+    )
+    .await
+}
+
+/// Like `resolve_cached`, counting cache hits, resolver lookups, and failures.
+pub async fn resolve_counted(
+    handle: &DnsHandle,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+    counters: &mut NetCounters,
+) -> Result<Vec<SocketAddr>, EngineError> {
+    let cached = handle.cached(host, port);
+    let hit = cached.is_some();
+    let result = match cached {
+        Some(found) => filter_addresses(found, ipv6_enabled),
+        None => lookup_store(handle, host, port, ipv6_enabled).await,
+    };
+    counters.dns(hit, result.is_ok());
+    result
+}
+
+async fn lookup_store(
+    handle: &DnsHandle,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+) -> Result<Vec<SocketAddr>, EngineError> {
     let name = host.to_owned();
     let reply = crate::spawner::submit_dns(handle, move || {
         (name.as_str(), port)

@@ -22,12 +22,15 @@ use super::actor_settings::handshake_attempt;
 use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
 
 impl SessionActor {
-    fn admission_blocked(&self, ip: std::net::IpAddr, incoming: bool) -> bool {
+    fn admission_blocked(&mut self, ip: std::net::IpAddr, incoming: bool) -> bool {
         let mono_secs = (self.now_utp() / 1000) as i64;
+        if self.inbox.state.blocklist.is_blocked(ip) {
+            self.inbox.state.blocklist.note_hit();
+            return true;
+        }
         let manager = &self.network.manager;
         self.network.handshakes.is_full_for(incoming)
             || (incoming && manager.total_connected() >= manager.global_limit)
-            || self.inbox.state.blocklist.is_blocked(ip)
             || self.network.strikes.is_banned(ip, mono_secs)
     }
 
@@ -181,12 +184,17 @@ impl SessionActor {
         self.drain_failed_dials();
         self.drain_handshake_retries();
         let ready = match ready {
-            Ok(Ok(ready)) => ready,
+            Ok(Ok(ready)) => {
+                self.tel_aux.mse_counts.record_crypto(&ready.outcome.crypto);
+                ready
+            }
             Ok(Err(error)) => {
+                self.tel_aux.mse_counts.record_failure();
                 log::debug!("Peer handshake failed: {error}");
                 return Ok(());
             }
             Err(error) => {
+                self.tel_aux.mse_counts.record_failure();
                 log::debug!("Peer handshake task failed: {error}");
                 return Ok(());
             }

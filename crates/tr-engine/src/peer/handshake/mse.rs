@@ -17,7 +17,7 @@ use tr_codec::wire::handshake_frame::{
 
 mod index;
 pub use index::Req2Index;
-pub use mse_io::MseIo;
+pub use mse_io::{MseCounts, MseIo};
 
 use super::bt::{BtHandshakeMachine, build_bt_frame};
 use super::{HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeOutcome};

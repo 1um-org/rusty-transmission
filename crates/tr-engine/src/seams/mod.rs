@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Semaphore;
 
 pub use env::{EnvMode, RngMode, load_local_zone};
-pub use hooks::{HOOK_ENV_KEYS, HOOK_TIMEOUT, HookInvocation, HookMode};
+pub use hooks::{HOOK_ENV_KEYS, HOOK_TIMEOUT, HookInvocation, HookMode, HookOutcome};
 pub use privacy::{PrivacyProfile, StorageRoots, ValidatedRootPath};
 
 pub const VERSION: &str = "4.1.4 (0)";

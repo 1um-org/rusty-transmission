@@ -58,6 +58,37 @@ impl HashPrefixCache {
     }
 }
 
+pub(crate) fn absorb_piece_hashes(
+    hashes: &mut HashPrefixCache,
+    id: u64,
+    blocks: tr_codec::geometry::BlockInfo,
+    writes: &[(u32, bytes::Bytes)],
+    checked: &[u32],
+) {
+    for (blk, data) in writes {
+        let loc = blocks.block_loc(*blk);
+        let span = blocks.byte_span_for_piece(loc.piece);
+        let end = loc.byte + data.len() as u64;
+        let key = (id, loc.piece);
+        if loc.byte < span.begin || end > span.end || checked.contains(&loc.piece) {
+            hashes.remove(&key);
+            continue;
+        }
+        if loc.byte == span.begin {
+            let mut h = Sha1Hasher::new();
+            h.update(data);
+            hashes.insert(key, (end, h));
+        } else if let Some((next, h)) = hashes.get_mut(&key) {
+            if *next == loc.byte {
+                h.update(data);
+                *next = end;
+            } else if loc.byte < *next {
+                hashes.remove(&key);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io;

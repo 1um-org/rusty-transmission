@@ -93,9 +93,7 @@ impl SessionActor {
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
         self.work.saving = false;
-        if finished.backup_done {
-            self.inbox.state.backup_bandwidth_groups = false;
-        }
+        self.inbox.state.backup_bandwidth_groups &= !finished.backup_done;
         let had_sync = !finished.synced_torrents.is_empty() || finished.was_dir;
         let reply = match finished.result {
             Ok(report) => {
@@ -107,6 +105,7 @@ impl SessionActor {
                 Ok(())
             }
             Err(error) => {
+                self.tel().persist_save_failures += 1;
                 let st = &mut self.inbox.state;
                 st.pending_sync_torrents.extend(finished.synced_torrents);
                 self.work.pending_sync_dir |= finished.was_dir;

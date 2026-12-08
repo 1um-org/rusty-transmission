@@ -120,14 +120,16 @@ mod tests {
         tls: Option<&SharedTlsConfig>,
         lazy: &mut LazyTls,
     ) -> Result<Vec<u8>, EngineError> {
-        let mut tx = 0;
-        let kind = ResponseKind::General;
-        job.run_op_lazy(dns, tls, kind, None, &mut tx, lazy).await
+        let (mut tx, mut net, k) = (0, Default::default(), ResponseKind::General);
+        job.run_op_lazy(dns, tls, k, None, &mut tx, (lazy, &mut net))
+            .await
     }
 
     fn make_job(url: String, env: EnvMode) -> Result<FetchJob, Box<dyn Error>> {
-        let p = PrivacyProfile::UpstreamCompat;
-        let empty = EnvMode::Fixed(Default::default());
+        let (p, empty) = (
+            PrivacyProfile::UpstreamCompat,
+            EnvMode::Fixed(Default::default()),
+        );
         let policy = SsrfPolicy::new(p, Some(true), false, 9091, &empty)?;
         let bind = BindAddresses::parse("127.0.0.1", "", p)?;
         Ok(FetchJob {

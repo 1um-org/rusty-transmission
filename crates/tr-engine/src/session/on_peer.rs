@@ -74,9 +74,13 @@ pub struct PeerBook {
     peers: BTreeMap<PeerConnectionId, ActivePeer>,
     by_torrent: BTreeMap<TorrentId, Vec<PeerConnectionId>>,
     credit: UploadCredit,
+    pex_peers: u64,
 }
 
 impl PeerBook {
+    pub(crate) fn take_pex_peers(&mut self) -> u64 {
+        std::mem::take(&mut self.pex_peers)
+    }
     pub fn upload_credit_available(&self) -> usize {
         self.credit.available()
     }

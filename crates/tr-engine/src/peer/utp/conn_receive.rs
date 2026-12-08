@@ -35,7 +35,10 @@ impl Connection {
         let header = packet.header;
         self.reply_delay = timestamp(now).wrapping_sub(header.timestamp);
         match header.kind {
-            PacketKind::Reset => return Outcome::Reset,
+            PacketKind::Reset => {
+                self.tx.tele.malformed_closes = self.tx.tele.malformed_closes.saturating_add(1);
+                return Outcome::Reset;
+            }
             PacketKind::Syn => {
                 if matches!(self.phase, Phase::SynReceived(_) | Phase::Established) {
                     self.ack_pending = true;
@@ -104,6 +107,7 @@ impl Connection {
             };
         }
         if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
+            let (rx_before, wanted) = (self.rx.bytes(), !closing && !packet.payload.is_empty());
             if let Some(payload) = payload {
                 let payload = if closing { Bytes::new() } else { payload };
                 self.rx
@@ -113,6 +117,8 @@ impl Connection {
                 self.rx
                     .insert(header.seq, slice, header.kind == PacketKind::Fin, room);
             }
+            let dropped = wanted && self.rx.bytes() == rx_before;
+            self.tx.tele.rx_drops = self.tx.tele.rx_drops.saturating_add(u64::from(dropped));
             self.ack_pending = true;
             if self.rx.ended() && self.phase == Phase::Established {
                 self.phase = Phase::Closing(None);

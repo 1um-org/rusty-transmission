@@ -2,14 +2,17 @@
 
 pub mod announcer;
 pub mod blocklist;
+mod blocklist_telemetry;
 pub mod dht;
 mod dht_krpc;
 mod dht_persist;
 mod dht_search;
 mod dht_table;
+mod dht_telemetry;
 pub mod lpd;
 pub mod natpmp;
 pub mod portmap;
+pub mod telemetry;
 pub mod tracker_http;
 pub mod tracker_udp;
 pub mod upnp;

@@ -214,7 +214,9 @@ impl SessionActor {
                 self.network.local.portmap_cancel = None;
                 self.network.local.portmap_busy = false;
             }
-            LocalCompletion::Gateway(_, portmap, _) | LocalCompletion::Portmap(_, portmap) => {
+            LocalCompletion::Gateway(_, mut portmap, _)
+            | LocalCompletion::Portmap(_, mut portmap) => {
+                portmap.drain_telemetry(&mut self.telemetry);
                 self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
                 self.unmap_stale_portmap(portmap);
             }
@@ -234,12 +236,20 @@ impl SessionActor {
         };
         let now = self.inbox.seams.clock.now_unix();
         let disc = &mut self.network.discovery;
+        let mut added = 0u64;
         for peer in disc.lpd_peers(source, bytes, now, is_public, &state.blocklist) {
             if let Some(id) = state.torrents.id_by_hash(&peer.info_hash) {
                 let mgr = &mut self.network.manager;
-                let _ = mgr.add_candidate(id, peer.address, PeerSource::Lpd, &state.blocklist);
+                if mgr
+                    .add_candidate(id, peer.address, PeerSource::Lpd, &state.blocklist)
+                    .is_ok()
+                {
+                    added += 1;
+                }
             }
         }
+        let l = &mut self.telemetry.discovery.lpd_peers;
+        *l = l.saturating_add(added);
     }
 
     pub(super) fn wire_options(&self) -> crate::peer::wire::WireOptions {

@@ -199,7 +199,8 @@ pub async fn run_webseed_batch(
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
     let ctx = (cookies, profile, now_unix);
-    run_webseed_batch_inner(client, dns, task, ctx, None, charged_bytes).await
+    let mut net = crate::net::telemetry::NetCounters::default();
+    run_webseed_batch_inner(client, dns, task, ctx, None, (charged_bytes, &mut net)).await
 }
 
 pub async fn run_webseed_batch_lazy(
@@ -208,9 +209,9 @@ pub async fn run_webseed_batch_lazy(
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
     lazy_tls: (&EnvMode, &mut LazyTls),
-    charged_bytes: &mut u64,
+    out_state: (&mut u64, &mut crate::net::telemetry::NetCounters),
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
-    run_webseed_batch_inner(client, dns, task, ctx, Some(lazy_tls), charged_bytes).await
+    run_webseed_batch_inner(client, dns, task, ctx, Some(lazy_tls), out_state).await
 }
 
 async fn run_webseed_batch_inner(
@@ -219,7 +220,7 @@ async fn run_webseed_batch_inner(
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
     mut lazy_tls: Option<(&EnvMode, &mut LazyTls)>,
-    charged_bytes: &mut u64,
+    (charged_bytes, net): (&mut u64, &mut crate::net::telemetry::NetCounters),
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
     let (cookies, profile, now_unix) = ctx;
     *charged_bytes = 0;
@@ -251,6 +252,7 @@ async fn run_webseed_batch_inner(
         {
             Ok(data) => data,
             Err(error) => {
+                net.merge(&idle.take_telemetry());
                 return Err(WebseedBatchError {
                     error,
                     transferred: *charged_bytes,
@@ -265,6 +267,7 @@ async fn run_webseed_batch_inner(
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&data);
     }
+    net.merge(&idle.take_telemetry());
     Ok((out, *charged_bytes))
 }
 

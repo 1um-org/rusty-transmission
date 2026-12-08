@@ -22,6 +22,7 @@ use std::{
 };
 #[path = "on_io_completion.rs"]
 mod on_io_completion;
+pub(crate) use on_io_completion::{HookOutcomeRx, submit_hook_outcome};
 pub use on_io_completion::{
     MetadataServeDone, can_serve_metadata, on_block_received, on_piece_completed, on_piece_failed,
     prepare_metadata_serve, read_metadata_piece, run_done_hook, transport_prefs,

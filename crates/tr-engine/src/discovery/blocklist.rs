@@ -24,6 +24,7 @@ pub struct Blocklist {
     ranges: Vec<IpRange>,
     v6_start: usize,
     v6_has_mapped: bool,
+    pub(super) counters: super::blocklist_telemetry::BlocklistCounters,
 }
 
 impl Blocklist {

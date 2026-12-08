@@ -141,10 +141,14 @@ impl SessionActor {
         let rng = &mut self.inbox.seams.rng;
         let announcer = &mut self.network.discovery.announcer;
         match job {
-            TrackerJob::Announce(job) => {
+            TrackerJob::Announce(job, started) => {
+                let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                announcer.note_announce(&job, false, ms);
                 announcer.finish_announce(&job, Err(failure), now, rng);
             }
-            TrackerJob::Scrape(job) => {
+            TrackerJob::Scrape(job, started) => {
+                let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                announcer.note_scrape(&job, false, ms);
                 announcer.finish_scrape(&job, Err(failure), now, rng);
             }
         }
@@ -156,17 +160,17 @@ impl SessionActor {
         bytes: Vec<u8>,
     ) {
         match job {
-            TrackerJob::Announce(job) => {
+            TrackerJob::Announce(job, started) => {
                 let v6 = self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack;
                 let Ok(response) = parse_announce(&bytes, v6) else {
                     return self.tracker_failed_kind(
-                        TrackerJob::Announce(job),
+                        TrackerJob::Announce(job, started),
                         TrackerErrorKind::InvalidResponse,
                     );
                 };
                 if response.failure.is_some() {
                     return self.tracker_failed_with_message(
-                        TrackerJob::Announce(job),
+                        TrackerJob::Announce(job, started),
                         response.failure.as_deref(),
                     );
                 }
@@ -178,6 +182,7 @@ impl SessionActor {
                 };
                 self.tracker_announced(
                     job,
+                    started,
                     AnnounceUpdate {
                         interval: response.interval.unwrap_or(1800),
                         min_interval: response.min_interval.unwrap_or(0),
@@ -187,16 +192,16 @@ impl SessionActor {
                     response.peers.into_iter().chain(response.peers6),
                 );
             }
-            TrackerJob::Scrape(job) => {
+            TrackerJob::Scrape(job, started) => {
                 let Ok(response) = parse_scrape(&bytes) else {
                     return self.tracker_failed_kind(
-                        TrackerJob::Scrape(job),
+                        TrackerJob::Scrape(job, started),
                         TrackerErrorKind::InvalidResponse,
                     );
                 };
                 if response.failure.is_some() {
                     return self.tracker_failed_with_message(
-                        TrackerJob::Scrape(job),
+                        TrackerJob::Scrape(job, started),
                         response.failure.as_deref(),
                     );
                 }
@@ -217,6 +222,7 @@ impl SessionActor {
                     .collect();
                 self.tracker_scraped(
                     job,
+                    started,
                     ScrapeUpdate {
                         min_interval: response.min_interval.unwrap_or(0),
                         rows,

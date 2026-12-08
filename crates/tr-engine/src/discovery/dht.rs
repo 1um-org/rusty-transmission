@@ -8,6 +8,7 @@ use tr_codec::{InfoHash, Port};
 use super::dht_krpc::Krpc;
 use super::dht_persist::{self, DnsQueue, Identity, bootstrap_delay, next_dns, record_dns_seeds};
 use super::dht_table::Routing;
+use super::telemetry::DiscoveryCounters;
 use super::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
@@ -30,11 +31,12 @@ pub struct DhtConfig {
     pub v6_enabled: bool,
 }
 
-enum DhtCmd {
+pub(super) enum DhtCmd {
     Packet(SocketAddr, Vec<u8>),
     Announce(InfoHash, Port),
     AddNode(SocketAddr),
     ShutdownSave(oneshot::Sender<Option<Vec<u8>>>),
+    Telemetry(oneshot::Sender<DiscoveryCounters>),
     #[cfg(test)]
     DnsLookups(oneshot::Sender<u64>),
     #[cfg(test)]
@@ -42,7 +44,7 @@ enum DhtCmd {
 }
 
 #[derive(Clone)]
-pub struct DhtHandle(mpsc::Sender<DhtCmd>);
+pub struct DhtHandle(pub(super) mpsc::Sender<DhtCmd>);
 
 impl DhtHandle {
     pub fn start(
@@ -59,8 +61,9 @@ impl DhtHandle {
             v6: cfg.v6_enabled && policy.allows_dht(false, IpFamily::V6),
         };
         if !enabled.v4 && !enabled.v6 {
-            let msg = "DHT has no enabled bind family".into();
-            return Err(EngineError::PrivacyBlocked(msg));
+            return Err(EngineError::PrivacyBlocked(
+                "DHT has no enabled bind family".into(),
+            ));
         }
         let (mut rng, now, profile) = (seams.rng.clone(), seams.clock.now_unix(), policy.profile());
         let (identity, mut nodes) = Identity::load(&cfg.state_dir, profile, &mut rng, now)?;
@@ -91,8 +94,9 @@ impl DhtHandle {
             #[cfg(test)]
             dns_lookups: pending_dns.len() as u64,
         };
-        let run = actor.run(rx, nodes.into(), pending_dns);
-        tasks.spawn(run).map_err(io::Error::other)?;
+        tasks
+            .spawn(actor.run(rx, nodes.into(), pending_dns))
+            .map_err(io::Error::other)?;
         Ok(Self(tx))
     }
 
@@ -137,17 +141,6 @@ impl DhtHandle {
             return Ok(true);
         }
         Ok(false)
-    }
-
-    #[cfg(test)]
-    pub(super) async fn dns_lookups(&self) -> u64 {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.0.send(DhtCmd::DnsLookups(tx)).await;
-        rx.await.unwrap_or_default()
-    }
-    #[cfg(test)]
-    pub(super) async fn set_bootstrap_host(&self, host: String) {
-        let _ = self.0.send(DhtCmd::SetBootstrapHost(host)).await;
     }
 }
 
@@ -210,6 +203,9 @@ impl Actor {
                         Some(DhtCmd::ShutdownSave(reply)) => {
                             let _ = reply.send(self.identity.snapshot(&self.routing, now));
                             break;
+                        }
+                        Some(DhtCmd::Telemetry(r)) => {
+                            let _ = r.send(self.krpc.take_counters(&self.routing));
                         }
                         #[cfg(test)]
                         Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }

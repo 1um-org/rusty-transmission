@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
+use crate::stats::telemetry::Telemetry;
+
 const BAN_THRESHOLD: u32 = 3;
 const BAN_SECONDS: i64 = 3600;
 const STALE_SECONDS: i64 = 86_400;
@@ -14,6 +16,8 @@ pub(super) struct PeerStrikes {
     /// address -> (strikes, last strike at, banned until)
     entries: BTreeMap<IpAddr, (u32, i64, i64)>,
     last_prune: Option<i64>,
+    /// `[issued, map_full_drops, banned]` since the last drain.
+    tele: [u64; 3],
 }
 
 impl PeerStrikes {
@@ -27,16 +31,29 @@ impl PeerStrikes {
                 .map(|(&k, _)| k);
             if let Some(k) = oldest {
                 self.entries.remove(&k);
+                self.tele[1] = self.tele[1].saturating_add(1);
             }
         }
         let entry = self.entries.entry(ip).or_insert((0, now, 0));
         entry.0 = entry.0.saturating_add(1);
+        let newly_banned = entry.0 >= BAN_THRESHOLD && entry.2 <= now;
         entry.1 = now;
         if entry.0 >= BAN_THRESHOLD {
             entry.2 = now.saturating_add(BAN_SECONDS);
             entry.0 = 0;
         }
-        entry.2 > now
+        let banned = entry.2 > now;
+        self.tele[0] = self.tele[0].saturating_add(1);
+        self.tele[2] = self.tele[2].saturating_add(u64::from(newly_banned));
+        banned
+    }
+
+    pub(crate) fn drain_telemetry(&mut self, out: &mut Telemetry) {
+        let s = &mut out.swarm;
+        s.strikes_issued = s.strikes_issued.saturating_add(self.tele[0]);
+        s.strikes_map_full_drops = s.strikes_map_full_drops.saturating_add(self.tele[1]);
+        s.peers_banned = s.peers_banned.saturating_add(self.tele[2]);
+        self.tele = [0; 3];
     }
 
     pub(super) fn is_banned(&self, ip: IpAddr, now: i64) -> bool {
@@ -91,5 +108,28 @@ mod tests {
         assert_eq!(s.entries.len(), 1);
         s.prune(STALE_SECONDS + 160);
         assert!(s.entries.is_empty());
+    }
+
+    #[test]
+    fn strikes_and_bans_drain() {
+        let mut s = PeerStrikes::default();
+        for _ in 0..BAN_THRESHOLD {
+            s.record_strike(ip(1), 10);
+        }
+        s.record_strike(ip(2), 10);
+        let mut t = Telemetry::default();
+        s.drain_telemetry(&mut t);
+        assert_eq!(t.swarm.strikes_issued, u64::from(BAN_THRESHOLD) + 1);
+        assert_eq!(
+            (t.swarm.peers_banned, t.swarm.strikes_map_full_drops),
+            (1, 0)
+        );
+        for n in 0..MAX_ENTRIES as u32 + 1 {
+            s.record_strike(ip(100 + n), 20 + i64::from(n));
+        }
+        s.drain_telemetry(&mut t);
+        assert_eq!(t.swarm.strikes_map_full_drops, 3);
+        s.drain_telemetry(&mut t);
+        assert_eq!(t.swarm.peers_banned, 1);
     }
 }

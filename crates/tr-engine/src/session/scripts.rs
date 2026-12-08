@@ -52,54 +52,72 @@ impl ScriptEvent {
 }
 
 pub type HookResult = oneshot::Receiver<Result<Option<ExitStatus>, EngineError>>;
+pub(crate) type HookRunOut = (
+    Result<Option<ExitStatus>, EngineError>,
+    crate::seams::HookOutcome,
+);
 
-pub fn submit_hook(
-    pool: &mut DnsProcPool,
-    config: &EngineConfig,
+pub(crate) fn prepare_hook_job(
+    cfg: &EngineConfig,
     seams: &EngineSeams,
     event: ScriptEvent,
     entry: &TorrentEntry,
-    current_dir: &Path,
-) -> Result<Option<HookResult>, EngineError> {
-    let (enabled, filename) = event.keys();
-    let raw = &config.raw_settings;
-    if !config.allow_scripts || raw.get(enabled).and_then(|v| v.as_bool()) != Some(true) {
+    dir: &Path,
+) -> Result<Option<impl FnOnce() -> HookRunOut + Send + 'static>, EngineError> {
+    let ((en, key), raw) = (event.keys(), &cfg.raw_settings);
+    if !cfg.allow_scripts || raw.get(en).and_then(|v| v.as_bool()) != Some(true) {
         return Ok(None);
     }
-    if config.profile.is_strict() && config.hook_root.is_none() {
+    if cfg.profile.is_strict() && cfg.hook_root.is_none() {
         return Err(EngineError::PrivacyBlocked("hook root required".into()));
     }
-    let Some(script) = raw
-        .get(filename)
+    let Some(s) = raw
+        .get(key)
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
     else {
         return Ok(None);
     };
-    let script = PathBuf::from(script);
-    let root = config.hook_root.clone();
-    let env = seams.env.clone();
-    let mode = seams.hooks.clone();
-    let mut vars = torrent_env(entry, current_dir);
-    let now = seams.clock.now_unix();
-    pool.try_submit(move || {
-        let program = if let Some(root) = root {
-            let root = root.canonicalize()?;
-            let program = root.join(&script).canonicalize()?;
-            if !program.starts_with(&root) || program == root || !program.is_file() {
-                return Err(EngineError::PathEscape(program));
-            }
-            program
-        } else {
-            script
+    let (script, root) = (PathBuf::from(s), cfg.hook_root.clone());
+    let (env, mode, now) = (
+        seams.env.clone(),
+        seams.hooks.clone(),
+        seams.clock.now_unix(),
+    );
+    let mut vars = torrent_env(entry, dir);
+    Ok(Some(move || {
+        let prog = match root {
+            Some(r) => match r
+                .canonicalize()
+                .and_then(|r| Ok((r.clone(), r.join(&script).canonicalize()?)))
+            {
+                Ok((r, p)) if p.starts_with(&r) && p != r && p.is_file() => p,
+                Ok((_, p)) => return (Err(EngineError::PathEscape(p)), Default::default()),
+                Err(e) => return (Err(e.into()), Default::default()),
+            },
+            None => script,
         };
-        let time = load_local_zone(&env).format_ctime(now);
-        vars.insert(OsString::from("TR_TIME_LOCALTIME"), OsString::from(time));
-        let invocation = HookInvocation::new(program, &env, &vars);
-        mode.run(invocation).map_err(EngineError::from)
-    })
-    .map(Some)
-    .map_err(|error| io::Error::new(io::ErrorKind::WouldBlock, error).into())
+        let t = load_local_zone(&env).format_ctime(now);
+        vars.insert(OsString::from("TR_TIME_LOCALTIME"), OsString::from(t));
+        let (res, out) = mode.run_outcome(HookInvocation::new(prog, &env, &vars));
+        (res.map_err(EngineError::from), out)
+    }))
+}
+
+pub fn submit_hook(
+    pool: &mut DnsProcPool,
+    cfg: &EngineConfig,
+    seams: &EngineSeams,
+    event: ScriptEvent,
+    entry: &TorrentEntry,
+    dir: &Path,
+) -> Result<Option<HookResult>, EngineError> {
+    let Some(job) = prepare_hook_job(cfg, seams, event, entry, dir)? else {
+        return Ok(None);
+    };
+    pool.try_submit(move || job().0)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::WouldBlock, error).into())
 }
 
 pub(super) fn torrent_env(entry: &TorrentEntry, dir: &Path) -> BTreeMap<OsString, OsString> {
@@ -268,33 +286,4 @@ impl PieceCheck {
     }
 }
 
-pub(crate) fn absorb_piece_hashes(
-    hashes: &mut HashPrefixCache,
-    id: u64,
-    blocks: BlockInfo,
-    writes: &[(u32, Bytes)],
-    checked: &[u32],
-) {
-    for (blk, data) in writes {
-        let loc = blocks.block_loc(*blk);
-        let span = blocks.byte_span_for_piece(loc.piece);
-        let end = loc.byte + data.len() as u64;
-        let key = (id, loc.piece);
-        if loc.byte < span.begin || end > span.end || checked.contains(&loc.piece) {
-            hashes.remove(&key);
-            continue;
-        }
-        if loc.byte == span.begin {
-            let mut h = tr_codec::crypto::Sha1Hasher::new();
-            h.update(data);
-            hashes.insert(key, (end, h));
-        } else if let Some((next, h)) = hashes.get_mut(&key) {
-            if *next == loc.byte {
-                h.update(data);
-                *next = end;
-            } else if loc.byte < *next {
-                hashes.remove(&key);
-            }
-        }
-    }
-}
+pub(crate) use scripts_cache::absorb_piece_hashes;

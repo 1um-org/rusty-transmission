@@ -9,14 +9,13 @@ use std::{net::IpAddr, time::Duration};
 use tokio::{sync::mpsc, time::Instant};
 use tr_codec::{Port, json::Value};
 
+use super::busy_dns;
 use crate::discovery::portmap::Portmap;
 use crate::error::EngineError;
 use crate::net::{bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
 use crate::session::actor::{Network, SessionActor};
 use crate::session::listeners::{UdpIngressReceiver, dht_event_channel};
 use crate::session::{EngineConfig, layout_queue::LayoutQueue};
-
-use super::busy_dns;
 
 pub(super) fn str_setting<'a>(src: &'a Value, key: &str) -> &'a str {
     src.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -95,6 +94,7 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) async fn rollback_network(&mut self, prior_port: Option<Port>) {
+        self.note_vpn_rollback();
         if self.work.dns.is_none() {
             return self.schedule_rebind_retry(prior_port);
         }

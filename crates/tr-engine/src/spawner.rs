@@ -1,6 +1,5 @@
 //! Reactor-owned scheduling for async tasks and bounded blocking work.
 
-use std::collections::VecDeque;
 use std::future::Future;
 use std::time::Instant;
 
@@ -91,86 +90,10 @@ pub enum DiskJobKind {
 #[error("blocking work queue is full")]
 pub struct PoolFull;
 
-struct QueuedJob {
-    kind: DiskJobKind,
-    run: Box<dyn FnOnce() + Send>,
-}
-
-struct BlockingPool<const LIMIT: usize> {
-    pending: VecDeque<QueuedJob>,
-    capacity: usize,
-    active: usize,
-    joins: JoinSet<()>,
-}
-
-impl<const LIMIT: usize> BlockingPool<LIMIT> {
-    fn new(capacity: usize) -> Self {
-        Self {
-            pending: VecDeque::new(),
-            capacity: capacity.max(1),
-            active: 0,
-            joins: JoinSet::new(),
-        }
-    }
-
-    fn try_submit<T: Send + 'static>(
-        &mut self,
-        kind: DiskJobKind,
-        task: impl FnOnce() -> T + Send + 'static,
-    ) -> Result<oneshot::Receiver<T>, PoolFull> {
-        self.pump();
-        if self.pending.len() == self.capacity {
-            return Err(PoolFull);
-        }
-        let (sender, receiver) = oneshot::channel();
-        let run = Box::new(move || {
-            if kind == DiskJobKind::DurableWrite || !sender.is_closed() {
-                let _ = sender.send(task());
-            }
-        });
-        self.pending.push_back(QueuedJob { kind, run });
-        self.pump();
-        Ok(receiver)
-    }
-
-    fn reap(&mut self) {
-        while self.joins.try_join_next().is_some() {
-            self.active -= 1;
-        }
-    }
-
-    fn pump(&mut self) {
-        self.reap();
-        let Ok(handle) = Handle::try_current() else {
-            return;
-        };
-        while self.active < LIMIT {
-            let Some(job) = self.pending.pop_front() else {
-                break;
-            };
-            self.joins.spawn_blocking_on(job.run, &handle);
-            self.active += 1;
-        }
-    }
-
-    async fn wait_next(&mut self) -> bool {
-        if self.joins.join_next().await.is_some() {
-            self.active -= 1;
-            true
-        } else {
-            false
-        }
-    }
-
-    fn has_active(&self) -> bool {
-        !self.joins.is_empty()
-    }
-
-    fn active(&mut self) -> usize {
-        self.reap();
-        self.active
-    }
-}
+#[path = "spawner/pool.rs"]
+mod pool;
+use pool::BlockingPool;
+pub use pool::DiskPoolStats;
 
 /// Queues disk operations with at most three blocking tasks in flight.
 pub struct DiskPool(BlockingPool<3>);
@@ -206,6 +129,10 @@ impl DiskPool {
 
     pub fn active(&mut self) -> usize {
         self.0.active()
+    }
+
+    pub fn stats(&self) -> DiskPoolStats {
+        self.0.stats()
     }
 
     /// Returns whether the blocking queue can accept another job without waiting.
@@ -275,6 +202,10 @@ impl DnsProcPool {
 
     pub fn active(&mut self) -> usize {
         self.0.active()
+    }
+
+    pub fn stats(&self) -> DiskPoolStats {
+        self.0.stats()
     }
 
     /// Returns whether the blocking queue can accept another job without waiting.

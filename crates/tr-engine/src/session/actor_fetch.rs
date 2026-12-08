@@ -5,15 +5,10 @@ use tr_codec::json::Value;
 
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind_lazy};
-use crate::net::ssrf::SsrfPolicy;
+use crate::net::tls::{LazyTls, SharedTlsConfig};
 use crate::net::{
-    IpFamily,
-    bind::BindAddresses,
-    http_caps::ResponseKind,
-    http_client::HttpClient,
-    ip_cache::IpQuery,
-    proxy::ProxyConfig,
-    tls::{LazyTls, SharedTlsConfig},
+    IpFamily, bind::BindAddresses, http_caps::ResponseKind, http_client::HttpClient,
+    ip_cache::IpQuery, proxy::ProxyConfig, ssrf::SsrfPolicy,
 };
 use crate::seams::{EnvMode, PrivacyProfile};
 use crate::session::mediators::{WebseedTask, run_webseed_batch_lazy};
@@ -30,6 +25,7 @@ pub(super) struct HttpDone {
     operation: Operation,
     result: Result<Vec<u8>, EngineError>,
     lazy_tls: LazyTls,
+    net: crate::net::telemetry::NetCounters,
 }
 
 pub(super) struct HttpWork {
@@ -48,6 +44,12 @@ pub(super) enum Operation {
 
 impl Operation {
     fn reject(self, error: EngineError, actor: &mut SessionActor) {
+        actor
+            .network
+            .discovery
+            .announcer
+            .net_counters()
+            .ssrf_watch(&error);
         let reply = match self {
             Self::Tracker(job) => {
                 log::warn!("Tracker request failed");
@@ -99,8 +101,16 @@ impl FetchJob {
         transferred: &mut u64,
     ) -> Result<Vec<u8>, EngineError> {
         let mut lazy_tls = LazyTls::default();
-        self.run_op_lazy(pool, shared_tls, kind, webseed, transferred, &mut lazy_tls)
-            .await
+        let mut net = crate::net::telemetry::NetCounters::default();
+        self.run_op_lazy(
+            pool,
+            shared_tls,
+            kind,
+            webseed,
+            transferred,
+            (&mut lazy_tls, &mut net),
+        )
+        .await
     }
 
     pub(super) async fn run_op_lazy(
@@ -110,9 +120,10 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        lazy_tls: &mut LazyTls,
+        (lazy_tls, net): (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
     ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
+        let proxied = proxy.is_some();
         let client = HttpClient {
             tls: shared_tls,
             proxy: proxy.as_ref(),
@@ -121,33 +132,38 @@ impl FetchJob {
             ipv6_enabled: self.ipv6,
             timeout: Duration::from_secs(if webseed.is_some() { 30 } else { 20 }),
         };
-        if let Some(task) = webseed {
+        let out = if let Some(task) = webseed {
             let ctx = (self.cookies.as_slice(), self.profile, self.now);
             let lazy = (&self.env, lazy_tls);
-            return run_webseed_batch_lazy(&client, pool, task, ctx, lazy, transferred)
+            run_webseed_batch_lazy(&client, pool, task, ctx, lazy, (transferred, net))
                 .await
-                .map(|(bytes, count)| {
-                    *transferred = count;
-                    bytes
+                .map(|(b, c)| {
+                    *transferred = c;
+                    b
                 })
-                .map_err(|error| {
-                    *transferred = error.transferred;
-                    error.error
-                });
-        }
-        let opts = FetchOptions {
-            url: &self.url,
-            headers: self.headers,
-            range: None,
-            cookies: &self.cookies,
-            profile: self.profile,
-            now_unix: self.now,
+                .map_err(|e| {
+                    *transferred = e.transferred;
+                    e.error
+                })
+        } else {
+            let opts = FetchOptions {
+                url: &self.url,
+                headers: self.headers,
+                range: None,
+                cookies: &self.cookies,
+                profile: self.profile,
+                now_unix: self.now,
+            };
+            match fetch_kind_lazy(&client, pool, opts, kind, &self.env, lazy_tls).await {
+                Ok(r) if r.status() == StatusCode::OK => Ok(r.into_body().into_vec()),
+                Ok(r) => Err(io::Error::other(r.status().to_string()).into()),
+                Err(error) => Err(error),
+            }
         };
-        let response = fetch_kind_lazy(&client, pool, opts, kind, &self.env, lazy_tls).await?;
-        if response.status() != StatusCode::OK {
-            return Err(io::Error::other(response.status().to_string()).into());
+        if proxied {
+            net.proxy(out.is_ok());
         }
-        Ok(response.into_body().into_vec())
+        out
     }
 }
 
@@ -249,8 +265,8 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         let ann = &mut self.network.discovery.announcer;
         match job {
-            J::Announce(j) => drop(ann.defer_announce(&j, now)),
-            J::Scrape(j) => drop(ann.defer_scrape(&j, now)),
+            J::Announce(j, _) => drop(ann.defer_announce(&j, now)),
+            J::Scrape(j, _) => drop(ann.defer_scrape(&j, now)),
         }
     }
 
@@ -259,6 +275,8 @@ impl SessionActor {
         op: Operation,
         res: Result<Vec<u8>, EngineError>,
     ) {
+        let ann = &mut self.network.discovery.announcer;
+        ann.note_http(matches!(op, Operation::Webseed(_)), &res);
         if let Operation::Webseed(mut task) = op {
             task.now_unix = Some(self.inbox.seams.clock.now_unix());
             return self.finish_webseed(task, res);

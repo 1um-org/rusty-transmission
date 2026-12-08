@@ -74,6 +74,12 @@ impl SessionActor {
                 "session settings changed while validating the request",
             ))
         };
+        if let Err(error) = &result
+            && self.inbox.config.profile.is_strict()
+        {
+            let net = self.network.discovery.announcer.net_counters();
+            net.vpn_setting_watch(error);
+        }
         respond(done.reply, result);
     }
 

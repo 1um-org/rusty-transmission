@@ -180,14 +180,21 @@ impl SessionActor {
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;
         let mut dialed = false;
+        let blocked = self.inbox.state.blocklist.is_blocked(ip);
+        if blocked {
+            self.inbox.state.blocklist.note_hit();
+        }
         if !self.work.closing
             && tcp_ok
-            && !self.inbox.state.blocklist.is_blocked(ip)
+            && !blocked
             && !self.network.strikes.is_banned(ip, mono_secs)
         {
             dialed = matches!(self.dial_tcp(peer, hash), Ok(true));
         }
-        if !dialed && !self.work.closing {
+        if dialed {
+            let f = &mut self.telemetry.transport.utp_to_tcp_fallbacks;
+            *f = f.saturating_add(1);
+        } else if !self.work.closing {
             self.record_dial_err(hash, peer.socket_addr(), timed_out);
         }
     }

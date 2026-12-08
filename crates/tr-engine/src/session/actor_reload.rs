@@ -140,6 +140,8 @@ impl SessionActor {
             }
         };
         let result = result.map(|mut blocklist| {
+            blocklist.inherit_counters(&mut self.inbox.state.blocklist);
+            blocklist.note_reload(true);
             let enabled = enable_after || self.inbox.state.blocklist.is_enabled();
             blocklist.set_enabled(enabled);
             if enable_after && let Some(obj) = self.inbox.config.raw_settings.as_object_mut() {
@@ -155,6 +157,9 @@ impl SessionActor {
             self.publish(EngineEvent::SessionChanged);
             count
         });
+        if result.is_err() {
+            self.inbox.state.blocklist.note_reload(false);
+        }
         match reply {
             BlocklistReply::Update(reply) => respond(
                 reply,
@@ -198,6 +203,11 @@ impl SessionActor {
         }) else {
             return;
         };
+        let piece_bytes = u64::from(entry.torrent.blocks.piece_size_at(checked.piece));
+        self.network
+            .manager
+            .telemetry_mut()
+            .note_piece_hash(checked.passed, piece_bytes);
         if !checked.passed {
             let _ = on_piece_failed(entry, checked.piece, now);
             if let Some(peer) = culprit {

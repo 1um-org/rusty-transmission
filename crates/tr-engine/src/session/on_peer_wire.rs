@@ -95,6 +95,11 @@ impl PeerBook {
                 let torrent = &input.entry.torrent;
                 let block = torrent.blocks.piece_loc(piece, offset, 0).block;
                 if torrent.completed_blocks.test(block as usize) {
+                    let dup = crate::peer::wire::piece_io::PieceCounts {
+                        dup_block_bytes: bytes.len() as u64,
+                        block_bytes: 0,
+                    };
+                    control.manager.telemetry_mut().absorb_pieces(dup);
                     if let Ok(length) = u32::try_from(bytes.len()) {
                         peer.pieces.cancel(BlockRequest {
                             piece,
@@ -105,14 +110,18 @@ impl PeerBook {
                     return Ok(PeerAction::Ignored);
                 }
                 let len = bytes.len() as u64;
-                let status = peer.pieces.receive_cached(
+                let received = peer.pieces.receive_cached(
                     storage.cache,
                     control.pool,
                     torrent.id,
                     piece,
                     offset,
                     bytes,
-                )?;
+                );
+                let mut pc = peer.pieces.take_counts();
+                pc.block_bytes = 0;
+                control.manager.telemetry_mut().absorb_pieces(pc);
+                let status = received?;
                 let PieceStatus::Written(block) = status else {
                     return Ok(PeerAction::Ignored);
                 };
@@ -151,15 +160,23 @@ impl PeerBook {
             }
             WireEvent::PeerExchange(pex) => {
                 if !private && options.pex_enabled {
+                    let mut added = 0u64;
                     for c in extract_pex_peers(&pex, control.manager.family_policy, input.blocklist)
                     {
-                        let _ = control.manager.add_candidate(
-                            peer.connection.torrent,
-                            c.addr.socket_addr(),
-                            PeerSource::Pex,
-                            input.blocklist,
-                        );
+                        if control
+                            .manager
+                            .add_candidate(
+                                peer.connection.torrent,
+                                c.addr.socket_addr(),
+                                PeerSource::Pex,
+                                input.blocklist,
+                            )
+                            .is_ok()
+                        {
+                            added += 1;
+                        }
                     }
+                    self.pex_peers = self.pex_peers.saturating_add(added);
                 }
                 Ok(PeerAction::Ignored)
             }

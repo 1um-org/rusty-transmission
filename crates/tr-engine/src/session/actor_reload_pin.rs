@@ -72,6 +72,7 @@ pub(in crate::session::actor) struct DialDone {
     pub(in crate::session::actor) target: (InfoHash, SocketAddr),
     pub(in crate::session::actor) result: Result<HandshakeReady, EngineError>,
     pub(in crate::session::actor) retry: Option<crate::session::listeners::HandshakeRetry>,
+    pub(in crate::session::actor) proxy_ok: Option<bool>,
 }
 
 /// Boot-pinned security controls and deferred reload/remove queues while a save is in flight.

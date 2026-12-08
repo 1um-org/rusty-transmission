@@ -11,11 +11,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tr_codec::CodecError;
 
-use super::dns::resolve_cached;
+use super::dns::{resolve_cached, resolve_counted};
 use super::http_caps::ResponseKind;
 use super::http_client::HttpClient;
 use super::http_pool::{KeepAlive, MAX_IDLE};
 use super::ssrf::{AllowedUrl, SsrfPolicy};
+use super::telemetry::NetCounters;
 use super::tls::SharedTlsConfig;
 use crate::error::EngineError;
 use crate::seams::{DnsHandle, EnvMode, PrivacyProfile};
@@ -115,8 +116,16 @@ fn dns_ttl_cache_serves_repeat_lookups_without_resolving() -> TestResult {
         handle.store("Cached.invalid", 6969, vec![stored], Duration::from_secs(1));
         assert_eq!(handle.cached("cached.invalid", 6969), Some(vec![stored]));
         // The name cannot resolve, so only the cache can answer.
-        let hit = resolve_cached(&handle, "cached.invalid", 6969, false).await?;
+        let mut counts = NetCounters::default();
+        let hit = resolve_counted(&handle, "cached.invalid", 6969, false, &mut counts).await?;
         assert_eq!(hit, [stored]);
+        assert_eq!(
+            (counts.dns_hits, counts.dns_misses, counts.dns_err),
+            (1, 0, 0)
+        );
+        let v6_miss = resolve_counted(&handle, "x.invalid", 1, false, &mut counts).await;
+        assert!(v6_miss.is_err() || counts.dns_misses == 1);
+        assert_eq!(counts.dns_hits + counts.dns_misses + counts.dns_err, 2);
         assert_eq!(handle.pending(), 0);
         assert!(handle.cached("cached.invalid", 1).is_none());
         let v6: SocketAddr = "[2001:db8::1]:6969".parse()?;
@@ -180,6 +189,9 @@ fn keepalive_reuses_one_socket_for_sequential_requests() -> TestResult {
         served?;
         assert_eq!(bodies?, [b"one".to_vec(), b"two".to_vec()]);
         assert!(idle.idle_len() <= MAX_IDLE);
+        let counts = idle.take_telemetry();
+        assert_eq!((counts.http_pool_hits, counts.http_pool_misses), (1, 1));
+        assert_eq!(counts.http_pool_stale, 0);
         Ok(())
     })
 }

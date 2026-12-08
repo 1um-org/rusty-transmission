@@ -72,7 +72,7 @@ pub(in crate::session::actor) fn prepare_done_hook(
     seams: &crate::seams::EngineSeams,
     entry: &crate::torrent::state::TorrentEntry,
     dir: &std::path::Path,
-) -> Option<impl FnOnce() -> Result<(), EngineError> + Send + 'static> {
+) -> Option<impl FnOnce() -> Result<crate::seams::HookOutcome, EngineError> + Send + 'static> {
     use crate::seams::{HookInvocation, load_local_zone};
     use std::path::PathBuf;
     use tr_codec::json::Value;
@@ -102,8 +102,8 @@ pub(in crate::session::actor) fn prepare_done_hook(
         }
         let time = load_local_zone(&env).format_ctime(clock.now_unix());
         vars.insert("TR_TIME_LOCALTIME".into(), time.into());
-        let _ = mode.run(HookInvocation::new(program, &env, &vars))?;
-        Ok(())
+        let (res, out) = mode.run_outcome(HookInvocation::new(program, &env, &vars));
+        res.map(|_| out).map_err(EngineError::from)
     })
 }
 

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use bytes::Bytes;
 
+use crate::peer::utp::UtpTelemetry;
 use crate::peer::utp::pkt::{Packet, PacketKind};
 
 pub const RECEIVE_WINDOW: usize = 256 * 1024;
@@ -183,6 +184,7 @@ pub(super) struct SendQueue {
     in_flight: usize,
     last_ack: u16,
     duplicates: u8,
+    pub tele: UtpTelemetry,
 }
 
 #[derive(Default)]
@@ -203,6 +205,7 @@ impl SendQueue {
             in_flight: 0,
             last_ack: next.wrapping_sub(1),
             duplicates: 0,
+            tele: UtpTelemetry::default(),
         }
     }
 

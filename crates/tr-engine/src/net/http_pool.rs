@@ -22,6 +22,7 @@ use super::http_body::{CHUNK_LIMIT, collect_response, invalid_data, is_redirect}
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, build_request};
 use super::ssrf::AllowedUrl;
+use super::telemetry::NetCounters;
 use crate::error::EngineError;
 use crate::spawner::DnsProcPool;
 
@@ -133,6 +134,7 @@ impl PoolKey {
 #[derive(Default)]
 pub struct KeepAlive {
     idle: Vec<(PoolKey, Live)>,
+    counters: NetCounters,
 }
 
 impl fmt::Debug for KeepAlive {
@@ -146,6 +148,10 @@ impl fmt::Debug for KeepAlive {
 impl KeepAlive {
     pub fn idle_len(&self) -> usize {
         self.idle.len()
+    }
+
+    pub fn take_telemetry(&mut self) -> NetCounters {
+        self.counters.take_telemetry()
     }
 
     fn take(&mut self, key: &PoolKey) -> Option<Live> {
@@ -197,11 +203,14 @@ impl HttpClient<'_> {
         let key = PoolKey::of(url, redirected);
         let request = build_request(url, headers, redirected)?;
         let mut reused = None;
-        if let Some(mut live) = idle.take(&key)
-            && live.is_ready().await
-        {
-            reused = Some(live);
+        if let Some(mut live) = idle.take(&key) {
+            if live.is_ready().await {
+                reused = Some(live);
+            } else {
+                idle.counters.pool_stale();
+            }
         }
+        idle.counters.pool(reused.is_some());
         let mut live = match reused {
             Some(live) => live,
             None => Live::open(self.connect(dns, url, redirected).await?).await?,

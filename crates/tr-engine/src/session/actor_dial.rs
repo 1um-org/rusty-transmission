@@ -191,43 +191,36 @@ impl SessionActor {
         let family = binds.family_policy();
         self.network.dial.in_flight_proxy.insert(target);
         if let Err(err) = self.work.spawn(async move {
+            let mut proxy_ok = None;
             let operation = async {
                 let addr = attempt.peer.socket_addr();
-                let transport = timeout_at(
-                    deadline,
-                    PeerTransport::dial_tcp(
-                        &mut pool,
-                        &addr.ip().to_string(),
-                        addr.port(),
-                        family,
-                        Some(&proxy),
-                        tls.as_ref(),
-                        Some(binds),
-                    ),
-                )
-                .await
-                .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))?
-                .map_err(|err| (err, None))?;
-                let hs_deadline = Instant::now() + HANDSHAKE_TIMEOUT;
-                context
-                    .run_planned(transport, attempt, None, plain_override, hs_deadline)
+                let host = addr.ip().to_string();
+                let dial = PeerTransport::dial_tcp(
+                    &mut pool,
+                    &host,
+                    addr.port(),
+                    family,
+                    Some(&proxy),
+                    tls.as_ref(),
+                    Some(binds),
+                );
+                let dialed = timeout_at(deadline, dial)
                     .await
+                    .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))
+                    .and_then(|r| r.map_err(|err| (err, None)));
+                proxy_ok = Some(dialed.is_ok());
+                let hs_deadline = Instant::now() + HANDSHAKE_TIMEOUT;
+                context.run_planned(dialed?, attempt, None, plain_override, hs_deadline).await
             };
             let (result, retry) = tokio::select! {
                 biased;
-                _ = aborted.wait_for(|c| *c) => {
-                    (Err(crate::session::EngineHandleError::Closed.into()), None)
-                }
+                _ = aborted.wait_for(|c| *c) => (Err(crate::session::EngineHandleError::Closed.into()), None),
                 res = operation => match res {
                     Ok(ready) => (Ok(ready), None),
                     Err((err, retry)) => (Err(err), retry),
                 },
             };
-            Completion::Dial(Box::new(DialDone {
-                target,
-                result,
-                retry,
-            }))
+            Completion::Dial(Box::new(DialDone { target, result, retry, proxy_ok }))
         }) {
             self.network.dial.in_flight_proxy.remove(&target);
             return Err(err);
@@ -237,6 +230,9 @@ impl SessionActor {
 
     pub(super) fn finish_dial(&mut self, done: DialDone) {
         self.network.dial.in_flight_proxy.remove(&done.target);
+        if let Some(ok) = done.proxy_ok {
+            self.network.discovery.announcer.net_counters().proxy(ok);
+        }
         if !self.work.closing {
             if let Some(retry) = done.retry {
                 self.network.handshakes.push_retry(retry);

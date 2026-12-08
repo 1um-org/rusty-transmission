@@ -102,6 +102,29 @@ pub fn run_done_hook(
     submit_hook(pool, config, seams, ScriptEvent::Done, entry, current_dir)
 }
 
+pub(crate) type HookOutcomeRx =
+    tokio::sync::oneshot::Receiver<Result<crate::seams::HookOutcome, EngineError>>;
+
+pub(crate) fn submit_hook_outcome(
+    pool: &mut DnsProcPool,
+    cfg: &EngineConfig,
+    seams: &EngineSeams,
+    event: ScriptEvent,
+    entry: &TorrentEntry,
+    dir: &Path,
+) -> Result<Option<HookOutcomeRx>, EngineError> {
+    let Some(job) = crate::session::scripts::prepare_hook_job(cfg, seams, event, entry, dir)?
+    else {
+        return Ok(None);
+    };
+    pool.try_submit(move || {
+        let (res, out) = job();
+        res.map(|_| out)
+    })
+    .map(Some)
+    .map_err(|error| std::io::Error::new(std::io::ErrorKind::WouldBlock, error).into())
+}
+
 pub struct MetadataServeDone {
     pub peer: crate::peer::PeerConnectionId,
     pub torrent: crate::torrent::TorrentId,

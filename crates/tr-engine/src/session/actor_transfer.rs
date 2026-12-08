@@ -3,7 +3,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use tokio::time::Instant;
-use tr_codec::{InfoHash, json::Value};
+use tr_codec::InfoHash;
 
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
@@ -270,11 +270,12 @@ impl SessionActor {
                     Some(rx) => matches!(rx.await, Ok(Ok(_))),
                     None => true,
                 };
-                if ok && let Ok(done) = crate::spawner::submit_dns(&dns, hook) {
-                    let _ = done.await;
-                }
-                let (tx, _) = tokio::sync::oneshot::channel();
-                Completion::Space(tx, Ok(Value::Null))
+                let out = if ok && let Ok(done) = crate::spawner::submit_dns(&dns, hook) {
+                    done.await.ok().and_then(Result::ok).unwrap_or_default()
+                } else {
+                    Default::default()
+                };
+                Completion::Hook(out)
             });
         }
         true

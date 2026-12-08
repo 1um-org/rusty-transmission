@@ -4,6 +4,7 @@
 
 use tokio::time::{Instant, sleep_until};
 
+use crate::stats::{proc::sample_proc_self, telemetry::Telemetry};
 use crate::torrent::state::TorrentEntry;
 use crate::{disk::lock::ConfigLock, error::EngineError, log::LogRing};
 
@@ -41,6 +42,8 @@ mod actor_reload;
 mod actor_settings;
 #[path = "actor_stop_announce.rs"]
 mod actor_stop_announce;
+#[path = "actor_telemetry.rs"]
+mod actor_telemetry;
 #[path = "actor_transfer.rs"]
 mod actor_transfer;
 #[path = "actor_verify.rs"]
@@ -70,6 +73,8 @@ pub(super) struct SessionActor {
     revision: u64,
     removed: RemovedLog,
     session_id: String,
+    pub(super) telemetry: Telemetry,
+    tel_aux: actor_telemetry::TelemetryAux,
 }
 
 impl SessionActor {
@@ -87,6 +92,9 @@ impl SessionActor {
             dns,
             reload_pin.live_rpc_port(),
         )?;
+        let mut telemetry = Telemetry::default();
+        let now = u64::try_from(inbox.seams.clock.now_unix()).unwrap_or(0);
+        telemetry.record_proc_sample(sample_proc_self(), now);
         let session_id = format!("{:016x}", inbox.seams.rng.next_u64()?);
         Ok(Self {
             inbox,
@@ -98,6 +106,8 @@ impl SessionActor {
             revision: 0,
             removed: RemovedLog::default(),
             session_id,
+            telemetry,
+            tel_aux: actor_telemetry::TelemetryAux::default(),
         })
     }
 
@@ -129,6 +139,7 @@ impl SessionActor {
                 biased;
                 _ = &mut self.inbox.close => break,
                 () = &mut timer => {
+                    self.note_tick_lag(armed);
                     let res = self.on_timer();
                     if res.is_ok() {
                         self.maybe_retry_rebind().await;
@@ -195,11 +206,15 @@ impl SessionActor {
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
             Completion::ResolvedTracker(d) if !self.work.closing => self.start_udp_tracker(*d),
-            Completion::Verify(done) => self.work.cancel_verify(done.id),
+            Completion::Verify(done) => {
+                self.tel().verify_cancelled += 1;
+                self.work.cancel_verify(done.id);
+            }
             Completion::ResolvedTracker(_) => {}
             Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
             Completion::FreeSpaceRefresh(bytes) => self.work.free_space = bytes,
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
+            Completion::Hook(out) => self.record_hook_outcome(out),
         }
     }
 
@@ -212,6 +227,7 @@ impl SessionActor {
         if self.network.timers.deadline() > now {
             return Ok(());
         }
+        self.track_throttle();
         let pulse = self.network.timers.advance(now, &mut self.network.utp)?;
         survive("utp events", self.on_utp_events(pulse.utp_events))?;
         self.work.disk.pump();
@@ -230,6 +246,7 @@ impl SessionActor {
         if pulse.peer_tick {
             super::timers::apply_alt_speed_schedule(&mut self.inbox);
             self.tick_peers_now();
+            self.drain_subsystems();
         }
         if pulse.rechoke {
             self.rechoke();
@@ -240,6 +257,7 @@ impl SessionActor {
                 .prune(now_unix.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
             self.work.refresh_free_space(&self.inbox.config);
             self.work.prune_idle(&mut self.inbox.state.open_files);
+            self.sample_proc();
             self.announce_dht();
             self.touch_view();
         }
@@ -280,16 +298,3 @@ impl SessionActor {
 }
 
 pub(super) use super::listeners::{apply_utp_command, close_conn};
-
-#[cfg(test)]
-#[tokio::test(flavor = "current_thread", start_paused = true)]
-async fn agy08_idle_peer_info_timer_prunes_removed_log() -> Result<(), Box<dyn std::error::Error>> {
-    let clock = crate::seams::ManualClock::new(200_000_000);
-    let (mut actor, _tmp) = actor_verify::post::memleak_tests::make_actor(&clock, "agy08")?;
-    actor.removed.push(1, clock.now_millis() / 1000);
-    clock.advance(std::time::Duration::from_secs(65));
-    tokio::time::advance(std::time::Duration::from_secs(61)).await;
-    actor.on_timer()?;
-    assert!(actor.removed.by_age.is_empty());
-    Ok(())
-}

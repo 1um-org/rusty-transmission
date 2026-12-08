@@ -60,9 +60,35 @@ impl HookInvocation {
     }
 }
 
+/// What a finished hook run looked like; drained by the reactor into telemetry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HookOutcome {
+    pub ran: bool,
+    pub timed_out: bool,
+    pub nonzero: bool,
+}
+
 impl HookMode {
     /// Execute or record a prepared hook on the DNS/process pool.
     pub fn run(&self, invocation: HookInvocation) -> io::Result<Option<ExitStatus>> {
+        self.run_outcome(invocation).0
+    }
+
+    /// Like `run`, also reporting timeout and non-zero exit for telemetry.
+    pub fn run_outcome(
+        &self,
+        invocation: HookInvocation,
+    ) -> (io::Result<Option<ExitStatus>>, HookOutcome) {
+        let mut out = HookOutcome::default();
+        let res = self.run_inner(invocation, &mut out);
+        (res, out)
+    }
+
+    fn run_inner(
+        &self,
+        invocation: HookInvocation,
+        out: &mut HookOutcome,
+    ) -> io::Result<Option<ExitStatus>> {
         match self {
             Self::Exec => {
                 let program = invocation.program;
@@ -73,12 +99,16 @@ impl HookMode {
                     .inspect_err(|err| {
                         log::warn!("Hook script {program:?} failed to spawn: {err}");
                     })?;
-                wait_or_kill(child, HOOK_TIMEOUT)
-                    .inspect_err(|err| log::warn!("Hook script {program:?} wait failed: {err}"))
-                    .map(Some)
+                out.ran = true;
+                let (status, timed_out) = wait_flagged(child, HOOK_TIMEOUT)
+                    .inspect_err(|err| log::warn!("Hook script {program:?} wait failed: {err}"))?;
+                out.timed_out = timed_out;
+                out.nonzero = !status.success();
+                Ok(Some(status))
             }
             Self::DryRun(recorder) => {
                 recorder.record(invocation)?;
+                out.ran = true;
                 Ok(None)
             }
         }
@@ -88,24 +118,69 @@ impl HookMode {
 /// Hook scripts are killed and reaped after this long.
 pub const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[cfg(test)]
 pub(crate) fn wait_or_kill(
-    mut child: std::process::Child,
+    child: std::process::Child,
     timeout: Duration,
 ) -> io::Result<ExitStatus> {
+    wait_flagged(child, timeout).map(|(status, _)| status)
+}
+
+fn wait_flagged(
+    mut child: std::process::Child,
+    timeout: Duration,
+) -> io::Result<(ExitStatus, bool)> {
     let deadline = Instant::now() + timeout;
     loop {
         if let Some(status) = child.try_wait()? {
             if !status.success() {
                 log::warn!("Hook script exited with {status}");
             }
-            return Ok(status);
+            return Ok((status, false));
         }
         if Instant::now() >= deadline {
             child.kill()?;
             let status = child.wait()?;
             log::warn!("Hook script timed out after {timeout:?} and was killed ({status})");
-            return Ok(status);
+            return Ok((status, true));
         }
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bin(name: &str) -> String {
+        let p = format!("/bin/{name}");
+        if std::path::Path::new(&p).exists() {
+            p
+        } else {
+            format!("/usr/bin/{name}")
+        }
+    }
+
+    fn outcome(script: &str) -> Result<HookOutcome, Box<dyn std::error::Error>> {
+        let env = EnvMode::Fixed(Default::default());
+        let inv = HookInvocation::new(PathBuf::from(script), &env, &BTreeMap::new());
+        let (res, out) = HookMode::Exec.run_outcome(inv);
+        res?;
+        Ok(out)
+    }
+
+    #[test]
+    fn outcome_flags_nonzero_exit_and_failed_spawn() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            outcome(&bin("true"))?,
+            HookOutcome {
+                ran: true,
+                ..Default::default()
+            }
+        );
+        let bad = outcome(&bin("false"))?;
+        assert!(bad.ran && bad.nonzero && !bad.timed_out);
+        assert!(outcome("/nonexistent/hook").is_err());
+        Ok(())
     }
 }

@@ -38,6 +38,7 @@ pub(super) enum Completion {
     Layout(TorrentId, u64, Res<ReadyLayout>),
     VerifiedPaths(Box<VerifiedPathsDone>),
     FreeSpaceRefresh(i64),
+    Hook(crate::seams::HookOutcome),
 }
 pub(in crate::session) struct UploadWorker {
     pub(in crate::session) files: OpenFiles,

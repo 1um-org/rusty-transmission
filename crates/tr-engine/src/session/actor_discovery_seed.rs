@@ -11,7 +11,6 @@ use crate::discovery::announcer::{AnnounceEvent, TrackerRunState};
 use crate::session::cmd_torrent::cmd_torrent_storage::{
     allow_manual_ratio_restart, seed_limit_args,
 };
-use crate::session::scripts::{self, ScriptEvent};
 use crate::torrent::state::{TorrentEntry, has_total_bytes, is_done};
 use crate::torrent::{TorrentId, TorrentState};
 
@@ -37,12 +36,16 @@ impl SessionActor {
             .flatten();
         let mono = self.now_utp();
         for id in slice {
-            let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) else {
+            let Some(entry) = self
+                .inbox
+                .state
+                .torrents
+                .torrents
+                .get_mut(&id)
+                .filter(|e| is_done(e))
+            else {
                 continue;
             };
-            if !is_done(entry) {
-                continue;
-            }
             let size = if entry.resume.dnd.iter().any(|&d| d) {
                 has_total_bytes(&entry.torrent)
             } else {
@@ -55,15 +58,12 @@ impl SessionActor {
                 entry.flags.finished_by_limit |= reached.is_some_and(|p| p.left == 0);
                 continue;
             }
-            if entry.flags.finished_by_limit
-                && allow_manual_ratio_restart(entry, defaults, ratio, state)
-            {
-                continue;
-            }
-            if entry
-                .limits(defaults)
-                .stop_seed_reason(ratio, idle, state)
-                .is_none()
+            if (entry.flags.finished_by_limit
+                && allow_manual_ratio_restart(entry, defaults, ratio, state))
+                || entry
+                    .limits(defaults)
+                    .stop_seed_reason(ratio, idle, state)
+                    .is_none()
             {
                 continue;
             }
@@ -75,19 +75,7 @@ impl SessionActor {
                 entry.flags.finished_by_limit = true;
                 entry.torrent.mark_changed(now_unix);
             }
-            if let Some(entry) = self.inbox.state.torrents.torrents.get(&id)
-                && let Some(dns) = &mut self.work.dns
-            {
-                let (cfg, seams) = (&self.inbox.config, &self.inbox.seams);
-                let r = &entry.resume;
-                let dir = r.incomplete_dir.as_deref().filter(|d| !d.is_empty());
-                let dir = dir.or(r.download_dir.as_deref().filter(|d| !d.is_empty()));
-                let dir = dir.map_or(cfg.config_dir.as_path(), std::path::Path::new);
-                let ev = ScriptEvent::DoneSeeding;
-                if let Err(e) = scripts::submit_hook(dns, cfg, seams, ev, entry, dir) {
-                    log::warn!("done-seeding hook: {e}");
-                }
-            }
+            self.submit_done_seeding_hook(id);
             self.network
                 .discovery
                 .announcer
@@ -239,6 +227,7 @@ mod review_fix_tests {
             target,
             result: Err(io::Error::other("drop").into()),
             retry,
+            proxy_ok: None,
         });
         assert!(!actor.network.dial.in_flight_proxy.contains(&target));
         assert!(!actor.dial_tcp_with_plain(peer, hash, Some(true))?);

@@ -62,12 +62,24 @@ struct Entry {
 /// Idle duration after which an open file is evicted.
 pub const IDLE_EVICT: Duration = Duration::from_secs(60);
 
+/// Plain cache counters drained into telemetry by the session actor.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OpenFilesStats {
+    pub hits: u64,
+    pub misses: u64,
+    pub evict_idle: u64,
+    pub evict_cap: u64,
+    pub now: u64,
+    pub peak: u64,
+}
+
 /// The storage owner's bounded cache, ordered from least to most recently used.
 #[derive(Debug)]
 pub struct OpenFiles {
     entries: VecDeque<Entry>,
     limit: usize,
     idle: Duration,
+    stats: OpenFilesStats,
 }
 
 impl Default for OpenFiles {
@@ -91,6 +103,15 @@ impl OpenFiles {
             entries: VecDeque::with_capacity(limit),
             limit,
             idle,
+            stats: OpenFilesStats::default(),
+        }
+    }
+
+    /// Snapshot of cache counters with the current and peak entry counts.
+    pub fn stats(&self) -> OpenFilesStats {
+        OpenFilesStats {
+            now: self.entries.len() as u64,
+            ..self.stats
         }
     }
 
@@ -104,6 +125,13 @@ impl OpenFiles {
     }
 
     fn get_cached_at(&mut self, id: u64, idx: u32, wr: bool, now: Instant) -> Option<SharedFd> {
+        let found = self.lookup(id, idx, wr, now);
+        self.stats.hits += u64::from(found.is_some());
+        self.stats.misses += u64::from(found.is_none());
+        found
+    }
+
+    fn lookup(&mut self, id: u64, idx: u32, wr: bool, now: Instant) -> Option<SharedFd> {
         let key = (id, idx);
         if let Some(back) = self.entries.back_mut()
             && back.key == key
@@ -133,6 +161,7 @@ impl OpenFiles {
         self.close_file(torrent_id, index);
         while self.entries.len() >= self.limit {
             self.entries.pop_front();
+            self.stats.evict_cap = self.stats.evict_cap.saturating_add(1);
         }
         let (file, writable) = open_file(request)?;
         let file = SharedFd(Arc::new(file));
@@ -142,6 +171,7 @@ impl OpenFiles {
             writable,
             last_used: now,
         });
+        self.stats.peak = self.stats.peak.max(self.entries.len() as u64);
         Ok(file)
     }
 
@@ -178,6 +208,7 @@ impl OpenFiles {
             self.entries.pop_front();
             closed += 1;
         }
+        self.stats.evict_idle = self.stats.evict_idle.saturating_add(closed as u64);
         closed
     }
 

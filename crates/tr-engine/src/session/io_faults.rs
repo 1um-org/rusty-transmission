@@ -11,6 +11,9 @@ pub(super) enum IoFault {
 }
 
 impl IoFault {
+    pub(super) const fn index(self) -> usize {
+        self as usize
+    }
     const fn label(self) -> &'static str {
         match self {
             Self::Read => "read",

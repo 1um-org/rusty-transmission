@@ -3,14 +3,17 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 
 mod counts;
 mod dial;
+mod telemetry;
 #[cfg(test)]
 mod tests;
 
-pub use counts::{PeerSourceCounts, StrikeMap};
+pub use counts::{PeerSourceCounts, StrikeMap, validate_peer_addr};
+use counts::{addr_ok, has_ip};
+pub use telemetry::PeerTelemetryDelta;
 
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
@@ -60,6 +63,7 @@ pub struct PeerManager {
     swarm_cursor: Option<TorrentId>,
     by_conn: BTreeMap<PeerConnectionId, TorrentId>,
     next_id: u64,
+    tele: PeerTelemetryDelta,
 }
 
 impl PeerManager {
@@ -74,6 +78,14 @@ impl PeerManager {
     pub fn total_connected(&self) -> usize {
         self.by_conn.len()
     }
+    pub fn telemetry_mut(&mut self) -> &mut PeerTelemetryDelta {
+        &mut self.tele
+    }
+
+    pub fn drain_telemetry(&mut self, out: &mut crate::stats::telemetry::Telemetry) {
+        self.tele.drain_into(out, self.by_conn.len());
+    }
+
     pub fn swarm(&self, tor: TorrentId) -> Option<&SwarmState> {
         self.swarms.get(&tor)
     }
@@ -216,6 +228,7 @@ impl PeerManager {
         let full = s.connected.len() >= s.peer_limit;
         self.next_id = id.0.saturating_add(1);
         self.by_conn.insert(id, tor);
+        self.tele.record_accept(transport, src, self.by_conn.len());
         if full {
             self.need_peers.remove(&tor);
         }
@@ -268,27 +281,6 @@ impl PeerManager {
             .get_mut(&tor)
             .ok_or_else(|| io_err(ErrorKind::NotFound, "unknown torrent"))
     }
-}
-
-fn has_ip(s: &SwarmState, ip: IpAddr) -> bool {
-    s.connected
-        .values()
-        .any(|c| c.addr.socket_addr().ip() == ip)
-}
-fn addr_ok(addr: PeerAddr, policy: FamilyPolicy, bl: &Blocklist) -> bool {
-    policy.allows(addr.family()) && !bl.is_blocked(addr.socket_addr().ip())
-}
-
-pub fn validate_peer_addr(
-    addr: SocketAddr,
-    policy: FamilyPolicy,
-    bl: &Blocklist,
-) -> Result<PeerAddr, EngineError> {
-    let peer = PeerAddr::new(addr)?.require_family(policy)?;
-    if bl.is_blocked(peer.socket_addr().ip()) {
-        return Err(EngineError::PrivacyBlocked("peer IP blocked".into()));
-    }
-    Ok(peer)
 }
 
 pub use super::bep40_priority;

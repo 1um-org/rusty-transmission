@@ -16,6 +16,7 @@ use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
 mod sched;
 mod stats;
+mod telemetry;
 pub use stats::{AnnounceAttemptInfo, TrackerRunState};
 use stats::{at, round_scrape};
 #[cfg(test)]
@@ -106,6 +107,7 @@ pub struct Announcer {
     scrape_limits: BTreeMap<String, usize>,
     sequence: u64,
     scrape_paused: bool,
+    counters: crate::discovery::telemetry::DiscoveryCounters,
 }
 
 impl Announcer {

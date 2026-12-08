@@ -35,6 +35,7 @@ impl SessionActor {
                 result: result.and_then(std::convert::identity),
             })
         })?;
+        self.tel().verify_enqueued += 1;
         self.work.verifying = VerifySlot::Running(id, progress);
         self.work.torrent_jobs.insert(id);
         Ok(())
@@ -135,6 +136,7 @@ impl SessionActor {
         detail: &str,
         now: i64,
     ) {
+        self.count_fault(fault);
         self.stop_faulted_torrent(id, now, |entry| {
             record_io_fault(entry, fault, detail, now);
         });

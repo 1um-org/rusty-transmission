@@ -13,9 +13,7 @@ use crate::discovery::announcer::{
 use crate::discovery::tracker_http::{announce_url, scrape_url};
 use crate::discovery::tracker_udp::{TrackerRequest, UdpOptions, UdpOutcome};
 use crate::error::EngineError;
-use crate::net::FamilyPolicy;
-use crate::net::dns::resolve_cached;
-use crate::net::ip_cache::IpQuery;
+use crate::net::{FamilyPolicy, dns::resolve_counted, ip_cache::IpQuery, telemetry::NetCounters};
 use crate::peer::PeerSource;
 
 use super::actor_fetch::Operation;
@@ -27,15 +25,15 @@ mod actor_discovery_seed;
 pub(in crate::session) use actor_discovery_seed::effective_trackers;
 
 pub(super) enum TrackerJob {
-    Announce(DueAnnounce),
-    Scrape(DueScrape),
+    Announce(DueAnnounce, Instant),
+    Scrape(DueScrape, Instant),
 }
 
 impl TrackerJob {
     fn url(&self) -> &str {
         match self {
-            Self::Announce(announce) => &announce.url,
-            Self::Scrape(scrape) => &scrape.url,
+            Self::Announce(announce, _) => &announce.url,
+            Self::Scrape(scrape, _) => &scrape.url,
         }
     }
 }
@@ -44,6 +42,7 @@ pub(super) struct ResolvedTracker {
     request: TrackerRequest,
     job: TrackerJob,
     endpoints: Result<Vec<SocketAddr>, EngineError>,
+    net: NetCounters,
 }
 
 impl SessionActor {
@@ -75,8 +74,8 @@ impl SessionActor {
             self.udp_tracker(job, &url);
         } else {
             let url = match &job {
-                TrackerJob::Scrape(scrape) => scrape_url(&scrape.url, &scrape.hashes),
-                TrackerJob::Announce(announce) => {
+                TrackerJob::Scrape(scrape, _) => scrape_url(&scrape.url, &scrape.hashes),
+                TrackerJob::Announce(announce, _) => {
                     self.announce_request(announce).and_then(|request| {
                         announce_url(&announce.url, &request, self.inbox.config.profile)
                     })
@@ -94,8 +93,8 @@ impl SessionActor {
             return self.tracker_failed_privacy(job);
         }
         let request = match &job {
-            TrackerJob::Scrape(scrape) => TrackerRequest::Scrape(scrape.hashes.clone()),
-            TrackerJob::Announce(announce) => match self.announce_request(announce) {
+            TrackerJob::Scrape(scrape, _) => TrackerRequest::Scrape(scrape.hashes.clone()),
+            TrackerJob::Announce(announce, _) => match self.announce_request(announce) {
                 Ok(a) => TrackerRequest::Announce(super::actor_commands::udp_announce(&a)),
                 Err(_) => return self.tracker_failed(job),
             },
@@ -105,6 +104,7 @@ impl SessionActor {
                 request,
                 job,
                 endpoints: Ok(vec![SocketAddr::new(ip, url.port)]),
+                net: NetCounters::default(),
             });
         }
         if self.work.reserve().is_err() {
@@ -117,11 +117,13 @@ impl SessionActor {
             url.port,
         );
         let _ = self.work.spawn(async move {
-            let endpoints = resolve_cached(&dns, &host, port, dual).await;
+            let mut net = NetCounters::default();
+            let endpoints = resolve_counted(&dns, &host, port, dual, &mut net).await;
             Completion::ResolvedTracker(Box::new(ResolvedTracker {
                 endpoints,
                 request,
                 job,
+                net,
             }))
         });
     }
@@ -147,7 +149,9 @@ impl SessionActor {
             endpoints,
             request,
             job,
+            net,
         } = resolved;
+        self.network.discovery.announcer.net_counters().merge(&net);
         match endpoints {
             Ok(addresses) => match self.begin_udp_addresses(request, addresses, options) {
                 Ok(id) => {
@@ -181,7 +185,7 @@ impl SessionActor {
         }
         match (job, result) {
             (
-                TrackerJob::Announce(job),
+                TrackerJob::Announce(job, started),
                 Ok(UdpResponse::Announce {
                     interval,
                     seeders,
@@ -197,6 +201,7 @@ impl SessionActor {
                 };
                 self.tracker_announced(
                     job,
+                    started,
                     AnnounceUpdate {
                         interval: interval.into(),
                         min_interval: 0,
@@ -206,7 +211,7 @@ impl SessionActor {
                     peers.into_iter().map(compact_addr),
                 );
             }
-            (TrackerJob::Scrape(job), Ok(UdpResponse::Scrape { entries, .. })) => {
+            (TrackerJob::Scrape(job, started), Ok(UdpResponse::Scrape { entries, .. })) => {
                 let rows =
                     job.hashes
                         .iter()
@@ -222,6 +227,7 @@ impl SessionActor {
                         .collect();
                 self.tracker_scraped(
                     job,
+                    started,
                     ScrapeUpdate {
                         min_interval: 0,
                         rows,
@@ -237,12 +243,15 @@ impl SessionActor {
     pub(super) fn tracker_announced(
         &mut self,
         request: DueAnnounce,
+        started: Instant,
         update: AnnounceUpdate,
         peers: impl IntoIterator<Item = SocketAddr>,
     ) {
         let now = self.inbox.seams.clock.now_unix();
         let state = &self.inbox.state;
         let discovery = &mut self.network.discovery;
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        discovery.announcer.note_announce(&request, true, ms);
         let mut any = false;
         if discovery
             .announcer
@@ -265,14 +274,17 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn tracker_scraped(&mut self, request: DueScrape, update: ScrapeUpdate) {
+    pub(super) fn tracker_scraped(
+        &mut self,
+        request: DueScrape,
+        started: Instant,
+        update: ScrapeUpdate,
+    ) {
         let now = self.inbox.seams.clock.now_unix();
-        self.network.discovery.announcer.finish_scrape(
-            &request,
-            Ok(update),
-            now,
-            &mut self.inbox.seams.rng,
-        );
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let ann = &mut self.network.discovery.announcer;
+        ann.note_scrape(&request, true, ms);
+        ann.finish_scrape(&request, Ok(update), now, &mut self.inbox.seams.rng);
     }
 
     pub(super) fn finish_ip(&mut self, port: Port, query: IpQuery, status: u16, bytes: &[u8]) {

@@ -16,53 +16,16 @@ use super::ltep_state::CLIENT_REQUEST_LIMIT;
 use super::piece_geom::{block_requests, copy_fragment, invalid, request_location};
 use super::{BlockRequest, PeerWire};
 
+#[path = "piece_counts.rs"]
+mod piece_counts;
+#[path = "piece_storage.rs"]
+mod piece_storage;
+pub use piece_counts::PieceCounts;
+pub use piece_storage::PieceStorage;
+
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_PARTIAL_BLOCKS: usize = 64;
 const REQUEST_TIMEOUT_MS: u64 = REQUEST_TIMEOUT.as_secs() * 1_000;
-
-/// One reactor's shared block budget, cache and access to the torrent's files.
-pub struct PieceStorage<'a> {
-    pub torrent: TorrentId,
-    pub cache: &'a mut BlockCache,
-    pub pool: &'a mut BlockPool,
-    pub files: &'a mut dyn BlockStorage,
-}
-
-impl PieceStorage<'_> {
-    /// Preserve the pool allocation until the caller reclaims it or transfers it to upload credit.
-    pub fn read_request(
-        &mut self,
-        geometry: BlockInfo,
-        request: BlockRequest,
-    ) -> Result<Bytes, EngineError> {
-        let location = request_location(geometry, request)?;
-        let mut output = self.pool.allocate(request.length as usize)?;
-        let read = |files: &mut dyn BlockStorage, output: &mut [u8]| {
-            let mut absolute = location.byte;
-            let mut remaining = output;
-            while !remaining.is_empty() {
-                let loc = geometry.byte_loc(absolute);
-                let count = remaining
-                    .len()
-                    .min((geometry.block_size_at(loc.block) - loc.block_offset) as usize);
-                let (chunk, rest) = remaining.split_at_mut_checked(count).ok_or_else(invalid)?;
-                if chunk.is_empty() {
-                    return Err(invalid().into());
-                }
-                self.cache
-                    .read_block(self.torrent.0, loc.block, loc.block_offset, chunk, files)?;
-                absolute += count as u64;
-                remaining = rest;
-            }
-            Ok(())
-        };
-        if let Err(error) = read(self.files, &mut output) {
-            self.pool.reclaim(output.freeze());
-            return Err(error);
-        }
-        Ok(output.freeze())
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceStatus {
@@ -78,6 +41,7 @@ pub struct PieceIo {
     geometry: BlockInfo,
     requests: BTreeMap<BlockRequest, u64>,
     partial: BTreeMap<u32, Fragment>,
+    counts: PieceCounts,
 }
 
 impl PieceIo {
@@ -86,7 +50,12 @@ impl PieceIo {
             geometry,
             requests: BTreeMap::new(),
             partial: BTreeMap::new(),
+            counts: PieceCounts::default(),
         }
+    }
+
+    pub fn take_counts(&mut self) -> PieceCounts {
+        self.counts.take()
     }
 
     pub fn pending(&self) -> usize {
@@ -176,14 +145,17 @@ impl PieceIo {
         offset: u32,
         data: Bytes,
     ) -> Result<PieceStatus, EngineError> {
-        self.receive_with(
+        let len = data.len();
+        let r = self.receive_with(
             s.cache,
             s.pool,
             s.torrent,
             (piece, offset),
             data,
             Some(s.files),
-        )
+        );
+        self.counts.observe(len, &r);
+        r
     }
 
     pub(crate) fn receive_cached(
@@ -195,7 +167,10 @@ impl PieceIo {
         offset: u32,
         data: Bytes,
     ) -> Result<PieceStatus, EngineError> {
-        self.receive_with(cache, pool, torrent, (piece, offset), data, None)
+        let len = data.len();
+        let r = self.receive_with(cache, pool, torrent, (piece, offset), data, None);
+        self.counts.observe(len, &r);
+        r
     }
 
     fn receive_with(

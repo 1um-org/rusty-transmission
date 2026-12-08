@@ -96,6 +96,8 @@ impl SessionActor {
         let delta_dl = after_dl.saturating_sub(before_dl);
         if delta_dl > 0 {
             state.stats.add_downloaded(delta_dl);
+            let tele = self.network.manager.telemetry_mut();
+            tele.note_block(delta_dl, endgame == Some(true));
         }
         let applied = match applied {
             Ok(applied) => applied,
@@ -208,6 +210,10 @@ impl SessionActor {
         let state = &mut self.inbox.state;
         if piece_bytes > 0 {
             state.stats.add_uploaded(piece_bytes);
+            self.network
+                .manager
+                .telemetry_mut()
+                .note_uploaded(piece_bytes);
             if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));

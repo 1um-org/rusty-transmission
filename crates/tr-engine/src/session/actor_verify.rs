@@ -78,10 +78,12 @@ impl SessionActor {
         self.network.dial.want_plans.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
+            self.tel().verify_superseded += 1;
             self.work.torrent_jobs.remove(&id);
             self.pump_layouts();
             return;
         }
+        self.tel().verify_completed += 1;
         let (next, step, any_found, verified_root) = match c.result {
             Ok(v) => v,
             Err(error) => {
@@ -93,13 +95,20 @@ impl SessionActor {
             }
         };
         let st = &mut self.inbox.state;
+        let mut cleared = None;
         if any_found == Some(true)
             && let Some(e) = st.torrents.torrents.get_mut(&id)
-            && !st.unreadable_resume.contains(&e.torrent.info_hash)
-            && st.preserve_resume.remove(&e.torrent.info_hash)
         {
-            e.flags.mark_dirty(&mut e.torrent);
+            let hash = e.torrent.info_hash;
+            let skip = st.unreadable_resume.contains(&hash) && st.preserve_resume.contains(&hash);
+            let removed = !skip && st.preserve_resume.remove(&hash);
+            if removed {
+                e.flags.mark_dirty(&mut e.torrent);
+            }
+            cleared = (skip || removed).then_some(skip);
         }
+        self.count_preserve(cleared, false);
+        self.count_hashed(id, &step);
         if next.is_none()
             && any_found == Some(false)
             && let Some(hash) = self.preserved_unmounted_hash(id)
@@ -112,6 +121,7 @@ impl SessionActor {
                 e.flags.clear_dirty(&mut e.torrent);
             }
             self.inbox.state.preserve_resume.insert(hash);
+            self.count_preserve(None, true);
             self.pump_layouts();
             let _ = self.start_verify();
             return;

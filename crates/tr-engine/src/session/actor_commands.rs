@@ -101,9 +101,7 @@ impl SessionActor {
                 }
             }
             EngineCommand::TelemetryJson(rpc, reply) => {
-                let (clock, profile) = (&self.inbox.seams.clock, self.inbox.config.profile);
-                let up = self.inbox.state.stats.current(clock).seconds_active;
-                let json = crate::stats::empty_telemetry_json(profile, up, clock, &rpc);
+                let json = self.telemetry_json_live(&rpc).await;
                 respond(reply, Ok(json))
             }
             EngineCommand::DrainLog(reply) => respond(reply, Ok(self.log.drain())),

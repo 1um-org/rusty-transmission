@@ -142,6 +142,9 @@ impl Table {
     fn nodes(&self) -> impl Iterator<Item = &Node> {
         self.buckets.iter().flat_map(|bucket| &bucket.nodes)
     }
+    pub fn node_count(&self) -> usize {
+        self.nodes().count()
+    }
 
     pub fn ready(&self, now: i64) -> bool {
         self.good_addrs(now).take(40).count() == 40

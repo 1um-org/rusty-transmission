@@ -14,12 +14,11 @@ use crate::peer::handshake::mse::{
 use crate::peer::handshake::{
     EncryptionMode, HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeTorrent,
 };
-use crate::peer::io::PeerTransport;
-use crate::peer::utp::UtpConnectionId;
-use crate::peer::{PeerAddr, PeerDirection};
+use crate::peer::{PeerAddr, PeerDirection, io::PeerTransport, utp::UtpConnectionId};
 use crate::seams::RngMode;
-use crate::session::actor::actor_network::HandshakeReady;
-use crate::session::actor::{SessionActor, accepts_wire, close_conn};
+use crate::session::actor::{
+    SessionActor, accepts_wire, actor_network::HandshakeReady, close_conn,
+};
 use crate::session::{EngineEvent, listeners::HandshakeRetry, on_io::transport_prefs};
 use crate::torrent::TorrentId;
 
@@ -161,6 +160,10 @@ impl SessionActor {
         let (_, tcp_ok, _) = transport_prefs(&self.inbox.config.raw_settings);
         let (mode, mono_secs) = (self.encryption_mode(), (now / 1000) as i64);
         for retry in self.network.handshakes.take_retries() {
+            let from = retry.utp.map_or(crate::peer::TransportKind::Tcp, |_| {
+                crate::peer::TransportKind::Utp
+            });
+            self.tel_aux.mse_counts.record_retry(from, Some(retry.plan));
             if let Some(id) = retry.utp {
                 self.network.dial.waiting.remove(&id);
                 close_conn(&mut self.network.utp, id, now);
@@ -171,18 +174,19 @@ impl SessionActor {
                 .and_then(|id| tor.torrents.get(&id))
                 .is_some_and(accepts_wire);
             let plain = matches!(retry.plan, RetryPlan::RetryPlain { .. });
+            let blocked = self.is_ip_blocked(addr.ip());
             let can = !self.work.closing
                 && tcp_ok
                 && ok_tor
+                && !blocked
                 && !(plain && mode == EncryptionMode::EncryptionRequired)
-                && !self.inbox.state.blocklist.is_blocked(addr.ip())
                 && !self.network.strikes.is_banned(addr.ip(), mono_secs);
-            let started = can
-                && matches!(
-                    self.dial_tcp_with_plain(retry.peer, retry.hash, Some(plain)),
-                    Ok(true)
-                );
-            if !started && !self.work.closing {
+            if !(can
+                && self
+                    .dial_tcp_with_plain(retry.peer, retry.hash, Some(plain))
+                    .unwrap_or(false))
+                && !self.work.closing
+            {
                 self.record_dial_err(retry.hash, addr, false);
             }
         }

@@ -7,10 +7,12 @@ use tr_codec::Port;
 
 use super::DiscoveryPolicy;
 use super::natpmp::{Gateway, NatMapping, NatPmpClient, Transport};
+use super::telemetry::DiscoveryCounters;
 use super::upnp::UpnpClient;
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::seams::RngMode;
+use crate::stats::telemetry::Telemetry;
 
 pub const UNMAP_TIMEOUT: Duration = Duration::from_secs(2);
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(2);
@@ -25,6 +27,7 @@ pub struct Portmap {
     tcp: NatLease,
     udp: NatLease,
     upnp: UpnpLease,
+    counters: DiscoveryCounters,
 }
 
 impl Portmap {
@@ -55,17 +58,28 @@ impl Portmap {
                 udp: false,
                 due: Instant::now(),
             },
+            counters: DiscoveryCounters::default(),
         })
     }
 
     /// Pulses due leases. Pass only the current gateway returned by the route guard.
     pub async fn pulse(&mut self, gateway: Option<&Gateway>) {
         let port = self.port.get();
-        tokio::join!(
+        let (tcp, udp, upnp) = tokio::join!(
             self.tcp.pulse(gateway, self.policy, self.local, port),
             self.udp.pulse(gateway, self.policy, self.local, port),
             self.upnp.pulse(self.policy, self.local, port),
         );
+        for ok in [tcp, udp].into_iter().flatten() {
+            self.counters.portmap(false, ok);
+        }
+        if let Some(ok) = upnp {
+            self.counters.portmap(true, ok);
+        }
+    }
+
+    pub fn drain_telemetry(&mut self, out: &mut Telemetry) {
+        self.counters.drain_telemetry(out);
     }
 
     pub fn next_pulse(&self) -> Instant {
@@ -162,7 +176,7 @@ impl NatLease {
         policy: DiscoveryPolicy,
         local: Ipv4Addr,
         port: u16,
-    ) {
+    ) -> Option<bool> {
         let now = Instant::now();
         if gateway != self.target.as_ref() {
             let _ = shutdown_within(now + UNMAP_TIMEOUT, self.unmap(port)).await;
@@ -171,19 +185,17 @@ impl NatLease {
             self.target = gateway.cloned();
             self.pcp = false;
         } else if now < self.due {
-            return;
+            return None;
         }
         self.due = now + RETRY;
-        let Some(gateway) = gateway else {
-            return;
-        };
+        let gateway = gateway?;
         if self.client.is_none() {
             self.client = NatPmpClient::connect(gateway, local, policy, NAT_TIMEOUT)
                 .await
                 .ok();
         }
         let Some(client) = &self.client else {
-            return;
+            return Some(false);
         };
         let external = self.external(now).unwrap_or(port);
         let mapping = if self.pcp {
@@ -203,12 +215,14 @@ impl NatLease {
                 Err(error) => Err(error),
             }
         };
+        let ok = mapping.is_ok();
         if let Ok(mapping) = mapping {
             let now = Instant::now();
             self.expires = now + Duration::from_secs(u64::from(mapping.lifetime));
             self.due = now + Duration::from_secs(u64::from((mapping.lifetime / 2).max(1)));
             self.mapping = Some(mapping);
         }
+        Some(ok)
     }
 
     async fn unmap(&self, port: u16) -> bool {
@@ -237,9 +251,9 @@ struct UpnpLease {
 }
 
 impl UpnpLease {
-    async fn pulse(&mut self, policy: DiscoveryPolicy, local: Ipv4Addr, port: u16) {
+    async fn pulse(&mut self, policy: DiscoveryPolicy, local: Ipv4Addr, port: u16) -> Option<bool> {
         if Instant::now() < self.due {
-            return;
+            return None;
         }
         self.due = Instant::now() + RETRY;
         if self.client.is_none() {
@@ -248,17 +262,19 @@ impl UpnpLease {
                 .ok()
                 .flatten();
         }
-        if let Some(client) = &self.client {
-            let (tcp, udp) = tokio::join!(
-                client.map(Transport::Tcp, port, port, 0),
-                client.map(Transport::Udp, port, port, 0),
-            );
-            if !self.tcp && !self.udp && tcp.is_err() && udp.is_err() {
-                self.client = None;
-            }
-            self.tcp |= tcp.is_ok();
-            self.udp |= udp.is_ok();
+        let Some(client) = &self.client else {
+            return Some(false);
+        };
+        let (tcp, udp) = tokio::join!(
+            client.map(Transport::Tcp, port, port, 0),
+            client.map(Transport::Udp, port, port, 0),
+        );
+        if !self.tcp && !self.udp && tcp.is_err() && udp.is_err() {
+            self.client = None;
         }
+        self.tcp |= tcp.is_ok();
+        self.udp |= udp.is_ok();
+        Some(tcp.is_ok() || udp.is_ok())
     }
 
     async fn unmap(&self, port: u16) -> bool {

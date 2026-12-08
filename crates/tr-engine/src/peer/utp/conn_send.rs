@@ -1,6 +1,7 @@
 use bytes::Bytes;
 
 use crate::net::udp_mux::UdpTx;
+use crate::peer::utp::UtpTelemetry;
 use crate::peer::utp::conn::{Connection, Outcome, Phase};
 use crate::peer::utp::pkt::{HEADER_LEN, Header, Packet, PacketKind, timestamp, udp_mtu};
 use crate::peer::utp::reorder::SentPacket;
@@ -19,11 +20,22 @@ impl Connection {
 
     /// Send queued data immediately, bounded by cwnd, remote window and a per-call burst.
     pub(in crate::peer::utp) fn pump(&mut self, udp: &UdpTx, now: u64, room: usize) {
-        for _ in 0..MAX_SEND_PER_TICK {
-            if !self.send_data(udp, now, room) {
-                break;
-            }
+        self.burst(udp, now, room);
+    }
+
+    /// Sends up to `MAX_SEND_PER_TICK` data packets, counting a hit when the cap ends the burst.
+    fn burst(&mut self, udp: &UdpTx, now: u64, room: usize) {
+        let mut sent = 0;
+        while sent < MAX_SEND_PER_TICK && self.send_data(udp, now, room) {
+            sent += 1;
         }
+        let hit = u64::from(sent == MAX_SEND_PER_TICK);
+        self.tx.tele.burst_cap_hits = self.tx.tele.burst_cap_hits.saturating_add(hit);
+    }
+
+    /// Drains this connection's counters.
+    pub(in crate::peer::utp) fn take_telemetry(&mut self) -> UtpTelemetry {
+        std::mem::take(&mut self.tx.tele)
     }
 
     pub(in crate::peer::utp) fn tick(&mut self, udp: &UdpTx, now: u64, room: usize) -> Outcome {
@@ -49,11 +61,7 @@ impl Connection {
         if self.retransmit(udp, now, room) == Outcome::TimedOut {
             return Outcome::TimedOut;
         }
-        for _ in 0..MAX_SEND_PER_TICK {
-            if !self.send_data(udp, now, room) {
-                break;
-            }
-        }
+        self.burst(udp, now, room);
         if self.phase == Phase::Closing(None)
             && self.tx.bytes() == 0
             && self.send_new(udp, PacketKind::Fin, Bytes::new(), false, now, room)
@@ -100,6 +108,7 @@ impl Connection {
             return false;
         };
         let probe = payload.len() + HEADER_LEN > self.mtu.floor();
+        self.tx.tele.mtu_probes = self.tx.tele.mtu_probes.saturating_add(u64::from(probe));
         self.send_new(udp, PacketKind::Data, payload, probe, now, room)
     }
 
@@ -164,8 +173,10 @@ impl Connection {
             if probe {
                 self.mtu.failed(payload.len() + HEADER_LEN);
             } else if fast {
+                self.tx.tele.fast_resend = self.tx.tele.fast_resend.saturating_add(1);
                 self.congestion.loss(now);
             } else {
+                self.tx.tele.rto = self.tx.tele.rto.saturating_add(1);
                 timed_out = true;
             }
         }
@@ -192,6 +203,7 @@ impl Connection {
     ) -> bool {
         let sack = self.rx.sack();
         let sack = if kind == PacketKind::State && sack != [0; 4] {
+            self.tx.tele.sack = self.tx.tele.sack.saturating_add(1);
             sack.as_slice()
         } else {
             &[]

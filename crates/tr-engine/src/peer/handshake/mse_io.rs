@@ -8,11 +8,14 @@ use tr_codec::wire::{BT_PROTOCOL_HEADER, MSE_MAX_PAD_LEN};
 use tr_codec::{CodecError, InfoHash};
 
 use super::DH_KEY_LEN;
+use crate::peer::TransportKind;
 use crate::peer::handshake::bt::{BtHandshakeMachine, BtStep};
+use crate::peer::handshake::mse::RetryPlan;
 use crate::peer::handshake::{
     HandshakeCiphers, HandshakeCrypto, HandshakeError, HandshakeMediator, HandshakeOutcome,
 };
 use crate::seams::RngMode;
+use crate::stats::telemetry::Telemetry;
 
 /// Buffered reader/writer enforcing MSE padding caps (`usize <= 512` before any `u16` narrowing).
 pub struct MseIo<'a, S> {
@@ -206,5 +209,81 @@ impl<'a, S: AsyncRead + AsyncWrite + Unpin> MseIo<'a, S> {
                 }
             }
         }
+    }
+}
+
+/// Plain local MSE/fallback counters; the caller owns one and drains it into telemetry.
+#[derive(Default)]
+pub struct MseCounts {
+    plain: u64,
+    rc4: u64,
+    failed: u64,
+    utp_to_tcp: u64,
+    mse_to_plain: u64,
+}
+
+impl MseCounts {
+    pub fn record_crypto(&mut self, crypto: &HandshakeCrypto) {
+        let slot = match crypto {
+            HandshakeCrypto::Plaintext => &mut self.plain,
+            HandshakeCrypto::Rc4(_) => &mut self.rc4,
+        };
+        *slot = slot.saturating_add(1);
+    }
+
+    pub fn record_failure(&mut self) {
+        self.failed = self.failed.saturating_add(1);
+    }
+
+    /// Counts a planned reconnect by the transport of the attempt that just failed.
+    pub fn record_retry(&mut self, failed_on: TransportKind, plan: Option<RetryPlan>) {
+        let Some(plan) = plan else { return };
+        if failed_on == TransportKind::Utp {
+            self.utp_to_tcp = self.utp_to_tcp.saturating_add(1);
+        } else if matches!(plan, RetryPlan::RetryPlain { .. }) {
+            self.mse_to_plain = self.mse_to_plain.saturating_add(1);
+        }
+    }
+
+    pub fn drain_telemetry(&mut self, out: &mut Telemetry) {
+        let t = &mut out.transport;
+        t.mse_plain = t.mse_plain.saturating_add(self.plain);
+        t.mse_rc4 = t.mse_rc4.saturating_add(self.rc4);
+        t.mse_failed = t.mse_failed.saturating_add(self.failed);
+        t.utp_to_tcp_fallbacks = t.utp_to_tcp_fallbacks.saturating_add(self.utp_to_tcp);
+        t.mse_to_plain_fallbacks = t.mse_to_plain_fallbacks.saturating_add(self.mse_to_plain);
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod counts_tests {
+    use super::*;
+
+    #[test]
+    fn outcomes_and_fallbacks_accumulate_then_drain() -> Result<(), HandshakeError> {
+        let mut c = MseCounts::default();
+        c.record_crypto(&HandshakeCrypto::Plaintext);
+        let rc4 = Rc4::new_mse(&[7u8; 20])?;
+        let rc4b = Rc4::new_mse(&[8u8; 20])?;
+        c.record_crypto(&HandshakeCrypto::Rc4(Box::new(HandshakeCiphers {
+            read: rc4,
+            write: rc4b,
+        })));
+        c.record_failure();
+        let tcp = TransportKind::Tcp;
+        let plain = |transport| Some(RetryPlan::RetryPlain { transport });
+        c.record_retry(TransportKind::Utp, plain(tcp));
+        c.record_retry(tcp, plain(tcp));
+        c.record_retry(tcp, Some(RetryPlan::RetryMse { transport: tcp }));
+        c.record_retry(tcp, None);
+        let mut t = Telemetry::default();
+        c.drain_telemetry(&mut t);
+        let x = &t.transport;
+        assert_eq!((x.mse_plain, x.mse_rc4, x.mse_failed), (1, 1, 1));
+        assert_eq!((x.utp_to_tcp_fallbacks, x.mse_to_plain_fallbacks), (1, 1));
+        c.drain_telemetry(&mut t);
+        assert_eq!(t.transport.mse_rc4, 1);
+        Ok(())
     }
 }

@@ -10,6 +10,7 @@ pub mod ip_cache;
 pub mod proxy;
 mod proxy_socks;
 pub mod ssrf;
+pub mod telemetry;
 pub mod tls;
 mod udp_errors;
 pub mod udp_mux;

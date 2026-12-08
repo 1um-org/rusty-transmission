@@ -7,9 +7,41 @@ pub mod pkt;
 mod reorder;
 
 #[cfg(test)]
+mod utp_telemetry_tests;
+#[cfg(test)]
 mod utp_tests;
 
 pub use mux::Mux;
+
+/// Single-threaded transport counters; the integrator folds them into telemetry.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct UtpTelemetry {
+    pub rto: u64,
+    pub fast_resend: u64,
+    pub mtu_probes: u64,
+    pub sack: u64,
+    pub burst_cap_hits: u64,
+    pub rx_drops: u64,
+    /// Connections closed by a remote RST.
+    pub malformed_closes: u64,
+}
+
+impl UtpTelemetry {
+    pub fn merge(&mut self, o: &Self) {
+        let pairs = [
+            (&mut self.rto, o.rto),
+            (&mut self.fast_resend, o.fast_resend),
+            (&mut self.mtu_probes, o.mtu_probes),
+            (&mut self.sack, o.sack),
+            (&mut self.burst_cap_hits, o.burst_cap_hits),
+            (&mut self.rx_drops, o.rx_drops),
+            (&mut self.malformed_closes, o.malformed_closes),
+        ];
+        for (dst, n) in pairs {
+            *dst = dst.saturating_add(n);
+        }
+    }
+}
 
 use std::io;
 use std::net::SocketAddr;

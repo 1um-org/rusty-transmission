@@ -1,9 +1,12 @@
 //! Compact per-swarm bookkeeping: 14-byte source counters and a bounded IP strike/ban map.
 
 use std::collections::BTreeMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
-use crate::peer::PeerSource;
+use crate::discovery::blocklist::Blocklist;
+use crate::error::EngineError;
+use crate::net::FamilyPolicy;
+use crate::peer::{PeerAddr, PeerSource};
 
 pub const MAX_STRIKES: u8 = 5;
 pub const STRIKE_MAP_CAP: usize = 1024;
@@ -84,4 +87,25 @@ impl StrikeMap {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+}
+
+pub(super) fn has_ip(s: &super::SwarmState, ip: IpAddr) -> bool {
+    s.connected
+        .values()
+        .any(|c| c.addr.socket_addr().ip() == ip)
+}
+pub(super) fn addr_ok(addr: PeerAddr, policy: FamilyPolicy, bl: &Blocklist) -> bool {
+    policy.allows(addr.family()) && !bl.is_blocked(addr.socket_addr().ip())
+}
+
+pub fn validate_peer_addr(
+    addr: SocketAddr,
+    policy: FamilyPolicy,
+    bl: &Blocklist,
+) -> Result<PeerAddr, EngineError> {
+    let peer = PeerAddr::new(addr)?.require_family(policy)?;
+    if bl.is_blocked(peer.socket_addr().ip()) {
+        return Err(EngineError::PrivacyBlocked("peer IP blocked".into()));
+    }
+    Ok(peer)
 }
