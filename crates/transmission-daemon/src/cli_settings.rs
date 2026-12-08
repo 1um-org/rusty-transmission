@@ -36,6 +36,15 @@ impl Cli {
         env: impl IntoIterator<Item = (String, String)>,
         download_dir: &Path,
     ) -> Result<(Map<String, Value>, Vec<String>), CliError> {
+        self.merged_settings_dyn(file, &mut env.into_iter(), download_dir)
+    }
+
+    fn merged_settings_dyn(
+        &self,
+        file: Map<String, Value>,
+        env: &mut dyn Iterator<Item = (String, String)>,
+        download_dir: &Path,
+    ) -> Result<(Map<String, Value>, Vec<String>), CliError> {
         let schema = SettingsSchema::canonical();
         let mut warnings = Vec::new();
         let mut settings: Map<_, _> = schema
@@ -159,9 +168,8 @@ pub fn apply_environment(
             settings.remove(&key.replace('_', "-"));
             settings.insert(key.to_owned(), value);
         } else if name.to_ascii_uppercase().starts_with(OVERRIDE_PREFIX) {
-            warnings.push(format!(
-                "Ignoring mixed-case setting environment name {name:?}"
-            ));
+            let msg = format!("Ignoring mixed-case setting environment name {name:?}");
+            warnings.push(msg);
         }
     }
     Ok(warnings)
@@ -195,17 +203,14 @@ fn read_settings_file(file: fs::File) -> Result<Map<String, Value>, CliError> {
     let mut bytes = Vec::new();
     file.take(MAX_SETTINGS_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_SETTINGS_BYTES {
-        return Err(CodecError::TooLarge {
-            max: MAX_SETTINGS_BYTES,
-        }
-        .into());
+    let max = MAX_SETTINGS_BYTES;
+    if bytes.len() > max {
+        return Err(CodecError::TooLarge { max }.into());
     }
-    Ok(if bytes.is_empty() {
-        Map::new()
-    } else {
-        parse_settings(&bytes)?
-    })
+    if bytes.is_empty() {
+        return Ok(Map::new());
+    }
+    Ok(parse_settings(&bytes)?)
 }
 
 fn check_numeric(key: &str, ty: SettingType, value: &mut Value) -> Result<(), CliError> {

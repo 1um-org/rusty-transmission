@@ -33,6 +33,7 @@ use crate::error::EngineError;
 use crate::log::{LogEntry, LogRing};
 use crate::seams::{EngineSeams, PrivacyProfile, StorageRoots};
 use crate::spawner::ReactorTasks;
+use crate::stats::telemetry::RpcTelemetrySnapshot;
 use crate::view::{
     TorrentGetIds, TorrentGetMode, TorrentGetPage, TorrentGetReq, TorrentGetResult, ViewCursor,
 };
@@ -118,6 +119,7 @@ pub enum EngineCommand {
     SessionGet(Option<Vec<String>>, Reply<Value>),
     SessionSet(Value, Reply<Value>),
     SessionStats(Reply<Value>),
+    TelemetryJson(Box<RpcTelemetrySnapshot>, Reply<String>),
     GroupGet(Option<Vec<String>>, Reply<Value>),
     GroupSet(Value, Reply<Value>),
     BlocklistUpdate(Reply<Value>),
@@ -168,6 +170,11 @@ impl EngineHandle {
                 return Ok(result);
             }
         }
+    }
+
+    pub async fn telemetry_json(&self, rpc: RpcTelemetrySnapshot) -> Result<String, EngineError> {
+        self.call(|reply| EngineCommand::TelemetryJson(Box::new(rpc), reply))
+            .await
     }
 
     forward_commands! {

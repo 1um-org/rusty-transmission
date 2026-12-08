@@ -78,12 +78,13 @@ impl TorrentView<'_> {
         let limits = self.entry.limits(self.limit_defaults);
         let value = |field: &str| self.field(field, &progress, limits, now);
         match format {
-            TorrentGetFormat::Object => Value::Object(
-                fields
-                    .iter()
-                    .map(|&field| (field.to_owned(), value(field)))
-                    .collect(),
-            ),
+            TorrentGetFormat::Object => {
+                let mut map = tr_codec::json::Map::new();
+                for &field in fields {
+                    map.insert(field.to_owned(), value(field));
+                }
+                Value::Object(map)
+            }
             TorrentGetFormat::Table => {
                 Value::Array(fields.iter().map(|&field| value(field)).collect())
             }

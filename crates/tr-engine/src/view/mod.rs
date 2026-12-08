@@ -254,12 +254,16 @@ pub fn torrent_get_page(
 }
 
 fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
-    Value::Object(
-        fields
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
-            .collect(),
-    )
+    object_from(&mut fields.into_iter())
+}
+
+/// Non-generic insert loop so `BTreeMap::from_iter`'s sort is not instantiated.
+pub(crate) fn object_from(fields: &mut dyn Iterator<Item = (&str, Value)>) -> Value {
+    let mut map = tr_codec::json::Map::new();
+    for (key, value) in fields {
+        map.insert(key.to_owned(), value);
+    }
+    Value::Object(map)
 }
 
 fn strings<'a>(values: impl IntoIterator<Item = &'a str>) -> Value {

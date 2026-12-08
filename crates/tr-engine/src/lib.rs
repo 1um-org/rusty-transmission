@@ -45,4 +45,5 @@ pub use seams::{
 pub use session::{
     CloseReport, Engine, EngineConfig, EngineEvent, EngineHandle, EngineHandleError, TorrentAction,
 };
+pub use stats::telemetry::{RpcTelemetrySnapshot, bucket_ms};
 pub use view::{TorrentGetFormat, TorrentGetId, TorrentGetIds, TorrentGetReq, TorrentGetResult};

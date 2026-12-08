@@ -96,10 +96,9 @@ fn err_to_tr5(top: &mut Map<String, Value>) {
     if let Some(a) = args.filter(|v| v.as_object().is_some_and(|m| !m.is_empty())) {
         data.insert("result".into(), a);
     }
-    let mut err = Map::from_iter([
-        ("code".into(), i64::from(code).into()),
-        ("message".into(), errmsg.into()),
-    ]);
+    let mut err = Map::new();
+    err.insert("code".into(), i64::from(code).into());
+    err.insert("message".into(), errmsg.into());
     if !data.is_empty() {
         err.insert("data".into(), data.into());
     }

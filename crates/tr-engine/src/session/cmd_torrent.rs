@@ -293,5 +293,5 @@ pub(super) fn read_metainfo_path(cfg: &EngineConfig, path: &Path) -> Result<Vec<
 }
 
 fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
-    Value::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    crate::view::object_from(&mut fields.into_iter())
 }

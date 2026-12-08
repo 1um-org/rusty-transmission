@@ -166,7 +166,7 @@ pub fn normalize_setting_value(key: &str, value: &mut Value) {
 }
 
 fn parse_typed_json(key: &'static str, ty: SettingType, raw: &str) -> Result<Value, CodecError> {
-    let mut val = match serde_json::from_str::<Value>(raw) {
+    let mut val = match serde_json::from_slice::<Value>(raw.as_bytes()) {
         Ok(v) => v,
         Err(_) => Value::String(raw.to_owned()),
     };

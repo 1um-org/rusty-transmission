@@ -72,14 +72,10 @@ impl SessionActor {
             EngineCommand::SessionSet(args, reply) => self.prepare_settings(args, reply),
             EngineCommand::SessionStats(reply) => respond(reply, Ok(self.session_stats())),
             EngineCommand::GroupGet(names, reply) => {
-                let groups = self
-                    .inbox
-                    .state
-                    .bandwidth
-                    .groups()
-                    .iter()
-                    .map(|group| (group.name().to_owned(), group.settings()))
-                    .collect::<BTreeMap<_, _>>();
+                let mut groups = BTreeMap::new();
+                for group in self.inbox.state.bandwidth.groups() {
+                    groups.insert(group.name().to_owned(), group.settings());
+                }
                 let _ = reply.send(Ok(group_get(&groups, names.as_deref())));
             }
             EngineCommand::GroupSet(args, reply) => respond(reply, self.group_set(&args)),
@@ -104,18 +100,19 @@ impl SessionActor {
                     let _ = reply.send(Err(error));
                 }
             }
+            EngineCommand::TelemetryJson(rpc, reply) => {
+                let (clock, profile) = (&self.inbox.seams.clock, self.inbox.config.profile);
+                let up = self.inbox.state.stats.current(clock).seconds_active;
+                let json = crate::stats::empty_telemetry_json(profile, up, clock, &rpc);
+                respond(reply, Ok(json))
+            }
             EngineCommand::DrainLog(reply) => respond(reply, Ok(self.log.drain())),
         }
     }
 }
 
 pub(super) fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
-    Value::Object(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
-            .collect(),
-    )
+    crate::view::object_from(&mut entries.into_iter())
 }
 
 pub(super) fn invalid(reason: &str) -> EngineError {

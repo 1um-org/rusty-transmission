@@ -262,7 +262,15 @@ pub(super) fn write_journal(ctx: &MoveCtx<'_>, journal: &MoveJournal) -> Result<
 }
 
 fn json_obj<const N: usize>(items: [(&str, Value); N]) -> Value {
-    Value::Object(items.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    json_obj_from(&mut items.into_iter())
+}
+
+fn json_obj_from(items: &mut dyn Iterator<Item = (&str, Value)>) -> Value {
+    let mut map = tr_codec::json::Map::new();
+    for (k, v) in items {
+        map.insert(k.to_owned(), v);
+    }
+    Value::Object(map)
 }
 
 fn path_str(path: &Path) -> Result<&str, EngineError> {
