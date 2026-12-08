@@ -89,16 +89,23 @@ impl StartupState {
             return Ok(false);
         }
         if magnet.is_none() && is_legacy {
-            let replace =
+            let state =
                 match read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE) {
-                    Ok(None) => true,
-                    Ok(Some(raw)) => parse_stored(&raw, false).is_err(),
-                    Err(_) => false,
+                    Ok(Some(raw))
+                        if parse_stored(&raw, false)
+                            .is_ok_and(|(m, _)| m.and_then(|m| m.info_hash) == Some(hash)) =>
+                    {
+                        Some(false)
+                    }
+                    Ok(_) | Err(EngineError::Codec(CodecError::TooLarge { .. })) => Some(true),
+                    Err(_) => None,
                 };
-            if replace {
-                write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+            if let Some(replace) = state {
+                if replace {
+                    write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+                }
+                unlink_sync(&self.dirs.torrents, path);
             }
-            unlink_sync(&self.dirs.torrents, path);
         }
         let m_name = meta.as_ref().map(|m| m.name.as_str());
         let name = m_name.or_else(|| magnet.as_ref().map(|m| m.name.as_str()));

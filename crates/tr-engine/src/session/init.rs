@@ -270,6 +270,15 @@ pub fn read_optional(
     profile: PrivacyProfile,
     cap: usize,
 ) -> Result<Option<Vec<u8>>, EngineError> {
+    read_optional_path(dir, path.as_ref(), profile, cap)
+}
+
+fn read_optional_path(
+    dir: &ConfinedDir,
+    path: &Path,
+    profile: PrivacyProfile,
+    cap: usize,
+) -> Result<Option<Vec<u8>>, EngineError> {
     let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
     let (file, _) = match dir.open_file(path, opts, profile) {
         Ok(file) => file,
@@ -283,8 +292,7 @@ pub fn read_optional(
         return Err(CodecError::TooLarge { max: cap }.into());
     }
     let mut bytes = Vec::new();
-    file.take((cap as u64).saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    file.take(cap as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > cap {
         return Err(CodecError::TooLarge { max: cap }.into());
     }

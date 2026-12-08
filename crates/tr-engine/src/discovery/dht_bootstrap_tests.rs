@@ -282,6 +282,18 @@ async fn unreachable_resolved_seed_triggers_periodic_dns_refresh() -> TestResult
     tokio::time::advance(Duration::from_secs(60)).await;
     let (d4, m4) = wait_pkt(&mut h.sent).await?;
     assert_ping(d4, &m4, v4(6881));
-    assert!(h.handle.dns_lookups().await >= 2);
+    let before_fail = h.handle.dns_lookups().await;
+    assert!(before_fail >= 2);
+    // Failed DNS refresh must preserve last usable dns_seeds for subsequent maintenance ticks.
+    h.handle.set_bootstrap_host("\0bad".into()).await;
+    h.clock.advance(Duration::from_secs(301));
+    tokio::time::advance(Duration::from_secs(301)).await;
+    let _ = wait_pkt(&mut h.sent).await?;
+    while h.sent.try_recv().is_ok() {}
+    assert!(h.handle.dns_lookups().await > before_fail);
+    h.clock.advance(Duration::from_secs(60));
+    tokio::time::advance(Duration::from_secs(60)).await;
+    let (d5, m5) = wait_pkt(&mut h.sent).await?;
+    assert_ping(d5, &m5, v4(6881));
     shutdown_dht(h).await
 }

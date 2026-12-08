@@ -258,4 +258,18 @@ mod tests {
         assert_eq!(torrent_sync_backoff(4), Duration::from_secs(60));
         assert_eq!(torrent_sync_backoff(99), Duration::from_secs(60));
     }
+
+    #[test]
+    fn agy01_reset_lpd_clears_lpd_due() {
+        let (mut local, h) = (
+            crate::session::actor::actor_local::LocalDiscovery::default(),
+            InfoHash::from_bytes([7; 20]),
+        );
+        local.lpd_due.insert(h, 999);
+        local.remove_lpd_due(&h);
+        assert!(local.lpd_due.is_empty());
+        local.lpd_due.insert(h, 999);
+        local.reset_lpd();
+        assert!(local.lpd_due.is_empty());
+    }
 }

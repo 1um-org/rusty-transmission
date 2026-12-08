@@ -208,8 +208,9 @@ impl SessionActor {
                 .await
                 .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))?
                 .map_err(|err| (err, None))?;
+                let hs_deadline = Instant::now() + HANDSHAKE_TIMEOUT;
                 context
-                    .run_planned(transport, attempt, None, plain_override, deadline)
+                    .run_planned(transport, attempt, None, plain_override, hs_deadline)
                     .await
             };
             let (result, retry) = tokio::select! {

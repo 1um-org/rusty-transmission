@@ -221,17 +221,19 @@ mod tests {
         }
     }
 
-    async fn accept_proxy(ln: &TcpListener, reply_ok: bool) -> io::Result<TcpStream> {
+    async fn accept_connect(ln: &TcpListener) -> io::Result<TcpStream> {
         let (mut s, mut req) = (ln.accept().await?.0, Vec::new());
         while !req.ends_with(b"\r\n\r\n") && req.len() < 4096 {
             req.push(s.read_u8().await?);
         }
-        if reply_ok {
-            s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
-            let mut head = [0u8; 20];
-            s.read_exact(&mut head).await?;
-            assert!(head != BT_PROTOCOL_HEADER);
-        }
+        Ok(s)
+    }
+
+    async fn finish_proxy(mut s: TcpStream) -> io::Result<TcpStream> {
+        s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
+        let mut head = [0u8; 20];
+        s.read_exact(&mut head).await?;
+        assert!(head != BT_PROTOCOL_HEADER);
         Ok(s)
     }
 
@@ -250,25 +252,37 @@ mod tests {
             transport: TransportKind::Tcp,
         };
         let is_to = |d: &DialDone| matches!(&d.result, Err(EngineError::Io(e)) if e.kind() == io::ErrorKind::TimedOut);
-        for (enc, ok, want) in [
-            ("preferred", true, Some(plain)),
-            ("required", true, None),
-            ("preferred", false, None),
+        for (enc, ok, delay, min_secs, want) in [
+            ("preferred", true, Duration::from_secs(25), 55, Some(plain)),
+            ("required", true, Duration::ZERO, 30, None),
+            ("preferred", false, Duration::ZERO, 30, None),
         ] {
             let raw = &mut actor.inbox.config.raw_settings;
             raw.as_object_mut()
                 .ok_or("obj")?
                 .insert("encryption".into(), Value::from(enc));
+            let t0 = tokio::time::Instant::now();
             assert!(actor.dial_tcp(peer, hash)?);
-            let _held = drive_paused(accept_proxy(&ln, ok)).await?;
+            let s = drive_paused(accept_connect(&ln)).await?;
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
+            let _held = if ok {
+                drive_paused(finish_proxy(s)).await?
+            } else {
+                s
+            };
             let ev = actor.work.completed.recv().await;
             actor.work.pending = actor.work.pending.saturating_sub(1);
             let Some(Completion::Dial(done)) = ev else {
                 return Err("expected Dial".into());
             };
             assert!(
-                is_to(&done) && done.retry.map(|r| r.plan) == want,
-                "{enc}/{ok}"
+                t0.elapsed() >= Duration::from_secs(min_secs)
+                    && is_to(&done)
+                    && done.retry.map(|r| r.plan) == want,
+                "{enc}/{ok}/{:?}",
+                t0.elapsed()
             );
             actor.network.dial.in_flight_proxy.remove(&done.target);
         }

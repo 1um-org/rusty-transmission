@@ -54,9 +54,6 @@ impl SessionActor {
         let mut run_toggles = change.network_flags_changed
             && keys.iter().any(|k| flag(cfg, k) != flag(&change.raw, k));
         let profile = self.inbox.config.profile;
-        if change.rebind {
-            self.network.local.rebind_retry = None;
-        }
         let rebind = change.rebind || self.network.port.is_none();
         if rebind && !self.same_listener_binding(&change.raw) {
             let same_binds = self.parse_binding(&change.raw).is_some_and(|(s, _)| s);
@@ -71,6 +68,9 @@ impl SessionActor {
         }
         if run_toggles {
             self.apply_discovery_toggles(&change.raw)?;
+        }
+        if change.rebind {
+            self.network.local.rebind_retry = None;
         }
         if change.network_flags_changed {
             self.network.manager.global_limit = super::actor_network::global_limit(&change.raw);

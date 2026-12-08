@@ -127,7 +127,9 @@ fn check_regular_ro(stat: &FileStat, links: bool, path: &Path) -> Result<(), Eng
 
 impl ConfinedDir {
     pub fn open_root(path: impl AsRef<Path>, profile: PrivacyProfile) -> Result<Self, EngineError> {
-        let path = path.as_ref();
+        Self::open_root_path(path.as_ref(), profile)
+    }
+    fn open_root_path(path: &Path, profile: PrivacyProfile) -> Result<Self, EngineError> {
         if path.as_os_str().as_encoded_bytes().contains(&0) {
             return Err(EngineError::PathEscape(path.to_path_buf()));
         }
@@ -145,7 +147,7 @@ impl ConfinedDir {
         for component in path.components() {
             match component {
                 Component::RootDir | Component::CurDir => {}
-                Component::Normal(name) => dir = dir.open_subdir(name, profile)?,
+                Component::Normal(name) => dir = dir.open_subdir_path(Path::new(name), profile)?,
                 _ => return Err(EngineError::PathEscape(path.into())),
             }
         }
@@ -153,7 +155,9 @@ impl ConfinedDir {
     }
 
     pub fn open_subdir(&self, seg: impl AsRef<Path>, profile: PrivacyProfile) -> Res<Self> {
-        let seg = seg.as_ref();
+        self.open_subdir_path(seg.as_ref(), profile)
+    }
+    fn open_subdir_path(&self, seg: &Path, profile: PrivacyProfile) -> Res<Self> {
         let name = single_component(seg)?;
         openat(self, name, dir_flags(profile), Mode::empty())
             .map(Self)
@@ -161,13 +165,16 @@ impl ConfinedDir {
     }
 
     pub fn create_subdir_all(&self, rel: impl AsRef<Path>, profile: PrivacyProfile) -> Res<Self> {
+        self.create_subdir_all_path(rel.as_ref(), profile)
+    }
+    fn create_subdir_all_path(&self, rel: &Path, profile: PrivacyProfile) -> Res<Self> {
         let mut dir = self.try_clone()?;
-        for segment in path_segments(rel.as_ref())? {
+        for segment in path_segments(rel)? {
             match mkdirat(&dir, segment, Mode::from_bits_truncate(0o777)) {
                 Ok(()) | Err(Errno::EEXIST) => {}
                 Err(err) => return Err(io_error(err)),
             }
-            dir = dir.open_subdir(segment, profile)?;
+            dir = dir.open_subdir_path(Path::new(segment), profile)?;
         }
         Ok(dir)
     }
@@ -178,13 +185,20 @@ impl ConfinedDir {
         opts: FileOpenOptions,
         profile: PrivacyProfile,
     ) -> Result<(File, FileIdentity), EngineError> {
-        let rel = rel.as_ref();
+        self.open_file_path(rel.as_ref(), opts, profile)
+    }
+    fn open_file_path(
+        &self,
+        rel: &Path,
+        opts: FileOpenOptions,
+        profile: PrivacyProfile,
+    ) -> Result<(File, FileIdentity), EngineError> {
         let segments = path_segments(rel)?;
         let esc = || EngineError::PathEscape(rel.into());
         let (name, parents) = segments.split_last().ok_or_else(esc)?;
         let mut dir = self.try_clone()?;
         for parent in parents {
-            dir = dir.open_subdir(parent, profile)?;
+            dir = dir.open_subdir_path(Path::new(parent), profile)?;
         }
         let truncate = opts.flags.contains(OFlag::O_TRUNC);
         let wr = OFlag::O_WRONLY | OFlag::O_RDWR | OFlag::O_CREAT | OFlag::O_TRUNC;

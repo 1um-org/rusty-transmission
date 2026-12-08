@@ -248,12 +248,27 @@ mod boot_hardening_tests {
     }
     #[test]
     fn corrupt_canonical_torrent_is_replaced_by_legacy_migration() -> Res {
+        use std::os::unix::fs::PermissionsExt as _;
         let (bytes, hash) = mk_torrent("pack", 5, None)?;
         let (_t, cfg, canonical, _, legacy) =
             legacy_setup("f13", hash, b"not-a-valid-bencode-torrent", &bytes)?;
         let _ = boot_one(&cfg, true)?;
         assert!(fs::read(&canonical)? == bytes && !legacy.exists());
         let _ = boot_one(&cfg, true)?;
+        // Oversized (> MAX_STATE_FILE) canonical is replaced from valid legacy and survives reboot.
+        fs::File::create(&canonical)?.set_len(32 * 1024 * 1024 + 1)?;
+        fs::write(&legacy, &bytes)?;
+        let _ = boot_one(&cfg, true)?;
+        assert!(fs::read(&canonical)? == bytes && !legacy.exists());
+        let _ = boot_one(&cfg, true)?;
+        // Unreadable (I/O error) canonical retains legacy without overwriting so reboot restores it.
+        fs::write(&legacy, &bytes)?;
+        fs::set_permissions(&canonical, fs::Permissions::from_mode(0o000))?;
+        let r1 = boot_one(&cfg, true);
+        let kept = legacy.exists();
+        let r2 = boot_one(&cfg, true);
+        fs::set_permissions(&canonical, fs::Permissions::from_mode(0o644))?;
+        assert!(r1.is_ok() && kept && r2.is_ok());
         Ok(())
     }
     #[test]

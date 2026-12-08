@@ -239,6 +239,7 @@ impl TorrentCommands<'_> {
                         .map_err(command_error)?;
                     let hash = entry.torrent.info_hash;
                     st.preserve_resume.remove(&hash);
+                    st.unreadable_resume.remove(&hash);
                     st.magnets.remove(&hash);
                     st.bandwidth.remove_torrent(backup.id.into());
                     commands.discovery.announcer.remove(hash);

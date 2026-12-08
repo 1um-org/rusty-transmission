@@ -37,6 +37,8 @@ enum DhtCmd {
     ShutdownSave(oneshot::Sender<Option<Vec<u8>>>),
     #[cfg(test)]
     DnsLookups(oneshot::Sender<u64>),
+    #[cfg(test)]
+    SetBootstrapHost(String),
 }
 
 #[derive(Clone)]
@@ -143,6 +145,10 @@ impl DhtHandle {
         let _ = self.0.send(DhtCmd::DnsLookups(tx)).await;
         rx.await.unwrap_or_default()
     }
+    #[cfg(test)]
+    pub(super) async fn set_bootstrap_host(&self, host: String) {
+        let _ = self.0.send(DhtCmd::SetBootstrapHost(host)).await;
+    }
 }
 
 impl DhtConfig {
@@ -182,6 +188,7 @@ impl Actor {
         mut pending_dns: DnsQueue,
     ) {
         let mut bootstrapped = 0usize;
+        let mut refresh_seeds = Vec::new();
         let mut next_bootstrap = Instant::now() + Duration::from_millis(100);
         let mut requests = tokio::time::interval(Duration::from_secs(1));
         requests.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -206,6 +213,8 @@ impl Actor {
                         }
                         #[cfg(test)]
                         Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }
+                        #[cfg(test)]
+                        Some(DhtCmd::SetBootstrapHost(host)) => self.bootstrap_hosts = vec![(host, 6881)],
                         None => break,
                     }
                 }
@@ -213,8 +222,11 @@ impl Actor {
                     self.dns.pump();
                     let was_empty = bootstrap.is_empty();
                     if let Some(Ok(addrs)) = resolved {
-                        let (seeds, krpc) = (&mut self.dns_seeds, &self.krpc);
-                        record_dns_seeds(addrs, seeds, &mut bootstrap, &|a| krpc.allows(a));
+                        let krpc = &self.krpc;
+                        record_dns_seeds(addrs, &mut refresh_seeds, &mut bootstrap, &|a| krpc.allows(a));
+                    }
+                    if pending_dns.is_empty() && !refresh_seeds.is_empty() {
+                        self.dns_seeds = std::mem::take(&mut refresh_seeds);
                     }
                     if was_empty && !bootstrap.is_empty() {
                         (bootstrapped, next_bootstrap) = (0, Instant::now());
@@ -253,7 +265,7 @@ impl Actor {
                                 Instant::now().saturating_duration_since(at) >= DNS_REFRESH_INTERVAL
                             });
                         if dns_due {
-                            self.dns_seeds.clear();
+                            refresh_seeds.clear();
                             let queued = dht_persist::queue_dns_hosts(
                                 &mut self.dns,
                                 &self.bootstrap_hosts,

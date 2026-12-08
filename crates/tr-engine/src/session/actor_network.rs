@@ -44,7 +44,7 @@ pub(super) struct HttpInFlight {
     pub(super) webseed: usize,
     pub(super) metainfo: usize,
     pub(super) other: usize,
-    pub(super) tls_err_until: Option<std::time::Instant>,
+    pub(super) tls_cooldown: crate::net::tls::TlsCooldown,
 }
 
 pub(super) struct HandshakeReady {

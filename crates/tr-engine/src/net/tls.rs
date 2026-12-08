@@ -4,11 +4,14 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use rustls::{ClientConfig, RootCertStore};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, ServerName};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
@@ -112,11 +115,55 @@ impl SharedTlsConfig {
     }
 }
 
+pub const TLS_ERR_COOLDOWN: Duration = Duration::from_secs(60);
+
+pub fn tls_cooldown_error() -> EngineError {
+    io::Error::other("TLS config unavailable (cooldown)").into()
+}
+
+#[derive(Debug, Clone)]
+pub struct TlsCooldown {
+    origin: Instant,
+    until_ms: Arc<AtomicU64>,
+}
+
+impl Default for TlsCooldown {
+    fn default() -> Self {
+        Self {
+            origin: Instant::now(),
+            until_ms: Arc::new(AtomicU64::new(0)),
+        }
+    }
+}
+
+impl TlsCooldown {
+    pub fn is_active(&self) -> bool {
+        self.is_active_at(Instant::now())
+    }
+    pub fn is_active_at(&self, now: Instant) -> bool {
+        let until = self.until_ms.load(Ordering::Acquire);
+        until != 0 && now.saturating_duration_since(self.origin).as_millis() < u128::from(until)
+    }
+    pub fn arm(&self, duration: Duration) {
+        self.arm_at(Instant::now(), duration);
+    }
+    pub fn arm_at(&self, now: Instant, duration: Duration) {
+        let ms = now
+            .saturating_duration_since(self.origin)
+            .saturating_add(duration)
+            .as_millis();
+        let val = u64::try_from(ms).unwrap_or(u64::MAX).max(1);
+        self.until_ms.store(val, Ordering::Release);
+    }
+    pub fn clear(&self) {
+        self.until_ms.store(0, Ordering::Release);
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct LazyTls {
     pub config: Option<SharedTlsConfig>,
-    pub cooled_down: bool,
-    pub failed: bool,
+    pub cooldown: Option<TlsCooldown>,
 }
 
 impl LazyTls {
@@ -126,13 +173,20 @@ impl LazyTls {
         env: &EnvMode,
     ) -> Result<&SharedTlsConfig, EngineError> {
         if self.config.is_none() {
-            if self.cooled_down {
-                return Err(io::Error::other("TLS config unavailable (cooldown)").into());
+            if self.cooldown.as_ref().is_some_and(TlsCooldown::is_active) {
+                return Err(tls_cooldown_error());
             }
             match SharedTlsConfig::load_via_pool(pool, env.clone()).await {
-                Ok(cfg) => self.config = Some(cfg),
+                Ok(cfg) => {
+                    if let Some(cd) = &self.cooldown {
+                        cd.clear();
+                    }
+                    self.config = Some(cfg);
+                }
                 Err(err) => {
-                    self.failed = true;
+                    if let Some(cd) = &self.cooldown {
+                        cd.arm(TLS_ERR_COOLDOWN);
+                    }
                     return Err(err);
                 }
             }
@@ -164,12 +218,10 @@ pub(super) fn load_roots(path: &Path) -> Result<RootCertStore, EngineError> {
         match certificate {
             Ok(certificate) => parsed.push(certificate),
             Err(rustls_pki_types::pem::Error::Io(error)) => return Err(error.into()),
-            Err(error) => {
-                log::warn!(
-                    "Skipping malformed PEM block in {}: {error}",
-                    path.display()
-                );
-            }
+            Err(error) => log::warn!(
+                "Skipping malformed PEM block in {}: {error}",
+                path.display()
+            ),
         }
     }
     let (added, ignored) = store.add_parsable_certificates(parsed);

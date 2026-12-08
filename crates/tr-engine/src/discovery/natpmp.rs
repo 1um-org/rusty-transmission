@@ -40,7 +40,7 @@ pub fn parse_proc_net_route(table: &str) -> Option<Gateway> {
     };
     if ["tun", "wg", "ppp"]
         .iter()
-        .any(|prefix| interface.starts_with(prefix))
+        .any(|p| interface.starts_with(p))
         || address.is_unspecified()
         || address.is_multicast()
         || address.is_broadcast()
@@ -100,8 +100,8 @@ pub struct NatMapping {
 }
 
 pub struct NatPmpClient {
-    socket: UdpSocket,
-    timeout: Duration,
+    pub(super) socket: UdpSocket,
+    pub(super) timeout: Duration,
 }
 
 impl NatPmpClient {
@@ -231,9 +231,13 @@ pub fn decode_natpmp_map(
     if opcode != transport.codes().0 | 0x80 || internal != u16::from_be_bytes([i0, i1]) {
         return Err(protocol_error("unexpected NAT-PMP mapping response"));
     }
+    let (external_port, lifetime) = (
+        u16::from_be_bytes([e0, e1]),
+        u32::from_be_bytes([a, b, c, d]),
+    );
     Ok(NatMapping {
-        external_port: u16::from_be_bytes([e0, e1]),
-        lifetime: u32::from_be_bytes([a, b, c, d]),
+        external_port,
+        lifetime,
     })
 }
 
@@ -259,9 +263,7 @@ pub fn encode_pcp_map(
 
 fn packet<const N: usize>(payload: impl IntoIterator<Item = u8>) -> [u8; N] {
     let mut packet = [0; N];
-    for (slot, byte) in packet.iter_mut().zip(payload) {
-        *slot = byte;
-    }
+    packet.iter_mut().zip(payload).for_each(|(s, b)| *s = b);
     packet
 }
 
@@ -271,8 +273,8 @@ pub fn decode_pcp_map(
     internal: u16,
     nonce: [u8; 12],
 ) -> Result<NatMapping, EngineError> {
-    let room = bytes.len() >= 60 && bytes.len().is_multiple_of(4);
-    if !room
+    if bytes.len() < 60
+        || !bytes.len().is_multiple_of(4)
         || bytes.get(..4) != Some(&[2, 0x81, 0, 0])
         || bytes.get(24..36) != Some(nonce.as_slice())
         || bytes.get(36) != Some(&transport.codes().1)
@@ -280,17 +282,15 @@ pub fn decode_pcp_map(
     {
         return Err(protocol_error("invalid or refused PCP mapping response"));
     }
-    let [a, b, c, d] = bytes
-        .get(4..8)
-        .and_then(|v| v.try_into().ok())
-        .ok_or_else(|| protocol_error("missing PCP lifetime"))?;
-    let [e0, e1] = bytes
-        .get(42..44)
-        .and_then(|v| v.try_into().ok())
-        .ok_or_else(|| protocol_error("missing PCP external port"))?;
+    let life = bytes.get(4..8).and_then(|v| <[u8; 4]>::try_from(v).ok());
+    let ext = bytes.get(42..44).and_then(|v| <[u8; 2]>::try_from(v).ok());
+    let (Some(life), Some(ext)) = (life, ext) else {
+        return Err(protocol_error("missing PCP lifetime or external port"));
+    };
+    let (external_port, lifetime) = (u16::from_be_bytes(ext), u32::from_be_bytes(life));
     Ok(NatMapping {
-        external_port: u16::from_be_bytes([e0, e1]),
-        lifetime: u32::from_be_bytes([a, b, c, d]),
+        external_port,
+        lifetime,
     })
 }
 

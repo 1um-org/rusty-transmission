@@ -59,13 +59,11 @@ fn boot_one<'a>(
 }
 
 fn boot(fx: &Fixture) -> TestResult<StartupState> {
-    let (cfg, seams) = (
-        fx.config("")?,
-        EngineSeams {
-            env: EnvMode::Fixed(Default::default()),
-            ..EngineSeams::default()
-        },
-    );
+    let cfg = fx.config("")?;
+    let seams = EngineSeams {
+        env: EnvMode::Fixed(Default::default()),
+        ..EngineSeams::default()
+    };
     let mut state = StartupState::load(&cfg, &seams)?;
     let _ = state.load_torrents(&cfg, &seams, false)?;
     Ok(state)
@@ -95,14 +93,10 @@ async fn wait_verify(h: &EngineHandle) -> TestResult<(u64, String, f64)> {
         let rows = h.torrent_get(req).await?.torrents;
         let v = rows.as_array().and_then(|r| r.first()).ok_or("row")?;
         let st = v.get("status").and_then(Value::as_u64).ok_or("status")?;
-        if st != 1 && st != 2 {
-            let err = v
-                .get("error_string")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
+        if st == 0 {
+            let err = v.get("error_string").and_then(Value::as_str).unwrap_or("");
             let pct = v.get("percent_done").and_then(Value::as_f64).unwrap_or(0.0);
-            return Ok((st, err, pct));
+            return Ok((st, err.to_owned(), pct));
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
@@ -264,5 +258,43 @@ async fn recovered_no_data_torrent_resumes_persisting_state() -> TestResult {
     let dec = resume::decode(&saved, Some(shape))?;
     assert_eq!(dec.labels, vec!["recovered"]);
     assert!(dec.pieces.as_ref().is_some_and(|p| p.test(0)));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn removing_unreadable_resume_torrent_clears_stale_marker_on_readd() -> TestResult {
+    let fx = Fixture::new("unreadable-rm")?;
+    let built = solo(&fx, 1, 9)?;
+    write_resume(&fx, &built, &ResumeData::default())?;
+    fs::set_permissions(built.resume_path(&fx), fs::Permissions::from_mode(0o000))?;
+    let engine = start(&fx, "").await?;
+    let h = engine.handle();
+    assert_eq!(h.load_torrents(false).await?, 1);
+    let _ = h
+        .torrent_remove(tr_codec::json::parse(br#"{"ids":[1]}"#)?)
+        .await?;
+    built.write_payload(&fx, "")?;
+    let src = fx.root.join("readd.torrent");
+    fs::write(&src, &built.bytes)?;
+    let add = format!(
+        r#"{{"filename":{:?},"paused":true}}"#,
+        src.to_string_lossy()
+    );
+    let _ = h
+        .torrent_add(tr_codec::json::parse(add.as_bytes())?)
+        .await?;
+    for (act, want_err) in [
+        (TorrentAction::Verify, ""),
+        (TorrentAction::Start, "No data found!"),
+        (TorrentAction::Verify, "No data found!"),
+    ] {
+        if act == TorrentAction::Start {
+            fs::remove_file(fx.download.join("solo"))?;
+        }
+        h.torrent_action(TorrentGetIds::All, act).await?;
+        let (st, err, pct) = wait_verify(&h).await?;
+        assert!((st, err.as_str()) == (0, want_err) && (pct - 1.0).abs() < f64::EPSILON);
+    }
+    assert!(!engine.close(Duration::from_secs(8)).await.0.timed_out);
     Ok(())
 }

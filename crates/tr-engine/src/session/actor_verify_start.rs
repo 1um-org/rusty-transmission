@@ -102,11 +102,12 @@ impl SessionActor {
                     file_pieces: layout.file_pieces,
                     piece_hashes: hashes,
                 };
+                let skip_physical = !any_found;
                 let w = |i: usize| wanted.get(i).copied().unwrap_or(false);
-                let bad = target.missing_wanted_empty_pieces(w);
+                let bad = target.missing_wanted_empty_pieces_checked(skip_physical, w);
                 let work = Box::new(VerifyWork {
                     target,
-                    cursor: VerifyCursor::with_bad_pieces(bad),
+                    cursor: VerifyCursor::with_bad_pieces(bad).with_skip_physical(skip_physical),
                     files: OpenFiles::new(),
                     buf: vec![0; VERIFY_SPAN_SIZE],
                     root_path,
@@ -196,26 +197,25 @@ mod tests {
     use crate::torrent::lifecycle::AddTorrentParams;
 
     fn add_tor(
-        actor: &mut SessionActor,
+        a: &mut SessionActor,
         tag: u8,
         pieces: Vec<[u8; 20]>,
         files: &[(&str, bool)],
         dir: &str,
-        verify_at: i64,
+        at: i64,
     ) -> Result<TorrentId, Box<dyn Error>> {
-        let info_hash = InfoHash::from_bytes([tag; 20]);
-        let count = u32::try_from(pieces.len()).unwrap_or(1);
-        let mut tfiles = Vec::with_capacity(files.len());
-        for (i, &(path, is_pad)) in files.iter().enumerate() {
-            let b = u32::try_from(i).unwrap_or(0);
-            tfiles.push(TorrentFile {
-                path: path.into(),
+        let (info_hash, count) = (InfoHash::from_bytes([tag; 20]), pieces.len() as u32);
+        let tfiles = files
+            .iter()
+            .enumerate()
+            .map(|(i, &(p, is_pad))| TorrentFile {
+                path: p.into(),
                 length: 16_384,
-                begin_piece: b,
-                end_piece: b + 1,
+                begin_piece: i as u32,
+                end_piece: i as u32 + 1,
                 is_pad,
-            });
-        }
+            })
+            .collect();
         let meta = TorrentMetainfo {
             info_hash: Some(info_hash),
             name: format!("t{tag}"),
@@ -226,7 +226,7 @@ mod tests {
             files: tfiles,
             ..TorrentMetainfo::default()
         };
-        let id = actor.inbox.state.torrents.add(AddTorrentParams {
+        let id = a.inbox.state.torrents.add(AddTorrentParams {
             info_hash,
             metainfo: Some(meta),
             resume_bytes: None,
@@ -237,7 +237,7 @@ mod tests {
             now_unix: 100,
             has_local_data_override: Some(false),
         })?;
-        actor.inbox.state.torrents.request_verify(id, verify_at)?;
+        a.inbox.state.torrents.request_verify(id, at)?;
         Ok(id)
     }
 
@@ -250,39 +250,49 @@ mod tests {
         let active = |a: &SessionActor| a.inbox.state.torrents.verify.active().map(|(i, _)| i);
         assert_eq!(active(&actor), Some(bad));
         actor.start_verify()?;
-        let e_bad = actor.inbox.state.torrents.torrents.get(&bad).ok_or("bad")?;
-        assert_eq!(e_bad.torrent.state, TorrentState::Stopped);
-        let msg = e_bad.flags.local_error.as_deref();
-        assert!(msg.is_some_and(|m| m.contains("missing download dir")));
+        let e = actor.inbox.state.torrents.torrents.get(&bad).ok_or("bad")?;
+        let err = e.flags.local_error.as_deref();
+        assert!(e.torrent.state == TorrentState::Stopped && err.is_some_and(|m| m.contains("dir")));
         assert_eq!(active(&actor), Some(good));
         assert!(matches!(actor.work.verifying, VerifySlot::Running(id, _) if id == good));
         assert!(actor.work.torrent_jobs.contains(&good));
         Ok(())
     }
 
+    async fn drain(a: &mut SessionActor) -> Result<(), Box<dyn Error>> {
+        while a.work.pending > 0 {
+            let ev = a.work.completed.recv().await.ok_or("ev")?;
+            a.work.pending = a.work.pending.saturating_sub(1);
+            a.on_completion(ev).await;
+            a.work.disk.pump();
+        }
+        Ok(())
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn verify_passes_pad_pieces_when_no_physical_files_exist() -> Result<(), Box<dyn Error>> {
         let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-pad")?;
-        let dl = tmp.0.join("downloads");
-        let dl_s = dl.to_string_lossy().into_owned();
-        let zero = sha1_digest(&[0u8; 16_384]);
-        let f1 = [(".pad/16384", true)];
-        let p_id = add_tor(&mut actor, 0x11, vec![zero], &f1, &dl_s, 101)?;
+        let (dl, miss) = (tmp.0.join("downloads"), tmp.0.join("missing/dl"));
+        let (d, m) = (dl.to_string_lossy(), miss.to_string_lossy());
+        std::fs::write(tmp.0.join("a.bin"), [0x55u8; 16_384])?;
+        let (zero, f1) = (sha1_digest(&[0u8; 16_384]), [(".pad/16384", true)]);
+        let p_id = add_tor(&mut actor, 0x11, vec![zero], &f1, &d, 101)?;
         let p2 = vec![sha1_digest(&[0x55u8; 16_384]), zero];
         let f2 = [("a.bin", false), (".pad/16384", true)];
-        let m_id = add_tor(&mut actor, 0x22, p2, &f2, &dl_s, 102)?;
+        let m_id = add_tor(&mut actor, 0x22, p2, &f2, &m, 102)?;
         actor.start_verify()?;
-        while actor.work.pending > 0 {
-            let ev = actor.work.completed.recv().await.ok_or("ev")?;
-            actor.work.pending = actor.work.pending.saturating_sub(1);
-            actor.on_completion(ev).await;
-            actor.work.disk.pump();
-        }
-        let ep = actor.inbox.state.torrents.torrents.get(&p_id).ok_or("p")?;
-        let em = actor.inbox.state.torrents.torrents.get(&m_id).ok_or("m")?;
-        assert!(ep.torrent.checked_pieces.test(0));
-        assert!(!em.torrent.checked_pieces.test(0) && em.torrent.checked_pieces.test(1));
-        assert!(!dl.join(".pad").exists());
+        drain(&mut actor).await?;
+        let t = &actor.inbox.state.torrents.torrents;
+        let (ep, em) = (t.get(&p_id).ok_or("p")?, t.get(&m_id).ok_or("m")?);
+        let cp = &em.torrent.checked_pieces;
+        assert!(ep.torrent.checked_pieces.test(0) && !dl.join(".pad").exists());
+        assert!(!cp.test(0) && cp.test(1) && !tmp.0.join("missing").exists());
+        let all = crate::view::TorrentGetIds::All;
+        actor.with_context(|c| c.action(&all, crate::session::TorrentAction::Start))?;
+        actor.prepare_layout(m_id);
+        drain(&mut actor).await?;
+        let em = actor.inbox.state.torrents.torrents.get(&m_id).ok_or("m2")?;
+        assert!(em.torrent.state == TorrentState::Running && em.flags.local_error.is_none());
         Ok(())
     }
 }

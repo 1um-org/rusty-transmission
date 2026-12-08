@@ -281,11 +281,14 @@ mod tests {
                 && e.flags.local_error.is_none()
         );
         ctx.state.preserve_resume.insert(hash);
+        ctx.state.unreadable_resume.insert(hash);
         let plan = ctx.prepare_remove(&object([("ids", Value::from(1u64))]))?;
         assert!(plan.disconnect && plan.drain_pending && get(&ctx, id)?.flags.is_deleting);
         (plan.job)()(&mut ctx)?;
         assert!(
-            !ctx.state.preserve_resume.contains(&hash) && ctx.state.torrents.torrents.is_empty()
+            !ctx.state.preserve_resume.contains(&hash)
+                && !ctx.state.unreadable_resume.contains(&hash)
+                && ctx.state.torrents.torrents.is_empty()
         );
         Ok(())
     }

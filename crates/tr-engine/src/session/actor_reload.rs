@@ -34,7 +34,7 @@ pub(super) use actor_restore::prepare_done_hook;
 
 pub(super) enum BlocklistReply {
     Update(Reply<Value>),
-    Reload(Reply<()>),
+    Reload(Reply<()>, bool),
 }
 
 impl SessionActor {
@@ -70,6 +70,15 @@ impl SessionActor {
             Ok(dir) => dir,
             Err(error) => return respond(reply, Err(error)),
         };
+        let defer_enable = !self.inbox.state.blocklist.is_enabled()
+            && settings::flag(&config.raw_settings, "blocklist_enabled", false);
+        let mut apply_raw = config.raw_settings.clone();
+        if defer_enable && let Some(obj) = apply_raw.as_object_mut() {
+            match prior.raw_settings.get("blocklist_enabled").cloned() {
+                Some(v) => drop(obj.insert("blocklist_enabled".into(), v)),
+                None => drop(obj.remove("blocklist_enabled")),
+            }
+        }
         let change = settings::SettingsChange {
             rebind: self.network.port.is_none()
                 || [
@@ -84,7 +93,7 @@ impl SessionActor {
                 &prior.raw_settings,
                 &config.raw_settings,
             ),
-            raw: config.raw_settings.clone(),
+            raw: apply_raw,
         };
         // Submit first so a busy pool rejects the reload before any state mutates.
         let load_config = config.clone();
@@ -106,7 +115,7 @@ impl SessionActor {
                 .await
                 .map_err(|e| EngineError::from(io::Error::other(e)))
                 .and_then(std::convert::identity);
-            Completion::Blocklist(BlocklistReply::Reload(reply), res)
+            Completion::Blocklist(BlocklistReply::Reload(reply, defer_enable), res)
         };
         if let Err(error) = self.work.spawn(fut) {
             log::warn!("Blocklist reload could not start: {error}");
@@ -120,14 +129,23 @@ impl SessionActor {
         reply: BlocklistReply,
         result: Result<Blocklist, EngineError>,
     ) {
-        match &reply {
+        let enable_after = match &reply {
             BlocklistReply::Update(_) => {
                 self.work.blocklist_updates = self.work.blocklist_updates.saturating_sub(1);
+                false
             }
-            BlocklistReply::Reload(_) => self.work.reloading_blocklist = false,
-        }
+            BlocklistReply::Reload(_, enable) => {
+                self.work.reloading_blocklist = false;
+                *enable
+            }
+        };
         let result = result.map(|mut blocklist| {
-            blocklist.set_enabled(self.inbox.state.blocklist.is_enabled());
+            let enabled = enable_after || self.inbox.state.blocklist.is_enabled();
+            blocklist.set_enabled(enabled);
+            if enable_after && let Some(obj) = self.inbox.config.raw_settings.as_object_mut() {
+                obj.insert("blocklist_enabled".into(), Value::Bool(true));
+                self.inbox.state.settings_dirty = true;
+            }
             let blocked = self.network.manager.prune_blocked(&blocklist);
             for peer in blocked {
                 self.disconnect(peer);
@@ -142,7 +160,7 @@ impl SessionActor {
                 reply,
                 result.map(|count| object([("blocklist_size", count.into())])),
             ),
-            BlocklistReply::Reload(reply) => respond(reply, result.map(|_| ())),
+            BlocklistReply::Reload(reply, _) => respond(reply, result.map(|_| ())),
         }
     }
 

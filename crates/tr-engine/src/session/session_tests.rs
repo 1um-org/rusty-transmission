@@ -247,3 +247,52 @@ async fn discovery_toggles_do_not_rebind_live_port() -> TestResult {
     assert!(!report.timed_out && !report.dht_saved);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn enabling_blocklist_on_oversized_reload_keeps_it_disabled() -> TestResult {
+    use crate::error::EngineError;
+    use tr_codec::{CodecError, gzip::MAX_BLOCKLIST_BODY};
+
+    let fx = Fixture::new()?;
+    let bl_dir = fx.config.join("blocklists");
+    fs::create_dir_all(&bl_dir)?;
+    fs::File::create(bl_dir.join("huge.txt"))?.set_len(MAX_BLOCKLIST_BODY as u64 + 1)?;
+    let mut cfg = fx.config(PrivacyProfile::UpstreamCompat)?;
+    cfg.raw_settings
+        .as_object_mut()
+        .ok_or("obj")?
+        .insert("blocklist_enabled".into(), false.into());
+    let lock = crate::acquire_config_lock(&fx.config)?;
+    let engine = crate::Engine::start(cfg.clone(), fx.seams(), lock).await?;
+    let h = engine.handle();
+    let fields = Some(vec!["blocklist_enabled".into(), "blocklist_size".into()]);
+    cfg.raw_settings
+        .as_object_mut()
+        .ok_or("obj")?
+        .insert("blocklist_enabled".into(), true.into());
+    assert!(matches!(
+        h.reload(cfg.clone()).await,
+        Err(EngineError::Codec(CodecError::TooLarge { max })) if max == MAX_BLOCKLIST_BODY
+    ));
+    assert_eq!(
+        h.session_get(fields.clone()).await?,
+        obj([
+            ("blocklist_enabled", false.into()),
+            ("blocklist_size", 0.into())
+        ])
+    );
+    fs::remove_file(bl_dir.join("huge.txt"))?;
+    fs::write(bl_dir.join("ok.txt"), b"ok:10.0.0.1-10.0.0.2\n")?;
+    h.reload(cfg).await?;
+    assert_eq!(
+        h.session_get(fields).await?,
+        obj([
+            ("blocklist_enabled", true.into()),
+            ("blocklist_size", 1.into())
+        ])
+    );
+    let _ = engine
+        .close_without_saving(std::time::Duration::from_secs(5))
+        .await;
+    Ok(())
+}

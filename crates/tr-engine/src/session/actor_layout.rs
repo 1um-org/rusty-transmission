@@ -228,19 +228,28 @@ impl SessionActor {
     /// Stops on total data loss, or re-verifies on start if any backed file changed on disk.
     fn check_layout_data(&mut self, id: TorrentId, layout: &ReadyLayout) -> bool {
         let now = self.inbox.seams.clock.now_unix();
-        let (check, has_blocks) = match self.inbox.state.torrents.torrents.get_mut(&id) {
-            Some(entry) if entry.torrent.state == TorrentState::Running => (
-                std::mem::take(&mut entry.flags.needs_tamper_check),
-                entry.torrent.completed_blocks.count() > 0,
-            ),
+        let (check, has_physical_blocks) = match self.inbox.state.torrents.torrents.get_mut(&id) {
+            Some(entry) if entry.torrent.state == TorrentState::Running => {
+                let t = &entry.torrent;
+                let backed = t.completed_blocks.count() > 0
+                    && layout.paths.iter().enumerate().any(|(i, p)| {
+                        !crate::disk::cache::is_pad_path(p)
+                            && layout
+                                .file_pieces
+                                .byte_span_for_file(i)
+                                .filter(|s| s.begin < s.end)
+                                .is_some_and(|s| {
+                                    let a = t.blocks.byte_loc(s.begin).block as usize;
+                                    let b = t.blocks.byte_loc(s.end - 1).block as usize;
+                                    t.completed_blocks.count_range(a, b + 1) > 0
+                                })
+                    });
+                (std::mem::take(&mut entry.flags.needs_tamper_check), backed)
+            }
             _ => return false,
         };
         let has_cached = self.inbox.state.cache.has_torrent_blocks(id.0);
-        let has_physical = layout
-            .paths
-            .iter()
-            .any(|p| !crate::disk::cache::is_pad_path(p));
-        if !layout.any_found && !has_cached && has_blocks && has_physical {
+        if !layout.any_found && !has_cached && has_physical_blocks {
             self.stop_faulted_torrent(id, now, |entry| {
                 entry.flags.local_error = Some("No data found!".into());
             });

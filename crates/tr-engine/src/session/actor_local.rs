@@ -25,9 +25,9 @@ mod actor_local_dht;
 pub(super) struct LocalDiscovery {
     pub(super) generation: u64,
     pub(super) lpd_gen: u64,
-    lpd_due: BTreeMap<InfoHash, i64>,
+    pub(super) lpd_due: BTreeMap<InfoHash, i64>,
     portmap_cancel: Option<oneshot::Sender<()>>,
-    portmap_busy: bool,
+    pub(super) portmap_busy: bool,
     pub(super) lpd_busy: bool,
     layout_epoch: u64,
     lpd_next: i64,
@@ -79,6 +79,7 @@ pub(super) enum LocalCompletion {
     IpRoute(Option<super::actor_view::IpRouteDone>),
     Gateway(u64, Portmap, Result<Option<Gateway>, EngineError>),
     Portmap(u64, Portmap),
+    PortmapUnmapped,
 }
 
 impl SessionActor {
@@ -105,7 +106,10 @@ impl SessionActor {
                         result.and_then(std::convert::identity),
                     )))
                 });
-            self.network.local.portmap_busy = queued.is_ok();
+            if queued.is_ok() {
+                self.network.local.portmap_busy = true;
+                self.work.portmap_in_flight += 1;
+            }
         }
     }
 
@@ -168,16 +172,22 @@ impl SessionActor {
     }
 
     pub(super) fn unmap_stale_portmap(&mut self, pm: Portmap) {
-        let _ = self.work.tasks.spawn(async move {
+        let tx = self.work.completion.clone();
+        let ok = self.work.tasks.spawn(async move {
             let _ = pm.shutdown(Instant::now() + Duration::from_secs(2)).await;
+            let done = Completion::Local(Box::new(LocalCompletion::PortmapUnmapped));
+            let _ = tx.try_send(done);
         });
+        if ok.is_ok() {
+            self.work.pending += 1;
+            self.work.portmap_in_flight += 1;
+        }
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
         let (current, lpd_current) = (self.network.local.generation, self.network.local.lpd_gen);
         match done {
             LocalCompletion::IpRoute(Some(done)) => self.finish_ip_route(done),
-            LocalCompletion::IpRoute(None) => {}
             LocalCompletion::Lpd(generation, lpd, packet) if generation == lpd_current => {
                 self.network.local.lpd_busy = false;
                 self.network.discovery.lpd = Some(lpd);
@@ -185,15 +195,18 @@ impl SessionActor {
                     self.lpd_peers(source, &bytes);
                 }
             }
+            LocalCompletion::IpRoute(None) | LocalCompletion::Lpd(..) => {}
             LocalCompletion::Gateway(generation, mut portmap, gateway) if generation == current => {
-                if self.work.closing || gateway.is_err() {
-                    self.finish_local(LocalCompletion::Portmap(generation, portmap));
-                    return;
-                }
+                let handle = (!self.work.closing && gateway.is_ok())
+                    .then(|| self.work.reserve_handle().ok())
+                    .flatten();
+                let Some(handle) = handle else {
+                    return self.finish_local(LocalCompletion::Portmap(generation, portmap));
+                };
                 let gateway = gateway.ok().flatten();
                 let (cancel, cancelled) = oneshot::channel();
                 self.network.local.portmap_cancel = Some(cancel);
-                let _ = self.work.spawn(async move {
+                self.work.spawn_reserved(&handle, async move {
                     tokio::select! {
                         biased;
                         _ = cancelled => {}
@@ -203,14 +216,18 @@ impl SessionActor {
                 });
             }
             LocalCompletion::Portmap(generation, portmap) if generation == current => {
+                self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
                 self.network.discovery.portmap = Some(portmap);
                 self.network.local.portmap_cancel = None;
                 self.network.local.portmap_busy = false;
             }
             LocalCompletion::Gateway(_, portmap, _) | LocalCompletion::Portmap(_, portmap) => {
+                self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
                 self.unmap_stale_portmap(portmap);
             }
-            LocalCompletion::Lpd(..) => {}
+            LocalCompletion::PortmapUnmapped => {
+                self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
+            }
         }
     }
 
@@ -226,30 +243,20 @@ impl SessionActor {
                 })
         };
         let now = self.inbox.seams.clock.now_unix();
-        for peer in
-            self.network
-                .discovery
-                .lpd_peers(source, bytes, now, is_public, &state.blocklist)
-        {
+        let disc = &mut self.network.discovery;
+        for peer in disc.lpd_peers(source, bytes, now, is_public, &state.blocklist) {
             if let Some(id) = state.torrents.id_by_hash(&peer.info_hash) {
-                let _ = self.network.manager.add_candidate(
-                    id,
-                    peer.address,
-                    PeerSource::Lpd,
-                    &state.blocklist,
-                );
+                let mgr = &mut self.network.manager;
+                let _ = mgr.add_candidate(id, peer.address, PeerSource::Lpd, &state.blocklist);
             }
         }
     }
 
     pub(super) fn wire_options(&self) -> crate::peer::wire::WireOptions {
+        let raw = &self.inbox.config.raw_settings;
         crate::peer::wire::WireOptions {
             dht_enabled: self.network.discovery.dht.is_some(),
-            pex_enabled: super::settings::flag(
-                &self.inbox.config.raw_settings,
-                "pex_enabled",
-                true,
-            ),
+            pex_enabled: super::settings::flag(raw, "pex_enabled", true),
         }
     }
 }
@@ -269,13 +276,12 @@ pub(super) fn discover_ip_routes(
     port: tr_codec::Port,
 ) -> super::actor_view::IpRouteDone {
     use crate::net::IpFamily::{V4, V6};
-
     let queries = [V4, V6]
         .into_iter()
-        .filter(|&family| profile.allows(family))
-        .filter_map(|family| {
-            let _ = cache.refresh_source(family, now);
-            cache.begin_query(family, now).ok().flatten()
+        .filter(|&f| profile.allows(f))
+        .filter_map(|f| {
+            let _ = cache.refresh_source(f, now);
+            cache.begin_query(f, now).ok().flatten()
         })
         .collect();
     super::actor_view::IpRouteDone {
@@ -283,16 +289,4 @@ pub(super) fn discover_ip_routes(
         cache,
         queries,
     }
-}
-
-#[cfg(test)]
-#[test]
-fn agy01_reset_lpd_clears_lpd_due() {
-    let (mut local, h) = (LocalDiscovery::default(), InfoHash::from_bytes([7; 20]));
-    local.lpd_due.insert(h, 999);
-    local.remove_lpd_due(&h);
-    assert!(local.lpd_due.is_empty());
-    local.lpd_due.insert(h, 999);
-    local.reset_lpd();
-    assert!(local.lpd_due.is_empty());
 }

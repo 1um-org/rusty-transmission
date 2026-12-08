@@ -91,6 +91,28 @@ impl Portmap {
         })
         .await
     }
+
+    #[cfg(test)]
+    pub(crate) async fn with_test_tcp_lease(
+        policy: DiscoveryPolicy,
+        port: Port,
+        target: std::net::SocketAddrV4,
+    ) -> Result<Self, EngineError> {
+        let bind = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+        let sock = tokio::net::UdpSocket::bind(bind).await?;
+        sock.connect(target).await?;
+        let mut pm = Self::new(policy, port, &mut RngMode::Seeded(1))?;
+        pm.tcp.client = Some(NatPmpClient {
+            socket: sock,
+            timeout: Duration::from_secs(1),
+        });
+        pm.tcp.mapping = Some(NatMapping {
+            external_port: port.get(),
+            lifetime: NAT_LEASE,
+        });
+        pm.tcp.expires = Instant::now() + Duration::from_secs(u64::from(NAT_LEASE));
+        Ok(pm)
+    }
 }
 
 pub(super) async fn shutdown_within(deadline: Instant, unmap: impl Future<Output = bool>) -> bool {

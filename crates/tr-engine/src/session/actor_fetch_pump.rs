@@ -102,7 +102,7 @@ impl SessionActor {
     }
 
     fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
-        let (tls, cooled_down) = match self.tls_state(&job) {
+        let tls = match self.tls_state(&job) {
             Ok(state) => state,
             Err(error) => {
                 operation.reject(error, self);
@@ -118,15 +118,14 @@ impl SessionActor {
         };
         let category = operation.category();
         let mut cancel = self.network.http_cancel.subscribe();
+        let cooldown = self.network.http_in_flight.tls_cooldown.clone();
         self.work.spawn_reserved(&handle, async move {
             let mut pool = DnsProcPool::new(2);
-            let (mut transferred, mut lazy_tls) = (
-                0,
-                LazyTls {
-                    cooled_down,
-                    ..LazyTls::default()
-                },
-            );
+            let mut transferred = 0;
+            let mut lazy_tls = LazyTls {
+                config: None,
+                cooldown: Some(cooldown),
+            };
             let webseed = match &operation {
                 Operation::Webseed(task) => Some(task),
                 _ => None,

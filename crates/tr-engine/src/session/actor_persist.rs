@@ -159,7 +159,7 @@ impl SessionActor {
                 || !self.work.torrent_jobs.is_empty()
                 || self.work.saving
                 || self.work.syncing_torrents != 0
-                || self.network.local.portmap_busy();
+                || self.work.portmap_in_flight != 0;
             if !busy {
                 break;
             }

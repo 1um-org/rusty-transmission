@@ -39,14 +39,30 @@ impl VerifyTarget {
         self.file_paths
             .iter()
             .enumerate()
-            .all(|(idx, path)| !self.is_missing_wanted_empty(idx, path, &wanted))
+            .all(|(idx, path)| !self.is_missing_wanted_empty(idx, path, false, &wanted))
     }
 
-    /// Pieces spanned by any wanted zero-byte file missing or non-empty on disk.
     pub fn missing_wanted_empty_pieces(&self, wanted: impl Fn(usize) -> bool) -> BTreeSet<u32> {
+        self.missing_wanted_empty_pieces_inner(false, &wanted)
+    }
+
+    /// Like `missing_wanted_empty_pieces`, skipping physical disk opens when `skip_physical`.
+    pub fn missing_wanted_empty_pieces_checked(
+        &self,
+        skip_physical: bool,
+        wanted: impl Fn(usize) -> bool,
+    ) -> BTreeSet<u32> {
+        self.missing_wanted_empty_pieces_inner(skip_physical, &wanted)
+    }
+
+    fn missing_wanted_empty_pieces_inner(
+        &self,
+        skip_physical: bool,
+        wanted: &dyn Fn(usize) -> bool,
+    ) -> BTreeSet<u32> {
         let mut bad = BTreeSet::new();
         for (idx, path) in self.file_paths.iter().enumerate() {
-            if self.is_missing_wanted_empty(idx, path, &wanted)
+            if self.is_missing_wanted_empty(idx, path, skip_physical, wanted)
                 && let Some(span) = self.file_pieces.piece_span_for_file(idx)
             {
                 bad.extend(span.begin..span.end);
@@ -59,25 +75,23 @@ impl VerifyTarget {
         &self,
         idx: usize,
         path: &Path,
-        wanted: &impl Fn(usize) -> bool,
+        skip_physical: bool,
+        wanted: &dyn Fn(usize) -> bool,
     ) -> bool {
-        if is_pad_path(path) {
+        if is_pad_path(path) || !wanted(idx) {
             return false;
         }
         let empty = self
             .file_pieces
             .byte_span_for_file(idx)
-            .is_some_and(|span| span.begin == span.end);
+            .is_some_and(|s| s.begin == s.end);
+        let opts = FileOpenOptions::new(OFlag::O_RDONLY, 0);
         empty
-            && wanted(idx)
-            && !matches!(
-                self.root.open_file(
-                    path,
-                    FileOpenOptions::new(OFlag::O_RDONLY, 0),
-                    self.profile,
-                ),
-                Ok((file, _)) if file.metadata().ok().map(|m| m.len()) == Some(0)
-            )
+            && (skip_physical
+                || !matches!(
+                    self.root.open_file(path, opts, self.profile),
+                    Ok((file, _)) if file.metadata().ok().map(|m| m.len()) == Some(0)
+                ))
     }
 }
 
@@ -101,6 +115,7 @@ pub struct VerifyCursor {
     piece_pos: u32,
     global_offset: u64,
     piece_bad: bool,
+    skip_physical: bool,
     missing_empty_pieces: BTreeSet<u32>,
     hasher: Sha1Hasher,
 }
@@ -109,12 +124,15 @@ impl VerifyCursor {
     pub fn new() -> Self {
         Self::default()
     }
-
     pub fn with_bad_pieces(missing_empty_pieces: BTreeSet<u32>) -> Self {
         Self {
             missing_empty_pieces,
             ..Self::default()
         }
+    }
+    pub fn with_skip_physical(mut self, skip: bool) -> Self {
+        self.skip_physical = skip;
+        self
     }
 
     pub fn progress(&self, tgt: &VerifyTarget) -> f64 {
@@ -203,6 +221,8 @@ impl VerifyCursor {
             if is_pad_path(path) {
                 slice.fill(0);
                 self.hasher.update(slice);
+            } else if self.skip_physical {
+                self.piece_bad = true;
             } else {
                 let expected = span.end.saturating_sub(span.begin);
                 // `expected_len = u64::MAX` keeps read-only verify from ever truncating.
