@@ -21,23 +21,28 @@ pub(super) async fn free_space(ctx: &MethodCtx, args: Args) -> Result<Value, Rpc
 
 pub(super) async fn blocklist_update(ctx: &MethodCtx) -> Result<Value, RpcError> {
     // The engine owns the HTTP job and caps decompressed blocklists before installation.
-    ctx.engine.blocklist_update().await.map_err(|error| {
-        let response_status = match &error {
-            EngineError::Io(inner) if inner.raw_os_error().is_none() => inner
-                .to_string()
-                .split_whitespace()
-                .next()
-                .and_then(|value| value.parse::<u16>().ok())
-                .and_then(|value| http::StatusCode::from_u16(value).ok())
-                .is_some(),
-            _ => false,
+    ctx.engine.blocklist_update().await.map_err(blocklist_error)
+}
+
+pub(super) fn blocklist_error(error: EngineError) -> RpcError {
+    let status = match &error {
+        EngineError::Io(inner) if inner.raw_os_error().is_none() => inner
+            .to_string()
+            .split_whitespace()
+            .next()
+            .and_then(|value| value.parse::<u16>().ok())
+            .and_then(|value| http::StatusCode::from_u16(value).ok()),
+        _ => None,
+    };
+    let mut mapped = fetch_error(error);
+    if mapped.code == RpcErrorCode::HttpError {
+        let (reason, code) = match status {
+            Some(s) => (s.canonical_reason().unwrap_or("Unknown"), s.as_u16()),
+            None => ("No Response", 0),
         };
-        if response_status {
-            fetch_error(error)
-        } else {
-            error.into()
-        }
-    })
+        mapped.detail = Some(format!("Couldn't fetch blocklist: {reason} ({code})"));
+    }
+    mapped
 }
 
 pub(super) async fn port_test(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> {

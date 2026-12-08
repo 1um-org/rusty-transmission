@@ -258,6 +258,21 @@ fn table_format_normalises_dynamic_columns_by_header_name() -> TestResult {
             .and_then(|c| c.profile),
         Some(Profile::Strict)
     );
+    let full = Inputs::load()?;
+    let bl_case = full
+        .cases
+        .iter()
+        .find(|c| c.case.as_deref() == Some("strict-blocklist-update"))
+        .ok_or_else(|| io::Error::other("missing strict-blocklist-update case"))?;
+    assert_eq!(bl_case.profile, None);
+    let bl_profiles: Vec<_> = full
+        .allowlist
+        .entries
+        .iter()
+        .filter(|r| r.case == "strict-blocklist-update")
+        .map(|r| r.profile)
+        .collect();
+    assert_eq!(bl_profiles, vec![Profile::Strict]);
     Ok(())
 }
 

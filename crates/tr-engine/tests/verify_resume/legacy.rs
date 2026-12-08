@@ -147,3 +147,48 @@ fn legacy_status_zero_uses_paused_and_missing_blocks_reloads_cleanly() -> TestRe
     }
     Ok(())
 }
+
+#[test]
+fn boot_preserves_arbitrary_torrent_names_and_unlinks_legacy_name_hash_files() -> TestResult {
+    let fixture = Fixture::new("legacy-parity")?;
+    let config = fixture.config()?;
+    let seams = EngineSeams::default();
+    let tdir = config.config_dir.join("torrents");
+    fs::create_dir_all(&tdir)?;
+    let mk = |name: &str| -> TestResult<(Vec<u8>, String)> {
+        let bytes = makemeta(&MakemetaInput {
+            name,
+            files: &[(name, 4)],
+            piece_size: 16_384,
+            piece_hashes: &[sha1_digest(name.as_bytes())],
+            ..MakemetaInput::default()
+        })?;
+        let hash = parse_torrent(&bytes)?
+            .info_hash
+            .ok_or_else(|| io::Error::other("missing hash"))?;
+        Ok((bytes, hash.to_hex()))
+    };
+    let (arb_bytes, arb_hex) = mk("multi")?;
+    let (leg_bytes, leg_hex) = mk("legacy-pack")?;
+    let arb_src = tdir.join("fixture.torrent");
+    let arb_can = tdir.join(format!("{arb_hex}.torrent"));
+    let leg_prefix = leg_hex.get(..16).ok_or_else(|| io::Error::other("hex"))?;
+    let leg_src = tdir.join(format!("legacy-pack.{leg_prefix}.torrent"));
+    let leg_can = tdir.join(format!("{leg_hex}.torrent"));
+    fs::write(&arb_src, &arb_bytes)?;
+    fs::write(&leg_src, &leg_bytes)?;
+
+    for boot in 0..2 {
+        let mut state = StartupState::load(&config, &seams)?;
+        assert_eq!(
+            state.load_torrents(&config, &seams, true)?,
+            2,
+            "boot={boot}"
+        );
+        assert_eq!(fs::read(&arb_can)?, arb_bytes);
+        assert_eq!(fs::read(&arb_src)?, arb_bytes);
+        assert_eq!(fs::read(&leg_can)?, leg_bytes);
+        assert!(!leg_src.exists());
+    }
+    Ok(())
+}

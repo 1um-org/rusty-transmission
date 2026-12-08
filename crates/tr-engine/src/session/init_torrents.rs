@@ -10,7 +10,7 @@ use crate::disk::{ConfinedDir, FileIdentity, FileOpenOptions, lock::write_state_
 use crate::error::{EngineError, TorrentError};
 use crate::seams::{EngineSeams, PrivacyProfile};
 use crate::session::{EngineConfig, cmd_torrent::cmd_torrent_set::set_bandwidth, settings};
-use crate::torrent::lifecycle::AddTorrentParams;
+use crate::torrent::{TorrentId, lifecycle::AddTorrentParams};
 
 #[path = "init_hash.rs"]
 mod init_hash;
@@ -20,8 +20,8 @@ mod init_resume;
 mod init_stat;
 use super::{MAX_STATE_FILE, StartupState, names, read_optional};
 use init_resume::{
-    ResumeLoad, StaleCheck, invalidate_stale_files, load_resume, parse_stored, torrent_file_rank,
-    unlink_sync,
+    StaleCheck, invalidate_stale_files, is_migratable_legacy, load_resume, parse_stored,
+    torrent_file_rank, unlink_sync,
 };
 use init_stat::RootCache;
 
@@ -30,9 +30,9 @@ impl StartupState {
     pub fn load_torrents(
         &mut self,
         cfg: &EngineConfig,
-        seams: &EngineSeams,
+        s: &EngineSeams,
         paused: bool,
-    ) -> Result<usize, EngineError> {
+    ) -> Res<usize> {
         let mut files = names(&self.dirs.torrents)?;
         files.sort_by_key(|p| {
             let name = p.to_str();
@@ -45,7 +45,7 @@ impl StartupState {
             if !matches!(ext, Some("torrent" | "magnet")) {
                 continue;
             }
-            match self.load_one(cfg, seams, paused, &path, ext == Some("magnet"), &mut roots) {
+            match self.load_one(cfg, s, paused, &path, ext == Some("magnet"), &mut roots) {
                 Ok(true) => loaded += 1,
                 Ok(false) => {}
                 Err(_) => log::error!("Skipping invalid stored torrent '{}'", path.display()),
@@ -66,47 +66,43 @@ impl StartupState {
         magnet: bool,
         roots: &mut RootCache,
     ) -> Result<bool, EngineError> {
-        let td = &self.dirs.torrents;
+        let (td, raw) = (&self.dirs.torrents, &cfg.raw_settings);
         let Some(bytes) = read_optional(td, path, cfg.profile, MAX_STATE_FILE)? else {
             return Ok(false);
         };
         let (mut meta, magnet) = parse_stored(&bytes, magnet)?;
         if let Some(m) = meta.as_mut() {
-            settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, m.is_private);
+            settings::merge_default_trackers(raw, &mut m.announce_list, m.is_private);
         }
         let m_hash = meta.as_ref().and_then(|m| m.info_hash);
         let hash = m_hash
             .or_else(|| magnet.as_ref().and_then(|m| m.info_hash))
             .ok_or_else(|| CodecError::Invalid("stored torrent has no v1 info hash".into()))?;
-        let canonical = format!("{}.torrent", hash.to_hex());
-        let is_legacy = path != Path::new(&canonical);
+        let hex = hash.to_hex();
+        let (canonical, unlink) = (format!("{hex}.torrent"), is_migratable_legacy(path, &hex));
         let inspect = || inspect_canonical(td, (&canonical, path), cfg.profile, hash);
         if self.torrents.id_by_hash(&hash).is_some() {
-            if is_legacy && inspect() == Canonical::Valid {
+            if unlink && inspect() == Canonical::Valid {
                 unlink_sync(td, path);
             }
             return Ok(false);
         }
-        if magnet.is_none() && is_legacy {
+        if magnet.is_none() && path != Path::new(&canonical) {
             match inspect() {
-                Canonical::Valid => unlink_sync(td, path),
+                Canonical::Valid if unlink => unlink_sync(td, path),
                 Canonical::Replace => {
                     write_state_atomic(td, &canonical, &bytes, false)?;
-                    unlink_sync(td, path);
+                    if unlink {
+                        unlink_sync(td, path);
+                    }
                 }
-                Canonical::Preserve => {}
+                Canonical::Valid | Canonical::Preserve => {}
             }
         }
         let m_name = meta.as_ref().map(|m| m.name.as_str());
         let name = m_name.or_else(|| magnet.as_ref().map(|m| m.name.as_str()));
-        let loaded = load_resume(&self.dirs.resume, cfg, hash, meta.as_ref(), name);
-        let (resume, preserve) = match loaded {
-            ResumeLoad::Found(data) => (Some(data), false),
-            ResumeLoad::Missing => (None, false),
-            ResumeLoad::Unreadable => (None, true),
-        };
+        let (resume, preserve) = load_resume(&self.dirs.resume, cfg, hash, meta.as_ref(), name);
         let (has_resume, rolled) = (resume.is_some(), self.move_destinations.contains_key(&hash));
-        let raw = &cfg.raw_settings;
         let fallback_dir = raw.get("download_dir").and_then(Value::as_str);
         let moved_dir = self.move_destinations.get(&hash).and_then(|p| p.to_str());
         let download_dir = moved_dir.or(fallback_dir).unwrap_or_default();
@@ -130,8 +126,10 @@ impl StartupState {
             now_unix: now,
             has_local_data_override: None,
         };
-        let res = self.torrents.add_with_resume(params, resume);
-        let id = res.map_err(torrent_error)?;
+        let id = self
+            .torrents
+            .add_with_resume(params, resume)
+            .map_err(torrent_error)?;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
             if rolled {
                 entry.resume.download_dir = Some(download_dir.to_owned());
@@ -161,8 +159,10 @@ impl StartupState {
                         e.flags.needs_verify_on_start = true;
                     }
                 } else {
-                    let res = self.torrents.request_verify(id, now);
-                    let _ = res.map_err(torrent_error)?;
+                    let _ = self
+                        .torrents
+                        .request_verify(id, now)
+                        .map_err(torrent_error)?;
                 }
             }
             (None, StaleCheck::Clean) if paused => {
@@ -179,9 +179,9 @@ impl StartupState {
 
     fn stop_preserved(
         &mut self,
-        (id, hash, now): (crate::torrent::TorrentId, InfoHash, i64),
+        (id, hash, now): (TorrentId, InfoHash, i64),
         msg: String,
-    ) -> Result<(), EngineError> {
+    ) -> Res<()> {
         if let Some(e) = self.torrents.torrents.get_mut(&id) {
             e.date_started = 0;
         }

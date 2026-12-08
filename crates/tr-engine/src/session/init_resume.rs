@@ -2,15 +2,13 @@
 
 use std::path::Path;
 
-use tr_codec::InfoHash;
-use tr_codec::bitfield::Bitfield;
 use tr_codec::metainfo::{
     MagnetMetainfo, TorrentMetainfo, is_subpath_sanitized, parse_magnet, parse_torrent,
 };
 use tr_codec::resume::{ResumeData, ResumeShape, decode, legacy_resume_filename, resume_filename};
+use tr_codec::{InfoHash, bitfield::Bitfield};
 
-use crate::disk::ConfinedDir;
-use crate::disk::lock::write_state_atomic;
+use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::EngineConfig;
@@ -18,7 +16,6 @@ use crate::torrent::state::{TorrentEntry, file_backing, record_file_stamp};
 use crate::torrent::storage_loc::{file_subpath, probe_dirs};
 
 use super::init_stat::{DiskFile, RootCache, probe_file};
-
 use super::read_optional;
 
 /// Resume files may be large (10 TiB torrents); cap well above ordinary state files.
@@ -31,36 +28,24 @@ pub(super) enum StaleCheck {
     NoData,
 }
 
-pub(super) enum ResumeLoad {
-    Found(Box<ResumeData>),
-    /// No usable file; the torrent restarts cold and its resume may be rewritten.
-    Missing,
-    /// A resume file exists but could not be read (EIO/EACCES): it must not be overwritten.
-    Unreadable,
-}
-
-/// A missing or corrupt resume file restarts the torrent cold; a transient read error also
-/// does, but flags the file so a blank snapshot never replaces it.
+/// Returns `(resume, unreadable)`. Missing or corrupt files restart cold; transient read errors
+/// (EIO/EACCES) set `unreadable = true` so a blank snapshot never replaces the file.
 pub(super) fn load_resume(
     dir: &ConfinedDir,
     cfg: &EngineConfig,
     hash: InfoHash,
     meta: Option<&TorrentMetainfo>,
     legacy: Option<&str>,
-) -> ResumeLoad {
+) -> (Option<Box<ResumeData>>, bool) {
     let sizes: Vec<u64> =
         meta.map_or_else(Vec::new, |m| m.files.iter().map(|f| f.length).collect());
     let shape = meta
         .filter(|m| m.has_v1_metadata())
-        .and_then(|m| {
-            tr_codec::geometry::BlockInfo::new(m.total_size, m.piece_size)
-                .ok()
-                .map(|b| (b.piece_count(), b.block_count()))
-        })
-        .map(|(piece_count, block_count)| ResumeShape {
+        .and_then(|m| tr_codec::geometry::BlockInfo::new(m.total_size, m.piece_size).ok())
+        .map(|b| ResumeShape {
             file_sizes: &sizes,
-            piece_count,
-            block_count,
+            piece_count: b.piece_count(),
+            block_count: b.block_count(),
         });
     let canonical = resume_filename(&hash);
     let legacy_name = legacy.and_then(|n| safe_legacy_resume(n, &hash));
@@ -105,23 +90,17 @@ pub(super) fn load_resume(
         } else if !is_legacy && let Some(old) = legacy_name.as_deref() {
             unlink_sync(dir, Path::new(old));
         }
-        return ResumeLoad::Found(Box::new(data));
+        return (Some(Box::new(data)), false);
     }
-    if unreadable {
-        ResumeLoad::Unreadable
-    } else {
-        ResumeLoad::Missing
-    }
+    (None, unreadable)
 }
 
 fn safe_legacy_resume(name: &str, hash: &InfoHash) -> Option<String> {
-    if name.is_empty()
-        || name.contains('/')
-        || name.contains('\0')
-        || name == "."
-        || name == ".."
-        || !is_subpath_sanitized(name, true)
-    {
+    let bad = name.is_empty()
+        || name.contains(['/', '\0'])
+        || matches!(name, "." | "..")
+        || !is_subpath_sanitized(name, true);
+    if bad {
         return None;
     }
     let candidate = legacy_resume_filename(name, hash);
@@ -163,16 +142,13 @@ pub(super) fn invalidate_stale_files(
     let (mut stale, mut stamps) = (Vec::new(), Vec::new());
     let (mut backed, mut found, mut any_transient) = (0usize, 0usize, false);
     for (index, file) in meta.files.iter().enumerate() {
-        if file.is_pad {
-            continue;
-        }
         let (Some(span), Some(bytes)) = (
             map.piece_span_for_file(index),
             map.byte_span_for_file(index),
         ) else {
             continue;
         };
-        if span.begin >= span.end || bytes.begin >= bytes.end {
+        if file.is_pad || span.begin >= span.end || bytes.begin >= bytes.end {
             continue;
         }
         let Some((complete, backed_len)) = file_backing(t, bytes.begin, bytes.end) else {
@@ -265,26 +241,57 @@ pub(super) fn torrent_file_rank(name: Option<&str>) -> u8 {
     }
 }
 
+/// True for Transmission 3.x `<name>.<16hex>.{torrent,magnet}` or canonical `<40hex>.magnet`.
+pub(super) fn is_migratable_legacy(path: &Path, hex: &str) -> bool {
+    let Some(name) = path.to_str() else {
+        return false;
+    };
+    if name.strip_suffix(".magnet") == Some(hex) {
+        return true;
+    }
+    let stem = name
+        .strip_suffix(".torrent")
+        .or_else(|| name.strip_suffix(".magnet"));
+    stem.zip(hex.get(..16))
+        .and_then(|(s, p)| s.strip_suffix(p)?.strip_suffix('.'))
+        .is_some_and(|base| !base.is_empty())
+}
+
 #[cfg(test)]
 #[test]
 fn max_resume_cap_and_legacy_name_filter() {
     assert_eq!(MAX_RESUME_FILE, 160 * 1024 * 1024);
-    let hash = InfoHash::from_bytes([0xab; 20]);
-    let long = "a".repeat(240);
+    let (hash, long) = (InfoHash::from_bytes([0xab; 20]), "a".repeat(240));
+    let (hex, yes_tail) = (hash.to_hex(), "u.abababababababab.torrent");
     for bad in [long.as_str(), "/leading", "a/b", "..", ".", ""] {
         assert!(safe_legacy_resume(bad, &hash).is_none(), "{bad}");
     }
     assert!(safe_legacy_resume("ubuntu", &hash).is_some());
+    let (m, t) = (format!("{hex}.magnet"), format!("{hex}.torrent"));
     assert_eq!(
-        torrent_file_rank(Some(&format!("{}.torrent", hash.to_hex()))),
-        0
+        (
+            torrent_file_rank(Some(&t)),
+            torrent_file_rank(Some(yes_tail)),
+            torrent_file_rank(Some(&m)),
+        ),
+        (0, 1, 2)
     );
-    assert_eq!(
-        torrent_file_rank(Some("ubuntu.abababababababab.torrent")),
-        1
-    );
-    assert_eq!(
-        torrent_file_rank(Some(&format!("{}.magnet", hash.to_hex()))),
-        2
-    );
+    let ok = |s: &str| is_migratable_legacy(Path::new(s), &hex);
+    for s in [
+        yes_tail,
+        "a.b.abababababababab.torrent",
+        "u.abababababababab.magnet",
+        &m,
+    ] {
+        assert!(ok(s), "{s}");
+    }
+    for s in [
+        "fixture.torrent",
+        ".abababababababab.torrent",
+        "u.0123456789abcdef.torrent",
+        &t,
+        "f.magnet",
+    ] {
+        assert!(!ok(s), "{s}");
+    }
 }

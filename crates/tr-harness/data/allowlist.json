@@ -161,6 +161,37 @@
     },
     {
       "profile": "strict",
+      "case": "strict-blocklist-update",
+      "pointer": "/body/error/code",
+      "reference": {
+        "value": 8
+      },
+      "product": {
+        "value": -32602
+      },
+      "also": [
+        {
+          "pointer": "/body/error/data/error_string",
+          "reference": {
+            "value": "Couldn't fetch blocklist: No Response (0)"
+          },
+          "product": {
+            "value": "blocked by the privacy profile: blocklist downloads are disabled"
+          }
+        },
+        {
+          "pointer": "/body/error/message",
+          "reference": {
+            "value": "HTTP error from backend service"
+          },
+          "product": {
+            "value": "Invalid params"
+          }
+        }
+      ]
+    },
+    {
+      "profile": "strict",
       "case": "diff-68-port-test",
       "pointer": "/body/error/code",
       "reference": {
