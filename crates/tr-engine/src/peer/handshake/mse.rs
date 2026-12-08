@@ -273,13 +273,7 @@ pub fn plan_reconnect(
             }
         });
     }
-    match (was_plain, mode) {
-        (false, EncryptionMode::EncryptionPreferred) => Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp,
-        }),
-        (true, EncryptionMode::ClearPreferred) => Some(RetryPlan::RetryMse {
-            transport: TransportKind::Tcp,
-        }),
-        _ => None,
-    }
+    (!was_plain && mode == EncryptionMode::EncryptionPreferred).then_some(RetryPlan::RetryPlain {
+        transport: TransportKind::Tcp,
+    })
 }

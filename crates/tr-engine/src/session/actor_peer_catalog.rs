@@ -203,10 +203,9 @@ mod retry_tests {
     type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
     fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext, InfoHash)> {
-        let hash = InfoHash::from_bytes([0x42; 20]);
+        let (hash, prof) = (InfoHash([0x42; 20]), PrivacyProfile::UpstreamCompat);
         let mut index = Req2Index::default();
         index.insert_for(1, hash);
-        let prof = PrivacyProfile::UpstreamCompat;
         let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
         let policy = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::defaults_for(prof));
         let torrents = vec![HandshakeTorrent {
@@ -220,14 +219,8 @@ mod retry_tests {
             torrents,
             index,
         };
-        Ok((
-            HandshakeContext {
-                catalog,
-                mode,
-                rng: RngMode::Seeded(seed),
-            },
-            hash,
-        ))
+        let rng = RngMode::Seeded(seed);
+        Ok((HandshakeContext { catalog, mode, rng }, hash))
     }
 
     async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
@@ -261,34 +254,43 @@ mod retry_tests {
         Ok(res.err().and_then(|(_, r)| r).map(|r| r.plan))
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn plan_reconnect_retries_once_between_mse_and_plain() -> Res {
-        let transport = TransportKind::Tcp;
-        let plain = Some(RetryPlan::RetryPlain { transport });
-        let mse = Some(RetryPlan::RetryMse { transport });
-        for (mode, ov, want) in [
-            (EncryptionMode::EncryptionPreferred, None, plain),
-            (EncryptionMode::EncryptionPreferred, Some(true), None),
-            (EncryptionMode::EncryptionRequired, None, None),
-            (EncryptionMode::EncryptionRequired, Some(true), None),
-            (EncryptionMode::ClearPreferred, None, mse),
-            (EncryptionMode::ClearPreferred, Some(false), None),
-        ] {
-            assert_eq!(run_drop(mode, ov).await?, want);
-        }
+    type Planned = Result<HandshakeReady, (EngineError, Option<HandshakeRetry>)>;
+    type Pair = (EncryptionMode, Option<bool>, EncryptionMode);
+
+    async fn pair_run((out_m, ov, in_m): Pair) -> Res<(Planned, Planned)> {
         let (tp, srv, peer) = tcp_pair().await?;
         let srv_peer = PeerAddr::new(srv.peer_addr()?)?;
         let srv_tp = PeerTransport::tcp(srv, srv_peer, FamilyPolicy::V4Only)?;
-        let (c_out, hash) = ctx(EncryptionMode::ClearPreferred, 4, 1)?;
-        let (c_in, _) = ctx(EncryptionMode::EncryptionRequired, 5, 2)?;
+        let ((c_out, hash), (c_in, _)) = (ctx(out_m, 4, 1)?, ctx(in_m, 5, 2)?);
         let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        let (r_out, r_in) = tokio::join!(
-            c_out.run_planned(tp, att(peer, Some(hash)), None, Some(false), due),
+        Ok(tokio::join!(
+            c_out.run_planned(tp, att(peer, Some(hash)), None, ov, due),
             c_in.run_planned(srv_tp, att(srv_peer, None), None, None, due),
-        );
+        ))
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn plan_reconnect_retries_only_preferred_mse_to_plain() -> Res {
+        use EncryptionMode::{ClearPreferred, EncryptionPreferred, EncryptionRequired};
+        let plain = Some(RetryPlan::RetryPlain {
+            transport: TransportKind::Tcp,
+        });
+        for (mode, ov, want) in [
+            (EncryptionPreferred, None, plain),
+            (EncryptionPreferred, Some(true), None),
+            (EncryptionRequired, None, None),
+            (EncryptionRequired, Some(true), None),
+            (ClearPreferred, None, None),
+            (ClearPreferred, Some(false), None),
+        ] {
+            assert_eq!(run_drop(mode, ov).await?, want);
+        }
+        let (r_out, r_in) = pair_run((ClearPreferred, None, EncryptionRequired)).await?;
+        assert!(matches!(r_out, Err((_, None))) && r_in.is_err());
+        let (r_out, r_in) = pair_run((EncryptionPreferred, Some(true), ClearPreferred)).await?;
         let (out, inc) = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
-        assert!(matches!(out.outcome.crypto, HandshakeCrypto::Rc4(_)));
-        assert!(matches!(inc.outcome.crypto, HandshakeCrypto::Rc4(_)));
+        assert!(matches!(out.outcome.crypto, HandshakeCrypto::Plaintext));
+        assert!(matches!(inc.outcome.crypto, HandshakeCrypto::Plaintext));
         Ok(())
     }
 }

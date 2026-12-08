@@ -235,8 +235,48 @@ fn utp_failed_timeout_only_and_reconnect_plans() -> TestResult {
     assert_eq!(
         plan_reconnect(
             tcp_out,
+            EncryptionMode::EncryptionPreferred,
+            true,
+            &reset,
+            &mut m
+        ),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(
+            tcp_out,
+            EncryptionMode::ClearPreferred,
+            true,
+            &reset,
+            &mut m
+        ),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(
+            tcp_out,
+            EncryptionMode::ClearPreferred,
+            false,
+            &reset,
+            &mut m
+        ),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(
+            tcp_out,
             EncryptionMode::EncryptionRequired,
             false,
+            &reset,
+            &mut m
+        ),
+        None
+    );
+    assert_eq!(
+        plan_reconnect(
+            tcp_out,
+            EncryptionMode::EncryptionRequired,
+            true,
             &reset,
             &mut m
         ),
