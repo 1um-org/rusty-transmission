@@ -32,6 +32,11 @@ impl OpenFiles {
         }
     }
 
+    /// Folds counter deltas taken elsewhere (e.g. by a one-shot job) into this cache's stats.
+    pub fn fold_deltas(&mut self, d: OpenFilesDeltas) {
+        self.stats.fold(d);
+    }
+
     /// Number of files currently held open.
     pub fn open_count(&self) -> u64 {
         u64::try_from(self.entries.len()).unwrap_or(u64::MAX)

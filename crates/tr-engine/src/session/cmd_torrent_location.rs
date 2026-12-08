@@ -245,7 +245,7 @@ mod tests {
         let plan = ctx.prepare_move(&mv)?;
         ctx.mark_move_started(&plan.tickets);
         let (res, _) = plan.job.run();
-        ctx.finish_move(plan.tickets, res)?;
+        ctx.finish_move(plan.tickets, res, &mut 0)?;
         fn get<'a>(
             c: &'a TorrentCommands<'_>,
             id: crate::torrent::TorrentId,

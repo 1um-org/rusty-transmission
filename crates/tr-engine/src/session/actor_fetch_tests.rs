@@ -134,3 +134,31 @@ async fn stopped_announce_prep_does_not_count_pending_jobs_as_errors() -> R {
     assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn spawn_http_reserve_failure_is_an_unsent_error_without_latency() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "lat-full")?;
+    let due = due_announce(&mut actor)?;
+    let job = actor.fetch_job(
+        "http://tracker.example/tr".into(),
+        http::HeaderMap::new(),
+        None,
+    )?;
+    actor.work.pending = crate::session::actor::WORK_CAPACITY;
+    let op = Operation::Tracker(TrackerJob::Announce(due, Dispatched::pending()));
+    assert!(!actor.spawn_http(op, job));
+    assert_eq!(tracker_counts(&mut actor), (0, 1, [0; 6]));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn cancelled_sent_tracker_request_is_aborted_not_an_error() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "lat-cancel")?;
+    let due = due_announce(&mut actor)?;
+    let mut sent = TrackerJob::Announce(due, Dispatched::pending());
+    sent.mark_sent();
+    let closed = crate::session::EngineHandleError::Closed.into();
+    actor.apply_http_result(Operation::Tracker(sent), Err(closed));
+    assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
+    Ok(())
+}

@@ -42,6 +42,11 @@ impl Operation {
     fn reject(self, error: EngineError, actor: &mut SessionActor) {
         let reply = match self {
             Self::Tracker(job) => {
+                if crate::session::EngineHandleError::from_engine_error(&error)
+                    == Some(crate::session::EngineHandleError::Closed)
+                {
+                    return actor.tracker_aborted(job);
+                }
                 log::warn!("Tracker request failed");
                 let message = error.to_string();
                 return actor.tracker_failed_with_message(job, Some(&message));

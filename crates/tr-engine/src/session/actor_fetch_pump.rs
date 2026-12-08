@@ -86,12 +86,9 @@ impl SessionActor {
             && self.network.http_in_flight.total < MAX_TOTAL
             && attempts < MAX_TOTAL
         {
-            let Some(HttpWork { mut operation, job }) = self.take_http_work() else {
+            let Some(HttpWork { operation, job }) = self.take_http_work() else {
                 return;
             };
-            if let Operation::Tracker(tracker) = &mut operation {
-                tracker.mark_sent();
-            }
             attempts += 1;
             if !self.spawn_http(operation, job) {
                 break;
@@ -99,7 +96,7 @@ impl SessionActor {
         }
     }
 
-    fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
+    pub(super) fn spawn_http(&mut self, mut operation: Operation, job: FetchJob) -> bool {
         let tls = match self.tls_state(&job) {
             Ok(state) => state,
             Err(error) => {
@@ -114,6 +111,9 @@ impl SessionActor {
                 return false;
             }
         };
+        if let Operation::Tracker(tracker) = &mut operation {
+            tracker.mark_sent();
+        }
         let category = operation.category();
         let mut cancel = self.network.http_cancel.subscribe();
         let cooldown = self.network.http_in_flight.tls_cooldown.clone();

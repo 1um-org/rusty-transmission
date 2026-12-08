@@ -73,13 +73,17 @@ impl SessionActor {
             let _ = self.send_metadata_msg(done.peer, done.into_msg(), options, now);
         }
     }
-    pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
+    pub(super) fn finish_verify(&mut self, mut c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
         self.count_verify_bytes(&c);
         self.network.dial.want_plans.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
-            self.tel().verify_superseded += 1;
+            if let Ok((ref mut next, ..)) = c.result {
+                self.fold_verify_files(next.as_mut());
+            }
+            let t = self.tel();
+            t.verify_superseded = t.verify_superseded.saturating_add(1);
             self.work.torrent_jobs.remove(&id);
             self.pump_layouts();
             return;
@@ -185,8 +189,9 @@ impl SessionActor {
                 self.pump_layouts();
             } else {
                 let progress = work.progress();
+                let open = work.files.open_count();
                 let job = move || Ok(start::step_verify_work(work));
-                if self.dispatch_verify(id, vgen, progress, job).is_err() {
+                if self.dispatch_verify(id, vgen, progress, open, job).is_err() {
                     self.work.torrent_jobs.remove(&id);
                     self.pump_layouts();
                 }

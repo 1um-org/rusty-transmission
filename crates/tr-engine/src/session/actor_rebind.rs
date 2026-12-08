@@ -66,8 +66,8 @@ impl SessionActor {
                 run_toggles = false;
             }
         }
-        if run_toggles {
-            self.apply_discovery_toggles(&change.raw)?;
+        if run_toggles && let Some(old_dht) = self.apply_discovery_toggles(&change.raw)? {
+            self.finish_dht_stop(old_dht).await;
         }
         if change.rebind {
             self.network.local.rebind_retry = None;
@@ -147,7 +147,8 @@ impl SessionActor {
     }
 
     /// Toggle DHT/LPD/portmap in place while keeping live TCP/UDP listeners bound.
-    fn apply_discovery_toggles(&mut self, raw: &Value) -> Result<(), EngineError> {
+    #[inline(never)]
+    fn apply_discovery_toggles(&mut self, raw: &Value) -> Result<Option<DhtHandle>, EngineError> {
         let binds = self.network.discovery.policy.binds();
         let (policy, _) = discovery_policy(self.inbox.config.profile, binds, raw);
         let port = self.network.port;
@@ -177,11 +178,15 @@ impl SessionActor {
             None
         };
         let n = &mut self.network;
-        if !policy.enabled().dht || new_dht.is_some() {
+        let old_dht = if !policy.enabled().dht || new_dht.is_some() {
             let fallback = || (None, dht_event_channel().1);
             let (h, rx) = new_dht.map_or_else(fallback, |(h, rx)| (Some(h), rx));
-            (n.discovery.dht, n.dht, n.dht_cursor, n.local.dht_sweeping) = (h, rx, None, false);
-        }
+            let old = std::mem::replace(&mut n.discovery.dht, h);
+            (n.dht, n.dht_cursor, n.local.dht_sweeping) = (rx, None, false);
+            old
+        } else {
+            None
+        };
         if !policy.enabled().lpd {
             n.discovery.lpd = None;
             n.local.reset_lpd();
@@ -206,7 +211,7 @@ impl SessionActor {
         if let Some(pm) = stale_pm {
             self.unmap_stale_portmap(pm);
         }
-        Ok(())
+        Ok(old_dht)
     }
 }
 

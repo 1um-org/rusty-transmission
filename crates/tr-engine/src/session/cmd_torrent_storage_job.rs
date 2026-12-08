@@ -11,7 +11,7 @@ use tr_codec::resume::resume_filename;
 
 use crate::disk::ConfinedDir;
 use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::disk::prealloc::Preallocation;
 use crate::error::{EngineError, TorrentError};
 use crate::seams::PrivacyProfile;
@@ -43,12 +43,13 @@ impl RemovalWork {
         config: &EngineConfig,
         dirs: &RemovalDirs,
         delete: bool,
+        deltas: &mut OpenFilesDeltas,
     ) -> Result<(), EngineError> {
         validate_entry_locations(&self.snapshot, config)?;
         if delete {
             delete_files(&self.snapshot, config)?;
         } else if !self.blocks.is_empty() {
-            flush_blocks(&self.snapshot, &self.blocks, config)?;
+            flush_blocks(&self.snapshot, &self.blocks, config, deltas)?;
         }
         let hash = self.snapshot.torrent.info_hash;
         let hex = hash.to_hex();
@@ -132,6 +133,7 @@ fn flush_blocks(
     entry: &TorrentEntry,
     blocks: &Blocks,
     config: &EngineConfig,
+    deltas: &mut OpenFilesDeltas,
 ) -> Result<(), EngineError> {
     let profile = config.profile;
     let base = refresh_current_dir(entry, profile)
@@ -166,14 +168,12 @@ fn flush_blocks(
             })
         },
     };
-    for (index, bytes) in blocks {
-        io.write_torrent_bytes(
-            id,
-            u64::from(*index) * u64::from(BlockInfo::BLOCK_SIZE),
-            bytes,
-        )?;
-    }
-    Ok(())
+    let res: Result<(), EngineError> = blocks.iter().try_for_each(|(index, bytes)| {
+        let at = u64::from(*index) * u64::from(BlockInfo::BLOCK_SIZE);
+        io.write_torrent_bytes(id, at, bytes)
+    });
+    deltas.fold(open_files.take_deltas());
+    res
 }
 
 fn file_paths(

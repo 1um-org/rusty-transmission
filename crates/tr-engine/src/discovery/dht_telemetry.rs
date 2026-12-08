@@ -22,12 +22,41 @@ impl DhtHandle {
     pub fn telemetry_snapshot(&self) -> DhtTelemetrySnapshot {
         *self.1.borrow()
     }
+
+    /// Consumes the handle, closing its command channel; the actor then publishes a final snapshot.
+    pub(crate) fn close_telemetry(self) -> tokio::sync::watch::Receiver<DhtTelemetrySnapshot> {
+        drop(self.0);
+        self.1
+    }
+
+    /// Waits (bounded) for the DHT task to drop its telemetry sender.
+    #[inline(never)]
+    pub(crate) async fn wait_telemetry_exit(
+        rx: &mut tokio::sync::watch::Receiver<DhtTelemetrySnapshot>,
+    ) {
+        let wait = async { while rx.changed().await.is_ok() {} };
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), wait).await;
+    }
 }
 
 #[cfg(test)]
 impl DhtHandle {
     pub(crate) fn from_watch(rx: tokio::sync::watch::Receiver<DhtTelemetrySnapshot>) -> Self {
         let (tx, _cmd_rx) = tokio::sync::mpsc::channel(1);
+        Self(tx, rx)
+    }
+
+    /// Handle whose task publishes `snap` and exits once the command channel closes.
+    pub(crate) fn with_test_task(
+        tasks: &mut crate::spawner::ReactorTasks<()>,
+        snap: DhtTelemetrySnapshot,
+    ) -> Self {
+        let (tx, mut cmd_rx) = tokio::sync::mpsc::channel(1);
+        let (wtx, rx) = tokio::sync::watch::channel(DhtTelemetrySnapshot::default());
+        let _ = tasks.spawn(async move {
+            while cmd_rx.recv().await.is_some() {}
+            wtx.send_replace(snap);
+        });
         Self(tx, rx)
     }
 

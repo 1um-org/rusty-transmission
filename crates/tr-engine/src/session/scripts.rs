@@ -13,7 +13,7 @@ use tr_codec::url::Url;
 
 use crate::disk::ConfinedDir;
 use crate::disk::cache::BlockStorage;
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::error::EngineError;
 use crate::seams::{EngineSeams, HookInvocation, PrivacyProfile, VERSION, load_local_zone};
 use crate::session::EngineConfig;
@@ -232,10 +232,10 @@ impl PieceCheck {
         root: &ConfinedDir,
         profile: PrivacyProfile,
         writes: &[(u32, Bytes)],
-        scratch: (&mut Vec<u8>, &mut HashPrefixCache),
+        scratch: (&mut Vec<u8>, &mut HashPrefixCache, &mut OpenFilesDeltas),
         store: &mut dyn BlockStorage,
     ) -> Result<Vec<CheckedPiece>, EngineError> {
-        let (scratch, hashes) = scratch;
+        let (scratch, hashes, deltas) = scratch;
         let (mut failed_files, mut checked) =
             (BTreeSet::new(), Vec::with_capacity(self.pieces.len()));
         for item in self.pieces {
@@ -259,13 +259,13 @@ impl PieceCheck {
             }
             checked.push((passed, item.piece, item.completing));
         }
-        let (mut open, mut out) = (None, Vec::with_capacity(checked.len()));
+        let (mut open, mut out, mut err) = (None, Vec::with_capacity(checked.len()), None);
         for (passed, piece, completing) in checked {
             let mut files = Vec::new();
             if passed && !completing.is_empty() {
                 store.close_torrent_files(id.0);
                 let open = open.get_or_insert_with(OpenFiles::new);
-                files = finish_checked_files(
+                let f = finish_checked_files(
                     id.0,
                     root,
                     profile,
@@ -273,7 +273,14 @@ impl PieceCheck {
                     open,
                     completing,
                     &failed_files,
-                )?;
+                );
+                match f {
+                    Ok(done) => files = done,
+                    Err(e) => {
+                        err = Some(e);
+                        break;
+                    }
+                }
             }
             out.push(CheckedPiece {
                 id,
@@ -282,7 +289,10 @@ impl PieceCheck {
                 files,
             });
         }
-        Ok(out)
+        if let Some(mut open) = open {
+            deltas.fold(open.take_deltas());
+        }
+        err.map_or(Ok(out), Err)
     }
 }
 

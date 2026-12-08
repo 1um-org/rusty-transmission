@@ -22,6 +22,7 @@ impl SessionActor {
         id: TorrentId,
         generation: u64,
         progress: f64,
+        open_files: u64,
         job: F,
     ) -> Result<(), EngineError>
     where
@@ -35,7 +36,7 @@ impl SessionActor {
                 result: result.and_then(std::convert::identity),
             })
         })?;
-        self.work.verifying = VerifySlot::Running(id, progress);
+        self.work.verifying = VerifySlot::Running(id, progress, open_files);
         self.work.torrent_jobs.insert(id);
         Ok(())
     }
@@ -57,16 +58,21 @@ impl SessionActor {
                 self.rearm_disk_flush();
                 return Ok(());
             }
-            if let VerifySlot::Paused(pid, pgen, work) = std::mem::take(&mut self.work.verifying)
-                && (pid, pgen) == (id, generation)
+            if let VerifySlot::Paused(pid, pgen, mut work) =
+                std::mem::take(&mut self.work.verifying)
             {
-                if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
-                    self.work.verifying = VerifySlot::Paused(id, generation, work);
-                    return Ok(());
+                if (pid, pgen) == (id, generation) {
+                    if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+                        self.work.verifying = VerifySlot::Paused(id, generation, work);
+                        return Ok(());
+                    }
+                    let progress = work.progress();
+                    let open = self.fold_verify_files(Some(&mut work));
+                    return self.dispatch_verify(id, generation, progress, open, move || {
+                        Ok(step_verify_work(work))
+                    });
                 }
-                let progress = work.progress();
-                return self
-                    .dispatch_verify(id, generation, progress, move || Ok(step_verify_work(work)));
+                self.fold_verify_files(Some(&mut work));
             }
             let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
                 return Ok(());
@@ -87,7 +93,7 @@ impl SessionActor {
             let hashes = meta.map_or_else(Vec::new, |m| m.pieces.clone());
             let preserved = self.preserved_unmounted_hash(id).is_some();
             let has_pad = spec.paths.iter().any(|p| is_pad_path(p));
-            let started = self.dispatch_verify(id, generation, 0.0, move || {
+            let started = self.dispatch_verify(id, generation, 0.0, 0, move || {
                 let (root_path, layout, any_found) = open_layout_checked(spec, profile)?;
                 if !any_found && (preserved || !has_pad) {
                     return Ok((None, VerifyStep::Finished, Some(false), Some(root_path), 0));

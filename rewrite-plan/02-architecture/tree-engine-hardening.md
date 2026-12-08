@@ -162,7 +162,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
-| `src/stats/telemetry.rs` | Telemetry counter structs, snapshots & schema v1 | W2 | 293 |
+| `src/stats/telemetry.rs` | Telemetry structs, schema v1 & array indices (BASIC-WORKFLOWS §1.8) | W2 | 293 |
 | `src/stats/proc.rs` | Process RSS/FD/thread/CPU sampler (Linux `/proc`) | W2 | 109 |
 | `src/stats/json.rs` | Hand-rolled integer-only telemetry JSON writer (single `String` buffer) | W2 | 260 |
 | `src/spawner/pool.rs` | Spawner pool occupancy counters | W2 | 176 |
@@ -203,6 +203,6 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_verify_start_tests.rs` | Unit: verify generation lifecycle & hashed bytes | W5 | 166 |
 | `src/session/actor_view_tracker_kind.rs` | `TrackerErrorKind` classification split | W5 | 60 |
 | `src/session/actor_work_verify.rs` | `VerifySlot`/`VerifyWork`/`VerifyCompletion` split | W5 | 51 |
-| `src/session/init_aux.rs` | `StartupTelemetry` preserve-resume & added-hook state | W5 | 143 |
+| `src/session/init_aux.rs` | `StartupTelemetry` preserve-resume counters & bandwidth saves | W5 | 101 |
 | `src/session/mediators_blocklist_tests.rs` | Unit: UDP/DHT/LPD/PEX/manager blocklist hit counts | W5 | 113 |
 | `src/session/timers_webseed_apply.rs` | `apply_webseed_blocks` & swarm download accounting | W5 | 75 |

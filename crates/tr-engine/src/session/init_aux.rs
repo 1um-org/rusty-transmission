@@ -1,25 +1,19 @@
-//! Startup-state helpers: resume-preservation counters, added-hook outcomes, bandwidth saves.
+//! Startup-state helpers: resume-preservation counters, bandwidth saves.
 
 use std::io;
 
-use tokio::sync::oneshot::error::TryRecvError;
 use tr_codec::InfoHash;
 
 use super::StartupState;
 use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::EngineError;
-use crate::seams::HookOutcome;
-use crate::session::on_io::HookOutcomeRx;
 
-const MAX_PENDING_HOOKS: usize = 64;
-
-/// Plain counters and receivers the reactor drains into telemetry (zero atomics).
+/// Plain counters the reactor drains into telemetry (zero atomics).
 #[derive(Default)]
 pub struct StartupTelemetry {
     enters: u64,
     clears: u64,
     skips: u64,
-    hooks: Vec<HookOutcomeRx>,
 }
 
 impl StartupTelemetry {
@@ -46,27 +40,6 @@ impl StartupTelemetry {
         let out = (self.enters, self.clears, self.skips);
         (self.enters, self.clears, self.skips) = (0, 0, 0);
         out
-    }
-
-    /// Keeps the receiver of a hook started outside the reactor loop until it finishes.
-    pub fn watch_hook(&mut self, rx: HookOutcomeRx) {
-        if self.hooks.len() < MAX_PENDING_HOOKS {
-            self.hooks.push(rx);
-        }
-    }
-
-    /// Removes and returns the outcomes of hooks that have finished.
-    pub fn poll_hooks(&mut self) -> Vec<HookOutcome> {
-        let mut done = Vec::new();
-        self.hooks.retain_mut(|rx| match rx.try_recv() {
-            Ok(out) => {
-                done.push(out);
-                false
-            }
-            Err(TryRecvError::Empty) => true,
-            Err(TryRecvError::Closed) => false,
-        });
-        done
     }
 }
 
@@ -124,20 +97,5 @@ mod tests {
         assert!(t.skipped(true) && !t.skipped(false));
         assert_eq!(t.take_preserve(), (1, 1, 1));
         assert_eq!(t.take_preserve(), (0, 0, 0));
-    }
-
-    #[test]
-    fn hook_receivers_report_once_finished() {
-        let mut t = StartupTelemetry::default();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        t.watch_hook(rx);
-        assert!(t.poll_hooks().is_empty());
-        let out = HookOutcome {
-            ran: true,
-            ..HookOutcome::default()
-        };
-        assert!(tx.send(out).is_ok());
-        assert_eq!(t.poll_hooks(), vec![out]);
-        assert!(t.poll_hooks().is_empty());
     }
 }

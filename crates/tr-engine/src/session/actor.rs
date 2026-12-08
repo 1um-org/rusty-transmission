@@ -208,9 +208,13 @@ impl SessionActor {
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
             Completion::ResolvedTracker(d) if !self.work.closing => self.start_udp_tracker(*d),
-            Completion::Verify(done) => {
-                self.tel().verify_cancelled += 1;
+            Completion::Verify(mut done) => {
+                let t = self.tel();
+                t.verify_cancelled = t.verify_cancelled.saturating_add(1);
                 self.count_verify_bytes(&done);
+                if let Ok((ref mut next, ..)) = done.result {
+                    self.fold_verify_files(next.as_mut());
+                }
                 self.work
                     .cancel_verify(done.id, &mut self.telemetry.process);
             }

@@ -206,14 +206,16 @@ impl TorrentCommands<'_> {
             }
         });
         let job = Box::new(move || -> TorrentDiskCommit {
+            let mut deltas = crate::disk::open_files::OpenFilesDeltas::default();
             let completed: Vec<_> = work
                 .into_iter()
                 .map(|(backup, item)| {
-                    let result = item.run(&config, &dirs, delete);
+                    let result = item.run(&config, &dirs, delete, &mut deltas);
                     (backup, result, item.blocks)
                 })
                 .collect();
             Box::new(move |commands| {
+                commands.state.open_files.fold_deltas(deltas);
                 let mut events = Vec::new();
                 let mut first_error = None;
                 for (backup, result, blocks) in completed {

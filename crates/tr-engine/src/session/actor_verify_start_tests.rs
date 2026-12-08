@@ -65,7 +65,7 @@ async fn layout_spec_error_faults_head_and_starts_next_verify() -> Result<(), Bo
     let err = e.flags.local_error.as_deref();
     assert!(e.torrent.state == TorrentState::Stopped && err.is_some_and(|m| m.contains("dir")));
     assert_eq!(active(&actor), Some(good));
-    assert!(matches!(actor.work.verifying, VerifySlot::Running(id, _) if id == good));
+    assert!(matches!(actor.work.verifying, VerifySlot::Running(id, ..) if id == good));
     assert!(actor.work.torrent_jobs.contains(&good));
     Ok(())
 }
@@ -162,5 +162,70 @@ async fn missing_files_hash_zero_bytes_and_errored_verify_is_not_completed()
     drain(&mut actor).await?;
     let (enq, done, bytes) = verify_counts(&mut actor);
     assert_eq!((enq, done, bytes), (2, 1, 0));
+    Ok(())
+}
+
+fn work_with_miss(tmp: &std::path::Path, id: TorrentId) -> Result<Box<VerifyWork>, Box<dyn Error>> {
+    let profile = crate::seams::PrivacyProfile::UpstreamCompat;
+    let blocks = tr_codec::geometry::BlockInfo::new(16_384, 16_384)?;
+    let (dl, sizes) = (tmp.join("downloads"), [16_384]);
+    let target = VerifyTarget {
+        torrent_id: id,
+        verify_gen: 1,
+        root: crate::disk::ConfinedDir::open_root(&dl, profile)?,
+        profile,
+        file_paths: vec!["f0".into()],
+        blocks,
+        file_pieces: tr_codec::geometry::FilePieceMap::from_file_sizes(&blocks, &sizes)?,
+        piece_hashes: vec![[0; 20]],
+    };
+    let mut files = OpenFiles::new();
+    assert!(files.get_cached(id.0, 0, false).is_none());
+    let (cursor, buf, root_path) = (VerifyCursor::new(), vec![0; 64], dl);
+    Ok(Box::new(VerifyWork {
+        target,
+        cursor,
+        files,
+        buf,
+        root_path,
+    }))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn superseded_verify_completion_folds_open_file_deltas() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-sup")?;
+    let id = TorrentId(77);
+    let work = work_with_miss(&tmp.0, id)?;
+    let result = Ok((Some(work), VerifyStep::Finished, None, None, 0));
+    actor.finish_verify(VerifyCompletion {
+        id,
+        generation: 1,
+        result,
+    });
+    assert_eq!(actor.telemetry.process.open_files_misses, 1);
+    assert_eq!(actor.tel().verify_superseded, 1);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn mismatched_paused_verify_folds_deltas_before_drop() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-mis")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    add_tor(&mut actor, 5, vec![[5; 20]], &[("f5.bin", false)], &dl, 101)?;
+    let stale = TorrentId(999);
+    actor.work.verifying = VerifySlot::Paused(stale, 9, work_with_miss(&tmp.0, stale)?);
+    actor.start_verify()?;
+    assert_eq!(actor.telemetry.process.open_files_misses, 1);
+    assert!(!matches!(actor.work.verifying, VerifySlot::Paused(..)));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn running_verify_slot_counts_in_open_files_now_and_peak() -> Result<(), Box<dyn Error>> {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "verify-run")?;
+    actor.work.verifying = VerifySlot::Running(TorrentId(1), 0.5, 3);
+    actor.sync_disk_stats();
+    let p = &actor.telemetry.process;
+    assert_eq!((p.open_files_now, p.open_files_peak), (3, 3));
     Ok(())
 }

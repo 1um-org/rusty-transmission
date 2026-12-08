@@ -9,7 +9,7 @@ use tr_codec::geometry::BlockInfo;
 
 use crate::disk::ConfinedDir;
 use crate::disk::cache::{TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::{LayoutCache, OpenFiles};
+use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 use crate::session::cmd_torrent::write_coalesced;
@@ -47,6 +47,10 @@ impl DiskWorker {
         if self.files.is_empty() {
             self.dirs.clear();
         }
+    }
+
+    pub(in crate::session) fn open_count(&self) -> u64 {
+        self.files.open_count()
     }
 
     pub(in crate::session) fn files_mut(&mut self) -> &mut OpenFiles {
@@ -202,10 +206,16 @@ impl WireDiskJob {
                 write_coalesced(id.0, &writes, buf, &mut store)?;
                 file_stamps =
                     stamp_written_files(id.0, &writes, ready, root, store.open_files, profile);
-                let out = match self.check {
-                    Some(c) => c.run(id, root, profile, &writes, (buf, hashes), &mut store)?,
-                    None => Vec::new(),
+                let mut check_deltas = OpenFilesDeltas::default();
+                let checked = match self.check {
+                    Some(c) => {
+                        let scratch = (&mut *buf, &mut *hashes, &mut check_deltas);
+                        c.run(id, root, profile, &writes, scratch, &mut store)
+                    }
+                    None => Ok(Vec::new()),
                 };
+                store.open_files.fold_deltas(check_deltas);
+                let out = checked?;
                 if let Some(blocks) = self.blocks {
                     let done: Vec<u32> = out.iter().map(|p| p.piece).collect();
                     absorb_piece_hashes(hashes, id.0, blocks, &writes, &done);

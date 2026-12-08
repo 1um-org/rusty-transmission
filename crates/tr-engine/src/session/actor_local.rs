@@ -170,7 +170,8 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn unmap_stale_portmap(&mut self, pm: Portmap) {
+    pub(super) fn unmap_stale_portmap(&mut self, mut pm: Portmap) {
+        pm.drain_telemetry(&mut self.telemetry);
         while self.work.portmap_unmaps.try_join_next().is_some() {}
         let _ = self.work.portmap_unmaps.spawn(async move {
             let _ = pm.shutdown(Instant::now() + Duration::from_secs(2)).await;

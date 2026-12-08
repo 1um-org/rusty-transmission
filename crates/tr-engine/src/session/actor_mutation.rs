@@ -151,18 +151,18 @@ impl SessionActor {
         }
     }
     pub(super) fn finish_relocation(&mut self, done: super::actor_work::MoveDone) {
-        let super::actor_work::MoveDone {
-            tickets,
-            reply,
-            results,
-            deltas,
-        } = done;
+        let (tickets, reply, results, deltas) =
+            (done.tickets, done.reply, done.results, done.deltas);
         super::actor_telemetry::sync::fold_file_deltas(&mut self.telemetry.process, deltas);
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
         for t in &tickets {
             self.work.pending_move_torrents.remove(&t.id);
         }
-        self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results));
+        let mut faults = 0u64;
+        self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results, &mut faults));
+        for _ in 0..faults {
+            self.count_fault(crate::session::io_faults::IoFault::Write);
+        }
     }
     pub(super) fn rename_path(&mut self, args: Value, reply: VReply) {
         let now = self.inbox.seams.clock.now_unix();
@@ -290,6 +290,7 @@ impl SessionActor {
         let rollback = res.as_ref().ok().and_then(|add| add.rollback_target());
         let committed = self.with_torrents(r, |ctx| ctx.commit_add(res?));
         if committed {
+            self.submit_added_hook(hash);
             self.flush_due_announces();
         } else {
             PreparedAdd::rollback_unlink(&mut self.work.disk, rollback);

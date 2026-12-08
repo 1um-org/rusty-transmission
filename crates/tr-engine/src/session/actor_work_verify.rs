@@ -13,13 +13,13 @@ type Res<T> = Result<T, EngineError>;
 pub(in crate::session::actor) enum VerifySlot {
     #[default]
     Idle,
-    Running(TorrentId, f64),
+    Running(TorrentId, f64, u64),
     Paused(TorrentId, u64, Box<VerifyWork>),
 }
 impl VerifySlot {
     pub(in crate::session::actor) fn progress(&self, id: TorrentId) -> f64 {
         match self {
-            Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
+            Self::Running(rid, p, _) if *rid == id => p.clamp(0.0, 1.0),
             Self::Paused(pid, _, w) if *pid == id => w.progress().clamp(0.0, 1.0),
             _ => 0.0,
         }

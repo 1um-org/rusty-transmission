@@ -43,7 +43,7 @@ pub(super) enum Completion {
     VerifiedPaths(Box<VerifiedPathsDone>),
     FreeSpaceRefresh(i64),
     Hook(crate::seams::HookOutcome),
-    ProcSample(crate::stats::proc::ProcSample),
+    ProcSample(Option<crate::stats::proc::ProcSample>),
 }
 pub(super) struct MoveDone {
     pub(super) tickets: Vec<MoveTicket>,

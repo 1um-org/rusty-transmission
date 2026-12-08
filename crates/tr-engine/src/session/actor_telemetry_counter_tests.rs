@@ -240,43 +240,53 @@ async fn running_partial_seed_counts_as_seeding() -> R {
     Ok(())
 }
 
-#[tokio::test(flavor = "current_thread", start_paused = true)]
-async fn rebind_drop_clears_dht_gauge_and_preserve_counts_only_transitions() -> R {
-    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_drop")?;
-    actor.telemetry.discovery.dht_nodes_now = 9;
-    actor.drop_sockets().await;
-    assert_eq!(actor.telemetry.discovery.dht_nodes_now, 0);
-    let h = InfoHash::from_bytes([9; 20]);
-    let st = &mut actor.inbox.state;
-    assert!(st.enter_preserve_resume(h) && !st.enter_preserve_resume(h));
-    assert!(st.clear_preserve_resume(&h) && !st.clear_preserve_resume(&h));
-    st.tel.skipped(true);
-    actor.drain_subsystems();
-    let t = actor.tel();
-    let got = (
-        t.preserve_resume_enters,
-        t.preserve_resume_clears,
-        t.preserve_resume_skips,
-    );
-    assert_eq!(got, (1, 1, 1));
-    Ok(())
-}
-
-#[tokio::test(flavor = "current_thread", start_paused = true)]
-async fn added_hook_outcome_reaches_telemetry_and_failed_hook_is_not_a_run() -> R {
-    use crate::seams::HookOutcome;
+#[tokio::test(flavor = "current_thread")]
+async fn added_hooks_past_64_all_reach_telemetry_and_full_queue_skips() -> R {
     let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_hook")?;
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    actor.inbox.state.tel.watch_hook(rx);
-    let out = HookOutcome {
-        ran: true,
-        timed_out: true,
-        nonzero: false,
-    };
-    assert!(tx.send(out).is_ok());
-    actor.record_hook_outcome(HookOutcome::default());
-    actor.drain_subsystems();
-    let t = actor.tel();
-    assert_eq!((t.hook_runs, t.hook_timeouts, t.hook_nonzero), (1, 1, 0));
+    let recorder = crate::seams::HookRecorder::default();
+    actor.inbox.seams.hooks = crate::seams::HookMode::DryRun(recorder.clone());
+    actor.inbox.config.allow_scripts = true;
+    let obj = actor
+        .inbox
+        .config
+        .raw_settings
+        .as_object_mut()
+        .ok_or("obj")?;
+    obj.insert("script_torrent_added_enabled".into(), true.into());
+    obj.insert("script_torrent_added_filename".into(), "/bin/echo".into());
+    let hash = InfoHash::from_bytes([3; 20]);
+    actor
+        .inbox
+        .state
+        .torrents
+        .add(crate::torrent::lifecycle::AddTorrentParams {
+            info_hash: hash,
+            metainfo: None,
+            resume_bytes: None,
+            is_new_torrent: true,
+            ctor_paused: Some(true),
+            download_dir: "/dl".into(),
+            incomplete_dir: None,
+            now_unix: 0,
+            has_local_data_override: None,
+        })?;
+    (0..80).for_each(|_| actor.submit_added_hook(hash));
+    for _ in 0..80 {
+        if let Some(d) = &mut actor.work.dns
+            && d.has_active()
+        {
+            d.wait_next().await;
+        }
+        let done = actor.work.completed.recv().await.ok_or("completion")?;
+        actor.work.pending = actor.work.pending.saturating_sub(1);
+        actor.on_completion(done).await;
+    }
+    assert_eq!(actor.tel().hook_runs, 80);
+    assert_eq!(recorder.drain()?.len(), 80);
+    actor.work.pending = crate::session::actor::WORK_CAPACITY;
+    actor.submit_added_hook(hash);
+    assert!(recorder.drain()?.is_empty());
+    actor.record_hook_outcome(Default::default());
+    assert_eq!(actor.tel().hook_runs, 80);
     Ok(())
 }

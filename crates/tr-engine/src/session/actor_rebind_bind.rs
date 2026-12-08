@@ -10,13 +10,15 @@ use tokio::{sync::mpsc, time::Instant};
 use tr_codec::{Port, json::Value};
 
 use super::busy_dns;
-use crate::discovery::portmap::Portmap;
+use crate::discovery::{dht::DhtHandle, portmap::Portmap};
 use crate::error::EngineError;
 use crate::net::{bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
-use crate::session::actor::actor_telemetry::sync::{drain_net, fold_dht};
+use crate::session::actor::actor_network::HandshakeReady;
+use crate::session::actor::actor_telemetry::sync::{drain_net, fold_dht_snapshot};
 use crate::session::actor::{Network, SessionActor};
-use crate::session::listeners::{UdpIngressReceiver, dht_event_channel};
+use crate::session::listeners::{PendingHandshakes, UdpIngressReceiver, dht_event_channel};
 use crate::session::{EngineConfig, layout_queue::LayoutQueue};
+use crate::spawner::ReactorTasks;
 
 pub(super) fn str_setting<'a>(src: &'a Value, key: &str) -> &'a str {
     src.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -26,6 +28,7 @@ fn ip_clash(a: Option<IpAddr>, b: Option<IpAddr>) -> bool {
     matches!((a, b), (Some(x), Some(y)) if x == y || x.is_unspecified() || y.is_unspecified())
 }
 
+#[inline(never)]
 async fn unmap_portmap(pm: Option<Portmap>) {
     if let Some(pm) = pm {
         let _ = pm.shutdown(Instant::now() + Duration::from_secs(2)).await;
@@ -138,6 +141,38 @@ impl SessionActor {
         }
     }
 
+    #[inline(never)]
+    pub(super) async fn finish_dht_stop(&mut self, old_dht: DhtHandle) {
+        let mut rx = old_dht.close_telemetry();
+        DhtHandle::wait_telemetry_exit(&mut rx).await;
+        let snap = *rx.borrow();
+        let seen = &mut self.tel_aux.dht_seen;
+        fold_dht_snapshot(&mut self.telemetry, seen, Some(snap), true);
+        self.network.reap();
+    }
+
+    #[inline(never)]
+    async fn teardown_old_net(
+        &mut self,
+        pm: Option<Portmap>,
+        dht: Option<DhtHandle>,
+        mut sockets: ReactorTasks<Result<(), EngineError>>,
+        mut tasks: ReactorTasks<()>,
+        mut handshakes: PendingHandshakes<HandshakeReady>,
+    ) {
+        let mut old_dht_rx = dht.map(DhtHandle::close_telemetry);
+        unmap_portmap(pm).await;
+        sockets.shutdown().await;
+        if let Some(rx) = &mut old_dht_rx {
+            DhtHandle::wait_telemetry_exit(rx).await;
+        }
+        tasks.shutdown().await;
+        handshakes.shutdown().await;
+        let snap = old_dht_rx.as_ref().map(|rx| *rx.borrow());
+        fold_dht_snapshot(&mut self.telemetry, &mut self.tel_aux.dht_seen, snap, true);
+    }
+
+    #[inline(never)]
     async fn install_network(&mut self, mut next: Network, raw: Value) {
         next.local.generation = self.network.local.generation.wrapping_add(1);
         next.local.lpd_gen = self.network.local.lpd_gen.wrapping_add(1);
@@ -146,12 +181,6 @@ impl SessionActor {
         let mut old = replace(&mut self.network, next);
         // Fold the outgoing network's counters before it is torn down.
         drain_net(&mut self.telemetry, &mut old);
-        fold_dht(
-            &mut self.telemetry,
-            &mut self.tel_aux.dht_seen,
-            old.discovery.dht.as_ref(),
-            true,
-        );
         // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
         old.discovery.announcer.abort_udp_in_flight();
         old.tracker_jobs.clear();
@@ -184,25 +213,19 @@ impl SessionActor {
         let net = &mut self.network;
         swap(&mut net.discovery.announcer, &mut old.discovery.announcer);
         old.local.cancel_portmap();
-        unmap_portmap(old.discovery.portmap.take()).await;
-        old.sockets.shutdown().await;
-        old.tasks.shutdown().await;
-        old.handshakes.shutdown().await;
+        let (pm, dht) = (old.discovery.portmap.take(), old.discovery.dht.take());
+        self.teardown_old_net(pm, dht, old.sockets, old.tasks, old.handshakes)
+            .await;
         self.pump_layouts();
     }
 
+    #[inline(never)]
     pub(in crate::session::actor) async fn drop_sockets(&mut self) {
         self.disconnect_all();
         drain_net(&mut self.telemetry, &mut self.network);
-        fold_dht(
-            &mut self.telemetry,
-            &mut self.tel_aux.dht_seen,
-            self.network.discovery.dht.as_ref(),
-            true,
-        );
         let n = &mut self.network;
-        let old_pm = n.discovery.portmap.take();
-        (n.discovery.lpd, n.discovery.dht, n.port) = (None, None, None);
+        let (old_pm, old_dht) = (n.discovery.portmap.take(), n.discovery.dht.take());
+        (n.discovery.lpd, n.port) = (None, None);
         n.local.reset_portmap();
         n.local.reset_lpd();
         n.utp.set_enabled(false);
@@ -210,13 +233,13 @@ impl SessionActor {
         n.tcp = mpsc::channel(1).1;
         n.udp = UdpIngressReceiver { tx, packets };
         n.dht = dht_event_channel().1;
-        let mut old_tasks = take(&mut n.tasks);
-        let mut old_sockets = take(&mut n.sockets);
-        let mut old_handshakes = take(&mut n.handshakes);
-        unmap_portmap(old_pm).await;
-        old_sockets.shutdown().await;
-        old_tasks.shutdown().await;
-        old_handshakes.shutdown().await;
+        let (old_tasks, old_sockets, old_handshakes) = (
+            take(&mut n.tasks),
+            take(&mut n.sockets),
+            take(&mut n.handshakes),
+        );
+        self.teardown_old_net(old_pm, old_dht, old_sockets, old_tasks, old_handshakes)
+            .await;
     }
 
     pub(in crate::session::actor) fn parse_binding(&self, raw: &Value) -> Option<(bool, bool)> {

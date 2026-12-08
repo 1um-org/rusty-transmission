@@ -39,15 +39,14 @@ pub(in crate::session) fn fold_files(p: &mut ProcessTelemetry, files: &mut OpenF
 
 /// Folds monotonic DHT snapshot deltas; when `closing` or absent, resets baseline & node gauge.
 #[inline(never)]
-pub(in crate::session::actor) fn fold_dht(
+pub(in crate::session::actor) fn fold_dht_snapshot(
     tel: &mut Telemetry,
     seen: &mut DhtTelemetrySnapshot,
-    dht: Option<&DhtHandle>,
+    snap: Option<DhtTelemetrySnapshot>,
     closing: bool,
 ) {
     let d = &mut tel.discovery;
-    if let Some(dht) = dht {
-        let s = dht.telemetry_snapshot();
+    if let Some(s) = snap {
         add1(
             &mut d.dht_queries_sent,
             s.queries_sent.saturating_sub(seen.queries_sent),
@@ -71,10 +70,21 @@ pub(in crate::session::actor) fn fold_dht(
         d.dht_nodes_now = s.nodes_now;
         *seen = s;
     }
-    if closing || dht.is_none() {
+    if closing || snap.is_none() {
         d.dht_nodes_now = 0;
         *seen = DhtTelemetrySnapshot::default();
     }
+}
+
+/// Folds the live handle's latest snapshot; see `fold_dht_snapshot`.
+#[inline(never)]
+pub(in crate::session::actor) fn fold_dht(
+    tel: &mut Telemetry,
+    seen: &mut DhtTelemetrySnapshot,
+    dht: Option<&DhtHandle>,
+    closing: bool,
+) {
+    fold_dht_snapshot(tel, seen, dht.map(DhtHandle::telemetry_snapshot), closing);
 }
 
 /// Drains the per-network transport/discovery deltas; also used on the network being replaced.
@@ -136,9 +146,6 @@ impl SessionActor {
         add1(&mut t.preserve_resume_enters, enters);
         add1(&mut t.preserve_resume_clears, clears);
         add1(&mut t.preserve_resume_skips, skips);
-        for out in self.inbox.state.tel.poll_hooks() {
-            self.record_hook_outcome(out);
-        }
     }
 
     /// Copies pool counters, folds open-file deltas, and refreshes the combined occupancy.
@@ -153,8 +160,14 @@ impl SessionActor {
         for w in &mut self.work.disk_workers {
             open = open.saturating_add(fold_files(p, w.files_mut()));
         }
-        if let VerifySlot::Paused(_, _, w) = &mut self.work.verifying {
-            open = open.saturating_add(fold_files(p, &mut w.files));
+        match &mut self.work.verifying {
+            VerifySlot::Paused(_, _, w) => {
+                open = open.saturating_add(fold_files(p, &mut w.files));
+            }
+            VerifySlot::Running(_, _, count) => {
+                open = open.saturating_add(*count);
+            }
+            VerifySlot::Idle => {}
         }
         open = open.saturating_add(self.tel_aux.inflight_open);
         p.open_files_now = open;
@@ -172,6 +185,7 @@ impl SessionActor {
 
     /// Records files held by a worker leaving for the blocking pool; returns the count to
     /// pass back to `note_checkin` when it returns (or is lost).
+    #[inline(never)]
     pub(in crate::session) fn note_checkout(&mut self, files: &mut OpenFiles) -> u64 {
         let open = fold_files(&mut self.telemetry.process, files);
         self.tel_aux.inflight_open = self.tel_aux.inflight_open.saturating_add(open);
@@ -179,6 +193,7 @@ impl SessionActor {
     }
 
     /// Settles a checked-out worker: drops its in-flight occupancy and folds returned deltas.
+    #[inline(never)]
     pub(in crate::session) fn note_checkin(&mut self, out: u64, back: Option<&mut OpenFiles>) {
         self.tel_aux.inflight_open = self.tel_aux.inflight_open.saturating_sub(out);
         if let Some(files) = back {
@@ -187,6 +202,7 @@ impl SessionActor {
     }
 
     /// Adds the bytes a verify slice actually hashed (also for cancelled or superseded slices).
+    #[inline(never)]
     pub(in crate::session::actor) fn count_verify_bytes(&mut self, c: &VerifyCompletion) {
         if let Ok((.., n)) = &c.result {
             add1(&mut self.tel().verify_bytes_hashed, *n);
@@ -194,16 +210,36 @@ impl SessionActor {
     }
 
     /// Folds counters of a verify work item that is about to be dropped or reused.
+    #[inline(never)]
     pub(in crate::session::actor) fn fold_verify_files(
         &mut self,
         work: Option<&mut Box<VerifyWork>>,
-    ) {
-        if let Some(w) = work {
-            fold_files(&mut self.telemetry.process, &mut w.files);
+    ) -> u64 {
+        let Some(w) = work else {
+            return 0;
+        };
+        let open = fold_files(&mut self.telemetry.process, &mut w.files);
+        let peak = self.other_open_files().saturating_add(open);
+        let p = &mut self.telemetry.process;
+        p.open_files_peak = p.open_files_peak.max(peak);
+        open
+    }
+
+    /// Open files held by every cache except verify work.
+    #[inline(never)]
+    fn other_open_files(&self) -> u64 {
+        let mut open = self.inbox.state.open_files.open_count();
+        for w in &self.work.upload_workers {
+            open = open.saturating_add(w.files.open_count());
         }
+        for w in &self.work.disk_workers {
+            open = open.saturating_add(w.open_count());
+        }
+        open.saturating_add(self.tel_aux.inflight_open)
     }
 
     /// Drops a paused verify slot after folding its open-file counters.
+    #[inline(never)]
     pub(in crate::session) fn release_paused_verify(&mut self) {
         if let VerifySlot::Paused(_, _, w) = &mut self.work.verifying {
             fold_files(&mut self.telemetry.process, &mut w.files);
@@ -211,6 +247,7 @@ impl SessionActor {
         self.work.verifying = VerifySlot::Idle;
     }
 
+    #[inline(never)]
     pub(super) fn torrent_counts(&self) -> MetaSnapshot {
         let mut m = MetaSnapshot::default();
         for e in self.inbox.state.torrents.torrents.values() {

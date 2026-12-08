@@ -48,26 +48,34 @@ impl SessionActor {
         self.pump_uploads();
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn finish_upload(
         &mut self,
         peer: PeerConnectionId,
         req: BlockRequest,
         res: Result<Bytes, EngineError>,
     ) {
+        let _ = self.finish_upload_counted(peer, req, res, true);
+    }
+
+    /// Settles one upload read; returns `true` only when it hit an I/O fault.
+    #[inline(never)]
+    pub(in crate::session) fn finish_upload_counted(
+        &mut self,
+        peer: PeerConnectionId,
+        req: BlockRequest,
+        res: Result<Bytes, EngineError>,
+        count_fault: bool,
+    ) -> bool {
         self.work
             .sub_upload_inflight(peer, 13 + req.length as usize);
         let Some(&id) = self.network.peers_by_id.get(&peer) else {
-            return;
+            return false;
         };
-        if !self
-            .inbox
-            .state
-            .torrents
-            .torrents
-            .get(&id)
-            .is_some_and(accepts_wire)
-        {
-            return self.disconnect(peer);
+        let torrents = &self.inbox.state.torrents.torrents;
+        if !torrents.get(&id).is_some_and(accepts_wire) {
+            self.disconnect(peer);
+            return false;
         }
         let bytes = match res {
             Ok(bytes) => bytes,
@@ -75,36 +83,33 @@ impl SessionActor {
                 // Layout moved or is relocating: release slot, notify BEP 6 peer, refresh layout.
                 self.reject_upload_request(peer, req);
                 self.invalidate_layout(id);
-                return self.pump_uploads();
+                self.pump_uploads();
+                return false;
             }
             Err(error) => {
                 let now = self.inbox.seams.clock.now_unix();
-                self.count_fault(IoFault::Read);
+                if count_fault {
+                    self.count_fault(IoFault::Read);
+                }
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                     record_io_fault(entry, IoFault::Read, &error.to_string(), now);
                 }
                 self.work.close_torrent_files(id);
                 self.touch_view();
-                return self.disconnect(peer);
+                self.disconnect(peer);
+                return true;
             }
         };
         let (o, now, state) = (self.wire_options(), self.now_utp(), &mut self.inbox.state);
-        let (mgr, bw, pool) = (
-            &mut self.network.manager,
-            &mut state.bandwidth,
-            &mut state.blocks,
-        );
         let mut c = PeerControl {
-            manager: mgr,
-            bandwidth: bw,
-            pool,
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
         };
         let book = &mut self.network.book;
         let queued = book.queue_upload(&mut c, peer, req, bytes, o, now);
-        let (held, gone) = (
-            book.get(peer).is_some_and(|a| a.uploads.contains(&req)),
-            book.get(peer).is_none(),
-        );
+        let held = book.get(peer).is_some_and(|a| a.uploads.contains(&req));
+        let gone = book.get(peer).is_none();
         if queued.is_ok() {
             let mono = self.now_utp();
             if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
@@ -119,6 +124,7 @@ impl SessionActor {
             self.reject_upload_request(peer, req);
         }
         self.prune_utp_orphans();
+        false
     }
 }
 

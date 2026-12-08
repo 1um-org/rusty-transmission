@@ -255,3 +255,20 @@ fn fold_dht_accumulates_across_rebind_and_clears_node_gauge() {
         (2, 17, 7)
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn failed_proc_sample_keeps_last_good_sample() -> R {
+    use crate::stats::proc::ProcSample;
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_proc")?;
+    let good = ProcSample {
+        rss_kib: 5,
+        fds_now: 7,
+        threads_now: 3,
+        ..Default::default()
+    };
+    actor.finish_proc_sample(Some(good));
+    actor.finish_proc_sample(None);
+    let p = &actor.telemetry.process;
+    assert_eq!((p.rss_kib_now, p.fds_now, p.threads_now), (5, 7, 3));
+    Ok(())
+}

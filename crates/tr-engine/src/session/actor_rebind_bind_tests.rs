@@ -1,4 +1,5 @@
 use super::*;
+use crate::discovery::dht::DhtTelemetrySnapshot;
 use crate::discovery::{DiscoveryPolicy, DiscoveryToggles};
 use crate::seams::{ManualClock, PrivacyProfile, RngMode};
 use crate::session::actor::actor_local::LocalCompletion;
@@ -59,5 +60,84 @@ async fn apply_settings_clears_rebind_retry_and_stale_portmap_unmaps()
         actor.network.sockets.shutdown(),
         actor.network.tasks.shutdown()
     );
+    Ok(())
+}
+
+fn arm_dht(actor: &mut SessionActor, snap: DhtTelemetrySnapshot) {
+    let dht = DhtHandle::with_test_task(&mut actor.network.tasks, snap);
+    actor.network.discovery.dht = Some(dht);
+}
+
+fn dht_folded(actor: &SessionActor) -> (u64, u64) {
+    let d = &actor.telemetry.discovery;
+    (d.dht_queries_sent, d.dht_nodes_now)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn final_dht_snapshot_is_folded_on_drop_rebind_and_disable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let snap = DhtTelemetrySnapshot {
+        nodes_now: 4,
+        queries_sent: 9,
+        ..Default::default()
+    };
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "dht-final")?;
+    arm_dht(&mut actor, snap);
+    actor.drop_sockets().await;
+    assert_eq!(dht_folded(&actor), (9, 0));
+    // Rebind with the old DHT still attached (port is None, so apply_settings rebinds).
+    arm_dht(&mut actor, snap);
+    let change = port_change(&actor.inbox.config.raw_settings, 0)?;
+    actor.apply_settings(change).await?;
+    assert!(actor.network.port.is_some());
+    assert_eq!(dht_folded(&actor), (18, 0));
+    // Settings-driven DHT disable with live listeners.
+    arm_dht(&mut actor, snap);
+    let obj = actor
+        .inbox
+        .config
+        .raw_settings
+        .as_object_mut()
+        .ok_or("obj")?;
+    obj.insert("dht_enabled".into(), Value::Bool(true));
+    let mut raw = actor.inbox.config.raw_settings.clone();
+    raw.as_object_mut()
+        .ok_or("obj")?
+        .insert("dht_enabled".into(), Value::Bool(false));
+    let change = SettingsChange {
+        raw,
+        rebind: false,
+        network_flags_changed: true,
+    };
+    actor.apply_settings(change).await?;
+    assert!(actor.network.discovery.dht.is_none());
+    assert_eq!(dht_folded(&actor), (27, 0));
+    tokio::join!(
+        actor.network.sockets.shutdown(),
+        actor.network.tasks.shutdown()
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn rebind_drop_clears_dht_gauge_and_preserve_counts_only_transitions()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_drop")?;
+    actor.telemetry.discovery.dht_nodes_now = 9;
+    actor.drop_sockets().await;
+    assert_eq!(actor.telemetry.discovery.dht_nodes_now, 0);
+    let h = tr_codec::InfoHash::from_bytes([9; 20]);
+    let st = &mut actor.inbox.state;
+    assert!(st.enter_preserve_resume(h) && !st.enter_preserve_resume(h));
+    assert!(st.clear_preserve_resume(&h) && !st.clear_preserve_resume(&h));
+    st.tel.skipped(true);
+    actor.drain_subsystems();
+    let t = actor.tel();
+    let got = (
+        t.preserve_resume_enters,
+        t.preserve_resume_clears,
+        t.preserve_resume_skips,
+    );
+    assert_eq!(got, (1, 1, 1));
     Ok(())
 }

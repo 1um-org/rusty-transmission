@@ -7,7 +7,7 @@ use crate::disk::{
     lock::{write_state_atomic, write_state_nosync},
 };
 use crate::error::{EngineError, TorrentError};
-use crate::session::{scripts, settings};
+use crate::session::settings;
 use crate::torrent::TorrentState;
 use crate::torrent::lifecycle::AddTorrentParams;
 use crate::torrent::state::TorrentEntry;
@@ -226,27 +226,6 @@ impl TorrentCommands<'_> {
             self.discovery
                 .announcer
                 .queue_event(hash, super::AnnounceEvent::Started, now);
-        }
-        let current_dir = entry
-            .resume
-            .incomplete_dir
-            .as_deref()
-            .or(entry.resume.download_dir.as_deref())
-            .map_or(self.config.config_dir.as_path(), Path::new);
-        if let Some(dns) = &mut self.dns {
-            let ev = scripts::ScriptEvent::Added;
-            match crate::session::on_io::submit_hook_outcome(
-                dns,
-                self.config,
-                self.seams,
-                ev,
-                entry,
-                current_dir,
-            ) {
-                Ok(Some(rx)) => self.state.tel.watch_hook(rx),
-                Ok(None) => {}
-                Err(error) => log::warn!("torrent added hook: {error}"),
-            }
         }
         let reply = add_reply(entry, magnet.as_ref(), false);
         if let Some(magnet) = magnet {

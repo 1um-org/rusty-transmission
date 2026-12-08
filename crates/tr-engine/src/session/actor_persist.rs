@@ -83,12 +83,9 @@ impl SessionActor {
 
     /// Torrents with a running job, move, or queued writes; their unverified blocks are unsafe.
     fn in_flight(&self) -> BTreeSet<TorrentId> {
-        let a = self.work.torrent_jobs.iter();
-        let b = self.work.pending_move_torrents.iter();
-        a.chain(b)
-            .chain(self.work.pending_pieces.keys())
-            .copied()
-            .collect()
+        let w = &self.work;
+        let a = w.torrent_jobs.iter().chain(&w.pending_move_torrents);
+        a.chain(w.pending_pieces.keys()).copied().collect()
     }
 
     pub(super) fn finish_save(&mut self, finished: SaveCompletion) {
@@ -105,7 +102,8 @@ impl SessionActor {
                 Ok(())
             }
             Err(error) => {
-                self.tel().persist_save_failures += 1;
+                let t = self.tel();
+                t.persist_save_failures = t.persist_save_failures.saturating_add(1);
                 let st = &mut self.inbox.state;
                 st.pending_sync_torrents.extend(finished.synced_torrents);
                 self.work.pending_sync_dir |= finished.was_dir;
@@ -174,6 +172,7 @@ impl SessionActor {
     pub(super) async fn shutdown(mut self, lock: &ConfigLock, at: (Instant, bool)) -> CloseReport {
         self.settle_jobs(at.0).await;
         let stopped = self.prepare_stopped();
+        self.sync_disk_stats();
         let SessionActor {
             inbox,
             mut network,

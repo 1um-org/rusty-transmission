@@ -279,7 +279,8 @@ impl SessionActor {
             return false;
         }
         entry.file_stamps.clear();
-        self.tel().tamper_detected += 1;
+        let t = self.tel();
+        t.tamper_detected = t.tamper_detected.saturating_add(1);
         if self.inbox.state.torrents.request_verify(id, now).is_ok() {
             if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
                 e.flags.start_when_stable = true;

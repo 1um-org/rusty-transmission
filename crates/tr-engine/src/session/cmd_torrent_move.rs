@@ -197,11 +197,15 @@ impl TorrentCommands<'_> {
         &mut self,
         tickets: Vec<MoveTicket>,
         results: Result<Vec<MoveResult>, EngineError>,
+        faults: &mut u64,
     ) -> Result<TorrentReply, EngineError> {
         let now = self.seams.clock.now_unix();
         let outcomes = match results {
             Ok(outcomes) => outcomes,
             Err(error) => {
+                if matches!(error, EngineError::Io(_)) {
+                    *faults = faults.saturating_add(1);
+                }
                 self.restore_previous_move_states(&tickets, now);
                 self.cancel_move(tickets);
                 return Err(error);
@@ -258,6 +262,7 @@ impl TorrentCommands<'_> {
                 }
                 Ok(_) => {}
                 Err(error) => {
+                    *faults = faults.saturating_add(1);
                     changed.push(ticket.id);
                     first_error.get_or_insert_with(|| command_error(error));
                 }

@@ -9,7 +9,7 @@ use crate::disk::DiskJobKind;
 use crate::peer::handshake::mse::MseCounts;
 use crate::seams::HookOutcome;
 use crate::session::io_faults::IoFault;
-use crate::session::on_io::{HookOutcomeRx, submit_hook_outcome};
+use crate::session::on_io::submit_hook_outcome;
 use crate::session::scripts::ScriptEvent;
 use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, bump_bucket};
 use crate::stats::{json, proc::ProcSample, proc::sample_proc_self};
@@ -50,6 +50,9 @@ impl SessionActor {
         add1(&mut t.hook_runs, u64::from(out.ran));
         add1(&mut t.hook_timeouts, u64::from(out.timed_out));
         add1(&mut t.hook_nonzero, u64::from(out.nonzero));
+        if let Some(dns) = &mut self.work.dns {
+            dns.pump();
+        }
     }
 
     /// Counts a rebind rollback under `VpnStrict`.
@@ -72,7 +75,21 @@ impl SessionActor {
         blocked
     }
 
+    #[inline(never)]
     pub(super) fn submit_done_seeding_hook(&mut self, id: TorrentId) {
+        self.submit_torrent_dir_hook(id, ScriptEvent::DoneSeeding);
+    }
+
+    /// Submits the torrent-added hook for a freshly committed torrent.
+    #[inline(never)]
+    pub(super) fn submit_added_hook(&mut self, hash: tr_codec::InfoHash) {
+        if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash) {
+            self.submit_torrent_dir_hook(id, ScriptEvent::Added);
+        }
+    }
+
+    #[inline(never)]
+    fn submit_torrent_dir_hook(&mut self, id: TorrentId, ev: ScriptEvent) {
         let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
             return;
         };
@@ -83,14 +100,15 @@ impl SessionActor {
             .find(|d| !d.is_empty())
             .map_or(cfg.config_dir.as_path(), Path::new)
             .to_path_buf();
-        self.run_hook_event(id, ScriptEvent::DoneSeeding, &dir);
+        self.run_hook_event(id, ev, &dir);
     }
 
     /// Submits a hook and tracks its outcome; a full work queue skips the hook untracked.
+    #[inline(never)]
     pub(super) fn run_hook_event(&mut self, id: TorrentId, ev: ScriptEvent, dir: &Path) {
-        if self.work.reserve().is_err() {
+        let Ok(handle) = self.work.reserve_handle() else {
             return log::warn!("hook skipped: session work queue is full");
-        }
+        };
         let (Some(entry), Some(dns)) = (
             self.inbox.state.torrents.torrents.get(&id),
             self.work.dns.as_mut(),
@@ -98,17 +116,12 @@ impl SessionActor {
             return;
         };
         match submit_hook_outcome(dns, &self.inbox.config, &self.inbox.seams, ev, entry, dir) {
-            Ok(Some(rx)) => self.watch_hook(rx),
+            Ok(Some(rx)) => self.work.spawn_reserved(&handle, async move {
+                Completion::Hook(rx.await.unwrap_or_default())
+            }),
             Ok(None) => {}
             Err(e) => log::warn!("hook: {e}"),
         }
-    }
-
-    /// Only counts a run once the worker reports it; never fabricates one.
-    pub(super) fn watch_hook(&mut self, rx: HookOutcomeRx) {
-        let _ = self
-            .work
-            .spawn(async move { Completion::Hook(rx.await.unwrap_or_default()) });
     }
 
     #[inline(never)]
@@ -152,7 +165,7 @@ impl SessionActor {
         if aux.proc_sampling || (!force && fresh) {
             return;
         }
-        let job = |r: Result<ProcSample, _>| Completion::ProcSample(r.unwrap_or_default());
+        let job = |r: Result<ProcSample, _>| Completion::ProcSample(r.ok());
         if self
             .work
             .disk(DiskJobKind::Read, sample_proc_self, job)
@@ -163,9 +176,16 @@ impl SessionActor {
     }
 
     #[inline(never)]
-    pub(super) fn finish_proc_sample(&mut self, sample: ProcSample) {
+    pub(super) fn finish_proc_sample(&mut self, sample: Option<ProcSample>) {
         self.tel_aux.proc_sampling = false;
         self.tel_aux.proc_sampled_at = Some(Instant::now());
+        // A failed or all-zero read must not clobber the last good sample.
+        let Some(sample) = sample else {
+            return;
+        };
+        if cfg!(target_os = "linux") && sample == ProcSample::default() {
+            return;
+        }
         let now = u64::try_from(self.inbox.seams.clock.now_unix()).unwrap_or(0);
         self.telemetry.record_proc_sample(sample, now);
     }
