@@ -237,7 +237,9 @@ fn spawn(r: &Path, cmd: &str, off: bool) -> Result<Output, String> {
         }
     }
     let mut c = Command::new("cargo");
-    c.current_dir(r).args(&full);
+    c.current_dir(r)
+        .env("CARGO_TERM_COLOR", "never")
+        .args(&full);
     c.output().map_err(|e| format!("{e}"))
 }
 
@@ -271,7 +273,7 @@ fn sh_checked(
         return Err(format!("cargo {cmd} failed"));
     }
     if let Some((each, min, targets)) = chk {
-        let (suites, passed) = count_test_results(&stdout, each)?;
+        let (suites, passed) = count_test_results(&stdout, each, targets.is_some())?;
         if let Some(exp) = targets {
             verify_running_targets(&stderr, exp)?;
             verify_exact_suites(suites, passed, exp.len() as u64)?;

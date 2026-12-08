@@ -74,10 +74,8 @@ pub(crate) fn check_t2_suites(r: &Path, pkg: &str, tests: &str) -> Result<Vec<St
     while let Some(tok) = it.next() {
         if tok == "--test" {
             let n = it.next().ok_or("bad T2 suites")?;
-            let (f, d) = (
-                format!("crates/{pkg}/tests/{n}.rs"),
-                format!("crates/{pkg}/tests/{n}/main.rs"),
-            );
+            let f = format!("crates/{pkg}/tests/{n}.rs");
+            let d = format!("crates/{pkg}/tests/{n}/main.rs");
             if !r.join(&f).is_file() && !r.join(d).is_file() {
                 return Err(format!("missing `{f}`"));
             }
@@ -87,25 +85,46 @@ pub(crate) fn check_t2_suites(r: &Path, pkg: &str, tests: &str) -> Result<Vec<St
     Ok(out)
 }
 
-pub(crate) fn count_test_results(stdout: &str, each_nonzero: bool) -> Result<(u64, u64), String> {
+pub(crate) fn count_test_results(
+    out: &str,
+    each: bool,
+    no_flt: bool,
+) -> Result<(u64, u64), String> {
     let (mut suites, mut passed) = (0u64, 0u64);
-    for l in stdout.lines() {
+    for l in out.lines() {
         let Some(rest) = l.trim_start().strip_prefix("test result:") else {
             continue;
         };
         suites += 1;
-        let t: Vec<&str> = rest.split_whitespace().take(11).collect();
-        let Some([st, p, "passed;", f, "failed;", ig, "ignored;"]) = t.get(..7) else {
-            return Err(format!("bad test result: {rest}"));
+        let t: Vec<&str> = rest.split_whitespace().collect();
+        let bad = || format!("bad test result: {rest}");
+        let [st, p, l1, f, l2, ig, l3, m, l4, flt, l5, end, tail @ ..] = t.as_slice() else {
+            return Err(bad());
         };
-        let n = p
-            .parse::<u64>()
-            .map_err(|_| format!("bad test result: {rest}"))?;
-        let flt = t.get(10) == Some(&"filtered") && t.get(9) != Some(&"0");
-        if *st != "ok." || *f != "0" || *ig != "0" || flt {
+        let labels = (*l1, *l2, *l3, *l4, *l5)
+            == ("passed;", "failed;", "ignored;", "measured;", "filtered");
+        let dur = |s: &str| {
+            s.bytes().all(|b| b.is_ascii_digit() || b == b'.') && s.parse::<f64>().is_ok()
+        };
+        let tail_ok = match (*end, tail) {
+            ("out", []) => true,
+            ("out;", ["finished", "in", d]) => d.strip_suffix('s').is_some_and(dur),
+            _ => false,
+        };
+        let u = |x: &str| {
+            (!x.starts_with('+'))
+                .then(|| x.parse::<u64>().ok())
+                .flatten()
+                .ok_or_else(bad)
+        };
+        if !labels || !tail_ok {
+            return Err(bad());
+        }
+        let (n, f, ig, _, flt) = (u(p)?, u(f)?, u(ig)?, u(m)?, u(flt)?);
+        if *st != "ok." || f != 0 || ig != 0 || (no_flt && flt != 0) {
             return Err(format!("test fail/ignore: {rest}"));
         }
-        if each_nonzero && n == 0 {
+        if each && n == 0 {
             return Err(format!("0 tests passed in suite #{suites}: {rest}"));
         }
         passed += n;
@@ -153,20 +172,35 @@ pub(crate) fn verify_running_targets(stderr: &str, expected: &[String]) -> Resul
     };
     verify_target_set(stderr.lines().filter_map(parse).collect(), expected)
 }
-pub(crate) fn verify_json_targets(stdout: &str, expected: &[String]) -> Result<(), String> {
+fn pkg_from_id(id: &str) -> &str {
+    if let Some((n, _)) = id.split_once(' ') {
+        return n;
+    }
+    id.split_once('#').map_or(id, |(b, f)| {
+        f.split_once('@')
+            .map_or_else(|| b.rsplit('/').next().unwrap_or(b), |(n, _)| n)
+    })
+}
+pub(crate) fn verify_json_targets(stdout: &str, pkg: &str, exp: &[String]) -> Result<(), String> {
+    let lib_crate = pkg.replace('-', "_");
     let parse = |l: &str| {
         let v: Value = serde_json::from_str(l).ok()?;
         let s = |p| v.pointer(p).and_then(Value::as_str);
         let ok = s("/reason") == Some("compiler-artifact")
             && v.pointer("/profile/test").and_then(Value::as_bool) == Some(true)
             && s("/executable").is_some_and(|e| !e.is_empty());
-        ok.then(|| match (s("/target/kind/0"), s("/target/name")) {
-            (Some("lib"), _) => "lib".into(),
-            (Some("test"), Some(n)) => format!("test:{n}"),
-            (k, n) => format!("{}:{}", k.unwrap_or(""), n.unwrap_or("")),
+        ok.then(|| {
+            let pid = s("/package_id").map(pkg_from_id).unwrap_or("");
+            let tgt = match (s("/target/kind/0"), s("/target/name")) {
+                (Some("lib"), Some(n)) if n == lib_crate => "lib".into(),
+                (Some("test"), Some(n)) => format!("test:{n}"),
+                (k, n) => format!("{}:{}", k.unwrap_or(""), n.unwrap_or("")),
+            };
+            format!("{pid}:{tgt}")
         })
     };
-    verify_target_set(stdout.lines().filter_map(parse).collect(), expected)
+    let want: Vec<String> = exp.iter().map(|t| format!("{pkg}:{t}")).collect();
+    verify_target_set(stdout.lines().filter_map(parse).collect(), &want)
 }
 
 pub(crate) fn run_test_bins(b: &[TestBin], each: bool, exp: u64, ex: bool) -> Result<(), String> {
@@ -181,7 +215,7 @@ pub(crate) fn run_test_bins(b: &[TestBin], each: bool, exp: u64, ex: bool) -> Re
         if !out.status.success() {
             return Err(format!("test binary {} failed", exe.display()));
         }
-        let (s, p) = count_test_results(&stdout, each)?;
+        let (s, p) = count_test_results(&stdout, each, true)?;
         if each && (s == 0 || (ex && s != 1)) {
             return Err(format!("test binary {} ran {s} suites", exe.display()));
         }
@@ -195,65 +229,33 @@ pub(crate) fn run_test_bins(b: &[TestBin], each: bool, exp: u64, ex: bool) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TmpDir, tmp_dir};
-    fn wr(root: &Path, rel: &str, body: &str) -> Result<(), String> {
-        let p = root.join(rel);
-        if let Some(par) = p.parent() {
-            fs::create_dir_all(par).map_err(|e| format!("{e}"))?;
-        }
-        fs::write(p, body).map_err(|e| format!("{e}"))
-    }
-    #[test]
-    fn ci_card_rejection_and_suite_discovery() -> Result<(), String> {
-        let ci = |v: &str| reject_card_in_ci(Some(OsStr::new(v)), Some("W0-A1")).is_ok();
-        assert!(ci("") && ci("0") && ci("false") && ci("FALSE"));
-        assert!(!ci("1") && !ci("true") && !ci("yes"));
-        reject_card_in_ci(None, Some("W0-A1"))?;
-        reject_card_in_ci(Some(OsStr::new("true")), None)?;
-        let tmp = TmpDir(tmp_dir("xtask-suites"));
-        let r = &tmp.0;
-        wr(r, "crates/tr-engine/tests", "not-a-dir")?;
-        assert!(discover_integration_suites(r, "tr-engine").is_err());
-        fs::remove_file(r.join("crates/tr-engine/tests")).map_err(|e| format!("{e}"))?;
-        for rel in ["sub/mod.rs", "z.rs", "a.rs", "nested/main.rs"] {
-            wr(r, &format!("crates/tr-engine/tests/{rel}"), "")?;
-        }
-        let found = check_suite_floor(r, "tr-engine", 3)?;
-        assert_eq!(found, vec!["a", "nested", "z"]);
-        assert!(check_suite_floor(r, "tr-engine", 4).is_err());
-        let exp = "test -p tr-engine --lib --test a --test nested --test z";
-        assert_eq!(integration_test_cmd("tr-engine", &found)?, exp);
-        assert!(integration_test_cmd("tr-engine", &[]).is_err());
-        let got = check_t2_suites(r, "tr-engine", "--test a --test nested")?;
-        assert_eq!(got, vec!["a", "nested"]);
-        wr(r, "crates/tr-engine/tests/a/main.rs", "")?;
-        assert!(discover_integration_suites(r, "tr-engine").is_err());
-        let ws = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("ws")?;
-        for (pkg, floor) in [
-            ("tr-codec", MIN_CODEC_SUITES),
-            ("tr-engine", MIN_ENGINE_SUITES),
-            ("transmission-daemon", MIN_DAEMON_SUITES),
-        ] {
-            let suites = check_suite_floor(ws, pkg, floor)?;
-            assert!(suites.windows(2).all(|w| matches!(w, [a, b] if a < b)));
-            let c = integration_test_cmd(pkg, &suites)?;
-            assert!(!c.contains("--tests") && c.contains(&format!("test -p {pkg} --lib --test ")));
-        }
-        let _ = discover_integration_suites(ws, "tr-harness")?;
-        Ok(())
-    }
     #[test]
     fn per_suite_nonzero_exact_and_targets() -> Result<(), String> {
-        let out = "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured\n\
-                   test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured\n";
-        assert_eq!(count_test_results(out, false)?, (2, 3));
-        assert!(count_test_results(out, true).is_err());
+        let (p, ctr) = ("test result:", count_test_results);
+        let out = format!(
+            "{p} ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\
+             {p} ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n"
+        );
+        assert_eq!(ctr(&out, false, true)?, (2, 3));
+        assert!(ctr(&out, true, true).is_err());
+        let flt = format!("{p} ok. 3 passed; 0 failed; 0 ignored; 0 measured; 50 filtered out\n");
+        assert!(ctr(&flt, false, false)? == (1, 3) && ctr(&flt, true, false)? == (1, 3));
+        assert!(ctr(&flt, false, true).is_err() && ctr(&flt, true, true).is_err());
         for bad in [
-            "test result: FAILED. 3 passed; 0 failed; 0 ignored; 0 measured\n",
-            "test result: ok. 3 wrong; 0 failed; 0 ignored; 0 measured\n",
-            "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n",
+            "FAILED. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+            "ok. 3 wrong; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+            "ok. 1 passed; 0 failed; 0 ignored; 2 filtered out",
+            "ok. 1 passed; 0 failed; 0 ignored;",
+            "ok. 3 passed; 0 failed; 0 ignored; 0 measured",
+            "ok. 3 passed; 0 failed; 0 ignored; x measured; 0 filtered out",
+            "ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; bad",
+            "ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in .s",
         ] {
-            assert!(count_test_results(bad, true).is_err(), "{bad}");
+            let line = format!("{p} {bad}\n");
+            assert!(
+                ctr(&line, false, false).is_err() && ctr(&line, true, true).is_err(),
+                "{bad}"
+            );
         }
         verify_suite_totals(11, 50, 11)?;
         assert!(verify_suite_totals(10, 50, 11).is_err() && verify_suite_totals(0, 0, 1).is_err());
@@ -264,34 +266,35 @@ mod tests {
         let exp = expected_targets(true, &["a".into(), "nested".into()]);
         let r_ok = "     Running unittests src/lib.rs (/l)\nRunning tests/a.rs (/a)\nRunning tests/nested/main.rs (/n)\n";
         verify_running_targets(r_ok, &exp)?;
-        let r_dup =
-            "Running unittests src/lib.rs (/l)\nRunning tests/a.rs (/a)\nRunning tests/a.rs (/a)\n";
-        assert!(verify_running_targets(r_dup, &exp).is_err());
-        assert!(verify_running_targets("Running unittests src/main.rs (/m)\n", &exp).is_err());
-        let pre = r#"{"reason":"compiler-artifact","profile":{"test":true},"executable":"/x","target":{"kind":["#;
-        let j = |k, n| format!(r#"{pre}"{k}"],"name":"{n}"}}}}"#);
-        let (jl, ja, jn) = (j("lib", "p"), j("test", "a"), j("test", "nested"));
-        verify_json_targets(&format!("{jl}\n{ja}\n{jn}"), &exp)?;
-        assert!(verify_json_targets(&format!("{jl}\n{ja}\n{ja}"), &exp).is_err());
-        let tmp = TmpDir(tmp_dir("xtask-suites-bin"));
-        let (r, ok_t) = (&tmp.0, "#![forbid(unsafe_code)]\n#[test]\nfn t() {}\n");
-        let ws = "[workspace]\nresolver = \"2\"\nmembers = [\"crates/d\"]\n";
-        let pk = "[package]\nname = \"d\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
-        let bn = "#![forbid(unsafe_code)]\nfn main() {}\n";
-        wr(r, "Cargo.toml", ws)?;
-        wr(r, "crates/d/Cargo.toml", pk)?;
-        wr(r, "crates/d/src/main.rs", bn)?;
-        for p in ["src/lib.rs", "tests/a.rs", "tests/nested/main.rs"] {
-            wr(r, &format!("crates/d/{p}"), ok_t)?;
+        for bad_r in [
+            "Running unittests src/lib.rs (/l)\nRunning tests/a.rs (/a)\nRunning tests/a.rs (/a)\n",
+            "Running unittests src/main.rs (/m)\n",
+            "\x1b[1mRunning\x1b[0m tests/a.rs (/a)\n",
+        ] {
+            assert!(verify_running_targets(bad_r, &exp).is_err());
         }
-        let suites = discover_integration_suites(r, "d")?;
-        let run = || crate::check::run_pkg_integration_tests(r, "d", &suites, false);
-        run()?;
-        wr(r, "crates/d/src/lib.rs", "#![forbid(unsafe_code)]\n")?;
-        assert!(run().is_err());
-        wr(r, "crates/d/src/lib.rs", ok_t)?;
-        wr(r, "crates/d/tests/a.rs", "#![forbid(unsafe_code)]\n")?;
-        assert!(run().is_err());
+        let pre = r#"{"reason":"compiler-artifact","profile":{"test":true},"executable":"/x","#;
+        let j = |id, k, n| {
+            format!(r#"{pre}"package_id":"{id}","target":{{"kind":["{k}"],"name":"{n}"}}}}"#)
+        };
+        let id = "path+file:///ws/crates/tr-codec#0.1.0";
+        let eng = "path+file:///ws/crates/tr-engine#0.1.0";
+        let jl = j(id, "lib", "tr_codec");
+        let (ja, jn) = (j(id, "test", "a"), j(id, "test", "nested"));
+        verify_json_targets(&format!("{jl}\n{ja}\n{jn}"), "tr-codec", &exp)?;
+        let a1 = j("path+file:///x#tr-codec@0.1.0", "lib", "tr_codec");
+        let a2 = j("tr-codec 0.1.0 (path+file:///x)", "test", "a");
+        verify_json_targets(&format!("{a1}\n{a2}\n{jn}"), "tr-codec", &exp)?;
+        let no_pid = format!(r#"{pre}"target":{{"kind":["lib"],"name":"tr_codec"}}}}"#);
+        for bad_j in [
+            format!("{jl}\n{ja}\n{ja}"),
+            format!("{}\n{ja}\n{jn}", j(eng, "lib", "tr_engine")),
+            format!("{}\n{ja}\n{jn}", j(id, "lib", "other_lib")),
+            format!("{jl}\n{}\n{jn}", j(eng, "test", "a")),
+            format!("{no_pid}\n{ja}\n{jn}"),
+        ] {
+            assert!(verify_json_targets(&bad_j, "tr-codec", &exp).is_err());
+        }
         Ok(())
     }
 }

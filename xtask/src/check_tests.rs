@@ -4,8 +4,10 @@ use serde_json::Value;
 
 use crate::TmpDir;
 use crate::check::{
-    TierArgs, check_t2_image_platform, check_t2_suites, discover_integration_suites, run_check,
-    run_self, run_t2, run_tier_with_ci, verify_inject_diff,
+    MIN_CODEC_SUITES, MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, TierArgs, check_suite_floor,
+    check_t2_image_platform, check_t2_suites, discover_integration_suites, integration_test_cmd,
+    reject_card_in_ci, run_check, run_pkg_integration_tests, run_self, run_t2, run_tier_with_ci,
+    verify_inject_diff,
 };
 use crate::check_dag::{card_reached, run as run_dag};
 
@@ -16,12 +18,10 @@ const LIB_OK: &str = "#![forbid(unsafe_code)]\n\n#[test]\nfn ok() {}\n";
 const DAG_REL: &str = "rewrite-plan/05-waves/task-dag.json";
 
 fn mk_tmp(tag: &str) -> Result<TmpDir, String> {
-    let dir = std::env::temp_dir().join(format!("xtask_chk_{tag}_{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let dir = crate::tmp_dir(&format!("xtask_chk_{tag}"));
     fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
     Ok(TmpDir(dir))
 }
-
 fn wr(root: &Path, rel: &str, body: &str) -> Result<(), String> {
     let path = root.join(rel);
     if let Some(parent) = path.parent() {
@@ -29,19 +29,16 @@ fn wr(root: &Path, rel: &str, body: &str) -> Result<(), String> {
     }
     fs::write(path, body).map_err(|e| format!("{e}"))
 }
-
 fn ws_root() -> Result<&'static Path, String> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or_else(|| "missing workspace root".to_owned())
 }
-
 fn vals<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
-
 fn targs(tier: &'static str, card: Option<&str>, milestone: Option<&str>) -> TierArgs {
     TierArgs {
         tier,
@@ -50,14 +47,12 @@ fn targs(tier: &'static str, card: Option<&str>, milestone: Option<&str>) -> Tie
         ..TierArgs::default()
     }
 }
-
 fn err_has<T>(res: Result<T, String>, needle: &str) -> Result<(), String> {
     let err = res.err().ok_or_else(|| format!("expected `{needle}`"))?;
     err.contains(needle)
         .then_some(())
         .ok_or_else(|| format!("expected `{needle}` in `{err}`"))
 }
-
 fn rt(r: &Path, args: TierArgs) -> Result<(), String> {
     run_tier_with_ci(r, args, None)
 }
@@ -67,31 +62,29 @@ fn tier_t0_nonzero_test_enforcement_and_errors() -> Result<(), String> {
     let tmp = mk_tmp("t0")?;
     let r = &tmp.0;
     err_has(rt(r, targs("t0", None, None)), "--card")?;
+    let ci = Some(OsStr::new("true"));
     err_has(
-        run_tier_with_ci(
-            r,
-            targs("t1", Some("W0-A1"), None),
-            Some(OsStr::new("true")),
-        ),
+        run_tier_with_ci(r, targs("t1", Some("W0-A1"), None), ci),
         "--card",
     )?;
     err_has(rt(r, targs("t9", None, None)), "unknown tier")?;
     wr(r, "Cargo.toml", MINI_TOML)?;
-    let dag = r#"{"cards":[{"id":"W0-A1","verify_t0":"cargo test -p mini"}]}"#;
+    let dag = r#"{"cards":[{"id":"W0-A1","verify_t0":"cargo test -p mini"},{"id":"W0-A2","verify_t0":"cargo test -p mini ok"}]}"#;
     wr(r, DAG_REL, dag)?;
     err_has(rt(r, targs("t0", Some("NOPE"), None)), "NOPE")?;
 
-    let t0 = || rt(r, targs("t0", Some("W0-A1"), None));
+    let t0 = |c| rt(r, targs("t0", Some(c), None));
     wr(r, "src/lib.rs", "#![forbid(unsafe_code)]\n")?;
-    err_has(t0(), "0 tests passed")?;
-
+    err_has(t0("W0-A1"), "0 tests passed")?;
     wr(r, "src/lib.rs", LIB_IG)?;
-    err_has(t0(), "test fail/ignore")?;
-
-    wr(r, "src/lib.rs", LIB_OK)?;
-    let err = t0().err().ok_or("expected run_check failure")?;
-    assert!(!err.contains("0 tests passed") && !err.contains("test fail/ignore"));
-    assert!(err.contains("missing xtask/Cargo.toml"));
+    err_has(t0("W0-A1"), "test fail/ignore")?;
+    let ok2 = format!("{LIB_OK}#[test]\nfn other() {{}}\n");
+    wr(r, "src/lib.rs", &ok2)?;
+    for c in ["W0-A1", "W0-A2"] {
+        let err = t0(c).err().ok_or("expected run_check failure")?;
+        assert!(!err.contains("0 tests passed") && !err.contains("test fail/ignore"));
+        assert!(err.contains("missing xtask/Cargo.toml"));
+    }
     Ok(())
 }
 
@@ -145,14 +138,13 @@ fn check_dag_progressive_and_strict_rules() -> Result<(), String> {
         .insert("cards".into(), Value::from(999));
     wr(r, DAG_REL, &bad_tot.to_string())?;
     err_has(run_dag(r, Some("W0-A1")), "rule 3")?;
-
-    let w0a1 = dag
+    let cards = dag
         .get_mut("cards")
         .and_then(Value::as_array_mut)
-        .and_then(|a| {
-            a.iter_mut()
-                .find(|c| c.get("id").and_then(Value::as_str) == Some("W0-A1"))
-        })
+        .ok_or("cards")?;
+    let w0a1 = cards
+        .iter_mut()
+        .find(|c| c.get("id").and_then(Value::as_str) == Some("W0-A1"))
         .and_then(Value::as_object_mut)
         .ok_or("W0-A1")?;
     w0a1.insert(
@@ -167,19 +159,10 @@ fn check_dag_progressive_and_strict_rules() -> Result<(), String> {
 #[test]
 fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     let root = ws_root()?;
-    assert!(
-        card_reached(root, Some("W0-C1"), "W0-A1")? && card_reached(root, Some("W0-C1"), "W0-C1")?
-    );
-    assert!(
-        !card_reached(root, Some("W0-C1"), "W1-A1")?
-            && !card_reached(root, Some("W0-C1"), "W8-C1")?
-    );
-    assert!(card_reached(root, None, "W8-C1")?);
-    assert!(
-        card_reached(root, Some("BAD"), "W0-A1").is_err()
-            && card_reached(root, Some("W0-C1"), "BAD").is_err()
-    );
-
+    let cr = |a, b| card_reached(root, a, b);
+    assert!(cr(Some("W0-C1"), "W0-A1")? && cr(Some("W0-C1"), "W0-C1")? && cr(None, "W8-C1")?);
+    assert!(!cr(Some("W0-C1"), "W1-A1")? && !cr(Some("W0-C1"), "W8-C1")?);
+    assert!(cr(Some("BAD"), "W0-A1").is_err() && cr(Some("W0-C1"), "BAD").is_err());
     let tmp = mk_tmp("gate")?;
     let r = &tmp.0;
     err_has(rt(r, targs("t2", None, Some("w1"))), "matched 0 gates")?;
@@ -187,13 +170,9 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
     for ms in ["w2", "w3", "w4", "w5", "w6"] {
         err_has(rt(r, targs("t2", None, Some(ms))), "missing `crates/")?;
     }
-
     let raw = fs::read_to_string(root.join(DAG_REL)).map_err(|e| format!("{e}"))?;
-    wr(
-        r,
-        "Cargo.toml",
-        &MINI_TOML.replace("\"mini\"", "\"mini-gating\""),
-    )?;
+    let mg = MINI_TOML.replace("\"mini\"", "\"mini-gating\"");
+    wr(r, "Cargo.toml", &mg)?;
     wr(r, "xtask/Cargo.toml", XT_TOML)?;
     wr(r, "src/lib.rs", LIB_OK)?;
     wr(r, "rewrite-plan/a.md", "ok\n")?;
@@ -203,13 +182,12 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
         st.map_err(|e| format!("{e}"))?
             .success()
             .then_some(())
-            .ok_or_else(|| format!("git {args:?} failed"))
+            .ok_or_else(|| format!("git {args:?}"))
     };
     git(&["init", "-q"])?;
     for f in "Cargo.toml xtask/Cargo.toml src/lib.rs rewrite-plan/a.md".split_whitespace() {
         git(&["add", f])?;
     }
-
     run_check(r)?;
     rt(r, targs("t1", Some("W0-B2"), None))?;
     err_has(rt(r, targs("t1", Some("W0-C1"), None)), "rule 4")?;
@@ -218,81 +196,99 @@ fn card_gating_t1_and_t2_milestones() -> Result<(), String> {
 
 #[test]
 fn fail_closed_gates_and_card_gating() -> Result<(), String> {
+    let ci = |v: &str| reject_card_in_ci(Some(OsStr::new(v)), Some("W0-A1")).is_ok();
+    assert!(ci("") && ci("0") && ci("false") && ci("FALSE"));
+    assert!(!ci("1") && !ci("true") && !ci("yes"));
+    reject_card_in_ci(None, Some("W0-A1"))?;
+    reject_card_in_ci(Some(OsStr::new("true")), None)?;
     let tmp = mk_tmp("inline")?;
-    let root = &tmp.0;
-    err_has(run_self(root, "xtask/src/audit.rs", "audit"), "audit.rs")?;
-    err_has(run_t2(root, Some("w0"), false), "tls_floor.rs")?;
-    assert!(discover_integration_suites(root, "tr-engine")?.is_empty());
-    wr(root, "crates/tr-engine/tests/sub/mod.rs", "")?;
-    assert!(discover_integration_suites(root, "tr-engine")?.is_empty());
-    wr(root, "crates/tr-engine/tests/a.rs", "")?;
-    assert_eq!(discover_integration_suites(root, "tr-engine")?, vec!["a"]);
-    let suites = "--test a --test b";
-    err_has(check_t2_suites(root, "tr-engine", suites), "b.rs")?;
-    wr(root, "crates/tr-engine/tests/b.rs", "")?;
-    assert_eq!(check_t2_suites(root, "tr-engine", suites)?, vec!["a", "b"]);
-    let workspace = ws_root()?;
-    assert!(discover_integration_suites(workspace, "tr-engine")?.len() >= 31);
-    assert!(discover_integration_suites(workspace, "transmission-daemon")?.len() >= 14);
-    assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
-    assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
-    let p = check_t2_image_platform;
+    let r = &tmp.0;
+    err_has(run_self(r, "xtask/src/audit.rs", "audit"), "audit.rs")?;
+    err_has(run_t2(r, Some("w0"), false), "tls_floor.rs")?;
+    assert!(discover_integration_suites(r, "tr-engine")?.is_empty());
+    wr(r, "crates/tr-engine/tests", "not-a-dir")?;
+    assert!(discover_integration_suites(r, "tr-engine").is_err());
+    fs::remove_file(r.join("crates/tr-engine/tests")).map_err(|e| format!("{e}"))?;
+    wr(r, "crates/tr-engine/tests/sub/mod.rs", "")?;
+    assert!(discover_integration_suites(r, "tr-engine")?.is_empty());
+    for rel in ["z.rs", "a.rs", "nested/main.rs"] {
+        wr(r, &format!("crates/tr-engine/tests/{rel}"), "")?;
+    }
+    let found = check_suite_floor(r, "tr-engine", 3)?;
+    assert_eq!(found, vec!["a", "nested", "z"]);
+    assert!(check_suite_floor(r, "tr-engine", 4).is_err());
+    assert_eq!(
+        integration_test_cmd("tr-engine", &found)?,
+        "test -p tr-engine --lib --test a --test nested --test z"
+    );
+    assert!(integration_test_cmd("tr-engine", &[]).is_err());
+    err_has(check_t2_suites(r, "tr-engine", "--test a --test b"), "b.rs")?;
+    assert_eq!(
+        check_t2_suites(r, "tr-engine", "--test a --test nested")?,
+        vec!["a", "nested"]
+    );
+    wr(r, "crates/tr-engine/tests/a/main.rs", "")?;
+    assert!(discover_integration_suites(r, "tr-engine").is_err());
+    let ws = ws_root()?;
+    for (pkg, floor) in [
+        ("tr-codec", MIN_CODEC_SUITES),
+        ("tr-engine", MIN_ENGINE_SUITES),
+        ("transmission-daemon", MIN_DAEMON_SUITES),
+    ] {
+        let suites = check_suite_floor(ws, pkg, floor)?;
+        assert!(suites.windows(2).all(|w| matches!(w, [a, b] if a < b)));
+        let c = integration_test_cmd(pkg, &suites)?;
+        assert!(!c.contains("--tests") && c.contains(&format!("test -p {pkg} --lib --test ")));
+    }
+    let _ = discover_integration_suites(ws, "tr-harness")?;
+    assert!(
+        card_reached(ws, Some("W0-B3"), "W0-B3")? && !card_reached(ws, Some("W0-B3"), "W0-B4")?
+    );
     use std::env::VarError;
+    let p = check_t2_image_platform;
     p(Err(VarError::NotPresent))?;
     p(Ok(String::new()))?;
     p(Ok(" linux/amd64 ".into()))?;
     err_has(p(Ok("linux/arm64".into())), "linux/amd64")?;
     err_has(p(Ok("linux/386".into())), "linux/amd64")?;
     err_has(p(Err(VarError::NotUnicode("x".into()))), "non-UTF-8")?;
-    let v = verify_inject_diff;
     let ok = "RPC difference gate: 1 differing requests, stale rules []\nadd/1: /body/result/fixture(1 vs 2)\n";
-    v(Some(1), ok)?;
+    verify_inject_diff(Some(1), ok)?;
+    let bad = "RPC difference gate: 1 differing requests\n/x";
     for (c, s, n) in [
         (Some(0), ok, "unexpected inject-diff"),
         (None, ok, "unexpected inject-diff"),
         (Some(1), "unknown rpc-diff option", "unknown rpc-diff"),
-        (
-            Some(1),
-            "RPC difference gate: 1 differing requests\n/x",
-            "unexpected",
-        ),
+        (Some(1), bad, "unexpected"),
     ] {
-        err_has(v(c, s), n)?;
+        err_has(verify_inject_diff(c, s), n)?;
     }
     Ok(())
 }
 
 #[test]
-fn t3_flags_and_completion_validation() -> Result<(), String> {
-    use crate::tier_t3::{collect_failures, validate_result};
-    let parse = |args: &[&str]| crate::parse_tier(args.iter().map(|arg| (*arg).to_owned()));
-    assert!(!parse(&["t3"])?.with_soak);
-    assert!(parse(&["t3", "--with-soak", "--waive-port-bench"])?.with_soak);
-    let img = parse(&["t3", "--image", "product:arm64"])?.image;
-    assert_eq!(img.as_deref(), Some("product:arm64"));
-    assert!(parse(&["t1", "--with-soak"]).is_err());
-    assert!(parse(&["t3", "--with-soak", "--with-soak"]).is_err());
-
-    let r = |t, ok, e| validate_result(t, ok, "exit status 1", e);
-    r(
-        "bencode",
-        true,
-        "INFO: fixture\nDone 1000000 runs in 8 second(s)\n",
+fn pkg_integration_tests_require_nonzero_lib_and_suites() -> Result<(), String> {
+    let tmp = mk_tmp("suites-bin")?;
+    let r = &tmp.0;
+    let ws = "[workspace]\nresolver = \"2\"\nmembers = [\"crates/d\"]\n";
+    let pk = "[package]\nname = \"d\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+    wr(r, "Cargo.toml", ws)?;
+    wr(r, "crates/d/Cargo.toml", pk)?;
+    wr(
+        r,
+        "crates/d/src/main.rs",
+        "#![forbid(unsafe_code)]\nfn main() {}\n",
     )?;
-    r("bencode", true, "Done 1000010 runs in 8 second(s)\n")?;
-    let error = collect_failures([
-        r("json_rpc", true, "Done 999999 runs in 8 second(s)"),
-        r("bencode", true, "INFO: fixture"),
-        r("ltep", false, "Done 1000000 runs in 8 second(s)"),
-    ])
-    .err()
-    .ok_or("expected failures")?;
-    for expected in [
-        "json_rpc: completed 999999",
-        "bencode: missing",
-        "ltep: exit status 1",
-    ] {
-        assert!(error.contains(expected), "{error}");
+    for p in ["src/lib.rs", "tests/a.rs", "tests/nested/main.rs"] {
+        wr(r, &format!("crates/d/{p}"), LIB_OK)?;
     }
+    let suites = discover_integration_suites(r, "d")?;
+    let run = || run_pkg_integration_tests(r, "d", &suites, false);
+    run()?;
+    wr(r, "crates/d/src/lib.rs", "#![forbid(unsafe_code)]\n")?;
+    assert!(run().is_err());
+    wr(r, "crates/d/src/lib.rs", LIB_OK)?;
+    wr(r, "crates/d/tests/a.rs", "#![forbid(unsafe_code)]\n")?;
+    assert!(run().is_err());
     Ok(())
 }

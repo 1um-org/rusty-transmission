@@ -268,4 +268,27 @@ mod tests {
         assert!(r.is_ok() && s == 0 && l.join("").contains("WARNING: TR_BENCH_ALLOW_BUSY=1"));
         Ok(())
     }
+    #[test]
+    fn t3_flags_and_completion_validation() -> Result<(), String> {
+        let p = |a: &[&str]| crate::parse_tier(a.iter().map(|s| (*s).to_owned()));
+        assert!(!p(&["t3"])?.with_soak);
+        assert!(p(&["t3", "--with-soak", "--waive-port-bench"])?.with_soak);
+        assert_eq!(p(&["t3", "--image", "p:a"])?.image.as_deref(), Some("p:a"));
+        assert!(p(&["t1", "--with-soak"]).is_err());
+        assert!(p(&["t3", "--with-soak", "--with-soak"]).is_err());
+        let r = |t, ok, e: &str| validate_result(t, ok, "exit status 1", e);
+        let d1 = "Done 1000000 runs in 8 second(s)";
+        r("bencode", true, &format!("INFO: fx\n{d1}\n"))?;
+        r("bencode", true, "Done 1000010 runs in 8 second(s)\n")?;
+        let err = collect_failures([
+            r("json_rpc", true, "Done 999999 runs in 8 second(s)"),
+            r("bencode", true, "INFO: fx"),
+            r("ltep", false, d1),
+        ])
+        .err()
+        .ok_or("expected failures")?;
+        assert!(err.contains("json_rpc: completed 999999") && err.contains("bencode: missing"));
+        assert!(err.contains("ltep: exit status 1"), "{err}");
+        Ok(())
+    }
 }

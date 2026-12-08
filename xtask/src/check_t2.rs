@@ -188,7 +188,7 @@ pub(super) fn prebuild_t1(
     } else {
         let cmd = integration_test_cmd("tr-codec", codec_suites)?;
         let exp = expected_targets(true, codec_suites);
-        build_test_bins(r, &cmd, Some(&exp), off)?
+        build_test_bins(r, &cmd, Some(("tr-codec", &exp)), off)?
     };
     let h = harness
         .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
@@ -241,7 +241,7 @@ pub(super) fn run_exe(r: &Path, exe: &Path, args: &[&str]) -> Result<(), String>
 fn build_test_bins(
     r: &Path,
     cmd: &str,
-    expected: Option<&[String]>,
+    expected: Option<(&str, &[String])>,
     off: bool,
 ) -> Result<Vec<TestBin>, String> {
     let out = spawn(r, &format!("{cmd} --no-run --message-format=json"), off)?;
@@ -250,8 +250,8 @@ fn build_test_bins(
         print_json_errors(&stdout, &out.stderr);
         return Err(format!("cargo {cmd} --no-run failed"));
     }
-    if let Some(exp) = expected {
-        verify_json_targets(&stdout, exp)?;
+    if let Some((pkg, exp)) = expected {
+        verify_json_targets(&stdout, pkg, exp)?;
     }
     parse_cargo_artifacts(&stdout, true, None)
 }
