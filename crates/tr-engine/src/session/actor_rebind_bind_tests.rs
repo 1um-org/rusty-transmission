@@ -63,14 +63,35 @@ async fn apply_settings_clears_rebind_retry_and_stale_portmap_unmaps()
     Ok(())
 }
 
-fn arm_dht(actor: &mut SessionActor, snap: DhtTelemetrySnapshot) {
-    let dht = DhtHandle::with_test_task(&mut actor.network.tasks, snap);
+fn arm_dht(actor: &mut SessionActor, snap: DhtTelemetrySnapshot, delay: Duration) {
+    let dht = DhtHandle::with_test_task(&mut actor.network.tasks, snap, delay);
     actor.network.discovery.dht = Some(dht);
 }
 
 fn dht_folded(actor: &SessionActor) -> (u64, u64) {
     let d = &actor.telemetry.discovery;
     (d.dht_queries_sent, d.dht_nodes_now)
+}
+
+async fn disable_dht(actor: &mut SessionActor) -> Result<(), Box<dyn std::error::Error>> {
+    actor
+        .inbox
+        .config
+        .raw_settings
+        .as_object_mut()
+        .ok_or("obj")?
+        .insert("dht_enabled".into(), Value::Bool(true));
+    let mut raw = actor.inbox.config.raw_settings.clone();
+    raw.as_object_mut()
+        .ok_or("obj")?
+        .insert("dht_enabled".into(), Value::Bool(false));
+    let change = SettingsChange {
+        raw,
+        rebind: false,
+        network_flags_changed: true,
+    };
+    actor.apply_settings(change).await?;
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -82,36 +103,65 @@ async fn final_dht_snapshot_is_folded_on_drop_rebind_and_disable()
         ..Default::default()
     };
     let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "dht-final")?;
-    arm_dht(&mut actor, snap);
+    arm_dht(&mut actor, snap, Duration::ZERO);
     actor.drop_sockets().await;
     assert_eq!(dht_folded(&actor), (9, 0));
     // Rebind with the old DHT still attached (port is None, so apply_settings rebinds).
-    arm_dht(&mut actor, snap);
+    arm_dht(&mut actor, snap, Duration::ZERO);
     let change = port_change(&actor.inbox.config.raw_settings, 0)?;
     actor.apply_settings(change).await?;
     assert!(actor.network.port.is_some());
     assert_eq!(dht_folded(&actor), (18, 0));
     // Settings-driven DHT disable with live listeners.
-    arm_dht(&mut actor, snap);
-    let obj = actor
-        .inbox
-        .config
-        .raw_settings
-        .as_object_mut()
-        .ok_or("obj")?;
-    obj.insert("dht_enabled".into(), Value::Bool(true));
-    let mut raw = actor.inbox.config.raw_settings.clone();
-    raw.as_object_mut()
-        .ok_or("obj")?
-        .insert("dht_enabled".into(), Value::Bool(false));
-    let change = SettingsChange {
-        raw,
-        rebind: false,
-        network_flags_changed: true,
-    };
-    actor.apply_settings(change).await?;
+    arm_dht(&mut actor, snap, Duration::ZERO);
+    disable_dht(&mut actor).await?;
     assert!(actor.network.discovery.dht.is_none());
     assert_eq!(dht_folded(&actor), (27, 0));
+    tokio::join!(
+        actor.network.sockets.shutdown(),
+        actor.network.tasks.shutdown()
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn delayed_dht_exit_past_100ms_and_edge_cases_fold_deterministically()
+-> Result<(), Box<dyn std::error::Error>> {
+    let snap = DhtTelemetrySnapshot {
+        nodes_now: 4,
+        queries_sent: 9,
+        ..Default::default()
+    };
+    let slow = Duration::from_millis(150);
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "dht-slow")?;
+    // Delayed final publish (>100ms) on drop_sockets.
+    arm_dht(&mut actor, snap, slow);
+    actor.drop_sockets().await;
+    assert_eq!(dht_folded(&actor), (9, 0));
+    // Delayed final publish (>100ms) on network rebind.
+    arm_dht(&mut actor, snap, slow);
+    let change = port_change(&actor.inbox.config.raw_settings, 0)?;
+    actor.apply_settings(change).await?;
+    assert!(actor.network.port.is_some());
+    assert_eq!(dht_folded(&actor), (18, 0));
+    // Delayed final publish (>100ms) on settings-driven disable also reaps the task.
+    arm_dht(&mut actor, snap, slow);
+    disable_dht(&mut actor).await?;
+    assert!(actor.network.discovery.dht.is_none());
+    assert_eq!(dht_folded(&actor), (27, 0));
+    assert!(actor.network.tasks.join_next().await.is_none());
+    // Already-exited DHT task (watch sender dropped before disable) still folds without hanging.
+    let (wtx, wrx) = tokio::sync::watch::channel(DhtTelemetrySnapshot::default());
+    wtx.send_replace(snap);
+    drop(wtx);
+    actor.network.discovery.dht = Some(DhtHandle::from_watch(wrx));
+    disable_dht(&mut actor).await?;
+    assert!(actor.network.discovery.dht.is_none());
+    assert_eq!(dht_folded(&actor), (36, 0));
+    // Missing handle on disable clears stale node gauge without hanging.
+    actor.telemetry.discovery.dht_nodes_now = 5;
+    disable_dht(&mut actor).await?;
+    assert_eq!(dht_folded(&actor), (36, 0));
     tokio::join!(
         actor.network.sockets.shutdown(),
         actor.network.tasks.shutdown()

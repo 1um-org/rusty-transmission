@@ -142,12 +142,13 @@ impl SessionActor {
     }
 
     #[inline(never)]
-    pub(super) async fn finish_dht_stop(&mut self, old_dht: DhtHandle) {
-        let mut rx = old_dht.close_telemetry();
-        DhtHandle::wait_telemetry_exit(&mut rx).await;
-        let snap = *rx.borrow();
-        let seen = &mut self.tel_aux.dht_seen;
-        fold_dht_snapshot(&mut self.telemetry, seen, Some(snap), true);
+    pub(super) async fn finish_dht_stop(&mut self, old_dht: Option<DhtHandle>) {
+        let mut rx = old_dht.map(DhtHandle::close_telemetry);
+        if let Some(rx) = &mut rx {
+            DhtHandle::wait_telemetry_exit(rx).await;
+        }
+        let snap = rx.as_ref().map(|rx| *rx.borrow());
+        fold_dht_snapshot(&mut self.telemetry, &mut self.tel_aux.dht_seen, snap, true);
         self.network.reap();
     }
 

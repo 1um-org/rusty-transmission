@@ -66,8 +66,11 @@ impl SessionActor {
                 run_toggles = false;
             }
         }
-        if run_toggles && let Some(old_dht) = self.apply_discovery_toggles(&change.raw)? {
-            self.finish_dht_stop(old_dht).await;
+        if run_toggles {
+            let old_dht = self.apply_discovery_toggles(&change.raw)?;
+            if old_dht.is_some() || self.network.discovery.dht.is_none() {
+                self.finish_dht_stop(old_dht).await;
+            }
         }
         if change.rebind {
             self.network.local.rebind_retry = None;

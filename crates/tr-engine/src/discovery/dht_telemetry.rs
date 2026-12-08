@@ -29,13 +29,12 @@ impl DhtHandle {
         self.1
     }
 
-    /// Waits (bounded) for the DHT task to drop its telemetry sender.
+    /// Waits for the DHT task to publish its final snapshot and drop its telemetry sender.
     #[inline(never)]
     pub(crate) async fn wait_telemetry_exit(
         rx: &mut tokio::sync::watch::Receiver<DhtTelemetrySnapshot>,
     ) {
-        let wait = async { while rx.changed().await.is_ok() {} };
-        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), wait).await;
+        while rx.changed().await.is_ok() {}
     }
 }
 
@@ -46,15 +45,19 @@ impl DhtHandle {
         Self(tx, rx)
     }
 
-    /// Handle whose task publishes `snap` and exits once the command channel closes.
+    /// Handle whose task publishes `snap` (after `delay`) and exits once closed.
     pub(crate) fn with_test_task(
         tasks: &mut crate::spawner::ReactorTasks<()>,
         snap: DhtTelemetrySnapshot,
+        delay: std::time::Duration,
     ) -> Self {
         let (tx, mut cmd_rx) = tokio::sync::mpsc::channel(1);
         let (wtx, rx) = tokio::sync::watch::channel(DhtTelemetrySnapshot::default());
         let _ = tasks.spawn(async move {
             while cmd_rx.recv().await.is_some() {}
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
             wtx.send_replace(snap);
         });
         Self(tx, rx)
@@ -199,6 +202,52 @@ mod tests {
         }
         assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
         assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn close_telemetry_drains_queued_commands_and_exits_real_dht_task() -> TestResult {
+        use crate::discovery::{DiscoveryPolicy, DiscoveryToggles, dht::DhtConfig};
+        use crate::disk::ConfinedDir;
+        use crate::net::bind::BindAddresses;
+        use crate::seams::{ClockMode, EngineSeams, ManualClock, PrivacyProfile, RngMode};
+        use crate::spawner::{DnsProcPool, ReactorTasks};
+        struct Rm(std::path::PathBuf);
+        impl Drop for Rm {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir(&self.0);
+            }
+        }
+        let dir = Rm(std::env::temp_dir().join(format!("tr-dht-tel-{}", std::process::id())));
+        let _ = std::fs::create_dir(&dir.0);
+        let prof = PrivacyProfile::UpstreamCompat;
+        let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
+        let pol = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::default());
+        let cfg = DhtConfig {
+            bootstrap_file: std::path::PathBuf::new(),
+            bootstrap_host: String::new(),
+            max_nodes: 128,
+            state_dir: ConfinedDir::open_root(&dir.0, prof)?,
+            v4_enabled: true,
+            v6_enabled: false,
+        };
+        let (udp, _udp_rx) = UdpTx::channel();
+        let (peers, _events) = mpsc::channel(2);
+        let seams = EngineSeams {
+            clock: ClockMode::Manual(ManualClock::new(NOW * 1000)),
+            rng: RngMode::Seeded(7),
+            ..EngineSeams::default()
+        };
+        let mut tasks = ReactorTasks::default();
+        let mut dns = DnsProcPool::new(1);
+        let h = DhtHandle::start(cfg, &seams, pol, udp, peers, &mut tasks, &mut dns)?;
+        for port in 7001..=7005 {
+            h.add_node(addr(port));
+        }
+        let mut rx = h.close_telemetry();
+        DhtHandle::wait_telemetry_exit(&mut rx).await;
+        assert_eq!(rx.borrow().queries_sent, 5);
+        assert!(tasks.try_join_next().is_some());
         Ok(())
     }
 }
