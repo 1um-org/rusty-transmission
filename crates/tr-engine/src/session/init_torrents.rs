@@ -1,12 +1,12 @@
 //! Restore stored torrents and complete interrupted moves.
 
-use nix::sys::stat::SFlag;
-use std::path::{Path, PathBuf};
-use std::{collections::BTreeMap, ffi::OsStr, io};
+use nix::fcntl::OFlag;
+use std::io::{self, ErrorKind::NotFound, Read as _};
+use std::{collections::BTreeMap, ffi::OsStr, path::Path, path::PathBuf};
 use tr_codec::{CodecError, InfoHash, json::Value};
 
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
-use crate::disk::{ConfinedDir, lock::write_state_atomic};
+use crate::disk::{ConfinedDir, FileIdentity, FileOpenOptions, lock::write_state_atomic};
 use crate::error::{EngineError, TorrentError};
 use crate::seams::{EngineSeams, PrivacyProfile};
 use crate::session::{EngineConfig, cmd_torrent::cmd_torrent_set::set_bandwidth, settings};
@@ -66,22 +66,20 @@ impl StartupState {
         magnet: bool,
         roots: &mut RootCache,
     ) -> Result<bool, EngineError> {
-        let Some(bytes) = read_optional(&self.dirs.torrents, path, cfg.profile, MAX_STATE_FILE)?
-        else {
+        let td = &self.dirs.torrents;
+        let Some(bytes) = read_optional(td, path, cfg.profile, MAX_STATE_FILE)? else {
             return Ok(false);
         };
         let (mut meta, magnet) = parse_stored(&bytes, magnet)?;
         if let Some(m) = meta.as_mut() {
             settings::merge_default_trackers(&cfg.raw_settings, &mut m.announce_list, m.is_private);
         }
-        let hash = meta
-            .as_ref()
-            .and_then(|m| m.info_hash)
+        let m_hash = meta.as_ref().and_then(|m| m.info_hash);
+        let hash = m_hash
             .or_else(|| magnet.as_ref().and_then(|m| m.info_hash))
             .ok_or_else(|| CodecError::Invalid("stored torrent has no v1 info hash".into()))?;
         let canonical = format!("{}.torrent", hash.to_hex());
         let is_legacy = path != Path::new(&canonical);
-        let td = &self.dirs.torrents;
         let inspect = || inspect_canonical(td, (&canonical, path), cfg.profile, hash);
         if self.torrents.id_by_hash(&hash).is_some() {
             if is_legacy && inspect() == Canonical::Valid {
@@ -107,14 +105,12 @@ impl StartupState {
             ResumeLoad::Missing => (None, false),
             ResumeLoad::Unreadable => (None, true),
         };
-        let has_resume = resume.is_some();
-        let rolled_forward = self.move_destinations.contains_key(&hash);
+        let (has_resume, rolled) = (resume.is_some(), self.move_destinations.contains_key(&hash));
         let raw = &cfg.raw_settings;
         let fallback_dir = raw.get("download_dir").and_then(Value::as_str);
         let moved_dir = self.move_destinations.get(&hash).and_then(|p| p.to_str());
         let download_dir = moved_dir.or(fallback_dir).unwrap_or_default();
-        let inc_on =
-            !rolled_forward && !has_resume && settings::flag(raw, "incomplete_dir_enabled", false);
+        let inc_on = !rolled && !has_resume && settings::flag(raw, "incomplete_dir_enabled", false);
         let inc_raw = raw.get("incomplete_dir").and_then(Value::as_str);
         let incomplete_dir = inc_raw.filter(|s| inc_on && !s.is_empty());
         if cfg.profile.is_strict() {
@@ -137,7 +133,7 @@ impl StartupState {
         let res = self.torrents.add_with_resume(params, resume);
         let id = res.map_err(torrent_error)?;
         if let Some(entry) = self.torrents.torrents.get_mut(&id) {
-            if rolled_forward {
+            if rolled {
                 entry.resume.download_dir = Some(download_dir.to_owned());
                 entry.resume.incomplete_dir = None;
                 entry.flags.mark_dirty(&mut entry.torrent);
@@ -148,8 +144,7 @@ impl StartupState {
             self.preserve_resume.insert(hash);
             self.unreadable_resume.insert(hash);
         }
-        let failure = self.move_failures.get(&hash).cloned();
-        let p = cfg.profile;
+        let (failure, p) = (self.move_failures.get(&hash).cloned(), cfg.profile);
         let stale = match self.torrents.torrents.get_mut(&id) {
             Some(e) if has_resume && failure.is_none() => invalidate_stale_files(e, p, roots),
             _ => StaleCheck::Clean,
@@ -210,14 +205,11 @@ impl StartupState {
     }
 }
 
+type Res<T> = Result<T, EngineError>;
 type Recovered = (BTreeMap<InfoHash, PathBuf>, BTreeMap<InfoHash, String>);
 
-/// Roll interrupted moves forward. Failures (e.g. an unmounted root) never abort boot;
-/// they are returned per torrent so the torrent can be stopped with a local error.
-pub(super) fn recover_moves(
-    dir: &ConfinedDir,
-    cfg: &EngineConfig,
-) -> Result<Recovered, EngineError> {
+/// Roll interrupted moves forward; failures stop that torrent instead of aborting boot.
+pub(super) fn recover_moves(dir: &ConfinedDir, cfg: &EngineConfig) -> Res<Recovered> {
     let (mut destinations, mut failures) = (BTreeMap::new(), BTreeMap::new());
     for path in names(dir)? {
         let Some(name) = path.to_str().filter(|n| n.ends_with(".move.pending")) else {
@@ -262,34 +254,42 @@ pub(super) fn recover_moves(
     }
     Ok((destinations, failures))
 }
-#[derive(PartialEq, Eq)]
-enum Canonical {
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::session) enum Canonical {
     Valid,
     Replace,
     Preserve,
 }
-fn inspect_canonical(
+pub(in crate::session) fn inspect_canonical(
     d: &ConfinedDir,
     (name, src): (&str, &Path),
     p: PrivacyProfile,
     hash: InfoHash,
 ) -> Canonical {
-    if let Ok(st) = d.stat_entry(Path::new(name), false) {
-        let reg = SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFREG;
-        let diff = |s: &nix::sys::stat::FileStat| (st.st_dev, st.st_ino) != (s.st_dev, s.st_ino);
-        if !reg || !d.stat_entry(src, !p.is_strict()).is_ok_and(|s| diff(&s)) {
-            return Canonical::Preserve;
-        }
+    let opts = FileOpenOptions::new(OFlag::O_RDONLY | OFlag::O_NOFOLLOW, 0);
+    let (file, id) = match d.open_file(name, opts, PrivacyProfile::VpnStrict) {
+        Ok(opened) => opened,
+        Err(EngineError::Io(e)) if e.kind() == NotFound => return Canonical::Replace,
+        Err(_) => return Canonical::Preserve,
+    };
+    let meta = match (file.metadata(), d.stat_entry(src, !p.is_strict())) {
+        (Ok(m), Ok(s)) if m.file_type().is_file() && FileIdentity::from(&s) != id => m,
+        _ => return Canonical::Preserve,
+    };
+    if meta.len() > MAX_STATE_FILE as u64 {
+        return Canonical::Replace;
     }
-    match read_optional(d, name, p, MAX_STATE_FILE) {
-        Ok(None) | Err(EngineError::Codec(CodecError::TooLarge { .. })) => Canonical::Replace,
-        Err(_) => Canonical::Preserve,
-        Ok(Some(raw)) => match parse_stored(&raw, false) {
-            Ok((Some(m), _)) if m.info_hash == Some(hash) => Canonical::Valid,
-            Ok((None, Some(m))) if m.info_hash == Some(hash) => Canonical::Replace,
-            Ok(_) => Canonical::Preserve,
-            Err(_) => Canonical::Replace,
-        },
+    let (mut raw, cap) = (Vec::new(), (MAX_STATE_FILE as u64).saturating_add(1));
+    match file.take(cap).read_to_end(&mut raw) {
+        Err(_) => return Canonical::Preserve,
+        Ok(_) if raw.len() > MAX_STATE_FILE => return Canonical::Replace,
+        Ok(_) => {}
+    }
+    match parse_stored(&raw, false) {
+        Ok((Some(m), _)) if m.info_hash == Some(hash) => Canonical::Valid,
+        Ok((None, Some(m))) if m.info_hash == Some(hash) => Canonical::Replace,
+        Ok(_) => Canonical::Preserve,
+        Err(_) => Canonical::Replace,
     }
 }
 fn torrent_error(error: TorrentError) -> EngineError {

@@ -194,3 +194,96 @@ async fn close_session_reports_dht_saved_when_routing_table_ready() -> TestResul
     assert!(fixture.config.join("dht.dat").is_file());
     Ok(())
 }
+
+#[test]
+fn inspect_canonical_fails_closed_on_nofollow_and_stat_errors() -> TestResult {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::path::Path;
+    use tr_codec::metainfo::{MakemetaInput, makemeta, parse_torrent};
+
+    use crate::session::init::{
+        StartupState,
+        init_torrents::{Canonical, inspect_canonical},
+    };
+
+    let fixture = Fixture::new()?;
+    let cfg = fixture.config(PrivacyProfile::UpstreamCompat)?;
+    let seams = fixture.seams();
+    let bytes = fs::read(fixture.torrent_path()?)?;
+    let hash = parse_torrent(&bytes)?.info_hash.ok_or("missing hash")?;
+    let other_bytes = makemeta(&MakemetaInput {
+        name: "other",
+        files: &[("other.bin", 16_384)],
+        piece_size: 16_384,
+        piece_hashes: &[[9u8; 20]],
+        ..Default::default()
+    })?;
+    let cn = format!("{}.torrent", hash.to_hex());
+    let leg_n = format!("legacy.{}.torrent", hash.to_hex().get(..16).ok_or("hex")?);
+    let td = fixture.config.join("torrents");
+    fs::create_dir_all(&td)?;
+    let (can, leg) = (td.join(&cn), td.join(&leg_n));
+    fs::write(&leg, &bytes)?;
+
+    let st = StartupState::load(&cfg, &seams)?;
+    let check_both = |name: &str, src: &str, expected: Canonical| {
+        for profile in [PrivacyProfile::UpstreamCompat, PrivacyProfile::VpnStrict] {
+            let got = inspect_canonical(&st.dirs.torrents, (name, Path::new(src)), profile, hash);
+            assert_eq!(got, expected, "profile={profile:?} name={name} src={src}");
+        }
+    };
+
+    // Confirmed ENOENT -> Replace; non-ENOENT PathEscape -> Preserve.
+    check_both(&cn, &leg_n, Canonical::Replace);
+    check_both("../escape.torrent", &leg_n, Canonical::Preserve);
+
+    // Symlink to legacy & dangling symlink -> O_NOFOLLOW ELOOP -> Preserve even in UpstreamCompat.
+    symlink(&leg_n, &can)?;
+    check_both(&cn, &leg_n, Canonical::Preserve);
+    fs::remove_file(&can)?;
+    symlink("nonexistent.torrent", &can)?;
+    check_both(&cn, &leg_n, Canonical::Preserve);
+    let mut load_st = StartupState::load(&cfg, &seams)?;
+    assert!(load_st.load_torrent_file(&cfg, &seams, Path::new(&leg_n))?);
+    assert!(leg.exists() && can.symlink_metadata()?.file_type().is_symlink());
+    fs::remove_file(&can)?;
+
+    // Directory & same-inode hardlink -> Preserve.
+    fs::create_dir(&can)?;
+    check_both(&cn, &leg_n, Canonical::Preserve);
+    fs::remove_dir(&can)?;
+    fs::hard_link(&leg, &can)?;
+    check_both(&cn, &leg_n, Canonical::Preserve);
+    fs::remove_file(&can)?;
+
+    // Distinct regular canonical: src stat failure -> Preserve; valid distinct src -> Valid.
+    fs::write(&can, &bytes)?;
+    check_both(&cn, "absent.torrent", Canonical::Preserve);
+    check_both(&cn, &leg_n, Canonical::Valid);
+
+    // Unreadable canonical (EACCES, non-ENOENT) -> Preserve and never unlink legacy (non-root).
+    fs::set_permissions(&can, Permissions::from_mode(0o000))?;
+    let res = (|| -> TestResult<bool> {
+        if fs::File::open(&can).is_ok() {
+            return Ok(false);
+        }
+        check_both(&cn, &leg_n, Canonical::Preserve);
+        let mut s = StartupState::load(&cfg, &seams)?;
+        assert!(s.load_torrent_file(&cfg, &seams, Path::new(&leg_n))?);
+        Ok(true)
+    })();
+    fs::set_permissions(&can, Permissions::from_mode(0o644))?;
+    if res? {
+        assert!(leg.exists() && fs::read(&can)? == bytes);
+    }
+
+    // Corrupt, oversized, and different valid torrent cases.
+    fs::write(&can, b"corrupt")?;
+    check_both(&cn, &leg_n, Canonical::Replace);
+    fs::File::create(&can)?.set_len(33_554_433)?;
+    check_both(&cn, &leg_n, Canonical::Replace);
+    fs::write(&can, &other_bytes)?;
+    check_both(&cn, &leg_n, Canonical::Preserve);
+    Ok(())
+}
