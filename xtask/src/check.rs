@@ -13,8 +13,9 @@ mod check_suites;
 mod check_t2;
 pub(crate) use check_suites::{
     MIN_CODEC_SUITES, MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, TestBin, check_suite_floor,
-    check_t2_suites, count_test_results, discover_integration_suites, integration_test_cmd,
-    reject_card_in_ci, run_test_bins, verify_exact_suites, verify_suite_totals,
+    check_t2_suites, count_test_results, discover_integration_suites, expected_targets,
+    integration_test_cmd, reject_card_in_ci, run_test_bins, verify_exact_suites,
+    verify_json_targets, verify_running_targets, verify_suite_totals,
 };
 #[cfg(test)]
 pub(crate) use check_t2::{check_t2_image_platform, run_pkg_integration_tests, verify_inject_diff};
@@ -55,21 +56,11 @@ pub struct TierArgs {
 }
 
 pub fn run_check(r: &Path) -> Result<(), String> {
-    let mut errs = Vec::new();
-    if let Err(e) = rules_lines::run(r) {
-        errs.push(e);
-    }
-    if let Err(e) = rules_dag::run(r) {
-        errs.push(e);
-    }
-    if let Err(e) = rules_safety::run(r) {
-        errs.push(e);
-    }
-    if errs.is_empty() {
-        Ok(())
-    } else {
-        Err(errs.join("\n"))
-    }
+    let errs: Vec<_> = [rules_lines::run(r), rules_dag::run(r), rules_safety::run(r)]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    errs.is_empty().then_some(()).ok_or_else(|| errs.join("\n"))
 }
 
 pub fn run_t2(r: &Path, milestone: Option<&str>, off: bool) -> Result<(), String> {
@@ -121,7 +112,7 @@ fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         let uo = off && toks.first().copied() != Some("xtask");
         let is_test = toks.first().copied() == Some("test");
         let each = toks.iter().any(|&t| t == "--tests" || t == "--test");
-        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1, false)))?;
+        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1, None)))?;
     }
     run_check(r)?;
     crate::check_dag::run(r, Some(id))
@@ -184,7 +175,12 @@ fn run_t1_stages(
         })
     })?;
     let cl = "clippy --workspace --all-targets -- -D warnings";
-    let (h, codec_n) = (harness_exe.as_deref(), codec_suites.len() as u64);
+    let h = harness_exe.as_deref();
+    let codec_n = if codec_suites.is_empty() {
+        0
+    } else {
+        codec_suites.len() as u64 + 1
+    };
     timed("clippy+tests", timings, || {
         std::thread::scope(|s| {
             let w = [
@@ -249,29 +245,38 @@ fn sh(r: &Path, cmd: &str, off: bool) -> Result<(), String> {
     sh_checked(r, cmd, off, None)
 }
 
-pub(super) fn sh_tests(r: &Path, cmd: &str, off: bool, exact_suites: u64) -> Result<(), String> {
-    sh_checked(r, cmd, off, Some((true, exact_suites, true)))
+pub(super) fn sh_tests(r: &Path, cmd: &str, off: bool, expected: &[String]) -> Result<(), String> {
+    sh_checked(
+        r,
+        cmd,
+        off,
+        Some((true, expected.len() as u64, Some(expected))),
+    )
 }
 
 fn sh_checked(
     r: &Path,
     cmd: &str,
     off: bool,
-    chk: Option<(bool, u64, bool)>,
+    chk: Option<(bool, u64, Option<&[String]>)>,
 ) -> Result<(), String> {
     let out = spawn(r, cmd, off)?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
     print!("{stdout}");
-    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    eprint!("{stderr}");
     if !out.status.success() {
         return Err(format!("cargo {cmd} failed"));
     }
-    if let Some((each, expected, exact)) = chk {
+    if let Some((each, min, targets)) = chk {
         let (suites, passed) = count_test_results(&stdout, each)?;
-        if exact {
-            verify_exact_suites(suites, passed, expected)?;
+        if let Some(exp) = targets {
+            verify_running_targets(&stderr, exp)?;
+            verify_exact_suites(suites, passed, exp.len() as u64)?;
         } else {
-            verify_suite_totals(suites, passed, expected)?;
+            verify_suite_totals(suites, passed, min)?;
         }
     }
     Ok(())

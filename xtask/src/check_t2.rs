@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use super::{
     MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, SUITES, TestBin, check_suite_floor,
-    check_t2_suites as check_suites, discover_integration_suites, integration_test_cmd,
-    print_json_errors, run_self, run_test_bins, sh, sh_tests, spawn,
+    check_t2_suites as check_suites, discover_integration_suites, expected_targets,
+    integration_test_cmd, print_json_errors, run_self, run_test_bins, sh, sh_tests, spawn,
+    verify_json_targets,
 };
 use crate::{join_workers, parse_cargo_artifacts, print_timings, timed};
 
@@ -74,7 +75,7 @@ pub(crate) fn run_pkg_integration_tests(
     off: bool,
 ) -> Result<(), String> {
     let cmd = integration_test_cmd(pkg, suites)?;
-    sh_tests(r, &cmd, off, suites.len() as u64)
+    sh_tests(r, &cmd, off, &expected_targets(true, suites))
 }
 
 fn run_all_stages(
@@ -164,9 +165,9 @@ fn run_milestone(
     }
     for &(gate, pkg, tests) in &SUITES {
         if tag == gate {
-            let min = check_suites(r, pkg, tests)?;
+            let exp = expected_targets(false, &check_suites(r, pkg, tests)?);
             timed(gate, timings, || {
-                sh_tests(r, &format!("test -p {pkg} {tests}"), off, min)
+                sh_tests(r, &format!("test -p {pkg} {tests}"), off, &exp)
             })?;
             ran += 1;
         }
@@ -181,12 +182,13 @@ pub(super) fn prebuild_t1(
     harness: bool,
     off: bool,
 ) -> Result<PrebuiltT1, String> {
-    let unit = build_test_bins(r, tc, off)?;
+    let unit = build_test_bins(r, tc, None, off)?;
     let c = if codec_suites.is_empty() {
         Vec::new()
     } else {
         let cmd = integration_test_cmd("tr-codec", codec_suites)?;
-        build_test_bins(r, &cmd, off)?
+        let exp = expected_targets(true, codec_suites);
+        build_test_bins(r, &cmd, Some(&exp), off)?
     };
     let h = harness
         .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
@@ -236,12 +238,20 @@ pub(super) fn run_exe(r: &Path, exe: &Path, args: &[&str]) -> Result<(), String>
         .ok_or_else(|| format!("{} {} failed", exe.display(), args.join(" ")))
 }
 
-fn build_test_bins(r: &Path, cmd: &str, off: bool) -> Result<Vec<TestBin>, String> {
+fn build_test_bins(
+    r: &Path,
+    cmd: &str,
+    expected: Option<&[String]>,
+    off: bool,
+) -> Result<Vec<TestBin>, String> {
     let out = spawn(r, &format!("{cmd} --no-run --message-format=json"), off)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
         print_json_errors(&stdout, &out.stderr);
         return Err(format!("cargo {cmd} --no-run failed"));
+    }
+    if let Some(exp) = expected {
+        verify_json_targets(&stdout, exp)?;
     }
     parse_cargo_artifacts(&stdout, true, None)
 }

@@ -230,7 +230,7 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     let suites = "--test a --test b";
     err_has(check_t2_suites(root, "tr-engine", suites), "b.rs")?;
     wr(root, "crates/tr-engine/tests/b.rs", "")?;
-    assert_eq!(check_t2_suites(root, "tr-engine", suites)?, 2);
+    assert_eq!(check_t2_suites(root, "tr-engine", suites)?, vec!["a", "b"]);
     let workspace = ws_root()?;
     assert!(discover_integration_suites(workspace, "tr-engine")?.len() >= 31);
     assert!(discover_integration_suites(workspace, "transmission-daemon")?.len() >= 14);
