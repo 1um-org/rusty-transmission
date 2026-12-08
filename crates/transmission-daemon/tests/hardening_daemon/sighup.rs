@@ -2,19 +2,65 @@
 
 use std::fs;
 use std::io;
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use nix::sys::signal::Signal;
 use serde_json::{Value, json};
 
-use crate::common::{BIND_ATTEMPTS, Daemon, TestResult, pick_test_addr};
+use crate::common::{BIND_ATTEMPTS, Daemon, TestResult, bind_test_listener};
 use crate::support::{rpc, torrent_count, wait_until};
 
 const HASH: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
 
+type PortGuard = (TcpListener, UdpSocket, TcpListener, UdpSocket);
+
 fn log_contains(daemon: &Daemon, needle: &str) -> bool {
     fs::read_to_string(daemon.directory.join("daemon.log")).is_ok_and(|log| log.contains(needle))
+}
+
+fn log_line_count(daemon: &Daemon) -> usize {
+    fs::read_to_string(daemon.directory.join("daemon.log")).map_or(0, |log| log.lines().count())
+}
+
+fn reload_outcome(daemon: &Daemon, skip_lines: usize) -> Option<Result<(), String>> {
+    let log = fs::read_to_string(daemon.directory.join("daemon.log")).ok()?;
+    for line in log.lines().skip(skip_lines) {
+        if line.contains("Settings reload complete") {
+            return Some(Ok(()));
+        }
+        if let Some((_, detail)) = line.split_once("Settings reload failed:") {
+            return Some(Err(detail.trim().to_owned()));
+        }
+    }
+    None
+}
+
+fn reserve_dual_stack_port() -> io::Result<(u16, PortGuard)> {
+    for _ in 0..BIND_ATTEMPTS {
+        let tcp4 = bind_test_listener(IpAddr::V4(Ipv4Addr::LOCALHOST))?;
+        let port = tcp4.local_addr()?.port();
+        let udp4 = match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) {
+            Ok(sock) => sock,
+            Err(err) if err.kind() == io::ErrorKind::AddrInUse => continue,
+            Err(err) => return Err(err),
+        };
+        let tcp6 = match TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
+            Ok(sock) => sock,
+            Err(err) if err.kind() == io::ErrorKind::AddrInUse => continue,
+            Err(err) => return Err(err),
+        };
+        let udp6 = match UdpSocket::bind((Ipv6Addr::LOCALHOST, port)) {
+            Ok(sock) => sock,
+            Err(err) if err.kind() == io::ErrorKind::AddrInUse => continue,
+            Err(err) => return Err(err),
+        };
+        return Ok((port, (tcp4, udp4, tcp6, udp6)));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AddrInUse,
+        "no free dual-stack peer port",
+    ))
 }
 
 fn session_value(daemon: &Daemon, token: &str, field: &str) -> TestResult<Value> {
@@ -67,22 +113,47 @@ fn sighup_peer_port_change_rebinds_and_keeps_torrents() -> TestResult {
         json!({"filename": format!("magnet:?xt=urn:btih:{HASH}"), "paused": true}),
     )?;
     assert!(added.pointer("/result/torrent_added").is_some(), "{added}");
-    let port = (0..BIND_ATTEMPTS)
-        .find_map(|_| {
-            let p = pick_test_addr(false).ok()?.port();
-            UdpSocket::bind(("127.0.0.1", p)).ok()?;
-            TcpListener::bind(("::1", p)).ok()?;
-            UdpSocket::bind(("::1", p)).ok()?;
-            Some(p)
-        })
-        .ok_or_else(|| io::Error::other("no free dual-stack peer port"))?;
     let settings = daemon.directory.join("settings.json");
-    let mut next: Value = serde_json::from_slice(&fs::read(&settings)?)?;
-    if let Some(map) = next.as_object_mut() {
-        map.insert("peer_port".into(), json!(port));
+    let mut rebound = None;
+    let mut last_collision = String::new();
+    for _ in 0..BIND_ATTEMPTS {
+        let (port, guard) = reserve_dual_stack_port()?;
+        let mut next: Value = serde_json::from_slice(&fs::read(&settings)?)?;
+        if let Some(map) = next.as_object_mut() {
+            map.insert("peer_port".into(), json!(port));
+        }
+        fs::write(&settings, next.to_string())?;
+        let skip = log_line_count(&daemon);
+        drop(guard);
+        daemon.signal(Signal::SIGHUP)?;
+        let mut outcome = None;
+        wait_until("SIGHUP reload outcome logged", 8, || {
+            outcome = reload_outcome(&daemon, skip);
+            Ok(outcome.is_some())
+        })?;
+        match outcome {
+            Some(Ok(())) => {
+                rebound = Some(port);
+                break;
+            }
+            Some(Err(detail))
+                if detail
+                    .to_ascii_lowercase()
+                    .starts_with("address already in use") =>
+            {
+                last_collision = detail;
+            }
+            Some(Err(detail)) => {
+                return Err(io::Error::other(format!("SIGHUP reload failed: {detail}")).into());
+            }
+            None => return Err(io::Error::other("missing SIGHUP reload outcome").into()),
+        }
     }
-    fs::write(&settings, next.to_string())?;
-    daemon.signal(Signal::SIGHUP)?;
+    let port = rebound.ok_or_else(|| {
+        io::Error::other(format!(
+            "SIGHUP peer port rebind collided after {BIND_ATTEMPTS} attempts: {last_collision}"
+        ))
+    })?;
     wait_until("peer port applied", 8, || {
         Ok(session_value(&daemon, &token, "peer_port")? == json!(port))
     })?;

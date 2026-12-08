@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::hash_map::RandomState;
-use std::fs;
+use std::fs::{self, File};
 use std::hash::BuildHasher as _;
 use std::io::{self, Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
@@ -15,17 +15,15 @@ use nix::unistd::Pid;
 use serde_json::{Value, json};
 
 pub type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
-
 pub const SESSION_ID: &str = "x-transmission-session-id";
 pub const RPC: &str = "/transmission/rpc";
 pub const BIND_ATTEMPTS: usize = 5;
 
 pub fn bind_test_listener(ip: IpAddr) -> io::Result<TcpListener> {
-    const BASE: u16 = 20_000;
-    const SPAN: u16 = 11_999;
-    let start = (RandomState::new().hash_one(std::process::id()) % u64::from(SPAN)) as u16;
-    for offset in 0..SPAN {
-        match TcpListener::bind(SocketAddr::new(ip, BASE + (start + offset) % SPAN)) {
+    let (base, span) = (20_000u16, 11_999u16);
+    let start = (RandomState::new().hash_one(std::process::id()) % u64::from(span)) as u16;
+    for offset in 0..span {
+        match TcpListener::bind(SocketAddr::new(ip, base + (start + offset) % span)) {
             Ok(listener) => return Ok(listener),
             Err(err) if err.kind() == io::ErrorKind::AddrInUse => continue,
             Err(err) => return Err(err),
@@ -34,18 +32,26 @@ pub fn bind_test_listener(ip: IpAddr) -> io::Result<TcpListener> {
     Err(io::Error::new(io::ErrorKind::AddrInUse, "no free port"))
 }
 
-pub fn pick_test_addr(v6: bool) -> io::Result<SocketAddr> {
-    const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
-    const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
-    bind_test_listener(if v6 { V6 } else { V4 })?.local_addr()
+struct ChildGuard(Option<Child>);
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
-fn read_stderr(child: &mut Child) -> io::Result<String> {
-    let mut message = String::new();
-    if let Some(stderr) = &mut child.stderr {
-        stderr.read_to_string(&mut message)?;
-    }
-    Ok(message)
+fn read_stderr(dir: &Path) -> String {
+    fs::read_to_string(dir.join("stderr.log")).unwrap_or_default()
+}
+
+fn is_rpc_addr_in_use(msg: &str) -> bool {
+    let Some(line) = msg.lines().rev().find(|l| !l.trim().is_empty()) else {
+        return false;
+    };
+    let lower = line.trim().to_ascii_lowercase();
+    lower.starts_with("rpc bind failed:") && lower.contains("address already in use")
 }
 
 fn started_count(dir: &Path) -> usize {
@@ -53,26 +59,27 @@ fn started_count(dir: &Path) -> usize {
         .map_or(0, |log| log.matches("Transmission session started").count())
 }
 
-fn wait_rpc_ready(child: &mut Child, dir: &Path, prev: usize, ep: &Endpoint) -> TestResult<bool> {
+fn wait_rpc(c: &mut Child, dir: &Path, ep: &Endpoint, prev: usize) -> TestResult<Option<String>> {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
-        if let Some(status) = child.try_wait()? {
-            let msg = read_stderr(child)?;
-            if msg.to_ascii_lowercase().contains("address already in use") {
-                return Ok(false);
+        if let Some(status) = c.try_wait()? {
+            let msg = read_stderr(dir);
+            let diag = format!("daemon exited {status}: {}", msg.trim());
+            if matches!(ep, Endpoint::Tcp(_)) && is_rpc_addr_in_use(&msg) {
+                return Ok(Some(diag));
             }
-            return Err(io::Error::other(format!("daemon exited {status}: {msg}")).into());
+            return Err(io::Error::other(diag).into());
         }
-        if started_count(dir) > prev
-            && ep.request("POST", RPC, "localhost", &[], b"").is_ok()
-            && child.try_wait()?.is_none()
-        {
-            return Ok(true);
+        let ready =
+            started_count(dir) > prev && ep.request("POST", RPC, "localhost", &[], b"").is_ok();
+        if ready && c.try_wait()?.is_none() {
+            return Ok(None);
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::other("RPC did not listen within eight seconds").into());
+            let _ = c.kill();
+            let _ = c.wait();
+            let msg = format!("RPC did not listen within 8s: {}", read_stderr(dir).trim());
+            return Err(io::Error::other(msg).into());
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -85,17 +92,19 @@ pub fn spawn_child(
     v6: bool,
     env: &[(&str, &str)],
 ) -> TestResult<(Child, Endpoint)> {
+    const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
+    let ip = if v6 { V6 } else { V4 };
+    let mut last_diag = String::new();
     for _ in 0..if unix { 1 } else { BIND_ATTEMPTS } {
-        let (ep, bind, port) = if unix {
+        let (ep, bind, port, reserved) = if unix {
             let p = dir.join("rpc");
-            (
-                Endpoint::Unix(p.clone()),
-                format!("unix:{}", p.display()),
-                0,
-            )
+            let addr = format!("unix:{}", p.display());
+            (Endpoint::Unix(p), addr, 0, None)
         } else {
-            let a = pick_test_addr(v6)?;
-            (Endpoint::Tcp(a), a.ip().to_string(), a.port())
+            let l = bind_test_listener(ip)?;
+            let a = l.local_addr()?;
+            (Endpoint::Tcp(a), a.ip().to_string(), a.port(), Some(l))
         };
         let mut settings = json!({
             "rpc_bind_address": bind, "rpc_port": port, "download_dir": dir, "peer_port": 0,
@@ -106,24 +115,26 @@ pub fn spawn_child(
             map.extend(extra.clone());
         }
         fs::write(dir.join("settings.json"), settings.to_string())?;
+        let stderr = File::create(dir.join("stderr.log"))?;
         let prev = started_count(dir);
-        let mut child = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"))
-            .env_clear()
-            .envs(env.iter().copied())
-            .args(["-f", "-g"])
-            .arg(dir)
-            .arg("-x")
-            .arg(dir.join("daemon.pid"))
-            .arg("--logfile")
-            .arg(dir.join("daemon.log"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        if wait_rpc_ready(&mut child, dir, prev, &ep)? {
-            return Ok((child, ep));
+        drop(reserved);
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"));
+        cmd.env_clear().envs(env.iter().copied());
+        cmd.args(["-f", "-g"]).arg(dir);
+        cmd.arg("-x").arg(dir.join("daemon.pid"));
+        cmd.arg("--logfile").arg(dir.join("daemon.log"));
+        cmd.stdout(Stdio::null()).stderr(Stdio::from(stderr));
+        let mut guard = ChildGuard(Some(cmd.spawn()?));
+        if let Some(child) = guard.0.as_mut() {
+            if let Some(diag) = wait_rpc(child, dir, &ep, prev)? {
+                last_diag = diag;
+            } else if let Some(child) = guard.0.take() {
+                return Ok((child, ep));
+            }
         }
     }
-    Err(io::Error::other("RPC bind failed: Address already in use after retries").into())
+    let msg = format!("RPC bind failed after {BIND_ATTEMPTS} attempts: {last_diag}");
+    Err(io::Error::other(msg).into())
 }
 
 pub struct Daemon {
@@ -148,31 +159,30 @@ impl Daemon {
         unix: bool,
         env: &[(&str, &str)],
     ) -> TestResult<Self> {
-        let directory = Path::new("/tmp")
-            .canonicalize()?
-            .join(format!("tr-{case}-{}", std::process::id()));
-        fs::create_dir(&directory)?;
+        let tmp = Path::new("/tmp").canonicalize()?;
+        let dir = tmp.join(format!("tr-{case}-{}", std::process::id()));
+        fs::create_dir(&dir)?;
         let (child, endpoint) =
-            spawn_child(&directory, overrides, unix, false, env).inspect_err(|_| {
-                let _ = fs::remove_dir_all(&directory);
+            spawn_child(&dir, overrides, unix, false, env).inspect_err(|_| {
+                let _ = fs::remove_dir_all(&dir);
             })?;
         Ok(Self {
-            directory,
+            directory: dir,
             endpoint,
             child,
         })
     }
 
     pub fn signal(&self, signal: Signal) -> TestResult {
-        kill(Pid::from_raw(i32::try_from(self.child.id())?), signal)?;
-        Ok(())
+        let pid = Pid::from_raw(i32::try_from(self.child.id())?);
+        Ok(kill(pid, signal)?)
     }
 
     pub fn wait(&mut self, deadline: Instant) -> TestResult {
         loop {
             if let Some(status) = self.child.try_wait()? {
-                let message = read_stderr(&mut self.child)?;
-                assert!(status.success(), "{status}: {message}");
+                let err = read_stderr(&self.directory);
+                assert!(status.success(), "{status}: {}", err.trim());
                 return Ok(());
             }
             if Instant::now() >= deadline {
@@ -185,10 +195,8 @@ impl Daemon {
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
         let _ = fs::remove_dir_all(&self.directory);
     }
 }
@@ -224,8 +232,7 @@ impl Endpoint {
         body: &[u8],
     ) -> TestResult<Response> {
         let mut stream = self.connect()?;
-        // One write: the gate answers 401/403/409 before reading the body and closes, so a
-        // request trickled out in pieces can hit a closed socket and lose the response (RST).
+        // One write: the gate answers 401/403/409 and closes early, so trickled writes risk RST.
         let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
             body.len()
@@ -238,15 +245,12 @@ impl Endpoint {
         stream.write_all(&request)?;
         let mut raw = Vec::new();
         stream.read_to_end(&mut raw)?;
-        let split = raw
-            .windows(4)
-            .position(|b| b == b"\r\n\r\n")
-            .ok_or_else(|| io::Error::other("incomplete HTTP response headers"))?;
+        let split = raw.windows(4).position(|b| b == b"\r\n\r\n");
+        let split = split.ok_or_else(|| io::Error::other("incomplete HTTP response headers"))?;
         let (head, body) = raw.split_at(split);
         let headers = std::str::from_utf8(head)?.to_owned();
-        let status = headers
-            .split_whitespace()
-            .nth(1)
+        let status = headers.split_whitespace().nth(1);
+        let status = status
             .ok_or_else(|| io::Error::other("missing HTTP status"))?
             .parse()?;
         let body = body.get(4..).unwrap_or_default().to_vec();
@@ -260,7 +264,8 @@ impl Endpoint {
     pub fn session(&self) -> TestResult<String> {
         let r = self.request("POST", RPC, "localhost", &[], b"")?;
         assert_eq!(r.status, 409);
-        Ok(r.header(SESSION_ID)
+        let id = r.header(SESSION_ID);
+        Ok(id
             .ok_or_else(|| io::Error::other("missing CSRF session"))?
             .into())
     }

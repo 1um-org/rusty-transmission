@@ -47,7 +47,9 @@ pub fn launch_profile(dir: &Path, overrides: &Value, v6: bool, strict: bool) -> 
     } else {
         &[]
     };
-    let (child, endpoint) = spawn_child(dir, overrides, false, v6, env)?;
+    let (child, endpoint) = spawn_child(dir, overrides, false, v6, env).inspect_err(|_| {
+        let _ = fs::remove_dir_all(dir);
+    })?;
     Ok(Proc {
         child,
         dir: dir.into(),
