@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tr_codec::InfoHash;
 
+use crate::disk::open_files::OpenFiles;
 use crate::seams::ClockMode;
 use crate::torrent::{Torrent, TorrentId};
 
@@ -13,9 +14,7 @@ mod cursor;
 #[cfg(test)]
 mod tests;
 
-pub use cursor::{
-    MAX_VERIFY_SPAN, VerifyCursor, VerifyRunOutcome, VerifyStep, VerifyTarget, verify_all_sync,
-};
+pub use cursor::{MAX_VERIFY_SPAN, VerifyCursor, VerifyRunOutcome, VerifyStep, VerifyTarget};
 
 pub const VERIFY_CHUNK_SIZE: usize = 256 * 1024;
 pub const VERIFY_SPAN_SIZE: usize = 1024 * 1024;
@@ -178,4 +177,44 @@ pub fn apply_piece_result(torrent: &mut Torrent, piece: u32, passed: bool) {
         torrent.dirty = true;
     }
     torrent.checked_pieces.set(piece as usize, passed);
+}
+
+pub fn verify_all_sync(
+    tgt: &VerifyTarget,
+    open: &mut OpenFiles,
+    clock: &ClockMode,
+    sleep_ms: u64,
+    mut should_abort: impl FnMut() -> bool,
+    mut on_piece: impl FnMut(u32, bool),
+    mut on_sleep: impl FnMut(Duration),
+) -> VerifyRunOutcome {
+    let (mut cursor, mut throttle) = (VerifyCursor::new(), VerifyThrottle::new(sleep_ms, clock));
+    let mut buf = vec![0u8; VERIFY_SPAN_SIZE];
+    let (mut pieces_checked, mut pieces_passed, mut aborted) = (0u32, 0u32, false);
+    loop {
+        if should_abort() {
+            aborted = true;
+            break;
+        }
+        match cursor.step_chunk(tgt, open, &mut buf) {
+            VerifyStep::Chunk(_) => {}
+            VerifyStep::Piece(piece, passed, done) => {
+                pieces_checked = pieces_checked.saturating_add(1);
+                pieces_passed = pieces_passed.saturating_add(u32::from(passed));
+                on_piece(piece, passed);
+                if let Some(delay) = throttle.on_piece_end(clock) {
+                    on_sleep(delay);
+                }
+                if done {
+                    break;
+                }
+            }
+            VerifyStep::Finished => break,
+        }
+    }
+    VerifyRunOutcome {
+        pieces_checked,
+        pieces_passed,
+        aborted,
+    }
 }

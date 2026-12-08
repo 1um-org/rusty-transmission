@@ -41,7 +41,16 @@ struct Search {
     candidates: Vec<Candidate>,
 }
 
+/// Cumulative query lifecycle counters; every request kind converges here.
+#[derive(Clone, Copy, Default)]
+pub(super) struct QueryStats {
+    pub sent: u64,
+    pub ok: u64,
+    pub timeout: u64,
+}
+
 pub(super) struct Queries {
+    pub stats: QueryStats,
     udp: UdpTx,
     id: NodeId,
     want: KrpcWant,
@@ -54,6 +63,7 @@ pub(super) struct Queries {
 impl Queries {
     pub fn new(udp: UdpTx, id: NodeId, want: KrpcWant, secret: [u8; 32]) -> Self {
         Self {
+            stats: QueryStats::default(),
             udp,
             id,
             want,
@@ -125,6 +135,7 @@ impl Queries {
         }
         self.pending
             .insert((addr, tid), (now.saturating_add(REQUEST_TTL), kind));
+        self.stats.sent = self.stats.sent.saturating_add(1);
         true
     }
 
@@ -173,7 +184,11 @@ impl Queries {
         if let Request::Lookup(hash, _) = request {
             self.finish_candidate(hash, addr, until > now);
         }
-        (until > now).then_some(request)
+        if until <= now {
+            self.stats.timeout = self.stats.timeout.saturating_add(1);
+            return None;
+        }
+        Some(request)
     }
 
     fn finish_candidate(&mut self, hash: InfoHash, addr: SocketAddr, answered: bool) {
@@ -223,6 +238,7 @@ impl Queries {
                 return true;
             }
             missed.push(*addr);
+            self.stats.timeout = self.stats.timeout.saturating_add(1);
             if let Request::Lookup(hash, _) = request {
                 timeouts.push((*hash, *addr));
             }

@@ -233,17 +233,20 @@ impl TorrentCommands<'_> {
             .as_deref()
             .or(entry.resume.download_dir.as_deref())
             .map_or(self.config.config_dir.as_path(), Path::new);
-        if let Some(dns) = &mut self.dns
-            && let Err(error) = scripts::submit_hook(
+        if let Some(dns) = &mut self.dns {
+            let ev = scripts::ScriptEvent::Added;
+            match crate::session::on_io::submit_hook_outcome(
                 dns,
                 self.config,
                 self.seams,
-                scripts::ScriptEvent::Added,
+                ev,
                 entry,
                 current_dir,
-            )
-        {
-            log::warn!("torrent added hook: {error}");
+            ) {
+                Ok(Some(rx)) => self.state.tel.watch_hook(rx),
+                Ok(None) => {}
+                Err(error) => log::warn!("torrent added hook: {error}"),
+            }
         }
         let reply = add_reply(entry, magnet.as_ref(), false);
         if let Some(magnet) = magnet {

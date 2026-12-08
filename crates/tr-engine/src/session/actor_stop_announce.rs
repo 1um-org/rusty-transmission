@@ -5,7 +5,7 @@ use std::time::Duration;
 use tr_codec::InfoHash;
 
 use super::SessionActor;
-use super::actor_discovery::TrackerJob;
+use super::actor_discovery::{Dispatched, TrackerJob};
 use crate::discovery::announcer::{AnnounceEvent, Upkeep};
 use crate::disk::lock::{SyncBatchReport, sync_file_and_dir, sync_files_and_dir};
 use crate::error::EngineError;
@@ -69,7 +69,7 @@ impl SessionActor {
     }
 
     pub(super) fn dispatch_upkeep(&mut self, due: Upkeep) {
-        let now = std::time::Instant::now();
+        let now = Dispatched::pending();
         for job in due
             .scrapes
             .into_iter()
@@ -132,7 +132,8 @@ impl SessionActor {
 
     fn bump_sync_backoff(&mut self) {
         self.work.sync_failures = self.work.sync_failures.saturating_add(1);
-        self.tel().sync_failures_total += 1;
+        let failures = &mut self.tel().sync_failures_total;
+        *failures = failures.saturating_add(1);
         let delay = torrent_sync_backoff(self.work.sync_failures);
         self.work.sync_retry_at = Some(tokio::time::Instant::now() + delay);
     }

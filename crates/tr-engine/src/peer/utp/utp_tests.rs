@@ -5,7 +5,8 @@ use tr_codec::CodecError;
 
 use crate::peer::utp::congestion::{Congestion, MtuSearch};
 use crate::peer::utp::pkt::{HEADER_LEN, Header, IPV4_MTU, IPV6_MTU, Packet, PacketKind, udp_mtu};
-use crate::peer::utp::reorder::{RECEIVE_WINDOW, ReceiveQueue, SendQueue, SentPacket};
+use crate::peer::utp::reorder::{RECEIVE_WINDOW, ReceiveQueue};
+use crate::peer::utp::send_queue::{SendQueue, SentPacket};
 
 #[path = "utp_mux_tests.rs"]
 mod mux_tests;
@@ -16,7 +17,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const A: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6001);
 const B: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6002);
 
-fn header(kind: PacketKind, connection_id: u16, seq: u16, ack: u16) -> Header {
+pub(super) fn header(kind: PacketKind, connection_id: u16, seq: u16, ack: u16) -> Header {
     Header {
         kind,
         connection_id,
@@ -28,7 +29,7 @@ fn header(kind: PacketKind, connection_id: u16, seq: u16, ack: u16) -> Header {
     }
 }
 
-fn frame(header: Header, payload: &[u8]) -> Result<Vec<u8>, CodecError> {
+pub(super) fn frame(header: Header, payload: &[u8]) -> Result<Vec<u8>, CodecError> {
     Packet {
         header,
         sack: &[],

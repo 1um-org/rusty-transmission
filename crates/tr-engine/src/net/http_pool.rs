@@ -213,7 +213,12 @@ impl HttpClient<'_> {
         idle.counters.pool(reused.is_some());
         let mut live = match reused {
             Some(live) => live,
-            None => Live::open(self.connect(dns, url, redirected).await?).await?,
+            None => {
+                let stream = self
+                    .connect(dns, url, redirected, &mut idle.counters)
+                    .await?;
+                Live::open(stream).await?
+            }
         };
         let response = live.request(request, consume).await?;
         if live.reusable(&response) {

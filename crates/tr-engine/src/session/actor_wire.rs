@@ -104,7 +104,7 @@ impl SessionActor {
             Err(crate::error::TorrentError::Storage(error))
                 if crate::disk::cache::is_backpressure(&error) =>
             {
-                self.work.pool_throttled = true;
+                self.set_pool_throttled(true);
                 self.flush_wire_disk_if_needed(true);
                 return Ok(false);
             }
@@ -243,7 +243,7 @@ impl SessionActor {
                 match self.apply_wire_event(peer, torrent, event, o, ms, now_unix) {
                     Ok(changed) => avail_changed |= changed,
                     Err(error) if crate::disk::cache::is_backpressure(&error) => {
-                        self.work.pool_throttled = true;
+                        self.set_pool_throttled(true);
                         self.flush_wire_disk_if_needed(true);
                         break;
                     }

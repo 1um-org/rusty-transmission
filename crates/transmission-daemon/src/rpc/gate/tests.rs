@@ -177,3 +177,78 @@ fn counters_accumulate() -> TestResult {
     assert_eq!(snap.http_status.get(9), Some(&1));
     Ok(())
 }
+
+fn no_store(response: &super::GateResponse) -> bool {
+    response
+        .headers()
+        .get("cache-control")
+        .map(|v| v.as_bytes())
+        == Some(b"no-store")
+}
+
+fn authed(method: Method, uri: &str, host: &str) -> Result<Request<()>, http::Error> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(HOST, host)
+        .header(AUTHORIZATION, "Basic dTpw")
+        .body(())
+}
+
+#[test]
+fn telemetry_host_whitelist_applies_even_with_valid_basic_auth() -> TestResult {
+    let password = tr_codec::crypto::ssha1::hash_with_salt("p", "testSalt");
+    let gate = gate(json!({
+        "rpc_authentication_required": true, "rpc_username": "u", "rpc_password": password,
+        "rpc_host_whitelist_enabled": true, "rpc_host_whitelist": "good.example"
+    }))?;
+    let uri = "/transmission/telemetry";
+    let denied = gate
+        .check(peer(), &authed(Method::GET, uri, "evil.example")?)
+        .ok_or("admitted")?;
+    assert_eq!(denied.status(), StatusCode::MISDIRECTED_REQUEST);
+    assert!(no_store(&denied));
+    // Upstream parity: valid Basic Auth still bypasses the Host check for RPC.
+    let rpc = authed(Method::POST, "/transmission/rpc", "evil.example")?;
+    let rpc = gate.check(peer(), &rpc).ok_or("admitted")?;
+    assert_eq!(rpc.status(), StatusCode::CONFLICT);
+    // Listed Host passes the Host gate and reaches the CSRF challenge.
+    let listed = authed(Method::GET, uri, "good.example")?;
+    let listed = gate.check(peer(), &listed).ok_or("admitted")?;
+    assert_eq!(listed.status(), StatusCode::CONFLICT);
+    assert!(no_store(&listed));
+    // Unix sockets bypass TCP Host/IP checks.
+    let unix = authed(Method::GET, uri, "evil.example")?;
+    let unix = gate.check(RequestPeer::Unix, &unix).ok_or("admitted")?;
+    assert_eq!(unix.status(), StatusCode::CONFLICT);
+    Ok(())
+}
+
+#[test]
+fn every_telemetry_response_carries_no_store() -> TestResult {
+    let auth = gate(json!({"rpc_authentication_required": true, "rpc_username": "u"}))?;
+    let unauthorized = auth.check(peer(), &tele(Method::GET)?).ok_or("admitted")?;
+    assert!(no_store(&unauthorized));
+    let wl = gate(json!({"rpc_whitelist_enabled": true, "rpc_whitelist": "10.0.0.1"}))?;
+    assert!(no_store(
+        &wl.check(peer(), &tele(Method::GET)?).ok_or("admitted")?
+    ));
+    let open = gate(json!({}))?;
+    let challenge = open.check(peer(), &tele(Method::GET)?).ok_or("admitted")?;
+    assert_eq!(challenge.status(), StatusCode::CONFLICT);
+    assert!(no_store(&challenge));
+    let head = open.check(peer(), &tele(Method::HEAD)?).ok_or("admitted")?;
+    assert_eq!(head.status(), StatusCode::NOT_IMPLEMENTED);
+    assert!(no_store(&head));
+    let trailing = Request::builder()
+        .uri("/transmission/telemetry/")
+        .header(HOST, "localhost")
+        .body(())?;
+    assert!(no_store(&open.check(peer(), &trailing).ok_or("admitted")?));
+    assert!(no_store(&super::telemetry_response(None)));
+    assert!(no_store(&super::telemetry_response(Some("{}".into()))));
+    // Non-telemetry routes stay uncached-header free.
+    let rpc = open.check(peer(), &req(Method::POST)?).ok_or("admitted")?;
+    assert!(!no_store(&rpc));
+    Ok(())
+}

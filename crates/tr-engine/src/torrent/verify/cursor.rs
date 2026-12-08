@@ -3,19 +3,18 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use nix::fcntl::OFlag;
 use tr_codec::crypto::Sha1Hasher;
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
-use super::{VERIFY_SPAN_SIZE, VerifyThrottle};
+use super::VERIFY_SPAN_SIZE;
 use crate::disk::cache::is_pad_path;
 use crate::disk::inout::read_at_all;
 use crate::disk::open_files::{OpenFileRequest, OpenFiles};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::{ConfinedDir, FileOpenOptions};
-use crate::seams::{ClockMode, PrivacyProfile};
+use crate::seams::PrivacyProfile;
 use crate::torrent::TorrentId;
 
 /// Largest single read span (`4 MiB`).
@@ -118,6 +117,7 @@ pub struct VerifyCursor {
     skip_physical: bool,
     missing_empty_pieces: BTreeSet<u32>,
     hasher: Sha1Hasher,
+    hashed_bytes: u64,
 }
 
 impl VerifyCursor {
@@ -133,6 +133,17 @@ impl VerifyCursor {
     pub fn with_skip_physical(mut self, skip: bool) -> Self {
         self.skip_physical = skip;
         self
+    }
+
+    /// Bytes actually fed to the hasher since the previous call (zero for unreadable data).
+    pub fn take_hashed_bytes(&mut self) -> u64 {
+        std::mem::take(&mut self.hashed_bytes)
+    }
+
+    fn feed(&mut self, slice: &[u8]) {
+        self.hasher.update(slice);
+        let n = u64::try_from(slice.len()).unwrap_or(u64::MAX);
+        self.hashed_bytes = self.hashed_bytes.saturating_add(n);
     }
 
     pub fn progress(&self, tgt: &VerifyTarget) -> f64 {
@@ -220,7 +231,7 @@ impl VerifyCursor {
         {
             if is_pad_path(path) {
                 slice.fill(0);
-                self.hasher.update(slice);
+                self.feed(slice);
             } else if self.skip_physical {
                 self.piece_bad = true;
             } else {
@@ -242,7 +253,7 @@ impl VerifyCursor {
                                 && m.len() >= off.saturating_add(to_read as u64)
                         }) && read_at_all(fd.as_file(), slice, off).is_ok() =>
                     {
-                        self.hasher.update(slice);
+                        self.feed(slice);
                     }
                     _ => self.piece_bad = true,
                 }
@@ -252,45 +263,5 @@ impl VerifyCursor {
         }
         self.global_offset = self.global_offset.saturating_add(to_read as u64);
         self.piece_pos = self.piece_pos.saturating_add(to_read as u32);
-    }
-}
-
-pub fn verify_all_sync(
-    tgt: &VerifyTarget,
-    open: &mut OpenFiles,
-    clock: &ClockMode,
-    sleep_ms: u64,
-    mut should_abort: impl FnMut() -> bool,
-    mut on_piece: impl FnMut(u32, bool),
-    mut on_sleep: impl FnMut(Duration),
-) -> VerifyRunOutcome {
-    let (mut cursor, mut throttle) = (VerifyCursor::new(), VerifyThrottle::new(sleep_ms, clock));
-    let mut buf = vec![0u8; VERIFY_SPAN_SIZE];
-    let (mut pieces_checked, mut pieces_passed, mut aborted) = (0u32, 0u32, false);
-    loop {
-        if should_abort() {
-            aborted = true;
-            break;
-        }
-        match cursor.step_chunk(tgt, open, &mut buf) {
-            VerifyStep::Chunk(_) => {}
-            VerifyStep::Piece(piece, passed, done) => {
-                pieces_checked = pieces_checked.saturating_add(1);
-                pieces_passed = pieces_passed.saturating_add(u32::from(passed));
-                on_piece(piece, passed);
-                if let Some(delay) = throttle.on_piece_end(clock) {
-                    on_sleep(delay);
-                }
-                if done {
-                    break;
-                }
-            }
-            VerifyStep::Finished => break,
-        }
-    }
-    VerifyRunOutcome {
-        pieces_checked,
-        pieces_passed,
-        aborted,
     }
 }

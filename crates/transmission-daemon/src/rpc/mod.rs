@@ -12,6 +12,9 @@ mod prescan;
 mod server;
 
 #[cfg(test)]
+#[path = "dispatch_index_tests.rs"]
+mod dispatch_index_tests;
+#[cfg(test)]
 mod rpc_gate_tests;
 
 pub(crate) use acl::Whitelist;

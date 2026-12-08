@@ -91,7 +91,7 @@ impl SessionActor {
         let reqq = raw_reqq.map_or(DEFAULT_REQQ, |v| v as usize).max(1);
         let state = &mut self.inbox.state;
         if state.blocks.used_bytes() >= ceiling {
-            self.work.pool_throttled = true;
+            self.set_pool_throttled(true);
             return;
         }
         let Some(entry) = state

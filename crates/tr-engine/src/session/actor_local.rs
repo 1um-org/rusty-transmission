@@ -224,12 +224,12 @@ impl SessionActor {
     }
 
     fn lpd_peers(&mut self, source: SocketAddr, bytes: &[u8]) {
-        let state = &self.inbox.state;
+        let state = &mut self.inbox.state;
+        let (torrents, blocklist) = (&state.torrents, &mut state.blocklist);
         let is_public = |hash| {
-            state
-                .torrents
+            torrents
                 .id_by_hash(&hash)
-                .and_then(|id| state.torrents.torrents.get(&id))
+                .and_then(|id| torrents.torrents.get(&id))
                 .is_some_and(|e| {
                     accepts_wire(e) && !e.torrent.metainfo.as_ref().is_some_and(|m| m.is_private)
                 })
@@ -237,15 +237,11 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         let disc = &mut self.network.discovery;
         let mut added = 0u64;
-        for peer in disc.lpd_peers(source, bytes, now, is_public, &state.blocklist) {
-            if let Some(id) = state.torrents.id_by_hash(&peer.info_hash) {
+        for peer in disc.lpd_peers(source, bytes, now, is_public, &mut *blocklist) {
+            if let Some(id) = torrents.id_by_hash(&peer.info_hash) {
                 let mgr = &mut self.network.manager;
-                if mgr
-                    .add_candidate(id, peer.address, PeerSource::Lpd, &state.blocklist)
-                    .is_ok()
-                {
-                    added += 1;
-                }
+                let new = mgr.add_candidate(id, peer.address, PeerSource::Lpd, blocklist);
+                added = added.saturating_add(u64::from(matches!(new, Ok(true))));
             }
         }
         let l = &mut self.telemetry.discovery.lpd_peers;

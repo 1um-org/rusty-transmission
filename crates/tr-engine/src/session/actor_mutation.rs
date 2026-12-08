@@ -8,9 +8,8 @@ use crate::disk::DiskJobKind;
 use crate::error::EngineError;
 use crate::session::Reply;
 use crate::session::cmd_torrent::{
-    AddPlan, AddRequest, AddSource, MoveResult, MoveTicket, PreparedAdd, TorrentCommands,
-    TorrentDiskCancel, TorrentDiskCommit, TorrentDiskPlan, TorrentReply, prepare_add,
-    select_ids_for_args,
+    AddPlan, AddRequest, AddSource, MoveResult, PreparedAdd, TorrentCommands, TorrentDiskCancel,
+    TorrentDiskCommit, TorrentDiskPlan, TorrentReply, prepare_add, select_ids_for_args,
 };
 use crate::torrent::TorrentId;
 
@@ -125,7 +124,21 @@ impl SessionActor {
             self.work.pending_move_torrents.insert(t.id);
         }
         let complete = tickets.clone();
-        let cb = move |r: Res<_>| Completion::Move(complete, reply, r.and_then(|x| x));
+        let cb = move |r: Res<(
+            Res<Vec<MoveResult>>,
+            crate::disk::open_files::OpenFilesDeltas,
+        )>| {
+            let (results, deltas) = match r {
+                Ok(pair) => pair,
+                Err(e) => (Err(e), Default::default()),
+            };
+            Completion::Move(Box::new(super::actor_work::MoveDone {
+                tickets: complete,
+                reply,
+                results,
+                deltas,
+            }))
+        };
         let run = move || plan.job.run();
         if self.work.disk(DiskJobKind::DurableWrite, run, cb).is_ok() {
             self.work.pending_moves += 1;
@@ -137,12 +150,14 @@ impl SessionActor {
             self.with_ctx_unit(|c| c.cancel_move(tickets));
         }
     }
-    pub(super) fn finish_relocation(
-        &mut self,
-        tickets: Vec<MoveTicket>,
-        reply: VReply,
-        results: Res<Vec<MoveResult>>,
-    ) {
+    pub(super) fn finish_relocation(&mut self, done: super::actor_work::MoveDone) {
+        let super::actor_work::MoveDone {
+            tickets,
+            reply,
+            results,
+            deltas,
+        } = done;
+        super::actor_telemetry::sync::fold_file_deltas(&mut self.telemetry.process, deltas);
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
         for t in &tickets {
             self.work.pending_move_torrents.remove(&t.id);

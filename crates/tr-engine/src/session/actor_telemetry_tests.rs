@@ -38,11 +38,9 @@ async fn live_actor_path_reports_nonzero_counters() -> R {
     actor.inbox.state.open_files.get_cached(1, 0, false);
     actor.count_fault(IoFault::Verify);
     actor.tel().verify_enqueued += 1;
-    actor.work.pool_throttled = true;
-    actor.track_throttle();
-    actor.work.pool_throttled = false;
+    actor.set_pool_throttled(true);
     tokio::time::advance(Duration::from_millis(30)).await;
-    actor.track_throttle();
+    actor.set_pool_throttled(false);
     let armed = Instant::now();
     tokio::time::advance(Duration::from_millis(40)).await;
     actor.note_tick_lag(armed);
@@ -84,8 +82,10 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
         timed_out: true,
         nonzero: true,
     });
-    actor.count_preserve(Some(true), true);
-    actor.count_preserve(Some(false), false);
+    let h = InfoHash::from_bytes([7; 20]);
+    actor.inbox.state.enter_preserve_resume(h);
+    actor.inbox.state.clear_preserve_resume(&h);
+    actor.inbox.state.tel.skipped(true);
     actor.tel().tamper_detected += 1;
     // Transport + MSE + Swarm + Strikes
     actor.network.manager.register_torrent(TorrentId(1), None);
@@ -146,8 +146,9 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     ann.note_announce(&due, true, 12);
     ann.note_http(
         true,
-        &Err(EngineError::PrivacyBlocked("private address".into())),
+        &Err(crate::net::telemetry::SsrfBlockReason::PrivateAddress.into_error()),
     );
+    ann.note_webseed_backoff();
     let mut net = NetCounters::default();
     net.dns(true, true);
     net.pool(true);
@@ -198,4 +199,59 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
     assert_eq!(u("/network_privacy/vpn_strict_setting_locks"), Some(1));
     assert_eq!(u("/network_privacy/ssrf_blocks_by_reason/5"), Some(1));
     Ok(())
+}
+
+#[test]
+fn fold_dht_accumulates_across_rebind_and_clears_node_gauge() {
+    use crate::discovery::dht::{DhtHandle, DhtTelemetrySnapshot};
+    use crate::session::actor::actor_telemetry::sync::fold_dht;
+    use crate::stats::telemetry::Telemetry;
+    let (mut tel, mut seen) = (Telemetry::default(), DhtTelemetrySnapshot::default());
+    let (wtx1, wrx1) = tokio::sync::watch::channel(DhtTelemetrySnapshot {
+        nodes_now: 5,
+        queries_sent: 10,
+        queries_ok: 4,
+        queries_timeout: 2,
+        rate_limit_drops: 1,
+        peers_found: 3,
+    });
+    let h1 = DhtHandle::from_watch(wrx1);
+    fold_dht(&mut tel, &mut seen, Some(&h1), false);
+    assert_eq!(
+        (tel.discovery.dht_nodes_now, tel.discovery.dht_queries_sent),
+        (5, 10)
+    );
+    wtx1.send_replace(DhtTelemetrySnapshot {
+        nodes_now: 7,
+        queries_sent: 14,
+        queries_ok: 6,
+        queries_timeout: 3,
+        rate_limit_drops: 1,
+        peers_found: 5,
+    });
+    fold_dht(&mut tel, &mut seen, Some(&h1), true);
+    assert_eq!(
+        (tel.discovery.dht_nodes_now, tel.discovery.dht_queries_sent),
+        (0, 14)
+    );
+    let (_wtx2, wrx2) = tokio::sync::watch::channel(DhtTelemetrySnapshot {
+        nodes_now: 2,
+        queries_sent: 3,
+        queries_ok: 1,
+        ..Default::default()
+    });
+    fold_dht(
+        &mut tel,
+        &mut seen,
+        Some(&DhtHandle::from_watch(wrx2)),
+        false,
+    );
+    assert_eq!(
+        (
+            tel.discovery.dht_nodes_now,
+            tel.discovery.dht_queries_sent,
+            tel.discovery.dht_queries_ok,
+        ),
+        (2, 17, 7)
+    );
 }

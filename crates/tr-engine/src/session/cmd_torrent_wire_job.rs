@@ -49,6 +49,10 @@ impl DiskWorker {
         }
     }
 
+    pub(in crate::session) fn files_mut(&mut self) -> &mut OpenFiles {
+        &mut self.files
+    }
+
     pub(in crate::session) fn has_layout(&self, id: TorrentId, layout_gen: u64) -> bool {
         layout_gen != 0 && self.layouts.lookup(id.0, layout_gen).is_some()
     }

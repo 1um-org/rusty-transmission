@@ -1,0 +1,136 @@
+use super::*;
+use crate::discovery::announcer::{AnnounceEvent, DueAnnounce};
+use crate::net::ssrf::SsrfPolicy;
+use crate::net::telemetry::SsrfBlockReason;
+use crate::seams::{EnvMode, ManualClock, PrivacyProfile};
+use crate::session::actor::actor_discovery::{Dispatched, TrackerJob};
+use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+use tokio::sync::oneshot;
+use tr_codec::InfoHash;
+use tr_codec::metainfo::AnnounceList;
+
+type R = Result<(), Box<dyn std::error::Error>>;
+
+fn real_ssrf_errors() -> Result<Vec<EngineError>, Box<dyn std::error::Error>> {
+    let env = EnvMode::Fixed(Default::default());
+    let policy = SsrfPolicy::new(
+        PrivacyProfile::UpstreamCompat,
+        Some(false),
+        false,
+        9091,
+        &env,
+    )?;
+    let mut errors = Vec::new();
+    for addr in ["127.0.0.1:9091", "10.0.0.1:80", "169.254.169.254:80"] {
+        errors.extend(policy.check_target(addr.parse()?).err());
+    }
+    Ok(errors)
+}
+
+fn ssrf_total(actor: &mut SessionActor) -> u64 {
+    let net = actor.network.discovery.announcer.net_counters();
+    net.ssrf_blocks_by_reason.iter().sum()
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn real_ssrf_errors_count_exactly_once_per_http_result() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "ssrf-once")?;
+    let errors = real_ssrf_errors()?;
+    assert_eq!(errors.len(), 3);
+    for error in errors {
+        assert!(SsrfBlockReason::from_error(&error).is_some(), "{error}");
+        let before = ssrf_total(&mut actor);
+        let (tx, _rx) = oneshot::channel();
+        actor.work.blocklist_updates = 1;
+        actor.apply_http_result(Operation::Blocklist(tx), Err(error));
+        assert_eq!(ssrf_total(&mut actor), before + 1);
+        let (tx, _rx) = oneshot::channel();
+        actor.apply_http_result(
+            Operation::Port(None, tx),
+            Err(SsrfBlockReason::LocalRpc.into_error()),
+        );
+        assert_eq!(ssrf_total(&mut actor), before + 2);
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn non_ssrf_privacy_blocks_are_not_counted() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "ssrf-none")?;
+    for msg in [
+        "IPv6 is disabled",
+        "port testing is disabled",
+        "setting is locked",
+    ] {
+        let (tx, _rx) = oneshot::channel();
+        actor.apply_http_result(
+            Operation::Port(None, tx),
+            Err(EngineError::PrivacyBlocked(msg.into())),
+        );
+    }
+    assert_eq!(ssrf_total(&mut actor), 0);
+    Ok(())
+}
+
+fn due_announce(actor: &mut SessionActor) -> Result<DueAnnounce, Box<dyn std::error::Error>> {
+    let hash = InfoHash::from_bytes([1; 20]);
+    let list = AnnounceList::from_tiers(&[vec!["http://tracker.example/tr".to_owned()]]);
+    let now = actor.inbox.seams.clock.now_unix();
+    let ann = &mut actor.network.discovery.announcer;
+    ann.register(hash, &list, now);
+    ann.queue_event(hash, AnnounceEvent::Started, now);
+    Ok(ann.tick(now).announces.pop().ok_or("due announce")?)
+}
+
+fn tracker_counts(actor: &mut SessionActor) -> (u64, u64, [u64; 6]) {
+    let mut t = crate::stats::telemetry::Telemetry::default();
+    actor.network.discovery.announcer.drain_telemetry(&mut t);
+    let d = t.discovery;
+    (
+        d.tracker_http_ok,
+        d.tracker_http_err,
+        d.tracker_latency_ms_buckets,
+    )
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn preflight_failure_counts_an_error_but_never_a_latency_bucket() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "lat-pre")?;
+    let due = due_announce(&mut actor)?;
+    actor.tracker_failed(TrackerJob::Announce(due, Dispatched::pending()));
+    assert_eq!(tracker_counts(&mut actor), (0, 1, [0; 6]));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn dispatched_failure_records_latency_and_shutdown_abort_records_nothing() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "lat-sent")?;
+    let due = due_announce(&mut actor)?;
+    let mut job = TrackerJob::Announce(due, Dispatched::pending());
+    job.mark_sent();
+    actor.tracker_failed(job);
+    let (ok, err, buckets) = tracker_counts(&mut actor);
+    assert_eq!((ok, err, buckets.iter().sum::<u64>()), (0, 1, 1));
+    let due = due_announce(&mut actor)?;
+    actor.tracker_aborted(TrackerJob::Announce(due, Dispatched::pending()));
+    assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn stopped_announce_prep_does_not_count_pending_jobs_as_errors() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "lat-stop")?;
+    let due = due_announce(&mut actor)?;
+    actor
+        .network
+        .tracker_jobs
+        .insert(7, TrackerJob::Announce(due, Dispatched::pending()));
+    let _stopped = actor.prepare_stopped();
+    assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
+    Ok(())
+}

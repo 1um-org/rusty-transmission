@@ -75,6 +75,7 @@ impl SessionActor {
     }
     pub(super) fn finish_verify(&mut self, c: VerifyCompletion) {
         self.work.verifying = VerifySlot::Idle;
+        self.count_verify_bytes(&c);
         self.network.dial.want_plans.remove(&c.id);
         let (id, vgen, now) = (c.id, c.generation, self.inbox.seams.clock.now_unix());
         if !self.inbox.state.torrents.verify.is_current(id, vgen) {
@@ -83,8 +84,7 @@ impl SessionActor {
             self.pump_layouts();
             return;
         }
-        self.tel().verify_completed += 1;
-        let (next, step, any_found, verified_root) = match c.result {
+        let (mut next, step, any_found, verified_root, _) = match c.result {
             Ok(v) => v,
             Err(error) => {
                 self.work.torrent_jobs.remove(&id);
@@ -94,21 +94,15 @@ impl SessionActor {
                 return;
             }
         };
+        self.fold_verify_files(next.as_mut());
         let st = &mut self.inbox.state;
-        let mut cleared = None;
         if any_found == Some(true)
+            && let Some(h) = st.torrents.torrents.get(&id).map(|e| e.torrent.info_hash)
+            && st.data_found_clears_preserve(&h)
             && let Some(e) = st.torrents.torrents.get_mut(&id)
         {
-            let hash = e.torrent.info_hash;
-            let skip = st.unreadable_resume.contains(&hash) && st.preserve_resume.contains(&hash);
-            let removed = !skip && st.preserve_resume.remove(&hash);
-            if removed {
-                e.flags.mark_dirty(&mut e.torrent);
-            }
-            cleared = (skip || removed).then_some(skip);
+            e.flags.mark_dirty(&mut e.torrent);
         }
-        self.count_preserve(cleared, false);
-        self.count_hashed(id, &step);
         if next.is_none()
             && any_found == Some(false)
             && let Some(hash) = self.preserved_unmounted_hash(id)
@@ -120,8 +114,7 @@ impl SessionActor {
             if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
                 e.flags.clear_dirty(&mut e.torrent);
             }
-            self.inbox.state.preserve_resume.insert(hash);
-            self.count_preserve(None, true);
+            self.inbox.state.enter_preserve_resume(hash);
             self.pump_layouts();
             let _ = self.start_verify();
             return;
@@ -145,6 +138,8 @@ impl SessionActor {
             self.touch_view();
         }
         if matches!(step, VerifyStep::Finished | VerifyStep::Piece(_, _, true)) {
+            let done = self.tel().verify_completed.saturating_add(1);
+            self.tel().verify_completed = done;
             let torrents = &mut self.inbox.state.torrents;
             let finished = on_verify_result(torrents, id, vgen, VerifyResult::Finished, now);
             let finished = matches!(finished, Ok(true));

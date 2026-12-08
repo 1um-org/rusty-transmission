@@ -34,6 +34,8 @@ mod actor_network;
 mod actor_peer;
 #[path = "actor_persist.rs"]
 mod actor_persist;
+#[path = "actor_publish.rs"]
+mod actor_publish;
 #[path = "actor_rebind.rs"]
 mod actor_rebind;
 #[path = "actor_reload.rs"]
@@ -194,7 +196,7 @@ impl SessionActor {
             Completion::Add(hash, reply, result) => self.finish_add(hash, reply, result),
             Completion::Blocklist(reply, result) => self.finish_blocklist(reply, result),
             Completion::Http(done) => self.finish_http(*done),
-            Completion::Move(tickets, reply, res) => self.finish_relocation(tickets, reply, res),
+            Completion::Move(done) => self.finish_relocation(*done),
             Completion::Save(done) => {
                 self.finish_save(done);
                 self.drain_deferred_removes();
@@ -208,13 +210,16 @@ impl SessionActor {
             Completion::ResolvedTracker(d) if !self.work.closing => self.start_udp_tracker(*d),
             Completion::Verify(done) => {
                 self.tel().verify_cancelled += 1;
-                self.work.cancel_verify(done.id);
+                self.count_verify_bytes(&done);
+                self.work
+                    .cancel_verify(done.id, &mut self.telemetry.process);
             }
             Completion::ResolvedTracker(_) => {}
             Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
             Completion::FreeSpaceRefresh(bytes) => self.work.free_space = bytes,
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
             Completion::Hook(out) => self.record_hook_outcome(out),
+            Completion::ProcSample(s) => self.finish_proc_sample(s),
         }
     }
 
@@ -227,7 +232,6 @@ impl SessionActor {
         if self.network.timers.deadline() > now {
             return Ok(());
         }
-        self.track_throttle();
         let pulse = self.network.timers.advance(now, &mut self.network.utp)?;
         survive("utp events", self.on_utp_events(pulse.utp_events))?;
         self.work.disk.pump();
@@ -256,8 +260,11 @@ impl SessionActor {
             self.removed
                 .prune(now_unix.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
             self.work.refresh_free_space(&self.inbox.config);
-            self.work.prune_idle(&mut self.inbox.state.open_files);
-            self.sample_proc();
+            self.work.prune_idle(
+                &mut self.inbox.state.open_files,
+                &mut self.telemetry.process,
+            );
+            self.schedule_proc_sample(true);
             self.announce_dht();
             self.touch_view();
         }
@@ -271,29 +278,6 @@ impl SessionActor {
 
     fn accepts_handshake(&self, entry: &TorrentEntry) -> bool {
         accepts_wire(entry) && !self.inbox.restored.contains(&entry.torrent.id)
-    }
-
-    fn touch_view(&mut self) {
-        self.revision = self.revision.wrapping_add(1);
-    }
-
-    fn publish(&mut self, event: EngineEvent) {
-        let now = self.inbox.seams.clock.now_unix();
-        self.removed
-            .prune(now.saturating_sub(crate::view::RECENTLY_ACTIVE_SECONDS));
-        if let EngineEvent::TorrentRemoved(id) = event {
-            self.removed.push(id, now);
-            let tid = crate::torrent::TorrentId(id.into());
-            self.network.layout_queue.remove(tid);
-            self.network.local.layout_pending.remove(&tid);
-            for peer in self.network.manager.remove_torrent(tid) {
-                self.disconnect(peer);
-            }
-        }
-        if !matches!(event, EngineEvent::TorrentChanged(_)) {
-            self.touch_view();
-        }
-        let _ = self.inbox.events.send(event);
     }
 }
 

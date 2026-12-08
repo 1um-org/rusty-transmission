@@ -96,11 +96,11 @@ use pool::BlockingPool;
 pub use pool::DiskPoolStats;
 
 /// Queues disk operations with at most three blocking tasks in flight.
-pub struct DiskPool(BlockingPool<3>);
+pub struct DiskPool(BlockingPool);
 
 impl DiskPool {
     pub fn new(capacity: usize) -> Self {
-        Self(BlockingPool::new(capacity))
+        Self(BlockingPool::new(3, capacity))
     }
 
     pub fn has_active(&self) -> bool {
@@ -164,11 +164,11 @@ impl DiskPool {
 }
 
 /// Shared blocking executor for DNS lookups and child processes.
-pub struct DnsProcPool(BlockingPool<2>);
+pub struct DnsProcPool(BlockingPool);
 
 impl DnsProcPool {
     pub fn new(capacity: usize) -> Self {
-        Self(BlockingPool::new(capacity))
+        Self(BlockingPool::new(2, capacity))
     }
 
     pub fn has_active(&self) -> bool {
@@ -202,10 +202,6 @@ impl DnsProcPool {
 
     pub fn active(&mut self) -> usize {
         self.0.active()
-    }
-
-    pub fn stats(&self) -> DiskPoolStats {
-        self.0.stats()
     }
 
     /// Returns whether the blocking queue can accept another job without waiting.

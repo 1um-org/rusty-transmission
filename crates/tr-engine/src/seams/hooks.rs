@@ -80,13 +80,14 @@ impl HookMode {
         invocation: HookInvocation,
     ) -> (io::Result<Option<ExitStatus>>, HookOutcome) {
         let mut out = HookOutcome::default();
-        let res = self.run_inner(invocation, &mut out);
+        let res = self.run_inner(invocation, HOOK_TIMEOUT, &mut out);
         (res, out)
     }
 
     fn run_inner(
         &self,
         invocation: HookInvocation,
+        timeout: Duration,
         out: &mut HookOutcome,
     ) -> io::Result<Option<ExitStatus>> {
         match self {
@@ -100,10 +101,11 @@ impl HookMode {
                         log::warn!("Hook script {program:?} failed to spawn: {err}");
                     })?;
                 out.ran = true;
-                let (status, timed_out) = wait_flagged(child, HOOK_TIMEOUT)
+                let (status, timed_out) = wait_flagged(child, timeout)
                     .inspect_err(|err| log::warn!("Hook script {program:?} wait failed: {err}"))?;
                 out.timed_out = timed_out;
-                out.nonzero = !status.success();
+                // A killed timeout is reported as a timeout only, never also as non-zero.
+                out.nonzero = !timed_out && !status.success();
                 Ok(Some(status))
             }
             Self::DryRun(recorder) => {
@@ -167,6 +169,45 @@ mod tests {
         let (res, out) = HookMode::Exec.run_outcome(inv);
         res?;
         Ok(out)
+    }
+
+    fn script(name: &str, body: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("tr-hook-{name}-{}", std::process::id()));
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n"))?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+        Ok(path)
+    }
+
+    #[test]
+    fn spawn_failure_is_not_a_run() {
+        let env = EnvMode::Fixed(Default::default());
+        let inv = HookInvocation::new(PathBuf::from("/nonexistent/hook"), &env, &BTreeMap::new());
+        let (res, out) = HookMode::Exec.run_outcome(inv);
+        assert!(res.is_err());
+        assert_eq!(out, HookOutcome::default());
+    }
+
+    #[test]
+    fn timeout_is_not_also_nonzero() -> Result<(), Box<dyn std::error::Error>> {
+        let path = script("timeout", "exec /bin/sleep 5")?;
+        let env = EnvMode::Fixed(Default::default());
+        let inv = HookInvocation::new(path.clone(), &env, &BTreeMap::new());
+        let mut out = HookOutcome::default();
+        HookMode::Exec.run_inner(inv, Duration::from_millis(100), &mut out)?;
+        std::fs::remove_file(path)?;
+        let want = (true, true, false);
+        assert_eq!((out.ran, out.timed_out, out.nonzero), want);
+        Ok(())
+    }
+
+    #[test]
+    fn nonzero_exit_is_not_a_timeout() -> Result<(), Box<dyn std::error::Error>> {
+        let path = script("nonzero", "exit 3")?;
+        let out = outcome(&path.to_string_lossy())?;
+        std::fs::remove_file(path)?;
+        assert_eq!((out.ran, out.timed_out, out.nonzero), (true, false, true));
+        Ok(())
     }
 
     #[test]

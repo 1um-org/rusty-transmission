@@ -45,7 +45,7 @@ pub struct Mux {
     buffered: usize,
     now: u64,
     last_rng_warn: Option<Instant>,
-    retired: UtpTelemetry,
+    telemetry: UtpTelemetry,
 }
 
 impl Mux {
@@ -66,17 +66,13 @@ impl Mux {
             buffered: 0,
             now: 0,
             last_rng_warn: None,
-            retired: UtpTelemetry::default(),
+            telemetry: UtpTelemetry::default(),
         };
         (mux, rx)
     }
-    /// Returns counters since the last call, including closed connections.
+    /// Returns counters since the last call in O(1); no per-connection storage.
     pub fn take_telemetry(&mut self) -> UtpTelemetry {
-        let mut total = std::mem::take(&mut self.retired);
-        for slot in self.connections.values_mut() {
-            total.merge(&slot.connection.take_telemetry());
-        }
-        total
+        std::mem::take(&mut self.telemetry)
     }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
@@ -131,7 +127,8 @@ impl Mux {
             let Some(slot) = self.connections.get_mut(&id) else {
                 continue;
             };
-            slot.connection.issue_ack(&self.udp, self.now, room);
+            slot.connection
+                .issue_ack(&self.udp, &mut self.telemetry, self.now, room);
             if slot.connection.ack_wanted() {
                 self.dirty.insert(id);
             }
@@ -146,8 +143,8 @@ impl Mux {
         self.now = self.now.max(now);
         let id = command.conn_id;
         let result = self
-            .apply(id, |conn, udp, now, room| {
-                conn.command(&command.command, udp, now, room)
+            .apply(id, |conn, udp, tel, now, room| {
+                conn.command(&command.command, udp, tel, now, room)
             })
             .unwrap_or_else(|| Err(io::ErrorKind::NotConnected.into()));
         if let Err(error) = result {
@@ -235,13 +232,14 @@ impl Mux {
     fn apply<T>(
         &mut self,
         id: UtpConnectionId,
-        step: impl FnOnce(&mut Connection, &UdpTx, u64, usize) -> T,
+        step: impl FnOnce(&mut Connection, &UdpTx, &mut UtpTelemetry, u64, usize) -> T,
     ) -> Option<T> {
         let conn = &mut self.connections.get_mut(&id)?.connection;
         let before = conn.buffered();
         let result = step(
             conn,
             &self.udp,
+            &mut self.telemetry,
             self.now,
             UTP_IN_FLIGHT_LIMIT.saturating_sub(self.buffered),
         );
@@ -267,8 +265,7 @@ impl Mux {
                 }
             }
         } else if let Some(slot) = self.connections.remove(&id) {
-            let mut conn = slot.connection;
-            self.retired.merge(&conn.take_telemetry());
+            let conn = slot.connection;
             self.routes.remove(&(conn.remote, conn.recv_cid));
             self.routes.remove(&(conn.remote, conn.send_cid));
             self.buffered -= conn.buffered();

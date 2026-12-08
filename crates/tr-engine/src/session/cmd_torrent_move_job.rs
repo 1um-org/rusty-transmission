@@ -1,14 +1,9 @@
 #![forbid(unsafe_code)]
 
-use std::io;
-use std::path::{Path, PathBuf};
-
-use bytes::Bytes;
-use tr_codec::geometry::{BlockInfo, FilePieceMap};
-
+use super::{MoveResult, MoveTicket, command_error, invalid};
 use crate::disk::ConfinedDir;
 use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout, is_pad_path};
-use crate::disk::open_files::OpenFiles;
+use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::disk::prealloc::Preallocation;
 use crate::disk::relocate::{RelocateOutcome, RelocateRequest, relocate_files};
 use crate::error::EngineError;
@@ -16,8 +11,10 @@ use crate::seams::{PrivacyProfile, StorageRoots};
 use crate::session::on_io::{ReadyLayout, stat_stamp};
 use crate::torrent::state::FileStamp;
 use crate::torrent::storage_loc::{find_file, with_part_suffix};
-
-use super::{MoveResult, MoveTicket, command_error, invalid};
+use bytes::Bytes;
+use std::io;
+use std::path::{Path, PathBuf};
+use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
 pub(in crate::session) struct MoveJob {
     pub(super) config_dir: ConfinedDir,
@@ -40,52 +37,57 @@ pub(super) struct MoveWork {
 }
 
 impl MoveJob {
-    pub(in crate::session) fn run(self) -> Result<Vec<MoveResult>, EngineError> {
-        if self.profile.is_strict() {
-            self.roots.validate(&self.target)?;
-            for work in &self.work {
-                for path in [&work.download, &work.incomplete].into_iter().flatten() {
-                    self.roots.validate(path)?;
+    pub(in crate::session) fn run(self) -> (Result<Vec<MoveResult>, EngineError>, OpenFilesDeltas) {
+        let mut deltas = OpenFilesDeltas::default();
+        let res = (|| {
+            if self.profile.is_strict() {
+                self.roots.validate(&self.target)?;
+                for w in &self.work {
+                    for p in [&w.download, &w.incomplete].into_iter().flatten() {
+                        self.roots.validate(p)?;
+                    }
                 }
             }
-        }
-        if !self.target.is_absolute() {
-            return Err(invalid("path is not absolute"));
-        }
-        Ok(self.work.iter().map(|work| work.relocate(&self)).collect())
+            if !self.target.is_absolute() {
+                return Err(invalid("path is not absolute"));
+            }
+            Ok(self
+                .work
+                .iter()
+                .map(|w| w.relocate(&self, &mut deltas))
+                .collect())
+        })();
+        (res, deltas)
     }
 }
 
 impl MoveWork {
     /// Retries on ENOENT: a concurrent `.part` strip may rename a file between probe and move.
-    fn relocate(&self, job: &MoveJob) -> MoveResult {
-        let mut result = self.relocate_once(job);
+    fn relocate(&self, job: &MoveJob, deltas: &mut OpenFilesDeltas) -> MoveResult {
+        let mut result = self.relocate_once(job, deltas);
         for _ in 0..3 {
             match &result {
-                Err(error) if error.errno == Some(2) => result = self.relocate_once(job),
+                Err(error) if error.errno == Some(2) => result = self.relocate_once(job, deltas),
                 _ => break,
             }
         }
         result
     }
 
-    fn relocate_once(&self, job: &MoveJob) -> MoveResult {
+    fn relocate_once(&self, job: &MoveJob, deltas: &mut OpenFilesDeltas) -> MoveResult {
         let target = &self.ticket.journal.destination_root;
-        let destination = open_or_create(job, target).map_err(|error| self.ticket.error(error))?;
-        let source = self.find_source(job).map_err(|e| self.ticket.error(e))?;
-        let Some((base, dir)) = source else {
+        let map_e = |e| self.ticket.error(e);
+        let destination = open_or_create_dir(target, job.profile, &job.roots).map_err(map_e)?;
+        let Some((base, dir)) = self.find_source(job).map_err(map_e)? else {
             let moved = RelocateOutcome::Moved {
                 files_moved: 0,
                 cross_fs: false,
             };
             return Ok((moved, Vec::new()));
         };
-        self.flush_blocks(job, &dir)
-            .map_err(|e| self.ticket.error(e))?;
-        let paths = self
-            .existing_paths(&dir, job.profile)
-            .map_err(|e| self.ticket.error(e))?;
-        let paths: Vec<_> = paths.into_iter().flatten().collect();
+        self.flush_blocks(job, &dir, deltas).map_err(map_e)?;
+        let raw = self.existing_paths(&dir, job.profile).map_err(map_e)?;
+        let paths: Vec<_> = raw.into_iter().flatten().collect();
         let outcome = relocate_files(&RelocateRequest {
             info_hash: self.ticket.journal.info_hash,
             source_root_path: base,
@@ -114,7 +116,12 @@ impl MoveWork {
             .collect()
     }
 
-    fn flush_blocks(&self, job: &MoveJob, dir: &ConfinedDir) -> Result<(), EngineError> {
+    fn flush_blocks(
+        &self,
+        job: &MoveJob,
+        dir: &ConfinedDir,
+        deltas: &mut OpenFilesDeltas,
+    ) -> Result<(), EngineError> {
         if self.blocks.is_empty() {
             return Ok(());
         }
@@ -148,10 +155,12 @@ impl MoveWork {
             },
         };
         let bs = u64::from(BlockInfo::BLOCK_SIZE);
-        for (block, bytes) in &self.blocks {
-            storage.write_torrent_bytes(id, u64::from(*block) * bs, bytes)?;
-        }
-        Ok(())
+        let res = self
+            .blocks
+            .iter()
+            .try_for_each(|(b, d)| storage.write_torrent_bytes(id, u64::from(*b) * bs, d));
+        deltas.fold(open_files.take_deltas());
+        res
     }
 
     /// Probes every file so a missing or skipped first file cannot hide the source root.
@@ -195,14 +204,10 @@ impl MoveWork {
             let base = first
                 .or(second)
                 .ok_or_else(|| io::Error::other("cached move has no source root"))?;
-            fallback = Some((base, open_or_create(job, base)?));
+            fallback = Some((base, open_or_create_dir(base, job.profile, &job.roots)?));
         }
         Ok(fallback)
     }
-}
-
-fn open_or_create(job: &MoveJob, path: &Path) -> Result<ConfinedDir, EngineError> {
-    open_or_create_dir(path, job.profile, &job.roots)
 }
 
 pub(in crate::session) fn open_or_create_dir(
@@ -262,33 +267,23 @@ pub(super) fn stamp_written_files(
     let mut touched = std::collections::BTreeSet::new();
     for (blk, data) in writes {
         let (mut off, mut rem) = (u64::from(*blk) * BLOCK_BYTES, data.len());
-        while rem > 0 {
-            let Some((idx, foff)) = ready.file_pieces.file_offset(off) else {
-                break;
-            };
-            let Some(sp) = ready.file_pieces.byte_span_for_file(idx) else {
-                break;
-            };
-            let take = sp
-                .end
-                .saturating_sub(sp.begin)
-                .saturating_sub(foff)
-                .min(rem as u64) as usize;
+        while let Some((idx, foff)) = (rem > 0)
+            .then(|| ready.file_pieces.file_offset(off))
+            .flatten()
+            && let Some(sp) = ready.file_pieces.byte_span_for_file(idx)
+        {
+            let take = sp.end.saturating_sub(sp.begin + foff).min(rem as u64) as usize;
             if take == 0 {
                 break;
             }
             touched.insert(idx);
-            off += take as u64;
-            rem -= take;
+            (off, rem) = (off + take as u64, rem - take);
         }
     }
-    let mut stamps = Vec::with_capacity(touched.len());
-    for idx in touched {
-        if let Some(stamp) = stamp_one(idx, open_files) {
-            stamps.push((idx, stamp));
-        }
-    }
-    stamps
+    touched
+        .into_iter()
+        .filter_map(|idx| stamp_one(idx, open_files).map(|s| (idx, s)))
+        .collect()
 }
 
 #[path = "cmd_torrent_wire_job.rs"]

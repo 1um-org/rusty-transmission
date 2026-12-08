@@ -164,16 +164,45 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 |---|---|---|---:|
 | `src/stats/telemetry.rs` | Telemetry counter structs, snapshots & schema v1 | W2 | 293 |
 | `src/stats/proc.rs` | Process RSS/FD/thread/CPU sampler (Linux `/proc`) | W2 | 109 |
-| `src/stats/json.rs` | Zero-alloc integer-only telemetry JSON writer | W2 | 260 |
+| `src/stats/json.rs` | Hand-rolled integer-only telemetry JSON writer (single `String` buffer) | W2 | 260 |
 | `src/spawner/pool.rs` | Spawner pool occupancy counters | W2 | 176 |
 | `src/discovery/announcer/telemetry.rs` | Tracker announce ok/err counters | W3 | 57 |
 | `src/discovery/blocklist_telemetry.rs` | Blocklist rule/hit/reload counters | W3 | 77 |
 | `src/discovery/dht_telemetry.rs` | DHT query/node counters | W3 | 92 |
 | `src/discovery/telemetry.rs` | Discovery section aggregation (PEX/LPD/webseed/portmap) | W3 | 256 |
 | `src/net/telemetry.rs` | Network privacy & bind/proxy counters | W3 | 210 |
-| `src/peer/mgr/telemetry.rs` | Peer manager peers/strikes/bans counters | W4 | 182 |
+| `src/peer/mgr/telemetry.rs` | Peer mgr peers/strikes/bans, piece hash ok/fail & corrupt bytes | W4 | 182 |
 | `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU counters | W4 | 42 |
-| `src/peer/wire/piece_counts.rs` | Piece hash ok/fail & corrupt byte counters | W4 | 44 |
-| `src/peer/wire/piece_storage.rs` | Piece block storage & dup-block accounting | W4 | 55 |
+| `src/peer/wire/piece_counts.rs` | Stack-returned block/dup-block byte deltas (`PieceCounts`, 0B per-conn) | W4 | 44 |
+| `src/peer/wire/piece_storage.rs` | Piece block storage (no telemetry counters) | W4 | 55 |
 | `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 300 |
 | `src/session/actor_telemetry_tests.rs` | Unit: actor telemetry snapshot & zero-PII | W5 | 201 |
+
+## 8. Telemetry Peer-Review Fix Splits (`24` `.rs`, `2,609`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/disk/open_files/stats.rs` | Monotonic `OpenFilesDeltas` take/fold counters | W2 | 56 |
+| `src/net/http_client_wire.rs` | HTTP/proxy connect wire helpers & counted DNS | W3 | 74 |
+| `src/net/http_client_counters_tests.rs` | Unit: proxy connect, pool reuse & HTTP DNS counters | W3 | 206 |
+| `src/discovery/dht_handle.rs` | `DhtHandle` command methods split from `dht.rs` | W3 | 55 |
+| `src/discovery/portmap_upnp.rs` | `UpnpLease` per-transport mapping split | W3 | 62 |
+| `src/discovery/portmap_outcome_tests.rs` | Unit: UPnP partial failure & NAT-PMP/PCP outcomes | W3 | 87 |
+| `src/peer/utp/send_queue.rs` | uTP `SendQueue`/`SentPacket` split (O(1) telemetry) | W4 | 140 |
+| `src/session/actor_discovery_job.rs` | `TrackerJob` dispatch timestamp & kind split | W5 | 54 |
+| `src/session/actor_fetch_job.rs` | `FetchJob` HTTP/webseed execution split | W5 | 111 |
+| `src/session/actor_fetch_tests.rs` | Unit: SSRF single-count & non-SSRF rejection | W5 | 136 |
+| `src/session/actor_peer_pre.rs` | Pre-handshake dial failure marker helper | W5 | 47 |
+| `src/session/actor_peer_retry_tests.rs` | Unit: transport fallback & pre-handshake MSE tests | W5 | 145 |
+| `src/session/actor_publish.rs` | `SessionActor` view-touch & event publish split | W5 | 28 |
+| `src/session/actor_rebind_bind_tests.rs` | Unit: rebind retry & stale portmap unmap tests | W5 | 63 |
+| `src/session/actor_restore_tests.rs` | Unit: restored torrent & done-hook tests split | W5 | 188 |
+| `src/session/actor_telemetry_counter_tests.rs` | Unit: faults, open-files, proc, throttle & hooks | W5 | 282 |
+| `src/session/actor_telemetry_sync.rs` | Subsystem drains, open-file fold & DHT snapshot fold | W5 | 231 |
+| `src/session/actor_upload_batch.rs` | Upload batch worker checkout/return helper split | W5 | 36 |
+| `src/session/actor_verify_start_tests.rs` | Unit: verify generation lifecycle & hashed bytes | W5 | 166 |
+| `src/session/actor_view_tracker_kind.rs` | `TrackerErrorKind` classification split | W5 | 60 |
+| `src/session/actor_work_verify.rs` | `VerifySlot`/`VerifyWork`/`VerifyCompletion` split | W5 | 51 |
+| `src/session/init_aux.rs` | `StartupTelemetry` preserve-resume & added-hook state | W5 | 143 |
+| `src/session/mediators_blocklist_tests.rs` | Unit: UDP/DHT/LPD/PEX/manager blocklist hit counts | W5 | 113 |
+| `src/session/timers_webseed_apply.rs` | `apply_webseed_blocks` & swarm download accounting | W5 | 75 |

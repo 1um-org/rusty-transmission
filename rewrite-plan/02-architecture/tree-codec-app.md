@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`276` `.rs` files, `46,183`L budget). For `crates/tr-engine` (`406`
-`.rs` / `68,041`L) and the Grand Workspace Rollup (`682` `.rs` / `114,224`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`282` `.rs` files, `46,634`L budget). For `crates/tr-engine` (`430`
+`.rs` / `70,650`L) and the Grand Workspace Rollup (`712` `.rs` / `117,284`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy
@@ -105,7 +105,7 @@ splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-da
 | `src/metainfo/torrent_files.rs`, `tests/blocklist_parse.rs` | Metainfo files split & blocklist parse | 317 |
 | **Subtotal (`92` files)** | **`56` src (`9,224`L) + `18` unit (`2,307`L) + `18` integ (`2,953`L)** | **14,461** |
 
-## 2. `crates/transmission-daemon` (`42` src + `16` unit + `23` integ = `81` `.rs`, `13,223`L, `W6`)
+## 2. `crates/transmission-daemon` (`42` src + `19` unit + `26` integ = `87` `.rs`, `13,674`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -131,7 +131,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/acl.rs` | IP `wildmat` + IPv4-mapped norm (`rpc-server.cc:409-419`), `Host` check (`unix:` bypass) | 175 |
 | `src/rpc/csrf.rs` | `X-Transmission-Session-Id` 48-char `3600s` token rotation | 135 |
 | `src/rpc/gate.rs` | 5-stage gate, `301` `{url}web/`, CSP/SAMEORIGIN, `A05-B10` HTML-escaped `404` URI | 299 |
-| `src/rpc/dispatch.rs` | Sync/async `24`-method router, batch (`256` cap), and `204` notification | 205 |
+| `src/rpc/{dispatch,dispatch_index_tests}.rs` | Sync/async `24`-method router, batch & `METHODS` order test | 216 |
 | `src/rpc/codec.rs` | `16K` head (`431`), `32M` body (`413`), Tr4 compat, `miniz_oxide` gzip | 195 |
 | `src/rpc/methods/mod.rs` | Method context, `PrivacyProfile` checks, and `RpcError` mapping | 110 |
 | `src/rpc/methods/session.rs` | `session_{get,set,stats,close}` (`VpnStrict` locks discovery/blocklist/scripts) | 220 |
@@ -141,7 +141,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/rpc/methods/torrent_ops.rs` | Start/now, stop, verify, remove, `set_location`, `rename_path` | 200 |
 | `src/rpc/methods/queue_group.rs` | `queue_move_{top,up,down,bottom}` & `group_{get,set}` (`>=0` check) | 175 |
 | `src/rpc/methods/net_ops.rs` | `free_space`, `blocklist_update` (`256M` cap), `port_test` (`VpnStrict` off) | 165 |
-| `src/cli_tests.rs` | Unit tests for all `47+4` CLI flags, `-d` dump, and positional arg error | 276 |
+| `src/{cli_tests,cli_tests_probe}.rs` | Unit: `47+4` CLI flags, `-d`, `--telemetry`/`--healthcheck` | 315 |
 | `src/cli_tests_file_types.rs` | Unit tests: wrong-typed settings.json values warn and default | 77 |
 | `src/entrypoint_tests.rs` | Unit: PUID/PGID, VpnStrict 127.0.0.1, `TR_SETTING_*`, `{<40-hex><salt>}`, `0o600` | 195 |
 | `src/healthcheck_tests.rs` | Unit: TCP/v6/`unix:` healthcheck probe, `401`/`409`/`200` (`CD-44`) | 125 |
@@ -168,7 +168,7 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `src/{config_wildcard,run_boot}_tests.rs` | Unit: wildcard bind rejection (H1); boot load_torrents wiring | 91 |
 | `src/rpc/codec/tests.rs` | Unit: RPC gzip threshold & 48M add cap (H1) | 94 |
 | `src/rpc/server/tests.rs` | Unit: RPC per-IP cap & 15s write timeout (H1) | 58 |
-| `src/watchdir/cache_tests.rs` | Unit: watchdir symlink & mtime cache (H1) | 81 |
+| `src/watchdir/{cache,dup}_tests.rs` | Unit: watchdir symlink/mtime cache (H1) & duplicate disposition | 110 |
 | `tests/hardening_daemon.rs` | Integ: daemon hardening suite root (H3) | 16 |
 | `tests/hardening_daemon/boot.rs` | Integ: boot load_torrents restore (H3) | 68 |
 | `tests/hardening_daemon/rpc_access.rs` | Integ: RPC ACL, per-IP cap, OPTIONS, /64 auth (H3) | 109 |
@@ -186,8 +186,8 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/hardening_daemon/memleak_daemon.rs` | Integ: AGY-05..07 timeout/watchdir leak guards | 286 |
 | `src/{rpc/prescan,run_reload,watchdir_err}.rs` | RPC JSON prescan, SIGHUP reload & watchdir errors | 412 |
 | `src/{healthcheck_config,rpc/gate/reply}.rs` | `--telemetry` config validation; `GET telemetry` reply (W2) | 279 |
-| `tests/telemetry.rs` | Integ: `GET telemetry` gate, `--telemetry` TCP/unix, transfer counters, zero-PII | 300 |
-| **Subtotal (`81` files)** | **`42` src + `16` unit + `23` integ (`4,014`L)** | **13,223** |
+| `tests/{telemetry,telemetry_gate,telemetry_support/*}.rs` | Integ: telemetry gate, no-store, schema v1, CLI | 672 |
+| **Subtotal (`87` files)** | **`42` src + `19` unit + `26` integ (`4,386`L)** | **13,674** |
 
 ## 3. `xtask` (`16` src + `3` unit + `0` integ = `19` `.rs`, `3,310`L, `W0`, `W6`, `W8`)
 

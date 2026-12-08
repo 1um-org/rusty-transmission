@@ -130,7 +130,7 @@ async fn dispatch(
 }
 
 /// Position of `method` in `tr_codec::rpc_types::METHODS`.
-const fn method_index(method: RpcMethod) -> usize {
+pub(super) const fn method_index(method: RpcMethod) -> usize {
     match method {
         RpcMethod::FreeSpace => 0,
         RpcMethod::GroupGet => 1,

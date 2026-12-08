@@ -283,3 +283,5 @@ fn cli_tests_config_directory_from_first_option_and_environment() -> TestResult 
 
 #[path = "cli_tests_file_types.rs"]
 mod file_types;
+#[path = "cli_tests_probe.rs"]
+mod probe;

@@ -1,20 +1,14 @@
 //! Coalesced deadlines for the single-owner session reactor.
 
 use std::io;
-use std::time::{Duration, Instant as StdInstant};
+use std::time::Duration;
 
 use tokio::time::Instant;
 
 use crate::error::EngineError;
-use crate::peer::mgr::PeerManager;
 use crate::peer::utp::{Mux, UtpEvent, UtpMux};
-use crate::peer::wire::WireOptions;
 use crate::session::init::StartupState;
-use crate::session::on_io::on_block_received;
-use crate::session::on_peer::{PeerBook, PeerControl};
-use crate::torrent::{TorrentId, TorrentState};
-
-use super::mediators::{WebseedTask, decode_webseed_batch};
+use crate::torrent::TorrentState;
 
 pub const MAINTENANCE_INTERVAL: Duration = Duration::from_millis(500);
 pub const PEER_TICK_INTERVAL: Duration = Duration::from_secs(1);
@@ -192,70 +186,10 @@ fn due(deadline: &mut Instant, now: Instant, interval: Duration) -> bool {
 
 #[path = "timers_webseed.rs"]
 mod webseed;
+#[path = "timers_webseed_apply.rs"]
+mod webseed_apply;
 pub use webseed::WebseedState;
-
-pub(crate) fn apply_webseed_blocks(
-    task: WebseedTask,
-    result: Result<Vec<u8>, EngineError>,
-    webseeds: &mut WebseedState,
-    book: &mut PeerBook,
-    net: (&mut PeerManager, &mut StartupState, bool),
-    timing: (WireOptions, i64),
-) -> Option<(TorrentId, Vec<u32>)> {
-    let (manager, state, has_layout) = net;
-    let (options, now_ms) = timing;
-    webseeds.finish_reserved_task(
-        &task,
-        result.is_ok(),
-        Some(task.transferred),
-        &mut state.bandwidth,
-        now_ms,
-        StdInstant::now(),
-    );
-    let blocks = decode_webseed_batch(&result.ok()?).ok()?;
-    let entry = state.torrents.torrents.get_mut(&task.torrent)?;
-    if entry.torrent.state != TorrentState::Running || entry.flags.is_deleting || !has_layout {
-        return None;
-    }
-    let (mut pieces, mut cancel) = (Vec::new(), Vec::new());
-    let before = entry.resume.downloaded.unwrap_or_default();
-    for (idx, data) in blocks {
-        if entry.torrent.completed_blocks.test(idx as usize) {
-            continue;
-        }
-        if state
-            .cache
-            .insert_block(&mut state.blocks, task.torrent.0, idx, data)
-            .is_err()
-        {
-            break;
-        }
-        if let Ok(ready) = on_block_received(entry, idx) {
-            pieces.extend(ready);
-            cancel.push(idx);
-        }
-    }
-    let delta = entry.resume.downloaded.unwrap_or(0).saturating_sub(before);
-    let now_u64 = now_ms.max(0) as u64;
-    if delta > 0 {
-        let now_unix = task.now_unix.unwrap_or(now_ms / 1000);
-        entry.resume.activity_date = Some(now_unix);
-        entry.flags.touch_activity_mono(now_u64);
-        entry.torrent.mark_changed(now_unix);
-        state.stats.add_downloaded(delta);
-        let key = crate::bandwidth::TorrentKey(task.torrent.0);
-        state.bandwidth.record_webseed_piece(key, delta, now_ms);
-    }
-    let mut control = PeerControl {
-        manager,
-        bandwidth: &mut state.bandwidth,
-        pool: &mut state.blocks,
-    };
-    for idx in cancel {
-        let _ = book.cancel_download_block(&mut control, task.torrent, idx, options, now_u64);
-    }
-    Some((task.torrent, pieces))
-}
+pub(crate) use webseed_apply::apply_webseed_blocks;
 
 #[cfg(test)]
 mod tests {

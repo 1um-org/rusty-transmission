@@ -139,7 +139,7 @@ impl StartupState {
             set_bandwidth(&mut self.bandwidth, entry, cfg);
         }
         if preserve {
-            self.preserve_resume.insert(hash);
+            self.enter_preserve_resume(hash);
             self.unreadable_resume.insert(hash);
         }
         let (failure, p) = (self.move_failures.get(&hash).cloned(), cfg.profile);
@@ -190,7 +190,7 @@ impl StartupState {
             e.flags.local_error = Some(msg);
             e.flags.clear_dirty(&mut e.torrent);
         }
-        self.preserve_resume.insert(hash);
+        self.enter_preserve_resume(hash);
         Ok(())
     }
 

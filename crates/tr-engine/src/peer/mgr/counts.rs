@@ -98,6 +98,9 @@ pub(super) fn addr_ok(addr: PeerAddr, policy: FamilyPolicy, bl: &Blocklist) -> b
     policy.allows(addr.family()) && !bl.is_blocked(addr.socket_addr().ip())
 }
 
+/// Message of the `PrivacyBlocked` error returned for a blocklisted peer.
+pub(super) const BLOCKED_MSG: &str = "peer IP blocked";
+
 pub fn validate_peer_addr(
     addr: SocketAddr,
     policy: FamilyPolicy,
@@ -105,7 +108,7 @@ pub fn validate_peer_addr(
 ) -> Result<PeerAddr, EngineError> {
     let peer = PeerAddr::new(addr)?.require_family(policy)?;
     if bl.is_blocked(peer.socket_addr().ip()) {
-        return Err(EngineError::PrivacyBlocked("peer IP blocked".into()));
+        return Err(EngineError::PrivacyBlocked(BLOCKED_MSG.into()));
     }
     Ok(peer)
 }

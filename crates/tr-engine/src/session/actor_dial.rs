@@ -13,6 +13,7 @@ use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
 use crate::peer::{PeerAddr, TransportKind};
+use crate::session::actor::actor_peer::actor_peer_pre::pre_handshake;
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
 
 #[path = "actor_dial_pieces.rs"]
@@ -207,7 +208,8 @@ impl SessionActor {
                 let dialed = timeout_at(deadline, dial)
                     .await
                     .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))
-                    .and_then(|r| r.map_err(|err| (err, None)));
+                    .and_then(|r| r.map_err(|err| (err, None)))
+                    .map_err(|(err, retry): (EngineError, _)| (pre_handshake(err), retry));
                 proxy_ok = Some(dialed.is_ok());
                 let hs_deadline = Instant::now() + HANDSHAKE_TIMEOUT;
                 context.run_planned(dialed?, attempt, None, plain_override, hs_deadline).await

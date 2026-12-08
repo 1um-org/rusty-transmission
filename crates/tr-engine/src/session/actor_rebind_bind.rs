@@ -13,6 +13,7 @@ use super::busy_dns;
 use crate::discovery::portmap::Portmap;
 use crate::error::EngineError;
 use crate::net::{bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
+use crate::session::actor::actor_telemetry::sync::{drain_net, fold_dht};
 use crate::session::actor::{Network, SessionActor};
 use crate::session::listeners::{UdpIngressReceiver, dht_event_channel};
 use crate::session::{EngineConfig, layout_queue::LayoutQueue};
@@ -79,6 +80,7 @@ impl SessionActor {
             Ok(next) => next,
             Err(err) => {
                 if overlap {
+                    self.note_vpn_rollback();
                     self.rollback_network(prior_port).await;
                 }
                 return Err(err);
@@ -94,7 +96,6 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) async fn rollback_network(&mut self, prior_port: Option<Port>) {
-        self.note_vpn_rollback();
         if self.work.dns.is_none() {
             return self.schedule_rebind_retry(prior_port);
         }
@@ -143,6 +144,14 @@ impl SessionActor {
         next.local.rebind_retry = None;
         self.disconnect_all();
         let mut old = replace(&mut self.network, next);
+        // Fold the outgoing network's counters before it is torn down.
+        drain_net(&mut self.telemetry, &mut old);
+        fold_dht(
+            &mut self.telemetry,
+            &mut self.tel_aux.dht_seen,
+            old.discovery.dht.as_ref(),
+            true,
+        );
         // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
         old.discovery.announcer.abort_udp_in_flight();
         old.tracker_jobs.clear();
@@ -182,8 +191,15 @@ impl SessionActor {
         self.pump_layouts();
     }
 
-    async fn drop_sockets(&mut self) {
+    pub(in crate::session::actor) async fn drop_sockets(&mut self) {
         self.disconnect_all();
+        drain_net(&mut self.telemetry, &mut self.network);
+        fold_dht(
+            &mut self.telemetry,
+            &mut self.tel_aux.dht_seen,
+            self.network.discovery.dht.as_ref(),
+            true,
+        );
         let n = &mut self.network;
         let old_pm = n.discovery.portmap.take();
         (n.discovery.lpd, n.discovery.dht, n.port) = (None, None, None);
@@ -233,68 +249,5 @@ impl SessionActor {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::discovery::{DiscoveryPolicy, DiscoveryToggles};
-    use crate::seams::{ManualClock, PrivacyProfile, RngMode};
-    use crate::session::actor::actor_local::LocalCompletion;
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    use crate::session::settings::SettingsChange;
-
-    fn port_change(base: &Value, port: u16) -> Result<SettingsChange, &'static str> {
-        let mut raw = base.clone();
-        let obj = raw.as_object_mut().ok_or("obj")?;
-        obj.insert("peer_port".into(), Value::from(u64::from(port)));
-        Ok(SettingsChange {
-            raw,
-            rebind: true,
-            network_flags_changed: false,
-        })
-    }
-
-    #[tokio::test(flavor = "current_thread", start_paused = true)]
-    async fn apply_settings_clears_rebind_retry_and_stale_portmap_unmaps()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "rebind-clr")?;
-        let blocker = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let blocker2 = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let old_port = Port::new(blocker.local_addr()?.port())?;
-        let busy_port = blocker2.local_addr()?.port();
-        let raw_old = port_change(&actor.inbox.config.raw_settings, old_port.get())?.raw;
-        actor.inbox.config.raw_settings = raw_old;
-        actor.rollback_network(Some(old_port)).await;
-        assert!(actor.network.local.rebind_retry.is_some());
-        // Rejected change to another occupied port must keep pending recovery intact.
-        let bad = port_change(&actor.inbox.config.raw_settings, busy_port)?;
-        assert!(actor.apply_settings(bad).await.is_err());
-        assert!(actor.network.port.is_none() && actor.network.local.rebind_retry.is_some());
-        drop(blocker);
-        tokio::time::advance(Duration::from_secs(6)).await;
-        actor.maybe_retry_rebind().await;
-        assert_eq!(actor.network.port, Some(old_port));
-        assert!(actor.network.local.rebind_retry.is_none());
-        // Successful replacement clears any pending retry cleanly.
-        actor.network.port = None;
-        actor.rollback_network(Some(Port::new(busy_port)?)).await;
-        let change = port_change(&actor.inbox.config.raw_settings, 0)?;
-        actor.apply_settings(change).await?;
-        assert!(actor.network.port.is_some() && actor.network.local.rebind_retry.is_none());
-        actor.network.port = None;
-        tokio::time::advance(Duration::from_secs(6)).await;
-        actor.maybe_retry_rebind().await;
-        assert!(actor.network.port.is_none());
-        drop(blocker2);
-        let prof = PrivacyProfile::UpstreamCompat;
-        let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
-        let pol = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::default());
-        let pm = Portmap::new(pol, old_port, &mut RngMode::Seeded(1))?;
-        let stale = actor.network.local.generation.wrapping_sub(1);
-        actor.finish_local(LocalCompletion::Portmap(stale, pm));
-        assert!(actor.work.portmap_unmaps.join_next().await.is_some());
-        tokio::join!(
-            actor.network.sockets.shutdown(),
-            actor.network.tasks.shutdown()
-        );
-        Ok(())
-    }
-}
+#[path = "actor_rebind_bind_tests.rs"]
+mod tests;

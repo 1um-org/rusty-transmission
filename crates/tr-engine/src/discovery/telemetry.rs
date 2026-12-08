@@ -14,11 +14,6 @@ pub struct DiscoveryCounters {
     tracker_udp_ok: u64,
     tracker_udp_err: u64,
     tracker_latency: [u64; 6],
-    dht_sent: u64,
-    dht_ok: u64,
-    dht_timeout: u64,
-    dht_rate_drops: u64,
-    dht_peers: u64,
     pex_peers: u64,
     lpd_peers: u64,
     webseed_ok: u64,
@@ -32,7 +27,6 @@ pub struct DiscoveryCounters {
     blocklist_hits: u64,
     blocklist_reload_ok: u64,
     blocklist_reload_err: u64,
-    dht_nodes: Option<u64>,
     blocklist_rules: Option<u64>,
 }
 
@@ -47,28 +41,19 @@ fn pick(ok: bool, good: &mut u64, bad: &mut u64) {
 impl DiscoveryCounters {
     /// Records one finished announce/scrape; latency is bucketed in milliseconds.
     pub fn tracker(&mut self, udp: bool, ok: bool, latency_ms: u64) {
+        self.tracker_at(udp, ok, Some(latency_ms));
+    }
+
+    /// Like `tracker`; `None` records the outcome only (no network round trip happened).
+    pub fn tracker_at(&mut self, udp: bool, ok: bool, latency_ms: Option<u64>) {
         if udp {
             pick(ok, &mut self.tracker_udp_ok, &mut self.tracker_udp_err);
         } else {
             pick(ok, &mut self.tracker_http_ok, &mut self.tracker_http_err);
         }
-        bump_bucket(&mut self.tracker_latency, latency_ms);
-    }
-
-    pub fn dht_query_sent(&mut self) {
-        add(&mut self.dht_sent, 1);
-    }
-
-    pub fn dht_query_result(&mut self, ok: bool) {
-        pick(ok, &mut self.dht_ok, &mut self.dht_timeout);
-    }
-
-    pub fn dht_rate_limit_drop(&mut self) {
-        add(&mut self.dht_rate_drops, 1);
-    }
-
-    pub fn dht_peers_found(&mut self, n: usize) {
-        add(&mut self.dht_peers, u64::try_from(n).unwrap_or(u64::MAX));
+        if let Some(ms) = latency_ms {
+            bump_bucket(&mut self.tracker_latency, ms);
+        }
     }
 
     pub fn pex_peers(&mut self, n: usize) {
@@ -84,23 +69,23 @@ impl DiscoveryCounters {
         add(&mut self.webseed_bytes, bytes);
     }
 
+    /// Payload bytes actually transferred by a webseed batch (no framing).
+    pub fn webseed_payload(&mut self, bytes: u64) {
+        add(&mut self.webseed_bytes, bytes);
+    }
+
     pub fn webseed_backoff(&mut self) {
         add(&mut self.webseed_backoffs, 1);
     }
 
-    /// Folds one finished HTTP operation: SSRF blocks, plus webseed outcome and retry backoff.
+    /// Folds one finished HTTP operation: SSRF blocks (counted here exactly once) and the webseed
+    /// outcome. Payload bytes and backoffs are recorded by the scheduler, not guessed here.
     pub fn http_outcome(&mut self, webseed: bool, result: &Result<Vec<u8>, EngineError>) {
         if let Err(error) = result {
             self.net.ssrf_watch(error);
         }
         if webseed {
-            self.webseed(
-                result.is_ok(),
-                result.as_ref().map_or(0, |b| b.len() as u64),
-            );
-            if result.is_err() {
-                self.webseed_backoff();
-            }
+            self.webseed(result.is_ok(), 0);
         }
     }
 
@@ -125,15 +110,12 @@ impl DiscoveryCounters {
         );
     }
 
-    pub fn set_dht_nodes(&mut self, n: usize) {
-        self.dht_nodes = Some(u64::try_from(n).unwrap_or(u64::MAX));
-    }
-
     pub fn set_blocklist_rules(&mut self, n: usize) {
         self.blocklist_rules = Some(u64::try_from(n).unwrap_or(u64::MAX));
     }
 
     /// Adds the accumulated deltas into `out` and resets them.
+    #[inline(never)]
     pub fn drain_telemetry(&mut self, out: &mut Telemetry) {
         let d = &mut out.discovery;
         let s = std::mem::take(self);
@@ -158,17 +140,11 @@ impl DiscoveryCounters {
         {
             add(dst, src);
         }
-        d.dht_nodes_now = s.dht_nodes.unwrap_or(d.dht_nodes_now);
         d.blocklist_rules = s.blocklist_rules.unwrap_or(d.blocklist_rules);
         add(&mut d.tracker_http_ok, s.tracker_http_ok);
         add(&mut d.tracker_http_err, s.tracker_http_err);
         add(&mut d.tracker_udp_ok, s.tracker_udp_ok);
         add(&mut d.tracker_udp_err, s.tracker_udp_err);
-        add(&mut d.dht_queries_sent, s.dht_sent);
-        add(&mut d.dht_queries_ok, s.dht_ok);
-        add(&mut d.dht_queries_timeout, s.dht_timeout);
-        add(&mut d.dht_rate_limit_drops, s.dht_rate_drops);
-        add(&mut d.dht_peers_found, s.dht_peers);
         add(&mut d.pex_peers, s.pex_peers);
         add(&mut d.lpd_peers, s.lpd_peers);
         add(&mut d.webseed_ok, s.webseed_ok);
@@ -203,11 +179,6 @@ mod tests {
         c.tracker(false, false, 900);
         c.tracker(true, true, 0);
         c.tracker(true, false, 40);
-        c.dht_query_sent();
-        c.dht_query_result(true);
-        c.dht_query_result(false);
-        c.dht_rate_limit_drop();
-        c.dht_peers_found(5);
         c.pex_peers(2);
         c.lpd_peers(1);
         c.webseed(true, 100);
@@ -221,12 +192,13 @@ mod tests {
         c.blocklist_reload(true);
         c.blocklist_reload(false);
         c.http_outcome(true, &Ok(vec![0; 4]));
+        let blocked = crate::net::telemetry::SsrfBlockReason::PrivateAddress.into_error();
+        c.http_outcome(true, &Err(blocked));
         c.http_outcome(
-            true,
-            &Err(EngineError::PrivacyBlocked("private address".into())),
+            false,
+            &Err(EngineError::PrivacyBlocked("IPv6 is disabled".into())),
         );
         c.net.dns(true, true);
-        c.set_dht_nodes(7);
         c.set_blocklist_rules(9);
         let mut t = Telemetry::default();
         c.drain_telemetry(&mut t);
@@ -234,23 +206,35 @@ mod tests {
         assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 1));
         assert_eq!((d.tracker_udp_ok, d.tracker_udp_err), (1, 1));
         assert_eq!(d.tracker_latency_ms_buckets, [1, 1, 0, 1, 0, 1]);
-        assert_eq!(
-            (d.dht_queries_sent, d.dht_queries_ok, d.dht_queries_timeout),
-            (1, 1, 1)
-        );
-        assert_eq!((d.dht_rate_limit_drops, d.dht_peers_found), (1, 5));
         assert_eq!((d.pex_peers, d.lpd_peers), (2, 1));
         assert_eq!((d.webseed_ok, d.webseed_err), (2, 2));
-        assert_eq!((d.webseed_backoffs, d.webseed_bytes), (2, 104));
-        assert_eq!(t.network_privacy.ssrf_blocks_by_reason[5], 1);
+        assert_eq!((d.webseed_backoffs, d.webseed_bytes), (1, 100));
+        assert_eq!(t.network_privacy.ssrf_blocks_by_reason.get(5), Some(&1));
         assert_eq!(t.network_privacy.dns_hits, 1);
         assert_eq!((d.portmap_upnp_ok, d.portmap_upnp_err), (1, 1));
         assert_eq!((d.portmap_natpmp_ok, d.portmap_natpmp_err), (1, 1));
-        assert_eq!((d.dht_nodes_now, d.blocklist_rules), (7, 9));
+        assert_eq!(d.blocklist_rules, 9);
         assert_eq!(d.blocklist_hits, 1);
         assert_eq!((d.blocklist_reload_ok, d.blocklist_reload_err), (1, 1));
         c.drain_telemetry(&mut t);
         assert_eq!(t.discovery.tracker_http_ok, 1);
-        assert_eq!(t.discovery.dht_nodes_now, 7);
+    }
+
+    #[test]
+    fn webseed_outcome_never_guesses_bytes_or_backoffs() {
+        let mut c = DiscoveryCounters::default();
+        // A framed batch (8-byte header + 16-byte block) must not be counted as payload.
+        c.http_outcome(true, &Ok(vec![0; 24]));
+        c.http_outcome(true, &Err(EngineError::PrivacyBlocked("x".into())));
+        c.webseed_payload(16);
+        c.webseed_payload(u64::MAX);
+        let mut t = Telemetry::default();
+        c.drain_telemetry(&mut t);
+        let d = &t.discovery;
+        assert_eq!((d.webseed_ok, d.webseed_err), (1, 1));
+        assert_eq!((d.webseed_bytes, d.webseed_backoffs), (u64::MAX, 0));
+        c.webseed_backoff();
+        c.drain_telemetry(&mut t);
+        assert_eq!(t.discovery.webseed_backoffs, 1);
     }
 }

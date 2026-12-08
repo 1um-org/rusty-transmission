@@ -24,6 +24,8 @@ mod watchdir_input;
 
 #[cfg(test)]
 mod cache_tests;
+#[cfg(test)]
+mod dup_tests;
 
 use watchdir_backend::Backend;
 use watchdir_err::{IngestError, is_transient};
@@ -191,11 +193,13 @@ impl Watchdir {
         let mut retry = false;
         for (name, kind) in scanned.entries {
             match self.ingest(&name, kind, engine).await {
-                Ok(true) => {
-                    self.added_delta = self.added_delta.saturating_add(1);
+                Ok(Some(added)) => {
+                    if added {
+                        self.added_delta = self.added_delta.saturating_add(1);
+                    }
                     self.failed.remove(&name);
                 }
-                Ok(false) => {}
+                Ok(None) => {}
                 Err(boxed) => {
                     let IngestError {
                         error,
@@ -245,12 +249,13 @@ impl Watchdir {
         }
     }
 
+    /// `Some(true)` = newly added, `Some(false)` = duplicate, `None` = skipped.
     async fn ingest(
         &self,
         name: &OsStr,
         kind: Input,
         engine: &EngineHandle,
-    ) -> Result<bool, Box<IngestError>> {
+    ) -> Result<Option<bool>, Box<IngestError>> {
         let box_io = |e: io::Error, s| IngestError::new(EngineError::from(e), s);
         let dir = self.dir.try_clone().map_err(|e| box_io(e, None))?;
         let (entry_name, strict, cached) =
@@ -264,24 +269,28 @@ impl Watchdir {
                     IngestError::new(error, stat)
                 })?
         else {
-            return Ok(false);
+            return Ok(None);
         };
         let result = engine
             .torrent_add_synced(arguments)
             .await
             .map_err(|e| IngestError::new(e, Some(before)))?;
-        if result.get("torrent_added").is_none() && result.get("torrent_duplicate").is_none() {
+        let added = if result.get("torrent_added").is_some() {
+            true
+        } else if result.get("torrent_duplicate").is_some() {
+            false
+        } else {
             return Err(box_io(
                 io::Error::other("missing watchdir add result"),
                 Some(before),
             ));
-        }
+        };
         let dir = self.dir.try_clone().map_err(|e| box_io(e, Some(before)))?;
         let (entry_name, trash) = (name.to_owned(), self.effective_trash());
         BoundRpcServer::run_blocking(move || finalize(&dir, &entry_name, &before, strict, trash))
             .await
             .map_err(|e| box_io(e, Some(before)))?
             .map_err(|e| IngestError::from_finalize(e, before))
-            .map(|()| true)
+            .map(|()| Some(added))
     }
 }

@@ -48,7 +48,7 @@ impl DiscoveryMediator {
         packet: UdpIngress,
         tx: &UdpTx,
         utp: &mut Mux,
-        blocklist: &Blocklist,
+        blocklist: &mut Blocklist,
         now: Instant,
         utp_millis: u64,
     ) -> Option<UdpOutcome> {
@@ -74,7 +74,7 @@ impl DiscoveryMediator {
                 }
             }
             UdpProtocol::Tracker => return self.udp_tracker.receive(tx, source, &bytes, now),
-            UdpProtocol::Utp if !blocklist.is_blocked(source.ip()) => {
+            UdpProtocol::Utp if !blocklist.check_hit(source.ip()) => {
                 utp.handle_packet_bytes(source, bytes, utp_millis);
             }
             UdpProtocol::Utp => {}
@@ -86,14 +86,14 @@ impl DiscoveryMediator {
         &self,
         mut event: DhtEvent,
         is_public: impl FnOnce(InfoHash) -> bool,
-        blocklist: &Blocklist,
+        blocklist: &mut Blocklist,
     ) -> Option<DhtEvent> {
         if !is_public(event.info_hash) {
             return None;
         }
         event.peers.retain(|address| {
             self.policy.allows_dht(false, IpFamily::of(address.ip()))
-                && !blocklist.is_blocked(address.ip())
+                && !blocklist.check_hit(address.ip())
                 && address.port() != 0
         });
         (!event.peers.is_empty()).then_some(event)
@@ -105,13 +105,13 @@ impl DiscoveryMediator {
         payload: &[u8],
         now: i64,
         is_public: impl FnMut(InfoHash) -> bool,
-        blocklist: &Blocklist,
+        blocklist: &mut Blocklist,
     ) -> Vec<crate::discovery::lpd::LpdPeer> {
         self.lpd
             .as_mut()
             .filter(|_| {
                 self.policy.allows_lpd(false, IpFamily::of(source.ip()))
-                    && !blocklist.is_blocked(source.ip())
+                    && !blocklist.check_hit(source.ip())
             })
             .map_or_else(Vec::new, |lpd| {
                 lpd.handle_packet(source, payload, now, is_public)
@@ -125,7 +125,7 @@ impl DiscoveryMediator {
     pub fn tracker_peers(
         &self,
         peers: impl IntoIterator<Item = SocketAddr>,
-        blocklist: &Blocklist,
+        blocklist: &mut Blocklist,
     ) -> Vec<SocketAddr> {
         filter_tracker_peers(self.policy, blocklist, peers)
     }
@@ -294,3 +294,7 @@ pub fn decode_webseed_batch(mut buf: &[u8]) -> Result<Vec<(u32, Bytes)>, EngineE
     }
     Ok(blocks)
 }
+
+#[cfg(test)]
+#[path = "mediators_blocklist_tests.rs"]
+mod blocklist_tests;

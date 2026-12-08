@@ -41,7 +41,6 @@ pub struct PieceIo {
     geometry: BlockInfo,
     requests: BTreeMap<BlockRequest, u64>,
     partial: BTreeMap<u32, Fragment>,
-    counts: PieceCounts,
 }
 
 impl PieceIo {
@@ -50,12 +49,7 @@ impl PieceIo {
             geometry,
             requests: BTreeMap::new(),
             partial: BTreeMap::new(),
-            counts: PieceCounts::default(),
         }
-    }
-
-    pub fn take_counts(&mut self) -> PieceCounts {
-        self.counts.take()
     }
 
     pub fn pending(&self) -> usize {
@@ -145,6 +139,17 @@ impl PieceIo {
         offset: u32,
         data: Bytes,
     ) -> Result<PieceStatus, EngineError> {
+        self.receive_counted(s, piece, offset, data).0
+    }
+
+    /// Like `receive`, also returning the stack-only byte delta for the caller to fold.
+    pub fn receive_counted(
+        &mut self,
+        s: &mut PieceStorage<'_>,
+        piece: u32,
+        offset: u32,
+        data: Bytes,
+    ) -> (Result<PieceStatus, EngineError>, PieceCounts) {
         let len = data.len();
         let r = self.receive_with(
             s.cache,
@@ -154,10 +159,11 @@ impl PieceIo {
             data,
             Some(s.files),
         );
-        self.counts.observe(len, &r);
-        r
+        let counts = PieceCounts::of(len, &r);
+        (r, counts)
     }
 
+    #[cfg(test)]
     pub(crate) fn receive_cached(
         &mut self,
         cache: &mut BlockCache,
@@ -167,10 +173,23 @@ impl PieceIo {
         offset: u32,
         data: Bytes,
     ) -> Result<PieceStatus, EngineError> {
+        self.receive_cached_counted(cache, pool, torrent, piece, offset, data)
+            .0
+    }
+
+    pub(crate) fn receive_cached_counted(
+        &mut self,
+        cache: &mut BlockCache,
+        pool: &mut BlockPool,
+        torrent: TorrentId,
+        piece: u32,
+        offset: u32,
+        data: Bytes,
+    ) -> (Result<PieceStatus, EngineError>, PieceCounts) {
         let len = data.len();
         let r = self.receive_with(cache, pool, torrent, (piece, offset), data, None);
-        self.counts.observe(len, &r);
-        r
+        let counts = PieceCounts::of(len, &r);
+        (r, counts)
     }
 
     fn receive_with(

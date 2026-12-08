@@ -11,6 +11,7 @@ pub use super::http_cookies::{CookieEntry, parse_cookies_txt};
 use super::http_pool::KeepAlive;
 use super::proxy::ProxyScheme;
 use super::ssrf::AllowedUrl;
+use super::telemetry::NetCounters;
 use super::tls::LazyTls;
 use crate::error::EngineError;
 use crate::seams::{EnvMode, PrivacyProfile};
@@ -89,7 +90,16 @@ pub async fn fetch_kind(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(client, pool, None, options, kind, None, None).await
+    fetch_inner(
+        client,
+        pool,
+        None,
+        options,
+        kind,
+        None,
+        &mut NetCounters::default(),
+    )
+    .await
 }
 
 /// Like `fetch_kind`, reusing idle HTTP/1.1 connections from `idle` when possible.
@@ -100,7 +110,8 @@ pub async fn fetch_kind_keepalive(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(client, pool, Some(idle), options, kind, None, None).await
+    let net = &mut NetCounters::default();
+    fetch_inner(client, pool, Some(idle), options, kind, None, net).await
 }
 
 /// Like `fetch_kind`, lazily building TLS config from `env` only if an HTTPS hop is reached.
@@ -112,7 +123,29 @@ pub async fn fetch_kind_lazy(
     env: &EnvMode,
     lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(client, pool, None, options, kind, Some(env), Some(lazy_tls)).await
+    let net = &mut NetCounters::default();
+    fetch_inner(
+        client,
+        pool,
+        None,
+        options,
+        kind,
+        Some((env, lazy_tls)),
+        net,
+    )
+    .await
+}
+
+/// Like `fetch_kind_lazy`, recording DNS and proxy-connect outcomes into `net`.
+pub async fn fetch_kind_lazy_counted(
+    client: &HttpClient<'_>,
+    pool: &mut DnsProcPool,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+    lazy: (&EnvMode, &mut LazyTls),
+    net: &mut NetCounters,
+) -> Result<Response<BoundedBody>, EngineError> {
+    fetch_inner(client, pool, None, options, kind, Some(lazy), net).await
 }
 
 /// Like `fetch_kind_keepalive`, lazily building TLS config from `env` only on an HTTPS hop.
@@ -125,26 +158,20 @@ pub async fn fetch_kind_keepalive_lazy(
     env: &EnvMode,
     lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(
-        client,
-        pool,
-        Some(idle),
-        options,
-        kind,
-        Some(env),
-        Some(lazy_tls),
-    )
-    .await
+    let net = &mut NetCounters::default();
+    let lazy = Some((env, lazy_tls));
+    fetch_inner(client, pool, Some(idle), options, kind, lazy, net).await
 }
 
+#[inline(never)]
 async fn fetch_inner(
     client: &HttpClient<'_>,
     pool: &mut DnsProcPool,
     mut idle: Option<&mut KeepAlive>,
     options: FetchOptions<'_>,
     kind: ResponseKind,
-    env: Option<&EnvMode>,
-    mut lazy_tls: Option<&mut LazyTls>,
+    mut lazy: Option<(&EnvMode, &mut LazyTls)>,
+    net: &mut NetCounters,
 ) -> Result<Response<BoundedBody>, EngineError> {
     let (mut current, headers, range_request) = prepare(options)?;
     let mut redirects = 0;
@@ -155,7 +182,7 @@ async fn fetch_inner(
                 .is_some_and(|p| p.scheme() == ProxyScheme::Https);
         let hop_tls = if client.tls.is_some() {
             client.tls
-        } else if needs_tls && let (Some(env), Some(slot)) = (env, lazy_tls.as_deref_mut()) {
+        } else if needs_tls && let Some((env, slot)) = lazy.as_mut() {
             Some(slot.get_or_load(pool, env).await?)
         } else {
             None
@@ -174,7 +201,8 @@ async fn fetch_inner(
                     .await?
             }
             None => {
-                hop.get_kind(pool, &current, headers.clone(), redirects > 0, kind)
+                let (hdrs, mode) = (headers.clone(), (redirects > 0, kind));
+                hop.get_kind_counted(pool, &current, hdrs, mode, net)
                     .await?
             }
         };

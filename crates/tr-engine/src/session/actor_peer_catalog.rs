@@ -163,7 +163,6 @@ impl SessionActor {
             let from = retry.utp.map_or(crate::peer::TransportKind::Tcp, |_| {
                 crate::peer::TransportKind::Utp
             });
-            self.tel_aux.mse_counts.record_retry(from, Some(retry.plan));
             if let Some(id) = retry.utp {
                 self.network.dial.waiting.remove(&id);
                 close_conn(&mut self.network.utp, id, now);
@@ -181,12 +180,13 @@ impl SessionActor {
                 && !blocked
                 && !(plain && mode == EncryptionMode::EncryptionRequired)
                 && !self.network.strikes.is_banned(addr.ip(), mono_secs);
-            if !(can
+            let started = can
                 && self
                     .dial_tcp_with_plain(retry.peer, retry.hash, Some(plain))
-                    .unwrap_or(false))
-                && !self.work.closing
-            {
+                    .unwrap_or(false);
+            if started {
+                self.tel_aux.mse_counts.record_retry(from, Some(retry.plan));
+            } else if !self.work.closing {
                 self.record_dial_err(retry.hash, addr, false);
             }
         }
@@ -194,107 +194,5 @@ impl SessionActor {
 }
 
 #[cfg(test)]
-mod retry_tests {
-    use super::*;
-    use crate::discovery::DiscoveryToggles;
-    use crate::net::{FamilyPolicy, bind::BindAddresses};
-    use crate::peer::{TransportKind, handshake::HandshakeCrypto};
-    use crate::seams::PrivacyProfile;
-    use tokio::io::AsyncReadExt as _;
-    use tokio::net::{TcpListener, TcpStream};
-    use tr_codec::PeerId;
-
-    type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
-
-    fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext, InfoHash)> {
-        let (hash, prof) = (InfoHash([0x42; 20]), PrivacyProfile::UpstreamCompat);
-        let mut index = Req2Index::default();
-        index.insert_for(1, hash);
-        let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
-        let policy = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::defaults_for(prof));
-        let torrents = vec![HandshakeTorrent {
-            torrent: TorrentId(1),
-            info_hash: hash,
-            peer_id: PeerId::from_bytes([peer_byte; 20]),
-            private: false,
-        }];
-        let catalog = TorrentCatalog {
-            policy,
-            torrents,
-            index,
-        };
-        let rng = RngMode::Seeded(seed);
-        Ok((HandshakeContext { catalog, mode, rng }, hash))
-    }
-
-    async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
-        let ln = TcpListener::bind("127.0.0.1:0").await?;
-        let addr = ln.local_addr()?;
-        let (client, (server, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
-        let peer = PeerAddr::new(addr)?;
-        let tp = PeerTransport::tcp(client, peer, FamilyPolicy::V4Only)?;
-        Ok((tp, server, peer))
-    }
-
-    fn att(peer: PeerAddr, expected_hash: Option<InfoHash>) -> HandshakeAttempt {
-        let direction = expected_hash.map_or(PeerDirection::Inbound, |_| PeerDirection::Outbound);
-        HandshakeAttempt {
-            peer,
-            transport: TransportKind::Tcp,
-            direction,
-            expected_hash,
-        }
-    }
-
-    async fn run_drop(mode: EncryptionMode, plain_ov: Option<bool>) -> Res<Option<RetryPlan>> {
-        let (tp, mut srv, peer) = tcp_pair().await?;
-        let (c, hash) = ctx(mode, 1, 1)?;
-        let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        let req = c.run_planned(tp, att(peer, Some(hash)), None, plain_ov, due);
-        let (res, _) = tokio::join!(req, async {
-            let _ = srv.read_exact(&mut [0u8; 20]).await;
-            drop(srv);
-        });
-        Ok(res.err().and_then(|(_, r)| r).map(|r| r.plan))
-    }
-
-    type Planned = Result<HandshakeReady, (EngineError, Option<HandshakeRetry>)>;
-    type Pair = (EncryptionMode, Option<bool>, EncryptionMode);
-
-    async fn pair_run((out_m, ov, in_m): Pair) -> Res<(Planned, Planned)> {
-        let (tp, srv, peer) = tcp_pair().await?;
-        let srv_peer = PeerAddr::new(srv.peer_addr()?)?;
-        let srv_tp = PeerTransport::tcp(srv, srv_peer, FamilyPolicy::V4Only)?;
-        let ((c_out, hash), (c_in, _)) = (ctx(out_m, 4, 1)?, ctx(in_m, 5, 2)?);
-        let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-        Ok(tokio::join!(
-            c_out.run_planned(tp, att(peer, Some(hash)), None, ov, due),
-            c_in.run_planned(srv_tp, att(srv_peer, None), None, None, due),
-        ))
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn plan_reconnect_retries_only_preferred_mse_to_plain() -> Res {
-        use EncryptionMode::{ClearPreferred, EncryptionPreferred, EncryptionRequired};
-        let plain = Some(RetryPlan::RetryPlain {
-            transport: TransportKind::Tcp,
-        });
-        for (mode, ov, want) in [
-            (EncryptionPreferred, None, plain),
-            (EncryptionPreferred, Some(true), None),
-            (EncryptionRequired, None, None),
-            (EncryptionRequired, Some(true), None),
-            (ClearPreferred, None, None),
-            (ClearPreferred, Some(false), None),
-        ] {
-            assert_eq!(run_drop(mode, ov).await?, want);
-        }
-        let (r_out, r_in) = pair_run((ClearPreferred, None, EncryptionRequired)).await?;
-        assert!(matches!(r_out, Err((_, None))) && r_in.is_err());
-        let (r_out, r_in) = pair_run((EncryptionPreferred, Some(true), ClearPreferred)).await?;
-        let (out, inc) = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
-        assert!(matches!(out.outcome.crypto, HandshakeCrypto::Plaintext));
-        assert!(matches!(inc.outcome.crypto, HandshakeCrypto::Plaintext));
-        Ok(())
-    }
-}
+#[path = "actor_peer_retry_tests.rs"]
+mod retry_tests;

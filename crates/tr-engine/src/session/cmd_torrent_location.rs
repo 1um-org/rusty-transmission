@@ -134,7 +134,7 @@ pub(super) fn restore_removed_entry(
     st.cache
         .restore_torrent_blocks(backup.id.0, blocks, &mut st.blocks);
     if !backup.was_preserved {
-        st.preserve_resume.remove(&backup.hash);
+        st.clear_preserve_resume(&backup.hash);
     }
     if let Some(entry) = st.torrents.torrents.get_mut(&backup.id) {
         (entry.flags.is_deleting, entry.flags.start_when_stable) = (false, backup.prev_stable);
@@ -244,7 +244,7 @@ mod tests {
         ]);
         let plan = ctx.prepare_move(&mv)?;
         ctx.mark_move_started(&plan.tickets);
-        let res = plan.job.run();
+        let (res, _) = plan.job.run();
         ctx.finish_move(plan.tickets, res)?;
         fn get<'a>(
             c: &'a TorrentCommands<'_>,

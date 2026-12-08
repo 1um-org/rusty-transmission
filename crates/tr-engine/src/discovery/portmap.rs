@@ -8,7 +8,6 @@ use tr_codec::Port;
 use super::DiscoveryPolicy;
 use super::natpmp::{Gateway, NatMapping, NatPmpClient, Transport};
 use super::telemetry::DiscoveryCounters;
-use super::upnp::UpnpClient;
 use crate::error::EngineError;
 use crate::net::IpFamily;
 use crate::seams::RngMode;
@@ -19,6 +18,10 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(2);
 const NAT_TIMEOUT: Duration = Duration::from_secs(8);
 const RETRY: Duration = Duration::from_secs(60);
 const NAT_LEASE: u32 = 3600;
+
+#[path = "portmap_upnp.rs"]
+mod portmap_upnp;
+use portmap_upnp::UpnpLease;
 
 pub struct Portmap {
     policy: DiscoveryPolicy,
@@ -70,10 +73,15 @@ impl Portmap {
             self.udp.pulse(gateway, self.policy, self.local, port),
             self.upnp.pulse(self.policy, self.local, port),
         );
-        for ok in [tcp, udp].into_iter().flatten() {
+        self.record(&[tcp, udp].concat(), &upnp);
+    }
+
+    /// Folds per-request outcomes: `nat` for NAT-PMP/PCP, `upnp` for each UPnP transport mapping.
+    fn record(&mut self, nat: &[bool], upnp: &[bool]) {
+        for &ok in nat {
             self.counters.portmap(false, ok);
         }
-        if let Some(ok) = upnp {
+        for &ok in upnp {
             self.counters.portmap(true, ok);
         }
     }
@@ -170,13 +178,15 @@ impl NatLease {
             .map(|mapping| mapping.external_port)
     }
 
+    /// One result per request actually sent; a failed NAT-PMP request that falls back to PCP
+    /// yields `[false, pcp_ok]`, and PCP outcomes count under the NAT-PMP schema slot.
     async fn pulse(
         &mut self,
         gateway: Option<&Gateway>,
         policy: DiscoveryPolicy,
         local: Ipv4Addr,
         port: u16,
-    ) -> Option<bool> {
+    ) -> Vec<bool> {
         let now = Instant::now();
         if gateway != self.target.as_ref() {
             let _ = shutdown_within(now + UNMAP_TIMEOUT, self.unmap(port)).await;
@@ -185,19 +195,26 @@ impl NatLease {
             self.target = gateway.cloned();
             self.pcp = false;
         } else if now < self.due {
-            return None;
+            return Vec::new();
         }
         self.due = now + RETRY;
-        let gateway = gateway?;
+        let Some(gateway) = gateway else {
+            return Vec::new();
+        };
         if self.client.is_none() {
             self.client = NatPmpClient::connect(gateway, local, policy, NAT_TIMEOUT)
                 .await
                 .ok();
         }
+        self.map_once(port, now).await
+    }
+
+    async fn map_once(&mut self, port: u16, now: Instant) -> Vec<bool> {
         let Some(client) = &self.client else {
-            return Some(false);
+            return vec![false];
         };
         let external = self.external(now).unwrap_or(port);
+        let mut outcomes = Vec::new();
         let mapping = if self.pcp {
             client
                 .map_pcp(self.transport, port, external, NAT_LEASE, self.nonce)
@@ -206,6 +223,7 @@ impl NatLease {
             match client.map(self.transport, port, external, NAT_LEASE).await {
                 Ok(mapping) => Ok(mapping),
                 Err(_) if self.mapping.is_none() => {
+                    outcomes.push(false);
                     let mapped = client
                         .map_pcp(self.transport, port, external, NAT_LEASE, self.nonce)
                         .await;
@@ -215,14 +233,14 @@ impl NatLease {
                 Err(error) => Err(error),
             }
         };
-        let ok = mapping.is_ok();
+        outcomes.push(mapping.is_ok());
         if let Ok(mapping) = mapping {
             let now = Instant::now();
             self.expires = now + Duration::from_secs(u64::from(mapping.lifetime));
             self.due = now + Duration::from_secs(u64::from((mapping.lifetime / 2).max(1)));
             self.mapping = Some(mapping);
         }
-        Some(ok)
+        outcomes
     }
 
     async fn unmap(&self, port: u16) -> bool {
@@ -243,48 +261,6 @@ impl NatLease {
     }
 }
 
-struct UpnpLease {
-    client: Option<UpnpClient>,
-    tcp: bool,
-    udp: bool,
-    due: Instant,
-}
-
-impl UpnpLease {
-    async fn pulse(&mut self, policy: DiscoveryPolicy, local: Ipv4Addr, port: u16) -> Option<bool> {
-        if Instant::now() < self.due {
-            return None;
-        }
-        self.due = Instant::now() + RETRY;
-        if self.client.is_none() {
-            self.client = UpnpClient::discover(local, policy, DISCOVERY_TIMEOUT)
-                .await
-                .ok()
-                .flatten();
-        }
-        let Some(client) = &self.client else {
-            return Some(false);
-        };
-        let (tcp, udp) = tokio::join!(
-            client.map(Transport::Tcp, port, port, 0),
-            client.map(Transport::Udp, port, port, 0),
-        );
-        if !self.tcp && !self.udp && tcp.is_err() && udp.is_err() {
-            self.client = None;
-        }
-        self.tcp |= tcp.is_ok();
-        self.udp |= udp.is_ok();
-        Some(tcp.is_ok() || udp.is_ok())
-    }
-
-    async fn unmap(&self, port: u16) -> bool {
-        let Some(client) = &self.client else {
-            return true;
-        };
-        let (tcp, udp) = tokio::join!(
-            async { !self.tcp || client.unmap(Transport::Tcp, port).await.is_ok() },
-            async { !self.udp || client.unmap(Transport::Udp, port).await.is_ok() },
-        );
-        tcp && udp
-    }
-}
+#[cfg(test)]
+#[path = "portmap_outcome_tests.rs"]
+mod outcome_tests;

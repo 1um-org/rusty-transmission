@@ -1,0 +1,234 @@
+//! Synchronous subsystem drains and open-file accounting for the telemetry layer.
+
+use crate::bandwidth::{BandwidthScope, Direction};
+use crate::discovery::dht::{DhtHandle, DhtTelemetrySnapshot};
+use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
+use crate::session::actor::actor_work::{VerifyCompletion, VerifySlot, VerifyWork};
+use crate::session::actor::{Network, SessionActor};
+use crate::stats::telemetry::{MetaSnapshot, ProcessTelemetry, Telemetry};
+use crate::torrent::TorrentState;
+use crate::torrent::state::is_done;
+
+pub(super) fn add(dst: &mut [u64], src: &[u64]) {
+    for (d, s) in dst.iter_mut().zip(src) {
+        *d = d.saturating_add(*s);
+    }
+}
+
+pub(in crate::session) fn add1(slot: &mut u64, n: u64) {
+    *slot = slot.saturating_add(n);
+}
+
+/// Folds already-taken `OpenFilesDeltas` into the monotonic process counters.
+#[inline(never)]
+pub(in crate::session) fn fold_file_deltas(p: &mut ProcessTelemetry, d: OpenFilesDeltas) {
+    add1(&mut p.open_files_hits, d.hits);
+    add1(&mut p.open_files_misses, d.misses);
+    add1(&mut p.open_files_evict_idle, d.evict_idle);
+    add1(&mut p.open_files_evict_cap, d.evict_cap);
+}
+
+/// Folds an `OpenFiles` cache's counter deltas into the monotonic process counters and
+/// returns how many files it currently holds open.
+#[inline(never)]
+pub(in crate::session) fn fold_files(p: &mut ProcessTelemetry, files: &mut OpenFiles) -> u64 {
+    let d = files.take_deltas();
+    fold_file_deltas(p, d);
+    d.now
+}
+
+/// Folds monotonic DHT snapshot deltas; when `closing` or absent, resets baseline & node gauge.
+#[inline(never)]
+pub(in crate::session::actor) fn fold_dht(
+    tel: &mut Telemetry,
+    seen: &mut DhtTelemetrySnapshot,
+    dht: Option<&DhtHandle>,
+    closing: bool,
+) {
+    let d = &mut tel.discovery;
+    if let Some(dht) = dht {
+        let s = dht.telemetry_snapshot();
+        add1(
+            &mut d.dht_queries_sent,
+            s.queries_sent.saturating_sub(seen.queries_sent),
+        );
+        add1(
+            &mut d.dht_queries_ok,
+            s.queries_ok.saturating_sub(seen.queries_ok),
+        );
+        add1(
+            &mut d.dht_queries_timeout,
+            s.queries_timeout.saturating_sub(seen.queries_timeout),
+        );
+        add1(
+            &mut d.dht_rate_limit_drops,
+            s.rate_limit_drops.saturating_sub(seen.rate_limit_drops),
+        );
+        add1(
+            &mut d.dht_peers_found,
+            s.peers_found.saturating_sub(seen.peers_found),
+        );
+        d.dht_nodes_now = s.nodes_now;
+        *seen = s;
+    }
+    if closing || dht.is_none() {
+        d.dht_nodes_now = 0;
+        *seen = DhtTelemetrySnapshot::default();
+    }
+}
+
+/// Drains the per-network transport/discovery deltas; also used on the network being replaced.
+#[inline(never)]
+pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network) {
+    let u = n.utp.take_telemetry();
+    let t = &mut tel.transport;
+    add1(&mut t.utp_rto, u.rto);
+    add1(&mut t.utp_fast_resend, u.fast_resend);
+    add1(&mut t.utp_mtu_probes, u.mtu_probes);
+    add1(&mut t.utp_sack, u.sack);
+    add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
+    add1(&mut t.utp_rx_drops, u.rx_drops);
+    add1(&mut t.utp_malformed_closes, u.malformed_closes);
+    add1(&mut tel.discovery.pex_peers, n.book.take_pex_peers());
+    n.manager.drain_telemetry(tel);
+    if let Some(pm) = n.discovery.portmap.as_mut() {
+        pm.drain_telemetry(tel);
+    }
+}
+
+impl SessionActor {
+    #[inline(never)]
+    fn sample_speed_peaks(&mut self) {
+        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let bw = &self.inbox.state.bandwidth;
+        let rate = |d| {
+            bw.rates(BandwidthScope::Session, d, now_ms)
+                .map_or(0, |r| r.piece_bytes_per_second)
+        };
+        let (down, up) = (rate(Direction::Download), rate(Direction::Upload));
+        self.network.manager.telemetry_mut().note_speed(down, up);
+    }
+
+    /// Drains all synchronous subsystem deltas into `self.telemetry`.
+    #[inline(never)]
+    pub(in crate::session) fn drain_subsystems(&mut self) {
+        self.sync_disk_stats();
+        self.sample_speed_peaks();
+        drain_net(&mut self.telemetry, &mut self.network);
+        fold_dht(
+            &mut self.telemetry,
+            &mut self.tel_aux.dht_seen,
+            self.network.discovery.dht.as_ref(),
+            false,
+        );
+        self.network.strikes.drain_telemetry(&mut self.telemetry);
+        self.tel_aux.mse_counts.drain_telemetry(&mut self.telemetry);
+        self.network
+            .discovery
+            .announcer
+            .drain_telemetry(&mut self.telemetry);
+        self.inbox
+            .state
+            .blocklist
+            .drain_telemetry(&mut self.telemetry);
+        let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
+        let t = self.tel();
+        add1(&mut t.preserve_resume_enters, enters);
+        add1(&mut t.preserve_resume_clears, clears);
+        add1(&mut t.preserve_resume_skips, skips);
+        for out in self.inbox.state.tel.poll_hooks() {
+            self.record_hook_outcome(out);
+        }
+    }
+
+    /// Copies pool counters, folds open-file deltas, and refreshes the combined occupancy.
+    #[inline(never)]
+    pub(in crate::session) fn sync_disk_stats(&mut self) {
+        let pool = self.work.disk.stats();
+        let p = &mut self.telemetry.process;
+        let mut open = fold_files(p, &mut self.inbox.state.open_files);
+        for w in &mut self.work.upload_workers {
+            open = open.saturating_add(fold_files(p, &mut w.files));
+        }
+        for w in &mut self.work.disk_workers {
+            open = open.saturating_add(fold_files(p, w.files_mut()));
+        }
+        if let VerifySlot::Paused(_, _, w) = &mut self.work.verifying {
+            open = open.saturating_add(fold_files(p, &mut w.files));
+        }
+        open = open.saturating_add(self.tel_aux.inflight_open);
+        p.open_files_now = open;
+        p.open_files_peak = p.open_files_peak.max(open);
+        let t = self.tel();
+        t.disk_queue_depth_now = pool.queue_now;
+        t.disk_queue_depth_peak = pool.queue_peak;
+        t.disk_pool_full_rejects = pool.full_rejects;
+        t.disk_dropped_skips = pool.dropped_skips;
+        t.disk_jobs_by_kind = [0; 6];
+        add(&mut t.disk_jobs_by_kind, &pool.jobs_by_kind);
+        (t.disk_wait_ms_buckets, t.disk_run_ms_buckets) =
+            (pool.wait_ms_buckets, pool.run_ms_buckets);
+    }
+
+    /// Records files held by a worker leaving for the blocking pool; returns the count to
+    /// pass back to `note_checkin` when it returns (or is lost).
+    pub(in crate::session) fn note_checkout(&mut self, files: &mut OpenFiles) -> u64 {
+        let open = fold_files(&mut self.telemetry.process, files);
+        self.tel_aux.inflight_open = self.tel_aux.inflight_open.saturating_add(open);
+        open
+    }
+
+    /// Settles a checked-out worker: drops its in-flight occupancy and folds returned deltas.
+    pub(in crate::session) fn note_checkin(&mut self, out: u64, back: Option<&mut OpenFiles>) {
+        self.tel_aux.inflight_open = self.tel_aux.inflight_open.saturating_sub(out);
+        if let Some(files) = back {
+            fold_files(&mut self.telemetry.process, files);
+        }
+    }
+
+    /// Adds the bytes a verify slice actually hashed (also for cancelled or superseded slices).
+    pub(in crate::session::actor) fn count_verify_bytes(&mut self, c: &VerifyCompletion) {
+        if let Ok((.., n)) = &c.result {
+            add1(&mut self.tel().verify_bytes_hashed, *n);
+        }
+    }
+
+    /// Folds counters of a verify work item that is about to be dropped or reused.
+    pub(in crate::session::actor) fn fold_verify_files(
+        &mut self,
+        work: Option<&mut Box<VerifyWork>>,
+    ) {
+        if let Some(w) = work {
+            fold_files(&mut self.telemetry.process, &mut w.files);
+        }
+    }
+
+    /// Drops a paused verify slot after folding its open-file counters.
+    pub(in crate::session) fn release_paused_verify(&mut self) {
+        if let VerifySlot::Paused(_, _, w) = &mut self.work.verifying {
+            fold_files(&mut self.telemetry.process, &mut w.files);
+        }
+        self.work.verifying = VerifySlot::Idle;
+    }
+
+    pub(super) fn torrent_counts(&self) -> MetaSnapshot {
+        let mut m = MetaSnapshot::default();
+        for e in self.inbox.state.torrents.torrents.values() {
+            m.torrents_total += 1;
+            m.torrents_errored += u64::from(e.flags.local_error.is_some());
+            match e.torrent.state {
+                TorrentState::Stopped => m.torrents_paused += 1,
+                TorrentState::Running => {
+                    m.torrents_active += 1;
+                    if is_done(e) {
+                        m.torrents_seeding += 1;
+                    } else {
+                        m.torrents_downloading += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        m
+    }
+}

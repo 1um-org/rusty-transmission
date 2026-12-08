@@ -256,15 +256,15 @@ impl SessionActor {
             if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                 let hash = entry.torrent.info_hash;
                 entry.flags.clear_dirty(&mut entry.torrent);
-                self.inbox.state.preserve_resume.insert(hash);
+                self.inbox.state.enter_preserve_resume(hash);
             }
             return true;
         }
         let st = &mut self.inbox.state;
         if (layout.any_found || has_cached)
+            && let Some(h) = st.torrents.torrents.get(&id).map(|e| e.torrent.info_hash)
+            && st.data_found_clears_preserve(&h)
             && let Some(entry) = st.torrents.torrents.get_mut(&id)
-            && !st.unreadable_resume.contains(&entry.torrent.info_hash)
-            && st.preserve_resume.remove(&entry.torrent.info_hash)
         {
             entry.flags.mark_dirty(&mut entry.torrent);
         }

@@ -14,11 +14,15 @@ use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_io::ReadyLayout;
 use crate::session::timers::accepts_wire;
 use crate::torrent::TorrentId;
+use batch::reset_upload_worker;
 use bytes::{Bytes, BytesMut};
 use std::{collections::BTreeMap, io, path::PathBuf};
 use tokio::sync::oneshot::{self, Receiver, error::TryRecvError};
 use tr_codec::InfoHash;
 use tr_codec::json::Value;
+
+#[path = "actor_upload_batch.rs"]
+mod batch;
 
 const MAX_UPLOAD_WORKERS: usize = 2;
 const UPLOAD_BATCH_SIZE: usize = 16;
@@ -57,6 +61,7 @@ impl SessionActor {
                 }
                 break;
             }
+            let open_at_checkout = self.note_checkout(&mut worker.files);
             let rollback: Vec<_> = batch.iter().map(|i| (i.0, i.1, i.2, i.3)).collect();
             let meta: Vec<_> = batch.iter().map(|i| (i.0, i.2)).collect();
             let (epoch, profile) = (self.work.fd_epoch, self.inbox.config.profile);
@@ -76,11 +81,13 @@ impl SessionActor {
                         items,
                         worker,
                         epoch,
+                        open_at_checkout,
                     };
                     Completion::Upload(Box::new(done))
                 },
             );
             if submitted.is_err() {
+                self.note_checkin(open_at_checkout, None);
                 for (peer, torrent, req, frame_len) in rollback.into_iter().rev() {
                     self.work.sub_upload_inflight(peer, frame_len);
                     self.work.push_upload_front((peer, torrent, req));
@@ -148,26 +155,6 @@ impl SessionActor {
         (batch, layouts)
     }
 
-    pub(in crate::session) fn finish_upload_batch(&mut self, done: UploadBatchDone) {
-        self.work.upload_active = self.work.upload_active.saturating_sub(1);
-        for (peer, req, res) in done.items {
-            self.finish_upload(peer, req, res);
-        }
-        if let Some(mut worker) = done.worker
-            && !self.work.closing
-        {
-            if done.epoch != self.work.fd_epoch {
-                reset_upload_worker(&mut worker, self.work.fd_epoch);
-            }
-            if self.work.upload_workers.len() < MAX_UPLOAD_WORKERS {
-                self.work.upload_workers.push(worker);
-            }
-        }
-        if !self.work.closing {
-            self.pump_uploads();
-        }
-    }
-
     pub(in crate::session) fn invalidate_layout(&mut self, id: TorrentId) {
         self.network.layouts.remove(&id);
         self.network.layout_gen.remove(&id);
@@ -176,6 +163,7 @@ impl SessionActor {
 
     pub(in crate::session) fn record_move_fault(&mut self, hash: InfoHash, detail: &str) {
         let now = self.inbox.seams.clock.now_unix();
+        self.count_fault(IoFault::Write);
         if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash)
             && let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id)
         {
@@ -277,12 +265,6 @@ fn read_item(
     }
     .read_torrent_bytes(item.1.0, item.4, body)?;
     Ok(buf.freeze())
-}
-
-fn reset_upload_worker(worker: &mut UploadWorker, epoch: u64) {
-    worker.files.close_all();
-    worker.layouts.clear();
-    worker.fd_epoch = epoch;
 }
 
 fn io_other(msg: &str) -> EngineError {

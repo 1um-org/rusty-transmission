@@ -1,6 +1,5 @@
 //! Bounded JSON-RPC liveness probe for the container healthcheck.
 
-#[cfg(test)]
 use std::future::Future;
 use std::path::Path;
 use std::time::Duration;
@@ -142,19 +141,12 @@ impl Probe {
     }
 
     async fn execute(&self, telemetry: bool) -> Result<ProbeResponse, DaemonError> {
-        let response = self
-            .send_over_target(self.request(telemetry, None)?)
-            .await?;
-        if response.status != StatusCode::CONFLICT {
-            return Ok(response);
-        }
-        let session = challenge_session(response)?;
-        self.send_over_target(self.request(telemetry, Some(session))?)
+        self.execute_with(telemetry, |request| self.send_over_target(request))
             .await
     }
 
-    #[cfg(test)]
-    async fn send_with_csrf<F, Fut>(
+    /// Production CSRF-challenge retry loop; tests inject a fake transport.
+    async fn execute_with<F, Fut>(
         &self,
         telemetry: bool,
         mut send: F,
@@ -177,7 +169,7 @@ impl Probe {
         F: FnMut(ProbeRequest) -> Fut,
         Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
     {
-        self.validate_healthcheck(self.send_with_csrf(false, send).await?)
+        self.validate_healthcheck(self.execute_with(false, send).await?)
     }
 
     #[cfg(test)]
@@ -186,7 +178,7 @@ impl Probe {
         F: FnMut(ProbeRequest) -> Fut,
         Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
     {
-        validate_telemetry(self.send_with_csrf(true, send).await?)
+        validate_telemetry(self.execute_with(true, send).await?)
     }
 
     fn validate_healthcheck(&self, response: ProbeResponse) -> Result<(), DaemonError> {
@@ -213,7 +205,7 @@ impl Probe {
         } else {
             Request::post(&self.path).header(CONTENT_TYPE, "application/json")
         };
-        let body = if telemetry { &[][..] } else { SESSION_GET };
+        let body: &'static [u8] = if telemetry { &[] } else { SESSION_GET };
         let mut request = builder
             .header(HOST, &self.host)
             .body(Full::new(Bytes::from_static(body)))

@@ -1,12 +1,13 @@
 //! Completion events and the bounded work pools they come from.
 
+use super::actor_telemetry::sync::fold_files;
 use super::{WORK_CAPACITY, actor_fetch::HttpWork, actor_persist::SaveCompletion, busy};
-use crate::disk::open_files::{LayoutCache, OpenFiles};
+use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas};
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
 use crate::session::{EngineConfig, Reply, on_io::ReadyLayout, timers::WebseedState};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
-use crate::torrent::verify::{VerifyCursor, VerifyStep, VerifyTarget};
+use crate::stats::telemetry::ProcessTelemetry;
 use crate::torrent::{TorrentId, completion::Completeness, state::FileStamp};
 use crate::{discovery::blocklist::Blocklist, disk::DiskJobKind, error::EngineError};
 use bytes::Bytes;
@@ -15,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::{future::Future, io};
 use tokio::{runtime::Handle, sync::mpsc, time::Instant};
 use tr_codec::{InfoHash, json::Value};
+#[path = "actor_work_verify.rs"]
+mod verify;
+pub(super) use verify::{VerifyCompletion, VerifyOut, VerifySlot, VerifyWork};
 type Res<T> = Result<T, EngineError>;
 pub(super) enum Completion {
     Settings(Box<super::actor_settings::SettingsDone>),
@@ -27,7 +31,7 @@ pub(super) enum Completion {
     Add(InfoHash, Reply<Value>, Res<Box<PreparedAdd>>),
     Blocklist(super::actor_reload::BlocklistReply, Res<Blocklist>),
     Http(Box<super::actor_fetch::HttpDone>),
-    Move(Vec<MoveTicket>, Reply<Value>, Res<Vec<MoveResult>>),
+    Move(Box<MoveDone>),
     Save(SaveCompletion),
     TorrentSync(crate::disk::lock::SyncBatchReport),
     DuplicateSync(Box<super::actor_stop_announce::DuplicateSyncDone>),
@@ -39,6 +43,13 @@ pub(super) enum Completion {
     VerifiedPaths(Box<VerifiedPathsDone>),
     FreeSpaceRefresh(i64),
     Hook(crate::seams::HookOutcome),
+    ProcSample(crate::stats::proc::ProcSample),
+}
+pub(super) struct MoveDone {
+    pub(super) tickets: Vec<MoveTicket>,
+    pub(super) reply: Reply<Value>,
+    pub(super) results: Res<Vec<MoveResult>>,
+    pub(super) deltas: OpenFilesDeltas,
 }
 pub(in crate::session) struct UploadWorker {
     pub(in crate::session) files: OpenFiles,
@@ -49,6 +60,7 @@ pub(in crate::session) struct UploadBatchDone {
     pub(in crate::session) items: Vec<(PeerConnectionId, BlockRequest, Res<Bytes>)>,
     pub(in crate::session) worker: Option<UploadWorker>,
     pub(in crate::session) epoch: u64,
+    pub(in crate::session) open_at_checkout: u64,
 }
 pub(in crate::session) struct VerifiedPathsDone {
     pub(super) id: TorrentId,
@@ -186,17 +198,26 @@ impl Work {
             }
         }
     }
-    pub(super) fn cancel_verify(&mut self, id: TorrentId) {
+    pub(super) fn cancel_verify(&mut self, id: TorrentId, p: &mut ProcessTelemetry) {
+        if let VerifySlot::Paused(_, _, w) = &mut self.verifying {
+            fold_files(p, &mut w.files);
+        }
         self.verifying = VerifySlot::Idle;
         self.torrent_jobs.remove(&id);
         self.pending_verify_moves.remove(&id);
     }
-    pub(super) fn prune_idle(&mut self, open_files: &mut OpenFiles) {
+    /// Prunes idle files; folds every counter delta before any worker is dropped.
+    pub(super) fn prune_idle(&mut self, open_files: &mut OpenFiles, p: &mut ProcessTelemetry) {
         open_files.prune();
+        fold_files(p, open_files);
         for w in &mut self.upload_workers {
             w.files.prune();
+            fold_files(p, &mut w.files);
         }
         if self.wire_disk_active == 0 && self.pending_pieces.is_empty() {
+            for w in &mut self.disk_workers {
+                fold_files(p, w.files_mut());
+            }
             self.disk_workers.clear();
         }
     }
@@ -249,45 +270,6 @@ impl Work {
 }
 fn guard(ok: bool, msg: &str) -> Res<()> {
     ok.then_some(()).ok_or_else(|| busy(msg))
-}
-#[derive(Default)]
-pub(super) enum VerifySlot {
-    #[default]
-    Idle,
-    Running(TorrentId, f64),
-    Paused(TorrentId, u64, Box<VerifyWork>),
-}
-impl VerifySlot {
-    pub(super) fn progress(&self, id: TorrentId) -> f64 {
-        match self {
-            Self::Running(rid, p) if *rid == id => p.clamp(0.0, 1.0),
-            Self::Paused(pid, _, w) if *pid == id => w.progress().clamp(0.0, 1.0),
-            _ => 0.0,
-        }
-    }
-}
-pub(super) type VerifyOut = (
-    Option<Box<VerifyWork>>,
-    VerifyStep,
-    Option<bool>,
-    Option<PathBuf>,
-);
-pub(super) struct VerifyCompletion {
-    pub(super) id: TorrentId,
-    pub(super) generation: u64,
-    pub(super) result: Res<VerifyOut>,
-}
-pub(super) struct VerifyWork {
-    pub(super) target: VerifyTarget,
-    pub(super) cursor: VerifyCursor,
-    pub(super) files: OpenFiles,
-    pub(super) buf: Vec<u8>,
-    pub(super) root_path: PathBuf,
-}
-impl VerifyWork {
-    pub(super) fn progress(&self) -> f64 {
-        self.cursor.progress(&self.target)
-    }
 }
 pub(super) fn download_free_space(cfg: &EngineConfig) -> i64 {
     use crate::session::cmd_torrent::free_space;

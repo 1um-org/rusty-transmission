@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, io, net::SocketAddr, path::PathBuf, time::Duration};
 
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until};
 use tr_codec::wire::krpc::{KrpcMessage, KrpcWant};
 use tr_codec::{InfoHash, Port};
@@ -8,7 +8,6 @@ use tr_codec::{InfoHash, Port};
 use super::dht_krpc::Krpc;
 use super::dht_persist::{self, DnsQueue, Identity, bootstrap_delay, next_dns, record_dns_seeds};
 use super::dht_table::Routing;
-use super::telemetry::DiscoveryCounters;
 use super::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
@@ -36,7 +35,6 @@ pub(super) enum DhtCmd {
     Announce(InfoHash, Port),
     AddNode(SocketAddr),
     ShutdownSave(oneshot::Sender<Option<Vec<u8>>>),
-    Telemetry(oneshot::Sender<DiscoveryCounters>),
     #[cfg(test)]
     DnsLookups(oneshot::Sender<u64>),
     #[cfg(test)]
@@ -44,7 +42,12 @@ pub(super) enum DhtCmd {
 }
 
 #[derive(Clone)]
-pub struct DhtHandle(pub(super) mpsc::Sender<DhtCmd>);
+pub struct DhtHandle(
+    pub(super) mpsc::Sender<DhtCmd>,
+    pub(super) watch::Receiver<DhtTelemetrySnapshot>,
+);
+
+pub use super::dht_telemetry::DhtTelemetrySnapshot;
 
 impl DhtHandle {
     pub fn start(
@@ -80,7 +83,9 @@ impl DhtHandle {
             dht_persist::collect_bootstrap_hosts(hosts, &mut nodes, &|addr| krpc.allows(addr));
         dht_persist::queue_dns_hosts(dns, &bootstrap_hosts, enabled.v6, &mut pending_dns);
         let (tx, rx) = mpsc::channel(DHT_COMMAND_CAPACITY);
+        let (tel_tx, tel_rx) = watch::channel(DhtTelemetrySnapshot::default());
         let actor = Actor {
+            tel_tx,
             routing: Routing::new(identity.id, cfg.max_nodes),
             identity,
             krpc,
@@ -97,58 +102,19 @@ impl DhtHandle {
         tasks
             .spawn(actor.run(rx, nodes.into(), pending_dns))
             .map_err(io::Error::other)?;
-        Ok(Self(tx))
-    }
-
-    pub fn handle_packet(&self, src: SocketAddr, buf: &[u8]) {
-        if buf.len() <= MAX_DATAGRAM
-            && let Ok(permit) = self.0.try_reserve()
-        {
-            permit.send(DhtCmd::Packet(src, buf.to_vec()));
-        }
-    }
-
-    /// Announce a torrent whose metadata has already established that it is public.
-    pub fn announce(&self, ih: InfoHash, port: Port) {
-        self.announce_torrent(ih, port, false);
-    }
-    pub fn announce_torrent(&self, ih: InfoHash, port: Port, private: bool) {
-        if !private {
-            let _ = self.0.try_send(DhtCmd::Announce(ih, port));
-        }
-    }
-    pub fn add_node(&self, addr: SocketAddr) {
-        self.add_peer_node(addr, false);
-    }
-    pub fn add_peer_node(&self, addr: SocketAddr, private: bool) {
-        if !private {
-            let _ = self.0.try_send(DhtCmd::AddNode(addr));
-        }
-    }
-
-    pub async fn shutdown_save(
-        &self,
-        dir: &ConfinedDir,
-        write_dat: bool,
-    ) -> Result<bool, EngineError> {
-        let (tx, rx) = oneshot::channel();
-        let pipe = || io::Error::new(io::ErrorKind::BrokenPipe, "DHT actor stopped");
-        let sent = self.0.send(DhtCmd::ShutdownSave(tx)).await;
-        sent.map_err(|_| pipe())?;
-        let snapshot = rx.await.map_err(|_| pipe())?;
-        if let Some(bytes) = snapshot.filter(|_| write_dat) {
-            dht_persist::save(dir, &bytes)?;
-            return Ok(true);
-        }
-        Ok(false)
+        Ok(Self(tx, tel_rx))
     }
 }
+
+#[path = "dht_handle.rs"]
+mod dht_handle;
 
 impl DhtConfig {
     pub const DEFAULT_BOOTSTRAP: &str = "dht.transmissionbt.com";
 }
 
 struct Actor {
+    tel_tx: watch::Sender<DhtTelemetrySnapshot>,
     identity: Identity,
     krpc: Krpc,
     routing: Routing,
@@ -164,6 +130,10 @@ struct Actor {
 }
 
 impl Actor {
+    fn publish(&self) {
+        self.tel_tx.send_replace(self.krpc.snapshot(&self.routing));
+    }
+
     fn family_ready(&self, family: IpFamily, now: i64) -> bool {
         let on = (family == IpFamily::V4 && self.enabled.v4)
             || (family == IpFamily::V6 && self.enabled.v6);
@@ -202,16 +172,17 @@ impl Actor {
                         Some(DhtCmd::AddNode(addr)) => self.krpc.probe(addr, now),
                         Some(DhtCmd::ShutdownSave(reply)) => {
                             let _ = reply.send(self.identity.snapshot(&self.routing, now));
+                            self.publish();
                             break;
-                        }
-                        Some(DhtCmd::Telemetry(r)) => {
-                            let _ = r.send(self.krpc.take_counters(&self.routing));
                         }
                         #[cfg(test)]
                         Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }
                         #[cfg(test)]
                         Some(DhtCmd::SetBootstrapHost(host)) => self.bootstrap_hosts = vec![(host, 6881)],
-                        None => break,
+                        None => {
+                            self.publish();
+                            break;
+                        }
                     }
                 }
                 resolved = next_dns(&mut pending_dns), if !pending_dns.is_empty() => {
@@ -291,6 +262,7 @@ impl Actor {
                     }
                 }
             }
+            self.publish();
         }
     }
 }

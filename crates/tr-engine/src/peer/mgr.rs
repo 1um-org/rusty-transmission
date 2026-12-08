@@ -137,6 +137,15 @@ impl PeerManager {
         }
     }
 
+    /// Validates `addr`, counting one blocklist hit when the blocklist is what refused it.
+    fn validate(&mut self, addr: SocketAddr, bl: &Blocklist) -> Result<PeerAddr, EngineError> {
+        let result = validate_peer_addr(addr, self.family_policy, bl);
+        if matches!(&result, Err(EngineError::PrivacyBlocked(m)) if m == counts::BLOCKED_MSG) {
+            self.tele.note_blocklist_hit();
+        }
+        result
+    }
+
     pub fn add_candidate(
         &mut self,
         tor: TorrentId,
@@ -144,7 +153,7 @@ impl PeerManager {
         source: PeerSource,
         bl: &Blocklist,
     ) -> Result<bool, EngineError> {
-        let peer = validate_peer_addr(addr, self.family_policy, bl)?;
+        let peer = self.validate(addr, bl)?;
         let priority = match peer.family() {
             IpFamily::V4 => self.local_v4,
             IpFamily::V6 => self.local_v6,
@@ -193,7 +202,7 @@ impl PeerManager {
         direction: PeerDirection,
         bl: &Blocklist,
     ) -> Result<PeerConnection, EngineError> {
-        let peer = validate_peer_addr(addr, self.family_policy, bl)?;
+        let peer = self.validate(addr, bl)?;
         let global_full = self.by_conn.len() >= self.global_limit;
         let id = PeerConnectionId(self.next_id);
         let s = self.swarm_mut(tor)?;

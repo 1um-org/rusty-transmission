@@ -11,18 +11,20 @@ pub struct PieceCounts {
 }
 
 impl PieceCounts {
-    pub fn observe(&mut self, len: usize, result: &Result<PieceStatus, EngineError>) {
+    /// Stack-only delta for one received block.
+    pub fn of(len: usize, result: &Result<PieceStatus, EngineError>) -> Self {
         let n = len as u64;
-        let slot = match result {
-            Ok(PieceStatus::Unrequested) => &mut self.dup_block_bytes,
-            Ok(_) => &mut self.block_bytes,
-            Err(_) => return,
-        };
-        *slot = slot.saturating_add(n);
-    }
-
-    pub fn take(&mut self) -> Self {
-        std::mem::take(self)
+        match result {
+            Ok(PieceStatus::Unrequested) => Self {
+                dup_block_bytes: n,
+                block_bytes: 0,
+            },
+            Ok(_) => Self {
+                dup_block_bytes: 0,
+                block_bytes: n,
+            },
+            Err(_) => Self::default(),
+        }
     }
 }
 
@@ -32,13 +34,21 @@ mod tests {
 
     #[test]
     fn counts_duplicates_and_accepted_blocks() {
-        let mut c = PieceCounts::default();
-        c.observe(10, &Ok(PieceStatus::Unrequested));
-        c.observe(20, &Ok(PieceStatus::Buffered));
-        c.observe(30, &Ok(PieceStatus::Written(1)));
-        c.observe(40, &Err(EngineError::PrivacyBlocked(String::new())));
-        let taken = c.take();
-        assert_eq!((taken.dup_block_bytes, taken.block_bytes), (10, 50));
-        assert!(c == PieceCounts::default());
+        let dup = PieceCounts::of(10, &Ok(PieceStatus::Unrequested));
+        let buffered = PieceCounts::of(20, &Ok(PieceStatus::Buffered));
+        let written = PieceCounts::of(30, &Ok(PieceStatus::Written(1)));
+        let err = PieceCounts::of(40, &Err(EngineError::PrivacyBlocked(String::new())));
+        assert_eq!((dup.dup_block_bytes, dup.block_bytes), (10, 0));
+        assert_eq!(buffered.block_bytes + written.block_bytes, 50);
+        assert!(err == PieceCounts::default());
+    }
+
+    #[test]
+    fn piece_io_carries_no_counter_storage() {
+        use crate::peer::wire::piece_io::PieceIo;
+        use std::collections::BTreeMap;
+        use std::mem::size_of;
+        let bound = size_of::<tr_codec::geometry::BlockInfo>() + 2 * size_of::<BTreeMap<u8, u8>>();
+        assert!(size_of::<PieceIo>() <= bound);
     }
 }

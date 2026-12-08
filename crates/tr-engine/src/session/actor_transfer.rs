@@ -28,6 +28,7 @@ const WIRE_BATCH_PIECES: usize = 16;
 pub(in crate::session) struct WireDiskDone {
     results: Vec<WireDiskItem>,
     worker: DiskWorker,
+    pub(super) open_at_checkout: u64,
 }
 
 impl SessionActor {
@@ -208,19 +209,27 @@ impl SessionActor {
         self.work.disk_flush = None;
         self.rearm_disk_flush();
         if items.is_empty() {
+            self.note_checkin(0, Some(worker.files_mut()));
             if self.work.disk_workers.is_empty() {
                 self.work.disk_workers.push(worker);
             }
             return;
         }
+        let open_at_checkout = self.note_checkout(worker.files_mut());
         let run = move || WireDiskJob::run_batch(items, worker);
         let Ok(tx) = self.work.disk.try_submit(DiskJobKind::DurableWrite, run) else {
+            self.note_checkin(open_at_checkout, None);
             return;
         };
         self.work.wire_disk_active += 1;
         let _ = self.work.spawn(async move {
             let (results, worker) = tx.await.unwrap_or_else(|_| (Vec::new(), DiskWorker::new()));
-            Completion::WireDisk(Box::new(WireDiskDone { results, worker }))
+            let done = WireDiskDone {
+                results,
+                worker,
+                open_at_checkout,
+            };
+            Completion::WireDisk(Box::new(done))
         });
     }
     pub(super) fn finish_webseed(&mut self, task: WebseedTask, res: Result<Vec<u8>, EngineError>) {
@@ -271,7 +280,7 @@ impl SessionActor {
                     None => true,
                 };
                 let out = if ok && let Ok(done) = crate::spawner::submit_dns(&dns, hook) {
-                    done.await.ok().and_then(Result::ok).unwrap_or_default()
+                    done.await.unwrap_or_default()
                 } else {
                     Default::default()
                 };

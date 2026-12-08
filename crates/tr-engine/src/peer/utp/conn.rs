@@ -7,8 +7,9 @@ use std::net::SocketAddr;
 use crate::net::udp_mux::UdpTx;
 use crate::peer::utp::congestion::{Congestion, MtuSearch};
 use crate::peer::utp::pkt::{HEADER_LEN, Header, timestamp, udp_mtu};
-use crate::peer::utp::reorder::{ReceiveQueue, SendQueue};
-use crate::peer::utp::{UtpStreamCmd, UtpStreamFeed};
+use crate::peer::utp::reorder::ReceiveQueue;
+use crate::peer::utp::send_queue::SendQueue;
+use crate::peer::utp::{UtpStreamCmd, UtpStreamFeed, UtpTelemetry};
 #[path = "conn_receive.rs"]
 mod conn_receive;
 #[path = "conn_send.rs"]
@@ -134,13 +135,14 @@ impl Connection {
         &mut self,
         command: &UtpStreamCmd,
         udp: &UdpTx,
+        tel: &mut UtpTelemetry,
         now: u64,
         room: usize,
     ) -> io::Result<()> {
         match command {
             UtpStreamCmd::Write(bytes) => {
                 self.write(bytes.clone(), room)?;
-                self.pump(udp, now, room);
+                self.pump(udp, tel, now, room);
                 return Ok(());
             }
             UtpStreamCmd::Close => self.close(now),

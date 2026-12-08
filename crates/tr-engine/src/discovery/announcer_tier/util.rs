@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 
-use crate::discovery::{DiscoveryPolicy, blocklist::Blocklist};
+use crate::discovery::DiscoveryPolicy;
+use crate::discovery::blocklist_telemetry::BlockCheck;
 
 pub(super) fn derive_scrape_url(url: &str) -> Option<String> {
     if let Some((prefix, tail)) = url.rsplit_once('/')
@@ -25,19 +26,30 @@ pub fn retry_delay(failures: u32, jitter: u64) -> u64 {
     }
 }
 
-pub fn filter_tracker_peers(
+#[inline(never)]
+fn filter_peers_inner(
     policy: DiscoveryPolicy,
-    blocklist: &Blocklist,
-    peers: impl IntoIterator<Item = SocketAddr>,
+    blocked: &mut dyn FnMut(std::net::IpAddr) -> bool,
+    peers: &mut dyn Iterator<Item = SocketAddr>,
 ) -> Vec<SocketAddr> {
     peers
-        .into_iter()
         .filter(|peer| {
             peer.port() != 0
                 && policy.family_policy().allows_addr(*peer)
                 && !peer.ip().is_unspecified()
                 && !peer.ip().is_multicast()
-                && !blocklist.is_blocked(peer.ip())
+                && !blocked(peer.ip())
         })
         .collect()
+}
+
+/// Drops unusable tracker peers. Pass `&mut Blocklist` to count each blocklisted peer as a hit.
+pub fn filter_tracker_peers(
+    policy: DiscoveryPolicy,
+    mut blocklist: impl BlockCheck,
+    peers: impl IntoIterator<Item = SocketAddr>,
+) -> Vec<SocketAddr> {
+    let mut blocked = |ip| blocklist.hit(ip);
+    let mut it = peers.into_iter();
+    filter_peers_inner(policy, &mut blocked, &mut it)
 }

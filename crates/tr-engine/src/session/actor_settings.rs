@@ -86,7 +86,7 @@ impl SessionActor {
     pub(super) fn prepare_stopped(&mut self) -> StoppedAnnouncements {
         let pending = std::mem::take(&mut self.network.tracker_jobs);
         for (_, job) in pending {
-            self.tracker_failed(job);
+            self.tracker_aborted(job);
         }
         let now = self.inbox.seams.clock.now_unix();
         let announcer = &mut self.network.discovery.announcer;

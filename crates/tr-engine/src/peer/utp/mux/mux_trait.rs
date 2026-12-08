@@ -53,14 +53,14 @@ fn handle_decoded(
                 _ => slot.connection.recv_cid == cid,
             });
         if accepts {
-            let outcome = mux.apply(id, |conn, udp, now, room| {
+            let outcome = mux.apply(id, |conn, udp, tel, now, room| {
                 let outcome = if let Some(bytes) = bytes {
-                    conn.on_packet_bytes(bytes, now, room)
+                    conn.on_packet_bytes(bytes, tel, now, room)
                 } else {
-                    conn.on_packet(packet, now, room)
+                    conn.on_packet(packet, tel, now, room)
                 };
                 if outcome == Outcome::Active {
-                    conn.pump(udp, now, room);
+                    conn.pump(udp, tel, now, room);
                 }
                 outcome
             });
@@ -112,7 +112,7 @@ impl UtpMux for Mux {
     }
 
     fn utp_read_drained(&mut self, conn_id: UtpConnectionId) {
-        self.apply(conn_id, |conn, _, _, _| conn.read_drained());
+        self.apply(conn_id, |conn, _, _, _, _| conn.read_drained());
         self.report(conn_id, Outcome::Active);
         self.apply(conn_id, Connection::issue_ack);
     }

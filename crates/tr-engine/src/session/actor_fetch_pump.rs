@@ -86,9 +86,12 @@ impl SessionActor {
             && self.network.http_in_flight.total < MAX_TOTAL
             && attempts < MAX_TOTAL
         {
-            let Some(HttpWork { operation, job }) = self.take_http_work() else {
+            let Some(HttpWork { mut operation, job }) = self.take_http_work() else {
                 return;
             };
+            if let Operation::Tracker(tracker) = &mut operation {
+                tracker.mark_sent();
+            }
             attempts += 1;
             if !self.spawn_http(operation, job) {
                 break;
@@ -260,29 +263,6 @@ impl SessionActor {
                 None
             }
         }
-    }
-
-    pub(in crate::session::actor) fn fail_webseed(&mut self, task: WebseedTask) {
-        let (ms, now) = (
-            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
-            std::time::Instant::now(),
-        );
-        self.work.webseeds.finish_reserved_task(
-            &task,
-            false,
-            Some(0),
-            &mut self.inbox.state.bandwidth,
-            ms,
-            now,
-        );
-    }
-
-    pub(super) fn cancel_webseed(&mut self, task: WebseedTask) {
-        let ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        let bw = &mut self.inbox.state.bandwidth;
-        self.work
-            .webseeds
-            .cancel_task(&task, bw, ms, std::time::Instant::now());
     }
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {

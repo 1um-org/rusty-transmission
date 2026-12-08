@@ -179,7 +179,7 @@ impl TorrentCommands<'_> {
             }
             let snap = snapshot(entry);
             let blocks = self.state.cache.take_torrent_blocks(id.0);
-            let was_preserved = !self.state.preserve_resume.insert(hash);
+            let was_preserved = !self.state.enter_preserve_resume(hash);
             if let Some(entry) = self.state.torrents.torrents.get_mut(&id) {
                 entry.flags.is_deleting = true;
             }
@@ -238,7 +238,7 @@ impl TorrentCommands<'_> {
                         .remove(backup.id, false, now)
                         .map_err(command_error)?;
                     let hash = entry.torrent.info_hash;
-                    st.preserve_resume.remove(&hash);
+                    st.clear_preserve_resume(&hash);
                     st.unreadable_resume.remove(&hash);
                     st.magnets.remove(&hash);
                     st.bandwidth.remove_torrent(backup.id.into());
@@ -277,7 +277,7 @@ fn fail_deleted_entry(
         st.blocks.reclaim(block);
     }
     if !backup.was_preserved {
-        st.preserve_resume.remove(&backup.hash);
+        st.clear_preserve_resume(&backup.hash);
     }
     if let Some(entry) = st.torrents.torrents.get_mut(&backup.id) {
         (entry.flags.is_deleting, entry.flags.local_error) = (false, Some(error.to_string()));

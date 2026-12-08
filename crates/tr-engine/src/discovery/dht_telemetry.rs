@@ -1,26 +1,36 @@
-//! Pulls DHT counters out of the actor task without sharing state.
+//! Non-lossy DHT telemetry: the actor publishes cumulative counters over a `watch` channel.
 
-use super::dht::{DhtCmd, DhtHandle};
-use crate::stats::telemetry::Telemetry;
+#[cfg(test)]
+use super::dht::DhtCmd;
+use super::dht::DhtHandle;
+#[cfg(test)]
 use tokio::sync::oneshot;
 
+/// Cumulative, monotonic DHT counters; never reset by readers.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct DhtTelemetrySnapshot {
+    pub nodes_now: u64,
+    pub queries_sent: u64,
+    pub queries_ok: u64,
+    pub queries_timeout: u64,
+    pub rate_limit_drops: u64,
+    pub peers_found: u64,
+}
+
 impl DhtHandle {
-    /// Adds the actor's counter deltas into `out`. Returns `false` once the actor has stopped.
-    pub async fn drain_telemetry(&self, out: &mut Telemetry) -> bool {
-        let (tx, rx) = oneshot::channel();
-        if self.0.send(DhtCmd::Telemetry(tx)).await.is_err() {
-            return false;
-        }
-        let Ok(mut counters) = rx.await else {
-            return false;
-        };
-        counters.drain_telemetry(out);
-        true
+    /// Latest published cumulative counters; never blocks and never loses deltas.
+    pub fn telemetry_snapshot(&self) -> DhtTelemetrySnapshot {
+        *self.1.borrow()
     }
 }
 
 #[cfg(test)]
 impl DhtHandle {
+    pub(crate) fn from_watch(rx: tokio::sync::watch::Receiver<DhtTelemetrySnapshot>) -> Self {
+        let (tx, _cmd_rx) = tokio::sync::mpsc::channel(1);
+        Self(tx, rx)
+    }
+
     pub(super) async fn dns_lookups(&self) -> u64 {
         let (tx, rx) = oneshot::channel();
         let _ = self.0.send(DhtCmd::DnsLookups(tx)).await;
@@ -36,13 +46,14 @@ impl DhtHandle {
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr};
 
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, watch};
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply, KrpcWant};
+    use tr_codec::{InfoHash, Port};
 
+    use super::{DhtHandle, DhtTelemetrySnapshot};
     use crate::discovery::dht_krpc::Krpc;
     use crate::discovery::dht_table::Routing;
     use crate::net::udp_mux::UdpTx;
-    use crate::stats::telemetry::Telemetry;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
     const NOW: i64 = 2_800_000;
@@ -51,42 +62,114 @@ mod tests {
         [n; 20]
     }
 
-    #[test]
-    fn krpc_counts_sent_ok_timeout_and_nodes() -> TestResult {
-        let (udp, mut udp_rx) = UdpTx::channel();
+    fn addr(port: u16) -> SocketAddr {
+        (Ipv4Addr::LOCALHOST, port).into()
+    }
+
+    type Rig = (
+        Krpc,
+        Routing,
+        mpsc::Receiver<crate::net::udp_mux::UdpOutPacket>,
+    );
+
+    fn rig() -> Rig {
+        let (udp, udp_rx) = UdpTx::channel();
         let (peers, _events) = mpsc::channel(2);
         let want = KrpcWant {
             v4: true,
             v6: false,
         };
-        let mut krpc = Krpc::new(id(1), udp, peers, want, [8; 32], NOW);
-        let mut routing = Routing::new(id(1), 128);
-        let (a, b): (SocketAddr, SocketAddr) = (
-            (Ipv4Addr::LOCALHOST, 6001).into(),
-            (Ipv4Addr::LOCALHOST, 6002).into(),
-        );
-        krpc.probe(a, NOW);
-        krpc.probe(b, NOW);
-        let sent = udp_rx.try_recv()?;
-        let tid = KrpcMessage::decode(&sent.payload)?.tid;
+        (
+            Krpc::new(id(1), udp, peers, want, [8; 32], NOW),
+            Routing::new(id(1), 128),
+            udp_rx,
+        )
+    }
+
+    fn reply(tid: Vec<u8>, from: u8) -> KrpcMessage {
         let body = KrpcBody::Reply(KrpcReply {
-            id: id(2),
+            id: id(from),
             ..KrpcReply::default()
         });
+        KrpcMessage { tid, body }
+    }
+
+    #[test]
+    fn krpc_counts_sent_ok_timeout_and_nodes() -> TestResult {
+        let (mut krpc, mut routing, mut udp_rx) = rig();
+        krpc.probe(addr(6001), NOW);
+        krpc.probe(addr(6002), NOW);
+        let sent = udp_rx.try_recv()?;
+        let tid = KrpcMessage::decode(&sent.payload)?.tid;
+        krpc.packet(sent.destination, reply(tid, 2), &mut routing, NOW);
+        krpc.tick(NOW + 1000, &mut routing);
+        let s = krpc.snapshot(&routing);
+        assert!(s.queries_sent >= 2, "sent={}", s.queries_sent);
+        assert_eq!(s.queries_ok, 1);
+        assert!(s.queries_timeout >= 1);
+        assert_eq!(s.nodes_now, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn lookup_traffic_is_counted_once_per_datagram() -> TestResult {
+        let (mut krpc, mut routing, mut udp_rx) = rig();
+        routing.heard(id(9), addr(7001), NOW, true);
+        routing.heard(id(10), addr(7002), NOW, true);
+        let hash = InfoHash::from_bytes(id(6));
+        krpc.start_lookup(hash, Port::new(51413)?, &routing, NOW);
+        let mut datagrams = 0;
+        while udp_rx.try_recv().is_ok() {
+            datagrams = u64::saturating_add(datagrams, 1);
+        }
+        assert!(datagrams >= 1);
+        assert_eq!(krpc.snapshot(&routing).queries_sent, datagrams);
+        Ok(())
+    }
+
+    #[test]
+    fn duplicate_and_capacity_rejections_are_not_sent() {
+        let (mut krpc, routing, _udp_rx) = rig();
+        krpc.probe(addr(6001), NOW);
+        krpc.probe(addr(6001), NOW);
+        assert_eq!(krpc.snapshot(&routing).queries_sent, 1);
+        for port in 2000..4000 {
+            krpc.probe(addr(port), NOW);
+        }
+        assert_eq!(krpc.snapshot(&routing).queries_sent, 1024);
+    }
+
+    #[test]
+    fn late_reply_after_expiry_is_timeout_not_ok() -> TestResult {
+        let (mut krpc, mut routing, mut udp_rx) = rig();
+        krpc.probe(addr(6001), NOW);
+        let sent = udp_rx.try_recv()?;
+        let tid = KrpcMessage::decode(&sent.payload)?.tid;
         krpc.packet(
             sent.destination,
-            KrpcMessage { tid, body },
+            reply(tid.clone(), 2),
             &mut routing,
-            NOW,
+            NOW + 60,
         );
-        krpc.tick(NOW + 1000, &mut routing);
-        let mut t = Telemetry::default();
-        krpc.take_counters(&routing).drain_telemetry(&mut t);
-        let d = &t.discovery;
-        assert!(d.dht_queries_sent >= 2, "sent={}", d.dht_queries_sent);
-        assert_eq!(d.dht_queries_ok, 1);
-        assert!(d.dht_queries_timeout >= 1);
-        assert_eq!(d.dht_nodes_now, 1);
+        let s = krpc.snapshot(&routing);
+        assert_eq!((s.queries_ok, s.queries_timeout), (0, 1));
+        krpc.tick(NOW + 120, &mut routing);
+        assert_eq!(krpc.snapshot(&routing).queries_timeout, 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn handle_snapshot_is_cumulative_without_polling() -> TestResult {
+        let (tx, _rx) = mpsc::channel(1);
+        let (tel_tx, tel_rx) = watch::channel(DhtTelemetrySnapshot::default());
+        let handle = DhtHandle(tx, tel_rx);
+        let (mut krpc, routing, _udp_rx) = rig();
+        for round in 1..=3u64 {
+            krpc.probe(addr(6000 + u16::try_from(round)?), NOW);
+            tel_tx.send_replace(krpc.snapshot(&routing));
+        }
+        assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
+        assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
         Ok(())
     }
 }

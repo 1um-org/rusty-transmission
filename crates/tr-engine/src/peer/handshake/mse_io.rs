@@ -240,7 +240,8 @@ impl MseCounts {
         let Some(plan) = plan else { return };
         if failed_on == TransportKind::Utp {
             self.utp_to_tcp = self.utp_to_tcp.saturating_add(1);
-        } else if matches!(plan, RetryPlan::RetryPlain { .. }) {
+        }
+        if matches!(plan, RetryPlan::RetryPlain { .. }) {
             self.mse_to_plain = self.mse_to_plain.saturating_add(1);
         }
     }
@@ -281,9 +282,17 @@ mod counts_tests {
         c.drain_telemetry(&mut t);
         let x = &t.transport;
         assert_eq!((x.mse_plain, x.mse_rc4, x.mse_failed), (1, 1, 1));
-        assert_eq!((x.utp_to_tcp_fallbacks, x.mse_to_plain_fallbacks), (1, 1));
+        // uTP -> plain TCP counts both fallbacks; plain TCP -> plain TCP counts one more.
+        assert_eq!((x.utp_to_tcp_fallbacks, x.mse_to_plain_fallbacks), (1, 2));
         c.drain_telemetry(&mut t);
         assert_eq!(t.transport.mse_rc4, 1);
+        c.record_retry(
+            TransportKind::Utp,
+            Some(RetryPlan::RetryMse { transport: tcp }),
+        );
+        c.drain_telemetry(&mut t);
+        let x = &t.transport;
+        assert_eq!((x.utp_to_tcp_fallbacks, x.mse_to_plain_fallbacks), (2, 2));
         Ok(())
     }
 }

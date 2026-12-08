@@ -3,16 +3,30 @@
 use bytes::Bytes;
 
 use super::{Connection, Outcome, Phase};
+use crate::peer::utp::UtpTelemetry;
 use crate::peer::utp::pkt::{HEADER_LEN, Packet, PacketKind, timestamp};
-use crate::peer::utp::reorder::ReceiveQueue;
+use crate::peer::utp::reorder::{Insert, ReceiveQueue};
 
 impl Connection {
-    pub fn on_packet(&mut self, packet: Packet<'_>, now: u64, room: usize) -> Outcome {
-        self.on_packet_inner(packet, now, room, None)
+    pub fn on_packet(
+        &mut self,
+        packet: Packet<'_>,
+        tel: &mut UtpTelemetry,
+        now: u64,
+        room: usize,
+    ) -> Outcome {
+        self.on_packet_inner(packet, tel, now, room, None)
     }
 
-    pub fn on_packet_bytes(&mut self, bytes: Bytes, now: u64, room: usize) -> Outcome {
+    pub fn on_packet_bytes(
+        &mut self,
+        bytes: Bytes,
+        tel: &mut UtpTelemetry,
+        now: u64,
+        room: usize,
+    ) -> Outcome {
         let Ok(packet) = Packet::decode(&bytes) else {
+            tel.malformed_closes = tel.malformed_closes.saturating_add(1);
             return Outcome::Closed;
         };
         let payload = if packet.payload.len() >= 64
@@ -22,12 +36,13 @@ impl Connection {
         } else {
             Bytes::copy_from_slice(packet.payload)
         };
-        self.on_packet_inner(packet, now, room, Some(payload))
+        self.on_packet_inner(packet, tel, now, room, Some(payload))
     }
 
     fn on_packet_inner(
         &mut self,
         packet: Packet<'_>,
+        tel: &mut UtpTelemetry,
         now: u64,
         room: usize,
         payload: Option<Bytes>,
@@ -36,7 +51,6 @@ impl Connection {
         self.reply_delay = timestamp(now).wrapping_sub(header.timestamp);
         match header.kind {
             PacketKind::Reset => {
-                self.tx.tele.malformed_closes = self.tx.tele.malformed_closes.saturating_add(1);
                 return Outcome::Reset;
             }
             PacketKind::Syn => {
@@ -107,18 +121,17 @@ impl Connection {
             };
         }
         if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
-            let (rx_before, wanted) = (self.rx.bytes(), !closing && !packet.payload.is_empty());
-            if let Some(payload) = payload {
+            let wanted = !closing && !packet.payload.is_empty();
+            let fin = header.kind == PacketKind::Fin;
+            let inserted = if let Some(payload) = payload {
                 let payload = if closing { Bytes::new() } else { payload };
-                self.rx
-                    .insert_bytes(header.seq, payload, header.kind == PacketKind::Fin, room);
+                self.rx.insert_bytes(header.seq, payload, fin, room)
             } else {
                 let slice: &[u8] = if closing { &[] } else { packet.payload };
-                self.rx
-                    .insert(header.seq, slice, header.kind == PacketKind::Fin, room);
-            }
-            let dropped = wanted && self.rx.bytes() == rx_before;
-            self.tx.tele.rx_drops = self.tx.tele.rx_drops.saturating_add(u64::from(dropped));
+                self.rx.insert(header.seq, slice, fin, room)
+            };
+            let dropped = wanted && inserted == Insert::Dropped;
+            tel.rx_drops = tel.rx_drops.saturating_add(u64::from(dropped));
             self.ack_pending = true;
             if self.rx.ended() && self.phase == Phase::Established {
                 self.phase = Phase::Closing(None);

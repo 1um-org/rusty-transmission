@@ -253,7 +253,9 @@ fn save_session(
         if state.torrents.stop(id, now, false).is_ok()
             && let Some(e) = state.torrents.torrents.get_mut(&id)
             && (e.torrent.dirty || e.flags.dirty_resume)
-            && !state.preserve_resume.contains(&e.torrent.info_hash)
+            && !state
+                .tel
+                .skipped(state.preserve_resume.contains(&e.torrent.info_hash))
         {
             let payload = encode(&e.snapshot_resume(), style);
             let name = resume_filename(&e.torrent.info_hash);

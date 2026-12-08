@@ -1,0 +1,166 @@
+use std::error::Error;
+use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
+use tr_codec::{InfoHash, crypto::sha1_digest};
+
+use super::*;
+use crate::seams::ManualClock;
+use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+use crate::torrent::lifecycle::AddTorrentParams;
+
+fn add_tor(
+    a: &mut SessionActor,
+    tag: u8,
+    pieces: Vec<[u8; 20]>,
+    files: &[(&str, bool)],
+    dir: &str,
+    at: i64,
+) -> Result<TorrentId, Box<dyn Error>> {
+    let (info_hash, count) = (InfoHash::from_bytes([tag; 20]), pieces.len() as u32);
+    let tfiles = files
+        .iter()
+        .enumerate()
+        .map(|(i, &(p, is_pad))| TorrentFile {
+            path: p.into(),
+            length: 16_384,
+            begin_piece: i as u32,
+            end_piece: i as u32 + 1,
+            is_pad,
+        })
+        .collect();
+    let meta = TorrentMetainfo {
+        info_hash: Some(info_hash),
+        name: format!("t{tag}"),
+        piece_size: 16_384,
+        piece_count: count,
+        pieces,
+        total_size: u64::from(count) * 16_384,
+        files: tfiles,
+        ..TorrentMetainfo::default()
+    };
+    let id = a.inbox.state.torrents.add(AddTorrentParams {
+        info_hash,
+        metainfo: Some(meta),
+        resume_bytes: None,
+        is_new_torrent: false,
+        ctor_paused: Some(true),
+        download_dir: dir.to_owned(),
+        incomplete_dir: None,
+        now_unix: 100,
+        has_local_data_override: Some(false),
+    })?;
+    a.inbox.state.torrents.request_verify(id, at)?;
+    Ok(id)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn layout_spec_error_faults_head_and_starts_next_verify() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-wedge")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let bad = add_tor(&mut actor, 1, vec![[1; 20]], &[("f1.bin", false)], "", 101)?;
+    let good = add_tor(&mut actor, 2, vec![[2; 20]], &[("f2.bin", false)], &dl, 102)?;
+    let active = |a: &SessionActor| a.inbox.state.torrents.verify.active().map(|(i, _)| i);
+    assert_eq!(active(&actor), Some(bad));
+    actor.start_verify()?;
+    let e = actor.inbox.state.torrents.torrents.get(&bad).ok_or("bad")?;
+    let err = e.flags.local_error.as_deref();
+    assert!(e.torrent.state == TorrentState::Stopped && err.is_some_and(|m| m.contains("dir")));
+    assert_eq!(active(&actor), Some(good));
+    assert!(matches!(actor.work.verifying, VerifySlot::Running(id, _) if id == good));
+    assert!(actor.work.torrent_jobs.contains(&good));
+    Ok(())
+}
+
+async fn drain(a: &mut SessionActor) -> Result<(), Box<dyn Error>> {
+    while a.work.pending > 0 {
+        let ev = a.work.completed.recv().await.ok_or("ev")?;
+        a.work.pending = a.work.pending.saturating_sub(1);
+        a.on_completion(ev).await;
+        a.work.disk.pump();
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn verify_passes_pad_pieces_when_no_physical_files_exist() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-pad")?;
+    let (dl, miss) = (tmp.0.join("downloads"), tmp.0.join("missing/dl"));
+    let (d, m) = (dl.to_string_lossy(), miss.to_string_lossy());
+    std::fs::write(tmp.0.join("a.bin"), [0x55u8; 16_384])?;
+    let (zero, f1) = (sha1_digest(&[0u8; 16_384]), [(".pad/16384", true)]);
+    let p_id = add_tor(&mut actor, 0x11, vec![zero], &f1, &d, 101)?;
+    let p2 = vec![sha1_digest(&[0x55u8; 16_384]), zero];
+    let f2 = [("a.bin", false), (".pad/16384", true)];
+    let m_id = add_tor(&mut actor, 0x22, p2, &f2, &m, 102)?;
+    actor.start_verify()?;
+    drain(&mut actor).await?;
+    let t = &actor.inbox.state.torrents.torrents;
+    let (ep, em) = (t.get(&p_id).ok_or("p")?, t.get(&m_id).ok_or("m")?);
+    let cp = &em.torrent.checked_pieces;
+    assert!(ep.torrent.checked_pieces.test(0) && !dl.join(".pad").exists());
+    assert!(!cp.test(0) && cp.test(1) && !tmp.0.join("missing").exists());
+    let all = crate::view::TorrentGetIds::All;
+    actor.with_context(|c| c.action(&all, crate::session::TorrentAction::Start))?;
+    actor.prepare_layout(m_id);
+    drain(&mut actor).await?;
+    let em = actor.inbox.state.torrents.torrents.get(&m_id).ok_or("m2")?;
+    assert!(em.torrent.state == TorrentState::Running && em.flags.local_error.is_none());
+    Ok(())
+}
+
+fn verify_counts(a: &mut SessionActor) -> (u64, u64, u64) {
+    let t = a.tel();
+    (t.verify_enqueued, t.verify_completed, t.verify_bytes_hashed)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn multi_piece_verify_counts_one_generation_and_exact_bytes() -> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-tel")?;
+    let dl = tmp.0.join("downloads");
+    std::fs::write(dl.join("a.bin"), [0x11u8; 16_384])?;
+    std::fs::write(dl.join("b.bin"), [0x22u8; 16_384])?;
+    let hashes = vec![
+        sha1_digest(&[0x11u8; 16_384]),
+        sha1_digest(&[0x22u8; 16_384]),
+    ];
+    let files = [("a.bin", false), ("b.bin", false)];
+    add_tor(&mut actor, 0x31, hashes, &files, &dl.to_string_lossy(), 101)?;
+    actor.start_verify()?;
+    drain(&mut actor).await?;
+    assert_eq!(verify_counts(&mut actor), (1, 1, 32_768));
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn missing_files_hash_zero_bytes_and_errored_verify_is_not_completed()
+-> Result<(), Box<dyn Error>> {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "verify-tel2")?;
+    let dl = tmp.0.join("downloads");
+    add_tor(
+        &mut actor,
+        0x32,
+        vec![[3; 20]],
+        &[("m.bin", false)],
+        &dl.to_string_lossy(),
+        101,
+    )?;
+    actor.start_verify()?;
+    drain(&mut actor).await?;
+    assert_eq!(verify_counts(&mut actor), (1, 1, 0));
+    // A download dir below a regular file cannot be opened: the verify errors out.
+    let blocker = tmp.0.join("blocker");
+    std::fs::write(&blocker, b"x")?;
+    let bad = blocker.join("sub").to_string_lossy().into_owned();
+    add_tor(
+        &mut actor,
+        0x33,
+        vec![[4; 20]],
+        &[("n.bin", false)],
+        &bad,
+        102,
+    )?;
+    actor.start_verify()?;
+    drain(&mut actor).await?;
+    let (enq, done, bytes) = verify_counts(&mut actor);
+    assert_eq!((enq, done, bytes), (2, 1, 0));
+    Ok(())
+}

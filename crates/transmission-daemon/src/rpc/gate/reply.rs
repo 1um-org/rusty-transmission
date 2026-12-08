@@ -31,16 +31,23 @@ pub(super) const fn status_bucket(status: StatusCode) -> usize {
 /// Builds the `GET telemetry` success (or 503) response.
 pub(in crate::rpc) fn telemetry_response(json: Option<String>) -> GateResponse {
     let Some(json) = json else {
-        return html(StatusCode::SERVICE_UNAVAILABLE, "");
+        let mut response = html(StatusCode::SERVICE_UNAVAILABLE, "");
+        no_store(&mut response);
+        return response;
     };
     let mut response = reply(StatusCode::OK, Bytes::from(json));
-    let headers = response.headers_mut();
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    headers.insert(
-        http::header::CACHE_CONTROL,
-        HeaderValue::from_static("no-store"),
-    );
+    let ct = HeaderValue::from_static("application/json");
+    response.headers_mut().insert(CONTENT_TYPE, ct);
+    no_store(&mut response);
     response
+}
+
+/// Marks a telemetry response as uncacheable.
+pub(super) fn no_store(response: &mut GateResponse) {
+    let value = HeaderValue::from_static("no-store");
+    response
+        .headers_mut()
+        .insert(http::header::CACHE_CONTROL, value);
 }
 
 pub(super) fn preflight() -> GateResponse {

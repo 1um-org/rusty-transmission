@@ -124,6 +124,19 @@ async fn lookup_store(
     Ok(addresses)
 }
 
+/// Pool lookup that counts one resolver miss or error (the pool has no TTL cache).
+pub async fn resolve_counting(
+    pool: &mut DnsProcPool,
+    host: &str,
+    port: u16,
+    ipv6_enabled: bool,
+    counters: &mut NetCounters,
+) -> Result<Vec<SocketAddr>, EngineError> {
+    let result = resolve(pool, host, port, ipv6_enabled).await;
+    counters.dns(false, result.is_ok());
+    result
+}
+
 /// Resolves a direct dial target. Proxied targets resolve at the proxy.
 pub async fn resolve(
     pool: &mut DnsProcPool,

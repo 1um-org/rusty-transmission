@@ -55,7 +55,7 @@ impl SessionActor {
     /// Drops a paused verify slot for `id`, freeing its open FDs and buffer.
     pub(in crate::session) fn cancel_paused_verify(&mut self, id: TorrentId) {
         if matches!(self.work.verifying, VerifySlot::Paused(pid, ..) if pid == id) {
-            self.work.verifying = VerifySlot::Idle;
+            self.release_paused_verify();
             self.work.pending_verify_moves.remove(&id);
         }
     }

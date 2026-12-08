@@ -17,10 +17,12 @@ use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
 
 mod layout;
+mod stats;
 #[cfg(test)]
 mod tests;
 
 pub use layout::LayoutCache;
+pub use stats::{OpenFilesDeltas, OpenFilesStats};
 
 pub const MAX_OPEN_FILES: usize = 32;
 
@@ -62,17 +64,6 @@ struct Entry {
 /// Idle duration after which an open file is evicted.
 pub const IDLE_EVICT: Duration = Duration::from_secs(60);
 
-/// Plain cache counters drained into telemetry by the session actor.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct OpenFilesStats {
-    pub hits: u64,
-    pub misses: u64,
-    pub evict_idle: u64,
-    pub evict_cap: u64,
-    pub now: u64,
-    pub peak: u64,
-}
-
 /// The storage owner's bounded cache, ordered from least to most recently used.
 #[derive(Debug)]
 pub struct OpenFiles {
@@ -107,14 +98,6 @@ impl OpenFiles {
         }
     }
 
-    /// Snapshot of cache counters with the current and peak entry counts.
-    pub fn stats(&self) -> OpenFilesStats {
-        OpenFilesStats {
-            now: self.entries.len() as u64,
-            ..self.stats
-        }
-    }
-
     /// Periodic tick: closes files idle longer than the configured duration.
     pub fn prune(&mut self) -> usize {
         self.evict_idle(self.idle)
@@ -126,8 +109,9 @@ impl OpenFiles {
 
     fn get_cached_at(&mut self, id: u64, idx: u32, wr: bool, now: Instant) -> Option<SharedFd> {
         let found = self.lookup(id, idx, wr, now);
-        self.stats.hits += u64::from(found.is_some());
-        self.stats.misses += u64::from(found.is_none());
+        let (h, m) = (u64::from(found.is_some()), u64::from(found.is_none()));
+        self.stats.hits = self.stats.hits.saturating_add(h);
+        self.stats.misses = self.stats.misses.saturating_add(m);
         found
     }
 
@@ -171,7 +155,6 @@ impl OpenFiles {
             writable,
             last_used: now,
         });
-        self.stats.peak = self.stats.peak.max(self.entries.len() as u64);
         Ok(file)
     }
 

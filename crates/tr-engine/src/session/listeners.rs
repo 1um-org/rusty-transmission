@@ -141,7 +141,9 @@ pub(super) fn prepare_snapshot(
     for (&id, e) in &state.torrents.torrents {
         if (e.flags.dirty_resume || e.torrent.dirty)
             && !e.flags.is_deleting
-            && !state.preserve_resume.contains(&e.torrent.info_hash)
+            && !state
+                .tel
+                .skipped(state.preserve_resume.contains(&e.torrent.info_hash))
         {
             let bytes = encode(&masked_resume(e, id, &state.cache, in_flight), style);
             written.push((id, digest(&bytes)));

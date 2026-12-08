@@ -21,9 +21,31 @@ impl Announcer {
         self.counters.tracker(is_udp(&request.url), ok, latency_ms);
     }
 
+    /// Like `note_announce`; `None` latency means the request never reached the network, so the
+    /// outcome is counted without touching the latency histogram.
+    pub fn note_announce_at(&mut self, request: &DueAnnounce, ok: bool, latency_ms: Option<u64>) {
+        self.counters
+            .tracker_at(is_udp(&request.url), ok, latency_ms);
+    }
+
+    pub fn note_scrape_at(&mut self, request: &DueScrape, ok: bool, latency_ms: Option<u64>) {
+        self.counters
+            .tracker_at(is_udp(&request.url), ok, latency_ms);
+    }
+
     /// Call from the HTTP completion path for every finished operation.
     pub fn note_http(&mut self, webseed: bool, result: &Result<Vec<u8>, EngineError>) {
         self.counters.http_outcome(webseed, result);
+    }
+
+    /// Payload bytes a webseed batch actually transferred, including partial transfers on error.
+    pub fn note_webseed_bytes(&mut self, bytes: u64) {
+        self.counters.webseed_payload(bytes);
+    }
+
+    /// Call only when the webseed scheduler really applied a backoff to the seed.
+    pub fn note_webseed_backoff(&mut self) {
+        self.counters.webseed_backoff();
     }
 
     pub fn net_counters(&mut self) -> &mut NetCounters {

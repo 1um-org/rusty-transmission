@@ -5,6 +5,7 @@ mod conn;
 pub mod mux;
 pub mod pkt;
 mod reorder;
+mod send_queue;
 
 #[cfg(test)]
 mod utp_telemetry_tests;

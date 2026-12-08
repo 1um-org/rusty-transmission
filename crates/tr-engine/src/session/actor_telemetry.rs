@@ -1,34 +1,41 @@
-//! Reactor-owned telemetry hooks: tick lag, subsystem drains, live JSON.
+//! Reactor-owned telemetry hooks: tick lag, throttle edges, proc sampling, live JSON.
 
+use std::path::Path;
 use std::time::Duration;
 use tokio::time::Instant;
 
 use super::{Completion, SessionActor};
-use crate::bandwidth::{BandwidthScope, Direction};
+use crate::disk::DiskJobKind;
 use crate::peer::handshake::mse::MseCounts;
 use crate::seams::HookOutcome;
 use crate::session::io_faults::IoFault;
-use crate::session::on_io::HookOutcomeRx;
+use crate::session::on_io::{HookOutcomeRx, submit_hook_outcome};
+use crate::session::scripts::ScriptEvent;
 use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, bump_bucket};
-use crate::stats::{json, proc::sample_proc_self};
-use crate::torrent::TorrentState;
-use crate::torrent::completion::{Completeness, completeness};
-use crate::torrent::verify::VerifyStep;
+use crate::stats::{json, proc::ProcSample, proc::sample_proc_self};
+use crate::torrent::TorrentId;
+
+#[path = "actor_telemetry_sync.rs"]
+pub(super) mod sync;
+use sync::add1;
+
+/// Minimum spacing between non-forced `/proc/self` samples.
+const PROC_SAMPLE_MIN_GAP: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub(super) struct TelemetryAux {
     pub(super) throttle_since: Option<Instant>,
     pub(super) mse_counts: MseCounts,
+    pub(super) proc_sampling: bool,
+    pub(super) proc_sampled_at: Option<Instant>,
+    /// Open files held by workers currently checked out to the blocking pool.
+    pub(super) inflight_open: u64,
+    /// Last cumulative DHT snapshot already folded for the current DHT actor.
+    pub(super) dht_seen: crate::discovery::dht::DhtTelemetrySnapshot,
 }
 
-fn add(dst: &mut [u64], src: &[u64]) {
-    for (d, s) in dst.iter_mut().zip(src) {
-        *d = d.saturating_add(*s);
-    }
-}
-
-fn add1(slot: &mut u64, n: u64) {
-    *slot = slot.saturating_add(n);
+fn ms_since(since: Instant) -> u64 {
+    u64::try_from(Instant::now().saturating_duration_since(since).as_millis()).unwrap_or(u64::MAX)
 }
 
 impl SessionActor {
@@ -37,6 +44,7 @@ impl SessionActor {
         &mut self.telemetry.reactor_disk
     }
 
+    #[inline(never)]
     pub(super) fn record_hook_outcome(&mut self, out: HookOutcome) {
         let t = self.tel();
         add1(&mut t.hook_runs, u64::from(out.ran));
@@ -64,47 +72,54 @@ impl SessionActor {
         blocked
     }
 
-    pub(super) fn submit_done_seeding_hook(&mut self, id: crate::torrent::TorrentId) {
+    pub(super) fn submit_done_seeding_hook(&mut self, id: TorrentId) {
+        let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+            return;
+        };
+        let (cfg, r) = (&self.inbox.config, &entry.resume);
+        let dir = [r.incomplete_dir.as_deref(), r.download_dir.as_deref()]
+            .into_iter()
+            .flatten()
+            .find(|d| !d.is_empty())
+            .map_or(cfg.config_dir.as_path(), Path::new)
+            .to_path_buf();
+        self.run_hook_event(id, ScriptEvent::DoneSeeding, &dir);
+    }
+
+    /// Submits a hook and tracks its outcome; a full work queue skips the hook untracked.
+    pub(super) fn run_hook_event(&mut self, id: TorrentId, ev: ScriptEvent, dir: &Path) {
+        if self.work.reserve().is_err() {
+            return log::warn!("hook skipped: session work queue is full");
+        }
         let (Some(entry), Some(dns)) = (
             self.inbox.state.torrents.torrents.get(&id),
             self.work.dns.as_mut(),
         ) else {
             return;
         };
-        let ((cfg, seams), r) = ((&self.inbox.config, &self.inbox.seams), &entry.resume);
-        let dir = [r.incomplete_dir.as_deref(), r.download_dir.as_deref()]
-            .into_iter()
-            .flatten()
-            .find(|d| !d.is_empty())
-            .map_or(cfg.config_dir.as_path(), std::path::Path::new);
-        let ev = crate::session::scripts::ScriptEvent::DoneSeeding;
-        match crate::session::on_io::submit_hook_outcome(dns, cfg, seams, ev, entry, dir) {
+        match submit_hook_outcome(dns, &self.inbox.config, &self.inbox.seams, ev, entry, dir) {
             Ok(Some(rx)) => self.watch_hook(rx),
             Ok(None) => {}
-            Err(e) => log::warn!("done-seeding hook: {e}"),
+            Err(e) => log::warn!("hook: {e}"),
         }
     }
 
+    /// Only counts a run once the worker reports it; never fabricates one.
     pub(super) fn watch_hook(&mut self, rx: HookOutcomeRx) {
-        if self.work.reserve().is_ok() {
-            let _ = self.work.spawn(async move {
-                let out = rx.await.ok().and_then(Result::ok).unwrap_or_default();
-                Completion::Hook(out)
-            });
-        } else {
-            add1(&mut self.tel().hook_runs, 1);
-        }
+        let _ = self
+            .work
+            .spawn(async move { Completion::Hook(rx.await.unwrap_or_default()) });
     }
 
     #[inline(never)]
     pub(super) fn note_tick_lag(&mut self, armed: Instant) {
-        let ms = u64::try_from(Instant::now().saturating_duration_since(armed).as_millis())
-            .unwrap_or(u64::MAX);
+        let ms = ms_since(armed);
         let t = self.tel();
         bump_bucket(&mut t.tick_lag_ms_buckets, ms);
         t.tick_lag_max_ms = t.tick_lag_max_ms.max(ms);
     }
 
+    /// The single place an I/O fault is counted; callers go through `fail_torrent_io`.
     #[inline(never)]
     pub(super) fn count_fault(&mut self, fault: IoFault) {
         if let Some(n) = self.tel().io_faults_by_kind.get_mut(fault.index()) {
@@ -112,164 +127,53 @@ impl SessionActor {
         }
     }
 
-    /// Counts preserve-resume transitions: `skip` = Some(unreadable) on a found-data clear.
-    pub(super) fn count_preserve(&mut self, skip: Option<bool>, entered: bool) {
-        let t = self.tel();
-        t.preserve_resume_enters += u64::from(entered);
-        match skip {
-            Some(true) => t.preserve_resume_skips += 1,
-            Some(false) => t.preserve_resume_clears += 1,
-            None => {}
+    /// Records wire-pool throttle edges exactly: a trip on entry, elapsed ms on exit.
+    #[inline(never)]
+    pub(super) fn set_pool_throttled(&mut self, throttled: bool) {
+        if self.work.pool_throttled == throttled {
+            return;
+        }
+        self.work.pool_throttled = throttled;
+        if throttled {
+            self.tel_aux.throttle_since = Some(Instant::now());
+            add1(&mut self.tel().disk_pool_throttled_trips, 1);
+        } else if let Some(since) = self.tel_aux.throttle_since.take() {
+            add1(&mut self.tel().disk_pool_throttled_ms, ms_since(since));
         }
     }
 
-    pub(super) fn count_hashed(&mut self, id: crate::torrent::TorrentId, step: &VerifyStep) {
-        if let VerifyStep::Piece(piece, ..) = step
-            && let Some(e) = self.inbox.state.torrents.torrents.get(&id)
+    /// Schedules one coalesced, off-reactor `/proc/self` sample (<= 1/s unless forced).
+    #[inline(never)]
+    pub(super) fn schedule_proc_sample(&mut self, force: bool) {
+        let aux = &self.tel_aux;
+        let fresh = aux
+            .proc_sampled_at
+            .is_some_and(|at| Instant::now().saturating_duration_since(at) < PROC_SAMPLE_MIN_GAP);
+        if aux.proc_sampling || (!force && fresh) {
+            return;
+        }
+        let job = |r: Result<ProcSample, _>| Completion::ProcSample(r.unwrap_or_default());
+        if self
+            .work
+            .disk(DiskJobKind::Read, sample_proc_self, job)
+            .is_ok()
         {
-            let span = e.torrent.blocks.byte_span_for_piece(*piece);
-            let n = span.end.saturating_sub(span.begin);
-            let t = self.tel();
-            t.verify_bytes_hashed = t.verify_bytes_hashed.saturating_add(n);
-        }
-    }
-
-    /// Edge-detects the wire-pool throttle flag into trip and duration counters.
-    #[inline(never)]
-    pub(super) fn track_throttle(&mut self) {
-        let now = Instant::now();
-        match (self.work.pool_throttled, self.tel_aux.throttle_since) {
-            (true, None) => {
-                self.tel_aux.throttle_since = Some(now);
-                let t = self.tel();
-                t.disk_pool_throttled_trips = t.disk_pool_throttled_trips.saturating_add(1);
-            }
-            (false, Some(since)) => {
-                self.tel_aux.throttle_since = None;
-                let ms = now.saturating_duration_since(since).as_millis();
-                let t = self.tel();
-                t.disk_pool_throttled_ms = t
-                    .disk_pool_throttled_ms
-                    .saturating_add(u64::try_from(ms).unwrap_or(u64::MAX));
-            }
-            _ => {}
+            self.tel_aux.proc_sampling = true;
         }
     }
 
     #[inline(never)]
-    pub(super) fn sample_proc(&mut self) {
+    pub(super) fn finish_proc_sample(&mut self, sample: ProcSample) {
+        self.tel_aux.proc_sampling = false;
+        self.tel_aux.proc_sampled_at = Some(Instant::now());
         let now = u64::try_from(self.inbox.seams.clock.now_unix()).unwrap_or(0);
-        self.telemetry.record_proc_sample(sample_proc_self(), now);
+        self.telemetry.record_proc_sample(sample, now);
     }
 
-    #[inline(never)]
-    fn fold_utp_telemetry(&mut self) {
-        let u = self.network.utp.take_telemetry();
-        let t = &mut self.telemetry.transport;
-        add1(&mut t.utp_rto, u.rto);
-        add1(&mut t.utp_fast_resend, u.fast_resend);
-        add1(&mut t.utp_mtu_probes, u.mtu_probes);
-        add1(&mut t.utp_sack, u.sack);
-        add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
-        add1(&mut t.utp_rx_drops, u.rx_drops);
-        add1(&mut t.utp_malformed_closes, u.malformed_closes);
-    }
-
-    #[inline(never)]
-    fn sample_speed_peaks(&mut self) {
-        let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        let bw = &self.inbox.state.bandwidth;
-        let down = bw
-            .rates(BandwidthScope::Session, Direction::Download, now_ms)
-            .map_or(0, |r| r.piece_bytes_per_second);
-        let up = bw
-            .rates(BandwidthScope::Session, Direction::Upload, now_ms)
-            .map_or(0, |r| r.piece_bytes_per_second);
-        self.network.manager.telemetry_mut().note_speed(down, up);
-    }
-
-    /// Drains all synchronous subsystem deltas into `self.telemetry`.
-    #[inline(never)]
-    pub(super) fn drain_subsystems(&mut self) {
-        self.track_throttle();
-        self.sync_disk_stats();
-        self.sample_speed_peaks();
-        self.network.manager.drain_telemetry(&mut self.telemetry);
-        self.network.strikes.drain_telemetry(&mut self.telemetry);
-        self.tel_aux.mse_counts.drain_telemetry(&mut self.telemetry);
-        self.fold_utp_telemetry();
-        let pex = self.network.book.take_pex_peers();
-        add1(&mut self.telemetry.discovery.pex_peers, pex);
-        self.network
-            .discovery
-            .announcer
-            .drain_telemetry(&mut self.telemetry);
-        if let Some(pm) = self.network.discovery.portmap.as_mut() {
-            pm.drain_telemetry(&mut self.telemetry);
-        }
-        self.inbox
-            .state
-            .blocklist
-            .drain_telemetry(&mut self.telemetry);
-    }
-
-    /// Copies pool and open-file counters from their owners into telemetry.
-    #[inline(never)]
-    fn sync_disk_stats(&mut self) {
-        let pool = self.work.disk.stats();
-        let mut files = self.inbox.state.open_files.stats();
-        for w in &self.work.upload_workers {
-            let s = w.files.stats();
-            files.hits += s.hits;
-            files.misses += s.misses;
-            files.evict_idle += s.evict_idle;
-            files.evict_cap += s.evict_cap;
-            files.now += s.now;
-            files.peak += s.peak;
-        }
-        let t = self.tel();
-        t.disk_queue_depth_now = pool.queue_now;
-        t.disk_queue_depth_peak = pool.queue_peak;
-        t.disk_pool_full_rejects = pool.full_rejects;
-        t.disk_dropped_skips = pool.dropped_skips;
-        t.disk_jobs_by_kind = [0; 6];
-        add(&mut t.disk_jobs_by_kind, &pool.jobs_by_kind);
-        (t.disk_wait_ms_buckets, t.disk_run_ms_buckets) =
-            (pool.wait_ms_buckets, pool.run_ms_buckets);
-        let p = &mut self.telemetry.process;
-        p.open_files_now = files.now;
-        p.open_files_peak = p.open_files_peak.max(files.peak);
-        p.open_files_hits = files.hits;
-        p.open_files_misses = files.misses;
-        p.open_files_evict_idle = files.evict_idle;
-        p.open_files_evict_cap = files.evict_cap;
-    }
-
-    fn torrent_counts(&self) -> MetaSnapshot {
-        let mut m = MetaSnapshot::default();
-        for e in self.inbox.state.torrents.torrents.values() {
-            m.torrents_total += 1;
-            m.torrents_errored += u64::from(e.flags.local_error.is_some());
-            match e.torrent.state {
-                TorrentState::Stopped => m.torrents_paused += 1,
-                TorrentState::Running => {
-                    m.torrents_active += 1;
-                    if completeness(e) == Completeness::Seed {
-                        m.torrents_seeding += 1;
-                    } else {
-                        m.torrents_downloading += 1;
-                    }
-                }
-                _ => {}
-            }
-        }
-        m
-    }
-
-    /// Takes a fresh `/proc/self` sample, drains subsystems, and renders telemetry JSON.
+    /// Schedules a non-blocking proc sample, drains subsystems, and renders telemetry JSON.
     #[inline(never)]
     pub(super) fn telemetry_json(&mut self, rpc: &RpcTelemetrySnapshot) -> String {
-        self.sample_proc();
+        self.schedule_proc_sample(false);
         self.drain_subsystems();
         let clock = &self.inbox.seams.clock;
         let meta = MetaSnapshot {
@@ -278,23 +182,19 @@ impl SessionActor {
             captured_unix_s: u64::try_from(clock.now_unix()).unwrap_or(0),
             ..self.torrent_counts()
         };
-        json::to_json(&self.telemetry, &meta, rpc)
-    }
-
-    /// Async entry point used by `EngineCommand::TelemetryJson` to also pull DHT deltas.
-    #[inline(never)]
-    pub(super) async fn telemetry_json_live(&mut self, rpc: &RpcTelemetrySnapshot) -> String {
-        if let Some(dht) = self.network.discovery.dht.clone() {
-            let _ = tokio::time::timeout(
-                Duration::from_millis(50),
-                dht.drain_telemetry(&mut self.telemetry),
-            )
-            .await;
-        }
-        self.telemetry_json(rpc)
+        // Report a still-open throttle interval without committing it twice later.
+        let open_ms = self.tel_aux.throttle_since.map_or(0, ms_since);
+        let committed = self.tel().disk_pool_throttled_ms;
+        self.tel().disk_pool_throttled_ms = committed.saturating_add(open_ms);
+        let out = json::to_json(&self.telemetry, &meta, rpc);
+        self.tel().disk_pool_throttled_ms = committed;
+        out
     }
 }
 
+#[cfg(test)]
+#[path = "actor_telemetry_counter_tests.rs"]
+mod counter_tests;
 #[cfg(test)]
 #[path = "actor_telemetry_tests.rs"]
 mod tests;

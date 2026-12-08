@@ -16,8 +16,10 @@ pub(super) struct PeerStrikes {
     /// address -> (strikes, last strike at, banned until)
     entries: BTreeMap<IpAddr, (u32, i64, i64)>,
     last_prune: Option<i64>,
-    /// `[issued, map_full_drops, banned]` since the last drain.
-    tele: [u64; 3],
+    /// Counters since the last drain.
+    issued: u64,
+    map_full_drops: u64,
+    banned: u64,
 }
 
 impl PeerStrikes {
@@ -31,7 +33,7 @@ impl PeerStrikes {
                 .map(|(&k, _)| k);
             if let Some(k) = oldest {
                 self.entries.remove(&k);
-                self.tele[1] = self.tele[1].saturating_add(1);
+                self.map_full_drops = self.map_full_drops.saturating_add(1);
             }
         }
         let entry = self.entries.entry(ip).or_insert((0, now, 0));
@@ -43,17 +45,17 @@ impl PeerStrikes {
             entry.0 = 0;
         }
         let banned = entry.2 > now;
-        self.tele[0] = self.tele[0].saturating_add(1);
-        self.tele[2] = self.tele[2].saturating_add(u64::from(newly_banned));
+        self.issued = self.issued.saturating_add(1);
+        self.banned = self.banned.saturating_add(u64::from(newly_banned));
         banned
     }
 
     pub(crate) fn drain_telemetry(&mut self, out: &mut Telemetry) {
         let s = &mut out.swarm;
-        s.strikes_issued = s.strikes_issued.saturating_add(self.tele[0]);
-        s.strikes_map_full_drops = s.strikes_map_full_drops.saturating_add(self.tele[1]);
-        s.peers_banned = s.peers_banned.saturating_add(self.tele[2]);
-        self.tele = [0; 3];
+        s.strikes_issued = s.strikes_issued.saturating_add(self.issued);
+        s.strikes_map_full_drops = s.strikes_map_full_drops.saturating_add(self.map_full_drops);
+        s.peers_banned = s.peers_banned.saturating_add(self.banned);
+        (self.issued, self.map_full_drops, self.banned) = (0, 0, 0);
     }
 
     pub(super) fn is_banned(&self, ip: IpAddr, now: i64) -> bool {

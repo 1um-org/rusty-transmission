@@ -23,13 +23,12 @@ impl SessionActor {
         let packets = &mut self.network.udp.packets;
         let batch = take_udp_batch(first, || *closing, || packets.try_recv().ok());
         for current in batch {
-            let state = &self.inbox.state;
             let net = &mut self.network;
             if let Some(outcome) = net.discovery.udp_packet(
                 current,
                 &net.udp.tx,
                 &mut net.utp,
-                &state.blocklist,
+                &mut self.inbox.state.blocklist,
                 std::time::Instant::now(),
                 now,
             ) {
@@ -60,12 +59,12 @@ fn take_udp_batch<T>(
 
 impl SessionActor {
     pub(in crate::session::actor) fn on_dht(&mut self, event: DhtEvent) -> Result<(), EngineError> {
-        let state = &self.inbox.state;
+        let state = &mut self.inbox.state;
+        let (torrents, blocklist) = (&state.torrents, &mut state.blocklist);
         let public = |hash| {
-            state
-                .torrents
+            torrents
                 .id_by_hash(&hash)
-                .and_then(|id| state.torrents.torrents.get(&id))
+                .and_then(|id| torrents.torrents.get(&id))
                 .is_some_and(|entry| {
                     accepts_wire(entry)
                         && !entry
@@ -78,15 +77,15 @@ impl SessionActor {
         if let Some(event) = self
             .network
             .discovery
-            .dht_peers(event, public, &state.blocklist)
-            && let Some(id) = state.torrents.id_by_hash(&event.info_hash)
+            .dht_peers(event, public, &mut *blocklist)
+            && let Some(id) = torrents.id_by_hash(&event.info_hash)
         {
             for peer in event.peers {
                 let _ = self.network.manager.add_candidate(
                     id,
                     peer,
                     crate::peer::PeerSource::Dht,
-                    &state.blocklist,
+                    blocklist,
                 );
             }
         }

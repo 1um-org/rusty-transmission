@@ -3,32 +3,13 @@ use std::time::Instant;
 use tr_codec::CodecError;
 use tr_codec::json::state_files::{encode_stats_json, parse_stats_benc, parse_stats_json};
 
-use crate::seams::{ClockMode, PrivacyProfile};
+use crate::seams::ClockMode;
 
 pub mod json;
 pub mod proc;
 pub mod telemetry;
 
 pub use tr_codec::json::state_files::StatsData;
-
-/// Samples `/proc/self` into a fresh `Telemetry` and renders the schema-v1 JSON document.
-pub fn empty_telemetry_json(
-    profile: PrivacyProfile,
-    uptime_s: u64,
-    clock: &ClockMode,
-    rpc: &telemetry::RpcTelemetrySnapshot,
-) -> String {
-    let now = u64::try_from(clock.now_unix()).unwrap_or(0);
-    let mut t = telemetry::Telemetry::default();
-    t.record_proc_sample(proc::sample_proc_self(), now);
-    let meta = telemetry::MetaSnapshot {
-        privacy_profile: profile,
-        uptime_s,
-        captured_unix_s: now,
-        ..telemetry::MetaSnapshot::default()
-    };
-    json::to_json(&t, &meta, rpc)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StatsSnapshot {

@@ -13,7 +13,7 @@ use tr_codec::{CodecError, InfoHash, gzip::MAX_BLOCKLIST_BODY, metainfo::MagnetM
 use crate::bandwidth::{AltSpeeds, BandwidthTree, Direction};
 use crate::discovery::blocklist::{Blocklist, BlocklistBuilder, MAX_BLOCKLIST_RANGES};
 use crate::disk::cache::{BlockCache, BlockPool};
-use crate::disk::{ConfinedDir, FileOpenOptions, lock::write_state_atomic, open_files::OpenFiles};
+use crate::disk::{ConfinedDir, FileOpenOptions, open_files::OpenFiles};
 use crate::error::EngineError;
 use crate::net::http_fetch::{CookieEntry, parse_cookies_txt};
 use crate::seams::{EngineSeams, PrivacyProfile};
@@ -22,10 +22,13 @@ use crate::stats::SessionStats;
 use crate::torrent::lifecycle::TorrentLifecycle;
 use crate::torrent::queue::{QUEUE_FILENAME, TorrentQueue};
 
+#[path = "init_aux.rs"]
+mod init_aux;
 #[path = "init_layout.rs"]
 mod init_layout;
 #[path = "init_torrents.rs"]
 pub(super) mod init_torrents;
+pub(crate) use init_aux::{StartupTelemetry, save_bandwidth_groups};
 pub(in crate::session) use init_layout::{
     ReadyLayout, open_layout_checked, open_or_create_root, resolve_layout,
 };
@@ -79,6 +82,7 @@ pub struct StartupState {
     /// Torrents whose resume file was unreadable at boot; never overwritten with a blank one.
     pub preserve_resume: BTreeSet<InfoHash>,
     pub unreadable_resume: BTreeSet<InfoHash>,
+    pub tel: StartupTelemetry,
     /// Newly added `.torrent`/`.magnet` filenames awaiting async `sync_all` + `sync_dir`.
     pub pending_sync_torrents: BTreeSet<String>,
     pub backup_bandwidth_groups: bool,
@@ -159,6 +163,7 @@ impl StartupState {
             stats,
             preserve_resume: BTreeSet::new(),
             unreadable_resume: BTreeSet::new(),
+            tel: StartupTelemetry::default(),
             pending_sync_torrents: BTreeSet::new(),
             backup_bandwidth_groups,
             settings_dirty,
@@ -170,22 +175,6 @@ impl StartupState {
             move_failures,
         })
     }
-}
-
-pub(crate) fn save_bandwidth_groups(
-    config: &ConfinedDir,
-    bytes: &[u8],
-    backup_needed: &mut bool,
-) -> Result<(), EngineError> {
-    if *backup_needed {
-        match config.rename_within("bandwidth-groups.json", "bandwidth-groups.json.bak") {
-            Ok(()) => {}
-            Err(EngineError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err),
-        }
-        *backup_needed = false;
-    }
-    write_state_atomic(config, "bandwidth-groups.json", bytes, false)
 }
 
 pub(super) fn load_blocklist(

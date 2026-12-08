@@ -1,24 +1,20 @@
 //! Outbound HTTP jobs return their DNS/process pool to the reactor.
-use http::{HeaderMap, StatusCode, header::COOKIE};
-use std::{io, time::Duration};
+use http::{HeaderMap, header::COOKIE};
 use tr_codec::json::Value;
 
 use crate::error::EngineError;
-use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind_lazy};
-use crate::net::tls::{LazyTls, SharedTlsConfig};
-use crate::net::{
-    IpFamily, bind::BindAddresses, http_caps::ResponseKind, http_client::HttpClient,
-    ip_cache::IpQuery, proxy::ProxyConfig, ssrf::SsrfPolicy,
-};
-use crate::seams::{EnvMode, PrivacyProfile};
-use crate::session::mediators::{WebseedTask, run_webseed_batch_lazy};
+use crate::net::tls::LazyTls;
+use crate::net::{IpFamily, ip_cache::IpQuery};
+use crate::session::mediators::WebseedTask;
 use crate::session::{Reply, cmd_torrent::AddRequest};
-use crate::spawner::DnsProcPool;
 
 use super::{SessionActor, actor_commands::invalid, busy};
 
+#[path = "actor_fetch_job.rs"]
+mod actor_fetch_job;
 #[path = "actor_fetch_pump.rs"]
 mod actor_fetch_pump;
+pub(super) use actor_fetch_job::FetchJob;
 
 pub(super) struct HttpDone {
     category: actor_fetch_pump::Category,
@@ -44,12 +40,6 @@ pub(super) enum Operation {
 
 impl Operation {
     fn reject(self, error: EngineError, actor: &mut SessionActor) {
-        actor
-            .network
-            .discovery
-            .announcer
-            .net_counters()
-            .ssrf_watch(&error);
         let reply = match self {
             Self::Tracker(job) => {
                 log::warn!("Tracker request failed");
@@ -57,7 +47,10 @@ impl Operation {
                 return actor.tracker_failed_with_message(job, Some(&message));
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
-            Self::Webseed(task) => return actor.fail_webseed(task),
+            Self::Webseed(task) => {
+                actor.note_webseed_backoff(&task);
+                return actor.fail_webseed(task);
+            }
             Self::Blocklist(reply) => {
                 actor.work.blocklist_updates = actor.work.blocklist_updates.saturating_sub(1);
                 reply
@@ -65,105 +58,6 @@ impl Operation {
             Self::Metainfo(_, reply) | Self::Port(_, reply) => reply,
         };
         let _ = reply.send(Err(error));
-    }
-}
-
-pub(super) struct FetchJob {
-    pub(super) url: String,
-    pub(super) headers: HeaderMap,
-    pub(super) cookies: Vec<CookieEntry>,
-    pub(super) raw_proxy: Option<String>,
-    pub(super) env: EnvMode,
-    pub(super) policy: SsrfPolicy,
-    pub(super) profile: PrivacyProfile,
-    pub(super) bind: BindAddresses,
-    pub(super) ipv6: bool,
-    pub(super) now: i64,
-}
-impl FetchJob {
-    #[cfg(test)]
-    pub(super) async fn run_op(
-        self,
-        pool: &mut DnsProcPool,
-        webseed: Option<&WebseedTask>,
-    ) -> Result<Vec<u8>, EngineError> {
-        let mut transferred = 0;
-        self.run_op_tls(pool, None, ResponseKind::General, webseed, &mut transferred)
-            .await
-    }
-
-    pub(super) async fn run_op_tls(
-        self,
-        pool: &mut DnsProcPool,
-        shared_tls: Option<&SharedTlsConfig>,
-        kind: ResponseKind,
-        webseed: Option<&WebseedTask>,
-        transferred: &mut u64,
-    ) -> Result<Vec<u8>, EngineError> {
-        let mut lazy_tls = LazyTls::default();
-        let mut net = crate::net::telemetry::NetCounters::default();
-        self.run_op_lazy(
-            pool,
-            shared_tls,
-            kind,
-            webseed,
-            transferred,
-            (&mut lazy_tls, &mut net),
-        )
-        .await
-    }
-
-    pub(super) async fn run_op_lazy(
-        self,
-        pool: &mut DnsProcPool,
-        shared_tls: Option<&SharedTlsConfig>,
-        kind: ResponseKind,
-        webseed: Option<&WebseedTask>,
-        transferred: &mut u64,
-        (lazy_tls, net): (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
-    ) -> Result<Vec<u8>, EngineError> {
-        let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
-        let proxied = proxy.is_some();
-        let client = HttpClient {
-            tls: shared_tls,
-            proxy: proxy.as_ref(),
-            policy: &self.policy,
-            bind: Some(self.bind),
-            ipv6_enabled: self.ipv6,
-            timeout: Duration::from_secs(if webseed.is_some() { 30 } else { 20 }),
-        };
-        let out = if let Some(task) = webseed {
-            let ctx = (self.cookies.as_slice(), self.profile, self.now);
-            let lazy = (&self.env, lazy_tls);
-            run_webseed_batch_lazy(&client, pool, task, ctx, lazy, (transferred, net))
-                .await
-                .map(|(b, c)| {
-                    *transferred = c;
-                    b
-                })
-                .map_err(|e| {
-                    *transferred = e.transferred;
-                    e.error
-                })
-        } else {
-            let opts = FetchOptions {
-                url: &self.url,
-                headers: self.headers,
-                range: None,
-                cookies: &self.cookies,
-                profile: self.profile,
-                now_unix: self.now,
-            };
-            match fetch_kind_lazy(&client, pool, opts, kind, &self.env, lazy_tls).await {
-                Ok(r) if r.status() == StatusCode::OK => Ok(r.into_body().into_vec()),
-                Ok(r) => Err(io::Error::other(r.status().to_string()).into()),
-                Err(error) => Err(error),
-            }
-        };
-        if proxied {
-            net.proxy(out.is_ok());
-        }
-        out
     }
 }
 
@@ -248,7 +142,11 @@ impl SessionActor {
         }
         let mut job = match reserved.and_then(|()| self.fetch_job(url, headers, family)) {
             Ok(job) => job,
-            Err(error) => return operation.reject(error, self),
+            Err(error) => {
+                let ann = &mut self.network.discovery.announcer;
+                ann.net_counters().ssrf_watch(&error);
+                return operation.reject(error, self);
+            }
         };
         if matches!(operation, Operation::GlobalIp(..)) {
             job.cookies.clear();
@@ -258,6 +156,29 @@ impl SessionActor {
         }
         self.work.http_queue.push_back(HttpWork { operation, job });
         self.pump_http();
+    }
+
+    pub(in crate::session::actor) fn fail_webseed(&mut self, task: WebseedTask) {
+        let (ms, now) = (
+            i64::try_from(self.now_utp()).unwrap_or(i64::MAX),
+            std::time::Instant::now(),
+        );
+        self.work.webseeds.finish_reserved_task(
+            &task,
+            false,
+            Some(0),
+            &mut self.inbox.state.bandwidth,
+            ms,
+            now,
+        );
+    }
+
+    pub(super) fn cancel_webseed(&mut self, task: WebseedTask) {
+        let ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
+        let bw = &mut self.inbox.state.bandwidth;
+        self.work
+            .webseeds
+            .cancel_task(&task, bw, ms, std::time::Instant::now());
     }
 
     pub(super) fn defer_tracker(&mut self, job: super::actor_discovery::TrackerJob) {
@@ -270,6 +191,17 @@ impl SessionActor {
         }
     }
 
+    /// Counts a webseed backoff only when the scheduler will actually apply one.
+    pub(super) fn note_webseed_backoff_if(&mut self, task: &WebseedTask, failed: bool) {
+        if failed && self.work.webseeds.backoff_pending(task) {
+            self.network.discovery.announcer.note_webseed_backoff();
+        }
+    }
+
+    pub(super) fn note_webseed_backoff(&mut self, task: &WebseedTask) {
+        self.note_webseed_backoff_if(task, true);
+    }
+
     pub(in crate::session::actor) fn apply_http_result(
         &mut self,
         op: Operation,
@@ -278,6 +210,8 @@ impl SessionActor {
         let ann = &mut self.network.discovery.announcer;
         ann.note_http(matches!(op, Operation::Webseed(_)), &res);
         if let Operation::Webseed(mut task) = op {
+            ann.note_webseed_bytes(task.transferred);
+            self.note_webseed_backoff_if(&task, res.is_err());
             task.now_unix = Some(self.inbox.seams.clock.now_unix());
             return self.finish_webseed(task, res);
         }
@@ -297,3 +231,7 @@ impl SessionActor {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "actor_fetch_tests.rs"]
+mod tests;

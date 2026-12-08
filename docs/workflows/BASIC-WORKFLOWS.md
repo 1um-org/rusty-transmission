@@ -114,13 +114,27 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
 ### 1.8 Telemetry Export (Schema v1, Zero-PII, Zero `/config` Writes)
 - **CLI export:** `docker exec <container> transmission-daemon --telemetry > telemetry-$(date +%F).json` prints one
   pure JSON document on stdout (exit `0`) over TCP or `unix:` RPC; `TR_AUTH` supplies credentials when
-  `rpc-authentication-required` is set. It reads `settings.json` only and creates no files under `/config`.
+  `rpc-authentication-required` is set. It reads `settings.json` (or the XDG user-dir config) read-only via `cli_settings.rs` and performs zero writes
+  under `/config`.
 - **HTTP export:** `GET {rpc_url}telemetry` (default `/transmission/telemetry`) passes the full RPC gate: Basic Auth
   (`401`), IP whitelist (`403`), Host whitelist (`421`), `409` CSRF (`X-Transmission-Session-Id`), and ABF lockout;
-  success is `200 application/json`.
+  success is `200 application/json`. Every telemetry response (`200`, `401`, `403`, `409`, `421`, `405`, `503`)
+  carries `Cache-Control: no-store`. Over TCP the Host whitelist is enforced on telemetry **even when Basic Auth
+  succeeds** (`421`), unlike `POST rpc` where valid Basic Auth skips it (upstream parity); Unix sockets bypass
+  TCP Host/IP checks as for RPC.
 - **Schema v1:** `meta.schema_version == 1` with `meta`, `process`, `reactor_disk`, `transport`, `swarm`, `discovery`,
   `network_privacy`, and `rpc` sections; every leaf is a `u64`, an array of `u64`, or `meta.privacy_profile`. No
   torrent names, info-hashes, paths, peer addresses, or credentials are exported.
+- **Array indices:**
+  - `process.rss_kib_24h[24]`: slot `(unix_s / 3600) % 24`; current slot from `meta.captured_unix_s`.
+  - `reactor_disk.disk_jobs_by_kind[6]`: `Read`, `Verify`, `DurableWrite`, `Io`; slots 4-5 reserved (`0`).
+  - `reactor_disk.io_faults_by_kind[4]`: `Read`, `Write`, `Verify`, `Layout`.
+  - `*_ms_buckets[6]`: `<=1ms`, `<=5ms`, `<=25ms`, `<=100ms`, `<=500ms`, `>500ms`.
+  - `network_privacy.ssrf_blocks_by_reason[8]`: `LocalRpc`, `RestrictedProxyHost`, `RedirectLimit`,
+    `HttpsDowngrade`, `Nat64Local`, `PrivateAddress`, `NonRoutable`, reserved (`0`).
+  - `discovery.portmap_natpmp_{ok,err}`: records NAT-PMP attempts and PCP fallback attempts.
+  - `rpc.by_method[24]`: order of `tr_codec::rpc_types::METHODS` (`free_space` first, `torrent_rename_path` last).
+  - `rpc.http_status[10]`: `200`, `204`, `301`, `401`, `403`, `404`, `405`, `409`, `421`, other.
 - **Containers:** works unchanged in `compose.yaml` and in the `read_only` `compose.vpn.yaml` (nothing is written).
 
 ---

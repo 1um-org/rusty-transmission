@@ -4,27 +4,28 @@ use std::io::{self, ErrorKind};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
-use bytes::Bytes;
-use http::header::{ACCEPT, HOST, USER_AGENT};
-use http::{HeaderMap, HeaderValue, Request, Response};
-use http_body_util::Empty;
+use http::{HeaderMap, Response};
 use tr_codec::BoundedBody;
 
-use super::bind::{BindAddresses, connect_tcp};
-use super::dns::resolve;
+use super::bind::BindAddresses;
+use super::dns::resolve_counting;
 #[cfg(test)]
 pub(super) use super::http_body::append_body;
 pub(super) use super::http_body::is_redirect;
-use super::http_body::{collect_response, invalid_data};
 use super::http_caps::ResponseKind;
-use super::http_pool::Live;
 pub(super) use super::http_pool::Transport;
 use super::proxy::{ProxyConfig, ProxyScheme};
-use super::ssrf::{AllowedUrl, SsrfPolicy, sanitize_fetch_headers};
+use super::ssrf::{AllowedUrl, SsrfPolicy};
+use super::telemetry::NetCounters;
 use super::tls::SharedTlsConfig;
 use super::{FamilyPolicy, IpFamily};
 use crate::error::EngineError;
 use crate::spawner::DnsProcPool;
+
+#[path = "http_client_wire.rs"]
+mod http_client_wire;
+use http_client_wire::exchange;
+pub(super) use http_client_wire::{build_request, connect_any};
 
 pub const USER_AGENT_VALUE: &str = "Transmission/4.1.4";
 
@@ -124,9 +125,23 @@ impl HttpClient<'_> {
         redirected: bool,
         kind: ResponseKind,
     ) -> Result<Response<BoundedBody>, EngineError> {
+        let net = &mut NetCounters::default();
+        self.get_kind_counted(pool, url, headers, (redirected, kind), net)
+            .await
+    }
+
+    /// Like `get_kind`, recording DNS and proxy-connect outcomes into `net`.
+    pub async fn get_kind_counted(
+        &self,
+        pool: &mut DnsProcPool,
+        url: &AllowedUrl,
+        headers: HeaderMap,
+        (redirected, kind): (bool, ResponseKind),
+        net: &mut NetCounters,
+    ) -> Result<Response<BoundedBody>, EngineError> {
         tokio::time::timeout(self.timeout, async {
             let request = build_request(url, headers, redirected)?;
-            let stream = self.connect(pool, url, redirected).await?;
+            let stream = self.connect(pool, url, redirected, net).await?;
             exchange(stream, request, kind).await
         })
         .await
@@ -138,6 +153,7 @@ impl HttpClient<'_> {
         pool: &mut DnsProcPool,
         url: &AllowedUrl,
         redirected: bool,
+        net: &mut NetCounters,
     ) -> Result<Transport, EngineError> {
         let target = url.as_url();
         let literal = url.literal_socket_addr();
@@ -159,10 +175,10 @@ impl HttpClient<'_> {
             .as_deref()
             .unwrap_or(&target.host_wo_brackets);
         let stream = if let Some(proxy) = self.proxy {
-            self.connect_via_proxy(pool, proxy, host, target.port)
+            self.connect_via_proxy(pool, proxy, (host, target.port), net)
                 .await?
         } else {
-            let addresses = self.direct_addresses(pool, url, redirected).await?;
+            let addresses = self.direct_addresses(pool, url, redirected, net).await?;
             Box::new(connect_any(addresses, self.bind).await?) as Transport
         };
         if https {
@@ -177,11 +193,15 @@ impl HttpClient<'_> {
         pool: &mut DnsProcPool,
         url: &AllowedUrl,
         redirected: bool,
+        net: &mut NetCounters,
     ) -> Result<Vec<SocketAddr>, EngineError> {
         let v6 = self.allows_family(IpFamily::V6);
         let addresses = match url.literal_socket_addr() {
             Some(address) => vec![address],
-            None => resolve(pool, &url.as_url().host_wo_brackets, url.as_url().port, v6).await?,
+            None => {
+                let (host, port) = (&url.as_url().host_wo_brackets, url.as_url().port);
+                resolve_counting(pool, host, port, v6, net).await?
+            }
         };
         let (mut denied, mut permitted) = (None, Vec::new());
         for address in addresses {
@@ -205,22 +225,23 @@ impl HttpClient<'_> {
         &self,
         pool: &mut DnsProcPool,
         proxy: &ProxyConfig,
-        host: &str,
-        port: u16,
+        (host, port): (&str, u16),
+        net: &mut NetCounters,
     ) -> Result<Transport, EngineError> {
         let (family, v6) = (self.family_policy(), self.allows_family(IpFamily::V6));
         // The configured proxy is operator-chosen: no SSRF check on its own address.
-        let addresses = resolve(pool, proxy.host(), proxy.port(), v6).await?;
+        let addresses = resolve_counting(pool, proxy.host(), proxy.port(), v6, net).await?;
         let mut last = None;
         for address in addresses {
             if let Err(error) = self.require_addr_family(address) {
                 last = Some(error);
                 continue;
             }
-            match proxy
+            let attempt = proxy
                 .connect_and_handshake(address, family, self.bind, self.tls, host, port)
-                .await
-            {
+                .await;
+            net.proxy(attempt.is_ok());
+            match attempt {
                 Ok(stream) => return Ok(Box::new(stream)),
                 Err(error) => last = Some(error),
             }
@@ -235,58 +256,6 @@ impl HttpClient<'_> {
     }
 }
 
-/// Tries each address in resolver order; the last error is returned only if all fail.
-pub(super) async fn connect_any(
-    addresses: Vec<SocketAddr>,
-    bind: Option<BindAddresses>,
-) -> Result<tokio::net::TcpStream, EngineError> {
-    let mut last = None;
-    for address in addresses {
-        match connect_tcp(address, bind).await {
-            Ok(stream) => return Ok(stream),
-            Err(error) => last = Some(error),
-        }
-    }
-    Err(last.unwrap_or_else(|| io::Error::new(ErrorKind::NotFound, "no HTTP address").into()))
-}
-
-pub(super) fn build_request(
-    url: &AllowedUrl,
-    mut headers: HeaderMap,
-    redirected: bool,
-) -> Result<Request<Empty<Bytes>>, EngineError> {
-    let url = url.as_url();
-    let mut resource = if url.path.is_empty() {
-        "/".to_owned()
-    } else {
-        url.path.clone()
-    };
-    if !url.query.is_empty() {
-        resource.push('?');
-        resource.push_str(&url.query);
-    }
-    sanitize_fetch_headers(&mut headers, redirected);
-    headers.insert(HOST, url.authority.parse().map_err(invalid_data)?);
-    if !headers.contains_key(USER_AGENT) {
-        headers.insert(USER_AGENT, HeaderValue::from_static(USER_AGENT_VALUE));
-    }
-    if !headers.contains_key(ACCEPT) {
-        headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
-    }
-    let mut request = Request::get(resource)
-        .body(Empty::new())
-        .map_err(invalid_data)?;
-    *request.headers_mut() = headers;
-    Ok(request)
-}
-
-async fn exchange(
-    stream: Transport,
-    request: Request<Empty<Bytes>>,
-    kind: ResponseKind,
-) -> Result<Response<BoundedBody>, EngineError> {
-    Live::open(stream)
-        .await?
-        .request(request, |response| collect_response(response, kind))
-        .await
-}
+#[cfg(test)]
+#[path = "http_client_counters_tests.rs"]
+mod counters_tests;

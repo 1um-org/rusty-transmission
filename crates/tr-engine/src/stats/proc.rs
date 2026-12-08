@@ -1,3 +1,5 @@
+use std::io::Read;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct ProcSample {
     pub rss_kib: u64,
@@ -49,13 +51,27 @@ pub(crate) fn parse_limits(text: &str) -> u64 {
         .unwrap_or(0)
 }
 
+/// Upper bound on bytes read from any single `/proc/self` file.
+const PROC_READ_CAP: u64 = 64 * 1024;
+
+/// Reads at most `cap` bytes of `name` as lossy UTF-8; missing or unreadable files yield "".
+pub(crate) fn read_capped(name: &str, cap: u64) -> String {
+    let mut buf = Vec::new();
+    let read = std::fs::File::open(name).and_then(|f| f.take(cap).read_to_end(&mut buf));
+    read.map_or_else(
+        |_| String::new(),
+        |_| String::from_utf8_lossy(&buf).into_owned(),
+    )
+}
+
 /// Reads `/proc/self`; on platforms without procfs every read is empty and yields zeros.
 pub fn sample_proc_self() -> ProcSample {
-    let read = |name: &str| std::fs::read_to_string(name).unwrap_or_default();
+    let read = |name: &str| read_capped(name, PROC_READ_CAP);
     let (rss_kib, threads_now) = parse_status(&read("/proc/self/status"));
     let (cpu_user_ticks, cpu_sys_ticks) = parse_stat(&read("/proc/self/stat"));
     let fds_now = std::fs::read_dir("/proc/self/fd")
-        .map(|dir| u64::try_from(dir.count()).unwrap_or(u64::MAX))
+        // The directory handle opened by `read_dir` is itself listed; exclude it.
+        .map(|dir| u64::try_from(dir.count().saturating_sub(1)).unwrap_or(u64::MAX))
         .unwrap_or(0);
     ProcSample {
         rss_kib,
@@ -95,6 +111,18 @@ mod tests {
         assert_eq!(parse_limits(a), 1024);
         assert_eq!(parse_limits(b), u64::MAX);
         assert_eq!(parse_limits(""), 0);
+    }
+
+    #[test]
+    fn read_capped_bounds_and_tolerates_missing() -> Result<(), std::io::Error> {
+        let path = std::env::temp_dir().join(format!("tr-proc-cap-{}", std::process::id()));
+        std::fs::write(&path, vec![b'a'; 200_000])?;
+        let name = path.to_string_lossy().into_owned();
+        assert_eq!(read_capped(&name, PROC_READ_CAP).len(), 64 * 1024);
+        assert_eq!(read_capped(&name, 10).len(), 10);
+        std::fs::remove_file(&path)?;
+        assert_eq!(read_capped(&name, PROC_READ_CAP), "");
+        Ok(())
     }
 
     #[test]

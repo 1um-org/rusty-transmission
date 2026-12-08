@@ -194,30 +194,72 @@ pub fn extract_pex_peers(
     policy: FamilyPolicy,
     blocklist: &Blocklist,
 ) -> Vec<PexPeerInfo> {
-    let mut out = Vec::new();
-    for p in pex.added.iter().take(MAX_PEX_PEER_COUNT) {
-        let sa = SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port);
-        if let Ok(addr) = PeerAddr::new(sa)
-            && !blocklist.is_blocked(sa.ip())
-        {
-            out.push(PexPeerInfo {
-                addr,
-                flags: p.flags,
-            });
+    extract_pex_peers_counted(pex, policy, blocklist).0
+}
+
+/// Like `extract_pex_peers`, also returning how many valid peers the blocklist refused.
+pub fn extract_pex_peers_counted(
+    pex: &UtPex,
+    policy: FamilyPolicy,
+    blocklist: &Blocklist,
+) -> (Vec<PexPeerInfo>, u64) {
+    let (mut out, mut blocked) = (Vec::new(), 0u64);
+    let v6_cap = if policy.allows(IpFamily::V6) {
+        MAX_PEX_PEER_COUNT
+    } else {
+        0
+    };
+    let v4 = pex.added.iter().take(MAX_PEX_PEER_COUNT);
+    let v4 = v4.map(|p| {
+        (
+            SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port),
+            p.flags,
+        )
+    });
+    let v6 = pex.added6.iter().take(v6_cap);
+    let v6 = v6.map(|p| {
+        (
+            SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port),
+            p.flags,
+        )
+    });
+    for (sa, flags) in v4.chain(v6) {
+        let Ok(addr) = PeerAddr::new(sa) else {
+            continue;
+        };
+        if blocklist.is_blocked(sa.ip()) {
+            blocked = blocked.saturating_add(1);
+        } else {
+            out.push(PexPeerInfo { addr, flags });
         }
     }
-    if policy.allows(IpFamily::V6) {
-        for p in pex.added6.iter().take(MAX_PEX_PEER_COUNT) {
-            let sa = SocketAddr::new(IpAddr::from(p.addr.ip), p.addr.port);
-            if let Ok(addr) = PeerAddr::new(sa)
-                && !blocklist.is_blocked(sa.ip())
-            {
-                out.push(PexPeerInfo {
-                    addr,
-                    flags: p.flags,
-                });
-            }
-        }
+    (out, blocked)
+}
+
+#[cfg(test)]
+mod counted_tests {
+    use super::*;
+    use tr_codec::ip::SocketAddr4;
+    use tr_codec::wire::pex::PexPeer;
+
+    #[test]
+    fn blocklisted_peers_are_counted_not_returned() -> Result<(), EngineError> {
+        let mut blocklist = Blocklist::new(true);
+        blocklist.reload(b"bad:1.2.3.0-1.2.3.255\n")?;
+        let peer = |ip: [u8; 4]| PexPeer {
+            addr: SocketAddr4 { ip, port: 6881 },
+            flags: 0,
+        };
+        let pex = UtPex {
+            added: vec![peer([1, 2, 3, 4]), peer([9, 9, 9, 9]), peer([1, 2, 3, 5])],
+            ..UtPex::default()
+        };
+        let (peers, blocked) = extract_pex_peers_counted(&pex, FamilyPolicy::default(), &blocklist);
+        assert_eq!((peers.len(), blocked), (1, 2));
+        assert_eq!(
+            extract_pex_peers(&pex, FamilyPolicy::default(), &blocklist).len(),
+            1
+        );
+        Ok(())
     }
-    out
 }

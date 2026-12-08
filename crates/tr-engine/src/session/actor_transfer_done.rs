@@ -6,7 +6,6 @@ use crate::error::EngineError;
 use crate::session::actor::actor_verify::post::{verified_completeness, will_be_complete};
 use crate::session::cmd_torrent::CompleteMove;
 use crate::session::io_faults::IoFault;
-use crate::session::on_io::submit_hook_outcome;
 use crate::session::scripts::{CheckedPiece, ScriptEvent};
 use crate::torrent::TorrentId;
 use crate::torrent::completion::{
@@ -32,6 +31,7 @@ impl SessionActor {
     pub(in crate::session) fn finish_wire_disk(&mut self, done: WireDiskDone) {
         self.work.wire_disk_active = self.work.wire_disk_active.saturating_sub(1);
         let mut worker = done.worker;
+        self.note_checkin(done.open_at_checkout, Some(worker.files_mut()));
         worker.sync_fd_epoch(self.work.fd_epoch);
         if self.work.disk_workers.is_empty() {
             self.work.disk_workers.push(worker);
@@ -85,7 +85,7 @@ impl SessionActor {
             if self.work.pool_throttled
                 && self.inbox.state.blocks.used_bytes() < self.wire_pool_ceiling()
             {
-                self.work.pool_throttled = false;
+                self.set_pool_throttled(false);
                 self.refill_idle_peers();
             }
         }
@@ -215,22 +215,8 @@ impl SessionActor {
                 .announcer
                 .queue_event(hash, AnnounceEvent::Completed, now);
         }
-        if move_to.is_none()
-            && run_hook
-            && let (Some(dns), Some(e)) = (
-                self.work.dns.as_mut(),
-                self.inbox.state.torrents.torrents.get(&id),
-            )
-            && let Ok(Some(rx)) = submit_hook_outcome(
-                dns,
-                &self.inbox.config,
-                &self.inbox.seams,
-                ScriptEvent::Done,
-                e,
-                Path::new(&dir),
-            )
-        {
-            self.watch_hook(rx);
+        if move_to.is_none() && run_hook {
+            self.run_hook_event(id, ScriptEvent::Done, Path::new(&dir));
         }
         if save_resume {
             if let Some(e) = self.inbox.state.torrents.torrents.get_mut(&id) {
@@ -255,7 +241,6 @@ impl SessionActor {
         error: &EngineError,
     ) {
         let now = self.inbox.seams.clock.now_unix();
-        self.count_fault(fault);
         self.work.pending_pieces.remove(&id);
         let state = &mut self.inbox.state;
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();

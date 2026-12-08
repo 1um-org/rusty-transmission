@@ -45,6 +45,8 @@ pub enum Mode {
     Help,
     Version,
     DumpSettings,
+    Healthcheck,
+    Telemetry,
 }
 
 #[derive(Clone, Default)]
@@ -66,6 +68,15 @@ enum Edit {
     Utp(bool),
 }
 
+/// Probe modes live outside the upstream option table so `--help` stays at parity.
+fn probe_mode(arg: &str) -> Option<Mode> {
+    match arg {
+        "--healthcheck" => Some(Mode::Healthcheck),
+        "--telemetry" => Some(Mode::Telemetry),
+        _ => None,
+    }
+}
+
 impl Cli {
     pub fn parse(args: impl IntoIterator<Item = impl AsRef<str>>) -> Result<Self, CliError> {
         let args: Vec<_> = args.into_iter().collect();
@@ -79,14 +90,22 @@ impl Cli {
             });
         }
         let mut this = Self::default();
+        let mut probe: Option<Mode> = None;
         let mut args = args.iter().map(AsRef::as_ref).peekable();
         while let Some(arg) = args.next() {
+            if let Some(mode) = probe_mode(arg) {
+                if probe.is_some_and(|prior| prior != mode) {
+                    return Err(CliError::Unexpected("--telemetry".into()));
+                }
+                probe = Some(mode);
+                continue;
+            }
             let (flag, attached) =
                 find_flag(arg).ok_or_else(|| CliError::Unexpected(arg.to_owned()))?;
             let arg = match (attached, flag.requires_arg(), flag.permits_bool()) {
                 (Some(arg), _, _) => arg,
                 (None, true, _) => args
-                    .next_if(|arg| find_flag(arg).is_none())
+                    .next_if(|arg| find_flag(arg).is_none() && probe_mode(arg).is_none())
                     .ok_or(CliError::Missing(flag.1))?,
                 (None, _, true) => args
                     .next_if(|arg| matches!(*arg, "true" | "false"))
@@ -97,6 +116,11 @@ impl Cli {
             if this.mode == Mode::Version {
                 break;
             }
+        }
+        if let Some(mode) = probe
+            && matches!(this.mode, Mode::Run | Mode::DumpSettings)
+        {
+            this.mode = mode;
         }
         Ok(this)
     }

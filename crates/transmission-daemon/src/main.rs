@@ -31,34 +31,13 @@ fn run() -> Result<(), DaemonError> {
             .map_err(CliError::from)?;
         return transmission_daemon::entrypoint::run(args).map(|never| match never {});
     }
-    let mut args = args
+    let args = args
         .map(|arg| {
             arg.into_string()
                 .map_err(|_| CliError::Message("argument is not UTF-8".into()))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let env = EnvMode::Process;
-    let health = args.iter().position(|arg| arg == "--healthcheck");
-    let telemetry = args.iter().position(|arg| arg == "--telemetry");
-    if let Some(position) = health.or(telemetry) {
-        if health.is_some() && telemetry.is_some() {
-            return Err(CliError::Unexpected("--telemetry".into()).into());
-        }
-        args.remove(position);
-        let cli = Cli::parse(args)?;
-        let directory = probe_config_dir(&cli, &env);
-        if telemetry.is_some() {
-            let json = run_telemetry(&directory, &cli, &env).map_err(|err| match err {
-                DaemonError::HealthcheckFailed(msg) => {
-                    DaemonError::Cli(CliError::Message(format!("telemetry failed: {msg}")))
-                }
-                other => other,
-            })?;
-            writeln!(io::stdout().lock(), "{json}").map_err(CliError::from)?;
-            return Ok(());
-        }
-        return run_healthcheck(&directory, &cli, &env);
-    }
 
     let cli = Cli::parse(&args)?;
     match cli.mode {
@@ -70,6 +49,17 @@ fn run() -> Result<(), DaemonError> {
                 Some((key.into_string().ok()?, value.into_string().ok()?))
             });
             let json = cli.dump_settings(&env, vars)?;
+            writeln!(io::stdout().lock(), "{json}").map_err(CliError::from)?;
+        }
+        Mode::Healthcheck => return run_healthcheck(&probe_config_dir(&cli, &env), &cli, &env),
+        Mode::Telemetry => {
+            let directory = probe_config_dir(&cli, &env);
+            let json = run_telemetry(&directory, &cli, &env).map_err(|err| match err {
+                DaemonError::HealthcheckFailed(msg) => {
+                    DaemonError::Cli(CliError::Message(format!("telemetry failed: {msg}")))
+                }
+                other => other,
+            })?;
             writeln!(io::stdout().lock(), "{json}").map_err(CliError::from)?;
         }
         Mode::Run => return DaemonApp::run(cli),

@@ -1,5 +1,6 @@
 //! URL, direct endpoint, and redirect policy for outbound HTTP requests.
 
+use super::telemetry::SsrfBlockReason;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use http::HeaderMap;
@@ -156,7 +157,7 @@ impl SsrfPolicy {
         let name = raw.trim_end_matches('.').to_ascii_lowercase();
         let is_local = host_matches(&name, LOCAL_EXACT, LOCAL_SFX);
         if is_local && port == self.rpc_port {
-            return Err(blocked("fetch targets the local RPC service"));
+            return Err(blocked(SsrfBlockReason::LocalRpc));
         }
         if name.is_empty()
             || name.parse::<IpAddr>().is_ok()
@@ -164,7 +165,7 @@ impl SsrfPolicy {
             || (!self.allow_private && is_local)
             || is_inet_aton_ipv4(&name)
         {
-            return Err(blocked("proxy fetch targets a restricted host"));
+            return Err(blocked(SsrfBlockReason::RestrictedProxyHost));
         }
         Ok(())
     }
@@ -177,10 +178,10 @@ impl SsrfPolicy {
         redirects_followed: usize,
     ) -> Result<(), EngineError> {
         if redirects_followed >= MAX_REDIRECTS {
-            return Err(blocked("redirect limit exceeded"));
+            return Err(blocked(SsrfBlockReason::RedirectLimit));
         }
         if from.0.scheme == "https" && to.0.scheme == "http" && !self.origin_allowed(to) {
-            return Err(blocked("HTTPS redirect would downgrade to HTTP"));
+            return Err(blocked(SsrfBlockReason::HttpsDowngrade));
         }
         Ok(())
     }
@@ -211,11 +212,11 @@ impl SsrfPolicy {
                 [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => v4_from(hi, lo)?,
                 [0x0064, 0xff9b, 0x0001, s3, s4, s5, hi, lo] => {
                     if [s3, s4, s5] != [0; 3] {
-                        return Err(blocked("fetch targets an unsupported local NAT64 prefix"));
+                        return Err(blocked(SsrfBlockReason::Nat64Local));
                     }
                     v4_from(hi, lo)?;
                     if !self.allow_private && !ok {
-                        return Err(blocked("fetch targets a private address"));
+                        return Err(blocked(SsrfBlockReason::PrivateAddress));
                     }
                 }
                 [0, 0, 0, 0, 0, 0, hi, lo] if !(hi == 0 && lo <= 1) => v4_from(hi, lo)?,
@@ -223,7 +224,7 @@ impl SsrfPolicy {
             }
         }
         if (ip.is_loopback() || ip.is_unspecified()) && port == Some(self.rpc_port) {
-            return Err(blocked("fetch targets the local RPC service"));
+            return Err(blocked(SsrfBlockReason::LocalRpc));
         }
         let codec_ip = match ip {
             IpAddr::V4(address) => CodecIp::V4(address.octets()),
@@ -231,11 +232,10 @@ impl SsrfPolicy {
         };
         let in_list = |nets: &[IpCidr]| nets.iter().any(|net| net.contains(codec_ip));
         if ip.is_unspecified() || in_list(&LOCAL_NETWORKS) {
-            let msg = "fetch targets a non-routable local or multicast address";
-            return Err(blocked(msg));
+            return Err(blocked(SsrfBlockReason::NonRoutable));
         }
         if !self.allow_private && !ok && (ip.is_loopback() || in_list(&PRIVATE_NETWORKS)) {
-            return Err(blocked("fetch targets a private address"));
+            return Err(blocked(SsrfBlockReason::PrivateAddress));
         }
         Ok(())
     }
@@ -284,8 +284,8 @@ pub fn sanitize_fetch_headers(headers: &mut HeaderMap, redirected: bool) {
     }
 }
 
-fn blocked(reason: &str) -> EngineError {
-    EngineError::PrivacyBlocked(reason.into())
+fn blocked(reason: SsrfBlockReason) -> EngineError {
+    reason.into_error()
 }
 
 fn invalid_url(msg: impl Into<String>) -> EngineError {

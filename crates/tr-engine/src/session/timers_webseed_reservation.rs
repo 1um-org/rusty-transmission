@@ -30,6 +30,16 @@ impl WebseedState {
         );
     }
 
+    /// True while `task` holds a live seed ticket, so a failed finish applies the seed's backoff.
+    pub(crate) fn backoff_pending(&self, task: &WebseedTask) -> bool {
+        let pending = self.pending.iter().find(|p| p.task_id == task.task_id);
+        pending.is_some_and(|p| {
+            self.entries.get(&p.torrent).is_some_and(|entry| {
+                entry.generation == p.seed_gen && entry.seeds.get(p.url_idx).is_some()
+            })
+        })
+    }
+
     pub(crate) fn cancel_task(
         &mut self,
         task: &WebseedTask,
@@ -200,7 +210,9 @@ mod tests {
         ws.refresh(&torrents, &mut candidates);
         ws.cancel_task(&task2, &mut bw, 1_000, now);
         assert!(!ws.in_flight.is_empty());
+        assert!(ws.backoff_pending(&task1));
         ws.finish_reserved_task(&task1, false, Some(0), &mut bw, 1_000, now);
+        assert!(!ws.backoff_pending(&task1));
         assert!(ws.in_flight.is_empty());
         assert!(ws.pending.is_empty());
         assert_eq!(ws.sending_to(id), 0);

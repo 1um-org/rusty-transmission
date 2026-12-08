@@ -6,7 +6,7 @@ use crate::bandwidth::{Direction, PeerKey};
 use crate::discovery::blocklist::Blocklist;
 use crate::disk::{ConfinedDir, cache::BlockCache};
 use crate::error::TorrentError;
-use crate::peer::pex::extract_pex_peers;
+use crate::peer::pex::extract_pex_peers_counted;
 use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
 use crate::peer::wire::piece_io::PieceStatus;
 use crate::peer::wire::{WireEvent, WireOptions};
@@ -110,7 +110,7 @@ impl PeerBook {
                     return Ok(PeerAction::Ignored);
                 }
                 let len = bytes.len() as u64;
-                let received = peer.pieces.receive_cached(
+                let (received, pc) = peer.pieces.receive_cached_counted(
                     storage.cache,
                     control.pool,
                     torrent.id,
@@ -118,8 +118,10 @@ impl PeerBook {
                     offset,
                     bytes,
                 );
-                let mut pc = peer.pieces.take_counts();
-                pc.block_bytes = 0;
+                let pc = crate::peer::wire::piece_io::PieceCounts {
+                    block_bytes: 0,
+                    ..pc
+                };
                 control.manager.telemetry_mut().absorb_pieces(pc);
                 let status = received?;
                 let PieceStatus::Written(block) = status else {
@@ -161,20 +163,17 @@ impl PeerBook {
             WireEvent::PeerExchange(pex) => {
                 if !private && options.pex_enabled {
                     let mut added = 0u64;
-                    for c in extract_pex_peers(&pex, control.manager.family_policy, input.blocklist)
-                    {
-                        if control
-                            .manager
-                            .add_candidate(
-                                peer.connection.torrent,
-                                c.addr.socket_addr(),
-                                PeerSource::Pex,
-                                input.blocklist,
-                            )
-                            .is_ok()
-                        {
-                            added += 1;
-                        }
+                    let policy = control.manager.family_policy;
+                    let (found, blocked) = extract_pex_peers_counted(&pex, policy, input.blocklist);
+                    control.manager.telemetry_mut().note_blocklist_hits(blocked);
+                    for c in found {
+                        let new = control.manager.add_candidate(
+                            peer.connection.torrent,
+                            c.addr.socket_addr(),
+                            PeerSource::Pex,
+                            input.blocklist,
+                        );
+                        added = added.saturating_add(u64::from(matches!(new, Ok(true))));
                     }
                     self.pex_peers = self.pex_peers.saturating_add(added);
                 }

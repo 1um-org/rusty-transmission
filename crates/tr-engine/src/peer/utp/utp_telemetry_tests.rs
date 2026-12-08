@@ -1,5 +1,9 @@
 use crate::net::FamilyPolicy;
 use crate::net::udp_mux::UdpTx;
+use crate::peer::utp::pkt::{Packet, PacketKind};
+use crate::peer::utp::reorder::{Insert, ReceiveQueue};
+use crate::peer::utp::send_queue::SendQueue;
+use crate::peer::utp::utp_tests::{frame, header};
 use crate::peer::utp::{Mux, UtpMux, UtpTelemetry};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
@@ -39,4 +43,60 @@ fn merge_sums_every_counter() {
     assert_eq!(total.malformed_closes, 14);
     assert_eq!(total.rto + total.fast_resend + total.mtu_probes, 12);
     assert_eq!(total.sack + total.burst_cap_hits + total.rx_drops, 30);
+}
+
+#[test]
+fn per_connection_state_holds_no_telemetry() {
+    use std::collections::VecDeque;
+    use std::mem::size_of;
+    let queues = 2 * size_of::<VecDeque<u8>>() + 2 * size_of::<usize>() + 8;
+    assert!(size_of::<SendQueue>() <= queues);
+    let (tx, _output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(1));
+    for port in 7000..7040 {
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        assert!(mux.connect(peer, 0).is_ok());
+    }
+    assert_eq!(mux.connection_count(), 40);
+    assert!(mux.take_telemetry() == UtpTelemetry::default());
+}
+
+#[test]
+fn remote_reset_is_not_a_malformed_close() -> TestResult {
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(9));
+    mux.connect(B, 0)?;
+    let syn = output.try_recv()?;
+    let wire = Packet::decode(&syn.payload)?.header;
+    let reset = frame(
+        header(PacketKind::Reset, wire.connection_id.wrapping_add(1), 0, 0),
+        &[],
+    )?;
+    assert!(mux.handle_packet(B, &reset, 1));
+    assert_eq!(mux.connection_count(), 0);
+    assert_eq!(mux.take_telemetry().malformed_closes, 0);
+    Ok(())
+}
+
+#[test]
+fn duplicates_are_benign_but_overflow_is_a_drop() {
+    let mut rx = ReceiveQueue::new(10);
+    assert_eq!(rx.insert(10, b"a", false, 1024), Insert::Accepted);
+    assert_eq!(rx.insert(10, b"a", false, 1024), Insert::Duplicate);
+    assert_eq!(rx.insert(5, b"a", false, 1024), Insert::Duplicate);
+    assert_eq!(rx.insert(12, b"a", false, 1024), Insert::Accepted);
+    assert_eq!(rx.insert(12, b"a", false, 1024), Insert::Duplicate);
+    assert_eq!(rx.insert(11, b"abcd", false, 2), Insert::Dropped);
+    assert_eq!(rx.insert(11 + 2000, b"a", false, 1024), Insert::Dropped);
+}
+
+#[test]
+fn failed_udp_send_counts_nothing() -> TestResult {
+    let (tx, output) = UdpTx::channel();
+    drop(output);
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(9));
+    mux.connect(B, 0)?;
+    mux.tick(5000);
+    assert!(mux.take_telemetry() == UtpTelemetry::default());
+    Ok(())
 }

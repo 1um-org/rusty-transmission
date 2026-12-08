@@ -101,7 +101,7 @@ impl SessionActor {
                 }
             }
             EngineCommand::TelemetryJson(rpc, reply) => {
-                let json = self.telemetry_json_live(&rpc).await;
+                let json = self.telemetry_json(&rpc);
                 respond(reply, Ok(json))
             }
             EngineCommand::DrainLog(reply) => respond(reply, Ok(self.log.drain())),

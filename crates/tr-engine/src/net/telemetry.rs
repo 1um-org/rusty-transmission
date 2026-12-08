@@ -3,8 +3,9 @@
 
 use crate::error::EngineError;
 
-/// Closed set of SSRF / privacy block reasons; the discriminant is the counter index.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// Closed set of SSRF block reasons; the discriminant is the counter index. Schema slot 7 is
+/// reserved and never produced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SsrfBlockReason {
     LocalRpc = 0,
     RestrictedProxyHost,
@@ -13,38 +14,48 @@ pub enum SsrfBlockReason {
     Nat64Local,
     PrivateAddress,
     NonRoutable,
-    Other,
 }
 
 impl SsrfBlockReason {
     pub const COUNT: usize = 8;
+    pub const ALL: [Self; 7] = [
+        Self::LocalRpc,
+        Self::RestrictedProxyHost,
+        Self::RedirectLimit,
+        Self::HttpsDowngrade,
+        Self::Nat64Local,
+        Self::PrivateAddress,
+        Self::NonRoutable,
+    ];
 
     pub const fn index(self) -> usize {
         self as usize
     }
 
-    /// Maps a `PrivacyBlocked` error to its reason; other errors are not SSRF blocks.
-    pub fn classify(error: &EngineError) -> Option<Self> {
+    /// The canonical message; the only text `from_error` accepts.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::LocalRpc => "fetch targets the local RPC service",
+            Self::RestrictedProxyHost => "proxy fetch targets a restricted host",
+            Self::RedirectLimit => "redirect limit exceeded",
+            Self::HttpsDowngrade => "HTTPS redirect would downgrade to HTTP",
+            Self::Nat64Local => "fetch targets an unsupported local NAT64 prefix",
+            Self::PrivateAddress => "fetch targets a private address",
+            Self::NonRoutable => "fetch targets a non-routable local or multicast address",
+        }
+    }
+
+    /// The error SSRF decision sites return for this reason.
+    pub fn into_error(self) -> EngineError {
+        EngineError::PrivacyBlocked(self.message().into())
+    }
+
+    /// Exact-match inverse of `into_error`; unrelated `PrivacyBlocked` errors yield `None`.
+    pub fn from_error(error: &EngineError) -> Option<Self> {
         let EngineError::PrivacyBlocked(msg) = error else {
             return None;
         };
-        Some(if msg.contains("local RPC") {
-            Self::LocalRpc
-        } else if msg.contains("restricted host") {
-            Self::RestrictedProxyHost
-        } else if msg.contains("redirect limit") {
-            Self::RedirectLimit
-        } else if msg.contains("downgrade") {
-            Self::HttpsDowngrade
-        } else if msg.contains("NAT64") {
-            Self::Nat64Local
-        } else if msg.contains("private address") {
-            Self::PrivateAddress
-        } else if msg.contains("non-routable") {
-            Self::NonRoutable
-        } else {
-            Self::Other
-        })
+        Self::ALL.into_iter().find(|r| r.message() == msg)
     }
 }
 
@@ -104,8 +115,9 @@ impl NetCounters {
     }
 
     /// Counts `error` if it is an SSRF block.
+    #[inline(never)]
     pub fn ssrf_watch(&mut self, error: &EngineError) {
-        if let Some(reason) = SsrfBlockReason::classify(error) {
+        if let Some(reason) = SsrfBlockReason::from_error(error) {
             self.ssrf_block(reason);
         }
     }
@@ -125,6 +137,7 @@ impl NetCounters {
         std::mem::take(self)
     }
 
+    #[inline(never)]
     pub fn merge(&mut self, other: &Self) {
         let add = |a: &mut u64, b: u64| *a = a.saturating_add(b);
         add(&mut self.dns_hits, other.dns_hits);
@@ -158,24 +171,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classify_covers_all_eight_indices() {
-        let msgs = [
-            "fetch targets the local RPC service",
-            "proxy fetch targets a restricted host",
-            "redirect limit exceeded",
-            "HTTPS redirect would downgrade to HTTP",
-            "fetch targets an unsupported local NAT64 prefix",
-            "fetch targets a private address",
-            "fetch targets a non-routable local or multicast address",
-            "IPv6 is disabled",
-        ];
+    fn from_error_round_trips_and_ignores_other_privacy_blocks() {
         let mut c = NetCounters::default();
-        for msg in msgs {
+        for reason in SsrfBlockReason::ALL {
+            assert_eq!(
+                SsrfBlockReason::from_error(&reason.into_error()),
+                Some(reason)
+            );
+            c.ssrf_watch(&reason.into_error());
+        }
+        for msg in [
+            "IPv6 is disabled",
+            "port testing is disabled",
+            "setting is locked",
+        ] {
             c.ssrf_watch(&EngineError::PrivacyBlocked(msg.into()));
         }
-        assert_eq!(c.ssrf_blocks_by_reason, [1; 8]);
-        assert!(SsrfBlockReason::classify(&EngineError::ConfigCorrupt).is_none());
-        assert_eq!(SsrfBlockReason::Other.index(), 7);
+        assert_eq!(c.ssrf_blocks_by_reason, [1, 1, 1, 1, 1, 1, 1, 0]);
+        assert!(SsrfBlockReason::from_error(&EngineError::ConfigCorrupt).is_none());
     }
 
     #[test]

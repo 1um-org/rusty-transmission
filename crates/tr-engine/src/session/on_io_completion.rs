@@ -7,7 +7,7 @@ use crate::disk::open_files::OpenFiles;
 use crate::error::{EngineError, TorrentError};
 use crate::seams::EngineSeams;
 use crate::session::EngineConfig;
-use crate::session::scripts::{HookResult, ScriptEvent, submit_hook};
+use crate::session::scripts::ScriptEvent;
 use crate::spawner::DnsProcPool;
 use crate::torrent::completion::{self, CompletionIo, PieceCompletion};
 use crate::torrent::state::TorrentEntry;
@@ -92,18 +92,8 @@ pub fn on_piece_completed(
     Ok(result)
 }
 
-pub fn run_done_hook(
-    pool: &mut DnsProcPool,
-    config: &EngineConfig,
-    seams: &EngineSeams,
-    entry: &TorrentEntry,
-    current_dir: &Path,
-) -> Result<Option<HookResult>, EngineError> {
-    submit_hook(pool, config, seams, ScriptEvent::Done, entry, current_dir)
-}
-
-pub(crate) type HookOutcomeRx =
-    tokio::sync::oneshot::Receiver<Result<crate::seams::HookOutcome, EngineError>>;
+/// Outcome of one hook run; present even when the run itself failed (`ran: false`).
+pub(crate) type HookOutcomeRx = tokio::sync::oneshot::Receiver<crate::seams::HookOutcome>;
 
 pub(crate) fn submit_hook_outcome(
     pool: &mut DnsProcPool,
@@ -119,7 +109,10 @@ pub(crate) fn submit_hook_outcome(
     };
     pool.try_submit(move || {
         let (res, out) = job();
-        res.map(|_| out)
+        if let Err(error) = res {
+            log::warn!("hook failed: {error}");
+        }
+        out
     })
     .map(Some)
     .map_err(|error| std::io::Error::new(std::io::ErrorKind::WouldBlock, error).into())

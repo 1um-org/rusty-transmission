@@ -15,7 +15,10 @@ use crate::session::on_peer::PeerControl;
 
 #[path = "actor_peer_catalog.rs"]
 mod actor_peer_catalog;
+#[path = "actor_peer_pre.rs"]
+pub(super) mod actor_peer_pre;
 pub(super) use actor_peer_catalog::torrent_changed;
+use actor_peer_pre::{is_pre_handshake, pre_handshake};
 
 use super::actor_network::HandshakeReady;
 use super::actor_settings::handshake_attempt;
@@ -158,7 +161,7 @@ impl SessionActor {
             return Ok(false);
         };
         let fut = async move {
-            let transport = transport.await.map_err(|e| (e, None))?;
+            let transport = transport.await.map_err(|e| (pre_handshake(e), None))?;
             context
                 .run_planned(transport, attempt, utp, plain_override, expires)
                 .await
@@ -189,7 +192,9 @@ impl SessionActor {
                 ready
             }
             Ok(Err(error)) => {
-                self.tel_aux.mse_counts.record_failure();
+                if !is_pre_handshake(&error) {
+                    self.tel_aux.mse_counts.record_failure();
+                }
                 log::debug!("Peer handshake failed: {error}");
                 return Ok(());
             }

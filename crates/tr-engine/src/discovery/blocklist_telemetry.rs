@@ -2,9 +2,28 @@
 //! the list mutably bump hits through `note_hit`.
 
 use std::fmt;
+use std::net::IpAddr;
 
 use super::blocklist::Blocklist;
 use crate::stats::telemetry::Telemetry;
+
+/// Lets shared filters count hits when the caller holds the list mutably and stay a plain
+/// lookup when it only holds a shared reference.
+pub trait BlockCheck {
+    fn hit(&mut self, ip: IpAddr) -> bool;
+}
+
+impl BlockCheck for &Blocklist {
+    fn hit(&mut self, ip: IpAddr) -> bool {
+        self.is_blocked(ip)
+    }
+}
+
+impl BlockCheck for &mut Blocklist {
+    fn hit(&mut self, ip: IpAddr) -> bool {
+        self.check_hit(ip)
+    }
+}
 
 #[derive(Default, Clone)]
 pub struct BlocklistCounters {
@@ -26,6 +45,15 @@ impl Blocklist {
 
     pub fn note_hit(&mut self) {
         self.counters.hits = self.counters.hits.saturating_add(1);
+    }
+
+    /// `is_blocked` that also counts the match; use wherever a peer is actually refused.
+    pub fn check_hit(&mut self, ip: IpAddr) -> bool {
+        let blocked = self.is_blocked(ip);
+        if blocked {
+            self.note_hit();
+        }
+        blocked
     }
 
     pub fn note_reload(&mut self, ok: bool) {
@@ -73,5 +101,22 @@ mod tests {
         old.drain_telemetry(&mut t);
         assert_eq!(t.discovery.blocklist_hits, 1);
         assert!(!format!("{old:?}").is_empty());
+    }
+
+    #[test]
+    fn check_hit_counts_only_matches_and_shared_checks_stay_silent()
+    -> Result<(), crate::error::EngineError> {
+        let mut list = Blocklist::new(true);
+        list.reload(b"bad:1.2.3.0-1.2.3.255\n")?;
+        let (bad, good): (IpAddr, IpAddr) = ([1, 2, 3, 4].into(), [9, 9, 9, 9].into());
+        assert!(!list.check_hit(good) && list.check_hit(bad) && list.check_hit(bad));
+        assert!((&list).hit(bad));
+        let mut t = Telemetry::default();
+        list.drain_telemetry(&mut t);
+        assert_eq!(t.discovery.blocklist_hits, 2);
+        assert!((&mut list).hit(bad));
+        list.drain_telemetry(&mut t);
+        assert_eq!(t.discovery.blocklist_hits, 3);
+        Ok(())
     }
 }

@@ -79,6 +79,7 @@ impl SessionActor {
             }
             Err(error) => {
                 let now = self.inbox.seams.clock.now_unix();
+                self.count_fault(IoFault::Read);
                 if let Some(entry) = self.inbox.state.torrents.torrents.get_mut(&id) {
                     record_io_fault(entry, IoFault::Read, &error.to_string(), now);
                 }

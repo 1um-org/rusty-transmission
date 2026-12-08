@@ -1,7 +1,6 @@
 //! Dispatch scheduled tracker operations and fold their replies into session state.
 
 use std::net::SocketAddr;
-use std::time::Instant;
 
 use tr_codec::Port;
 use tr_codec::url::Url;
@@ -20,23 +19,12 @@ use super::actor_fetch::Operation;
 use super::actor_wire::compact_addr;
 use super::{Completion, SessionActor};
 
+#[path = "actor_discovery_job.rs"]
+mod actor_discovery_job;
+pub(in crate::session::actor) use actor_discovery_job::{Dispatched, TrackerJob};
 #[path = "actor_discovery_seed.rs"]
 mod actor_discovery_seed;
 pub(in crate::session) use actor_discovery_seed::effective_trackers;
-
-pub(super) enum TrackerJob {
-    Announce(DueAnnounce, Instant),
-    Scrape(DueScrape, Instant),
-}
-
-impl TrackerJob {
-    fn url(&self) -> &str {
-        match self {
-            Self::Announce(announce, _) => &announce.url,
-            Self::Scrape(scrape, _) => &scrape.url,
-        }
-    }
-}
 
 pub(super) struct ResolvedTracker {
     request: TrackerRequest,
@@ -139,7 +127,7 @@ impl SessionActor {
                 .get("proxy_url")
                 .and_then(tr_codec::json::Value::as_str)
                 .is_some_and(|url| !url.is_empty()),
-            now: Instant::now(),
+            now: std::time::Instant::now(),
         }
     }
 
@@ -155,6 +143,8 @@ impl SessionActor {
         match endpoints {
             Ok(addresses) => match self.begin_udp_addresses(request, addresses, options) {
                 Ok(id) => {
+                    let mut job = job;
+                    job.mark_sent();
                     self.network.tracker_jobs.insert(id, job);
                 }
                 Err(_) => self.tracker_failed(job),
@@ -243,22 +233,23 @@ impl SessionActor {
     pub(super) fn tracker_announced(
         &mut self,
         request: DueAnnounce,
-        started: Instant,
+        started: Dispatched,
         update: AnnounceUpdate,
         peers: impl IntoIterator<Item = SocketAddr>,
     ) {
         let now = self.inbox.seams.clock.now_unix();
-        let state = &self.inbox.state;
+        let state = &mut self.inbox.state;
         let discovery = &mut self.network.discovery;
-        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        discovery.announcer.note_announce(&request, true, ms);
+        discovery
+            .announcer
+            .note_announce_at(&request, true, started.latency_ms());
         let mut any = false;
         if discovery
             .announcer
             .finish_announce(&request, Ok(update), now, &mut self.inbox.seams.rng)
             && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash)
         {
-            for peer in discovery.tracker_peers(peers, &state.blocklist) {
+            for peer in discovery.tracker_peers(peers, &mut state.blocklist) {
                 if self
                     .network
                     .manager
@@ -277,13 +268,12 @@ impl SessionActor {
     pub(super) fn tracker_scraped(
         &mut self,
         request: DueScrape,
-        started: Instant,
+        started: Dispatched,
         update: ScrapeUpdate,
     ) {
         let now = self.inbox.seams.clock.now_unix();
-        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let ann = &mut self.network.discovery.announcer;
-        ann.note_scrape(&request, true, ms);
+        ann.note_scrape_at(&request, true, started.latency_ms());
         ann.finish_scrape(&request, Ok(update), now, &mut self.inbox.seams.rng);
     }
 

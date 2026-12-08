@@ -26,7 +26,9 @@ mod tests;
 
 use date::http_date;
 pub(super) use reply::telemetry_response;
-use reply::{GateResponse, bump, html, not_found, preflight, reply, sanitized_host, status_bucket};
+use reply::{
+    GateResponse, bump, html, no_store, not_found, preflight, reply, sanitized_host, status_bucket,
+};
 
 /// Decision produced by `Gate::admit`.
 pub(super) enum GateDecision {
@@ -172,8 +174,28 @@ fn policy(settings: &RpcSettings) -> Policy {
     )
 }
 
+fn is_telemetry(location: &str) -> bool {
+    matches!(location, "telemetry" | "telemetry/")
+}
+
 impl State {
+    /// Runs the gates; every response for the telemetry route is marked `no-store`.
     fn check<B>(&mut self, peer: RequestPeer, request: &Request<B>, now: i64) -> GateDecision {
+        let path = request.uri().path();
+        let telemetry = path.strip_prefix(&self.prefix).is_some_and(is_telemetry);
+        let mut decision = self.check_inner(peer, request, now);
+        if telemetry && let GateDecision::Respond(response) = &mut decision {
+            no_store(response);
+        }
+        decision
+    }
+
+    fn check_inner<B>(
+        &mut self,
+        peer: RequestPeer,
+        request: &Request<B>,
+        now: i64,
+    ) -> GateDecision {
         let address = match peer {
             RequestPeer::Tcp(address) => Some(address.to_canonical()),
             RequestPeer::Unix => None,
@@ -229,7 +251,9 @@ impl State {
             return GateDecision::Respond(not_found(request));
         }
         let host_ok = self.hosts.as_ref().is_none_or(|a| a.allows_host(headers));
-        if address.is_some() && self.credentials.is_none() && !host_ok {
+        // Basic Auth bypasses the Host check for RPC (upstream parity), but never for telemetry.
+        let host_strict = self.credentials.is_none() || is_telemetry(location);
+        if address.is_some() && host_strict && !host_ok {
             let host = sanitized_host(headers);
             log::warn!(
                 "RPC rejected Host '{host}' (421); add it to rpc-host-whitelist or enable \
@@ -252,7 +276,7 @@ impl State {
         }
         let (want, pass) = if location.starts_with("rpc") {
             (Method::POST, GatePass::Rpc)
-        } else if matches!(location, "telemetry" | "telemetry/") {
+        } else if is_telemetry(location) {
             (Method::GET, GatePass::Telemetry)
         } else {
             return GateDecision::Respond(not_found(request));
