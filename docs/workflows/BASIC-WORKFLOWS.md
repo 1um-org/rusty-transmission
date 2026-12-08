@@ -111,6 +111,18 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   files; transient unreadable `.resume` is never overwritten with a blank one; `stats.json`, `queue.json`,
   `bandwidth-groups.json`, `dht.dat` round-trip.
 
+### 1.8 Telemetry Export (Schema v1, Zero-PII, Zero `/config` Writes)
+- **CLI export:** `docker exec <container> transmission-daemon --telemetry > telemetry-$(date +%F).json` prints one
+  pure JSON document on stdout (exit `0`) over TCP or `unix:` RPC; `TR_AUTH` supplies credentials when
+  `rpc-authentication-required` is set. It reads `settings.json` only and creates no files under `/config`.
+- **HTTP export:** `GET {rpc_url}telemetry` (default `/transmission/telemetry`) passes the full RPC gate: Basic Auth
+  (`401`), IP whitelist (`403`), Host whitelist (`421`), `409` CSRF (`X-Transmission-Session-Id`), and ABF lockout;
+  success is `200 application/json`.
+- **Schema v1:** `meta.schema_version == 1` with `meta`, `process`, `reactor_disk`, `transport`, `swarm`, `discovery`,
+  `network_privacy`, and `rpc` sections; every leaf is a `u64`, an array of `u64`, or `meta.privacy_profile`. No
+  torrent names, info-hashes, paths, peer addresses, or credentials are exported.
+- **Containers:** works unchanged in `compose.yaml` and in the `read_only` `compose.vpn.yaml` (nothing is written).
+
 ---
 
 ## 2. Extreme Scaling Dimensions (Apply to Every Basic Workflow)
@@ -212,8 +224,8 @@ Run once on final frozen `HEAD` (zero skips, `suites > 0 && passed > 0 && failed
   `xtask audit`, `clippy --workspace --all-targets -- -D warnings`, workspace `--lib --bins`, `tr-codec --tests`
   (**11** integration suites), `difftest --all`, `rpc-diff --inject-diff`, and `fuzz/` check/deny.
 - **`cargo xtask tier t2` (full `--tests` auto-discovery):** `tls-floor --build-oracle`, **`tr-engine --tests`** (**30**
-  integration suites) + **`transmission-daemon --tests`** (**14** integration suites) + `tr-harness --tests` when
-  `crates/tr-harness/tests/*.rs` exists (**44** T2 integration suites; **55** T1+T2 total covering timing,
+  integration suites) + **`transmission-daemon --tests`** (**15** integration suites) + `tr-harness --tests` when
+  `crates/tr-harness/tests/*.rs` exists (**45** T2 integration suites; **56** T1+T2 total covering timing,
   basic-workflows, cross-seed/parity, persona, sweep/opt, tamper-rehash, hardening, and memleak; `--milestone w2..w6`
   retains scoped per-wave selection), `xtask image`, `sbom --check`, `rpc-diff --profiles both`, `disk-compat`,
   `privacy-netns`, `docker-smoke`, and `52`-scenario `swarm`.

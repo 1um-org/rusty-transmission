@@ -1,8 +1,8 @@
 # 02a. File Tree & LOC Budgets: `tr-codec`, `daemon`, `xtask`, `tr-harness`, `fuzz`
 
 **SSOT** for `.rs` manifests and LOC budgets of `crates/tr-codec`, `crates/transmission-daemon`, `xtask`,
-`crates/tr-harness`, and `fuzz/` (`273` `.rs` files, `45,604`L budget). For `crates/tr-engine` (`391`
-`.rs` / `65,687`L) and the Grand Workspace Rollup (`664` `.rs` / `111,291`L), see [tree-engine.md](tree-engine.md).
+`crates/tr-harness`, and `fuzz/` (`276` `.rs` files, `46,183`L budget). For `crates/tr-engine` (`406`
+`.rs` / `68,041`L) and the Grand Workspace Rollup (`682` `.rs` / `114,224`L), see [tree-engine.md](tree-engine.md).
 For wave card ownership, see [05-waves.md](../05-waves.md) and [task-dag.json](../05-waves/task-dag.json).
 
 ## Line Budget Policy
@@ -105,7 +105,7 @@ splits keep `<=220`L siblings in the module/wave and sync `tree-*.md` + `task-da
 | `src/metainfo/torrent_files.rs`, `tests/blocklist_parse.rs` | Metainfo files split & blocklist parse | 317 |
 | **Subtotal (`92` files)** | **`56` src (`9,224`L) + `18` unit (`2,307`L) + `18` integ (`2,953`L)** | **14,461** |
 
-## 2. `crates/transmission-daemon` (`40` src + `16` unit + `22` integ = `78` `.rs`, `12,644`L, `W6`)
+## 2. `crates/transmission-daemon` (`42` src + `16` unit + `23` integ = `81` `.rs`, `13,223`L, `W6`)
 
 Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log.rs`.
 
@@ -160,16 +160,14 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/rpc_security.rs` | Integration tests: `unix:` path and mode, Host/IP ACL, gate order, and escaped `404` | 195 |
 | `tests/signals.rs` | Integration tests: `SIGHUP` reload & `<=8.0s` `SIGTERM` save-first exit | 206 |
 | `tests/common/mod.rs` | Shared daemon subprocess and HTTP fixtures for the RPC and signal suites | 256 |
-| `src/rpc/gate/date.rs` | RPC gate date helper (H1) | 26 |
-| `src/rpc/gate/tests.rs` | Unit: OPTIONS preflight order & live ABF update | 54 |
+| `src/rpc/gate/{date,tests}.rs` | RPC gate date helper (H1); Unit: OPTIONS preflight order & live ABF | 80 |
 | `src/rpc/server/bind.rs` | RPC server listener bind & ACL helpers (H1) | 101 |
 | `src/rpc/server/timeout_io.rs` | RPC server 15s write timeout & offloading (H1) | 77 |
 | `src/run_helper.rs` | Daemon boot load_torrents helpers (H1) | 93 |
 | `src/watchdir_input.rs` | Watchdir symlink/size/retry-cache input (H1) | 83 |
-| `src/config_wildcard_tests.rs` | Unit: wildcard bind rejection variants (H1) | 28 |
+| `src/{config_wildcard,run_boot}_tests.rs` | Unit: wildcard bind rejection (H1); boot load_torrents wiring | 91 |
 | `src/rpc/codec/tests.rs` | Unit: RPC gzip threshold & 48M add cap (H1) | 94 |
 | `src/rpc/server/tests.rs` | Unit: RPC per-IP cap & 15s write timeout (H1) | 58 |
-| `src/run_boot_tests.rs` | Unit: boot load_torrents wiring (H1) | 63 |
 | `src/watchdir/cache_tests.rs` | Unit: watchdir symlink & mtime cache (H1) | 81 |
 | `tests/hardening_daemon.rs` | Integ: daemon hardening suite root (H3) | 16 |
 | `tests/hardening_daemon/boot.rs` | Integ: boot load_torrents restore (H3) | 68 |
@@ -187,7 +185,9 @@ Uses `tr-engine`'s single `LogRing` directly — no `transmission-daemon/src/log
 | `tests/sweep_daemon.rs` | Integ: Step C SIGHUP coalesced ABF & log-flush sweep | 288 |
 | `tests/hardening_daemon/memleak_daemon.rs` | Integ: AGY-05..07 timeout/watchdir leak guards | 286 |
 | `src/{rpc/prescan,run_reload,watchdir_err}.rs` | RPC JSON prescan, SIGHUP reload & watchdir errors | 412 |
-| **Subtotal (`78` files)** | **`40` src + `16` unit + `22` integ (`3,714`L)** | **12,644** |
+| `src/{healthcheck_config,rpc/gate/reply}.rs` | `--telemetry` config validation; `GET telemetry` reply (W2) | 279 |
+| `tests/telemetry.rs` | Integ: `GET telemetry` gate, `--telemetry` TCP/unix, transfer counters, zero-PII | 300 |
+| **Subtotal (`81` files)** | **`42` src + `16` unit + `23` integ (`4,014`L)** | **13,223** |
 
 ## 3. `xtask` (`16` src + `3` unit + `0` integ = `19` `.rs`, `3,310`L, `W0`, `W6`, `W8`)
 

@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 664,
-    "loc_budget": 111291,
+    "rs_files": 682,
+    "loc_budget": 114224,
     "non_rust_files": 32,
     "cards": 65
   },
@@ -993,6 +993,22 @@
         {
           "path": "crates/tr-engine/src/log_tests.rs",
           "loc": 120
+        },
+        {
+          "path": "crates/tr-engine/src/stats/telemetry.rs",
+          "loc": 293
+        },
+        {
+          "path": "crates/tr-engine/src/stats/proc.rs",
+          "loc": 109
+        },
+        {
+          "path": "crates/tr-engine/src/stats/json.rs",
+          "loc": 260
+        },
+        {
+          "path": "crates/tr-engine/src/spawner/pool.rs",
+          "loc": 176
         }
       ],
       "owns_non_rust": [
@@ -1448,6 +1464,10 @@
         {
           "path": "crates/tr-engine/src/net/net_privacy_tests.rs",
           "loc": 233
+        },
+        {
+          "path": "crates/tr-engine/src/net/telemetry.rs",
+          "loc": 210
         }
       ],
       "owns_non_rust": [],
@@ -1569,6 +1589,10 @@
         {
           "path": "crates/tr-engine/src/discovery/dht_bootstrap_tests.rs",
           "loc": 255
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_telemetry.rs",
+          "loc": 92
         }
       ],
       "owns_non_rust": [],
@@ -1697,6 +1721,18 @@
         {
           "path": "crates/tr-engine/src/discovery/announcer_tier_err.rs",
           "loc": 249
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/announcer/telemetry.rs",
+          "loc": 57
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/blocklist_telemetry.rs",
+          "loc": 77
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/telemetry.rs",
+          "loc": 256
         }
       ],
       "owns_non_rust": [],
@@ -1840,6 +1876,10 @@
         {
           "path": "crates/tr-engine/src/peer/mgr/tests.rs",
           "loc": 175
+        },
+        {
+          "path": "crates/tr-engine/src/peer/mgr/telemetry.rs",
+          "loc": 182
         }
       ],
       "owns_non_rust": [],
@@ -1968,6 +2008,14 @@
         {
           "path": "crates/tr-engine/src/peer/wire/outbound_flush.rs",
           "loc": 50
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/piece_counts.rs",
+          "loc": 44
+        },
+        {
+          "path": "crates/tr-engine/src/peer/wire/piece_storage.rs",
+          "loc": 55
         }
       ],
       "owns_non_rust": [],
@@ -2045,6 +2093,10 @@
         {
           "path": "crates/tr-engine/src/peer/utp/utp_mux_reserve_tests.rs",
           "loc": 211
+        },
+        {
+          "path": "crates/tr-engine/src/peer/utp/utp_telemetry_tests.rs",
+          "loc": 42
         }
       ],
       "owns_non_rust": [],
@@ -2731,6 +2783,14 @@
         {
           "path": "crates/tr-engine/src/session/init_layout_root.rs",
           "loc": 242
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_telemetry.rs",
+          "loc": 300
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_telemetry_tests.rs",
+          "loc": 201
         }
       ],
       "owns_non_rust": [],
@@ -3286,6 +3346,10 @@
         {
           "path": "crates/transmission-daemon/src/config_wildcard_tests.rs",
           "loc": 28
+        },
+        {
+          "path": "crates/transmission-daemon/src/healthcheck_config.rs",
+          "loc": 114
         }
       ],
       "owns_non_rust": [],
@@ -3379,6 +3443,10 @@
         {
           "path": "crates/transmission-daemon/src/rpc/prescan.rs",
           "loc": 116
+        },
+        {
+          "path": "crates/transmission-daemon/src/rpc/gate/reply.rs",
+          "loc": 165
         }
       ],
       "owns_non_rust": [],
@@ -3584,6 +3652,10 @@
         {
           "path": "crates/transmission-daemon/tests/hardening_daemon/memleak_daemon.rs",
           "loc": 286
+        },
+        {
+          "path": "crates/transmission-daemon/tests/telemetry.rs",
+          "loc": 300
         }
       ],
       "owns_non_rust": [],

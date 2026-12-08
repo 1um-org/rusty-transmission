@@ -157,3 +157,23 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/init_layout_root.rs` | Boot layout root creation & read-only probe helper | W5 | 242 |
 | `src/session/listeners_bind.rs` | Listener bind & unsupported-family tolerance | W5 | 244 |
 | `tests/basic_net_cmds_extra.rs` | Integ: extra net commands split (`basic_net_cmds`) | W5 | 142 |
+
+## 7. Telemetry Waves 0-3 Splits (`15` `.rs`, `2,354`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/stats/telemetry.rs` | Telemetry counter structs, snapshots & schema v1 | W2 | 293 |
+| `src/stats/proc.rs` | Process RSS/FD/thread/CPU sampler (Linux `/proc`) | W2 | 109 |
+| `src/stats/json.rs` | Zero-alloc integer-only telemetry JSON writer | W2 | 260 |
+| `src/spawner/pool.rs` | Spawner pool occupancy counters | W2 | 176 |
+| `src/discovery/announcer/telemetry.rs` | Tracker announce ok/err counters | W3 | 57 |
+| `src/discovery/blocklist_telemetry.rs` | Blocklist rule/hit/reload counters | W3 | 77 |
+| `src/discovery/dht_telemetry.rs` | DHT query/node counters | W3 | 92 |
+| `src/discovery/telemetry.rs` | Discovery section aggregation (PEX/LPD/webseed/portmap) | W3 | 256 |
+| `src/net/telemetry.rs` | Network privacy & bind/proxy counters | W3 | 210 |
+| `src/peer/mgr/telemetry.rs` | Peer manager peers/strikes/bans counters | W4 | 182 |
+| `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU counters | W4 | 42 |
+| `src/peer/wire/piece_counts.rs` | Piece hash ok/fail & corrupt byte counters | W4 | 44 |
+| `src/peer/wire/piece_storage.rs` | Piece block storage & dup-block accounting | W4 | 55 |
+| `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 300 |
+| `src/session/actor_telemetry_tests.rs` | Unit: actor telemetry snapshot & zero-PII | W5 | 201 |
