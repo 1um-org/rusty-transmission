@@ -188,3 +188,95 @@ async fn healthcheck_hyper_drives_session_get_and_challenge_retry() -> TestResul
         .await?;
     Ok(())
 }
+
+fn reply(status: StatusCode, session: Option<&'static str>, body: &'static str) -> ProbeResponse {
+    ProbeResponse {
+        status,
+        session: session.map(http::HeaderValue::from_static),
+        body: Bytes::from_static(body.as_bytes()),
+    }
+}
+
+#[tokio::test]
+async fn telemetry_sends_get_retries_409_and_returns_raw_json() -> TestResult {
+    let settings = Map::from_iter([("rpc_url".into(), json!("custom/"))]);
+    let probe = Probe::new(&settings, &env(&[("TR_AUTH", "user:password")]))?;
+    let mut seen = Vec::new();
+    let json = probe
+        .telemetry_with(|request| {
+            let header = |name: &str| {
+                request
+                    .headers()
+                    .get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+            };
+            seen.push((
+                request.method().clone(),
+                request.uri().path().to_owned(),
+                header("content-type"),
+                header("host"),
+                header("authorization"),
+                header("x-transmission-session-id"),
+            ));
+            let retried = seen.len() > 1;
+            async move {
+                Ok(if retried {
+                    reply(StatusCode::OK, None, r#"{"a":1}"#)
+                } else {
+                    reply(StatusCode::CONFLICT, Some("sid"), "")
+                })
+            }
+        })
+        .await?;
+    assert_eq!(json, r#"{"a":1}"#);
+    assert_eq!(seen.len(), 2);
+    for (method, path, content_type, host, auth, _) in &seen {
+        assert_eq!(method, http::Method::GET);
+        assert_eq!(path, "/custom/telemetry");
+        assert_eq!(*content_type, None);
+        assert_eq!(host.as_deref(), Some("127.0.0.1:9091"));
+        assert_eq!(auth.as_deref(), Some("Basic dXNlcjpwYXNzd29yZA=="));
+    }
+    assert_eq!(seen.first().and_then(|s| s.5.clone()), None);
+    assert_eq!(seen.get(1).and_then(|s| s.5.as_deref()), Some("sid"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn telemetry_rejects_bad_status_bodies_and_repeated_409() -> TestResult {
+    let anon = Probe::new(&Map::new(), &env(&[]))?;
+    let authed = Probe::new(&Map::new(), &env(&[("TR_AUTH", "a:b")]))?;
+    for probe in [&anon, &authed] {
+        for status in [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ] {
+            let result = probe
+                .telemetry_with(|_| async move { Ok(reply(status, None, "{}")) })
+                .await;
+            assert!(result.is_err(), "{status}");
+        }
+    }
+    for body in ["", "<html>", "[]", "123"] {
+        let result = anon
+            .telemetry_with(|_| async move { Ok(reply(StatusCode::OK, None, body)) })
+            .await;
+        assert!(result.is_err(), "{body}");
+    }
+    let mut requests = 0;
+    let result = anon
+        .telemetry_with(|_| {
+            requests += 1;
+            async { Ok(reply(StatusCode::CONFLICT, Some("sid"), "")) }
+        })
+        .await;
+    assert!(result.is_err());
+    assert_eq!(requests, 2);
+    let result = anon
+        .telemetry_with(|_| async { Ok(reply(StatusCode::CONFLICT, None, "")) })
+        .await;
+    assert!(result.is_err());
+    Ok(())
+}

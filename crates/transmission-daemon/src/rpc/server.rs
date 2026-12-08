@@ -9,7 +9,6 @@ use http::{Request, StatusCode};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream, UnixListener, UnixStream};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -17,9 +16,10 @@ use tr_engine::{ClockMode, RngMode};
 
 use crate::DaemonError;
 use crate::rpc::codec::{self, HttpResponse};
-use crate::rpc::gate::{Gate, RequestPeer};
+use crate::rpc::gate::{Gate, GateDecision, GatePass, RequestPeer, telemetry_response};
 use crate::rpc::{
-    AntiBruteForce, MethodCtx, RpcBind, RpcServer, bind_failed, dispatch, validate_unix_path,
+    AntiBruteForce, MethodCtx, RpcBind, RpcServer, RpcStream, bind_failed, dispatch,
+    validate_unix_path,
 };
 
 mod bind;
@@ -178,10 +178,11 @@ impl BoundRpcServer {
                     }
                     let (gate, methods, shutdown) = (self.gate.clone(), self.methods.clone(), self.shutdown.clone());
                     connections.spawn(async move {
-                        match accepted {
-                            Accepted::Tcp(stream, addr) => serve(stream, RequestPeer::Tcp(addr.ip()), gate, methods, shutdown).await,
-                            Accepted::Unix(stream) => serve(stream, RequestPeer::Unix, gate, methods, shutdown).await,
-                        }
+                        let (stream, peer) = match accepted {
+                            Accepted::Tcp(stream, addr) => (RpcStream::Tcp(stream), RequestPeer::Tcp(addr.ip())),
+                            Accepted::Unix(stream) => (RpcStream::Unix(stream), RequestPeer::Unix),
+                        };
+                        serve(stream, peer, gate, methods, shutdown).await;
                         ip
                     });
                 }
@@ -230,15 +231,13 @@ async fn wait_for_shutdown(shutdown: &mut watch::Receiver<bool>) {
     }
 }
 
-async fn serve<Io>(
-    io: Io,
+async fn serve(
+    io: RpcStream,
     peer: RequestPeer,
     gate: Gate,
     methods: MethodCtx,
     mut shutdown: watch::Receiver<bool>,
-) where
-    Io: AsyncRead + AsyncWrite + Unpin,
-{
+) {
     let service = service_fn(|request| async {
         Ok::<_, std::convert::Infallible>(serve_request(request, peer, &gate, &methods).await)
     });
@@ -267,26 +266,27 @@ async fn serve_request(
     gate: &Gate,
     methods: &MethodCtx,
 ) -> HttpResponse {
-    let mut response = if !codec::headers_fit(&request) {
-        codec::empty(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
-    } else if let Some(response) = gate.check(peer, &request) {
-        return response;
-    } else if let Err(status) =
-        codec::check_declared_length_capped(request.headers(), codec::TORRENT_ADD_LIMIT)
-    {
-        codec::empty(status)
-    } else {
-        let gzip = codec::accepts_gzip(request.headers());
-        let body = codec::read_body_capped(request.into_body(), codec::TORRENT_ADD_LIMIT).await;
-        match body {
-            Ok(body) => {
-                let id = gate.session_id().ok();
-                let session = id.as_ref().and_then(|v| v.to_str().ok());
-                dispatch::dispatch(methods, &body, gzip, session).await
-            }
-            Err(status) => codec::empty(status),
+    if !codec::headers_fit(&request) {
+        let response = codec::empty(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+        return gate.finish(response);
+    }
+    let response = match gate.admit(peer, &request) {
+        GateDecision::Respond(response) => return response,
+        GateDecision::Pass(GatePass::Telemetry) => {
+            let json = methods
+                .engine
+                .telemetry_json(gate.telemetry_snapshot())
+                .await
+                .ok();
+            telemetry_response(json)
+        }
+        GateDecision::Pass(GatePass::Rpc) => {
+            let started = std::time::Instant::now();
+            let response = dispatch::serve_rpc(request, gate, methods).await;
+            let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            gate.record_rpc_request(elapsed);
+            response
         }
     };
-    gate.decorate(&mut response);
-    response
+    gate.finish(response)
 }

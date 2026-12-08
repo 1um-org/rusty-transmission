@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use tr_codec::compat::{Style, convert_incoming, convert_outgoing};
 use tr_codec::rpc_types::{RpcErrorCode, RpcMethod, RpcMethodSpec};
 
+use crate::rpc::gate::Gate;
 use crate::rpc::prescan::{MAX_BATCH, prescan};
 use crate::rpc::{MethodCtx, RpcError, codec, methods};
 
@@ -80,8 +81,29 @@ async fn parse_body(bytes: &[u8]) -> Parsed {
     }
 }
 
-pub(crate) async fn dispatch(
+pub(crate) async fn serve_rpc(
+    request: http::Request<hyper::body::Incoming>,
+    gate: &Gate,
+    methods: &MethodCtx,
+) -> codec::HttpResponse {
+    let limit = codec::TORRENT_ADD_LIMIT;
+    if let Err(status) = codec::check_declared_length_capped(request.headers(), limit) {
+        return codec::empty(status);
+    }
+    let gzip = codec::accepts_gzip(request.headers());
+    match codec::read_body_capped(request.into_body(), limit).await {
+        Ok(body) => {
+            let id = gate.session_id().ok();
+            let session = id.as_ref().and_then(|v| v.to_str().ok());
+            dispatch(methods, gate, &body, gzip, session).await
+        }
+        Err(status) => codec::empty(status),
+    }
+}
+
+async fn dispatch(
     ctx: &MethodCtx,
+    gate: &Gate,
     bytes: &[u8],
     gzip: bool,
     session: Option<&str>,
@@ -90,7 +112,11 @@ pub(crate) async fn dispatch(
         Ok(parsed) => parsed,
         Err(status) => return codec::empty(status),
     };
+    if matches!(&parsed, Ok(Value::Array(batch)) if (1..=MAX_BATCH).contains(&batch.len())) {
+        gate.record_batch();
+    }
     dispatch_parsed(parsed, gzip, |method, params| async move {
+        gate.record_method(method_index(method));
         let mut value = methods::dispatch(ctx, method, params).await?;
         if method == RpcMethod::SessionGet
             && let Some(token) = session
@@ -101,6 +127,36 @@ pub(crate) async fn dispatch(
         Ok(value)
     })
     .await
+}
+
+/// Position of `method` in `tr_codec::rpc_types::METHODS`.
+const fn method_index(method: RpcMethod) -> usize {
+    match method {
+        RpcMethod::FreeSpace => 0,
+        RpcMethod::GroupGet => 1,
+        RpcMethod::GroupSet => 2,
+        RpcMethod::QueueMoveBottom => 3,
+        RpcMethod::QueueMoveDown => 4,
+        RpcMethod::QueueMoveTop => 5,
+        RpcMethod::QueueMoveUp => 6,
+        RpcMethod::SessionClose => 7,
+        RpcMethod::SessionGet => 8,
+        RpcMethod::SessionSet => 9,
+        RpcMethod::SessionStats => 10,
+        RpcMethod::TorrentGet => 11,
+        RpcMethod::TorrentReannounce => 12,
+        RpcMethod::TorrentRemove => 13,
+        RpcMethod::TorrentSet => 14,
+        RpcMethod::TorrentSetLocation => 15,
+        RpcMethod::TorrentStart => 16,
+        RpcMethod::TorrentStartNow => 17,
+        RpcMethod::TorrentStop => 18,
+        RpcMethod::TorrentVerify => 19,
+        RpcMethod::BlocklistUpdate => 20,
+        RpcMethod::PortTest => 21,
+        RpcMethod::TorrentAdd => 22,
+        RpcMethod::TorrentRenamePath => 23,
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! Bounded JSON-RPC liveness probe for the container healthcheck.
 
+#[cfg(test)]
 use std::future::Future;
 use std::path::Path;
 use std::time::Duration;
@@ -15,10 +16,15 @@ use tokio::net::{TcpStream, UnixStream};
 use tr_engine::EnvMode;
 
 use crate::DaemonError;
-use crate::cli::{Cli, default_download_dir};
-use crate::config_load::read_existing;
-use crate::rpc::{RpcBind, normalize_url};
+use crate::cli::Cli;
+use crate::rpc::{RpcBind, RpcStream, normalize_url};
 
+#[path = "healthcheck_config.rs"]
+mod config;
+
+use config::{credentials, load_settings, valid_rpc_envelope, validate_telemetry};
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const SESSION_ID: &str = "x-transmission-session-id";
 const SESSION_GET: &[u8] = br#"{"jsonrpc":"2.0","method":"session_get","id":1}"#;
 const MAX_PROBE_BODY: usize = 1024 * 1024;
@@ -27,6 +33,7 @@ pub(crate) struct Probe {
     pub(crate) target: RpcBind,
     host: String,
     path: String,
+    telemetry_path: String,
     authorization: Option<HeaderValue>,
 }
 
@@ -42,42 +49,37 @@ pub async fn check(directory: &Path, env: &EnvMode) -> Result<(), DaemonError> {
     check_with_cli(directory, &Cli::default(), env).await
 }
 
+async fn probe_timeout(
+    directory: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+    telemetry: bool,
+) -> Result<(Probe, ProbeResponse), DaemonError> {
+    let probe = Probe::load(directory, cli, env)?;
+    let response = tokio::time::timeout(PROBE_TIMEOUT, probe.execute(telemetry))
+        .await
+        .map_err(|_| {
+            failure(if telemetry {
+                "telemetry request timed out"
+            } else {
+                "RPC probe timed out"
+            })
+        })??;
+    Ok((probe, response))
+}
+
 pub async fn check_with_cli(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<(), DaemonError> {
-    let profile = cli.profile(env).map_err(probe_error)?;
-    let mut file = read_existing(directory, profile)
-        .map_err(probe_error)?
-        .unwrap_or_default();
-    if profile.is_strict() {
-        file.entry("rpc_bind_address")
-            .or_insert_with(|| Value::from("127.0.0.1"));
-    }
-    let (settings, _) = cli
-        .merged_settings(file, env_settings(env)?, &default_download_dir(env))
-        .map_err(probe_error)?;
-    let probe = Probe::new(&settings, env)?;
-    tokio::time::timeout(
-        Duration::from_secs(10),
-        probe.run_with(|request| async {
-            match &probe.target {
-                RpcBind::Tcp(addr) => {
-                    exchange(
-                        TcpStream::connect(addr).await.map_err(probe_error)?,
-                        request,
-                    )
-                    .await
-                }
-                RpcBind::Unix(path) => {
-                    exchange(
-                        UnixStream::connect(path).await.map_err(probe_error)?,
-                        request,
-                    )
-                    .await
-                }
-            }
-        }),
-    )
-    .await
-    .map_err(|_| failure("RPC probe timed out"))?
+    let (probe, response) = probe_timeout(directory, cli, env, false).await?;
+    probe.validate_healthcheck(response)
+}
+
+pub async fn telemetry_with_cli(
+    directory: &Path,
+    cli: &Cli,
+    env: &EnvMode,
+) -> Result<String, DaemonError> {
+    let (_, response) = probe_timeout(directory, cli, env, true).await?;
+    validate_telemetry(response)
 }
 
 impl Probe {
@@ -113,29 +115,81 @@ impl Probe {
             })?;
         let base = normalize_url(url).map_err(probe_error)?;
         let path = format!("{base}rpc/");
+        let telemetry_path = format!("{base}telemetry");
         Ok(Self {
             target,
             host,
             path,
+            telemetry_path,
             authorization: credentials(env)?,
         })
     }
 
-    pub(crate) async fn run_with<F, Fut>(&self, mut send: F) -> Result<(), DaemonError>
+    pub(crate) fn load(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<Self, DaemonError> {
+        Self::new(&load_settings(directory, cli, env)?, env)
+    }
+
+    async fn send_over_target(&self, request: ProbeRequest) -> Result<ProbeResponse, DaemonError> {
+        let stream = match &self.target {
+            RpcBind::Tcp(addr) => {
+                RpcStream::Tcp(TcpStream::connect(addr).await.map_err(probe_error)?)
+            }
+            RpcBind::Unix(path) => {
+                RpcStream::Unix(UnixStream::connect(path).await.map_err(probe_error)?)
+            }
+        };
+        exchange(stream, request).await
+    }
+
+    async fn execute(&self, telemetry: bool) -> Result<ProbeResponse, DaemonError> {
+        let response = self
+            .send_over_target(self.request(telemetry, None)?)
+            .await?;
+        if response.status != StatusCode::CONFLICT {
+            return Ok(response);
+        }
+        let session = challenge_session(response)?;
+        self.send_over_target(self.request(telemetry, Some(session))?)
+            .await
+    }
+
+    #[cfg(test)]
+    async fn send_with_csrf<F, Fut>(
+        &self,
+        telemetry: bool,
+        mut send: F,
+    ) -> Result<ProbeResponse, DaemonError>
     where
         F: FnMut(ProbeRequest) -> Fut,
         Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
     {
-        let response = send(self.request(None)?).await?;
-        let response = if response.status == StatusCode::CONFLICT {
-            let session = response
-                .session
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| failure("RPC session challenge did not include a session ID"))?;
-            send(self.request(Some(session))?).await?
-        } else {
-            response
-        };
+        let response = send(self.request(telemetry, None)?).await?;
+        if response.status != StatusCode::CONFLICT {
+            return Ok(response);
+        }
+        let session = challenge_session(response)?;
+        send(self.request(telemetry, Some(session))?).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn run_with<F, Fut>(&self, send: F) -> Result<(), DaemonError>
+    where
+        F: FnMut(ProbeRequest) -> Fut,
+        Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
+    {
+        self.validate_healthcheck(self.send_with_csrf(false, send).await?)
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn telemetry_with<F, Fut>(&self, send: F) -> Result<String, DaemonError>
+    where
+        F: FnMut(ProbeRequest) -> Fut,
+        Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
+    {
+        validate_telemetry(self.send_with_csrf(true, send).await?)
+    }
+
+    fn validate_healthcheck(&self, response: ProbeResponse) -> Result<(), DaemonError> {
         match response.status {
             StatusCode::OK => {
                 if valid_rpc_envelope(&response.body) {
@@ -149,11 +203,20 @@ impl Probe {
         }
     }
 
-    fn request(&self, session: Option<HeaderValue>) -> Result<ProbeRequest, DaemonError> {
-        let mut request = Request::post(&self.path)
+    fn request(
+        &self,
+        telemetry: bool,
+        session: Option<HeaderValue>,
+    ) -> Result<ProbeRequest, DaemonError> {
+        let builder = if telemetry {
+            Request::get(&self.telemetry_path)
+        } else {
+            Request::post(&self.path).header(CONTENT_TYPE, "application/json")
+        };
+        let body = if telemetry { &[][..] } else { SESSION_GET };
+        let mut request = builder
             .header(HOST, &self.host)
-            .header(CONTENT_TYPE, "application/json")
-            .body(Full::new(Bytes::from_static(SESSION_GET)))
+            .body(Full::new(Bytes::from_static(body)))
             .map_err(probe_error)?;
         if let Some(value) = &self.authorization {
             request.headers_mut().insert(AUTHORIZATION, value.clone());
@@ -203,78 +266,17 @@ pub(crate) async fn exchange<Io: AsyncRead + AsyncWrite + Unpin>(
     }
 }
 
-fn valid_rpc_envelope(body: &[u8]) -> bool {
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
-        return false;
-    };
-    let tr5_ok = map.get("jsonrpc").and_then(Value::as_str) == Some("2.0")
-        && map.contains_key("result")
-        && !map.contains_key("error");
-    let tr4_ok = map.get("result").and_then(Value::as_str) == Some("success");
-    tr5_ok || tr4_ok
+fn challenge_session(response: ProbeResponse) -> Result<HeaderValue, DaemonError> {
+    response
+        .session
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| failure("RPC session challenge did not include a session ID"))
 }
 
-fn credentials(env: &EnvMode) -> Result<Option<HeaderValue>, DaemonError> {
-    let read = |key| -> Result<Option<String>, DaemonError> {
-        env.var_os(key)
-            .filter(|value| !value.is_empty())
-            .map(|value| {
-                value
-                    .into_string()
-                    .map_err(|_| failure("invalid RPC credentials"))
-            })
-            .transpose()
-    };
-    let raw = if let Some(auth) = read("TR_AUTH")? {
-        auth
-    } else {
-        match (
-            read("TRANSMISSION_RPC_USERNAME")?,
-            read("TRANSMISSION_RPC_PASSWORD")?,
-        ) {
-            (None, None) => return Ok(None),
-            (Some(user), Some(password)) => format!("{user}:{password}"),
-            _ => {
-                return Err(failure(
-                    "RPC environment credentials require both username and password",
-                ));
-            }
-        }
-    };
-    if !raw.contains(':') {
-        return Err(failure("TR_AUTH must be in user:password form"));
-    }
-    let encoded = tr_codec::base64_encode(raw.as_bytes());
-    let mut value = HeaderValue::from_str(&format!("Basic {encoded}")).map_err(probe_error)?;
-    value.set_sensitive(true);
-    Ok(Some(value))
-}
-
-fn env_settings(env: &EnvMode) -> Result<Vec<(String, String)>, DaemonError> {
-    let vars: Vec<_> = match env {
-        EnvMode::Fixed(vars) => vars
-            .iter()
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
-        EnvMode::Process => std::env::vars_os().collect(),
-    };
-    vars.into_iter()
-        .filter_map(
-            |(key, value)| match (key.into_string(), value.into_string()) {
-                (Ok(key), Ok(value)) if key.starts_with("TR_SETTING_") => Some(Ok((key, value))),
-                (Ok(key), Err(_)) if key.starts_with("TR_SETTING_") => {
-                    Some(Err(failure(format!("invalid environment setting {key}"))))
-                }
-                _ => None,
-            },
-        )
-        .collect()
-}
-
-fn probe_error(error: impl std::fmt::Display) -> DaemonError {
+pub(super) fn probe_error(error: impl std::fmt::Display) -> DaemonError {
     failure(error.to_string())
 }
 
-fn failure(message: impl Into<String>) -> DaemonError {
+pub(super) fn failure(message: impl Into<String>) -> DaemonError {
     DaemonError::HealthcheckFailed(message.into())
 }

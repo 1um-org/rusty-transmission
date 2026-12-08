@@ -53,6 +53,8 @@ pub struct Watchdir {
     failed: HashMap<OsString, FailKey>,
     inflight_scan: Option<BlockingScan>,
     scan_spawns: usize,
+    added_delta: u64,
+    errors_delta: u64,
 }
 
 impl Watchdir {
@@ -90,6 +92,8 @@ impl Watchdir {
             failed: HashMap::new(),
             inflight_scan: None,
             scan_spawns: 0,
+            added_delta: 0,
+            errors_delta: 0,
         }))
     }
 
@@ -101,6 +105,13 @@ impl Watchdir {
         self.retry = true;
         self.retry = self.scan(engine).await?;
         Ok(())
+    }
+
+    pub(crate) fn take_telemetry(&mut self) -> (u64, u64) {
+        (
+            std::mem::take(&mut self.added_delta),
+            std::mem::take(&mut self.errors_delta),
+        )
     }
 
     pub(crate) fn bind_trash(&mut self) -> watch::Sender<bool> {
@@ -158,6 +169,7 @@ impl Watchdir {
             Ok(scanned) => scanned,
             Err(error) => {
                 log::warn!("Watchdir scan failed, will retry: {error}");
+                self.errors_delta = self.errors_delta.saturating_add(1);
                 return Ok(true);
             }
         };
@@ -180,6 +192,7 @@ impl Watchdir {
         for (name, kind) in scanned.entries {
             match self.ingest(&name, kind, engine).await {
                 Ok(true) => {
+                    self.added_delta = self.added_delta.saturating_add(1);
                     self.failed.remove(&name);
                 }
                 Ok(false) => {}
@@ -195,6 +208,7 @@ impl Watchdir {
                         self.shrink_failed();
                         return Err(error);
                     }
+                    self.errors_delta = self.errors_delta.saturating_add(1);
                     if permanent_finalize {
                         log::warn!(
                             "Watchdir could not finalize {}: {error}; skipping until file changes",

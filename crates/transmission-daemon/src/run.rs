@@ -192,6 +192,8 @@ impl DaemonApp {
                 }
                 _ = tick.tick() => logs.flush(),
                 result = watcher.poll_step() => {
+                    let (added, errors) = watcher.take_telemetry();
+                    abf.record_watchdir(added, errors);
                     if let Err(error) = result {
                         log::warn!("Watch directory stopped: {error}");
                     }
@@ -269,6 +271,13 @@ pub(crate) fn finish_runtime(runtime: Runtime, lock: ConfigLock, deadline: Insta
 pub fn run_healthcheck(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<(), DaemonError> {
     let runtime = runtime().map_err(EngineError::from)?;
     let result = runtime.block_on(crate::healthcheck::check_with_cli(directory, cli, env));
+    runtime.shutdown_timeout(Duration::ZERO);
+    result
+}
+
+pub fn run_telemetry(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<String, DaemonError> {
+    let runtime = runtime().map_err(EngineError::from)?;
+    let result = runtime.block_on(crate::healthcheck::telemetry_with_cli(directory, cli, env));
     runtime.shutdown_timeout(Duration::ZERO);
     result
 }

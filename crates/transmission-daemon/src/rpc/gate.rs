@@ -8,14 +8,11 @@ use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use http::header::{
-    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
-    CONTENT_SECURITY_POLICY, CONTENT_TYPE, DATE, HOST, LOCATION, SERVER, WWW_AUTHENTICATE,
-    X_FRAME_OPTIONS,
+    CONTENT_SECURITY_POLICY, DATE, LOCATION, SERVER, WWW_AUTHENTICATE, X_FRAME_OPTIONS,
 };
 use http::{HeaderValue, Method, Request, Response, StatusCode};
-use http_body_util::Full;
 use tr_codec::rpc_types::RPC_VERSION_SEMVER;
-use tr_engine::{ClockMode, EngineError, RngMode};
+use tr_engine::{ClockMode, EngineError, RngMode, RpcTelemetrySnapshot};
 
 use super::RpcSettings;
 use super::acl::Whitelist;
@@ -23,12 +20,26 @@ use super::auth::{Attempts, Credentials};
 use super::csrf::{self, RPC_VERSION, SESSION_ID, Tokens};
 
 mod date;
+mod reply;
 #[cfg(test)]
 mod tests;
 
 use date::http_date;
+pub(super) use reply::telemetry_response;
+use reply::{GateResponse, bump, html, not_found, preflight, reply, sanitized_host, status_bucket};
 
-type GateResponse = Response<Full<Bytes>>;
+/// Decision produced by `Gate::admit`.
+pub(super) enum GateDecision {
+    Pass(GatePass),
+    Respond(GateResponse),
+}
+
+/// Which handler an admitted request belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GatePass {
+    Rpc,
+    Telemetry,
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum RequestPeer {
@@ -51,6 +62,7 @@ struct State {
     prefix: String,
     redirect: HeaderValue,
     tokens: Tokens,
+    telemetry: RpcTelemetrySnapshot,
 }
 
 impl Gate {
@@ -77,6 +89,7 @@ impl Gate {
             prefix,
             redirect,
             tokens: Tokens::new(rng, clock.now_unix())?,
+            telemetry: RpcTelemetrySnapshot::default(),
         };
         Ok(Self {
             state: Arc::new(Mutex::new(state)),
@@ -84,15 +97,24 @@ impl Gate {
         })
     }
 
-    /// Returns the response for a completed gate decision. An absent response admits dispatch.
-    pub(super) fn check<B>(&self, peer: RequestPeer, request: &Request<B>) -> Option<GateResponse> {
+    /// Runs every gate; `Respond` carries the already counted and decorated response.
+    pub(super) fn admit<B>(&self, peer: RequestPeer, request: &Request<B>) -> GateDecision {
         let now = self.clock.now_unix();
         let mut response = match self.state.lock() {
-            Ok(mut state) => state.check(peer, request, now)?,
+            Ok(mut state) => match state.check(peer, request, now) {
+                GateDecision::Pass(pass) => return GateDecision::Pass(pass),
+                GateDecision::Respond(response) => {
+                    bump(
+                        &mut state.telemetry.http_status,
+                        status_bucket(response.status()),
+                    );
+                    response
+                }
+            },
             Err(_) => html(StatusCode::SERVICE_UNAVAILABLE, ""),
         };
         self.decorate(&mut response);
-        Some(response)
+        GateDecision::Respond(response)
     }
 
     pub(super) fn decorate<B>(&self, response: &mut Response<B>) {
@@ -151,12 +173,7 @@ fn policy(settings: &RpcSettings) -> Policy {
 }
 
 impl State {
-    fn check<B>(
-        &mut self,
-        peer: RequestPeer,
-        request: &Request<B>,
-        now: i64,
-    ) -> Option<GateResponse> {
+    fn check<B>(&mut self, peer: RequestPeer, request: &Request<B>, now: i64) -> GateDecision {
         let address = match peer {
             RequestPeer::Tcp(address) => Some(address.to_canonical()),
             RequestPeer::Unix => None,
@@ -165,20 +182,21 @@ impl State {
             if let Some(threshold) = self.attempt_threshold
                 && self.attempts.blocked(address, threshold, now)
             {
-                return Some(html(StatusCode::FORBIDDEN, ""));
+                self.telemetry.abf_blocks = self.telemetry.abf_blocks.saturating_add(1);
+                return GateDecision::Respond(html(StatusCode::FORBIDDEN, ""));
             }
             let ip_ok = self.addresses.as_ref().is_none_or(|a| a.allows_ip(address));
             if !ip_ok {
-                return Some(html(StatusCode::FORBIDDEN, ""));
+                return GateDecision::Respond(html(StatusCode::FORBIDDEN, ""));
             }
         }
         let method = request.method();
         if !matches!(*method, Method::GET | Method::POST | Method::OPTIONS) {
-            return Some(html(StatusCode::NOT_IMPLEMENTED, ""));
+            return GateDecision::Respond(html(StatusCode::NOT_IMPLEMENTED, ""));
         }
 
         if method == Method::OPTIONS {
-            return Some(preflight());
+            return GateDecision::Respond(preflight());
         }
         let headers = request.headers();
         if let Some(credentials) = &self.credentials
@@ -193,7 +211,7 @@ impl State {
             let mut response = reply(StatusCode::UNAUTHORIZED, Bytes::new());
             let hdr = HeaderValue::from_static("Basic realm=\"Transmission\"");
             response.headers_mut().insert(WWW_AUTHENTICATE, hdr);
-            return Some(response);
+            return GateDecision::Respond(response);
         }
         if let Some(address) = address {
             self.attempts.succeeded(address);
@@ -205,10 +223,10 @@ impl State {
             let mut response = html(StatusCode::MOVED_PERMANENTLY, "");
             let loc = self.redirect.clone();
             response.headers_mut().insert(LOCATION, loc);
-            return Some(response);
+            return GateDecision::Respond(response);
         }
         if location.starts_with("web/") {
-            return Some(not_found(request));
+            return GateDecision::Respond(not_found(request));
         }
         let host_ok = self.hosts.as_ref().is_none_or(|a| a.allows_host(headers));
         if address.is_some() && self.credentials.is_none() && !host_ok {
@@ -218,11 +236,11 @@ impl State {
                  rpc-authentication-required"
             );
             let msg = "<p>The RPC hostname is not allowed.</p>";
-            return Some(html(StatusCode::MISDIRECTED_REQUEST, msg));
+            return GateDecision::Respond(html(StatusCode::MISDIRECTED_REQUEST, msg));
         }
 
         let Ok(token) = self.tokens.current(now) else {
-            return Some(html(StatusCode::SERVICE_UNAVAILABLE, ""));
+            return GateDecision::Respond(html(StatusCode::SERVICE_UNAVAILABLE, ""));
         };
         if !csrf::matches(headers, token) {
             let msg = "<p>Resend the request with the session ID from this response.</p>";
@@ -230,67 +248,19 @@ impl State {
             response.headers_mut().insert(SESSION_ID, token.clone());
             let ver = HeaderValue::from_static(RPC_VERSION_SEMVER);
             response.headers_mut().insert(RPC_VERSION, ver);
-            return Some(response);
+            return GateDecision::Respond(response);
         }
-        if location.starts_with("rpc") {
-            return (method != Method::POST).then(|| html(StatusCode::METHOD_NOT_ALLOWED, ""));
-        }
-        Some(not_found(request))
-    }
-}
-
-fn preflight() -> GateResponse {
-    let mut response = reply(StatusCode::OK, Bytes::new());
-    let headers = response.headers_mut();
-    headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
-    headers.insert(
-        ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, OPTIONS"),
-    );
-    headers.insert(
-        ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("Authorization, Content-Type, X-Transmission-Session-Id"),
-    );
-    response
-}
-
-fn reply(status: StatusCode, body: Bytes) -> GateResponse {
-    let mut response = Response::new(Full::new(body));
-    *response.status_mut() = status;
-    response
-}
-
-fn html(status: StatusCode, detail: &str) -> GateResponse {
-    let reason = status.canonical_reason().unwrap_or_default();
-    let body = format!("<h1>{}: {reason}</h1>{detail}", status.as_u16());
-    let mut response = reply(status, Bytes::from(body));
-    let ct = HeaderValue::from_static("text/html; charset=UTF-8");
-    response.headers_mut().insert(CONTENT_TYPE, ct);
-    response
-}
-
-fn not_found<B>(request: &Request<B>) -> GateResponse {
-    let mut location = String::new();
-    for ch in request.uri().to_string().chars() {
-        match ch {
-            '&' => location.push_str("&amp;"),
-            '<' => location.push_str("&lt;"),
-            '>' => location.push_str("&gt;"),
-            '"' => location.push_str("&quot;"),
-            '\'' => location.push_str("&#39;"),
-            ch => location.push(ch),
+        let (want, pass) = if location.starts_with("rpc") {
+            (Method::POST, GatePass::Rpc)
+        } else if matches!(location, "telemetry" | "telemetry/") {
+            (Method::GET, GatePass::Telemetry)
+        } else {
+            return GateDecision::Respond(not_found(request));
+        };
+        if *method == want {
+            GateDecision::Pass(pass)
+        } else {
+            GateDecision::Respond(html(StatusCode::METHOD_NOT_ALLOWED, ""))
         }
     }
-    html(StatusCode::NOT_FOUND, &location)
-}
-
-fn sanitized_host(headers: &http::HeaderMap) -> String {
-    let Some(value) = headers.get(HOST) else {
-        return "<missing>".into();
-    };
-    String::from_utf8_lossy(value.as_bytes())
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(128)
-        .collect()
 }

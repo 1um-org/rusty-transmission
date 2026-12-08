@@ -35,6 +35,8 @@ pub(super) struct WatchDriver<'a> {
     handle: &'a EngineHandle,
     trash: Option<watch::Sender<bool>>,
     step: Option<WatchFuture<'a>>,
+    added_delta: u64,
+    errors_delta: u64,
 }
 
 impl<'a> WatchDriver<'a> {
@@ -43,6 +45,8 @@ impl<'a> WatchDriver<'a> {
             handle,
             trash: None,
             step: None,
+            added_delta: 0,
+            errors_delta: 0,
         };
         driver.replace(watcher);
         driver
@@ -67,7 +71,10 @@ impl<'a> WatchDriver<'a> {
         let Some(step) = self.step.as_mut() else {
             return pending().await;
         };
-        let (watcher, result) = step.await;
+        let (mut watcher, result) = step.await;
+        let (added, errors) = watcher.take_telemetry();
+        self.added_delta = self.added_delta.saturating_add(added);
+        self.errors_delta = self.errors_delta.saturating_add(errors);
         self.step = None;
         match result {
             Ok(()) => {
@@ -79,6 +86,13 @@ impl<'a> WatchDriver<'a> {
                 Err(error)
             }
         }
+    }
+
+    pub(super) fn take_telemetry(&mut self) -> (u64, u64) {
+        (
+            std::mem::take(&mut self.added_delta),
+            std::mem::take(&mut self.errors_delta),
+        )
     }
 
     fn arm(&mut self, mut watcher: Watchdir) {

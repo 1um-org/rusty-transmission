@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use tr_engine::{EngineError, EnvMode, LogRing, VERSION};
 use transmission_daemon::DaemonError;
 use transmission_daemon::cli::{Cli, CliError, Mode, usage};
-use transmission_daemon::run::{DaemonApp, run_healthcheck};
+use transmission_daemon::run::{DaemonApp, run_healthcheck, run_telemetry};
 use transmission_daemon::signals;
 
 fn main() -> ExitCode {
@@ -38,18 +38,25 @@ fn run() -> Result<(), DaemonError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let env = EnvMode::Process;
-    if let Some(position) = args.iter().position(|arg| arg == "--healthcheck") {
+    let health = args.iter().position(|arg| arg == "--healthcheck");
+    let telemetry = args.iter().position(|arg| arg == "--telemetry");
+    if let Some(position) = health.or(telemetry) {
+        if health.is_some() && telemetry.is_some() {
+            return Err(CliError::Unexpected("--telemetry".into()).into());
+        }
         args.remove(position);
         let cli = Cli::parse(args)?;
-        let directory = cli
-            .config_dir
-            .clone()
-            .or_else(|| {
-                env.var_os("TRANSMISSION_HOME")
-                    .filter(|dir| !dir.is_empty())
-                    .map(PathBuf::from)
-            })
-            .unwrap_or_else(|| PathBuf::from("/config"));
+        let directory = probe_config_dir(&cli, &env);
+        if telemetry.is_some() {
+            let json = run_telemetry(&directory, &cli, &env).map_err(|err| match err {
+                DaemonError::HealthcheckFailed(msg) => {
+                    DaemonError::Cli(CliError::Message(format!("telemetry failed: {msg}")))
+                }
+                other => other,
+            })?;
+            writeln!(io::stdout().lock(), "{json}").map_err(CliError::from)?;
+            return Ok(());
+        }
         return run_healthcheck(&directory, &cli, &env);
     }
 
@@ -68,4 +75,15 @@ fn run() -> Result<(), DaemonError> {
         Mode::Run => return DaemonApp::run(cli),
     }
     Ok(())
+}
+
+fn probe_config_dir(cli: &Cli, env: &EnvMode) -> PathBuf {
+    cli.config_dir
+        .clone()
+        .or_else(|| {
+            env.var_os("TRANSMISSION_HOME")
+                .filter(|dir| !dir.is_empty())
+                .map(PathBuf::from)
+        })
+        .unwrap_or_else(|| PathBuf::from("/config"))
 }
