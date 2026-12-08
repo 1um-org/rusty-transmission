@@ -13,11 +13,11 @@ mod check_suites;
 mod check_t2;
 pub(crate) use check_suites::{
     MIN_CODEC_SUITES, MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, TestBin, check_suite_floor,
-    check_t2_suites, count_test_results, has_integration_tests, reject_card_in_ci, run_test_bins,
-    verify_suite_totals,
+    check_t2_suites, count_test_results, discover_integration_suites, integration_test_cmd,
+    reject_card_in_ci, run_test_bins, verify_exact_suites, verify_suite_totals,
 };
 #[cfg(test)]
-pub(crate) use check_t2::{check_t2_image_platform, verify_inject_diff};
+pub(crate) use check_t2::{check_t2_image_platform, run_pkg_integration_tests, verify_inject_diff};
 
 const SUITES: [(&str, &str, &str); 5] = [
     ("w2", "tr-engine", "--test disk_cross_open"),
@@ -121,7 +121,7 @@ fn run_t0(r: &Path, card: Option<&str>, off: bool) -> Result<(), String> {
         let uo = off && toks.first().copied() != Some("xtask");
         let is_test = toks.first().copied() == Some("test");
         let each = toks.iter().any(|&t| t == "--tests" || t == "--test");
-        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1)))?;
+        sh_checked(r, &toks.join(" "), uo, is_test.then_some((each, 1, false)))?;
     }
     run_check(r)?;
     crate::check_dag::run(r, Some(id))
@@ -164,13 +164,15 @@ fn run_t1_stages(
     if codec && !r.join("crates/tr-codec/tests").is_dir() {
         return Err("missing `crates/tr-codec/tests`".into());
     }
-    let min_codec = if card.is_none() { MIN_CODEC_SUITES } else { 1 };
-    if codec && card.is_none() {
-        check_suite_floor(r, "tr-codec", MIN_CODEC_SUITES)?;
-    }
+    let codec_suites = if codec {
+        let min = if card.is_none() { MIN_CODEC_SUITES } else { 1 };
+        check_suite_floor(r, "tr-codec", min)?
+    } else {
+        Vec::new()
+    };
     let (unit_bins, codec_bins, harness_exe) = timed("prebuild+audit", timings, || {
         std::thread::scope(|s| {
-            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, codec, harness, off));
+            let bw = s.spawn(|| check_t2::prebuild_t1(r, tc, &codec_suites, harness, off));
             let aw = s.spawn(|| check_t2::run_t1_audit_fuzz(r, audit, fuzz));
             let built = bw
                 .join()
@@ -182,13 +184,13 @@ fn run_t1_stages(
         })
     })?;
     let cl = "clippy --workspace --all-targets -- -D warnings";
-    let h = harness_exe.as_deref();
+    let (h, codec_n) = (harness_exe.as_deref(), codec_suites.len() as u64);
     timed("clippy+tests", timings, || {
         std::thread::scope(|s| {
             let w = [
                 s.spawn(|| sh(r, cl, off)),
-                s.spawn(|| run_test_bins(&unit_bins, false, 1)),
-                s.spawn(|| check_t2::run_codec_and_inject(r, codec, &codec_bins, min_codec, h)),
+                s.spawn(|| run_test_bins(&unit_bins, false, 1, false)),
+                s.spawn(|| check_t2::run_codec_and_inject(r, &codec_bins, codec_n, h)),
             ];
             join_workers(w, "t1")
         })
@@ -247,11 +249,16 @@ fn sh(r: &Path, cmd: &str, off: bool) -> Result<(), String> {
     sh_checked(r, cmd, off, None)
 }
 
-pub(super) fn sh_tests(r: &Path, cmd: &str, off: bool, min_suites: u64) -> Result<(), String> {
-    sh_checked(r, cmd, off, Some((true, min_suites)))
+pub(super) fn sh_tests(r: &Path, cmd: &str, off: bool, exact_suites: u64) -> Result<(), String> {
+    sh_checked(r, cmd, off, Some((true, exact_suites, true)))
 }
 
-fn sh_checked(r: &Path, cmd: &str, off: bool, chk: Option<(bool, u64)>) -> Result<(), String> {
+fn sh_checked(
+    r: &Path,
+    cmd: &str,
+    off: bool,
+    chk: Option<(bool, u64, bool)>,
+) -> Result<(), String> {
     let out = spawn(r, cmd, off)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     print!("{stdout}");
@@ -259,9 +266,13 @@ fn sh_checked(r: &Path, cmd: &str, off: bool, chk: Option<(bool, u64)>) -> Resul
     if !out.status.success() {
         return Err(format!("cargo {cmd} failed"));
     }
-    if let Some((each, min_suites)) = chk {
+    if let Some((each, expected, exact)) = chk {
         let (suites, passed) = count_test_results(&stdout, each)?;
-        verify_suite_totals(suites, passed, min_suites)?;
+        if exact {
+            verify_exact_suites(suites, passed, expected)?;
+        } else {
+            verify_suite_totals(suites, passed, expected)?;
+        }
     }
     Ok(())
 }

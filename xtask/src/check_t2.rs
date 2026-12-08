@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use super::{
     MIN_DAEMON_SUITES, MIN_ENGINE_SUITES, SUITES, TestBin, check_suite_floor,
-    check_t2_suites as check_suites, has_integration_tests, print_json_errors, run_self,
-    run_test_bins, sh, sh_tests, spawn,
+    check_t2_suites as check_suites, discover_integration_suites, integration_test_cmd,
+    print_json_errors, run_self, run_test_bins, sh, sh_tests, spawn,
 };
 use crate::{join_workers, parse_cargo_artifacts, print_timings, timed};
 
@@ -67,6 +67,16 @@ fn run_all(r: &Path, off: bool) -> Result<(), String> {
     res
 }
 
+pub(crate) fn run_pkg_integration_tests(
+    r: &Path,
+    pkg: &str,
+    suites: &[String],
+    off: bool,
+) -> Result<(), String> {
+    let cmd = integration_test_cmd(pkg, suites)?;
+    sh_tests(r, &cmd, off, suites.len() as u64)
+}
+
 fn run_all_stages(
     r: &Path,
     off: bool,
@@ -75,23 +85,18 @@ fn run_all_stages(
     for &(_, pkg, tests) in &SUITES {
         check_suites(r, pkg, tests)?;
     }
-    check_suite_floor(r, "tr-engine", MIN_ENGINE_SUITES)?;
-    check_suite_floor(r, "transmission-daemon", MIN_DAEMON_SUITES)?;
-    let harness_tests = has_integration_tests(r, "tr-harness")?;
+    let engine_suites = check_suite_floor(r, "tr-engine", MIN_ENGINE_SUITES)?;
+    let daemon_suites = check_suite_floor(r, "transmission-daemon", MIN_DAEMON_SUITES)?;
+    let harness_suites = discover_integration_suites(r, "tr-harness")?;
     timed("phase1", timings, || {
         thread::scope(|s| {
             let workers = [
                 s.spawn(|| run_self(r, "xtask/src/tls_floor.rs", "tls-floor --build-oracle")),
-                s.spawn(|| sh_tests(r, "test -p tr-engine --tests", off, MIN_ENGINE_SUITES)),
+                s.spawn(|| run_pkg_integration_tests(r, "tr-engine", &engine_suites, off)),
                 s.spawn(|| {
-                    sh_tests(
-                        r,
-                        "test -p transmission-daemon --tests",
-                        off,
-                        MIN_DAEMON_SUITES,
-                    )?;
-                    if harness_tests {
-                        sh_tests(r, "test -p tr-harness --tests", off, 1)?;
+                    run_pkg_integration_tests(r, "transmission-daemon", &daemon_suites, off)?;
+                    if !harness_suites.is_empty() {
+                        run_pkg_integration_tests(r, "tr-harness", &harness_suites, off)?;
                     }
                     sh(r, "build -p tr-harness", off)
                 }),
@@ -172,15 +177,17 @@ fn run_milestone(
 pub(super) fn prebuild_t1(
     r: &Path,
     tc: &str,
-    codec: bool,
+    codec_suites: &[String],
     harness: bool,
     off: bool,
 ) -> Result<PrebuiltT1, String> {
     let unit = build_test_bins(r, tc, off)?;
-    let c = codec
-        .then(|| build_test_bins(r, "test -p tr-codec --tests", off))
-        .transpose()?
-        .unwrap_or_default();
+    let c = if codec_suites.is_empty() {
+        Vec::new()
+    } else {
+        let cmd = integration_test_cmd("tr-codec", codec_suites)?;
+        build_test_bins(r, &cmd, off)?
+    };
     let h = harness
         .then(|| build_bin(r, "build -p tr-harness", "tr-harness", off))
         .transpose()?;
@@ -197,13 +204,12 @@ pub(crate) fn verify_inject_diff(code: Option<i32>, stderr: &str) -> Result<(), 
 
 pub(super) fn run_codec_and_inject(
     r: &Path,
-    codec: bool,
     codec_bins: &[TestBin],
-    min_codec: u64,
+    expected_codec: u64,
     harness_exe: Option<&Path>,
 ) -> Result<(), String> {
-    if codec {
-        run_test_bins(codec_bins, true, min_codec)?;
+    if expected_codec > 0 {
+        run_test_bins(codec_bins, true, expected_codec, true)?;
     }
     if let Some(exe) = harness_exe {
         let out = Command::new(exe)

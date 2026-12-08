@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use crate::TmpDir;
 use crate::check::{
-    TierArgs, check_t2_image_platform, check_t2_suites, has_integration_tests, run_check, run_self,
-    run_t2, run_tier_with_ci, verify_inject_diff,
+    TierArgs, check_t2_image_platform, check_t2_suites, discover_integration_suites, run_check,
+    run_self, run_t2, run_tier_with_ci, verify_inject_diff,
 };
 use crate::check_dag::{card_reached, run as run_dag};
 
@@ -222,18 +222,18 @@ fn fail_closed_gates_and_card_gating() -> Result<(), String> {
     let root = &tmp.0;
     err_has(run_self(root, "xtask/src/audit.rs", "audit"), "audit.rs")?;
     err_has(run_t2(root, Some("w0"), false), "tls_floor.rs")?;
-    assert!(!has_integration_tests(root, "tr-engine")?);
+    assert!(discover_integration_suites(root, "tr-engine")?.is_empty());
     wr(root, "crates/tr-engine/tests/sub/mod.rs", "")?;
-    assert!(!has_integration_tests(root, "tr-engine")?);
+    assert!(discover_integration_suites(root, "tr-engine")?.is_empty());
     wr(root, "crates/tr-engine/tests/a.rs", "")?;
-    assert!(has_integration_tests(root, "tr-engine")?);
+    assert_eq!(discover_integration_suites(root, "tr-engine")?, vec!["a"]);
     let suites = "--test a --test b";
     err_has(check_t2_suites(root, "tr-engine", suites), "b.rs")?;
     wr(root, "crates/tr-engine/tests/b.rs", "")?;
     assert_eq!(check_t2_suites(root, "tr-engine", suites)?, 2);
     let workspace = ws_root()?;
-    assert!(has_integration_tests(workspace, "tr-engine")?);
-    assert!(has_integration_tests(workspace, "transmission-daemon")?);
+    assert!(discover_integration_suites(workspace, "tr-engine")?.len() >= 31);
+    assert!(discover_integration_suites(workspace, "transmission-daemon")?.len() >= 14);
     assert!(card_reached(workspace, Some("W0-B3"), "W0-B3")?);
     assert!(!card_reached(workspace, Some("W0-B3"), "W0-B4")?);
     let p = check_t2_image_platform;

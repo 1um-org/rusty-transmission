@@ -23,38 +23,62 @@ pub(crate) fn reject_card_in_ci(ci: Option<&OsStr>, card: Option<&str>) -> Resul
     Ok(())
 }
 
-pub(crate) fn count_integration_suites(r: &Path, pkg: &str) -> Result<u64, String> {
+pub(crate) fn discover_integration_suites(r: &Path, pkg: &str) -> Result<Vec<String>, String> {
     let dir = r.join(format!("crates/{pkg}/tests"));
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("{}: {e}", dir.display())),
     };
-    let mut count = 0u64;
+    let mut suites = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
         let p = entry.path();
-        let is_top = p.is_file() && p.extension().is_some_and(|s| s == "rs");
-        let is_dir_main = p.is_dir() && p.join("main.rs").is_file();
-        if is_top || is_dir_main {
-            count += 1;
+        let stem = if p.is_file() && p.extension().is_some_and(|s| s == "rs") {
+            p.file_stem()
+        } else if p.is_dir() && p.join("main.rs").is_file() {
+            p.file_name()
+        } else {
+            continue;
+        };
+        let name = stem
+            .and_then(OsStr::to_str)
+            .filter(|s| !s.is_empty() && !s.chars().any(char::is_whitespace))
+            .ok_or_else(|| format!("invalid integration test name: {}", p.display()))?;
+        suites.push(name.to_owned());
+    }
+    suites.sort();
+    for pair in suites.windows(2) {
+        if let [a, b] = pair
+            && a == b
+        {
+            return Err(format!("{pkg}: duplicate integration suite `{a}`"));
         }
     }
-    Ok(count)
+    Ok(suites)
 }
 
-pub(crate) fn has_integration_tests(r: &Path, pkg: &str) -> Result<bool, String> {
-    count_integration_suites(r, pkg).map(|n| n > 0)
-}
-
-pub(crate) fn check_suite_floor(r: &Path, pkg: &str, min: u64) -> Result<(), String> {
-    let found = count_integration_suites(r, pkg)?;
+pub(crate) fn check_suite_floor(r: &Path, pkg: &str, min: u64) -> Result<Vec<String>, String> {
+    let suites = discover_integration_suites(r, pkg)?;
+    let found = suites.len() as u64;
     if found < min {
         return Err(format!(
             "{pkg}: found {found} integration test suites, expected at least {min}"
         ));
     }
-    Ok(())
+    Ok(suites)
+}
+
+pub(crate) fn integration_test_cmd(pkg: &str, suites: &[String]) -> Result<String, String> {
+    if suites.is_empty() {
+        return Err(format!("{pkg}: 0 integration test suites discovered"));
+    }
+    let mut cmd = format!("test -p {pkg}");
+    for stem in suites {
+        cmd.push_str(" --test ");
+        cmd.push_str(stem);
+    }
+    Ok(cmd)
 }
 
 pub(crate) fn check_t2_suites(r: &Path, pkg: &str, tests: &str) -> Result<u64, String> {
@@ -109,10 +133,21 @@ pub(crate) fn verify_suite_totals(suites: u64, passed: u64, min_suites: u64) -> 
     Ok(())
 }
 
+pub(crate) fn verify_exact_suites(suites: u64, passed: u64, expected: u64) -> Result<(), String> {
+    verify_suite_totals(suites, passed, expected)?;
+    if suites != expected {
+        return Err(format!(
+            "ran {suites} integration suites, expected exactly {expected}"
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn run_test_bins(
     bins: &[TestBin],
     each_nonzero: bool,
-    min_suites: u64,
+    expected_suites: u64,
+    exact: bool,
 ) -> Result<(), String> {
     let (mut suites, mut passed) = (0u64, 0u64);
     for (exe, dir) in bins {
@@ -133,7 +168,11 @@ pub(crate) fn run_test_bins(
         }
         (suites, passed) = (suites + s, passed + p);
     }
-    verify_suite_totals(suites, passed, min_suites)
+    if exact {
+        verify_exact_suites(suites, passed, expected_suites)
+    } else {
+        verify_suite_totals(suites, passed, expected_suites)
+    }
 }
 
 #[cfg(test)]
@@ -165,37 +204,51 @@ mod tests {
 
         let tmp = TmpDir(tmp_dir("xtask-suites"));
         let r = &tmp.0;
-        assert_eq!(count_integration_suites(r, "tr-engine")?, 0);
-        assert!(!has_integration_tests(r, "tr-engine")?);
+        assert!(discover_integration_suites(r, "tr-engine")?.is_empty());
         wr(r, "crates/tr-engine/tests", "not-a-dir")?;
-        assert!(count_integration_suites(r, "tr-engine").is_err());
-        assert!(has_integration_tests(r, "tr-engine").is_err());
+        assert!(discover_integration_suites(r, "tr-engine").is_err());
         fs::remove_file(r.join("crates/tr-engine/tests")).map_err(|e| format!("{e}"))?;
 
         wr(r, "crates/tr-engine/tests/sub/mod.rs", "")?;
-        assert_eq!(count_integration_suites(r, "tr-engine")?, 0);
+        assert!(discover_integration_suites(r, "tr-engine")?.is_empty());
+        wr(r, "crates/tr-engine/tests/z.rs", "")?;
         wr(r, "crates/tr-engine/tests/a.rs", "")?;
         wr(r, "crates/tr-engine/tests/nested/main.rs", "")?;
-        assert_eq!(count_integration_suites(r, "tr-engine")?, 2);
-        assert!(has_integration_tests(r, "tr-engine")?);
-        check_suite_floor(r, "tr-engine", 2)?;
-        assert!(check_suite_floor(r, "tr-engine", 3).is_err());
+        let found = check_suite_floor(r, "tr-engine", 3)?;
+        assert_eq!(found, vec!["a", "nested", "z"]);
+        assert!(check_suite_floor(r, "tr-engine", 4).is_err());
+        assert_eq!(
+            integration_test_cmd("tr-engine", &found)?,
+            "test -p tr-engine --test a --test nested --test z"
+        );
+        assert!(integration_test_cmd("tr-engine", &[]).is_err());
         assert_eq!(
             check_t2_suites(r, "tr-engine", "--test a --test nested")?,
             2
         );
+        wr(r, "crates/tr-engine/tests/a/main.rs", "")?;
+        assert!(discover_integration_suites(r, "tr-engine").is_err());
 
         let ws = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .ok_or("workspace root")?;
-        check_suite_floor(ws, "tr-codec", MIN_CODEC_SUITES)?;
-        check_suite_floor(ws, "tr-engine", MIN_ENGINE_SUITES)?;
-        check_suite_floor(ws, "transmission-daemon", MIN_DAEMON_SUITES)?;
+        for (pkg, floor, min_actual) in [
+            ("tr-codec", MIN_CODEC_SUITES, 12usize),
+            ("tr-engine", MIN_ENGINE_SUITES, 31usize),
+            ("transmission-daemon", MIN_DAEMON_SUITES, 14usize),
+        ] {
+            let suites = check_suite_floor(ws, pkg, floor)?;
+            assert!(suites.len() >= min_actual, "{pkg}: {}", suites.len());
+            assert!(suites.windows(2).all(|w| matches!(w, [a, b] if a < b)));
+            let cmd = integration_test_cmd(pkg, &suites)?;
+            assert!(!cmd.contains("--tests") && cmd.contains(&format!("test -p {pkg} --test ")));
+        }
+        assert!(discover_integration_suites(ws, "tr-harness")?.is_empty());
         Ok(())
     }
 
     #[test]
-    fn per_suite_nonzero_and_floor_totals() -> Result<(), String> {
+    fn per_suite_nonzero_exact_and_zero_test_bin() -> Result<(), String> {
         let out = "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured\n\
                    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured\n";
         assert_eq!(count_test_results(out, false)?, (2, 3));
@@ -208,8 +261,35 @@ mod tests {
                   test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured\n";
         assert_eq!(count_test_results(ok, true)?, (2, 3));
         verify_suite_totals(11, 50, 11)?;
-        assert!(verify_suite_totals(10, 50, 11).is_err());
-        assert!(verify_suite_totals(0, 0, 1).is_err());
+        assert!(verify_suite_totals(10, 50, 11).is_err() && verify_suite_totals(0, 0, 1).is_err());
+        verify_exact_suites(14, 64, 14)?;
+        for (s, p, e) in [(13, 60, 14), (15, 156, 14), (1, 5, 0), (0, 0, 0)] {
+            assert!(verify_exact_suites(s, p, e).is_err());
+        }
+
+        let tmp = TmpDir(tmp_dir("xtask-suites-bin"));
+        let (r, ok_test) = (&tmp.0, "#![forbid(unsafe_code)]\n#[test]\nfn t() {}\n");
+        let pkg = "[package]\nname = \"demo_it\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+        let ws = "[workspace]\nresolver = \"2\"\nmembers = [\"crates/demo_it\"]\n";
+        let bin = "#![forbid(unsafe_code)]\nfn main() {}\n";
+        for (rel, body) in [
+            ("Cargo.toml", ws),
+            ("crates/demo_it/Cargo.toml", pkg),
+            ("crates/demo_it/src/lib.rs", ok_test),
+            ("crates/demo_it/src/main.rs", bin),
+            ("crates/demo_it/tests/a.rs", ok_test),
+            ("crates/demo_it/tests/nested/main.rs", ok_test),
+        ] {
+            wr(r, rel, body)?;
+        }
+        let suites = discover_integration_suites(r, "demo_it")?;
+        assert_eq!(suites, vec!["a", "nested"]);
+        crate::check::run_pkg_integration_tests(r, "demo_it", &suites, false)?;
+        wr(r, "crates/demo_it/tests/a.rs", "#![forbid(unsafe_code)]\n")?;
+        let err = crate::check::run_pkg_integration_tests(r, "demo_it", &suites, false)
+            .err()
+            .ok_or("expected 0-test suite err")?;
+        assert!(err.contains("0 tests passed in suite #1"), "{err}");
         Ok(())
     }
 }
