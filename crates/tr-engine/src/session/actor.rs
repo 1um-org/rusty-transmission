@@ -220,6 +220,7 @@ impl SessionActor {
             dns.pump();
         }
         while self.work.tasks.try_join_next().is_some() {}
+        while self.work.portmap_unmaps.try_join_next().is_some() {}
         self.pump_uploads();
         self.network.reap();
         self.retry_completed_metadata();

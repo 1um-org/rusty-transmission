@@ -142,7 +142,10 @@ impl SessionActor {
 
 #[cfg(test)]
 mod portmap_close_tests {
-    use std::{net::SocketAddr, time::Duration};
+    use std::{
+        net::{SocketAddr, SocketAddrV4},
+        time::Duration,
+    };
     use tr_codec::{Port, json::Value};
 
     use crate::discovery::{DiscoveryPolicy, DiscoveryToggles, portmap::Portmap};
@@ -150,13 +153,22 @@ mod portmap_close_tests {
     use crate::net::bind::BindAddresses;
     use crate::seams::{ManualClock, PrivacyProfile};
     use crate::session::actor::actor_local::LocalCompletion;
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    use crate::session::{actor::Completion, settings::SettingsChange};
+    use crate::session::actor::actor_verify::post::memleak_tests::{Tmp, make_actor};
+    use crate::session::actor::{Completion, SessionActor, WORK_CAPACITY};
+    use crate::session::settings::SettingsChange;
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn close_after_disabling_forwarding_unmaps_inflight_gateway_lease()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "pm-close")?;
+    type TestRes<T = ()> = Result<T, Box<dyn std::error::Error>>;
+    type PmCtx = (
+        SessionActor,
+        Tmp,
+        tokio::net::UdpSocket,
+        SocketAddrV4,
+        DiscoveryPolicy,
+        Port,
+    );
+
+    async fn pm_setup(tag: &str, p: u16) -> TestRes<PmCtx> {
+        let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), tag)?;
         let router = tokio::net::UdpSocket::bind("127.0.0.1:0").await?;
         let SocketAddr::V4(raddr) = router.local_addr()? else {
             return Err("v4".into());
@@ -164,10 +176,55 @@ mod portmap_close_tests {
         let prof = PrivacyProfile::UpstreamCompat;
         let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
         let pol = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::default());
-        let port = Port::new(51413)?;
-        let pm = Portmap::with_test_tcp_lease(pol, port, raddr).await?;
+        let port = Port::new(p)?;
         actor.network.port = Some(port);
         actor.network.discovery.policy = pol;
+        let obj = actor.inbox.config.raw_settings.as_object_mut().ok_or("o")?;
+        obj.insert("port_forwarding_enabled".into(), Value::Bool(true));
+        Ok((actor, tmp, router, raddr, pol, port))
+    }
+    async fn disable_forwarding(actor: &mut SessionActor) -> TestRes {
+        let mut raw = actor.inbox.config.raw_settings.clone();
+        let obj = raw.as_object_mut().ok_or("obj")?;
+        obj.insert("port_forwarding_enabled".into(), Value::Bool(false));
+        let ch = SettingsChange {
+            raw,
+            rebind: false,
+            network_flags_changed: true,
+        };
+        actor.apply_settings(ch).await?;
+        Ok(())
+    }
+    fn fill_work(actor: &mut SessionActor, n: usize) -> TestRes {
+        for _ in 0..n {
+            actor
+                .work
+                .completion
+                .try_send(Completion::FreeSpaceRefresh(-1))?;
+        }
+        actor.work.pending = n;
+        Ok(())
+    }
+    async fn serve_natpmp_unmap(router: &tokio::net::UdpSocket, port: Port) -> TestRes<bool> {
+        let mut buf = [0u8; 32];
+        let (n, src) =
+            tokio::time::timeout(Duration::from_secs(4), router.recv_from(&mut buf)).await??;
+        assert!(n == 12 && buf.get(..2) == Some(&[0, 2]) && buf.get(8..12) == Some(&[0; 4]));
+        let mut rep = [0u8; 16];
+        if let Some(h) = rep.get_mut(..2) {
+            h.copy_from_slice(&[0, 130]);
+        }
+        if let Some(p) = rep.get_mut(8..10) {
+            p.copy_from_slice(&port.get().to_be_bytes());
+        }
+        router.send_to(&rep, src).await?;
+        Ok(true)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn close_after_disabling_forwarding_unmaps_inflight_gateway_lease() -> TestRes {
+        let (mut actor, _tmp, router, raddr, pol, port) = pm_setup("pm-close", 51413).await?;
+        let pm = Portmap::with_test_tcp_lease(pol, port, raddr).await?;
         let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
         let generation = actor.network.local.generation;
         actor.work.disk(
@@ -186,42 +243,53 @@ mod portmap_close_tests {
         )?;
         actor.network.local.portmap_busy = true;
         actor.work.portmap_in_flight = 1;
-        actor
-            .inbox
-            .config
-            .raw_settings
-            .as_object_mut()
-            .ok_or("obj")?
-            .insert("port_forwarding_enabled".into(), Value::Bool(true));
-        let mut raw = actor.inbox.config.raw_settings.clone();
-        raw.as_object_mut()
-            .ok_or("obj")?
-            .insert("port_forwarding_enabled".into(), Value::Bool(false));
-        let ch = SettingsChange {
-            raw,
-            rebind: false,
-            network_flags_changed: true,
-        };
-        actor.apply_settings(ch).await?;
+        disable_forwarding(&mut actor).await?;
         assert!(!actor.network.local.portmap_busy() && actor.work.portmap_in_flight == 1);
         let lock = actor.lock.try_clone()?;
         let dl = tokio::time::Instant::now() + Duration::from_secs(5);
         let srv = async {
             tokio::time::sleep(Duration::from_millis(20)).await;
             let _ = gate_tx.send(());
-            let mut buf = [0u8; 32];
-            let (n, src) =
-                tokio::time::timeout(Duration::from_secs(4), router.recv_from(&mut buf)).await??;
-            assert!(n == 12 && buf.get(..2) == Some(&[0, 2]) && buf.get(8..12) == Some(&[0; 4]));
-            let mut rep = [0u8; 16];
-            if let Some(h) = rep.get_mut(..2) {
-                h.copy_from_slice(&[0, 130]);
-            }
-            if let Some(p) = rep.get_mut(8..10) {
-                p.copy_from_slice(&port.get().to_be_bytes());
-            }
-            router.send_to(&rep, src).await?;
-            Ok::<bool, Box<dyn std::error::Error>>(true)
+            serve_natpmp_unmap(&router, port).await
+        };
+        let (unmapped, report) = tokio::join!(srv, actor.shutdown(&lock, (dl, false)));
+        assert!(unmapped? && !report.timed_out);
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stale_portmap_unmap_succeeds_when_work_channel_full_without_dropping_jobs() -> TestRes
+    {
+        let (mut actor, _tmp, router, raddr, pol, port) = pm_setup("pm-full", 51414).await?;
+        actor.network.discovery.portmap =
+            Some(Portmap::with_test_tcp_lease(pol, port, raddr).await?);
+        fill_work(&mut actor, WORK_CAPACITY - 1)?;
+        let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
+        actor.work.spawn(async move {
+            let _ = gate_rx.await;
+            Completion::FreeSpaceRefresh(42)
+        })?;
+        disable_forwarding(&mut actor).await?;
+        assert!(actor.work.pending == WORK_CAPACITY && actor.work.portmap_in_flight == 0);
+        assert!(serve_natpmp_unmap(&router, port).await?);
+        assert!(actor.work.portmap_unmaps.join_next().await.is_some());
+        let _ = gate_tx.send(());
+        let mut saw_job = false;
+        for _ in 0..WORK_CAPACITY {
+            let ev = tokio::time::timeout(Duration::from_secs(2), actor.work.completed.recv())
+                .await?
+                .ok_or("closed")?;
+            saw_job |= matches!(ev, Completion::FreeSpaceRefresh(42));
+        }
+        assert!(saw_job);
+        // Full completion channel (WORK_CAPACITY / WORK_CAPACITY) still settles stale unmap cleanly.
+        fill_work(&mut actor, WORK_CAPACITY)?;
+        actor.unmap_stale_portmap(Portmap::with_test_tcp_lease(pol, port, raddr).await?);
+        let lock = actor.lock.try_clone()?;
+        let dl = tokio::time::Instant::now() + Duration::from_secs(5);
+        let srv = async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            serve_natpmp_unmap(&router, port).await
         };
         let (unmapped, report) = tokio::join!(srv, actor.shutdown(&lock, (dl, false)));
         assert!(unmapped? && !report.timed_out);

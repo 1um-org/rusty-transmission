@@ -79,7 +79,6 @@ pub(super) enum LocalCompletion {
     IpRoute(Option<super::actor_view::IpRouteDone>),
     Gateway(u64, Portmap, Result<Option<Gateway>, EngineError>),
     Portmap(u64, Portmap),
-    PortmapUnmapped,
 }
 
 impl SessionActor {
@@ -172,16 +171,10 @@ impl SessionActor {
     }
 
     pub(super) fn unmap_stale_portmap(&mut self, pm: Portmap) {
-        let tx = self.work.completion.clone();
-        let ok = self.work.tasks.spawn(async move {
+        while self.work.portmap_unmaps.try_join_next().is_some() {}
+        let _ = self.work.portmap_unmaps.spawn(async move {
             let _ = pm.shutdown(Instant::now() + Duration::from_secs(2)).await;
-            let done = Completion::Local(Box::new(LocalCompletion::PortmapUnmapped));
-            let _ = tx.try_send(done);
         });
-        if ok.is_ok() {
-            self.work.pending += 1;
-            self.work.portmap_in_flight += 1;
-        }
     }
 
     pub(super) fn finish_local(&mut self, done: LocalCompletion) {
@@ -224,9 +217,6 @@ impl SessionActor {
             LocalCompletion::Gateway(_, portmap, _) | LocalCompletion::Portmap(_, portmap) => {
                 self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
                 self.unmap_stale_portmap(portmap);
-            }
-            LocalCompletion::PortmapUnmapped => {
-                self.work.portmap_in_flight = self.work.portmap_in_flight.saturating_sub(1);
             }
         }
     }

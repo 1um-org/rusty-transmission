@@ -290,7 +290,7 @@ mod tests {
         let pm = Portmap::new(pol, old_port, &mut RngMode::Seeded(1))?;
         let stale = actor.network.local.generation.wrapping_sub(1);
         actor.finish_local(LocalCompletion::Portmap(stale, pm));
-        assert!(actor.work.tasks.join_next().await.is_some());
+        assert!(actor.work.portmap_unmaps.join_next().await.is_some());
         tokio::join!(
             actor.network.sockets.shutdown(),
             actor.network.tasks.shutdown()

@@ -14,9 +14,8 @@ use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::completion::{Completeness, completeness, paths_equal};
 use crate::torrent::{TorrentId, TorrentState};
 
-use super::{SessionActor, busy};
-
 pub(super) use super::actor_work::Completion;
+use super::{SessionActor, busy};
 
 pub(super) struct SaveCompletion {
     returned: Option<Reply<()>>,
@@ -170,6 +169,7 @@ impl SessionActor {
             self.work.pending = self.work.pending.saturating_sub(1);
             self.on_completion(event).await;
         }
+        while let Ok(Some(_)) = timeout_at(deadline, self.work.portmap_unmaps.join_next()).await {}
         self.work.closing = true;
     }
     pub(super) async fn shutdown(mut self, lock: &ConfigLock, at: (Instant, bool)) -> CloseReport {

@@ -8,7 +8,7 @@ use tr_codec::{CodecError, InfoHash, json::Value};
 use crate::disk::relocate::{JournalRecovery, parse_journal, recover_journal};
 use crate::disk::{ConfinedDir, lock::write_state_atomic};
 use crate::error::{EngineError, TorrentError};
-use crate::seams::EngineSeams;
+use crate::seams::{EngineSeams, PrivacyProfile};
 use crate::session::{EngineConfig, cmd_torrent::cmd_torrent_set::set_bandwidth, settings};
 use crate::torrent::lifecycle::AddTorrentParams;
 
@@ -82,29 +82,21 @@ impl StartupState {
             .ok_or_else(|| CodecError::Invalid("stored torrent has no v1 info hash".into()))?;
         let canonical = format!("{}.torrent", hash.to_hex());
         let is_legacy = path != Path::new(&canonical);
+        let inspect = || inspect_canonical(&self.dirs.torrents, &canonical, cfg.profile, hash);
         if self.torrents.id_by_hash(&hash).is_some() {
-            if is_legacy {
+            if is_legacy && inspect() == Canonical::Valid {
                 unlink_sync(&self.dirs.torrents, path);
             }
             return Ok(false);
         }
         if magnet.is_none() && is_legacy {
-            let state =
-                match read_optional(&self.dirs.torrents, &canonical, cfg.profile, MAX_STATE_FILE) {
-                    Ok(Some(raw))
-                        if parse_stored(&raw, false)
-                            .is_ok_and(|(m, _)| m.and_then(|m| m.info_hash) == Some(hash)) =>
-                    {
-                        Some(false)
-                    }
-                    Ok(_) | Err(EngineError::Codec(CodecError::TooLarge { .. })) => Some(true),
-                    Err(_) => None,
-                };
-            if let Some(replace) = state {
-                if replace {
+            match inspect() {
+                Canonical::Valid => unlink_sync(&self.dirs.torrents, path),
+                Canonical::Replace => {
                     write_state_atomic(&self.dirs.torrents, &canonical, &bytes, false)?;
+                    unlink_sync(&self.dirs.torrents, path);
                 }
-                unlink_sync(&self.dirs.torrents, path);
+                Canonical::Preserve => {}
             }
         }
         let m_name = meta.as_ref().map(|m| m.name.as_str());
@@ -170,9 +162,9 @@ impl StartupState {
             _ => StaleCheck::Clean,
         };
         match (failure, stale) {
-            (Some(msg), _) => self.stop_preserved(id, hash, now, msg)?,
+            (Some(msg), _) => self.stop_preserved((id, hash, now), msg)?,
             (None, StaleCheck::NoData) => {
-                self.stop_preserved(id, hash, now, "No data found!".into())?;
+                self.stop_preserved((id, hash, now), "No data found!".into())?;
             }
             (None, s) if cold_no_resume || s == StaleCheck::Invalidated => {
                 if paused {
@@ -201,9 +193,7 @@ impl StartupState {
 
     fn stop_preserved(
         &mut self,
-        id: crate::torrent::TorrentId,
-        hash: InfoHash,
-        now: i64,
+        (id, hash, now): (crate::torrent::TorrentId, InfoHash, i64),
         msg: String,
     ) -> Result<(), EngineError> {
         if let Some(e) = self.torrents.torrents.get_mut(&id) {
@@ -282,7 +272,24 @@ pub(super) fn recover_moves(
     }
     Ok((destinations, failures))
 }
-
+#[derive(PartialEq, Eq)]
+enum Canonical {
+    Valid,
+    Replace,
+    Preserve,
+}
+fn inspect_canonical(d: &ConfinedDir, name: &str, p: PrivacyProfile, hash: InfoHash) -> Canonical {
+    match read_optional(d, name, p, MAX_STATE_FILE) {
+        Ok(None) | Err(EngineError::Codec(CodecError::TooLarge { .. })) => Canonical::Replace,
+        Err(_) => Canonical::Preserve,
+        Ok(Some(raw)) => match parse_stored(&raw, false) {
+            Ok((Some(m), _)) if m.info_hash == Some(hash) => Canonical::Valid,
+            Ok((None, Some(m))) if m.info_hash == Some(hash) => Canonical::Replace,
+            Ok(_) => Canonical::Preserve,
+            Err(_) => Canonical::Replace,
+        },
+    }
+}
 fn torrent_error(error: TorrentError) -> EngineError {
     match error {
         TorrentError::Storage(error) => error,

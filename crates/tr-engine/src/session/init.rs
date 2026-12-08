@@ -291,8 +291,8 @@ fn read_optional_path(
     {
         return Err(CodecError::TooLarge { max: cap }.into());
     }
-    let mut bytes = Vec::new();
-    file.take(cap as u64 + 1).read_to_end(&mut bytes)?;
+    let (mut bytes, limit) = (Vec::new(), (cap as u64).saturating_add(1));
+    file.take(limit).read_to_end(&mut bytes)?;
     if bytes.len() > cap {
         return Err(CodecError::TooLarge { max: cap }.into());
     }
