@@ -194,13 +194,18 @@ impl Daemon {
             .map_err(Into::into)
     }
 
-    pub(crate) fn stop(mut self) -> Result<Duration, HarnessError> {
+    pub(crate) fn stop(self) -> Result<Duration, HarnessError> {
+        self.stop_with_timeout(10)
+    }
+
+    pub(crate) fn stop_with_timeout(mut self, timeout_secs: u64) -> Result<Duration, HarnessError> {
         self.conn = None;
+        let timeout = timeout_secs.to_string();
         let start = Instant::now();
-        docker(
-            Command::new("docker")
-                .args(["stop", "--signal", "SIGTERM", "--time", "10", &self.name]),
-        )?;
+        let args = [
+            "stop", "--signal", "SIGTERM", "--time", &timeout, &self.name,
+        ];
+        docker(Command::new("docker").args(args))?;
         let elapsed = start.elapsed();
         let exit = docker(Command::new("docker").args([
             "inspect",

@@ -1,9 +1,9 @@
 //! Explicit manual Sintel comparison and a separate offline selftest.
 
 use std::fs::{self, File};
-use std::io::Read as _;
+use std::io::{self, Read as _, Write as _};
 use std::path::{Component, Path};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tr_codec::crypto::sha256_digest;
@@ -23,6 +23,17 @@ const SINTEL_HASH: &str = "08ada5a7a6183aae1e09d831df6748d566095a10";
 const SINTEL_META_SHA256: &str = "4c8fdad0414b4767546a0f92fe3d660a66edc32471874e7a1cfa97120317b84a";
 const SINTEL_BYTES: u64 = 129_302_391;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(1800);
+const PRODUCT_STOP_TIMEOUT_SECS: u64 = 10;
+// Upstream C++ 4.1.4 `tr_sessionClose()` defaults to a 15s shutdown wait for
+// tracker `event=stopped` announces plus post-deadline UDP/uTP teardown.
+const REFERENCE_STOP_TIMEOUT_SECS: u64 = 60;
+
+const fn stop_timeout_secs(target: Target) -> u64 {
+    match target {
+        Target::Reference => REFERENCE_STOP_TIMEOUT_SECS,
+        Target::Product | Target::Port => PRODUCT_STOP_TIMEOUT_SECS,
+    }
+}
 
 pub fn run(options: &RealTorrentOpts, env: &EnvMode) -> Result<(), HarnessError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -72,7 +83,14 @@ async fn compare(bytes: &[u8], meta: &TorrentMetainfo, env: &EnvMode) -> Result<
     ensure(
         reference == product,
         "Sintel payload SHA-256 differs between C++ and Rust",
-    )
+    )?;
+    let _ = writeln!(
+        io::stderr().lock(),
+        "real-torrent matched {}/{} Sintel files ({SINTEL_BYTES} B, corrupt_ever=0)",
+        product.len(),
+        meta.file_count(),
+    );
+    Ok(())
 }
 
 async fn download(
@@ -99,6 +117,7 @@ async fn download(
         env,
     )
     .await?;
+    let started = Instant::now();
     let added = daemon
         .call(
             "torrent_add",
@@ -127,8 +146,17 @@ async fn download(
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }).await.map_err(error)??;
-    daemon.stop()?;
-    hashes(&data.join("complete"), meta)
+    let download_elapsed = started.elapsed();
+    let stop_elapsed = daemon.stop_with_timeout(stop_timeout_secs(target))?;
+    let digests = hashes(&data.join("complete"), meta)?;
+    let _ = writeln!(
+        io::stderr().lock(),
+        "real-torrent {target:?}: download={:.3}s stop={:.3}s files={} corrupt_ever=0",
+        download_elapsed.as_secs_f64(),
+        stop_elapsed.as_secs_f64(),
+        digests.len(),
+    );
+    Ok(digests)
 }
 
 fn hashes(directory: &Path, meta: &TorrentMetainfo) -> Result<Vec<InfoHashV2>, HarnessError> {
@@ -159,4 +187,25 @@ fn hashes(directory: &Path, meta: &TorrentMetainfo) -> Result<Vec<InfoHashV2>, H
             Ok(InfoHashV2::from_bytes(sha256_digest(&file)))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PRODUCT_STOP_TIMEOUT_SECS, REFERENCE_STOP_TIMEOUT_SECS, stop_timeout_secs};
+    use crate::oracle::Target;
+
+    #[test]
+    fn real_torrent_stop_timeouts_keep_product_strict() {
+        assert_eq!(stop_timeout_secs(Target::Product), 10);
+        assert_eq!(stop_timeout_secs(Target::Port), 10);
+        assert_eq!(
+            stop_timeout_secs(Target::Product),
+            PRODUCT_STOP_TIMEOUT_SECS
+        );
+        assert_eq!(stop_timeout_secs(Target::Reference), 60);
+        assert_eq!(
+            stop_timeout_secs(Target::Reference),
+            REFERENCE_STOP_TIMEOUT_SECS
+        );
+    }
 }
