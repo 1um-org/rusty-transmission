@@ -172,11 +172,21 @@ impl SessionActor {
         open = open.saturating_add(self.tel_aux.inflight_open);
         p.open_files_now = open;
         p.open_files_peak = p.open_files_peak.max(open);
+        let cache_deltas = self.inbox.state.cache.take_telemetry_deltas();
+        let spare_bytes = self.inbox.state.blocks.spare_bytes();
+        let busy_ms = self.tel_aux.reactor_busy_us / 1000;
         let t = self.tel();
+        t.reactor_busy_ms = busy_ms;
         t.disk_queue_depth_now = pool.queue_now;
         t.disk_queue_depth_peak = pool.queue_peak;
         t.disk_pool_full_rejects = pool.full_rejects;
         t.disk_dropped_skips = pool.dropped_skips;
+        t.block_cache_bytes_now = cache_deltas.bytes_now;
+        t.block_cache_bytes_peak = t.block_cache_bytes_peak.max(cache_deltas.bytes_peak);
+        add1(&mut t.block_cache_hits, cache_deltas.hits);
+        add1(&mut t.block_cache_misses, cache_deltas.misses);
+        add1(&mut t.block_cache_evictions, cache_deltas.evictions);
+        t.block_pool_spare_bytes = spare_bytes;
         t.disk_jobs_by_kind = [0; 6];
         add(&mut t.disk_jobs_by_kind, &pool.jobs_by_kind);
         (t.disk_wait_ms_buckets, t.disk_run_ms_buckets) =

@@ -12,6 +12,8 @@ COPY crates ./crates
 COPY xtask ./xtask
 
 ENV CARGO_TERM_COLOR=never
+ARG GIT_COMMIT=unknown
+ENV TR_GIT_COMMIT=$GIT_COMMIT
 RUN --mount=type=cache,id=tr-daemon-${TARGETARCH}-target,target=/src/target,sharing=locked \
     cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
  && mkdir -p /out \

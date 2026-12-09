@@ -4,14 +4,16 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::time::Instant;
 
+use super::actor_work::VerifyCompletion;
 use super::{Completion, SessionActor};
 use crate::disk::DiskJobKind;
-use crate::peer::handshake::mse::MseCounts;
+use crate::peer::handshake::{EncryptionMode, mse::MseCounts};
 use crate::seams::HookOutcome;
 use crate::session::io_faults::IoFault;
-use crate::session::on_io::submit_hook_outcome;
+use crate::session::on_io::{submit_hook_outcome, transport_prefs};
 use crate::session::scripts::ScriptEvent;
-use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, bump_bucket};
+use crate::session::settings;
+use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, build_commit, bump_bucket};
 use crate::stats::{json, proc::ProcSample, proc::sample_proc_self};
 use crate::torrent::TorrentId;
 
@@ -22,8 +24,10 @@ use sync::add1;
 /// Minimum spacing between non-forced `/proc/self` samples.
 const PROC_SAMPLE_MIN_GAP: Duration = Duration::from_secs(1);
 
-#[derive(Default)]
 pub(super) struct TelemetryAux {
+    pub(super) boot_instant: Instant,
+    pub(super) boot_unix_s: u64,
+    pub(super) reactor_busy_us: u64,
     pub(super) throttle_since: Option<Instant>,
     pub(super) mse_counts: MseCounts,
     pub(super) proc_sampling: bool,
@@ -32,6 +36,22 @@ pub(super) struct TelemetryAux {
     pub(super) inflight_open: u64,
     /// Last cumulative DHT snapshot already folded for the current DHT actor.
     pub(super) dht_seen: crate::discovery::dht::DhtTelemetrySnapshot,
+}
+
+impl TelemetryAux {
+    pub(super) fn new(boot_unix_s: u64) -> Self {
+        Self {
+            boot_instant: Instant::now(),
+            boot_unix_s,
+            reactor_busy_us: 0,
+            throttle_since: None,
+            mse_counts: MseCounts::default(),
+            proc_sampling: false,
+            proc_sampled_at: None,
+            inflight_open: 0,
+            dht_seen: crate::discovery::dht::DhtTelemetrySnapshot::default(),
+        }
+    }
 }
 
 fn ms_since(since: Instant) -> u64 {
@@ -190,18 +210,67 @@ impl SessionActor {
         self.telemetry.record_proc_sample(sample, now);
     }
 
+    /// Accumulates active select-arm wall time in microseconds and updates `reactor_busy_ms`.
+    #[inline(never)]
+    pub(super) fn record_reactor_busy(&mut self, started: Instant) {
+        let us = u64::try_from(
+            Instant::now()
+                .saturating_duration_since(started)
+                .as_micros(),
+        )
+        .unwrap_or(u64::MAX);
+        self.tel_aux.reactor_busy_us = self.tel_aux.reactor_busy_us.saturating_add(us);
+        self.telemetry.reactor_disk.reactor_busy_ms = self.tel_aux.reactor_busy_us / 1000;
+    }
+
+    /// Cancels a verify completion arriving during shutdown while folding its telemetry.
+    #[inline(never)]
+    pub(super) fn finish_closing_verify(&mut self, mut done: VerifyCompletion) {
+        let t = self.tel();
+        t.verify_cancelled = t.verify_cancelled.saturating_add(1);
+        self.count_verify_bytes(&done);
+        if let Ok((ref mut next, ..)) = done.result {
+            self.fold_verify_files(next.as_mut());
+        }
+        self.work
+            .cancel_verify(done.id, &mut self.telemetry.process);
+    }
+
+    #[inline(never)]
+    fn meta_snapshot(&self) -> MetaSnapshot {
+        let raw = &self.inbox.config.raw_settings;
+        let cfg_encryption_mode = match self.encryption_mode() {
+            EncryptionMode::ClearPreferred => 0,
+            EncryptionMode::EncryptionPreferred => 1,
+            EncryptionMode::EncryptionRequired => 2,
+        };
+        MetaSnapshot {
+            privacy_profile: self.inbox.config.profile,
+            build_commit: build_commit(),
+            boot_unix_s: self.tel_aux.boot_unix_s,
+            uptime_s: Instant::now()
+                .saturating_duration_since(self.tel_aux.boot_instant)
+                .as_secs(),
+            captured_unix_s: u64::try_from(self.inbox.seams.clock.now_unix()).unwrap_or(0),
+            cfg_peer_limit_global: settings::number(raw, "peer_limit_global", 200),
+            cfg_peer_limit_per_torrent: u64::try_from(settings::peer_limit_per_torrent(raw))
+                .unwrap_or(u64::MAX),
+            cfg_cache_size_mib: settings::number(raw, "cache_size_mib", 4).min(64),
+            cfg_upload_slots_per_torrent: u64::try_from(settings::upload_slots_per_torrent(raw))
+                .unwrap_or(u64::MAX),
+            cfg_encryption_mode,
+            cfg_utp_enabled: u64::from(transport_prefs(raw).0),
+            cfg_dht_enabled: u64::from(settings::flag(raw, "dht_enabled", false)),
+            ..self.torrent_counts()
+        }
+    }
+
     /// Schedules a non-blocking proc sample, drains subsystems, and renders telemetry JSON.
     #[inline(never)]
     pub(super) fn telemetry_json(&mut self, rpc: &RpcTelemetrySnapshot) -> String {
         self.schedule_proc_sample(false);
         self.drain_subsystems();
-        let clock = &self.inbox.seams.clock;
-        let meta = MetaSnapshot {
-            privacy_profile: self.inbox.config.profile,
-            uptime_s: self.inbox.state.stats.current(clock).seconds_active,
-            captured_unix_s: u64::try_from(clock.now_unix()).unwrap_or(0),
-            ..self.torrent_counts()
-        };
+        let meta = self.meta_snapshot();
         // Report a still-open throttle interval without committing it twice later.
         let open_ms = self.tel_aux.throttle_since.map_or(0, ms_since);
         let committed = self.tel().disk_pool_throttled_ms;
@@ -215,6 +284,9 @@ impl SessionActor {
 #[cfg(test)]
 #[path = "actor_telemetry_counter_tests.rs"]
 mod counter_tests;
+#[cfg(test)]
+#[path = "actor_telemetry_meta_tests.rs"]
+mod meta_tests;
 #[cfg(test)]
 #[path = "actor_telemetry_tests.rs"]
 mod tests;

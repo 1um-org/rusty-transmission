@@ -109,7 +109,7 @@ impl SessionActor {
             removed: RemovedLog::default(),
             session_id,
             telemetry,
-            tel_aux: actor_telemetry::TelemetryAux::default(),
+            tel_aux: actor_telemetry::TelemetryAux::new(now),
         })
     }
 
@@ -119,6 +119,14 @@ impl SessionActor {
     }
 
     async fn run(mut self) -> Self {
+        macro_rules! timed {
+            ($body:expr) => {{
+                let started = Instant::now();
+                let res = $body;
+                self.record_reactor_busy(started);
+                res
+            }};
+        }
         let mut armed = self.next_deadline();
         let timer = sleep_until(armed);
         tokio::pin!(timer);
@@ -140,40 +148,38 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = &mut self.inbox.close => break,
-                () = &mut timer => {
+                () = &mut timer => timed!({
                     self.note_tick_lag(armed);
                     let res = self.on_timer();
                     if res.is_ok() {
                         self.maybe_retry_rebind().await;
                     }
                     res
-                }
+                }),
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
-                    self.on_command(command).await;
-                    Ok(())
+                    timed!({
+                        self.on_command(command).await;
+                        Ok(())
+                    })
                 }
-                Some(event) = self.work.completed.recv() => {
+                Some(event) = self.work.completed.recv() => timed!({
                     self.work.pending = self.work.pending.saturating_sub(1);
                     self.on_completion(event).await;
                     self.work.disk.pump();
                     self.pump_uploads();
                     Ok(())
-                }
-                _ = self.work.disk.wait_next(), if self.work.disk.has_active() => {
+                }),
+                _ = self.work.disk.wait_next(), if self.work.disk.has_active() => timed!({
                     self.pump_uploads();
                     Ok(())
-                }
-                Some(event) = self.network.peers.recv() => survive("peer batch", self.on_peer_batch(event)),
-                Some(packet) = self.network.udp.packets.recv() => survive("udp", self.on_udp(packet)),
-                Some(command) = self.network.utp_commands.recv() => {
-                    survive("utp command", self.on_utp_command(command))
-                }
-                Some(result) = self.network.handshakes.join_next() => {
-                    survive("handshake", self.on_handshake(result))
-                }
-                Some(peer) = self.network.tcp.recv() => survive("tcp", self.on_tcp(peer)),
-                Some(event) = self.network.dht.recv() => survive("dht", self.on_dht(event)),
+                }),
+                Some(ev) = self.network.peers.recv() => timed!(survive("peer batch", self.on_peer_batch(ev))),
+                Some(pkt) = self.network.udp.packets.recv() => timed!(survive("udp", self.on_udp(pkt))),
+                Some(cmd) = self.network.utp_commands.recv() => timed!(survive("utp command", self.on_utp_command(cmd))),
+                Some(res) = self.network.handshakes.join_next() => timed!(survive("handshake", self.on_handshake(res))),
+                Some(peer) = self.network.tcp.recv() => timed!(survive("tcp", self.on_tcp(peer))),
+                Some(ev) = self.network.dht.recv() => timed!(survive("dht", self.on_dht(ev))),
             };
             if let Err(error) = result {
                 self.inbox.failure.send_replace(Some(error.to_string()));
@@ -208,16 +214,7 @@ impl SessionActor {
             Completion::Upload(done) => self.finish_upload_batch(*done),
             Completion::Verify(done) if !self.work.closing => self.finish_verify(done),
             Completion::ResolvedTracker(d) if !self.work.closing => self.start_udp_tracker(*d),
-            Completion::Verify(mut done) => {
-                let t = self.tel();
-                t.verify_cancelled = t.verify_cancelled.saturating_add(1);
-                self.count_verify_bytes(&done);
-                if let Ok((ref mut next, ..)) = done.result {
-                    self.fold_verify_files(next.as_mut());
-                }
-                self.work
-                    .cancel_verify(done.id, &mut self.telemetry.process);
-            }
+            Completion::Verify(done) => self.finish_closing_verify(done),
             Completion::ResolvedTracker(_) => {}
             Completion::VerifiedPaths(done) => self.finish_verified_paths(*done),
             Completion::FreeSpaceRefresh(bytes) => self.work.free_space = bytes,

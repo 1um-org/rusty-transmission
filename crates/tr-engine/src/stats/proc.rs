@@ -1,8 +1,16 @@
 use std::io::Read;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProcSample {
     pub rss_kib: u64,
+    pub rss_anon_kib: u64,
+    pub rss_file_kib: u64,
+    pub vm_hwm_kib: u64,
+    pub vm_swap_kib: u64,
+    pub ctxt_switches_voluntary: u64,
+    pub ctxt_switches_nonvoluntary: u64,
+    pub io_read_bytes: u64,
+    pub io_write_bytes: u64,
     pub fds_now: u64,
     pub fds_limit_soft: u64,
     pub threads_now: u64,
@@ -10,16 +18,61 @@ pub struct ProcSample {
     pub cpu_sys_ticks: u64,
 }
 
-/// Returns (rss_kib, threads) from `/proc/self/status` text.
-pub(crate) fn parse_status(text: &str) -> (u64, u64) {
-    let field = |key: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(key))
-            .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|n| n.parse::<u64>().ok())
-            .unwrap_or(0)
-    };
-    (field("VmRSS:"), field("Threads:"))
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct StatusSample {
+    pub rss_kib: u64,
+    pub rss_anon_kib: u64,
+    pub rss_file_kib: u64,
+    pub vm_hwm_kib: u64,
+    pub vm_swap_kib: u64,
+    pub threads_now: u64,
+    pub ctxt_switches_voluntary: u64,
+    pub ctxt_switches_nonvoluntary: u64,
+}
+
+fn parse_first_u64(rest: &str) -> u64 {
+    rest.split_whitespace()
+        .next()
+        .and_then(|n| n.parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+/// Parses memory, thread, and context-switch counters from `/proc/self/status` in one pass.
+pub(crate) fn parse_status(text: &str) -> StatusSample {
+    let mut s = StatusSample::default();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            s.rss_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("RssAnon:") {
+            s.rss_anon_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("RssFile:") {
+            s.rss_file_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("VmHWM:") {
+            s.vm_hwm_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("VmSwap:") {
+            s.vm_swap_kib = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("Threads:") {
+            s.threads_now = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("voluntary_ctxt_switches:") {
+            s.ctxt_switches_voluntary = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("nonvoluntary_ctxt_switches:") {
+            s.ctxt_switches_nonvoluntary = parse_first_u64(rest);
+        }
+    }
+    s
+}
+
+/// Returns `(read_bytes, write_bytes)` from `/proc/self/io` text.
+pub(crate) fn parse_io(text: &str) -> (u64, u64) {
+    let (mut read_bytes, mut write_bytes) = (0, 0);
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("read_bytes:") {
+            read_bytes = parse_first_u64(rest);
+        } else if let Some(rest) = line.strip_prefix("write_bytes:") {
+            write_bytes = parse_first_u64(rest);
+        }
+    }
+    (read_bytes, write_bytes)
 }
 
 /// Returns (utime, stime) ticks from `/proc/self/stat` text.
@@ -67,17 +120,26 @@ pub(crate) fn read_capped(name: &str, cap: u64) -> String {
 /// Reads `/proc/self`; on platforms without procfs every read is empty and yields zeros.
 pub fn sample_proc_self() -> ProcSample {
     let read = |name: &str| read_capped(name, PROC_READ_CAP);
-    let (rss_kib, threads_now) = parse_status(&read("/proc/self/status"));
+    let st = parse_status(&read("/proc/self/status"));
+    let (io_read_bytes, io_write_bytes) = parse_io(&read("/proc/self/io"));
     let (cpu_user_ticks, cpu_sys_ticks) = parse_stat(&read("/proc/self/stat"));
     let fds_now = std::fs::read_dir("/proc/self/fd")
         // The directory handle opened by `read_dir` is itself listed; exclude it.
         .map(|dir| u64::try_from(dir.count().saturating_sub(1)).unwrap_or(u64::MAX))
         .unwrap_or(0);
     ProcSample {
-        rss_kib,
+        rss_kib: st.rss_kib,
+        rss_anon_kib: st.rss_anon_kib,
+        rss_file_kib: st.rss_file_kib,
+        vm_hwm_kib: st.vm_hwm_kib,
+        vm_swap_kib: st.vm_swap_kib,
+        ctxt_switches_voluntary: st.ctxt_switches_voluntary,
+        ctxt_switches_nonvoluntary: st.ctxt_switches_nonvoluntary,
+        io_read_bytes,
+        io_write_bytes,
         fds_now,
         fds_limit_soft: parse_limits(&read("/proc/self/limits")),
-        threads_now,
+        threads_now: st.threads_now,
         cpu_user_ticks,
         cpu_sys_ticks,
     }
@@ -88,10 +150,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_parses_rss_and_threads() {
-        let text = "Name:\tx\nVmRSS:\t  1234 kB\nThreads:\t7\n";
-        assert_eq!(parse_status(text), (1234, 7));
-        assert_eq!(parse_status(""), (0, 0));
+    fn status_parses_all_memory_thread_and_ctxt_fields() {
+        let text = "\
+Name:\ttransmission-daemon\n\
+VmHWM:\t  4567 kB\n\
+VmRSS:\t  1234 kB\n\
+RssAnon:\t  900 kB\n\
+RssFile:\t  334 kB\n\
+VmSwap:\t    12 kB\n\
+Threads:\t7\n\
+voluntary_ctxt_switches:\t888\n\
+nonvoluntary_ctxt_switches:\t99\n";
+        assert_eq!(
+            parse_status(text),
+            StatusSample {
+                rss_kib: 1234,
+                rss_anon_kib: 900,
+                rss_file_kib: 334,
+                vm_hwm_kib: 4567,
+                vm_swap_kib: 12,
+                threads_now: 7,
+                ctxt_switches_voluntary: 888,
+                ctxt_switches_nonvoluntary: 99,
+            }
+        );
+        assert_eq!(parse_status(""), StatusSample::default());
+        assert_eq!(parse_status("VmRSS:\tgarbage\n"), StatusSample::default());
+    }
+
+    #[test]
+    fn io_parses_read_and_write_bytes_only() {
+        let text = "\
+rchar: 99999\n\
+wchar: 88888\n\
+syscr: 12\n\
+syscw: 34\n\
+read_bytes: 4096\n\
+write_bytes: 16384\n\
+cancelled_write_bytes: 512\n";
+        assert_eq!(parse_io(text), (4096, 16_384));
+        assert_eq!(parse_io(""), (0, 0));
+        assert_eq!(parse_io("read_bytes: bad\nwrite_bytes:\n"), (0, 0));
     }
 
     #[test]

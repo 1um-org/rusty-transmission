@@ -1,0 +1,191 @@
+use crate::seams::PrivacyProfile;
+use crate::stats::proc::ProcSample;
+
+pub(super) const HOUR_S: u64 = 3600;
+const RING_HOURS: usize = 48;
+
+pub struct ProcessTelemetry {
+    pub rss_hour: u64,
+    pub rss_kib_start: u64,
+    pub rss_kib_now: u64,
+    pub rss_kib_peak: u64,
+    pub rss_anon_kib_now: u64,
+    pub rss_anon_kib_peak: u64,
+    pub rss_file_kib_now: u64,
+    pub vm_hwm_kib: u64,
+    pub vm_swap_kib_now: u64,
+    pub ctxt_switches_voluntary: u64,
+    pub ctxt_switches_nonvoluntary: u64,
+    pub io_read_bytes: u64,
+    pub io_write_bytes: u64,
+    pub fds_now: u64,
+    pub fds_peak: u64,
+    pub fds_limit_soft: u64,
+    pub threads_now: u64,
+    pub threads_peak: u64,
+    pub cpu_user_ticks: u64,
+    pub cpu_sys_ticks: u64,
+    pub open_files_now: u64,
+    pub open_files_peak: u64,
+    pub open_files_hits: u64,
+    pub open_files_misses: u64,
+    pub open_files_evict_idle: u64,
+    pub open_files_evict_cap: u64,
+    pub rss_kib_48h_min: [u64; RING_HOURS],
+    pub rss_kib_48h_max: [u64; RING_HOURS],
+}
+
+impl Default for ProcessTelemetry {
+    fn default() -> Self {
+        Self {
+            rss_hour: 0,
+            rss_kib_start: 0,
+            rss_kib_now: 0,
+            rss_kib_peak: 0,
+            rss_anon_kib_now: 0,
+            rss_anon_kib_peak: 0,
+            rss_file_kib_now: 0,
+            vm_hwm_kib: 0,
+            vm_swap_kib_now: 0,
+            ctxt_switches_voluntary: 0,
+            ctxt_switches_nonvoluntary: 0,
+            io_read_bytes: 0,
+            io_write_bytes: 0,
+            fds_now: 0,
+            fds_peak: 0,
+            fds_limit_soft: 0,
+            threads_now: 0,
+            threads_peak: 0,
+            cpu_user_ticks: 0,
+            cpu_sys_ticks: 0,
+            open_files_now: 0,
+            open_files_peak: 0,
+            open_files_hits: 0,
+            open_files_misses: 0,
+            open_files_evict_idle: 0,
+            open_files_evict_cap: 0,
+            rss_kib_48h_min: [0; RING_HOURS],
+            rss_kib_48h_max: [0; RING_HOURS],
+        }
+    }
+}
+
+impl ProcessTelemetry {
+    pub fn record_sample(&mut self, sample: ProcSample, now_unix_s: u64) {
+        if self.rss_kib_start == 0 {
+            self.rss_kib_start = sample.rss_kib;
+        }
+        self.rss_kib_now = sample.rss_kib;
+        self.rss_kib_peak = self.rss_kib_peak.max(sample.rss_kib);
+        self.rss_anon_kib_now = sample.rss_anon_kib;
+        self.rss_anon_kib_peak = self.rss_anon_kib_peak.max(sample.rss_anon_kib);
+        self.rss_file_kib_now = sample.rss_file_kib;
+        self.vm_hwm_kib = self.vm_hwm_kib.max(sample.vm_hwm_kib);
+        self.vm_swap_kib_now = sample.vm_swap_kib;
+        self.ctxt_switches_voluntary = sample.ctxt_switches_voluntary;
+        self.ctxt_switches_nonvoluntary = sample.ctxt_switches_nonvoluntary;
+        self.io_read_bytes = sample.io_read_bytes;
+        self.io_write_bytes = sample.io_write_bytes;
+        let hour = now_unix_s / HOUR_S;
+        let ring_u64 = RING_HOURS as u64;
+        if hour > self.rss_hour {
+            let gap = (hour - self.rss_hour).min(ring_u64);
+            for step in 0..gap {
+                let idx = usize::try_from(hour.saturating_sub(step) % ring_u64).unwrap_or(0);
+                if let Some(cell) = self.rss_kib_48h_min.get_mut(idx) {
+                    *cell = 0;
+                }
+                if let Some(cell) = self.rss_kib_48h_max.get_mut(idx) {
+                    *cell = 0;
+                }
+            }
+            self.rss_hour = hour;
+        }
+        if hour >= self.rss_hour {
+            let slot = usize::try_from(hour % ring_u64).unwrap_or(0);
+            if let Some(cell) = self.rss_kib_48h_max.get_mut(slot) {
+                *cell = (*cell).max(sample.rss_kib);
+            }
+            if sample.rss_kib > 0
+                && let Some(cell) = self.rss_kib_48h_min.get_mut(slot)
+            {
+                *cell = if *cell == 0 {
+                    sample.rss_kib
+                } else {
+                    (*cell).min(sample.rss_kib)
+                };
+            }
+        }
+        self.fds_now = sample.fds_now;
+        self.fds_peak = self.fds_peak.max(self.fds_now);
+        self.fds_limit_soft = sample.fds_limit_soft;
+        self.threads_now = sample.threads_now;
+        self.threads_peak = self.threads_peak.max(self.threads_now);
+        self.cpu_user_ticks = sample.cpu_user_ticks;
+        self.cpu_sys_ticks = sample.cpu_sys_ticks;
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct MetaSnapshot {
+    pub privacy_profile: PrivacyProfile,
+    pub build_commit: &'static str,
+    pub boot_unix_s: u64,
+    pub uptime_s: u64,
+    pub captured_unix_s: u64,
+    pub torrents_active: u64,
+    pub torrents_paused: u64,
+    pub torrents_seeding: u64,
+    pub torrents_downloading: u64,
+    pub torrents_errored: u64,
+    pub torrents_total: u64,
+    pub cfg_peer_limit_global: u64,
+    pub cfg_peer_limit_per_torrent: u64,
+    pub cfg_cache_size_mib: u64,
+    pub cfg_upload_slots_per_torrent: u64,
+    pub cfg_encryption_mode: u64,
+    pub cfg_utp_enabled: u64,
+    pub cfg_dht_enabled: u64,
+}
+
+impl Default for MetaSnapshot {
+    fn default() -> Self {
+        Self {
+            privacy_profile: PrivacyProfile::default(),
+            build_commit: build_commit(),
+            boot_unix_s: 0,
+            uptime_s: 0,
+            captured_unix_s: 0,
+            torrents_active: 0,
+            torrents_paused: 0,
+            torrents_seeding: 0,
+            torrents_downloading: 0,
+            torrents_errored: 0,
+            torrents_total: 0,
+            cfg_peer_limit_global: 0,
+            cfg_peer_limit_per_torrent: 0,
+            cfg_cache_size_mib: 0,
+            cfg_upload_slots_per_torrent: 0,
+            cfg_encryption_mode: 0,
+            cfg_utp_enabled: 0,
+            cfg_dht_enabled: 0,
+        }
+    }
+}
+
+/// Returns `raw` truncated to 12 ASCII hex chars if valid ASCII hex with len >= 7, else `"unknown"`.
+pub fn sanitize_build_commit(raw: Option<&str>) -> &str {
+    let Some(s) = raw.map(str::trim) else {
+        return "unknown";
+    };
+    if s.len() >= 7 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        s.get(..12).unwrap_or(s)
+    } else {
+        "unknown"
+    }
+}
+
+/// Returns the compile-time sanitized commit hash (`TR_GIT_COMMIT`) or `"unknown"`.
+pub fn build_commit() -> &'static str {
+    sanitize_build_commit(option_env!("TR_GIT_COMMIT"))
+}

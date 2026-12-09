@@ -72,6 +72,13 @@ impl BlockPool {
         self.used_bytes
     }
 
+    /// Total capacity in bytes held in reusable spare slab buffers.
+    pub fn spare_bytes(&self) -> u64 {
+        self.spare
+            .iter()
+            .fold(0u64, |acc, b| acc.saturating_add(b.capacity() as u64))
+    }
+
     pub const fn at_watermark(&self) -> bool {
         self.used_bytes >= self.watermark_bytes
     }

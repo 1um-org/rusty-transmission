@@ -247,3 +247,47 @@ fn file_ext_short_io_and_quota_fallback() -> TestResult {
     assert!(space.total_bytes > 0 && space.available_bytes <= space.total_bytes);
     Ok(())
 }
+
+#[test]
+fn block_cache_and_pool_telemetry_accuracy() -> TestResult {
+    let mut pool = BlockPool::new();
+    let mut cache = BlockCache::new(2 * BLOCK_SIZE);
+    let mut store = MockStorage::default();
+    let bs = BLOCK_SIZE as u64;
+
+    cache.write_block(&mut pool, 1, 0, blk(1), &mut store)?;
+    cache.write_block(&mut pool, 1, 1, blk(2), &mut store)?;
+    assert_eq!(cache.stats().bytes_now, 2 * bs);
+    assert_eq!(cache.stats().bytes_peak, 2 * bs);
+
+    // Hit on cached block, miss on uncached block backed by store.
+    let mut out = [0u8; 4];
+    cache.read_block(1, 0, 0, &mut out, &mut store)?;
+    assert_eq!(out, [1; 4]);
+    store.write_torrent_bytes(1, 9 * bs, &vec![7u8; BLOCK_SIZE])?;
+    cache.read_block(1, 9, 0, &mut out, &mut store)?;
+    assert_eq!(out, [7; 4]);
+
+    // Writing a 3rd block triggers cache_trim eviction of the 2-block span (1, 0..=1).
+    cache.write_block(&mut pool, 2, 0, blk(3), &mut store)?;
+    let d1 = cache.take_telemetry_deltas();
+    assert_eq!((d1.hits, d1.misses, d1.evictions), (1, 1, 2));
+    assert_eq!((d1.bytes_now, d1.bytes_peak), (bs, 3 * bs));
+    // Reclaimed buffers populate BlockPool spare slabs; allocating pops one back.
+    assert!(pool.spare_bytes() >= 2 * bs);
+    let before_spare = pool.spare_bytes();
+    let reused = pool.allocate(BLOCK_SIZE)?;
+    assert!(pool.spare_bytes() < before_spare);
+    pool.reclaim(reused.freeze());
+
+    // Async eviction via take_evictable also increments evictions & updates bytes_now.
+    let evicted = cache.take_evictable(|_| false).ok_or("evictable")?;
+    assert_eq!(evicted.1.len(), 1);
+    let d2 = cache.take_telemetry_deltas();
+    assert_eq!((d2.hits, d2.misses, d2.evictions), (0, 0, 1));
+    assert_eq!((d2.bytes_now, d2.bytes_peak), (0, 3 * bs));
+    for (_, b) in evicted.1 {
+        pool.reclaim(b);
+    }
+    Ok(())
+}

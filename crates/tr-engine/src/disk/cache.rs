@@ -9,6 +9,10 @@ use super::pool::einval;
 pub use super::pool::*;
 use crate::error::EngineError;
 
+#[path = "cache_stats.rs"]
+mod cache_stats;
+pub use cache_stats::BlockCacheDeltas;
+
 type Key = (u64, u32);
 
 /// Ordered `(TorrentId, block)` write-back cache with longest-span eviction.
@@ -16,6 +20,7 @@ type Key = (u64, u32);
 pub struct BlockCache {
     max_blocks: usize,
     blocks: BTreeMap<Key, Bytes>,
+    stats: BlockCacheDeltas,
 }
 
 impl Default for BlockCache {
@@ -29,6 +34,7 @@ impl BlockCache {
         Self {
             max_blocks: max_size_bytes / BLOCK_SIZE,
             blocks: BTreeMap::new(),
+            stats: BlockCacheDeltas::default(),
         }
     }
 
@@ -74,9 +80,12 @@ impl BlockCache {
                 pool.release_bytes(old_len - new_len);
             }
             pool.recycle_buffer(std::mem::replace(entry, data));
+            self.stats.note_replace(old_len, new_len);
         } else {
-            pool.reserve_bytes(data.len())?;
+            let len = data.len();
+            pool.reserve_bytes(len)?;
             self.blocks.insert((id, blk), data);
+            self.stats.note_add(len);
         }
         Ok(())
     }
@@ -100,7 +109,7 @@ impl BlockCache {
     }
 
     pub fn read_block(
-        &self,
+        &mut self,
         id: u64,
         blk: u32,
         off: u32,
@@ -111,8 +120,10 @@ impl BlockCache {
             let start = usize::try_from(off).map_err(|_| einval())?;
             let end = start.checked_add(dst.len()).ok_or_else(einval)?;
             dst.copy_from_slice(data.get(start..end).ok_or_else(einval)?);
+            self.stats.note_hit();
             return Ok(());
         }
+        self.stats.note_miss();
         store.read_torrent_bytes(
             id,
             block_offset_bytes(blk).saturating_add(u64::from(off)),
@@ -135,7 +146,7 @@ impl BlockCache {
             .range((id, span.begin)..(id, span.end))
             .map(|(key, _)| *key)
             .collect();
-        self.flush_keys(pool, keys, store)
+        self.flush_keys(pool, keys, store).map(|_| ())
     }
 
     pub(crate) fn torrent_block_indices(&self, id: u64) -> Vec<u32> {
@@ -148,9 +159,14 @@ impl BlockCache {
     /// Transfers all cached blocks for one torrent without changing their pool charge.
     pub(crate) fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
         let keys = self.torrent_keys(torrent_id);
-        keys.into_iter()
-            .filter_map(|key| self.blocks.remove(&key).map(|data| (key.1, data)))
-            .collect()
+        let mut out = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Some(data) = self.blocks.remove(&key) {
+                self.stats.note_sub(data.len());
+                out.push((key.1, data));
+            }
+        }
+        out
     }
 
     /// Restores blocks whose pool charge was retained during a disk job.
@@ -164,6 +180,7 @@ impl BlockCache {
             match self.blocks.entry((torrent_id, block)) {
                 std::collections::btree_map::Entry::Occupied(_) => pool.reclaim(data),
                 std::collections::btree_map::Entry::Vacant(slot) => {
+                    self.stats.note_add(data.len());
                     slot.insert(data);
                 }
             }
@@ -192,7 +209,11 @@ impl BlockCache {
                 best = Some((tid, count));
             }
         }
-        best.map(|(tid, _)| (tid, self.take_torrent_blocks(tid)))
+        best.map(|(tid, _)| {
+            let blocks = self.take_torrent_blocks(tid);
+            self.stats.note_evictions(blocks.len());
+            (tid, blocks)
+        })
     }
 
     pub fn flush_torrent(
@@ -202,7 +223,7 @@ impl BlockCache {
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
         let keys = self.torrent_keys(id);
-        self.flush_keys(pool, keys, store)
+        self.flush_keys(pool, keys, store).map(|_| ())
     }
 
     fn torrent_keys(&self, id: u64) -> Vec<Key> {
@@ -218,7 +239,7 @@ impl BlockCache {
         store: &mut dyn BlockStorage,
     ) -> Result<(), EngineError> {
         let keys = self.blocks.keys().copied().collect();
-        self.flush_keys(pool, keys, store)
+        self.flush_keys(pool, keys, store).map(|_| ())
     }
 
     pub fn cache_trim(
@@ -230,7 +251,8 @@ impl BlockCache {
             let Some(keys) = self.biggest_span() else {
                 break;
             };
-            self.flush_keys(pool, keys, store)?;
+            let evicted = self.flush_keys(pool, keys, store)?;
+            self.stats.note_evictions(evicted);
         }
         Ok(())
     }
@@ -240,44 +262,20 @@ impl BlockCache {
         pool: &mut BlockPool,
         keys: Vec<Key>,
         store: &mut dyn BlockStorage,
-    ) -> Result<(), EngineError> {
+    ) -> Result<usize, EngineError> {
         for key in &keys {
             let data = self.blocks.get(key).ok_or_else(einval)?;
             store.write_torrent_bytes(key.0, block_offset_bytes(key.1), data)?;
         }
+        let mut removed = 0;
         for key in keys {
             if let Some(data) = self.blocks.remove(&key) {
+                self.stats.note_sub(data.len());
                 pool.reclaim(data);
+                removed += 1;
             }
         }
-        Ok(())
-    }
-
-    /// Keys of the longest run of consecutive blocks within one torrent.
-    fn biggest_span(&self) -> Option<Vec<Key>> {
-        let mut best = (None::<Key>, 0usize);
-        let mut run = (None::<Key>, 0usize, None::<Key>);
-        for &key in self.blocks.keys() {
-            let continues = run
-                .2
-                .is_some_and(|(t, b)| t == key.0 && b.checked_add(1) == Some(key.1));
-            run = if continues {
-                (run.0, run.1 + 1, Some(key))
-            } else {
-                (Some(key), 1, Some(key))
-            };
-            if run.1 > best.1 {
-                best = (run.0, run.1);
-            }
-        }
-        let first = best.0?;
-        Some(
-            self.blocks
-                .range(first..)
-                .take(best.1)
-                .map(|(key, _)| *key)
-                .collect(),
-        )
+        Ok(removed)
     }
 }
 

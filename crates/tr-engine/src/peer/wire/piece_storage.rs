@@ -27,7 +27,7 @@ impl PieceStorage<'_> {
     ) -> Result<Bytes, EngineError> {
         let location = request_location(geometry, request)?;
         let mut output = self.pool.allocate(request.length as usize)?;
-        let read = |files: &mut dyn BlockStorage, output: &mut [u8]| {
+        let mut read = |files: &mut dyn BlockStorage, output: &mut [u8]| {
             let mut absolute = location.byte;
             let mut remaining = output;
             while !remaining.is_empty() {
