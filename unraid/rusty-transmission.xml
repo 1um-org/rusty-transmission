@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>rusty-transmission</Name>
+  <Repository>ghcr.io/1um-org/rusty-transmission:latest</Repository>
+  <Registry>https://github.com/orgs/1um-org/packages/container/package/rusty-transmission</Registry>
+  <Network>container:rusty-vpn-sidecar</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/1um-org/rusty-transmission/issues</Support>
+  <Project>https://github.com/1um-org/rusty-transmission</Project>
+  <Overview>Transmission BitTorrent daemon (pure-Rust rewrite) that runs only inside the rusty-vpn-sidecar network: all peer traffic goes through PIA WireGuard with a kill switch, and the PIA forwarded port is picked up from /run/vpn/forwarded_port (checked every 30 s).&#xD;
+&#xD;
+Install rusty-vpn-sidecar first and keep its container name. The RPC port 9091 is published by the sidecar, not here. There is no built-in web page: connect a Transmission remote client to http://[server]:9091/transmission/rpc with the username and password set below.&#xD;
+&#xD;
+Folders: the container runs as nobody:users (99:100). Every host folder mapped below must be writable by 99:100. If the log says "not writable by uid 99 gid 100", run Tools &gt; Docker Safe New Perms or chown -R 99:100 on the folder it names, then start the container again.&#xD;
+&#xD;
+When rusty-vpn-sidecar is recreated or updated, restart this container too: Docker does not re-join a replaced network container.</Overview>
+  <Category>Downloaders: Network:VPN</Category>
+  <WebUI/>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>The rusty-vpn-sidecar container (template unraid/rusty-vpn-sidecar.xml), running, with that exact name.</Requires>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/rusty-transmission" Mode="rw" Description="Settings, resume data and the RPC password hash. Must be writable by 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/rusty-transmission</Config>
+  <Config Name="Downloads" Target="/downloads" Default="/mnt/user/data/torrents" Mode="rw" Description="Downloads land in complete/ and incomplete/ here. Pick a folder inside the share Plex already reads (for example /mnt/user/data/plex/Downloads) so Plex sees finished files. Must be writable by 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data/torrents</Config>
+  <Config Name="Watch" Target="/watch" Default="/mnt/user/appdata/rusty-transmission/watch" Mode="rw" Description=".torrent files dropped here are added automatically. Must be writable by 99:100." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/rusty-transmission/watch</Config>
+  <Config Name="VPN run folder" Target="/run/vpn" Default="/mnt/user/appdata/rusty-vpn-sidecar/run" Mode="ro" Description="Same host folder as the sidecar's /run/vpn; holds forwarded_port. Read-only here." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/rusty-vpn-sidecar/run</Config>
+  <Config Name="RPC username" Target="TRANSMISSION_RPC_USERNAME" Default="" Mode="" Description="Username for remote clients. Required: RPC listens on the LAN." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="RPC password" Target="TRANSMISSION_RPC_PASSWORD" Default="" Mode="" Description="Password for remote clients. Required. Stored salted in settings.json." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Privacy profile" Target="TR_PRIVACY_PROFILE" Default="vpn-strict" Mode="" Description="vpn-strict: no DHT, LPD, UPnP/NAT-PMP or blocklist fetches; downloads stay under /downloads. Do not change." Type="Variable" Display="advanced" Required="true" Mask="false">vpn-strict</Config>
+  <Config Name="RPC bind address" Target="TR_SETTING_RPC_BIND_ADDRESS" Default="0.0.0.0" Mode="" Description="0.0.0.0 lets LAN clients reach RPC through the sidecar's published port 9091 (vpn-strict requires the username and password above for this)." Type="Variable" Display="advanced" Required="true" Mask="false">0.0.0.0</Config>
+  <Config Name="Peer port file" Target="TR_PEER_PORT_FILE" Default="/run/vpn/forwarded_port" Mode="" Description="PIA forwarded port written by the sidecar. It overrides the peer port at start and is re-read every 30 s. Clear it to keep a fixed peer port." Type="Variable" Display="advanced" Required="false" Mask="false">/run/vpn/forwarded_port</Config>
+</Container>

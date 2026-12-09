@@ -1,0 +1,102 @@
+name: Publish image
+
+# Pushes ghcr.io/1um-org/rusty-transmission:{sha-<7>,latest (main),vX.Y.Z (tags)}.
+# Each architecture is built natively by `cargo xtask image` (same size/user/ELF gates
+# and SBOM as tier t2), pushed as an arch tag, then joined into one multi-arch manifest.
+# The GHCR package must be set to public once by hand (Package settings > Change visibility).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/1um-org/rusty-transmission
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and gate image
+        env:
+          TR_IMAGE_PLATFORM: ${{ matrix.platform }}
+        run: cargo xtask image --tag "$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
+
+      - name: Push arch tag
+        run: docker push "$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
+
+  manifest:
+    needs: image
+    # An arch that failed its gates is left out with a warning; amd64 alone still publishes.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create multi-arch tags
+        run: |
+          short="${GITHUB_SHA::7}"
+          sources=()
+          for arch in amd64 arm64; do
+            if docker buildx imagetools inspect "$IMAGE:sha-$short-$arch" > /dev/null 2>&1; then
+              sources+=("$IMAGE:sha-$short-$arch")
+            else
+              echo "::warning::no $arch image for $short; publishing without it"
+            fi
+          done
+          if [ "${#sources[@]}" -eq 0 ]; then
+            echo "::error::no architecture built"
+            exit 1
+          fi
+          tags=(--tag "$IMAGE:sha-$short")
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            tags+=(--tag "$IMAGE:latest")
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tags+=(--tag "$IMAGE:$GITHUB_REF_NAME")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
