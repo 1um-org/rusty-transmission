@@ -7,6 +7,7 @@ use tr_codec::json::Value;
 use super::SessionActor;
 use super::actor_commands::{busy, respond};
 use super::actor_persist::SaveCompletion;
+use crate::error::EngineError;
 use crate::session::cmd_torrent::select_ids_for_args;
 use crate::session::{EngineHandleError, Reply};
 use crate::torrent::TorrentId;
@@ -51,6 +52,19 @@ impl SessionActor {
         }
     }
 
+    /// `Busy` when a queued remove fences a selected torrent, else the usual admission check;
+    /// used by mutations that bypass `torrent_disk` (`set_location` with `move`).
+    pub(super) fn unfenced(&mut self, args: &Value) -> Result<(), EngineError> {
+        if self
+            .selected(args)
+            .iter()
+            .any(|id| self.work.remove_fence.contains(id))
+        {
+            return Err(busy("torrent remove pending"));
+        }
+        self.work.admit()
+    }
+
     fn selected(&self, args: &Value) -> Vec<TorrentId> {
         let now = self.inbox.seams.clock.now_unix();
         select_ids_for_args(&self.inbox.state, args, now)
@@ -60,8 +74,14 @@ impl SessionActor {
     /// again (rebuilding the fence), and closing answers every one with `Closed`.
     pub(super) fn drain_deferred_removes(&mut self) {
         let queued = self.reload_pin.take_deferred_removes();
+        if queued.is_empty() {
+            return;
+        }
         self.work.remove_fence.clear();
         queued.into_iter().for_each(|q| self.submit_queued(q));
+        if !self.work.closing {
+            self.resume_held_work();
+        }
     }
 
     /// Any completion can free a save or a `torrent_jobs` slot a queued remove waits on.
@@ -86,9 +106,11 @@ impl SessionActor {
         if queued.is_empty() {
             return;
         }
-        let (expired, kept): (Vec<_>, Vec<_>) = queued
-            .into_iter()
-            .partition(|q| now_ms.saturating_sub(q.queued_at_ms) >= REMOVE_WAIT_MS);
+        // A wall clock stepped backwards counts as expired, so the wait stays bounded.
+        let (expired, kept): (Vec<_>, Vec<_>) = queued.into_iter().partition(|q| {
+            let waited = now_ms.saturating_sub(q.queued_at_ms);
+            !(0..REMOVE_WAIT_MS).contains(&waited)
+        });
         self.work.remove_fence.clear();
         kept.into_iter().for_each(|q| self.submit_queued(q));
         if expired.is_empty() {
@@ -97,9 +119,14 @@ impl SessionActor {
         for q in expired {
             respond(q.reply, Err(busy("torrent disk operation still pending")));
         }
+        self.resume_held_work();
+    }
+
+    /// Restarts the wire flush and verify the fence may have held back.
+    fn resume_held_work(&mut self) {
         self.rearm_disk_flush();
         if let Err(error) = self.start_verify() {
-            log::debug!("verify resume after remove expiry failed: {error}");
+            log::debug!("verify resume after a queued remove failed: {error}");
         }
     }
 }

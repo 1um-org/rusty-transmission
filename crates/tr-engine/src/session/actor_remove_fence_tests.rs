@@ -117,3 +117,37 @@ async fn save_completion_runs_queued_removes_before_a_deferred_reload() -> TestR
     }
     Ok(())
 }
+
+/// Review follow-ups: a moving `set_location` is `Busy` while fenced, and a wall clock stepped
+/// backwards expires a queued remove instead of extending its wait.
+#[tokio::test(flavor = "current_thread")]
+async fn fence_blocks_moves_and_a_backward_clock_step_expires() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "remove-fence-move")?;
+    let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let id = add_seeding(&mut actor, downloads)?;
+    actor.work.torrent_jobs.insert(id);
+    let mut rx = queue_remove(&mut actor, id).await;
+
+    let target = tmp.0.join("moved").to_string_lossy().into_owned();
+    let mut args = remove_args(id);
+    let map = args.as_object_mut().ok_or("args object")?;
+    map.insert("location".into(), Value::from(target));
+    map.insert("move".into(), Value::from(true));
+    let (tx, move_rx) = oneshot::channel();
+    actor.set_location(args, tx);
+    let answer = move_rx.await?.err().ok_or("move was not refused")?;
+    assert_eq!(
+        EngineHandleError::from_engine_error(&answer),
+        Some(EngineHandleError::Busy)
+    );
+
+    actor.inbox.seams.clock = crate::seams::ClockMode::Manual(ManualClock::new(29_000_000));
+    actor.expire_deferred_removes();
+    assert!(
+        rx.try_recv()?.is_err(),
+        "remove not expired after a clock step back"
+    );
+    assert!(actor.work.remove_fence.is_empty());
+    Ok(())
+}

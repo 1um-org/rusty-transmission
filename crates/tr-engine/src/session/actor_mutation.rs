@@ -113,7 +113,7 @@ impl SessionActor {
             Some(s) => c.prepare_move_from(&args, Some(s)),
             None => c.prepare_move(&args),
         };
-        let plan = match self.work.admit().and_then(|()| self.with_context(prep)) {
+        let plan = match self.unfenced(&args).and_then(|()| self.with_context(prep)) {
             Ok(plan) => plan,
             Err(error) => return respond(reply, Err(error)),
         };

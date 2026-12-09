@@ -265,10 +265,10 @@ mod tests {
         assert!(is_busy(rx.await?));
         actor.work.pending = 0;
         let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
-        let id = super::actor_remove_tests::add_seeding(&mut actor, downloads)?;
+        let id = crate::session::actor::actor_remove_tests::add_seeding(&mut actor, downloads)?;
         actor.work.saving = true;
         let (tx, mut rx) = tokio::sync::oneshot::channel();
-        let args = super::actor_remove_tests::remove_args(id);
+        let args = crate::session::actor::actor_remove_tests::remove_args(id);
         actor
             .on_command(EngineCommand::TorrentRemove(args, tx))
             .await;
