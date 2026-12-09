@@ -200,4 +200,26 @@ impl PeerManager {
     pub fn has_connected_ip(&self, tor: TorrentId, ip: IpAddr) -> bool {
         self.swarms.get(&tor).is_some_and(|s| has_ip(s, ip))
     }
+
+    pub fn prune_blocked(&mut self, bl: &Blocklist) -> Vec<crate::peer::PeerConnectionId> {
+        let (policy, by_conn, mut drop_ids) = (self.family_policy, &mut self.by_conn, Vec::new());
+        let need_peers = &mut self.need_peers;
+        for (&tor, s) in &mut self.swarms {
+            s.candidates.retain(|_, c| addr_ok(c.addr, policy, bl));
+            s.connected.retain(|id, c| {
+                let keep = addr_ok(c.addr, policy, bl);
+                if !keep {
+                    by_conn.remove(id);
+                    drop_ids.push(*id);
+                }
+                keep
+            });
+            if s.is_running && s.connected.len() < s.peer_limit {
+                need_peers.insert(tor);
+            } else {
+                need_peers.remove(&tor);
+            }
+        }
+        drop_ids
+    }
 }

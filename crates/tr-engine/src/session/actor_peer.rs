@@ -8,21 +8,25 @@ use tokio::time::Instant;
 use crate::error::EngineError;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
-use crate::peer::utp::{UtpCommand, UtpEvent, UtpMux};
-use crate::peer::{PeerAddr, PeerConnectionId};
-use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT, UtpCmdErr};
+use crate::peer::mgr::DialOutcome;
+use crate::peer::utp::UtpEvent;
+use crate::peer::{PeerAddr, PeerDirection, TransportKind};
+use crate::session::listeners::{AcceptedPeer, HANDSHAKE_TIMEOUT};
 use crate::session::on_peer::PeerControl;
+use crate::stats::telemetry::DisconnectReason;
 
 #[path = "actor_peer_catalog.rs"]
 mod actor_peer_catalog;
 #[path = "actor_peer_pre.rs"]
 pub(super) mod actor_peer_pre;
 pub(super) use actor_peer_catalog::torrent_changed;
-use actor_peer_pre::{is_pre_handshake, pre_handshake};
+#[cfg(test)]
+use actor_peer_pre::pre_handshake;
+use actor_peer_pre::{drive_scheduled_handshake, is_pre_handshake, tcp_dial_outcome};
 
 use super::actor_network::HandshakeReady;
 use super::actor_settings::handshake_attempt;
-use super::{SessionActor, accepts_wire, apply_utp_command, close_conn};
+use super::{SessionActor, accepts_wire, close_conn};
 
 impl SessionActor {
     fn admission_blocked(&mut self, ip: std::net::IpAddr, incoming: bool) -> bool {
@@ -69,7 +73,20 @@ impl SessionActor {
                     if incoming {
                         self.evict_for_inbound();
                     }
-                    let hash = self.network.dial.waiting.get(&id).map(|dial| dial.0);
+                    let hash = if incoming {
+                        None
+                    } else if let Some(dial) = self.network.dial.waiting.get_mut(&id) {
+                        if !dial.2 {
+                            dial.2 = true;
+                            self.network
+                                .manager
+                                .telemetry_mut()
+                                .record_dial(TransportKind::Utp, DialOutcome::Ok);
+                        }
+                        Some(dial.0)
+                    } else {
+                        None
+                    };
                     if (!incoming && hash.is_none())
                         || self.admission_blocked(remote.ip(), incoming)
                     {
@@ -99,38 +116,20 @@ impl SessionActor {
                     }
                 }
                 UtpEvent::Closed(id) | UtpEvent::TimedOut(id) | UtpEvent::Reset(id) => {
-                    self.retry_utp_tcp(id, matches!(event, UtpEvent::TimedOut(_)));
+                    let timed_out = matches!(event, UtpEvent::TimedOut(_));
+                    let reason = match event {
+                        UtpEvent::TimedOut(_) => DisconnectReason::IdleTimeout,
+                        UtpEvent::Reset(_) => DisconnectReason::IoError,
+                        _ => DisconnectReason::RemoteEof,
+                    };
+                    self.retry_utp_tcp(id, timed_out);
                     if let Some(peer) = self.find_utp_peer(id) {
-                        self.disconnect(peer);
+                        self.disconnect_with(peer, reason);
                     }
                 }
             }
         }
         Ok(())
-    }
-
-    pub(super) fn on_utp_command(&mut self, command: UtpCommand) -> Result<(), EngineError> {
-        let now = self.now_utp();
-        if let Err(UtpCmdErr::Fail(id)) = apply_utp_command(&mut self.network.utp, command, now) {
-            if let Some(peer) = self.find_utp_peer(id) {
-                self.disconnect(peer);
-            } else {
-                close_conn(&mut self.network.utp, id, now);
-            }
-        }
-        let events = self.network.utp.drain_events();
-        self.on_utp_events(events)
-    }
-
-    fn find_utp_peer(&self, id: crate::peer::utp::UtpConnectionId) -> Option<PeerConnectionId> {
-        self.network
-            .utp_ids
-            .iter()
-            .find_map(|(&peer, &stream)| (id == stream).then_some(peer))
-    }
-
-    pub(super) fn now_utp(&self) -> u64 {
-        self.network.timers.utp_millis(Instant::now())
     }
 
     pub(super) fn schedule_handshake(
@@ -160,12 +159,8 @@ impl SessionActor {
             }
             return Ok(false);
         };
-        let fut = async move {
-            let transport = transport.await.map_err(|e| (pre_handshake(e), None))?;
-            context
-                .run_planned(transport, attempt, utp, plain_override, expires)
-                .await
-        };
+        let fut =
+            drive_scheduled_handshake(context, attempt, utp, plain_override, expires, transport);
         let hs = &mut self.network.handshakes;
         let queued = match attempt.expected_hash {
             Some(hash) => hs.try_start_outbound_planned((hash, addr), utp, expires, fut)?,
@@ -188,10 +183,24 @@ impl SessionActor {
         self.drain_handshake_retries();
         let ready = match ready {
             Ok(Ok(ready)) => {
+                if ready.outcome.direction == PeerDirection::Outbound
+                    && ready.outcome.transport == TransportKind::Tcp
+                {
+                    self.network
+                        .manager
+                        .telemetry_mut()
+                        .record_dial(TransportKind::Tcp, DialOutcome::Ok);
+                }
                 self.tel_aux.mse_counts.record_crypto(&ready.outcome.crypto);
                 ready
             }
             Ok(Err(error)) => {
+                if let Some(outcome) = tcp_dial_outcome(&error) {
+                    self.network
+                        .manager
+                        .telemetry_mut()
+                        .record_dial(TransportKind::Tcp, outcome);
+                }
                 if !is_pre_handshake(&error) {
                     self.tel_aux.mse_counts.record_failure();
                 }
@@ -210,6 +219,10 @@ impl SessionActor {
             .strikes
             .is_banned(ready.outcome.peer.socket_addr().ip(), mono_secs)
         {
+            self.network
+                .manager
+                .telemetry_mut()
+                .record_disconnect(DisconnectReason::Banned);
             if let Some(id) = ready.utp {
                 self.network.dial.waiting.remove(&id);
                 let now = self.now_utp();
@@ -218,7 +231,7 @@ impl SessionActor {
             return Ok(());
         }
         let torrent = ready.outcome.torrent.torrent;
-        let outbound = ready.outcome.direction == crate::peer::PeerDirection::Outbound;
+        let outbound = ready.outcome.direction == PeerDirection::Outbound;
         let peer_ip = ready.outcome.peer.socket_addr().ip();
         if !outbound
             && self
@@ -254,41 +267,34 @@ impl SessionActor {
                     tasks,
                 )
             });
-        if let Some(Ok(peer)) = attached {
-            self.network.book.stamp_connected(peer, self.now_utp());
-            self.network.peers_by_id.insert(peer, torrent);
-            if let Some(id) = ready.utp {
-                self.network.dial.waiting.remove(&id);
-                self.network.utp_ids.insert(peer, id);
+        match attached {
+            Some(Ok(peer)) => {
+                self.network.book.stamp_connected(peer, self.now_utp());
+                self.network.peers_by_id.insert(peer, torrent);
+                if let Some(id) = ready.utp {
+                    self.network.dial.waiting.remove(&id);
+                    self.network.utp_ids.insert(peer, id);
+                }
+                self.prime_peer(peer, torrent);
+                self.touch_view();
+                if outbound && !self.work.closing {
+                    self.dial_peers();
+                }
             }
-            self.prime_peer(peer, torrent);
-            self.touch_view();
-            if outbound && !self.work.closing {
-                self.dial_peers();
+            other => {
+                if other.is_none() {
+                    self.network
+                        .manager
+                        .telemetry_mut()
+                        .record_disconnect(DisconnectReason::StopOrShutdown);
+                }
+                if let Some(id) = ready.utp {
+                    self.network.dial.waiting.remove(&id);
+                    let now = self.now_utp();
+                    close_conn(&mut self.network.utp, id, now);
+                }
             }
-        } else if let Some(id) = ready.utp {
-            self.network.dial.waiting.remove(&id);
-            let now = self.now_utp();
-            close_conn(&mut self.network.utp, id, now);
         }
         Ok(())
-    }
-
-    pub(super) fn disconnect(&mut self, peer: PeerConnectionId) {
-        self.work.clear_peer_uploads(peer);
-        let state = &mut self.inbox.state;
-        let mut control = PeerControl {
-            manager: &mut self.network.manager,
-            bandwidth: &mut state.bandwidth,
-            pool: &mut state.blocks,
-        };
-        self.network.book.disconnect(&mut control, peer);
-        self.network.peers_by_id.remove(&peer);
-        self.network.dial.cursor.remove(&peer);
-        if let Some(id) = self.network.utp_ids.remove(&peer) {
-            let now = self.now_utp();
-            close_conn(&mut self.network.utp, id, now);
-        }
-        self.touch_view();
     }
 }

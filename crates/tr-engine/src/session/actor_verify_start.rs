@@ -177,7 +177,10 @@ impl SessionActor {
         self.network.dial.want_plans.remove(&id);
         self.cancel_paused_verify(id);
         for peer in self.network.book.torrent_peers(id).to_vec() {
-            self.disconnect(peer);
+            self.disconnect_with(
+                peer,
+                crate::stats::telemetry::DisconnectReason::StopOrShutdown,
+            );
         }
         if let Some((hash, was_running)) = info {
             let ann = &mut self.network.discovery.announcer;

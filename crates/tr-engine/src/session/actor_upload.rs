@@ -113,6 +113,12 @@ impl SessionActor {
         while batch.len() < UPLOAD_BATCH_SIZE {
             let avail = credit_avail.saturating_sub(total);
             if avail < 14 {
+                if !self.work.upload_queue.is_empty() {
+                    self.network
+                        .manager
+                        .telemetry_mut()
+                        .note_upload_credit_capped();
+                }
                 break;
             }
             let Some((peer, torrent, req)) = self.work.pop_upload() else {
@@ -128,6 +134,12 @@ impl SessionActor {
             let inflight = self.work.upload_inflight.get(&peer).copied().unwrap_or(0);
             let peer_used = book.peer_upload_backlog(peer).saturating_add(inflight);
             if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || avail < frame_len {
+                if avail < frame_len {
+                    self.network
+                        .manager
+                        .telemetry_mut()
+                        .note_upload_credit_capped();
+                }
                 deferred.push((peer, torrent, req));
                 continue;
             }

@@ -171,3 +171,119 @@ async fn framed_io_recovers_after_tight_rate_limit_uncap_and_chunk_boundary() ->
     assert_eq!(read_res?, expected);
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn idle_utp_read_buf_stays_zero_until_bytes_arrive_and_releases_after_drain() -> TestResult {
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::task::{Context, Poll, Waker};
+
+    use bytes::BytesMut;
+
+    use super::{Progress, poll_progress};
+    use crate::peer::utp::{UtpConnectionId, UtpStream, UtpStreamCmd, command_channel};
+
+    let (cmd_tx, mut cmd_rx) = command_channel();
+    let (stream, feed) = UtpStream::channel(UtpConnectionId(7), cmd_tx);
+    let peer = PeerAddr::new(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 51413))?;
+    let mut transport = PeerTransport::utp(stream, peer, FamilyPolicy::V4Only)?;
+    let (mut flushing, mut read_buf, mut frame_rem) = (false, BytesMut::new(), 0usize);
+    let mut crypto = HandshakeCrypto::Plaintext;
+    let waker = Waker::noop();
+    let mut cx = Context::from_waker(waker);
+
+    // 1. Idle uTP peer must not reserve any read_buf capacity before bytes arrive.
+    let p = poll_progress(
+        &mut cx,
+        &mut transport,
+        &mut flushing,
+        (&mut read_buf, &mut frame_rem, true),
+        64 * 1024,
+        None,
+        &mut crypto,
+    );
+    assert!(matches!(p, Poll::Pending));
+    assert_eq!((read_buf.len(), read_buf.capacity()), (0, 0));
+
+    // 2. Partial frame buffers only while incomplete; once completed & drained, capacity returns to 0.
+    feed.try_send(Bytes::from_static(&[0, 0, 0, 5, 4]))?;
+    let p = poll_progress(
+        &mut cx,
+        &mut transport,
+        &mut flushing,
+        (&mut read_buf, &mut frame_rem, true),
+        64 * 1024,
+        None,
+        &mut crypto,
+    );
+    assert!(matches!(p, Poll::Pending));
+    assert_eq!(read_buf.len(), 5);
+    assert!(read_buf.capacity() > 0);
+
+    // Deliver remainder of Have(7) + KeepAlive in two chunks (burst drain).
+    feed.try_send(Bytes::from_static(&[0, 0, 0, 7]))?;
+    feed.try_send(Bytes::from_static(&[0, 0, 0, 0]))?;
+    let p = poll_progress(
+        &mut cx,
+        &mut transport,
+        &mut flushing,
+        (&mut read_buf, &mut frame_rem, true),
+        64 * 1024,
+        None,
+        &mut crypto,
+    );
+    match p {
+        Poll::Ready(Ok(Progress::Read(bytes))) => {
+            assert_eq!(bytes.as_ref(), &[0, 0, 0, 5, 4, 0, 0, 0, 7, 0, 0, 0, 0]);
+        }
+        _ => return Err("expected complete frames".into()),
+    }
+    assert_eq!((read_buf.len(), read_buf.capacity()), (0, 0));
+
+    // 3. Bursty multi-packet transfer (2 full 16 KiB Piece frames across 24 packets) parses cleanly
+    //    and releases read_buf back to 0 B once fully drained.
+    let mut wire = Vec::new();
+    for i in 0u8..2 {
+        wire.extend_from_slice(&(9 + 16_384u32).to_be_bytes());
+        wire.push(7);
+        wire.extend_from_slice(&u32::from(i).to_be_bytes());
+        wire.extend_from_slice(&0u32.to_be_bytes());
+        wire.extend(std::iter::repeat_n(i + 1, 16_384));
+    }
+    for chunk in wire.chunks(1400) {
+        feed.try_send(Bytes::copy_from_slice(chunk))?;
+    }
+    let mut got = Vec::with_capacity(wire.len());
+    while got.len() < wire.len() {
+        let step = poll_progress(
+            &mut cx,
+            &mut transport,
+            &mut flushing,
+            (&mut read_buf, &mut frame_rem, true),
+            usize::MAX,
+            None,
+            &mut crypto,
+        );
+        match step {
+            Poll::Ready(Ok(Progress::Read(b))) => got.extend_from_slice(&b),
+            _ => return Err("expected burst piece frame".into()),
+        }
+    }
+    assert_eq!(got, wire);
+    assert_eq!((read_buf.len(), read_buf.capacity()), (0, 0));
+
+    // 4. Subsequent idle poll keeps 0 capacity and emits ReadDrained to Mux.
+    let idle = poll_progress(
+        &mut cx,
+        &mut transport,
+        &mut flushing,
+        (&mut read_buf, &mut frame_rem, true),
+        64 * 1024,
+        None,
+        &mut crypto,
+    );
+    assert!(matches!(idle, Poll::Pending));
+    assert_eq!((read_buf.len(), read_buf.capacity()), (0, 0));
+    let cmd = cmd_rx.try_recv()?;
+    assert!(matches!(cmd.command, UtpStreamCmd::ReadDrained));
+    Ok(())
+}

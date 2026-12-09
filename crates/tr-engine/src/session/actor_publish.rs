@@ -17,7 +17,10 @@ impl SessionActor {
             self.network.layout_queue.remove(tid);
             self.network.local.layout_pending.remove(&tid);
             for peer in self.network.manager.remove_torrent(tid) {
-                self.disconnect(peer);
+                self.disconnect_with(
+                    peer,
+                    crate::stats::telemetry::DisconnectReason::StopOrShutdown,
+                );
             }
         }
         if !matches!(event, EngineEvent::TorrentChanged(_)) {

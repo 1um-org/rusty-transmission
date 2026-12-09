@@ -288,5 +288,11 @@ mod counter_tests;
 #[path = "actor_telemetry_meta_tests.rs"]
 mod meta_tests;
 #[cfg(test)]
+#[path = "actor_telemetry_swarm_tests.rs"]
+mod swarm_tests;
+#[cfg(test)]
 #[path = "actor_telemetry_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "actor_telemetry_transport_tests.rs"]
+mod transport_tests;

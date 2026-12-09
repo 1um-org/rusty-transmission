@@ -221,8 +221,9 @@ impl SessionActor {
                 self.clear_layout_state(id);
                 self.network.layout_queue.remove(id);
                 self.network.local.layout_pending.remove(&id);
+                let stop = crate::stats::telemetry::DisconnectReason::StopOrShutdown;
                 for peer in self.network.manager.remove_torrent(id) {
-                    self.disconnect(peer);
+                    self.disconnect_with(peer, stop);
                 }
             }
         }

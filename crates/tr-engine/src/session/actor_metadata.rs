@@ -14,6 +14,7 @@ use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
 use crate::session::on_io::MetadataServeDone;
 use crate::session::on_peer::{PeerControl, effective_peer_limit};
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::state::{TorrentEntry, is_complete};
 use crate::torrent::{Torrent, TorrentId, TorrentState};
@@ -106,7 +107,7 @@ impl SessionActor {
             Err(error) => {
                 log::debug!("metadata piece rejected: {error}");
                 self.strike_peer(peer);
-                self.disconnect(peer);
+                self.disconnect_with(peer, DisconnectReason::ProtocolError);
                 return Ok(false);
             }
         };
@@ -149,7 +150,7 @@ impl SessionActor {
                     self.restart_metadata(key);
                 }
                 if let Some(p) = key.peer {
-                    self.disconnect(p);
+                    self.disconnect_with(p, DisconnectReason::IoError);
                 }
                 return;
             }
@@ -176,7 +177,7 @@ impl SessionActor {
         if let Err(error) = entry.torrent.apply_metainfo(metainfo) {
             log::warn!("metadata completion could not update the torrent: {error}");
             if let Some(p) = key.peer {
-                self.disconnect(p);
+                self.disconnect_with(p, DisconnectReason::ProtocolError);
             }
             return;
         }
@@ -194,7 +195,9 @@ impl SessionActor {
             .iter()
             .filter_map(|(&p, &t)| (t == key.torrent).then_some(p))
             .collect();
-        peers.into_iter().for_each(|p| self.disconnect(p));
+        peers
+            .into_iter()
+            .for_each(|p| self.disconnect_with(p, DisconnectReason::StopOrShutdown));
         let mgr = &mut self.network.manager;
         if is_private {
             mgr.remove_torrent(key.torrent);
@@ -249,7 +252,7 @@ impl SessionActor {
             .book
             .queue_metadata(&mut ctl, peer, msg, options, now)?;
         if !sent {
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::ChokeOrLimit);
         }
         Ok(())
     }

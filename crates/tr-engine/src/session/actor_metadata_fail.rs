@@ -70,7 +70,7 @@ impl SessionActor {
             .collect();
         for (tid, size) in stalled {
             self.network.metadata.remove(&tid);
-            self.disconnect_metadata_size(tid, size);
+            self.disconnect_metadata_size(tid, size, DisconnectReason::IdleTimeout);
         }
     }
 
@@ -126,13 +126,17 @@ impl SessionActor {
                     self.strike_ip(ip);
                 }
                 for &(pid, _) in contributors {
-                    self.disconnect(PeerConnectionId(pid));
+                    self.disconnect_with(PeerConnectionId(pid), DisconnectReason::ProtocolError);
                 }
                 if contributors.is_empty() {
                     if let Some(peer) = key.peer {
-                        self.disconnect(peer);
+                        self.disconnect_with(peer, DisconnectReason::ProtocolError);
                     } else {
-                        self.disconnect_metadata_size(key.torrent, key.size);
+                        self.disconnect_metadata_size(
+                            key.torrent,
+                            key.size,
+                            DisconnectReason::ProtocolError,
+                        );
                     }
                 }
             }
@@ -147,7 +151,12 @@ impl SessionActor {
         }
     }
 
-    fn disconnect_metadata_size(&mut self, torrent: TorrentId, bad_size: u32) {
+    fn disconnect_metadata_size(
+        &mut self,
+        torrent: TorrentId,
+        bad_size: u32,
+        reason: DisconnectReason,
+    ) {
         let peers: Vec<_> = self
             .network
             .book
@@ -157,7 +166,7 @@ impl SessionActor {
             .filter(|&pid| self.peer_metadata_size(pid) == Some(bad_size))
             .collect();
         for peer in peers {
-            self.disconnect(peer);
+            self.disconnect_with(peer, reason);
         }
     }
 
@@ -191,7 +200,9 @@ impl SessionActor {
             .iter()
             .filter_map(|(&p, &t)| (t == key.torrent).then_some(p))
             .collect();
-        peers.into_iter().for_each(|p| self.disconnect(p));
+        peers
+            .into_iter()
+            .for_each(|p| self.disconnect_with(p, DisconnectReason::StopOrShutdown));
         self.publish(torrent_changed(key.torrent));
     }
 }

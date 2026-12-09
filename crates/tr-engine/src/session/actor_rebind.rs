@@ -103,7 +103,7 @@ impl SessionActor {
                 .manager
                 .prune_blocked(&self.inbox.state.blocklist)
             {
-                self.disconnect(peer);
+                self.disconnect_with(peer, crate::stats::telemetry::DisconnectReason::Banned);
             }
         }
         let now = self.inbox.seams.clock.now_unix();
@@ -117,7 +117,7 @@ impl SessionActor {
             let ann = &mut self.network.discovery.announcer;
             ann.queue_event(*hash, AnnounceEvent::Stopped, now);
             for p in self.network.book.torrent_peers(*id).to_vec() {
-                self.disconnect(p);
+                self.disconnect_with(p, crate::stats::telemetry::DisconnectReason::StopOrShutdown);
             }
             self.publish(torrent_changed(*id));
         }

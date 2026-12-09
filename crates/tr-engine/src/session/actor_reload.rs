@@ -150,7 +150,7 @@ impl SessionActor {
             }
             let blocked = self.network.manager.prune_blocked(&blocklist);
             for peer in blocked {
-                self.disconnect(peer);
+                self.disconnect_with(peer, crate::stats::telemetry::DisconnectReason::Banned);
             }
             let count = blocklist.ranges().len();
             self.inbox.state.blocklist = blocklist;

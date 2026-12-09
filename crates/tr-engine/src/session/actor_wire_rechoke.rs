@@ -141,10 +141,12 @@ impl Work {
     pub(in crate::session::actor) fn push_upload_back(&mut self, item: UploadEntry) {
         *self.upload_queued.entry(item.0).or_default() += 1;
         self.upload_queue.push_back(item);
+        self.upload_queue_peak = self.upload_queue_peak.max(self.upload_queue.len() as u64);
     }
     pub(in crate::session::actor) fn push_upload_front(&mut self, item: UploadEntry) {
         *self.upload_queued.entry(item.0).or_default() += 1;
         self.upload_queue.push_front(item);
+        self.upload_queue_peak = self.upload_queue_peak.max(self.upload_queue.len() as u64);
     }
     pub(in crate::session::actor) fn pop_upload(&mut self) -> Option<UploadEntry> {
         let item = self.upload_queue.pop_front()?;

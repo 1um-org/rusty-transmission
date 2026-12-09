@@ -25,6 +25,8 @@ pub struct UtpTelemetry {
     pub rx_drops: u64,
     /// Connections closed by a remote RST.
     pub malformed_closes: u64,
+    pub inflight_bytes_now: u64,
+    pub inflight_bytes_peak: u64,
 }
 
 impl UtpTelemetry {
@@ -41,6 +43,8 @@ impl UtpTelemetry {
         for (dst, n) in pairs {
             *dst = dst.saturating_add(n);
         }
+        self.inflight_bytes_now = o.inflight_bytes_now;
+        self.inflight_bytes_peak = self.inflight_bytes_peak.max(o.inflight_bytes_peak);
     }
 }
 

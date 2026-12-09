@@ -9,6 +9,7 @@ use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::actor::{SessionActor, accepts_wire};
 use crate::session::io_faults::{IoFault, record_io_fault};
 use crate::session::on_peer::{PeerControl, UPLOAD_QUEUE_CAP};
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
 const UPLOAD_GLOBAL_CAP: usize = 4096;
@@ -74,7 +75,7 @@ impl SessionActor {
         };
         let torrents = &self.inbox.state.torrents.torrents;
         if !torrents.get(&id).is_some_and(accepts_wire) {
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
             return false;
         }
         let bytes = match res {
@@ -96,7 +97,7 @@ impl SessionActor {
                 }
                 self.work.close_torrent_files(id);
                 self.touch_view();
-                self.disconnect(peer);
+                self.disconnect_with(peer, DisconnectReason::IoError);
                 return true;
             }
         };
@@ -117,7 +118,7 @@ impl SessionActor {
             }
         }
         if queued.is_err() || gone {
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::ProtocolError);
         } else if held && self.work.upload_queue.len() < UPLOAD_GLOBAL_CAP {
             self.work.push_upload_front((peer, id, req));
         } else if held {

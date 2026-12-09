@@ -13,7 +13,7 @@ use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
 use crate::peer::io::PeerTransport;
 use crate::peer::{PeerAddr, TransportKind};
-use crate::session::actor::actor_peer::actor_peer_pre::pre_handshake;
+use crate::session::actor::actor_peer::actor_peer_pre::{post_tcp_dial, pre_handshake_tcp_dial};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
 
 #[path = "actor_dial_pieces.rs"]
@@ -80,7 +80,7 @@ impl SessionActor {
                         || dial
                             .waiting
                             .values()
-                            .any(|(h, p)| *h == key.0 && p.socket_addr() == addr)
+                            .any(|(h, p, _)| *h == key.0 && p.socket_addr() == addr)
                 })
             },
         );
@@ -109,7 +109,7 @@ impl SessionActor {
                 let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
                     return false;
                 };
-                net.dial.waiting.insert(conn, (hash, peer));
+                net.dial.waiting.insert(conn, (hash, peer, false));
                 true
             };
             if utp_first && try_utp && dial_utp() {
@@ -209,10 +209,13 @@ impl SessionActor {
                     .await
                     .map_err(|e| (io::Error::new(io::ErrorKind::TimedOut, e).into(), None))
                     .and_then(|r| r.map_err(|err| (err, None)))
-                    .map_err(|(err, retry): (EngineError, _)| (pre_handshake(err), retry));
+                    .map_err(|(err, retry): (EngineError, _)| (pre_handshake_tcp_dial(err), retry));
                 proxy_ok = Some(dialed.is_ok());
                 let hs_deadline = Instant::now() + HANDSHAKE_TIMEOUT;
-                context.run_planned(dialed?, attempt, None, plain_override, hs_deadline).await
+                context
+                    .run_planned(dialed?, attempt, None, plain_override, hs_deadline)
+                    .await
+                    .map_err(|(e, retry)| (post_tcp_dial(e), retry))
             };
             let (result, retry) = tokio::select! {
                 biased;

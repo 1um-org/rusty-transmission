@@ -14,12 +14,16 @@ use crate::peer::handshake::mse::{
 use crate::peer::handshake::{
     EncryptionMode, HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeTorrent,
 };
-use crate::peer::{PeerAddr, PeerDirection, io::PeerTransport, utp::UtpConnectionId};
+use crate::peer::utp::{UtpCommand, UtpConnectionId, UtpMux};
+use crate::peer::{PeerAddr, PeerConnectionId, PeerDirection, io::PeerTransport};
 use crate::seams::RngMode;
 use crate::session::actor::{
-    SessionActor, accepts_wire, actor_network::HandshakeReady, close_conn,
+    SessionActor, accepts_wire, actor_network::HandshakeReady, apply_utp_command, close_conn,
 };
-use crate::session::{EngineEvent, listeners::HandshakeRetry, on_io::transport_prefs};
+use crate::session::listeners::{HandshakeRetry, UtpCmdErr};
+use crate::session::on_peer::PeerControl;
+use crate::session::{EngineEvent, on_io::transport_prefs};
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
 pub(super) struct TorrentCatalog {
@@ -190,6 +194,62 @@ impl SessionActor {
                 self.record_dial_err(retry.hash, addr, false);
             }
         }
+    }
+
+    pub(in crate::session::actor) fn on_utp_command(
+        &mut self,
+        command: UtpCommand,
+    ) -> Result<(), EngineError> {
+        let now = self.now_utp();
+        if let Err(UtpCmdErr::Fail(id)) = apply_utp_command(&mut self.network.utp, command, now) {
+            if let Some(peer) = self.find_utp_peer(id) {
+                self.disconnect_with(peer, DisconnectReason::IoError);
+            } else {
+                close_conn(&mut self.network.utp, id, now);
+            }
+        }
+        let events = self.network.utp.drain_events();
+        self.on_utp_events(events)
+    }
+
+    pub(super) fn find_utp_peer(&self, id: UtpConnectionId) -> Option<PeerConnectionId> {
+        self.network
+            .utp_ids
+            .iter()
+            .find_map(|(&peer, &stream)| (id == stream).then_some(peer))
+    }
+
+    pub(in crate::session::actor) fn now_utp(&self) -> u64 {
+        self.network.timers.utp_millis(tokio::time::Instant::now())
+    }
+
+    #[cfg(test)]
+    pub(in crate::session::actor) fn disconnect(&mut self, peer: PeerConnectionId) {
+        self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
+    }
+
+    pub(in crate::session::actor) fn disconnect_with(
+        &mut self,
+        peer: PeerConnectionId,
+        reason: DisconnectReason,
+    ) {
+        self.work.clear_peer_uploads(peer);
+        let state = &mut self.inbox.state;
+        let mut control = PeerControl {
+            manager: &mut self.network.manager,
+            bandwidth: &mut state.bandwidth,
+            pool: &mut state.blocks,
+        };
+        self.network
+            .book
+            .disconnect_with(&mut control, peer, reason);
+        self.network.peers_by_id.remove(&peer);
+        self.network.dial.cursor.remove(&peer);
+        if let Some(id) = self.network.utp_ids.remove(&peer) {
+            let now = self.now_utp();
+            close_conn(&mut self.network.utp, id, now);
+        }
+        self.touch_view();
     }
 }
 

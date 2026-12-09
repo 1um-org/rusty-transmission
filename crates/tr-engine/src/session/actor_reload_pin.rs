@@ -45,7 +45,8 @@ impl RemovedLog {
 
 pub(in crate::session::actor) struct DialState {
     pub(in crate::session::actor) proxy: Option<ProxyConfig>,
-    pub(in crate::session::actor) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr)>,
+    /// Outbound uTP dials: `(info_hash, peer, transport_connected)`.
+    pub(in crate::session::actor) waiting: BTreeMap<UtpConnectionId, (InfoHash, PeerAddr, bool)>,
     pub(in crate::session::actor) in_flight_proxy: BTreeSet<(InfoHash, SocketAddr)>,
     pub(in crate::session::actor) cursor: BTreeMap<PeerConnectionId, u32>,
     pub(in crate::session::actor) want_plans: BTreeMap<crate::torrent::TorrentId, WantPlan>,

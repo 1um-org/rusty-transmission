@@ -1,13 +1,13 @@
 //! A single task owns the peer transport, its ciphers, and its ordered write queue.
 
 use std::collections::VecDeque;
-use std::future::{Future, poll_fn};
+use std::future::poll_fn;
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use bytes::{Buf, Bytes, BytesMut};
-use tokio::io::{AsyncReadExt as _, AsyncWrite};
+use tokio::io::AsyncWrite;
 
 pub use super::{account_io, grant_bandwidth};
 use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome};
@@ -17,8 +17,8 @@ use crate::spawner::ReactorTasks;
 
 #[path = "io_transport.rs"]
 mod io_transport;
+use io_transport::IO_CHUNK;
 pub use io_transport::PeerTransport;
-use io_transport::{IO_CHUNK, poll_tcp_burst};
 pub(crate) use io_transport::{READ_CHUNK, framed_ready_len};
 
 const MAX_PENDING_WRITES: usize = 256;
@@ -120,6 +120,7 @@ impl PeerIo {
                 let ready = framed_ready_len(&read_buf, self.read_allowance, &mut frame_rem);
                 if ready != 0 {
                     let bytes = read_buf.split_to(ready).freeze();
+                    release_empty_utp_buf(&mut read_buf, self.transport.is_utp());
                     self.read_allowance = self.read_allowance.saturating_sub(bytes.len());
                     send_event(&self.channels.events, PeerIoEvent::Read { peer, bytes }).await?;
                     continue;
@@ -252,15 +253,7 @@ fn poll_progress(
             return Poll::Pending;
         }
         let start = read_buf.len();
-        let ready = if let Some(stream) = transport.tcp_stream_mut() {
-            std::task::ready!(poll_tcp_burst(stream, cx, size, read_buf, framed))?
-        } else {
-            if read_buf.capacity() - read_buf.len() < size {
-                read_buf.reserve(size);
-            }
-            let mut reader = (&mut *transport).take(size as u64);
-            std::task::ready!(std::pin::pin!(reader.read_buf(read_buf)).poll(cx))? != 0
-        };
+        let ready = std::task::ready!(transport.poll_read_burst(cx, size, read_buf, framed))?;
         if !ready {
             return Poll::Ready(Ok(if read_buf.is_empty() {
                 Progress::Eof
@@ -280,9 +273,17 @@ fn poll_progress(
             if n == 0 {
                 continue;
             }
-            read_buf.split_to(n).freeze()
+            let out = read_buf.split_to(n).freeze();
+            release_empty_utp_buf(read_buf, transport.is_utp());
+            out
         };
         return Poll::Ready(Ok(Progress::Read(bytes)));
+    }
+}
+
+fn release_empty_utp_buf(read_buf: &mut BytesMut, is_utp: bool) {
+    if is_utp && read_buf.is_empty() && read_buf.capacity() != 0 {
+        *read_buf = BytesMut::new();
     }
 }
 

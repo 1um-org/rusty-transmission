@@ -54,8 +54,9 @@ impl SessionActor {
     }
 
     fn disconnect_all(&mut self) {
+        let r = crate::stats::telemetry::DisconnectReason::StopOrShutdown;
         for peer in self.network.peers_by_id.keys().copied().collect::<Vec<_>>() {
-            self.disconnect(peer);
+            self.disconnect_with(peer, r);
         }
     }
 
@@ -182,6 +183,7 @@ impl SessionActor {
         let mut old = replace(&mut self.network, next);
         // Fold the outgoing network's counters before it is torn down.
         drain_net(&mut self.telemetry, &mut old);
+        self.telemetry.transport.utp_inflight_bytes_now = 0;
         // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
         old.discovery.announcer.abort_udp_in_flight();
         old.tracker_jobs.clear();

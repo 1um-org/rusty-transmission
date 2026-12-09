@@ -25,6 +25,7 @@ use crate::peer::{
     PeerIoMailbox, peer_io_channels,
 };
 use crate::spawner::ReactorTasks;
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::{TorrentId, TorrentState, state::TorrentEntry};
 
 use super::settings::peer_limit_per_torrent;
@@ -78,31 +79,6 @@ pub struct PeerBook {
 }
 
 impl PeerBook {
-    pub(crate) fn take_pex_peers(&mut self) -> u64 {
-        std::mem::take(&mut self.pex_peers)
-    }
-    pub fn upload_credit_available(&self) -> usize {
-        self.credit.available()
-    }
-    pub fn get(&self, id: PeerConnectionId) -> Option<&ActivePeer> {
-        self.peers.get(&id)
-    }
-    pub fn torrent_peers(&self, id: TorrentId) -> &[PeerConnectionId] {
-        self.by_torrent.get(&id).map_or(&[], Vec::as_slice)
-    }
-    pub fn active_torrents(&self) -> impl Iterator<Item = TorrentId> + '_ {
-        self.by_torrent.keys().copied()
-    }
-    pub fn mailbox(&self, id: PeerConnectionId) -> Option<&PeerIoMailbox> {
-        self.peers.get(&id).map(|peer| &peer.mailbox)
-    }
-
-    pub fn stamp_connected(&mut self, id: PeerConnectionId, now_ms: u64) {
-        if let Some(peer) = self.peers.get_mut(&id) {
-            (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now_ms, now_ms);
-        }
-    }
-
     pub fn attach(
         &mut self,
         control: &mut PeerControl<'_>,
@@ -118,6 +94,10 @@ impl PeerBook {
             || torrent.state != TorrentState::Running
             || entry.flags.is_deleting
         {
+            control
+                .manager
+                .telemetry_mut()
+                .record_disconnect(DisconnectReason::StopOrShutdown);
             return Err(io::Error::other("torrent is unavailable for this handshake").into());
         }
         control
@@ -141,6 +121,10 @@ impl PeerBook {
             .and_then(|io| io.start(tasks.0))
             .inspect_err(|_| {
                 control.manager.disconnect(connection.id);
+                control
+                    .manager
+                    .telemetry_mut()
+                    .record_disconnect(DisconnectReason::IoError);
             })?;
         let bw = &mut *control.bandwidth;
         let torrent_key = TorrentKey::from(torrent.id);
@@ -180,7 +164,17 @@ impl PeerBook {
         Ok(connection.id)
     }
 
+    #[cfg(test)]
     pub fn disconnect(&mut self, control: &mut PeerControl<'_>, id: PeerConnectionId) -> bool {
+        self.disconnect_with(control, id, DisconnectReason::StopOrShutdown)
+    }
+
+    pub fn disconnect_with(
+        &mut self,
+        control: &mut PeerControl<'_>,
+        id: PeerConnectionId,
+        reason: DisconnectReason,
+    ) -> bool {
         let Some(mut peer) = self.peers.remove(&id) else {
             return false;
         };
@@ -196,12 +190,9 @@ impl PeerBook {
         peer.pieces.clear(control.pool);
         self.credit.release_peer(id);
         control.manager.disconnect(id);
+        control.manager.telemetry_mut().record_disconnect(reason);
         control.bandwidth.remove_peer(PeerKey(id.0));
         true
-    }
-
-    pub fn peer_upload_backlog(&self, id: PeerConnectionId) -> usize {
-        self.credit.peer_used(id)
     }
 
     pub fn on_event(
@@ -215,8 +206,13 @@ impl PeerBook {
         let now = now_ms.max(0) as u64;
         let PeerIoEvent::Read { peer: id, bytes } = event else {
             let flush = match event {
-                PeerIoEvent::Closed { peer, .. } => {
-                    self.disconnect(control, peer);
+                PeerIoEvent::Closed { peer, error } => {
+                    let reason = if error.is_some() {
+                        DisconnectReason::IoError
+                    } else {
+                        DisconnectReason::RemoteEof
+                    };
+                    self.disconnect_with(control, peer, reason);
                     None
                 }
                 PeerIoEvent::Written {
@@ -280,7 +276,7 @@ impl PeerBook {
             }
         })();
         if let Err(error) = res {
-            self.disconnect(control, id);
+            self.disconnect_with(control, id, DisconnectReason::ProtocolError);
             return Err(error);
         }
         if peer.input.is_empty() && peer.input.capacity() != 0 {

@@ -12,6 +12,39 @@ use tr_codec::bitfield::Bitfield;
 use tr_codec::wire::bt_msg::BtMsg;
 
 impl PeerBook {
+    pub fn get(&self, id: PeerConnectionId) -> Option<&super::ActivePeer> {
+        self.peers.get(&id)
+    }
+    pub fn torrent_peers(&self, id: TorrentId) -> &[PeerConnectionId] {
+        self.by_torrent.get(&id).map_or(&[], Vec::as_slice)
+    }
+    pub fn active_torrents(&self) -> impl Iterator<Item = TorrentId> + '_ {
+        self.by_torrent.keys().copied()
+    }
+    pub fn mailbox(&self, id: PeerConnectionId) -> Option<&crate::peer::PeerIoMailbox> {
+        self.peers.get(&id).map(|peer| &peer.mailbox)
+    }
+    pub(crate) fn take_pex_peers(&mut self) -> u64 {
+        std::mem::take(&mut self.pex_peers)
+    }
+    pub fn upload_credit_available(&self) -> usize {
+        self.credit.available()
+    }
+    pub fn peer_upload_backlog(&self, id: PeerConnectionId) -> usize {
+        self.credit.peer_used(id)
+    }
+    pub fn unchoked_count(&self) -> u64 {
+        self.peers
+            .values()
+            .filter(|p| !p.wire.local_choking)
+            .count() as u64
+    }
+    pub fn stamp_connected(&mut self, id: PeerConnectionId, now_ms: u64) {
+        if let Some(peer) = self.peers.get_mut(&id) {
+            (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now_ms, now_ms);
+        }
+    }
+
     /// 20s `(download, upload)` bytes/second for one peer.
     pub fn rates(&self, id: PeerConnectionId, now_ms: u64) -> (u64, u64) {
         self.peers.get(&id).map_or((0, 0), |p| {
@@ -96,6 +129,7 @@ impl PeerBook {
     ) -> Vec<PeerConnectionId> {
         let idle_ms = 4 * KEEPALIVE_INTERVAL.as_millis() as u64;
         let (mut idle, mut msgs, mut pending) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut timed_out, mut snubs) = (0u64, 0u64);
         for (&id, peer) in &mut self.peers {
             if peer.wire.last_received_ms == 0 {
                 (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now, now);
@@ -104,8 +138,11 @@ impl PeerBook {
                 idle.push(id);
                 continue;
             }
-            for r in peer.pieces.expire(now) {
-                msgs.push((id, cancel_msg(r)));
+            let expired = peer.pieces.expire(now);
+            if !expired.is_empty() {
+                timed_out = timed_out.saturating_add(expired.len() as u64);
+                snubs = snubs.saturating_add(1);
+                msgs.extend(expired.into_iter().map(|r| (id, cancel_msg(r))));
             }
             if peer.wire.keepalive_due(now) {
                 msgs.push((id, BtMsg::KeepAlive));
@@ -113,6 +150,12 @@ impl PeerBook {
             if !peer.outbound.is_empty() {
                 pending.push(id);
             }
+        }
+        if timed_out > 0 {
+            control
+                .manager
+                .telemetry_mut()
+                .note_request_timeouts(timed_out, snubs);
         }
         for (id, msg) in msgs {
             let _ = self.queue(control, id, msg, options, now);
@@ -134,23 +177,27 @@ impl PeerBook {
         options: WireOptions,
         now: u64,
     ) {
+        let mut cancelled = 0u64;
         for id in self.by_torrent.get(&torrent).cloned().unwrap_or_default() {
             let Some(peer) = self.peers.get_mut(&id) else {
                 continue;
             };
             let mut msgs = Vec::new();
             if wanted.count() < wanted.size() {
-                msgs.extend(
-                    peer.pieces
-                        .cancel_unwanted(wanted)
-                        .into_iter()
-                        .map(cancel_msg),
-                );
+                let dropped = peer.pieces.cancel_unwanted(wanted);
+                cancelled = cancelled.saturating_add(dropped.len() as u64);
+                msgs.extend(dropped.into_iter().map(cancel_msg));
             }
             msgs.extend(interest_msg(peer, wanted, have));
             for msg in msgs {
                 let _ = self.queue(control, id, msg, options, now);
             }
+        }
+        if cancelled > 0 {
+            control
+                .manager
+                .telemetry_mut()
+                .note_requests_cancelled(cancelled);
         }
     }
 

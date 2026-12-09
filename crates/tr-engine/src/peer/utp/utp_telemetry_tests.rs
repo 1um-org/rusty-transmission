@@ -37,12 +37,22 @@ fn merge_sums_every_counter() {
         burst_cap_hits: 5,
         rx_drops: 6,
         malformed_closes: 7,
+        inflight_bytes_now: 1200,
+        inflight_bytes_peak: 4096,
     };
     let mut total = one;
-    total.merge(&one);
+    total.merge(&UtpTelemetry {
+        inflight_bytes_now: 500,
+        inflight_bytes_peak: 8192,
+        ..one
+    });
     assert_eq!(total.malformed_closes, 14);
     assert_eq!(total.rto + total.fast_resend + total.mtu_probes, 12);
     assert_eq!(total.sack + total.burst_cap_hits + total.rx_drops, 30);
+    assert_eq!(
+        (total.inflight_bytes_now, total.inflight_bytes_peak),
+        (500, 8192)
+    );
 }
 
 #[test]
@@ -98,5 +108,58 @@ fn failed_udp_send_counts_nothing() -> TestResult {
     mux.connect(B, 0)?;
     mux.tick(5000);
     assert!(mux.take_telemetry() == UtpTelemetry::default());
+    Ok(())
+}
+
+#[test]
+fn inflight_bytes_tracks_live_and_transient_peak() -> TestResult {
+    use crate::peer::utp::{UtpCommand, UtpStreamCmd};
+    use bytes::Bytes;
+
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(11));
+    let id = mux.connect(B, 0)?;
+    let syn = output.try_recv()?;
+    let wire = Packet::decode(&syn.payload)?.header;
+    let syn_ack = frame(
+        header(PacketKind::State, wire.connection_id, 10, wire.seq),
+        &[],
+    )?;
+    assert!(mux.handle_packet(B, &syn_ack, 1));
+    let _ = mux.drain_events();
+    let cmd = UtpCommand {
+        conn_id: id,
+        command: UtpStreamCmd::Write(Bytes::from(vec![0xAB; 2048])),
+    };
+    assert!(mux.handle_command(cmd, 2).is_ok());
+    let snap = mux.take_telemetry();
+    assert_eq!(
+        (snap.inflight_bytes_now, snap.inflight_bytes_peak),
+        (2048, 2048)
+    );
+    // Close via RST drops buffered bytes back to 0; peak captured during surge stays 2048 on reset?
+    // First surge higher, then RST before take_telemetry to prove transient peak is captured.
+    let cmd2 = UtpCommand {
+        conn_id: id,
+        command: UtpStreamCmd::Write(Bytes::from(vec![0xCD; 4096])),
+    };
+    assert!(mux.handle_command(cmd2, 3).is_ok());
+    assert_eq!(mux.buffered(), 6144);
+    let reset = frame(
+        header(PacketKind::Reset, wire.connection_id.wrapping_add(1), 0, 0),
+        &[],
+    )?;
+    assert!(mux.handle_packet(B, &reset, 4));
+    assert_eq!(mux.buffered(), 0);
+    let after = mux.take_telemetry();
+    assert_eq!(
+        (after.inflight_bytes_now, after.inflight_bytes_peak),
+        (0, 6144)
+    );
+    let quiet = mux.take_telemetry();
+    assert_eq!(
+        (quiet.inflight_bytes_now, quiet.inflight_bytes_peak),
+        (0, 0)
+    );
     Ok(())
 }

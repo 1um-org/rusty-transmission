@@ -13,7 +13,7 @@ mod tests;
 
 pub use counts::{PeerSourceCounts, StrikeMap, validate_peer_addr};
 use counts::{addr_ok, has_ip};
-pub use telemetry::PeerTelemetryDelta;
+pub use telemetry::{DialOutcome, PeerTelemetryDelta};
 
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
@@ -21,6 +21,7 @@ use crate::net::{FamilyPolicy, IpFamily};
 use crate::peer::{
     PeerAddr, PeerConnection, PeerConnectionId, PeerDirection, PeerSource, TransportKind,
 };
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
 pub const DEFAULT_GLOBAL_PEER_LIMIT: usize = 200;
@@ -80,10 +81,6 @@ impl PeerManager {
     }
     pub fn telemetry_mut(&mut self) -> &mut PeerTelemetryDelta {
         &mut self.tele
-    }
-
-    pub fn drain_telemetry(&mut self, out: &mut crate::stats::telemetry::Telemetry) {
-        self.tele.drain_into(out, self.by_conn.len());
     }
 
     pub fn swarm(&self, tor: TorrentId) -> Option<&SwarmState> {
@@ -202,17 +199,28 @@ impl PeerManager {
         direction: PeerDirection,
         bl: &Blocklist,
     ) -> Result<PeerConnection, EngineError> {
-        let peer = self.validate(addr, bl)?;
+        let peer = self.validate(addr, bl).inspect_err(|err| {
+            if matches!(err, EngineError::PrivacyBlocked(m) if m == counts::BLOCKED_MSG) {
+                self.tele.record_disconnect(DisconnectReason::Banned);
+            }
+        })?;
         let global_full = self.by_conn.len() >= self.global_limit;
         let id = PeerConnectionId(self.next_id);
-        let s = self.swarm_mut(tor)?;
+        let Some(s) = self.swarms.get_mut(&tor) else {
+            self.tele
+                .record_disconnect(DisconnectReason::StopOrShutdown);
+            return Err(io_err(ErrorKind::NotFound, "unknown torrent"));
+        };
         if global_full || s.connected.len() >= s.peer_limit {
+            self.tele.record_disconnect(DisconnectReason::ChokeOrLimit);
             return Err(io_err(ErrorKind::Other, "peer limit reached"));
         }
         if s.candidates.get(&addr).is_some_and(|c| c.banned) || s.strikes.is_banned(addr.ip()) {
+            self.tele.record_disconnect(DisconnectReason::Banned);
             return Err(EngineError::PrivacyBlocked("peer banned".into()));
         }
         if has_ip(s, peer.socket_addr().ip()) {
+            self.tele.record_disconnect(DisconnectReason::Duplicate);
             return Err(io_err(ErrorKind::AlreadyExists, "duplicate IP"));
         }
         let conn = PeerConnection {
@@ -249,28 +257,6 @@ impl PeerManager {
         let removed = self.swarms.get_mut(&tor)?.connected.remove(&conn_id)?;
         self.sync_need_peers(tor);
         Some(removed)
-    }
-
-    pub fn prune_blocked(&mut self, bl: &Blocklist) -> Vec<PeerConnectionId> {
-        let (policy, by_conn, mut drop_ids) = (self.family_policy, &mut self.by_conn, Vec::new());
-        let need_peers = &mut self.need_peers;
-        for (&tor, s) in &mut self.swarms {
-            s.candidates.retain(|_, c| addr_ok(c.addr, policy, bl));
-            s.connected.retain(|id, c| {
-                let keep = addr_ok(c.addr, policy, bl);
-                if !keep {
-                    by_conn.remove(id);
-                    drop_ids.push(*id);
-                }
-                keep
-            });
-            if s.is_running && s.connected.len() < s.peer_limit {
-                need_peers.insert(tor);
-            } else {
-                need_peers.remove(&tor);
-            }
-        }
-        drop_ids
     }
 
     fn sync_need_peers(&mut self, tor: TorrentId) {

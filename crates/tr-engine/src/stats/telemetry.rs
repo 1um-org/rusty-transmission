@@ -8,6 +8,25 @@ pub use process::{MetaSnapshot, ProcessTelemetry, build_commit, sanitize_build_c
 
 pub const TELEMETRY_SCHEMA_VERSION: u32 = 1;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum DisconnectReason {
+    IdleTimeout = 0,
+    RemoteEof = 1,
+    IoError = 2,
+    ProtocolError = 3,
+    ChokeOrLimit = 4,
+    Banned = 5,
+    Duplicate = 6,
+    StopOrShutdown = 7,
+}
+
+impl DisconnectReason {
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(Default)]
 pub struct ReactorDiskTelemetry {
     pub tick_lag_max_ms: u64,

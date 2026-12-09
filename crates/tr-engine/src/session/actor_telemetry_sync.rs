@@ -99,6 +99,9 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     add1(&mut t.utp_burst_cap_hits, u.burst_cap_hits);
     add1(&mut t.utp_rx_drops, u.rx_drops);
     add1(&mut t.utp_malformed_closes, u.malformed_closes);
+    t.utp_inflight_bytes_now = u.inflight_bytes_now;
+    t.utp_inflight_bytes_peak = t.utp_inflight_bytes_peak.max(u.inflight_bytes_peak);
+    tel.swarm.unchoked_peers_now = n.book.unchoked_count();
     add1(&mut tel.discovery.pex_peers, n.book.take_pex_peers());
     n.manager.drain_telemetry(tel);
     if let Some(pm) = n.discovery.portmap.as_mut() {
@@ -142,6 +145,12 @@ impl SessionActor {
             .blocklist
             .drain_telemetry(&mut self.telemetry);
         let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
+        let uq_now = self.work.upload_queue.len() as u64;
+        let sw = &mut self.telemetry.swarm;
+        sw.upload_queue_depth_now = uq_now;
+        sw.upload_queue_depth_peak = sw
+            .upload_queue_depth_peak
+            .max(self.work.upload_queue_peak.max(uq_now));
         let t = self.tel();
         add1(&mut t.preserve_resume_enters, enters);
         add1(&mut t.preserve_resume_clears, clears);

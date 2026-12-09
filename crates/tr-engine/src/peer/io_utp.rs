@@ -6,12 +6,12 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use bytes::Bytes;
-use tokio::io::ReadBuf;
+use bytes::{Bytes, BytesMut};
+use tokio::io::{AsyncReadExt as _, ReadBuf};
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::Sleep;
 
-use super::IO_CHUNK;
+use super::{IO_CHUNK, PeerTransport, READ_LOW_WATER, READ_SLAB, Transport, poll_tcp_burst};
 use crate::peer::utp::{UtpCommand, UtpStream};
 
 const UTP_RETRY: Duration = Duration::from_millis(5);
@@ -138,6 +138,68 @@ impl UtpIo {
         self.poll_write_bytes_inner(cx, bytes.slice(..bytes.len().min(IO_CHUNK)))
     }
 
+    /// Awaits incoming uTP bytes before allocating `buf`, then drains any queued burst.
+    pub(super) fn poll_burst(
+        &mut self,
+        cx: &mut Context<'_>,
+        limit: usize,
+        buf: &mut BytesMut,
+        framed: bool,
+    ) -> Poll<io::Result<bool>> {
+        if limit == 0 {
+            return Poll::Pending;
+        }
+        while self.chunk.is_empty() {
+            std::task::ready!(self.poll_drained(cx))?;
+            let next = std::pin::pin!(self.stream.recv());
+            let Some(chunk) = std::task::ready!(next.poll(cx)) else {
+                return Poll::Ready(Ok(false));
+            };
+            if chunk.is_empty() {
+                self.drained = true;
+                continue;
+            }
+            self.chunk = chunk;
+        }
+        let before = buf.len();
+        let mut rem = limit;
+        while rem > 0 {
+            let take = self.chunk.len().min(rem);
+            let next = if take == self.chunk.len() && rem > take {
+                self.stream.try_recv().ok()
+            } else {
+                None
+            };
+            if buf.capacity() - buf.len() < take {
+                let want = if next.is_some() {
+                    if framed {
+                        READ_SLAB
+                            .saturating_sub(buf.len())
+                            .max(READ_LOW_WATER)
+                            .max(take)
+                    } else {
+                        rem
+                    }
+                } else {
+                    take
+                };
+                buf.reserve(want);
+            }
+            buf.extend_from_slice(&self.chunk.split_to(take));
+            rem -= take;
+            let finished = self.chunk.is_empty();
+            self.drained |= finished;
+            if !finished {
+                break;
+            }
+            match next {
+                Some(chunk) if !chunk.is_empty() => self.chunk = chunk,
+                _ => break,
+            }
+        }
+        Poll::Ready(Ok(buf.len() > before))
+    }
+
     fn poll_write_bytes_inner(
         &mut self,
         cx: &mut Context<'_>,
@@ -149,5 +211,32 @@ impl UtpIo {
         let len = part.len();
         let write = self.stream.try_write(part);
         self.write_retry.poll_result(cx, write).map_ok(|()| len)
+    }
+}
+
+impl PeerTransport {
+    pub(in crate::peer::io) const fn is_utp(&self) -> bool {
+        matches!(self.0, Transport::Utp(_))
+    }
+
+    pub(in crate::peer::io) fn poll_read_burst(
+        &mut self,
+        cx: &mut Context<'_>,
+        size: usize,
+        read_buf: &mut BytesMut,
+        framed: bool,
+    ) -> Poll<io::Result<bool>> {
+        match &mut self.0 {
+            Transport::Tcp(stream) => poll_tcp_burst(stream, cx, size, read_buf, framed),
+            Transport::Utp(utp) => utp.poll_burst(cx, size, read_buf, framed),
+            Transport::Proxy(_) => {
+                if read_buf.capacity() - read_buf.len() < size {
+                    read_buf.reserve(size);
+                }
+                let mut reader = (&mut *self).take(size as u64);
+                let n = std::task::ready!(std::pin::pin!(reader.read_buf(read_buf)).poll(cx))?;
+                Poll::Ready(Ok(n != 0))
+            }
+        }
     }
 }

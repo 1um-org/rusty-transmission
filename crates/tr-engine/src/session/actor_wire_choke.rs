@@ -1,11 +1,13 @@
 //! Choke scheduling, peer upkeep, strikes and uTP orphan cleanup.
 
+use crate::peer::mgr::DialOutcome;
 use crate::peer::utp::UtpConnectionId;
 use crate::peer::wire::WireOptions;
-use crate::peer::{PeerConnectionId, grant_bandwidth_amount};
+use crate::peer::{PeerConnectionId, TransportKind, grant_bandwidth_amount};
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_dial::wanted_pieces;
 use crate::session::on_peer::PeerControl;
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 use crate::torrent::state::is_complete;
 
@@ -36,7 +38,7 @@ impl SessionActor {
         let done = |id| torrents.get(&id).is_some_and(|e| is_complete(&e.torrent));
         for peer in self.network.book.seed_to_seed_peers(done) {
             log::debug!("Dropping redundant seed-to-seed peer {peer:?}");
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::ChokeOrLimit);
         }
     }
 
@@ -45,7 +47,7 @@ impl SessionActor {
         let mut control = ctl!(net, state);
         for id in net.book.tick(&mut control, options, ms) {
             log::debug!("Dropping idle peer {id:?}");
-            self.disconnect(id);
+            self.disconnect_with(id, DisconnectReason::IdleTimeout);
         }
         let active: Vec<_> = self.network.book.active_torrents().collect();
         for id in active {
@@ -116,7 +118,7 @@ impl SessionActor {
             .manager
             .evict_unproductive_peer(torrent, &idle, 30_000)
         {
-            self.disconnect(id);
+            self.disconnect_with(id, DisconnectReason::ChokeOrLimit);
         }
     }
 
@@ -139,7 +141,9 @@ impl SessionActor {
                 .is_some_and(|a| a.connection.addr.socket_addr().ip() == ip)
         };
         let banned: Vec<_> = peers.keys().copied().filter(hits).collect();
-        banned.into_iter().for_each(|p| self.disconnect(p));
+        banned
+            .into_iter()
+            .for_each(|p| self.disconnect_with(p, DisconnectReason::Banned));
     }
 
     pub(in crate::session::actor) fn prune_utp_orphans(&mut self) {
@@ -156,12 +160,12 @@ impl SessionActor {
             return;
         }
         let now = self.now_utp();
-        let net = &mut self.network;
         for peer in gone {
-            net.peers_by_id.remove(&peer);
-            net.dial.cursor.remove(&peer);
-            if let Some(id) = net.utp_ids.remove(&peer) {
-                crate::session::actor::close_conn(&mut net.utp, id, now);
+            self.work.clear_peer_uploads(peer);
+            self.network.peers_by_id.remove(&peer);
+            self.network.dial.cursor.remove(&peer);
+            if let Some(id) = self.network.utp_ids.remove(&peer) {
+                crate::session::actor::close_conn(&mut self.network.utp, id, now);
             }
         }
         self.touch_view();
@@ -174,9 +178,20 @@ impl SessionActor {
     ) {
         let raw = &self.inbox.config.raw_settings;
         let (_, tcp_ok, _) = crate::session::on_io::transport_prefs(raw);
-        let Some((hash, peer)) = self.network.dial.waiting.remove(&id) else {
+        let Some((hash, peer, connected)) = self.network.dial.waiting.remove(&id) else {
             return;
         };
+        if !connected && !self.work.closing {
+            let outcome = if timed_out {
+                DialOutcome::Timeout
+            } else {
+                DialOutcome::Err
+            };
+            self.network
+                .manager
+                .telemetry_mut()
+                .record_dial(TransportKind::Utp, outcome);
+        }
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;
         let mut dialed = false;
@@ -227,7 +242,9 @@ impl SessionActor {
                     })
                 })
                 .collect();
-            drop_peers.into_iter().for_each(|p| self.disconnect(p));
+            drop_peers
+                .into_iter()
+                .for_each(|p| self.disconnect_with(p, DisconnectReason::RemoteEof));
             let options = self.wire_options();
             let now_ms = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
             let (net, state) = (&mut self.network, &mut self.inbox.state);

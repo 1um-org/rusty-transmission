@@ -72,7 +72,11 @@ impl Mux {
     }
     /// Returns counters since the last call in O(1); no per-connection storage.
     pub fn take_telemetry(&mut self) -> UtpTelemetry {
-        std::mem::take(&mut self.telemetry)
+        let mut out = std::mem::take(&mut self.telemetry);
+        let now = self.buffered as u64;
+        out.inflight_bytes_now = now;
+        out.inflight_bytes_peak = out.inflight_bytes_peak.max(now);
+        out
     }
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
@@ -244,6 +248,8 @@ impl Mux {
             UTP_IN_FLIGHT_LIMIT.saturating_sub(self.buffered),
         );
         self.buffered = self.buffered - before + conn.buffered();
+        self.telemetry.inflight_bytes_peak =
+            self.telemetry.inflight_bytes_peak.max(self.buffered as u64);
         Some(result)
     }
 

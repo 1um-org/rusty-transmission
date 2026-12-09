@@ -8,6 +8,7 @@ use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{PeerConnectionId, PeerIoEvent};
 use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
 #[path = "actor_wire_choke.rs"]
@@ -111,7 +112,7 @@ impl SessionActor {
             Err(error) => {
                 log::debug!("Peer wire work rejected: {error}");
                 self.strike_peer(peer);
-                self.disconnect(peer);
+                self.disconnect_with(peer, DisconnectReason::ProtocolError);
                 return Ok(false);
             }
         };
@@ -188,7 +189,7 @@ impl SessionActor {
         };
         let torrents = &self.inbox.state.torrents.torrents;
         if !torrents.get(&torrent).is_some_and(accepts_wire) {
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
             return Ok(());
         }
         let state = &mut self.inbox.state;
@@ -224,7 +225,7 @@ impl SessionActor {
             }
         }
         if self.network.book.get(peer).is_none() {
-            self.disconnect(peer);
+            self.disconnect_with(peer, DisconnectReason::StopOrShutdown);
             return Ok(());
         }
         let (mut need_refill, mut avail_changed, ms) = (false, false, now.max(0) as u64);
@@ -250,7 +251,7 @@ impl SessionActor {
                     Err(error) => {
                         log::debug!("Peer work failed: {error}");
                         self.strike_peer(peer);
-                        self.disconnect(peer);
+                        self.disconnect_with(peer, DisconnectReason::ProtocolError);
                         break;
                     }
                 }

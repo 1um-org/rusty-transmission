@@ -8,6 +8,7 @@ use crate::peer::wire::WireOptions;
 use crate::peer::wire::ltep_state::LtepFrame;
 use crate::peer::wire::outbound::{FlushStatus, IntoPieceInput, QueueStatus};
 use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
 use super::{PeerBook, PeerControl};
@@ -24,9 +25,18 @@ impl PeerBook {
         let Some(peer) = self.peers.get_mut(&id) else {
             return Ok(false);
         };
+        let piece_len = match &msg {
+            BtMsg::Piece { block, .. } => Some(13 + block.len()),
+            _ => None,
+        };
         let status = peer
             .outbound
             .enqueue(&peer.wire, &mut self.credit, options, msg)?;
+        if status == QueueStatus::Backpressure
+            && piece_len.is_some_and(|len| self.credit.available() < len)
+        {
+            control.manager.telemetry_mut().note_upload_credit_capped();
+        }
         Ok(status == QueueStatus::Queued && self.flush(control, id, options, now))
     }
 
@@ -91,10 +101,17 @@ impl PeerBook {
             return Ok(false);
         };
         if status != QueueStatus::Queued {
+            if status == QueueStatus::Backpressure && self.credit.available() < 13 + n {
+                control.manager.telemetry_mut().note_upload_credit_capped();
+            }
             return Ok(false);
         }
         peer.uploads.remove(&request);
-        Ok(self.flush(control, id, options, now))
+        let flushed = self.flush(control, id, options, now);
+        if self.peers.contains_key(&id) {
+            control.manager.telemetry_mut().note_upload_block_served();
+        }
+        Ok(flushed)
     }
 
     pub(super) fn flush(
@@ -118,8 +135,12 @@ impl PeerBook {
                 FlushStatus::Sent => {}
                 FlushStatus::Empty => return true,
                 FlushStatus::Backpressure if !peer.outbound.stalled(now) => return false,
-                FlushStatus::Backpressure | FlushStatus::Closed => {
-                    self.disconnect(control, id);
+                FlushStatus::Backpressure => {
+                    self.disconnect_with(control, id, DisconnectReason::IdleTimeout);
+                    return false;
+                }
+                FlushStatus::Closed => {
+                    self.disconnect_with(control, id, DisconnectReason::RemoteEof);
                     return false;
                 }
             }
@@ -200,8 +221,13 @@ impl PeerBook {
         }
         let queued = peer.outbound.enqueue_requests(&mut self.credit, &tracked);
         if matches!(queued, Ok(QueueStatus::Queued)) {
+            let count = tracked.len() as u64;
             let flushed = self.flush(control, id, options, now);
-            return Ok(flushed || self.peers.contains_key(&id));
+            let alive = flushed || self.peers.contains_key(&id);
+            if alive {
+                control.manager.telemetry_mut().note_requests_sent(count);
+            }
+            return Ok(alive);
         }
         if let Some(peer) = self.peers.get_mut(&id) {
             for req in tracked {
@@ -227,6 +253,12 @@ impl PeerBook {
                         .discard_block_into(block, control.pool, |r| canceled.push((id, r)));
                 }
             }
+        }
+        if !canceled.is_empty() {
+            control
+                .manager
+                .telemetry_mut()
+                .note_requests_cancelled(canceled.len() as u64);
         }
         for (id, r) in canceled {
             let msg = BtMsg::Cancel {
