@@ -131,15 +131,21 @@ async fn invalid_ids_are_answered_at_once_and_never_queued() -> TestResult {
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
     let id = add_seeding(&mut actor, downloads)?;
     actor.work.torrent_jobs.insert(id);
-    for ids in [
-        Value::from("not-a-hash"),
-        Value::Array(vec![Value::from(9_999u64)]),
-    ] {
+    for (saving, ids) in [false, true].into_iter().flat_map(|saving| {
+        [
+            Value::from("not-a-hash"),
+            Value::Array(vec![Value::from(9_999u64)]),
+        ]
+        .map(|ids| (saving, ids))
+    }) {
+        actor.work.saving = saving;
         let args = Value::Object([("ids".to_owned(), ids)].into_iter().collect());
         let (tx, mut rx) = oneshot::channel();
         actor
             .on_command(EngineCommand::TorrentRemove(args, tx))
             .await;
+        let queued = actor.reload_pin.take_deferred_removes().len();
+        assert_eq!(queued, 0, "invalid ids were queued (saving: {saving})");
         if matches!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
             let done = actor
                 .work
@@ -151,7 +157,6 @@ async fn invalid_ids_are_answered_at_once_and_never_queued() -> TestResult {
             actor.on_completion(done).await;
         }
         assert!(rx.await.is_ok(), "invalid ids got no answer");
-        assert!(actor.reload_pin.take_deferred_removes().is_empty());
     }
     assert!(actor.inbox.state.torrents.torrents.contains_key(&id));
     Ok(())
