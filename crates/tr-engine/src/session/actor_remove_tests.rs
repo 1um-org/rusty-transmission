@@ -51,12 +51,9 @@ fn add_seeding(
 
 fn remove_args(id: TorrentId) -> Value {
     Value::Object(
-        [(
-            "ids".to_owned(),
-            Value::Array(vec![Value::from(u64::from(id.0))]),
-        )]
-        .into_iter()
-        .collect(),
+        [("ids".to_owned(), Value::Array(vec![Value::from(id.0)]))]
+            .into_iter()
+            .collect(),
     )
 }
 
