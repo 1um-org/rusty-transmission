@@ -15,32 +15,46 @@ const fn a(k: &'static str, n: usize) -> (&'static str, Option<usize>) {
 
 #[rustfmt::skip]
 const SCHEMA: [(&str, Keys); 8] = [
-    ("meta", &[s("schema_version"), s("uptime_s"), s("captured_unix_s"), s("torrents_active"),
-        s("torrents_paused"), s("torrents_seeding"), s("torrents_downloading"),
-        s("torrents_errored"), s("torrents_total")]),
-    ("process", &[s("rss_kib_start"), s("rss_kib_now"), s("rss_kib_peak"), s("fds_now"),
-        s("fds_peak"), s("fds_limit_soft"), s("threads_now"), s("threads_peak"),
-        s("cpu_user_ticks"), s("cpu_sys_ticks"), s("open_files_now"), s("open_files_peak"),
-        s("open_files_hits"), s("open_files_misses"), s("open_files_evict_idle"),
-        s("open_files_evict_cap"), a("rss_kib_24h", 24)]),
-    ("reactor_disk", &[s("tick_lag_max_ms"), s("disk_queue_depth_now"), s("disk_queue_depth_peak"),
-        s("disk_pool_full_rejects"), s("disk_pool_throttled_trips"), s("disk_pool_throttled_ms"),
-        s("disk_dropped_skips"), s("verify_enqueued"), s("verify_completed"), s("verify_cancelled"),
-        s("verify_superseded"), s("verify_bytes_hashed"), s("tamper_detected"),
-        s("persist_save_failures"), s("sync_failures_total"), s("preserve_resume_enters"),
-        s("preserve_resume_clears"), s("preserve_resume_skips"), s("hook_runs"),
-        s("hook_timeouts"), s("hook_nonzero"), a("tick_lag_ms_buckets", 6),
-        a("disk_jobs_by_kind", 6), a("disk_wait_ms_buckets", 6), a("disk_run_ms_buckets", 6),
-        a("io_faults_by_kind", 4)]),
-    ("transport", &[s("peers_now"), s("peers_peak"), s("accepts_tcp"), s("accepts_utp"),
+    ("meta", &[s("schema_version"), s("boot_unix_s"), s("uptime_s"), s("captured_unix_s"),
+        s("torrents_active"), s("torrents_paused"), s("torrents_seeding"),
+        s("torrents_downloading"), s("torrents_errored"), s("torrents_total"),
+        s("cfg_peer_limit_global"), s("cfg_peer_limit_per_torrent"), s("cfg_cache_size_mib"),
+        s("cfg_upload_slots_per_torrent"), s("cfg_encryption_mode"), s("cfg_utp_enabled"),
+        s("cfg_dht_enabled")]),
+    ("process", &[s("rss_kib_start"), s("rss_kib_now"), s("rss_kib_peak"), s("rss_anon_kib_now"),
+        s("rss_anon_kib_peak"), s("rss_file_kib_now"), s("vm_hwm_kib"), s("vm_swap_kib_now"),
+        s("ctxt_switches_voluntary"), s("ctxt_switches_nonvoluntary"), s("io_read_bytes"),
+        s("io_write_bytes"), s("fds_now"), s("fds_peak"), s("fds_limit_soft"), s("threads_now"),
+        s("threads_peak"), s("cpu_user_ticks"), s("cpu_sys_ticks"), s("open_files_now"),
+        s("open_files_peak"), s("open_files_hits"), s("open_files_misses"),
+        s("open_files_evict_idle"), s("open_files_evict_cap"), a("rss_kib_48h_min", 48),
+        a("rss_kib_48h_max", 48)]),
+    ("reactor_disk", &[s("tick_lag_max_ms"), s("reactor_busy_ms"), s("disk_queue_depth_now"),
+        s("disk_queue_depth_peak"), s("disk_pool_full_rejects"), s("disk_pool_throttled_trips"),
+        s("disk_pool_throttled_ms"), s("disk_dropped_skips"), s("block_cache_bytes_now"),
+        s("block_cache_bytes_peak"), s("block_cache_hits"), s("block_cache_misses"),
+        s("block_cache_evictions"), s("block_pool_spare_bytes"), s("verify_enqueued"),
+        s("verify_completed"), s("verify_cancelled"), s("verify_superseded"),
+        s("verify_bytes_hashed"), s("tamper_detected"), s("persist_save_failures"),
+        s("sync_failures_total"), s("preserve_resume_enters"), s("preserve_resume_clears"),
+        s("preserve_resume_skips"), s("hook_runs"), s("hook_timeouts"), s("hook_nonzero"),
+        a("tick_lag_ms_buckets", 6), a("disk_jobs_by_kind", 6), a("disk_wait_ms_buckets", 6),
+        a("disk_run_ms_buckets", 6), a("io_faults_by_kind", 4)]),
+    ("transport", &[s("peers_now"), s("peers_peak"), s("peers_tcp_now"), s("peers_utp_now"),
+        s("accepts_tcp"), s("accepts_utp"), s("dials_tcp_ok"), s("dials_tcp_err"),
+        s("dials_tcp_timeout"), s("dials_utp_ok"), s("dials_utp_err"), s("dials_utp_timeout"),
         s("utp_to_tcp_fallbacks"), s("mse_to_plain_fallbacks"), s("mse_plain"), s("mse_rc4"),
         s("mse_failed"), s("utp_rto"), s("utp_fast_resend"), s("utp_mtu_probes"), s("utp_sack"),
         s("utp_burst_cap_hits"), s("utp_rx_drops"), s("utp_malformed_closes"),
-        a("peers_by_source", 6)]),
+        s("utp_inflight_bytes_now"), s("utp_inflight_bytes_peak"), a("peers_by_source", 6),
+        a("peer_disconnects_by_reason", 8)]),
     ("swarm", &[s("downloaded_bytes"), s("uploaded_bytes"), s("corrupt_bytes"),
         s("dup_block_bytes"), s("endgame_blocks"), s("piece_hash_ok"), s("piece_hash_fail"),
         s("strikes_issued"), s("strikes_map_full_drops"), s("peers_banned"),
-        s("speed_down_peak_bps"), s("speed_up_peak_bps")]),
+        s("speed_down_peak_bps"), s("speed_up_peak_bps"), s("upload_queue_depth_now"),
+        s("upload_queue_depth_peak"), s("upload_credit_capped"), s("upload_blocks_served"),
+        s("unchoked_peers_now"), s("block_requests_sent"), s("block_requests_cancelled"),
+        s("block_requests_timed_out"), s("peer_snubs")]),
     ("discovery", &[s("tracker_http_ok"), s("tracker_http_err"), s("tracker_udp_ok"),
         s("tracker_udp_err"), s("dht_nodes_now"), s("dht_queries_sent"), s("dht_queries_ok"),
         s("dht_queries_timeout"), s("dht_rate_limit_drops"), s("dht_peers_found"), s("pex_peers"),
@@ -57,6 +71,14 @@ const SCHEMA: [(&str, Keys); 8] = [
         a("latency_ms_buckets", 6)]),
 ];
 
+fn is_valid_build_commit(commit: &str) -> bool {
+    commit == "unknown"
+        || ((7..=12).contains(&commit.len())
+            && commit
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
 /// Asserts the exact frozen schema v1 layout of one telemetry document.
 pub fn assert_schema_v1(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
     let root = doc.as_object().ok_or("root object")?;
@@ -65,12 +87,14 @@ pub fn assert_schema_v1(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
         let section = root.get(name).and_then(Value::as_object).ok_or(name)?;
         let mut want = keys.len();
         if name == "meta" {
-            want += 1; // privacy_profile
+            want += 2; // privacy_profile, build_commit
             let tag = section.get("privacy_profile").and_then(Value::as_str);
             assert!(
                 matches!(tag, Some("upstream_compat" | "vpn_strict")),
                 "{tag:?}"
             );
+            let commit = section.get("build_commit").and_then(Value::as_str);
+            assert!(commit.is_some_and(is_valid_build_commit), "{commit:?}");
             assert_eq!(section.get("schema_version"), Some(&Value::from(1)));
         }
         assert_eq!(section.len(), want, "{name} keys: {:?}", section.keys());

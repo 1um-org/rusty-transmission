@@ -1,27 +1,27 @@
 # 02b. `crates/tr-engine` Manifest & Grand Workspace Rollup
 
-**SSOT** for `crates/tr-engine` (`430` `.rs` files, `70,650`L budget, `W2..W6`; H3, Step C & F16 entries in
+**SSOT** for `crates/tr-engine` (`438` `.rs` files, `72,266`L budget, `W2..W6`; H3, Step C & F16 entries in
 [tree-engine-hardening.md](tree-engine-hardening.md)) and the Grand Workspace Rollup across all `5+1` crates
-(`712` `.rs` files, `117,284`L budget). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for
+(`720` `.rs` files, `118,900`L budget). For non-engine crate manifests, see [tree-codec-app.md](tree-codec-app.md); for
 the `13`-module `ENGINE_RULES` DAG, see [../02-architecture.md](../02-architecture.md).
 [Enforcement budgets](enforcement-budgets.md) cap Rust and Markdown files at `300`L, cap Markdown lines at `120`c,
 and warn on Rust files above `260`L.
 
-## 1. Grand Workspace Rollup (`5+1` Crates, `712` `.rs` Files, `117,284`L Budget)
+## 1. Grand Workspace Rollup (`5+1` Crates, `720` `.rs` Files, `118,900`L Budget)
 
 | Crate | Path | Kind | Src | Unit | Integ | Total `.rs` | Budget LOC |
 |---|---|---|---:|---:|---:|---:|---:|
 | `tr-codec` | `crates/tr-codec` | Product lib | 56 | 18 | 18 | 92 | 14,461 |
-| `tr-engine` | `crates/tr-engine` | Product lib | 256 | 81 | 93 | 430 | 70,650 |
+| `tr-engine` | `crates/tr-engine` | Product lib | 258 | 87 | 93 | 438 | 72,266 |
 | `transmission-daemon` | `crates/transmission-daemon` | Product bin+lib | 42 | 19 | 26 | 87 | 13,674 |
-| **Product Subtotal** | — | — | **354** | **118** | **137** | **609** | **98,785** |
+| **Product Subtotal** | — | — | **356** | **124** | **137** | **617** | **100,401** |
 | `xtask` | `xtask` | Tooling (`publish=false`) | 16 | 3 | 0 | 19 | 3,310 |
 | `tr-harness` | `crates/tr-harness` | QA (`publish=false`) | 68 | 3 | 0 | 71 | 14,404 |
 | `tr-fuzz` | `fuzz` | Excluded (`publish=false`) | 13 | 0 | 0 | 13 | 785 |
 | **Tooling/QA/Fuzz Subtotal** | — | — | **97** | **6** | **0** | **103** | **18,499** |
-| **Grand Total** | — | **5+1 crates** | **451** | **124** | **137** | **712** | **117,284** |
+| **Grand Total** | — | **5+1 crates** | **453** | **130** | **137** | **720** | **118,900** |
 
-## 2. `crates/tr-engine` (`256` src + `81` unit + `93` integ = `430` `.rs`, `70,650`L, `W2..W6`)
+## 2. `crates/tr-engine` (`258` src + `87` unit + `93` integ = `438` `.rs`, `72,266`L, `W2..W6`)
 
 Wave totals: `W2` = `46` (`9,562`L), `W3` = `40` (`7,595`L), `W4` = `37` (`7,513`L), `W5` = `62` (`14,414`L),
 and `W6` = `1` (`80`L).
@@ -291,8 +291,8 @@ and `W6` = `1` (`80`L).
 | `src/session/shutdown_flush.rs` | W2 shutdown unflushed bit cleanup | W5 | 38 |
 | `src/session/shutdown_util.rs` | H2 session split (H2) | W5 | 55 |
 | `src/session/timers_webseed.rs` | H2 session split (H2) | W5 | 197 |
-| **H3/C/F16/Tel (`167`)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W2-W6** | **24,581** |
-| **Total (`430`)** | **256 src + 81 unit + 93 integ (`task-dag.json`)** | **W2–W6** | **70,650** |
+| **H3/C/F16/Tel (`175`)** | **See [tree-engine-hardening.md](tree-engine-hardening.md)** | **W2-W6** | **26,197** |
+| **Total (`438`)** | **258 src + 87 unit + 93 integ (`task-dag.json`)** | **W2–W6** | **72,266** |
 
 - `src/lib.rs` holds `#![forbid(unsafe_code)]`, exports public API, and registers `#[doc(hidden)] pub mod` per wave
   in `W2..W5` Phase-A cards (`W2-A1` holds full `tr-engine/Cargo.toml` deps). `mse.rs` `PadA..D` & bounds match

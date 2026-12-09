@@ -123,18 +123,39 @@ must keep **Section 1 (Basic Common Usage)** green end-to-end — basic usage is
   succeeds** (`421`), unlike `POST rpc` where valid Basic Auth skips it (upstream parity); Unix sockets bypass
   TCP Host/IP checks as for RPC.
 - **Schema v1:** `meta.schema_version == 1` with `meta`, `process`, `reactor_disk`, `transport`, `swarm`, `discovery`,
-  `network_privacy`, and `rpc` sections; every leaf is a `u64`, an array of `u64`, or `meta.privacy_profile`. No
-  torrent names, info-hashes, paths, peer addresses, or credentials are exported.
+  `network_privacy`, and `rpc` sections; every leaf is a `u64`, an array of `u64`, or `meta.{privacy_profile,
+  build_commit}`. No torrent names, info-hashes, paths, peer addresses, or credentials are exported.
+- **Tier 1+2 telemetry coverage (within frozen Schema v1):**
+  - `meta`: `build_commit` (`"unknown"` or `7..=12` lowercase ASCII hex from compile-time `TR_GIT_COMMIT`),
+    `boot_unix_s` (fixed once at boot), `uptime_s`, `captured_unix_s`, `torrents_*`, and 7 live config scalars
+    (`cfg_peer_limit_global`, `cfg_peer_limit_per_torrent`, `cfg_cache_size_mib`, `cfg_upload_slots_per_torrent`,
+    `cfg_encryption_mode` [`0=clear`, `1=preferred`, `2=required`], `cfg_utp_enabled`, `cfg_dht_enabled`).
+  - `process`: `/proc/self/status` single-pass `rss_anon_kib_{now,peak}` (`RssAnon`), `rss_file_kib_now` (`RssFile`),
+    `vm_hwm_kib` (`VmHWM`), `vm_swap_kib_now` (`VmSwap`), and `ctxt_switches_{voluntary,nonvoluntary}`; capped
+    `/proc/self/io` `io_{read,write}_bytes` (`0` off Linux or on `EACCES`); 48-hour min/max RSS rings.
+  - `reactor_disk`: `reactor_busy_ms` (active `select!`-arm wall time), `block_cache_bytes_{now,peak}`,
+    `block_cache_{hits,misses,evictions}`, and `block_pool_spare_bytes`.
+  - `transport`: live `peers_{tcp,utp}_now` (`peers_now == peers_tcp_now + peers_utp_now`),
+    `utp_inflight_bytes_{now,peak}`, outbound `dials_{tcp,utp}_{ok,err,timeout}`, and `peer_disconnects_by_reason[8]`.
+  - `swarm`: `upload_queue_depth_{now,peak}`, `upload_credit_capped`, `upload_blocks_served`, `unchoked_peers_now`,
+    `block_requests_{sent,cancelled,timed_out}`, and `peer_snubs`.
 - **Array indices:**
-  - `process.rss_kib_24h[24]`: slot `(unix_s / 3600) % 24`; current slot from `meta.captured_unix_s`.
+  - `process.rss_kib_48h_{min,max}[48]`: 48-hour min/max RSS rings at slot `(unix_s / 3600) % 48` (current slot from
+    `meta.captured_unix_s`; stale slots cleared on hour advance, zero-min and clock-regression guarded).
   - `reactor_disk.disk_jobs_by_kind[6]`: `Read`, `Verify`, `DurableWrite`, `Io`; slots 4-5 reserved (`0`).
   - `reactor_disk.io_faults_by_kind[4]`: `Read`, `Write`, `Verify`, `Layout`.
   - `*_ms_buckets[6]`: `<=1ms`, `<=5ms`, `<=25ms`, `<=100ms`, `<=500ms`, `>500ms`.
+  - `transport.peer_disconnects_by_reason[8]`: `0=idle_timeout`, `1=remote_eof`, `2=io_error`, `3=protocol_error`,
+    `4=choke_or_limit`, `5=banned`, `6=duplicate`, `7=stop_or_shutdown`.
   - `network_privacy.ssrf_blocks_by_reason[8]`: `LocalRpc`, `RestrictedProxyHost`, `RedirectLimit`,
     `HttpsDowngrade`, `Nat64Local`, `PrivateAddress`, `NonRoutable`, reserved (`0`).
   - `discovery.portmap_natpmp_{ok,err}`: records NAT-PMP attempts and PCP fallback attempts.
   - `rpc.by_method[24]`: order of `tr_codec::rpc_types::METHODS` (`free_space` first, `torrent_rename_path` last).
   - `rpc.http_status[10]`: `200`, `204`, `301`, `401`, `403`, `404`, `405`, `409`, `421`, other.
+- **48h longitudinal diff notes:** Match `meta.boot_unix_s` across snapshots before diffing cumulative counters (a new
+  `boot_unix_s` indicates a daemon restart); check `meta.build_commit` and `meta.cfg_*` to separate release/config
+  changes from runtime drift; compare `rss_kib_48h_min` trough trends alongside `rss_anon_kib_{now,peak}` vs
+  `rss_file_kib_now` and `vm_swap_kib_now` to distinguish true heap leaks from transient page-cache or burst spikes.
 - **Containers:** works unchanged in `compose.yaml` and in the `read_only` `compose.vpn.yaml` (nothing is written).
 
 ---

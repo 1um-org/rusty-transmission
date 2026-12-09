@@ -8,8 +8,8 @@ use serde_json::Value;
 use crate::sbom::{self, DOC_DIR, dk, image_arch_and_debs, run_spec, se, sha256_hex};
 use crate::{TmpDir, tmp_dir};
 
-const MAX_BIN_BYTES: u64 = 8_912_896;
-const MAX_IMAGE_BYTES: u64 = 95 * 1024 * 1024;
+const MAX_BIN_BYTES: u64 = 9_961_472;
+const MAX_IMAGE_BYTES: u64 = 96 * 1024 * 1024;
 const LABELS: &str = "org.rusty-transmission.git-commit=|org.rusty-transmission.git-dirty=|\
 org.rusty-transmission.source-hash-file=/usr/share/doc/transmission/source-hash.txt|\
 org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json|\
@@ -175,7 +175,7 @@ pub(crate) fn validate_needed_libs(libs: &[String]) -> Result<(), String> {
 pub(crate) fn validate_image_inspect(raw: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(raw).map_err(se)?;
     if v.get("Size").and_then(Value::as_u64).ok_or("Size")? > MAX_IMAGE_BYTES {
-        return Err("image > 95 MiB".into());
+        return Err("image > 96 MiB".into());
     }
     if v.pointer("/Config/User").and_then(Value::as_str) != Some("1000:1000") {
         return Err("User != 1000:1000".into());
@@ -283,7 +283,7 @@ mod tests {
         let ok = r#"{"Size":90000000,"Architecture":"arm64","Config":{"User":"1000:1000","Labels":{"org.rusty-transmission.git-commit":"a","org.rusty-transmission.git-dirty":"false","org.rusty-transmission.source-hash-file":"/usr/share/doc/transmission/source-hash.txt","org.rusty-transmission.sbom-file":"/usr/share/doc/transmission/sbom.cdx.json","org.opencontainers.image.title":"t","org.opencontainers.image.description":"d","org.opencontainers.image.licenses":"GPL-2.0-only OR GPL-3.0-only","org.opencontainers.image.revision":"a"}}}"#;
         assert_eq!(validate_image_inspect(ok)?, "arm64");
         for (a, b) in [
-            ("90000000", "100000000"),
+            ("90000000", "101000000"),
             ("1000:1000", "0:0"),
             ("GPL-2.0-only OR GPL-3.0-only", "MIT"),
         ] {

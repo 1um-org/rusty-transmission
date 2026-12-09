@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 712,
-    "loc_budget": 117284,
+    "rs_files": 720,
+    "loc_budget": 118900,
     "non_rust_files": 32,
     "cards": 65
   },
@@ -1009,6 +1009,18 @@
         {
           "path": "crates/tr-engine/src/spawner/pool.rs",
           "loc": 176
+        },
+        {
+          "path": "crates/tr-engine/src/stats/json_tests.rs",
+          "loc": 153
+        },
+        {
+          "path": "crates/tr-engine/src/stats/telemetry_process.rs",
+          "loc": 191
+        },
+        {
+          "path": "crates/tr-engine/src/stats/telemetry_tests.rs",
+          "loc": 159
         }
       ],
       "owns_non_rust": [
@@ -1137,6 +1149,10 @@
         {
           "path": "crates/tr-engine/src/disk/relocate_same_fs.rs",
           "loc": 139
+        },
+        {
+          "path": "crates/tr-engine/src/disk/cache_stats.rs",
+          "loc": 85
         }
       ],
       "owns_non_rust": [],
@@ -1904,6 +1920,10 @@
         {
           "path": "crates/tr-engine/src/peer/mgr/telemetry.rs",
           "loc": 182
+        },
+        {
+          "path": "crates/tr-engine/src/peer/mgr/telemetry_tests.rs",
+          "loc": 264
         }
       ],
       "owns_non_rust": [],
@@ -2887,6 +2907,18 @@
         {
           "path": "crates/tr-engine/src/session/timers_webseed_apply.rs",
           "loc": 75
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_telemetry_meta_tests.rs",
+          "loc": 239
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_telemetry_swarm_tests.rs",
+          "loc": 275
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_telemetry_transport_tests.rs",
+          "loc": 250
         }
       ],
       "owns_non_rust": [],

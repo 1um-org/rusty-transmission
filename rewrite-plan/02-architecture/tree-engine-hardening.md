@@ -131,7 +131,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/hardening_adversarial/memleak_magnet.rs` | Integ: PEER-BONUS-P1 magnet lockup/stall guards | W5 | 291 |
 | `tests/hardening_scale/memleak_disk_groups.rs` | Integ: AGY-04/09/NOTE-3 disk/tracker/group caps | W5 | 296 |
 
-## 6. Final 16-Category Hardening Splits (`22` `.rs`, `5,723`L)
+## 6. Final 16-Category Hardening Splits (`22` `.rs`, `5,730`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -147,10 +147,10 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_dial_prime.rs` | Outbound peer priming & LTEP version handshake | W5 | 269 |
 | `src/session/actor_fetch_tls.rs` | Lazy webseed TLS init & backoff helper | W5 | 300 |
 | `src/session/actor_layout_tests.rs` | Unit: missing download-dir, layout & verify faults | W5 | 286 |
-| `src/session/actor_rebind_bind.rs` | Async listener drain, same-port rebind & rollback | W5 | 277 |
-| `src/session/actor_reload_pin.rs` | Boot security pin & deferred reload/remove queues | W6 | 292 |
-| `src/session/actor_upload_done.rs` | Upload queue caps & NotFound FextReject dispatch | W5 | 299 |
-| `src/session/actor_verify_start.rs` | Unified `fail_torrent_io` & verify start helper | W5 | 203 |
+| `src/session/actor_rebind_bind.rs` | Async listener drain, same-port rebind & rollback | W5 | 279 |
+| `src/session/actor_reload_pin.rs` | Boot security pin & deferred reload/remove queues | W6 | 293 |
+| `src/session/actor_upload_done.rs` | Upload queue caps & NotFound FextReject dispatch | W5 | 300 |
+| `src/session/actor_verify_start.rs` | Unified `fail_torrent_io` & verify start helper | W5 | 206 |
 | `src/session/actor_view_runtime_tests.rs` | Unit: runtime view, PartialSeed & tracker errors | W5 | 300 |
 | `src/session/cmd_torrent_location.rs` | `set-location` drain, remove & rename guards | W5 | 295 |
 | `src/session/cmd_torrent_set_validate.rs` | `torrent-set` pre-validation & Relocating skip | W5 | 289 |
@@ -158,27 +158,27 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/listeners_bind.rs` | Listener bind & unsupported-family tolerance | W5 | 244 |
 | `tests/basic_net_cmds_extra.rs` | Integ: extra net commands split (`basic_net_cmds`) | W5 | 266 |
 
-## 7. Telemetry Waves 0-3 Splits (`15` `.rs`, `2,824`L)
+## 7. Telemetry Waves 0-3 Splits (`15` `.rs`, `2,909`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
-| `src/stats/telemetry.rs` | Telemetry structs, schema v1 & array indices (BASIC-WORKFLOWS §1.8) | W2 | 293 |
-| `src/stats/proc.rs` | Process RSS/FD/thread/CPU sampler (Linux `/proc`) | W2 | 137 |
-| `src/stats/json.rs` | Hand-rolled integer-only telemetry JSON writer (single `String` buffer) | W2 | 260 |
+| `src/stats/telemetry.rs` | Telemetry structs, schema v1 & array indices (BASIC-WORKFLOWS §1.8) | W2 | 218 |
+| `src/stats/proc.rs` | Process RSS/FD/thread/CPU/IO sampler (Linux `/proc`) | W2 | 236 |
+| `src/stats/json.rs` | Hand-rolled integer-only telemetry JSON writer (single `String` buffer) | W2 | 200 |
 | `src/spawner/pool.rs` | Spawner pool occupancy counters | W2 | 245 |
 | `src/discovery/announcer/telemetry.rs` | Tracker announce ok/err counters | W3 | 79 |
 | `src/discovery/blocklist_telemetry.rs` | Blocklist rule/hit/reload counters | W3 | 122 |
 | `src/discovery/dht_telemetry.rs` | DHT query/node counters & exit wait | W3 | 253 |
 | `src/discovery/telemetry.rs` | Discovery section aggregation (PEX/LPD/webseed/portmap) | W3 | 240 |
 | `src/net/telemetry.rs` | Network privacy & bind/proxy counters | W3 | 223 |
-| `src/peer/mgr/telemetry.rs` | Peer mgr peers/strikes/bans, piece hash ok/fail & corrupt bytes | W4 | 267 |
-| `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU counters | W4 | 102 |
+| `src/peer/mgr/telemetry.rs` | Peer mgr peers/strikes/bans, piece hash ok/fail & corrupt bytes | W4 | 247 |
+| `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU/inflight counters | W4 | 165 |
 | `src/peer/wire/piece_counts.rs` | Stack-returned block/dup-block byte deltas (`PieceCounts`, 0B per-conn) | W4 | 54 |
 | `src/peer/wire/piece_storage.rs` | Piece block storage (no telemetry counters) | W4 | 55 |
-| `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 220 |
+| `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 298 |
 | `src/session/actor_telemetry_tests.rs` | Unit: actor telemetry snapshot & zero-PII | W5 | 274 |
 
-## 8. Telemetry Peer-Review Fix Splits (`24` `.rs`, `2,949`L)
+## 8. Telemetry Peer-Review Fix Splits (`24` `.rs`, `3,086`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -192,13 +192,13 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_discovery_job.rs` | `TrackerJob` dispatch timestamp & kind split | W5 | 54 |
 | `src/session/actor_fetch_job.rs` | `FetchJob` HTTP/webseed execution split | W5 | 111 |
 | `src/session/actor_fetch_tests.rs` | Unit: SSRF single-count & non-SSRF rejection | W5 | 164 |
-| `src/session/actor_peer_pre.rs` | Pre-handshake dial failure marker helper | W5 | 47 |
+| `src/session/actor_peer_pre.rs` | Pre-handshake dial failure marker & TCP dial outcome helpers | W5 | 162 |
 | `src/session/actor_peer_retry_tests.rs` | Unit: transport fallback & pre-handshake MSE tests | W5 | 145 |
-| `src/session/actor_publish.rs` | `SessionActor` view-touch & event publish split | W5 | 28 |
+| `src/session/actor_publish.rs` | `SessionActor` view-touch & event publish split | W5 | 31 |
 | `src/session/actor_rebind_bind_tests.rs` | Unit: rebind retry, stale portmap & DHT exit fold | W5 | 193 |
 | `src/session/actor_restore_tests.rs` | Unit: restored torrent & done-hook tests split | W5 | 188 |
 | `src/session/actor_telemetry_counter_tests.rs` | Unit: faults, open-files, proc, throttle & hooks | W5 | 292 |
-| `src/session/actor_telemetry_sync.rs` | Subsystem drains, open-file fold & DHT snapshot fold | W5 | 271 |
+| `src/session/actor_telemetry_sync.rs` | Subsystem drains, open-file/cache/DHT/transport/swarm fold | W5 | 290 |
 | `src/session/actor_upload_batch.rs` | Upload batch worker checkout/return helper split | W5 | 140 |
 | `src/session/actor_verify_start_tests.rs` | Unit: verify generation lifecycle & hashed bytes | W5 | 231 |
 | `src/session/actor_view_tracker_kind.rs` | `TrackerErrorKind` classification split | W5 | 60 |
@@ -206,3 +206,16 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/init_aux.rs` | `StartupTelemetry` preserve-resume counters & bandwidth saves | W5 | 101 |
 | `src/session/mediators_blocklist_tests.rs` | Unit: UDP/DHT/LPD/PEX/manager blocklist hit counts | W5 | 113 |
 | `src/session/timers_webseed_apply.rs` | `apply_webseed_blocks` & swarm download accounting | W5 | 75 |
+
+## 9. Telemetry Tier 1+2 Splits (`8` `.rs`, `1,616`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/disk/cache_stats.rs` | `BlockCache` single-owner hit/miss/evict/bytes deltas | W2 | 85 |
+| `src/stats/telemetry_process.rs` | `ProcessTelemetry` 48h min/max rings, `MetaSnapshot` & commit | W2 | 191 |
+| `src/stats/telemetry_tests.rs` | Unit: 48h min/max ring wrap/guards & `build_commit` sanitize | W2 | 159 |
+| `src/stats/json_tests.rs` | Unit: Tier 1+2 telemetry JSON writer schema & zero-PII checks | W2 | 153 |
+| `src/peer/mgr/telemetry_tests.rs` | Unit: live TCP/uTP peer counts & disconnect-reason counters | W4 | 264 |
+| `src/session/actor_telemetry_meta_tests.rs` | Unit: `boot_unix_s`, `cfg_*`, cache & `reactor_busy_ms` | W5 | 239 |
+| `src/session/actor_telemetry_swarm_tests.rs` | Unit: upload queue/credit/blocks, unchoked & requests | W5 | 275 |
+| `src/session/actor_telemetry_transport_tests.rs` | Unit: TCP/uTP dials, inflight peak & disconnects | W5 | 250 |

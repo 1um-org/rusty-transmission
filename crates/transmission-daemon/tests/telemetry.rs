@@ -23,10 +23,12 @@ const NAME: &str = "pii-secret-torrent-9f3a";
 const SUBDIR: &str = "pii-secret-dir-7c2e";
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 #[rustfmt::skip]
-const NONZERO: [&str; 10] = [
-    "/meta/captured_unix_s", "/meta/torrents_total", "/process/open_files_misses", "/rpc/by_method",
-    "/process/open_files_peak", "/reactor_disk/verify_completed", "/reactor_disk/disk_jobs_by_kind",
-    "/reactor_disk/verify_bytes_hashed", "/rpc/requests_total", "/rpc/http_status",
+const NONZERO: [&str; 13] = [
+    "/meta/boot_unix_s", "/meta/captured_unix_s", "/meta/cfg_peer_limit_global",
+    "/meta/torrents_total", "/process/open_files_misses", "/process/open_files_peak",
+    "/reactor_disk/verify_completed", "/reactor_disk/disk_jobs_by_kind",
+    "/reactor_disk/verify_bytes_hashed", "/swarm/upload_blocks_served", "/rpc/requests_total",
+    "/rpc/by_method", "/rpc/http_status",
 ];
 
 #[test]
@@ -159,23 +161,67 @@ fn real_transfer_increments_counters_and_leaks_no_pii() -> TestResult {
     let mut seen = (String::new(), Value::Null);
     wait_for("seeder upload counters", || {
         seen = telemetry(&seeder, a)?;
-        Ok(n(&seen.1, "/swarm/uploaded_bytes") > 0 && n(&seen.1, "/transport/peers_peak") > 0)
+        let linux_ok = !cfg!(target_os = "linux")
+            || (n(&seen.1, "/process/rss_anon_kib_now") > 0
+                && n(&seen.1, "/process/rss_kib_48h_min") > 0);
+        Ok(linux_ok
+            && n(&seen.1, "/swarm/uploaded_bytes") > 0
+            && n(&seen.1, "/swarm/upload_blocks_served") > 0
+            && n(&seen.1, "/transport/peers_peak") > 0)
     })?;
     let (raw, s) = seen;
     assert_schema_v1(&s)?;
     assert_no_pii(&raw, &[NAME, &hash, SUBDIR, PASS, "127.0.0.1"]);
     let linux = if cfg!(target_os = "linux") {
-        "/process/rss_kib_now /process/fds_now /process/threads_now"
+        "/process/rss_kib_now /process/rss_anon_kib_now /process/fds_now \
+         /process/threads_now /process/rss_kib_48h_min /process/rss_kib_48h_max"
     } else {
         ""
     };
     for ptr in NONZERO.into_iter().chain(linux.split_whitespace()) {
         assert!(n(&s, ptr) > 0, "{ptr} must be non-zero: {s}");
     }
+    if cfg!(target_os = "linux") {
+        let mins = s
+            .pointer("/process/rss_kib_48h_min")
+            .and_then(Value::as_array);
+        let maxs = s
+            .pointer("/process/rss_kib_48h_max")
+            .and_then(Value::as_array);
+        let pair = mins.zip(maxs).ok_or("missing 48h rss rings")?;
+        assert!(
+            pair.0
+                .iter()
+                .zip(pair.1)
+                .all(|(lo, hi)| lo.as_u64() <= hi.as_u64())
+        );
+    }
     assert!(n(&s, "/meta/torrents_active") + n(&s, "/meta/torrents_seeding") >= 1);
+    assert_eq!(
+        n(&s, "/transport/peers_now"),
+        n(&s, "/transport/peers_tcp_now") + n(&s, "/transport/peers_utp_now")
+    );
     let (raw, l) = telemetry(&leech, None)?;
     assert_schema_v1(&l)?;
     assert_no_pii(&raw, &[NAME, &hash, SUBDIR, "127.0.0.1"]);
+    assert!(n(&l, "/meta/boot_unix_s") > 0 && n(&l, "/meta/cfg_peer_limit_global") > 0);
     assert!(n(&l, "/swarm/downloaded_bytes") > 0 && n(&l, "/transport/peers_peak") > 0);
+    assert!(
+        n(&l, "/transport/dials_tcp_ok") + n(&l, "/transport/dials_utp_ok") > 0,
+        "leecher dials must be non-zero: {l}"
+    );
+    assert!(
+        n(&l, "/swarm/block_requests_sent") > 0,
+        "block_requests_sent must be non-zero: {l}"
+    );
+    assert!(
+        n(&l, "/reactor_disk/block_cache_hits") + n(&l, "/reactor_disk/block_cache_misses") > 0
+            || n(&l, "/reactor_disk/block_pool_spare_bytes") > 0,
+        "block cache or block pool spare bytes must be non-zero: {l}"
+    );
+    assert_eq!(
+        n(&l, "/transport/peers_now"),
+        n(&l, "/transport/peers_tcp_now") + n(&l, "/transport/peers_utp_now")
+    );
     Ok(())
 }
