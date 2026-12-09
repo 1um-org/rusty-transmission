@@ -12,12 +12,24 @@ COPY crates ./crates
 COPY xtask ./xtask
 
 ENV CARGO_TERM_COLOR=never
+# Builder-only release overrides (DECISIONS.md DD-1): line tables + build ID, split into a .debug file below.
+ENV CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+    CARGO_PROFILE_RELEASE_STRIP=none \
+    CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=off \
+    RUSTFLAGS="-C link-arg=-Wl,--build-id=sha1"
 ARG GIT_COMMIT=unknown
 ENV TR_GIT_COMMIT=$GIT_COMMIT
+# Copy out of the cache mount first, then split: the cached target/ binary is never modified.
 RUN --mount=type=cache,id=tr-daemon-${TARGETARCH}-target,target=/src/target,sharing=locked \
     cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
  && mkdir -p /out \
- && install -m 0755 -s target/release/transmission-daemon /out/transmission-daemon
+ && install -m 0755 target/release/transmission-daemon /out/transmission-daemon \
+ && objcopy --only-keep-debug /out/transmission-daemon /out/transmission-daemon.debug \
+ && strip --strip-all /out/transmission-daemon
+
+# Debug symbols for the shipped binary; exported by `cargo xtask image`, never in the runtime image.
+FROM scratch AS debuginfo
+COPY --from=builder /out/transmission-daemon.debug /transmission-daemon.debug
 
 FROM debian:trixie-slim AS runtime-base
 

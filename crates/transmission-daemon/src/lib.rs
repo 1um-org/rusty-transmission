@@ -5,6 +5,7 @@ pub mod cli;
 pub mod config_load;
 pub mod entrypoint;
 pub mod healthcheck;
+pub mod panic_report;
 mod peer_port_file;
 pub mod rpc;
 #[doc(hidden)]
@@ -20,6 +21,8 @@ mod cli_tests;
 mod entrypoint_tests;
 #[cfg(test)]
 mod entrypoint_tests_volumes;
+#[cfg(test)]
+mod panic_report_tests;
 #[cfg(test)]
 mod watchdir_tests;
 #[cfg(test)]

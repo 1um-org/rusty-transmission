@@ -52,6 +52,7 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
         return Err(format!("bin {} > {MAX_BIN_BYTES}", bin_bytes.len()));
     }
     validate_needed_libs(&extract_elf_needed(&bin_bytes)?)?;
+    crate::image_debug::export_and_check(root, plat_name, &ba, &bin)?;
     let (arch, debs) = image_arch_and_debs(root, &base)?;
     let sb = sbom::generate_for_arch(root, &debs, Some(arch.trim()))?;
     fs::write(tmp.0.join("source-hash.txt"), compute_source_hash(root)?).map_err(se)?;

@@ -7,6 +7,7 @@ mod check_dag;
 #[cfg(test)]
 mod check_tests;
 mod image;
+mod image_debug;
 mod lexer;
 mod rules_dag;
 mod rules_lines;
@@ -26,7 +27,6 @@ use check::TierArgs;
 use serde_json::Value;
 
 const VALID_MILESTONES: [&str; 7] = ["w0", "w2", "w3", "w4", "w5", "w6", "w7"];
-
 fn main() -> ExitCode {
     if let Err(err) = dispatch() {
         eprintln!("xtask error: {err}");

@@ -40,6 +40,7 @@ fn run() -> Result<(), DaemonError> {
     let env = EnvMode::Process;
 
     let cli = Cli::parse(&args)?;
+    transmission_daemon::panic_report::install(cli.logfile.clone());
     match cli.mode {
         Mode::Help => write!(io::stdout().lock(), "{}", usage()).map_err(CliError::from)?,
         Mode::Version => writeln!(io::stderr().lock(), "transmission-daemon {VERSION}")

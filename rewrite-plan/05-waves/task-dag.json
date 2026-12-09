@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 724,
-    "loc_budget": 119647,
+    "rs_files": 728,
+    "loc_budget": 119996,
     "non_rust_files": 34,
     "cards": 65
   },
@@ -3354,6 +3354,10 @@
         {
           "path": "xtask/src/image.rs",
           "loc": 190
+        },
+        {
+          "path": "xtask/src/image_debug.rs",
+          "loc": 66
         }
       ],
       "owns_non_rust": [
@@ -3496,6 +3500,14 @@
         {
           "path": "crates/transmission-daemon/src/entrypoint_tests_volumes.rs",
           "loc": 107
+        },
+        {
+          "path": "crates/transmission-daemon/src/panic_report.rs",
+          "loc": 127
+        },
+        {
+          "path": "crates/transmission-daemon/src/panic_report_tests.rs",
+          "loc": 98
         }
       ],
       "owns_non_rust": [],
@@ -3822,6 +3834,10 @@
         {
           "path": "crates/transmission-daemon/tests/telemetry_support/schema.rs",
           "loc": 90
+        },
+        {
+          "path": "crates/transmission-daemon/tests/panic_report.rs",
+          "loc": 58
         }
       ],
       "owns_non_rust": [],

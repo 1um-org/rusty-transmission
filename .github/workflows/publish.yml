@@ -58,6 +58,17 @@ jobs:
       - name: Push arch tag
         run: docker push "$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
 
+      # Debug symbols for this exact binary (DECISIONS.md DD-4); kept 90 days as a workflow artifact.
+      - name: Short commit
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: transmission-daemon-sha-${{ env.SHORT_SHA }}-${{ matrix.arch }}.debug
+          path: target/debuginfo/${{ matrix.arch }}/transmission-daemon.debug
+          if-no-files-found: error
+
   manifest:
     needs: image
     # An arch that failed its gates is left out with a warning; amd64 alone still publishes.

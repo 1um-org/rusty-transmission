@@ -15,7 +15,9 @@ Install rusty-vpn-sidecar first and keep its container name. The RPC port 9091 i
 &#xD;
 Folders: the container runs as nobody:users (99:100). Every host folder mapped below must be writable by 99:100. If the log says "not writable by uid 99 gid 100", run Tools &gt; Docker Safe New Perms or chown -R 99:100 on the folder it names, then start the container again.&#xD;
 &#xD;
-When rusty-vpn-sidecar is recreated or updated, restart this container too: Docker does not re-join a replaced network container.</Overview>
+When rusty-vpn-sidecar is recreated or updated, restart this container too: Docker does not re-join a replaced network container.&#xD;
+&#xD;
+If it crashes or misbehaves: read its log before restarting it, and see "Debugging" in unraid/README.md in the source repository.</Overview>
   <Category>Downloaders: Network:VPN</Category>
   <WebUI/>
   <TemplateURL/>
