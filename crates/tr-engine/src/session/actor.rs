@@ -40,6 +40,14 @@ mod actor_publish;
 mod actor_rebind;
 #[path = "actor_reload.rs"]
 mod actor_reload;
+#[path = "actor_remove.rs"]
+mod actor_remove;
+#[cfg(test)]
+#[path = "actor_remove_fence_tests.rs"]
+mod actor_remove_fence_tests;
+#[cfg(test)]
+#[path = "actor_remove_tests.rs"]
+mod actor_remove_tests;
 #[path = "actor_settings.rs"]
 mod actor_settings;
 #[path = "actor_stop_announce.rs"]
@@ -208,11 +216,7 @@ impl SessionActor {
             Completion::Blocklist(reply, result) => self.finish_blocklist(reply, result),
             Completion::Http(done) => self.finish_http(*done),
             Completion::Move(done) => self.finish_relocation(*done),
-            Completion::Save(done) => {
-                self.finish_save(done);
-                self.drain_deferred_removes();
-                self.drain_deferred_reload().await;
-            }
+            Completion::Save(done) => self.finish_save_then_drain(done).await,
             Completion::TorrentSync(report) => self.finish_torrent_sync(report),
             Completion::DuplicateSync(done) => self.finish_duplicate_sync(*done),
             Completion::Space(reply, result) => drop(reply.send(result)),
@@ -227,6 +231,7 @@ impl SessionActor {
             Completion::Hook(out) => self.record_hook_outcome(out),
             Completion::ProcSample(s) => self.finish_proc_sample(s),
         }
+        self.drain_removes_after_completion();
     }
 
     fn on_timer(&mut self) -> Result<(), EngineError> {
@@ -256,6 +261,7 @@ impl SessionActor {
         if pulse.peer_tick {
             super::timers::apply_alt_speed_schedule(&mut self.inbox);
             self.tick_peers_now();
+            self.expire_deferred_removes();
             self.drain_subsystems();
         }
         if pulse.rechoke {

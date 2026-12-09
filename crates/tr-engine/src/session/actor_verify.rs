@@ -183,7 +183,9 @@ impl SessionActor {
             return;
         }
         if let Some(work) = next {
-            if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+            // A queued remove fences the torrent: pause between steps so the remove can run.
+            let fenced = self.work.remove_fence.contains(&id);
+            if fenced || self.work.reserve().is_err() || !self.work.disk.has_capacity() {
                 self.work.torrent_jobs.remove(&id);
                 self.work.verifying = VerifySlot::Paused(id, vgen, work);
                 self.pump_layouts();

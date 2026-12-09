@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 728,
-    "loc_budget": 119996,
+    "rs_files": 731,
+    "loc_budget": 120459,
     "non_rust_files": 34,
     "cards": 65
   },
@@ -3710,6 +3710,18 @@
         {
           "path": "crates/transmission-daemon/src/watchdir/dup_tests.rs",
           "loc": 29
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_remove.rs",
+          "loc": 132
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_remove_tests.rs",
+          "loc": 178
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_remove_fence_tests.rs",
+          "loc": 153
         }
       ],
       "owns_non_rust": [],

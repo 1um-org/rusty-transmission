@@ -113,7 +113,7 @@ impl SessionActor {
             Some(s) => c.prepare_move_from(&args, Some(s)),
             None => c.prepare_move(&args),
         };
-        let plan = match self.work.admit().and_then(|()| self.with_context(prep)) {
+        let plan = match self.unfenced(&args).and_then(|()| self.with_context(prep)) {
             Ok(plan) => plan,
             Err(error) => return respond(reply, Err(error)),
         };
@@ -184,7 +184,7 @@ impl SessionActor {
         };
         let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
         let (drain_pending, disconnect) = (plan.drain_pending, plan.disconnect);
-        let submitted = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
+        let submitted = if ids.iter().any(|id| self.work.slot_taken(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
             self.work.reserve_handle().and_then(|handle| {

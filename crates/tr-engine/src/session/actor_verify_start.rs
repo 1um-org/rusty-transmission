@@ -48,9 +48,7 @@ impl SessionActor {
                 }
                 return Ok(());
             };
-            if matches!(self.work.verifying, VerifySlot::Running(..))
-                || self.work.torrent_jobs.contains(&id)
-            {
+            if matches!(self.work.verifying, VerifySlot::Running(..)) || self.work.slot_taken(&id) {
                 return Ok(());
             }
             if self.inbox.state.cache.has_torrent_blocks(id.0) {
