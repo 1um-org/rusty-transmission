@@ -33,6 +33,7 @@ impl SessionActor {
     pub(in crate::session) fn pump_uploads(&mut self) {
         self.sync_closed_layout_gens();
         let mut deferred = Vec::new();
+        let mut credit_capped = false;
         while !self.work.closing
             && self.work.upload_active < MAX_UPLOAD_WORKERS
             && self.work.pending + 8 < WORK_CAPACITY
@@ -54,7 +55,8 @@ impl SessionActor {
             if worker.fd_epoch != fd_epoch {
                 reset_upload_worker(&mut worker, fd_epoch);
             }
-            let (batch, layouts) = self.drain_upload_batch(&worker, &mut deferred);
+            let (batch, layouts) =
+                self.drain_upload_batch(&worker, &mut deferred, &mut credit_capped);
             if batch.is_empty() {
                 if self.work.upload_workers.len() < MAX_UPLOAD_WORKERS {
                     self.work.upload_workers.push(worker);
@@ -96,6 +98,12 @@ impl SessionActor {
             }
             self.work.upload_active += 1;
         }
+        if credit_capped {
+            self.network
+                .manager
+                .telemetry_mut()
+                .note_upload_credit_capped();
+        }
         for item in deferred {
             self.work.push_upload_back(item);
         }
@@ -105,6 +113,7 @@ impl SessionActor {
         &mut self,
         worker: &UploadWorker,
         deferred: &mut Vec<(PeerConnectionId, TorrentId, BlockRequest)>,
+        credit_capped: &mut bool,
     ) -> (Vec<UploadReadItem>, BTreeMap<TorrentId, (u64, ReadyLayout)>) {
         let mut batch = Vec::with_capacity(UPLOAD_BATCH_SIZE);
         let mut layouts = BTreeMap::new();
@@ -114,10 +123,7 @@ impl SessionActor {
             let avail = credit_avail.saturating_sub(total);
             if avail < 14 {
                 if !self.work.upload_queue.is_empty() {
-                    self.network
-                        .manager
-                        .telemetry_mut()
-                        .note_upload_credit_capped();
+                    *credit_capped = true;
                 }
                 break;
             }
@@ -135,10 +141,7 @@ impl SessionActor {
             let peer_used = book.peer_upload_backlog(peer).saturating_add(inflight);
             if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || avail < frame_len {
                 if avail < frame_len {
-                    self.network
-                        .manager
-                        .telemetry_mut()
-                        .note_upload_credit_capped();
+                    *credit_capped = true;
                 }
                 deferred.push((peer, torrent, req));
                 continue;

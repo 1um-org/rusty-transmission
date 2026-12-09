@@ -237,3 +237,29 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn poll_timed_excludes_suspended_await_time_from_reactor_busy() -> R {
+    use crate::session::timers::poll_timed;
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "tel_poll_timed")?;
+    let before = Instant::now();
+    let (res, busy_us) = poll_timed(async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        7u8
+    })
+    .await;
+    assert_eq!(res, 7);
+    assert!(before.elapsed() >= Duration::from_millis(500));
+    actor.record_reactor_busy_us(busy_us);
+    assert!(
+        busy_us < 50_000,
+        "500ms suspended await charged {busy_us}us"
+    );
+    assert!(
+        actor.tel().reactor_busy_ms < 50,
+        "500ms suspended await charged {}ms",
+        actor.tel().reactor_busy_ms
+    );
+    Ok(())
+}

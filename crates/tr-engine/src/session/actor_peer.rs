@@ -3,7 +3,7 @@
 use std::future::{Future, ready};
 
 use tokio::task::JoinError;
-use tokio::time::Instant;
+use tokio::time::{Duration, Instant};
 
 use crate::error::EngineError;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt};
@@ -100,14 +100,9 @@ impl SessionActor {
                         let transport = PeerTransport::utp(stream, peer, family)?;
                         let attempt = handshake_attempt(peer, transport.kind(), hash);
                         let expires = Instant::now() + HANDSHAKE_TIMEOUT;
-                        self.schedule_handshake(
-                            attempt,
-                            expires,
-                            Some(id),
-                            None,
-                            ready(Ok(transport)),
-                        )
-                        .map(|_| ())
+                        let tp = ready(Ok(transport));
+                        self.schedule_handshake(attempt, expires, Some(id), None, tp)
+                            .map(|_| ())
                     })();
                     if let Err(error) = admitted {
                         log::debug!("Dropped uTP peer {remote}: {error}");
@@ -161,9 +156,10 @@ impl SessionActor {
         };
         let fut =
             drive_scheduled_handshake(context, attempt, utp, plain_override, expires, transport);
+        let outer = expires + Duration::from_millis(50);
         let hs = &mut self.network.handshakes;
         let queued = match attempt.expected_hash {
-            Some(hash) => hs.try_start_outbound_planned((hash, addr), utp, expires, fut)?,
+            Some(hash) => hs.try_start_outbound_planned((hash, addr), utp, outer, fut)?,
             None => hs.try_start_peer(addr.ip(), true, expires, async move {
                 fut.await.map_err(|(e, _)| e)
             })?,

@@ -184,6 +184,23 @@ fn due(deadline: &mut Instant, now: Instant, interval: Duration) -> bool {
     true
 }
 
+/// Polls `fut` to completion, accumulating only active `Future::poll` wall microseconds.
+pub(in crate::session) async fn poll_timed<T>(
+    fut: impl std::future::Future<Output = T>,
+) -> (T, u64) {
+    let mut fut = std::pin::pin!(fut);
+    let mut busy_us = 0u64;
+    let out = std::future::poll_fn(|cx| {
+        let s = Instant::now();
+        let r = fut.as_mut().poll(cx);
+        let us = u64::try_from(s.elapsed().as_micros()).unwrap_or(u64::MAX);
+        busy_us = busy_us.saturating_add(us);
+        r
+    })
+    .await;
+    (out, busy_us)
+}
+
 #[path = "timers_webseed.rs"]
 mod webseed;
 #[path = "timers_webseed_apply.rs"]

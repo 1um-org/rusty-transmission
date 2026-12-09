@@ -141,15 +141,20 @@ fn build_commit_sanitization_rejects_invalid_and_truncates() {
         "faacada61234"
     );
     assert_eq!(
-        sanitize_build_commit(Some("  DEADBEEF01234567\n")),
-        "DEADBEEF0123"
+        sanitize_build_commit(Some("  deadbeef01234567\n")),
+        "deadbeef0123"
     );
+    assert_eq!(sanitize_build_commit(Some("DEADBEEF01234567")), "unknown");
+    assert_eq!(sanitize_build_commit(Some("faacada6ABCD")), "unknown");
     assert_eq!(sanitize_build_commit(Some("faacada6-dirty")), "unknown");
     assert_eq!(sanitize_build_commit(Some("faacada6\"injected")), "unknown");
     let live = build_commit();
     assert!(
         live == "unknown"
-            || ((7..=12).contains(&live.len()) && live.bytes().all(|b| b.is_ascii_hexdigit()))
+            || ((7..=12).contains(&live.len())
+                && live
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
     );
 }
 

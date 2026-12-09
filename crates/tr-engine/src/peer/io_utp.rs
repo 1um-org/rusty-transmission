@@ -171,7 +171,7 @@ impl UtpIo {
                 None
             };
             if buf.capacity() - buf.len() < take {
-                let want = if next.is_some() {
+                let want = if next.as_ref().is_some_and(|c| !c.is_empty()) {
                     if framed {
                         READ_SLAB
                             .saturating_sub(buf.len())

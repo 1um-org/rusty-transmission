@@ -215,9 +215,9 @@ fn real_transfer_increments_counters_and_leaks_no_pii() -> TestResult {
         "block_requests_sent must be non-zero: {l}"
     );
     assert!(
-        n(&l, "/reactor_disk/block_cache_hits") + n(&l, "/reactor_disk/block_cache_misses") > 0
-            || n(&l, "/reactor_disk/block_pool_spare_bytes") > 0,
-        "block cache or block pool spare bytes must be non-zero: {l}"
+        n(&l, "/reactor_disk/block_cache_bytes_peak") > 0
+            && n(&l, "/reactor_disk/block_pool_spare_bytes") > 0,
+        "leecher block cache peak & pool spare bytes must be non-zero: {l}"
     );
     assert_eq!(
         n(&l, "/transport/peers_now"),

@@ -173,12 +173,15 @@ impl Default for MetaSnapshot {
     }
 }
 
-/// Returns `raw` truncated to 12 ASCII hex chars if valid ASCII hex with len >= 7, else `"unknown"`.
+/// Returns `raw` truncated to 12 lowercase ASCII hex chars if valid with len >= 7, else `"unknown"`.
 pub fn sanitize_build_commit(raw: Option<&str>) -> &str {
     let Some(s) = raw.map(str::trim) else {
         return "unknown";
     };
-    if s.len() >= 7 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if s.len() >= 7
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         s.get(..12).unwrap_or(s)
     } else {
         "unknown"

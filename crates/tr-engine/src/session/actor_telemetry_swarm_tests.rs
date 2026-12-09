@@ -28,6 +28,41 @@ fn req(piece: u32, offset: u32) -> BlockRequest {
     }
 }
 
+fn register_uploads(
+    actor: &mut SessionActor,
+    tid: TorrentId,
+    peer: PeerConnectionId,
+    pieces: std::ops::Range<u32>,
+    now_ms: u64,
+) -> Res {
+    let opts = WireOptions::default();
+    let st = &mut actor.inbox.state;
+    let mut ctrl = PeerControl {
+        manager: &mut actor.network.manager,
+        bandwidth: &mut st.bandwidth,
+        pool: &mut st.blocks,
+    };
+    let entry = st.torrents.torrents.get_mut(&tid).ok_or("torrent")?;
+    for piece in pieces {
+        let input = WireInput {
+            entry: &mut *entry,
+            storage: None,
+            blocklist: &st.blocklist,
+            torrent_dir: &st.dirs.torrents,
+            now_unix: 10,
+        };
+        let _ = actor.network.book.apply_wire(
+            &mut ctrl,
+            peer,
+            WireEvent::Request(req(piece, 0)),
+            input,
+            opts,
+            now_ms,
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) async fn attach_utp_peer(
     actor: &mut SessionActor,
     tid: TorrentId,
@@ -154,32 +189,7 @@ async fn upload_queue_peak_credit_cap_blocks_served_unchoked_and_orphan_cleanup(
     );
 
     // 3. upload_blocks_served: register 2 upload requests on p1, serve them via finish_upload.
-    {
-        let st = &mut actor.inbox.state;
-        let mut ctrl = PeerControl {
-            manager: &mut actor.network.manager,
-            bandwidth: &mut st.bandwidth,
-            pool: &mut st.blocks,
-        };
-        let entry = st.torrents.torrents.get_mut(&tid).ok_or("torrent")?;
-        for piece in 0..2u32 {
-            let input = WireInput {
-                entry: &mut *entry,
-                storage: None,
-                blocklist: &st.blocklist,
-                torrent_dir: &st.dirs.torrents,
-                now_unix: 10,
-            };
-            actor.network.book.apply_wire(
-                &mut ctrl,
-                p1,
-                WireEvent::Request(req(piece, 0)),
-                input,
-                opts,
-                3,
-            )?;
-        }
-    }
+    register_uploads(&mut actor, tid, p1, 0..2, 3)?;
     actor.work.clear_peer_upload_queue(p1);
     actor.finish_upload(p1, req(0, 0), Ok(Bytes::from(vec![0u8; 16_384])));
     actor.finish_upload(p1, req(1, 0), Ok(Bytes::from(vec![0u8; 16_384])));
@@ -188,7 +198,7 @@ async fn upload_queue_peak_credit_cap_blocks_served_unchoked_and_orphan_cleanup(
     actor.drain_subsystems();
     assert_eq!(actor.telemetry.swarm.upload_blocks_served, 2);
 
-    // 4. upload_credit_capped when UPLOAD_CREDIT_LIMIT is exhausted during pump_uploads.
+    // 4. upload_credit_capped: avail < 14 AND 14 <= avail < frame_len each bump once per pump.
     actor
         .work
         .upload_inflight
@@ -197,6 +207,19 @@ async fn upload_queue_peak_credit_cap_blocks_served_unchoked_and_orphan_cleanup(
     actor.pump_uploads();
     actor.drain_subsystems();
     assert_eq!(actor.telemetry.swarm.upload_credit_capped, 1);
+    actor.work.clear_peer_upload_queue(p1);
+    register_uploads(&mut actor, tid, p1, 0..3, 4)?;
+    for piece in 0..3u32 {
+        actor.work.push_upload_back((p1, tid, req(piece, 0)));
+    }
+    actor
+        .work
+        .upload_inflight
+        .insert(PeerConnectionId(999), UPLOAD_CREDIT_LIMIT - 100);
+    actor.pump_uploads();
+    actor.drain_subsystems();
+    assert_eq!(actor.telemetry.swarm.upload_credit_capped, 2);
+    assert_eq!(actor.work.upload_queue.len(), 3);
 
     actor.disconnect(p1);
     actor.drain_subsystems();

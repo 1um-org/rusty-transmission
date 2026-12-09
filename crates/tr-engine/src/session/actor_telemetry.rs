@@ -210,17 +210,16 @@ impl SessionActor {
         self.telemetry.record_proc_sample(sample, now);
     }
 
-    /// Accumulates active select-arm wall time in microseconds and updates `reactor_busy_ms`.
+    /// Accumulates active select-arm poll wall microseconds and updates `reactor_busy_ms`.
     #[inline(never)]
-    pub(super) fn record_reactor_busy(&mut self, started: Instant) {
-        let us = u64::try_from(
-            Instant::now()
-                .saturating_duration_since(started)
-                .as_micros(),
-        )
-        .unwrap_or(u64::MAX);
+    pub(super) fn record_reactor_busy_us(&mut self, us: u64) {
         self.tel_aux.reactor_busy_us = self.tel_aux.reactor_busy_us.saturating_add(us);
         self.telemetry.reactor_disk.reactor_busy_ms = self.tel_aux.reactor_busy_us / 1000;
+    }
+
+    pub(super) fn record_reactor_busy(&mut self, started: Instant) {
+        let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.record_reactor_busy_us(us);
     }
 
     /// Cancels a verify completion arriving during shutdown while folding its telemetry.

@@ -105,9 +105,9 @@ async fn tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count() -> Res {
     };
     let secs = |n| Instant::now() + Duration::from_secs(n);
 
-    // 1. TCP dial connect timeout -> dials_tcp_timeout == 1, mse_failed == 0.
+    // 1. TCP dial connect timeout -> dials_tcp_timeout == 1, mse_failed == 0 (fires before +50ms outer slack).
     assert!(actor.schedule_handshake(attempt, secs(5), None, None, std::future::pending())?);
-    tokio::time::advance(Duration::from_secs(6)).await;
+    tokio::time::advance(Duration::from_millis(5_001)).await;
     let res = actor.network.handshakes.join_next().await.ok_or("join")?;
     actor.on_handshake(res)?;
     assert_eq!(tcp_stats(&mut actor), (0, 0, 1, 0));
@@ -158,6 +158,21 @@ async fn tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count() -> Res {
     let res = actor.network.handshakes.join_next().await.ok_or("join")?;
     actor.on_handshake(res)?;
     assert_eq!(tcp_stats(&mut actor), (1, 1, 1, 2));
+
+    // 3b. TCP connect OK then silent stall until expires -> inner post_tcp_dial fires before outer slack.
+    let (cli, (_stall_srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+    let stall_tp = PeerTransport::tcp(cli, live, FamilyPolicy::V4Only)?;
+    assert!(actor.schedule_handshake(
+        live_att,
+        secs(5),
+        None,
+        Some(true),
+        std::future::ready(Ok(stall_tp))
+    )?);
+    tokio::time::advance(Duration::from_millis(5_001)).await;
+    let res = actor.network.handshakes.join_next().await.ok_or("join")?;
+    actor.on_handshake(res)?;
+    assert_eq!(tcp_stats(&mut actor), (2, 1, 1, 3));
 
     // 4. uTP dial outcomes: timeout, reset before connect, connect OK + later reset, inbound.
     let raw = &mut actor.inbox.config.raw_settings;

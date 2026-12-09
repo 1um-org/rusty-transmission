@@ -121,10 +121,15 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
 
 #[test]
 fn leaves_are_integers_or_sanitized_meta_tags() -> TestResult {
-    // Even an unsafe build_commit value is sanitized to "unknown" before emission.
+    // Even unsafe or uppercase build_commit values sanitize to "unknown" before emission.
     let v = parse(render(PrivacyProfile::VpnStrict, "bad\"commit").as_bytes())?;
     assert_eq!(
         v.pointer("/meta/build_commit").and_then(Value::as_str),
+        Some("unknown")
+    );
+    let upper = parse(render(PrivacyProfile::VpnStrict, "DEADBEEF01234567").as_bytes())?;
+    assert_eq!(
+        upper.pointer("/meta/build_commit").and_then(Value::as_str),
         Some("unknown")
     );
     let root = v.as_object().ok_or("root")?;
@@ -142,7 +147,9 @@ fn leaves_are_integers_or_sanitized_meta_tags() -> TestResult {
                             && name == "build_commit"
                             && (s == "unknown"
                                 || ((7..=12).contains(&s.len())
-                                    && s.bytes().all(|b| b.is_ascii_hexdigit()))))
+                                    && s.bytes().all(|b| {
+                                        b.is_ascii_digit() || (b'a'..=b'f').contains(&b)
+                                    }))))
                 }
                 _ => false,
             };

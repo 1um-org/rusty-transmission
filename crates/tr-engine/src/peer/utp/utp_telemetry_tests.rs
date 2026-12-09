@@ -137,7 +137,6 @@ fn inflight_bytes_tracks_live_and_transient_peak() -> TestResult {
         (snap.inflight_bytes_now, snap.inflight_bytes_peak),
         (2048, 2048)
     );
-    // Close via RST drops buffered bytes back to 0; peak captured during surge stays 2048 on reset?
     // First surge higher, then RST before take_telemetry to prove transient peak is captured.
     let cmd2 = UtpCommand {
         conn_id: id,

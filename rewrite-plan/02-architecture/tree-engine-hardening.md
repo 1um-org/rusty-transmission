@@ -158,7 +158,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/listeners_bind.rs` | Listener bind & unsupported-family tolerance | W5 | 244 |
 | `tests/basic_net_cmds_extra.rs` | Integ: extra net commands split (`basic_net_cmds`) | W5 | 266 |
 
-## 7. Telemetry Waves 0-3 Splits (`15` `.rs`, `2,909`L)
+## 7. Telemetry Waves 0-3 Splits (`15` `.rs`, `2,907`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -172,10 +172,10 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/discovery/telemetry.rs` | Discovery section aggregation (PEX/LPD/webseed/portmap) | W3 | 240 |
 | `src/net/telemetry.rs` | Network privacy & bind/proxy counters | W3 | 223 |
 | `src/peer/mgr/telemetry.rs` | Peer mgr peers/strikes/bans, piece hash ok/fail & corrupt bytes | W4 | 247 |
-| `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU/inflight counters | W4 | 165 |
+| `src/peer/utp/utp_telemetry_tests.rs` | Unit: uTP RTO/SACK/MTU/inflight counters | W4 | 164 |
 | `src/peer/wire/piece_counts.rs` | Stack-returned block/dup-block byte deltas (`PieceCounts`, 0B per-conn) | W4 | 54 |
 | `src/peer/wire/piece_storage.rs` | Piece block storage (no telemetry counters) | W4 | 55 |
-| `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 298 |
+| `src/session/actor_telemetry.rs` | Session actor telemetry snapshot assembly | W5 | 297 |
 | `src/session/actor_telemetry_tests.rs` | Unit: actor telemetry snapshot & zero-PII | W5 | 274 |
 
 ## 8. Telemetry Peer-Review Fix Splits (`24` `.rs`, `3,086`L)
@@ -207,15 +207,15 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/mediators_blocklist_tests.rs` | Unit: UDP/DHT/LPD/PEX/manager blocklist hit counts | W5 | 113 |
 | `src/session/timers_webseed_apply.rs` | `apply_webseed_blocks` & swarm download accounting | W5 | 75 |
 
-## 9. Telemetry Tier 1+2 Splits (`8` `.rs`, `1,616`L)
+## 9. Telemetry Tier 1+2 Splits (`8` `.rs`, `1,695`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
 | `src/disk/cache_stats.rs` | `BlockCache` single-owner hit/miss/evict/bytes deltas | W2 | 85 |
-| `src/stats/telemetry_process.rs` | `ProcessTelemetry` 48h min/max rings, `MetaSnapshot` & commit | W2 | 191 |
-| `src/stats/telemetry_tests.rs` | Unit: 48h min/max ring wrap/guards & `build_commit` sanitize | W2 | 159 |
-| `src/stats/json_tests.rs` | Unit: Tier 1+2 telemetry JSON writer schema & zero-PII checks | W2 | 153 |
+| `src/stats/telemetry_process.rs` | `ProcessTelemetry` 48h min/max rings, `MetaSnapshot` & commit | W2 | 194 |
+| `src/stats/telemetry_tests.rs` | Unit: 48h min/max ring wrap/guards & `build_commit` sanitize | W2 | 164 |
+| `src/stats/json_tests.rs` | Unit: Tier 1+2 telemetry JSON writer schema & zero-PII checks | W2 | 160 |
 | `src/peer/mgr/telemetry_tests.rs` | Unit: live TCP/uTP peer counts & disconnect-reason counters | W4 | 264 |
-| `src/session/actor_telemetry_meta_tests.rs` | Unit: `boot_unix_s`, `cfg_*`, cache & `reactor_busy_ms` | W5 | 239 |
-| `src/session/actor_telemetry_swarm_tests.rs` | Unit: upload queue/credit/blocks, unchoked & requests | W5 | 275 |
-| `src/session/actor_telemetry_transport_tests.rs` | Unit: TCP/uTP dials, inflight peak & disconnects | W5 | 250 |
+| `src/session/actor_telemetry_meta_tests.rs` | Unit: `boot_unix_s`, `cfg_*`, cache & `reactor_busy_ms` | W5 | 265 |
+| `src/session/actor_telemetry_swarm_tests.rs` | Unit: upload queue/credit/blocks, unchoked & requests | W5 | 298 |
+| `src/session/actor_telemetry_transport_tests.rs` | Unit: TCP/uTP dials, inflight peak & disconnects | W5 | 265 |

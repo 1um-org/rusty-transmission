@@ -57,7 +57,7 @@ mod actor_wire;
 #[path = "actor_work.rs"]
 mod actor_work;
 
-pub(super) use super::timers::{accepts_wire, survive};
+pub(super) use super::timers::{accepts_wire, poll_timed, survive};
 pub(in crate::session) use actor_boot::{close_actor, spawn_actor};
 use actor_commands::{WORK_CAPACITY, busy};
 pub(in crate::session) use actor_discovery::effective_trackers;
@@ -120,6 +120,11 @@ impl SessionActor {
 
     async fn run(mut self) -> Self {
         macro_rules! timed {
+            (async $body:expr) => {{
+                let (res, us) = poll_timed(async { $body }).await;
+                self.record_reactor_busy_us(us);
+                res
+            }};
             ($body:expr) => {{
                 let started = Instant::now();
                 let res = $body;
@@ -148,7 +153,7 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = &mut self.inbox.close => break,
-                () = &mut timer => timed!({
+                () = &mut timer => timed!(async {
                     self.note_tick_lag(armed);
                     let res = self.on_timer();
                     if res.is_ok() {
@@ -158,12 +163,12 @@ impl SessionActor {
                 }),
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
-                    timed!({
+                    timed!(async {
                         self.on_command(command).await;
                         Ok(())
                     })
                 }
-                Some(event) = self.work.completed.recv() => timed!({
+                Some(event) = self.work.completed.recv() => timed!(async {
                     self.work.pending = self.work.pending.saturating_sub(1);
                     self.on_completion(event).await;
                     self.work.disk.pump();
