@@ -11,6 +11,8 @@ use crate::privacy_netns::docker::{Fixture, HELPER, Result, docker, fail, produc
 mod settings;
 #[path = "docker_smoke_transfer.rs"]
 mod transfer;
+#[path = "docker_smoke_unraid.rs"]
+mod unraid;
 
 use settings::{credentials, pinned_settings, settings, start_errors};
 
@@ -150,6 +152,10 @@ fn smoke_primary(image: &str, arch: &str, platform: &str, errors: &mut Vec<Strin
         (
             "pinned_settings",
             pinned_settings(&mut fixture, image, platform, &network),
+        ),
+        (
+            "unraid_ipv6_disabled",
+            unraid::ipv6_disabled_netns(&mut fixture, image, platform),
         ),
     ] {
         if let Err(error) = result {
