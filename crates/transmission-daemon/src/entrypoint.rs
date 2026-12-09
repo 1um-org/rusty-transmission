@@ -40,9 +40,6 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<Infallible, Daemo
         let env = EnvMode::Process;
         let (uid, gid) = (getuid().as_raw(), getgid().as_raw());
         validate_ids(&env, uid, gid)?;
-        for volume in [DOWNLOADS_DIR, WATCH_DIR] {
-            check_writable(Path::new(volume), uid, gid)?;
-        }
         let cli = Cli::parse(
             command
                 .iter()
@@ -50,7 +47,10 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<Infallible, Daemo
                 .map(|arg| arg.to_str().ok_or(CliError::Invalid("daemon argument")))
                 .collect::<Result<Vec<_>, _>>()?,
         )?;
-        prepare_config(directory, &cli, &env, &mut RngMode::Os)?;
+        let settings = prepare_config(directory, &cli, &env, &mut RngMode::Os)?;
+        for volume in used_volumes(&settings) {
+            check_writable(Path::new(volume), uid, gid)?;
+        }
         ensure_download_dirs(Path::new(DOWNLOADS_DIR));
     }
 
@@ -123,12 +123,27 @@ pub fn check_writable(path: &Path, uid: u32, gid: u32) -> Result<(), DaemonError
     })
 }
 
+/// The image volumes the merged settings write to: `/downloads` when the download or
+/// active incomplete folder is under it, `/watch` when the watch folder is enabled there.
+pub fn used_volumes(settings: &Value) -> Vec<&'static str> {
+    let path = |key: &str| settings.get(key).and_then(Value::as_str).map(Path::new);
+    let enabled = |key: &str| settings.get(key).and_then(Value::as_bool) == Some(true);
+    let under = |key: &str, volume: &str| path(key).is_some_and(|dir| dir.starts_with(volume));
+    let downloads = under("download_dir", DOWNLOADS_DIR)
+        || (enabled("incomplete_dir_enabled") && under("incomplete_dir", DOWNLOADS_DIR));
+    let watch = enabled("watch_dir_enabled") && under("watch_dir", WATCH_DIR);
+    [(downloads, DOWNLOADS_DIR), (watch, WATCH_DIR)]
+        .into_iter()
+        .filter_map(|(used, volume)| used.then_some(volume))
+        .collect()
+}
+
 pub(crate) fn prepare_config(
     directory: &Path,
     cli: &Cli,
     env: &EnvMode,
     rng: &mut RngMode,
-) -> Result<(), DaemonError> {
+) -> Result<Value, DaemonError> {
     check_writable(directory, getuid().as_raw(), getgid().as_raw())?;
     let lock = acquire_config_lock(directory)?;
     let profile = cli.profile(env)?;
@@ -142,12 +157,13 @@ pub(crate) fn prepare_config(
             Ok((persisted.clone(), (changed, persisted)))
         })?;
     warn_unauthenticated_rpc(&loaded.rpc);
+    let settings = loaded.engine.raw_settings;
     if !changed && enforce_mode(directory, profile)? {
-        return Ok(());
+        return Ok(settings);
     }
     let payload = encode_for_disk(persisted, env)?;
     write_settings_atomic(directory, &lock, profile, payload.as_bytes(), true)?;
-    Ok(())
+    Ok(settings)
 }
 
 pub(crate) fn is_unauthenticated_wildcard(rpc: &RpcSettings) -> bool {

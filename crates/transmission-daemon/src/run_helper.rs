@@ -18,7 +18,8 @@ pub(super) struct Exit {
     pub(super) deadline: Instant,
 }
 
-pub(super) type Reloaded = (LevelFilter, Option<Watchdir>);
+/// Log level, watch directory and the effective peer port after a reload.
+pub(super) type Reloaded = (LevelFilter, Option<Watchdir>, u16);
 pub(super) type ReloadFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Reloaded, DaemonError>> + 'a>>;
 type WatchFuture<'a> = Pin<Box<dyn Future<Output = (Watchdir, Result<(), EngineError>)> + 'a>>;

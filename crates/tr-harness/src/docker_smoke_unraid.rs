@@ -30,9 +30,8 @@ pub(super) fn ipv6_disabled_netns(
     sidecar_flags.extend(DISABLE_IPV6);
     let sidecar = fixture.worker(&sidecar_flags, &["privacy-netns", "--stub-worker"])?;
     docker(&["start", &sidecar])?;
-    let run_vpn = port_file_volume(fixture, image, platform)?;
+    let mounts = seed_volumes(fixture, image, platform)?;
     let namespace = format!("container:{sidecar}");
-    let mount = format!("type=volume,source={run_vpn},target=/run/vpn,readonly");
     let username = format!("TRANSMISSION_RPC_USERNAME={USER}");
     let password = format!("TRANSMISSION_RPC_PASSWORD={PASS}");
     let mut flags = vec![
@@ -40,9 +39,12 @@ pub(super) fn ipv6_disabled_netns(
         platform,
         "--network",
         &namespace,
-        "--mount",
-        &mount,
+        "--user",
+        "99:100",
     ];
+    for mount in &mounts {
+        flags.extend(["--mount", mount.as_str()]);
+    }
     flags.extend(UNRAID_FLAGS);
     flags.extend([
         "--env",
@@ -91,34 +93,41 @@ const UNRAID_FLAGS: [&str; 10] = [
     "TZ=Etc/UTC",
 ];
 
-/// Seeds a volume with the sidecar's `"{port}\n"` file.
-fn port_file_volume(fixture: &mut Fixture, image: &str, platform: &str) -> Result<String> {
-    let volume = fixture.volume("run-vpn")?;
-    let mount = format!("type=volume,source={volume},target=/run/vpn");
+/// Seeds `/config`, `/downloads`, `/watch` owned by 99:100 (as Unraid's Docker Safe New Perms
+/// leaves them; `volume-nocopy` stops Docker re-copying image ownership into an empty volume,
+/// as Unraid bind mounts never copy) and a read-only `/run/vpn` holding the sidecar's `"{port}\n"` file.
+fn seed_volumes(fixture: &mut Fixture, image: &str, platform: &str) -> Result<Vec<String>> {
+    let mut seed_flags = vec![
+        "--platform".to_owned(),
+        platform.to_owned(),
+        "--network".to_owned(),
+        "none".to_owned(),
+        "--user".to_owned(),
+        "0:0".to_owned(),
+        "--entrypoint".to_owned(),
+        "/bin/sh".to_owned(),
+    ];
+    let mut mounts = Vec::new();
+    for (label, target, mode) in [
+        ("cfg", "/config", ",volume-nocopy"),
+        ("dl", "/downloads", ",volume-nocopy"),
+        ("watch", "/watch", ",volume-nocopy"),
+        ("run-vpn", "/run/vpn", ",readonly"),
+    ] {
+        let volume = fixture.volume(&format!("unraid-{label}"))?;
+        seed_flags.extend([
+            "--mount".to_owned(),
+            format!("type=volume,source={volume},target={target}"),
+        ]);
+        mounts.push(format!("type=volume,source={volume},target={target}{mode}"));
+    }
     let content = format!("{FORWARDED_PORT}\n");
-    let seed = fixture.create(
-        &[
-            "--platform",
-            platform,
-            "--network",
-            "none",
-            "--mount",
-            &mount,
-            "--user",
-            "0:0",
-            "--entrypoint",
-            "/bin/sh",
-        ],
-        image,
-        &[
-            "-ec",
-            "printf '%s' \"$1\" > /run/vpn/forwarded_port",
-            "seed",
-            &content,
-        ],
-    )?;
+    let flags: Vec<&str> = seed_flags.iter().map(String::as_str).collect();
+    let script =
+        "chown 99:100 /config /downloads /watch; printf '%s' \"$1\" > /run/vpn/forwarded_port";
+    let seed = fixture.create(&flags, image, &["-ec", script, "seed", &content])?;
     docker(&["start", "-a", &seed])?;
-    Ok(volume)
+    Ok(mounts)
 }
 
 fn rpc(worker: &str, params: Value) -> Result<Value> {

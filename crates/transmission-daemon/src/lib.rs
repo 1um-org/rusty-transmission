@@ -5,8 +5,7 @@ pub mod cli;
 pub mod config_load;
 pub mod entrypoint;
 pub mod healthcheck;
-#[doc(hidden)]
-pub mod peer_port_file;
+mod peer_port_file;
 pub mod rpc;
 #[doc(hidden)]
 pub mod run;
@@ -19,6 +18,8 @@ pub mod watchdir;
 mod cli_tests;
 #[cfg(test)]
 mod entrypoint_tests;
+#[cfg(test)]
+mod entrypoint_tests_volumes;
 #[cfg(test)]
 mod watchdir_tests;
 #[cfg(test)]

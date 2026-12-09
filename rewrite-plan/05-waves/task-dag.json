@@ -13,9 +13,9 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 720,
-    "loc_budget": 118900,
-    "non_rust_files": 32,
+    "rs_files": 724,
+    "loc_budget": 119647,
+    "non_rust_files": 34,
     "cards": 65
   },
   "cards": [
@@ -66,7 +66,8 @@
         ".gitignore",
         ".gitmodules",
         ".github/workflows/ci.yml",
-        "COPYING"
+        "COPYING",
+        ".github/workflows/publish.yml"
       ],
       "modifies": [],
       "verify_t0": "cargo test -p xtask rules_lines"
@@ -3360,7 +3361,8 @@
         "docker/daemon/Dockerfile.dockerignore",
         "docker/daemon/compose.yaml",
         "docker/daemon/compose.vpn.yaml",
-        "docker/daemon/copy-sources.txt"
+        "docker/daemon/copy-sources.txt",
+        "unraid/rusty-transmission.xml"
       ],
       "modifies": [
         "xtask/src/main.rs"
@@ -3482,6 +3484,18 @@
         {
           "path": "crates/transmission-daemon/src/healthcheck_config.rs",
           "loc": 114
+        },
+        {
+          "path": "crates/transmission-daemon/src/peer_port_file.rs",
+          "loc": 182
+        },
+        {
+          "path": "crates/transmission-daemon/src/peer_port_file_tests.rs",
+          "loc": 273
+        },
+        {
+          "path": "crates/transmission-daemon/src/entrypoint_tests_volumes.rs",
+          "loc": 107
         }
       ],
       "owns_non_rust": [],
@@ -4173,6 +4187,10 @@
         {
           "path": "crates/tr-harness/src/privacy_netns_vectors_strict.rs",
           "loc": 130
+        },
+        {
+          "path": "crates/tr-harness/src/docker_smoke_unraid.rs",
+          "loc": 185
         }
       ],
       "owns_non_rust": [],

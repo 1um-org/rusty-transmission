@@ -66,10 +66,11 @@ pub(super) async fn reload(
     }
     let watcher = open_watchdir(loaded.engine.clone()).await?;
     let level = log_level(&loaded.engine);
+    let peer_port = crate::peer_port_file::settings_port(&loaded.engine.raw_settings);
     engine.handle().reload(loaded.engine.clone()).await?;
     abf.apply(&loaded.rpc);
     signals::apply_umask(&loaded.engine);
-    Ok((level, watcher))
+    Ok((level, watcher, peer_port))
 }
 
 #[cfg(test)]

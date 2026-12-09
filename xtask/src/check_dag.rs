@@ -17,7 +17,7 @@ macro_rules! req {
 }
 
 pub fn run(root: &Path, through_card: Option<&str>) -> Result<(), String> {
-    run_with(root, through_card, [258, 44_940, 32, 65])
+    run_with(root, through_card, [258, 44_940, 34, 65])
 }
 
 pub fn card_reached(root: &Path, through: Option<&str>, target: &str) -> Result<bool, String> {

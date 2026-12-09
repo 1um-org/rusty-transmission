@@ -81,13 +81,7 @@ impl DaemonApp {
         let level = log_level(&loaded.engine);
         let methods = (loaded.engine.roots.clone(), loaded.engine.profile);
         let start_paused = start_paused(&loaded.engine.raw_settings);
-        let peer_port = loaded
-            .engine
-            .raw_settings
-            .get("peer_port")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|port| u16::try_from(port).ok())
-            .unwrap_or(0);
+        let peer_port = crate::peer_port_file::settings_port(&loaded.engine.raw_settings);
         let port_file = PeerPortFile::from_env(&self.env, peer_port);
         let engine = Engine::start(
             loaded.engine,
@@ -184,8 +178,9 @@ impl DaemonApp {
                 result = optional(reload.as_mut().map(|reload| reload.as_mut())) => {
                     reload = None;
                     match result {
-                        Ok((level, next_watcher)) => {
+                        Ok((level, next_watcher, peer_port)) => {
                             watcher.replace(next_watcher);
+                            port_file.iter_mut().for_each(|file| file.reset(peer_port));
                             logs.set_level(level);
                             log::info!("Settings reload complete");
                             signals::notify(&self.env, "READY=1\nSTATUS=Reload complete");

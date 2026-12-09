@@ -9,7 +9,7 @@ use tr_engine::{
     Engine, EngineConfig, EngineSeams, EnvMode, PrivacyProfile, StorageRoots, acquire_config_lock,
 };
 
-use super::{ENV, POLL_INTERVAL, PeerPortFile, Reading, read};
+use super::{ENV, POLL_INTERVAL, PeerPortFile, Problem, read};
 use crate::cli::Cli;
 use crate::config_load::config_load;
 
@@ -54,24 +54,24 @@ fn env(entries: &[(&str, &str)]) -> EnvMode {
 fn read_parses_the_sidecar_format_and_rejects_bad_values() -> TestResult {
     let dir = TempDir::new("read")?;
     let path = dir.port_file();
-    assert_eq!(read(&path), Reading::Missing);
+    assert_eq!(read(&path), Err(Problem::Missing));
     for (content, expected) in [
-        ("51820\n", Reading::Port(port(51820)?)),
-        (" 443 ", Reading::Port(port(443)?)),
-        ("65535", Reading::Port(port(65535)?)),
-        ("", Reading::Empty),
-        ("\n", Reading::Empty),
-        ("0\n", Reading::Zero),
-        ("65536\n", Reading::Invalid("65536".into())),
-        ("-1\n", Reading::Invalid("-1".into())),
-        ("garbage\n", Reading::Invalid("garbage".into())),
-        ("12 34", Reading::Invalid("12 34".into())),
+        ("51820\n", Ok(port(51820)?)),
+        (" 443 ", Ok(port(443)?)),
+        ("65535", Ok(port(65535)?)),
+        ("", Err(Problem::Empty)),
+        ("\n", Err(Problem::Empty)),
+        ("0\n", Err(Problem::Zero)),
+        ("65536\n", Err(Problem::Invalid("65536".into()))),
+        ("-1\n", Err(Problem::Invalid("-1".into()))),
+        ("garbage\n", Err(Problem::Invalid("garbage".into()))),
+        ("12 34", Err(Problem::Invalid("12 34".into()))),
     ] {
         fs::write(&path, content)?;
         assert_eq!(read(&path), expected, "{content:?}");
     }
     fs::write(&path, "9".repeat(4096))?;
-    assert!(matches!(read(&path), Reading::Invalid(text) if text.len() <= 64));
+    assert!(matches!(read(&path), Err(Problem::Invalid(text)) if text.len() <= 64));
     Ok(())
 }
 
@@ -163,7 +163,7 @@ async fn poll_picks_up_a_file_that_appears_and_ignores_bad_values() -> TestResul
     let start = tokio::time::Instant::now();
     assert_eq!(watcher.next_port().await, port(51820)?);
     assert!(start.elapsed() <= POLL_INTERVAL);
-    watcher.mark_applied(port(51820)?);
+    watcher.reset(51820);
     assert!(
         tokio::time::timeout(three_polls, watcher.next_port())
             .await
@@ -244,5 +244,30 @@ async fn apply_goes_through_session_set_and_rebinds() -> TestResult {
     assert!(std::net::TcpListener::bind(("127.0.0.1", target.get())).is_err());
     let (_, lock) = engine.close(Duration::from_secs(3)).await;
     drop(lock);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn reload_reset_lets_the_same_file_port_be_applied_again() -> TestResult {
+    let dir = TempDir::new("reload")?;
+    let file = dir.port_file();
+    fs::write(&file, "51820\n")?;
+    let path = file.to_string_lossy().into_owned();
+    let mut watcher = PeerPortFile::from_env(&env(&[(ENV, &path)]), 51820)
+        .ok_or_else(|| io::Error::other("watcher not built"))?;
+    assert!(watcher.reported.is_none());
+    // A SIGHUP while the sidecar had removed the file put the engine back on 40000.
+    watcher.reset(40000);
+    assert_eq!(watcher.next_port().await, port(51820)?);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_problem_seen_at_load_is_not_reported_again_by_the_poller() -> TestResult {
+    let dir = TempDir::new("seed")?;
+    let path = dir.port_file().to_string_lossy().into_owned();
+    let watcher = PeerPortFile::from_env(&env(&[(ENV, &path)]), 51413)
+        .ok_or_else(|| io::Error::other("watcher not built"))?;
+    assert_eq!(watcher.reported, Some(Problem::Missing));
     Ok(())
 }

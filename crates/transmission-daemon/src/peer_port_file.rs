@@ -4,6 +4,7 @@
 //! and `-p` at load time; afterwards the file is polled and changes go through `session-set`.
 //! A missing or bad file never blocks startup: the current port stays and one warning is logged.
 
+use std::fmt;
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::num::NonZeroU16;
@@ -14,15 +15,14 @@ use serde_json::{Map, Value, json};
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tr_engine::{EngineHandle, EnvMode};
 
-pub const ENV: &str = "TR_PEER_PORT_FILE";
-pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
+const ENV: &str = "TR_PEER_PORT_FILE";
+const POLL_INTERVAL: Duration = Duration::from_secs(30);
 /// Longest content kept from the file; a port needs 5 digits plus whitespace.
 const MAX_BYTES: usize = 64;
 
-/// What the port file held at one read.
+/// Why the port file holds no usable port.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reading {
-    Port(NonZeroU16),
+enum Problem {
     Missing,
     Unreadable(String),
     Empty,
@@ -30,38 +30,36 @@ pub enum Reading {
     Invalid(String),
 }
 
-impl Reading {
-    fn problem(&self) -> Option<String> {
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Port(_) => None,
-            Self::Missing => Some("does not exist".into()),
-            Self::Unreadable(error) => Some(format!("cannot be read ({error})")),
-            Self::Empty => Some("is empty".into()),
-            Self::Zero => Some("holds port 0".into()),
-            Self::Invalid(text) => Some(format!("holds an invalid port {text:?}")),
+            Self::Missing => f.write_str("does not exist"),
+            Self::Unreadable(error) => write!(f, "cannot be read ({error})"),
+            Self::Empty => f.write_str("is empty"),
+            Self::Zero => f.write_str("holds port 0"),
+            Self::Invalid(text) => write!(f, "holds an invalid port {text:?}"),
         }
     }
 }
 
-pub fn read(path: &Path) -> Reading {
+fn read(path: &Path) -> Result<NonZeroU16, Problem> {
     let mut bytes = Vec::new();
-    let result =
-        File::open(path).and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes));
-    match result {
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Reading::Missing,
-        Err(error) => return Reading::Unreadable(error.kind().to_string()),
-    }
+    File::open(path)
+        .and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => Problem::Missing,
+            kind => Problem::Unreadable(kind.to_string()),
+        })?;
     bytes.truncate(MAX_BYTES);
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim();
     if text.is_empty() {
-        return Reading::Empty;
+        return Err(Problem::Empty);
     }
     match text.parse::<u16>().map(NonZeroU16::new) {
-        Ok(Some(port)) => Reading::Port(port),
-        Ok(None) => Reading::Zero,
-        Err(_) => Reading::Invalid(text.to_owned()),
+        Ok(Some(port)) => Ok(port),
+        Ok(None) => Err(Problem::Zero),
+        Err(_) => Err(Problem::Invalid(text.to_owned())),
     }
 }
 
@@ -71,11 +69,20 @@ fn configured_path(env: &EnvMode) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn keep_message(path: &Path, problem: &str, current: &Value) -> String {
+fn keep_message(path: &Path, problem: &Problem, current: &Value) -> String {
     format!(
         "{ENV} {} {problem}; keeping peer port {current}",
         path.display()
     )
+}
+
+/// The effective `peer_port` of merged settings; 0 when absent or out of range.
+pub fn settings_port(settings: &Value) -> u16 {
+    settings
+        .get("peer_port")
+        .and_then(Value::as_u64)
+        .and_then(|port| u16::try_from(port).ok())
+        .unwrap_or(0)
 }
 
 /// Applies a valid port file to merged settings; a bad file only adds a warning.
@@ -84,12 +91,11 @@ pub fn apply_startup(env: &EnvMode, settings: &mut Map<String, Value>, warnings:
         return;
     };
     match read(&path) {
-        Reading::Port(port) => {
+        Ok(port) => {
             settings.insert("peer_port".into(), Value::from(port.get()));
         }
-        reading => {
+        Err(problem) => {
             let current = settings.get("peer_port").cloned().unwrap_or(Value::Null);
-            let problem = reading.problem().unwrap_or_default();
             warnings.push(keep_message(&path, &problem, &current));
         }
     }
@@ -100,21 +106,23 @@ pub fn apply_startup(env: &EnvMode, settings: &mut Map<String, Value>, warnings:
 pub struct PeerPortFile {
     path: PathBuf,
     current: u16,
-    reported: Option<Reading>,
+    reported: Option<Problem>,
     failed: Option<NonZeroU16>,
     ticker: Interval,
 }
 
 impl PeerPortFile {
     /// Must be called inside the Tokio runtime; the first poll is one interval from now.
+    /// A problem already warned about at load is not logged again until it changes.
     pub fn from_env(env: &EnvMode, current: u16) -> Option<Self> {
         let path = configured_path(env)?;
         let mut ticker = tokio::time::interval_at(Instant::now() + POLL_INTERVAL, POLL_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let reported = read(&path).err();
         Some(Self {
             path,
             current,
-            reported: None,
+            reported,
             failed: None,
             ticker,
         })
@@ -131,24 +139,25 @@ impl PeerPortFile {
     }
 
     fn check(&mut self) -> Option<NonZeroU16> {
-        let reading = read(&self.path);
-        if let Reading::Port(port) = reading {
-            self.reported = None;
-            return (port.get() != self.current).then_some(port);
+        match read(&self.path) {
+            Ok(port) => {
+                self.reported = None;
+                (port.get() != self.current).then_some(port)
+            }
+            Err(problem) => {
+                if self.reported.as_ref() != Some(&problem) {
+                    let current = Value::from(self.current);
+                    log::warn!("{}", keep_message(&self.path, &problem, &current));
+                    self.reported = Some(problem);
+                }
+                None
+            }
         }
-        if self.reported.as_ref() != Some(&reading) {
-            let problem = reading.problem().unwrap_or_default();
-            log::warn!(
-                "{}",
-                keep_message(&self.path, &problem, &Value::from(self.current))
-            );
-            self.reported = Some(reading);
-        }
-        None
     }
 
-    pub fn mark_applied(&mut self, port: NonZeroU16) {
-        self.current = port.get();
+    /// Records the port the engine now uses (after a reload re-read settings and the file).
+    pub fn reset(&mut self, port: u16) {
+        self.current = port;
         self.failed = None;
     }
 
@@ -157,7 +166,7 @@ impl PeerPortFile {
         match handle.session_set(json!({ "peer_port": port.get() })).await {
             Ok(_) => {
                 log::info!("Peer port set to {port} from {ENV} {}", self.path.display());
-                self.mark_applied(port);
+                self.reset(port.get());
             }
             Err(error) if self.failed != Some(port) => {
                 log::warn!("Could not set peer port {port} from {ENV}: {error}; will retry");
