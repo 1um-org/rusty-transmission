@@ -55,15 +55,7 @@ impl SessionActor {
                     self.flush_due_announces();
                 }
             }
-            EngineCommand::TorrentRemove(args, reply) => {
-                if self.work.saving {
-                    if let Err(reply) = self.reload_pin.defer_remove(args, reply) {
-                        respond(reply, Err(busy("state save is pending")));
-                    }
-                } else {
-                    self.torrent_disk(reply, |ctx| ctx.prepare_remove(&args));
-                }
-            }
+            EngineCommand::TorrentRemove(args, reply) => self.submit_remove(args, reply),
             EngineCommand::TorrentSetLocation(args, reply) => self.set_location(args, reply),
             EngineCommand::TorrentRenamePath(args, reply) => self.rename_path(args, reply),
             EngineCommand::SessionGet(fields, reply) => {

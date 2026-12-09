@@ -40,6 +40,11 @@ mod actor_publish;
 mod actor_rebind;
 #[path = "actor_reload.rs"]
 mod actor_reload;
+#[path = "actor_remove.rs"]
+mod actor_remove;
+#[cfg(test)]
+#[path = "actor_remove_tests.rs"]
+mod actor_remove_tests;
 #[path = "actor_settings.rs"]
 mod actor_settings;
 #[path = "actor_stop_announce.rs"]
@@ -210,7 +215,6 @@ impl SessionActor {
             Completion::Move(done) => self.finish_relocation(*done),
             Completion::Save(done) => {
                 self.finish_save(done);
-                self.drain_deferred_removes();
                 self.drain_deferred_reload().await;
             }
             Completion::TorrentSync(report) => self.finish_torrent_sync(report),
@@ -226,6 +230,10 @@ impl SessionActor {
             Completion::Layout(id, epoch, result) => self.finish_layout(id, epoch, result),
             Completion::Hook(out) => self.record_hook_outcome(out),
             Completion::ProcSample(s) => self.finish_proc_sample(s),
+        }
+        // Any completion can free a save or a `torrent_jobs` slot a queued remove waits on.
+        if !self.work.saving {
+            self.drain_deferred_removes();
         }
     }
 

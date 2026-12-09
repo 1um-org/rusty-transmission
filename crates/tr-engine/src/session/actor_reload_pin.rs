@@ -165,16 +165,6 @@ impl ReloadPin {
 }
 
 impl SessionActor {
-    pub(in crate::session::actor) fn drain_deferred_removes(&mut self) {
-        for (args, reply) in self.reload_pin.take_deferred_removes() {
-            if self.work.closing {
-                respond(reply, Err(EngineHandleError::Closed.into()));
-            } else {
-                self.torrent_disk(reply, |ctx| ctx.prepare_remove(&args));
-            }
-        }
-    }
-
     pub(in crate::session::actor) async fn drain_deferred_reload(&mut self) {
         let Some((config, reply)) = self.reload_pin.take_deferred() else {
             return;
