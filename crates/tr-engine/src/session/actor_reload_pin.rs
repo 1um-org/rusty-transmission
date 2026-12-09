@@ -16,6 +16,7 @@ use crate::session::actor::SessionActor;
 use crate::session::actor::actor_commands::respond;
 use crate::session::actor::actor_dial::WantPlan;
 use crate::session::actor::actor_network::HandshakeReady;
+use crate::session::actor::actor_remove::QueuedRemove;
 use crate::session::{EngineConfig, EngineHandleError, Reply};
 
 #[derive(Default)]
@@ -85,7 +86,7 @@ pub(in crate::session::actor) struct ReloadPin {
     allowed_redirect_origins: Vec<String>,
     live_rpc_port: u16,
     deferred: Option<(EngineConfig, Reply<()>)>,
-    deferred_removes: VecDeque<(Value, Reply<Value>)>,
+    deferred_removes: VecDeque<QueuedRemove>,
 }
 
 impl ReloadPin {
@@ -147,19 +148,16 @@ impl ReloadPin {
 
     pub(in crate::session::actor) fn defer_remove(
         &mut self,
-        args: Value,
-        reply: Reply<Value>,
-    ) -> Result<(), Reply<Value>> {
+        queued: QueuedRemove,
+    ) -> Result<(), QueuedRemove> {
         if self.deferred_removes.len() >= crate::session::ENGINE_COMMAND_CAPACITY {
-            return Err(reply);
+            return Err(queued);
         }
-        self.deferred_removes.push_back((args, reply));
+        self.deferred_removes.push_back(queued);
         Ok(())
     }
 
-    pub(in crate::session::actor) fn take_deferred_removes(
-        &mut self,
-    ) -> VecDeque<(Value, Reply<Value>)> {
+    pub(in crate::session::actor) fn take_deferred_removes(&mut self) -> VecDeque<QueuedRemove> {
         std::mem::take(&mut self.deferred_removes)
     }
 }

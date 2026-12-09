@@ -240,7 +240,7 @@ mod tests {
     async fn blocklist_single_flight_and_remove_save_guard()
     -> Result<(), Box<dyn std::error::Error>> {
         let clock = crate::seams::ManualClock::new(200_000_000);
-        let (mut actor, _tmp) =
+        let (mut actor, tmp) =
             crate::session::actor::actor_verify::post::memleak_tests::make_actor(&clock, "cmd")?;
         let is_busy = |res: Result<Value, EngineError>| {
             res.err()
@@ -264,12 +264,19 @@ mod tests {
         assert_eq!(actor.work.blocklist_updates, 0);
         assert!(is_busy(rx.await?));
         actor.work.pending = 0;
+        let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let id = super::actor_remove_tests::add_seeding(&mut actor, downloads)?;
         actor.work.saving = true;
         let (tx, mut rx) = tokio::sync::oneshot::channel();
+        let args = super::actor_remove_tests::remove_args(id);
         actor
-            .on_command(EngineCommand::TorrentRemove(object([]), tx))
+            .on_command(EngineCommand::TorrentRemove(args, tx))
             .await;
         assert!(rx.try_recv().is_err() && actor.work.torrent_jobs.is_empty());
+        assert!(
+            actor.work.remove_fence.contains(&id),
+            "remove was not deferred"
+        );
         actor.work.saving = false;
         actor.drain_deferred_removes();
         let done = actor.work.completed.recv().await.ok_or("done")?;

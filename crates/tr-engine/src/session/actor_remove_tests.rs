@@ -14,7 +14,7 @@ use crate::torrent::lifecycle::AddTorrentParams;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn add_seeding(
+pub fn add_seeding(
     actor: &mut SessionActor,
     download_dir: String,
 ) -> Result<TorrentId, Box<dyn std::error::Error>> {
@@ -49,7 +49,7 @@ fn add_seeding(
     Ok(id)
 }
 
-fn remove_args(id: TorrentId) -> Value {
+pub fn remove_args(id: TorrentId) -> Value {
     Value::Object(
         [("ids".to_owned(), Value::Array(vec![Value::from(id.0)]))]
             .into_iter()

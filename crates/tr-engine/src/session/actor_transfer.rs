@@ -79,9 +79,8 @@ impl SessionActor {
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
         let pending_n: usize = self.work.pending_pieces.values().map(Vec::len).sum();
         let active = self.inbox.state.torrents.verify.active().map(|(v, _)| v);
-        let verify_flush = active.filter(|v| {
-            !self.work.torrent_jobs.contains(v) && self.inbox.state.cache.has_torrent_blocks(v.0)
-        });
+        let verify_flush = active
+            .filter(|v| !self.work.slot_taken(v) && self.inbox.state.cache.has_torrent_blocks(v.0));
         if !(cache_full
             || pending_n >= WIRE_BATCH_PIECES
             || (force && pending_n > 0)
@@ -99,9 +98,9 @@ impl SessionActor {
         let rename = settings::flag(raw, "rename_partial_files", true);
         let profile = self.inbox.config.profile;
         let mut items = Vec::new();
-        let jobs = &self.work.torrent_jobs;
-        let keys = self.work.pending_pieces.keys().copied();
-        let mut ready: Vec<_> = keys.filter(|id| !jobs.contains(id)).collect();
+        let work = &self.work;
+        let keys = work.pending_pieces.keys().copied();
+        let mut ready: Vec<_> = keys.filter(|id| !work.slot_taken(id)).collect();
         if let Some(vid) = verify_flush
             && !ready.contains(&vid)
         {
@@ -164,9 +163,10 @@ impl SessionActor {
             || (full
                 && self.inbox.state.cache.cached_blocks() > self.inbox.state.cache.max_blocks() / 2)
         {
-            let jobs = &self.work.torrent_jobs;
+            let work = &self.work;
             let cache = &mut self.inbox.state.cache;
-            let Some((tid, writes)) = cache.take_evictable(|t| jobs.contains(&TorrentId(t))) else {
+            let Some((tid, writes)) = cache.take_evictable(|t| work.slot_taken(&TorrentId(t)))
+            else {
                 break;
             };
             let id = TorrentId(tid);

@@ -184,7 +184,7 @@ impl SessionActor {
         };
         let (ids, job, cancel, stopping) = (plan.ids, plan.job, plan.cancel, plan.stopping);
         let (drain_pending, disconnect) = (plan.drain_pending, plan.disconnect);
-        let submitted = if ids.iter().any(|id| self.work.torrent_jobs.contains(id)) {
+        let submitted = if ids.iter().any(|id| self.work.slot_taken(id)) {
             Err(super::busy("torrent disk operation already pending"))
         } else {
             self.work.reserve_handle().and_then(|handle| {

@@ -23,7 +23,7 @@ impl SessionActor {
             let Some(entry) = entry.filter(|e| accepts_wire(e) && !e.torrent.has_metadata()) else {
                 continue;
             };
-            if self.work.torrent_jobs.contains(&torrent) || self.work.admit().is_err() {
+            if self.work.slot_taken(&torrent) || self.work.admit().is_err() {
                 continue;
             }
             let peer =
@@ -76,11 +76,11 @@ impl SessionActor {
         options: WireOptions,
         ms: u64,
     ) {
-        let (net, jobs) = (&self.network, &self.work.torrent_jobs);
+        let (net, work) = (&self.network, &self.work);
         let swaps: Vec<_> = net
             .metadata
             .iter()
-            .filter(|&(&tid, (_, dl))| !jobs.contains(&tid) && dl.percent() == 0.0)
+            .filter(|&(&tid, (_, dl))| !work.slot_taken(&tid) && dl.percent() == 0.0)
             .filter_map(|(&tid, &(cur, _))| {
                 let sizes = net
                     .book
@@ -95,13 +95,13 @@ impl SessionActor {
         for (tid, size) in swaps {
             self.insert_metadata_download(tid, size, ms);
         }
-        let (st, net, jobs) = (&self.inbox.state, &self.network, &self.work.torrent_jobs);
+        let (st, net, work) = (&self.inbox.state, &self.network, &self.work);
         let unseeded: Vec<_> = net
             .book
             .active_torrents()
             .filter(|tid| {
                 !net.metadata.contains_key(tid)
-                    && !jobs.contains(tid)
+                    && !work.slot_taken(tid)
                     && st.torrents.torrents.get(tid).is_some_and(|e| {
                         accepts_wire(e)
                             && !e.torrent.has_metadata()

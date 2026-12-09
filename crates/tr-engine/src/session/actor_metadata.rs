@@ -61,9 +61,7 @@ impl SessionActor {
         total_size: u32,
         bytes: Bytes,
     ) -> Result<bool, EngineError> {
-        if self.work.torrent_jobs.contains(&torrent)
-            || self.network.peers_by_id.get(&peer) != Some(&torrent)
-        {
+        if self.work.slot_taken(&torrent) || self.network.peers_by_id.get(&peer) != Some(&torrent) {
             return Ok(false);
         }
         let torrents = &self.inbox.state.torrents.torrents;
