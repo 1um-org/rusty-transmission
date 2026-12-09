@@ -16,7 +16,8 @@ use crate::DaemonError;
 use crate::cli::Cli;
 use crate::config_load::config_load;
 use crate::entrypoint::{
-    command_args, ensure_download_dirs, is_unauthenticated_wildcard, prepare_config, validate_ids,
+    check_writable, command_args, ensure_download_dirs, is_unauthenticated_wildcard,
+    prepare_config, validate_ids,
 };
 use crate::rpc::RpcBind;
 
@@ -297,3 +298,40 @@ fn strict_wildcard_rpc_requires_auth_or_restricted_acl() -> TestResult {
 
 #[path = "healthcheck_tests.rs"]
 mod healthcheck;
+
+#[test]
+fn unwritable_volume_names_path_owner_and_unraid_fix() -> TestResult {
+    let base = ConfigDir::new("perm")?;
+    check_writable(&base.0, 99, 100)?;
+    let locked = base.0.join("locked");
+    fs::create_dir(&locked)?;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555))?;
+    let error = check_writable(&locked, 99, 100);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))?;
+    let message = error.err().ok_or("read-only dir passed")?.to_string();
+    let owner = fs::metadata(&locked)?;
+    for needle in [
+        locked.display().to_string(),
+        "uid 99 gid 100".into(),
+        format!("owned by {}:{}", owner.uid(), owner.gid()),
+        "mode 555".into(),
+        "Docker Safe New Perms".into(),
+        "chown -R 99:100".into(),
+    ] {
+        assert!(message.contains(&needle), "{needle:?} not in {message:?}");
+    }
+    let missing = check_writable(&base.0.join("missing"), 99, 100);
+    let message = missing.err().ok_or("missing dir passed")?.to_string();
+    assert!(message.contains("does not exist"), "{message}");
+    Ok(())
+}
+
+#[test]
+fn prepare_config_reports_an_unwritable_config_dir() -> TestResult {
+    let directory = ConfigDir::new("ro-config")?;
+    fs::set_permissions(&directory.0, fs::Permissions::from_mode(0o555))?;
+    let result = directory.prepare(&env(&[]));
+    fs::set_permissions(&directory.0, fs::Permissions::from_mode(0o755))?;
+    assert!(matches!(result, Err(DaemonError::DirUnwritable { .. })));
+    Ok(())
+}

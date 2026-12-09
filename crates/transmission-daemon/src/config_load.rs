@@ -187,7 +187,8 @@ fn assemble(
     } else {
         download
     };
-    let (mut settings, warnings) = cli.merged_settings(file, [], &download)?;
+    let (mut settings, mut warnings) = cli.merged_settings(file, [], &download)?;
+    crate::peer_port_file::apply_startup(env, &mut settings, &mut warnings);
     if profile.is_strict() {
         settings.insert("blocklist_url".into(), "".into());
     }

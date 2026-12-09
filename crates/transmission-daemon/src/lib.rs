@@ -5,6 +5,8 @@ pub mod cli;
 pub mod config_load;
 pub mod entrypoint;
 pub mod healthcheck;
+#[doc(hidden)]
+pub mod peer_port_file;
 pub mod rpc;
 #[doc(hidden)]
 pub mod run;
@@ -36,8 +38,17 @@ pub enum DaemonError {
         uid: u32,
         gid: u32,
     },
-    #[error("config directory is unwritable: {0}")]
-    ConfigUnwritable(std::path::PathBuf),
+    #[error(
+        "{} is not writable by uid {uid} gid {gid} ({found}). Fix the host folder mapped to {}: \
+         on Unraid run Tools > Docker Safe New Perms, or chown -R {uid}:{gid} <host folder>",
+        .path.display(), .path.display()
+    )]
+    DirUnwritable {
+        path: std::path::PathBuf,
+        uid: u32,
+        gid: u32,
+        found: String,
+    },
     #[error("RPC bind failed: {0}")]
     BindFailed(#[source] std::io::Error),
     #[error("healthcheck failed: {0}")]

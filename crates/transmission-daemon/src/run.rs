@@ -11,6 +11,7 @@ use tr_engine::{acquire_config_lock, recover_settings_backup};
 use crate::DaemonError;
 use crate::cli::Cli;
 use crate::config_load::{LoadedConfig, load_with_policy};
+use crate::peer_port_file::PeerPortFile;
 use crate::rpc::{AntiBruteForce, BoundRpcServer, MethodCtx, RpcBind, RpcServer, RpcShutdown};
 use crate::signals::{self, PidFile, SignalEvent, Signals};
 use crate::watchdir::Watchdir;
@@ -80,6 +81,14 @@ impl DaemonApp {
         let level = log_level(&loaded.engine);
         let methods = (loaded.engine.roots.clone(), loaded.engine.profile);
         let start_paused = start_paused(&loaded.engine.raw_settings);
+        let peer_port = loaded
+            .engine
+            .raw_settings
+            .get("peer_port")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|port| u16::try_from(port).ok())
+            .unwrap_or(0);
+        let port_file = PeerPortFile::from_env(&self.env, peer_port);
         let engine = Engine::start(
             loaded.engine,
             EngineSeams {
@@ -112,7 +121,7 @@ impl DaemonApp {
                 logs.flush();
                 let pid = std::process::id();
                 signals::notify(&self.env, &format!("READY=1\nMAINPID={pid}"));
-                self.drive(engine, &mut signals, watcher, &mut logs, rpc)
+                self.drive(engine, &mut signals, watcher, &mut logs, rpc, port_file)
                     .await
             }
             Err(error) => fail_exit(engine, error, SHUTDOWN_GRACE).await,
@@ -128,6 +137,7 @@ impl DaemonApp {
         watcher: Option<Watchdir>,
         logs: &mut LogOutput,
         rpc: RpcDriver,
+        mut port_file: Option<PeerPortFile>,
     ) -> Exit {
         let RpcDriver {
             server,
@@ -191,6 +201,11 @@ impl DaemonApp {
                     }
                 }
                 _ = tick.tick() => logs.flush(),
+                port = optional(port_file.as_mut().map(PeerPortFile::next_port)) => {
+                    if let Some(port_file) = port_file.as_mut() {
+                        port_file.apply(&handle, port).await;
+                    }
+                }
                 result = watcher.poll_step() => {
                     let (added, errors) = watcher.take_telemetry();
                     abf.record_watchdir(added, errors);

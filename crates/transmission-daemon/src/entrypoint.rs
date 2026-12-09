@@ -23,6 +23,7 @@ use crate::rpc::{RpcBind, RpcSettings};
 
 const CONFIG_DIR: &str = "/config";
 const DOWNLOADS_DIR: &str = "/downloads";
+const WATCH_DIR: &str = "/watch";
 const DAEMON: &str = "transmission-daemon";
 
 /// Prepare the container settings and replace this process with the requested command.
@@ -37,7 +38,11 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<Infallible, Daemo
     let program = encoded.first().ok_or(CliError::Missing("command"))?;
     if daemon {
         let env = EnvMode::Process;
-        validate_ids(&env, getuid().as_raw(), getgid().as_raw())?;
+        let (uid, gid) = (getuid().as_raw(), getgid().as_raw());
+        validate_ids(&env, uid, gid)?;
+        for volume in [DOWNLOADS_DIR, WATCH_DIR] {
+            check_writable(Path::new(volume), uid, gid)?;
+        }
         let cli = Cli::parse(
             command
                 .iter()
@@ -96,15 +101,35 @@ pub(crate) fn validate_ids(env: &EnvMode, uid: u32, gid: u32) -> Result<(), Daem
     Ok(())
 }
 
+/// Fails with the path, its owner and the Unraid fix when a volume is not writable by this process.
+pub fn check_writable(path: &Path, uid: u32, gid: u32) -> Result<(), DaemonError> {
+    let found = match std::fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => {
+            if access(path, AccessFlags::W_OK | AccessFlags::X_OK).is_ok() {
+                return Ok(());
+            }
+            let mode = meta.mode() & 0o7777;
+            format!("owned by {}:{}, mode {mode:o}", meta.uid(), meta.gid())
+        }
+        Ok(_) => "not a directory".into(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => "does not exist".into(),
+        Err(error) => format!("cannot be inspected: {error}"),
+    };
+    Err(DaemonError::DirUnwritable {
+        path: path.into(),
+        uid,
+        gid,
+        found,
+    })
+}
+
 pub(crate) fn prepare_config(
     directory: &Path,
     cli: &Cli,
     env: &EnvMode,
     rng: &mut RngMode,
 ) -> Result<(), DaemonError> {
-    if !directory.is_dir() || access(directory, AccessFlags::W_OK | AccessFlags::X_OK).is_err() {
-        return Err(DaemonError::ConfigUnwritable(directory.into()));
-    }
+    check_writable(directory, getuid().as_raw(), getgid().as_raw())?;
     let lock = acquire_config_lock(directory)?;
     let profile = cli.profile(env)?;
     recover_settings_backup(directory, &lock, profile)?;
