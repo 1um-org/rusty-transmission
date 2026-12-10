@@ -15,7 +15,7 @@ use crate::net::IpFamily;
 use crate::net::bind::{BindAddresses, SocketOptions};
 use crate::net::ip_cache::IpCache;
 use crate::net::ssrf::SsrfPolicy;
-use crate::net::udp_mux::{DualUdpSockets, UdpTx};
+use crate::net::udp_mux::UdpTx;
 use crate::peer::PeerConnectionId;
 use crate::peer::handshake::HandshakeOutcome;
 use crate::peer::io::PeerTransport;
@@ -24,8 +24,7 @@ use crate::peer::utp::{Mux, UtpCommandRx, UtpConnectionId};
 use crate::peer::wire::{PeerIoEventSender, PeerIoEvents, peer_io_event_channel};
 use crate::seams::{EngineSeams, EnvMode};
 use crate::session::listeners::{
-    AcceptedPeer, PendingHandshakes, TcpPeerListeners, UdpIngressReceiver, dht_event_channel,
-    start_bound_udp,
+    AcceptedPeer, PendingHandshakes, UdpIngressReceiver, dht_event_channel, start_bound_udp,
 };
 use crate::session::mediators::DiscoveryMediator;
 use crate::session::on_peer::PeerBook;
@@ -122,25 +121,15 @@ impl Network {
             .transpose()
             .map_err(io::Error::other)?;
         let (utp_pref, tcp_ok, _) = crate::session::on_io::transport_prefs(raw);
-        let (tcp_bound, port) = match requested {
-            Some(port) if tcp_ok => {
-                let bound = TcpPeerListeners::bind(addresses, port, SocketOptions::default())?;
-                let actual = bound
-                    .local_addr(IpFamily::V4)?
-                    .or(bound.local_addr(IpFamily::V6)?)
-                    .ok_or_else(|| io::Error::other("missing TCP listener"))?
-                    .port();
-                (Some(bound), Some(Port::new(actual)?))
-            }
-            Some(port) => (None, Port::new(port).ok()),
-            None => (None, None),
-        };
         let utp_enabled = kernel_udp && utp_pref;
-        let udp_opts = SocketOptions::peer_udp(utp_enabled);
-        let udp_bound = port
-            .filter(|_| kernel_udp)
-            .map(|p| DualUdpSockets::bind(addresses, p.get(), udp_opts, seams.udp))
-            .transpose()?;
+        let bound = crate::session::peer_sockets::PeerBindPlan {
+            addresses,
+            requested,
+            tcp: tcp_ok,
+            udp: kernel_udp.then_some((SocketOptions::peer_udp(utp_enabled), seams.udp)),
+        }
+        .bind()?;
+        let (tcp_bound, port, udp_bound) = (bound.tcp, bound.port, bound.udp);
         let (mut sockets, mut tasks) = (ReactorTasks::default(), ReactorTasks::default());
         let tcp =
             tcp_bound.map_or_else(|| Ok(mpsc::channel(1).1), |bound| bound.start(&mut sockets))?;

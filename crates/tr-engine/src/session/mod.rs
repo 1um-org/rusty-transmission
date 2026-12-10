@@ -9,6 +9,7 @@ pub mod listeners;
 pub mod mediators;
 pub mod on_io;
 pub mod on_peer;
+mod peer_sockets;
 mod peer_strikes;
 pub mod scripts;
 pub mod settings;
