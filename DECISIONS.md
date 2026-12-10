@@ -65,3 +65,16 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - TF-5 (agy) The initial submit checks both `slot_taken` and the active fence, and a drain clears the fence then
   rebuilds it in order, so a later mutation of a fenced torrent always queues behind the earlier one.
 - TF-6 Follow-up: `rename_path` still answers `Busy` while a verify of the torrent is paused between steps.
+- TF-7 `sweep_daemon` / `healthcheck` tests: on macOS an accepted socket inherits `O_NONBLOCK` from the
+  non-blocking test listener, so its read timeout was ignored (os error 35). Test-only fix: clear the flag after
+  each accept.
+- TF-8 `peer_port: 0`: TCP IPv6 and UDP reuse the port the OS picked for IPv4 TCP, which can already be held
+  (os error 48). `session/peer_sockets.rs` drops the partial set and binds again from a fresh ephemeral port, up
+  to 16 times. A fixed port fails on `AddrInUse` as before.
+
+## GitHub CI removed (2026-12-10, per Adriano, approved by agy)
+
+- `.github/workflows/ci.yml` is deleted; `.github/workflows/publish.yml` (image publish) is unchanged.
+- The gate is local-only: `cargo fmt --all -- --check`, `cargo xtask check`, `cargo xtask check-dag`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --locked`.
+- The non-Rust allowlist goes from 34 to 33 files (`rules_lines.rs`, `check_dag.rs`, `task-dag.json`).

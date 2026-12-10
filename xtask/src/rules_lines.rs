@@ -17,7 +17,7 @@ crates/transmission-daemon/Cargo.toml|crates/tr-harness/Cargo.toml|Cargo.lock|fu
 docker/reference/Dockerfile|docker/reference/Dockerfile.dockerignore|docker/daemon/Dockerfile|\
 docker/daemon/Dockerfile.dockerignore|docker/daemon/compose.yaml|docker/daemon/compose.vpn.yaml|\
 docker/daemon/copy-sources.txt|docker/swarm/compose.yaml|.gitignore|.gitmodules|\
-.github/workflows/ci.yml|COPYING|crates/tr-codec/data/public_suffix_list.dat|\
+COPYING|crates/tr-codec/data/public_suffix_list.dat|\
 crates/tr-codec/data/psl.bin|crates/tr-codec/data/PSL-LICENSE|\
 crates/tr-harness/data/rpc-corpus.jsonl|crates/tr-harness/data/normalise.json|\
 crates/tr-harness/data/allowlist.json|\
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn manifest_and_path_allowlist() {
-        assert_eq!(ALLOWED_NON_RUST.split('|').count(), 34);
+        assert_eq!(ALLOWED_NON_RUST.split('|').count(), 33);
         let ok = "Cargo.toml|xtask/src/main.rs|rewrite-plan/00-index.md|upstream|\
             tools/advisory-db/SNAPSHOT|vendor/foo/src/lib.rs";
         assert!(ok.split('|').all(is_allowed_tracked_path));
