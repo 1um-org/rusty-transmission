@@ -105,3 +105,18 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
   `TR_SETTING_DHT_ENABLED=true`, which overrides the file at start. Telemetry `meta.privacy_profile` gains
   `"vpn_netns"` (additive, `schema_version` stays 1).
 - Rejected: binding to the tun IP under `vpn-strict` (breaks on every reconnect).
+
+## Re-join the VPN sidecar after it restarts (2026-12-10, approved by agy)
+
+- The daemon shares rusty-vpn-sidecar's network (`--network container:`); a sidecar restart gives the
+  sidecar a new namespace and leaves the daemon in the old one, which stays drop-all (no leak, offline).
+- The sidecar writes its namespace id (`net:[<inode>]`) to `netns` beside `TR_PEER_PORT_FILE`. The port
+  file poller (30 s) compares it with `readlink /proc/self/ns/net`; after 2 mismatching polls in a row
+  `next_port` returns an error and the drive loop stops like a fatal engine error (clean session close,
+  non-zero exit), so `--restart=unless-stopped` (now in the Unraid template) re-joins the new namespace.
+- A missing, empty or unreadable `netns` file, or no `/proc` (macOS), skips the check, so older sidecars
+  and plain setups behave as before. The check rides on the port file poller, so it needs
+  `TR_PEER_PORT_FILE` set (the template says so); a relative path has no folder and skips it too.
+- Only a sidecar *restart* recovers on its own: Docker stores `--network container:` as the sidecar's
+  container id, so after a recreate or update the restart fails until the daemon is re-applied in Unraid. No new env var. The logic stays in `peer_port_file.rs`; `run.rs`
+  is at the 300-line cap, so its select arm only maps the `Result` (`apply_opt` keeps it one line).

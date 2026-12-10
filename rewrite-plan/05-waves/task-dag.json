@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 739,
-    "loc_budget": 120991,
+    "loc_budget": 121183,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -3506,11 +3506,15 @@
         },
         {
           "path": "crates/transmission-daemon/src/peer_port_file.rs",
-          "loc": 182
+          "loc": 254
         },
         {
           "path": "crates/transmission-daemon/src/peer_port_file_tests.rs",
           "loc": 273
+        },
+        {
+          "path": "crates/transmission-daemon/src/peer_port_file_netns_tests.rs",
+          "loc": 120
         },
         {
           "path": "crates/transmission-daemon/src/entrypoint_tests_volumes.rs",

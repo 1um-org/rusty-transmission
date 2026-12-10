@@ -15,14 +15,14 @@ Install rusty-vpn-sidecar first and keep its container name. The RPC port 9091 i
 &#xD;
 Folders: the container runs as nobody:users (99:100). Every host folder mapped below must be writable by 99:100. If the log says "not writable by uid 99 gid 100", run Tools &gt; Docker Safe New Perms or chown -R 99:100 on the folder it names, then start the container again.&#xD;
 &#xD;
-When rusty-vpn-sidecar is recreated or updated, restart this container too: Docker does not re-join a replaced network container.&#xD;
+When rusty-vpn-sidecar restarts (tunnel failure, crash, reboot), Docker leaves this container in the old, blocked network. rusty-vpn-sidecar writes its network namespace id to /run/vpn/netns; when it differs from this container's for about a minute, this container shuts down cleanly and --restart=unless-stopped starts it again in the new network. This needs TR_PEER_PORT_FILE set. When rusty-vpn-sidecar is recreated or updated (new container id), click Apply here too: Docker stores the network as the old id.&#xD;
 &#xD;
 If it crashes or misbehaves: read its log before restarting it, and see "Debugging" in unraid/README.md in the source repository.</Overview>
   <Category>Downloaders: Network:VPN</Category>
   <WebUI/>
   <TemplateURL/>
   <Icon/>
-  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy</ExtraParams>
+  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy --restart=unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
@@ -37,5 +37,5 @@ If it crashes or misbehaves: read its log before restarting it, and see "Debuggi
   <Config Name="Privacy profile" Target="TR_PRIVACY_PROFILE" Default="vpn-netns" Mode="" Description="vpn-netns: vpn-strict inside the sidecar's network namespace. DHT runs (the tunnel is the only route); no LPD, UPnP/NAT-PMP or blocklist fetches; downloads stay under /downloads. Do not change." Type="Variable" Display="advanced" Required="true" Mask="false">vpn-netns</Config>
   <Config Name="DHT" Target="TR_SETTING_DHT_ENABLED" Default="true" Mode="" Description="Find peers over DHT. Overrides settings.json, so configs created under vpn-strict (dht-enabled: false) get DHT back. Many trackers return few peers; without DHT such torrents can stall." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
   <Config Name="RPC bind address" Target="TR_SETTING_RPC_BIND_ADDRESS" Default="0.0.0.0" Mode="" Description="0.0.0.0 lets LAN clients reach RPC through the sidecar's published port 9091 (the strict profiles require the username and password above for this)." Type="Variable" Display="advanced" Required="true" Mask="false">0.0.0.0</Config>
-  <Config Name="Peer port file" Target="TR_PEER_PORT_FILE" Default="/run/vpn/forwarded_port" Mode="" Description="PIA forwarded port written by the sidecar. It overrides the peer port at start and is re-read every 30 s. Clear it to keep a fixed peer port." Type="Variable" Display="advanced" Required="false" Mask="false">/run/vpn/forwarded_port</Config>
+  <Config Name="Peer port file" Target="TR_PEER_PORT_FILE" Default="/run/vpn/forwarded_port" Mode="" Description="PIA forwarded port written by the sidecar. It overrides the peer port at start and is re-read every 30 s. Clear it to keep a fixed peer port (this also turns off re-joining a restarted sidecar)." Type="Variable" Display="advanced" Required="false" Mask="false">/run/vpn/forwarded_port</Config>
 </Container>

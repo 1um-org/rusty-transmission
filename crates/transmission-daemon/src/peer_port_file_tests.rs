@@ -155,7 +155,7 @@ async fn poll_picks_up_a_file_that_appears_and_ignores_bad_values() -> TestResul
     // The file appears with a valid port: picked up on the next poll, not before.
     fs::write(&file, "51820\n")?;
     let start = tokio::time::Instant::now();
-    assert_eq!(watcher.next_port().await, port(51820)?);
+    assert_eq!(watcher.next_port().await?, port(51820)?);
     assert!(start.elapsed() <= POLL_INTERVAL);
     watcher.reset(51820);
     assert!(
@@ -166,11 +166,11 @@ async fn poll_picks_up_a_file_that_appears_and_ignores_bad_values() -> TestResul
 
     // A later change is picked up.
     fs::write(&file, "60000\n")?;
-    assert_eq!(watcher.next_port().await, port(60000)?);
+    assert_eq!(watcher.next_port().await?, port(60000)?);
 
     // Not applied (e.g. rebind failed): offered again on the next poll.
     let before = tokio::time::Instant::now();
-    assert_eq!(watcher.next_port().await, port(60000)?);
+    assert_eq!(watcher.next_port().await?, port(60000)?);
     assert!(before.elapsed() >= POLL_INTERVAL);
     Ok(())
 }
@@ -252,7 +252,7 @@ async fn reload_reset_lets_the_same_file_port_be_applied_again() -> TestResult {
     assert!(watcher.reported.is_none());
     // A SIGHUP while the sidecar had removed the file put the engine back on 40000.
     watcher.reset(40000);
-    assert_eq!(watcher.next_port().await, port(51820)?);
+    assert_eq!(watcher.next_port().await?, port(51820)?);
     Ok(())
 }
 

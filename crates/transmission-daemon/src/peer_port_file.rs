@@ -3,6 +3,12 @@
 //! The sidecar writes `"{port}\n"`. A valid port wins over `settings.json`, `TR_SETTING_PEER_PORT`
 //! and `-p` at load time; afterwards the file is polled and changes go through `session-set`.
 //! A missing or bad file never blocks startup: the current port stays and one warning is logged.
+//!
+//! rusty-vpn-sidecar also writes its network namespace id to `netns` beside the port file. This
+//! daemon shares that namespace (`--network container:`) and Docker never moves it when the sidecar
+//! restarts, so when the id differs from ours on `NETNS_MISMATCH_POLLS` polls in a row the poll
+//! returns an error and the daemon shuts down; its restart policy re-joins the new namespace. A
+//! missing or unreadable file (older sidecars, no sidecar) skips the check.
 
 use std::fmt;
 use std::fs::File;
@@ -13,10 +19,16 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use tokio::time::{Instant, Interval, MissedTickBehavior};
-use tr_engine::{EngineHandle, EnvMode};
+use tr_engine::{EngineError, EngineHandle, EnvMode};
+
+use crate::DaemonError;
 
 const ENV: &str = "TR_PEER_PORT_FILE";
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// The sidecar's network namespace id, in the port file's folder.
+const NETNS_FILE: &str = "netns";
+/// Mismatching polls in a row before the daemon exits (about a minute).
+const NETNS_MISMATCH_POLLS: u8 = 2;
 /// Longest content kept from the file; a port needs 5 digits plus whitespace.
 const MAX_BYTES: usize = 64;
 
@@ -61,6 +73,24 @@ fn read(path: &Path) -> Result<NonZeroU16, Problem> {
         Ok(None) => Err(Problem::Zero),
         Err(_) => Err(Problem::Invalid(text.to_owned())),
     }
+}
+
+/// This process's network namespace id, for example `net:[4026532771]`.
+fn own_netns() -> Option<String> {
+    std::fs::read_link("/proc/self/ns/net")
+        .ok()
+        .map(|link| link.to_string_lossy().into_owned())
+}
+
+/// The sidecar's namespace id; `None` when the file is missing, unreadable or empty.
+fn read_netns(path: &Path) -> Option<String> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(MAX_BYTES as u64).read_to_end(&mut bytes))
+        .ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let id = text.trim();
+    (!id.is_empty()).then(|| id.to_owned())
 }
 
 fn configured_path(env: &EnvMode) -> Option<PathBuf> {
@@ -109,6 +139,9 @@ pub struct PeerPortFile {
     reported: Option<Problem>,
     failed: Option<NonZeroU16>,
     ticker: Interval,
+    /// Our own namespace id and the sidecar's `netns` file, when both are known.
+    netns: Option<(String, PathBuf)>,
+    netns_mismatches: u8,
 }
 
 impl PeerPortFile {
@@ -119,23 +152,51 @@ impl PeerPortFile {
         let mut ticker = tokio::time::interval_at(Instant::now() + POLL_INTERVAL, POLL_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let reported = read(&path).err();
+        let dir = path.parent().filter(|dir| !dir.as_os_str().is_empty());
+        let netns = own_netns().zip(dir.map(|dir| dir.join(NETNS_FILE)));
         Some(Self {
             path,
             current,
             reported,
             failed: None,
             ticker,
+            netns,
+            netns_mismatches: 0,
         })
     }
 
     /// Cancel-safe: waits for the next poll that finds a valid port other than the current one.
-    pub async fn next_port(&mut self) -> NonZeroU16 {
+    /// Fails once the sidecar's network namespace has differed from ours long enough.
+    pub async fn next_port(&mut self) -> Result<NonZeroU16, DaemonError> {
         loop {
             self.ticker.tick().await;
+            self.check_netns()?;
             if let Some(port) = self.check() {
-                return port;
+                return Ok(port);
             }
         }
+    }
+
+    fn check_netns(&mut self) -> Result<(), DaemonError> {
+        let Some((own, file)) = &self.netns else {
+            return Ok(());
+        };
+        let Some(sidecar) = read_netns(file).filter(|id| id != own) else {
+            self.netns_mismatches = 0;
+            return Ok(());
+        };
+        self.netns_mismatches = self.netns_mismatches.saturating_add(1);
+        let msg = format!(
+            "VPN sidecar network namespace changed ({} holds {sidecar}, ours is {own}): \
+             the sidecar restarted",
+            file.display()
+        );
+        if self.netns_mismatches < NETNS_MISMATCH_POLLS {
+            log::warn!("{msg}; exiting if it persists");
+            return Ok(());
+        }
+        log::warn!("{msg}; exiting so the restart policy re-joins it");
+        Err(EngineError::from(io::Error::other(msg)).into())
     }
 
     fn check(&mut self) -> Option<NonZeroU16> {
@@ -161,6 +222,13 @@ impl PeerPortFile {
         self.failed = None;
     }
 
+    /// [`Self::apply`] when the port file is configured; the select loop holds it as an `Option`.
+    pub async fn apply_opt(file: Option<&mut Self>, handle: &EngineHandle, port: NonZeroU16) {
+        if let Some(file) = file {
+            file.apply(handle, port).await;
+        }
+    }
+
     /// Sets the port through `session-set`, which rebinds the peer listeners.
     pub async fn apply(&mut self, handle: &EngineHandle, port: NonZeroU16) {
         match handle.session_set(json!({ "peer_port": port.get() })).await {
@@ -180,3 +248,7 @@ impl PeerPortFile {
 #[cfg(test)]
 #[path = "peer_port_file_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "peer_port_file_netns_tests.rs"]
+mod netns_tests;

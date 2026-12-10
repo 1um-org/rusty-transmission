@@ -196,11 +196,10 @@ impl DaemonApp {
                     }
                 }
                 _ = tick.tick() => logs.flush(),
-                port = optional(port_file.as_mut().map(PeerPortFile::next_port)) => {
-                    if let Some(port_file) = port_file.as_mut() {
-                        port_file.apply(&handle, port).await;
-                    }
-                }
+                port = optional(port_file.as_mut().map(PeerPortFile::next_port)) => match port {
+                    Ok(port) => PeerPortFile::apply_opt(port_file.as_mut(), &handle, port).await,
+                    Err(error) => break DriveExit::Stop(Err(error)),
+                },
                 result = watcher.poll_step() => {
                     let (added, errors) = watcher.take_telemetry();
                     abf.record_watchdir(added, errors);
