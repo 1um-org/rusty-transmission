@@ -80,6 +80,7 @@ fn read_hc(l: &TcpListener) -> TestResult<String> {
             Err(e) => return Err(e.into()),
         }
     };
+    s.set_nonblocking(false)?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
     let mut r = BufReader::new(s);
     let mut head = String::new();

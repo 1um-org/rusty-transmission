@@ -146,6 +146,7 @@ fn tcp_unauthorized_only_counts_as_alive_without_credentials() -> TestResult {
         listener.set_nonblocking(true)?;
         let mut probe = Probe::start(case, "0.0.0.0", listener.local_addr()?.port(), credentials)?;
         let (mut stream, _) = accept(|| listener.accept())?;
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
         let headers = respond(&mut stream, "401 Unauthorized", false)?;
         assert_eq!(
@@ -167,6 +168,7 @@ fn ipv6_host_and_session_challenge_retry() -> TestResult {
     let mut probe = Probe::start("v6", "[::1]", port, true)?;
     for (status, challenge) in [("409 Conflict", true), ("200 OK", false)] {
         let (mut stream, _) = accept(|| listener.accept())?;
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
         let headers = respond(&mut stream, status, challenge)?;
         assert!(headers.contains(&format!("host: [::1]:{port}")));
@@ -189,6 +191,7 @@ fn unix_rpc_socket_accepts_200() -> TestResult {
         let mut probe = Probe::start("unix", &format!("unix:{}", socket.display()), 0, false)?;
         listener.set_nonblocking(true)?;
         let (mut stream, _) = accept(|| listener.accept())?;
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
         let headers = respond(&mut stream, "200 OK", false)?;
         assert!(headers.contains(&"host: localhost".to_owned()));
@@ -214,6 +217,7 @@ fn non_json_or_error_200_body_fails_healthcheck() -> TestResult {
         let port = listener.local_addr()?.port();
         let mut probe = Probe::start(case, "127.0.0.1", port, false)?;
         let (mut stream, _) = accept(|| listener.accept())?;
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
         respond_body(&mut stream, "200 OK", false, body)?;
         probe.finish(1)?;
@@ -228,6 +232,7 @@ fn ipv6_unspecified_bind_probes_ipv6_loopback() -> TestResult {
     let port = listener.local_addr()?.port();
     let mut probe = Probe::start("v6any", "::", port, false)?;
     let (mut stream, _) = accept(|| listener.accept())?;
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     let headers = respond(&mut stream, "200 OK", false)?;
     assert!(headers.contains(&format!("host: [::1]:{port}")));
