@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tr_codec::crypto::sha1_digest;
@@ -14,6 +14,7 @@ use tr_engine::{
 };
 
 use crate::rpc::{RpcServer, RpcSettings};
+use crate::temp_root::unique_temp_root;
 
 use super::{MethodCtx, RpcError, dispatch, resolve};
 
@@ -35,17 +36,8 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let base = std::env::temp_dir().canonicalize()?;
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let mut attempt = 0u64;
-        let root = loop {
-            let candidate = base.join(format!("tr-rpc-{}-{stamp}-{attempt}", std::process::id()));
-            match fs::create_dir(&candidate) {
-                Ok(()) => break candidate,
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => attempt += 1,
-                Err(error) => return Err(error.into()),
-            }
-        };
+        let root = unique_temp_root("tr-rpc");
+        fs::create_dir(&root)?;
         let config = root.join("config");
         let downloads = root.join("downloads");
         fs::create_dir(&config)?;

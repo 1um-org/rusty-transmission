@@ -20,6 +20,8 @@ mod queue_misc;
 mod seed_hook;
 #[path = "parity_swarm_queue/seed_restart.rs"]
 mod seed_restart;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 #[path = "parity_swarm_queue/webseed_partial.rs"]
 mod webseed_partial;
 

@@ -15,9 +15,7 @@ impl Drop for Tmp {
     }
 }
 fn tmp(tag: &str) -> Res<Tmp> {
-    let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-    let base = std::env::temp_dir().canonicalize()?;
-    let p = base.join(format!("tr-boot-{tag}-{}-{ns}", std::process::id()));
+    let p = crate::seams::temp_root::unique_temp_root(&format!("tr-boot-{tag}"));
     fs::create_dir_all(p.join("cfg/torrents"))?;
     fs::create_dir_all(p.join("cfg/resume"))?;
     Ok(Tmp(p))

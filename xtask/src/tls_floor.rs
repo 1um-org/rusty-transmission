@@ -3,7 +3,7 @@ use std::process::Command;
 use std::{env, fs};
 
 use crate::sbom::se;
-use crate::{TmpDir, cache_root, docker_build_stdin, join_workers, tmp_dir};
+use crate::{TmpDir, cache_root, docker_build_stdin, join_workers, temp_root::unique_temp_root};
 
 #[path = "tls_floor_probe.rs"]
 mod probe;
@@ -16,7 +16,7 @@ const REV_FMT: &str = "{{index .Config.Labels \"org.opencontainers.image.revisio
 type Ctx<'a> = (&'a Path, &'a Path, &'a Path, &'a str, bool, bool);
 
 pub fn run(root: &Path, build_oracle: bool) -> Result<(), String> {
-    let dir = TmpDir(tmp_dir("tr-tls-floor"));
+    let dir = TmpDir(unique_temp_root("tr-tls-floor"));
     std::thread::scope(|s| {
         let p = s.spawn(|| probe_all(root, &dir.0));
         if build_oracle {
@@ -54,7 +54,7 @@ fn ensure_oracles(root: &Path) -> Result<(), String> {
 }
 
 fn build_port_worktree(root: &Path) -> Result<(), String> {
-    let wt = tmp_dir("tr-port-wt");
+    let wt = unique_temp_root("tr-port-wt");
     let ws = wt.to_string_lossy();
     sh(root, &format!("git worktree add --detach {ws} {PORT_REV}"))?;
     let res = {

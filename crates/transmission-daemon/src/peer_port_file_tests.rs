@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tr_engine::{
@@ -12,6 +12,7 @@ use tr_engine::{
 use super::{ENV, POLL_INTERVAL, PeerPortFile, Problem, read};
 use crate::cli::Cli;
 use crate::config_load::config_load;
+use crate::temp_root::unique_temp_root;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -19,14 +20,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new(label: &str) -> io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let path = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-portfile-{}-{label}-{nanos}",
-            std::process::id()
-        ));
+        let path = unique_temp_root(&format!("tr-portfile-{label}"));
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

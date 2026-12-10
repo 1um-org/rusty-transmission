@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tr_engine::disk::ConfinedDir;
 use tr_engine::disk::open_files::{LayoutCache, MAX_OPEN_FILES, OpenFileRequest, OpenFiles};
@@ -16,10 +16,7 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-hscale-{}-{nanos}", std::process::id()));
+        let path = crate::temp_root::unique_temp_root("tr-hscale");
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

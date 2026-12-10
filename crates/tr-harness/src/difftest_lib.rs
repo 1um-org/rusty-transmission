@@ -239,11 +239,7 @@ pub(super) fn daemon_parity(counts: &mut Transcript) -> Result<(), HarnessError>
         }
         command
     };
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(failure)?
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("tr-difftest-{}-{stamp}", std::process::id()));
+    let dir = crate::temp_root::unique_temp_root("tr-difftest");
     std::fs::create_dir(&dir)?;
     let output = cargo("run")
         .env_remove("TRANSMISSION_HOME")

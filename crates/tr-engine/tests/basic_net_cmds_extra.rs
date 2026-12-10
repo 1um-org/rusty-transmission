@@ -22,6 +22,8 @@ use tr_engine::{
 
 #[path = "hardening_chaos/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 use common::{Built, COMPAT, Fixture, build, pattern};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;

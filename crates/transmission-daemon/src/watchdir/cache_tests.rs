@@ -3,21 +3,19 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use nix::fcntl::AT_FDCWD;
 use nix::fcntl::AtFlags;
 use nix::sys::stat::{FileStat, fstatat};
 
 use super::{FailKey, MAX_FAILED_ENTRIES, fail_key, record_failed_key, regular, unchanged};
+use crate::temp_root::unique_temp_root;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn scratch(label: &str) -> TestResult<PathBuf> {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let dir = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-wcache-{label}-{}-{stamp}", std::process::id()));
+    let dir = unique_temp_root(&format!("tr-wcache-{label}"));
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }

@@ -2,7 +2,6 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::geometry::{BlockInfo, FilePieceMap};
 use tr_codec::metainfo::parse_torrent;
@@ -36,14 +35,7 @@ struct TempRoots {
 
 impl TempRoots {
     fn new(label: &str) -> std::io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let tid = std::thread::current().id();
-        let base = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-rb-{label}-{}-{tid:?}-{nanos}",
-            std::process::id()
-        ));
+        let base = crate::seams::temp_root::unique_temp_root(&format!("tr-rb-{label}"));
         let (src, dst, cfg) = (base.join("src"), base.join("dst"), base.join("cfg"));
         fs::create_dir(&base)?;
         for dir in [&src, &dst, &cfg] {

@@ -1,9 +1,9 @@
 use std::error::Error;
 use std::fs;
-use std::io::{Error as IoError, Result as IoResult};
+use std::io::Result as IoResult;
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use nix::fcntl::OFlag;
 
@@ -32,18 +32,21 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new(label: &str) -> IoResult<Self> {
-        Self::new_in(&std::env::temp_dir().canonicalize()?, label)
+        Self::create(crate::seams::temp_root::unique_temp_root(&format!(
+            "tr-engine-{label}"
+        )))
     }
 
+    #[cfg(target_os = "linux")]
     fn new_in(base: &Path, label: &str) -> IoResult<Self> {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(IoError::other)?;
-        let path = base.canonicalize()?.join(format!(
-            "tr-engine-{label}-{}-{}",
-            std::process::id(),
-            stamp.as_nanos(),
-        ));
+        let unique = crate::seams::temp_root::unique_temp_root(&format!("tr-engine-{label}"));
+        let leaf = unique
+            .file_name()
+            .ok_or_else(|| std::io::Error::other("temp name has no leaf"))?;
+        Self::create(base.canonicalize()?.join(leaf))
+    }
+
+    fn create(path: PathBuf) -> IoResult<Self> {
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

@@ -246,4 +246,6 @@ impl DnsSlot {
 }
 
 #[cfg(test)]
+pub mod temp_root;
+#[cfg(test)]
 mod tests;

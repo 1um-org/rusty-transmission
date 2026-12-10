@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::json;
 use tr_codec::base64_encode;
@@ -14,6 +14,7 @@ use tr_engine::{
 };
 
 use crate::DaemonError;
+use crate::temp_root::unique_temp_root;
 
 use super::run_helper::{boot_load_torrents, fail_exit, start_paused};
 
@@ -69,10 +70,7 @@ async fn first_status(handle: &EngineHandle) -> TestResult<i64> {
 
 #[tokio::test(flavor = "current_thread")]
 async fn boot_load_torrents_resumes_persisted_state_for_both_pause_modes() -> TestResult {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-boot-{}-{stamp}", std::process::id()));
+    let root = unique_temp_root("tr-boot");
     let (config_dir, downloads) = (root.join("config"), root.join("downloads"));
     fs::create_dir_all(&config_dir)?;
     fs::create_dir_all(&downloads)?;
@@ -125,10 +123,7 @@ async fn boot_load_torrents_resumes_persisted_state_for_both_pause_modes() -> Te
 
 #[tokio::test(flavor = "current_thread")]
 async fn fail_exit_closes_without_writing_config_state() -> TestResult {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-bootfail-{}-{stamp}", std::process::id()));
+    let root = unique_temp_root("tr-bootfail");
     let (config_dir, downloads) = (root.join("config"), root.join("downloads"));
     fs::create_dir_all(&config_dir)?;
     fs::create_dir_all(&downloads)?;

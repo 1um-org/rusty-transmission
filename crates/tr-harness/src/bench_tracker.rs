@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode};
@@ -25,6 +25,7 @@ use tr_engine::{EnvMode, spawner::ReactorTasks};
 use super::{ensure, error};
 use crate::HarnessError;
 use crate::oracle::{self, LaunchOptions, Target};
+use crate::temp_root::unique_temp_root;
 
 const TRACKER_IP: Ipv4Addr = Ipv4Addr::new(10, 203, 0, 10);
 const TRACKER_PORT: u16 = 6969;
@@ -177,12 +178,7 @@ pub(crate) struct RunDirectory(PathBuf);
 
 impl RunDirectory {
     pub(crate) fn new(label: &str) -> Result<Self, HarnessError> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(error)?
-            .as_nanos();
-        let name = format!("tr-{label}-{}-{nanos}", std::process::id());
-        let path = std::env::temp_dir().canonicalize()?.join(name);
+        let path = unique_temp_root(&format!("tr-{label}"));
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         Ok(Self(path))
     }

@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use tr_codec::geometry::BlockInfo;
@@ -20,9 +19,7 @@ impl Drop for TempDir {
 
 #[test]
 fn test_complete_move_part_files() -> Result<(), Box<dyn std::error::Error>> {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let tmp = std::env::temp_dir().canonicalize()?;
-    let root = tmp.join(format!("tr-wire-{}-{nanos}", std::process::id()));
+    let root = crate::seams::temp_root::unique_temp_root("tr-wire");
     std::fs::create_dir(&root)?;
     let _tmp = TempDir(root.clone());
     let (src, dst) = (root.join("source"), root.join("target"));
@@ -72,10 +69,7 @@ fn bep47_pad_files_write_and_verify_without_touching_disk() -> Result<(), Box<dy
     use tr_codec::crypto::sha1_digest;
     use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
 
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-bep47-{}-{nanos}", std::process::id()));
+    let root = crate::seams::temp_root::unique_temp_root("tr-bep47");
     std::fs::create_dir_all(&root)?;
     let _tmp = TempDir(root.clone());
 
@@ -189,10 +183,7 @@ async fn verify_completion_move_replaces_stale_download_dir_file()
     use crate::session::{Engine, EngineConfig, TorrentAction};
     use crate::view::{TorrentGetFormat, TorrentGetIds, TorrentGetReq};
 
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-vermove-{}-{nanos}", std::process::id()));
+    let root = crate::seams::temp_root::unique_temp_root("tr-vermove");
     let (cfg_dir, dl, inc) = (root.join("cfg"), root.join("dl"), root.join("inc"));
     for d in [&cfg_dir, &dl, &inc] {
         std::fs::create_dir_all(d)?;

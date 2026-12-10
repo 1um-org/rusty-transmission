@@ -116,7 +116,6 @@ async fn tick_peers_and_keepalive_refill_idle_unchoked_peer()
 -> Result<(), Box<dyn std::error::Error>> {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
     use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::{broadcast, mpsc, oneshot, watch};
     use tr_codec::PeerId;
@@ -143,10 +142,7 @@ async fn tick_peers_and_keepalive_refill_idle_unchoked_peer()
         }
     }
 
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-refill-stall-{}-{nanos}", std::process::id()));
+    let root = crate::seams::temp_root::unique_temp_root("tr-refill-stall");
     let (cfg_dir, dl_dir) = (root.join("config"), root.join("downloads"));
     std::fs::create_dir_all(&cfg_dir)?;
     std::fs::create_dir_all(&dl_dir)?;

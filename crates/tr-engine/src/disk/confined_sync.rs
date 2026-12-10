@@ -23,7 +23,6 @@ fn sync_dir_result(res: nix::Result<()>) -> Result<(), EngineError> {
 mod tests {
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use nix::errno::Errno;
 
@@ -57,10 +56,7 @@ mod tests {
             );
         }
 
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-syncdir-{}-{nanos}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root("tr-syncdir");
         fs::create_dir(&path)?;
         let _guard = Guard(path.clone());
         let dir = ConfinedDir::open_root(&path, PrivacyProfile::UpstreamCompat)?;

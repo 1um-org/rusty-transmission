@@ -4,11 +4,13 @@
 
 #[path = "tamper_rehash/cases.rs"]
 mod cases;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -73,10 +75,7 @@ fn start_cfg(root: &Path, port: u16) -> TestResult<EngineConfig> {
 }
 
 async fn boot(label: &str) -> TestResult<(Dir, Engine, u16, PathBuf)> {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-tamper-{label}-{}-{stamp}", std::process::id()));
+    let root = crate::temp_root::unique_temp_root(&format!("tr-tamper-{label}"));
     let guard = Dir(root.clone());
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let cfg = start_cfg(&root, port)?;

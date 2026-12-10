@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
@@ -46,9 +46,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(label: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let name = format!("tr-session-{label}-{}-{stamp}", std::process::id());
-        let root = std::env::temp_dir().canonicalize()?.join(name);
+        let root = crate::seams::temp_root::unique_temp_root(&format!("tr-session-{label}"));
         let (config, download) = (root.join("config"), root.join("download"));
         fs::create_dir_all(&config)?;
         fs::create_dir(&download)?;

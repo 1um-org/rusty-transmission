@@ -141,10 +141,7 @@ mod tests {
     #[test]
     fn tracker_list_replace_preserves_default_trackers_for_public_only()
     -> Result<(), Box<dyn std::error::Error>> {
-        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-trk-{}-{ns}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-trk");
         let (cfg_dir, dl_dir) = (root.join("cfg"), root.join("dl"));
         std::fs::create_dir_all(&cfg_dir)?;
         std::fs::create_dir_all(&dl_dir)?;

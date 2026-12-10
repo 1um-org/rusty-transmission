@@ -166,9 +166,7 @@ pub(in crate::session::actor) mod memleak_tests {
         clock: &ManualClock,
         tag: &str,
     ) -> Result<(SessionActor, Tmp), Box<dyn std::error::Error>> {
-        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-        let base = std::env::temp_dir().canonicalize()?;
-        let root = base.join(format!("tr-ml-{tag}-{}-{ns}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root(&format!("tr-ml-{tag}"));
         let (cfg_dir, dl_dir) = (root.join("config"), root.join("downloads"));
         std::fs::create_dir_all(&cfg_dir)?;
         std::fs::create_dir_all(&dl_dir)?;

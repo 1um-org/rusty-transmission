@@ -5,6 +5,8 @@
 
 #[path = "timing_transfer_a/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 use std::time::{Duration, Instant};
 

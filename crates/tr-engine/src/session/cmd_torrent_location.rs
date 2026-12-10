@@ -182,10 +182,7 @@ mod tests {
     #[test]
     fn f11_verify_idle_location_drain_remove_and_move_verify_resume()
     -> Result<(), Box<dyn std::error::Error>> {
-        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-f11-{}-{ns}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-f11");
         let (cfg_dir, dl, dst) = (root.join("cfg"), root.join("dl"), root.join("moved"));
         for d in [&cfg_dir, &dl, &dst] {
             fs::create_dir_all(d)?;

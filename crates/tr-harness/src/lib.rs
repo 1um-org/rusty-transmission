@@ -17,6 +17,7 @@ pub mod rpc_diff;
 pub mod soak;
 pub mod swarm;
 pub mod swarm_servers;
+mod temp_root;
 pub mod udp_relay;
 
 #[cfg(test)]

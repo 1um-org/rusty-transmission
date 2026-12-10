@@ -15,6 +15,7 @@ mod rules_safety;
 #[cfg(test)]
 mod rules_tests;
 mod sbom;
+mod temp_root;
 mod tier_t3;
 mod tls_floor;
 
@@ -186,10 +187,6 @@ impl Drop for TmpDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
-}
-pub(crate) fn tmp_dir(prefix: &str) -> PathBuf {
-    let ns = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
-    std::env::temp_dir().join(format!("{prefix}-{}-{ns}", std::process::id()))
 }
 pub(crate) fn parse_cargo_artifacts(
     stdout: &str,

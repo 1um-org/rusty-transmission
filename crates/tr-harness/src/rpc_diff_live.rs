@@ -7,7 +7,6 @@ use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 use tr_codec::compat::{Style as WireStyle, convert_outgoing};
@@ -15,6 +14,7 @@ use tr_engine::EnvMode;
 
 use crate::HarnessError;
 use crate::oracle::{self, BindMount, LaunchOptions, Target};
+use crate::temp_root::unique_temp_root;
 
 use super::{Comparison, Inputs, Options, Profile, error};
 
@@ -27,13 +27,11 @@ pub(super) struct Sandbox {
 
 impl Sandbox {
     pub(super) fn create(profile: Profile, group: usize) -> Result<Self, HarnessError> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(error)?
-            .as_nanos();
-        let name = format!("tr-rpc-{profile:?}-{group}-{}-{nanos}", std::process::id())
-            .to_ascii_lowercase();
-        let path = std::env::temp_dir().canonicalize()?.join(&name);
+        let path = unique_temp_root(&format!("tr-rpc-{profile:?}-{group}").to_ascii_lowercase());
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+            .ok_or_else(|| error("sandbox path has no file name"))?;
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         if let Err(error) = docker(&["network", "create", "--internal", &name]) {
             let _ = fs::remove_dir(&path);

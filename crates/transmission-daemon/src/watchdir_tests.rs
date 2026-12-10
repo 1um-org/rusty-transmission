@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tr_codec::crypto::sha1_digest;
@@ -16,6 +16,7 @@ use crate::DaemonError;
 use crate::cli::Cli;
 use crate::run::{finish_runtime, prepare};
 use crate::signals::{SignalEvent, Signals};
+use crate::temp_root::unique_temp_root;
 use crate::watchdir::Watchdir;
 
 pub(crate) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
@@ -33,10 +34,7 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     pub(crate) fn new(label: &str) -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-watch-{label}-{}-{stamp}", std::process::id()));
+        let root = unique_temp_root(&format!("tr-watch-{label}"));
         let config = root.join("config");
         let watch = root.join("watch");
         let downloads = root.join("downloads");

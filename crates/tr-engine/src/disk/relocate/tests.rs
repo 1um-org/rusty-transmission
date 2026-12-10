@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::InfoHash;
 
@@ -19,13 +18,7 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> std::io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let tid = std::thread::current().id();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-reloc-{}-{tid:?}-{nanos}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root("tr-reloc");
         fs::create_dir(&path)?;
         for sub in ["src", "dst", "cfg"] {
             fs::create_dir(path.join(sub))?;

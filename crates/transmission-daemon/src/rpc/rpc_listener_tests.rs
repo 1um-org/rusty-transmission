@@ -1,7 +1,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tr_engine::{
@@ -11,6 +11,7 @@ use tr_engine::{
 use crate::DaemonError;
 use crate::healthcheck::check;
 use crate::rpc::{MethodCtx, RpcBind, RpcServer, server::has_capacity};
+use crate::temp_root::unique_temp_root;
 
 use super::{TestResult, settings};
 
@@ -18,14 +19,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let base = std::env::temp_dir().canonicalize()?;
-        let time = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
-        let dir = base.join(format!(
-            "tr-{}-{:x}-{:?}",
-            std::process::id(),
-            time.as_nanos(),
-            std::thread::current().id()
-        ));
+        let dir = unique_temp_root("tr");
         fs::create_dir(&dir)?;
         Ok(Self(dir))
     }

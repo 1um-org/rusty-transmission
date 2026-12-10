@@ -185,10 +185,7 @@ mod tests {
 
     #[test]
     fn f21_prevalidate_dnd_skip_relocating_skip_and_verify_on_start() -> Res {
-        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-f21-{}-{ns}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-f21");
         let (cfg_dir, dl) = (root.join("cfg"), root.join("dl"));
         fs::create_dir_all(&cfg_dir)?;
         fs::create_dir_all(&dl)?;

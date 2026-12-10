@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -192,20 +192,9 @@ pub struct TempDir(pub PathBuf);
 
 impl TempDir {
     pub fn new() -> std::io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(std::io::Error::other)?
-            .as_nanos();
-        for seq in 0..1024u32 {
-            let path = std::env::temp_dir()
-                .join(format!("tr-hardening-{}-{nanos}-{seq}", std::process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path.canonicalize()?)),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Err(std::io::ErrorKind::AlreadyExists.into())
+        let path = crate::temp_root::unique_temp_root("tr-hardening");
+        fs::create_dir(&path)?;
+        Ok(Self(path))
     }
 }
 

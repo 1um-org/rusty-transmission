@@ -3,7 +3,6 @@ use std::error::Error;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use nix::errno::Errno;
@@ -30,13 +29,7 @@ const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
 struct TempDir(PathBuf);
 impl TempDir {
     fn new(label: &str) -> io::Result<Self> {
-        let ns = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-cache-{label}-{}-{ns}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root(&format!("tr-cache-{label}"));
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

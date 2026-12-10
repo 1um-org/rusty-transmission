@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
@@ -25,6 +25,8 @@ use tr_engine::spawner::{DnsProcPool, ReactorTasks};
 
 #[path = "dht_local/privacy_tests.rs"]
 mod privacy_tests;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 type TestResult = Result<(), Box<dyn Error>>;
 const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
@@ -34,18 +36,9 @@ struct StateDirectory(PathBuf);
 
 impl StateDirectory {
     fn new() -> Result<Self, Box<dyn Error>> {
-        let base = std::env::temp_dir().canonicalize()?;
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let pid = std::process::id();
-        for attempt in 0..1024u32 {
-            let dir = base.join(format!("tr-dht-{pid}-{stamp}-{attempt}"));
-            match fs::create_dir(&dir) {
-                Ok(()) => return Ok(Self(dir)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error.into()),
-            }
-        }
-        Err(io::Error::new(io::ErrorKind::AlreadyExists, "exhausted temp dir attempts").into())
+        let dir = crate::temp_root::unique_temp_root("tr-dht");
+        fs::create_dir(&dir)?;
+        Ok(Self(dir))
     }
 }
 

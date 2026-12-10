@@ -1,13 +1,10 @@
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::*;
 
 #[test]
 fn oversized_dht_dat_is_skipped_not_fatal() -> Result<(), Box<dyn std::error::Error>> {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let path: PathBuf =
-        std::env::temp_dir().join(format!("tr-dhtp-{}-{nanos}", std::process::id()));
+    let path: PathBuf = crate::seams::temp_root::unique_temp_root("tr-dhtp");
     std::fs::create_dir(&path)?;
     std::fs::write(path.join(STATE_FILE), vec![b'x'; MAX_FILE + 1])?;
     let profile = PrivacyProfile::UpstreamCompat;

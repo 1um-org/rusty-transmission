@@ -4,7 +4,6 @@ use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::crypto::sha1_digest;
 use tr_codec::metainfo::{MakemetaInput, TorrentMetainfo, makemeta, parse_torrent};
@@ -18,6 +17,8 @@ use tr_engine::{EngineConfig, EnvMode, PrivacyProfile, StorageRoots};
 
 #[path = "verify_resume/legacy.rs"]
 mod legacy;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;
@@ -26,10 +27,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new(label: &str) -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-verify-{label}-{}-{stamp}", std::process::id()));
+        let root = crate::temp_root::unique_temp_root(&format!("tr-verify-{label}"));
         fs::create_dir(&root)?;
         Ok(Self(root))
     }

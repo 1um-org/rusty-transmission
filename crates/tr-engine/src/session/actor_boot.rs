@@ -96,7 +96,7 @@ mod blocklist_boot_tests {
     use std::fs::{self, File};
     use std::net::Ipv6Addr;
     use std::path::PathBuf;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::Duration;
 
     use tr_codec::blocklist::{Range, encode_v3};
     use tr_codec::gzip::MAX_BLOCKLIST_BODY;
@@ -121,9 +121,7 @@ mod blocklist_boot_tests {
 
     impl Fixture {
         fn new(tag: &str) -> Result<Self, Box<dyn std::error::Error>> {
-            let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-            let name = format!("tr-bl-boot-{tag}-{}-{stamp}", std::process::id());
-            let root = std::env::temp_dir().canonicalize()?.join(name);
+            let root = crate::seams::temp_root::unique_temp_root(&format!("tr-bl-boot-{tag}"));
             let (config, download) = (root.join("config"), root.join("download"));
             let blocklists = config.join("blocklists");
             fs::create_dir_all(&blocklists)?;

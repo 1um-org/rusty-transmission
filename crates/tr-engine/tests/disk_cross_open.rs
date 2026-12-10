@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use tr_engine::disk::inout::{read_at_all, write_at_all};
@@ -18,6 +18,8 @@ use tr_engine::{
 mod relocate;
 #[path = "disk_cross_open/settings.rs"]
 mod settings;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 type TestResult = Result<(), Box<dyn Error>>;
 const STRICT: PrivacyProfile = PrivacyProfile::VpnStrict;
@@ -35,27 +37,13 @@ impl TempDir {
     }
 
     fn new_in(base: &Path, label: &str) -> io::Result<Self> {
-        let base = base.canonicalize()?;
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?;
-        for seq in 0..1024u128 {
-            let name = format!(
-                "tr-disk-cross-{label}-{}-{}",
-                std::process::id(),
-                stamp.as_nanos().saturating_add(seq)
-            );
-            let path = base.join(name);
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(err) if err.kind() == ErrorKind::AlreadyExists && seq + 1 < 1024 => continue,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(io::Error::new(
-            ErrorKind::AlreadyExists,
-            "temp dir exhausted",
-        ))
+        let unique = crate::temp_root::unique_temp_root(&format!("tr-disk-cross-{label}"));
+        let name = unique
+            .file_name()
+            .ok_or_else(|| io::Error::other("temp name has no file name"))?;
+        let path = base.canonicalize()?.join(name);
+        fs::create_dir(&path)?;
+        Ok(Self(path))
     }
 
     fn path(&self) -> &Path {

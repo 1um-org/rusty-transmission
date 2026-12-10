@@ -3,7 +3,6 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use serde_json::{Map, Value, json};
 use tr_codec::crypto::ssha1;
@@ -19,6 +18,7 @@ use crate::entrypoint::{
     command_args, ensure_download_dirs, is_unauthenticated_wildcard, prepare_config, validate_ids,
 };
 use crate::rpc::RpcBind;
+use crate::temp_root::unique_temp_root;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -26,13 +26,7 @@ struct ConfigDir(PathBuf);
 
 impl ConfigDir {
     fn new(label: &str) -> io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-entry-{}-{label}-{nanos}", std::process::id()));
+        let path = unique_temp_root(&format!("tr-entry-{label}"));
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

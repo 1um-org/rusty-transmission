@@ -4,6 +4,8 @@
 
 #[path = "hardening_chaos/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -15,11 +17,9 @@ use tr_codec::bitfield::Bitfield;
 use tr_codec::json::Value;
 use tr_codec::resume::{self, ResumeData};
 use tr_codec::{InfoHash, Style};
-use tr_engine::session::init::StartupState;
-use tr_engine::torrent::TorrentState;
 use tr_engine::{
     Engine, EngineHandle, EngineSeams, EnvMode, TorrentAction, TorrentGetFormat, TorrentGetIds,
-    TorrentGetReq, acquire_config_lock,
+    TorrentGetReq, acquire_config_lock, session::init::StartupState, torrent::TorrentState,
 };
 
 const PIECE: u32 = 32 * 1024;

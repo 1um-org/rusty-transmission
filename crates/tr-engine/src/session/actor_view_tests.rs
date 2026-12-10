@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tr_codec::json::Value;
@@ -67,21 +66,8 @@ fn meta(tag: u8, sizes: &[u64], piece_size: u32) -> TorrentMetainfo {
 }
 
 fn actor(clock: &ManualClock) -> TestResult<(SessionActor, Dir)> {
-    let base = std::env::temp_dir().canonicalize()?;
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let tid = std::thread::current().id();
-    let mut seq = 0u64;
-    let root = loop {
-        let p = base.join(format!(
-            "tr-view-{}-{stamp}-{tid:?}-{seq}",
-            std::process::id()
-        ));
-        match fs::create_dir(&p) {
-            Ok(()) => break p,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
-            Err(e) => return Err(e.into()),
-        }
-    };
+    let root = crate::seams::temp_root::unique_temp_root("tr-view");
+    fs::create_dir(&root)?;
     let (config_dir, downloads) = (root.join("config"), root.join("downloads"));
     fs::create_dir_all(&config_dir)?;
     fs::create_dir_all(&downloads)?;

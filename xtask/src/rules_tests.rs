@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{TmpDir, check, lexer, rules_dag as dag, rules_lines as lines, rules_safety as safety};
 
@@ -36,10 +35,7 @@ fn tbl(f: fn(&str, &str) -> Result<(), String>, rows: &str) {
 }
 
 fn ws(tag: &str) -> Result<TmpDir, String> {
-    let ns = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let dir = std::env::temp_dir().join(format!("xtask_rt_{}_{ns}_{tag}", std::process::id()));
+    let dir = crate::temp_root::unique_temp_root(&format!("xtask_rt_{tag}"));
     let _ = fs::remove_dir_all(&dir);
     let tmp = TmpDir(dir);
     let files = "Cargo.toml|[workspace]\n~xtask/Cargo.toml|[package]\nname=\"a\"\n~\

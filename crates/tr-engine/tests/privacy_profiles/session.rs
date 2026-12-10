@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use nix::fcntl::OFlag;
 use tr_codec::{InfoHash, json::Value};
@@ -29,10 +29,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(label: &str) -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-privacy-{label}-{}-{stamp}", std::process::id()));
+        let root = crate::temp_root::unique_temp_root(&format!("tr-privacy-{label}"));
         let config = root.join("config");
         let download = root.join("download");
         fs::create_dir_all(&config)?;

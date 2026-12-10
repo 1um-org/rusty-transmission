@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 use std::error::Error;
 use std::fs;
 use std::future::{Future, poll_fn};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{SyncSender, sync_channel};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tokio::runtime::Builder;
 use tokio::sync::oneshot;
@@ -26,10 +28,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-shutdown-{}-{stamp}", std::process::id()));
+        let root = crate::temp_root::unique_temp_root("tr-shutdown");
         fs::create_dir(&root)?;
         Ok(Self(root))
     }

@@ -3,6 +3,8 @@
 
 #[path = "timing_transfer_a/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -11,11 +13,9 @@ use common::{Env, TestResult, add, field, obj, path_value, pattern, shutdown, wa
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout};
-use tr_codec::json::Value;
-use tr_codec::metainfo::parse_torrent;
 use tr_codec::wire::bt_msg::{BtMsg, decode_frame, encode};
 use tr_codec::wire::handshake_frame::{BtHandshakeFlags, encode_bt_handshake};
-use tr_codec::{InfoHash, PeerId};
+use tr_codec::{InfoHash, PeerId, json::Value, metainfo::parse_torrent};
 use tr_engine::{Engine, EngineHandle, TorrentGetFormat, TorrentGetIds, TorrentGetReq};
 
 /// `(piece, offset, length)` of one request frame.

@@ -16,6 +16,8 @@ mod open_files;
 mod queue;
 #[path = "hardening_scale/resume.rs"]
 mod resume;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 #[path = "hardening_scale/tib_refill.rs"]
 mod tib_refill;
 #[path = "hardening_scale/tib_view.rs"]

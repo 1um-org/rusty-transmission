@@ -29,6 +29,8 @@ use tr_engine::{EngineError, EnvMode, PrivacyProfile};
 
 #[path = "privacy_profiles/session.rs"]
 mod session;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const COMPAT: PrivacyProfile = PrivacyProfile::UpstreamCompat;

@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use rustls::ServerConfig;
 use rustls_pki_types::pem::PemObject;
@@ -60,10 +59,7 @@ impl Drop for Bundle {
 
 #[tokio::test(flavor = "current_thread")]
 async fn https_announce_uses_ca_bundle_and_omits_strict_ip_parameters() -> TestResult {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let bundle = Bundle(
-        std::env::temp_dir().join(format!("tr-tracker-ca-{}-{stamp}.pem", std::process::id())),
-    );
+    let bundle = Bundle(crate::temp_root::unique_temp_root("tr-tracker-ca").with_extension("pem"));
     fs::write(&bundle.0, CA_PEM)?;
     let env = EnvMode::Fixed([("CURL_CA_BUNDLE".into(), bundle.0.clone().into_os_string())].into());
     let tls = SharedTlsConfig::from_env(&env)?;

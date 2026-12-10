@@ -242,7 +242,7 @@ pub(super) fn seed_fuzz_corpus(root: &Path, target: &str, corpus: &Path) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TmpDir, tmp_dir};
+    use crate::{TmpDir, temp_root::unique_temp_root};
 
     #[test]
     fn bench_cfg_logging_clamping_and_fuzz_seeds() -> Result<(), String> {
@@ -279,7 +279,7 @@ mod tests {
             parse_fuzz_manifest_bins("[[bin]]\nname = \"a\"\n[[bin]]\nname = \"a\"\n").is_err()
         );
 
-        let tmp = TmpDir(tmp_dir("xtask-t3-seed"));
+        let tmp = TmpDir(unique_temp_root("xtask-t3-seed"));
         for target in crate::tier_t3::TARGETS.split('|') {
             let dst = tmp.0.join(target);
             fs::create_dir_all(&dst).map_err(|e| format!("{e}"))?;

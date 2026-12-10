@@ -254,7 +254,6 @@ pub(crate) mod test_support {
     use std::error::Error;
     use std::ffi::OsString;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use crate::seams::EnvMode;
 
@@ -288,9 +287,9 @@ pDa\n-----END PRIVATE KEY-----\n";
     }
 
     pub(crate) fn tmp_ca(tag: &str) -> Result<TempCa, Box<dyn Error>> {
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let file = format!("tr-{tag}-{}-{ns}.pem", std::process::id());
-        Ok(TempCa(std::env::temp_dir().join(file)))
+        Ok(TempCa(
+            crate::seams::temp_root::unique_temp_root(&format!("tr-{tag}")).with_extension("pem"),
+        ))
     }
 
     pub(crate) fn env_cert(val: OsString) -> EnvMode {

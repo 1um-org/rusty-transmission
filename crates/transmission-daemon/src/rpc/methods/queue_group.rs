@@ -43,11 +43,7 @@ pub(super) async fn set(ctx: &MethodCtx, args: Args) -> Result<Value, RpcError> 
 mod tests {
     use std::error::Error;
     use std::time::Duration;
-    use std::{
-        fs, io,
-        path::PathBuf,
-        time::{SystemTime, UNIX_EPOCH},
-    };
+    use std::{fs, path::PathBuf};
 
     use serde_json::json;
     use tr_codec::rpc_types::{RpcErrorCode, RpcMethod};
@@ -58,6 +54,7 @@ mod tests {
     };
 
     use crate::rpc::methods::{MethodCtx, dispatch};
+    use crate::temp_root::unique_temp_root;
 
     type TestResult = Result<(), Box<dyn Error>>;
 
@@ -70,17 +67,8 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn group_and_torrent_set_return_invalid_params_on_caps() -> TestResult {
-        let base = std::env::temp_dir().canonicalize()?;
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let mut n = 0u64;
-        let root = loop {
-            let p = base.join(format!("tr-grp-rpc-{}-{stamp}-{n}", std::process::id()));
-            match fs::create_dir(&p) {
-                Ok(()) => break p,
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
-                Err(e) => return Err(e.into()),
-            }
-        };
+        let root = unique_temp_root("tr-grp-rpc");
+        fs::create_dir(&root)?;
         let _guard = Dir(root.clone());
         let (cfg_dir, dl_dir) = (root.join("cfg"), root.join("dl"));
         fs::create_dir(&cfg_dir)?;

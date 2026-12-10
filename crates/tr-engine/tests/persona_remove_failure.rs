@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 //! A failed `torrent-remove` keeps the torrent, so it must keep announcing.
 
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 use std::error::Error;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -61,9 +63,7 @@ async fn failed_remove_keeps_tracker_alive() -> TestResult {
             let _ = stream.write_all(REPLY).await;
         }
     };
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let name = format!("tr-persona-rmfail-{}-{stamp}", std::process::id());
-    let root = std::env::temp_dir().canonicalize()?.join(name);
+    let root = crate::temp_root::unique_temp_root("tr-persona-rmfail");
     let (config, download) = (root.join("config"), root.join("download"));
     fs::create_dir_all(&config)?;
     fs::create_dir(&download)?;

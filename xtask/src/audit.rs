@@ -1,12 +1,12 @@
 use crate::sbom::se;
-use crate::{TmpDir, tmp_dir};
+use crate::{TmpDir, temp_root::unique_temp_root};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{fs, process::Command};
 const ALLOW: &str = "adler2|base64|bytes|crypto-bigint|http|http-body-util|httparse|hyper|hyper-util|log|memoffset|miniz_oxide|nix|rustls|rustls-graviola|rustls-pki-types|rustls-webpki|serde|serde_json|sha1|sha2|subtle|thiserror|tokio|tokio-rustls|tr-codec|tr-engine|tr-harness|transmission-daemon";
 fn mktmp() -> Result<TmpDir, String> {
-    let p = tmp_dir("xa");
+    let p = unique_temp_root("xa");
     fs::create_dir(&p).map(|()| TmpDir(p)).map_err(se)
 }
 fn unq(s: &str) -> &str {

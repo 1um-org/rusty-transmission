@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tr_codec::crypto::sha1_digest;
 use tr_codec::json::{Value, parse};
@@ -23,9 +23,7 @@ pub struct Env {
 
 impl Env {
     pub fn new(label: &str) -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let name = format!("tr-timing-{label}-{}-{stamp}", std::process::id());
-        let root = std::env::temp_dir().canonicalize()?.join(name);
+        let root = crate::temp_root::unique_temp_root(&format!("tr-timing-{label}"));
         let (config, download) = (root.join("config"), root.join("download"));
         fs::create_dir_all(&config)?;
         fs::create_dir(&download)?;

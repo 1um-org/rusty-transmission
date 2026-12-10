@@ -176,7 +176,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::{MetadataExt as _, symlink};
     use std::path::PathBuf;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::Duration;
 
     use tr_engine::disk::lock::write_settings_atomic_with_ebusy_sim;
     use tr_engine::{EngineError, PrivacyProfile, SettingsRecovery};
@@ -188,14 +188,7 @@ mod tests {
 
     impl TempDir {
         pub(super) fn new(label: &str) -> Result<Self, HarnessError> {
-            let stamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(failure)?;
-            let path = std::env::temp_dir().canonicalize()?.join(format!(
-                "tr-disk-{label}-{}-{}",
-                std::process::id(),
-                stamp.as_nanos()
-            ));
+            let path = crate::temp_root::unique_temp_root(&format!("tr-disk-{label}"));
             fs::create_dir(&path)?;
             Ok(Self(path))
         }

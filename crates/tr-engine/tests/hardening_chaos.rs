@@ -3,6 +3,8 @@
 
 #[path = "hardening_chaos/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 #[path = "hardening_chaos/boot.rs"]
 mod boot;

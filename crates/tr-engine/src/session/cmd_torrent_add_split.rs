@@ -101,12 +101,7 @@ mod tests {
     #[test]
     fn write_state_nosync_persists_valid_torrent_and_reloads()
     -> Result<(), Box<dyn std::error::Error>> {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-add-persist-{}-{nanos}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-add-persist");
         std::fs::create_dir(&root)?;
         let res = (|| -> Result<(), Box<dyn std::error::Error>> {
             let dir = ConfinedDir::open_root(&root, PrivacyProfile::UpstreamCompat)?;
@@ -140,12 +135,7 @@ mod tests {
     #[test]
     fn sync_files_and_dir_partial_failure_does_not_block_valid_files_or_dir_sync()
     -> Result<(), Box<dyn std::error::Error>> {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-sync-partial-{}-{nanos}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-sync-partial");
         std::fs::create_dir(&root)?;
         let res = (|| -> Result<(), Box<dyn std::error::Error>> {
             let dir = ConfinedDir::open_root(&root, PrivacyProfile::UpstreamCompat)?;
@@ -211,10 +201,7 @@ mod tests {
         use std::fs;
         use tr_codec::resume::{ResumeData, encode, legacy_resume_filename};
         use tr_codec::{InfoHash, Style, crypto::sha1_digest};
-        let ns = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-boot-misc-{}-{ns}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-boot-misc");
         let (tdir, rdir, dl) = (
             root.join("cfg/torrents"),
             root.join("cfg/resume"),

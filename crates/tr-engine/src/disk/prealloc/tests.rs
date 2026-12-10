@@ -1,7 +1,6 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{Preallocation, ZERO_CHUNK, extend_with_zeroes};
 
@@ -11,14 +10,7 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> std::io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let tid = std::thread::current().id();
-        let path = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-prealloc-{}-{tid:?}-{nanos}",
-            std::process::id()
-        ));
+        let path = crate::seams::temp_root::unique_temp_root("tr-prealloc");
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

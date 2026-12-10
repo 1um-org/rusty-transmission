@@ -18,6 +18,8 @@ use tr_engine::net::ssrf::SsrfPolicy;
 use tr_engine::seams::{EnvMode, PrivacyProfile};
 use tr_engine::spawner::DnsProcPool;
 
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 #[path = "tracker_local/tls_tests.rs"]
 mod tls_tests;
 #[path = "tracker_local/udp_tests.rs"]

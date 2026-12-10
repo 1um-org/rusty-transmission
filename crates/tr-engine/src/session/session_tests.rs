@@ -6,7 +6,6 @@ use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::task::{Context, Poll, Waker};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::json::Value;
 use tr_codec::metainfo::{MakemetaInput, makemeta};
@@ -36,10 +35,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-w5-{}-{stamp}", std::process::id()));
+        let root = crate::seams::temp_root::unique_temp_root("tr-w5");
         let config = root.join("config");
         let downloads = root.join("downloads");
         fs::create_dir_all(&config)?;

@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::{IDLE_EVICT, LayoutCache, MAX_OPEN_FILES, OpenFileRequest, OpenFiles};
@@ -10,16 +9,11 @@ use crate::seams::PrivacyProfile;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 struct Temp(PathBuf);
 
 impl Temp {
     fn new() -> std::io::Result<Self> {
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-openfiles-{}-{n}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root("tr-openfiles");
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

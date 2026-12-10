@@ -157,7 +157,6 @@ mod tests {
     use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use nix::errno::Errno;
 
@@ -176,12 +175,7 @@ mod tests {
     #[test]
     fn exdev_syncs_prefix_before_tail_and_rolls_back_on_error()
     -> Result<(), Box<dyn std::error::Error>> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let base = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-mixed-sync-{}-{nanos}", std::process::id()));
+        let base = crate::seams::temp_root::unique_temp_root("tr-mixed-sync");
         let (src, dst, cfg) = (base.join("src"), base.join("dst"), base.join("cfg"));
         fs::create_dir(&base)?;
         let _guard = TempDir(base);

@@ -4,7 +4,7 @@
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -30,10 +30,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-tib-refill-{}-{stamp}", std::process::id()));
+        let root = crate::temp_root::unique_temp_root("tr-tib-refill");
         fs::create_dir_all(root.join("config"))?;
         fs::create_dir(root.join("download"))?;
         Ok(Self(root))

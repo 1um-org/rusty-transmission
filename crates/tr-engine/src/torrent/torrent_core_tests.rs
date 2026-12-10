@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::InfoHash;
 use tr_codec::crypto::sha1_digest;
@@ -29,10 +28,7 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 pub struct TempDir(pub PathBuf);
 impl TempDir {
     pub fn new(label: &str) -> Result<Self, Box<dyn Error>> {
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-w2b4-{label}-{}-{ns}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root(&format!("tr-w2b4-{label}"));
         fs::create_dir_all(&path)?;
         Ok(Self(path))
     }

@@ -1,6 +1,5 @@
+use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
-use std::{fs, io};
 
 use tr_codec::InfoHash;
 use tr_codec::crypto::sha1_digest;
@@ -77,18 +76,8 @@ pub struct TempFixture(pub PathBuf);
 
 impl TempFixture {
     pub fn new(label: &str) -> TestResult<Self> {
-        let base = std::env::temp_dir().canonicalize()?;
-        let ns = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let pid = std::process::id();
-        let mut n = 0u64;
-        let root = loop {
-            let p = base.join(format!("tr-ml-{label}-{pid}-{ns}-{n}"));
-            match fs::create_dir(&p) {
-                Ok(()) => break p,
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
-                Err(e) => return Err(e.into()),
-            }
-        };
+        let root = crate::temp_root::unique_temp_root(&format!("tr-ml-{label}"));
+        fs::create_dir(&root)?;
         fs::create_dir(root.join("cfg"))?;
         fs::create_dir(root.join("dl"))?;
         Ok(Self(root))

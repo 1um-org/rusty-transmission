@@ -40,6 +40,8 @@ mod memleak_magnet;
 mod peer_uploads;
 #[path = "hardening_adversarial/strikes.rs"]
 mod strikes;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 #[path = "hardening_adversarial/upload_credit.rs"]
 mod upload_credit;
 #[path = "hardening_adversarial/utp_isolation.rs"]

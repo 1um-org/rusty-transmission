@@ -162,7 +162,6 @@ pub(super) fn recover_settings_backup(
 mod tests {
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::is_staged_temp;
     use crate::disk::ConfinedDir;
@@ -178,14 +177,7 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new(label: &str) -> std::io::Result<Self> {
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            let tid = std::thread::current().id();
-            let path = std::env::temp_dir().canonicalize()?.join(format!(
-                "tr-lock-{label}-{}-{tid:?}-{nanos}",
-                std::process::id()
-            ));
+            let path = crate::seams::temp_root::unique_temp_root(&format!("tr-lock-{label}"));
             fs::create_dir(&path)?;
             Ok(Self(path))
         }

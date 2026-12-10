@@ -3,7 +3,6 @@
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tr_codec::InfoHash;
 use tr_codec::crypto::sha1_digest;
@@ -22,9 +21,7 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new(label: &str) -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let name = format!("tr-chaos-{label}-{}-{stamp}", std::process::id());
-        let root = std::env::temp_dir().canonicalize()?.join(name);
+        let root = crate::temp_root::unique_temp_root(&format!("tr-chaos-{label}"));
         let (config, download) = (root.join("config"), root.join("download"));
         fs::create_dir_all(&config)?;
         fs::create_dir(&download)?;

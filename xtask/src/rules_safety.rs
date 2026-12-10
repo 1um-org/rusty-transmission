@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::lexer::{self, Tok};
 
-const ENG_T: &str = "log.rs|seams/mod.rs|disk/open_files.rs|net/tls.rs";
+const ENG_T: &str = "log.rs|seams/mod.rs|disk/open_files.rs|net/tls.rs|seams/temp_root.rs";
 const ENG_M: &str = "disk/lock.rs|disk/relocate.rs|spawner.rs";
 const DMN_P: &str = "main.rs|cli.rs|entrypoint.rs|healthcheck.rs";
 const STUBS: &str = concat!("phase-a|TO", "DO|FIX", "ME|todo", "!(|unimplemented", "!(");
@@ -171,7 +171,8 @@ fn is_allowed(lint: &str, rel: &str) -> bool {
         | "unreachable" | "todo" | "unimplemented" | "indexing_slicing" => false,
         "disallowed_types" => {
             h || has(eng, ENG_T)
-                || has(dmn, "rpc/gate.rs")
+                || has(dmn, "rpc/gate.rs|temp_root.rs")
+                || rel == "xtask/src/temp_root.rs"
                 || (rel.starts_with(eng) && rel.ends_with("_tests.rs"))
                 || rel
                     .strip_prefix("crates/tr-engine/tests/")
@@ -239,6 +240,8 @@ mod tests {
         assert!(c("xtask/src/main.rs", "#![allow(clippy::print_stdout)]").is_ok());
         assert!(c("crates/tr-engine/src/log.rs", dt).is_ok());
         assert!(c("crates/tr-engine/src/x.rs", dt).is_err());
+        assert!(c("crates/transmission-daemon/src/temp_root.rs", dt).is_ok());
+        assert!(c("xtask/src/temp_root.rs", dt).is_ok() && c("xtask/src/x.rs", dt).is_err());
         assert!(c("a.rs", "#[allow(clippy::print_literal)]").is_err());
         assert!(c("a.rs", "#[allow(clippy::restriction)]").is_err());
         assert!(c("a.rs", "#[allow(clippy::style)]").is_err());

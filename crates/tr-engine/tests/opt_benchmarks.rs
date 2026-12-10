@@ -2,6 +2,8 @@
 
 #[path = "hardening_chaos/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 #[path = "opt_benchmarks/codec_view.rs"]
 mod codec_view;

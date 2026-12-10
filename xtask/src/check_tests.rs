@@ -18,7 +18,7 @@ const LIB_OK: &str = "#![forbid(unsafe_code)]\n\n#[test]\nfn ok() {}\n";
 const DAG_REL: &str = "rewrite-plan/05-waves/task-dag.json";
 
 fn mk_tmp(tag: &str) -> Result<TmpDir, String> {
-    let dir = crate::tmp_dir(&format!("xtask_chk_{tag}"));
+    let dir = crate::temp_root::unique_temp_root(&format!("xtask_chk_{tag}"));
     fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
     Ok(TmpDir(dir))
 }

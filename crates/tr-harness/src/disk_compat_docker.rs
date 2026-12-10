@@ -6,7 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use http::{Request, StatusCode};
@@ -18,6 +18,7 @@ use tr_engine::EnvMode;
 
 use crate::HarnessError;
 use crate::oracle::{self, BindMount, LaunchOptions, Target};
+use crate::temp_root::unique_temp_root;
 
 use super::{ensure, failure};
 
@@ -35,15 +36,11 @@ impl Sandbox {
         job: &str,
         platforms: &super::platform::Platforms,
     ) -> Result<Self, HarnessError> {
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(failure)?;
-        let network = format!(
-            "tr-disk-{profile}-{job}-{}-{}",
-            std::process::id(),
-            time.as_nanos()
-        );
-        let root = std::env::temp_dir().canonicalize()?.join(&network);
+        let root = unique_temp_root(&format!("tr-disk-{profile}-{job}"));
+        let network = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .ok_or_else(|| failure("sandbox path has no file name"))?;
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         if let Err(error) = docker(&["network", "create", "--internal", &network]) {
             let _ = fs::remove_dir(&root);

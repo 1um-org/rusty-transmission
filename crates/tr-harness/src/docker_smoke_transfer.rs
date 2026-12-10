@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -162,13 +162,7 @@ fn payload_len() -> u64 {
 }
 
 pub(super) fn selftest() -> Result<()> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-smoke-{}-{stamp:x}", std::process::id()));
+    let root = crate::temp_root::unique_temp_root("tr-smoke");
     fs::create_dir(&root)?;
     let output = tokio::runtime::Builder::new_current_thread()
         .enable_all()

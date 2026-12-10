@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -68,12 +68,7 @@ impl Fixture {
             "{{.Os}}/{{.Architecture}}",
             &product_image(),
         ])?;
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let name = fixture_name(std::process::id(), slot, nonce);
-        let temp = std::env::temp_dir().join(&name);
+        let (name, temp) = fixture_root(slot)?;
         std::fs::create_dir(&temp)?;
         Ok(Self {
             name,
@@ -253,20 +248,28 @@ pub(crate) fn ready(id: &str, duration: Duration) -> Result<()> {
     })
 }
 
-fn fixture_name(pid: u32, slot: u8, nonce: u128) -> String {
-    format!("tr-{pid}-s{slot}-{nonce:x}")
+/// Unique temp path for one fixture; its file name doubles as the Docker name.
+fn fixture_root(slot: u8) -> Result<(String, PathBuf)> {
+    let temp = crate::temp_root::unique_temp_root(&format!("tr-s{slot}"));
+    let name = temp
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| fail("fixture path has no file name"))?;
+    Ok((name, temp))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn fixture_names_separate_parallel_slots_at_same_nonce() {
-        let [s0, s1, s2] =
-            [0u8, 1, 2].map(|slot| super::fixture_name(42_424, slot, 0x18e0_1234_5678));
-        assert!(s0 != s1 && s1 != s2 && s0 != s2);
-        for name in [&s0, &s1, &s2] {
+    fn fixture_names_separate_parallel_slots_and_repeats() -> super::Result<()> {
+        let names = [0u8, 1, 2, 0].map(|slot| super::fixture_root(slot).map(|(name, _)| name));
+        let [s0, s1, s2, again] = names;
+        let (s0, s1, s2, again) = (s0?, s1?, s2?, again?);
+        assert!(s0 != s1 && s1 != s2 && s0 != s2 && s0 != again);
+        for name in [&s0, &s1, &s2, &again] {
             let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
             assert!(name.len() + "-net-phys".len() <= 63 && name.bytes().all(valid));
         }
+        Ok(())
     }
 }

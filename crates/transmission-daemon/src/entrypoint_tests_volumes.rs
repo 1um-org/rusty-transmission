@@ -4,7 +4,6 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 use serde_json::json;
 use tr_engine::{EnvMode, RngMode};
@@ -12,6 +11,7 @@ use tr_engine::{EnvMode, RngMode};
 use crate::DaemonError;
 use crate::cli::Cli;
 use crate::entrypoint::{check_writable, prepare_config, used_volumes};
+use crate::temp_root::unique_temp_root;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -19,13 +19,7 @@ struct ConfigDir(PathBuf);
 
 impl ConfigDir {
     fn new(label: &str) -> io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let path = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-volume-{}-{label}-{nanos}", std::process::id()));
+        let path = unique_temp_root(&format!("tr-volume-{label}"));
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

@@ -1,6 +1,6 @@
 use std::fs;
 use std::net::TcpListener;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tokio::time::{sleep, timeout};
 use tr_codec::InfoHash;
@@ -58,10 +58,7 @@ async fn wait_u64(h: &EngineHandle, field: &str, want: u64) -> TestResult {
 
 #[tokio::test(flavor = "current_thread")]
 async fn live_engine_piece_selection_and_dnd_endgame_at_ten_tib() -> TestResult {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let root = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("tr-tib-wl-{}-{stamp}", std::process::id()));
+    let root = crate::temp_root::unique_temp_root("tr-tib-wl");
     let _guard = Dir(root.clone());
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let cfg = live_cfg(&root, port)?;

@@ -68,7 +68,6 @@ mod tests {
     use std::error::Error;
     use std::fs;
     use std::path::{Path, PathBuf};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use tr_codec::InfoHash;
     use tr_codec::json::Value;
@@ -92,11 +91,7 @@ mod tests {
     type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
     fn temp_root(tag: &str) -> TestResult<Dir> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir().canonicalize()?.join(format!(
-            "tr-init-layout-{tag}-{}-{stamp}",
-            std::process::id()
-        ));
+        let root = crate::seams::temp_root::unique_temp_root(&format!("tr-init-layout-{tag}"));
         fs::create_dir_all(&root)?;
         Ok(Dir(root))
     }

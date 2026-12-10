@@ -3,6 +3,8 @@
 
 #[path = "timing_transfer_a/common.rs"]
 mod common;
+#[path = "../src/seams/temp_root.rs"]
+mod temp_root;
 
 #[path = "timing_transfer_b/seed.rs"]
 mod seed;

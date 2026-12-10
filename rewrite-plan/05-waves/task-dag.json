@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 731,
-    "loc_budget": 120459,
+    "rs_files": 735,
+    "loc_budget": 120547,
     "non_rust_files": 34,
     "cards": 65
   },
@@ -54,6 +54,10 @@
         {
           "path": "xtask/src/check_suites.rs",
           "loc": 215
+        },
+        {
+          "path": "xtask/src/temp_root.rs",
+          "loc": 22
         }
       ],
       "owns_non_rust": [
@@ -1022,6 +1026,10 @@
         {
           "path": "crates/tr-engine/src/stats/telemetry_tests.rs",
           "loc": 159
+        },
+        {
+          "path": "crates/tr-engine/src/seams/temp_root.rs",
+          "loc": 22
         }
       ],
       "owns_non_rust": [
@@ -3320,6 +3328,10 @@
         {
           "path": "crates/transmission-daemon/src/cli_tests_probe.rs",
           "loc": 39
+        },
+        {
+          "path": "crates/transmission-daemon/src/temp_root.rs",
+          "loc": 22
         }
       ],
       "owns_non_rust": [
@@ -3899,6 +3911,10 @@
         {
           "path": "crates/tr-harness/src/udp_relay_tests.rs",
           "loc": 150
+        },
+        {
+          "path": "crates/tr-harness/src/temp_root.rs",
+          "loc": 22
         }
       ],
       "owns_non_rust": [

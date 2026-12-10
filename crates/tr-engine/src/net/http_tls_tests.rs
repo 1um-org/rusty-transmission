@@ -3,7 +3,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use http::HeaderMap;
 use http::header::{AUTHORIZATION, REFERER};
@@ -42,8 +42,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new(tag: &str) -> Result<Self, Box<dyn Error>> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let path = std::env::temp_dir().join(format!("{tag}-{}-{stamp}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root(tag);
         fs::create_dir(&path)?;
         Ok(Self(path))
     }

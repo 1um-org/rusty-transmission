@@ -1,7 +1,7 @@
 use std::fs;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -19,10 +19,7 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> TestResult<Self> {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let root = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("tr-hardening-rst-{}-{stamp}", std::process::id()));
+        let root = crate::temp_root::unique_temp_root("tr-hardening-rst");
         fs::create_dir_all(root.join("download"))?;
         fs::create_dir_all(root.join("config"))?;
         Ok(Self(root))

@@ -6,7 +6,7 @@ use std::{env, fs};
 use serde_json::Value;
 
 use crate::sbom::{self, DOC_DIR, dk, image_arch_and_debs, run_spec, se, sha256_hex};
-use crate::{TmpDir, tmp_dir};
+use crate::{TmpDir, temp_root::unique_temp_root};
 
 const MAX_BIN_BYTES: u64 = 9_961_472;
 const MAX_IMAGE_BYTES: u64 = 96 * 1024 * 1024;
@@ -37,7 +37,7 @@ pub fn run(root: &Path, tag_opt: Option<&str>) -> Result<(), String> {
     let b =
         format!("build|{plat}|--target|runtime-base|-f|docker/daemon/Dockerfile|{ba}|-t|{base}|.");
     dk(root, &b)?;
-    let tmp = TmpDir(tmp_dir("xtask-img"));
+    let tmp = TmpDir(unique_temp_root("xtask-img"));
     fs::create_dir_all(&tmp.0).map_err(se)?;
     let bin = tmp.0.join("transmission-daemon");
     let cid = dk(root, &format!("create|{plat}|{base}"))?;

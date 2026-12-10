@@ -1,7 +1,7 @@
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tokio::sync::mpsc;
 use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcReply};
@@ -38,12 +38,7 @@ struct TestDir(PathBuf);
 
 impl TestDir {
     fn new(tag: &str) -> io::Result<Self> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("tr-dht-{tag}-{}-{nanos}", std::process::id()));
+        let path = crate::seams::temp_root::unique_temp_root(&format!("tr-dht-{tag}"));
         std::fs::create_dir(&path)?;
         Ok(Self(path))
     }
