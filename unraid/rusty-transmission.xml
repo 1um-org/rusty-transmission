@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/1um-org/rusty-transmission/issues</Support>
   <Project>https://github.com/1um-org/rusty-transmission</Project>
-  <Overview>Transmission BitTorrent daemon (pure-Rust rewrite) that runs only inside the rusty-vpn-sidecar network: all peer traffic goes through PIA WireGuard with a kill switch, and the PIA forwarded port is picked up from /run/vpn/forwarded_port (checked every 30 s).&#xD;
+  <Overview>Transmission BitTorrent daemon (pure-Rust rewrite) that runs only inside the rusty-vpn-sidecar network: all peer traffic goes through PIA WireGuard with a kill switch, and the PIA forwarded port is picked up from /run/vpn/forwarded_port (checked every 30 s). /run/vpn is the Docker named volume rusty-vpn-run that the sidecar writes; it is mounted read-only here through Extra Parameters, so there is no host folder to map or fix.&#xD;
 &#xD;
 Install rusty-vpn-sidecar first and keep its container name. The RPC port 9091 is published by the sidecar, not here. There is no built-in web page: connect a Transmission remote client to http://[server]:9091/transmission/rpc with the username and password set below.&#xD;
 &#xD;
@@ -22,7 +22,7 @@ If it crashes or misbehaves: read its log before restarting it, and see "Debuggi
   <WebUI/>
   <TemplateURL/>
   <Icon/>
-  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp</ExtraParams>
+  <ExtraParams>--user=99:100 --cap-drop=ALL --read-only --security-opt=no-new-privileges:true --tmpfs=/tmp --mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
@@ -32,7 +32,6 @@ If it crashes or misbehaves: read its log before restarting it, and see "Debuggi
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/rusty-transmission" Mode="rw" Description="Settings, resume data and the RPC password hash. Must be writable by 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/rusty-transmission</Config>
   <Config Name="Downloads" Target="/downloads" Default="/mnt/user/data/torrents" Mode="rw" Description="Downloads land in complete/ and incomplete/ here. Pick a folder inside the share Plex already reads (for example /mnt/user/data/plex/Downloads) so Plex sees finished files. Must be writable by 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data/torrents</Config>
   <Config Name="Watch" Target="/watch" Default="/mnt/user/appdata/rusty-transmission/watch" Mode="rw" Description=".torrent files dropped here are added automatically. Must be writable by 99:100." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/rusty-transmission/watch</Config>
-  <Config Name="VPN run folder" Target="/run/vpn" Default="/mnt/user/appdata/rusty-vpn-sidecar/run" Mode="ro" Description="Same host folder as the sidecar's /run/vpn; holds forwarded_port. Read-only here." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/rusty-vpn-sidecar/run</Config>
   <Config Name="RPC username" Target="TRANSMISSION_RPC_USERNAME" Default="" Mode="" Description="Username for remote clients. Required: RPC listens on the LAN." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="RPC password" Target="TRANSMISSION_RPC_PASSWORD" Default="" Mode="" Description="Password for remote clients. Required. Stored salted in settings.json." Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Privacy profile" Target="TR_PRIVACY_PROFILE" Default="vpn-strict" Mode="" Description="vpn-strict: no DHT, LPD, UPnP/NAT-PMP or blocklist fetches; downloads stay under /downloads. Do not change." Type="Variable" Display="advanced" Required="true" Mask="false">vpn-strict</Config>

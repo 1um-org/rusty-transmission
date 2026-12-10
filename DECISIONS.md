@@ -78,3 +78,14 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - The gate is local-only: `cargo fmt --all -- --check`, `cargo xtask check`, `cargo xtask check-dag`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --locked`.
 - The non-Rust allowlist goes from 34 to 33 files (`rules_lines.rs`, `check_dag.rs`, `task-dag.json`).
+
+## /run/vpn as a Docker named volume (2026-12-10, approved by agy)
+
+- The Unraid template mounts `/run/vpn` from the Docker named volume `rusty-vpn-run`
+  (`--mount type=volume,src=rusty-vpn-run,dst=/run/vpn,readonly,volume-nocopy` in ExtraParams)
+  instead of the host folder `/mnt/user/appdata/rusty-vpn-sidecar/run`.
+- Why: Unraid created that folder as `99:100` `0755`, and the sidecar (root with only `NET_ADMIN`)
+  could not write `forwarded_port` there (tower). The sidecar template mounts the same volume
+  read-write; a fresh named volume is `root:root 0755` and the port file is `0644`, readable by 99:100.
+- `volume-nocopy` stops this image from seeding a fresh volume with its own `/run/vpn` ownership if
+  it ever ships one and starts first. Rationale and rejected alternatives: rusty-vpn-sidecar `DECISIONS.md`.
