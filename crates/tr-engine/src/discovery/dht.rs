@@ -38,6 +38,8 @@ pub(super) enum DhtCmd {
     #[cfg(test)]
     DnsLookups(oneshot::Sender<u64>),
     #[cfg(test)]
+    DnsPending(oneshot::Sender<usize>),
+    #[cfg(test)]
     SetBootstrapHost(String),
 }
 
@@ -177,6 +179,8 @@ impl Actor {
                         }
                         #[cfg(test)]
                         Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }
+                        #[cfg(test)]
+                        Some(DhtCmd::DnsPending(reply)) => { let _ = reply.send(pending_dns.len()); }
                         #[cfg(test)]
                         Some(DhtCmd::SetBootstrapHost(host)) => self.bootstrap_hosts = vec![(host, 6881)],
                         None => {

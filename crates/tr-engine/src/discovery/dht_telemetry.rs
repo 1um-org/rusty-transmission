@@ -69,6 +69,23 @@ impl DhtHandle {
         rx.await.unwrap_or_default()
     }
 
+    /// Steps virtual time (5 s real deadline) until the real-time DNS pool has answered every
+    /// queued lookup.
+    pub(super) async fn settle_dns(&self) -> Result<(), &'static str> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let (tx, rx) = oneshot::channel();
+            let _ = self.0.send(DhtCmd::DnsPending(tx)).await;
+            match rx.await {
+                Ok(0) => return Ok(()),
+                _ if std::time::Instant::now() >= deadline => return Err("DNS lookup pending"),
+                _ => {}
+            }
+            tokio::time::advance(std::time::Duration::from_millis(1)).await;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     pub(super) async fn set_bootstrap_host(&self, host: String) {
         let _ = self.0.send(DhtCmd::SetBootstrapHost(host)).await;
     }
