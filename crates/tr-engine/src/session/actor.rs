@@ -18,6 +18,11 @@ mod actor_commands;
 mod actor_dial;
 #[path = "actor_discovery.rs"]
 mod actor_discovery;
+#[path = "actor_disk_queue.rs"]
+mod actor_disk_queue;
+#[cfg(test)]
+#[path = "actor_disk_queue_tests.rs"]
+mod actor_disk_queue_tests;
 #[path = "actor_fetch.rs"]
 mod actor_fetch;
 #[path = "actor_layout.rs"]
@@ -40,8 +45,6 @@ mod actor_publish;
 mod actor_rebind;
 #[path = "actor_reload.rs"]
 mod actor_reload;
-#[path = "actor_remove.rs"]
-mod actor_remove;
 #[cfg(test)]
 #[path = "actor_remove_fence_tests.rs"]
 mod actor_remove_fence_tests;
@@ -231,7 +234,7 @@ impl SessionActor {
             Completion::Hook(out) => self.record_hook_outcome(out),
             Completion::ProcSample(s) => self.finish_proc_sample(s),
         }
-        self.drain_removes_after_completion();
+        self.drain_mutations_after_completion();
     }
 
     fn on_timer(&mut self) -> Result<(), EngineError> {
@@ -261,7 +264,7 @@ impl SessionActor {
         if pulse.peer_tick {
             super::timers::apply_alt_speed_schedule(&mut self.inbox);
             self.tick_peers_now();
-            self.expire_deferred_removes();
+            self.expire_deferred_mutations();
             self.drain_subsystems();
         }
         if pulse.rechoke {

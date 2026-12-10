@@ -80,7 +80,7 @@ async fn remove_waits_for_an_internal_torrent_job_instead_of_failing_busy() -> T
     assert!(actor.inbox.state.torrents.torrents.contains_key(&id));
 
     actor.work.torrent_jobs.remove(&id);
-    actor.drain_deferred_removes();
+    actor.drain_deferred_mutations();
     let done = actor
         .work
         .completed
@@ -112,12 +112,12 @@ async fn a_remove_drained_while_still_blocked_is_queued_again() -> TestResult {
     actor
         .on_command(EngineCommand::TorrentRemove(remove_args(id), tx))
         .await;
-    actor.drain_deferred_removes();
+    actor.drain_deferred_mutations();
     assert!(matches!(
         rx.try_recv(),
         Err(oneshot::error::TryRecvError::Empty)
     ));
-    assert_eq!(actor.reload_pin.take_deferred_removes().len(), 1);
+    assert_eq!(actor.reload_pin.take_deferred_mutations().len(), 1);
     Ok(())
 }
 
@@ -141,7 +141,7 @@ async fn invalid_ids_are_answered_at_once_and_never_queued() -> TestResult {
         actor
             .on_command(EngineCommand::TorrentRemove(args, tx))
             .await;
-        let queued = actor.reload_pin.take_deferred_removes().len();
+        let queued = actor.reload_pin.take_deferred_mutations().len();
         assert_eq!(queued, 0, "invalid ids were queued (saving: {saving})");
         if matches!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
             let done = actor
@@ -171,8 +171,8 @@ async fn closing_answers_queued_removes_with_closed() -> TestResult {
         .on_command(EngineCommand::TorrentRemove(remove_args(id), tx))
         .await;
     actor.work.closing = true;
-    actor.drain_deferred_removes();
+    actor.drain_deferred_mutations();
     assert!(is_closed(rx.await?));
-    assert!(actor.reload_pin.take_deferred_removes().is_empty());
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
     Ok(())
 }

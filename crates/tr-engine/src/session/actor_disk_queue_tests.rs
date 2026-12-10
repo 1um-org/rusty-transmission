@@ -1,0 +1,197 @@
+//! `torrent_set_location` / `torrent_rename_path` queue like `torrent_remove` while the torrent
+//! has disk work in flight (F-4: the `sweep_p0_p1` flake).
+
+use std::path::Path;
+
+use tokio::sync::oneshot;
+use tr_codec::json::Value;
+
+use super::SessionActor;
+use super::actor_remove_tests::{add_seeding, remove_args};
+use super::actor_verify::post::memleak_tests::make_actor;
+use crate::error::EngineError;
+use crate::seams::ManualClock;
+use crate::session::{EngineCommand, EngineHandleError, Reply};
+use crate::torrent::TorrentId;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+type MakeCmd = fn(Value, Reply<Value>) -> EngineCommand;
+type Rx = oneshot::Receiver<Result<Value, EngineError>>;
+
+fn args(id: TorrentId, pairs: Vec<(&str, Value)>) -> Value {
+    let mut args = remove_args(id);
+    if let Value::Object(map) = &mut args {
+        map.extend(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)));
+    }
+    args
+}
+
+fn location(id: TorrentId, dir: &Path, moving: bool) -> Value {
+    let dir = Value::from(dir.to_string_lossy().into_owned());
+    args(id, vec![("location", dir), ("move", Value::Bool(moving))])
+}
+
+fn rename(id: TorrentId) -> Value {
+    args(
+        id,
+        vec![
+            ("path", Value::from("r.bin")),
+            ("name", Value::from("s.bin")),
+        ],
+    )
+}
+
+async fn send(actor: &mut SessionActor, make: MakeCmd, args: Value) -> Rx {
+    let (tx, rx) = oneshot::channel();
+    actor.on_command(make(args, tx)).await;
+    rx
+}
+
+fn pending(rx: &mut Rx) -> bool {
+    matches!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty))
+}
+
+fn handle_error(result: Result<Value, EngineError>) -> Option<EngineHandleError> {
+    result
+        .err()
+        .and_then(|e| EngineHandleError::from_engine_error(&e))
+}
+
+/// Runs disk completions (each one drains the queue) until `rx` is answered; returns the answer.
+async fn answer(
+    actor: &mut SessionActor,
+    rx: &mut Rx,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    loop {
+        match rx.try_recv() {
+            Ok(answer) => return Ok(answer?),
+            Err(oneshot::error::TryRecvError::Closed) => return Err("reply dropped".into()),
+            Err(oneshot::error::TryRecvError::Empty) => {}
+        }
+        let done = actor.work.completed.recv().await.ok_or("no completion")?;
+        actor.work.pending = actor.work.pending.saturating_sub(1);
+        actor.on_completion(done).await;
+    }
+}
+
+/// The F-4 repro: with the torrent's job slot held (wire flush + completion move, post-verify
+/// refresh) every disk mutation failed `Busy` at once; now each waits for the job.
+#[tokio::test(flavor = "current_thread")]
+async fn disk_mutations_wait_for_an_internal_torrent_job_instead_of_failing_busy() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-defer")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    let elsewhere = tmp.0.join("elsewhere");
+    let cases: [(&str, MakeCmd, Value); 3] = [
+        (
+            "set_location",
+            EngineCommand::TorrentSetLocation,
+            location(id, &elsewhere, false),
+        ),
+        (
+            "set_location move",
+            EngineCommand::TorrentSetLocation,
+            location(id, &elsewhere, true),
+        ),
+        ("rename_path", EngineCommand::TorrentRenamePath, rename(id)),
+    ];
+    let mut answered = Vec::new();
+    for (name, make, args) in cases {
+        actor.work.torrent_jobs.insert(id);
+        let mut rx = send(&mut actor, make, args).await;
+        if let Ok(answer) = rx.try_recv() {
+            answered.push(format!("{name}: {answer:?}"));
+        }
+    }
+    assert!(
+        answered.is_empty(),
+        "answered while the torrent job was pending: {answered:?}"
+    );
+    assert_eq!(actor.reload_pin.take_deferred_mutations().len(), 3);
+    Ok(())
+}
+
+/// agy's ordering rule: once the slot frees, a fresh mutation still queues behind the earlier
+/// queued one (the fence), and the drain runs them in order.
+#[tokio::test(flavor = "current_thread")]
+async fn a_later_mutation_of_a_fenced_torrent_queues_behind_the_earlier_one() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-order")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    let elsewhere = tmp.0.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere)?;
+    actor.work.torrent_jobs.insert(id);
+    let set = EngineCommand::TorrentSetLocation;
+    let mut first = send(&mut actor, set, location(id, &elsewhere, false)).await;
+    actor.work.torrent_jobs.remove(&id);
+    let mut second = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
+    assert!(
+        pending(&mut first) && pending(&mut second),
+        "the later one jumped ahead"
+    );
+
+    actor.drain_deferred_mutations();
+    assert!(
+        actor.work.torrent_jobs.contains(&id),
+        "the first mutation did not start"
+    );
+    assert!(pending(&mut second), "the second ran beside the first");
+    answer(&mut actor, &mut first).await?;
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    let _renamed = answer(&mut actor, &mut second).await;
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_moving_torrent_queues_mutations_until_the_move_finishes() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-moving")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    actor.work.pending_move_torrents.insert(id);
+    let mut rx = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
+    assert!(pending(&mut rx));
+    actor.drain_deferred_mutations();
+    assert!(pending(&mut rx), "ran while the move was in flight");
+    assert_eq!(actor.reload_pin.take_deferred_mutations().len(), 1);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_queued_set_location_expires_busy_and_closing_answers_closed() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-expire")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    let elsewhere = tmp.0.join("elsewhere");
+    actor.work.torrent_jobs.insert(id);
+    let set = EngineCommand::TorrentSetLocation;
+    let expiring = send(&mut actor, set, location(id, &elsewhere, false)).await;
+    clock.advance(std::time::Duration::from_secs(10));
+    let closing = send(&mut actor, set, location(id, &elsewhere, true)).await;
+    actor.expire_deferred_mutations();
+    assert_eq!(handle_error(expiring.await?), Some(EngineHandleError::Busy));
+    actor.work.closing = true;
+    actor.drain_deferred_mutations();
+    assert_eq!(
+        handle_error(closing.await?),
+        Some(EngineHandleError::Closed)
+    );
+    Ok(())
+}
+
+/// Only removes wait for a pending state save; the other mutations run during it, as before.
+#[tokio::test(flavor = "current_thread")]
+async fn set_location_and_rename_do_not_wait_for_a_save() -> TestResult {
+    let clock = ManualClock::new(30_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "mutation-saving")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    actor.work.saving = true;
+    let elsewhere = tmp.0.join("elsewhere");
+    let set = EngineCommand::TorrentSetLocation;
+    let mut moved = send(&mut actor, set, location(id, &elsewhere, false)).await;
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    answer(&mut actor, &mut moved).await?;
+    let _rename = send(&mut actor, EngineCommand::TorrentRenamePath, rename(id)).await;
+    assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    Ok(())
+}

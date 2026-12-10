@@ -171,7 +171,7 @@ impl SessionActor {
     }
     pub(super) async fn shutdown(mut self, lock: &ConfigLock, at: (Instant, bool)) -> CloseReport {
         self.settle_jobs(at.0).await;
-        self.drain_deferred_removes();
+        self.drain_deferred_mutations();
         let stopped = self.prepare_stopped();
         self.sync_disk_stats();
         let SessionActor {

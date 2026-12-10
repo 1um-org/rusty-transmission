@@ -26,7 +26,7 @@ async fn queue_remove(actor: &mut SessionActor, id: TorrentId) -> RemoveRx {
 /// (g) A queued remove fences its torrent: once the held slot frees, a wire flush with pending
 /// pieces must not take it again, so the next drain runs the remove.
 #[tokio::test(flavor = "current_thread")]
-async fn queued_remove_fences_new_wire_disk_jobs() -> TestResult {
+async fn queued_mutation_fences_new_wire_disk_jobs() -> TestResult {
     let clock = ManualClock::new(30_000_000);
     let (mut actor, tmp) = make_actor(&clock, "remove-fence")?;
     let downloads = tmp.0.join("downloads").to_string_lossy().into_owned();
@@ -43,8 +43,8 @@ async fn queued_remove_fences_new_wire_disk_jobs() -> TestResult {
     );
     assert!(rx.try_recv().is_err());
 
-    actor.drain_deferred_removes();
-    assert!(actor.work.remove_fence.is_empty());
+    actor.drain_deferred_mutations();
+    assert!(actor.work.mutation_fence.is_empty());
     let done = actor.work.completed.recv().await.ok_or("no completion")?;
     actor.work.pending = actor.work.pending.saturating_sub(1);
     actor.on_completion(done).await;
@@ -65,22 +65,22 @@ async fn queued_remove_expires_busy_after_ten_seconds() -> TestResult {
     let mut rx = queue_remove(&mut actor, id).await;
 
     clock.advance(Duration::from_secs(6));
-    actor.drain_deferred_removes();
-    actor.expire_deferred_removes();
+    actor.drain_deferred_mutations();
+    actor.expire_deferred_mutations();
     assert!(rx.try_recv().is_err(), "expired after 6 s");
-    assert!(actor.work.remove_fence.contains(&id));
+    assert!(actor.work.mutation_fence.contains(&id));
 
     clock.advance(Duration::from_secs(4));
     actor.work.saving = true;
     actor.work.pending_pieces.insert(id, vec![0]);
     actor.work.disk_flush = None;
-    actor.expire_deferred_removes();
+    actor.expire_deferred_mutations();
     let answer = rx.try_recv()?.err().ok_or("expected Busy")?;
     assert_eq!(
         EngineHandleError::from_engine_error(&answer),
         Some(EngineHandleError::Busy)
     );
-    assert!(actor.work.remove_fence.is_empty());
+    assert!(actor.work.mutation_fence.is_empty());
     assert!(
         actor.work.disk_flush.is_some(),
         "held-back flush not re-armed"
@@ -111,15 +111,15 @@ async fn save_completion_runs_queued_removes_before_a_deferred_reload() -> TestR
         let done = actor.work.completed.recv().await.ok_or("no completion")?;
         actor.work.pending = actor.work.pending.saturating_sub(1);
         actor.on_completion(done).await;
-        if !actor.reload_pin.take_deferred_removes().is_empty() {
+        if !actor.reload_pin.take_deferred_mutations().is_empty() {
             return Err("remove still queued after the save finished".into());
         }
     }
     Ok(())
 }
 
-/// Review follow-ups: a moving `set_location` is `Busy` while fenced, and a wall clock stepped
-/// backwards expires a queued remove instead of extending its wait.
+/// Review follow-ups: the direct moving `set_location` path (uploads) is `Busy` while fenced (client
+/// commands queue instead, TF-2), and a wall clock stepped backwards expires a queued remove.
 #[tokio::test(flavor = "current_thread")]
 async fn fence_blocks_moves_and_a_backward_clock_step_expires() -> TestResult {
     let clock = ManualClock::new(30_000_000);
@@ -143,11 +143,11 @@ async fn fence_blocks_moves_and_a_backward_clock_step_expires() -> TestResult {
     );
 
     actor.inbox.seams.clock = crate::seams::ClockMode::Manual(ManualClock::new(29_000_000));
-    actor.expire_deferred_removes();
+    actor.expire_deferred_mutations();
     assert!(
         rx.try_recv()?.is_err(),
         "remove not expired after a clock step back"
     );
-    assert!(actor.work.remove_fence.is_empty());
+    assert!(actor.work.mutation_fence.is_empty());
     Ok(())
 }

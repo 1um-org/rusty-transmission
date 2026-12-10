@@ -15,8 +15,8 @@ use crate::peer::{PeerAddr, PeerConnectionId, utp::UtpConnectionId};
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_commands::respond;
 use crate::session::actor::actor_dial::WantPlan;
+use crate::session::actor::actor_disk_queue::QueuedMutation;
 use crate::session::actor::actor_network::HandshakeReady;
-use crate::session::actor::actor_remove::QueuedRemove;
 use crate::session::{EngineConfig, EngineHandleError, Reply};
 
 #[derive(Default)]
@@ -86,7 +86,7 @@ pub(in crate::session::actor) struct ReloadPin {
     allowed_redirect_origins: Vec<String>,
     live_rpc_port: u16,
     deferred: Option<(EngineConfig, Reply<()>)>,
-    deferred_removes: VecDeque<QueuedRemove>,
+    deferred_mutations: VecDeque<QueuedMutation>,
 }
 
 impl ReloadPin {
@@ -106,7 +106,7 @@ impl ReloadPin {
             allowed_redirect_origins: config.allowed_redirect_origins.clone(),
             live_rpc_port,
             deferred: None,
-            deferred_removes: VecDeque::new(),
+            deferred_mutations: VecDeque::new(),
         })
     }
 
@@ -146,19 +146,21 @@ impl ReloadPin {
         self.deferred.take()
     }
 
-    pub(in crate::session::actor) fn defer_remove(
+    pub(in crate::session::actor) fn defer_mutation(
         &mut self,
-        queued: QueuedRemove,
-    ) -> Result<(), QueuedRemove> {
-        if self.deferred_removes.len() >= crate::session::ENGINE_COMMAND_CAPACITY {
+        queued: QueuedMutation,
+    ) -> Result<(), QueuedMutation> {
+        if self.deferred_mutations.len() >= crate::session::ENGINE_COMMAND_CAPACITY {
             return Err(queued);
         }
-        self.deferred_removes.push_back(queued);
+        self.deferred_mutations.push_back(queued);
         Ok(())
     }
 
-    pub(in crate::session::actor) fn take_deferred_removes(&mut self) -> VecDeque<QueuedRemove> {
-        std::mem::take(&mut self.deferred_removes)
+    pub(in crate::session::actor) fn take_deferred_mutations(
+        &mut self,
+    ) -> VecDeque<QueuedMutation> {
+        std::mem::take(&mut self.deferred_mutations)
     }
 }
 

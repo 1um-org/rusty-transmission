@@ -9,6 +9,7 @@ use tr_codec::CodecError;
 use tr_codec::json::Value;
 use tr_codec::wire::tracker_dht::UdpAnnounceReq;
 
+use super::actor_disk_queue::MutationKind::{Remove, RenamePath, SetLocation};
 use super::actor_reload::BlocklistReply;
 use crate::disk::DiskJobKind;
 use crate::error::EngineError;
@@ -55,9 +56,13 @@ impl SessionActor {
                     self.flush_due_announces();
                 }
             }
-            EngineCommand::TorrentRemove(args, reply) => self.submit_remove(args, reply),
-            EngineCommand::TorrentSetLocation(args, reply) => self.set_location(args, reply),
-            EngineCommand::TorrentRenamePath(args, reply) => self.rename_path(args, reply),
+            EngineCommand::TorrentRemove(args, reply) => self.submit_mutation(Remove, args, reply),
+            EngineCommand::TorrentSetLocation(args, reply) => {
+                self.submit_mutation(SetLocation, args, reply)
+            }
+            EngineCommand::TorrentRenamePath(args, reply) => {
+                self.submit_mutation(RenamePath, args, reply)
+            }
             EngineCommand::SessionGet(fields, reply) => {
                 let _ = reply.send(Ok(self.session_view().session_get(fields.as_deref())));
             }
@@ -274,11 +279,11 @@ mod tests {
             .await;
         assert!(rx.try_recv().is_err() && actor.work.torrent_jobs.is_empty());
         assert!(
-            actor.work.remove_fence.contains(&id),
+            actor.work.mutation_fence.contains(&id),
             "remove was not deferred"
         );
         actor.work.saving = false;
-        actor.drain_deferred_removes();
+        actor.drain_deferred_mutations();
         let done = actor.work.completed.recv().await.ok_or("done")?;
         actor.work.pending = actor.work.pending.saturating_sub(1);
         actor.on_completion(done).await;

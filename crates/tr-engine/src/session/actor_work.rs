@@ -100,7 +100,7 @@ pub(super) struct Work {
     pub(super) portmap_in_flight: usize,
     pub(super) torrent_jobs: BTreeSet<TorrentId>,
     /// Torrents selected by a queued `torrent_remove`: no new `torrent_jobs` slot is taken for them.
-    pub(super) remove_fence: BTreeSet<TorrentId>,
+    pub(super) mutation_fence: BTreeSet<TorrentId>,
     pub(super) pending_move_torrents: BTreeSet<TorrentId>,
     pub(super) retry_moves: BTreeMap<TorrentId, (bool, u8)>,
     pub(super) pending_verify_moves: BTreeMap<TorrentId, Completeness>,
@@ -147,7 +147,7 @@ impl Work {
             blocklist_updates: 0,
             portmap_in_flight: 0,
             torrent_jobs: BTreeSet::new(),
-            remove_fence: BTreeSet::new(),
+            mutation_fence: BTreeSet::new(),
             pending_move_torrents: BTreeSet::new(),
             retry_moves: BTreeMap::new(),
             pending_verify_moves: BTreeMap::new(),
@@ -205,7 +205,7 @@ impl Work {
     }
     /// A torrent job slot is held, or a queued `torrent_remove` fences new ones.
     pub(super) fn slot_taken(&self, id: &TorrentId) -> bool {
-        self.torrent_jobs.contains(id) || self.remove_fence.contains(id)
+        self.torrent_jobs.contains(id) || self.mutation_fence.contains(id)
     }
     pub(super) fn cancel_verify(&mut self, id: TorrentId, p: &mut ProcessTelemetry) {
         if let VerifySlot::Paused(_, _, w) = &mut self.verifying {

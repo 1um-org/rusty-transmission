@@ -47,3 +47,21 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - F-7 On save completion queued removes run before a deferred reload. FIFO holds among queued removes only; a
   new unfenced, unblocked remove runs at once, and a queued selection is re-evaluated at drain time.
 - F-8 Follow-up: cancelling a running verify for a queued remove (today it pauses at the next step boundary).
+
+## tr-engine flakes after the temp-root fix (2026-12-10, approved by agy)
+
+- TF-1 `dht_bootstrap_tests::unreachable_resolved_seed_triggers_periodic_dns_refresh`: bootstrap DNS resolves in
+  the real-time `DnsProcPool` while the test drives a paused clock; a lookup still pending at the next maintenance
+  tick rightly skips the refresh. Test-only fix: `cfg(test)` `DhtCmd::DnsPending` + `settle_dns` before each jump.
+- TF-2 Resolves F-4 (`sweep_p0_p1` flake: `set_location` right after the completion move, whose wire-disk job
+  still held the `torrent_jobs` slot). The remove queue becomes a per-torrent disk-mutation queue
+  (`actor_remove.rs` → `actor_disk_queue.rs`): `torrent_set_location` (with or without `move`) and
+  `torrent_rename_path` queue like `torrent_remove` (FIFO, bounded, fence, 10 s then `Busy`, `Closed` on close)
+  instead of failing `Busy` at once. They still run through their usual paths once admitted.
+- TF-3 A queued mutation also waits while a selected torrent is moving (`pending_move_torrents`), so a mutation
+  queued behind a `set_location` with `move` cannot run beside it and fail `Busy` (relocating). A fresh mutation
+  during a client's move now waits up to 10 s instead of failing at once.
+- TF-4 Only removes wait for a pending state save; `set_location` and `rename_path` run during saves, as before.
+- TF-5 (agy) The initial submit checks both `slot_taken` and the active fence, and a drain clears the fence then
+  rebuilds it in order, so a later mutation of a fenced torrent always queues behind the earlier one.
+- TF-6 Follow-up: `rename_path` still answers `Busy` while a verify of the torrent is paused between steps.
