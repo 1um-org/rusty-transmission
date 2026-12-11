@@ -20,6 +20,8 @@ pub struct AnnounceAttemptInfo {
     pub result: String,
     pub succeeded: bool,
     pub timed_out: bool,
+    /// Peers in the response, before filtering; `None` until a response arrived.
+    pub peers: Option<u32>,
 }
 
 pub struct TrackerRow {
@@ -162,6 +164,20 @@ impl Tier {
             result: result.to_owned(),
             succeeded,
             timed_out,
+            peers: None,
         });
+    }
+}
+
+impl Announcer {
+    /// Record how many peers the last successful announce of `tier` returned.
+    pub fn note_announce_peers(&mut self, tier: &TierKey, peers: usize) {
+        if let Some(last) = self
+            .tiers
+            .get_mut(tier)
+            .and_then(|t| t.last_announce.as_mut())
+        {
+            last.peers = Some(u32::try_from(peers).unwrap_or(u32::MAX));
+        }
     }
 }

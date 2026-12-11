@@ -162,3 +162,23 @@ async fn cancelled_sent_tracker_request_is_aborted_not_an_error() -> R {
     assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn announce_records_the_peer_count_of_the_response() -> R {
+    let clock = ManualClock::new(200_000_000);
+    let (mut actor, _tmp) = make_actor(&clock, "ann-peers")?;
+    let due = due_announce(&mut actor)?;
+    let hash = due.tier.info_hash;
+    let mut body = b"d8:intervali1800e5:peers12:".to_vec();
+    body.extend_from_slice(&[9, 9, 9, 9, 0x1a, 0xe1, 9, 9, 9, 8, 0x1a, 0xe1]);
+    body.push(b'e');
+    actor.tracker_http_result(TrackerJob::Announce(due, Dispatched::pending()), body);
+    let rows = actor.network.discovery.announcer.tracker_stats(hash);
+    let last = rows
+        .first()
+        .and_then(|r| r.last_announce.clone())
+        .ok_or("last")?;
+    assert!(last.succeeded);
+    assert_eq!(last.peers, Some(2));
+    Ok(())
+}

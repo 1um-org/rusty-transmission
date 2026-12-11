@@ -58,6 +58,10 @@ impl SessionActor {
                         .tracker_stats(hash)
                         .into_iter()
                         .map(|row| TrackerTierStats {
+                            peers_in_last_announce: row
+                                .last_announce
+                                .as_ref()
+                                .and_then(|a| a.peers),
                             id: row.id,
                             tier: row.tier,
                             announce_url: row.announce_url,
@@ -79,7 +83,6 @@ impl SessionActor {
                             leechers: row.leechers,
                             downloads: row.downloads,
                             downloaders: row.downloaders,
-                            ..TrackerTierStats::default()
                         }),
                 );
         }

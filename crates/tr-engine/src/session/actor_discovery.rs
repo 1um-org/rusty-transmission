@@ -244,11 +244,17 @@ impl SessionActor {
             .announcer
             .note_announce_at(&request, true, started.latency_ms());
         let mut any = false;
-        if discovery
+        let rng = &mut self.inbox.seams.rng;
+        let finished = discovery
             .announcer
-            .finish_announce(&request, Ok(update), now, &mut self.inbox.seams.rng)
-            && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash)
-        {
+            .finish_announce(&request, Ok(update), now, rng);
+        let peers: Vec<_> = peers.into_iter().collect();
+        if finished {
+            discovery
+                .announcer
+                .note_announce_peers(&request.tier, peers.len());
+        }
+        if finished && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash) {
             for peer in discovery.tracker_peers(peers, &mut state.blocklist) {
                 if self
                     .network
