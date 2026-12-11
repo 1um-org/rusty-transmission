@@ -215,6 +215,7 @@ fn parse_profile(value: &str) -> Result<PrivacyProfile, CliError> {
     match value {
         "upstream-compat" => Ok(PrivacyProfile::UpstreamCompat),
         "vpn-strict" => Ok(PrivacyProfile::VpnStrict),
+        "vpn-netns" => Ok(PrivacyProfile::VpnNetns),
         _ => Err(CliError::Invalid("privacy-profile")),
     }
 }

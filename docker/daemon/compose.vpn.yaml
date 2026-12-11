@@ -1,4 +1,4 @@
-# Rusty Transmission daemon (VpnStrict standalone sidecar profile).
+# Rusty Transmission daemon (VpnNetns: VpnStrict + DHT inside the sidecar's netns).
 # Attaches exclusively to the external rusty-vpn-sidecar network namespace.
 
 services:
@@ -20,7 +20,9 @@ services:
       - ./downloads:/downloads
       - ./watch:/watch
     environment:
-      TR_PRIVACY_PROFILE: vpn-strict
+      TR_PRIVACY_PROFILE: vpn-netns
+      # Overrides settings.json so configs made under vpn-strict (dht-enabled: false) get DHT.
+      TR_SETTING_DHT_ENABLED: "true"
       TRANSMISSION_RPC_USERNAME: ${TRANSMISSION_RPC_USERNAME:-}
       TRANSMISSION_RPC_PASSWORD: ${TRANSMISSION_RPC_PASSWORD:-}
       TZ: ${TZ:-UTC}

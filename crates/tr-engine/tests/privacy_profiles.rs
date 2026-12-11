@@ -252,3 +252,24 @@ fn redirect_limits_downgrade_and_header_policy_remain_effective() -> TestResult 
     assert!(headers.is_empty());
     Ok(())
 }
+
+#[test]
+fn vpn_netns_allows_unbound_dht_only_when_requested() -> TestResult {
+    const NETNS: PrivacyProfile = PrivacyProfile::VpnNetns;
+    let requested = DiscoveryToggles::defaults_for(COMPAT);
+    let unbound = BindAddresses::parse("", "", NETNS)?;
+    let netns = DiscoveryPolicy::new(NETNS, unbound, requested);
+    assert!(netns.allows_dht(false, IpFamily::V4) && !netns.allows_dht(true, IpFamily::V4));
+    assert!(!netns.allows_lpd(false, IpFamily::V4) && !netns.allows_portmap(IpFamily::V4));
+    assert!(!netns.enabled().cookies && netns.settings_locked());
+    assert!(!netns.allows_tracker_ip(IpFamily::V4));
+    let declined = DiscoveryToggles {
+        dht: false,
+        ..requested
+    };
+    let off = DiscoveryPolicy::new(NETNS, unbound, declined);
+    assert!(!off.enabled().dht && !off.allows_dht(false, IpFamily::V4));
+    let strict = DiscoveryPolicy::new(STRICT, BindAddresses::parse("", "", STRICT)?, requested);
+    assert!(!strict.allows_dht(false, IpFamily::V4));
+    Ok(())
+}

@@ -78,7 +78,10 @@ pub struct DiscoveryPolicy {
 impl DiscoveryPolicy {
     pub fn new(profile: PrivacyProfile, binds: BindAddresses, requested: DiscoveryToggles) -> Self {
         let mut enabled = if profile.is_strict() && !binds.has_explicit_interface() {
-            DiscoveryToggles::defaults_for(profile)
+            DiscoveryToggles {
+                dht: profile.allows_unbound_dht() && requested.dht,
+                ..DiscoveryToggles::defaults_for(profile)
+            }
         } else {
             requested
         };
@@ -129,7 +132,8 @@ impl DiscoveryPolicy {
     }
 
     pub fn allows_dht(self, private: bool, family: IpFamily) -> bool {
-        self.enabled.dht && !private && self.allows_discovery_family(family)
+        let unbound = self.profile.allows_unbound_dht() && self.family_policy().allows(family);
+        self.enabled.dht && !private && (unbound || self.allows_discovery_family(family))
     }
 
     pub fn allows_dht_port(self, private: bool, family: IpFamily) -> bool {

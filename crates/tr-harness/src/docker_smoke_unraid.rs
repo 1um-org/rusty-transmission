@@ -1,4 +1,4 @@
-//! Unraid template shape: vpn-strict daemon joined to a sidecar netns with IPv6 disabled.
+//! Unraid template shape: vpn-netns daemon joined to a sidecar netns with IPv6 disabled.
 
 use std::io;
 
@@ -80,13 +80,15 @@ pub(super) fn ipv6_disabled_netns(
     unwritable_volume_hint(fixture, image, platform, &namespace)
 }
 
-const UNRAID_FLAGS: [&str; 10] = [
+const UNRAID_FLAGS: [&str; 12] = [
     "--cap-drop=ALL",
     "--read-only",
     "--security-opt=no-new-privileges:true",
     "--tmpfs=/tmp",
     "--env",
-    "TR_PRIVACY_PROFILE=vpn-strict",
+    "TR_PRIVACY_PROFILE=vpn-netns",
+    "--env",
+    "TR_SETTING_DHT_ENABLED=true",
     "--env",
     "TR_SETTING_RPC_BIND_ADDRESS=0.0.0.0",
     "--env",

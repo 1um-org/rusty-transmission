@@ -10,11 +10,19 @@ pub enum PrivacyProfile {
     #[default]
     UpstreamCompat,
     VpnStrict,
+    /// `VpnStrict` inside a VPN sidecar's network namespace: the tunnel is the only route, so DHT
+    /// may run without an explicit bind address. Every other strict rule still applies.
+    VpnNetns,
 }
 
 impl PrivacyProfile {
     pub const fn is_strict(self) -> bool {
-        matches!(self, Self::VpnStrict)
+        matches!(self, Self::VpnStrict | Self::VpnNetns)
+    }
+
+    /// DHT is allowed on unspecified binds (the namespace confines it to the tunnel).
+    pub const fn allows_unbound_dht(self) -> bool {
+        matches!(self, Self::VpnNetns)
     }
 }
 

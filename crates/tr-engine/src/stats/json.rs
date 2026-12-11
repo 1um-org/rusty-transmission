@@ -88,6 +88,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
     out.push_str(match meta.privacy_profile {
         PrivacyProfile::UpstreamCompat => "\"upstream_compat\"",
         PrivacyProfile::VpnStrict => "\"vpn_strict\"",
+        PrivacyProfile::VpnNetns => "\"vpn_netns\"",
     });
     out.push_str(",\"build_commit\":\"");
     out.push_str(sanitize_build_commit(Some(meta.build_commit)));

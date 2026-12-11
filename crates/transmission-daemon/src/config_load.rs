@@ -28,6 +28,10 @@ mod credentials;
 #[path = "config_wildcard_tests.rs"]
 mod wildcard_tests;
 
+#[cfg(test)]
+#[path = "config_profile_tests.rs"]
+mod profile_tests;
+
 use credentials::apply_rpc_environment;
 pub(crate) use credentials::salt_password;
 
@@ -174,7 +178,7 @@ fn assemble(
     if profile.is_strict() {
         for (key, value) in [
             ("rpc_bind_address", Value::from("127.0.0.1")),
-            ("dht_enabled", Value::Bool(false)),
+            ("dht_enabled", Value::Bool(profile.allows_unbound_dht())),
             ("lpd_enabled", Value::Bool(false)),
             ("port_forwarding_enabled", Value::Bool(false)),
         ] {

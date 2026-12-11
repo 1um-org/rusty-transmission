@@ -90,7 +90,7 @@ pub fn assert_schema_v1(doc: &Value) -> Result<(), Box<dyn std::error::Error>> {
             want += 2; // privacy_profile, build_commit
             let tag = section.get("privacy_profile").and_then(Value::as_str);
             assert!(
-                matches!(tag, Some("upstream_compat" | "vpn_strict")),
+                matches!(tag, Some("upstream_compat" | "vpn_strict" | "vpn_netns")),
                 "{tag:?}"
             );
             let commit = section.get("build_commit").and_then(Value::as_str);

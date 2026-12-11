@@ -41,6 +41,7 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
     for (profile, tag) in [
         (PrivacyProfile::UpstreamCompat, "upstream_compat"),
         (PrivacyProfile::VpnStrict, "vpn_strict"),
+        (PrivacyProfile::VpnNetns, "vpn_netns"),
     ] {
         let v = parse(render(profile, "faacada61234567890").as_bytes())?;
         for s in SECTIONS {
@@ -142,7 +143,7 @@ fn leaves_are_integers_or_sanitized_meta_tags() -> TestResult {
                 Value::String(s) => {
                     (section == "meta"
                         && name == "privacy_profile"
-                        && (s == "upstream_compat" || s == "vpn_strict"))
+                        && matches!(s.as_str(), "upstream_compat" | "vpn_strict" | "vpn_netns"))
                         || (section == "meta"
                             && name == "build_commit"
                             && (s == "unknown"

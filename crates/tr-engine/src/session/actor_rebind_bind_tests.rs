@@ -191,3 +191,25 @@ async fn rebind_drop_clears_dht_gauge_and_preserve_counts_only_transitions()
     assert_eq!(got, (1, 1, 1));
     Ok(())
 }
+
+#[test]
+fn vpn_netns_dht_follows_the_setting_and_the_proxy_block() -> Result<(), Box<dyn std::error::Error>>
+{
+    let p = PrivacyProfile::VpnNetns;
+    let unbound = BindAddresses::parse("", "", p)?;
+    let raw = |proxy: &str, dht: bool| {
+        tr_codec::json::parse(
+            format!(r#"{{"proxy_url":"{proxy}","dht_enabled":{dht}}}"#).as_bytes(),
+        )
+    };
+    let dht = |raw: &Value| {
+        super::super::discovery_policy(p, unbound, raw)
+            .0
+            .enabled()
+            .dht
+    };
+    assert!(dht(&raw("", true)?));
+    assert!(!dht(&raw("", false)?));
+    assert!(!dht(&raw("socks5://127.0.0.1:1080", true)?));
+    Ok(())
+}

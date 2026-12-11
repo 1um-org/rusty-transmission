@@ -218,6 +218,8 @@ Documented behavioral differences (aligned with `crates/tr-harness/data/allowlis
 - **Privacy profiles:** `VpnStrict` locks `dht_enabled`, `lpd_enabled`, `port_forwarding_enabled`, `blocklist_url`,
   `script_torrent_*`, and `port-test` (returns `-32602`). Under default `UpstreamCompat`, `proxy_url` proxies HTTP
   and TCP peers while UDP trackers/DHT/LPD remain direct (matching `4.1.4`); use `VpnStrict` for zero-leak proxying.
+  `VpnNetns` (`vpn-netns`) is `VpnStrict` for a daemon inside a VPN sidecar's network namespace: DHT may run
+  without an explicit bind address and `dht_enabled` defaults to `true`; LPD/port mapping still need explicit binds.
 - **Preallocation:** Default `Sparse` (`1`) is O(1) everywhere; `Full` (`2`) uses `posix_fallocate` on Linux and
   synchronous zero-fill on non-Linux (macOS).
 - **Paused verify:** `torrent-verify` on a paused torrent is checksum-only: it never renames to `.part` and never
