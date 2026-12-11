@@ -89,3 +89,19 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
   read-write; a fresh named volume is `root:root 0755` and the port file is `0644`, readable by 99:100.
 - `volume-nocopy` stops this image from seeding a fresh volume with its own `/run/vpn` ownership if
   it ever ships one and starts first. Rationale and rejected alternatives: rusty-vpn-sidecar `DECISIONS.md`.
+
+## `vpn-netns` privacy profile (2026-12-10, approved by agy)
+
+- New profile `vpn-netns` (`PrivacyProfile::VpnNetns`): `vpn-strict` everywhere (`is_strict()`), except
+  that DHT may run on unspecified bind addresses and `dht_enabled` defaults to `true` when settings.json
+  has no value. The Unraid template and `docker/daemon/compose.vpn.yaml` use it.
+- Why: `vpn-strict` turns DHT off unless a bind address is explicit, and the sidecar setup has none (the PIA
+  tun IP changes on every reconnect). Trackers were then the only peer source; torrent.ubuntu.com returns a
+  single BitTornado super-seeder, so downloads stalled after one piece. Inside the sidecar's netns the
+  tunnel is the only route and the kill switch is verified, so DHT cannot leak.
+- Still blocked: LPD and UPnP/NAT-PMP (need an explicit bind), cookies, IP check, blocklist fetches.
+  `dht_enabled=false` and a `proxy_url` still turn DHT off.
+- Upgrade: a settings.json written under `vpn-strict` keeps `dht-enabled: false`; the template sets
+  `TR_SETTING_DHT_ENABLED=true`, which overrides the file at start. Telemetry `meta.privacy_profile` gains
+  `"vpn_netns"` (additive, `schema_version` stays 1).
+- Rejected: binding to the tun IP under `vpn-strict` (breaks on every reconnect).
