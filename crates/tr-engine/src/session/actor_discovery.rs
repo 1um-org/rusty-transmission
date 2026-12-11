@@ -248,21 +248,21 @@ impl SessionActor {
         let finished = discovery
             .announcer
             .finish_announce(&request, Ok(update), now, rng);
-        let peers: Vec<_> = peers.into_iter().collect();
         if finished {
+            let peers: Vec<_> = peers.into_iter().collect();
             discovery
                 .announcer
                 .note_announce_peers(&request.tier, peers.len());
-        }
-        if finished && let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash) {
-            for peer in discovery.tracker_peers(peers, &mut state.blocklist) {
-                if self
-                    .network
-                    .manager
-                    .add_candidate(torrent, peer, PeerSource::Tracker, &state.blocklist)
-                    .is_ok()
-                {
-                    any = true;
+            if let Some(torrent) = state.torrents.id_by_hash(&request.tier.info_hash) {
+                for peer in discovery.tracker_peers(peers, &mut state.blocklist) {
+                    if self
+                        .network
+                        .manager
+                        .add_candidate(torrent, peer, PeerSource::Tracker, &state.blocklist)
+                        .is_ok()
+                    {
+                        any = true;
+                    }
                 }
             }
         }
