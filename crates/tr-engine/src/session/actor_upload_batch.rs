@@ -14,6 +14,7 @@ impl SessionActor {
     #[inline(never)]
     pub(in crate::session) fn finish_upload_batch(&mut self, done: UploadBatchDone) {
         self.work.upload_active = self.work.upload_active.saturating_sub(1);
+        crate::session::actor::actor_stall_trace::upload_finished();
         let mut worker = done.worker;
         // Settle occupancy and fold counters first: the worker may be dropped below.
         self.note_checkin(done.open_at_checkout, worker.as_mut().map(|w| &mut w.files));

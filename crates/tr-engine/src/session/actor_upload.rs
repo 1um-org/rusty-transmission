@@ -97,6 +97,7 @@ impl SessionActor {
                 break;
             }
             self.work.upload_active += 1;
+            crate::session::actor::actor_stall_trace::upload_submitted();
         }
         if credit_capped {
             self.network

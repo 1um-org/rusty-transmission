@@ -53,6 +53,8 @@ mod actor_remove_fence_tests;
 mod actor_remove_tests;
 #[path = "actor_settings.rs"]
 mod actor_settings;
+#[path = "actor_stall_trace.rs"]
+pub(crate) mod actor_stall_trace;
 #[path = "actor_stop_announce.rs"]
 mod actor_stop_announce;
 #[path = "actor_telemetry.rs"]

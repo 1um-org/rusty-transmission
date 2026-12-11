@@ -34,6 +34,7 @@ impl SessionActor {
             return;
         }
         self.tick_peers(options, ms);
+        self.stall_trace(ms);
         let torrents = &self.inbox.state.torrents.torrents;
         let done = |id| torrents.get(&id).is_some_and(|e| is_complete(&e.torrent));
         for peer in self.network.book.seed_to_seed_peers(done) {

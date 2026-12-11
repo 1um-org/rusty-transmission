@@ -90,7 +90,9 @@ impl SessionActor {
             .and_then(Value::as_u64);
         let reqq = raw_reqq.map_or(DEFAULT_REQQ, |v| v as usize).max(1);
         let state = &mut self.inbox.state;
+        use crate::session::actor::actor_stall_trace::skip;
         if state.blocks.used_bytes() >= ceiling {
+            skip(0);
             self.set_pool_throttled(true);
             return;
         }
@@ -100,10 +102,12 @@ impl SessionActor {
             .get(&torrent)
             .filter(|e| accepts_wire(e))
         else {
+            skip(1);
             return;
         };
         let network = &mut self.network;
         let Some(active) = network.book.get(peer) else {
+            skip(2);
             return;
         };
         let target = (2048 / network.peers_by_id.len().max(1))
@@ -111,18 +115,26 @@ impl SessionActor {
             .min(active.wire.remote_request_limit)
             .min(reqq);
         let (count, pend) = (entry.torrent.blocks.block_count(), active.pieces.pending());
-        if !entry.torrent.has_metadata()
-            || active.wire.remote_choking
-            || !network.layouts.contains_key(&torrent)
-            || count == 0
-            || entry.torrent.completed_blocks.count() >= count as usize
-            || active.inbound.availability().has_none()
-            || pend > target / 2
-        {
+        let reason = if active.wire.remote_choking {
+            Some(3)
+        } else if !entry.torrent.has_metadata() || !network.layouts.contains_key(&torrent) || count == 0 {
+            Some(4)
+        } else if entry.torrent.completed_blocks.count() >= count as usize {
+            Some(5)
+        } else if active.inbound.availability().has_none() {
+            Some(6)
+        } else if pend > target / 2 {
+            Some(7)
+        } else {
+            None
+        };
+        if let Some(r) = reason {
+            skip(r);
             return;
         }
         let take = target.saturating_sub(pend);
         if take == 0 {
+            skip(8);
             return;
         }
         let blocks = entry.torrent.blocks;
@@ -173,6 +185,7 @@ impl SessionActor {
                 (picked, plan.is_endgame())
             });
         if candidates.is_empty() {
+            skip(9);
             return;
         }
         let other_pending = |req: &BlockRequest| {
@@ -191,6 +204,13 @@ impl SessionActor {
             own_pieces: &active.pieces,
         };
         let (last, requests) = pick_requests(&candidates, take, endgame, &src, other_pending);
+        if requests.is_empty() {
+            skip(10);
+        } else {
+            skip(11);
+            crate::session::actor::actor_stall_trace::SENT_REQS
+                .fetch_add(requests.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
         if let Some(p) = last {
             *cursor = p % pieces;
         } else if let Some(&tail) = candidates.last()
