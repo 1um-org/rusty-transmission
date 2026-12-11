@@ -16,6 +16,8 @@ static UPLOAD_SUBMITS: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 static UPLOAD_MAX_MS: AtomicU64 = AtomicU64::new(0);
 static UPLOAD_DONE: AtomicU64 = AtomicU64::new(0);
 static LAST: AtomicU64 = AtomicU64::new(0);
+/// Upload read-queue depth when the latest batch was submitted.
+pub(crate) static UPQ_AT_SUBMIT: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn skip(i: usize) {
     if let Some(c) = SKIPS.get(i) {

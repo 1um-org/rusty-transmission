@@ -98,6 +98,10 @@ impl SessionActor {
             }
             self.work.upload_active += 1;
             crate::session::actor::actor_stall_trace::upload_submitted();
+            crate::session::actor::actor_stall_trace::UPQ_AT_SUBMIT.store(
+                self.work.upload_queue.len() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
         }
         if credit_capped {
             self.network
@@ -231,8 +235,24 @@ fn run_upload_batch(
     }
     let mut roots: BTreeMap<PathBuf, Result<ConfinedDir, EngineError>> = BTreeMap::new();
     let mut out = Vec::with_capacity(batch.len());
-    for item in batch {
+    let upq = crate::session::actor::actor_stall_trace::UPQ_AT_SUBMIT
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let n = batch.len();
+    for (i, item) in batch.into_iter().enumerate() {
+        let t0 = std::time::Instant::now();
         let res = read_item(&item, &mut worker, &mut roots, profile);
+        log::info!(
+            "STALLTRACE upload_read torrent={} piece={} off={} len={} ms={} batch={}/{} upq_at_submit={} ok={}",
+            item.1.0,
+            item.2.piece,
+            item.2.offset,
+            item.2.length,
+            t0.elapsed().as_millis(),
+            i + 1,
+            n,
+            upq,
+            res.is_ok()
+        );
         if res.is_err() {
             worker.files.close_torrent(item.1.0);
             worker.layouts.invalidate(item.1.0);
