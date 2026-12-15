@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 
+ARG TARGETARCH
 FROM rust:1.100.0-trixie AS builder
 
 ARG TARGETARCH
@@ -32,7 +33,7 @@ RUN --mount=type=cache,id=tr-daemon-${TARGETARCH}-target,target=/src/target,shar
 FROM scratch AS debuginfo
 COPY --from=builder /out/transmission-daemon.debug /transmission-daemon.debug
 
-FROM debian:trixie-slim AS runtime-base
+FROM debian:trixie-slim AS runtime-files
 
 ARG UID=1000
 ARG GID=1000
@@ -49,6 +50,17 @@ RUN apt-get update \
  && mkdir -p /config /downloads/complete /downloads/incomplete /watch /usr/share/doc/transmission \
  && chown -R "$UID:$GID" /config /downloads /watch
 
+# The arm64 Debian base alone fills the runtime budget. Omit optional
+# legacy iconv modules in a fresh layer. glibc provides UTF-8 internally.
+FROM scratch AS runtime-arm64
+COPY --from=runtime-files --exclude=usr/lib/aarch64-linux-gnu/gconv / /
+
+FROM runtime-files AS runtime-amd64
+FROM runtime-${TARGETARCH} AS runtime-base
+ARG UID=1000
+ARG GID=1000
+ARG GIT_COMMIT=unknown
+ARG GIT_DIRTY=unknown
 COPY --from=builder /out/transmission-daemon /usr/local/bin/transmission-daemon
 # Embedded Public Suffix List (crates/tr-codec/data/psl.bin, from public_suffix_list.dat): Mozilla Public License 2.0.
 # License: /usr/share/doc/transmission/PSL-LICENSE; source: https://publicsuffix.org/list/public_suffix_list.dat.
