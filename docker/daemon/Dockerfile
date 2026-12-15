@@ -52,8 +52,10 @@ RUN apt-get update \
 
 # The arm64 Debian base alone fills the runtime budget. Omit optional
 # legacy iconv modules in a fresh layer. glibc provides UTF-8 internally.
+FROM runtime-files AS runtime-utf8
+RUN find /usr/lib/aarch64-linux-gnu/gconv -depth -delete
 FROM scratch AS runtime-arm64
-COPY --from=runtime-files --exclude=usr/lib/aarch64-linux-gnu/gconv / /
+COPY --from=runtime-utf8 / /
 
 FROM runtime-files AS runtime-amd64
 FROM runtime-${TARGETARCH} AS runtime-base
