@@ -25,7 +25,7 @@ const FILES: &[(&str, &[u8])] = &[
 ];
 const ROOT: &str = "payload";
 
-fn payload(root: &Path, tracker: &str) -> Result<PathBuf> {
+fn payload(root: &Path, tracker: &str, is_private: bool) -> Result<PathBuf> {
     let path = root.join(ROOT);
     fs::create_dir_all(&path)?;
     let mut bytes = Vec::new();
@@ -39,6 +39,7 @@ fn payload(root: &Path, tracker: &str) -> Result<PathBuf> {
     announce.add(tracker, 0);
     let torrent = makemeta(&MakemetaInput {
         name: ROOT,
+        is_private,
         files: &sizes,
         piece_size: 16_384,
         piece_hashes: &[sha1_digest(&bytes)],
@@ -59,7 +60,7 @@ pub(super) fn run(fixture: &mut Fixture, image: &str, platform: &str) -> Result<
     )?;
     docker(&["start", &stub])?;
     let root = fixture.temporary("transfer-input");
-    let metainfo = payload(&root, "http://10.201.2.10:8080/announce")?;
+    let metainfo = payload(&root, "http://10.201.2.10:8080/announce", false)?;
     let seed = start(fixture, image, platform, &network, "10.201.2.20", &[], &[])?;
     fixture.copy(&root.join(ROOT), &format!("{seed}:/downloads/complete/"))?;
     fixture.copy(&metainfo, &format!("{seed}:/tmp/fixture.torrent"))?;
@@ -162,24 +163,30 @@ fn payload_len() -> u64 {
 }
 
 pub(super) fn selftest() -> Result<()> {
+    run_transfer(false)?;
+    run_transfer(true)
+}
+
+fn run_transfer(private: bool) -> Result<()> {
     let root = crate::temp_root::unique_temp_root("tr-smoke");
     fs::create_dir(&root)?;
     let output = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .max_blocking_threads(5)
         .build()?
-        .block_on(local_transfer(&root));
+        .block_on(local_transfer(&root, private));
     let _ = fs::remove_dir_all(root);
     output
 }
 
-async fn local_transfer(root: &Path) -> Result<()> {
+async fn local_transfer(root: &Path, private: bool) -> Result<()> {
     let tracker = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let seed_reservation = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let seed_addr = seed_reservation.local_addr()?;
     let metainfo = payload(
         &root.join("seed"),
         &format!("http://{}/announce", tracker.local_addr()?),
+        private,
     )?;
     drop(seed_reservation);
     let seed = engine(root, "seed", seed_addr.port()).await?;
@@ -200,9 +207,15 @@ async fn local_transfer(root: &Path) -> Result<()> {
             .await?;
         let await_state = async |handle: &EngineHandle, role: &str, field, expected| {
             let req = TorrentGetReq {
-                fields: ["status", "have_valid", "peers_connected", "tracker_stats"]
-                    .map(str::to_owned)
-                    .into(),
+                fields: [
+                    "status",
+                    "have_valid",
+                    "uploaded_ever",
+                    "peers_connected",
+                    "tracker_stats",
+                ]
+                .map(str::to_owned)
+                .into(),
                 ..TorrentGetReq::default()
             };
             let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
@@ -230,6 +243,13 @@ async fn local_transfer(root: &Path) -> Result<()> {
         await_state(&leech_handle, "leecher verify", "/0/status", 0).await?;
         action(&leech_handle, TorrentAction::StartNow).await?;
         await_state(&leech_handle, "leecher", "/0/have_valid", expected).await?;
+        await_state(
+            &seed_handle,
+            "upload accounting",
+            "/0/uploaded_ever",
+            expected,
+        )
+        .await?;
         for &(name, expected) in FILES {
             ensure(
                 sha256_digest(&fs::read(root.join("leech").join(ROOT).join(name))?)

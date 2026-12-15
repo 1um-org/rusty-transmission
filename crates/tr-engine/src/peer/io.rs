@@ -37,7 +37,18 @@ pub struct PeerIo {
     framed: bool,
 }
 
-struct QueuedWrite(Bytes, usize, bool);
+// Remaining frame, outstanding queue credit, remaining piece header (None for control).
+struct QueuedWrite(Bytes, usize, Option<usize>);
+
+impl QueuedWrite {
+    fn advance(&mut self, bytes: usize) -> usize {
+        self.0.advance(bytes);
+        let Some(header) = &mut self.2 else { return 0 };
+        let overhead = bytes.min(*header);
+        *header -= overhead;
+        bytes - overhead
+    }
+}
 
 fn io_err(kind: io::ErrorKind, msg: &'static str) -> io::Error {
     io::Error::new(kind, msg)
@@ -127,8 +138,8 @@ impl PeerIo {
                 }
             }
             let front = self.outbound.front().map(|e| match e.2 {
-                true => e.0.slice(..e.0.len().min(self.write_allowance)),
-                false => e.0.clone(),
+                Some(_) => e.0.slice(..e.0.len().min(self.write_allowance)),
+                None => e.0.clone(),
             });
             let output = front.as_ref();
             let framed = self.framed;
@@ -179,7 +190,7 @@ impl PeerIo {
                     self.queued_bytes += data.len();
                     if !is_piece
                         && let Some(back) = self.outbound.back_mut()
-                        && !back.2
+                        && back.2.is_none()
                         && back.0.len() + data.len() <= 4096
                     {
                         let mut merged = BytesMut::with_capacity(back.0.len() + data.len());
@@ -187,8 +198,11 @@ impl PeerIo {
                         merged.extend_from_slice(&data);
                         (back.0, back.1) = (merged.freeze(), back.1 + upload_credit);
                     } else {
-                        self.outbound
-                            .push_back(QueuedWrite(data, upload_credit, is_piece));
+                        self.outbound.push_back(QueuedWrite(
+                            data,
+                            upload_credit,
+                            is_piece.then_some(13),
+                        ));
                     }
                 }
             }
@@ -201,9 +215,8 @@ impl PeerIo {
         let Some(front) = self.outbound.front_mut() else {
             return (0, 0);
         };
-        front.0.advance(bytes);
+        let piece_bytes = front.advance(bytes);
         let credit = front.1.min(bytes);
-        let piece_bytes = if front.2 { bytes } else { 0 };
         front.1 -= credit;
         if front.0.is_empty() {
             self.outbound.pop_front();
@@ -297,3 +310,13 @@ fn cipher_bytes(bytes: Bytes, cipher: &mut tr_codec::crypto::Rc4) -> Bytes {
 #[cfg(test)]
 #[path = "io_tests.rs"]
 mod tests;
+
+#[test]
+fn partial_piece_writes_exclude_framing_once() {
+    let mut frame = QueuedWrite(Bytes::from_static(&[0; 62]), 62, Some(13));
+    assert_eq!(frame.advance(4), 0);
+    assert_eq!(frame.advance(12), 3);
+    assert_eq!(frame.advance(46), 46);
+    let mut control = QueuedWrite(Bytes::from_static(&[0; 23]), 0, None);
+    assert_eq!(control.advance(23), 0);
+}
