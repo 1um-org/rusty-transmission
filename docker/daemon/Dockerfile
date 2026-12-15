@@ -21,7 +21,8 @@ ARG GIT_COMMIT=unknown
 ENV TR_GIT_COMMIT=$GIT_COMMIT
 # Copy out of the cache mount first, then split: the cached target/ binary is never modified.
 RUN --mount=type=cache,id=tr-daemon-${TARGETARCH}-target,target=/src/target,sharing=locked \
-    cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
+    if [ "$TARGETARCH" = arm64 ]; then export CARGO_PROFILE_RELEASE_OPT_LEVEL=s; fi \
+ && cargo build --release --locked --offline -p transmission-daemon --bin transmission-daemon \
  && mkdir -p /out \
  && install -m 0755 target/release/transmission-daemon /out/transmission-daemon \
  && objcopy --only-keep-debug /out/transmission-daemon /out/transmission-daemon.debug \

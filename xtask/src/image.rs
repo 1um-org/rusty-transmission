@@ -175,8 +175,9 @@ pub(crate) fn validate_needed_libs(libs: &[String]) -> Result<(), String> {
 
 pub(crate) fn validate_image_inspect(raw: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(raw).map_err(se)?;
-    if v.get("Size").and_then(Value::as_u64).ok_or("Size")? > MAX_IMAGE_BYTES {
-        return Err("image > 96 MiB".into());
+    let bytes = v.get("Size").and_then(Value::as_u64).ok_or("Size")?;
+    if bytes > MAX_IMAGE_BYTES {
+        return Err(format!("image > 96 MiB ({bytes} bytes)"));
     }
     if v.pointer("/Config/User").and_then(Value::as_str) != Some("1000:1000") {
         return Err("User != 1000:1000".into());
