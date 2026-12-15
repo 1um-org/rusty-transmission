@@ -85,3 +85,97 @@ fn tracker_stats_populates_sitename() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows.first().map(|r| r.sitename.as_str()), Some("example"));
 }
+
+#[test]
+fn stop_clears_only_acknowledged_bytes_for_its_tier() -> Result<(), &'static str> {
+    let mut a = Announcer::new(false);
+    let h = hash(1);
+    let list = AnnounceList::from_tiers(&[
+        vec!["https://a.example/announce".into()],
+        vec!["https://b.example/announce".into()],
+    ]);
+    a.register(h, &list, 0);
+    a.queue_event(h, AnnounceEvent::Started, 0);
+    let mut rng = RngMode::Seeded(42);
+    let ok = || {
+        Ok(AnnounceUpdate {
+            interval: 600,
+            ..Default::default()
+        })
+    };
+    for req in a.tick(0).announces {
+        assert_eq!(req.bytes, Default::default());
+        assert!(a.finish_announce(&req, ok(), 0, &mut rng));
+    }
+    a.upload(h, 49);
+    a.download(h, 100);
+    a.corrupt(h, 10);
+    a.queue_event(h, AnnounceEvent::Stopped, 1);
+    let stops = a.tick(1).announces;
+    assert_eq!(stops.len(), 2);
+    a.queue_event(h, AnnounceEvent::Started, 2);
+    a.upload(h, 7);
+    for (i, stop) in stops.iter().enumerate() {
+        assert_eq!(
+            (
+                stop.bytes.uploaded,
+                stop.bytes.downloaded,
+                stop.bytes.corrupt
+            ),
+            (49, 90, 10)
+        );
+        let result = if i == 0 {
+            ok()
+        } else {
+            Err(TrackerFailure {
+                message: "timeout",
+                retry_after: 1,
+            })
+        };
+        assert!(a.finish_announce(stop, result, 2, &mut rng));
+        assert!(!a.finish_announce(stop, ok(), 2, &mut rng));
+        let tier = a.tiers.get(&stop.tier).ok_or("tier")?;
+        assert_eq!(tier.bytes.uploaded, if i == 0 { 7 } else { 56 });
+        assert_eq!(tier.bytes.downloaded, if i == 0 { 0 } else { 90 });
+    }
+    Ok(())
+}
+
+#[test]
+fn periodic_and_completed_announces_preserve_the_session_total() -> Result<(), &'static str> {
+    let mut a = loaded(1, 10);
+    let h = hash(0);
+    let mut rng = RngMode::Seeded(1);
+    for (time, event, expected) in [
+        (10, AnnounceEvent::Started, 0),
+        (710, AnnounceEvent::None, 12),
+        (720, AnnounceEvent::Completed, 24),
+    ] {
+        if event == AnnounceEvent::Completed {
+            a.queue_event(h, event, time);
+        }
+        let batch = a.tick(time);
+        for scrape in &batch.scrapes {
+            a.finish_scrape(scrape, Ok(ScrapeUpdate::default()), time, &mut rng);
+        }
+        let due = batch
+            .announces
+            .into_iter()
+            .next()
+            .or_else(|| a.tick(time).announces.into_iter().next())
+            .ok_or("due")?;
+        assert_eq!(due.event, event);
+        assert_eq!(due.bytes.uploaded, expected);
+        assert!(a.finish_announce(
+            &due,
+            Ok(AnnounceUpdate {
+                interval: 600,
+                ..Default::default()
+            }),
+            time,
+            &mut rng
+        ));
+        a.upload(h, 12);
+    }
+    Ok(())
+}

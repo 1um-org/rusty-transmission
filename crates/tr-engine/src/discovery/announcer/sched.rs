@@ -138,6 +138,7 @@ impl Announcer {
                 tier.announce_started_at = Some(started_at);
                 let request = DueAnnounce {
                     tier: key,
+                    bytes: tier.bytes,
                     tracker_id: tracker.id,
                     event,
                     url: tracker.announce.clone(),
@@ -152,5 +153,11 @@ impl Announcer {
             self.reindex(key);
         }
         batch
+    }
+}
+
+impl super::DueScrape {
+    pub fn log_name(&self) -> String {
+        super::tracker_log_name(&self.url)
     }
 }

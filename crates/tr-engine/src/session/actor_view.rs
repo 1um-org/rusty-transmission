@@ -203,10 +203,10 @@ impl SessionActor {
             info_hash: hash,
             peer_id: self.network.peer_id.0,
             port: port.get(),
-            uploaded: entry.resume.uploaded.unwrap_or_default(),
-            downloaded: entry.resume.downloaded.unwrap_or_default(),
+            uploaded: announce.bytes.uploaded,
+            downloaded: announce.bytes.downloaded,
             left: missing,
-            corrupt: entry.resume.corrupt.unwrap_or_default(),
+            corrupt: announce.bytes.corrupt,
             key: self.network.tracker_key,
             num_want: if stopping { 0 } else { 80 },
             event: announce.event,
@@ -282,7 +282,12 @@ async fn f19_tracker_key_partial_seed_left_and_f02_magnet_defaults()
     let ann = &mut a.network.discovery.announcer;
     ann.queue_event(hash, AnnounceEvent::Started, 10);
     let due = ann.tick(10).announces.into_iter().next().ok_or("due")?;
+    let entries = &mut a.inbox.state.torrents.torrents;
+    let resume = &mut entries.get_mut(&id).ok_or("e")?.resume;
+    resume.uploaded = Some(500);
+    resume.downloaded = Some(600);
     let leech = a.announce_request(&due)?;
+    assert_eq!((leech.uploaded, leech.downloaded), (0, 0));
     assert_eq!((leech.key, leech.left), (a.network.tracker_key, 32_768));
     assert_ne!(leech.key, u32::from(port.get()));
     let e = a.inbox.state.torrents.torrents.get_mut(&id).ok_or("e")?;

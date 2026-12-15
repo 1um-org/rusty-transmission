@@ -83,6 +83,7 @@ impl Announcer {
 
 #[derive(Default)]
 pub(super) struct Tier {
+    pub(super) bytes: super::accounting::Transfer,
     pub(super) trackers: VecDeque<Tracker>,
     pub(super) events: VecDeque<AnnounceEvent>,
     pub(super) announce_at: i64,

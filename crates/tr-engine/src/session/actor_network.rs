@@ -5,7 +5,6 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 use tokio::sync::mpsc;
 use tr_codec::{PeerId, Port, json::Value};
 
-use super::actor_wire::make_peer_id;
 use crate::discovery::DhtEvent;
 use crate::discovery::announcer::{AnnounceEvent, Announcer};
 use crate::discovery::dht::{DhtConfig, DhtHandle};
@@ -284,4 +283,10 @@ impl super::SessionActor {
             );
         }
     }
+}
+
+fn make_peer_id(rng: &mut crate::seams::RngMode) -> io::Result<PeerId> {
+    let mut bytes = [0; 12];
+    rng.fill_bytes(&mut bytes)?;
+    Ok(PeerId::from_random_bytes(PeerId::TR4140_PREFIX, bytes))
 }

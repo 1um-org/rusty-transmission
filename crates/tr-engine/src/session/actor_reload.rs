@@ -204,11 +204,11 @@ impl SessionActor {
             return;
         };
         let piece_bytes = u64::from(entry.torrent.blocks.piece_size_at(checked.piece));
-        self.network
-            .manager
-            .telemetry_mut()
-            .note_piece_hash(checked.passed, piece_bytes);
+        let telemetry = self.network.manager.telemetry_mut();
+        telemetry.note_piece_hash(checked.passed, piece_bytes);
         if !checked.passed {
+            let ann = &mut self.network.discovery.announcer;
+            ann.corrupt(entry.torrent.info_hash, piece_bytes);
             let _ = on_piece_failed(entry, checked.piece, now);
             if let Some(peer) = culprit {
                 self.strike_peer(peer);

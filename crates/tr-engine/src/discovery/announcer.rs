@@ -14,6 +14,7 @@ use crate::seams::RngMode;
 mod announcer_tier;
 use announcer_tier::{Tier, Tracker};
 pub use announcer_tier::{filter_tracker_peers, retry_delay};
+mod accounting;
 mod sched;
 mod stats;
 mod telemetry;
@@ -70,6 +71,7 @@ pub struct DueAnnounce {
     pub event: AnnounceEvent,
     pub url: String,
     pub tracker_token: Option<String>,
+    pub(crate) bytes: accounting::Transfer,
     sequence: u64,
 }
 
@@ -84,12 +86,6 @@ pub struct DueScrape {
     pub hashes: Vec<InfoHash>,
     tiers: Vec<TierKey>,
     sequence: u64,
-}
-
-impl DueScrape {
-    pub fn log_name(&self) -> String {
-        tracker_log_name(&self.url)
-    }
 }
 
 #[derive(Default)]
@@ -230,6 +226,7 @@ impl Announcer {
         tier.record_announce(unix, msg, ok);
         match result {
             Ok(update) => {
+                tier.accept_transfer(request);
                 tier.last_error = None;
                 tier.announce_success(request.event, update, now, self.scrape_paused);
             }

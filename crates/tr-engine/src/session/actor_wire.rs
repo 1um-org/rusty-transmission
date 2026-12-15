@@ -1,8 +1,6 @@
 //! Apply wire ingress to checked torrent state and schedule uploads.
 
-use std::io;
 use std::net::SocketAddr;
-use tr_codec::PeerId;
 
 use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
@@ -97,6 +95,10 @@ impl SessionActor {
         let delta_dl = after_dl.saturating_sub(before_dl);
         if delta_dl > 0 {
             state.stats.add_downloaded(delta_dl);
+            self.network
+                .discovery
+                .announcer
+                .download(entry.torrent.info_hash, delta_dl);
             let tele = self.network.manager.telemetry_mut();
             tele.note_block(delta_dl, endgame == Some(true));
         }
@@ -216,6 +218,10 @@ impl SessionActor {
                 .telemetry_mut()
                 .note_uploaded(piece_bytes);
             if let Some(entry) = state.torrents.torrents.get_mut(&torrent) {
+                self.network
+                    .discovery
+                    .announcer
+                    .upload(entry.torrent.info_hash, piece_bytes);
                 let prev = entry.resume.uploaded.unwrap_or_default();
                 entry.resume.uploaded = Some(prev.saturating_add(piece_bytes));
                 entry.resume.activity_date = Some(now_unix);
@@ -290,10 +296,4 @@ pub(super) fn compact_addr(address: tr_codec::CompactAddr) -> SocketAddr {
         tr_codec::CompactAddr::V4(addr) => SocketAddr::new(addr.ip.into(), addr.port),
         tr_codec::CompactAddr::V6(addr) => SocketAddr::new(addr.ip.into(), addr.port),
     }
-}
-
-pub(super) fn make_peer_id(rng: &mut crate::seams::RngMode) -> io::Result<PeerId> {
-    let mut bytes = [0; 12];
-    rng.fill_bytes(&mut bytes)?;
-    Ok(PeerId::from_random_bytes(PeerId::TR4140_PREFIX, bytes))
 }
