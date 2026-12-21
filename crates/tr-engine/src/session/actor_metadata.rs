@@ -29,27 +29,27 @@ mod fail;
 mod retry;
 
 #[derive(Clone, Copy)]
-pub(super) struct MetadataKey {
-    peer: Option<PeerConnectionId>,
-    torrent: TorrentId,
-    hash: InfoHash,
-    generation: u64,
-    size: u32,
+pub(in crate::session::actor) struct MetadataKey {
+    pub(in crate::session::actor) peer: Option<PeerConnectionId>,
+    pub(in crate::session::actor) torrent: TorrentId,
+    pub(in crate::session::actor) hash: InfoHash,
+    pub(in crate::session::actor) generation: u64,
+    pub(in crate::session::actor) size: u32,
 }
 
-pub(super) struct MetadataInstallDone {
-    key: MetadataKey,
-    result: Result<MetadataResult, EngineError>,
+pub(in crate::session::actor) struct MetadataInstallDone {
+    pub(in crate::session::actor) key: MetadataKey,
+    pub(in crate::session::actor) result: Result<MetadataResult, EngineError>,
 }
 
-pub(super) enum MetadataDiskDone {
+pub(in crate::session::actor) enum MetadataDiskDone {
     Install(Box<MetadataInstallDone>),
     Serve(MetadataServeDone),
 }
 
-pub(super) struct MetadataResult {
-    download: MagnetDownload,
-    metainfo: Result<TorrentMetainfo, TorrentError>,
+pub(in crate::session::actor) struct MetadataResult {
+    pub(in crate::session::actor) download: MagnetDownload,
+    pub(in crate::session::actor) metainfo: Result<TorrentMetainfo, TorrentError>,
 }
 
 impl SessionActor {

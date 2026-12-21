@@ -1,4 +1,4 @@
-# repo-map d751aab0-dirty:820bb471378c
+# repo-map 471c573d-dirty:55845296d665
 Cargo.toml
 clippy.toml
 deny.toml
@@ -153,7 +153,7 @@ crates/
     dht_bootstrap_tests.rs: v4,v6,id,TestDir.{new,drop},recv_msg,assert_ping,shutdown_dht,verify_forty_v4_nodes,start_dht,maintenance_tick_reseeds_bootstrap_nodes_when_unready,v4_only_readiness_clears_bootstrap_without_waiting_for_v6,dual_stack_skips_ready_v4_and_keeps_bootstrapping_unready_v6,offline_boot_retriggers_bootstrap_dns_on_maintenance_tick,wait_pkt,jump,unreachable_resolved_seed_triggers_periodic_dns_refresh
     dht_handle.rs: DhtHandle.{handle_packet,announce,announce_torrent,add_node,add_peer_node,shutdown_save}
     dht_krpc.rs: Krpc.{new,packet,query,reply}
-    dht_maint.rs: Krpc.{allows,probe,refresh,request,start_lookup,fill_nodes,token,tick,expire_peers,snapshot}
+    dht_maint.rs: Krpc.{allows,probe,refresh,request,start_lookup,fill_nodes,token,tick,expire_peers,snapshot},addr,review_table_at_deployed_capacity
     dht_peers.rs: PeerStorage.{expire,insert,get}
     dht_persist.rs: Identity.{load,restore,snapshot},save,bootstrap_hosts,read_optional,compact_addr,socket_addr,bootstrap_delay,collect_bootstrap_hosts,record_dns_seeds,queue_dns_hosts,next_dns
     dht_search.rs: Queries.{new,send,request,start,add,complete,finish_candidate,drive,tick},RateLimit.{new,take}
@@ -324,7 +324,7 @@ crates/
     actor.rs: SessionActor.{new,next_deadline,run,on_completion,on_timer,accepts_handshake}
     actor_boot.rs: spawn_actor,close_actor,Fixture.{new,seams,config,drop},v4,v6,boot_fails_closed_when_enabled_and_skips_oversized_when_disabled,reload_oversized_blocklist_fails_closed_and_preserves_snapshot,multi_file_streaming_merge_collapses_duplicates_and_enforces_cap
     actor_commands.rs: SessionActor.{on_command,replace_blocklist,query_space,finish_ip_route},object,invalid,respond,busy,udp_announce,busy_maps_to_engine_handle_error_busy,blocklist_single_flight_and_remove_save_guard
-    actor_dht_state.rs: dht_cooldown_allows,prune_dht_due,sample_meta,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back,announce_dht_page_enforces_cooldown_and_skips_private
+    actor_dht_state.rs: dht_cooldown_allows,prune_dht_due,sample_meta,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back,announce_dht_page_enforces_cooldown_and_skips_private,review_metadata_transition
     actor_dial.rs: SessionActor.{dial_peers,dial_tcp,dial_tcp_with_plain,dial_proxy,finish_dial}
     actor_dial_pieces.rs: wanted_pieces,wants_more,WantPlan.is_endgame,build_plan,note_block,clear_partial,with_plan,want_plan_tracks_wanted_completed_in_o1_and_rebuilds_on_drift
     actor_dial_prime.rs: build_ltep_handshake,SessionActor.prime_peer,ltep_handshake_advertises_client_ltep_name,inbound_suppresses_duplicate_have_all_and_have_none,apply_wire_choke_wires_on_remote_choke_for_non_fext_only

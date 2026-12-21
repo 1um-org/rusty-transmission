@@ -140,4 +140,146 @@ mod tests {
         tokio::join!(actor.network.tasks.shutdown(), actor.work.tasks.shutdown());
         Ok(())
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn review_metadata_transition() -> TestResult {
+        use crate::net::udp_mux::UdpTx;
+        use crate::session::actor::actor_metadata::{
+            MetadataDiskDone, MetadataInstallDone, MetadataKey, MetadataResult,
+        };
+        use crate::torrent::magnet_dl::MagnetDownload;
+        use tr_codec::metainfo::MagnetMetainfo;
+        use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcReply};
+
+        let clock = ManualClock::new(1_000_000);
+        let (mut a, tmp) = make_actor(&clock, "late-metadata")?;
+        let profile = PrivacyProfile::VpnNetns;
+        a.inbox.config.profile = profile;
+        let toggles = DiscoveryToggles {
+            dht: true,
+            lpd: false,
+            portmap: false,
+            cookies: false,
+        };
+        let policy = DiscoveryPolicy::new(
+            profile,
+            BindAddresses::parse("0.0.0.0", "", profile)?,
+            toggles,
+        );
+        assert!(policy.enabled().dht);
+        let ((udp, mut queue), (peers, events)) = (UdpTx::channel(), dht_event_channel());
+        let dht = DhtHandle::start(
+            DhtConfig {
+                bootstrap_file: PathBuf::new(),
+                bootstrap_host: String::new(),
+                max_nodes: 300,
+                state_dir: a.inbox.state.dirs.config.try_clone()?,
+                v4_enabled: true,
+                v6_enabled: false,
+            },
+            &a.inbox.seams,
+            policy,
+            udp,
+            peers,
+            &mut a.network.tasks,
+            a.work.dns.as_mut().ok_or("dns")?,
+        )?;
+        a.network.discovery.policy = policy;
+        a.network.discovery.dht = Some(dht.clone());
+        a.network.dht = events;
+        a.network.port = Some(Port::new(51413)?);
+        let remote = std::net::SocketAddr::from(([127, 0, 0, 1], 7001));
+        let wait = Duration::from_secs(1);
+        let reply = |tid, token| KrpcMessage {
+            tid,
+            body: KrpcBody::Reply(KrpcReply {
+                id: [42; 20],
+                token,
+                ..Default::default()
+            }),
+        };
+        dht.add_node(remote);
+        for _ in 0..2 {
+            let p = tokio::time::timeout(wait, queue.recv())
+                .await?
+                .ok_or("no bootstrap")?;
+            let q = KrpcMessage::decode(&p.payload)?;
+            dht.handle_packet(remote, &reply(q.tid, None).encode()?);
+        }
+        let hash = InfoHash::from_bytes([7; 20]);
+        let tor = &mut a.inbox.state.torrents;
+        let id = tor.add(AddTorrentParams {
+            info_hash: hash,
+            metainfo: None,
+            resume_bytes: None,
+            is_new_torrent: false,
+            ctor_paused: Some(true),
+            download_dir: tmp.0.join("downloads").to_string_lossy().into_owned(),
+            incomplete_dir: None,
+            now_unix: 1000,
+            has_local_data_override: Some(false),
+        })?;
+        tor.start(id, true, Some(false), 1000, true)?;
+        let generation = tor
+            .torrents
+            .get(&id)
+            .ok_or("torrent")?
+            .torrent
+            .verify_generation;
+        a.announce_dht();
+        a.announce_dht_page();
+        let p = tokio::time::timeout(wait, queue.recv())
+            .await?
+            .ok_or("no lookup")?;
+        let query = KrpcMessage::decode(&p.payload)?;
+        assert!(matches!(
+            query.body,
+            KrpcBody::Query(KrpcQuery::GetPeers { info_hash, .. }) if info_hash == hash
+        ));
+        let download = MagnetDownload::new(
+            MagnetMetainfo {
+                info_hash: Some(hash),
+                ..Default::default()
+            },
+            1024,
+        )?;
+        let key = MetadataKey {
+            peer: None,
+            torrent: id,
+            hash,
+            generation,
+            size: 1024,
+        };
+        a.finish_metadata(MetadataDiskDone::Install(Box::new(MetadataInstallDone {
+            key,
+            result: Ok(MetadataResult {
+                download,
+                metainfo: Ok(sample_meta(7, true)),
+            }),
+        })));
+        let private = a
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .and_then(|e| e.torrent.metainfo.as_ref())
+            .is_some_and(|m| m.is_private);
+        assert!(private && queue.is_empty());
+        clock.advance(Duration::from_secs(1));
+        dht.handle_packet(remote, &reply(query.tid, Some(vec![1, 2, 3])).encode()?);
+        let late = tokio::time::timeout(Duration::from_millis(100), queue.recv()).await;
+        assert!(
+            late.is_err(),
+            "private metadata transition must purge DHT search and suppress late announce_peer"
+        );
+        a.network.discovery.dht = None;
+        drop(dht);
+        tokio::join!(
+            a.network.tasks.shutdown(),
+            a.network.sockets.shutdown(),
+            a.work.tasks.shutdown()
+        );
+        Ok(())
+    }
 }
