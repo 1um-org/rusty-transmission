@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::peer::wire::piece_io::PieceCounts;
-use crate::peer::{PeerSource, TransportKind};
+use crate::peer::{PeerDirection, PeerSource, TransportKind};
 use crate::stats::telemetry::{DisconnectReason, Telemetry};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,17 +17,26 @@ pub enum DialOutcome {
 pub struct PeerTelemetryDelta {
     accepts_tcp: u64,
     accepts_utp: u64,
+    accepts_inbound: u64,
+    accepts_outbound: u64,
     dials_tcp_ok: u64,
     dials_tcp_err: u64,
     dials_tcp_timeout: u64,
     dials_utp_ok: u64,
     dials_utp_err: u64,
     dials_utp_timeout: u64,
+    disconnects_redundant_seed: u64,
+    disconnects_limit_refusal: u64,
+    disconnects_eviction: u64,
+    disconnects_metadata_reset: u64,
+    retries_after_redundant_seed: u64,
     by_source: [u64; 6],
     disconnects: [u64; 8],
     peers_peak: u64,
     endgame_blocks: u64,
     dup_block_bytes: u64,
+    dup_completed_block_bytes: u64,
+    late_unrequested_block_bytes: u64,
     corrupt_bytes: u64,
     hash_ok: u64,
     hash_fail: u64,
@@ -61,21 +70,42 @@ fn bump(slots: &mut [u64], idx: usize, n: u64) {
 }
 
 impl PeerTelemetryDelta {
-    pub fn record_accept(&mut self, transport: TransportKind, src: PeerSource, connected: usize) {
-        add(
-            if transport == TransportKind::Utp {
-                &mut self.accepts_utp
-            } else {
-                &mut self.accepts_tcp
-            },
-            1,
-        );
-        let slot = match src {
-            PeerSource::Ltep => PeerSource::Pex,
-            other => other,
-        };
-        bump(&mut self.by_source, source_index(slot), 1);
+    pub fn record_accept(
+        &mut self,
+        transport: TransportKind,
+        direction: PeerDirection,
+        src: PeerSource,
+        connected: usize,
+    ) {
+        match transport {
+            TransportKind::Tcp => add(&mut self.accepts_tcp, 1),
+            TransportKind::Utp => add(&mut self.accepts_utp, 1),
+        }
+        match direction {
+            PeerDirection::Inbound => add(&mut self.accepts_inbound, 1),
+            PeerDirection::Outbound => add(&mut self.accepts_outbound, 1),
+        }
+        bump(&mut self.by_source, source_index(src), 1);
         self.peers_peak = self.peers_peak.max(connected as u64);
+    }
+
+    pub fn note_redundant_seed_disconnect(&mut self) {
+        add(&mut self.disconnects_redundant_seed, 1);
+    }
+    pub fn note_limit_refusal(&mut self) {
+        add(&mut self.disconnects_limit_refusal, 1);
+    }
+    pub fn note_eviction(&mut self) {
+        add(&mut self.disconnects_eviction, 1);
+    }
+    pub fn note_metadata_reset(&mut self) {
+        add(&mut self.disconnects_metadata_reset, 1);
+    }
+    pub fn note_retry_after_redundant_seed(&mut self) {
+        add(&mut self.retries_after_redundant_seed, 1);
+    }
+    pub(super) fn undo_retry_after_redundant_seed(&mut self) {
+        self.retries_after_redundant_seed = self.retries_after_redundant_seed.saturating_sub(1);
     }
 
     pub fn record_dial(&mut self, transport: TransportKind, outcome: DialOutcome) {
@@ -160,6 +190,8 @@ impl PeerTelemetryDelta {
 
     pub fn absorb_pieces(&mut self, c: PieceCounts) {
         add(&mut self.dup_block_bytes, c.dup_block_bytes);
+        add(&mut self.dup_completed_block_bytes, c.dup_completed_block_bytes);
+        add(&mut self.late_unrequested_block_bytes, c.late_unrequested_block_bytes);
         add(&mut self.down_bytes, c.block_bytes);
     }
 
@@ -172,12 +204,31 @@ impl PeerTelemetryDelta {
         t.peers_peak = t.peers_peak.max(self.peers_peak.max(t.peers_now));
         add(&mut t.accepts_tcp, self.accepts_tcp);
         add(&mut t.accepts_utp, self.accepts_utp);
+        add(&mut t.accepts_inbound, self.accepts_inbound);
+        add(&mut t.accepts_outbound, self.accepts_outbound);
         add(&mut t.dials_tcp_ok, self.dials_tcp_ok);
         add(&mut t.dials_tcp_err, self.dials_tcp_err);
         add(&mut t.dials_tcp_timeout, self.dials_tcp_timeout);
         add(&mut t.dials_utp_ok, self.dials_utp_ok);
         add(&mut t.dials_utp_err, self.dials_utp_err);
         add(&mut t.dials_utp_timeout, self.dials_utp_timeout);
+        add(
+            &mut t.disconnects_redundant_seed,
+            self.disconnects_redundant_seed,
+        );
+        add(
+            &mut t.disconnects_limit_refusal,
+            self.disconnects_limit_refusal,
+        );
+        add(&mut t.disconnects_eviction, self.disconnects_eviction);
+        add(
+            &mut t.disconnects_metadata_reset,
+            self.disconnects_metadata_reset,
+        );
+        add(
+            &mut t.retries_after_redundant_seed,
+            self.retries_after_redundant_seed,
+        );
         for (dst, n) in t.peers_by_source.iter_mut().zip(self.by_source) {
             add(dst, n);
         }
@@ -190,6 +241,8 @@ impl PeerTelemetryDelta {
         }
         add(&mut s.endgame_blocks, self.endgame_blocks);
         add(&mut s.dup_block_bytes, self.dup_block_bytes);
+        add(&mut s.dup_completed_block_bytes, self.dup_completed_block_bytes);
+        add(&mut s.late_unrequested_block_bytes, self.late_unrequested_block_bytes);
         add(&mut s.corrupt_bytes, self.corrupt_bytes);
         add(&mut s.piece_hash_ok, self.hash_ok);
         add(&mut s.piece_hash_fail, self.hash_fail);

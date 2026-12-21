@@ -1,3 +1,5 @@
+//! Unit tests for `PeerManager` transport, swarm, and seed-cooldown telemetry.
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use super::*;
@@ -24,10 +26,16 @@ fn sock(c: u8, d: u8) -> SocketAddr {
 #[test]
 fn counters_accumulate_and_drain() {
     let mut d = PeerTelemetryDelta::default();
-    d.record_accept(TransportKind::Tcp, PeerSource::Tracker, 1);
-    d.record_accept(TransportKind::Utp, PeerSource::Ltep, 2);
-    d.record_accept(TransportKind::Utp, PeerSource::Incoming, 3);
-    for (tr, out) in [
+    let (inb, out) = (PeerDirection::Inbound, PeerDirection::Outbound);
+    d.record_accept(TransportKind::Tcp, out, PeerSource::Tracker, 1);
+    d.record_accept(TransportKind::Utp, out, PeerSource::Ltep, 2);
+    d.record_accept(TransportKind::Utp, inb, PeerSource::Incoming, 3);
+    d.note_redundant_seed_disconnect();
+    d.note_limit_refusal();
+    d.note_eviction();
+    d.note_metadata_reset();
+    d.note_retry_after_redundant_seed();
+    for (tr, res) in [
         (TransportKind::Tcp, DialOutcome::Ok),
         (TransportKind::Tcp, DialOutcome::Err),
         (TransportKind::Tcp, DialOutcome::Timeout),
@@ -35,7 +43,7 @@ fn counters_accumulate_and_drain() {
         (TransportKind::Utp, DialOutcome::Err),
         (TransportKind::Utp, DialOutcome::Timeout),
     ] {
-        d.record_dial(tr, out);
+        d.record_dial(tr, res);
     }
     for r in [
         DisconnectReason::IdleTimeout,
@@ -71,17 +79,24 @@ fn counters_accumulate_and_drain() {
     d.drain_into(&mut t, 1, 1);
     let (x, s) = (&t.transport, &t.swarm);
     assert_eq!((x.accepts_tcp, x.accepts_utp), (1, 2));
+    assert_eq!((x.accepts_inbound, x.accepts_outbound), (1, 2));
     assert_eq!(
-        (
-            x.dials_tcp_ok,
-            x.dials_tcp_err,
-            x.dials_tcp_timeout,
-            x.dials_utp_ok,
-            x.dials_utp_err,
-            x.dials_utp_timeout
-        ),
-        (1, 1, 1, 1, 1, 1)
+        (x.dials_tcp_ok, x.dials_tcp_err, x.dials_tcp_timeout),
+        (1, 1, 1)
     );
+    assert_eq!(
+        (x.dials_utp_ok, x.dials_utp_err, x.dials_utp_timeout),
+        (1, 1, 1)
+    );
+    assert_eq!(
+        (x.disconnects_redundant_seed, x.disconnects_limit_refusal),
+        (1, 1)
+    );
+    assert_eq!(
+        (x.disconnects_eviction, x.disconnects_metadata_reset),
+        (1, 1)
+    );
+    assert_eq!(x.retries_after_redundant_seed, 1);
     assert_eq!(x.peer_disconnects_by_reason, [1; 8]);
     assert_eq!(x.peers_by_source, [1, 0, 1, 0, 1, 0]);
     assert_eq!(
@@ -124,36 +139,21 @@ fn counters_accumulate_and_drain() {
 
 #[test]
 fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
-    let mut m = PeerManager::new(2, FamilyPolicy::default());
-    let tor = TorrentId(1);
-    m.register_torrent(tor, Some(2));
-    m.set_torrent_state(tor, true, false);
-    let bl = Blocklist::new(false);
-    let c1 = m.accept_connection(
-        tor,
-        sock(0, 1),
+    let (mut m, tor, bl) = (
+        PeerManager::new(2, FamilyPolicy::default()),
+        TorrentId(1),
+        Blocklist::new(false),
+    );
+    let (tcp, utp, inb) = (
         TransportKind::Tcp,
-        PeerDirection::Inbound,
-        &bl,
-    )?;
-    let _c2 = m.accept_connection(
-        tor,
-        sock(0, 2),
         TransportKind::Utp,
         PeerDirection::Inbound,
-        &bl,
-    )?;
-    // Global limit reached -> ChokeOrLimit
-    assert!(
-        m.accept_connection(
-            tor,
-            sock(0, 3),
-            TransportKind::Tcp,
-            PeerDirection::Inbound,
-            &bl
-        )
-        .is_err()
     );
+    m.register_torrent(tor, Some(2));
+    m.set_torrent_state(tor, true, false);
+    let c1 = m.accept_connection(tor, sock(0, 1), tcp, inb, &bl)?;
+    let _c2 = m.accept_connection(tor, sock(0, 2), utp, inb, &bl)?;
+    assert!(m.accept_connection(tor, sock(0, 3), tcp, inb, &bl).is_err());
     let mut t = Telemetry::default();
     m.drain_telemetry(&mut t);
     let x = &t.transport;
@@ -169,45 +169,32 @@ fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
         (1, 1, 2, 1, 1, 2)
     );
     assert_eq!(x.peers_by_source, [2, 0, 0, 0, 0, 0]);
-    assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 1);
-    // Disconnect TCP peer, then test Duplicate IP and Banned rejections.
-    assert!(m.disconnect(c1.id).is_some());
-    assert!(
-        m.accept_connection(
-            tor,
-            sock(0, 2),
-            TransportKind::Tcp,
-            PeerDirection::Inbound,
-            &bl
-        )
-        .is_err()
+    assert_eq!(
+        (
+            x.accepts_inbound,
+            x.accepts_outbound,
+            x.disconnects_limit_refusal
+        ),
+        (2, 0, 1)
     );
+    assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 1);
+    assert_eq!(
+        m.evict_unproductive_peer(tor, &[(c1.id, 40_000)], 30_000),
+        Some(c1.id)
+    );
+    assert!(m.accept_connection(tor, sock(0, 2), tcp, inb, &bl).is_err());
     for _ in 0..crate::peer::mgr::counts::MAX_STRIKES {
         m.strike_peer(tor, sock(0, 4).ip())?;
     }
+    assert!(m.accept_connection(tor, sock(0, 4), tcp, inb, &bl).is_err());
     assert!(
-        m.accept_connection(
-            tor,
-            sock(0, 4),
-            TransportKind::Tcp,
-            PeerDirection::Inbound,
-            &bl
-        )
-        .is_err()
-    );
-    assert!(
-        m.accept_connection(
-            TorrentId(99),
-            sock(0, 5),
-            TransportKind::Tcp,
-            PeerDirection::Inbound,
-            &bl
-        )
-        .is_err()
+        m.accept_connection(TorrentId(99), sock(0, 5), tcp, inb, &bl)
+            .is_err()
     );
     m.telemetry_mut().note_uploaded(5);
     m.drain_telemetry(&mut t);
     assert_eq!(t.swarm.uploaded_bytes, 5);
+    assert_eq!(t.transport.disconnects_eviction, 1);
     assert_eq!(
         (
             t.transport.peers_now,
@@ -224,8 +211,7 @@ fn manager_accepts_transport_gauges_and_reject_reasons() -> Res {
 
 #[test]
 fn candidates_report_new_vs_known_and_blocklist_hits() -> Res {
-    let mut m = PeerManager::new(10, FamilyPolicy::default());
-    let tor = TorrentId(1);
+    let (mut m, tor) = (PeerManager::new(10, FamilyPolicy::default()), TorrentId(1));
     m.register_torrent(tor, None);
     m.set_torrent_state(tor, true, false);
     let mut bl = Blocklist::new(true);
@@ -254,13 +240,59 @@ fn candidates_report_new_vs_known_and_blocklist_hits() -> Res {
         m.add_candidate(tor, sock(9, 5), PeerSource::Pex, &bl)
             .is_err()
     );
-    let inbound = (TransportKind::Tcp, PeerDirection::Inbound);
     assert!(
-        m.accept_connection(tor, sock(9, 6), inbound.0, inbound.1, &bl)
-            .is_err()
+        m.accept_connection(
+            tor,
+            sock(9, 6),
+            TransportKind::Tcp,
+            PeerDirection::Inbound,
+            &bl
+        )
+        .is_err()
     );
     m.drain_telemetry(&mut t);
     assert_eq!(t.discovery.blocklist_hits, 2);
     assert_eq!(reason_count(&t, DisconnectReason::Banned), 1);
+    Ok(())
+}
+
+#[test]
+fn review_single_seed() -> Res {
+    let mut m = PeerManager::new(200, FamilyPolicy::default());
+    let (tor, bl, remote) = (TorrentId(1), Blocklist::new(false), sock(1, 1));
+    m.register_torrent(tor, Some(50));
+    m.set_torrent_state(tor, true, true);
+    m.add_candidate(tor, remote, PeerSource::Tracker, &bl)?;
+    let mut attempts = Vec::new();
+    for t in 1..=3600 {
+        if t % 300 == 0 {
+            let _ = m.add_candidate(tor, remote, PeerSource::Tracker, &bl)?;
+        }
+        if !m.next_dial_candidates(t, 8, 5, &bl).is_empty() {
+            attempts.push(t);
+            let dir = PeerDirection::Outbound;
+            let c = m.accept_connection(tor, remote, TransportKind::Utp, dir, &bl)?;
+            let _ = m.disconnect(c.id);
+            m.telemetry_mut()
+                .record_disconnect(DisconnectReason::ChokeOrLimit);
+            m.note_redundant_seed(tor, remote, dir, t);
+        }
+    }
+    assert_eq!(attempts.len(), 3, "attempts={attempts:?}");
+    let c_in = m.accept_connection(tor, remote, TransportKind::Tcp, PeerDirection::Inbound, &bl)?;
+    let _ = m.disconnect(c_in.id);
+    m.add_candidate(tor, sock(1, 2), PeerSource::Tracker, &bl)?;
+    assert_eq!(m.next_dial_candidates(3601, 8, 5, &bl).len(), 1);
+    m.set_torrent_state(tor, true, false);
+    assert_eq!(m.next_dial_candidates(3607, 8, 5, &bl).len(), 2);
+    let mut t = Telemetry::default();
+    m.drain_telemetry(&mut t);
+    let x = &t.transport;
+    assert_eq!(
+        (x.disconnects_redundant_seed, x.retries_after_redundant_seed),
+        (3, 2)
+    );
+    assert_eq!((x.accepts_inbound, x.accepts_outbound), (1, 3));
+    assert_eq!(reason_count(&t, DisconnectReason::ChokeOrLimit), 3);
     Ok(())
 }

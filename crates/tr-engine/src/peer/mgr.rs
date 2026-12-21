@@ -2,8 +2,11 @@
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
+
+use tokio::sync::mpsc;
 
 mod counts;
 mod dial;
@@ -11,13 +14,17 @@ mod telemetry;
 #[cfg(test)]
 mod tests;
 
+pub use super::bep40_priority;
 pub use counts::{PeerSourceCounts, StrikeMap, validate_peer_addr};
 use counts::{addr_ok, has_ip};
+use dial::SeedCooldown;
+pub use dial::{SEED_COOLDOWN_MAX_SEC, SEED_COOLDOWN_MIN_SEC, SEED_COOLDOWN_REPEAT_SEC};
 pub use telemetry::{DialOutcome, PeerTelemetryDelta};
 
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
 use crate::net::{FamilyPolicy, IpFamily};
+use crate::peer::handshake::mse::{DhPool, HandshakeFeedback};
 use crate::peer::{
     PeerAddr, PeerConnection, PeerConnectionId, PeerDirection, PeerSource, TransportKind,
 };
@@ -28,6 +35,25 @@ pub const DEFAULT_GLOBAL_PEER_LIMIT: usize = 200;
 pub const DEFAULT_TORRENT_PEER_LIMIT: usize = 50;
 pub const MAX_DIALS_PER_PULSE: usize = 10;
 const INBOUND_RESERVE_PCT: usize = 95;
+
+/// `(dh_pool, utp_prefs, feedback_tx, feedback_rx)` owned by the session peer manager.
+pub struct HandshakeAux(
+    pub DhPool,
+    pub BTreeMap<SocketAddr, (u8, bool, i64, i64)>,
+    pub mpsc::Sender<HandshakeFeedback>,
+    pub mpsc::Receiver<HandshakeFeedback>,
+);
+impl Default for HandshakeAux {
+    fn default() -> Self {
+        let (tx, rx) = mpsc::channel(256);
+        Self(DhPool::default(), BTreeMap::new(), tx, rx)
+    }
+}
+impl fmt::Debug for HandshakeAux {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HandshakeAux")
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -50,6 +76,7 @@ pub struct SwarmState {
     pub ever_from: PeerSourceCounts,
     pub strikes: StrikeMap,
     dial_cursor: Option<SocketAddr>,
+    seed_cooldowns: BTreeMap<SocketAddr, SeedCooldown>,
 }
 
 #[derive(Debug, Default)]
@@ -59,12 +86,12 @@ pub struct PeerManager {
     pub local_v4: Option<SocketAddr>,
     pub local_v6: Option<SocketAddr>,
     swarms: BTreeMap<TorrentId, SwarmState>,
-    /// Ids of running swarms with `connected.len() < peer_limit`, so dial skips full swarms.
     need_peers: BTreeSet<TorrentId>,
     swarm_cursor: Option<TorrentId>,
     by_conn: BTreeMap<PeerConnectionId, TorrentId>,
     next_id: u64,
     tele: PeerTelemetryDelta,
+    pub hs_aux: HandshakeAux,
 }
 
 impl PeerManager {
@@ -75,46 +102,44 @@ impl PeerManager {
             ..Self::default()
         }
     }
-
     pub fn total_connected(&self) -> usize {
         self.by_conn.len()
     }
     pub fn telemetry_mut(&mut self) -> &mut PeerTelemetryDelta {
         &mut self.tele
     }
-
     pub fn swarm(&self, tor: TorrentId) -> Option<&SwarmState> {
         self.swarms.get(&tor)
     }
 
-    /// Ensures the swarm exists; a `Some` limit also replaces a live swarm's limit.
     pub fn register_torrent(&mut self, tor: TorrentId, limit: Option<usize>) {
-        let s = self.swarms.entry(tor).or_insert_with(|| SwarmState {
-            peer_limit: DEFAULT_TORRENT_PEER_LIMIT,
-            ..SwarmState::default()
-        });
+        let s = self.swarms.entry(tor).or_default();
+        if s.peer_limit == 0 && limit.is_none() {
+            s.peer_limit = DEFAULT_TORRENT_PEER_LIMIT;
+        }
         s.peer_limit = limit.unwrap_or(s.peer_limit);
         self.sync_need_peers(tor);
     }
 
-    /// Removes a torrent and its connection index, preventing stale lookups (`UB-peer_mgr-001`).
     pub fn remove_torrent(&mut self, tor: TorrentId) -> Vec<PeerConnectionId> {
         self.need_peers.remove(&tor);
-        self.swarms.remove(&tor).map_or_else(Vec::new, |swarm| {
-            swarm
-                .connected
-                .into_keys()
-                .inspect(|id| {
-                    self.by_conn.remove(id);
-                })
-                .collect()
-        })
+        let Some(swarm) = self.swarms.remove(&tor) else {
+            return Vec::new();
+        };
+        let ids: Vec<_> = swarm.connected.into_keys().collect();
+        for id in &ids {
+            self.by_conn.remove(id);
+        }
+        ids
     }
 
     pub fn set_torrent_state(&mut self, tor: TorrentId, is_running: bool, is_done: bool) {
         if let Some(s) = self.swarms.get_mut(&tor) {
             let started = is_running && !s.is_running;
             (s.is_running, s.is_done) = (is_running, is_done);
+            if !is_done {
+                s.seed_cooldowns.clear();
+            }
             if started {
                 self.reset_candidates(tor);
             }
@@ -122,19 +147,14 @@ impl PeerManager {
         }
     }
 
-    /// Clears retry backoff (attempt time, fail count) for every candidate, keeping bans.
     pub fn reset_candidates(&mut self, tor: TorrentId) {
-        for c in self
-            .swarms
-            .get_mut(&tor)
-            .iter_mut()
-            .flat_map(|s| s.candidates.values_mut())
-        {
-            (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false);
+        if let Some(s) = self.swarms.get_mut(&tor) {
+            s.candidates
+                .values_mut()
+                .for_each(|c| (c.last_attempt_sec, c.fail_count, c.timed_out) = (0, 0, false));
         }
     }
 
-    /// Validates `addr`, counting one blocklist hit when the blocklist is what refused it.
     fn validate(&mut self, addr: SocketAddr, bl: &Blocklist) -> Result<PeerAddr, EngineError> {
         let result = validate_peer_addr(addr, self.family_policy, bl);
         if matches!(&result, Err(EngineError::PrivacyBlocked(m)) if m == counts::BLOCKED_MSG) {
@@ -151,11 +171,11 @@ impl PeerManager {
         bl: &Blocklist,
     ) -> Result<bool, EngineError> {
         let peer = self.validate(addr, bl)?;
-        let priority = match peer.family() {
+        let local = match peer.family() {
             IpFamily::V4 => self.local_v4,
             IpFamily::V6 => self.local_v6,
-        }
-        .map_or(0, |l| bep40_priority(l, addr));
+        };
+        let priority = local.map_or(0, |l| bep40_priority(l, addr));
         let s = self.swarm_mut(tor)?;
         if s.strikes.is_banned(addr.ip()) {
             return Ok(false);
@@ -166,28 +186,24 @@ impl PeerManager {
         }
         let cap = s.peer_limit.saturating_mul(if s.is_done { 1 } else { 3 });
         if s.candidates.len() >= cap {
-            let worst = s
-                .candidates
-                .iter()
-                .min_by_key(|(_, c)| (!c.banned, Reverse(c.fail_count), c.priority))
-                .map(|(&a, c)| (a, c.banned, c.priority));
-            let Some((wa, _, _)) = worst.filter(|&(_, banned, p)| banned || priority > p) else {
+            let key = |c: &Candidate| (!c.banned, Reverse(c.fail_count), c.priority);
+            let worst = s.candidates.iter().min_by_key(|(_, c)| key(c));
+            let Some((&wa, _)) = worst.filter(|(_, c)| c.banned || priority > c.priority) else {
                 return Ok(false);
             };
             s.candidates.remove(&wa);
         }
-        s.candidates.insert(
-            addr,
-            Candidate {
-                addr: peer,
-                source,
-                priority,
-                last_attempt_sec: 0,
-                banned: false,
-                fail_count: 0,
-                timed_out: false,
-            },
-        );
+        let (last_attempt_sec, banned, fail_count, timed_out) = (0, false, 0, false);
+        let c = Candidate {
+            addr: peer,
+            source,
+            priority,
+            last_attempt_sec,
+            banned,
+            fail_count,
+            timed_out,
+        };
+        s.candidates.insert(addr, c);
         Ok(true)
     }
 
@@ -199,27 +215,28 @@ impl PeerManager {
         direction: PeerDirection,
         bl: &Blocklist,
     ) -> Result<PeerConnection, EngineError> {
-        let peer = self.validate(addr, bl).inspect_err(|err| {
-            if matches!(err, EngineError::PrivacyBlocked(m) if m == counts::BLOCKED_MSG) {
+        let peer = self.validate(addr, bl).inspect_err(|e| {
+            if matches!(e, EngineError::PrivacyBlocked(m) if m == counts::BLOCKED_MSG) {
                 self.tele.record_disconnect(DisconnectReason::Banned);
             }
         })?;
-        let global_full = self.by_conn.len() >= self.global_limit;
+        let full_g = self.by_conn.len() >= self.global_limit;
         let id = PeerConnectionId(self.next_id);
         let Some(s) = self.swarms.get_mut(&tor) else {
             self.tele
                 .record_disconnect(DisconnectReason::StopOrShutdown);
             return Err(io_err(ErrorKind::NotFound, "unknown torrent"));
         };
-        if global_full || s.connected.len() >= s.peer_limit {
+        if full_g || s.connected.len() >= s.peer_limit {
             self.tele.record_disconnect(DisconnectReason::ChokeOrLimit);
+            self.tele.note_limit_refusal();
             return Err(io_err(ErrorKind::Other, "peer limit reached"));
         }
         if s.candidates.get(&addr).is_some_and(|c| c.banned) || s.strikes.is_banned(addr.ip()) {
             self.tele.record_disconnect(DisconnectReason::Banned);
             return Err(EngineError::PrivacyBlocked("peer banned".into()));
         }
-        if has_ip(s, peer.socket_addr().ip()) {
+        if has_ip(s, addr.ip()) {
             self.tele.record_disconnect(DisconnectReason::Duplicate);
             return Err(io_err(ErrorKind::AlreadyExists, "duplicate IP"));
         }
@@ -230,25 +247,24 @@ impl PeerManager {
             transport,
             direction,
         };
-        let src = if direction == PeerDirection::Inbound {
-            PeerSource::Incoming
-        } else {
+        let out_src = || {
             s.candidates
-                .get(&peer.socket_addr())
+                .get(&addr)
                 .map_or(PeerSource::Incoming, |c| c.source)
         };
-        if let Some(c) = s.candidates.get_mut(&peer.socket_addr()) {
+        let src = match direction {
+            PeerDirection::Inbound => PeerSource::Incoming,
+            PeerDirection::Outbound => out_src(),
+        };
+        if let Some(c) = s.candidates.get_mut(&addr) {
             (c.fail_count, c.timed_out) = (0, false);
         }
         s.ever_from.record(src);
         s.connected.insert(id, conn);
-        let full = s.connected.len() >= s.peer_limit;
-        self.next_id = id.0.saturating_add(1);
-        self.by_conn.insert(id, tor);
-        self.tele.record_accept(transport, src, self.by_conn.len());
-        if full {
-            self.need_peers.remove(&tor);
-        }
+        (self.next_id, _) = (id.0.saturating_add(1), self.by_conn.insert(id, tor));
+        let len = self.by_conn.len();
+        self.tele.record_accept(transport, direction, src, len);
+        self.sync_need_peers(tor);
         Ok(conn)
     }
 
@@ -260,15 +276,15 @@ impl PeerManager {
     }
 
     fn sync_need_peers(&mut self, tor: TorrentId) {
-        let needs = self
+        let ok = self
             .swarms
             .get(&tor)
             .is_some_and(|s| s.is_running && s.connected.len() < s.peer_limit);
-        if needs {
-            self.need_peers.insert(tor);
+        let _ = if ok {
+            self.need_peers.insert(tor)
         } else {
-            self.need_peers.remove(&tor);
-        }
+            self.need_peers.remove(&tor)
+        };
     }
 
     fn swarm_mut(&mut self, tor: TorrentId) -> Result<&mut SwarmState, EngineError> {
@@ -277,8 +293,6 @@ impl PeerManager {
             .ok_or_else(|| io_err(ErrorKind::NotFound, "unknown torrent"))
     }
 }
-
-pub use super::bep40_priority;
 
 fn io_err(kind: ErrorKind, msg: &str) -> EngineError {
     io::Error::new(kind, msg).into()

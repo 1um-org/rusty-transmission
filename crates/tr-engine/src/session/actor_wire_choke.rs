@@ -9,7 +9,6 @@ use crate::session::actor::actor_dial::wanted_pieces;
 use crate::session::on_peer::PeerControl;
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
-use crate::torrent::state::is_complete;
 
 #[path = "actor_wire_rechoke.rs"]
 mod rechoke;
@@ -34,12 +33,7 @@ impl SessionActor {
             return;
         }
         self.tick_peers(options, ms);
-        let torrents = &self.inbox.state.torrents.torrents;
-        let done = |id| torrents.get(&id).is_some_and(|e| is_complete(&e.torrent));
-        for peer in self.network.book.seed_to_seed_peers(done) {
-            log::debug!("Dropping redundant seed-to-seed peer {peer:?}");
-            self.disconnect_with(peer, DisconnectReason::ChokeOrLimit);
-        }
+        self.drop_redundant_seeds(self.inbox.seams.clock.now_unix());
     }
 
     pub(in crate::session::actor) fn tick_peers(&mut self, options: WireOptions, ms: u64) {
@@ -65,6 +59,13 @@ impl SessionActor {
             return;
         };
         let key = (entry.flags.dnd_epoch, entry.torrent.checked_pieces.count());
+        let dnd_changed = match self.work.dnd_synced.get(&id) {
+            Some(&(prev_dnd, _)) => prev_dnd != entry.flags.dnd_epoch,
+            None => entry.flags.dnd_epoch != 0,
+        };
+        if dnd_changed {
+            net.manager.clear_seed_cooldowns(id);
+        }
         if self.work.dnd_synced.get(&id) == Some(&key) {
             return;
         }
@@ -134,7 +135,7 @@ impl SessionActor {
         if !self.network.strikes.record_strike(ip, now) {
             return;
         }
-        log::info!("Peer address {ip} is temporarily banned");
+        Self::log_peer_banned(log::logger(), ip);
         let (peers, book) = (&self.network.peers_by_id, &self.network.book);
         let hits = |&p: &PeerConnectionId| {
             book.get(p)
@@ -191,6 +192,9 @@ impl SessionActor {
                 .manager
                 .telemetry_mut()
                 .record_dial(TransportKind::Utp, outcome);
+            if timed_out {
+                self.note_utp_failed(peer.socket_addr(), self.inbox.seams.clock.now_unix());
+            }
         }
         let ip = peer.socket_addr().ip();
         let mono_secs = (self.now_utp() / 1000) as i64;
@@ -278,19 +282,17 @@ impl SessionActor {
         let name = entry
             .resume
             .name
-            .clone()
-            .or_else(|| m.get(&hash).map(|m| m.name.clone()))
+            .as_deref()
+            .or_else(|| m.get(&hash).map(|x| x.name.as_str()))
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| hash.to_hex());
+            .map_or_else(|| hash.to_hex(), str::to_owned);
         let id = u32::try_from(entry.torrent.id.0).map_or(Value::Null, Value::from);
-        let info = crate::session::actor::actor_commands::object([
+        use crate::session::actor::actor_commands::object;
+        let info = object([
             ("id", id),
-            ("name", Value::from(name)),
-            ("hash_string", Value::from(hash.to_hex())),
+            ("name", name.into()),
+            ("hash_string", hash.to_hex().into()),
         ]);
-        Some(Ok(crate::session::actor::actor_commands::object([(
-            "torrent_duplicate",
-            info,
-        )])))
+        Some(Ok(object([("torrent_duplicate", info)])))
     }
 }

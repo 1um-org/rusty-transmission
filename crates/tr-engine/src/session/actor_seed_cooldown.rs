@@ -2,15 +2,146 @@
 
 //! Outbound dial candidate filtering, failure backoff, and seed-cooldown hooks.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
+use log::{Level, Log, Metadata, Record};
 use tr_codec::InfoHash;
 
-use crate::peer::PeerAddr;
+use crate::peer::{PeerAddr, TransportKind};
 use crate::session::actor::SessionActor;
+use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
+use crate::torrent::state::is_complete;
+
+pub(in crate::session::actor) const TCP_PREF_TTL_SEC: i64 = 30 * 60;
+const UTP_FAIL_THRESHOLD: u8 = 2;
+const UTP_PREF_CAP: usize = 1024;
 
 impl SessionActor {
+    pub(in crate::session::actor) fn drain_handshake_feedback(&mut self) {
+        let now = self.inbox.seams.clock.now_unix();
+        while let Ok(fb) = self.network.manager.hs_aux.3.try_recv() {
+            if let Some(pair) = fb.unconsumed_dh {
+                self.network.manager.hs_aux.0.maybe_recycle_dh(pair, false);
+            }
+            if fb.utp_failed
+                && let Some((_, peer)) = fb.target
+            {
+                self.note_utp_failed(peer.socket_addr(), now);
+            }
+            if let (Some(tr), Some((_, peer))) = (fb.outbound_ok, fb.target) {
+                self.note_outbound_transport_ok(peer.socket_addr(), tr, now);
+            }
+        }
+    }
+
+    pub(in crate::session::actor) fn note_utp_failed(&mut self, addr: SocketAddr, now: i64) {
+        let prefs = &mut self.network.manager.hs_aux.1;
+        if prefs.len() >= UTP_PREF_CAP && !prefs.contains_key(&addr) {
+            prefs.retain(|_, e| now < e.3 || now.saturating_sub(e.2) <= TCP_PREF_TTL_SEC);
+            if prefs.len() >= UTP_PREF_CAP {
+                return;
+            }
+        }
+        let e = prefs.entry(addr).or_default();
+        if now >= e.3 && e.2 != 0 && now.saturating_sub(e.2) > TCP_PREF_TTL_SEC {
+            *e = (0, false, 0, 0);
+        }
+        (e.0, e.2) = (e.0.saturating_add(1), now);
+        if e.0 >= UTP_FAIL_THRESHOLD && e.1 {
+            e.3 = now.saturating_add(TCP_PREF_TTL_SEC);
+        }
+    }
+
+    pub(in crate::session::actor) fn note_outbound_transport_ok(
+        &mut self,
+        addr: SocketAddr,
+        tr: TransportKind,
+        now: i64,
+    ) {
+        let prefs = &mut self.network.manager.hs_aux.1;
+        match tr {
+            TransportKind::Utp => {
+                prefs.remove(&addr);
+            }
+            TransportKind::Tcp => {
+                if let Some(e) = prefs.get_mut(&addr) {
+                    if now.saturating_sub(e.2) > TCP_PREF_TTL_SEC {
+                        prefs.remove(&addr);
+                    } else {
+                        e.1 = true;
+                        if e.0 >= UTP_FAIL_THRESHOLD {
+                            e.3 = now.saturating_add(TCP_PREF_TTL_SEC);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub(in crate::session::actor) fn prefers_tcp(&self, addr: SocketAddr, now: i64) -> bool {
+        self.network
+            .manager
+            .hs_aux
+            .1
+            .get(&addr)
+            .is_some_and(|e| now < e.3)
+    }
+
+    pub(in crate::session::actor) fn drop_redundant_seeds(&mut self, now_sec: i64) {
+        let torrents = &self.inbox.state.torrents.torrents;
+        for id in self.network.book.active_torrents().collect::<Vec<_>>() {
+            if torrents.get(&id).is_some_and(|e| !is_complete(&e.torrent)) {
+                self.network.manager.clear_seed_cooldowns(id);
+            }
+        }
+        let torrents = &self.inbox.state.torrents.torrents;
+        let done = |id| torrents.get(&id).is_some_and(|e| is_complete(&e.torrent));
+        for peer in self.network.book.seed_to_seed_peers(done) {
+            let info = self.network.book.get(peer).map(|a| {
+                let c = &a.connection;
+                (c.torrent, c.addr.socket_addr(), c.direction)
+            });
+            log::debug!("Dropping redundant seed-to-seed peer {peer:?}");
+            self.disconnect_with(peer, DisconnectReason::ChokeOrLimit);
+            if let Some((tor, addr, dir)) = info {
+                self.network
+                    .manager
+                    .note_redundant_seed(tor, addr, dir, now_sec);
+            }
+        }
+    }
+
+    pub(in crate::session::actor) fn log_peer_banned(logger: &dyn Log, ip: IpAddr) {
+        let meta = |lvl| {
+            Metadata::builder()
+                .level(lvl)
+                .target(module_path!())
+                .build()
+        };
+        if logger.enabled(&meta(Level::Debug)) {
+            logger.log(
+                &Record::builder()
+                    .metadata(meta(Level::Debug))
+                    .args(format_args!("Peer address {ip} is temporarily banned"))
+                    .file(Some(file!()))
+                    .line(Some(line!()))
+                    .build(),
+            );
+        } else if logger.enabled(&meta(Level::Info)) {
+            logger.log(
+                &Record::builder()
+                    .metadata(meta(Level::Info))
+                    .args(format_args!(
+                        "Peer address [redacted] is temporarily banned"
+                    ))
+                    .file(Some(file!()))
+                    .line(Some(line!()))
+                    .build(),
+            );
+        }
+    }
+
     pub(in crate::session::actor) fn record_dial_err(
         &mut self,
         hash: InfoHash,
@@ -28,6 +159,7 @@ impl SessionActor {
     }
 
     pub(in crate::session::actor) fn drain_failed_dials(&mut self) {
+        self.drain_handshake_feedback();
         for ((hash, addr), timed_out) in self.network.handshakes.take_failed() {
             self.record_dial_err(hash, addr, timed_out);
         }
@@ -71,50 +203,98 @@ impl SessionActor {
 }
 
 #[cfg(test)]
-mod retry_enc_tests {
-    use std::io;
-    use std::time::Duration;
+mod seed_retry_tests {
+    use tr_codec::wire::{bt_msg::BtMsg, handshake_frame::BtHandshakeFlags};
+    use tr_codec::{InfoHash, PeerId};
 
-    use tokio::io::AsyncReadExt as _;
-    use tokio::net::TcpListener;
-    use tr_codec::{InfoHash, json::Value, wire::BT_PROTOCOL_HEADER};
-
-    use crate::peer::PeerAddr;
+    use crate::net::FamilyPolicy;
+    use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
+    use crate::peer::io::PeerTransport;
+    use crate::peer::utp::{UtpConnectionId, UtpStream, command_channel};
+    use crate::peer::{PeerAddr, PeerDirection, PeerIoEvent, PeerSource, TransportKind};
     use crate::seams::ManualClock;
     use crate::session::actor::actor_verify::post::memleak_tests::{
         attach_fext_seed_peer, make_actor,
     };
+    use crate::session::on_peer::PeerControl;
 
     #[tokio::test(flavor = "current_thread")]
-    async fn queued_retry_plain_is_dropped_under_encryption_required()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let clock = ManualClock::new(200_000);
-        let (mut actor, tmp) = make_actor(&clock, "retry-enc")?;
+    async fn review_single_seed_actor_cooldown() -> Result<(), Box<dyn std::error::Error>> {
+        let clock = ManualClock::new(1_000);
+        let (mut actor, tmp) = make_actor(&clock, "single-seed")?;
         let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
-        let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
-        let ln = TcpListener::bind("127.0.0.1:0").await?;
-        let (target, hash) = (ln.local_addr()?, InfoHash::from_bytes([0x55; 20]));
-        let peer = PeerAddr::new(target)?;
-        assert!(actor.dial_tcp(peer, hash)?);
-        let accept = async {
-            let (mut s, mut head) = (ln.accept().await?.0, [0u8; 20]);
-            s.read_exact(&mut head).await?;
-            Ok::<[u8; 20], io::Error>(head)
-        };
-        let (hdr, done) = tokio::join!(accept, actor.network.handshakes.join_next());
-        assert!(hdr? != BT_PROTOCOL_HEADER && done.is_some());
-        let raw = &mut actor.inbox.config.raw_settings;
-        raw.as_object_mut()
-            .ok_or("obj")?
-            .insert("encryption".into(), Value::from("required"));
-        actor.drain_handshake_retries();
-        assert!(!actor.network.handshakes.has_outbound(&(hash, target)));
-        let wait = tokio::time::timeout(Duration::from_millis(50), ln.accept());
-        assert!(wait.await.is_err() && !actor.dial_tcp_with_plain(peer, hash, Some(true))?);
-        actor.disconnect(pid);
-        actor.work.tasks.shutdown().await;
-        actor.network.sockets.shutdown().await;
-        actor.network.tasks.shutdown().await;
+        let (tid, pid0, _srv0) = attach_fext_seed_peer(&mut actor, dl).await?;
+        actor.disconnect(pid0);
+        let hash = InfoHash::from_bytes([0x55; 20]);
+        let remote: std::net::SocketAddr = "10.1.0.1:6881".parse()?;
+        let remote_peer = PeerAddr::new(remote)?;
+        actor.network.manager.set_torrent_state(tid, true, true);
+        actor.network.manager.add_candidate(
+            tid,
+            remote,
+            PeerSource::Tracker,
+            &actor.inbox.state.blocklist,
+        )?;
+        let mut have_all = Vec::new();
+        tr_codec::wire::bt_msg::encode(&BtMsg::FextHaveAll, &mut have_all)?;
+        let have_all = bytes::Bytes::from(have_all);
+        let (cmd_tx, _cmd_rx) = command_channel();
+        let mut attempts = Vec::new();
+        for t in 1..=3600i64 {
+            clock.set_millis(t * 1000);
+            if !actor.next_dial_candidates(t).is_empty() {
+                attempts.push(t);
+                let cid = UtpConnectionId(u64::try_from(t).unwrap_or(0));
+                let (stream, _frames) = UtpStream::channel(cid, cmd_tx.clone());
+                let tp = PeerTransport::utp(stream, remote_peer, FamilyPolicy::V4Only)?;
+                let hs = HandshakeOutcome {
+                    torrent: HandshakeTorrent {
+                        torrent: tid,
+                        info_hash: hash,
+                        peer_id: PeerId([1; 20]),
+                        private: false,
+                    },
+                    peer: remote_peer,
+                    peer_id: PeerId([2; 20]),
+                    flags: BtHandshakeFlags {
+                        fext: true,
+                        ..Default::default()
+                    },
+                    transport: TransportKind::Utp,
+                    direction: PeerDirection::Outbound,
+                    crypto: HandshakeCrypto::Plaintext,
+                    buffered: bytes::Bytes::new(),
+                };
+                let pid = {
+                    let (st, net) = (&mut actor.inbox.state, &mut actor.network);
+                    let entry = st.torrents.torrents.get(&tid).ok_or("torrent")?;
+                    let mut ctrl = PeerControl {
+                        manager: &mut net.manager,
+                        bandwidth: &mut st.bandwidth,
+                        pool: &mut st.blocks,
+                    };
+                    let tasks = (&mut net.tasks, net.peer_tx.clone());
+                    net.book
+                        .attach(&mut ctrl, entry, hs, tp, &st.blocklist, tasks)?
+                };
+                actor.network.peers_by_id.insert(pid, tid);
+                actor.on_peer_batch(PeerIoEvent::Read {
+                    peer: pid,
+                    bytes: have_all.clone(),
+                })?;
+                actor.tick_peers_now();
+            }
+        }
+        tokio::join!(
+            actor.work.tasks.shutdown(),
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown(),
+        );
+        assert!(
+            attempts.len() <= 5,
+            "expected seed cooldown (<=5 dials/hr), got {}",
+            attempts.len()
+        );
         Ok(())
     }
 }
