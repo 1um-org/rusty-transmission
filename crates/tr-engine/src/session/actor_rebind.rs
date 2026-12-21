@@ -1,18 +1,13 @@
 //! Apply settings changes, rebinding listeners in place when the port changes.
 
-use std::path::PathBuf;
-
 use tr_codec::json::Value;
 
 use super::{SessionActor, actor_peer::torrent_changed};
-use crate::discovery::announcer::AnnounceEvent;
-use crate::discovery::dht::{DhtConfig, DhtHandle};
-use crate::discovery::{lpd::Lpd, portmap::Portmap};
+use crate::discovery::{announcer::AnnounceEvent, dht::DhtHandle, lpd::Lpd, portmap::Portmap};
 use crate::error::EngineError;
 use crate::net::{IpFamily, proxy::ProxyConfig};
-use crate::session::listeners::dht_event_channel;
-use crate::session::on_peer::effective_peer_limit;
-use crate::session::{on_io::transport_prefs, settings};
+use crate::session::listeners::{dht_event_channel, start_session_dht};
+use crate::session::{on_io::transport_prefs, on_peer::effective_peer_limit, settings};
 use crate::torrent::state::is_done;
 
 #[path = "actor_rebind_bind.rs"]
@@ -62,14 +57,19 @@ impl SessionActor {
                 let url = change.raw.get("proxy_url").and_then(Value::as_str);
                 self.network.dial.proxy = ProxyConfig::from_settings(url, &self.inbox.seams.env)?;
             } else {
+                self.reconcile_dht();
+                self.network.dns.clear();
                 self.rebind_network(change.raw.clone()).await?;
+                self.network.dns.clear();
                 run_toggles = false;
             }
         }
         if run_toggles {
             let old_dht = self.apply_discovery_toggles(&change.raw)?;
+            let old_detail = old_dht.as_ref().map(|h| h.detail_receiver().clone());
             if old_dht.is_some() || self.network.discovery.dht.is_none() {
                 self.finish_dht_stop(old_dht).await;
+                self.fold_dht_detail(old_detail.map(|rx| *rx.borrow()), true);
             }
         }
         if change.rebind {
@@ -98,11 +98,11 @@ impl SessionActor {
             &self.inbox.seams.clock,
         );
         if !was_bl && self.inbox.state.blocklist.is_enabled() {
-            for peer in self
+            let blocked = self
                 .network
                 .manager
-                .prune_blocked(&self.inbox.state.blocklist)
-            {
+                .prune_blocked(&self.inbox.state.blocklist);
+            for peer in blocked {
                 self.disconnect_with(peer, crate::stats::telemetry::DisconnectReason::Banned);
             }
         }
@@ -111,11 +111,13 @@ impl SessionActor {
             self.sync_default_trackers(now);
         }
         for (id, hash) in &demoted {
-            let torrents = &self.inbox.state.torrents.torrents;
-            let done = torrents.get(id).is_some_and(is_done);
-            self.network.manager.set_torrent_state(*id, false, done);
-            let ann = &mut self.network.discovery.announcer;
-            ann.queue_event(*hash, AnnounceEvent::Stopped, now);
+            let map = &self.inbox.state.torrents.torrents;
+            self.network
+                .manager
+                .set_torrent_state(*id, false, map.get(id).is_some_and(is_done));
+            self.cancel_dht_hash(*hash);
+            let ev = AnnounceEvent::Stopped;
+            self.network.discovery.announcer.queue_event(*hash, ev, now);
             for p in self.network.book.torrent_peers(*id).to_vec() {
                 self.disconnect_with(p, crate::stats::telemetry::DisconnectReason::StopOrShutdown);
             }
@@ -125,14 +127,12 @@ impl SessionActor {
             self.touch_view();
         }
         if paths_changed {
-            let st = &self.inbox.state;
-            let ids: Vec<_> = st
-                .torrents
-                .torrents
-                .iter()
-                .filter(|&(id, e)| super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0))
-                .map(|(id, _)| *id)
-                .collect();
+            let (st, mut ids) = (&self.inbox.state, Vec::new());
+            for (&id, e) in &st.torrents.torrents {
+                if super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0) {
+                    ids.push(id);
+                }
+            }
             for id in ids {
                 self.invalidate_layout(id);
             }
@@ -143,8 +143,10 @@ impl SessionActor {
         }
         let raw_cfg = &self.inbox.config.raw_settings;
         let utp_ok = kernel_udp(profile, raw_cfg) && transport_prefs(raw_cfg).0;
-        let has_port = self.network.port.is_some();
-        self.network.utp.set_enabled(utp_ok && has_port);
+        self.network
+            .utp
+            .set_enabled(utp_ok && self.network.port.is_some());
+        self.reconcile_dht();
         self.publish(crate::session::EngineEvent::SessionChanged);
         Ok(())
     }
@@ -163,27 +165,24 @@ impl SessionActor {
             .map(|p| Portmap::new(policy, p, &mut rng))
             .transpose()?;
         let new_dht = if port.is_some() && policy.enabled().dht && disc.dht.is_none() {
-            let dns = self.work.dns.as_mut().ok_or_else(busy_dns)?;
             let (tx, rx) = dht_event_channel();
-            let a = policy.binds();
-            let cfg = DhtConfig {
-                bootstrap_file: PathBuf::from("dht.bootstrap"),
-                bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
-                max_nodes: 300,
-                state_dir: self.inbox.state.dirs.config.try_clone()?,
-                v4_enabled: a.ipv4_enabled,
-                v6_enabled: a.ipv6.is_some(),
-            };
-            let (udp_tx, tasks) = (self.network.udp.tx.clone(), &mut self.network.tasks);
-            let h = DhtHandle::start(cfg, &self.inbox.seams, policy, udp_tx, tx, tasks, dns)?;
+            let h = start_session_dht(
+                &self.inbox.state.dirs.config,
+                &self.inbox.seams,
+                policy,
+                self.network.udp.tx.clone(),
+                tx,
+                &mut self.network.tasks,
+                self.network.dns.clone(),
+            )?;
             Some((h, rx))
         } else {
             None
         };
         let n = &mut self.network;
         let old_dht = if !policy.enabled().dht || new_dht.is_some() {
-            let fallback = || (None, dht_event_channel().1);
-            let (h, rx) = new_dht.map_or_else(fallback, |(h, rx)| (Some(h), rx));
+            let (h, rx) =
+                new_dht.map_or_else(|| (None, dht_event_channel().1), |(h, r)| (Some(h), r));
             let old = std::mem::replace(&mut n.discovery.dht, h);
             (n.dht, n.dht_cursor, n.local.dht_sweeping) = (rx, None, false);
             old
@@ -228,22 +227,20 @@ mod tests {
     use crate::peer::PeerSource;
     use crate::seams::{ManualClock, PrivacyProfile};
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    use crate::session::mediators::reload_blocklist;
-    use crate::session::settings::SettingsChange;
+    use crate::session::{mediators::reload_blocklist, settings::SettingsChange};
     use crate::torrent::TorrentId;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     async fn apply_key(actor: &mut super::SessionActor, key: &str, val: Value) -> TestResult {
         let mut raw = actor.inbox.config.raw_settings.clone();
-        let obj = raw.as_object_mut().ok_or("settings object")?;
-        obj.insert(key.into(), val);
-        let change = SettingsChange {
+        raw.as_object_mut().ok_or("obj")?.insert(key.into(), val);
+        let c = SettingsChange {
             raw,
             rebind: false,
             network_flags_changed: false,
         };
-        actor.apply_settings(change).await?;
+        actor.apply_settings(c).await?;
         Ok(())
     }
 
@@ -253,28 +250,31 @@ mod tests {
         let clock = ManualClock::new(200_000_000);
         let (mut actor, _tmp) = make_actor(&clock, "rebind-f05")?;
         assert!(actor.network.port.is_none());
-
-        // Forced rebind when `port.is_none()` even if `change.rebind == false`.
+        let (ttl, ip) = (std::time::Duration::from_secs(60), "127.0.0.1:80".parse()?);
+        actor
+            .network
+            .dns
+            .store("tracker.example", 80, vec![ip], ttl);
+        assert_eq!(actor.network.dns.cache_len(), 1);
         apply_key(&mut actor, "peer_port", Value::from(0u64)).await?;
-        assert!(actor.network.port.is_some());
+        assert!(actor.network.port.is_some() && actor.network.dns.cache_len() == 0);
 
-        // Enabling blocklist prunes already-queued blocked candidates immediately without rebind.
         let mut bl = Blocklist::new(false);
         reload_blocklist(&mut bl, b"bad:198.51.100.1-198.51.100.10\n")?;
         actor.inbox.state.blocklist = bl;
-        let tid = TorrentId(7);
+        let (tid, bad_ip) = (TorrentId(7), "198.51.100.7:51413".parse()?);
         actor.network.manager.register_torrent(tid, Some(20));
-        assert!(actor.network.manager.add_candidate(
-            tid,
-            "198.51.100.7:51413".parse()?,
-            PeerSource::Tracker,
-            &actor.inbox.state.blocklist,
-        )?);
+        let (mgr, bl_ref) = (&mut actor.network.manager, &actor.inbox.state.blocklist);
+        assert!(mgr.add_candidate(tid, bad_ip, PeerSource::Tracker, bl_ref)?);
         apply_key(&mut actor, "blocklist_enabled", Value::from(true)).await?;
-        let swarm = actor.network.manager.swarm(tid).ok_or("swarm")?;
-        assert!(swarm.candidates.is_empty());
+        assert!(
+            actor
+                .network
+                .manager
+                .swarm(tid)
+                .is_some_and(|s| s.candidates.is_empty())
+        );
 
-        // V6Only family policy must propagate ipv6=true in fetch_job (not drop IPv6).
         let v6_only = BindAddresses::parse("", "::1", PrivacyProfile::VpnStrict)?;
         let raw = &actor.inbox.config.raw_settings;
         let (policy, _) = super::discovery_policy(PrivacyProfile::VpnStrict, v6_only, raw);
@@ -282,10 +282,9 @@ mod tests {
         actor.network.discovery.policy = policy;
         let job = actor.fetch_job("http://[::1]:80/".into(), HeaderMap::new(), None)?;
         assert!(job.ipv6 && !job.bind.ipv4_enabled && job.bind.ipv6.is_some());
-        let v4_url = "http://127.0.0.1:80/".into();
-        let v4_job = actor.fetch_job(v4_url, HeaderMap::new(), Some(IpFamily::V4))?;
+        let h = HeaderMap::new();
+        let v4_job = actor.fetch_job("http://127.0.0.1:80/".into(), h, Some(IpFamily::V4))?;
         assert!(!v4_job.ipv6);
-
         tokio::join!(
             actor.network.sockets.shutdown(),
             actor.network.tasks.shutdown()

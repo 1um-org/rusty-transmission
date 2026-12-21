@@ -1,28 +1,32 @@
-use std::{collections::VecDeque, io, net::SocketAddr, path::PathBuf, time::Duration};
+//! Mainline DHT actor task, idle timer suspension, and coalesced telemetry publication.
 
+use std::collections::{BTreeMap, VecDeque};
+use std::net::{SocketAddr, ToSocketAddrs as _};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, sleep_until};
 use tr_codec::wire::krpc::{KrpcMessage, KrpcWant};
 use tr_codec::{InfoHash, Port};
 
 use super::dht_krpc::Krpc;
-use super::dht_persist::{self, DnsQueue, Identity, bootstrap_delay, next_dns, record_dns_seeds};
+use super::dht_persist::{DnsQueue, Identity, bootstrap_delay, next_dns, record_dns_seeds};
 use super::dht_table::Routing;
-use super::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
-use crate::net::{IpFamily, udp_mux::UdpTx};
-use crate::seams::{ClockMode, EngineSeams};
-use crate::spawner::{DnsProcPool, ReactorTasks};
+use crate::net::{IpFamily, dns};
+use crate::seams::{ClockMode, DnsHandle};
+use crate::spawner::submit_dns;
 
 pub const DHT_COMMAND_CAPACITY: usize = 256;
 const MAX_DATAGRAM: usize = 4096;
 const DNS_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
+#[derive(Debug)]
 pub struct DhtConfig {
-    /// Relative to `state_dir`. An empty path disables file-based bootstrap.
     pub bootstrap_file: PathBuf,
-    /// An empty host disables DNS bootstrap. The upstream default is `dht.transmissionbt.com`.
     pub bootstrap_host: String,
     pub max_nodes: usize,
     pub state_dir: ConfinedDir,
@@ -30,10 +34,19 @@ pub struct DhtConfig {
     pub v6_enabled: bool,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(super) struct DhtControl {
+    pub(super) active: bool,
+    pub(super) next_gen: u64,
+    pub(super) eligible: BTreeMap<InfoHash, u64>,
+}
+
 pub(super) enum DhtCmd {
-    Packet(SocketAddr, Vec<u8>),
-    Announce(InfoHash, Port),
+    Packet(SocketAddr, Bytes),
+    Announce(InfoHash, Port, u64),
+    Cancel(InfoHash, Option<u64>),
     AddNode(SocketAddr),
+    SetDns(DnsHandle),
     ShutdownSave(oneshot::Sender<Option<Vec<u8>>>),
     #[cfg(test)]
     DnsLookups(oneshot::Sender<u64>),
@@ -43,158 +56,201 @@ pub(super) enum DhtCmd {
     SetBootstrapHost(String),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct DhtHandle(
     pub(super) mpsc::Sender<DhtCmd>,
     pub(super) watch::Receiver<DhtTelemetrySnapshot>,
+    pub(super) watch::Receiver<DhtTelemetryDetail>,
+    pub(super) watch::Sender<DhtControl>,
 );
 
-pub use super::dht_telemetry::DhtTelemetrySnapshot;
-
-impl DhtHandle {
-    pub fn start(
-        cfg: DhtConfig,
-        seams: &EngineSeams,
-        policy: DiscoveryPolicy,
-        udp: UdpTx,
-        peers: mpsc::Sender<DhtEvent>,
-        tasks: &mut ReactorTasks<()>,
-        dns: &mut DnsProcPool,
-    ) -> Result<Self, EngineError> {
-        let enabled = KrpcWant {
-            v4: cfg.v4_enabled && policy.allows_dht(false, IpFamily::V4),
-            v6: cfg.v6_enabled && policy.allows_dht(false, IpFamily::V6),
-        };
-        if !enabled.v4 && !enabled.v6 {
-            return Err(EngineError::PrivacyBlocked(
-                "DHT has no enabled bind family".into(),
-            ));
-        }
-        let (mut rng, now, profile) = (seams.rng.clone(), seams.clock.now_unix(), policy.profile());
-        let (identity, mut nodes) = Identity::load(&cfg.state_dir, profile, &mut rng, now)?;
-        let mut hosts = dht_persist::bootstrap_hosts(&cfg.state_dir, &cfg.bootstrap_file, profile)?;
-        if !cfg.bootstrap_host.is_empty() {
-            hosts.push((cfg.bootstrap_host, 6881));
-        }
-        let mut secret = [0; 32];
-        rng.fill_bytes(&mut secret)?;
-        let krpc = Krpc::new(identity.id, udp, peers, enabled, secret, now);
-        nodes.retain(|&node| krpc.allows(node));
-        let mut pending_dns = DnsQueue::new();
-        let bootstrap_hosts =
-            dht_persist::collect_bootstrap_hosts(hosts, &mut nodes, &|addr| krpc.allows(addr));
-        dht_persist::queue_dns_hosts(dns, &bootstrap_hosts, enabled.v6, &mut pending_dns);
-        let (tx, rx) = mpsc::channel(DHT_COMMAND_CAPACITY);
-        let (tel_tx, tel_rx) = watch::channel(DhtTelemetrySnapshot::default());
-        let actor = Actor {
-            tel_tx,
-            routing: Routing::new(identity.id, cfg.max_nodes),
-            identity,
-            krpc,
-            clock: seams.clock.clone(),
-            enabled,
-            seeds: nodes.clone(),
-            dns_seeds: Vec::new(),
-            bootstrap_hosts,
-            dns: DnsProcPool::new(2),
-            last_dns_refresh: (!pending_dns.is_empty()).then(Instant::now),
-            #[cfg(test)]
-            dns_lookups: pending_dns.len() as u64,
-        };
-        tasks
-            .spawn(actor.run(rx, nodes.into(), pending_dns))
-            .map_err(io::Error::other)?;
-        Ok(Self(tx, tel_rx))
-    }
-}
+pub use super::dht_telemetry::{DhtTelemetryDetail, DhtTelemetrySnapshot};
 
 #[path = "dht_handle.rs"]
 mod dht_handle;
+pub use dht_handle::IntoDhtBytes;
 
 impl DhtConfig {
     pub const DEFAULT_BOOTSTRAP: &str = "dht.transmissionbt.com";
 }
 
-struct Actor {
-    tel_tx: watch::Sender<DhtTelemetrySnapshot>,
-    identity: Identity,
-    krpc: Krpc,
-    routing: Routing,
-    clock: ClockMode,
-    enabled: KrpcWant,
-    seeds: Vec<SocketAddr>,
-    dns_seeds: Vec<SocketAddr>,
-    bootstrap_hosts: Vec<(String, u16)>,
-    dns: DnsProcPool,
-    last_dns_refresh: Option<Instant>,
+pub(super) fn queue_dns_handle(
+    handle: &DnsHandle,
+    hosts: &[(String, u16)],
+    v6: bool,
+    use_cache: bool,
+    queue: &mut DnsQueue,
+) -> u64 {
+    let mut queued = 0;
+    for (host, port) in hosts {
+        if use_cache && let Some(cached) = handle.cached(host, *port) {
+            let (tx, rx) = oneshot::channel();
+            let _ = tx.send(dns::filter_addresses(cached, v6));
+            queue.push_back(rx);
+            queued += 1;
+            continue;
+        }
+        let (h, name, p) = (handle.clone(), host.clone(), *port);
+        if let Ok(reply) = submit_dns(handle, move || -> Result<Vec<SocketAddr>, EngineError> {
+            let raw = (name.as_str(), p).to_socket_addrs()?.collect::<Vec<_>>();
+            let addrs = dns::filter_addresses(raw, v6)?;
+            h.store(&name, p, addrs.clone(), Duration::from_secs(60));
+            Ok(addrs)
+        }) {
+            queue.push_back(reply);
+            queued += 1;
+        }
+    }
+    queued
+}
+
+pub(super) struct Actor {
+    pub(super) tel_tx: watch::Sender<DhtTelemetrySnapshot>,
+    pub(super) detail_tx: watch::Sender<DhtTelemetryDetail>,
+    pub(super) ctrl_rx: watch::Receiver<DhtControl>,
+    pub(super) identity: Identity,
+    pub(super) krpc: Krpc,
+    pub(super) routing: Routing,
+    pub(super) clock: ClockMode,
+    pub(super) enabled: KrpcWant,
+    pub(super) active: bool,
+    pub(super) seeds: Vec<SocketAddr>,
+    pub(super) dns_seeds: Vec<SocketAddr>,
+    pub(super) bootstrap_hosts: Vec<(String, u16)>,
+    pub(super) dns: DnsHandle,
+    pub(super) last_dns_refresh: Option<Instant>,
     #[cfg(test)]
-    dns_lookups: u64,
+    pub(super) dns_lookups: u64,
 }
 
 impl Actor {
     fn publish(&self) {
         self.tel_tx.send_replace(self.krpc.snapshot(&self.routing));
+        self.detail_tx
+            .send_replace(self.krpc.detail_snapshot(self.active));
     }
-
-    fn family_ready(&self, family: IpFamily, now: i64) -> bool {
-        let on = (family == IpFamily::V4 && self.enabled.v4)
-            || (family == IpFamily::V6 && self.enabled.v6);
-        !on || self.routing.table(family).ready(now)
+    fn family_ready(&self, f: IpFamily, now: i64) -> bool {
+        let on = (f == IpFamily::V4 && self.enabled.v4) || (f == IpFamily::V6 && self.enabled.v6);
+        !on || self.routing.table(f).ready(now)
     }
-
     fn ready(&self, now: i64) -> bool {
         self.family_ready(IpFamily::V4, now) && self.family_ready(IpFamily::V6, now)
     }
 
-    async fn run(
+    fn refresh_dns(&mut self, cached: bool, pending: &mut DnsQueue, seeds: &mut Vec<SocketAddr>) {
+        let due = !self.bootstrap_hosts.is_empty()
+            && pending.is_empty()
+            && self.last_dns_refresh.is_none_or(|t| {
+                Instant::now().saturating_duration_since(t) >= DNS_REFRESH_INTERVAL
+            });
+        if due {
+            seeds.clear();
+            let hosts = &self.bootstrap_hosts;
+            let q = queue_dns_handle(&self.dns, hosts, self.enabled.v6, cached, pending);
+            if q > 0 {
+                self.last_dns_refresh = Some(Instant::now());
+                #[cfg(test)]
+                {
+                    self.dns_lookups += q;
+                }
+            }
+        }
+    }
+
+    fn reseed(&self, now: i64, bootstrap: &mut VecDeque<SocketAddr>) -> bool {
+        if !bootstrap.is_empty() {
+            return false;
+        }
+        for &a in self.seeds.iter().chain(&self.dns_seeds) {
+            if !self.family_ready(IpFamily::of(a.ip()), now) && !bootstrap.contains(&a) {
+                bootstrap.push_back(a);
+            }
+        }
+        !bootstrap.is_empty()
+    }
+
+    pub(super) async fn run(
         mut self,
         mut commands: mpsc::Receiver<DhtCmd>,
         mut bootstrap: VecDeque<SocketAddr>,
         mut pending_dns: DnsQueue,
     ) {
-        let mut bootstrapped = 0usize;
-        let mut refresh_seeds = Vec::new();
+        let (mut bootstrapped, mut refresh_seeds, mut dirty) = (0usize, Vec::new(), false);
         let mut next_bootstrap = Instant::now() + Duration::from_millis(100);
-        let mut requests = tokio::time::interval(Duration::from_secs(1));
-        requests.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let period = Duration::from_secs(60);
-        let mut maintenance = tokio::time::interval_at(Instant::now() + period, period);
-        maintenance.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let (mut requests, period) = (interval(Duration::from_secs(1)), Duration::from_secs(60));
+        let mut maintenance = interval_at(Instant::now() + period, period);
+        requests.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        maintenance.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tokio::select! {
+                biased;
+                Ok(()) = self.ctrl_rx.changed() => {
+                    let want = self.ctrl_rx.borrow_and_update().active;
+                    self.krpc.purge_ineligible();
+                    if want != self.active {
+                        self.active = want;
+                        if self.active {
+                            requests.reset();
+                            maintenance.reset();
+                            let now = self.clock.now_unix();
+                            if !self.ready(now) {
+                                self.refresh_dns(true, &mut pending_dns, &mut refresh_seeds);
+                                if self.reseed(now, &mut bootstrap) {
+                                    (bootstrapped, next_bootstrap) = (0, Instant::now());
+                                }
+                            }
+                        } else {
+                            self.krpc.suspend();
+                            bootstrap.clear();
+                            pending_dns.clear();
+                            refresh_seeds.clear();
+                        }
+                        self.publish();
+                        dirty = false;
+                    } else {
+                        dirty = true;
+                    }
+                }
                 cmd = commands.recv() => {
                     let now = self.clock.now_unix();
                     match cmd {
                         Some(DhtCmd::Packet(src, bytes)) => {
-                            if self.krpc.allows(src) && let Ok(msg) = KrpcMessage::decode(&bytes) {
-                                self.krpc.packet(src, msg, &mut self.routing, now);
+                            if self.active && self.krpc.allows(src) && let Ok(m) = KrpcMessage::decode(&bytes) {
+                                self.krpc.packet(src, m, &mut self.routing, now);
+                                dirty = true;
                             }
                         }
-                        Some(DhtCmd::Announce(h, p)) => self.krpc.start_lookup(h, p, &self.routing, now),
-                        Some(DhtCmd::AddNode(addr)) => self.krpc.probe(addr, now),
+                        Some(DhtCmd::Announce(h, p, g)) if self.active => {
+                            self.krpc.start_lookup_gen(h, p, g, &self.routing, now);
+                            dirty = true;
+                        }
+                        Some(DhtCmd::Announce(..)) => {}
+                        Some(DhtCmd::Cancel(h, g)) => { self.krpc.cancel(h, g); dirty = true; }
+                        Some(DhtCmd::AddNode(a)) if self.active => {
+                            self.krpc.probe_for(a, &self.routing, false, now);
+                            dirty = true;
+                        }
+                        Some(DhtCmd::AddNode(_)) => {}
+                        Some(DhtCmd::SetDns(dns)) => self.dns = dns,
                         Some(DhtCmd::ShutdownSave(reply)) => {
                             let _ = reply.send(self.identity.snapshot(&self.routing, now));
                             self.publish();
                             break;
                         }
                         #[cfg(test)]
-                        Some(DhtCmd::DnsLookups(reply)) => { let _ = reply.send(self.dns_lookups); }
+                        Some(DhtCmd::DnsLookups(r)) => { let _ = r.send(self.dns_lookups); }
                         #[cfg(test)]
-                        Some(DhtCmd::DnsPending(reply)) => { let _ = reply.send(pending_dns.len()); }
+                        Some(DhtCmd::DnsPending(r)) => { let _ = r.send(pending_dns.len()); }
                         #[cfg(test)]
-                        Some(DhtCmd::SetBootstrapHost(host)) => self.bootstrap_hosts = vec![(host, 6881)],
-                        None => {
-                            self.publish();
-                            break;
-                        }
+                        Some(DhtCmd::SetBootstrapHost(h)) => self.bootstrap_hosts = vec![(h, 6881)],
+                        None => { self.publish(); break; }
                     }
                 }
-                resolved = next_dns(&mut pending_dns), if !pending_dns.is_empty() => {
-                    self.dns.pump();
+                resolved = next_dns(&mut pending_dns), if self.active && !pending_dns.is_empty() => {
                     let was_empty = bootstrap.is_empty();
                     if let Some(Ok(addrs)) = resolved {
-                        let krpc = &self.krpc;
-                        record_dns_seeds(addrs, &mut refresh_seeds, &mut bootstrap, &|a| krpc.allows(a));
+                        let k = &self.krpc;
+                        record_dns_seeds(addrs, &mut refresh_seeds, &mut bootstrap, &|a| k.allows(a));
                     }
                     if pending_dns.is_empty() && !refresh_seeds.is_empty() {
                         self.dns_seeds = std::mem::take(&mut refresh_seeds);
@@ -203,70 +259,41 @@ impl Actor {
                         (bootstrapped, next_bootstrap) = (0, Instant::now());
                     }
                 }
-                _ = sleep_until(next_bootstrap), if !bootstrap.is_empty() => {
+                _ = sleep_until(next_bootstrap), if self.active && !bootstrap.is_empty() => {
                     let now = self.clock.now_unix();
                     if self.ready(now) {
                         bootstrap.clear();
-                    } else {
-                        while let Some(addr) = bootstrap.pop_front() {
-                            if !self.family_ready(IpFamily::of(addr.ip()), now) {
-                                self.krpc.probe(addr, now);
-                                bootstrapped += 1;
-                                let delay = Duration::from_secs(bootstrap_delay(bootstrapped));
-                                next_bootstrap = Instant::now() + delay;
-                                break;
-                            }
-                        }
+                    } else if let Some(a) = std::iter::from_fn(|| bootstrap.pop_front()).find(|a| !self.family_ready(IpFamily::of(a.ip()), now)) {
+                        self.krpc.probe_for(a, &self.routing, true, now);
+                        bootstrapped += 1;
+                        next_bootstrap = Instant::now() + Duration::from_secs(bootstrap_delay(bootstrapped));
+                        dirty = true;
                     }
                 }
-                _ = requests.tick() => self.krpc.tick(self.clock.now_unix(), &mut self.routing),
-                _ = maintenance.tick() => {
-                    self.dns.pump();
+                _ = requests.tick(), if self.active => {
+                    self.krpc.tick(self.clock.now_unix(), &mut self.routing);
+                    if dirty {
+                        self.publish();
+                        dirty = false;
+                    }
+                }
+                _ = maintenance.tick(), if self.active => {
                     let now = self.clock.now_unix();
                     self.krpc.expire_peers(now);
-                    for family in [IpFamily::V4, IpFamily::V6] {
-                        for addr in self.routing.refresh_targets(family, now) {
-                            self.krpc.refresh(addr, now);
+                    for f in [IpFamily::V4, IpFamily::V6] {
+                        for a in self.routing.refresh_targets(f, now) {
+                            self.krpc.refresh_for(a, &self.routing, now);
                         }
                     }
                     if !self.ready(now) {
-                        let dns_due = !self.bootstrap_hosts.is_empty()
-                            && pending_dns.is_empty()
-                            && self.last_dns_refresh.is_none_or(|at| {
-                                Instant::now().saturating_duration_since(at) >= DNS_REFRESH_INTERVAL
-                            });
-                        if dns_due {
-                            refresh_seeds.clear();
-                            let queued = dht_persist::queue_dns_hosts(
-                                &mut self.dns,
-                                &self.bootstrap_hosts,
-                                self.enabled.v6,
-                                &mut pending_dns,
-                            );
-                            if queued > 0 {
-                                self.last_dns_refresh = Some(Instant::now());
-                                #[cfg(test)]
-                                {
-                                    self.dns_lookups += queued;
-                                }
-                            }
-                        }
-                        if bootstrap.is_empty() {
-                            for &addr in self.seeds.iter().chain(&self.dns_seeds) {
-                                if !self.family_ready(IpFamily::of(addr.ip()), now)
-                                    && !bootstrap.contains(&addr)
-                                {
-                                    bootstrap.push_back(addr);
-                                }
-                            }
-                            if !bootstrap.is_empty() {
-                                (bootstrapped, next_bootstrap) = (0, Instant::now());
-                            }
+                        self.refresh_dns(false, &mut pending_dns, &mut refresh_seeds);
+                        if self.reseed(now, &mut bootstrap) {
+                            (bootstrapped, next_bootstrap) = (0, Instant::now());
                         }
                     }
+                    dirty = true;
                 }
             }
-            self.publish();
         }
     }
 }

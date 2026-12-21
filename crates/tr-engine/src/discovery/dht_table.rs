@@ -2,6 +2,9 @@
 
 use std::net::SocketAddr;
 
+use tr_codec::wire::krpc::{KrpcNode, KrpcReply, KrpcWant};
+
+use super::dht_persist::compact_addr;
 use crate::net::IpFamily;
 
 pub(super) type NodeId = [u8; 20];
@@ -41,6 +44,7 @@ pub(super) struct Table {
     local: NodeId,
     buckets: Vec<Bucket>,
     max_nodes: usize,
+    count: usize,
 }
 
 impl Table {
@@ -55,7 +59,29 @@ impl Table {
             local,
             buckets: vec![root],
             max_nodes: max_nodes.clamp(1, 4096),
+            count: 0,
         }
+    }
+
+    pub fn can_admit(&self, id: NodeId, now: i64) -> bool {
+        if id == self.local {
+            return false;
+        }
+        let pos = self.buckets.partition_point(|b| b.first <= id);
+        let Some(bucket) = self.buckets.get(pos.saturating_sub(1)) else {
+            return false;
+        };
+        if let Some(existing) = bucket.nodes.iter().find(|n| n.id == id) {
+            return !existing.good(now);
+        }
+        if (bucket.nodes.len() < bucket.capacity && self.count < self.max_nodes)
+            || bucket.nodes.iter().any(|entry| !entry.good(now))
+        {
+            return true;
+        }
+        self.count < self.max_nodes
+            && split_point(bucket.first, bucket.depth).is_some()
+            && self.buckets.partition_point(|e| e.first <= self.local) == pos
     }
 
     pub fn heard(&mut self, id: NodeId, addr: SocketAddr, now: i64, confirmed: bool) {
@@ -63,7 +89,7 @@ impl Table {
             return;
         }
         loop {
-            let count = self.nodes().count();
+            let count = self.count;
             let pos = self.buckets.partition_point(|b| b.first <= id);
             let Some(bucket) = self.buckets.get_mut(pos.saturating_sub(1)) else {
                 return;
@@ -87,6 +113,7 @@ impl Table {
             };
             if bucket.nodes.len() < bucket.capacity && count < self.max_nodes {
                 bucket.nodes.push(node);
+                self.count = self.count.saturating_add(1);
                 return;
             }
             if let Some(stale) = bucket.nodes.iter_mut().find(|entry| !entry.good(now)) {
@@ -138,8 +165,8 @@ impl Table {
     fn nodes(&self) -> impl Iterator<Item = &Node> {
         self.buckets.iter().flat_map(|b| &b.nodes)
     }
-    pub fn node_count(&self) -> usize {
-        self.nodes().count()
+    pub const fn node_count(&self) -> usize {
+        self.count
     }
     pub fn ready(&self, now: i64) -> bool {
         self.good_addrs(now).take(40).count() == 40
@@ -207,6 +234,12 @@ impl Routing {
             .nodes()
             .any(|n| n.addr == addr && n.reply.is_some())
     }
+    pub fn can_admit(&self, id: NodeId, addr: SocketAddr, now: i64) -> bool {
+        self.table(IpFamily::of(addr.ip())).can_admit(id, now)
+    }
+    pub fn family_ready(&self, addr: SocketAddr, now: i64) -> bool {
+        self.table(IpFamily::of(addr.ip())).ready(now)
+    }
     pub fn table(&self, family: IpFamily) -> &Table {
         match family {
             IpFamily::V4 => &self.v4,
@@ -231,5 +264,33 @@ impl Routing {
     }
     pub fn refresh_targets(&mut self, family: IpFamily, now: i64) -> Vec<SocketAddr> {
         self.table_mut(family).refresh_targets(now)
+    }
+    pub fn fill_nodes(
+        &self,
+        enabled: KrpcWant,
+        reply: &mut KrpcReply,
+        target: NodeId,
+        want: KrpcWant,
+        src: SocketAddr,
+        now: i64,
+    ) {
+        let default = !want.v4 && !want.v6;
+        let closest = |f| {
+            self.table(f)
+                .closest(target, now, 8)
+                .into_iter()
+                .filter(|n| n.addr != src)
+                .map(|n| KrpcNode {
+                    id: n.id,
+                    addr: compact_addr(n.addr),
+                })
+                .collect()
+        };
+        if enabled.v4 && (want.v4 || default && src.is_ipv4()) {
+            reply.nodes = closest(IpFamily::V4);
+        }
+        if enabled.v6 && (want.v6 || default && src.is_ipv6()) {
+            reply.nodes6 = closest(IpFamily::V6);
+        }
     }
 }
