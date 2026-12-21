@@ -1,20 +1,27 @@
+//! Loopback and deterministic WireGuard/lossy uTP integration tests.
+
 #![forbid(unsafe_code)]
 
+use std::collections::VecDeque;
 use std::error::Error;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use bytes::Bytes;
 use tr_codec::{InfoHash, PeerId};
 use tr_engine::net::FamilyPolicy;
+use tr_engine::net::udp_mux::UdpTx;
 use tr_engine::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
 use tr_engine::peer::io::{PeerIo, PeerTransport};
-use tr_engine::peer::utp::{UTP_IN_FLIGHT_LIMIT, UtpStream};
+use tr_engine::peer::utp::{
+    Mux, UTP_IN_FLIGHT_LIMIT, UtpCommand, UtpCommandRx, UtpEvent, UtpMux, UtpStream, UtpTelemetry,
+};
 use tr_engine::peer::{
     PeerAddr, PeerConnection, PeerConnectionId, PeerDirection, PeerIoCommand, PeerIoEvent,
     PeerIoEvents, PeerIoMailbox, TransportKind, peer_io_channels, peer_io_event_channel,
 };
+use tr_engine::seams::RngMode;
 use tr_engine::spawner::ReactorTasks;
 use tr_engine::torrent::TorrentId;
 
@@ -111,24 +118,22 @@ fn payload(len: usize) -> Bytes {
         .into()
 }
 
+async fn connect_peers(
+    network: &mut Network,
+    tasks: &mut ReactorTasks<()>,
+) -> TestResult<(PeerIoMailbox, PeerIoMailbox, PeerIoEvents)> {
+    let (client, server) = network.connect().await?;
+    let (writer, _sent) = peer_io(client, network.right.address, PeerDirection::Outbound, tasks)?;
+    let (reader, events) = peer_io(server, network.left.address, PeerDirection::Inbound, tasks)?;
+    Ok((writer, reader, events))
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn kernel_udp_window_reopens_when_peer_io_gets_a_read_grant() -> TestResult {
     let mut network = Network::start(false).await?;
-    let (client, server) = network.connect().await?;
     let mut tasks = ReactorTasks::default();
     let mut received = Vec::new();
-    let (writer, _sent) = peer_io(
-        client,
-        network.right.address,
-        PeerDirection::Outbound,
-        &mut tasks,
-    )?;
-    let (reader, mut events) = peer_io(
-        server,
-        network.left.address,
-        PeerDirection::Inbound,
-        &mut tasks,
-    )?;
+    let (writer, reader, mut events) = connect_peers(&mut network, &mut tasks).await?;
     command(&reader, PeerIoCommand::ReadAllowance(0))?;
     tokio::task::yield_now().await;
     let data = payload(RECEIVE_WINDOW + 16_384);
@@ -172,20 +177,8 @@ async fn kernel_udp_window_reopens_when_peer_io_gets_a_read_grant() -> TestResul
 #[tokio::test(flavor = "current_thread")]
 async fn relay_udp_recovers_a_missing_segment_using_a_variable_sack() -> TestResult {
     let mut network = Network::start(true).await?;
-    let (client, server) = network.connect().await?;
     let mut tasks = ReactorTasks::default();
-    let (writer, _sent) = peer_io(
-        client,
-        network.right.address,
-        PeerDirection::Outbound,
-        &mut tasks,
-    )?;
-    let (reader, mut events) = peer_io(
-        server,
-        network.left.address,
-        PeerDirection::Inbound,
-        &mut tasks,
-    )?;
+    let (writer, reader, mut events) = connect_peers(&mut network, &mut tasks).await?;
     let mut received = Vec::new();
     let warmup = payload(32 * 1024);
     let data = payload(96 * 1024);
@@ -251,5 +244,158 @@ async fn utp_inflight_cap_is_shared_across_established_connections() -> TestResu
     assert!(matches!(denied, Err((_, error)) if error.kind() == io::ErrorKind::WouldBlock));
     assert_eq!(network.left.mux.buffered(), UTP_IN_FLIGHT_LIMIT);
     network.shutdown().await;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LinkMetrics {
+    kib_s: u64,
+    rx_drops: u64,
+    mtu_probes: u64,
+    rto: u64,
+    fast_resend: u64,
+    mtu_drops: u64,
+}
+
+fn drain_cmds(mux: &mut Mux, rx: &mut UtpCommandRx, held: &mut Option<UtpCommand>, now: u64) {
+    while let Some(cmd) = held.take().or_else(|| rx.try_recv().ok()) {
+        if let Err((cmd, _)) = mux.handle_command(cmd, now) {
+            *held = Some(cmd);
+            return;
+        }
+    }
+}
+
+fn take_connected(mux: &mut Mux) -> Option<UtpStream> {
+    mux.drain_events().into_iter().find_map(|ev| match ev {
+        UtpEvent::Connected { stream, .. } => Some(stream),
+        UtpEvent::Reset(_) | UtpEvent::TimedOut(_) | UtpEvent::Closed(_) => None,
+    })
+}
+
+fn run_link_bench(
+    mtu_cap: usize,
+    one_way_ms: u64,
+    loss_permille: u32,
+    spaced_loss: bool,
+    recheck: bool,
+) -> TestResult<LinkMetrics> {
+    const PHASE: usize = 2 * 1024 * 1024;
+    let total = if recheck { PHASE * 2 } else { PHASE };
+    let a_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 6001);
+    let b_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 6002);
+    let ((tx_a, mut out_a), (tx_b, mut out_b)) = (UdpTx::channel(), UdpTx::channel());
+    let (mut a, mut cmds_a) = Mux::new(tx_a, FamilyPolicy::V4Only, RngMode::Seeded(11));
+    let (mut b, mut cmds_b) = Mux::new(tx_b, FamilyPolicy::V4Only, RngMode::Seeded(12));
+    a.connect(b_addr, 0)?;
+    let (mut a2b, mut b2a) = (VecDeque::<(u64, Vec<u8>)>::new(), VecDeque::new());
+    let (mut held_a, mut held_b, mut out_s, mut in_s) = (None, None, None, None);
+    let (mut sent, mut got, mut target, mut jumped) = (0usize, 0usize, PHASE, false);
+    let (mut now, mut active, mut prng, mut mtu_drops, mut data_n) =
+        (0u64, 0u64, 0x9e37_79b9_7f4a_7c15u64, 0u64, 0u64);
+    let block = Bytes::from(vec![7u8; 16 * 1024]);
+    for _ in 0..180_000u64 {
+        now += 1;
+        active += 1;
+        if now % 50 == 0 {
+            a.tick(now);
+            b.tick(now);
+        }
+        drain_cmds(&mut a, &mut cmds_a, &mut held_a, now);
+        while let Ok(pkt) = out_a.try_recv() {
+            if pkt.payload.len() > mtu_cap {
+                mtu_drops += 1;
+                continue;
+            }
+            if pkt.payload.first().is_some_and(|h| h >> 4 == 0) {
+                data_n += 1;
+                if spaced_loss && (data_n % 120 == 40 || data_n % 120 == 78) {
+                    continue;
+                }
+                if loss_permille > 0 {
+                    prng ^= prng << 13;
+                    prng ^= prng >> 7;
+                    prng ^= prng << 17;
+                    if (prng % 1000) < u64::from(loss_permille) {
+                        continue;
+                    }
+                }
+            }
+            a2b.push_back((now + one_way_ms, pkt.payload));
+        }
+        while let Ok(pkt) = out_b.try_recv() {
+            if pkt.payload.len() <= mtu_cap {
+                b2a.push_back((now + one_way_ms, pkt.payload));
+            } else {
+                mtu_drops += 1;
+            }
+        }
+        while a2b.front().is_some_and(|(t, _)| *t <= now) {
+            if let Some((_, p)) = a2b.pop_front() {
+                b.handle_packet(a_addr, &p, now);
+            }
+        }
+        b.issue_deferred_acks();
+        while b2a.front().is_some_and(|(t, _)| *t <= now) {
+            if let Some((_, p)) = b2a.pop_front() {
+                a.handle_packet(b_addr, &p, now);
+            }
+        }
+        a.issue_deferred_acks();
+        out_s = out_s.or_else(|| take_connected(&mut a));
+        in_s = in_s.or_else(|| take_connected(&mut b));
+        if let Some(s) = &out_s {
+            while sent < target && s.try_write(block.clone()).is_ok() {
+                sent += block.len();
+            }
+        }
+        if let Some(s) = &mut in_s {
+            let before = got;
+            while let Ok(chunk) = s.try_recv() {
+                got += chunk.len();
+            }
+            if got != before {
+                s.read_drained()?;
+            }
+        }
+        drain_cmds(&mut b, &mut cmds_b, &mut held_b, now);
+        if got >= target {
+            let idle = a.buffered() == 0 && b.buffered() == 0 && a2b.is_empty() && b2a.is_empty();
+            if recheck && !jumped && idle {
+                now += 30 * 60 * 1000;
+                a.tick(now);
+                b.tick(now);
+                jumped = true;
+                target = total;
+            } else if got >= total {
+                let (ta, tb): (UtpTelemetry, UtpTelemetry) = (a.take_telemetry(), b.take_telemetry());
+                return Ok(LinkMetrics {
+                    kib_s: (total as u64 * 1000) / (1024 * active.max(1)),
+                    rx_drops: ta.rx_drops + tb.rx_drops,
+                    mtu_probes: ta.mtu_probes + tb.mtu_probes,
+                    rto: ta.rto + tb.rto,
+                    fast_resend: ta.fast_resend + tb.fast_resend,
+                    mtu_drops,
+                });
+            }
+        }
+    }
+    Err(io::Error::other(format!("transfer stalled at {got}/{total}")).into())
+}
+
+#[test]
+fn wireguard_1392_lossy_and_loopback_benchmark() -> TestResult {
+    let wg05 = run_link_bench(1392, 25, 5, false, true)?;
+    let wg10 = run_link_bench(1392, 20, 10, false, true)?;
+    let wg30 = run_link_bench(1392, 20, 30, false, true)?;
+    let wgsp = run_link_bench(1392, 25, 0, true, true)?;
+    let lo = run_link_bench(1472, 1, 0, false, false)?;
+    let _ = io::Write::write_fmt(
+        &mut io::stderr(),
+        format_args!(
+            "BASE wg05={wg05:?}\nBASE wg10={wg10:?}\nBASE wg30={wg30:?}\nBASE wgsp={wgsp:?}\nBASE lo={lo:?}\n"
+        ),
+    );
+    assert!(wg05.kib_s > 0 && wg10.kib_s > 0 && wg30.kib_s > 0 && wgsp.kib_s > 0 && lo.kib_s > 0);
     Ok(())
 }
