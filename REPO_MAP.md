@@ -1,4 +1,4 @@
-# repo-map 471c573d-dirty:a834572d15cf
+# repo-map 014043bd-dirty:a907a01bdb92
 Cargo.toml
 clippy.toml
 deny.toml
@@ -354,7 +354,7 @@ crates/
     actor_peer.rs: SessionActor.{admission_blocked,on_tcp,on_utp_events,schedule_handshake,on_handshake}
     actor_peer_catalog.rs: TorrentCatalog.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},torrent_changed,HandshakeContext.run_planned,SessionActor.{encryption_mode,handshake_context,drain_handshake_retries,on_utp_command,find_utp_peer,now_utp,disconnect,disconnect_with}
     actor_peer_pre.rs: PreHandshake.fmt,PostTcpDial.fmt,error_kind,pre_handshake,pre_handshake_tcp_dial,post_tcp_dial,is_pre_handshake,tcp_dial_outcome,drive_scheduled_handshake,dial_errors_are_tagged_and_handshake_errors_are_not
-    actor_peer_retry_tests.rs: ctx,tcp_pair,att,run_drop,pair_run,plan_reconnect_retries_only_preferred_mse_to_plain,dial_errors_are_not_mse_failures_but_handshake_errors_are,rejected_retries_are_not_counted_as_fallbacks,review_single_seed_actor_cooldown
+    actor_peer_retry_tests.rs: ctx,tcp_pair,att,run_drop,pair_run,plan_reconnect_retries_only_preferred_mse_to_plain,dial_errors_are_not_mse_failures_but_handshake_errors_are,rejected_retries_are_not_counted_as_fallbacks
     actor_persist.rs: SessionActor.{save_state,snapshot_state,in_flight,finish_save,clear_written_dirty,settle_jobs,shutdown,retry_completion_moves}
     actor_publish.rs: SessionActor.{touch_view,publish}
     actor_rebind.rs: kernel_udp,busy_dns,discovery_policy,SessionActor.{apply_settings,apply_discovery_toggles},apply_key,apply_settings_recovers_missing_port_prunes_blocklist_and_propagates_v6_only
@@ -366,7 +366,7 @@ crates/
     actor_remove_tests.rs: add_seeding,remove_args,remove_waits_for_an_internal_torrent_job_instead_of_failing_busy,is_closed,a_remove_drained_while_still_blocked_is_queued_again,invalid_ids_are_answered_at_once_and_never_queued,closing_answers_queued_removes_with_closed
     actor_restore.rs: SessionActor.activate_restored,prepare_done_hook
     actor_restore_tests.rs: Tmp.drop,tmp,mk_cfg,mk_torrent,full_resume,boot_one,load_leg,legacy_setup,f09_unmounted_volume_and_rolled_forward_move,corrupt_canonical_torrent_is_replaced_by_legacy_migration,valid_canonical_and_transposed_torrents_never_lose_metadata
-    actor_seed_cooldown.rs: SessionActor.{record_dial_err,drain_failed_dials,next_dial_candidates},queued_retry_plain_is_dropped_under_encryption_required
+    actor_seed_cooldown.rs: SessionActor.{record_dial_err,drain_failed_dials,next_dial_candidates},review_single_seed_actor_cooldown,queued_retry_plain_is_dropped_under_encryption_required
     actor_settings.rs: SessionActor.{session_view,prepare_settings,finish_settings,prepare_stopped,ssrf_policy,fetch_job},StoppedAnnouncements.{run,send_udp},job_needs_tls,handshake_attempt
     actor_stop_announce.rs: torrent_sync_backoff,SessionActor.{announce_stopped,reannounce_survivors,announce_event,flush_due_announces,dispatch_upkeep,flush_pending_torrent_syncs,bump_sync_backoff,apply_torrent_sync_report,finish_torrent_sync,sync_duplicate_add,finish_duplicate_sync,finish_move_defer,verify_installed},torrent_sync_backoff_steps_and_caps,agy01_reset_lpd_clears_lpd_due
     actor_stop_flush_tests.rs: flush_in_flight,add_ctor,recv_one,deliver_flush,ids,control_ops_during_wire_flush_succeed,stop_during_flush_keeps_data_intact,other_controls_during_flush,partial_download_flush_and_shutdown_restarts_running

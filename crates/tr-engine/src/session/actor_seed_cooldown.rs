@@ -71,19 +71,105 @@ impl SessionActor {
 }
 
 #[cfg(test)]
-mod retry_enc_tests {
+mod seed_retry_tests {
     use std::io;
     use std::time::Duration;
 
     use tokio::io::AsyncReadExt as _;
     use tokio::net::TcpListener;
-    use tr_codec::{InfoHash, json::Value, wire::BT_PROTOCOL_HEADER};
+    use tr_codec::wire::{BT_PROTOCOL_HEADER, bt_msg::BtMsg, handshake_frame::BtHandshakeFlags};
+    use tr_codec::{InfoHash, PeerId, json::Value};
 
-    use crate::peer::PeerAddr;
+    use crate::net::FamilyPolicy;
+    use crate::peer::handshake::{HandshakeCrypto, HandshakeOutcome, HandshakeTorrent};
+    use crate::peer::io::PeerTransport;
+    use crate::peer::utp::{UtpConnectionId, UtpStream, command_channel};
+    use crate::peer::{PeerAddr, PeerDirection, PeerIoEvent, PeerSource, TransportKind};
     use crate::seams::ManualClock;
     use crate::session::actor::actor_verify::post::memleak_tests::{
         attach_fext_seed_peer, make_actor,
     };
+    use crate::session::on_peer::PeerControl;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn review_single_seed_actor_cooldown() -> Result<(), Box<dyn std::error::Error>> {
+        let clock = ManualClock::new(1_000);
+        let (mut actor, tmp) = make_actor(&clock, "single-seed")?;
+        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+        let (tid, pid0, _srv0) = attach_fext_seed_peer(&mut actor, dl).await?;
+        actor.disconnect(pid0);
+        let hash = InfoHash::from_bytes([0x55; 20]);
+        let remote: std::net::SocketAddr = "10.1.0.1:6881".parse()?;
+        let remote_peer = PeerAddr::new(remote)?;
+        actor.network.manager.set_torrent_state(tid, true, true);
+        actor.network.manager.add_candidate(
+            tid,
+            remote,
+            PeerSource::Tracker,
+            &actor.inbox.state.blocklist,
+        )?;
+        let mut have_all = Vec::new();
+        tr_codec::wire::bt_msg::encode(&BtMsg::FextHaveAll, &mut have_all)?;
+        let have_all = bytes::Bytes::from(have_all);
+        let (cmd_tx, _cmd_rx) = command_channel();
+        let mut attempts = Vec::new();
+        for t in 1..=3600i64 {
+            clock.set_millis(t * 1000);
+            if !actor.next_dial_candidates(t).is_empty() {
+                attempts.push(t);
+                let cid = UtpConnectionId(u64::try_from(t).unwrap_or(0));
+                let (stream, _frames) = UtpStream::channel(cid, cmd_tx.clone());
+                let tp = PeerTransport::utp(stream, remote_peer, FamilyPolicy::V4Only)?;
+                let hs = HandshakeOutcome {
+                    torrent: HandshakeTorrent {
+                        torrent: tid,
+                        info_hash: hash,
+                        peer_id: PeerId([1; 20]),
+                        private: false,
+                    },
+                    peer: remote_peer,
+                    peer_id: PeerId([2; 20]),
+                    flags: BtHandshakeFlags {
+                        fext: true,
+                        ..Default::default()
+                    },
+                    transport: TransportKind::Utp,
+                    direction: PeerDirection::Outbound,
+                    crypto: HandshakeCrypto::Plaintext,
+                    buffered: bytes::Bytes::new(),
+                };
+                let pid = {
+                    let (st, net) = (&mut actor.inbox.state, &mut actor.network);
+                    let entry = st.torrents.torrents.get(&tid).ok_or("torrent")?;
+                    let mut ctrl = PeerControl {
+                        manager: &mut net.manager,
+                        bandwidth: &mut st.bandwidth,
+                        pool: &mut st.blocks,
+                    };
+                    let tasks = (&mut net.tasks, net.peer_tx.clone());
+                    net.book
+                        .attach(&mut ctrl, entry, hs, tp, &st.blocklist, tasks)?
+                };
+                actor.network.peers_by_id.insert(pid, tid);
+                actor.on_peer_batch(PeerIoEvent::Read {
+                    peer: pid,
+                    bytes: have_all.clone(),
+                })?;
+                actor.tick_peers_now();
+            }
+        }
+        tokio::join!(
+            actor.work.tasks.shutdown(),
+            actor.network.sockets.shutdown(),
+            actor.network.tasks.shutdown(),
+        );
+        assert!(
+            attempts.len() <= 5,
+            "expected seed cooldown (<=5 dials/hr), got {}",
+            attempts.len()
+        );
+        Ok(())
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn queued_retry_plain_is_dropped_under_encryption_required()
