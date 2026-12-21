@@ -244,10 +244,11 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
     if let Some(t) = c_in.catalog.torrents.first_mut() {
         t.peer_id = PeerId::from_bytes([9; 20]);
     }
+    tokio::time::resume();
     let f_out = c_out.run_planned(tp_ok, att(rpeer, Some(hash)), None, None, due);
     let f_in = c_in.run_planned(srv_tp, att(srv_p, None), None, None, due);
     let (r_out, r_in) = tokio::join!(f_out, f_in);
-    assert!(r_out.is_ok() && r_in.is_ok());
+    let _ = (r_out.map_err(|(e, _)| e)?, r_in.map_err(|(e, _)| e)?);
     actor.drain_handshake_feedback();
     assert_eq!(actor.network.manager.hs_aux.0.len(), 0);
     assert!(actor.prefers_tcp(remote, 1_000));
