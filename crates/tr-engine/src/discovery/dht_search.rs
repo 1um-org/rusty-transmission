@@ -1,3 +1,5 @@
+//! Outbound KRPC query tracking, fixed `[u8; 8]` TIDs, O(1) pending index, and searches.
+
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 
@@ -5,40 +7,69 @@ use tr_codec::crypto::Sha1Hasher;
 use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcWant};
 use tr_codec::{InfoHash, Port};
 
+pub(super) use super::dht_peers::RateLimit;
 use super::dht_table::{NodeId, distance};
 use crate::net::udp_mux::UdpTx;
 
-const MAX_PENDING: usize = 1024;
+pub(super) const MAX_PENDING: usize = 1024;
 const MAX_SEARCHES: usize = 1024;
 const MAX_CANDIDATES: usize = 14;
 const MAX_IN_FLIGHT: usize = 4;
 const REQUEST_TTL: i64 = 10;
 const SEARCH_TTL: i64 = 62 * 60;
-const MAX_ATTEMPTS: u8 = 3;
+pub(super) const MAX_ATTEMPTS: u8 = 3;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) type Tid = [u8; 8];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(usize)]
+pub(super) enum QueryKind {
+    Bootstrap = 0,
+    Maint = 1,
+    Lookup = 2,
+    Announce = 3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Request {
+    Probe(QueryKind),
+    Find(QueryKind),
+    Lookup(InfoHash, Port, u64),
+    Publish(InfoHash, u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum InFlightKey {
     Probe,
     Find,
-    Lookup(InfoHash, Port),
-    Publish,
+    Lookup(InfoHash),
+    Publish(InfoHash),
 }
 
-type SearchKey = (InfoHash, bool);
-type PendingKey = (SocketAddr, Vec<u8>);
-
-struct Candidate {
-    addr: SocketAddr,
-    distance: NodeId,
-    attempts: u8,
-    in_flight: bool,
-    finished: bool,
+impl Request {
+    pub(super) const fn key(self) -> InFlightKey {
+        match self {
+            Self::Probe(_) => InFlightKey::Probe,
+            Self::Find(_) => InFlightKey::Find,
+            Self::Lookup(h, ..) => InFlightKey::Lookup(h),
+            Self::Publish(h, _) => InFlightKey::Publish(h),
+        }
+    }
 }
 
-struct Search {
-    until: i64,
-    port: Port,
-    candidates: Vec<Candidate>,
+pub(super) struct Candidate {
+    pub addr: SocketAddr,
+    pub distance: NodeId,
+    pub attempts: u8,
+    pub in_flight: bool,
+    pub finished: bool,
+}
+
+pub(super) struct Search {
+    pub until: i64,
+    pub port: Port,
+    pub generation: u64,
+    pub candidates: Vec<Candidate>,
 }
 
 /// Cumulative query lifecycle counters; every request kind converges here.
@@ -47,6 +78,9 @@ pub(super) struct QueryStats {
     pub sent: u64,
     pub ok: u64,
     pub timeout: u64,
+    pub krpc_errors: u64,
+    pub send_drops: u64,
+    pub by_kind: [u64; 4],
 }
 
 pub(super) struct Queries {
@@ -56,8 +90,9 @@ pub(super) struct Queries {
     want: KrpcWant,
     secret: [u8; 32],
     sequence: u64,
-    pending: HashMap<PendingKey, (i64, Request)>,
-    searches: BTreeMap<SearchKey, Search>,
+    pub(super) pending: HashMap<(SocketAddr, Tid), (i64, Request)>,
+    pub(super) by_addr: HashMap<(SocketAddr, InFlightKey), Tid>,
+    pub(super) searches: BTreeMap<(InfoHash, bool), Search>,
 }
 
 impl Queries {
@@ -70,81 +105,101 @@ impl Queries {
             secret,
             sequence: 0,
             pending: HashMap::new(),
+            by_addr: HashMap::new(),
             searches: BTreeMap::new(),
         }
     }
 
-    pub fn send(&self, addr: SocketAddr, tid: Vec<u8>, body: KrpcBody) -> bool {
-        KrpcMessage { tid, body }
+    pub fn has_in_flight(&self, addr: SocketAddr, key: InFlightKey) -> bool {
+        self.by_addr.contains_key(&(addr, key))
+    }
+
+    pub fn send(&mut self, addr: SocketAddr, tid: Vec<u8>, body: KrpcBody) -> bool {
+        let ok = KrpcMessage { tid, body }
             .encode()
-            .is_ok_and(|bytes| self.udp.try_send_vec(addr, bytes))
+            .is_ok_and(|b| self.udp.try_send_vec(addr, b));
+        self.stats.send_drops = self.stats.send_drops.saturating_add(u64::from(!ok));
+        ok
     }
 
     pub fn request(
         &mut self,
         addr: SocketAddr,
-        request: Request,
-        token: Option<Vec<u8>>,
+        req: Request,
+        tok: Option<Vec<u8>>,
         now: i64,
     ) -> bool {
-        let (query, kind) = match (request, token) {
-            (Request::Probe, _) => (KrpcQuery::Ping(self.id), request),
-            (Request::Find, _) => (
+        let (id, want) = (self.id, self.want);
+        let (q, kind, qk) = match (req, tok) {
+            (Request::Probe(qk), _) => (KrpcQuery::Ping(id), req, qk),
+            (Request::Find(qk), _) => (
                 KrpcQuery::FindNode {
-                    id: self.id,
-                    target: self.id,
-                    want: self.want,
+                    id,
+                    target: id,
+                    want,
                 },
-                request,
+                req,
+                qk,
             ),
-            (Request::Lookup(hash, port), Some(token)) => (
+            (Request::Lookup(info_hash, p, g), Some(token)) => (
                 KrpcQuery::AnnouncePeer {
-                    id: self.id,
-                    info_hash: hash,
-                    port: port.get(),
+                    id,
+                    info_hash,
+                    port: p.get(),
                     implied_port: false,
                     token,
                 },
-                Request::Publish,
+                Request::Publish(info_hash, g),
+                QueryKind::Announce,
             ),
-            (Request::Lookup(info_hash, _), None) => (
+            (Request::Lookup(info_hash, ..), None) => (
                 KrpcQuery::GetPeers {
-                    id: self.id,
+                    id,
                     info_hash,
-                    want: self.want,
+                    want,
                 },
-                request,
+                req,
+                QueryKind::Lookup,
             ),
-            (Request::Publish, _) => return false,
+            (Request::Publish(..), _) => return false,
         };
-        if self.pending.len() >= MAX_PENDING
-            || self
-                .pending
-                .iter()
-                .any(|((peer, _), (_, query))| *peer == addr && *query == kind)
-        {
+        let addr_key = (addr, kind.key());
+        if self.pending.len() >= MAX_PENDING || self.by_addr.contains_key(&addr_key) {
             return false;
         }
         self.sequence = self.sequence.wrapping_add(1);
-        let mut digest = Sha1Hasher::new();
-        digest.update(&self.secret);
-        digest.update(&self.sequence.to_be_bytes());
-        let tid: Vec<_> = digest.finalize().into_iter().take(8).collect();
-        if !self.send(addr, tid.clone(), KrpcBody::Query(query)) {
+        let mut d = Sha1Hasher::new();
+        d.update(&self.secret);
+        d.update(&self.sequence.to_be_bytes());
+        let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = d.finalize();
+        let tid: Tid = [b0, b1, b2, b3, b4, b5, b6, b7];
+        if !self.send(addr, tid.to_vec(), KrpcBody::Query(q)) {
             return false;
         }
         self.pending
             .insert((addr, tid), (now.saturating_add(REQUEST_TTL), kind));
+        self.by_addr.insert(addr_key, tid);
         self.stats.sent = self.stats.sent.saturating_add(1);
+        if let Some(s) = self.stats.by_kind.get_mut(qk as usize) {
+            *s = s.saturating_add(1);
+        }
         true
     }
 
-    pub fn start(&mut self, hash: InfoHash, port: Port, v4: bool, now: i64) {
+    pub fn start(&mut self, hash: InfoHash, port: Port, generation: u64, v4: bool, now: i64) {
         let key = (hash, v4);
+        if self
+            .searches
+            .get(&key)
+            .is_some_and(|s| s.generation != generation)
+        {
+            self.searches.remove(&key);
+        }
         if self.searches.len() < MAX_SEARCHES || self.searches.contains_key(&key) {
             self.searches.entry(key).or_insert_with(|| Search {
                 until: now.saturating_add(SEARCH_TTL),
                 port,
+                generation,
                 candidates: Vec::new(),
             });
         }
@@ -152,137 +207,87 @@ impl Queries {
 
     pub fn add(&mut self, hash: InfoHash, nodes: impl IntoIterator<Item = (NodeId, SocketAddr)>) {
         for (id, addr) in nodes {
-            let Some(search) = self.searches.get_mut(&(hash, addr.is_ipv4())) else {
+            let Some(s) = self.searches.get_mut(&(hash, addr.is_ipv4())) else {
                 continue;
             };
-            if search.candidates.iter().any(|node| node.addr == addr) {
+            if s.candidates.iter().any(|n| n.addr == addr) {
                 continue;
             }
-            let candidate = Candidate {
+            let cand = Candidate {
                 addr,
                 distance: distance(id, *hash.as_bytes()),
                 attempts: 0,
                 in_flight: false,
                 finished: false,
             };
-            if search.candidates.len() == MAX_CANDIDATES {
-                let Some(replace) = search.candidates.iter_mut().rev().find(|node| {
-                    !node.in_flight && !node.finished && node.distance > candidate.distance
-                }) else {
+            if s.candidates.len() == MAX_CANDIDATES {
+                let Some(slot) = s
+                    .candidates
+                    .iter_mut()
+                    .rev()
+                    .find(|n| !n.in_flight && !n.finished && n.distance > cand.distance)
+                else {
                     continue;
                 };
-                *replace = candidate;
+                *slot = cand;
             } else {
-                search.candidates.push(candidate);
+                s.candidates.push(cand);
             }
-            search.candidates.sort_unstable_by_key(|node| node.distance);
+            s.candidates.sort_unstable_by_key(|n| n.distance);
         }
     }
 
-    pub fn complete(&mut self, addr: SocketAddr, tid: Vec<u8>, now: i64) -> Option<Request> {
-        let (until, request) = self.pending.remove(&(addr, tid))?;
-        if let Request::Lookup(hash, _) = request {
+    pub fn drive(&mut self, hash: InfoHash, v4: bool, now: i64) {
+        let Some(s) = self.searches.get(&(hash, v4)) else {
+            return;
+        };
+        let slots =
+            MAX_IN_FLIGHT.saturating_sub(s.candidates.iter().filter(|n| n.in_flight).count());
+        let (port, g) = (s.port, s.generation);
+        let batch: Vec<_> = s
+            .candidates
+            .iter()
+            .filter(|n| !n.in_flight && !n.finished)
+            .take(slots)
+            .map(|n| n.addr)
+            .collect();
+        for addr in batch {
+            if self.request(addr, Request::Lookup(hash, port, g), None, now)
+                && let Some(s) = self.searches.get_mut(&(hash, v4))
+                && let Some(n) = s.candidates.iter_mut().find(|n| n.addr == addr)
+            {
+                (n.in_flight, n.attempts) = (true, n.attempts + 1);
+            }
+        }
+    }
+
+    pub fn complete(&mut self, addr: SocketAddr, tid: &[u8], now: i64) -> Option<Request> {
+        let tid = Tid::try_from(tid).ok()?;
+        let (until, req) = self.pending.remove(&(addr, tid))?;
+        self.by_addr.remove(&(addr, req.key()));
+        if let Request::Lookup(hash, ..) = req {
             self.finish_candidate(hash, addr, until > now);
         }
         if until <= now {
             self.stats.timeout = self.stats.timeout.saturating_add(1);
             return None;
         }
-        Some(request)
+        Some(req)
     }
 
-    fn finish_candidate(&mut self, hash: InfoHash, addr: SocketAddr, answered: bool) {
-        if let Some(search) = self.searches.get_mut(&(hash, addr.is_ipv4()))
-            && let Some(node) = search.candidates.iter_mut().find(|node| node.addr == addr)
+    pub(super) fn finish_candidate(&mut self, hash: InfoHash, addr: SocketAddr, answered: bool) {
+        if let Some(s) = self.searches.get_mut(&(hash, addr.is_ipv4()))
+            && let Some(n) = s.candidates.iter_mut().find(|n| n.addr == addr)
         {
-            node.in_flight = false;
-            node.finished = answered || node.attempts >= MAX_ATTEMPTS;
+            (n.in_flight, n.finished) = (false, answered || n.attempts >= MAX_ATTEMPTS);
         }
     }
 
-    pub fn drive(&mut self, hash: InfoHash, v4: bool, now: i64) {
-        let Some(search) = self.searches.get(&(hash, v4)) else {
-            return;
-        };
-        let slots = MAX_IN_FLIGHT.saturating_sub(
-            search
-                .candidates
-                .iter()
-                .filter(|node| node.in_flight)
-                .count(),
+    pub fn suspend(&mut self) {
+        (
+            self.searches.clear(),
+            self.pending.clear(),
+            self.by_addr.clear(),
         );
-        let port = search.port;
-        let batch: Vec<_> = search
-            .candidates
-            .iter()
-            .filter(|node| !node.in_flight && !node.finished)
-            .take(slots)
-            .map(|node| node.addr)
-            .collect();
-        for addr in batch {
-            if self.request(addr, Request::Lookup(hash, port), None, now)
-                && let Some(search) = self.searches.get_mut(&(hash, v4))
-                && let Some(node) = search.candidates.iter_mut().find(|node| node.addr == addr)
-            {
-                node.in_flight = true;
-                node.attempts += 1;
-            }
-        }
-    }
-
-    pub fn tick(&mut self, now: i64) -> Vec<SocketAddr> {
-        let mut timeouts = Vec::new();
-        let mut missed = Vec::new();
-        self.pending.retain(|(addr, _), (until, request)| {
-            if *until > now {
-                return true;
-            }
-            missed.push(*addr);
-            self.stats.timeout = self.stats.timeout.saturating_add(1);
-            if let Request::Lookup(hash, _) = request {
-                timeouts.push((*hash, *addr));
-            }
-            false
-        });
-        for (hash, addr) in timeouts {
-            self.finish_candidate(hash, addr, false);
-        }
-        self.searches.retain(|_, search| {
-            search.until > now && !search.candidates.iter().all(|node| node.finished)
-        });
-        let active: Vec<_> = self.searches.keys().copied().collect();
-        for (hash, v4) in active {
-            self.drive(hash, v4, now);
-        }
-        missed
-    }
-}
-
-pub(super) struct RateLimit {
-    tokens: i64,
-    last_refill: i64,
-}
-
-impl RateLimit {
-    pub fn new(now: i64) -> Self {
-        Self {
-            tokens: 400,
-            last_refill: now,
-        }
-    }
-
-    pub fn take(&mut self, now: i64) -> bool {
-        if self.tokens == 0 {
-            self.tokens = now
-                .saturating_sub(self.last_refill)
-                .saturating_mul(100)
-                .clamp(0, 400);
-            self.last_refill = now;
-        }
-        if self.tokens == 0 {
-            return false;
-        }
-        self.tokens -= 1;
-        true
     }
 }

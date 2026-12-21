@@ -32,7 +32,7 @@ mod listeners_mask;
 pub(in crate::session) use listeners_mask::masked_resume;
 #[path = "listeners_pending.rs"]
 mod listeners_pending;
-pub(crate) use listeners_pending::HandshakeRetry;
+pub(in crate::session) use listeners_pending::HandshakeRetry;
 pub use listeners_pending::{
     HANDSHAKE_TIMEOUT, PENDING_HANDSHAKE_CAPACITY, PENDING_PER_IP, PendingHandshakes,
 };
@@ -76,6 +76,38 @@ pub fn start_udp(
 
 pub fn dht_event_channel() -> (mpsc::Sender<DhtEvent>, mpsc::Receiver<DhtEvent>) {
     mpsc::channel(INGRESS_CAPACITY)
+}
+
+#[derive(Default)]
+pub(in crate::session) struct DhtRuntimeState {
+    pub(in crate::session) active_torrents:
+        std::collections::BTreeMap<tr_codec::InfoHash, TorrentId>,
+    pub(in crate::session) effective_running: bool,
+    pub(in crate::session) detail_seen: crate::discovery::dht::DhtTelemetryDetail,
+    pub(in crate::session) seen_rx:
+        Option<tokio::sync::watch::Receiver<crate::discovery::dht::DhtTelemetryDetail>>,
+}
+
+pub(in crate::session) fn start_session_dht(
+    dir: &crate::disk::ConfinedDir,
+    seams: &EngineSeams,
+    policy: crate::discovery::DiscoveryPolicy,
+    udp: UdpTx,
+    tx: mpsc::Sender<DhtEvent>,
+    tasks: &mut ReactorTasks<()>,
+    dns: crate::seams::DnsHandle,
+) -> Result<crate::discovery::dht::DhtHandle, EngineError> {
+    use crate::discovery::dht::{DhtConfig, DhtHandle};
+    let binds = policy.binds();
+    let cfg = DhtConfig {
+        bootstrap_file: std::path::PathBuf::from("dht.bootstrap"),
+        bootstrap_host: DhtConfig::DEFAULT_BOOTSTRAP.to_owned(),
+        max_nodes: 300,
+        state_dir: dir.try_clone()?,
+        v4_enabled: binds.ipv4_enabled,
+        v6_enabled: binds.ipv6.is_some(),
+    };
+    DhtHandle::start_with_dns(cfg, seams, policy, udp, tx, tasks, dns, false)
 }
 
 struct Ingress(mpsc::Sender<UdpIngress>);

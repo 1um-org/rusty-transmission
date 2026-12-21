@@ -202,6 +202,11 @@ impl SessionActor {
         }
         mgr.register_torrent(key.torrent, Some(peer_limit));
         mgr.set_torrent_state(key.torrent, running, done);
+        if is_private {
+            self.on_private_metadata_installed(key.torrent, key.hash);
+        } else {
+            self.reconcile_dht();
+        }
         let ann = &mut self.network.discovery.announcer;
         ann.register(key.hash, &trackers, now);
         if running && !ann.is_running(key.hash) {

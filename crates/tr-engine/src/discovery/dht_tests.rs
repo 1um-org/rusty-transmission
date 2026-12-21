@@ -1,3 +1,5 @@
+//! Routing table bucket splitting, persistence, and KRPC protocol unit tests.
+
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;

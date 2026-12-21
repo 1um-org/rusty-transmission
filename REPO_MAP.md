@@ -1,4 +1,4 @@
-# repo-map 471c573d-dirty:55845296d665
+# repo-map 92f8295c-dirty:b6f5f141af87
 Cargo.toml
 clippy.toml
 deny.toml
@@ -149,16 +149,16 @@ crates/
     announcer_tier_err.rs: Tier.{fail,scrape_fail},TrackerFailure.{unregistered,scrape_too_long},hash,trackers,due_at_ignores_scrape_at_for_unscrapable_tracker,scrape_too_long_steps_down_without_rotating_working_announce_tier,generic_scrape_failure_does_not_rotate_working_announce_tier
     blocklist.rs: Blocklist.{new,set_enabled,is_enabled,reload,reload_with_cap,ranges,try_from_codec_ranges,installed,encode_v3,is_blocked},BlocklistBuilder.{new,push_bytes,finish,check_cap,push_range,push_body,finish_ranges},lookup_v4,v6_has_mapped,same_family,merge_bounded,range,v4,v6,hit,mapped_v6_matches_v4_rule_and_back,try_from_codec_ranges_merges_v4_and_v6_preserves_enabled,reload_over_cap_rejects_and_preserves_prior_snapshot,reload_accepts_latin1_peerguardian_and_skips_bad_lines
     blocklist_telemetry.rs: BlockCheck.hit,Blocklist.{hit,rule_count,note_hit,check_hit,note_reload,inherit_counters,drain_telemetry},BlocklistCounters.fmt,counts_reloads_hits_and_rules_across_snapshots,check_hit_counts_only_matches_and_shared_checks_stay_silent
-    dht.rs: DhtHandle.start,Actor.{publish,family_ready,ready,run}
+    dht.rs: queue_dns_handle,Actor.{publish,family_ready,ready,refresh_dns,reseed,run}
     dht_bootstrap_tests.rs: v4,v6,id,TestDir.{new,drop},recv_msg,assert_ping,shutdown_dht,verify_forty_v4_nodes,start_dht,maintenance_tick_reseeds_bootstrap_nodes_when_unready,v4_only_readiness_clears_bootstrap_without_waiting_for_v6,dual_stack_skips_ready_v4_and_keeps_bootstrapping_unready_v6,offline_boot_retriggers_bootstrap_dns_on_maintenance_tick,wait_pkt,jump,unreachable_resolved_seed_triggers_periodic_dns_refresh
-    dht_handle.rs: DhtHandle.{handle_packet,announce,announce_torrent,add_node,add_peer_node,shutdown_save}
-    dht_krpc.rs: Krpc.{new,packet,query,reply}
-    dht_maint.rs: Krpc.{allows,probe,refresh,request,start_lookup,fill_nodes,token,tick,expire_peers,snapshot},addr,review_table_at_deployed_capacity
-    dht_peers.rs: PeerStorage.{expire,insert,get}
+    dht_handle.rs: IntoDhtBytes.{byte_len,into_dht_bytes},Bytes.{byte_len,into_dht_bytes},Vec.{byte_len,into_dht_bytes},u8.{byte_len,into_dht_bytes},DhtControl.{with_active,announce,cancel,is_eligible},DhtHandle.{start,start_with_dns,launch,handle_packet,announce,announce_torrent,cancel,set_active,is_active,set_dns,add_node,add_peer_node,shutdown_save}
+    dht_krpc.rs: Krpc.{new,with_control,is_eligible,packet,query,reply},Queries.{cancel,tick}
+    dht_maint.rs: Krpc.{allows,probe,probe_for,probe_table,refresh,refresh_for,refresh_table,request,start_lookup,start_lookup_gen,cancel,suspend,purge_ineligible,token,tick,expire_peers,snapshot,detail_snapshot},addr,reply_msg,review_table_at_deployed_capacity
+    dht_peers.rs: PeerStorage.{len,remove,expire,insert,get},RateLimit.{new,take},MaintBudget.{new,take},MaintState.{new,take_budget,admit_probe,expire},peer_storage_global_cap_and_independent_v4_v6_budgets
     dht_persist.rs: Identity.{load,restore,snapshot},save,bootstrap_hosts,read_optional,compact_addr,socket_addr,bootstrap_delay,collect_bootstrap_hosts,record_dns_seeds,queue_dns_hosts,next_dns
-    dht_search.rs: Queries.{new,send,request,start,add,complete,finish_candidate,drive,tick},RateLimit.{new,take}
-    dht_table.rs: Node.good,Table.{new,heard,split,nodes,node_count,ready,good_addrs,closest,nodes_mut,refresh_targets,capacities},split_point,distance,Routing.{new,knows,table,table_mut,heard,missed,refresh_targets}
-    dht_telemetry.rs: DhtHandle.{telemetry_snapshot,close_telemetry,wait_telemetry_exit,from_watch,with_test_task,dns_lookups,settle_dns,set_bootstrap_host},id,addr,rig,reply,krpc_counts_sent_ok_timeout_and_nodes,lookup_traffic_is_counted_once_per_datagram,duplicate_and_capacity_rejections_are_not_sent,late_reply_after_expiry_is_timeout_not_ok,handle_snapshot_is_cumulative_without_polling,close_telemetry_drains_queued_commands_and_exits_real_dht_task
+    dht_search.rs: Request.key,Queries.{new,has_in_flight,send,request,start,add,drive,complete,finish_candidate,suspend}
+    dht_table.rs: Node.good,Table.{new,can_admit,heard,split,nodes,node_count,ready,good_addrs,closest,nodes_mut,refresh_targets,capacities},split_point,distance,Routing.{new,knows,can_admit,family_ready,table,table_mut,heard,missed,refresh_targets,fill_nodes}
+    dht_telemetry.rs: DhtHandle.{telemetry_snapshot,telemetry_detail,detail_receiver,close_telemetry,wait_telemetry_exit,from_watch,with_test_task,dns_lookups,settle_dns,set_bootstrap_host},id,addr,rig,reply,krpc_counts_sent_ok_timeout_error_and_kinds,lookup_traffic_is_counted_once_per_datagram,duplicate_budget_and_capacity_rejections_are_not_sent,late_reply_after_expiry_is_timeout_not_ok,handle_snapshot_is_cumulative_without_polling,close_telemetry_drains_queued_commands_and_exits_real_dht_task
     dht_tests.rs: v4,v6,id,table_splits_local_bucket_and_counts_verified_family_nodes,rate_bucket_refills_only_after_exhaustion,persistence_enforces_readiness_family_caps_and_identity_ttl,packet,krpc_correlates_lookup_reply_and_drops_v6_referrals_and_values,TestDir.{new,drop},actor_filters_private_calls_and_persists_forty_verified_nodes
     lpd.rs: Lpd.{bind,announce,recv,handle_packet},recv,received,LpdProtocol.{new,packet_for,handle_packet},parse
     lpd_portmap_tests.rs: policy,torrent,lpd_emits_bep14_families_and_filters_both_directions,lpd_caps_incoming_work_and_rejects_wrong_versions,strict_lpd_and_portmap_require_an_explicit_bind_in_the_active_family,control_url_requires_http_literal_ssdp_responder,route_parser_refuses_tunnels_and_carrier_nat,natpmp_and_pcp_ipv4_mapping_wire_fixtures,all_unmap_attempts_share_the_earliest_deadline
@@ -324,7 +324,7 @@ crates/
     actor.rs: SessionActor.{new,next_deadline,run,on_completion,on_timer,accepts_handshake}
     actor_boot.rs: spawn_actor,close_actor,Fixture.{new,seams,config,drop},v4,v6,boot_fails_closed_when_enabled_and_skips_oversized_when_disabled,reload_oversized_blocklist_fails_closed_and_preserves_snapshot,multi_file_streaming_merge_collapses_duplicates_and_enforces_cap
     actor_commands.rs: SessionActor.{on_command,replace_blocklist,query_space,finish_ip_route},object,invalid,respond,busy,udp_announce,busy_maps_to_engine_handle_error_busy,blocklist_single_flight_and_remove_save_guard
-    actor_dht_state.rs: dht_cooldown_allows,prune_dht_due,sample_meta,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back,announce_dht_page_enforces_cooldown_and_skips_private,review_metadata_transition
+    actor_dht_state.rs: SessionActor.{is_torrent_dht_eligible,cancel_dht_hash,on_private_metadata_installed,fold_dht_detail,reconcile_dht},announce_dht_page_cooldown_idle_suspend_cancel_and_tracker_first
     actor_dial.rs: SessionActor.{dial_peers,dial_tcp,dial_tcp_with_plain,dial_proxy,finish_dial}
     actor_dial_pieces.rs: wanted_pieces,wants_more,WantPlan.is_endgame,build_plan,note_block,clear_partial,with_plan,want_plan_tracks_wanted_completed_in_o1_and_rebuilds_on_drift
     actor_dial_prime.rs: build_ltep_handshake,SessionActor.prime_peer,ltep_handshake_advertises_client_ltep_name,inbound_suppresses_duplicate_have_all_and_have_none,apply_wire_choke_wires_on_remote_choke_for_non_fext_only
@@ -344,7 +344,7 @@ crates/
     actor_layout.rs: SessionActor.{sync_swarm_state,bump_layout_gen,ensure_layout_gen,clear_layout_state,prepare_layout,apply_event_effects,pump_layouts,finish_layout,check_layout_data}
     actor_layout_tests.rs: sample_meta,add_tor,run_layout,agy02a_and_note1_cleanup,check_layout_data_respects_cached_blocks_and_stops_when_unbacked,start_verify_arms_flush_for_subpiece_cached_blocks,state_aware_probe_order_and_paused_verify_stays_untouched
     actor_local.rs: LocalDiscovery.{reserve_layout,portmap_busy,cancel_portmap,reset_portmap,remove_lpd_due,retain_lpd_due,reset_lpd},SessionActor.{pulse_local,pulse_lpd,announce_lpd_torrents,unmap_stale_portmap,finish_local,lpd_peers,wire_options},shutdown_peers,discover_ip_routes
-    actor_local_dht.rs: SessionActor.{announce_dht,announce_dht_page},drive_paused,accept_connect,finish_proxy,proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not
+    actor_local_dht.rs: SessionActor.{announce_dht,announce_dht_page},drive_paused,accept_connect,finish_proxy,proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not,review_metadata_transition
     actor_metadata.rs: SessionActor.{try_stage_metadata,finish_metadata,send_metadata_msg},finalize,current_metadata,completion_is_current_unless_deleting_or_mismatched_generation
     actor_metadata_fail.rs: SessionActor.{peer_metadata_size,seed_metadata_from_peer,prune_stalled_metadata,request_metadata,restart_metadata,on_metadata_install_error,disconnect_metadata_size,note_metadata_failure,fail_metadata_torrent},on_installed
     actor_metadata_retry.rs: SessionActor.{retry_completed_metadata,submit_metadata,tick_metadata_requests,insert_metadata_download},peer_meta_size,majority_metadata_size,strict_majority_metadata_size,majority_vote_picks_plurality_and_breaks_ties_deterministically,strict_majority_requires_over_half_of_connected_votes
@@ -426,7 +426,7 @@ crates/
     init_torrents.rs: StartupState.{load_torrents,load_one,stop_preserved,load_torrent_file},recover_moves,inspect_canonical,torrent_error
     io_faults.rs: IoFault.{index,label},record_io_fault
     layout_queue.rs: LayoutQueue.{new,enqueue,pop_ready,complete,remove,is_empty},layout_matches_spec,unchecked_complete_pieces,layout_matches_spec_and_unchecked_complete_detection
-    listeners.rs: start_bound_udp,start_udp,dht_event_channel,Ingress.{packet,dht_packet,tracker_packet,utp_packet,issue_deferred_acks},prepare_snapshot,digest,resume_digest,apply_utp_command,close_conn,would_block_maps_to_fail_instead_of_silently_dropping_bytes
+    listeners.rs: start_bound_udp,start_udp,dht_event_channel,start_session_dht,Ingress.{packet,dht_packet,tracker_packet,utp_packet,issue_deferred_acks},prepare_snapshot,digest,resume_digest,apply_utp_command,close_conn,would_block_maps_to_fail_instead_of_silently_dropping_bytes
     listeners_bind.rs: TcpPeerListeners.{bind,local_addr,start,accept},bind_pair,accept_on,err,tcp_bind_tolerates_implicit_unsupported_family_and_rejects_explicit
     listeners_mask.rs: masked_resume
     listeners_pending.rs: SlotGuard.drop,PendingHandshakes.{default,is_full,is_full_for,can_accept_peer,can_start_outbound,has_outbound,take_failed,take_retries,push_retry,take_closed_utp,try_start_peer,try_start_outbound,try_start_outbound_planned,start,drain_released,join_next,shutdown}
@@ -441,7 +441,7 @@ crates/
     on_peer_tick.rs: PeerBook.{get,torrent_peers,active_torrents,mailbox,take_pex_peers,upload_credit_available,peer_upload_backlog,unchoked_count,stamp_connected,rates,set_choke,reject_upload,seed_to_seed_peers,idle_scores,tick,sync_dnd,sync_interest,swarm_stats},interest_msg,cancel_msg,record_source
     on_peer_tick_tests.rs: ctrl,setup,seed_to_seed_requires_local_done_and_upload_only,choke_dnd_stats_and_active_torrents,drive_mse_with_plain_refuses_plaintext_under_encryption_required
     on_peer_wire.rs: is_private,PeerBook.{apply_wire,apply_wire_with_endgame},wanted_block_counts,is_endgame
-    on_peer_wire_pex.rs: PeerBook.broadcast_pex
+    on_peer_wire_pex.rs: dht_cooldown_allows,tracker_first_enabled,apply_dht_detail,PeerBook.{clear_torrent_pex,broadcast_pex},start_test_dht,sample_meta,add_params,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back
     on_peer_wire_tests.rs: add_peer,make_entry,dnd_endgame_cancels_and_empty_pex_diff_preserves_last_sent,request_downloads_keeps_tracking_when_mailbox_backpressures,completed_block_piece_clears_pending_request
     peer_sockets.rs: PeerBindPlan.{bind,bind_on},retry_ephemeral,addr_in_use
     peer_sockets_tests.rs: plan,in_use,a_set_whose_udp_port_is_taken_fails_with_addr_in_use,port_zero_moves_past_a_taken_udp_port_to_a_matching_set,retry_stops_after_the_cap_and_only_for_ephemeral_addr_in_use
@@ -659,7 +659,7 @@ crates/
    privacy_netns_http.rs: worker,fixture_address,capture_worker,fetch,request,exchange,connect,remove_daemon,fetch_torrent,check,v4,v6
    privacy_netns_route.rs: add_default_route,reject_environment
    privacy_netns_vectors.rs: check_slot0,dns_policy,rebind,os_policy,hooks
-   privacy_netns_vectors_strict.rs: assert_rpc_error,strict_v1_v5,write_fixture_torrent,private_torrent
+   privacy_netns_vectors_strict.rs: assert_rpc_error,strict_v1_v5,write_fixture_torrent,start_vpn_netns_daemon,push_bep9_private_metadata,private_torrent,vpn_netns_positive_public_lookup_zero_known_private_and_zero_post_transition
    privacy_stubs.rs: serve,multicast,krpc_answer,connection,dns_answer,proxy_handshake,read_header,http_response,invalid,fixture_dns_answers_a_aaaa_and_respects_v6_only
    real_torrent.rs: stop_timeout_secs,run,load_sintel,compare,download,hashes,real_torrent_stop_timeouts_keep_product_strict
    real_torrent_live.rs: payload,metadata,serve,range_response,selftest,fetch_local,verify_local

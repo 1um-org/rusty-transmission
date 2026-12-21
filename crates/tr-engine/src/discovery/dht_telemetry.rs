@@ -1,8 +1,11 @@
-//! Non-lossy DHT telemetry: the actor publishes cumulative counters over a `watch` channel.
+//! Non-lossy DHT telemetry: the actor publishes cumulative counters over `watch` channels.
 
 use super::dht::DhtHandle;
 #[cfg(test)]
-use {super::dht::DhtCmd, tokio::sync::oneshot};
+use {
+    super::dht::{DhtCmd, DhtControl},
+    tokio::sync::oneshot,
+};
 
 /// Cumulative, monotonic DHT counters; never reset by readers.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -15,19 +18,30 @@ pub struct DhtTelemetrySnapshot {
     pub peers_found: u64,
 }
 
+/// Extended DHT gauges and per-kind monotonic counters.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct DhtTelemetryDetail {
+    pub effective_running: bool,
+    pub stored_peers: u64,
+    pub queries_by_kind: [u64; 4],
+    pub krpc_errors: u64,
+    pub send_drops: u64,
+}
+
 impl DhtHandle {
-    /// Latest published cumulative counters; never blocks and never loses deltas.
     pub fn telemetry_snapshot(&self) -> DhtTelemetrySnapshot {
         *self.1.borrow()
     }
-
-    /// Consumes the handle, closing its command channel; the actor then publishes a final snapshot.
+    pub fn telemetry_detail(&self) -> DhtTelemetryDetail {
+        *self.2.borrow()
+    }
+    pub fn detail_receiver(&self) -> &tokio::sync::watch::Receiver<DhtTelemetryDetail> {
+        &self.2
+    }
     pub fn close_telemetry(self) -> tokio::sync::watch::Receiver<DhtTelemetrySnapshot> {
         drop(self.0);
         self.1
     }
-
-    /// Waits for the DHT task to publish its final snapshot and drop its telemetry sender.
     #[inline(never)]
     pub async fn wait_telemetry_exit(rx: &mut tokio::sync::watch::Receiver<DhtTelemetrySnapshot>) {
         while rx.changed().await.is_ok() {}
@@ -38,10 +52,11 @@ impl DhtHandle {
 impl DhtHandle {
     pub fn from_watch(rx: tokio::sync::watch::Receiver<DhtTelemetrySnapshot>) -> Self {
         let (tx, _cmd_rx) = tokio::sync::mpsc::channel(1);
-        Self(tx, rx)
+        let (_dtx, drx) = tokio::sync::watch::channel(DhtTelemetryDetail::default());
+        let (ctx, _crx) = tokio::sync::watch::channel(DhtControl::with_active(true));
+        Self(tx, rx, drx, ctx)
     }
 
-    /// Handle whose task publishes `snap` (after `delay`) and exits once closed.
     pub fn with_test_task(
         tasks: &mut crate::spawner::ReactorTasks<()>,
         snap: DhtTelemetrySnapshot,
@@ -49,6 +64,8 @@ impl DhtHandle {
     ) -> Self {
         let (tx, mut cmd_rx) = tokio::sync::mpsc::channel(1);
         let (wtx, rx) = tokio::sync::watch::channel(DhtTelemetrySnapshot::default());
+        let (_dtx, drx) = tokio::sync::watch::channel(DhtTelemetryDetail::default());
+        let (ctx, _crx) = tokio::sync::watch::channel(DhtControl::with_active(true));
         let _ = tasks.spawn(async move {
             while cmd_rx.recv().await.is_some() {}
             if !delay.is_zero() {
@@ -56,7 +73,7 @@ impl DhtHandle {
             }
             wtx.send_replace(snap);
         });
-        Self(tx, rx)
+        Self(tx, rx, drx, ctx)
     }
 
     pub(super) async fn dns_lookups(&self) -> u64 {
@@ -65,8 +82,6 @@ impl DhtHandle {
         rx.await.unwrap_or_default()
     }
 
-    /// Steps virtual time (5 s real deadline) until the real-time DNS pool has answered every
-    /// queued lookup.
     pub(super) async fn settle_dns(&self) -> Result<(), &'static str> {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
@@ -95,8 +110,10 @@ mod tests {
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply, KrpcWant};
     use tr_codec::{InfoHash, Port};
 
-    use super::{DhtHandle, DhtTelemetrySnapshot};
-    use crate::discovery::{dht_krpc::Krpc, dht_table::Routing};
+    use super::{DhtControl, DhtHandle, DhtTelemetryDetail, DhtTelemetrySnapshot};
+    use crate::discovery::dht_krpc::Krpc;
+    use crate::discovery::dht_search::{MAX_PENDING, QueryKind, Request};
+    use crate::discovery::dht_table::Routing;
     use crate::net::udp_mux::{UdpOutPacket, UdpTx};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -123,28 +140,37 @@ mod tests {
     }
 
     fn reply(tid: Vec<u8>, from: u8) -> KrpcMessage {
-        let r = KrpcReply {
-            id: id(from),
-            ..Default::default()
-        };
         KrpcMessage {
             tid,
-            body: KrpcBody::Reply(r),
+            body: KrpcBody::Reply(KrpcReply {
+                id: id(from),
+                ..Default::default()
+            }),
         }
     }
 
     #[test]
-    fn krpc_counts_sent_ok_timeout_and_nodes() -> TestResult {
+    fn krpc_counts_sent_ok_timeout_error_and_kinds() -> TestResult {
         let (mut krpc, mut routing, mut udp_rx) = rig();
         krpc.probe(addr(6001), NOW);
         krpc.probe(addr(6002), NOW);
-        let sent = udp_rx.try_recv()?;
-        let tid = KrpcMessage::decode(&sent.payload)?.tid;
-        krpc.packet(sent.destination, reply(tid, 2), &mut routing, NOW);
+        krpc.refresh(addr(6003), NOW);
+        let s1 = udp_rx.try_recv()?;
+        let t1 = KrpcMessage::decode(&s1.payload)?.tid;
+        assert_eq!(t1.len(), 8);
+        krpc.packet(s1.destination, reply(t1, 2), &mut routing, NOW);
+        let s2 = udp_rx.try_recv()?;
+        let t2 = KrpcMessage::decode(&s2.payload)?.tid;
+        let err = KrpcMessage {
+            tid: t2,
+            body: KrpcBody::Error(201, "err".into()),
+        };
+        krpc.packet(s2.destination, err, &mut routing, NOW);
         krpc.tick(NOW + 1000, &mut routing);
-        let s = krpc.snapshot(&routing);
-        assert!(s.queries_sent >= 2 && s.queries_ok == 1 && s.queries_timeout >= 1);
-        assert_eq!(s.nodes_now, 1);
+        let (s, d) = (krpc.snapshot(&routing), krpc.detail_snapshot(true));
+        assert!(s.queries_sent >= 3 && s.queries_ok == 1 && s.queries_timeout >= 1);
+        assert_eq!((s.nodes_now, d.krpc_errors), (1, 1));
+        assert!(d.queries_by_kind[0] >= 2 && d.queries_by_kind[1] >= 1);
         Ok(())
     }
 
@@ -164,19 +190,26 @@ mod tests {
             datagrams += 1;
         }
         assert!(datagrams >= 1 && krpc.snapshot(&routing).queries_sent == datagrams);
+        assert_eq!(krpc.detail_snapshot(true).queries_by_kind[2], datagrams);
         Ok(())
     }
 
     #[test]
-    fn duplicate_and_capacity_rejections_are_not_sent() {
+    fn duplicate_budget_and_capacity_rejections_are_not_sent() {
         let (mut krpc, routing, _udp_rx) = rig();
         krpc.probe(addr(6001), NOW);
         krpc.probe(addr(6001), NOW);
+        krpc.probe(addr(6001), NOW + 30);
         assert_eq!(krpc.snapshot(&routing).queries_sent, 1);
-        for port in 2000..4000 {
+        for port in 2000..2200 {
             krpc.probe(addr(port), NOW);
         }
-        assert_eq!(krpc.snapshot(&routing).queries_sent, 1024);
+        assert_eq!(krpc.snapshot(&routing).queries_sent, 80);
+        for port in 3000..5000 {
+            krpc.queries
+                .request(addr(port), Request::Probe(QueryKind::Maint), None, NOW);
+        }
+        assert_eq!(krpc.snapshot(&routing).queries_sent, MAX_PENDING as u64);
     }
 
     #[test]
@@ -194,19 +227,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn handle_snapshot_is_cumulative_without_polling() -> TestResult {
-        let ((tx, _rx), (tel_tx, tel_rx)) = (
-            mpsc::channel(1),
-            watch::channel(DhtTelemetrySnapshot::default()),
-        );
-        let (handle, (mut krpc, routing, _udp_rx)) = (DhtHandle(tx, tel_rx), rig());
+    async fn handle_snapshot_is_cumulative_without_polling() {
+        let ((tx, _rx), (tel_tx, tel_rx)) = (mpsc::channel(1), watch::channel(Default::default()));
+        let (_dtx, drx) = watch::channel(DhtTelemetryDetail::default());
+        let (ctx, _crx) = watch::channel(DhtControl::with_active(true));
+        let (handle, (mut krpc, routing, _udp_rx)) = (DhtHandle(tx, tel_rx, drx, ctx), rig());
         for round in 1..=3u16 {
             krpc.probe(addr(6000 + round), NOW);
             tel_tx.send_replace(krpc.snapshot(&routing));
         }
         assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
-        assert_eq!(handle.telemetry_snapshot().queries_sent, 3);
-        Ok(())
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -214,16 +244,12 @@ mod tests {
         use crate::discovery::{DiscoveryPolicy, DiscoveryToggles, dht::DhtConfig};
         use crate::disk::ConfinedDir;
         use crate::net::bind::BindAddresses;
-        use crate::seams::{ClockMode, EngineSeams, ManualClock, PrivacyProfile, RngMode};
-        use crate::spawner::{DnsProcPool, ReactorTasks};
-        struct Rm(std::path::PathBuf);
-        impl Drop for Rm {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir(&self.0);
-            }
-        }
-        let dir = Rm(std::env::temp_dir().join(format!("tr-dht-tel-{}", std::process::id())));
-        let _ = std::fs::create_dir(&dir.0);
+        use crate::seams::{
+            ClockMode, DnsHandle, EngineSeams, ManualClock, PrivacyProfile, RngMode,
+        };
+        use crate::spawner::ReactorTasks;
+        let path = crate::seams::temp_root::unique_temp_root("tr-dht-tel");
+        let _ = std::fs::create_dir(&path);
         let prof = PrivacyProfile::UpstreamCompat;
         let pol = DiscoveryPolicy::new(
             prof,
@@ -234,7 +260,7 @@ mod tests {
             bootstrap_file: Default::default(),
             bootstrap_host: String::new(),
             max_nodes: 128,
-            state_dir: ConfinedDir::open_root(&dir.0, prof)?,
+            state_dir: ConfinedDir::open_root(&path, prof)?,
             v4_enabled: true,
             v6_enabled: false,
         };
@@ -244,13 +270,23 @@ mod tests {
             rng: RngMode::Seeded(7),
             ..Default::default()
         };
-        let (mut tasks, mut dns) = (ReactorTasks::default(), DnsProcPool::new(1));
-        let h = DhtHandle::start(cfg, &seams, pol, udp, peers, &mut tasks, &mut dns)?;
+        let mut tasks = ReactorTasks::default();
+        let h = DhtHandle::start_with_dns(
+            cfg,
+            &seams,
+            pol,
+            udp,
+            peers,
+            &mut tasks,
+            DnsHandle::new(1, 4),
+            true,
+        )?;
         for port in 7001..=7005 {
             h.add_node(addr(port));
         }
         let mut rx = h.close_telemetry();
         DhtHandle::wait_telemetry_exit(&mut rx).await;
+        let _ = std::fs::remove_dir(&path);
         assert!(rx.borrow().queries_sent == 5 && tasks.try_join_next().is_some());
         Ok(())
     }
