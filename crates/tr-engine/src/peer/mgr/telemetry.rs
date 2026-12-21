@@ -189,10 +189,15 @@ impl PeerTelemetryDelta {
     }
 
     pub fn absorb_pieces(&mut self, c: PieceCounts) {
-        add(&mut self.dup_block_bytes, c.dup_block_bytes);
-        add(&mut self.dup_completed_block_bytes, c.dup_completed_block_bytes);
-        add(&mut self.late_unrequested_block_bytes, c.late_unrequested_block_bytes);
-        add(&mut self.down_bytes, c.block_bytes);
+        let s = self;
+        add(&mut s.dup_block_bytes, c.dup_block_bytes);
+        add(
+            &mut s.dup_completed_block_bytes,
+            c.dup_completed_block_bytes,
+        );
+        let late = c.late_unrequested_block_bytes;
+        add(&mut s.late_unrequested_block_bytes, late);
+        add(&mut s.down_bytes, c.block_bytes);
     }
 
     pub fn drain_into(&mut self, out: &mut Telemetry, tcp_now: usize, utp_now: usize) {
@@ -202,33 +207,26 @@ impl PeerTelemetryDelta {
         t.peers_tcp_now = tcp_now as u64;
         t.peers_utp_now = utp_now as u64;
         t.peers_peak = t.peers_peak.max(self.peers_peak.max(t.peers_now));
-        add(&mut t.accepts_tcp, self.accepts_tcp);
-        add(&mut t.accepts_utp, self.accepts_utp);
-        add(&mut t.accepts_inbound, self.accepts_inbound);
-        add(&mut t.accepts_outbound, self.accepts_outbound);
-        add(&mut t.dials_tcp_ok, self.dials_tcp_ok);
-        add(&mut t.dials_tcp_err, self.dials_tcp_err);
-        add(&mut t.dials_tcp_timeout, self.dials_tcp_timeout);
-        add(&mut t.dials_utp_ok, self.dials_utp_ok);
-        add(&mut t.dials_utp_err, self.dials_utp_err);
-        add(&mut t.dials_utp_timeout, self.dials_utp_timeout);
-        add(
-            &mut t.disconnects_redundant_seed,
-            self.disconnects_redundant_seed,
-        );
-        add(
-            &mut t.disconnects_limit_refusal,
-            self.disconnects_limit_refusal,
-        );
-        add(&mut t.disconnects_eviction, self.disconnects_eviction);
-        add(
-            &mut t.disconnects_metadata_reset,
-            self.disconnects_metadata_reset,
-        );
-        add(
-            &mut t.retries_after_redundant_seed,
-            self.retries_after_redundant_seed,
-        );
+        macro_rules! d {
+            ($dst:expr, $src:ident) => {
+                add(&mut $dst, self.$src);
+            };
+        }
+        d!(t.accepts_tcp, accepts_tcp);
+        d!(t.accepts_utp, accepts_utp);
+        d!(t.accepts_inbound, accepts_inbound);
+        d!(t.accepts_outbound, accepts_outbound);
+        d!(t.dials_tcp_ok, dials_tcp_ok);
+        d!(t.dials_tcp_err, dials_tcp_err);
+        d!(t.dials_tcp_timeout, dials_tcp_timeout);
+        d!(t.dials_utp_ok, dials_utp_ok);
+        d!(t.dials_utp_err, dials_utp_err);
+        d!(t.dials_utp_timeout, dials_utp_timeout);
+        d!(t.disconnects_redundant_seed, disconnects_redundant_seed);
+        d!(t.disconnects_limit_refusal, disconnects_limit_refusal);
+        d!(t.disconnects_eviction, disconnects_eviction);
+        d!(t.disconnects_metadata_reset, disconnects_metadata_reset);
+        d!(t.retries_after_redundant_seed, retries_after_redundant_seed);
         for (dst, n) in t.peers_by_source.iter_mut().zip(self.by_source) {
             add(dst, n);
         }
@@ -239,30 +237,24 @@ impl PeerTelemetryDelta {
         {
             add(dst, n);
         }
-        add(&mut s.endgame_blocks, self.endgame_blocks);
-        add(&mut s.dup_block_bytes, self.dup_block_bytes);
-        add(&mut s.dup_completed_block_bytes, self.dup_completed_block_bytes);
-        add(&mut s.late_unrequested_block_bytes, self.late_unrequested_block_bytes);
-        add(&mut s.corrupt_bytes, self.corrupt_bytes);
-        add(&mut s.piece_hash_ok, self.hash_ok);
-        add(&mut s.piece_hash_fail, self.hash_fail);
-        add(&mut s.downloaded_bytes, self.down_bytes);
-        add(&mut s.uploaded_bytes, self.up_bytes);
+        d!(s.endgame_blocks, endgame_blocks);
+        d!(s.dup_block_bytes, dup_block_bytes);
+        d!(s.dup_completed_block_bytes, dup_completed_block_bytes);
+        d!(s.late_unrequested_block_bytes, late_unrequested_block_bytes);
+        d!(s.corrupt_bytes, corrupt_bytes);
+        d!(s.piece_hash_ok, hash_ok);
+        d!(s.piece_hash_fail, hash_fail);
+        d!(s.downloaded_bytes, down_bytes);
+        d!(s.uploaded_bytes, up_bytes);
+        d!(s.upload_credit_capped, upload_credit_capped);
+        d!(s.upload_blocks_served, upload_blocks_served);
+        d!(s.block_requests_sent, block_requests_sent);
+        d!(s.block_requests_cancelled, block_requests_cancelled);
+        d!(s.block_requests_timed_out, block_requests_timed_out);
+        d!(s.peer_snubs, peer_snubs);
+        d!(out.discovery.blocklist_hits, blocklist_hits);
         s.speed_down_peak_bps = s.speed_down_peak_bps.max(self.down_peak);
         s.speed_up_peak_bps = s.speed_up_peak_bps.max(self.up_peak);
-        add(&mut s.upload_credit_capped, self.upload_credit_capped);
-        add(&mut s.upload_blocks_served, self.upload_blocks_served);
-        add(&mut s.block_requests_sent, self.block_requests_sent);
-        add(
-            &mut s.block_requests_cancelled,
-            self.block_requests_cancelled,
-        );
-        add(
-            &mut s.block_requests_timed_out,
-            self.block_requests_timed_out,
-        );
-        add(&mut s.peer_snubs, self.peer_snubs);
-        add(&mut out.discovery.blocklist_hits, self.blocklist_hits);
         let peak = self.peers_peak;
         *self = Self::default();
         self.peers_peak = peak.min(peers_now as u64);

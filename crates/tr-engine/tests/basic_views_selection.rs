@@ -280,7 +280,6 @@ async fn rarest_first_prefers_pieces_fewest_peers_hold() -> TestResult {
     let _b = Peer::open(to, data.clone(), Some(&[0, 1])).await?;
     let handle = engine.handle();
     wait_field(&handle, "peers_connected", WAIT, pos).await?;
-    // Peer A holds everything: pieces 2 and 3 have one holder, pieces 0 and 1 have two.
     let mut a = Peer::open(to, data, None).await?;
     let reqs = a.pump(true, 4).await?;
     let mut head = order(&reqs).into_iter().take(2).collect::<Vec<_>>();
@@ -294,7 +293,8 @@ async fn rarest_first_prefers_pieces_fewest_peers_hold() -> TestResult {
 async fn pipelining_keeps_more_than_sixteen_blocks_outstanding() -> TestResult {
     let (_env, engine, to, data) = setup("pipe", (1, 40), vec![]).await?;
     let mut peer = Peer::open(to, data, None).await?;
-    peer.pump(true, 18).await?; peer.pump(false, 17).await?;
+    peer.pump(true, 18).await?;
+    peer.pump(false, 17).await?;
     shutdown(engine).await;
     Ok(())
 }

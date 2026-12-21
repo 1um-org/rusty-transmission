@@ -96,7 +96,11 @@ async fn attach_seed(
     tid: TorrentId,
     tag: u8,
 ) -> Res<(PeerConnectionId, TcpStream)> {
-    let bind = if tag.is_multiple_of(2) { "127.0.0.1:0" } else { "[::1]:0" };
+    let bind = if tag.is_multiple_of(2) {
+        "127.0.0.1:0"
+    } else {
+        "[::1]:0"
+    };
     let ln = TcpListener::bind(bind).await?;
     let addr = ln.local_addr()?;
     let (cli, (srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
