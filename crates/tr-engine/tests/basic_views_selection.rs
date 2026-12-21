@@ -294,7 +294,7 @@ async fn rarest_first_prefers_pieces_fewest_peers_hold() -> TestResult {
 async fn pipelining_keeps_more_than_sixteen_blocks_outstanding() -> TestResult {
     let (_env, engine, to, data) = setup("pipe", (1, 40), vec![]).await?;
     let mut peer = Peer::open(to, data, None).await?;
-    peer.pump(false, 17).await?;
+    peer.pump(true, 18).await?; peer.pump(false, 17).await?;
     shutdown(engine).await;
     Ok(())
 }

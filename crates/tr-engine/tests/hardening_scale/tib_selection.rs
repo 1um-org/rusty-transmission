@@ -144,8 +144,18 @@ async fn live_engine_piece_selection_and_dnd_endgame_at_ten_tib() -> TestResult 
 
     let tail_bf = bitfield_bytes(pieces, Some(TAIL_PIECE));
     let mut p1 = connect_ready("127.0.0.1", port, &hash, 12, &tail_bf).await?;
-    for _ in 0..100 {
-        assert_eq!(next_msg(&mut p1, false).await?.0, TAIL_PIECE);
+    for i in 0..100 {
+        let req = next_msg(&mut p1, false).await?;
+        assert_eq!(req.0, TAIL_PIECE);
+        if i < 94 {
+            let block = vec![2u8; req.2 as usize];
+            let msg = BtMsg::Piece {
+                index: req.0,
+                offset: req.1,
+                block: &block,
+            };
+            send_msg(&mut p1, msg).await?;
+        }
     }
     let mut p2 = connect_ready("::1", port, &hash, 13, &tail_bf).await?;
     wait_u64(&h, "peers_connected", 2).await?;
