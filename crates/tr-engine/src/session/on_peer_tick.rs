@@ -8,8 +8,7 @@ use crate::peer::wire::{KEEPALIVE_INTERVAL, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
 use crate::torrent::TorrentId;
 use crate::torrent::peers_stats::{PeerSourceCounts, SwarmStats};
-use tr_codec::bitfield::Bitfield;
-use tr_codec::wire::bt_msg::BtMsg;
+use tr_codec::{bitfield::Bitfield, wire::bt_msg::BtMsg};
 
 impl PeerBook {
     pub fn get(&self, id: PeerConnectionId) -> Option<&super::ActivePeer> {
@@ -24,8 +23,13 @@ impl PeerBook {
     pub fn mailbox(&self, id: PeerConnectionId) -> Option<&crate::peer::PeerIoMailbox> {
         self.peers.get(&id).map(|peer| &peer.mailbox)
     }
-    pub(crate) fn take_pex_peers(&mut self) -> u64 {
+    pub fn take_pex_peers(&mut self) -> u64 {
         std::mem::take(&mut self.pex_peers)
+    }
+    pub fn has_other_pending(&self, torrent: TorrentId, exclude: PeerConnectionId) -> bool {
+        self.torrent_peers(torrent)
+            .iter()
+            .any(|&id| id != exclude && self.peers.get(&id).is_some_and(|p| p.pieces.pending() > 0))
     }
     pub fn upload_credit_available(&self) -> usize {
         self.credit.available()
@@ -44,8 +48,6 @@ impl PeerBook {
             (peer.wire.last_received_ms, peer.wire.last_sent_ms) = (now_ms, now_ms);
         }
     }
-
-    /// 20s `(download, upload)` bytes/second for one peer.
     pub fn rates(&self, id: PeerConnectionId, now_ms: u64) -> (u64, u64) {
         self.peers.get(&id).map_or((0, 0), |p| {
             (p.rates.download.rate(now_ms), p.rates.upload.rate(now_ms))
@@ -70,8 +72,13 @@ impl PeerBook {
             } else {
                 Default::default()
             };
-            let msg = if choke { BtMsg::Choke } else { BtMsg::Unchoke };
-            let _ = self.queue(control, id, msg, options, now);
+            let _ = self.queue(
+                control,
+                id,
+                if choke { BtMsg::Choke } else { BtMsg::Unchoke },
+                options,
+                now,
+            );
             for req in dropped {
                 let _ = self.reject(control, id, req, options, now);
             }
@@ -98,25 +105,25 @@ impl PeerBook {
         &self,
         is_local_done: impl Fn(TorrentId) -> bool,
     ) -> Vec<PeerConnectionId> {
-        let seeds = self.peers.iter();
-        let both = |p: &super::ActivePeer| {
-            is_local_done(p.connection.torrent) && p.inbound.is_upload_only()
-        };
-        seeds.filter(|(_, p)| both(p)).map(|(&id, _)| id).collect()
+        self.peers
+            .iter()
+            .filter(|(_, p)| is_local_done(p.connection.torrent) && p.inbound.is_upload_only())
+            .map(|(&id, _)| id)
+            .collect()
     }
 
     /// Per-peer idle time (ms since last receive) for eviction scoring.
     pub fn idle_scores(&self, now: u64) -> Vec<(PeerConnectionId, TorrentId, u64)> {
-        let peers = self.peers.iter();
-        let idle = |p: &super::ActivePeer| {
-            if p.wire.last_received_ms != 0 {
-                now.saturating_sub(p.wire.last_received_ms)
-            } else {
-                0
-            }
-        };
-        peers
-            .map(|(&id, p)| (id, p.connection.torrent, idle(p)))
+        self.peers
+            .iter()
+            .map(|(&id, p)| {
+                let ms = if p.wire.last_received_ms != 0 {
+                    now.saturating_sub(p.wire.last_received_ms)
+                } else {
+                    0
+                };
+                (id, p.connection.torrent, ms)
+            })
             .collect()
     }
 
@@ -223,12 +230,14 @@ impl PeerBook {
             return SwarmStats::default();
         };
         let (mut peers_from, mut known_peers_from) = Default::default();
-        for src in swarm.ever_from.values() {
-            record_source(&mut peers_from, *src);
-        }
-        for cand in swarm.candidates.values() {
-            record_source(&mut known_peers_from, cand.source);
-        }
+        swarm
+            .ever_from
+            .values()
+            .for_each(|s| record_source(&mut peers_from, *s));
+        swarm
+            .candidates
+            .values()
+            .for_each(|c| record_source(&mut known_peers_from, c.source));
         let (mut sending, mut getting) = (0u16, 0u16);
         for peer in swarm.connected.keys().filter_map(|pid| self.peers.get(pid)) {
             sending = sending.saturating_add(u16::from(peer.pieces.pending() > 0));
@@ -255,11 +264,12 @@ fn interest_msg(
     let avail = peer.inbound.availability();
     let want = !avail.has_none()
         && (0..wanted.size()).any(|p| wanted.test(p) && !have.test(p) && avail.test(p));
-    (want != peer.wire.local_interested).then_some(if want {
+    let msg = if want {
         BtMsg::Interested
     } else {
         BtMsg::NotInterested
-    })
+    };
+    (want != peer.wire.local_interested).then_some(msg)
 }
 
 fn cancel_msg(r: BlockRequest) -> BtMsg<'static> {

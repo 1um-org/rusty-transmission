@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+//! Peer-wire event application to torrent blocks, uploads, PEX, and piece counters.
+
 use tr_codec::wire::bt_msg::BLOCK_SIZE;
 
 use crate::bandwidth::{Direction, PeerKey};
@@ -8,7 +10,7 @@ use crate::disk::{ConfinedDir, cache::BlockCache};
 use crate::error::TorrentError;
 use crate::peer::pex::extract_pex_peers_counted;
 use crate::peer::wire::ltep_state::CLIENT_REQUEST_LIMIT;
-use crate::peer::wire::piece_io::PieceStatus;
+use crate::peer::wire::piece_io::{PieceCounts, PieceStatus};
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{BlockRequest, PeerConnectionId, PeerSource};
 use crate::session::on_io::on_block_received;
@@ -29,7 +31,7 @@ fn is_private(entry: &TorrentEntry) -> bool {
 /// Duplicate-request cancel scans only run this close to completion.
 const ENDGAME_BLOCKS: usize = 512;
 /// Maximum queued uploads per peer.
-pub(crate) const UPLOAD_QUEUE_CAP: usize = 64;
+pub const UPLOAD_QUEUE_CAP: usize = 64;
 
 pub struct WireStorage<'a> {
     pub cache: &'a mut BlockCache,
@@ -95,10 +97,7 @@ impl PeerBook {
                 let torrent = &input.entry.torrent;
                 let block = torrent.blocks.piece_loc(piece, offset, 0).block;
                 if torrent.completed_blocks.test(block as usize) {
-                    let dup = crate::peer::wire::piece_io::PieceCounts {
-                        dup_block_bytes: bytes.len() as u64,
-                        block_bytes: 0,
-                    };
+                    let dup = PieceCounts::completed_dup(bytes.len());
                     control.manager.telemetry_mut().absorb_pieces(dup);
                     if let Ok(length) = u32::try_from(bytes.len()) {
                         peer.pieces.cancel(BlockRequest {
@@ -110,7 +109,7 @@ impl PeerBook {
                     return Ok(PeerAction::Ignored);
                 }
                 let len = bytes.len() as u64;
-                let (received, pc) = peer.pieces.receive_cached_counted(
+                let (received, mut pc) = peer.pieces.receive_cached_counted(
                     storage.cache,
                     control.pool,
                     torrent.id,
@@ -118,13 +117,9 @@ impl PeerBook {
                     offset,
                     bytes,
                 );
-                let pc = crate::peer::wire::piece_io::PieceCounts {
-                    block_bytes: 0,
-                    ..pc
-                };
+                pc.block_bytes = 0;
                 control.manager.telemetry_mut().absorb_pieces(pc);
-                let status = received?;
-                let PieceStatus::Written(block) = status else {
+                let PieceStatus::Written(block) = received? else {
                     return Ok(PeerAction::Ignored);
                 };
                 control.bandwidth.consume(
@@ -227,12 +222,20 @@ impl PeerBook {
                 }
                 Ok(PeerAction::Ignored)
             }
-            event => Ok(PeerAction::Forward(event)),
+            ev @ (WireEvent::KeepAlive
+            | WireEvent::Choke(false)
+            | WireEvent::Interested(_)
+            | WireEvent::Suggest(_)
+            | WireEvent::AllowedFast(_)
+            | WireEvent::DhtPort(_)
+            | WireEvent::ExtensionHandshake(_)
+            | WireEvent::MetadataData { .. }
+            | WireEvent::MetadataReject(_)) => Ok(PeerAction::Forward(ev)),
         }
     }
 }
 
-pub(crate) fn wanted_block_counts(
+pub fn wanted_block_counts(
     t: &crate::torrent::Torrent,
     wanted: &tr_codec::bitfield::Bitfield,
 ) -> (u64, u64) {

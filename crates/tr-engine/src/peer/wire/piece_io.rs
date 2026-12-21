@@ -1,12 +1,12 @@
 #![forbid(unsafe_code)]
 
+//! Per-peer block request tracking, adaptive pipeline window, and fragment assembly.
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bytes::Bytes;
-use tr_codec::CodecError;
-use tr_codec::bitfield::Bitfield;
-use tr_codec::geometry::BlockInfo;
+use tr_codec::{CodecError, bitfield::Bitfield, geometry::BlockInfo};
 
 use crate::disk::cache::{BlockCache, BlockPool, BlockStorage};
 use crate::error::EngineError;
@@ -20,7 +20,8 @@ use super::{BlockRequest, PeerWire};
 mod piece_counts;
 #[path = "piece_storage.rs"]
 mod piece_storage;
-pub use piece_counts::PieceCounts;
+use piece_counts::AdaptiveWindow;
+pub use piece_counts::{INITIAL_REQUEST_WINDOW, MAX_REQUEST_WINDOW, PieceCounts};
 pub use piece_storage::PieceStorage;
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
@@ -34,13 +35,16 @@ pub enum PieceStatus {
     Written(u32),
 }
 
+#[derive(Debug)]
 struct Fragment(u32, Bytes);
 
-/// Tracks this peer's requests and assembles the two wire fragments of a boundary block.
+/// Tracks this peer's requests, adaptive request window, and boundary fragments.
+#[derive(Debug)]
 pub struct PieceIo {
     geometry: BlockInfo,
     requests: BTreeMap<BlockRequest, u64>,
     partial: BTreeMap<u32, Fragment>,
+    window: AdaptiveWindow,
 }
 
 impl PieceIo {
@@ -49,18 +53,29 @@ impl PieceIo {
             geometry,
             requests: BTreeMap::new(),
             partial: BTreeMap::new(),
+            window: AdaptiveWindow::new(),
         }
     }
-
     pub fn pending(&self) -> usize {
         self.requests.len()
     }
-
     pub fn is_pending(&self, request: &BlockRequest) -> bool {
         self.requests.contains_key(request)
     }
-
-    /// A storage block can straddle two pieces. Each wire request stays within one piece.
+    pub const fn is_backed_off(&self, now_ms: u64) -> bool {
+        self.window.is_backed_off(now_ms)
+    }
+    pub const fn probe_window(&self) -> usize {
+        self.window.probe_window()
+    }
+    pub fn pending_age_ms(&self, request: &BlockRequest, now_ms: u64) -> Option<u64> {
+        self.requests
+            .get(request)
+            .map(|&d| now_ms.saturating_sub(d.saturating_sub(REQUEST_TIMEOUT_MS)))
+    }
+    pub fn target_window(&self, down_rate_bps: u64, now_ms: u64, ceiling: usize) -> usize {
+        self.window.target(down_rate_bps, now_ms, ceiling)
+    }
     pub fn requests_for_block(&self, block: u32) -> impl Iterator<Item = BlockRequest> {
         block_requests(self.geometry, block).into_iter().flatten()
     }
@@ -69,39 +84,36 @@ impl PieceIo {
     pub fn track(
         &mut self,
         wire: &PeerWire,
-        request: BlockRequest,
+        req: BlockRequest,
         now_ms: u64,
     ) -> Result<bool, CodecError> {
-        let loc = request_location(self.geometry, request)?;
-        if !self
-            .requests_for_block(loc.block)
-            .any(|fragment| fragment == request)
-        {
+        let loc = request_location(self.geometry, req)?;
+        if !self.requests_for_block(loc.block).any(|f| f == req) {
             return Err(invalid());
         }
-        if self.requests.len() >= wire.remote_request_limit.min(CLIENT_REQUEST_LIMIT)
-            || self.requests.contains_key(&request)
+        let lim = wire.remote_request_limit.min(CLIENT_REQUEST_LIMIT);
+        if self.requests.len() >= lim
+            || self.requests.contains_key(&req)
             || self
                 .partial
                 .get(&loc.block)
-                .is_some_and(|part| part.0 == loc.block_offset)
+                .is_some_and(|p| p.0 == loc.block_offset)
         {
             return Ok(false);
         }
+        self.window.on_track(now_ms);
         self.requests
-            .insert(request, now_ms.saturating_add(REQUEST_TIMEOUT_MS));
+            .insert(req, now_ms.saturating_add(REQUEST_TIMEOUT_MS));
         Ok(true)
     }
 
     /// A remote choke drops every outstanding request unless Fast Extension keeps them alive.
-    /// Returns the dropped requests so the caller can re-plan them.
     pub fn on_remote_choke(&mut self, wire: &PeerWire) -> Vec<BlockRequest> {
         if wire.remote_flags.fext {
             return Vec::new();
         }
         std::mem::take(&mut self.requests).into_keys().collect()
     }
-
     pub fn cancel(&mut self, request: BlockRequest) -> bool {
         self.requests.remove(&request).is_some()
     }
@@ -119,7 +131,7 @@ impl PieceIo {
         dropped
     }
 
-    /// The caller emits a Cancel for each expired request.
+    /// Expires timed-out requests, shrinks the peer window, and arms bounded refill backoff.
     pub fn expire(&mut self, now_ms: u64) -> Vec<BlockRequest> {
         let mut expired = Vec::new();
         self.requests.retain(|request, deadline| {
@@ -129,67 +141,57 @@ impl PieceIo {
             }
             !timed_out
         });
+        if !expired.is_empty() {
+            self.window.on_timeout(now_ms, self.requests.is_empty());
+        }
         expired
     }
 
     pub fn receive(
         &mut self,
         s: &mut PieceStorage<'_>,
-        piece: u32,
-        offset: u32,
-        data: Bytes,
+        p: u32,
+        off: u32,
+        d: Bytes,
     ) -> Result<PieceStatus, EngineError> {
-        self.receive_counted(s, piece, offset, data).0
+        self.receive_counted(s, p, off, d).0
     }
-
-    /// Like `receive`, also returning the stack-only byte delta for the caller to fold.
     pub fn receive_counted(
         &mut self,
         s: &mut PieceStorage<'_>,
-        piece: u32,
-        offset: u32,
-        data: Bytes,
+        p: u32,
+        off: u32,
+        d: Bytes,
     ) -> (Result<PieceStatus, EngineError>, PieceCounts) {
-        let len = data.len();
-        let r = self.receive_with(
-            s.cache,
-            s.pool,
-            s.torrent,
-            (piece, offset),
-            data,
-            Some(s.files),
+        let (len, r) = (
+            d.len(),
+            self.receive_with(s.cache, s.pool, s.torrent, (p, off), d, Some(s.files)),
         );
-        let counts = PieceCounts::of(len, &r);
-        (r, counts)
+        (r, PieceCounts::of(len, &r))
     }
-
     #[cfg(test)]
-    pub(crate) fn receive_cached(
+    pub fn receive_cached(
         &mut self,
-        cache: &mut BlockCache,
+        c: &mut BlockCache,
         pool: &mut BlockPool,
-        torrent: TorrentId,
-        piece: u32,
-        offset: u32,
-        data: Bytes,
+        t: TorrentId,
+        p: u32,
+        off: u32,
+        d: Bytes,
     ) -> Result<PieceStatus, EngineError> {
-        self.receive_cached_counted(cache, pool, torrent, piece, offset, data)
-            .0
+        self.receive_cached_counted(c, pool, t, p, off, d).0
     }
-
-    pub(crate) fn receive_cached_counted(
+    pub fn receive_cached_counted(
         &mut self,
-        cache: &mut BlockCache,
+        c: &mut BlockCache,
         pool: &mut BlockPool,
-        torrent: TorrentId,
-        piece: u32,
-        offset: u32,
-        data: Bytes,
+        t: TorrentId,
+        p: u32,
+        off: u32,
+        d: Bytes,
     ) -> (Result<PieceStatus, EngineError>, PieceCounts) {
-        let len = data.len();
-        let r = self.receive_with(cache, pool, torrent, (piece, offset), data, None);
-        let counts = PieceCounts::of(len, &r);
-        (r, counts)
+        let (len, r) = (d.len(), self.receive_with(c, pool, t, (p, off), d, None));
+        (r, PieceCounts::of(len, &r))
     }
 
     fn receive_with(
@@ -197,14 +199,14 @@ impl PieceIo {
         cache: &mut BlockCache,
         pool: &mut BlockPool,
         torrent: TorrentId,
-        pos: (u32, u32),
+        (piece, offset): (u32, u32),
         data: Bytes,
         store: Option<&mut dyn BlockStorage>,
     ) -> Result<PieceStatus, EngineError> {
         let length = u32::try_from(data.len()).map_err(|_| invalid())?;
         let req = BlockRequest {
-            piece: pos.0,
-            offset: pos.1,
+            piece,
+            offset,
             length,
         };
         if !self.requests.contains_key(&req) {
@@ -241,6 +243,7 @@ impl PieceIo {
             self.partial
                 .insert(loc.block, Fragment(loc.block_offset, data));
             self.requests.remove(&req);
+            self.window.on_delivery();
             return Ok(PieceStatus::Buffered);
         };
         let write = match store {
@@ -257,10 +260,11 @@ impl PieceIo {
             pool.reclaim(previous.1);
         }
         self.requests.remove(&req);
+        self.window.on_delivery();
         Ok(PieceStatus::Written(loc.block))
     }
 
-    pub(crate) fn discard_block_into(
+    pub fn discard_block_into(
         &mut self,
         block: u32,
         pool: &mut BlockPool,
@@ -278,11 +282,11 @@ impl PieceIo {
         }
     }
 
-    /// Releases reservations for incomplete blocks when the connection closes.
     pub fn clear(&mut self, pool: &mut BlockPool) {
         for partial in std::mem::take(&mut self.partial).into_values() {
             pool.reclaim(partial.1);
         }
         self.requests.clear();
+        self.window = AdaptiveWindow::new();
     }
 }

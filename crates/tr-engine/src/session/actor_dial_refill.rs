@@ -9,21 +9,13 @@ use crate::peer::wire::piece_io::PieceIo;
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::on_peer::PeerControl;
 use crate::torrent::TorrentId;
-#[cfg(test)]
-use crate::torrent::state::TorrentEntry;
 
-use super::actor_dial_pieces::with_plan;
-use super::actor_dial_select::{SelectCtx, select_pieces};
+use super::actor_dial_pieces::{ENDGAME_MAX_COPIES, with_plan};
+use super::actor_dial_select::{MAX_CANDIDATES, SelectCtx, select_pieces};
 use crate::session::actor::{SessionActor, accepts_wire};
 
 /// Default local `reqq` when settings do not configure one.
 const DEFAULT_REQQ: usize = 512;
-
-#[cfg(test)]
-fn is_endgame(entry: &TorrentEntry, wanted: &Bitfield, _wanted_blocks: u64) -> bool {
-    let (total, done) = crate::session::on_peer::wanted_block_counts(&entry.torrent, wanted);
-    total.saturating_sub(done) <= super::actor_dial_pieces::ENDGAME_BLOCKS
-}
 
 struct PickSource<'a> {
     blocks: BlockInfo,
@@ -32,42 +24,53 @@ struct PickSource<'a> {
     own_pieces: &'a PieceIo,
 }
 
+/// Picks up to `take` unrequested blocks first; in endgame (`<= 512` left), fills remaining
+/// budget from blocks with `< 2` pending copies, preferring the oldest/slowest in-flight request.
 fn pick_requests(
     candidates: &[u32],
     take: usize,
     endgame: bool,
     src: &PickSource<'_>,
-    other_pending: impl Fn(&BlockRequest) -> bool,
+    other_pending: impl Fn(&BlockRequest) -> (usize, u64),
 ) -> (Option<u32>, Vec<BlockRequest>) {
-    let (mut last, mut requests) = (None, Vec::with_capacity(take));
-    for allow_dup in [false, true] {
-        for &p in candidates {
-            if requests.len() >= take {
-                break;
+    let (mut last, mut requests, mut dups) = (None, Vec::with_capacity(take), Vec::new());
+    for &p in candidates {
+        if requests.len() >= take {
+            break;
+        }
+        let span = src.blocks.block_span_for_piece(p);
+        for b in span.begin..span.end {
+            if src.completed.test(b as usize) {
+                continue;
             }
-            let span = src.blocks.block_span_for_piece(p);
-            for b in span.begin..span.end {
-                if src.completed.test(b as usize) {
+            for req in src.own_pieces.requests_for_block(b) {
+                if requests.len() >= take {
+                    break;
+                }
+                if src.own_pieces.is_pending(&req)
+                    || !src.avail.test(req.piece as usize)
+                    || requests.contains(&req)
+                {
                     continue;
                 }
-                for req in src.own_pieces.requests_for_block(b) {
-                    if requests.len() >= take {
-                        break;
-                    }
-                    let dup = !allow_dup && other_pending(&req);
-                    if !dup
-                        && !src.own_pieces.is_pending(&req)
-                        && src.avail.test(req.piece as usize)
-                        && !requests.contains(&req)
-                    {
-                        requests.push(req);
-                        last = Some(p);
-                    }
+                let (copies, age_ms) = other_pending(&req);
+                if copies == 0 {
+                    requests.push(req);
+                    last = Some(p);
+                } else if endgame
+                    && copies < ENDGAME_MAX_COPIES
+                    && !dups.iter().any(|&(_, _, _, r)| r == req)
+                {
+                    dups.push((age_ms, dups.len(), p, req));
                 }
             }
         }
-        if !endgame || requests.len() >= take {
-            break;
+    }
+    if endgame && requests.len() < take && !dups.is_empty() {
+        dups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        for (_, _, p, req) in dups.into_iter().take(take - requests.len()) {
+            requests.push(req);
+            last = Some(p);
         }
     }
     (last, requests)
@@ -103,15 +106,28 @@ impl SessionActor {
             return;
         };
         let network = &mut self.network;
+        let swarm_ceiling = (2048 / network.peers_by_id.len().max(1)).clamp(16, 128);
         let Some(active) = network.book.get(peer) else {
             return;
         };
-        let target = (2048 / network.peers_by_id.len().max(1))
-            .clamp(16, 128)
+        let limit = swarm_ceiling
             .min(active.wire.remote_request_limit)
             .min(reqq);
+        let target = if active.pieces.is_backed_off(now) {
+            if network.book.has_other_pending(torrent, peer) {
+                0
+            } else {
+                active.pieces.probe_window().min(limit)
+            }
+        } else {
+            active
+                .pieces
+                .target_window(network.book.rates(peer, now).0, now, limit)
+        };
         let (count, pend) = (entry.torrent.blocks.block_count(), active.pieces.pending());
-        if !entry.torrent.has_metadata()
+        if target == 0
+            || (active.pieces.is_backed_off(now) && pend > 0)
+            || !entry.torrent.has_metadata()
             || active.wire.remote_choking
             || !network.layouts.contains_key(&torrent)
             || count == 0
@@ -153,6 +169,7 @@ impl SessionActor {
                         }
                     }
                 }
+                let endgame = plan.is_endgame();
                 let ctx = SelectCtx {
                     blocks,
                     avail,
@@ -165,24 +182,33 @@ impl SessionActor {
                     uniform_rarity: partial.is_empty(),
                     start,
                     sequential_from: sequential,
-                    limit: take.max(4),
+                    limit: if endgame { MAX_CANDIDATES } else { take.max(4) },
                 };
                 let picked = select_pieces(&ctx, |p| {
                     all + partial.iter().filter(|a| a.test(p)).count() as u32
                 });
-                (picked, plan.is_endgame())
+                (picked, endgame)
             });
         if candidates.is_empty() {
             return;
         }
         let other_pending = |req: &BlockRequest| {
-            peer_ids.iter().any(|&id| {
-                id != peer
-                    && network
+            let (mut copies, mut oldest_age) = (0usize, 0u64);
+            for &id in peer_ids {
+                if id != peer
+                    && let Some(age) = network
                         .book
                         .get(id)
-                        .is_some_and(|o| o.pieces.is_pending(req))
-            })
+                        .and_then(|o| o.pieces.pending_age_ms(req, now))
+                {
+                    copies += 1;
+                    oldest_age = oldest_age.max(age);
+                    if !endgame || copies >= ENDGAME_MAX_COPIES {
+                        break;
+                    }
+                }
+            }
+            (copies, oldest_age)
         };
         let src = PickSource {
             blocks,
@@ -194,7 +220,7 @@ impl SessionActor {
         if let Some(p) = last {
             *cursor = p % pieces;
         } else if let Some(&tail) = candidates.last()
-            && candidates.len() >= take.clamp(4, super::actor_dial_select::MAX_CANDIDATES)
+            && candidates.len() >= take.clamp(4, MAX_CANDIDATES)
         {
             *cursor = (tail + 1) % pieces;
         }
@@ -233,19 +259,21 @@ impl SessionActor {
             return;
         }
         let book = &self.network.book;
-        let idle: Vec<_> = book
-            .torrent_peers(id)
-            .iter()
-            .copied()
-            .filter(|&p| {
-                book.get(p).is_some_and(|a| {
-                    !a.wire.remote_choking
-                        && a.pieces.pending() == 0
-                        && !a.inbound.availability().has_none()
-                })
-            })
-            .collect();
-        for peer in idle {
+        let (mut ready, mut backed_off) = (Vec::new(), Vec::new());
+        for &p in book.torrent_peers(id) {
+            if let Some(a) = book.get(p).filter(|a| {
+                !a.wire.remote_choking
+                    && a.pieces.pending() == 0
+                    && !a.inbound.availability().has_none()
+            }) {
+                if a.pieces.is_backed_off(now) {
+                    backed_off.push(p);
+                } else {
+                    ready.push(p);
+                }
+            }
+        }
+        for peer in ready.into_iter().chain(backed_off) {
             self.refill_peer(peer, id, options, now);
         }
     }
