@@ -47,26 +47,20 @@ pub(in crate::session::actor) fn fold_dht_snapshot(
 ) {
     let d = &mut tel.discovery;
     if let Some(s) = snap {
-        add1(
-            &mut d.dht_queries_sent,
-            s.queries_sent.saturating_sub(seen.queries_sent),
-        );
-        add1(
-            &mut d.dht_queries_ok,
-            s.queries_ok.saturating_sub(seen.queries_ok),
-        );
-        add1(
+        let bump = |dst: &mut u64, cur: u64, prev: u64| add1(dst, cur.saturating_sub(prev));
+        bump(&mut d.dht_queries_sent, s.queries_sent, seen.queries_sent);
+        bump(&mut d.dht_queries_ok, s.queries_ok, seen.queries_ok);
+        bump(
             &mut d.dht_queries_timeout,
-            s.queries_timeout.saturating_sub(seen.queries_timeout),
+            s.queries_timeout,
+            seen.queries_timeout,
         );
-        add1(
+        bump(
             &mut d.dht_rate_limit_drops,
-            s.rate_limit_drops.saturating_sub(seen.rate_limit_drops),
+            s.rate_limit_drops,
+            seen.rate_limit_drops,
         );
-        add1(
-            &mut d.dht_peers_found,
-            s.peers_found.saturating_sub(seen.peers_found),
-        );
+        bump(&mut d.dht_peers_found, s.peers_found, seen.peers_found);
         d.dht_nodes_now = s.nodes_now;
         *seen = s;
     }
@@ -134,23 +128,17 @@ impl SessionActor {
             self.network.discovery.dht.as_ref(),
             false,
         );
-        self.network.strikes.drain_telemetry(&mut self.telemetry);
-        self.tel_aux.mse_counts.drain_telemetry(&mut self.telemetry);
-        self.network
-            .discovery
-            .announcer
-            .drain_telemetry(&mut self.telemetry);
-        self.inbox
-            .state
-            .blocklist
-            .drain_telemetry(&mut self.telemetry);
+        let tel = &mut self.telemetry;
+        self.network.strikes.drain_telemetry(tel);
+        self.tel_aux.mse_counts.drain_telemetry(tel);
+        self.network.discovery.announcer.drain_telemetry(tel);
+        self.inbox.state.blocklist.drain_telemetry(tel);
         let (enters, clears, skips) = self.inbox.state.tel.take_preserve();
         let uq_now = self.work.upload_queue.len() as u64;
+        let peak = self.work.upload_queue_peak.max(uq_now);
         let sw = &mut self.telemetry.swarm;
         sw.upload_queue_depth_now = uq_now;
-        sw.upload_queue_depth_peak = sw
-            .upload_queue_depth_peak
-            .max(self.work.upload_queue_peak.max(uq_now));
+        sw.upload_queue_depth_peak = sw.upload_queue_depth_peak.max(peak);
         let t = self.tel();
         add1(&mut t.preserve_resume_enters, enters);
         add1(&mut t.preserve_resume_clears, clears);
@@ -160,6 +148,14 @@ impl SessionActor {
     /// Copies pool counters, folds open-file deltas, and refreshes the combined occupancy.
     #[inline(never)]
     pub(in crate::session) fn sync_disk_stats(&mut self) {
+        self.drain_upload_reads();
+        if self.work.wire_disk_active == 0
+            && self.inbox.state.cache.cached_blocks() == 0
+            && let Some(last) = self.work.last_download_write
+        {
+            let idle = tokio::time::Instant::now().saturating_duration_since(last);
+            self.inbox.state.blocks.trim_idle(idle);
+        }
         let pool = self.work.disk.stats();
         let p = &mut self.telemetry.process;
         let mut open = fold_files(p, &mut self.inbox.state.open_files);
@@ -170,12 +166,8 @@ impl SessionActor {
             open = open.saturating_add(fold_files(p, w.files_mut()));
         }
         match &mut self.work.verifying {
-            VerifySlot::Paused(_, _, w) => {
-                open = open.saturating_add(fold_files(p, &mut w.files));
-            }
-            VerifySlot::Running(_, _, count) => {
-                open = open.saturating_add(*count);
-            }
+            VerifySlot::Paused(_, _, w) => open = open.saturating_add(fold_files(p, &mut w.files)),
+            VerifySlot::Running(_, _, count) => open = open.saturating_add(*count),
             VerifySlot::Idle => {}
         }
         open = open.saturating_add(self.tel_aux.inflight_open);
@@ -211,9 +203,24 @@ impl SessionActor {
         open
     }
 
+    /// Drains completed upload-worker batch counts into reactor and logical-read telemetry.
+    fn drain_upload_reads(&mut self) {
+        while let Ok((jobs, bytes)) = self.work.upload_read_rx.try_recv() {
+            add1(&mut self.telemetry.reactor_disk.upload_read_jobs, jobs);
+            add1(&mut self.telemetry.reactor_disk.upload_read_bytes, bytes);
+            add1(&mut self.telemetry.process.logical_disk_read_bytes, bytes);
+        }
+    }
+
+    /// Adds logically written download bytes to process-level logical disk write telemetry.
+    pub(in crate::session) fn record_logical_disk_write(&mut self, bytes: u64) {
+        add1(&mut self.telemetry.process.logical_disk_write_bytes, bytes);
+    }
+
     /// Settles a checked-out worker: drops its in-flight occupancy and folds returned deltas.
     #[inline(never)]
     pub(in crate::session) fn note_checkin(&mut self, out: u64, back: Option<&mut OpenFiles>) {
+        self.drain_upload_reads();
         self.tel_aux.inflight_open = self.tel_aux.inflight_open.saturating_sub(out);
         if let Some(files) = back {
             fold_files(&mut self.telemetry.process, files);
@@ -225,6 +232,7 @@ impl SessionActor {
     pub(in crate::session::actor) fn count_verify_bytes(&mut self, c: &VerifyCompletion) {
         if let Ok((.., n)) = &c.result {
             add1(&mut self.tel().verify_bytes_hashed, *n);
+            add1(&mut self.telemetry.process.logical_disk_read_bytes, *n);
         }
     }
 
@@ -282,7 +290,7 @@ impl SessionActor {
                         m.torrents_downloading += 1;
                     }
                 }
-                _ => {}
+                TorrentState::Queued | TorrentState::Verifying | TorrentState::Relocating(_) => {}
             }
         }
         m

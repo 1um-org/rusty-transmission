@@ -14,6 +14,7 @@ use crate::torrent::completion::{
 use crate::torrent::state::{TorrentEntry, apply_file_stamps};
 use crate::torrent::storage_loc::file_subpath;
 use std::path::{Path, PathBuf};
+use tokio::time::Instant;
 
 use super::{SessionActor, WireDiskDone};
 const POOL_HEADROOM_BYTES: usize = 4 * 1024 * 1024;
@@ -46,8 +47,14 @@ impl SessionActor {
                     continue;
                 }
             };
+            let mut written_bytes = 0u64;
             for (_, d) in writes {
+                written_bytes = written_bytes.saturating_add(d.len() as u64);
                 self.inbox.state.blocks.reclaim(d);
+            }
+            if written_bytes > 0 {
+                self.work.last_download_write = Some(Instant::now());
+                self.record_logical_disk_write(written_bytes);
             }
             let now = self.inbox.seams.clock.now_unix();
             let (mut relocated, mut move_fault) = (false, None);
@@ -243,13 +250,19 @@ impl SessionActor {
         let now = self.inbox.seams.clock.now_unix();
         self.work.pending_pieces.remove(&id);
         let state = &mut self.inbox.state;
+        let had_writes = !writes.is_empty();
         let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();
         writes
             .into_iter()
             .for_each(|(_, d)| state.blocks.reclaim(d));
-        for (block, data) in state.cache.take_torrent_blocks(id.0) {
+        let cached = state.cache.take_torrent_blocks(id.0);
+        let reclaimed_any = had_writes || !cached.is_empty();
+        for (block, data) in cached {
             lost.push(block);
             state.blocks.reclaim(data);
+        }
+        if reclaimed_any {
+            self.work.last_download_write = Some(Instant::now());
         }
         if let Some(entry) = state.torrents.torrents.get_mut(&id) {
             lost.into_iter()

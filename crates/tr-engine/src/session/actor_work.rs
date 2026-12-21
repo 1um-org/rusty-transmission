@@ -84,6 +84,8 @@ pub(super) struct Work {
     pub(super) upload_queue_peak: u64,
     pub(super) upload_queued: BTreeMap<PeerConnectionId, usize>,
     pub(super) upload_inflight: BTreeMap<PeerConnectionId, usize>,
+    pub(super) upload_read_tx: mpsc::Sender<(u64, u64)>,
+    pub(super) upload_read_rx: mpsc::Receiver<(u64, u64)>,
     pub(super) piece_blame: BTreeMap<(TorrentId, u32), Option<PeerConnectionId>>,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
     pub(super) dnd_synced: BTreeMap<TorrentId, (u64, usize)>,
@@ -114,11 +116,13 @@ pub(super) struct Work {
     pub(super) sync_retry_at: Option<Instant>,
     pub(super) pool_throttled: bool,
     pub(super) disk_flush: Option<Instant>,
+    pub(super) last_download_write: Option<Instant>,
     pub(super) free_space: i64,
 }
 impl Work {
     pub(super) fn new() -> Self {
         let (completion, completed) = mpsc::channel(WORK_CAPACITY);
+        let (upload_read_tx, upload_read_rx) = mpsc::channel(WORK_CAPACITY);
         Self {
             disk: DiskPool::new(WORK_CAPACITY),
             disk_workers: Vec::new(),
@@ -132,6 +136,8 @@ impl Work {
             upload_queue_peak: 0,
             upload_queued: BTreeMap::new(),
             upload_inflight: BTreeMap::new(),
+            upload_read_tx,
+            upload_read_rx,
             piece_blame: BTreeMap::new(),
             pending_pieces: BTreeMap::new(),
             dnd_synced: BTreeMap::new(),
@@ -161,6 +167,7 @@ impl Work {
             sync_retry_at: None,
             pool_throttled: false,
             disk_flush: None,
+            last_download_write: None,
             free_space: -1,
         }
     }

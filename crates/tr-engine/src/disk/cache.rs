@@ -37,20 +37,16 @@ impl BlockCache {
             stats: BlockCacheDeltas::default(),
         }
     }
-
     pub const fn max_blocks(&self) -> usize {
         self.max_blocks
     }
-
     pub fn cached_blocks(&self) -> usize {
         self.blocks.len()
     }
-
     /// Changes the ceiling without flushing; the next trim pass evicts any excess.
     pub fn set_max_bytes(&mut self, max_bytes: usize) {
         self.max_blocks = max_bytes / BLOCK_SIZE;
     }
-
     pub fn set_limit(
         &mut self,
         pool: &mut BlockPool,
@@ -65,7 +61,7 @@ impl BlockCache {
         self.cache_trim(pool, store)
     }
 
-    pub(crate) fn insert_block(
+    pub fn insert_block(
         &mut self,
         pool: &mut BlockPool,
         id: u64,
@@ -148,16 +144,14 @@ impl BlockCache {
             .collect();
         self.flush_keys(pool, keys, store).map(|_| ())
     }
-
-    pub(crate) fn torrent_block_indices(&self, id: u64) -> Vec<u32> {
+    pub fn torrent_block_indices(&self, id: u64) -> Vec<u32> {
         self.blocks
             .range((id, 0)..=(id, u32::MAX))
             .map(|(key, _)| key.1)
             .collect()
     }
-
     /// Transfers all cached blocks for one torrent without changing their pool charge.
-    pub(crate) fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
+    pub fn take_torrent_blocks(&mut self, torrent_id: u64) -> Vec<(u32, Bytes)> {
         let keys = self.torrent_keys(torrent_id);
         let mut out = Vec::with_capacity(keys.len());
         for key in keys {
@@ -168,9 +162,8 @@ impl BlockCache {
         }
         out
     }
-
     /// Restores blocks whose pool charge was retained during a disk job.
-    pub(crate) fn restore_torrent_blocks(
+    pub fn restore_torrent_blocks(
         &mut self,
         torrent_id: u64,
         blocks: Vec<(u32, Bytes)>,
@@ -187,15 +180,13 @@ impl BlockCache {
         }
     }
 
-    pub(crate) fn needs_trim(&self, pool: &BlockPool) -> bool {
+    pub fn needs_trim(&self, pool: &BlockPool) -> bool {
         self.blocks.len() > self.max_blocks || (pool.at_watermark() && !self.blocks.is_empty())
     }
-
-    pub(crate) fn has_torrent_blocks(&self, id: u64) -> bool {
+    pub fn has_torrent_blocks(&self, id: u64) -> bool {
         self.blocks.range((id, 0)..=(id, u32::MAX)).next().is_some()
     }
-
-    pub(crate) fn take_evictable(
+    pub fn take_evictable(
         &mut self,
         busy: impl Fn(u64) -> bool,
     ) -> Option<(u64, Vec<(u32, Bytes)>)> {
@@ -225,14 +216,12 @@ impl BlockCache {
         let keys = self.torrent_keys(id);
         self.flush_keys(pool, keys, store).map(|_| ())
     }
-
     fn torrent_keys(&self, id: u64) -> Vec<Key> {
         self.blocks
             .range((id, 0)..=(id, u32::MAX))
             .map(|(key, _)| *key)
             .collect()
     }
-
     pub fn flush_all(
         &mut self,
         pool: &mut BlockPool,
@@ -241,7 +230,6 @@ impl BlockCache {
         let keys = self.blocks.keys().copied().collect();
         self.flush_keys(pool, keys, store).map(|_| ())
     }
-
     pub fn cache_trim(
         &mut self,
         pool: &mut BlockPool,
@@ -256,7 +244,6 @@ impl BlockCache {
         }
         Ok(())
     }
-
     fn flush_keys(
         &mut self,
         pool: &mut BlockPool,
@@ -281,4 +268,30 @@ impl BlockCache {
 
 fn block_offset_bytes(block: u32) -> u64 {
     u64::from(block).saturating_mul(u64::from(BlockInfo::BLOCK_SIZE))
+}
+
+#[test]
+fn async_trim_respects_target_and_wire_ceiling() -> Result<(), EngineError> {
+    let (mut pool, mut cache) = (BlockPool::new(), BlockCache::new(DEFAULT_CACHE_BYTES));
+    let (wire_ceiling, tmpl) = (DEFAULT_CACHE_BYTES + 4 * 1024 * 1024, vec![1u8; BLOCK_SIZE]);
+    for b in 0..192u32 {
+        let buf = pool.copy_owned(&tmpl);
+        cache.insert_block(&mut pool, 1, b, buf)?;
+    }
+    let in_flight = cache.take_torrent_blocks(1);
+    for b in 0..318u32 {
+        let buf = pool.copy_owned(&tmpl);
+        cache.insert_block(&mut pool, 2, b, buf)?;
+    }
+    assert!(cache.needs_trim(&pool) && pool.used_bytes() <= wire_ceiling);
+    let (id, evicted) = cache.take_evictable(|t| t == 1).ok_or_else(einval)?;
+    assert_eq!((id, evicted.len(), cache.cached_blocks()), (2, 318, 0));
+    assert_eq!(pool.used_bytes(), (192 + 318) * BLOCK_SIZE);
+    in_flight
+        .into_iter()
+        .chain(evicted)
+        .for_each(|(_, b)| pool.reclaim(b));
+    assert_eq!((pool.used_bytes(), cache.stats().bytes_now), (0, 0));
+    assert!(!cache.needs_trim(&pool));
+    Ok(())
 }
