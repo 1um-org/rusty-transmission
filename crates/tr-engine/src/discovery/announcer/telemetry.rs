@@ -1,6 +1,7 @@
 //! Tracker outcome counters. Only the scheme is inspected; no URL or hostname is retained.
 
 use super::{Announcer, DueAnnounce, DueScrape};
+use crate::discovery::telemetry::TrackerOutcomeReason;
 use crate::error::EngineError;
 use crate::net::telemetry::NetCounters;
 use crate::stats::telemetry::Telemetry;
@@ -33,6 +34,28 @@ impl Announcer {
             .tracker_at(is_udp(&request.url), ok, latency_ms);
     }
 
+    /// Call once per finished announce with its bounded outcome reason and optional latency.
+    pub fn note_announce_outcome(
+        &mut self,
+        request: &DueAnnounce,
+        reason: TrackerOutcomeReason,
+        latency_ms: Option<u64>,
+    ) {
+        self.counters
+            .tracker_outcome(is_udp(&request.url), reason, latency_ms);
+    }
+
+    /// Call once per finished scrape batch with its bounded outcome reason and optional latency.
+    pub fn note_scrape_outcome(
+        &mut self,
+        request: &DueScrape,
+        reason: TrackerOutcomeReason,
+        latency_ms: Option<u64>,
+    ) {
+        self.counters
+            .tracker_outcome(is_udp(&request.url), reason, latency_ms);
+    }
+
     /// Call from the HTTP completion path for every finished operation.
     pub fn note_http(&mut self, webseed: bool, result: &Result<Vec<u8>, EngineError>) {
         self.counters.http_outcome(webseed, result);
@@ -60,6 +83,8 @@ impl Announcer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stats::json::to_json;
+    use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot};
 
     #[test]
     fn scheme_split_and_drain() {
@@ -75,5 +100,48 @@ mod tests {
         assert_eq!(t.discovery.tracker_udp_ok, 1);
         assert_eq!(t.network_privacy.vpn_strict_rebind_rollbacks, 1);
         assert_eq!(t.discovery.tracker_latency_ms_buckets, [0, 1, 0, 0, 0, 0]);
+        assert_eq!(
+            t.discovery.tracker_outcomes_by_reason,
+            [1, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(t.discovery.tracker_latency_gt500_buckets, [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn gt500_buckets_preflight_and_zero_urls_exported() {
+        let mut a = Announcer::new(false);
+        // Preflight no-network failure: counts reason, never touches latency histograms.
+        a.counters
+            .tracker_outcome(false, TrackerOutcomeReason::Reject, None);
+        // Boundary samples across <=500 and all four >500ms buckets.
+        for (reason, ms) in [
+            (TrackerOutcomeReason::Ok, 500),
+            (TrackerOutcomeReason::Dns, 501),
+            (TrackerOutcomeReason::Tcp, 1_000),
+            (TrackerOutcomeReason::Tls, 1_001),
+            (TrackerOutcomeReason::Timeout, 3_000),
+            (TrackerOutcomeReason::Http4xx, 3_001),
+            (TrackerOutcomeReason::Http5xx, 10_000),
+            (TrackerOutcomeReason::Malformed, 10_001),
+        ] {
+            a.counters.tracker_outcome(false, reason, Some(ms));
+        }
+        let mut t = Telemetry::default();
+        a.drain_telemetry(&mut t);
+        let d = &t.discovery;
+        assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 8));
+        assert_eq!(d.tracker_outcomes_by_reason, [1, 1, 1, 1, 1, 1, 1, 1, 1]);
+        assert_eq!(d.tracker_latency_ms_buckets, [0, 0, 0, 0, 1, 7]);
+        assert_eq!(d.tracker_latency_gt500_buckets, [2, 2, 2, 1]);
+        assert_eq!(
+            d.tracker_latency_gt500_buckets.iter().sum::<u64>(),
+            d.tracker_latency_ms_buckets.get(5).copied().unwrap_or(0)
+        );
+        let rendered = to_json(
+            &t,
+            &MetaSnapshot::default(),
+            &RpcTelemetrySnapshot::default(),
+        );
+        assert!(!rendered.contains("http://") && !rendered.contains("udp://"));
     }
 }

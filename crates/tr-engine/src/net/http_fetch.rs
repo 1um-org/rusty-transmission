@@ -4,6 +4,7 @@ use http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, COOKIE, LO
 use http::{HeaderMap, HeaderValue, Response};
 use tr_codec::{BoundedBody, gzip};
 
+use super::dns::DnsSource;
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, is_redirect};
 pub(super) use super::http_cookies::cookie_header;
@@ -14,7 +15,7 @@ use super::ssrf::AllowedUrl;
 use super::telemetry::NetCounters;
 use super::tls::LazyTls;
 use crate::error::EngineError;
-use crate::seams::{EnvMode, PrivacyProfile};
+use crate::seams::{DnsHandle, EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,16 +91,8 @@ pub async fn fetch_kind(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(
-        client,
-        pool,
-        None,
-        options,
-        kind,
-        None,
-        &mut NetCounters::default(),
-    )
-    .await
+    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
+    fetch_inner(client, &mut dns, None, options, kind, None, &mut net).await
 }
 
 /// Like `fetch_kind`, reusing idle HTTP/1.1 connections from `idle` when possible.
@@ -110,8 +103,8 @@ pub async fn fetch_kind_keepalive(
     options: FetchOptions<'_>,
     kind: ResponseKind,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let net = &mut NetCounters::default();
-    fetch_inner(client, pool, Some(idle), options, kind, None, net).await
+    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
+    fetch_inner(client, &mut dns, Some(idle), options, kind, None, &mut net).await
 }
 
 /// Like `fetch_kind`, lazily building TLS config from `env` only if an HTTPS hop is reached.
@@ -123,17 +116,9 @@ pub async fn fetch_kind_lazy(
     env: &EnvMode,
     lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let net = &mut NetCounters::default();
-    fetch_inner(
-        client,
-        pool,
-        None,
-        options,
-        kind,
-        Some((env, lazy_tls)),
-        net,
-    )
-    .await
+    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
+    let lazy = Some((env, lazy_tls));
+    fetch_inner(client, &mut dns, None, options, kind, lazy, &mut net).await
 }
 
 /// Like `fetch_kind_lazy`, recording DNS and proxy-connect outcomes into `net`.
@@ -145,7 +130,21 @@ pub async fn fetch_kind_lazy_counted(
     lazy: (&EnvMode, &mut LazyTls),
     net: &mut NetCounters,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    fetch_inner(client, pool, None, options, kind, Some(lazy), net).await
+    let mut dns = DnsSource::Pool(pool);
+    fetch_inner(client, &mut dns, None, options, kind, Some(lazy), net).await
+}
+
+/// Like `fetch_kind_lazy_counted`, resolving through a shared TTL-cached `DnsHandle`.
+pub async fn fetch_kind_lazy_counted_dns(
+    client: &HttpClient<'_>,
+    dns: &DnsHandle,
+    options: FetchOptions<'_>,
+    kind: ResponseKind,
+    lazy: (&EnvMode, &mut LazyTls),
+    net: &mut NetCounters,
+) -> Result<Response<BoundedBody>, EngineError> {
+    let mut src = DnsSource::Handle(dns);
+    fetch_inner(client, &mut src, None, options, kind, Some(lazy), net).await
 }
 
 /// Like `fetch_kind_keepalive`, lazily building TLS config from `env` only on an HTTPS hop.
@@ -158,15 +157,15 @@ pub async fn fetch_kind_keepalive_lazy(
     env: &EnvMode,
     lazy_tls: &mut LazyTls,
 ) -> Result<Response<BoundedBody>, EngineError> {
-    let net = &mut NetCounters::default();
+    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
     let lazy = Some((env, lazy_tls));
-    fetch_inner(client, pool, Some(idle), options, kind, lazy, net).await
+    fetch_inner(client, &mut dns, Some(idle), options, kind, lazy, &mut net).await
 }
 
 #[inline(never)]
 async fn fetch_inner(
     client: &HttpClient<'_>,
-    pool: &mut DnsProcPool,
+    dns: &mut DnsSource<'_>,
     mut idle: Option<&mut KeepAlive>,
     options: FetchOptions<'_>,
     kind: ResponseKind,
@@ -183,7 +182,7 @@ async fn fetch_inner(
         let hop_tls = if client.tls.is_some() {
             client.tls
         } else if needs_tls && let Some((env, slot)) = lazy.as_mut() {
-            Some(slot.get_or_load(pool, env).await?)
+            Some(slot.get_or_load(dns, env).await?)
         } else {
             None
         };
@@ -195,14 +194,21 @@ async fn fetch_inner(
             ipv6_enabled: client.ipv6_enabled,
             timeout: client.timeout,
         };
+        let (hdrs, mode) = (headers.clone(), (redirects > 0, kind));
         let response = match idle.as_deref_mut() {
-            Some(idle) => {
-                hop.get_keepalive(pool, idle, &current, headers.clone(), redirects > 0, kind)
-                    .await?
-            }
+            Some(idle) => match dns {
+                DnsSource::Pool(pool) => {
+                    hop.get_keepalive(pool, idle, &current, hdrs, mode.0, mode.1)
+                        .await?
+                }
+                DnsSource::Handle(handle) => {
+                    let mut src = DnsSource::Handle(*handle);
+                    hop.get_kind_counted_dns(&mut src, &current, hdrs, mode, net)
+                        .await?
+                }
+            },
             None => {
-                let (hdrs, mode) = (headers.clone(), (redirects > 0, kind));
-                hop.get_kind_counted(pool, &current, hdrs, mode, net)
+                hop.get_kind_counted_dns(dns, &current, hdrs, mode, net)
                     .await?
             }
         };
@@ -250,33 +256,27 @@ pub(super) fn redirect_url(
     }
 
     let origin = format!("{}://{}", base.scheme, base.authority);
-    let target = location
-        .split_once('#')
-        .map_or(location, |(target, _)| target);
+    let target = location.split_once('#').map_or(location, |(t, _)| t);
     let (path, query) = target
         .split_once('?')
         .map_or((target, None), |(p, q)| (p, Some(q)));
     if path.is_empty() {
-        let suffix = query
-            .or((!base.query.is_empty()).then_some(base.query.as_str()))
-            .map_or_else(String::new, |query| format!("?{query}"));
+        let q = query.or((!base.query.is_empty()).then_some(base.query.as_str()));
+        let suffix = q.map_or_else(String::new, |q| format!("?{q}"));
         return AllowedUrl::parse(&format!("{origin}{}{suffix}", base.path));
     }
-
     let merged = if path.starts_with('/') {
         path.to_owned()
     } else {
-        let parent = base.path.rsplit_once('/').map_or("", |(parent, _)| parent);
+        let parent = base.path.rsplit_once('/').map_or("", |(p, _)| p);
         format!("{parent}/{path}")
     };
     let mut segments = Vec::new();
-    for component in merged.split('/').skip(1) {
-        match component {
+    for part in merged.split('/').skip(1) {
+        match part {
             "." => {}
-            ".." => {
-                segments.pop();
-            }
-            component => segments.push(component),
+            ".." => _ = segments.pop(),
+            part => segments.push(part),
         }
     }
     let mut normalized = format!("/{}", segments.join("/"));

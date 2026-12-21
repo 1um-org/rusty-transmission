@@ -5,7 +5,6 @@ use crate::net::{http_caps::ResponseKind, tls::LazyTls};
 use crate::session::{
     actor::Completion, actor::actor_network::HttpInFlight, mediators::WebseedTask,
 };
-use crate::spawner::DnsProcPool;
 
 #[path = "actor_fetch_tls.rs"]
 mod actor_fetch_tls;
@@ -26,7 +25,7 @@ impl Operation {
             Self::Tracker(_) => Category::Tracker,
             Self::Webseed(_) => Category::Webseed,
             Self::Metainfo(..) => Category::Metainfo,
-            _ => Category::Other,
+            Self::GlobalIp(..) | Self::Port(..) | Self::Blocklist(_) => Category::Other,
         }
     }
 }
@@ -117,8 +116,8 @@ impl SessionActor {
         let category = operation.category();
         let mut cancel = self.network.http_cancel.subscribe();
         let cooldown = self.network.http_in_flight.tls_cooldown.clone();
+        let dns = self.network.dns.clone();
         self.work.spawn_reserved(&handle, async move {
-            let mut pool = DnsProcPool::new(2);
             let mut transferred = 0;
             let mut net = crate::net::telemetry::NetCounters::default();
             let mut lazy_tls = LazyTls {
@@ -127,12 +126,19 @@ impl SessionActor {
             };
             let webseed = match &operation {
                 Operation::Webseed(task) => Some(task),
-                _ => None,
+                Operation::Tracker(_)
+                | Operation::GlobalIp(..)
+                | Operation::Metainfo(..)
+                | Operation::Port(..)
+                | Operation::Blocklist(_) => None,
             };
             let kind = match &operation {
                 Operation::Tracker(_) => ResponseKind::Announce,
                 Operation::Blocklist(_) => ResponseKind::Blocklist,
-                _ => ResponseKind::General,
+                Operation::GlobalIp(..)
+                | Operation::Metainfo(..)
+                | Operation::Port(..)
+                | Operation::Webseed(_) => ResponseKind::General,
             };
             let result = tokio::select! {
                 biased;
@@ -140,8 +146,8 @@ impl SessionActor {
                     transferred = webseed.map_or(0, WebseedTask::requested_bytes);
                     Err(crate::session::EngineHandleError::Closed.into())
                 },
-                result = job.run_op_lazy(
-                    &mut pool,
+                result = job.run_op_lazy_dns(
+                    &dns,
                     tls.as_ref(),
                     kind,
                     webseed,
