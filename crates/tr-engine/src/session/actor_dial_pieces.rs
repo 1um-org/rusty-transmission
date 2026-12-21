@@ -9,7 +9,7 @@ use crate::torrent::TorrentId;
 use crate::torrent::state::TorrentEntry;
 
 /// Pieces that overlap at least one wanted (non-DND) file.
-pub(crate) fn wanted_pieces(entry: &TorrentEntry) -> Bitfield {
+pub fn wanted_pieces(entry: &TorrentEntry) -> Bitfield {
     let torrent = &entry.torrent;
     let mut bits = Bitfield::new(torrent.blocks.piece_count() as usize);
     let Some(meta) = torrent.metainfo.as_ref() else {
@@ -29,29 +29,32 @@ pub(crate) fn wanted_pieces(entry: &TorrentEntry) -> Bitfield {
 }
 
 /// Whether any wanted piece is still unverified.
-pub(crate) fn wants_more(wanted: &Bitfield, have: &Bitfield) -> bool {
+pub fn wants_more(wanted: &Bitfield, have: &Bitfield) -> bool {
     (0..wanted.size()).any(|piece| wanted.test(piece) && !have.test(piece))
 }
 
 /// Duplicate requests / endgame cancel scans trigger once remaining wanted blocks reach this cap.
-pub(crate) const ENDGAME_BLOCKS: u64 = 512;
+pub const ENDGAME_BLOCKS: u64 = 512;
+/// Maximum simultaneous pending copies of one block across peers in endgame.
+pub const ENDGAME_MAX_COPIES: usize = 2;
 
 /// Cached per-torrent request plan, valid for one `(dnd_epoch, priority_epoch)`.
-pub(crate) struct WantPlan {
+#[derive(Debug)]
+pub struct WantPlan {
     key: (u64, u64),
     pieces: usize,
     total_completed: usize,
-    pub(crate) wanted: Bitfield,
+    pub wanted: Bitfield,
     /// Per piece: 2 = High, 1 = Normal, 0 = Low (max over wanted overlapping files).
-    pub(crate) tiers: Vec<u8>,
-    pub(crate) uniform_tier: bool,
-    pub(crate) partial: BTreeSet<u32>,
-    pub(crate) wanted_blocks: u64,
-    pub(crate) wanted_completed: u64,
+    pub tiers: Vec<u8>,
+    pub uniform_tier: bool,
+    pub partial: BTreeSet<u32>,
+    pub wanted_blocks: u64,
+    pub wanted_completed: u64,
 }
 
 impl WantPlan {
-    pub(crate) const fn is_endgame(&self) -> bool {
+    pub const fn is_endgame(&self) -> bool {
         self.wanted_blocks.saturating_sub(self.wanted_completed) <= ENDGAME_BLOCKS
     }
 }
@@ -99,7 +102,7 @@ fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
         match first_tier {
             None => first_tier = Some(tier),
             Some(first) if first != tier => uniform_tier = false,
-            _ => {}
+            Some(_) => {}
         }
         if scan_partial && !torrent.checked_pieces.test(p) {
             let span = torrent.blocks.block_span_for_piece(p as u32);
@@ -125,7 +128,7 @@ fn build_plan(entry: &TorrentEntry, key: (u64, u64)) -> WantPlan {
     }
 }
 
-pub(crate) fn note_block(
+pub fn note_block(
     plans: &mut BTreeMap<TorrentId, WantPlan>,
     id: TorrentId,
     blocks: BlockInfo,
@@ -155,14 +158,14 @@ pub(crate) fn note_block(
     plan.total_completed = plan.total_completed.saturating_add(1);
 }
 
-pub(crate) fn clear_partial(plans: &mut BTreeMap<TorrentId, WantPlan>, id: TorrentId, piece: u32) {
+pub fn clear_partial(plans: &mut BTreeMap<TorrentId, WantPlan>, id: TorrentId, piece: u32) {
     if let Some(plan) = plans.get_mut(&id) {
         plan.partial.remove(&piece);
     }
 }
 
 /// Runs `f` over the cached plan, rebuilding on epoch, piece-count, or completed-count changes.
-pub(crate) fn with_plan<R>(
+pub fn with_plan<R>(
     plans: &mut BTreeMap<TorrentId, WantPlan>,
     id: TorrentId,
     entry: &TorrentEntry,

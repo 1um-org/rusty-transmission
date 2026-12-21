@@ -1,4 +1,4 @@
-# repo-map d751aab0-dirty:820bb471378c
+# repo-map 471c573d-dirty:61eb612d51ea
 Cargo.toml
 clippy.toml
 deny.toml
@@ -303,9 +303,9 @@ crates/
      mod.rs: PeerWire.{new,set_private,remote_metadata_size,allows_dht,allows_metadata,allows_pex,keepalive_due},UploadCredit.{used,peer_used,available,try_reserve,release,release_peer},peer_io_event_channel,peer_io_channels
      outbound.rs: Outbound.{new,stalled,is_empty,enqueue,enqueue_extension,enqueue_piece,enqueue_piece_frame,enqueue_piece_slice,enqueue_requests,discard_pending,enqueue_control,pop,has_room,push}
      outbound_flush.rs: Outbound.flush_one
-     piece_counts.rs: PieceCounts.of,counts_duplicates_and_accepted_blocks,piece_io_carries_no_counter_storage
+     piece_counts.rs: AdaptiveWindow.{default,new,is_backed_off,probe_window,on_track,on_delivery,on_timeout,target},PieceCounts.{completed_dup,of},counts_completed_dup_late_unrequested_and_accepted_blocks,piece_io_carries_no_counter_storage
      piece_geom.rs: request_location,copy_fragment,block_requests,invalid
-     piece_io.rs: PieceIo.{new,pending,is_pending,requests_for_block,track,on_remote_choke,cancel,cancel_unwanted,expire,receive,receive_counted,receive_cached,receive_cached_counted,receive_with,discard_block_into,clear}
+     piece_io.rs: PieceIo.{new,pending,is_pending,is_backed_off,probe_window,pending_age_ms,target_window,requests_for_block,track,on_remote_choke,cancel,cancel_unwanted,expire,receive,receive_counted,receive_cached,receive_cached_counted,receive_with,discard_block_into,clear}
      piece_storage.rs: PieceStorage.read_request
      queued.rs: PieceInput.{as_bytes,into_bytes},IntoPieceInput.into_piece_input,Bytes.into_piece_input,QueuedFrame.{len,credit_len}
      rates.rs: RateWindow.{record,rate,bytes_per_sec,expire},rate_averages_over_window_and_expires,rate_resets_on_backward_clock_and_ignores_future_buckets
@@ -328,8 +328,8 @@ crates/
     actor_dial.rs: SessionActor.{dial_peers,dial_tcp,dial_tcp_with_plain,dial_proxy,finish_dial}
     actor_dial_pieces.rs: wanted_pieces,wants_more,WantPlan.is_endgame,build_plan,note_block,clear_partial,with_plan,want_plan_tracks_wanted_completed_in_o1_and_rebuilds_on_drift
     actor_dial_prime.rs: build_ltep_handshake,SessionActor.prime_peer,ltep_handshake_advertises_client_ltep_name,inbound_suppresses_duplicate_have_all_and_have_none,apply_wire_choke_wires_on_remote_choke_for_non_fext_only
-    actor_dial_refill.rs: is_endgame,pick_requests,SessionActor.{refill_peer,refill_stalled_torrent_peers}
-    actor_dial_refill_tests.rs: dnd_entry,allow_dup_gates_on_dnd_endgame_and_full_pipeline,completed_unchecked_pieces_are_skipped_by_select_uniform,tick_peers_and_keepalive_refill_idle_unchoked_peer
+    actor_dial_refill.rs: pick_requests,SessionActor.{refill_peer,refill_stalled_torrent_peers}
+    actor_dial_refill_tests.rs: pend,send_raw,piece_bytes,tfile,build_meta,close_actor,dnd_entry,make_refill_actor,attach_seed,allow_dup_gates_on_dnd_endgame_and_full_pipeline,completed_unchecked_pieces_are_skipped_by_select_uniform,tick_peers_and_keepalive_refill_idle_unchoked_peer,review_silent_peer,review_last_request
     actor_dial_select.rs: eligible,piece_blocks_done,is_partial,select_pieces,select_uniform,sequential,high_priority_and_partial_pieces_past_4096_are_not_starved
     actor_discovery.rs: SessionActor.{maintenance,dispatch_tracker,udp_tracker,udp_options,start_udp_tracker,tracker_udp_result,tracker_announced,tracker_scraped,finish_ip}
     actor_discovery_job.rs: Dispatched.{pending,latency_ms},TrackerJob.{url,mark_sent},latency_exists_only_after_dispatch
@@ -438,7 +438,7 @@ crates/
     on_io_completion.rs: on_block_received,piece_ready,on_piece_failed,on_piece_completed,submit_hook_outcome,MetadataServeDone.into_msg,can_serve_metadata,prepare_metadata_serve,read_metadata_piece,transport_prefs,transport_prefs_respects_tcp_enabled
     on_peer.rs: effective_peer_limit,PeerBook.{attach,disconnect,disconnect_with,on_event},private
     on_peer_outbound.rs: PeerBook.{queue,queue_extension,queue_metadata,queue_upload,flush,broadcast_have,send_pex,request_downloads,cancel_download_block,reject}
-    on_peer_tick.rs: PeerBook.{get,torrent_peers,active_torrents,mailbox,take_pex_peers,upload_credit_available,peer_upload_backlog,unchoked_count,stamp_connected,rates,set_choke,reject_upload,seed_to_seed_peers,idle_scores,tick,sync_dnd,sync_interest,swarm_stats},interest_msg,cancel_msg,record_source
+    on_peer_tick.rs: PeerBook.{get,torrent_peers,active_torrents,mailbox,take_pex_peers,has_other_pending,upload_credit_available,peer_upload_backlog,unchoked_count,stamp_connected,rates,set_choke,reject_upload,seed_to_seed_peers,idle_scores,tick,sync_dnd,sync_interest,swarm_stats},interest_msg,cancel_msg,record_source
     on_peer_tick_tests.rs: ctrl,setup,seed_to_seed_requires_local_done_and_upload_only,choke_dnd_stats_and_active_torrents,drive_mse_with_plain_refuses_plaintext_under_encryption_required
     on_peer_wire.rs: is_private,PeerBook.{apply_wire,apply_wire_with_endgame},wanted_block_counts,is_endgame
     on_peer_wire_pex.rs: PeerBook.broadcast_pex
