@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 739,
-    "loc_budget": 121183,
+    "rs_files": 745,
+    "loc_budget": 121709,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -1633,6 +1633,14 @@
         {
           "path": "crates/tr-engine/src/discovery/dht_handle.rs",
           "loc": 55
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_maint.rs",
+          "loc": 130
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/dht_peers.rs",
+          "loc": 49
         }
       ],
       "owns_non_rust": [],
@@ -2927,6 +2935,14 @@
         {
           "path": "crates/tr-engine/src/session/actor_telemetry_transport_tests.rs",
           "loc": 250
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_dht_state.rs",
+          "loc": 143
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_seed_cooldown.rs",
+          "loc": 120
         }
       ],
       "owns_non_rust": [],
@@ -3753,6 +3769,10 @@
         {
           "path": "crates/tr-engine/src/session/peer_sockets_tests.rs",
           "loc": 70
+        },
+        {
+          "path": "crates/transmission-daemon/src/run_probe.rs",
+          "loc": 84
         }
       ],
       "owns_non_rust": [],

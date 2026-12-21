@@ -208,6 +208,13 @@ impl DnsHandle {
         self.cache.lock().map_or(0, |cache| cache.len())
     }
 
+    /// Drops all cached DNS entries (e.g. after a network rebind).
+    pub fn clear(&self) {
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.clear();
+        }
+    }
+
     /// Jobs submitted and not yet finished.
     pub fn pending(&self) -> usize {
         self.queued.load(Ordering::Acquire)

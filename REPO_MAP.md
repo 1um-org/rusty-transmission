@@ -1,4 +1,4 @@
-# repo-map d04aeee7-dirty:fbedf80eb8f3
+# repo-map d751aab0-dirty:820bb471378c
 Cargo.toml
 clippy.toml
 deny.toml
@@ -316,7 +316,7 @@ crates/
    seams/
     env.rs: RngMode.{fill_bytes,next_u64},EnvMode.{var_os,var},load_local_zone
     hooks.rs: HookInvocation.{new,environment},HookMode.{run,run_outcome,run_inner},wait_or_kill,wait_flagged,bin,outcome,script,spawn_failure_is_not_a_run,timeout_is_not_also_nonzero,nonzero_exit_is_not_a_timeout,outcome_flags_nonzero_exit_and_failed_spawn
-    mod.rs: fill_from_slot,os_fill_bytes,cached_urandom_fd,ClockMode.{now_millis,now_unix},millis,ManualClock.{new,now_millis,set_millis,advance},HookRecorder.{record,drain},DnsHandle.{new,cached,store,cache_len,pending,admit},DnsSlot.{permit,release}
+    mod.rs: fill_from_slot,os_fill_bytes,cached_urandom_fd,ClockMode.{now_millis,now_unix},millis,ManualClock.{new,now_millis,set_millis,advance},HookRecorder.{record,drain},DnsHandle.{new,cached,store,cache_len,clear,pending,admit},DnsSlot.{permit,release}
     privacy.rs: PrivacyProfile.{is_strict,allows_unbound_dht},StorageRoots.{new,with_config_dir,roots,validate},ValidatedRootPath.{as_path,root,into_path_buf,as_ref},escape,check_absolute,check_components,regular_unlinked
     temp_root.rs: unique_temp_root
     tests.rs: timed_out_script_is_killed_and_reaped,quick_script_exits_normally,hook_exec_reports_spawn_and_nonzero_failures,admit_rejects_when_queue_full,os_rng_reuses_single_urandom_fd,os_rng_drops_cached_handle_on_read_error,client_ltep_name_matches_transmission_version,storage_roots_rejects_parent_of_config_dir

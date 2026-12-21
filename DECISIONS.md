@@ -120,3 +120,10 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - Only a sidecar *restart* recovers on its own: Docker stores `--network container:` as the sidecar's
   container id, so after a recreate or update the restart fails until the daemon is re-applied in Unraid. No new env var. The logic stays in `peer_port_file.rs`; `run.rs`
   is at the 300-line cap, so its select arm only maps the `Result` (`apply_opt` keeps it one line).
+
+## Telemetry fixes wave-00 (2026-12-21)
+
+- Split `dht_table.rs`/`dht_krpc.rs`/`actor_local_dht.rs`/`actor_dial.rs`/`run.rs` into flat siblings (`dht_peers.rs`, `dht_maint.rs`, `actor_dht_state.rs`, `actor_seed_cooldown.rs`, `run_probe.rs`) so all touched `.rs` files stay `<= 250L` with zero `super::super::` and zero `pub(crate)`.
+- Added `#[derive(Default)]` additive `Telemetry` fields + `io_bytes_available` + `rss_ring_hour` while keeping all 8 `DisconnectReason` slots and the 2-string allowlist (`build`, `privacy_profile`) intact; added `DnsHandle::clear(&self)` for network-rebind invalidation in `wave-01`.
+- Note: `xtask check` on `a2b25a59` already carried 3 pre-existing violations outside `wave-00` scope (`peer/io.rs` 322L, `docker_smoke_transfer.rs` 311L, `actor_rebind_bind_tests.rs` `super::super::`).
+
