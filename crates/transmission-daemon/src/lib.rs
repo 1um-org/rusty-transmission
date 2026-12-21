@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+//! Transmission daemon library entrypoints, runtime, and RPC server.
+
 pub mod cli;
 #[doc(hidden)]
 pub mod config_load;

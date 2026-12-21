@@ -1,3 +1,5 @@
+//! Unit tests for telemetry schema v1 JSON serialization and string allowlist.
+
 use super::*;
 use tr_codec::json::{Value, parse};
 
@@ -12,6 +14,37 @@ const SECTIONS: [&str; 8] = [
     "discovery",
     "network_privacy",
     "rpc",
+];
+
+#[rustfmt::skip]
+const REQUIRED_PTRS: &[&str] = &[
+    "/meta/boot_unix_s", "/meta/cfg_peer_limit_global", "/meta/cfg_peer_limit_per_torrent",
+    "/meta/cfg_cache_size_mib", "/meta/cfg_upload_slots_per_torrent", "/meta/cfg_encryption_mode",
+    "/meta/cfg_utp_enabled", "/meta/cfg_dht_enabled", "/process/io_bytes_available",
+    "/process/rss_ring_hour", "/process/rss_anon_kib_now", "/process/rss_anon_kib_peak",
+    "/process/rss_file_kib_now", "/process/vm_hwm_kib", "/process/vm_swap_kib_now",
+    "/process/ctxt_switches_voluntary", "/process/ctxt_switches_nonvoluntary",
+    "/process/io_read_bytes", "/process/io_write_bytes", "/process/logical_disk_read_bytes",
+    "/process/logical_disk_write_bytes", "/reactor_disk/reactor_busy_ms",
+    "/reactor_disk/block_cache_bytes_now", "/reactor_disk/block_cache_bytes_peak",
+    "/reactor_disk/block_cache_hits", "/reactor_disk/block_cache_misses",
+    "/reactor_disk/block_cache_evictions", "/reactor_disk/block_pool_spare_bytes",
+    "/reactor_disk/upload_read_jobs", "/reactor_disk/upload_read_bytes",
+    "/transport/peers_tcp_now", "/transport/peers_utp_now", "/transport/accepts_inbound",
+    "/transport/accepts_outbound", "/transport/utp_inflight_bytes_now",
+    "/transport/utp_inflight_bytes_peak", "/transport/dials_tcp_ok", "/transport/dials_tcp_err",
+    "/transport/dials_tcp_timeout", "/transport/dials_utp_ok", "/transport/dials_utp_err",
+    "/transport/dials_utp_timeout", "/transport/disconnects_redundant_seed",
+    "/transport/disconnects_limit_refusal", "/transport/disconnects_eviction",
+    "/transport/disconnects_metadata_reset", "/transport/retries_after_redundant_seed",
+    "/swarm/dup_completed_block_bytes", "/swarm/late_unrequested_block_bytes",
+    "/swarm/upload_queue_depth_now", "/swarm/upload_queue_depth_peak",
+    "/swarm/upload_credit_capped", "/swarm/upload_blocks_served", "/swarm/unchoked_peers_now",
+    "/swarm/block_requests_sent", "/swarm/block_requests_cancelled",
+    "/swarm/block_requests_timed_out", "/swarm/peer_snubs", "/discovery/dht_effective_running",
+    "/discovery/dht_stored_peers", "/discovery/dht_krpc_errors", "/discovery/dht_send_drops",
+    "/discovery/blocklist_reload_err", "/network_privacy/vpn_strict_setting_locks",
+    "/rpc/rpc_healthcheck_probes",
 ];
 
 fn render(profile: PrivacyProfile, build_commit: &'static str) -> String {
@@ -60,60 +93,21 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
             v.pointer("/meta/build_commit").and_then(Value::as_str),
             Some("faacada61234")
         );
-        assert_eq!(len("/process/rss_kib_48h_min"), Some(48));
-        assert_eq!(len("/process/rss_kib_48h_max"), Some(48));
-        assert_eq!(len("/transport/peer_disconnects_by_reason"), Some(8));
-        assert_eq!(len("/rpc/by_method"), Some(24));
-        assert_eq!(len("/rpc/http_status"), Some(10));
+        for (ptr, want) in [
+            ("/process/rss_kib_48h_min", 48),
+            ("/process/rss_kib_48h_max", 48),
+            ("/transport/peer_disconnects_by_reason", 8),
+            ("/discovery/dht_queries_by_kind", 4),
+            ("/discovery/tracker_outcomes_by_reason", 9),
+            ("/discovery/tracker_latency_gt500_buckets", 4),
+            ("/rpc/by_method", 24),
+            ("/rpc/http_status", 10),
+        ] {
+            assert_eq!(len(ptr), Some(want), "{ptr}");
+        }
         assert!(v.pointer("/process/rss_hour").is_none());
         assert!(v.pointer("/process/rss_kib_24h").is_none());
-        for ptr in [
-            "/meta/boot_unix_s",
-            "/meta/cfg_peer_limit_global",
-            "/meta/cfg_peer_limit_per_torrent",
-            "/meta/cfg_cache_size_mib",
-            "/meta/cfg_upload_slots_per_torrent",
-            "/meta/cfg_encryption_mode",
-            "/meta/cfg_utp_enabled",
-            "/meta/cfg_dht_enabled",
-            "/process/rss_anon_kib_now",
-            "/process/rss_anon_kib_peak",
-            "/process/rss_file_kib_now",
-            "/process/vm_hwm_kib",
-            "/process/vm_swap_kib_now",
-            "/process/ctxt_switches_voluntary",
-            "/process/ctxt_switches_nonvoluntary",
-            "/process/io_read_bytes",
-            "/process/io_write_bytes",
-            "/reactor_disk/reactor_busy_ms",
-            "/reactor_disk/block_cache_bytes_now",
-            "/reactor_disk/block_cache_bytes_peak",
-            "/reactor_disk/block_cache_hits",
-            "/reactor_disk/block_cache_misses",
-            "/reactor_disk/block_cache_evictions",
-            "/reactor_disk/block_pool_spare_bytes",
-            "/transport/peers_tcp_now",
-            "/transport/peers_utp_now",
-            "/transport/utp_inflight_bytes_now",
-            "/transport/utp_inflight_bytes_peak",
-            "/transport/dials_tcp_ok",
-            "/transport/dials_tcp_err",
-            "/transport/dials_tcp_timeout",
-            "/transport/dials_utp_ok",
-            "/transport/dials_utp_err",
-            "/transport/dials_utp_timeout",
-            "/swarm/upload_queue_depth_now",
-            "/swarm/upload_queue_depth_peak",
-            "/swarm/upload_credit_capped",
-            "/swarm/upload_blocks_served",
-            "/swarm/unchoked_peers_now",
-            "/swarm/block_requests_sent",
-            "/swarm/block_requests_cancelled",
-            "/swarm/block_requests_timed_out",
-            "/swarm/peer_snubs",
-            "/discovery/blocklist_reload_err",
-            "/network_privacy/vpn_strict_setting_locks",
-        ] {
+        for ptr in REQUIRED_PTRS {
             assert!(v.pointer(ptr).is_some(), "missing {ptr}");
         }
     }
@@ -121,8 +115,79 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
 }
 
 #[test]
+fn additive_fields_serialize_nonzero_values() -> TestResult {
+    let mut t = Telemetry::default();
+    t.process.io_bytes_available = true;
+    t.process.rss_ring_hour = 497_123;
+    t.process.logical_disk_read_bytes = 11;
+    t.process.logical_disk_write_bytes = 22;
+    t.reactor_disk.upload_read_jobs = 3;
+    t.reactor_disk.upload_read_bytes = 49_152;
+    t.transport.accepts_inbound = 4;
+    t.transport.accepts_outbound = 5;
+    t.transport.disconnects_redundant_seed = 6;
+    t.transport.disconnects_limit_refusal = 7;
+    t.transport.disconnects_eviction = 8;
+    t.transport.disconnects_metadata_reset = 9;
+    t.transport.retries_after_redundant_seed = 10;
+    t.swarm.dup_completed_block_bytes = 16_384;
+    t.swarm.late_unrequested_block_bytes = 32_768;
+    t.discovery.dht_effective_running = true;
+    t.discovery.dht_stored_peers = 12;
+    t.discovery.dht_queries_by_kind = [1, 2, 3, 4];
+    t.discovery.dht_krpc_errors = 13;
+    t.discovery.dht_send_drops = 14;
+    t.discovery.tracker_outcomes_by_reason = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    t.discovery.tracker_latency_gt500_buckets = [10, 20, 30, 40];
+    let rpc = RpcTelemetrySnapshot {
+        rpc_healthcheck_probes: 15,
+        ..RpcTelemetrySnapshot::default()
+    };
+    let v = parse(to_json(&t, &MetaSnapshot::default(), &rpc).as_bytes())?;
+    for (ptr, want) in [
+        ("/process/io_bytes_available", 1u64),
+        ("/process/rss_ring_hour", 497_123),
+        ("/process/logical_disk_read_bytes", 11),
+        ("/process/logical_disk_write_bytes", 22),
+        ("/reactor_disk/upload_read_jobs", 3),
+        ("/reactor_disk/upload_read_bytes", 49_152),
+        ("/transport/accepts_inbound", 4),
+        ("/transport/accepts_outbound", 5),
+        ("/transport/disconnects_redundant_seed", 6),
+        ("/transport/disconnects_limit_refusal", 7),
+        ("/transport/disconnects_eviction", 8),
+        ("/transport/disconnects_metadata_reset", 9),
+        ("/transport/retries_after_redundant_seed", 10),
+        ("/swarm/dup_completed_block_bytes", 16_384),
+        ("/swarm/late_unrequested_block_bytes", 32_768),
+        ("/discovery/dht_effective_running", 1),
+        ("/discovery/dht_stored_peers", 12),
+        ("/discovery/dht_krpc_errors", 13),
+        ("/discovery/dht_send_drops", 14),
+        ("/rpc/rpc_healthcheck_probes", 15),
+    ] {
+        assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
+    }
+    assert_eq!(
+        v.pointer("/discovery/dht_queries_by_kind/3")
+            .and_then(Value::as_u64),
+        Some(4)
+    );
+    assert_eq!(
+        v.pointer("/discovery/tracker_outcomes_by_reason/8")
+            .and_then(Value::as_u64),
+        Some(9)
+    );
+    assert_eq!(
+        v.pointer("/discovery/tracker_latency_gt500_buckets/3")
+            .and_then(Value::as_u64),
+        Some(40)
+    );
+    Ok(())
+}
+
+#[test]
 fn leaves_are_integers_or_sanitized_meta_tags() -> TestResult {
-    // Even unsafe or uppercase build_commit values sanitize to "unknown" before emission.
     let v = parse(render(PrivacyProfile::VpnStrict, "bad\"commit").as_bytes())?;
     assert_eq!(
         v.pointer("/meta/build_commit").and_then(Value::as_str),

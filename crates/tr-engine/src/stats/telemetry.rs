@@ -1,3 +1,5 @@
+//! Fixed-size engine telemetry counters and schema v1 snapshot types.
+
 use super::proc::ProcSample;
 
 #[path = "telemetry_process.rs"]
@@ -57,6 +59,8 @@ pub struct ReactorDiskTelemetry {
     pub hook_runs: u64,
     pub hook_timeouts: u64,
     pub hook_nonzero: u64,
+    pub upload_read_jobs: u64,
+    pub upload_read_bytes: u64,
     pub tick_lag_ms_buckets: [u64; 6],
     pub disk_jobs_by_kind: [u64; 6],
     pub disk_wait_ms_buckets: [u64; 6],
@@ -72,6 +76,8 @@ pub struct TransportTelemetry {
     pub peers_utp_now: u64,
     pub accepts_tcp: u64,
     pub accepts_utp: u64,
+    pub accepts_inbound: u64,
+    pub accepts_outbound: u64,
     pub dials_tcp_ok: u64,
     pub dials_tcp_err: u64,
     pub dials_tcp_timeout: u64,
@@ -92,6 +98,11 @@ pub struct TransportTelemetry {
     pub utp_malformed_closes: u64,
     pub utp_inflight_bytes_now: u64,
     pub utp_inflight_bytes_peak: u64,
+    pub disconnects_redundant_seed: u64,
+    pub disconnects_limit_refusal: u64,
+    pub disconnects_eviction: u64,
+    pub disconnects_metadata_reset: u64,
+    pub retries_after_redundant_seed: u64,
     pub peers_by_source: [u64; 6],
     /// 0=idle_timeout, 1=remote_eof, 2=io_error, 3=protocol_error,
     /// 4=choke_or_limit, 5=banned, 6=duplicate, 7=stop_or_shutdown.
@@ -104,6 +115,8 @@ pub struct SwarmTelemetry {
     pub uploaded_bytes: u64,
     pub corrupt_bytes: u64,
     pub dup_block_bytes: u64,
+    pub dup_completed_block_bytes: u64,
+    pub late_unrequested_block_bytes: u64,
     pub endgame_blocks: u64,
     pub piece_hash_ok: u64,
     pub piece_hash_fail: u64,
@@ -129,10 +142,14 @@ pub struct DiscoveryTelemetry {
     pub tracker_http_err: u64,
     pub tracker_udp_ok: u64,
     pub tracker_udp_err: u64,
+    pub dht_effective_running: bool,
     pub dht_nodes_now: u64,
+    pub dht_stored_peers: u64,
     pub dht_queries_sent: u64,
     pub dht_queries_ok: u64,
     pub dht_queries_timeout: u64,
+    pub dht_krpc_errors: u64,
+    pub dht_send_drops: u64,
     pub dht_rate_limit_drops: u64,
     pub dht_peers_found: u64,
     pub pex_peers: u64,
@@ -149,7 +166,13 @@ pub struct DiscoveryTelemetry {
     pub blocklist_hits: u64,
     pub blocklist_reload_ok: u64,
     pub blocklist_reload_err: u64,
+    /// 0=bootstrap, 1=maint, 2=lookup, 3=announce.
+    pub dht_queries_by_kind: [u64; 4],
     pub tracker_latency_ms_buckets: [u64; 6],
+    /// 0=ok, 1=dns, 2=tcp, 3=tls, 4=timeout, 5=http_4xx, 6=http_5xx, 7=reject, 8=malformed.
+    pub tracker_outcomes_by_reason: [u64; 9],
+    /// 0=500ms_1s, 1=1_3s, 2=3_10s, 3=gt10s.
+    pub tracker_latency_gt500_buckets: [u64; 4],
 }
 
 #[derive(Default)]
@@ -187,6 +210,7 @@ pub struct RpcTelemetrySnapshot {
     pub abf_blocks: u64,
     pub watchdir_added: u64,
     pub watchdir_errors: u64,
+    pub rpc_healthcheck_probes: u64,
 }
 
 /// Maps a latency in milliseconds to one of six buckets (<=1, <=5, <=25, <=100, <=500, >500).

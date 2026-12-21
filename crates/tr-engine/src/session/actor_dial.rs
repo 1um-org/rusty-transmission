@@ -1,7 +1,6 @@
 //! Establish outbound peer links and prime the peer-wire session.
 
 use std::io;
-use std::net::SocketAddr;
 
 use tokio::time::{Instant, timeout_at};
 use tr_codec::InfoHash;
@@ -15,6 +14,7 @@ use crate::peer::io::PeerTransport;
 use crate::peer::{PeerAddr, TransportKind};
 use crate::session::actor::actor_peer::actor_peer_pre::{post_tcp_dial, pre_handshake_tcp_dial};
 use crate::session::listeners::HANDSHAKE_TIMEOUT;
+use crate::spawner::DnsProcPool;
 
 #[path = "actor_dial_pieces.rs"]
 mod actor_dial_pieces;
@@ -24,33 +24,17 @@ mod actor_dial_prime;
 mod actor_dial_refill;
 #[path = "actor_dial_select.rs"]
 mod actor_dial_select;
+#[path = "actor_seed_cooldown.rs"]
+mod actor_seed_cooldown;
 pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces, with_plan};
 
 pub(super) use super::actor_reload::{DialDone, DialState};
 use super::{Completion, SessionActor, accepts_wire};
-use crate::spawner::DnsProcPool;
 
 /// Upper bound on uTP dials awaiting handshake, matching the outbound pending budget.
 const UTP_WAITING_CAP: usize = 32;
 
 impl SessionActor {
-    pub(super) fn record_dial_err(&mut self, hash: InfoHash, addr: SocketAddr, timed_out: bool) {
-        if let Some(id) = self.inbox.state.torrents.id_by_hash(&hash) {
-            if timed_out {
-                let now = self.inbox.seams.clock.now_unix();
-                self.network.manager.record_dial_timeout(id, addr, now);
-            } else {
-                self.network.manager.record_dial_failure(id, addr);
-            }
-        }
-    }
-
-    pub(super) fn drain_failed_dials(&mut self) {
-        for ((hash, addr), timed_out) in self.network.handshakes.take_failed() {
-            self.record_dial_err(hash, addr, timed_out);
-        }
-    }
-
     pub(super) fn dial_peers(&mut self) {
         if self.network.port.is_none() {
             return;
@@ -61,41 +45,11 @@ impl SessionActor {
         if self.network.handshakes.is_full_for(false) {
             return;
         }
-        let st = &self.inbox.state;
-        let (torrents, hs, dial) = (
-            &st.torrents.torrents,
-            &self.network.handshakes,
-            &self.network.dial,
-        );
-        let pick = self.network.manager.next_dial_candidates_excluding(
-            now,
-            8,
-            5,
-            &st.blocklist,
-            |id, addr| {
-                torrents.get(&id).is_some_and(|e| {
-                    let key = (e.torrent.info_hash, addr);
-                    hs.has_outbound(&key)
-                        || dial.in_flight_proxy.contains(&key)
-                        || dial
-                            .waiting
-                            .values()
-                            .any(|(h, p, _)| *h == key.0 && p.socket_addr() == addr)
-                })
-            },
-        );
+        let pick = self.next_dial_candidates(now);
         let (utp_ok, tcp_ok, utp_first) =
             crate::session::on_io::transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();
-        let unix = (self.now_utp() / 1000) as i64;
-        for (id, peer, _) in pick {
-            if self
-                .network
-                .strikes
-                .is_banned(peer.socket_addr().ip(), unix)
-            {
-                continue;
-            }
+        for (id, peer) in pick {
             let torrents = &self.inbox.state.torrents.torrents;
             let Some(entry) = torrents.get(&id).filter(|e| accepts_wire(e)) else {
                 continue;
@@ -249,51 +203,5 @@ impl SessionActor {
             let _ = self.on_handshake(Ok(done.result));
             self.pump_http();
         }
-    }
-}
-
-#[cfg(test)]
-mod retry_enc_tests {
-    use super::*;
-    use crate::seams::ManualClock;
-    use crate::session::actor::actor_verify::post::memleak_tests::{
-        attach_fext_seed_peer, make_actor,
-    };
-    use std::time::Duration;
-    use tokio::io::AsyncReadExt as _;
-    use tokio::net::TcpListener;
-    use tr_codec::{json::Value, wire::BT_PROTOCOL_HEADER};
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn queued_retry_plain_is_dropped_under_encryption_required()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let clock = ManualClock::new(200_000);
-        let (mut actor, tmp) = make_actor(&clock, "retry-enc")?;
-        let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
-        let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
-        let ln = TcpListener::bind("127.0.0.1:0").await?;
-        let (target, hash) = (ln.local_addr()?, InfoHash::from_bytes([0x55; 20]));
-        let peer = PeerAddr::new(target)?;
-        assert!(actor.dial_tcp(peer, hash)?);
-        let accept = async {
-            let (mut s, mut head) = (ln.accept().await?.0, [0u8; 20]);
-            s.read_exact(&mut head).await?;
-            Ok::<[u8; 20], io::Error>(head)
-        };
-        let (hdr, done) = tokio::join!(accept, actor.network.handshakes.join_next());
-        assert!(hdr? != BT_PROTOCOL_HEADER && done.is_some());
-        let raw = &mut actor.inbox.config.raw_settings;
-        raw.as_object_mut()
-            .ok_or("obj")?
-            .insert("encryption".into(), Value::from("required"));
-        actor.drain_handshake_retries();
-        assert!(!actor.network.handshakes.has_outbound(&(hash, target)));
-        let wait = tokio::time::timeout(Duration::from_millis(50), ln.accept());
-        assert!(wait.await.is_err() && !actor.dial_tcp_with_plain(peer, hash, Some(true))?);
-        actor.disconnect(pid);
-        actor.work.tasks.shutdown().await;
-        actor.network.sockets.shutdown().await;
-        actor.network.tasks.shutdown().await;
-        Ok(())
     }
 }

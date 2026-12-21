@@ -1,3 +1,5 @@
+//! Zero-PII JSON serializer for telemetry schema v1 snapshots.
+
 use super::telemetry::{
     MetaSnapshot, RpcTelemetrySnapshot, TELEMETRY_SCHEMA_VERSION, Telemetry, sanitize_build_commit,
 };
@@ -69,19 +71,24 @@ fn write_section(
 
 /// Emits `"name":{...}` followed by a comma; every leaf is an integer or integer array.
 macro_rules! section {
-    ($out:ident, $name:literal, $src:expr; num: $($n:ident),*; arr: $($a:ident),*;) => {
+    ($out:ident, $name:literal, $src:expr;
+        $(bool: $($b:ident),*;)?
+        $(u32: $($u:ident),*;)?
+        num: $($n:ident),*;
+        arr: $($a:ident),*;
+    ) => {
         write_section(
             &mut $out,
             $name,
-            &[$(stringify!($n)),*],
-            &[$($src.$n),*],
+            &[$($(stringify!($b),)*)? $($(stringify!($u),)*)? $(stringify!($n)),*],
+            &[$($(u64::from($src.$b),)*)? $($(u64::from($src.$u),)*)? $($src.$n),*],
             &[$((stringify!($a), $src.$a.as_slice())),*],
         );
     };
 }
 
 pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySnapshot) -> String {
-    let mut out = String::with_capacity(6144);
+    let mut out = String::with_capacity(8192);
     out.push_str("{\"meta\":{\"schema_version\":");
     push_u64(&mut out, u64::from(TELEMETRY_SCHEMA_VERSION));
     out.push_str(",\"privacy_profile\":");
@@ -136,12 +143,14 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
     );
     out.push_str("},");
     section!(out, "process", telemetry.process;
+        bool: io_bytes_available;
+        u32: rss_ring_hour;
         num: rss_kib_start, rss_kib_now, rss_kib_peak, rss_anon_kib_now, rss_anon_kib_peak,
             rss_file_kib_now, vm_hwm_kib, vm_swap_kib_now, ctxt_switches_voluntary,
-            ctxt_switches_nonvoluntary, io_read_bytes, io_write_bytes, fds_now, fds_peak,
-            fds_limit_soft, threads_now, threads_peak, cpu_user_ticks, cpu_sys_ticks,
-            open_files_now, open_files_peak, open_files_hits, open_files_misses,
-            open_files_evict_idle, open_files_evict_cap;
+            ctxt_switches_nonvoluntary, io_read_bytes, io_write_bytes, logical_disk_read_bytes,
+            logical_disk_write_bytes, fds_now, fds_peak, fds_limit_soft, threads_now,
+            threads_peak, cpu_user_ticks, cpu_sys_ticks, open_files_now, open_files_peak,
+            open_files_hits, open_files_misses, open_files_evict_idle, open_files_evict_cap;
         arr: rss_kib_48h_min, rss_kib_48h_max;
     );
     section!(out, "reactor_disk", telemetry.reactor_disk;
@@ -151,20 +160,25 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             block_cache_misses, block_cache_evictions, block_pool_spare_bytes, verify_enqueued,
             verify_completed, verify_cancelled, verify_superseded, verify_bytes_hashed,
             tamper_detected, persist_save_failures, sync_failures_total, preserve_resume_enters,
-            preserve_resume_clears, preserve_resume_skips, hook_runs, hook_timeouts, hook_nonzero;
+            preserve_resume_clears, preserve_resume_skips, hook_runs, hook_timeouts, hook_nonzero,
+            upload_read_jobs, upload_read_bytes;
         arr: tick_lag_ms_buckets, disk_jobs_by_kind, disk_wait_ms_buckets, disk_run_ms_buckets,
             io_faults_by_kind;
     );
     section!(out, "transport", telemetry.transport;
         num: peers_now, peers_peak, peers_tcp_now, peers_utp_now, accepts_tcp, accepts_utp,
-            dials_tcp_ok, dials_tcp_err, dials_tcp_timeout, dials_utp_ok, dials_utp_err,
-            dials_utp_timeout, utp_to_tcp_fallbacks, mse_to_plain_fallbacks, mse_plain, mse_rc4,
-            mse_failed, utp_rto, utp_fast_resend, utp_mtu_probes, utp_sack, utp_burst_cap_hits,
-            utp_rx_drops, utp_malformed_closes, utp_inflight_bytes_now, utp_inflight_bytes_peak;
+            accepts_inbound, accepts_outbound, dials_tcp_ok, dials_tcp_err, dials_tcp_timeout,
+            dials_utp_ok, dials_utp_err, dials_utp_timeout, utp_to_tcp_fallbacks,
+            mse_to_plain_fallbacks, mse_plain, mse_rc4, mse_failed, utp_rto, utp_fast_resend,
+            utp_mtu_probes, utp_sack, utp_burst_cap_hits, utp_rx_drops, utp_malformed_closes,
+            utp_inflight_bytes_now, utp_inflight_bytes_peak, disconnects_redundant_seed,
+            disconnects_limit_refusal, disconnects_eviction, disconnects_metadata_reset,
+            retries_after_redundant_seed;
         arr: peers_by_source, peer_disconnects_by_reason;
     );
     section!(out, "swarm", telemetry.swarm;
-        num: downloaded_bytes, uploaded_bytes, corrupt_bytes, dup_block_bytes, endgame_blocks,
+        num: downloaded_bytes, uploaded_bytes, corrupt_bytes, dup_block_bytes,
+            dup_completed_block_bytes, late_unrequested_block_bytes, endgame_blocks,
             piece_hash_ok, piece_hash_fail, strikes_issued, strikes_map_full_drops,
             peers_banned, speed_down_peak_bps, speed_up_peak_bps, upload_queue_depth_now,
             upload_queue_depth_peak, upload_credit_capped, upload_blocks_served,
@@ -173,13 +187,15 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         arr: ;
     );
     section!(out, "discovery", telemetry.discovery;
+        bool: dht_effective_running;
         num: tracker_http_ok, tracker_http_err, tracker_udp_ok, tracker_udp_err, dht_nodes_now,
-            dht_queries_sent, dht_queries_ok, dht_queries_timeout, dht_rate_limit_drops,
-            dht_peers_found, pex_peers, lpd_peers, webseed_ok, webseed_err, webseed_backoffs,
-            webseed_bytes, portmap_upnp_ok, portmap_upnp_err, portmap_natpmp_ok,
-            portmap_natpmp_err, blocklist_rules, blocklist_hits, blocklist_reload_ok,
-            blocklist_reload_err;
-        arr: tracker_latency_ms_buckets;
+            dht_stored_peers, dht_queries_sent, dht_queries_ok, dht_queries_timeout,
+            dht_krpc_errors, dht_send_drops, dht_rate_limit_drops, dht_peers_found, pex_peers,
+            lpd_peers, webseed_ok, webseed_err, webseed_backoffs, webseed_bytes,
+            portmap_upnp_ok, portmap_upnp_err, portmap_natpmp_ok, portmap_natpmp_err,
+            blocklist_rules, blocklist_hits, blocklist_reload_ok, blocklist_reload_err;
+        arr: dht_queries_by_kind, tracker_latency_ms_buckets, tracker_outcomes_by_reason,
+            tracker_latency_gt500_buckets;
     );
     section!(out, "network_privacy", telemetry.network_privacy;
         num: dns_hits, dns_misses, dns_err, http_pool_hits, http_pool_misses, http_pool_stale,
@@ -188,7 +204,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
         arr: ssrf_blocks_by_reason;
     );
     section!(out, "rpc", rpc;
-        num: requests_total, batches_total, abf_blocks, watchdir_added, watchdir_errors;
+        num: requests_total, batches_total, abf_blocks, watchdir_added, watchdir_errors,
+            rpc_healthcheck_probes;
         arr: by_method, http_status, latency_ms_buckets;
     );
     out.pop();

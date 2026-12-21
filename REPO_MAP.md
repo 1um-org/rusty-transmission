@@ -1,0 +1,876 @@
+# repo-map d04aeee7-dirty:fbedf80eb8f3
+Cargo.toml
+clippy.toml
+deny.toml
+rustfmt.toml
+.cargo/
+ config.toml
+.github/workflows/
+ publish.yml
+crates/
+ tr-codec/
+  Cargo.toml
+  src/
+   bitfield.rs: Bitfield.{new,set_has_all,set_has_none,has_all,has_none,test,count,size,is_empty,is_valid,count_range,percent,raw_slice,raw,set_raw,set_from_bools,set,unset,set_span,unset_span,bit_or_assign,bit_and_assign,intersects,ensure_flags_alloced,finalize_flags,set_true_count,bitor_assign,bitand_assign},pop_bytes,mask_spare
+   blocklist.rs: decode_addr20,encode_addr20,v3_chunks,decode_v3_record,parse_v3,encode_v3,parse_peerguardian,parse_emule_ipv4,parse_emule_ip,parse_emule_dat,parse_cidr,parse_text_line,parse_text_line_bytes,compact_ranges,merge_ranges,next_merge_limit,parse_text,parse_text_bytes,lookup
+   compat_tests.rs: settings_schema_87_and_env,rpc_types_counts_and_codes,compat_tables_sorted_and_unique,compat_jsonrpc_dialects_and_edge_cases,compat_bencode_resume
+   crypto_tests.rs: err_str,sha1_sha256_and_streaming,ssha1_salts_and_verify,dh768_key_agreement_and_session_keys,rc4_crc32c_and_xoshiro256
+   error.rs: CodecError.from
+   geometry.rs: Location.{eq,partial_cmp,cmp},BlockInfo.{new,is_initialized,total_size,piece_count,block_count,piece_size,piece_size_at,block_size_at,byte_loc,block_loc,block_last_loc,piece_loc,piece_last_loc,block_span_for_piece,byte_span_for_piece},FilePieceMap.{from_file_sizes,file_count,total_size,piece_span_for_file,byte_span_for_file,file_offset,file_span_for_piece},checked_count,size_at,non_zero_rem,sat_u32
+   gzip.rs: crc32_nibble_entry,inv,crc32_ieee,encode_level,encode,skip_cstr,header_end,decode_member,decode_capped,decode_http,decode_blocklist,crc32_roundtrip_flags_and_bounds
+   ip.rs: inv,IpAddr.{fmt,from_str},parse_ipv4,parse_v6_groups,parse_ipv6,parse_ip,IpCidr.{parse,contains}
+   lib.rs: base64_encode,base64_encode_into,base64_decode_strict,base64_decode_capped,test_base64_exports
+   misc_tests.rs: err_str,tzif_hdr,bitfield_ops_and_guards,geometry_block_info_and_file_map,wildmat_and_psl,tzif_and_posix_zones,tracker_log_name_drops_path_tail_and_cleans_scheme
+   psl.rs: lookup_embedded,is_ps_flags,domain_tail,with_lower,ps_with_dots,registrable_domain,is_public_suffix,lower_cands,parse_rule,apply_psl_rules,registrable_domain_from_list,is_public_suffix_from_list,dat_map,map_eval,icann_and_private_domains,wildcard_exception_and_unicode,custom_list_and_bounds,psl_bin_matches_public_suffix_list_dat,suffix2,embedded_matches_from_list_exhaustively
+   resume_blocklist_tests.rs: rng,shp,mk_bf,set_b,patch_key,blocklist_v3_roundtrip_and_rejects,blocklist_text_parsers_and_merge,resume_roundtrip_tr4_and_tr5,resume_zero_length_realignment,resume_corrupt_guards_and_legacy
+   rpc_types.rs: is_valid_id,lookup_method,is_torrent_get_field,lookup_session_key
+   settings_schema.rs: SettingDefault.to_json,SettingSpec.effective_default,SettingsSchema.{canonical,specs,lookup,validate_env},parse_prealloc,parse_msg_level,normalize_setting_value,parse_typed_json
+   types.rs: inv,hex_str,parse_hex,InfoHash.{from_bytes,as_bytes,to_hex,from_hex,from_base32,fmt,from_str},InfoHashV2.{from_bytes,as_bytes,to_hex,from_hex,from_btmh,fmt,from_str},PeerId.{from_bytes,as_bytes,from_random_bytes,is_valid_mod36},Port.{new,get},CompactAddr.{decode_v4,encode_v4,decode_v6,encode_v6},BoundedBody.{new,rpc,http,blocklist,as_slice,into_vec,len,is_empty,max_bytes}
+   types_tests.rs: err_str,tf,SpanRecorder.on_event,info_hash_peer_id_and_port,ip_compact_cidr_and_bounded_body,bencode_decode_stream_encode_and_rejects,json_depth_rpc_sanitize_and_encode,metainfo_resume_clients_and_wire
+   tzif.rs: LocalZone.{utc,from_tzif,from_posix_tz,resolve,offset_at,local_parts,format_log_ts,format_ctime},take,read_arr,read_usize,parse_header,block_len,parse_block,parse_footer
+   tzif_posix.rs: inv,PosixTz.{parse,offset_at},TransitionRule.utc_secs,take_name,take_uint,take_hms,take_rule,is_leap,civil_from_days,days_from_civil
+   upnp_xml.rs: SoapReply.get,parse_igd,parse_soap_reply,scan_xml,skip_attrs,is_ws,trim_end_ws,find_byte,find_seq,lossy_trunc
+   url.rs: inv,default_port,parse_port_prefix,parse_authority,get_site_name,Url.{parse,parse_endpoint,parse_with_site,parse_tracker,query_entries,query_entries_iter},is_valid,is_valid_tracker,tracker_log_name,valid_log_authority,query_entries,percent_decode,percent_encode
+   url_gzip_tests.rs: e_str,url_parse_and_sitename_parity,tracker_log_name_redaction_and_diff29,gzip_crc32_headers_caps_and_errors,upnp_xml_igd_and_soap_parity
+   wildmat.rs: matches,matches_bytes,match_bytes_inner,advance_star,step_atom,match_class,wildmat_parity_and_abort
+   bencode/
+    decode.rs: BencVisitor.on_event,byte_at,bencode_err,decode_stream,decode_stream_budget,count_node,decode_prefix,decode_prefix_budget,decode,decode_budget
+    encode.rs: encode,encode_into,push_bytes,push_i64,push_u64
+    mod.rs: BencValue.{as_int,as_bytes,as_str,as_list,as_dict,as_dict_mut,get}
+    decode/
+     budget_tests.rs: excessive_node_count_fails_fast
+     builder.rs: ValueBuilder.{new,push_value,on_event}
+     scalar.rs: parse_int,parse_bytes
+   bitfield/
+    tests.rs: set_has_all_releases_flag_buffer,set_has_none_releases_flag_buffer
+   clients/
+    clients_tests.rs: with_prefix,with_rand_tail,golden_vectors_match_upstream,clients_table_sorted_and_all_131_prefixes,custom_formatters_base62_ut_suffix_and_strint_edges,shad0w_bitcomet_and_bitspirit_variants,boundary_lossy_nul_fuzz_regressions_and_random_loop
+    formatters.rs: base62_value,base62_str,ut_suffix,strint,byte,slice,push_named,write_three_digit,format_client,format_transmission,format_utorrent
+    mod.rs: shad0w_digit,decode_shad0w,decode_bitcomet,key_for_rule,cmp_client_lt_key,cmp_key_lt_client,lower_bound_prefix,equal_range_lookup,ascii_prefix,identify_peer
+    table.rs: rule
+   compat/
+    jsonrpc.rs: convert_wanted_resp,rename_key,convert_rpc_enc,err_to_tr4,err_to_tr5,convert_jsonrpc_map,convert,convert_incoming,convert_outgoing,convert_jsonrpc
+    mod.rs: make_state,convert_key,convert_str,convert_keys,convert_benc_keys,convert_benc,convert_benc_incoming,convert_benc_outgoing,free_space_error_preserves_total_size
+    rpc_keys.rs: lookup_rpc_tr5,lookup_rpc
+    rpc_keys_legacy.rs: lookup_legacy
+    session_keys.rs: lookup_session_tr5,lookup_session,encryption_rpc_convert,encryption_settings_to_tr4,encryption_settings_to_tr5,convert_pair,convert_sort_mode,convert_filter_mode,wanted_item_to_tr5,wanted_item_to_tr4,guess_error_code
+    table_tests.rs: table_rows_keep_values_matching_key_names,legacy_lookup_is_found_via_index,table_strictly_sorted_by_current_key,all_keys_roundtrip
+   crypto/
+    mod.rs: sha1_digest,sha256_digest,Sha1Hasher.{new,update,finalize},hash_with_salt,hash_from_entropy,is_salted_format,verify,Dh768.{from_private,priv_exp,public_key,shared_secret},derive_key,session_keys,to_bytes,rejects_weak_and_out_of_range_pubkeys
+    stream.rs: crc32c_entry,build_crc32c_table,crc32c,Rc4.{new,new_mse,next_byte,discard,apply,process},splitmix64,Xoshiro256.{from_seed,next_u64,fill_bytes}
+   json/
+    bencode_json_tests.rs: SpanLog.on_event,nested_json_array,nested_json_object,bencode_depth_canonical_malformed_dup_and_spans,json_depth_eof_trailing_rpc_and_floats,settings_and_queue_json_roundtrip,bandwidth_groups_and_stats_codecs
+    mod.rs: sanitize_non_finite_f64,max_container_depth,parse_prefix,parse,rpc_error_response,parse_rpc,encode_rpc,nested_array,sanitize_floats,depth_calculation_and_limit,prefix_and_full_parse,rpc_payload_and_encode
+    state_files.rs: BandwidthGroup.default,to_pretty_json,encode_pretty,parse_object,parse_settings,encode_settings,parse_queue_json,encode_queue_json,parse_bool_val,parse_i64_limit,parse_bandwidth_groups,encode_bandwidth_groups,json_u64,parse_stats_json,encode_stats_json,benc_u64,parse_stats_benc
+   metainfo/
+    announce_cap_tests.rs: add_caps_entries_at_limit,add_rejects_duplicate_endpoint
+    announce_list.rs: AnnounceList.{new,from_tiers,push,entries,len,is_empty,next_tier,add},endpoint_key
+    hardening_tests.rs: tf,webseed_cap_and_dedupe,sanitize_strips_leading_slash,case_folded_duplicates_rejected,magnet_info_only_accepted_and_bad_info_rejected,top_level_piece_length_and_magnet_info_cannot_override_info,non_canonical_utf8_path_and_name_do_not_concatenate,sanitize_collapses_empty_segments_and_blocks_double_slash_alias,bep47_pad_files_allow_duplicate_paths_and_mark_is_pad,magnet_preserves_btmh_percent_xt_indexed_hash_and_uppercase,magnet_unencoded_hash_in_dn_preserves_following_params
+    limits.rs: inv,nul_prefix,trim_slashes,checked_piece_size,checked_name,checked_single_file_path,PathBuilder.{clear_current,push_component,finish_file},validate_joined_paths
+    magnet.rs: inv,check,trim_c_ws,MagnetMetainfo.to_magnet,format_magnet,format_magnet_opt,strip_ascii_prefix,parse_v1_hash,apply_xt,parse_magnet,is_valid_metadata_size,MetadataDownload.{new,piece_count,metadata,is_complete,piece_length,set_metadata_piece,next_request,percent,finalize_torrent},get_metadata_piece
+    metainfo_tests.rs: err_str,parse,mag,bv,bdict,single_raw,torrent_decode_bucket_and_errors,subpath_sanitization_and_mime,makemeta_builder_roundtrip,magnet_uri_and_bep9_metadata
+    mod.rs: announce_to_scrape,TorrentMetainfo.{file_count,has_v1_metadata,add_webseed,to_magnet,primary_mime_type},mime_type_for_filename,is_win32_reserved,sanitize_subpath,is_subpath_sanitized,normalize_unique_key,ensure_unique_str_paths,ensure_unique_paths,convert_utf8,file_entry,reject_slash_single_file_and_trailing_slash,reject_file_dir_prefix_collisions
+    torrent.rs: inv,req,bv,put_ne,key_at,default_piece_size,is_legal_piece_size,add_announce_to_benc,makemeta,parse_torrent,Parser.on_event
+    torrent_files.rs: new_file,FileEntryAcc.{set_length,on_attr,on_path_list_start,on_path_component,finish_file},finalize_info_paths
+    webseed.rs: WebseedSet.add
+    torrent/
+     tests.rs: piece_length_above_u32_max_is_rejected,negative_piece_length_is_rejected
+   resume/
+    codec.rs: decode,decode_fields
+    mod.rs: resume_filename,legacy_resume_filename,field_masks_and_filenames
+    codec/
+     encode.rs: encode,push_u64,push_bytes,push_int,kv_opt_i,kv_opt_u,kv_opt_s,kv_list,write_peer,write_speed,write_bf,write_progress
+     helpers.rs: put_opt,as_i64,as_u,as_prio,as_bool,as_ne_str,as_ne_trimmed,as_f64,bytes_range,parse_peer_addr,is_skip_empty,realign,end_list,end_files_list,raw_to_bf,finish_progress,shape,end_files_list_rejects_aliases_case_dups_prefixes_and_escapes
+     root.rs: ResumeVisitor.{on_root_key,on_root_val}
+     state.rs: is_open
+     stream.rs: ResumeVisitor.{new,finish,on_event}
+     sub.rs: ResumeVisitor.on_sub_val,on_tc_elem,sub_key_for
+     tests.rs: roundtrips_ten_tib_bitfield
+   wire/
+    bt_msg.rs: validate_len,encode,decode_frame,inv,too_large,expect_len,check_range,frame_len,write_msg,take_bytes,take_u32,decode_triple,decode_body
+    handshake_frame.rs: BtHandshakeFlags.{for_dht,to_bytes,from_bytes},add,read_array,encode_bt_handshake,decode_bt_handshake_prefix,decode_bt_handshake,crypto_provide,crypto_select,check_single_mode,validate_crypto_select,req_secret_hash,xor_20,req1_hash,req2_hash,req3_xor_hash,recover_req2_hash,validate_bounded_len,validate_pad_len,validate_ia_len,write_mse_header,read_mse_header,encode_mse_step3_payload,decode_mse_step3_payload,encode_mse_step4_payload,decode_mse_step4_payload
+    krpc.rs: KrpcMessage.{encode,decode},put_nodes,put_want,enc_addr,tl,inv,bv,ins_b,ins_i,ins_d,check_len,add_cap,krpc_rejects_over_network_node_budget
+    krpc_decode.rs: decode_query,decode_reply,decode_error,dec_nodes,get_want,dec_addr,gb,gd,gid
+    ltep.rs: inv,tl,dec_dict,gi,gb,opt_i,opt_b,check_meta_sz,LtepHandshake.{encode,decode},check_bounds,UtMetadata.{encode,decode},ltep_rejects_over_network_node_budget
+    mod.rs: BtMsgId.try_from,MetadataMsgType.try_from
+    pex.rs: push_pex,decode_pex,UtPex.{encode,decode}
+    tracker_dht.rs: encode_udp_connect,encode_udp_scrape,UdpAnnounceReq.encode,UdpResponse.decode,udp_peers,take_be,take_u32
+    tracker_dht_tests.rs: bdict,tracker_and_dht_codecs
+    wire_tests.rs: bdict,err,tl,rt,p4,p6,md,sub,trunc,bt_and_ltep_codecs,handshake_and_mse_codecs
+  tests/
+   bencode_json.rs: upstream_bencode_integer_string_and_container_cases,ContextTokens.on_event,upstream_bencode_context_tokens,upstream_json_types_escaping_and_prefix,json_float_roundtrip_c_da_dk_fr_fr_ru_ru,rpc_empty_batch_nonfinite_and_depth_boundaries,upstream_serializer_types_and_partial_failure
+   blocklist.rs: upstream_text_fixture_lookup_and_updated_rule,text_dialects_merge_overlaps_in_sorted_family_order,v3_binary_golden_encodes_both_address_families
+   blocklist_parse.rs: v4,v3_roundtrip_and_errors,text_merge_and_lookup,merge_ranges_compacts_capacity,peerguardian_colons_comments_emule_zero_pad_and_latin1,gzip_multi_member_cap_and_corrupt_rejection
+   clients.rs: with_prefix,upstream_client_id_fixtures,prefix_lookup_exercises_all_131_rules,shared_prefixes_and_legacy_ids_have_stable_precedence
+   compat.rs: rpc_dialect_fixtures,predefined_key_aliases_are_retrievable,settings_schema_accepts_canonical_keys_and_typed_env_overrides,rpc_ids_methods_and_legacy_error_codes
+   crypto_bitfield.rs: digests_and_salted_passwords_match_upstream_vectors,shared_secret_and_chunked_cipher_interoperate,upstream_random_buffer_lengths_are_filled_deterministically,bitfield_range_counts_match_independent_flag_arrays,bitfield_padding_and_set_algebra_follow_the_piece_count,partial_final_piece_and_block_match_upstream_geometry,zero_length_files_map_to_edge_pieces_but_own_no_bytes,upstream_filename_mime_fixtures
+   hardening_codec.rs: f01_has_all_and_has_none_release_flags,f01_bitfield_with_ten_million_pieces,torrent_bytes,f02_piece_length_above_u32_max_is_error,announce_list,f03_announce_list_caps_at_256,f03_announce_list_deduplicates,f07_url_strips_userinfo_and_lowercases_schemes,f21_settings_schema_normalizes_dual_type_spellings
+   magnet.rs: upstream_magnet_hash_forms_and_query_parameters,archlinux_fixture_roundtrips,upstream_magnet_fuzz_regression_and_seeded_bytes
+   metainfo.rs: core,core_torrents_have_v1_metadata_and_android_span,upstream_torrent_rejects_malformed_pieces_and_paths,upstream_webseed_and_file_path_fixtures,upstream_makemeta_single_and_multiple_file_roundtrip
+   opt_benchmarks.rs: opt_s2_announce_list_compact_and_parse_budget,opt_s4_resume_single_pass_decode_and_selective_fields,opt_r2_compat_convert_outgoing_and_noop_budget
+   resume.rs: shape,upstream_resume_conversion_all_four_directions,resume_fixture_tr4_and_tr5_decode_and_roundtrip,upstream_resume_legacy_lists_realign_around_empty_files,upstream_resume_full_length_and_unusable_lists,paused_legacy_resume_without_blocks_preserves_run_flag_and_names
+   wire.rs: peer_frames_decode_incrementally_without_consuming_the_next_message,ltep_and_pex_preserve_compact_addresses_and_extension_ids,upstream_plaintext_handshake_and_mse_payload_framing,udp_tracker_requests_match_network_byte_order,upstream_udp_announce_decodes_both_compact_families,dht_krpc_ping_and_announce_preserve_transaction_ids
+   common/
+    mod.rs: fixture
+   compat/
+    rpc_vectors.rs
+   hardening_codec/
+    bench_budget.rs: Counter.on_event,list_of,caps_have_expected_values,network_cap_boundary,local_cap_boundary,stream_budget_fails_fast
+    memleak_metainfo.rs: push_bbytes,finish_info,single_torrent,multi_torrent,file_entry,agy10_single_file_slash_bomb_rejected,agy10_five_thousand_deep_disjoint_paths_no_seen_dirs_blowup,agy10_component_sort_prefix_collision_with_dot_sibling,agy11_name_cap_and_joined_total_path_budget,agy13_magnet_webseed_cap_dedup_and_uri_limit,agy14_piece_size_and_block_count_caps_preserve_compat,agy14_resume_encode_has_none_and_has_all_bounded_capacity
+    resume_compat.rs: shape,roundtrip,f05_has_all_roundtrip_both_styles,f05_sparse_pieces_roundtrip_both_styles,table,check_table,f06_tr4_table_rows_keep_key_like_values
+   metainfo/
+    show.rs: show_field,upstream_show_active_torrents_match_metadata,upstream_disabled_v2_show_matches_raw_info_hash
+ tr-engine/
+  Cargo.toml
+  src/
+   error.rs
+   lib.rs
+   log.rs: LogRing.{new,register,set_level,set_queue_enabled,snapshot,drain,queue,timestamp,log_at_instant,default,enabled,log,flush},sanitize,has_token_secret,skip_control_string
+   log_tests.rs: emit,redacts_passkey_secret_proxy_url_and_trims_wrapped_urls,repeat_budget_resets_after_one_hour_per_site,register_and_set_level_sync_log_max_level
+   seams_tests.rs: manual_clock_shared_between_engine_seams,seeded_rng_is_repeatable_and_advances,fixed_environment_drives_zone_and_hook_allowlist,vpn_roots_block_config_siblings_symlinks_and_hardlinks,log_at,log_ring_strips_escape_sequences_redacts_secrets_and_preserves_peer_ids,log_capacity_and_warning_repeat_budget_are_shared_across_clones
+   spawner.rs: submit_dns,ReactorTasks.{default,spawn,spawn_on,join_next,try_join_next,shutdown},DiskPool.{new,has_active,try_submit,pump,wait_next,active,stats,has_capacity,drain},DnsProcPool.{new,has_active,try_submit,try_submit_cancellable,pump,wait_next,active,has_capacity,queued,drop_queued_and_count_active}
+   spawner_tests.rs: clonable_dns_handle_serves_concurrent_lookups,full_queue_rejects_and_dropped_receiver_cancels,blocking_pool_dropped_receiver_cancels_io_but_runs_durable_write,disk_pool_wait_next_drains_queue_without_timer
+   stats.rs: StatsSnapshot.encode,SessionStats.{new,load,add_downloaded,add_uploaded,add_file_created,current,current_at,cumulative,clear,is_dirty,snapshot,mark_saved,changed},system_clock_tracks_seconds_active_monotonically_and_resets_on_clear,manual_clock_preserves_deterministic_elapsed_and_clamps_backward_steps
+   bandwidth/
+    alt_speeds.rs: AltSpeedSettings.default,AltSpeeds.{new,from_env,settings,is_active,active_limit,load,set_active,set_speed_limits,set_scheduler_enabled,set_start_minute,set_end_minute,set_weekdays,check_scheduler,is_active_minute,update_scheduler,rebuild_minutes,apply,change}
+    bandwidth_schedule_tests.rs: alt_fixture,alt_defaults_and_user_activation_match_upstream,alt_schedule_switches_at_exact_local_minute_boundaries,alt_schedule_wraps_days_respects_manual_override_and_clamps_extremes
+    bandwidth_tests.rs: named_groups_preserve_creation_order_and_validate_partial_updates,group_state_restores_integer_and_float_limits,pulse_clamps_shared_budgets_and_tracks_raw_and_piece_rates,priority_rounds_fall_through_and_seeded_shuffle_is_repeatable,honoring_parent_caps_is_per_direction_and_bypass_still_accounts_upstream,group_trim_and_prune_keep_referenced_and_non_default_groups
+    groups.rs: GroupUpdate.from,GroupBandwidth.{new,name,settings,is_default,honors_session_limits,limit,update},BandwidthTree.{groups,group,prune_unused_groups,check_group_assignment,check_group_add,update_group,set_group_parent_limits,set_torrent_group,decode_groups,decode_groups_checked,encode_groups,resolve_group,ensure_group},truncate_group_name,truncate_group_name_respects_utf8_boundaries
+    limiter.rs: BandwidthTree.{refill,clamp,clamp_scope,consume,grant_pulse,water_fill_pass,honored_slot,reserve_scope,each_band}
+    mod.rs: History.{add,speed},Priority.weight,Limits.get,ParentLimits.{both,get},TorrentBandwidth.default,PeerBandwidth.default,Bands.{get,get_mut},BandwidthTree.{put_torrent,torrent,set_torrent_priority,remove_torrent,set_peer_torrent,configure_peer,remove_peer,peer_torrent,peers}
+    limiter/
+     band.rs: Band.{has_limit_or_debt,refill,clamp,consume,reserve,reserve_webseed,refund_webseed,rates},cap_share,shuffle
+     tests.rs: backward_hour_step_keeps_rate_bounded,grant_pulse_sum_within_session_cap,webseed_reservation_shares_and_refunds_session_budget,webseed_reservation_respects_peer_reserved_budget,refill_torrent_bands_for_webseed_even_without_peers,peerless_pulse_refills_webseed_capacity,two_and_ten_peers_split_session_cap_fairly,hierarchical_water_fill_redistributes_tight_torrent_slack,priority_weights_high_above_normal_above_low_without_starvation,zero_limit_pauses_and_unset_limit_stays_unlimited,bypassing_peer_stays_uncapped_without_draining_capped_sibling
+     webseed.rs: BandwidthTree.{set_torrent_webseed,has_webseed_torrents,sync_webseeds,has_active_limit,has_any_active_limit,unlimited_grants,rates,reserve_webseed,refund_webseed,webseed_scope,webseed_capacity,reserve_webseed_limited,finish_webseed,record_webseed_piece},WebseedReservation.bytes
+     webseed_tests.rs: scheduler_waits_for_low_rate_budget_and_reconciles_partial_failure,capped_webseed_shares_with_peer_and_respects_pause_and_unlimited_fast_path
+   discovery/
+    announcer.rs: DueAnnounce.log_name,Announcer.{new,register,queue_event,manual_announce,abort_udp_in_flight,update_priority,request_scrape,finish_announce,defer_announce,defer_scrape}
+    announcer_tier.rs: Announcer.{finish_scrape,counts},Tier.{due_at,enqueue,priority,abort_udp_in_flight,can_announce,can_scrape,announce_success},Tracker.{new,update_counts},is_udp
+    announcer_tier_err.rs: Tier.{fail,scrape_fail},TrackerFailure.{unregistered,scrape_too_long},hash,trackers,due_at_ignores_scrape_at_for_unscrapable_tracker,scrape_too_long_steps_down_without_rotating_working_announce_tier,generic_scrape_failure_does_not_rotate_working_announce_tier
+    blocklist.rs: Blocklist.{new,set_enabled,is_enabled,reload,reload_with_cap,ranges,try_from_codec_ranges,installed,encode_v3,is_blocked},BlocklistBuilder.{new,push_bytes,finish,check_cap,push_range,push_body,finish_ranges},lookup_v4,v6_has_mapped,same_family,merge_bounded,range,v4,v6,hit,mapped_v6_matches_v4_rule_and_back,try_from_codec_ranges_merges_v4_and_v6_preserves_enabled,reload_over_cap_rejects_and_preserves_prior_snapshot,reload_accepts_latin1_peerguardian_and_skips_bad_lines
+    blocklist_telemetry.rs: BlockCheck.hit,Blocklist.{hit,rule_count,note_hit,check_hit,note_reload,inherit_counters,drain_telemetry},BlocklistCounters.fmt,counts_reloads_hits_and_rules_across_snapshots,check_hit_counts_only_matches_and_shared_checks_stay_silent
+    dht.rs: DhtHandle.start,Actor.{publish,family_ready,ready,run}
+    dht_bootstrap_tests.rs: v4,v6,id,TestDir.{new,drop},recv_msg,assert_ping,shutdown_dht,verify_forty_v4_nodes,start_dht,maintenance_tick_reseeds_bootstrap_nodes_when_unready,v4_only_readiness_clears_bootstrap_without_waiting_for_v6,dual_stack_skips_ready_v4_and_keeps_bootstrapping_unready_v6,offline_boot_retriggers_bootstrap_dns_on_maintenance_tick,wait_pkt,jump,unreachable_resolved_seed_triggers_periodic_dns_refresh
+    dht_handle.rs: DhtHandle.{handle_packet,announce,announce_torrent,add_node,add_peer_node,shutdown_save}
+    dht_krpc.rs: Krpc.{new,packet,query,reply}
+    dht_maint.rs: Krpc.{allows,probe,refresh,request,start_lookup,fill_nodes,token,tick,expire_peers,snapshot}
+    dht_peers.rs: PeerStorage.{expire,insert,get}
+    dht_persist.rs: Identity.{load,restore,snapshot},save,bootstrap_hosts,read_optional,compact_addr,socket_addr,bootstrap_delay,collect_bootstrap_hosts,record_dns_seeds,queue_dns_hosts,next_dns
+    dht_search.rs: Queries.{new,send,request,start,add,complete,finish_candidate,drive,tick},RateLimit.{new,take}
+    dht_table.rs: Node.good,Table.{new,heard,split,nodes,node_count,ready,good_addrs,closest,nodes_mut,refresh_targets,capacities},split_point,distance,Routing.{new,knows,table,table_mut,heard,missed,refresh_targets}
+    dht_telemetry.rs: DhtHandle.{telemetry_snapshot,close_telemetry,wait_telemetry_exit,from_watch,with_test_task,dns_lookups,settle_dns,set_bootstrap_host},id,addr,rig,reply,krpc_counts_sent_ok_timeout_and_nodes,lookup_traffic_is_counted_once_per_datagram,duplicate_and_capacity_rejections_are_not_sent,late_reply_after_expiry_is_timeout_not_ok,handle_snapshot_is_cumulative_without_polling,close_telemetry_drains_queued_commands_and_exits_real_dht_task
+    dht_tests.rs: v4,v6,id,table_splits_local_bucket_and_counts_verified_family_nodes,rate_bucket_refills_only_after_exhaustion,persistence_enforces_readiness_family_caps_and_identity_ttl,packet,krpc_correlates_lookup_reply_and_drops_v6_referrals_and_values,TestDir.{new,drop},actor_filters_private_calls_and_persists_forty_verified_nodes
+    lpd.rs: Lpd.{bind,announce,recv,handle_packet},recv,received,LpdProtocol.{new,packet_for,handle_packet},parse
+    lpd_portmap_tests.rs: policy,torrent,lpd_emits_bep14_families_and_filters_both_directions,lpd_caps_incoming_work_and_rejects_wrong_versions,strict_lpd_and_portmap_require_an_explicit_bind_in_the_active_family,control_url_requires_http_literal_ssdp_responder,route_parser_refuses_tunnels_and_carrier_nat,natpmp_and_pcp_ipv4_mapping_wire_fixtures,all_unmap_attempts_share_the_earliest_deadline
+    lpd_socket.rs: Channel.bind,multicast_addr,bind_ssdp_device,default_interface,interface_for,listener,errno
+    mod.rs: DiscoveryToggles.{defaults_for,default},DiscoveryPolicy.{new,profile,bind_address,enabled,family_policy,binds,settings_locked,blocklist_url,allows_tracker_ip,allows_dht,allows_dht_port,allows_lpd,allows_portmap,allows_pex,allows_metadata,allows_discovery_family}
+    natpmp.rs: Gateway.{interface,address},parse_proc_net_route,default_route,discover_gateway,Transport.codes,NatPmpClient.{connect,map,map_pcp,unmap,exchange},encode_natpmp_map,decode_natpmp_map,encode_pcp_map,packet,decode_pcp_map,protocol_error
+    portmap.rs: Portmap.{new,pulse,record,drain_telemetry,next_pulse,advertised_port,shutdown,with_test_tcp_lease},shutdown_within,NatLease.{new,external,pulse,map_once,unmap}
+    portmap_outcome_tests.rs: counters,portmap,partial_upnp_failure_counts_each_transport,pcp_only_gateway,failed_natpmp_then_pcp_success_counts_both_attempts
+    portmap_upnp.rs: UpnpLease.{pulse,unmap}
+    telemetry.rs: add,pick,DiscoveryCounters.{tracker,tracker_at,pex_peers,lpd_peers,webseed,webseed_payload,webseed_backoff,http_outcome,portmap,blocklist_hit,blocklist_reload,set_blocklist_rules,drain_telemetry},counts_drain_and_reset,webseed_outcome_never_guesses_bytes_or_backoffs
+    tracker_http.rs: TrackerHttp.{announce,scrape,fetch},announce_url,scrape_url,query_base,parse_announce,parse_scrape,decode_dictionary,number,string,dict_peer,invalid
+    tracker_tests.rs: hash,trackers,scheduler_prioritizes_stop_and_dispatches_twenty_per_tick,scheduler_rotates_then_reuses_successful_tracker_with_token_and_manual_interval,retry_steps_and_tracker_requested_retry_are_applied,multiscrape_groups_urls_and_steps_down_once_for_the_failing_batch,blocklist_reload_and_v4_only_tracker_peer_filter_are_transactional
+    tracker_transport_tests.rs: http_request,tracker_http_query_policy_and_scrape_response_fixture,tracker_http_announce_roundtrip_against_loopback,word,udp_tracker_connect_announce_single_send_and_family_failure_isolation
+    tracker_udp.rs: UdpTracker.{with_ssrf,begin,receive,expire,failure,set_failure,allocate_transaction,remember_connection},UdpOptions.check_privacy,deadline,invalid
+    upnp.rs: validate_control_url,parse_ssdp_location,UpnpClient.{discover,load,map,unmap,soap},resolve_control_url,protocol,exchange,blocked,protocol_error
+    announcer/
+     accounting.rs: Announcer.{transfers,upload,download,corrupt},Tier.accept_transfer
+     sched.rs: Announcer.{mono,keys_of,reindex,remove,announce_budget,tick},DueScrape.log_name
+     stats.rs: Announcer.{tiers_of,is_running,tracker_stats,tracker_error,manual_announce_time,to_unix,note_announce_peers},at,round_scrape,Tier.record_announce
+     telemetry.rs: is_udp,Announcer.{note_announce,note_scrape,note_announce_at,note_scrape_at,note_http,note_webseed_bytes,note_webseed_backoff,net_counters,drain_telemetry},scheme_split_and_drain
+     tests.rs: hash,loaded,tick_with_10k_torrents_is_fast_and_scales_budget,backwards_wall_clock_does_not_freeze_scheduler,remove_clears_due_entries,deferred_announce_retries_in_one_second_without_failure,tracker_stats_populates_sitename,stop_clears_only_acknowledged_bytes_for_its_tier,periodic_and_completed_announces_preserve_the_session_total
+    announcer_tier/
+     util.rs: derive_scrape_url,retry_delay,filter_peers_inner,filter_tracker_peers
+    dht_persist/
+     tests.rs: oversized_dht_dat_is_skipped_not_fatal
+    tracker_udp/
+     fallback.rs: UdpTracker.{arm_fallback,take_fallback},Pending.{fallback_after,fallback_timeout},pending,success_and_local_send_do_not_retry,remote_failure_returns_the_next_address_once
+     pending.rs: Pending.{send_request,matches}
+     ssrf_tests.rs: udp_tracker_blocks_private_target_under_ssrf_policy
+   disk/
+    cache.rs: BlockCache.{default,new,max_blocks,cached_blocks,set_max_bytes,set_limit,insert_block,write_block,read_block,flush_file,torrent_block_indices,take_torrent_blocks,restore_torrent_blocks,needs_trim,has_torrent_blocks,take_evictable,flush_torrent,torrent_keys,flush_all,cache_trim,flush_keys},block_offset_bytes
+    cache_stats.rs: BlockCacheDeltas.{note_add,note_sub,note_replace,note_hit,note_miss,note_evictions},BlockCache.{stats,take_telemetry_deltas,biggest_span}
+    confined_fs.rs: FileIdentity.from,FileOpenOptions.new,ConfinedDir.{as_fd,open_root,open_root_path,open_subdir,open_subdir_path,create_subdir_all,create_subdir_all_path,open_file,open_file_path,rename_within,rename_to,unlink,stat_entry,dev,try_clone},single_component,path_segments,io_error,dir_flags,no_follow,path_error,check_regular,check_regular_ro,is_errno,optional,read_existing
+    confined_sync.rs: ConfinedDir.sync_dir,sync_dir_result,Guard.drop,sync_dir_tolerates_unsupported_errnos_and_propagates_io_errors
+    disk_cache_tests.rs: TempDir.{new,drop},MockStorage.{read_torrent_bytes,write_torrent_bytes},blk,flush_file_inverted_span_is_noop,cache_trim_tie_rule_replace_and_bounds,cache_zero_bypass_set_limit_and_error_retention,block_pool_watermark_and_backpressure,file_ext_short_io_and_quota_fallback,block_cache_and_pool_telemetry_accuracy
+    disk_confine_io_tests.rs: cache_upgrades_modes_evicts_lru_and_closes_by_key,positioned_io_preallocation_and_capacity
+    disk_confine_tests.rs: TempDir.{new,new_in,create,path,lock,write,assert_no_staging,drop},strict_directory_walk_and_regular_file_links,settings_cases_one_and_two_seed_fresh_or_empty,settings_cases_three_and_four_restore_auth,settings_cases_five_and_six_sweep_or_fail_closed,settings_cases_seven_and_eight_ebusy_rewrite_pinned_inode,lock_contention_and_release
+    disk_relocate_rollback_tests.rs: TempRoots.{new,open,req,drop},rollback_failed_reverse_rename_never_overwrites_moved_destination_with_bak,same_fs_prepare_pair_error_rolls_back_and_o1_fds,relocate_truncates_255_byte_leaf_names_safely,read_journal_file_rejects_oversized_journal_before_reading,pad_files_zero_fill_reads_and_noop_writes
+    disk_relocate_tests.rs: relocate_same_fs_cache_flush_skips_and_strict_escape,cross_fs_relocate_journal_roundtrip_and_recovery,recovery_never_unlinks_destinations_or_reloc_named_files
+    inout.rs: read_at_all,write_at_all,check_range
+    lock.rs: ConfigLock.{try_clone,fd},acquire_config_lock,acquire_config_lock_with_timeout,sync_file,rewrite_pinned,recover_settings_backup,unique_temp_name,stage,write_state_atomic,write_state_sync_file,write_state_nosync,sync_file_and_dir,sync_files_and_dir,write_settings_atomic,write_settings_atomic_with_ebusy_sim,write_settings
+    lock_recover.rs: locked_dir,valid,is_staged_temp,sweep_stale_temps,sweep_legacy,sweep,private_mode,try_lock,recover_settings_backup,TempDir.{new,drop},write_state_sync_file_uses_unique_temp_and_preserves_existing_tmp,stage_generates_distinct_bounded_temp_names_for_long_files,ebusy_sim_cleans_up_unique_staged_temp_file,boot_recovery_sweeps_unique_staged_temps_in_config_and_resume
+    mod.rs: MoveJournal.file_name
+    open_files.rs: SharedFd.{as_file,as_fd},OpenFiles.{default,new,with_limit,with_limit_and_idle,prune,get_cached,get_cached_at,lookup,get_or_open,close_file,close_torrent,evict_idle,evict_idle_at,len,is_empty,close_all},options,open_file,discard_created
+    pool.rs: EngineError.from,is_backpressure,BlockPool.{default,new,with_limits,used_bytes,spare_bytes,at_watermark,at_ceiling,reserve_bytes,release_bytes,allocate,copy_owned,reclaim,recycle_buffer},BlockStorage.{read_torrent_bytes,write_torrent_bytes,close_torrent_files},is_pad_path,layout_paths_with_pads,TorrentDiskIo.{open_slice,read_torrent_bytes,write_torrent_bytes,close_torrent_files},einval
+    prealloc.rs: Preallocation.apply,extend_with_zeroes,disk_space,blocks_to_bytes,user_quota,quota_source
+    relocate.rs: relocate_torrent,relocate_files,relocate_cross_fs,run_cross_fs,place_and_verify,Placement.{stage,commit,undo}
+    relocate_fs.rs: TorrentError.from,MoveCtx.{from_req,root_err,err,errno,same_dir,prepare_pair},open_parent,stat_regular,prune_empty_dirs,split_rel_path,reloc_err,reloc_names,bounded_reloc_name,stash_existing,settle_backup
+    relocate_journal.rs: recover_journal,encode_journal,parse_journal,read_journal_file,check_journal_size,verify_destinations,roll_forward,sync_dst_parents,settle_journal,rollback_renames,write_journal,json_obj,json_obj_from,path_str,json_str
+    relocate_same_fs.rs: relocate_same_fs,finish_exdev,drop_backups,with_dst_parent,with_parent,TempDir.drop,exdev_syncs_prefix_before_tail_and_rolls_back_on_error
+    confined_fs/
+     stat.rs: ConfinedDir.stat_len
+     tests.rs: Temp.{new,drop},stat_len_reports_size_and_absence,stat_len_strict_rejects_symlink
+    open_files/
+     layout.rs: LayoutCache.{default,new,lookup,insert,invalidate,clear,len,is_empty},layout_cache_caps_entries_at_max
+     stats.rs: OpenFilesStats.fold,OpenFiles.{take_deltas,fold_deltas,open_count},deltas_drain_and_saturate
+     tests.rs: Temp.{new,drop},request,fd_count_stays_within_limit,idle_eviction_closes_unused_files,open_wires_idle_eviction,layout_cache_keyed_by_generation,read_only_open_does_not_truncate_overlong_file
+    prealloc/
+     tests.rs: Temp.{new,create,drop},all_zero,zero_fill_exactly_one_chunk,zero_fill_spans_chunks_and_resumes,preallocation_preserves_nonzero_prefix_sentinel,full_preallocation_256_kib
+    relocate/
+     tests.rs: Temp.{new,drop},journal_failure_before_unlinking_source_cleans_destination,journal_failure_at_verifying_cleans_destination,fail_phase_cleans_destination,entry,journal,cfg_count,failed_move_keeps_preexisting_destination_files,recovery_keeps_uncreated_destinations,same_fs_rename_and_copy_keep_unrelated_destination,leftover_backup_is_never_touched_by_a_retry
+   net/
+    bind.rs: BindAddresses.{effective_ipv4,parse,family_policy,addr,has_explicit_interface},tolerate_unsupported_family,invalid_address,SocketOptions.peer_udp,bind_udp,bind_tcp,connect_tcp,bind_udp_std,new_socket,require_reactor,io_error
+    bind_ip_tests.rs: loopback,explicit_bind_validation_fails_closed,listeners_keep_v6_only_and_never_fall_back_when_port_is_taken,relay_frames_preserve_both_wire_families_and_reject_invalid_headers,bounded_udp_channel_drops_overflow_without_waiting,Hooks.{packet,dht_packet,tracker_packet,utp_packet,issue_deferred_acks},mux_dispatches_local_datagrams_and_issues_utp_ack_after_receive,ip_cache_compat_uses_local_route_and_strict_refuses_probe,connect_tcp_binds_explicit_ip_and_rejects_unassignable_bind,connect_tcp_canonicalizes_mapped_ipv4_and_udp_mux_keeps_v6_only
+    dns.rs: canonical,check_socket_addr,filter_addresses,submit_lookup,resolve_cached,resolve_counted,lookup_store,resolve_counting,resolve
+    hardening_tests.rs: empty_env,blocked,bind_families_ipv4_only_ipv6_only_and_strict_v6_only,unsupported_family_is_tolerated_only_for_implicit_sockets_with_a_bound_peer,ssrf_rejects_reserved_ranges_and_classifies_private_ones,ip_cache_refuses_reserved_and_mapped_addresses,configured_proxy_literals_bypass_ssrf_but_targets_stay_checked,connect_any_falls_back_when_first_address_refuses,ssrf_blocks_nat64_6to4_and_ipv4_compat_embedded_targets
+    http_body.rs: declared_too_large,collect_response,append_body,append_capped,too_large,is_redirect,invalid_data
+    http_caps.rs: ResponseKind.{cap,body},caps_per_kind,append_respects_cap
+    http_client.rs: HttpClient.{with_family,allows_family,family_policy,require_addr_family,check_policy,get,get_kind,get_kind_counted,connect,direct_addresses,connect_via_proxy,tls}
+    http_client_counters_tests.rs: read_head,serve_proxy,policy,client,proxy_config,proxy_tunnel_counts_once_even_when_the_http_status_is_an_error,pooled_reuse_does_not_recount_the_proxy_connect,failed_proxy_handshake_counts_an_error,http_target_dns_counts_misses_and_errors
+    http_client_wire.rs: connect_any,build_request,exchange
+    http_cookies.rs: parse_cookies_txt,parse_cookie,parse_flag,cookie_header
+    http_fetch.rs: fetch,next_hop,prepare,fetch_kind,fetch_kind_keepalive,fetch_kind_lazy,fetch_kind_lazy_counted,fetch_kind_keepalive_lazy,fetch_inner,decode_body,redirect_url,invalid
+    http_fetch_tests.rs: client,options,read_request,policy,runtime,fetch_kind_enforces_the_kind_cap,webseed_fails_fast_on_http_200_with_small_body,outbound_requests_send_transmission_user_agent_and_accept,fetch_kind_keepalive_reuses_socket_follows_redirects_and_enforces_cap
+    http_pool.rs: drive,Live.{open,request,is_ready,reusable},PoolKey.of,KeepAlive.{fmt,idle_len,take_telemetry,take,store},HttpClient.{get_keepalive,pooled}
+    http_pool_tests.rs: TempDir.{new,drop},runtime,client,read_request,reply,tls_config_is_parsed_once_and_shared,dns_ttl_cache_serves_repeat_lookups_without_resolving,keepalive_reuses_one_socket_for_sequential_requests,responses_over_the_kind_cap_are_rejected_and_close_the_connection
+    http_tls_tests.rs: TempDir.{new,drop},runtime,empty_env,client,fixed_env,ca_bundle_loading_and_cpu_probe_fail_closed,ssl_cert_file_fallback_and_malformed_cert_survival,cookies_match_netscape_domain_path_secure_and_expiry,body_cap_accepts_exact_limit_and_rejects_one_more_byte,redirect_policy_checks_limits_and_literal_ipv6_before_dial,request_text,loopback_fetch_keeps_range_and_drops_credentials_on_redirect
+    ip_cache.rs: IpCache.{new,family_policy,source_addr,global_addr,set_global_addr,refresh_source,probe_source,query_url,begin_query,abort_pending,finish_query,require,state,state_mut},disabled,parse_global_response,global_unicast
+    mod.rs: IpFamily.{of,unspecified},FamilyPolicy.{allows,disabled,allows_addr,require}
+    net_privacy_tests.rs: empty_env,blocked,base_client,allowed_url_canonicalizes_ipv4_mapped_ipv6_literals,check_proxy_host_blocks_localhost_imds_and_non_canonical_ipv4,http_client_proxy_mode_blocks_restricted_hosts_before_dialing,http_client_with_family_enforces_v6_only_and_v4_only
+    net_ssrf_tests.rs: fixed,runtime,direct_dial_filter_and_pool_resolution_keep_enabled_families,address_policy_distinguishes_private_reserved_and_rpc_targets,redirects_keep_cap_and_credentials_policy_even_when_ip_checks_are_disabled,fetch_urls_require_supported_scheme_and_valid_authority,proxy_schemes_and_environment_are_fail_closed,socks5h_and_http_connect_use_the_target_hostname,rejected_proxy_handshake_returns_the_failure
+    proxy.rs: ProxyConfig.{from_settings,parse,scheme,host,port,connect_proxy,connect_and_handshake,handshake,handshake_tls},rejected,checked_host,destination,credentials,socks5h,http_connect,connect_status
+    proxy_socks.rs: socks5_connect,socks5_uses_ip_atyp_for_literals,socks5_canonicalizes_ipv4_mapped_ipv6_literals,socks5_uses_domain_atyp_for_names
+    ssrf.rs: v4,v6,AllowedUrl.{parse,as_url,literal_socket_addr,same_origin},valid_url_byte,valid_authority,SsrfPolicy.{new,check_target,check_proxy_host,check_redirect,check_redirect_target,origin_allowed,check_ip},host_matches,parse_aton_part,is_inet_aton_ipv4,sanitize_fetch_headers,blocked,invalid_url
+    telemetry.rs: SsrfBlockReason.{index,message,into_error,from_error},bump,NetCounters.{dns,pool,pool_stale,proxy,ssrf_block,ssrf_watch,vpn_rollback,vpn_setting_watch,take_telemetry,merge},from_error_round_trips_and_ignores_other_privacy_blocks,counters_take_and_reset
+    tls.rs: require_cpu_floor,supported_cpu,SharedTlsConfig.{from_env,shares_config_with,connect,load_via_pool},tls_cooldown_error,TlsCooldown.{default,is_active,is_active_at,arm,arm_at,clear},LazyTls.get_or_load,resolve_ca_bundle,load_roots,pem_error,invalid_data,TempCa.drop,tmp_ca,env_cert
+    udp_errors.rs: is_transient,unsupported_family,transient_errors_are_classified
+    udp_mux.rs: UdpTx.{channel,try_send,try_send_vec},classify,UdpMux.{dht_packet,tracker_packet,utp_packet,issue_deferred_acks},DualUdpSockets.{new,bind,start,local_addr,socket,send,receive,decode_inbound},should_log_transient,would_block_is_transient_but_silenced_in_debug_logs
+    udp_relay.rs: encode_relay_frame,decode_relay_frame
+   peer/
+    choke.rs: RechokeConfig.default,ChokeData.compare,ChokeScheduler.{new,optimistic_peer,optimistic_passes_remaining,on_peer_disconnected,schedule_soon,is_due,rechoke_uploads},choke_rate,peer,per_torrent_schedulers_are_independent
+    io.rs: QueuedWrite.advance,io_err,PeerIo.{new,framed,start,run,pump,command,commit_write},send_event,poll_progress,release_empty_utp_buf,cipher_bytes,partial_piece_writes_exclude_framing_once
+    io_tests.rs: make_framed_io,recv_read,read_allowance_saturates_to_zero_on_allowance_drop_and_short_read_eof,framed_io_recovers_after_tight_rate_limit_uncap_and_chunk_boundary,idle_utp_read_buf_stays_zero_until_bytes_arrive_and_releases_after_drain
+    io_transport.rs: framed_ready_len,poll_tcp_burst,PeerTransport.{tcp,utp,kind,tcp_stream_mut,tcp_stream,dial_tcp,close,poll_write_bytes,poll_drained,poll_read,poll_write,poll_flush,poll_shutdown},no_dial_target
+    io_utp.rs: Retry.{waiting,poll_result},UtpIo.{new,poll_drained,poll_read,poll_write,poll_write_bytes,poll_burst,poll_write_bytes_inner},PeerTransport.{is_utp,poll_read_burst}
+    mgr.rs: PeerManager.{new,total_connected,telemetry_mut,swarm,register_torrent,remove_torrent,set_torrent_state,reset_candidates,validate,add_candidate,accept_connection,disconnect,sync_need_peers,swarm_mut},io_err
+    mod.rs: PeerAddr.{new,socket_addr,family,require_family},WebseedSource.fetch_range,grant_bandwidth,grant_bandwidth_amount,account_io,bep40_priority,masked_crc,piece_bytes_are_not_debited_twice_from_the_raw_budget
+    pex.rs: pex_info,PexPeerState.{new,is_due,build_diff,encode_diff},decode_ut_pex,extract_pex_peers,extract_pex_peers_counted,blocklisted_peers_are_counted_not_returned
+    webseed.rs: WebseedTicket.fetch,Webseed.{new,from_url,available,try_start,finish,cancel,idle_due,url_for_file},HttpWebseedFetch.{fetch_range,fetch_range_keepalive,get_range_with},within_timeout,invalid
+    webseed_accounted.rs: HttpWebseedFetch.{fetch_block,fetch_block_accounted,fetch_block_accounted_keepalive,fetch_block_spans_keepalive,fetch_block_inner,fetch_block_with},read_http_req,make_file,pad_files_are_zero_filled_and_keepalive_reuses_socket
+    webseed_range.rs: matches_range
+    wishlist.rs: WishlistMediator.{client_has_block,client_has_piece,client_wants_piece,is_sequential_download,sequential_download_from_piece,count_piece_replication,block_span,piece_count,priority},requested_block_span,Candidate.{new,block_belongs,compare},Wishlist.{new,candidates,is_endgame,next,upkeep,on_got_have,on_sent_request,on_got_block,reset_block,on_piece_completed,on_got_bad_piece,on_refresh_policy,reset_blocks,adjust_replication,get_salt}
+    wishlist_tests.rs: v4,v4_net,v6,acc,MockMed.{client_has_block,client_has_piece,client_wants_piece,is_sequential_download,sequential_download_from_piece,count_piece_replication,block_span,piece_count,priority},peer_mgr_caps_and_duplicate_ip,peer_mgr_blocklist_v6_bep40_and_pacing,wishlist_rarest_endgame_window_and_empty_guard,choke_optimistic_50s_rotation_and_seed_choking,pex_caps_ipv6_drop_and_private_suppression
+    handshake/
+     bt.rs: BtHandshakeMachine.{new,for_known_torrent,feed,poll},build_bt_frame,drive_bt_handshake,HandshakeClock.{new,now}
+     handshake_bounds_tests.rs: resync_512_bounds_ub_101_102_and_dh_pool_recycle,utp_failed_timeout_only_and_reconnect_plans
+     handshake_mse_tests.rs: mse_four_step_rc4_and_key_directionality,encryption_modes_plaintext_ia_and_autodetect
+     handshake_tests.rs: peer,torrent,attempt,mse_owned,scan_until,rc4_pair,req1_secret,MockMediator.{with_torrent,lookup,lookup_obfuscated,allows_dht,set_utp_failed},plaintext_bt_flags_dht_validation_and_trailing_bytes,pending_64_cap_and_30s_manual_clock_timeout
+     mod.rs: HandshakeTorrent.obfuscated_hash,HandshakeMediator.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},advertised_flags,HandshakeAttempt.report_failure,PendingHandshake.run,HandshakeSlots.{begin,expire,len,is_empty}
+     mse.rs: DhKeyPair.generate,DhPool.{take,maybe_recycle_dh,len,is_empty},DhGuard.drop,run_initiator,run_responder,drive_mse_handshake,drive_mse_with_plain,is_timeout_error,plan_reconnect
+     mse_io.rs: MseIo.{new,read_more,send_raw,recv_bytes,recv_array,read_pub_and_pad,scan_resync,send_pub_and_pad,set_ciphers,apply_read,apply_write,disable_ciphers,finish_bt},MseCounts.{record_crypto,record_failure,record_retry,drain_telemetry},outcomes_and_fallbacks_accumulate_then_drain
+     mse/
+      index.rs: Req2Index.{insert,remove,insert_for,remove_for,lookup,len,is_empty},lookup_hits_without_scanning,insert_for_replaces_and_remove_for_clears_by_id
+    mgr/
+     counts.rs: PeerSourceCounts.{slot,record,count,values},StrikeMap.{strike,is_banned,len,is_empty},has_ip,addr_ok,validate_peer_addr
+     dial.rs: PeerManager.{strike_peer,record_dial_failure,record_dial_timeout,undo_dial_attempt,next_dial_candidates,next_dial_candidates_excluding,evict_unproductive_peer,has_connected_ip,prune_blocked}
+     telemetry.rs: PeerTelemetryDelta.{fmt,record_accept,record_dial,record_disconnect,note_block,note_downloaded,note_uploaded,note_upload_credit_capped,note_upload_block_served,note_requests_sent,note_requests_cancelled,note_request_timeouts,note_blocklist_hit,note_blocklist_hits,note_piece_hash,note_speed,absorb_pieces,drain_into},add,bump,PeerManager.drain_telemetry,source_index
+     telemetry_tests.rs: reason_count,sock,counters_accumulate_and_drain,manager_accepts_transport_gauges_and_reject_reasons,candidates_report_new_vs_known_and_blocklist_hits
+     tests.rs: sock,manager,zero_budget_returns_immediately,dial_cursor_rotates_and_backwards_clock_is_safe,troll_strikes_ban_and_evict_banned_first,source_counts_are_14_bytes,next_dial_candidates_caps_per_ip_and_spreads_across_seeders,undo_dial_attempt_restores_deferred_candidate_without_cooldown,torrent_limit_update_applies_to_existing_swarm,session_limit_change_keeps_overrides,evict_per_torrent_never_drops_other_swarm_peer,full_swarms_never_starve_new_swarms_past_pulse_cap,blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_window,non_timeout_dial_failures_keep_fast_retry_until_repeated_then_back_off
+    utp/
+     congestion.rs: Congestion.{new,window,rto,full,acknowledge,queue_delay,loss,timeout},MtuSearch.{new,floor,candidate,acknowledged,failed,tick}
+     conn.rs: Connection.{new,ack_wanted,rx_cap,buffered,rx_buffered,command,write,close}
+     conn_receive.rs: Connection.{on_packet,on_packet_bytes,on_packet_inner,on_ack,deliver,read_drained}
+     conn_send.rs: Connection.{issue_ack,pump,burst,tick,send_data,send_new,retransmit,send}
+     mod.rs: UtpTelemetry.merge,command_channel,UtpStream.{channel,id,recv,try_recv,try_write,read_drained,close,send},UtpMux.{tick,drain_events,utp_read_drained,next_tick_delay},should_warn_rng,next_tick_delay,jittered_tick_delay,jittered_tick_delay_limited,rng_fallback_warning_is_rate_limited_to_60s_window
+     mux.rs: Mux.{new,take_telemetry,set_enabled,tick_delay,connect,handle_packet,handle_packet_bytes,issue_deferred_acks,handle_command,buffered,rx_buffered,connection_count,valid,half_open_free,routes_free,insert,apply,report,tick_connection}
+     pkt.rs: PacketKind.try_from,Packet.{decode,encode,reset_for,acknowledges},udp_mtu,timestamp,invalid
+     reorder.rs: ReceiveQueue.{new,ack,bytes,window,ended,pending_len,insert,insert_bytes,mark_ended,discard_closing_data,sack,deliver,read_drained}
+     send_queue.rs: SendQueue.{new,bytes,in_flight,push,next_payload,remember,acknowledge}
+     utp_mux_reserve_tests.rs: stream_reserve_survives_full_global_inflight_limit,utp_tick_rng_error_falls_back_non_fatally,reorder_drops_zero_byte_data_caps_ooo_and_still_delivers_in_order,post_close_and_zero_byte_data_are_dropped_by_connection,simultaneous_close_with_inflight_data_completes_fin_without_timeout
+     utp_mux_tests.rs: Node.{new,stream,forward,command},mux_round_trip_window_recovery_and_fin,mux_reset_retries_timer_and_global_backpressure,incoming_syn_cap_and_ipv6_disabled,advertised_zero_window_reopens_only_after_application_drains,server_first_data_and_early_close_progress_on_state_ack,half_open_inbound_defers_connected_and_write_reserve_survives_full_limit
+     utp_telemetry_tests.rs: rto_resends_counted_live_and_after_close,merge_sums_every_counter,per_connection_state_holds_no_telemetry,remote_reset_is_not_a_malformed_close,duplicates_are_benign_but_overflow_is_a_drop,failed_udp_send_counts_nothing,inflight_bytes_tracks_live_and_transient_peak
+     utp_tests.rs: header,frame,packet_wire_header_mtu_and_variable_sack,reorder_sack_and_receive_window_follow_delivered_chunks,selective_ack_marks_loss_after_three_later_segments,ledbat_rtt_and_mtu_response_to_delay_and_loss,inbound_datagrams_can_exceed_local_outbound_mtu
+     mux/
+      helper.rs: ResetLimiter.allow,endpoint_valid
+      mux_trait.rs: handle_packet,handle_packet_bytes,handle_decoded,same_ip,Mux.{tick,drain_events,utp_read_drained}
+      tests.rs: Node.{new,stream,run_commands},addr,data,single_stream_throughput_is_not_capped_by_the_50ms_tick,pre_and_post_handshake_out_of_order_buffers_are_isolated_per_peer
+    wire/
+     delivery.rs: Delivery.allowed,check_piece_length,invalid
+     inbound.rs: Inbound.{new,is_upload_only,availability,set_piece_count,receive,receive_bytes,receive_buf,apply},FrameBuf.{take_tail,skip},BytesMut.{take_tail,skip},Bytes.{take_tail,skip},req,invalid,upload_only_from_have_all_and_flag,upload_only_via_ltep_handshake_receive
+     ltep_state.rs: ExtensionKind.allowed,PeerWire.{extension_handshake,encode_metadata,encode_pex,pop_metadata_request,receive_ltep,apply_handshake},stores_and_gates_remote_metadata_size
+     mod.rs: PeerWire.{new,set_private,remote_metadata_size,allows_dht,allows_metadata,allows_pex,keepalive_due},UploadCredit.{used,peer_used,available,try_reserve,release,release_peer},peer_io_event_channel,peer_io_channels
+     outbound.rs: Outbound.{new,stalled,is_empty,enqueue,enqueue_extension,enqueue_piece,enqueue_piece_frame,enqueue_piece_slice,enqueue_requests,discard_pending,enqueue_control,pop,has_room,push}
+     outbound_flush.rs: Outbound.flush_one
+     piece_counts.rs: PieceCounts.of,counts_duplicates_and_accepted_blocks,piece_io_carries_no_counter_storage
+     piece_geom.rs: request_location,copy_fragment,block_requests,invalid
+     piece_io.rs: PieceIo.{new,pending,is_pending,requests_for_block,track,on_remote_choke,cancel,cancel_unwanted,expire,receive,receive_counted,receive_cached,receive_cached_counted,receive_with,discard_block_into,clear}
+     piece_storage.rs: PieceStorage.read_request
+     queued.rs: PieceInput.{as_bytes,into_bytes},IntoPieceInput.into_piece_input,Bytes.into_piece_input,QueuedFrame.{len,credit_len}
+     rates.rs: RateWindow.{record,rate,bytes_per_sec,expire},rate_averages_over_window_and_expires,rate_resets_on_backward_clock_and_ignores_future_buckets
+     slow_peer_tests.rs: twelve_slow_peers_at_cap_do_not_block_control_frames_or_credit,framed_ready_len_coalesces_splits_oversized_and_resyncs,inbound_receive_bytes_zero_copy_piece_parity
+     wire_outbound_tests.rs: shared_upload_credit_limits_all_peers_and_flush_keeps_zero_copy_payloads
+     wire_piece_tests.rs: Memory.{read_torrent_bytes,write_torrent_bytes},missing,owns_the_frame_slice_through_pool_and_cache_roundtrip,splits_requests_at_piece_boundaries_handles_cancel_and_assembles_out_of_order,receive_cached_backpressure_clears_pending_request,receive_fragment_backpressure_clears_pending_request
+     wire_tests.rs: peer,frame,receive,validates_every_wire_id_and_length,keepalive_fragment_and_bitfield_state_are_preserved,private_dht_and_metadata_are_blocked_on_both_paths,ltep_remaps_outgoing_ids_and_bounds_pending_metadata_requests
+   seams/
+    env.rs: RngMode.{fill_bytes,next_u64},EnvMode.{var_os,var},load_local_zone
+    hooks.rs: HookInvocation.{new,environment},HookMode.{run,run_outcome,run_inner},wait_or_kill,wait_flagged,bin,outcome,script,spawn_failure_is_not_a_run,timeout_is_not_also_nonzero,nonzero_exit_is_not_a_timeout,outcome_flags_nonzero_exit_and_failed_spawn
+    mod.rs: fill_from_slot,os_fill_bytes,cached_urandom_fd,ClockMode.{now_millis,now_unix},millis,ManualClock.{new,now_millis,set_millis,advance},HookRecorder.{record,drain},DnsHandle.{new,cached,store,cache_len,pending,admit},DnsSlot.{permit,release}
+    privacy.rs: PrivacyProfile.{is_strict,allows_unbound_dht},StorageRoots.{new,with_config_dir,roots,validate},ValidatedRootPath.{as_path,root,into_path_buf,as_ref},escape,check_absolute,check_components,regular_unlinked
+    temp_root.rs: unique_temp_root
+    tests.rs: timed_out_script_is_killed_and_reaped,quick_script_exits_normally,hook_exec_reports_spawn_and_nonzero_failures,admit_rejects_when_queue_full,os_rng_reuses_single_urandom_fd,os_rng_drops_cached_handle_on_read_error,client_ltep_name_matches_transmission_version,storage_roots_rejects_parent_of_config_dir
+   session/
+    actor.rs: SessionActor.{new,next_deadline,run,on_completion,on_timer,accepts_handshake}
+    actor_boot.rs: spawn_actor,close_actor,Fixture.{new,seams,config,drop},v4,v6,boot_fails_closed_when_enabled_and_skips_oversized_when_disabled,reload_oversized_blocklist_fails_closed_and_preserves_snapshot,multi_file_streaming_merge_collapses_duplicates_and_enforces_cap
+    actor_commands.rs: SessionActor.{on_command,replace_blocklist,query_space,finish_ip_route},object,invalid,respond,busy,udp_announce,busy_maps_to_engine_handle_error_busy,blocklist_single_flight_and_remove_save_guard
+    actor_dht_state.rs: dht_cooldown_allows,prune_dht_due,sample_meta,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back,announce_dht_page_enforces_cooldown_and_skips_private
+    actor_dial.rs: SessionActor.{dial_peers,dial_tcp,dial_tcp_with_plain,dial_proxy,finish_dial}
+    actor_dial_pieces.rs: wanted_pieces,wants_more,WantPlan.is_endgame,build_plan,note_block,clear_partial,with_plan,want_plan_tracks_wanted_completed_in_o1_and_rebuilds_on_drift
+    actor_dial_prime.rs: build_ltep_handshake,SessionActor.prime_peer,ltep_handshake_advertises_client_ltep_name,inbound_suppresses_duplicate_have_all_and_have_none,apply_wire_choke_wires_on_remote_choke_for_non_fext_only
+    actor_dial_refill.rs: is_endgame,pick_requests,SessionActor.{refill_peer,refill_stalled_torrent_peers}
+    actor_dial_refill_tests.rs: dnd_entry,allow_dup_gates_on_dnd_endgame_and_full_pipeline,completed_unchecked_pieces_are_skipped_by_select_uniform,tick_peers_and_keepalive_refill_idle_unchoked_peer
+    actor_dial_select.rs: eligible,piece_blocks_done,is_partial,select_pieces,select_uniform,sequential,high_priority_and_partial_pieces_past_4096_are_not_starved
+    actor_discovery.rs: SessionActor.{maintenance,dispatch_tracker,udp_tracker,udp_options,start_udp_tracker,tracker_udp_result,tracker_announced,tracker_scraped,finish_ip}
+    actor_discovery_job.rs: Dispatched.{pending,latency_ms},TrackerJob.{url,mark_sent},latency_exists_only_after_dispatch
+    actor_discovery_seed.rs: SessionActor.{enforce_seed_limits,sync_default_trackers},effective_trackers,step_proxy,proxy_dial_preserves_retry_plain_and_honors_encryption_required,rollback_failure_schedules_rebind_retry_and_recovers_when_port_freed
+    actor_disk_queue.rs: SessionActor.{submit_mutation,submit_queued,run_mutation,unfenced,selected,drain_deferred_mutations,drain_mutations_after_completion,finish_save_then_drain,expire_deferred_mutations,resume_held_work}
+    actor_disk_queue_tests.rs: args,location,rename,send,pending,handle_error,answer,disk_mutations_wait_for_an_internal_torrent_job_instead_of_failing_busy,a_later_mutation_of_a_fenced_torrent_queues_behind_the_earlier_one,a_moving_torrent_queues_mutations_until_the_move_finishes,a_queued_set_location_expires_busy_and_closing_answers_closed,set_location_and_rename_do_not_wait_for_a_save
+    actor_fetch.rs: Operation.reject,SessionActor.{add_from_url,update_blocklist,port_test,http,fail_webseed,cancel_webseed,defer_tracker,note_webseed_backoff_if,note_webseed_backoff,apply_http_result}
+    actor_fetch_job.rs: FetchJob.{run_op,run_op_tls,run_op_lazy}
+    actor_fetch_pump.rs: Operation.category,HttpInFlight.{slot,has_room,enter,leave},SessionActor.{take_http_work,pump_http,spawn_http,next_webseed_work,finish_http}
+    actor_fetch_tests.rs: real_ssrf_errors,ssrf_total,real_ssrf_errors_count_exactly_once_per_http_result,non_ssrf_privacy_blocks_are_not_counted,due_announce,tracker_counts,preflight_failure_counts_an_error_but_never_a_latency_bucket,dispatched_failure_records_latency_and_shutdown_abort_records_nothing,stopped_announce_prep_does_not_count_pending_jobs_as_errors,spawn_http_reserve_failure_is_an_unsent_error_without_latency,cancelled_sent_tracker_request_is_aborted_not_an_error,announce_records_the_peer_count_of_the_response
+    actor_fetch_tls.rs: job_requires_tls,check_tls_state,apply_lazy_tls,SessionActor.{tls_state,record_lazy_tls},read_req,reply_http,lazy_with,run_lazy,make_job,http_to_https_redirect_loads_tls_off_reactor_via_fifo,overlapping_redirects_see_live_tls_cooldown_and_expiry
+    actor_layout.rs: SessionActor.{sync_swarm_state,bump_layout_gen,ensure_layout_gen,clear_layout_state,prepare_layout,apply_event_effects,pump_layouts,finish_layout,check_layout_data}
+    actor_layout_tests.rs: sample_meta,add_tor,run_layout,agy02a_and_note1_cleanup,check_layout_data_respects_cached_blocks_and_stops_when_unbacked,start_verify_arms_flush_for_subpiece_cached_blocks,state_aware_probe_order_and_paused_verify_stays_untouched
+    actor_local.rs: LocalDiscovery.{reserve_layout,portmap_busy,cancel_portmap,reset_portmap,remove_lpd_due,retain_lpd_due,reset_lpd},SessionActor.{pulse_local,pulse_lpd,announce_lpd_torrents,unmap_stale_portmap,finish_local,lpd_peers,wire_options},shutdown_peers,discover_ip_routes
+    actor_local_dht.rs: SessionActor.{announce_dht,announce_dht_page},drive_paused,accept_connect,finish_proxy,proxy_handshake_timeout_preserves_retry_plan_but_tunnel_timeout_does_not
+    actor_metadata.rs: SessionActor.{try_stage_metadata,finish_metadata,send_metadata_msg},finalize,current_metadata,completion_is_current_unless_deleting_or_mismatched_generation
+    actor_metadata_fail.rs: SessionActor.{peer_metadata_size,seed_metadata_from_peer,prune_stalled_metadata,request_metadata,restart_metadata,on_metadata_install_error,disconnect_metadata_size,note_metadata_failure,fail_metadata_torrent},on_installed
+    actor_metadata_retry.rs: SessionActor.{retry_completed_metadata,submit_metadata,tick_metadata_requests,insert_metadata_download},peer_meta_size,majority_metadata_size,strict_majority_metadata_size,majority_vote_picks_plurality_and_breaks_ties_deterministically,strict_majority_requires_over_half_of_connected_votes
+    actor_mutation.rs: SessionActor.{add,dispatch_add,complete_add,with_torrents,with_context,with_ctx_unit,set_location,set_location_from,finish_relocation,rename_path,torrent_disk,cancel_torrent_disk,finish_torrent_disk,start_loaded_add,finish_add}
+    actor_network.rs: global_limit,Network.{start,reap},SessionActor.register_torrents,make_peer_id
+    actor_network_ingress.rs: SessionActor.{on_udp,on_udp_batch,on_dht},take_udp_batch,batch_is_fifo_bounded_and_stops_before_consuming_after_close,tls_error_backs_off_webseed_breaks_pump_and_tracks_blocklist_metrics
+    actor_peer.rs: SessionActor.{admission_blocked,on_tcp,on_utp_events,schedule_handshake,on_handshake}
+    actor_peer_catalog.rs: TorrentCatalog.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},torrent_changed,HandshakeContext.run_planned,SessionActor.{encryption_mode,handshake_context,drain_handshake_retries,on_utp_command,find_utp_peer,now_utp,disconnect,disconnect_with}
+    actor_peer_pre.rs: PreHandshake.fmt,PostTcpDial.fmt,error_kind,pre_handshake,pre_handshake_tcp_dial,post_tcp_dial,is_pre_handshake,tcp_dial_outcome,drive_scheduled_handshake,dial_errors_are_tagged_and_handshake_errors_are_not
+    actor_peer_retry_tests.rs: ctx,tcp_pair,att,run_drop,pair_run,plan_reconnect_retries_only_preferred_mse_to_plain,dial_errors_are_not_mse_failures_but_handshake_errors_are,rejected_retries_are_not_counted_as_fallbacks
+    actor_persist.rs: SessionActor.{save_state,snapshot_state,in_flight,finish_save,clear_written_dirty,settle_jobs,shutdown,retry_completion_moves}
+    actor_publish.rs: SessionActor.{touch_view,publish}
+    actor_rebind.rs: kernel_udp,busy_dns,discovery_policy,SessionActor.{apply_settings,apply_discovery_toggles},apply_key,apply_settings_recovers_missing_port_prunes_blocklist_and_propagates_v6_only
+    actor_rebind_bind.rs: str_setting,ip_clash,unmap_portmap,SessionActor.{start_rebind,disconnect_all,rebind_network,schedule_rebind_retry,rollback_network,maybe_retry_rebind,finish_dht_stop,teardown_old_net,install_network,drop_sockets,parse_binding,same_listener_binding}
+    actor_rebind_bind_tests.rs: port_change,apply_settings_clears_rebind_retry_and_stale_portmap_unmaps,arm_dht,dht_folded,disable_dht,final_dht_snapshot_is_folded_on_drop_rebind_and_disable,delayed_dht_exit_past_100ms_and_edge_cases_fold_deterministically,rebind_drop_clears_dht_gauge_and_preserve_counts_only_transitions,vpn_netns_dht_follows_the_setting_and_the_proxy_block
+    actor_reload.rs: SessionActor.{reload,finish_blocklist,group_set,commit_piece,refresh_global_ip}
+    actor_reload_pin.rs: RemovedLog.{prune,since,push},DialState.new,ReloadPin.{from_boot,live_rpc_port,allow_private_fetch,allow_any_fetch_target,allowed_redirect_origins,matches_boot,defer,take_deferred,defer_mutation,take_deferred_mutations},SessionActor.drain_deferred_reload,drain_actor,boot_security_pin_rejects_loosening_and_pins_live_rpc_port,reload_defers_while_saving_and_runs_latest_when_save_finishes
+    actor_remove_fence_tests.rs: queue_remove,queued_mutation_fences_new_wire_disk_jobs,queued_remove_expires_busy_after_ten_seconds,save_completion_runs_queued_removes_before_a_deferred_reload,fence_blocks_moves_and_a_backward_clock_step_expires
+    actor_remove_tests.rs: add_seeding,remove_args,remove_waits_for_an_internal_torrent_job_instead_of_failing_busy,is_closed,a_remove_drained_while_still_blocked_is_queued_again,invalid_ids_are_answered_at_once_and_never_queued,closing_answers_queued_removes_with_closed
+    actor_restore.rs: SessionActor.activate_restored,prepare_done_hook
+    actor_restore_tests.rs: Tmp.drop,tmp,mk_cfg,mk_torrent,full_resume,boot_one,load_leg,legacy_setup,f09_unmounted_volume_and_rolled_forward_move,corrupt_canonical_torrent_is_replaced_by_legacy_migration,valid_canonical_and_transposed_torrents_never_lose_metadata
+    actor_seed_cooldown.rs: SessionActor.{record_dial_err,drain_failed_dials,next_dial_candidates},queued_retry_plain_is_dropped_under_encryption_required
+    actor_settings.rs: SessionActor.{session_view,prepare_settings,finish_settings,prepare_stopped,ssrf_policy,fetch_job},StoppedAnnouncements.{run,send_udp},job_needs_tls,handshake_attempt
+    actor_stop_announce.rs: torrent_sync_backoff,SessionActor.{announce_stopped,reannounce_survivors,announce_event,flush_due_announces,dispatch_upkeep,flush_pending_torrent_syncs,bump_sync_backoff,apply_torrent_sync_report,finish_torrent_sync,sync_duplicate_add,finish_duplicate_sync,finish_move_defer,verify_installed},torrent_sync_backoff_steps_and_caps,agy01_reset_lpd_clears_lpd_due
+    actor_stop_flush_tests.rs: flush_in_flight,add_ctor,recv_one,deliver_flush,ids,control_ops_during_wire_flush_succeed,stop_during_flush_keeps_data_intact,other_controls_during_flush,partial_download_flush_and_shutdown_restarts_running
+    actor_stop_move_tests.rs: pump_all,verify_queue_drains_cached_blocks_for_second_verify,complete_move_ordering,layout_survives_torrent_set_and_invalidation_during_wire_disk_job
+    actor_telemetry.rs: TelemetryAux.new,ms_since,SessionActor.{tel,record_hook_outcome,note_vpn_rollback,is_ip_blocked,submit_done_seeding_hook,submit_added_hook,submit_torrent_dir_hook,run_hook_event,note_tick_lag,count_fault,set_pool_throttled,schedule_proc_sample,finish_proc_sample,record_reactor_busy_us,record_reactor_busy,finish_closing_verify,meta_snapshot,telemetry_json}
+    actor_telemetry_counter_tests.rs: json_field,faults,running_entry,wire_disk_and_read_faults_count_exactly_once,open_file_counters_stay_monotonic_across_worker_lifecycle,proc_sampling_coalesces_and_json_does_not_block,throttle_edges_count_without_timer_and_export_does_not_double_count,running_partial_seed_counts_as_seeding,added_hooks_past_64_all_reach_telemetry_and_full_queue_skips
+    actor_telemetry_meta_tests.rs: u64_at,boot_unix_s_and_uptime_stay_monotonic_across_stats_clear,meta_cfg_knobs_and_encryption_modes_reflect_settings,block_cache_and_pool_metrics_stay_monotonic_across_resize_and_replace,reactor_busy_ms_accumulates_sub_millisecond_work_and_48h_rings_export,actor_run_loop_records_select_arm_reactor_busy_microseconds,poll_timed_excludes_suspended_await_time_from_reactor_busy
+    actor_telemetry_swarm_tests.rs: req,register_uploads,attach_utp_peer,upload_queue_peak_credit_cap_blocks_served_unchoked_and_orphan_cleanup,block_request_pipeline_tracks_sent_cancelled_timed_out_and_snubs
+    actor_telemetry_sync.rs: add,add1,fold_file_deltas,fold_files,fold_dht_snapshot,fold_dht,drain_net,SessionActor.{sample_speed_peaks,drain_subsystems,sync_disk_stats,note_checkout,note_checkin,count_verify_bytes,fold_verify_files,other_open_files,release_paused_verify,torrent_counts}
+    actor_telemetry_tests.rs: field,agy08_idle_peer_info_timer_prunes_removed_log,live_actor_path_reports_nonzero_counters,telemetry_json_command_drains_all_six_engine_sections,fold_dht_accumulates_across_rebind_and_clears_node_gauge,failed_proc_sample_keeps_last_good_sample
+    actor_telemetry_transport_tests.rs: shutdown_actor,transport_gauges_and_utp_inflight_survive_rebind,tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count,all_eight_disconnect_reasons_count_once_without_cascade_double_counting
+    actor_transfer.rs: SessionActor.{stage_pieces,sync_closed_layout_gens,rearm_disk_flush,flush_wire_disk_if_needed,finish_webseed,finish_completion_move}
+    actor_transfer_done.rs: SessionActor.{wire_pool_ceiling,finish_wire_disk,commit_pieces,prepare_complete_move,recheck_after_commit,fail_wire_disk,refill_idle_peers}
+    actor_upload.rs: SessionActor.{pump_uploads,drain_upload_batch,invalidate_layout,record_move_fault,start_completion_move},run_upload_batch,read_item,io_other,clone_root_error
+    actor_upload_batch.rs: reset_upload_worker,SessionActor.finish_upload_batch,failed_batch_counts_one_read_fault_and_disconnects_every_peer,async_move_failure_counts_one_write_fault
+    actor_upload_done.rs: SessionActor.{reject_upload_request,read_upload,finish_upload,finish_upload_counted},read_msg,expect_reject,req_at,not_found_global_cap_per_peer_cap_and_choke_emit_fext_reject
+    actor_verify.rs: SessionActor.{serve_metadata,finish_serve_metadata,finish_verify,promote_queued},bind_any_v4,change,c14_03_same_port_rebind_succeeds_and_failed_rebind_rolls_back
+    actor_verify_post.rs: SessionActor.{previous_completeness,recheck_after_verify,cancel_paused_verify,create_empty_files_on_done},verified_completeness,will_be_complete,create_empty_files,Tmp.drop,make_actor,attach_fext_seed_peer
+    actor_verify_refresh.rs: SessionActor.{refresh_verified_paths,finish_verified_paths,stranded_move_dest},run_verified_paths,apply_verified_mtimes
+    actor_verify_start.rs: SessionActor.{dispatch_verify,start_verify,preserved_unmounted_hash,fail_torrent_io,stop_faulted_torrent},step_verify_work
+    actor_verify_start_tests.rs: add_tor,layout_spec_error_faults_head_and_starts_next_verify,drain,verify_passes_pad_pieces_when_no_physical_files_exist,verify_counts,multi_piece_verify_counts_one_generation_and_exact_bytes,missing_files_hash_zero_bytes_and_errored_verify_is_not_completed,work_with_miss,superseded_verify_completion_folds_open_file_deltas,mismatched_paused_verify_folds_deltas_before_drop,running_verify_slot_counts_in_open_files_now_and_peak
+    actor_view.rs: IdMatch.next,SessionActor.{torrent_get,session_stats,rate,announce_request},f19_tracker_key_partial_seed_left_and_f02_magnet_defaults
+    actor_view_metrics.rs: Lazy.{from_fields,needs_rates,needs_swarm,needs_scratch},SessionActor.{fill_lazy_metrics,eta_for}
+    actor_view_row.rs: missing_bytes,SessionActor.{project_rows,torrent_view},pm_setup,disable_forwarding,fill_work,serve_natpmp_unmap,close_after_disabling_forwarding_unmaps_inflight_gateway_lease,stale_portmap_unmap_succeeds_when_work_channel_full_without_dropping_jobs
+    actor_view_runtime_tests.rs: runtime_fields_are_wired_for_idle_torrent,completion_save_resume_persists_resume_file,finish_layout_err_stops_torrent_and_queues_stopped_announce,default_trackers_overlay_skips_private_and_magnets,verify_cursor_fails_only_pieces_spanning_missing_wanted_empty_file,partial_seed_dnd_ratio_limit_and_wire_worker_root_autocreate
+    actor_view_scratch.rs: SessionActor.{has_sending_peer,fill_scratch,fill_peer_views,apply_scratch,fill_piece_availability,desired_for},announce_attempt,tracker_state,peer_flags
+    actor_view_tests.rs: Dir.drop,meta,actor,add,req,chunk,chunk_mode_pages_at_most_32_and_limits_removed_to_first_page,missing_bytes_handles_partial_complete_and_short_last_block,rate_uses_monotonic_clock_not_wall_clock,set_files_unwanted_updates_dnd_mask_and_emits_changed
+    actor_view_tracker.rs: SessionActor.{begin_udp_addresses,tracker_failed,tracker_failed_privacy,tracker_failed_udp,tracker_failed_with_message,tracker_aborted,tracker_failed_kind,tracker_http_result},tracker_error_kind_classifies_all_failure_categories,timeout_sets_last_announce_timed_out_and_unregistered_stops_retry
+    actor_view_tracker_kind.rs: TrackerErrorKind.{classify,as_str}
+    actor_wire.rs: SessionActor.{apply_wire_event,on_peer_batch,on_peer_event},port_result,compact_addr
+    actor_wire_choke.rs: SessionActor.{tick_peers_now,tick_peers,sync_peer_dnd,sync_peer_interest,evict_for_inbound,evict_for_torrent_inbound,strike_peer,strike_ip,prune_utp_orphans,retry_utp_tcp,pulse_peer_bandwidth,magnet_duplicate}
+    actor_wire_rechoke.rs: rechoke_cfg,SessionActor.rechoke,dec_peer_count,Work.{sub_upload_inflight,peer_upload_queued,push_upload_back,push_upload_front,pop_upload,remove_upload_req,clear_peer_upload_queue},seed_rig,stop_rig,on_peer_batch_preserves_33rd_event_and_upload_credit,upload_queue_counter_tracks_all_mutations_in_o1
+    actor_work.rs: Work.{new,clear_peer_uploads,record_piece_peer,take_piece_blame,clear_piece_blame,release_torrent,close_torrent_files,slot_taken,cancel_verify,prune_idle,refresh_free_space,spawn,reserve_handle,spawn_reserved,disk,admit,reserve},guard,download_free_space
+    actor_work_verify.rs: VerifySlot.progress,VerifyWork.progress
+    cmd_torrent.rs: TorrentReply.{with_error,changed},free_space,TorrentCommands.action,select_ids_for_args,select_ids,parse_ids,parse_id,rpc_id,command_error,invalid,validate_storage,read_metainfo_path,object
+    cmd_torrent_add.rs: PreparedAdd.{hash,persist},TorrentCommands.{prepare_loaded_add,commit_add},add_reply
+    cmd_torrent_add_split.rs: split_v1,opt_priority,opt_flag,merge_trackers,PreparedAdd.{stored_name,rollback_target,rollback_unlink},write_state_nosync_persists_valid_torrent_and_reloads,sync_files_and_dir_partial_failure_does_not_block_valid_files_or_dir_sync,merge_trackers_skips_default_trackers_for_magnets_and_private_torrents,f09_f10_f13_f02_paused_legacy_journal_and_magnet_boot
+    cmd_torrent_location.rs: TorrentCommands.{prepare_location,prepare_rename},clear_progress,restore_removed_entry,Tmp.drop,f11_verify_idle_location_drain_remove_and_move_verify_resume
+    cmd_torrent_move.rs: TorrentCommands.{prepare_move,prepare_move_from,mark_move_started,cancel_move,restore_previous_move_states,finish_move},location,MoveTicket.error
+    cmd_torrent_move_job.rs: MoveJob.run,MoveWork.{relocate,relocate_once,existing_paths,flush_blocks,has_any_file,find_source},open_or_create_dir,open_dir,stamp_written_files
+    cmd_torrent_set.rs: TorrentCommands.{prepare_tracker_set,set},wanted_pieces_mask,wanted_pieces_mask_for,dnd_equal,set_bandwidth,test_discovery
+    cmd_torrent_set_validate.rs: parse_group,file_count,check_piece,defaults,LimitEdits.{parse,apply},limit_mode,Tmp.drop,add_one,f21_prevalidate_dnd_skip_relocating_skip_and_verify_on_start
+    cmd_torrent_source.rs: prepare_add,number,labels,FileOptions.{parse,apply},write_coalesced
+    cmd_torrent_storage.rs: seed_limit_args,allow_manual_ratio_restart,busy,plain_plan,TorrentCommands.{lift_ratio_limits,ensure_not_busy,ensure_not_relocating,filter_action_targets,prepare_remove},fail_deleted_entry
+    cmd_torrent_storage_job.rs: RemovalWork.run,snapshot,rename_data,flush_blocks,file_paths,delete_files,prune_parents,legacy_file,unlink_if_exists,validate_entry_locations
+    cmd_torrent_trackers.rs: TrackerEdits.{parse,apply},tracker_id,tracker_url,TrackerWrite.{prepare,persist,apply}
+    cmd_torrent_trackers_splice.rs: skip_value,key_text,string,tracker_entries,splice_tracker_list,Tmp.drop,tracker_list_replace_preserves_default_trackers_for_public_only
+    cmd_torrent_wire_job.rs: DiskWorker.{new,close_torrent,open_count,files_mut,has_layout,fd_epoch,set_fd_epoch,sync_fd_epoch,prune_idle},CompleteMove.run,WireDiskJob.{run_batch,run},worker_root
+    cmd_torrent_wire_job_tests.rs: TempDir.drop,test_complete_move_part_files,sync_fd_epoch_and_close_torrent_clear_cached_hashes,bep47_pad_files_write_and_verify_without_touching_disk,verify_completion_move_replaces_stale_download_dir_file
+    init.rs: ConfigDirs.open,StartupState.load,load_blocklist,load_blocklist_capped,load_blocklist_with,names,read_optional,read_optional_path
+    init_aux.rs: StartupTelemetry.{entered,cleared,skipped,take_preserve},StartupState.{enter_preserve_resume,data_found_clears_preserve,clear_preserve_resume},save_bandwidth_groups,counters_count_only_real_transitions
+    init_hash.rs: hash_piece,flush_read
+    init_layout.rs: resolve_layout,open_layout_checked,resolve_with_root,open_secondary_root,missing_paths,finish_resolved,is_fatal,is_fatal_torrent,fatal_error,find_file_stamp,probe_paths,is_plain_dir
+    init_layout_root.rs: open_optional_root,open_or_create_root,open_existing_ancestor,Dir.drop,temp_root,make_entry,raw_prealloc,layout_preallocation_flows_from_settings_into_resolved_layout,incomplete_dir_is_probed_before_download_dir,missing_root_is_readonly_for_verify_and_autocreated_for_resolve,load_blocklist_preserves_v4_and_v6_ranges
+    init_resume.rs: load_resume,safe_legacy_resume,is_legacy_ignorable,clear_range,invalidate_stale_files,unlink_sync,parse_stored,torrent_file_rank,is_migratable_legacy,max_resume_cap_and_legacy_name_filter
+    init_stat.rs: RootCache.probe_root,classify,probe_dir,probe_file
+    init_torrents.rs: StartupState.{load_torrents,load_one,stop_preserved,load_torrent_file},recover_moves,inspect_canonical,torrent_error
+    io_faults.rs: IoFault.{index,label},record_io_fault
+    layout_queue.rs: LayoutQueue.{new,enqueue,pop_ready,complete,remove,is_empty},layout_matches_spec,unchecked_complete_pieces,layout_matches_spec_and_unchecked_complete_detection
+    listeners.rs: start_bound_udp,start_udp,dht_event_channel,Ingress.{packet,dht_packet,tracker_packet,utp_packet,issue_deferred_acks},prepare_snapshot,digest,resume_digest,apply_utp_command,close_conn,would_block_maps_to_fail_instead_of_silently_dropping_bytes
+    listeners_bind.rs: TcpPeerListeners.{bind,local_addr,start,accept},bind_pair,accept_on,err,tcp_bind_tolerates_implicit_unsupported_family_and_rejects_explicit
+    listeners_mask.rs: masked_resume
+    listeners_pending.rs: SlotGuard.drop,PendingHandshakes.{default,is_full,is_full_for,can_accept_peer,can_start_outbound,has_outbound,take_failed,take_retries,push_retry,take_closed_utp,try_start_peer,try_start_outbound,try_start_outbound_planned,start,drain_released,join_next,shutdown}
+    mediators.rs: DiscoveryMediator.{udp_packet,dht_peers,lpd_peers,upkeep,tracker_peers,blocklist_download_url,fetch_global_ip},reload_blocklist,run_webseed_batch,run_webseed_batch_lazy,run_webseed_batch_inner,invalid_ws,decode_webseed_batch
+    mediators_blocklist_tests.rs: mediator,blocklist,hits,utp_datagrams_from_blocked_sources_count_once_each,dht_peers_count_only_blocklisted_addresses,tracker_peers_count_blocklisted_and_ignore_other_rejects,lpd_announcements_from_blocked_sources_count
+    mediators_webseed_types.rs: WebseedTask.requested_bytes,serve_block,run_webseed_batch_reuses_keepalive_and_skips_pad_files,serve_range,next_task_clones_only_overlapping_file_spans_for_200_file_torrent
+    mod.rs: EngineHandleError.from_engine_error,EngineError.from,EngineHandle.{channel,call,torrent_get,telemetry_json},Engine.{start,config_lock,handle,log_ring,events,died,close,close_without_saving}
+    on_io.rs: on_disk_complete,on_verify_result,finish_io,finish_move,invalid,stat_stamp,finish_checked_files,layout_spec,layout_spec_with
+    on_io_completion.rs: on_block_received,piece_ready,on_piece_failed,on_piece_completed,submit_hook_outcome,MetadataServeDone.into_msg,can_serve_metadata,prepare_metadata_serve,read_metadata_piece,transport_prefs,transport_prefs_respects_tcp_enabled
+    on_peer.rs: effective_peer_limit,PeerBook.{attach,disconnect,disconnect_with,on_event},private
+    on_peer_outbound.rs: PeerBook.{queue,queue_extension,queue_metadata,queue_upload,flush,broadcast_have,send_pex,request_downloads,cancel_download_block,reject}
+    on_peer_tick.rs: PeerBook.{get,torrent_peers,active_torrents,mailbox,take_pex_peers,upload_credit_available,peer_upload_backlog,unchoked_count,stamp_connected,rates,set_choke,reject_upload,seed_to_seed_peers,idle_scores,tick,sync_dnd,sync_interest,swarm_stats},interest_msg,cancel_msg,record_source
+    on_peer_tick_tests.rs: ctrl,setup,seed_to_seed_requires_local_done_and_upload_only,choke_dnd_stats_and_active_torrents,drive_mse_with_plain_refuses_plaintext_under_encryption_required
+    on_peer_wire.rs: is_private,PeerBook.{apply_wire,apply_wire_with_endgame},wanted_block_counts,is_endgame
+    on_peer_wire_pex.rs: PeerBook.broadcast_pex
+    on_peer_wire_tests.rs: add_peer,make_entry,dnd_endgame_cancels_and_empty_pex_diff_preserves_last_sent,request_downloads_keeps_tracking_when_mailbox_backpressures,completed_block_piece_clears_pending_request
+    peer_sockets.rs: PeerBindPlan.{bind,bind_on},retry_ephemeral,addr_in_use
+    peer_sockets_tests.rs: plan,in_use,a_set_whose_udp_port_is_taken_fails_with_addr_in_use,port_zero_moves_past_a_taken_udp_port_to_a_matching_set,retry_stops_after_the_cap_and_only_for_ephemeral_addr_in_use
+    peer_strikes.rs: PeerStrikes.{record_strike,drain_telemetry,is_banned,prune},ip,caps_entries_evicting_oldest,prune_is_rate_gated,strikes_and_bans_drain
+    scripts.rs: ScriptEvent.keys,prepare_hook_job,submit_hook,torrent_env,PieceCheck.{new,run}
+    scripts_cache.rs: HashPrefixCache.{new,remove,insert,get_mut,drop_torrent,clear},absorb_piece_hashes,MemStore.{read_torrent_bytes,write_torrent_bytes},sha1_of,interior_overlapping_rewrite_invalidates_cached_prefix_and_recomputes_true_sha1
+    session_commands_tests.rs: reactor_dispatches_engine_commands_and_hands_back_the_config_lock,acquire_config_lock_with_zero_wait,action_deduplicates_ids_and_honors_queue_order
+    session_core_tests.rs: Fixture.{new,config,drop},corrupt_settings_fail_closed_even_with_valid_backup,cookie_state_is_loaded_only_in_upstream_compat,settings_reject_mixed_batches_and_save_both_wire_styles,timers_coalesce_during_delays_and_redraw_utp_jitter,pending_handshake_limit_and_timeout_recover_capacity,strict_mediator_blocks_blocklist_download_and_global_ip,tcp_listeners_fail_closed_on_occupied_port,slow_peer_saturating_mailbox_is_disconnected_without_awaiting
+    session_lifecycle_tests.rs: engine_close_returns_the_lock_after_saving,assert_lock_held,stalled_process_workers_leave_queued_work_undispatched_until_runtime_shutdown,strict_hook_checks_root_before_recording_allowlisted_environment,stale_verify_cannot_complete_a_piece_and_live_completion_replaces_part
+    session_peer_tests.rs: late_peer_events_are_ignored_during_stop_and_relocation,TestMux.{pair,forward,stream,recv_kind},actor_releases_utp_window_and_closes_when_peer_mailbox_is_full,peer_book_full_mailbox_closes_utp_and_stopped_rejects_wire,runtime_added_torrent_uses_session_peer_limit_default,sync_interest_restores_interested_after_pre_bitfield_dnd_sync,pending_handshakes_blocks_concurrent_redial_of_blackholed_target
+    session_privacy_tests.rs: strict_torrent_commands_validate_storage_before_source_io,save_state_decouples_metainfo_sync_error_from_resume_queue_and_stats,close_session_reports_dht_saved_when_routing_table_ready,inspect_canonical_fails_closed_on_nofollow_and_stat_errors
+    session_tests.rs: Fixture.{new,config,seams,torrent_path,drop},obj,path_value,session_handle_rejects_the_sixty_fifth_pending_command,reload_replaces_local_blocklists_in_both_privacy_profiles,discovery_toggles_do_not_rebind_live_port,enabling_blocklist_on_oversized_reload_keeps_it_disabled
+    settings.rs: prepare,has_network_changes,peer_limit_per_torrent,upload_slots_per_torrent,normalize,save_style,save,apply,merge_default_trackers,sync_alt_speeds,queue_config,alt_settings,speed_limits,flag,number,count
+    settings_tests.rs: Fixture.{new,config,seams,drop},obj,str_array,path_value,utp_enabled_patch_syncs_preferred_transports,download_and_incomplete_dirs_require_absolute_non_empty_paths,merge_default_trackers_handles_delimiters_and_private_torrents,apply_uses_set_active_when_only_alt_speed_enabled_changes
+    settings_validate.rs: validate,invalid
+    shutdown.rs: ShutdownIo.default,close_session,close_session_with_dns,save_session
+    shutdown_flush.rs: flush_and_stamp,clear_unflushed
+    shutdown_util.rs: active_torrents,report_save,await_disk
+    timers.rs: SessionTimers.{new,deadline,has_utp,sync_utp,utp_millis,origin,set_origin,advance},survive,accepts_wire,collect_grants,collect_grants_tree,apply_alt_speed_schedule,due,poll_timed,collect_grants_splits_session_cap_across_two_peers,set_origin_shifts_utp_millis
+    timers_webseed.rs: eligible,WebseedState.{sending_to,refresh,next_task,task_for}
+    timers_webseed_apply.rs: apply_webseed_blocks
+    timers_webseed_reservation.rs: WebseedState.{finish_reserved_task,backoff_pending,cancel_task,release_task,reserve_task,trim_task},make_entry,monotonic_task_id_prevents_ticket_collision_across_seeds_and_restart,record_webseed_piece_updates_torrent_group_and_session_rates,large_piece_is_capped_at_blocks_per_task_and_resumes_cursor
+   spawner/
+    pool.rs: bucket,bump,kind_index,BlockingPool.{new,stats,enqueue,try_submit,record,reap,pump,wait_next,has_active,active},skipped_jobs_count_only_as_dropped,executed_jobs_record_wait_and_run
+   stats/
+    json.rs: push_u64,push_key,write_nums,write_section,to_json
+    json_tests.rs: render,push_u64_formats_decimals,valid_json_with_all_sections_keys_and_array_lengths,additive_fields_serialize_nonzero_values,leaves_are_integers_or_sanitized_meta_tags
+    proc.rs: parse_first_u64_opt,parse_first_u64,parse_status,parse_io,parse_stat,parse_limits,read_capped,sample_proc_self,status_parses_all_memory_thread_and_ctxt_fields,io_parses_read_and_write_bytes_and_tracks_availability,stat_handles_odd_comm,limits_numeric_and_unlimited,read_capped_bounds_and_tolerates_missing,sample_is_sane
+    telemetry.rs: DisconnectReason.index,bucket_ms,bump_bucket,Telemetry.record_proc_sample
+    telemetry_process.rs: ProcessTelemetry.{default,record_sample},MetaSnapshot.default,sanitize_build_commit,build_commit
+    telemetry_tests.rs: rss,buckets_cover_edges,ring_48h_tracks_min_max_and_wraps,ring_48h_multi_hour_jump_clears_skipped_slots,ring_48h_clock_regression_does_not_corrupt_ring,build_commit_sanitization_rejects_invalid_and_truncates,additive_defaults_and_disconnect_slots_are_preserved,telemetry_is_fixed_and_small
+   torrent/
+    completion.rs: CompletionIo.rename,update_file_path,invalid_file,file_complete,piece_complete,on_piece_completed,on_file_completed,refresh_file_paths_after_verify,completeness,paths_equal,recheck_completeness
+    lifecycle.rs: TorrentLifecycle.{new,id_by_hash,entry_mut,add,add_with_resume,start,stop,request_verify,complete_verify,promote_next_verify,remove,demote_excess_queued,queue_candidates},queue_full
+    limits.rs: LimitMode.{from_resume,select},SpeedLimit.{load,resume,active},TorrentLimits.{from_resume,update_resume,bandwidth,honors_session_limits,set_honors_session_limits,seed_ratio,set_seed_ratio,effective_seed_ratio,effective_idle_minutes,seed_ratio_progress,idle_seconds_left,stop_seed_reason,allow_manual_restart,is_piece_transfer_allowed},valid_ratio
+    magnet_dl.rs: MagnetDownload.{new,new_at,ensure,next_request,accept_piece,accept_piece_at,is_stalled,note_contributor,contributors,percent,reset,abort,finish},metadata_piece,finalize,invalid,bad_span,inactive,lazy_alloc_and_bad_size_recovery,stall_timer_advances_only_on_new_pieces
+    mod.rs: TorrentKey.from,Torrent.{from_magnet,from_metainfo,apply_metainfo,date_edited,date_changed,mark_changed,has_metadata},TorrentEntry.{mark_edited,limits,update_limits,seed_limit_state,restart_after_ratio_limit},TorrentLifecycle.promote_queued
+    peers_stats.rs: RatioValue.from_bytes,EtaSmoother.{update,estimate},desired_available,SeedProgressStats.new
+    queue.rs: QueueConfig.default,TorrentQueue.{new,is_dirty,generation,mark_saved,bump,ids,add,remove,get_pos,reindex,set_pos,move_top,move_bottom,move_up,move_down,move_edge,move_step,to_json_string,from_json_bytes,next_queued_torrents,sorted_positions}
+    state.rs: TorrentFlags.{touch_activity_mono,bump_dnd,bump_priority,set_is_queued,mark_dirty,clear_dirty},TorrentEntry.{new,store_filename,activity,snapshot_resume,apply_resume_bytes,apply_resume_data,mono_anchor,mark_started,stop_entry,check_files_disappeared,to_candidate},touch_activity_mono_refreshes_instant_under_subsecond_activity
+    storage_loc.rs: with_part_suffix,optional,find_file,probe_dirs_for,probe_dirs,find_torrent_file,find_torrent_file_in,refresh_current_dir,file_subpath,is_pad_file,file_wanted,parent_dir,rename_path,rename_entry,validate_relative,bad_path,file_count,set_files_wanted,set_file_priorities,update_file_resume,refresh_finds_sparse_torrent_without_index_zero,rename_rejects_part_collision_and_moves_coexisting_part
+    tamper.rs: FileStamp.{from_stat,from_meta},record_file_stamp,file_backing,check_tampered_files,apply_file_stamps,stamp_dir_files
+    torrent_core_tests.rs: TempDir.{new,dir,drop},ih,meta,bad,cand,fsm_transitions_and_activity_derivation,queue_set_pos_moves_stalls_and_queue_json,verify_queue_promotion_ctor_paused_and_stop_dirty
+    torrent_core_verify_tests.rs: legacy_resume,add_p,legacy_resume_paused_and_verify_gate,verify_sha1_chunked_throttle_and_gen_abort
+    torrent_storage_tests.rs: renaming_preserves_part_suffix_until_verified_piece_completion,magnet_assembles_out_of_order_and_preserves_persisted_webseeds,rename_path_same_name_noop_and_multifile_directory_rename,file_entry,try_move,set_location_moves_partial_data_and_updates_resume_root,set_location_same_dir_no_move_and_failure_preserve_dirs
+    torrent_tests.rs: speed_settings_persist_and_zero_limits_block_piece_transfer,seed_limits_prioritize_ratio_and_manual_restart_keeps_idle_limit,eta_smoothing_uses_exact_age_thresholds_and_preserves_typed_sentinels,swarm_availability_only_counts_missing_wanted_bytes,magnet_download_repeat_window_errors_and_failed_hash_reset,promote_queued_one_pass_preserves_order_and_limits
+    verify.rs: cmp_req,VerifyQueue.{new,current_gen,active,pending_len,enqueue,pop_next,abort_torrent,abort_all,is_current,finish_if_current,bump_gen},VerifyThrottle.{new,on_piece_end},apply_piece_result,verify_all_sync
+    lifecycle/
+     slots.rs: TorrentLifecycle.start_would_queue,pair_params,partial_seed_resume,partial_seed_dnd_uses_seed_queue_slots_promote_and_verify
+    queue/
+     stall.rs: is_stalled_for_queue,is_stalled_stat,idle_seconds,idle_seconds_mono,queue_idle_secs,count_queue_free_slots,wall_clock_jump_does_not_stall_active_torrent,wall_clock_fallback_when_no_monotonic_anchor
+     tests.rs: ten_thousand_queue_ops_are_fast,monotonic_idle_ignores_wall_clock_jump
+    state/
+     resume.rs: snapshot_entry_resume,elapsed_ms,normalize_resume_defaults,unix_now
+     transitions.rs: active_secs,set_state,finish_relocate,bad_transition,derive_activity,queue_direction,is_complete,is_done,has_total_bytes,is_done_handles_partial_seed_with_dnd_activity_and_seeding_time,apply_resume_data_honors_incomplete_dir_and_never_resurrects_global,find_torrent_file_probes_incomplete_dir_before_download_dir
+    verify/
+     cursor.rs: VerifyTarget.{all_wanted_empty_exist,missing_wanted_empty_pieces,missing_wanted_empty_pieces_checked,missing_wanted_empty_pieces_inner,is_missing_wanted_empty},VerifyCursor.{new,with_bad_pieces,with_skip_physical,take_hashed_bytes,feed,progress,step_span,step_chunk,hash_slice}
+     tests.rs: verify_reuses_open_fds_and_straddling_blocks_survive_failed_neighbour,unlinked_cached_fd_fails_piece_after_step_zero
+   view/
+    mod.rs: TorrentGetPage.changed,ViewCursor.{new,attempt,mode,accept},torrent_get_page,object,object_from,strings,base64
+    session_view.rs: SessionView.{session_get,field},known_key,units,SessionStatsView.session_stats,stats,group_get
+    torrent_nested.rs: peers,peers_from,files,file_priority,completed_bytes,ten_tib_block_count_is_a_popcount_not_a_loop
+    torrent_progress.rs: Progress.{from_entry,availability},eta,ratio,fraction,duration
+    torrent_scalars.rs: TorrentView.{project,field,name,magnet,announce_list,webseeds,error}
+    torrent_trackers.rs: tracker_list,trackers,tracker_stats,tracker_stat,announce_entries,tracker_views_populate_sitename
+    view_session_tests.rs: session_snapshot_exposes_all_sixty_two_fields_and_units,session_stats_and_group_limits_use_canonical_values
+    view_tests.rs: fixture,view,ids,recently_active_row_selection_and_bare_string_removals_match_upstream,cursor_retries_two_conflicts_then_returns_one_consistent_snapshot
+    view_torrent_tests.rs: full_torrent_object_and_table_have_all_eighty_aligned_fields,incomplete_metadata_uses_numeric_sentinels_and_local_errors_take_precedence,backup_tracker_zeroes_last_scrape_start_time
+  tests/
+   basic_net_cmds.rs: policy,file,socks5h_encodes_an_ipv6_literal_as_atyp_4,webseed_200_ok_is_rejected_before_reading_a_64_mib_body,ensure_unique_paths_rejects_case_folded_duplicates,bep3_non_zero_spare_bitfield_bits_are_rejected,magnet_metadata_size_outside_range_is_rejected,alt_speed_zero_kbps_grants_no_bytes,per_torrent_choke_slots_are_isolated
+   basic_net_cmds_extra.rs: boot,args,close_ok,rename_path_collision_fails_and_keeps_resume,remove_with_data_prunes_empty_dirs,torrent_set_rejects_non_string_labels_and_reads_ratio_limit,read_only_open_never_truncates,write_resume,bits,solo,fixed_seams,boot_state,start_fixed,restored_torrent_reattaches_limits_group_and_priority,oversize_dht_state_does_not_abort_boot,mismatched_resume_bitfield_falls_back_to_cold_verify
+   basic_persist_boot.rs: write_resume,start,bits,mtime,boot_one,boot,solo,wait_verify,resume_claiming_unflushed_blocks_boots_them_as_missing,file_truncated_or_touched_while_stopped_is_reverified_at_boot,unreadable_resume_is_never_overwritten_with_blank,partial_resume_with_zero_mtimes_restarts_running_when_part_exists,recovered_no_data_torrent_resumes_persisting_state,removing_unreadable_resume_torrent_clears_stale_marker_on_readd
+   basic_views_selection.rs: ints,at,pos,setup,row,blocks,order,Peer.{open,send,pump},live_rates_and_lazy_torrent_get_fields,file_priorities_order_requests_and_unwanted_file_is_skipped,sequential_download_from_piece_requests_in_order_from_cursor,sequential_flags_survive_magnet_add,rarest_first_prefers_pieces_fewest_peers_hold,pipelining_keeps_more_than_sixteen_blocks_outstanding
+   cross_seed_verify.rs: start,add_file,settled,x02_paused_add_over_partial_file_verifies_without_rename_or_overwrite,x04_x05_complete_file_in_download_dir_sets_done_date_and_no_done_script,x06_readonly_hardlinked_file_seeds_under_vpn_strict,x12_oversized_prefix_matching_file_is_not_complete,x13_missing_wanted_zero_byte_file_is_not_complete,x17a_incomplete_dir_with_trailing_slash_matches_download_dir
+   dht_local.rs: StateDirectory.{new,drop},ReceiveDht.{dht_packet,tracker_packet,utp_packet,issue_deferred_acks},policy,seams,config,responder,bootstraps_forty_loopback_nodes_and_saves_the_confirmed_routes,v4
+   disk_cross_open.rs: TempDir.{new,at,new_in,path,drop},strict_walk_accepts_nested_directories_and_tracks_open_inode,profile_distinguishes_regular_links_and_path_errors,config_locks_contend_by_directory_and_release_on_drop
+   hardening_adversarial.rs: live_boot,live_boot_dual,live_boot_v6,live_add,live_poll,live_wait_u64,live_dial,live_dial_host,live_send,live_next,live_free_port,live_free_dual_port
+   hardening_chaos.rs
+   hardening_scale.rs
+   opt_benchmarks.rs: hash,meta,entry,add_params
+   parity_swarm_queue.rs: start,start_with,rows,first_i64,serve_with,next_announce,query_has
+   peer_handshake_mse.rs: Mediator.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},exchange_handshake,peers,peer_io,send,write,read_frame,tcp_plaintext_and_rc4_negotiate_and_exchange_piece_data,private_tcp_peer_filters_dht_port_and_drops_metadata_before_parsing
+   persona_move_cleanup.rs: failed_move_keeps_unrelated_destination_file_and_sources
+   persona_peer_limit.rs: free_port,count,setup,port_of,dial,assert_one_slot,torrent_set_peer_limit_is_enforced_live,peer_limit_override_survives_network_rebind,runtime_added_torrent_gets_session_peer_limit,discovery_toggles_preserve_live_peer_port
+   persona_remove_failure.rs: next_announce,status,failed_remove_keeps_tracker_alive
+   persona_seed_limits.rs: Persona.{new,boot,wait,ticks},value,ratio_stop_survives_restart_without_second_hook,manual_start_after_ratio_stop_stays_running
+   portmap_ssrf.rs: ssdp_control_endpoint_is_pinned_to_the_literal_responder,route,natpmp_default_route_selects_the_lowest_metric_gateway,natpmp_declines_tunnel_and_carrier_nat_routes
+   privacy_profiles.rs: ip_cache_and_discovery_defaults_fail_closed_in_strict_mode,announce_parameters_and_udp_proxy_policy_follow_the_profile,private_torrents_suppress_dht_metadata_and_peer_exchange_in_both_profiles,explicit_binds_and_proxies_validate_without_address_probes,redirect_limits_downgrade_and_header_policy_remain_effective,vpn_netns_allows_unbound_dht_only_when_requested
+   shutdown_barrier.rs: Fixture.{new,config,drop},lock_is_held,release_all,close_drains_three_disk_workers_reports_stalled_proc_workers_and_holds_lock
+   sweep_p0_p1.rs: open_peer,serve,arr,addf,tr_has,accept_tr,unit_p0_3_p1_15_49_redaction_compat_and_udp_ssrf,p0_2_17_18_19_21_36_39_41_move_prealloc_trackers_loc_rename_and_peer_view,p1_07_10_17_20_26_34_magnet_restart_tcp_disabled_free_space_and_validation
+   tamper_rehash.rs: Dir.drop,obj,start_cfg,boot,add_torrent,row,wait_row,bitfield_bytes,send_msg,connect_peer,serve_until
+   timing_chaos_clocks.rs
+   timing_net_utp.rs: Hooks.{dht_packet,tracker_packet,utp_packet,issue_deferred_acks},next_packet,udp_mux_keeps_running_after_transient_errors,spoofed_syns_emit_no_connected_and_do_not_block_real_peers,forty_eight_streams_respect_budget_without_dropping_healthy_peer,rebind_cleanup_reannounces_tiers_and_clears_ip_lookup
+   timing_peers_bw.rs: tree,total,ten_peers_obey_session_torrent_and_group_caps,alt_speed_timer_toggles_on_and_off,req,dnd_cancels_unwanted_and_keeps_wanted_deadline,pool_backpressure_throttles_without_failing,outbound_stalls_only_after_thirty_seconds,idle_trolls_do_not_starve_honest_peers
+   timing_transfer_a.rs
+   timing_transfer_b.rs
+   tracker_local.rs: request,policy,client,tracker,serve_tracker,http_announce_sends_compat_ip_parameters_and_scrape_matches_by_hash,socks5h_sends_target_hostname_to_the_proxy,failed_socks5h_handshake_does_not_fall_back_to_direct
+   utp_loopback.rs: peer_io,command,write,consume,payload,kernel_udp_window_reopens_when_peer_io_gets_a_read_grant,relay_udp_recovers_a_missing_segment_using_a_variable_sack,utp_inflight_cap_is_shared_across_established_connections
+   verify_resume.rs: Fixture.{new,config,drop},add,verify_streams_large_pieces_across_files_and_rejects_superseded_results
+   webseed_redirect.rs: policy,client,options,serve_on,serve,range_survives_redirect_but_cookie_authorization_and_referer_do_not,redirect_to_local_rpc_is_refused_before_dialing,private_redirect_policy_and_downgrade_exceptions_are_origin_scoped,fetch_stops_after_ten_redirects,fetch_refuses_a_declared_body_above_sixty_four_mib,fetch_range_keepalive_reuses_single_connection
+   cross_seed_verify/
+    magnet.rs: tracker,peer_port,leecher,run,x01_magnet_over_preexisting_files_seeds_without_download,x01_paused_magnet_over_preexisting_files_seeds_after_start
+   dht_local/
+    privacy_tests.rs: strict_dht_drops_ipv6_contacts_and_private_torrent_requests,next_query
+   disk_cross_open/
+    relocate.rs: check_move,portable_cross_filesystem_copy_path_cleans_journal_and_source,linux_cross_filesystem_move_selects_journaled_copy,pending_move_recovery_preserves_the_complete_copy,same_filesystem_move_keeps_the_original_inode,Roots.{new,copy_move,dst,sources_intact},failed_copy_on_a_later_file_restores_the_replaced_destination,unrelated_stage_named_files_are_never_touched,second_final_rename_failing_restores_the_first_replaced_destination
+    settings.rs: check_saved,seed,case_1_missing_file_can_seed,case_2_empty_file_can_seed,case_3_restore_valid_backup_into_pinned_inode,case_4_restore_missing_file_by_renaming_backup,case_5_valid_settings_win_over_stale_staging_files,case_6_bad_settings_fail_closed,rewrite_pinned,case_7_busy_valid_settings_preserve_inode,case_8_busy_empty_or_corrupt_settings_receive_valid_replacement
+   hardening_adversarial/
+    addr_policy.rs: v4,mapped,v6,vpn_strict_ipv6_only_bind_yields_v6_only_family_policy,blocklist_rejects_special_use_and_mapped_ranges,strict_ssrf_policy_rejects_non_routable_and_mapped_targets,documentation_prefix_is_rejected_by_peer_blocklist
+    engine_rst.rs: Fixture.{new,config,drop},free_port,connect_and_reset,serve_tracker,assert_alive,tcp_rst_on_inbound_and_outbound_connections_leaves_engine_alive
+    handshakes.rs: ip,directions_are_partitioned_and_slots_release_on_completion,per_ip_cap_is_enforced_and_released_when_tasks_drop
+    live_actor_p1_57.rs: alt,alt_speeds_1s_schedule_poll_and_manual_toggle_persistence,outbound_backpressure_flushes_without_stalling,upload_credit_backpressure_and_zero_upload_limit_non_deadlock,padded,live_announce_4_mib_response_cap
+    magnet.rs: MetaHarness.{start,start_with_info,add_extra,dial,dial_hash,wait_row_id,wait_row,wait_pct,assert_done_id,assert_done,close_ok},add_magnet,TempDir.{new,drop},magnet,info_dict,claimed_max_size_does_not_allocate_eagerly,hash_mismatch_resets_size_so_valid_metadata_of_another_size_succeeds,metadata_download_grows_lazily_in_piece_sized_chunks
+    memleak_magnet.rs: next_meta_req,send_meta,wait_closed,advance_mono,wrong_size_hostile_peer_evicted_and_reseeded_from_honest_peer,four_bad_copy_hash_mismatches_strike_peers_without_disabling_magnet,stalled_partial_metadata_monotonic_zero_peer_guard_and_no_strike,b1_hash_valid_over_cap_magnet_stops_cleanly_with_zero_peer_strikes,s1_multi_ip_hash_mismatch_rotates_without_striking_peers,s3_zero_percent_entry_swaps_to_strict_majority_size_on_1s_tick
+    peer_uploads.rs: entry,request,Rig.{new,event,choke,serves},request_then_cancel_leaves_no_zombie_upload,choking_clears_pending_uploads_and_blocks_new_requests
+    strikes.rs: addr,healthy,troll,manager,strike_map_bans_at_threshold_and_stays_bounded,nine_hundred_fifty_trolls_are_banned_and_evicted_while_healthy_survive,failed_candidates_are_evicted_before_healthy_ones
+    upload_credit.rs: saturate,twelve_stalled_peers_hit_per_peer_cap_and_control_frames_still_flow,exhausted_global_cap_never_blocks_control_frames
+    utp_isolation.rs: frame,forty_eight_unauthenticated_peers_are_capped_and_do_not_starve_a_healthy_peer,drain
+    utp_pair.rs: Node.{new,forward_to,service,stream},step,connect,transfer
+    utp_throughput.rs: raw,single_stream_throughput_is_far_above_one_mib_per_second,unsolicited_reset_flood_is_rate_limited_and_resets_never_echo,unestablished_linger_connections_are_dropped_on_the_next_tick
+   hardening_chaos/
+    boot.rs: journal_json,corrupt_resume_falls_back_to_cold_verify_instead_of_dropping_torrent,non_dictionary_resume_file_also_restarts_cold,rolled_forward_move_clears_incomplete_dir_and_adopts_destination,unmounted_move_root_sets_local_error_without_aborting_boot,serve_tracker,tracked,incomplete_dir_moves_completed_files_before_have_valid_completes
+    cache.rs: Sink.{read_torrent_bytes,write_torrent_bytes},ceiling,sixteen_mib_cache_never_pins_the_pool_at_the_wire_ceiling,serve_conn,serve_range,percent_done,engine_with_sixteen_mib_cache_processes_a_larger_payload_without_stalling
+    clock.rs: tree,session_rate,manual_clock_models_backward_and_forward_steps,bandwidth_rates_stay_bounded_across_clock_steps,bandwidth_samples_after_backward_step_are_not_merged_into_old_bucket,bandwidth_allocation_does_not_depend_on_wall_clock,hash,finish_all,announcer_is_monotonic_and_bounded_across_clock_steps,idle_seconds_never_negative_and_never_wraps,monotonic_idle_ignores_wall_clock_entirely
+    common.rs: Fixture.{new,config,drop},pattern,build,Built.{store,resume_path,write_payload}
+    dnd.rs: two_files,lifecycle_with,check,entry_mut,exists,unwanted_file_keeps_part_suffix_while_wanted_file_is_renamed,recheck_completeness_tracks_wanted_set_in_both_directions,torrent_row,seed_limit_applies_only_once_the_wanted_files_are_done
+    dnd_peer.rs: frame,collect,dnd_cancels_pending_requests_and_drops_interest,grant,pending
+    enospc.rs: running,close_and_count,enospc,write_ok,enospc_stops_torrent_with_local_error_and_does_not_restart,resume_after_enospc_records_only_blocks_that_reached_disk,saving_twice_without_changes_writes_no_second_resume
+    memleak_session.rs: obj,local_config,test_seams,close_ok,remove_ids,drain_lpd,wait_lpd,wait_running,lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle,torrent_remove_at_work_capacity_does_not_leak_jobs_or_zombies,remove_churn_and_recently_active_window_stay_clean
+   hardening_scale/
+    announcer.rs: tiers,ten_thousand_torrents_with_tiers_tick_fast_and_drain,removing_ten_thousand_torrents_is_fast
+    common.rs: hash,ten_tib_meta,ten_tib_torrent,ten_tib_entry,obj,TempFixture.{new,cfg_dir,seams,config,start_engine,start_with_torrent,drop}
+    memleak_disk_groups.rs: run_fsize_child,assert_invalid,gset,gset_lim,tset,row_state,stage_unlinks_tmp_on_write_failure,tracker_http_rejects_over_network_node_budget,rpc_group_set_and_torrent_set_enforce_caps_atomically,shutdown_prunes_unused_default_groups,grp_paths,close_ok,verify_retry_ok,legacy_decode_groups_skips_over_cap_and_preserves_bak_before_overwrite,init_preserves_bak_on_oversized_and_corrupt_bandwidth_groups,bak_conflict_fails_save_without_clobbering_or_clearing_backup_intent,queue_failure_before_groups_save_preserves_backup_intent_for_retry,partial_retry_after_bak_rename_preserves_original_bak
+    open_files.rs: Temp.{new,drop},layout,request,hundred_thousand_file_layout_keeps_fds_bounded_and_evicts_idle,layout_cache_hits_without_reresolving_and_invalidates_on_generation_bump
+    queue.rs: filled,assert_consistent,ten_thousand_queue_mutations_stay_consistent_and_fast,next_queued_torrents_selects_by_queue_order_at_scale
+    resume.rs: ten_tib_resume_roundtrips_through_lifecycle,ten_tib_resume_rejects_wrong_shape_and_complete_is_compact
+    tib_refill.rs: Fixture.{new,drop},object,path_value,free_port,config,ten_tib_torrent_bytes,send,read_id,handshake,refill_peer_plans_requests_at_ten_tib_without_block_scan
+    tib_selection.rs: bitfield_bytes,wait_u64,live_engine_piece_selection_and_dnd_endgame_at_ten_tib
+    tib_view.rs: field_u64,project,geometry_is_ten_tib_scale,empty_and_complete_are_constant_time,partial_all_wanted_does_not_scan_blocks,partial_with_dnd_file_is_piece_level_not_block_level,file_spans_use_popcount_arithmetic_across_boundaries
+    tib_wishlist.rs: TenTib.{new,client_has_block,client_has_piece,client_wants_piece,is_sequential_download,sequential_download_from_piece,count_piece_replication,block_span,piece_count,priority},blocks_of,wishlist_plans_requests_at_high_block_indices,final_short_piece_has_short_final_block,Dir.drop,obj,u64_arr,live_cfg,send_msg,next_msg,connect_ready
+   opt_benchmarks/
+    codec_view.rs: opt_t1_to_t6_timers_and_idle_fast_paths,opt_r1_r3_r4_view_and_tracker_budgets
+    session_disk.rs: opt_s3_to_s8_boot_resume_queue_and_lifecycle,opt_d1_to_d3_w1_disk_layout_and_upload_frame
+    wire_net.rs: spawn_peer,send_payload,Cap.{dht_packet,tracker_packet,utp_packet,issue_deferred_acks},bind_udp,step_mux,opt_w2_to_w5_encrypted_tcp_and_udp_utp_loopback
+   parity_swarm_queue/
+    candidate_reset.rs: stop_start_resets_candidate_cooldown_and_fails
+    persist_tmp.rs: count_tmp,chmod,failed_save_on_read_only_config_leaves_no_tmp,failed_settings_rename_cleans_tmp
+    poison_peers.rs: frame,handshake,poison,sole_poisoner_is_rejected_and_cut_off
+    queue_dup.rs: magnet_args,snapshot,hammer,stored,finish,wait_status,dup_paused_stage,dup_metadata_in_flight_stage,dup_verifying_stage,dup_downloading_stage,dup_seeding_stage
+    queue_misc.rs: empty_download_dir_is_rejected,shrinking_download_queue_live_demotes_excess_to_queued,magnet_announces_left_positive_and_stopped_uses_num_want_zero,seed_announce_requests_peers_matching_upstream
+    seed_hook.rs: seed_limit_stop_runs_done_seeding_hook_once
+    seed_restart.rs: settle,ratio_stop_survives_restart_and_manual_start_sticks,immediate_manual_start,start_now_right_after_boot_survives_enforcement,start_right_after_boot_survives_enforcement
+    webseed_partial.rs: serve,two_file_torrent,bind,active_webseed_fetch_populates_webseeds_sending_to_us,partial_seed_makes_no_webseed_requests_for_unwanted_file
+   peer_handshake_mse/
+    scheduler_tests.rs: optimistic_unchoke_is_held_for_fifty_seconds,serve,http_webseed_assembles_files_and_rejects_mismatched_content_ranges,webseed_scheduler_limits_parallel_jobs_and_retries_after_cooldown
+   privacy_profiles/
+    session.rs: Fixture.{new,config,drop},object,path_value,strict_settings_reject_locked_keys_or_escaped_roots_atomically,hook_root_and_environment_allowlist_apply_before_execution,confinement_distinguishes_regular_files_symlinks_and_hardlinks
+   tamper_rehash/
+    cases.rs: stop_tamper_replace_and_overwrite_reverify_and_resume,stop_untouched_start_skips_spurious_verify,stop_swap_start_delete_mid_verify_fails_remaining_cleanly
+   timing_chaos_clocks/
+    clocks.rs: idle_limited_seeder_survives_backward_clock_steps,monotonic_idle_and_ip_cache_ignore_wall_clock_steps
+    common.rs: Fixture.{new,config,drop},pattern,torrent,range_server,hung_server,field,wait_field,tracker
+    flush.rs: seams,partial_range_server,failed_shutdown_flush_restarts_verifying_not_seeding_zeroes
+    stall.rs: seams,hung_adds,hung_pending_adds_do_not_stall_unrelated_webseed_download,metadata_download_survives_saturated_work_capacity
+   timing_transfer_a/
+    announce.rs: verified_unpaused_add_announces_started_then_periodically
+    common.rs: Env.{new,start,torrent,write,drop},obj,path_value,pattern,add,field,wait_field,shutdown
+    reloc.rs: same_fs_relocate_failure_rolls_back_every_moved_file
+    webseed.rs: bind,serve,run,tail_pieces_below_batch_size_still_flush_and_complete,transient_setup_error_keeps_pending_pieces_until_retry,complete_move_error_still_commits_verified_pieces
+   timing_transfer_b/
+    complete.rs: verify_completion_with_unwanted_file_moves_data_out_of_incomplete,verify_completion_with_part_file_strips_suffix_and_moves_out_of_incomplete,set_location_without_move_and_deleted_files_force_missing_data_fault
+    seed.rs: many_file_seed_serves_from_cached_layout_without_probe_storm,file_vanishing_during_move_does_not_stop_the_seed
+   tracker_local/
+    tls_tests.rs: Bundle.drop,https_announce_uses_ca_bundle_and_omits_strict_ip_parameters
+    udp_tests.rs: run_udp_step,udp_tracker_connect_announce_and_scrape_with_strict_proxy_gate
+   utp_loopback/
+    network.rs: Capture.{dht_packet,tracker_packet,utp_packet,issue_deferred_acks},Side.{bind,progress,connected},Relay.{new,forward},Network.{start,now,until,connect,shutdown}
+   verify_resume/
+    legacy.rs: legacy_status_zero_uses_paused_and_missing_blocks_reloads_cleanly,boot_preserves_arbitrary_torrent_names_and_unlinks_legacy_name_hash_files
+ tr-harness/
+  Cargo.toml
+  data/
+   allowlist.json
+   normalise.json
+  src/
+   bench.rs: Trial.{primary,absolute},run,Image.inspect,cvs,stable,report,compare
+   bench_live.rs: native_platform,Daemon.{start,call,name,spawn_exec,stop,stop_with_timeout,drop,exchange,exchange_inner}
+   bench_peers.rs: Swarms.{start,load},prepare,link_payload,add_and_start,await_ready,number,rows,endpoint,rpc_endpoint
+   bench_proc.rs: ProcSample.{read,parse},ProcReader.{drop,open,spawn,read},part,Fixture.{start,trial},Probe.{rpc,phase},downloaded,ensure,error
+   bench_tracker.rs: Tracker.{announce_url,start,drop},native_worker,worker,serve,reply,tracker_reply,RunDirectory.{new,path,name,drop},daemon_command,docker,cleanup,Network.drop,time_dh,median
+   cli.rs: parse,parse_privacy,parse_oracle,parse_relay,number,argument
+   cli_w8.rs: SoakOpts.default,BenchOpts.default,parse_soak,parse_bench,parse_real_torrent,image,positive,end
+   difftest.rs: Suite.selector,Options.parse,number,run,spawn_other,execute,Transcript.{new,record,append,finish},ensure,failure,all_modes_repeat_for_the_same_seed,invalid_modes_and_unbounded_counts_fail
+   difftest_lib.rs: run,values_and_ranges,names_and_transports,wire_and_notifications,dh_known_answer,constants,daemon_parity
+   difftest_parsers.rs: run,assets,compare_show,arch_hash,text
+   difftest_peer.rs: run,tracker,mse_cipher,Mediator.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},session,check_message
+   disk_compat.rs: run,run_profile,tag,boot,populate_state,ensure,failure,check_ofd,TempDir.{new,path,drop},prepares_the_four_cold_configurations_without_docker,settings_lock_pinned_recovery_and_strict_file_admission
+   disk_compat_compare.rs: dht_seed,Snapshot.{scan,compare,compare_cold,compare_split},sorted_queue,collect,semantic,settings,corrupt_resume_policy
+   disk_compat_docker.rs: Sandbox.{start,platform,drop},Daemon.{start,connect,stop,drop},command,Rpc.{call,exchange},container_endpoint,docker,output
+   disk_compat_fixtures.rs: prepare,torrent_fixture,write_json,cold,normalize_resume,dht_preserves_seed_at_zero_and_round_trips_forty_good_routes
+   disk_compat_platform.rs: Platforms.{resolve,get},image_platform,pins_linux_platforms_and_direct_entrypoint_without_docker
+   disk_compat_pool.rs: worker_limit,run,run_cold,clone_state,settle,run_jobs,worker_limit_defaults_and_clamps_env,run_jobs_steals_dynamically_and_sorts_failures
+   docker_smoke.rs: run,smoke_primary,local_selftest,start,health,sbom,http,compose_policy,ensure,remove
+   docker_smoke_settings.rs: settings,credentials,start_errors,pinned_settings,failed_start
+   docker_smoke_transfer.rs: payload,run,attach,torrent_stat,completed,payload_len,selftest,run_transfer,local_transfer,engine
+   docker_smoke_unraid.rs: ipv6_disabled_netns,seed_volumes,rpc,unwritable_volume_hint
+   docker_util.rs: fail,raw,docker_text,docker_utf8,output_text,wait_for,validate_linux_elf
+   lib.rs
+   main.rs: main,run,relay
+   netns_pcap.rs: interface,decode,ipv4,ipv6,Traffic.{observe,observe_packet,observe_dht,missing_control,leak},daemon_address,is_dht,capture
+   netns_pcap_tests.rs: assigns_interface_roles_by_subnet_and_accepts_either_address_family,udp,frame,exact_ethernet_ipv4_udp_and_ipv6_tcp_frames,positive_control_and_privacy_vector_counters_distinguish_direction_and_dns,missing_control_requires_natpmp_and_classifies_fe80_outgoing_and_dht_hashes
+   oracle.rs: Target.image,BindMount.argument,path_part,command,launch
+   privacy_netns.rs: Netns.{new,daemon,observe,observe_hash,preflight},add_tracker,run,join,progress
+   privacy_netns_docker.rs: fail,raw,docker,wait_for,Fixture.{new,reference_platform,product_platform,temporary,network,create,worker,copy,volume,drop},executable_platform,product_image,rpc,rpc_at,result,stop,exit_code,ready,fixture_root,fixture_names_separate_parallel_slots_and_repeats
+   privacy_netns_http.rs: worker,fixture_address,capture_worker,fetch,request,exchange,connect,remove_daemon,fetch_torrent,check,v4,v6
+   privacy_netns_route.rs: add_default_route,reject_environment
+   privacy_netns_vectors.rs: check_slot0,dns_policy,rebind,os_policy,hooks
+   privacy_netns_vectors_strict.rs: assert_rpc_error,strict_v1_v5,write_fixture_torrent,private_torrent
+   privacy_stubs.rs: serve,multicast,krpc_answer,connection,dns_answer,proxy_handshake,read_header,http_response,invalid,fixture_dns_answers_a_aaaa_and_respects_v6_only
+   real_torrent.rs: stop_timeout_secs,run,load_sintel,compare,download,hashes,real_torrent_stop_timeouts_keep_product_strict
+   real_torrent_live.rs: payload,metadata,serve,range_response,selftest,fetch_local,verify_local
+   rpc_diff.rs: Options.parse,Case.wire_request,Inputs.load,run,injected,error
+   rpc_diff_compare.rs: Expected.matches,Allowlist.{historical_count,validate},Allowance.pairs,valid_pointer,Comparison.{new,add,finish}
+   rpc_diff_http.rs: Client.{new,ready,request,exchange,raw_large_post},parse_raw_http,WireReply.value,compares_decoded_gzip_and_rejects_an_invalid_stream
+   rpc_diff_live.rs: Sandbox.{create,drop},Container.{launch,endpoint,drop},image_platform,launch_command,docker,output,cleanup,run
+   rpc_diff_norm.rs: canonical_key,child_object_logical,table_cols,int_eq_float,numbers_equal,is_peer_id_path,Normalise.{valid_peer_id_format,valid_type_only_fields,differences,equivalent},exact_ints_and_scoped_type_only_paths
+   rpc_diff_pool.rs: plan_tasks,worker_limit,run,execute_group,compare_group,product_timeout_ms,product_timeout_floors_short_corpus_timeouts_without_affecting_default,worker_limit_defaults_and_clamps_env,run_dispatches_largest_first_and_replays_canonically,plan_tasks_flattens_profiles_and_orders_largest_first,plan_tasks_and_run_fail_closed_on_unknown_group_or_zero_cases
+   rpc_diff_tests.rs: corpus_and_profiles_are_checked_without_docker,reviewed_pairs_are_exact_and_additional_pointers_are_independent,stale_rules_and_unreviewed_literals_are_rejected,peer_id_normalisation_preserves_the_prefix_and_value_type,docker_arguments_pin_images_platforms_and_loopback,table_format_normalises_dynamic_columns_by_header_name,group_run_enforces_stale_rules_only_for_executed_cases
+   soak.rs: run,runtime,execute,observations_capacity,emit_sample,observe,observe_with,rpc_clients,exercise_rpc,view,soak_short_engine_session,soak_prealloc_biased_finish_and_transparent_final_sample
+   soak_relay.rs: peer_ip,relay_traffic,relay_reply,tracker_reply,peer_reply,soak_relay_assigns_two_distinct_peers_per_torrent
+   soak_validate.rs: populate,install_blocklist,verify_resident_files,enforce_sample,validate,slope,soak_slope_and_thresholds
+   soak_workload.rs: Lab.{start,died,verify_torrents,verify_files,check_relay,assert_relay_activity,wait_relay_activity,handle,fault,close}
+   swarm.rs: fixture,parse,local_address,fail,ensure,run
+   swarm_batch.rs: run,rpc_nodes,execute
+   swarm_data.rs: PayloadCache.{new,get_or_build,drop},Data.create,rel_path,dest_path,generate_files,tracker,fill_payload,layout,chunked_fill_matches_bytewise_rng
+   swarm_dht.rs: serve,Node.{new,compact},node_worker,run,Lab.{answer,referrals,stats},compact,token
+   swarm_matrix.rs: Node.{service,ip,reference},case,Case.{rounds,cells}
+   swarm_ops.rs: stage_all,start_all,stop_all,verify_all
+   swarm_pool.rs: run_cases,run_pool,weight
+   swarm_pool_job.rs: heavy_budget,speed_budget,speed_pool_startup,speed_pool_error,selected_round,env_usize,parse_clamped_usize,parse_selected_round,container_cost,run_job,budget_and_round_parsing_fail_closed
+   swarm_rate_peers.rs: parse,check_topology
+   swarm_rate_sample.rs: sample,collect_edges,tick_aligned,tick_aligned_window,tick_window,accepts_whole_bursts_and_rejects_unaligned_samples
+   swarm_rates.rs: limit,rounds,configure_limit,measure,assert_rate,fixture_rpc
+   swarm_rpc.rs: Rpc.{new,call},rpc_result,get,request_for,send,assert_fields,negative,assert_route,assert_uploaded
+   swarm_run_transfer.rs: wait_at,run_round,verify_files,peak_u64,route_proof,row,route_proof_handles_dial_race_without_blindspot
+   swarm_runtime.rs: Swarm.{setup,compose,ids,stage,copy_stopped,start,normalize_reference_groups,rpc,rpc_nodes,http,push,pull,exec,daemon,stop,finish,begin_teardown,drop},wait
+   swarm_runtime_util.rs: transfer_timeout_diag,format_node_row,format_peer,container_logs_tail,copy,docker,checked,as_text,subnet_string,product_platform,validate_worker
+   swarm_servers.rs: serve,http_channel,http_server,http_event,response,empty,json,fixture_ports_are_distinct_except_for_tracker_transports,tracker_and_webseed_http_responses_use_the_shared_wire_contract,announce_and_get_peers_round_trip_between_fixture_clients,tracker_rereads_directed_routes_without_forgetting_the_swarm
+   swarm_storage.rs: stage_fixture,configure,set,before_start,blocklist_negative_control,apply_started,watch_add,after_transfer,action,queue
+   swarm_storage_verify.rs: verify_corrupt
+   swarm_teardown.rs: schedule
+   swarm_tracker.rs: serve,Tracker.{new,record,announce,routes,totals,http},compact_v4,scrape_values,dict,bencoded
+   swarm_tracker_udp.rs: Profile.load,run,wait_until,answer,announce,at,raw_udp_connect_and_announce_keep_transaction_ids_and_peer_ports
+   swarm_transfer_exec.rs: entry,checked,add,start,baseline
+   swarm_webseed.rs: serve,Webseed.{new,answer,open,record},set_content_range,range_for_file,read_ranges,translates_bep19_range_headers
+   temp_root.rs: unique_temp_root
+   udp_relay.rs: Faults.{default,validate},RelayQueue.{new,enqueue,next_due,pop_due},UdpRelay.{bind,local_addr,run},Routes.forward,wake
+   udp_relay_tests.rs: cd31_ipv4_and_ipv6_golden_frames,replay,same_seed_replays_loss_jitter_and_reordered_delivery,queue_limits_and_equal_deadlines_are_stable,loopback_relay_round_trips_a_registered_fixture,oracle_uses_pinned_local_images_and_bypasses_entrypoint_script,oracle_overrides_and_cli_keep_argument_boundaries
+ transmission-daemon/
+  Cargo.toml
+  src/
+   cli.rs: probe_mode,Cli.{parse,set,apply,number,profile,effective_private_fetch,effective_scripts},parse_profile,bool_value,usage,invalid_numeric_flags_are_errors,merged_settings_enforces_numerics_utp_and_env_warnings
+   cli_flags.rs: Flag.{requires_arg,permits_bool},find_flag
+   cli_settings.rs: Cli.{config_path,merged_settings,merged_settings_dyn,dump_settings},default_config_dir,default_download_dir,home,xdg_config,apply_environment,apply_env_mode,read_settings_file,check_numeric,normalize_int_float,type_name,json_kind,type_matches,adjust_utp
+   cli_tests.rs: settings,cli_tests_upstream_setting_flags,cli_tests_control_flags_and_longest_short_args,cli_tests_positional_and_invalid_flags_are_errors,cli_tests_privacy_flags_and_profile_precedence,cli_tests_schema_union_and_layer_precedence,cli_tests_config_directory_from_first_option_and_environment
+   cli_tests_file_types.rs: with_file,wrong_typed_file_value_warns_and_defaults,numeric_and_integral_file_values_still_load,wrong_typed_warnings_never_contain_values,dual_type_settings_and_rpc_socket_mode
+   cli_tests_probe.rs: probe_telemetry_parses_with_config_dir,probe_help_wins_over_probe_modes,probe_modes_are_mutually_exclusive,probe_flag_is_never_consumed_as_option_value
+   config_credentials.rs: apply_rpc_environment,salt_password,salted
+   config_load.rs: config_load,load_with_policy,finish_load,config_load_with,read_existing,read_existing_checked,open_settings,apply_overrides,apply_overrides_with_warnings,assemble,storage_roots,validate_hook_root,is_wildcard_entry,check_rpc_bind
+   config_profile_tests.rs: loaded_dht,vpn_netns_defaults_dht_on_and_env_upgrades_a_stored_false
+   config_wildcard_tests.rs: wildcard_variants_are_detected
+   entrypoint.rs: run,command_args,validate_ids,check_writable,used_volumes,prepare_config,is_unauthenticated_wildcard,warn_unauthenticated_rpc,ensure_download_dirs,enforce_mode,seed,encode_for_disk
+   entrypoint_tests.rs: ConfigDir.{new,settings,read,prepare,drop},env,uid_gid_and_exec_arguments,settings_cases_one_and_two_seed_and_mode,settings_cases_three_four_five_recover_and_sweep,settings_case_six_corrupt_has_no_defaults_and_loader_does_not_recover,env_typed_aliases_credentials_and_precedence,ensure_download_dirs_creates_subdirs_when_writable,strict_wildcard_rpc_requires_auth_or_restricted_acl
+   entrypoint_tests_volumes.rs: ConfigDir.{new,drop},unwritable_volume_names_path_owner_and_unraid_fix,prepare_config_reports_an_unwritable_config_dir,only_volumes_the_settings_write_to_are_checked
+   healthcheck.rs: check,probe_timeout,check_with_cli,telemetry_with_cli,Probe.{new,load,send_over_target,execute,execute_with,run_with,telemetry_with,validate_healthcheck,request},exchange,challenge_session,probe_error,failure
+   healthcheck_config.rs: load_settings,credentials,env_settings,validate_telemetry,valid_rpc_envelope
+   healthcheck_tests.rs: healthcheck_tcp_unix_targets_and_retry_budget,healthcheck_validates_json_rpc_200_envelopes,healthcheck_hyper_drives_session_get_and_challenge_retry,reply,telemetry_sends_get_retries_409_and_returns_raw_json,telemetry_rejects_bad_status_bodies_and_repeated_409
+   lib.rs
+   main.rs: main,run,probe_config_dir
+   panic_report.rs: install,write_report,format_report,current_load_base,load_base,parse_maps_line
+   panic_report_tests.rs: parts,report_has_every_field_and_keeps_newlines,report_without_load_base_says_unknown,load_base_classic_layout_rx_at_offset_zero,load_base_separate_code_picks_offset_zero_r_mapping,load_base_lowest_offset_zero_mapping_wins_over_backtrace_mmap,load_base_keeps_spaces_in_path_and_skips_malformed_lines,load_base_none_when_exe_not_mapped_at_offset_zero
+   peer_port_file.rs: Problem.fmt,read,own_netns,read_netns,configured_path,keep_message,settings_port,apply_startup,PeerPortFile.{from_env,next_port,check_netns,check,reset,apply_opt,apply}
+   peer_port_file_netns_tests.rs: TempDir.{new,drop},watcher,read_netns_trims_and_treats_missing_or_empty_as_unknown,mismatch_fails_only_after_consecutive_polls_and_a_match_resets,missing_file_or_unknown_own_namespace_skips_the_check,next_port_fails_after_the_namespace_stays_different,own_namespace_is_read_from_proc
+   peer_port_file_tests.rs: TempDir.{new,port_file,drop},port,env,read_parses_the_sidecar_format_and_rejects_bad_values,startup_file_overrides_env_and_persisted_settings,watcher_is_only_built_when_the_variable_is_set,poll_picks_up_a_file_that_appears_and_ignores_bad_values,engine_config,free_port,apply_goes_through_session_set_and_rebinds,reload_reset_lets_the_same_file_port_be_applied_again,a_problem_seen_at_load_is_not_reported_again_by_the_poller
+   run.rs: DaemonApp.{run_session,drive,start_reload}
+   run_boot_tests.rs: start_paused_defaults_false_and_reads_the_setting,make_config,first_status,boot_load_torrents_resumes_persisted_state_for_both_pause_modes,fail_exit_closes_without_writing_config_state
+   run_helper.rs: optional,WatchDriver.{new,replace,set_trash,poll_step,take_telemetry,arm},close_engine,fail_exit,start_paused,boot_load_torrents,sync_session,open_watchdir,watch_driver_keeps_single_pinned_scan_across_events_and_trash_toggle
+   run_logging.rs: LogOutput.{open,register,set_level,reopen,flush},open_file,log_level
+   run_probe.rs: DaemonApp.run,prepare,finish_runtime,run_healthcheck,run_telemetry,runtime
+   run_reload.rs: read_reload_settings,verify_live_rpc,reload,single_open_reload_rejects_missing_empty_and_strict_symlink,live_rpc_check_blocks_non_loopback_downgrade_on_sighup
+   signals.rs: Signals.{new,next},set_no_new_privs,protect_process,apply_umask,notify,notify_to,notify_address,PidFile.{from_config,create,drop},no_new_privs_succeeds
+   temp_root.rs: unique_temp_root
+   watchdir.rs: Watchdir.{from_config,next,take_telemetry,bind_trash,effective_trash,failed_stats,scan_spawns,retry_pending,trash,is_generic,poll_dir,scan,record_failure,shrink_failed,ingest}
+   watchdir_backend.rs: Backend.{new,wait},poller,InotifyFd.as_raw_fd,open,wait
+   watchdir_err.rs: IngestError.{new,from_finalize},record_failed_key,is_transient,is_permanent_finalize,erofs_and_eacces_finalize_errors_are_permanent
+   watchdir_input.rs: regular,unchanged,fail_key,Input.{from_name,arguments},read_input,scan_dir,prepare,finalize,open_directory,stat_entry,directory_flags,changed
+   watchdir_tests.rs: Fixture.{new,config,start,drop},torrent_bytes,close,configured_backend_ingests_extensions_and_ignores_dotfiles_and_directories,invalid_inputs_are_retried_and_trash_removes_only_completed_inputs,startup_holds_the_lock_through_runtime_shutdown_and_fails_closed_on_corruption,signal_stream_routes_hangup_to_reload_and_term_to_stop,cancelled_waits_preserve_the_retry_deadline,bind_trash_updates_live_watcher_flag_and_behavior
+   watchdir_tests_links.rs: scan_error_is_retried_not_fatal,link_case,compat_ingests_symlinked_torrent,strict_skips_symlinked_torrent,duplicate_watchdir_add_syncs_stored_file_even_when_pending_queue_is_empty
+   rpc/
+    acl.rs: Whitelist.{parse,is_empty,has_wildcard,allows_ip,allows_host,matches},has_wildcard_catches_probe_bypass_patterns_and_allows_restricted_acls,ip_and_host_matching_are_case_insensitive,loopback_peers_are_exempt_from_per_ip_tracking
+    auth.rs: Credentials.allows,ipv6_failures_share_a_64_bucket,bucket,Attempts.{blocked,failed,succeeded,count,touch}
+    codec.rs: headers_fit,check_declared_length,check_declared_length_capped,read_body,value_is_torrent_add,enforce_parsed,read_body_capped,accepts_gzip,empty,gzip_level1,json_response_async,finish
+    csrf.rs: Tokens.{new,current},matches,generate
+    dispatch.rs: Reply.{error,invalid,notification},parse_and_enforce,parse_body,serve_rpc,dispatch,method_index,dispatch_with,dispatch_parsed,invoke,parse_call,parse_object
+    dispatch_index_tests.rs: method_index_matches_methods_array_order
+    gate.rs: Gate.{new,admit,decorate,set_anti_brute_force,apply,session_id},policy,is_telemetry,State.{check,check_inner}
+    mod.rs: AntiBruteForce.{apply,set,record_watchdir},RpcBind.parse,RpcSettings.from_settings,validate_unix_path,normalize_url,bind_failed,RpcServer.new,RpcShutdown.request,RpcStream.{poll_read,poll_write,poll_flush,poll_shutdown,is_write_vectored,poll_write_vectored}
+    prescan.rs: prescan,depth_and_batch_are_bounded_before_parsing,node_count_is_bounded_at_65536
+    rpc_codec_tests.rs: value,header_and_declared_body_limits,framed_body_rejects_over_limit_without_declared_length,tr4_single_and_tr5_batch_share_the_method_catalog,batch_limits_bad_ids_parse_errors_and_notifications,busy_status_and_response_only_gzip,large_body_parses_off_reactor_once,padded,large_body_is_parsed_once_off_reactor_and_classified
+    rpc_gate_tests.rs: settings,gate,request,denied,ip_admission_precedes_methods_and_unix_bypasses_ip_policy,auth_challenge_precedes_redirect_and_success_resets_failure_count,live_anti_brute_force_update_clamps_zero_threshold_to_one,path_host_csrf_and_method_stage_order,rpc_rpc_settings_bind_validation,auth_failure_ledger_evicts_the_least_recent_address
+    rpc_listener_tests.rs: Fixture.{new,engine,drop},capacity_is_bounded,unix_listener_applies_mode_refuses_conflicts_and_drains,stale_socket,stale_unix_socket_is_reclaimed,stale_socket_boot_succeeds
+    server.rs: has_capacity,RpcServer.bind,tracked_ip,release,is_transient_accept,BoundRpcServer.{anti_brute_force_handle,run_blocking,local_bind,run},Listener.{bind,accept},wait_for_shutdown,serve,serve_request
+    codec/
+     tests.rs: gzip_level1_roundtrips_with_valid_framing,gzip_applies_only_above_four_kib,large_gzip_runs_off_reactor_and_roundtrips,torrent_add_cap_is_48_mib_and_others_32_mib,capped_read_allows_48_mib_and_rejects_beyond
+    gate/
+     date.rs: http_date
+     reply.rs: status_bucket,telemetry_response,no_store,preflight,reply,html,not_found,sanitized_host,Gate.{check,telemetry_snapshot,record_http_status,record_rpc_request,record_batch,record_method,record_watchdir,finish},bump
+     tests.rs: gate,req,bad_auth_req,options_preflight_precedes_basic_auth,zero_threshold_is_clamped_and_live_update_applies,tele,peer,denied_status,telemetry_route_enforces_gates_in_order,telemetry_abf_block_is_counted,counters_accumulate,no_store,authed,telemetry_host_whitelist_applies_even_with_valid_basic_auth,every_telemetry_response_carries_no_store
+    methods/
+     methods_async_tests.rs: respond,awaited_http_methods_use_the_live_backend_without_an_external_service,inline_metainfo_and_tracker_edits_round_trip,blocklist_update_maps_transport_errors_to_http_error_and_strict_to_invalid_params
+     methods_contract_tests.rs: registry_exposes_the_20_sync_and_four_async_methods,argument_and_backend_errors_have_canonical_codes,strict_profile_preserves_locked_settings_and_rejects_awaitable_path_work,legacy_envelopes_preserve_fields_tags_and_recent_selector_semantics,announce_list_failures_map_to_protocol_error_one
+     methods_tests.rs: Fixture.{new,engine,metainfo,drop},request,check_code,close,dispatches_each_method_through_the_live_engine
+     mod.rs: MethodCtx.{new,with_shutdown,request_shutdown},resolve,dispatch,invalid,required_string,absolute_path,torrent_error,HttpFailure.status,RpcError.{new,transport,with_detail,with_result,status,into_object,fmt,from},classify_torrent
+     net_ops.rs: free_space,blocklist_update,blocklist_error,port_test,fetch_error
+     queue_group.rs: get,set,Dir.drop,group_and_torrent_set_return_invalid_params_on_caps
+     session.rs: get,set,stats,close
+     torrent_add.rs: add,nonempty,classify
+     torrent_get.rs: get,ids,id
+     torrent_ops.rs: action,remove,set_location,rename_path
+     torrent_set.rs: set,classify
+    server/
+     bind.rs: SocketPath.{new,drop},bind_tcp,reclaim_stale_socket,bind_unix,stream_socket,ipv6_bind_enables_reuse_addr_and_v6_only
+     tests.rs: per_ip_cap_is_eight_and_total_cap_bounds_accepts,release_decrements_and_forgets_zeroed_entries,write_deadline_is_fifteen_seconds,stalled_write_stays_pending_until_deadline_and_ready_writes_pass,transient_accept_errors_are_classified
+     timeout_io.rs: TimeoutIo.{new,with_limits,guard,poll_read,poll_write,poll_flush,poll_shutdown,is_write_vectored,poll_write_vectored},expired,Trickle.{poll_write,poll_flush,poll_shutdown},trickle,slow_drain_hits_absolute_cap_before_idle,prompt_drain_completes_within_limits,VectoredTrickle.{poll_write,poll_write_vectored,is_write_vectored,poll_flush,poll_shutdown},vectored_trickle,vectored_writes_forward_flag_and_enforce_deadlines
+   watchdir/
+    cache_tests.rs: scratch,lstat,set_mtime,symlinks_are_never_regular_in_either_profile,failed_cache_key_changes_only_with_mtime_or_len,s5_failed_cap_eviction_does_not_arm_retry_spin
+    dup_tests.rs: duplicate_finalizes_cleanly_without_counting_as_added
+  tests/
+   basic_daemon_rpc.rs: auth_settings,post,session_with_auth,rpc_call,status_with,base64,metainfo,add,torrent_rows,cors_preflight_answers_200_with_basic_auth_enabled,anti_brute_force_threshold_zero_clamps_to_one,invalid_numeric_cli_flags_are_clean_errors,live_session_set_toggles_apply_without_restart,large_torrent_add_and_indexed_torrent_get_are_exact
+   cli_flags.rs: command,settings_dump_combines_file_environment_and_cli,transport_lists_and_privacy_options_follow_cli_order,version_and_usage_have_expected_exit_channels
+   entrypoint.rs: Config.{new,check_started,primary,backup,drop},command,passthrough_and_identity_mismatch,typed_environment_proxies_and_mixed_case,cases_1_2_seed_missing_or_empty_settings_at_mode_0600,cases_3_4_restore_backup_and_preserve_an_existing_inode,case_5_sweeps_only_stale_artifacts,case_6_corruption_fails_closed_before_startup,cases_7_8_recover_interrupted_pinned_write_snapshots
+   hardening_daemon.rs
+   healthcheck.rs: Probe.{start,finish,drop},accept,respond,respond_body,tcp_unauthorized_only_counts_as_alive_without_credentials,ipv6_host_and_session_challenge_retry,unix_rpc_socket_accepts_200,non_json_or_error_200_body_fails_healthcheck,ipv6_unspecified_bind_probes_ipv6_loopback
+   panic_report.rs: child_installs_hook_and_panics,panic_report_reaches_stderr_and_logfile
+   parity_rpc_acl.rs: auth_daemon,missing_authorization_does_not_trip_brute_force_lockout,bad_basic_credentials_trip_lockout,V6Daemon.drop,v6_daemon,v6_status,ipv6_wildcard_whitelist_forms_gate_the_ipv6_peer,wait_for,watchdir_renames_repeated_drops_of_the_same_hash_without_error,watch_config,watchdir_busy_engine_retries_the_same_file_without_failed_cache
+   persona_reload_auth.rs: session_get,reload,persona_rotated_password_and_tightened_whitelist_apply_on_sighup
+   persona_unix_socket.rs: Reboot.drop,persona_unix_socket_survives_sigkill_and_reboot
+   persona_watch_settings.rs: poll,torrent_bytes,torrent_count,Root.drop,start,persona_symlinked_torrent_is_ingested_in_default_profile,persona_symlinked_torrent_is_skipped_in_vpn_strict,persona_wrong_typed_setting_warns_in_log_and_uses_default,persona_wrong_typed_password_is_not_logged_and_auth_stays_enforced
+   rpc_compat.rs: tr4_and_tr5_project_the_same_rpc_version,batch_limits_notifications_and_gzip,torrent_get_preserves_http_success_for_rpc_errors_and_formats,vpn_strict_locks_session_settings_and_storage_roots
+   rpc_security.rs: common_headers,method_redirect_host_and_csrf_status_order,addresses_and_basic_auth_are_checked_before_dispatch,unix_socket_mode_and_acl_exemptions,not_found_escapes_inert_query_text_with_and_without_csrf
+   signals.rs: sighup_reloads_settings_local_blocklist_and_rotates_log,session_settings,sigterm_saves_queue_stats_resume_then_releases_the_lock,rpc_status,rewrite_and_hup,auth_settings,auth_daemon,sighup_reapplies_rpc_credentials_and_whitelist,malformed_sighup_keeps_previous_policy
+   sweep_daemon.rs: Dir.drop,dir,nap,wait_until,rpc,st,session_auth,read_hc,p1_01_healthcheck_honors_env_cli_and_wrong_type_fallback,p1_02_05_06_cli_and_settings_validation,p1_03_09_13_14_sighup_relative_code_3_accept_and_abf_reset,p1_12_watchdir_transient_retry_and_unlinked_dir_reopen
+   telemetry.rs: cli_exports_pure_json_over_tcp_and_unix_without_config_writes,serve,pump,wait_for,add_and_hash,done,real_transfer_increments_counters_and_leaks_no_pii
+   telemetry_gate.rs: status,gate_enforces_csrf_auth_ip_and_host_on_telemetry,host_whitelist_is_strict_for_telemetry_even_with_valid_basic_auth,route_variants_methods_and_custom_rpc_url,live_abf_lockout_blocks_telemetry_with_403,cli_telemetry_fails_cleanly_without_credentials
+   timing_daemon.rs: torrent,names,wait_for,Cleanup.drop,watch_settings,wait_fast,same_name_replacement_is_never_trashed_without_ingest,stalled_rpc_peers_do_not_block_other_clients
+   common/
+    mod.rs: bind_test_listener,ChildGuard.drop,read_stderr,is_rpc_addr_in_use,started_count,wait_rpc,spawn_child,Daemon.{start,start_with_env,signal,wait,drop},Endpoint.{connect,request,session,call},Response.{header,json}
+   hardening_daemon/
+    boot.rs: boot_restores_saved_torrent_and_resume_files
+    memleak_daemon.rs: rss_kib,connect_rpc,keep_alive_exchange,set_mtime,open_watch,keep_alive_rpc_does_not_retain_peak_response_buffers,watchdir_prunes_deleted_corrupt_files_and_does_not_cancel_mid_scan,watchdir_failed_is_capped_at_4096_and_shrinks_after_burst
+    rpc_access.rs: auth_settings,auth_with_threshold,tcp,acl_denied_peer_gets_no_service,per_ip_connection_cap_is_enforced_at_accept,preflight_precedes_auth_while_posts_and_lockout_stay_gated,ipv6_failures_lock_out_the_bucket
+    rpc_limits.rs: padded,sized,send,send_declared_length,torrent_add_accepts_48_mib_but_other_methods_stop_at_32,post,json_depth_over_63_and_batches_over_256_are_rejected,large_responses_are_gzipped_and_small_ones_are_not
+    sighup.rs: log_contains,log_line_count,reload_outcome,reserve_dual_stack_port,session_value,sighup_with_zero_byte_settings_keeps_running_config,sighup_peer_port_change_rebinds_and_keeps_torrents
+    support.rs: Proc.drop,fresh_dir,launch,launch_profile,wait_until,rpc,torrent_count,magnet,torrent_bytes,base64,copy_dir
+    watch.rs: watch_settings,set_mtime,symlinked_inputs_are_not_followed,failed_file_is_not_retried_until_mtime_or_length_changes
+   telemetry_support/
+    mod.rs: auth_settings,merged,send,get,csrf,ok_json,assert_no_store,telemetry,rpc,snapshot,n,assert_no_pii,cli_output,cli
+    schema.rs: s,a,is_valid_build_commit,assert_schema_v1
+docker/
+ daemon/
+  Dockerfile
+  compose.vpn.yaml
+  compose.yaml
+ reference/
+  Dockerfile
+ swarm/
+  compose.yaml
+fuzz/
+ Cargo.toml
+ deny.toml
+ fuzz_targets/
+  bencode.rs: check,require
+  blocklist.rs: cidr,v4,v6,check_binary,check_raw,require
+  bt_wire.rs: check_bitfield,check_frame,check_raw,require
+  clients.rs: with_prefix,check_tail,check_unknown,check_raw,require
+  compat.rs: check_pair,check_wanted,check_setting,object,check_raw,require
+  dht_msg.rs: bounded_bytes,reply,roundtrip,check_raw,require
+  json_rpc.rs: check_raw,check,state_files
+  ltep.rs: check_handshake,check_pex,check_metadata,roundtrip,check_raw,require
+  magnet.rs: check_raw,check,check_metadata
+  metainfo.rs: check_raw,check
+  resume.rs: check_raw,check
+  tracker_udp.rs: check_requests,check_responses,append_peer,header,header64,push_words,check_raw,require
+  wildmat_url.rs: check_wildmat,check_timezone,one_transition,check_psl,check_xml,check_url,check_raw,require
+rewrite-plan/05-waves/
+ task-dag.json
+tools/advisory-db/
+ support.toml
+ .github/
+  dependabot.yml
+  actions/install-rustsec-admin/
+   action.yml
+  workflows/
+   assign-ids.yml
+   export-osv.yml
+   publish-web.yml
+   sync-ids.yml
+   validate.yml
+xtask/
+ Cargo.toml
+ src/
+  audit.rs: mktmp,unq,run,run_with_extra_deny,run_deny_batch,sh,copy_skip_git,rewrite_deny_db_path,check_manifest_str,inline_table_pkg,arr,gs,edge_active,check_metadata_json,inventory_lock_windows_sys,count_vendor_unsafe
+  audit_tests.rs: manifest_and_metadata_checks,dep_cap_vendor_unsafe_and_deny
+  check.rs: run_check,run_t2,run_tier,run_tier_with_ci,run_t0,run_t1,run_t1_stages,lookup_verify_t0,run_self,spawn,sh,sh_tests,sh_checked,print_json_errors
+  check_dag.rs: run,card_reached,read_dag,reach_map,run_with,collect_disk,is_excl,arr_f,str_f,u64_f,str_vec,mk,err_has,real_dag_and_rules
+  check_suites.rs: reject_card_in_ci,discover_integration_suites,check_suite_floor,integration_test_cmd,expected_targets,check_t2_suites,count_test_results,verify_suite_totals,verify_exact_suites,verify_target_set,verify_running_targets,pkg_from_id,verify_json_targets,run_test_bins,per_suite_nonzero_exact_and_targets
+  check_t2.rs: run,run_tagged,check_t2_image_platform,run_all,run_pkg_integration_tests,run_all_stages,run_w7,run_milestone,prebuild_t1,verify_inject_diff,run_codec_and_inject,run_exe,build_test_bins,build_bin,run_t1_audit_fuzz
+  check_tests.rs: mk_tmp,wr,ws_root,vals,targs,err_has,rt,tier_t0_nonzero_test_enforcement_and_errors,check_dag_progressive_and_strict_rules,card_gating_t1_and_t2_milestones,fail_closed_gates_and_card_gating,pkg_integration_tests_require_nonzero_lib_and_suites
+  image.rs: target_platform,run,compute_source_hash,collect_files,extract_elf_needed,validate_needed_libs,validate_image_inspect,le,git_meta,synth_elf,copy_sources_elf_and_inspect_validation
+  image_debug.rs: export_and_check
+  lexer.rs: strip_comments_and_strings,skip_lit,tokenize,norm_id,extract_paths,extract_paths_and_aliases,parse_use,is_id
+  main.rs: main,dispatch,workspace_root,reject_extra,parse_flag,parse_opt,parse_tier,usage,timed,print_timings,cache_root,join_workers,TmpDir.drop,parse_cargo_artifacts,docker_build_stdin,read_host_load1,parse_load1,check_load_with
+  rules_dag.rs: rule_for,has_pfx,run,check_engine_source,check_engine_lib,check_engine_boundary,check_codec_purity,collect_hidden_mods,scan_lib,walk_rs,finish,lexer_dag_boundary_and_codec
+  rules_lines.rs: run,validate_rs_text,check_rs_file,check_rs_trees,check_md_tree,validate_md_text,check_tracked_files,is_allowed_tracked_path,walk_files,wr,manifest_and_path_allowlist,md_limits_reject_long_lines_and_files,rs_limits_validate_warn_ok_and_error,walk_anchor_tracked_and_symlinks
+  rules_safety.rs: run,check_forbid_header,check_no_unsafe,check_clippy_audit,check_dead_code,unq_key,check_cargo_toml,check_no_stubs,toks,is_forbid_root,scan_attrs,is_allowed,walk_tree,finish,safety_rules_and_run
+  rules_tests.rs: wr,git,must_err,tbl,ws,lines_md_and_non_rust_rules,safety_rules,engine_dag_codec_purity_and_lexer,engine_boundary_and_run_check_smoke
+  sbom.rs: se,dk,target_image,sha256_hex,run,parse_image_bundle,image_arch_and_debs,generate_for_arch,check_diff,run_spec,gs,ga,build_sbom_json,parse_cargo_lock,sha256_vectors_and_cyclonedx_determinism
+  temp_root.rs: unique_temp_root
+  tier_t3.rs: fuzz_cache_dir,run_t3,run_t3_stages,run_fuzz_pool,resolve_fuzz_jobs,fuzz_cmd,tail_lines,fuzz_build,fuzz,validate_result,collect_failures,cargo_harness,run_harness,t3_load_settle_and_jobs_parsing,t3_flags_and_completion_validation
+  tier_t3_host.rs: parse_bench_cfg,check_bench_host_load,parse_fuzz_manifest_bins,verify_fuzz_targets,copy_ext,write_seed,seed_fuzz_corpus,bench_cfg_logging_clamping_and_fuzz_seeds
+  tls_floor.rs: run,ensure_oracles,build_port_worktree,probe_all,probe_one,validate_ref_version,validate_oci_revision,raw,sv,sh,probe_outcome_and_validation
+  tls_floor_probe.rs: probe_toml,docker_probe_script,parse_docker_qemu_output,eval_outcome,select_backend,probe_cargo_config,backend_probe_manifest_and_tls12_13_coverage

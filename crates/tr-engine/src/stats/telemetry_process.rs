@@ -1,3 +1,5 @@
+//! Process-level telemetry state, 48-hour RSS ring, and build metadata snapshots.
+
 use crate::seams::PrivacyProfile;
 use crate::stats::proc::ProcSample;
 
@@ -6,6 +8,8 @@ const RING_HOURS: usize = 48;
 
 pub struct ProcessTelemetry {
     pub rss_hour: u64,
+    /// Current hour epoch (`unix_s / 3600`) of the 48-hour RSS ring head (`slot = rss_ring_hour % 48`).
+    pub rss_ring_hour: u32,
     pub rss_kib_start: u64,
     pub rss_kib_now: u64,
     pub rss_kib_peak: u64,
@@ -16,8 +20,11 @@ pub struct ProcessTelemetry {
     pub vm_swap_kib_now: u64,
     pub ctxt_switches_voluntary: u64,
     pub ctxt_switches_nonvoluntary: u64,
+    pub io_bytes_available: bool,
     pub io_read_bytes: u64,
     pub io_write_bytes: u64,
+    pub logical_disk_read_bytes: u64,
+    pub logical_disk_write_bytes: u64,
     pub fds_now: u64,
     pub fds_peak: u64,
     pub fds_limit_soft: u64,
@@ -39,6 +46,7 @@ impl Default for ProcessTelemetry {
     fn default() -> Self {
         Self {
             rss_hour: 0,
+            rss_ring_hour: 0,
             rss_kib_start: 0,
             rss_kib_now: 0,
             rss_kib_peak: 0,
@@ -49,8 +57,11 @@ impl Default for ProcessTelemetry {
             vm_swap_kib_now: 0,
             ctxt_switches_voluntary: 0,
             ctxt_switches_nonvoluntary: 0,
+            io_bytes_available: false,
             io_read_bytes: 0,
             io_write_bytes: 0,
+            logical_disk_read_bytes: 0,
+            logical_disk_write_bytes: 0,
             fds_now: 0,
             fds_peak: 0,
             fds_limit_soft: 0,
@@ -84,6 +95,7 @@ impl ProcessTelemetry {
         self.vm_swap_kib_now = sample.vm_swap_kib;
         self.ctxt_switches_voluntary = sample.ctxt_switches_voluntary;
         self.ctxt_switches_nonvoluntary = sample.ctxt_switches_nonvoluntary;
+        self.io_bytes_available = sample.io_bytes_available;
         self.io_read_bytes = sample.io_read_bytes;
         self.io_write_bytes = sample.io_write_bytes;
         let hour = now_unix_s / HOUR_S;
@@ -100,6 +112,7 @@ impl ProcessTelemetry {
                 }
             }
             self.rss_hour = hour;
+            self.rss_ring_hour = u32::try_from(hour).unwrap_or(u32::MAX);
         }
         if hour >= self.rss_hour {
             let slot = usize::try_from(hour % ring_u64).unwrap_or(0);

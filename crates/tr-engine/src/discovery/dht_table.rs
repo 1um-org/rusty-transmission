@@ -1,7 +1,6 @@
-use std::collections::BTreeMap;
-use std::net::SocketAddr;
+//! Dual-stack Kademlia routing table for Mainline DHT.
 
-use tr_codec::InfoHash;
+use std::net::SocketAddr;
 
 use crate::net::IpFamily;
 
@@ -10,7 +9,6 @@ pub(super) type NodeId = [u8; 20];
 const INITIAL_CAPACITY: usize = 128;
 const GOOD_HEARD: i64 = 900;
 const GOOD_REPLY: i64 = 7200;
-const PEER_TTL: i64 = 32 * 60;
 
 #[derive(Clone, Copy)]
 pub(super) struct Node {
@@ -28,7 +26,7 @@ impl Node {
             && self.heard.min(now) >= now.saturating_sub(GOOD_HEARD)
             && self
                 .reply
-                .is_some_and(|time| time.min(now) >= now.saturating_sub(GOOD_REPLY))
+                .is_some_and(|t| t.min(now) >= now.saturating_sub(GOOD_REPLY))
     }
 }
 
@@ -47,14 +45,15 @@ pub(super) struct Table {
 
 impl Table {
     pub fn new(local: NodeId, max_nodes: usize) -> Self {
+        let root = Bucket {
+            first: [0; 20],
+            depth: 0,
+            capacity: INITIAL_CAPACITY,
+            nodes: Vec::new(),
+        };
         Self {
             local,
-            buckets: vec![Bucket {
-                first: [0; 20],
-                depth: 0,
-                capacity: INITIAL_CAPACITY,
-                nodes: Vec::new(),
-            }],
+            buckets: vec![root],
             max_nodes: max_nodes.clamp(1, 4096),
         }
     }
@@ -65,17 +64,15 @@ impl Table {
         }
         loop {
             let count = self.nodes().count();
-            let pos = self.buckets.partition_point(|bucket| bucket.first <= id);
+            let pos = self.buckets.partition_point(|b| b.first <= id);
             let Some(bucket) = self.buckets.get_mut(pos.saturating_sub(1)) else {
                 return;
             };
-            if let Some(node) = bucket.nodes.iter_mut().find(|node| node.id == id) {
+            if let Some(node) = bucket.nodes.iter_mut().find(|n| n.id == id) {
                 if confirmed || node.addr == addr {
-                    node.addr = addr;
-                    node.heard = now;
+                    (node.addr, node.heard) = (addr, now);
                     if confirmed {
-                        node.reply = Some(now);
-                        node.missed = 0;
+                        (node.reply, node.missed) = (Some(now), 0);
                     }
                 }
                 return;
@@ -101,9 +98,7 @@ impl Table {
             let Some(midpoint) = split_point(bucket.first, bucket.depth) else {
                 return;
             };
-            let local_pos = self
-                .buckets
-                .partition_point(|entry| entry.first <= self.local);
+            let local_pos = self.buckets.partition_point(|e| e.first <= self.local);
             if local_pos != pos || count >= self.max_nodes {
                 return;
             }
@@ -115,13 +110,14 @@ impl Table {
         let Some(lower) = self.buckets.get_mut(index) else {
             return;
         };
+        let depth = lower.depth + 1;
         let mut upper = Bucket {
             first: midpoint,
-            depth: lower.depth + 1,
+            depth,
             capacity: lower.capacity,
             nodes: Vec::new(),
         };
-        lower.depth = upper.depth;
+        lower.depth = depth;
         let local_bucket = if self.local < midpoint {
             &mut *lower
         } else {
@@ -140,63 +136,45 @@ impl Table {
     }
 
     fn nodes(&self) -> impl Iterator<Item = &Node> {
-        self.buckets.iter().flat_map(|bucket| &bucket.nodes)
+        self.buckets.iter().flat_map(|b| &b.nodes)
     }
     pub fn node_count(&self) -> usize {
         self.nodes().count()
     }
-
     pub fn ready(&self, now: i64) -> bool {
         self.good_addrs(now).take(40).count() == 40
     }
-
     pub fn good_addrs(&self, now: i64) -> impl Iterator<Item = SocketAddr> + '_ {
-        self.nodes()
-            .filter(move |node| node.good(now))
-            .map(|node| node.addr)
+        self.nodes().filter(move |n| n.good(now)).map(|n| n.addr)
     }
-
     pub fn closest(&self, target: NodeId, now: i64, n: usize) -> Vec<Node> {
-        let mut nodes: Vec<_> = self
-            .nodes()
-            .filter(|node| node.good(now))
-            .copied()
-            .collect();
+        let mut nodes: Vec<_> = self.nodes().filter(|x| x.good(now)).copied().collect();
         if nodes.is_empty() {
-            nodes = self
-                .nodes()
-                .filter(|node| node.missed <= 2)
-                .copied()
-                .collect();
+            nodes = self.nodes().filter(|x| x.missed <= 2).copied().collect();
         }
-        nodes.sort_unstable_by_key(|node| distance(node.id, target));
+        nodes.sort_unstable_by_key(|x| distance(x.id, target));
         nodes.truncate(n);
         nodes
     }
-
     fn nodes_mut(&mut self) -> impl Iterator<Item = &mut Node> {
-        self.buckets.iter_mut().flat_map(|bucket| &mut bucket.nodes)
+        self.buckets.iter_mut().flat_map(|b| &mut b.nodes)
     }
-
     fn refresh_targets(&mut self, now: i64) -> Vec<SocketAddr> {
-        let mut nodes: Vec<_> = self
-            .nodes_mut()
-            .filter(|node| node.refresh <= now.saturating_sub(60))
-            .collect();
-        nodes.sort_unstable_by_key(|node| (node.refresh, node.id));
+        let cutoff = now.saturating_sub(60);
+        let mut nodes: Vec<_> = self.nodes_mut().filter(|x| x.refresh <= cutoff).collect();
+        nodes.sort_unstable_by_key(|x| (x.refresh, x.id));
         nodes
             .into_iter()
             .take(4)
-            .map(|node| {
-                node.refresh = now;
-                node.addr
+            .map(|x| {
+                x.refresh = now;
+                x.addr
             })
             .collect()
     }
-
     #[cfg(test)]
     pub fn capacities(&self) -> Vec<usize> {
-        self.buckets.iter().map(|bucket| bucket.capacity).collect()
+        self.buckets.iter().map(|b| b.capacity).collect()
     }
 }
 
@@ -224,77 +202,34 @@ impl Routing {
             v6: Table::new(id, max_nodes),
         }
     }
-
     pub fn knows(&self, addr: SocketAddr) -> bool {
         self.table(IpFamily::of(addr.ip()))
             .nodes()
-            .any(|node| node.addr == addr && node.reply.is_some())
+            .any(|n| n.addr == addr && n.reply.is_some())
     }
-
     pub fn table(&self, family: IpFamily) -> &Table {
         match family {
             IpFamily::V4 => &self.v4,
             IpFamily::V6 => &self.v6,
         }
     }
-
     fn table_mut(&mut self, family: IpFamily) -> &mut Table {
         match family {
             IpFamily::V4 => &mut self.v4,
             IpFamily::V6 => &mut self.v6,
         }
     }
-
     pub fn heard(&mut self, id: NodeId, addr: SocketAddr, now: i64, confirmed: bool) {
         self.table_mut(IpFamily::of(addr.ip()))
             .heard(id, addr, now, confirmed);
     }
-
     pub fn missed(&mut self, addr: SocketAddr) {
         let nodes = self.table_mut(IpFamily::of(addr.ip())).nodes_mut();
-        for node in nodes.filter(|node| node.addr == addr) {
+        for node in nodes.filter(|n| n.addr == addr) {
             node.missed = node.missed.saturating_add(1);
         }
     }
-
     pub fn refresh_targets(&mut self, family: IpFamily, now: i64) -> Vec<SocketAddr> {
         self.table_mut(family).refresh_targets(now)
-    }
-}
-
-#[derive(Default)]
-pub(super) struct PeerStorage(BTreeMap<InfoHash, BTreeMap<SocketAddr, i64>>);
-
-impl PeerStorage {
-    pub fn expire(&mut self, now: i64) {
-        self.0.retain(|_, peers| {
-            peers.retain(|_, expires| *expires > now);
-            !peers.is_empty()
-        });
-    }
-
-    pub fn insert(&mut self, hash: InfoHash, addr: SocketAddr, now: i64) {
-        if self.0.len() >= 16_384 && !self.0.contains_key(&hash) {
-            return;
-        }
-        let peers = self.0.entry(hash).or_default();
-        if peers.len() < 2048 || peers.contains_key(&addr) {
-            peers.insert(addr, now.saturating_add(PEER_TTL));
-        }
-    }
-
-    pub fn get(
-        &self,
-        hash: InfoHash,
-        family: IpFamily,
-        now: i64,
-    ) -> impl Iterator<Item = SocketAddr> + '_ {
-        self.0
-            .get(&hash)
-            .into_iter()
-            .flat_map(|peers| peers.iter())
-            .filter_map(move |(&addr, &expires)| {
-                (expires > now && IpFamily::of(addr.ip()) == family).then_some(addr)
-            })
     }
 }

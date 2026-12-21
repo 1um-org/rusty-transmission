@@ -21,9 +21,7 @@ mod session_core_tests;
 #[cfg(test)]
 mod session_tests;
 
-use std::io;
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{io, path::PathBuf, time::Duration};
 
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::Instant;
@@ -107,40 +105,46 @@ impl From<EngineHandleError> for EngineError {
 
 pub type Reply<T> = oneshot::Sender<Result<T, EngineError>>;
 
-pub enum EngineCommand {
-    LoadTorrents(bool, Reply<usize>),
-    TorrentAdd(Value, Reply<Value>),
-    TorrentAddSynced(Value, Reply<Value>),
-    TorrentGet(TorrentGetReq, TorrentGetMode, Reply<TorrentGetPage>),
-    TorrentSet(Value, Reply<Value>),
-    TorrentAction(TorrentGetIds, TorrentAction, Reply<Value>),
-    TorrentRemove(Value, Reply<Value>),
-    TorrentSetLocation(Value, Reply<Value>),
-    TorrentRenamePath(Value, Reply<Value>),
-    SessionGet(Option<Vec<String>>, Reply<Value>),
-    SessionSet(Value, Reply<Value>),
-    SessionStats(Reply<Value>),
-    TelemetryJson(Box<RpcTelemetrySnapshot>, Reply<String>),
-    GroupGet(Option<Vec<String>>, Reply<Value>),
-    GroupSet(Value, Reply<Value>),
-    BlocklistUpdate(Reply<Value>),
-    PortTest(Value, Reply<Value>),
-    FreeSpace(PathBuf, Reply<Value>),
-    Reload(EngineConfig, Reply<()>),
-    Settings(Reply<Value>),
-    SaveState(Reply<()>),
-    DrainLog(Reply<Vec<LogEntry>>),
-}
-
 #[derive(Clone)]
 pub struct EngineHandle(mpsc::Sender<EngineCommand>);
 
-macro_rules! forward_commands {
+macro_rules! define_commands {
     ($($method:ident($($arg:ident: $arg_type:ty),*) -> $output:ty => $variant:ident;)*) => {
-        $(pub async fn $method(&self, $($arg: $arg_type),*) -> Result<$output, EngineError> {
-            self.call(|reply| EngineCommand::$variant($($arg,)* reply)).await
-        })*
+        pub enum EngineCommand {
+            TorrentGet(TorrentGetReq, TorrentGetMode, Reply<TorrentGetPage>),
+            TelemetryJson(Box<RpcTelemetrySnapshot>, Reply<String>),
+            $($variant($($arg_type,)* Reply<$output>),)*
+        }
+
+        impl EngineHandle {
+            $(pub async fn $method(&self, $($arg: $arg_type),*) -> Result<$output, EngineError> {
+                self.call(|reply| EngineCommand::$variant($($arg,)* reply)).await
+            })*
+        }
     };
+}
+
+define_commands! {
+    load_torrents(paused: bool) -> usize => LoadTorrents;
+    torrent_add(args: Value) -> Value => TorrentAdd;
+    torrent_add_synced(args: Value) -> Value => TorrentAddSynced;
+    torrent_set(args: Value) -> Value => TorrentSet;
+    torrent_action(ids: TorrentGetIds, action: TorrentAction) -> Value => TorrentAction;
+    torrent_remove(args: Value) -> Value => TorrentRemove;
+    torrent_set_location(args: Value) -> Value => TorrentSetLocation;
+    torrent_rename_path(args: Value) -> Value => TorrentRenamePath;
+    session_get(fields: Option<Vec<String>>) -> Value => SessionGet;
+    session_set(args: Value) -> Value => SessionSet;
+    session_stats() -> Value => SessionStats;
+    group_get(names: Option<Vec<String>>) -> Value => GroupGet;
+    group_set(args: Value) -> Value => GroupSet;
+    blocklist_update() -> Value => BlocklistUpdate;
+    port_test(args: Value) -> Value => PortTest;
+    free_space(path: PathBuf) -> Value => FreeSpace;
+    reload(config: EngineConfig) -> () => Reload;
+    settings() -> Value => Settings;
+    save_state() -> () => SaveState;
+    drain_log() -> Vec<LogEntry> => DrainLog;
 }
 
 impl EngineHandle {
@@ -148,19 +152,14 @@ impl EngineHandle {
         let (tx, rx) = mpsc::channel(ENGINE_COMMAND_CAPACITY);
         (Self(tx), rx)
     }
-
-    async fn call<T>(
-        &self,
-        command: impl FnOnce(Reply<T>) -> EngineCommand,
-    ) -> Result<T, EngineError> {
+    async fn call<T>(&self, cmd: impl FnOnce(Reply<T>) -> EngineCommand) -> Result<T, EngineError> {
         let (tx, rx) = oneshot::channel();
-        self.0.try_send(command(tx)).map_err(|error| match error {
+        self.0.try_send(cmd(tx)).map_err(|error| match error {
             mpsc::error::TrySendError::Full(_) => EngineHandleError::Busy,
             mpsc::error::TrySendError::Closed(_) => EngineHandleError::Closed,
         })?;
         rx.await.map_err(|_| EngineHandleError::Closed)?
     }
-
     pub async fn torrent_get(&self, req: TorrentGetReq) -> Result<TorrentGetResult, EngineError> {
         let mut cursor = ViewCursor::new(&req);
         loop {
@@ -172,33 +171,9 @@ impl EngineHandle {
             }
         }
     }
-
     pub async fn telemetry_json(&self, rpc: RpcTelemetrySnapshot) -> Result<String, EngineError> {
-        self.call(|reply| EngineCommand::TelemetryJson(Box::new(rpc), reply))
+        self.call(|r| EngineCommand::TelemetryJson(Box::new(rpc), r))
             .await
-    }
-
-    forward_commands! {
-        load_torrents(paused: bool) -> usize => LoadTorrents;
-        torrent_add(args: Value) -> Value => TorrentAdd;
-        torrent_add_synced(args: Value) -> Value => TorrentAddSynced;
-        torrent_set(args: Value) -> Value => TorrentSet;
-        torrent_action(ids: TorrentGetIds, action: TorrentAction) -> Value => TorrentAction;
-        torrent_remove(args: Value) -> Value => TorrentRemove;
-        torrent_set_location(args: Value) -> Value => TorrentSetLocation;
-        torrent_rename_path(args: Value) -> Value => TorrentRenamePath;
-        session_get(fields: Option<Vec<String>>) -> Value => SessionGet;
-        session_set(args: Value) -> Value => SessionSet;
-        session_stats() -> Value => SessionStats;
-        group_get(names: Option<Vec<String>>) -> Value => GroupGet;
-        group_set(args: Value) -> Value => GroupSet;
-        blocklist_update() -> Value => BlocklistUpdate;
-        port_test(args: Value) -> Value => PortTest;
-        free_space(path: PathBuf) -> Value => FreeSpace;
-        reload(config: EngineConfig) -> () => Reload;
-        settings() -> Value => Settings;
-        save_state() -> () => SaveState;
-        drain_log() -> Vec<LogEntry> => DrainLog;
     }
 }
 
@@ -244,31 +219,24 @@ impl Engine {
     ) -> Result<Self, EngineError> {
         actor::spawn_actor(cfg, seams, lock)
     }
-
     pub fn config_lock(&self) -> &ConfigLock {
         &self.lock
     }
-
     pub fn handle(&self) -> EngineHandle {
         self.handle.clone()
     }
-
     pub fn log_ring(&self) -> LogRing {
         self.log.clone()
     }
-
     pub fn events(&self) -> broadcast::Receiver<EngineEvent> {
         self.events.subscribe()
     }
-
     pub fn died(&self) -> watch::Receiver<Option<String>> {
         self.died.clone()
     }
-
     pub async fn close(self, deadline: Duration) -> (CloseReport, ConfigLock) {
         actor::close_actor(self, deadline, true).await
     }
-
     pub async fn close_without_saving(self, deadline: Duration) -> (CloseReport, ConfigLock) {
         actor::close_actor(self, deadline, false).await
     }

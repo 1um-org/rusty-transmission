@@ -5,6 +5,8 @@ pub mod blocklist;
 mod blocklist_telemetry;
 pub mod dht;
 mod dht_krpc;
+mod dht_maint;
+mod dht_peers;
 mod dht_persist;
 mod dht_search;
 mod dht_table;
