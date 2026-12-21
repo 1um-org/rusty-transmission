@@ -9,7 +9,7 @@ pub(super) const MAX_SEQUENCE_WINDOW: usize = 1024;
 const MAX_OOO_SMALL_PACKETS: usize = 64;
 const MAX_OOO_PACKETS: usize = 264;
 const SMALL_OOO_PAYLOAD: usize = 512;
-const SACK_BYTES: usize = 8;
+const SACK_BYTES: usize = 4;
 const SACK_BITS: usize = SACK_BYTES * 8 - 2;
 
 /// Fixed-capacity BEP 29 SACK bitmask covering up to `SACK_BITS` out-of-order packets.
@@ -17,21 +17,14 @@ const SACK_BITS: usize = SACK_BYTES * 8 - 2;
 pub(super) struct SackMask([u8; SACK_BYTES]);
 
 impl SackMask {
-    /// Returns the shortest 4-byte-aligned prefix covering all set bits (4 or 8 bytes).
     pub fn as_slice(&self) -> &[u8] {
-        let [_, _, _, _, hi @ ..] = self.0;
-        if hi == [0; 4] {
-            self.0.get(..4).unwrap_or(&self.0)
-        } else {
-            &self.0
-        }
+        &self.0
     }
 }
 
 impl PartialEq<[u8; 4]> for SackMask {
     fn eq(&self, other: &[u8; 4]) -> bool {
-        let [a, b, c, d, e, f, g, h] = self.0;
-        [a, b, c, d] == *other && [e, f, g, h] == [0; 4]
+        self.0 == *other
     }
 }
 
