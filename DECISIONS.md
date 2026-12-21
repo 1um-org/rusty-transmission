@@ -136,4 +136,9 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 - `t05`: Replaced per-HTTP-job `DnsProcPool::new(2)` with shared `DnsHandle` via `resolve_counted` (`60s` TTL, re-checking family/SSRF/proxy/bind on hits), preserved `HttpStatusError` classes (`4xx`/`5xx`/other), and wired `tracker_outcomes_by_reason` (9 slots) + `tracker_latency_gt500_buckets` (4 slots) drained inside `discovery/telemetry.rs`.
 - `t06`: Reused a single HTTP/1.1 connection across `409 -> 200` healthcheck challenges with close fallback and `x-transmission-healthcheck: 1` (counted in `rpc_healthcheck_probes`), moved `--healthcheck`/`--telemetry` to `current_thread` runtime, and redacted forwarded port digits from `peer_port_file.rs` logs.
 
+## Telemetry fixes wave-02 (2026-12-21)
+
+- `wave-02/t01`: Kept `SACK_BYTES 4 -> 8` (`62` OOO bits, BEP 29 `SackMask`) + small-packet OOO cap fix after 8-seed `1392B` lossy benchmarks showed `0.5%/40ms` `729 -> 804 KiB/s` (`+10.3%`, `rx_drops 33 -> 0`, `rto 68 -> 0`) and `0%` regression on `1472B` loopback (`13,212 KiB/s`). Dropped the `1392B` MTU ceiling/recheck cap because baseline `IPV4_MTU=1402` already converges to `1389 <= 1392` with 0 MTU drops while the `1392` cap regressed throughput `-3..15%`.
+
+
 
