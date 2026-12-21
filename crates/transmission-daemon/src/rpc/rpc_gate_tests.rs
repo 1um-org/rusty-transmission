@@ -232,3 +232,58 @@ fn auth_failure_ledger_evicts_the_least_recent_address() {
     assert!(attempts.blocked(address(4096), 1, 1));
     assert!(!attempts.blocked(address(0), 1, 300));
 }
+
+#[test]
+fn healthcheck_probe_enforces_auth_and_csrf_and_counts_separately() -> TestResult {
+    use crate::healthcheck::{PROBE_HEADER, PROBE_HEADER_VALUE};
+
+    let password = tr_codec::crypto::ssha1::hash_with_salt("pass", "testSalt");
+    let (gate, _) = gate(json!({
+        "rpc_authentication_required": true, "rpc_username": "user", "rpc_password": password,
+        "rpc_whitelist_enabled": false
+    }))?;
+    let peer = RequestPeer::Tcp("127.0.0.1".parse()?);
+    let mut probe = request(Method::POST, "/transmission/rpc/", "localhost")?;
+    probe
+        .headers_mut()
+        .insert(PROBE_HEADER, HeaderValue::from_static(PROBE_HEADER_VALUE));
+    denied(&gate, peer, &probe, StatusCode::UNAUTHORIZED)?;
+    assert_eq!(gate.telemetry_snapshot().rpc_healthcheck_probes, 0);
+
+    probe.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_static("Basic dXNlcjpwYXNz"),
+    );
+    let conflict = denied(&gate, peer, &probe, StatusCode::CONFLICT)?;
+    let token = conflict
+        .headers()
+        .get(SESSION)
+        .cloned()
+        .ok_or("missing session token")?;
+    assert_eq!(gate.telemetry_snapshot().rpc_healthcheck_probes, 0);
+
+    probe.headers_mut().insert(SESSION, token.clone());
+    assert!(gate.check(peer, &probe).is_none());
+    let mut client = request(Method::POST, "/transmission/rpc/", "localhost")?;
+    client.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_static("Basic dXNlcjpwYXNz"),
+    );
+    client.headers_mut().insert(SESSION, token.clone());
+    assert!(gate.check(peer, &client).is_none());
+    let mut tele = request(Method::GET, "/transmission/telemetry", "localhost")?;
+    tele.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_static("Basic dXNlcjpwYXNz"),
+    );
+    tele.headers_mut()
+        .insert(PROBE_HEADER, HeaderValue::from_static(PROBE_HEADER_VALUE));
+    tele.headers_mut().insert(SESSION, token);
+    assert!(gate.check(peer, &tele).is_none());
+
+    let snap = gate.telemetry_snapshot();
+    assert_eq!(snap.rpc_healthcheck_probes, 1);
+    assert_eq!(snap.http_status.get(3), Some(&0));
+    assert_eq!(snap.http_status.get(7), Some(&0));
+    Ok(())
+}

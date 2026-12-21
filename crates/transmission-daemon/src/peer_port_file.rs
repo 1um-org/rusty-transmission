@@ -99,11 +99,19 @@ fn configured_path(env: &EnvMode) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn keep_message(path: &Path, problem: &Problem, current: &Value) -> String {
+fn keep_message(path: &Path, problem: &Problem) -> String {
     format!(
-        "{ENV} {} {problem}; keeping peer port {current}",
+        "{ENV} {} {problem}; keeping current peer port",
         path.display()
     )
+}
+
+fn applied_message(path: &Path) -> String {
+    format!("Peer port updated from {ENV} {}", path.display())
+}
+
+fn retry_message(error: &dyn fmt::Display) -> String {
+    format!("Could not update peer port from {ENV}: {error}; will retry")
 }
 
 /// The effective `peer_port` of merged settings; 0 when absent or out of range.
@@ -125,8 +133,7 @@ pub fn apply_startup(env: &EnvMode, settings: &mut Map<String, Value>, warnings:
             settings.insert("peer_port".into(), Value::from(port.get()));
         }
         Err(problem) => {
-            let current = settings.get("peer_port").cloned().unwrap_or(Value::Null);
-            warnings.push(keep_message(&path, &problem, &current));
+            warnings.push(keep_message(&path, &problem));
         }
     }
 }
@@ -207,8 +214,7 @@ impl PeerPortFile {
             }
             Err(problem) => {
                 if self.reported.as_ref() != Some(&problem) {
-                    let current = Value::from(self.current);
-                    log::warn!("{}", keep_message(&self.path, &problem, &current));
+                    log::warn!("{}", keep_message(&self.path, &problem));
                     self.reported = Some(problem);
                 }
                 None
@@ -233,11 +239,11 @@ impl PeerPortFile {
     pub async fn apply(&mut self, handle: &EngineHandle, port: NonZeroU16) {
         match handle.session_set(json!({ "peer_port": port.get() })).await {
             Ok(_) => {
-                log::info!("Peer port set to {port} from {ENV} {}", self.path.display());
+                log::info!("{}", applied_message(&self.path));
                 self.reset(port.get());
             }
             Err(error) if self.failed != Some(port) => {
-                log::warn!("Could not set peer port {port} from {ENV}: {error}; will retry");
+                log::warn!("{}", retry_message(&error));
                 self.failed = Some(port);
             }
             Err(_) => {}

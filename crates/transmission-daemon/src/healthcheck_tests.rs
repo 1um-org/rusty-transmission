@@ -1,14 +1,75 @@
+use std::future::{Future, Ready, ready};
+
 use bytes::Bytes;
-use http::{Response, StatusCode, header::AUTHORIZATION};
+use http::header::AUTHORIZATION;
+use http::{HeaderValue, Response, StatusCode};
 use http_body_util::{BodyExt as _, Full};
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use serde_json::{Map, Value, json};
 
-use crate::healthcheck::{Probe, ProbeResponse, exchange};
+use crate::DaemonError;
+use crate::healthcheck::{
+    PROBE_HEADER, PROBE_HEADER_VALUE, Probe, ProbeRequest, ProbeResponse, SessionOutcome,
+    challenge_session, exchange, exchange_session, validate_telemetry,
+};
 use crate::rpc::RpcBind;
 
 use super::{TestResult, env};
+
+type BoxErr = Box<dyn std::error::Error + Send + Sync>;
+
+fn http_reply(
+    status: u16,
+    sid: Option<&str>,
+    body: &'static [u8],
+) -> Result<Response<Full<Bytes>>, BoxErr> {
+    let mut resp = Response::builder().status(status);
+    if let Some(id) = sid {
+        resp = resp.header("x-transmission-session-id", id);
+    }
+    Ok(resp.body(Full::new(Bytes::from_static(body)))?)
+}
+
+fn reply(status: StatusCode, session: Option<&'static str>, body: &'static str) -> ProbeResponse {
+    ProbeResponse {
+        status,
+        session: session.map(HeaderValue::from_static),
+        body: Bytes::from_static(body.as_bytes()),
+    }
+}
+
+fn ok(
+    status: StatusCode,
+    session: Option<&'static str>,
+    body: &'static str,
+) -> Ready<Result<ProbeResponse, DaemonError>> {
+    ready(Ok(reply(status, session, body)))
+}
+
+async fn execute_with<F, Fut>(
+    probe: &Probe,
+    telemetry: bool,
+    mut send: F,
+) -> Result<ProbeResponse, DaemonError>
+where
+    F: FnMut(ProbeRequest) -> Fut,
+    Fut: Future<Output = Result<ProbeResponse, DaemonError>>,
+{
+    let response = send(probe.request(telemetry)?).await?;
+    if response.status != StatusCode::CONFLICT {
+        return Ok(response);
+    }
+    let mut retry = probe.request(telemetry)?;
+    retry
+        .headers_mut()
+        .insert("x-transmission-session-id", challenge_session(response)?);
+    send(retry).await
+}
+
+fn hdr<'a, B>(request: &'a http::Request<B>, name: &str) -> Option<&'a str> {
+    request.headers().get(name).and_then(|v| v.to_str().ok())
+}
 
 #[tokio::test]
 async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
@@ -18,11 +79,10 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
         ("::", "[::1]:9091"),
         ("[::]", "[::1]:9091"),
     ] {
-        let settings = Map::from_iter([("rpc_bind_address".into(), json!(bind))]);
+        let s = Map::from_iter([("rpc_bind_address".into(), json!(bind))]);
         assert_eq!(
-            Probe::new(&settings, &env(&[]))?.target,
-            RpcBind::Tcp(expected.parse()?),
-            "{bind}"
+            Probe::new(&s, &env(&[]))?.target,
+            RpcBind::Tcp(expected.parse()?)
         );
     }
     let settings = Map::from_iter([("rpc_bind_address".into(), json!("unix:/tmp/test.sock"))]);
@@ -30,46 +90,19 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
     assert_eq!(probe.target, RpcBind::Unix("/tmp/test.sock".into()));
     assert!(
         probe
-            .run_with(|_| async {
-                Ok(ProbeResponse {
-                    status: StatusCode::UNAUTHORIZED,
-                    session: None,
-                    body: Bytes::new(),
-                })
-            })
-            .await
+            .validate_healthcheck(reply(StatusCode::UNAUTHORIZED, None, ""))
             .is_ok()
     );
-    let authenticated = Probe::new(&settings, &env(&[("TR_AUTH", "alice:pass")]))?;
-    assert!(
-        authenticated
-            .run_with(|_| async {
-                Ok(ProbeResponse {
-                    status: StatusCode::UNAUTHORIZED,
-                    session: None,
-                    body: Bytes::new(),
-                })
-            })
-            .await
-            .is_err()
-    );
+    let authed = Probe::new(&settings, &env(&[("TR_AUTH", "alice:pass")]))?;
+    let unauth = reply(StatusCode::UNAUTHORIZED, None, "");
+    assert!(authed.validate_healthcheck(unauth).is_err());
     let mut requests = 0;
-    assert!(
-        probe
-            .run_with(|_| {
-                requests += 1;
-                async {
-                    Ok(ProbeResponse {
-                        status: StatusCode::CONFLICT,
-                        session: Some(http::HeaderValue::from_static("test")),
-                        body: Bytes::new(),
-                    })
-                }
-            })
-            .await
-            .is_err()
-    );
-    assert_eq!(requests, 2);
+    let r = execute_with(&probe, false, |_| {
+        requests += 1;
+        ok(StatusCode::CONFLICT, Some("test"), "")
+    })
+    .await?;
+    assert!(probe.validate_healthcheck(r).is_err() && requests == 2);
     Ok(())
 }
 
@@ -77,48 +110,27 @@ async fn healthcheck_tcp_unix_targets_and_retry_budget() -> TestResult {
 async fn healthcheck_validates_json_rpc_200_envelopes() -> TestResult {
     let settings = Map::from_iter([("rpc_bind_address".into(), json!("127.0.0.1"))]);
     let probe = Probe::new(&settings, &env(&[]))?;
+    let valid = |b| {
+        probe
+            .validate_healthcheck(reply(StatusCode::OK, None, b))
+            .is_ok()
+    };
     for good in [
-        br#"{"arguments":{},"result":"success"}"#.as_slice(),
-        br#"{"jsonrpc":"2.0","id":1,"result":{"version":"6.0.1"}}"#.as_slice(),
+        r#"{"arguments":{},"result":"success"}"#,
+        r#"{"jsonrpc":"2.0","id":1,"result":{"version":"6.0.1"}}"#,
     ] {
-        assert!(
-            probe
-                .run_with(|_| async {
-                    Ok(ProbeResponse {
-                        status: StatusCode::OK,
-                        session: None,
-                        body: Bytes::copy_from_slice(good),
-                    })
-                })
-                .await
-                .is_ok(),
-            "{}",
-            String::from_utf8_lossy(good)
-        );
+        assert!(valid(good), "{good}");
     }
     for bad in [
-        b"".as_slice(),
-        b"<html>ok</html>".as_slice(),
-        b"{}".as_slice(),
-        b"[]".as_slice(),
-        br#"{"result":"error"}"#.as_slice(),
-        br#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"fail"}}"#.as_slice(),
-        br#"{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-32603}}"#.as_slice(),
+        "",
+        "<html>ok</html>",
+        "{}",
+        "[]",
+        r#"{"result":"error"}"#,
+        r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"fail"}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-32603}}"#,
     ] {
-        assert!(
-            probe
-                .run_with(|_| async {
-                    Ok(ProbeResponse {
-                        status: StatusCode::OK,
-                        session: None,
-                        body: Bytes::copy_from_slice(bad),
-                    })
-                })
-                .await
-                .is_err(),
-            "{}",
-            String::from_utf8_lossy(bad)
-        );
+        assert!(!valid(bad));
     }
     Ok(())
 }
@@ -131,70 +143,97 @@ async fn healthcheck_hyper_drives_session_get_and_challenge_retry() -> TestResul
     ]);
     let probe = Probe::new(&settings, &env(&[("TR_AUTH", "user:password")]))?;
     assert_eq!(probe.target, RpcBind::Tcp("[::1]:9091".parse()?));
-    probe
-        .run_with(|request| async {
-            let (client, server) = tokio::io::duplex(16 * 1024);
-            let response = service_fn(|request: http::Request<hyper::body::Incoming>| async move {
-                assert_eq!(request.uri().path(), "/custom/rpc/");
-                assert_eq!(
-                    request
-                        .headers()
-                        .get(http::header::HOST)
-                        .and_then(|h| h.to_str().ok()),
-                    Some("[::1]:9091")
-                );
-                assert_eq!(
-                    request
-                        .headers()
-                        .get(AUTHORIZATION)
-                        .and_then(|h| h.to_str().ok()),
-                    Some("Basic dXNlcjpwYXNzd29yZA==")
-                );
-                let retried = request
-                    .headers()
-                    .get("x-transmission-session-id")
-                    .and_then(|h| h.to_str().ok())
-                    == Some("test-id");
-                let body = request.into_body().collect().await?.to_bytes();
-                assert_eq!(
-                    serde_json::from_slice::<Value>(&body)
-                        .ok()
-                        .and_then(|value| value.get("method").cloned()),
-                    Some(json!("session_get"))
-                );
-                let (response, reply_body) = if retried {
-                    (
-                        Response::builder().status(200),
-                        Bytes::from_static(br#"{"arguments":{},"result":"success"}"#),
-                    )
-                } else {
-                    (
-                        Response::builder()
-                            .status(409)
-                            .header("x-transmission-session-id", "test-id"),
-                        Bytes::new(),
-                    )
-                };
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(
-                    response.body(Full::new(reply_body))?,
-                )
-            });
-            let connection = hyper::server::conn::http1::Builder::new()
-                .keep_alive(false)
-                .serve_connection(TokioIo::new(server), response);
-            let (client, _) = tokio::join!(exchange(client, request), connection);
-            client
-        })
-        .await?;
+    let res = execute_with(&probe, false, |request| async {
+        let (client, server) = tokio::io::duplex(16 * 1024);
+        let svc = service_fn(|request: http::Request<hyper::body::Incoming>| async move {
+            assert_eq!(request.uri().path(), "/custom/rpc/");
+            assert_eq!(hdr(&request, "host"), Some("[::1]:9091"));
+            assert_eq!(
+                hdr(&request, AUTHORIZATION.as_str()),
+                Some("Basic dXNlcjpwYXNzd29yZA==")
+            );
+            assert_eq!(
+                hdr(&request, PROBE_HEADER.as_str()),
+                Some(PROBE_HEADER_VALUE)
+            );
+            let retried = hdr(&request, "x-transmission-session-id") == Some("test-id");
+            let body = request.into_body().collect().await?.to_bytes();
+            let method = serde_json::from_slice::<Value>(&body)
+                .ok()
+                .and_then(|v| v.get("method").cloned());
+            assert_eq!(method, Some(json!("session_get")));
+            if retried {
+                http_reply(200, None, br#"{"arguments":{},"result":"success"}"#)
+            } else {
+                http_reply(409, Some("test-id"), b"")
+            }
+        });
+        let conn = hyper::server::conn::http1::Builder::new()
+            .keep_alive(false)
+            .serve_connection(TokioIo::new(server), svc);
+        tokio::join!(exchange(client, request), conn).0
+    })
+    .await?;
+    probe.validate_healthcheck(res)?;
     Ok(())
 }
 
-fn reply(status: StatusCode, session: Option<&'static str>, body: &'static str) -> ProbeResponse {
-    ProbeResponse {
-        status,
-        session: session.map(http::HeaderValue::from_static),
-        body: Bytes::from_static(body.as_bytes()),
-    }
+async fn duplex_session<S, Fut>(
+    probe: &Probe,
+    keep_alive: bool,
+    svc: S,
+) -> Result<SessionOutcome, DaemonError>
+where
+    S: Fn(http::Request<hyper::body::Incoming>) -> Fut,
+    Fut: Future<Output = Result<Response<Full<Bytes>>, BoxErr>>,
+{
+    let (client, server) = tokio::io::duplex(16 * 1024);
+    let conn = hyper::server::conn::http1::Builder::new()
+        .keep_alive(keep_alive)
+        .serve_connection(TokioIo::new(server), service_fn(svc));
+    tokio::join!(
+        exchange_session(client, probe.request(false)?, Some(probe.request(false)?)),
+        conn
+    )
+    .0
+}
+
+#[tokio::test]
+async fn healthcheck_reuses_single_keepalive_connection_and_falls_back_on_close() -> TestResult {
+    let probe = Probe::new(&Map::new(), &env(&[]))?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+    let outcome = duplex_session(&probe, true, move |request| {
+        let tx = tx.clone();
+        async move {
+            assert_eq!(
+                hdr(&request, PROBE_HEADER.as_str()),
+                Some(PROBE_HEADER_VALUE)
+            );
+            let retried = hdr(&request, "x-transmission-session-id") == Some("sid-1");
+            let _ = tx.send(retried).await;
+            if retried {
+                http_reply(200, None, br#"{"jsonrpc":"2.0","id":1,"result":{}}"#)
+            } else {
+                http_reply(409, Some("sid-1"), b"<h1>409: Conflict</h1><p>Resend</p>")
+            }
+        }
+    })
+    .await?;
+    assert_eq!(
+        [rx.try_recv().ok(), rx.try_recv().ok()],
+        [Some(false), Some(true)]
+    );
+    assert!(rx.try_recv().is_err());
+    let SessionOutcome::Done(res) = outcome else {
+        return Err("expected single-connection completion".into());
+    };
+    probe.validate_healthcheck(res)?;
+    let closed = duplex_session(&probe, false, |_| async {
+        http_reply(409, Some("sid-2"), b"conflict")
+    })
+    .await?;
+    assert!(matches!(closed, SessionOutcome::ClosedAfterChallenge(id) if id == "sid-2"));
+    Ok(())
 }
 
 #[tokio::test]
@@ -202,81 +241,54 @@ async fn telemetry_sends_get_retries_409_and_returns_raw_json() -> TestResult {
     let settings = Map::from_iter([("rpc_url".into(), json!("custom/"))]);
     let probe = Probe::new(&settings, &env(&[("TR_AUTH", "user:password")]))?;
     let mut seen = Vec::new();
-    let json = probe
-        .telemetry_with(|request| {
-            let header = |name: &str| {
-                request
-                    .headers()
-                    .get(name)
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::to_owned)
-            };
-            seen.push((
-                request.method().clone(),
-                request.uri().path().to_owned(),
-                header("content-type"),
-                header("host"),
-                header("authorization"),
-                header("x-transmission-session-id"),
-            ));
-            let retried = seen.len() > 1;
-            async move {
-                Ok(if retried {
-                    reply(StatusCode::OK, None, r#"{"a":1}"#)
-                } else {
-                    reply(StatusCode::CONFLICT, Some("sid"), "")
-                })
-            }
-        })
-        .await?;
-    assert_eq!(json, r#"{"a":1}"#);
-    assert_eq!(seen.len(), 2);
-    for (method, path, content_type, host, auth, _) in &seen {
-        assert_eq!(method, http::Method::GET);
-        assert_eq!(path, "/custom/telemetry");
-        assert_eq!(*content_type, None);
-        assert_eq!(host.as_deref(), Some("127.0.0.1:9091"));
-        assert_eq!(auth.as_deref(), Some("Basic dXNlcjpwYXNzd29yZA=="));
-    }
-    assert_eq!(seen.first().and_then(|s| s.5.clone()), None);
-    assert_eq!(seen.get(1).and_then(|s| s.5.as_deref()), Some("sid"));
+    let res = execute_with(&probe, true, |request| {
+        assert_eq!(request.method(), http::Method::GET);
+        assert_eq!(request.uri().path(), "/custom/telemetry");
+        assert_eq!(hdr(&request, "content-type"), None);
+        assert_eq!(hdr(&request, "host"), Some("127.0.0.1:9091"));
+        assert_eq!(
+            hdr(&request, "authorization"),
+            Some("Basic dXNlcjpwYXNzd29yZA==")
+        );
+        assert_eq!(hdr(&request, PROBE_HEADER.as_str()), None);
+        seen.push(hdr(&request, "x-transmission-session-id").map(str::to_owned));
+        if seen.len() > 1 {
+            ok(StatusCode::OK, None, r#"{"a":1}"#)
+        } else {
+            ok(StatusCode::CONFLICT, Some("sid"), "")
+        }
+    })
+    .await?;
+    assert_eq!(validate_telemetry(res)?, r#"{"a":1}"#);
+    assert_eq!(seen, vec![None, Some("sid".into())]);
     Ok(())
 }
 
 #[tokio::test]
 async fn telemetry_rejects_bad_status_bodies_and_repeated_409() -> TestResult {
     let anon = Probe::new(&Map::new(), &env(&[]))?;
-    let authed = Probe::new(&Map::new(), &env(&[("TR_AUTH", "a:b")]))?;
-    for probe in [&anon, &authed] {
-        for status in [
-            StatusCode::UNAUTHORIZED,
-            StatusCode::FORBIDDEN,
-            StatusCode::INTERNAL_SERVER_ERROR,
-        ] {
-            let result = probe
-                .telemetry_with(|_| async move { Ok(reply(status, None, "{}")) })
-                .await;
-            assert!(result.is_err(), "{status}");
-        }
+    let tel = [
+        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
+        StatusCode::INTERNAL_SERVER_ERROR,
+    ];
+    for status in tel {
+        assert!(validate_telemetry(reply(status, None, "{}")).is_err());
     }
     for body in ["", "<html>", "[]", "123"] {
-        let result = anon
-            .telemetry_with(|_| async move { Ok(reply(StatusCode::OK, None, body)) })
-            .await;
-        assert!(result.is_err(), "{body}");
+        assert!(validate_telemetry(reply(StatusCode::OK, None, body)).is_err());
     }
     let mut requests = 0;
-    let result = anon
-        .telemetry_with(|_| {
-            requests += 1;
-            async { Ok(reply(StatusCode::CONFLICT, Some("sid"), "")) }
-        })
-        .await;
-    assert!(result.is_err());
-    assert_eq!(requests, 2);
-    let result = anon
-        .telemetry_with(|_| async { Ok(reply(StatusCode::CONFLICT, None, "")) })
-        .await;
-    assert!(result.is_err());
+    let r = execute_with(&anon, true, |_| {
+        requests += 1;
+        ok(StatusCode::CONFLICT, Some("sid"), "")
+    })
+    .await?;
+    assert!(validate_telemetry(r).is_err() && requests == 2);
+    assert!(
+        execute_with(&anon, true, |_| ok(StatusCode::CONFLICT, None, ""))
+            .await
+            .is_err()
+    );
     Ok(())
 }
