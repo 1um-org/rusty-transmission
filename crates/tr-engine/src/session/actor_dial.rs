@@ -11,7 +11,7 @@ use crate::net::proxy::{ProxyConfig, ProxyScheme};
 use crate::net::tls::SharedTlsConfig;
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt, mse::RetryPlan};
 use crate::peer::io::PeerTransport;
-use crate::peer::utp::{UtpCommand, UtpConnectionId};
+use crate::peer::utp::{UtpCommand, UtpConnectionId, UtpMux};
 use crate::peer::{PeerAddr, PeerConnectionId, PeerDirection, TransportKind};
 use crate::session::actor::actor_peer::actor_peer_pre::{post_tcp_dial, pre_handshake_tcp_dial};
 use crate::session::listeners::{HANDSHAKE_TIMEOUT, UtpCmdErr};
@@ -28,7 +28,7 @@ mod actor_dial_refill;
 #[path = "actor_dial_select.rs"]
 mod actor_dial_select;
 #[path = "actor_seed_cooldown.rs"]
-mod actor_seed_cooldown;
+pub(super) mod actor_seed_cooldown;
 pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces, with_plan};
 
 pub(super) use super::actor_reload::{DialDone, DialState};

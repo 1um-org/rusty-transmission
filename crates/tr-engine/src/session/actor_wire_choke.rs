@@ -287,12 +287,12 @@ impl SessionActor {
             .filter(|n| !n.is_empty())
             .map_or_else(|| hash.to_hex(), str::to_owned);
         let id = u32::try_from(entry.torrent.id.0).map_or(Value::Null, Value::from);
-        let obj = crate::session::actor::actor_commands::object;
-        let info = obj([
+        use crate::session::actor::actor_commands::object;
+        let info = object([
             ("id", id),
             ("name", name.into()),
             ("hash_string", hash.to_hex().into()),
         ]);
-        Some(Ok(obj([("torrent_duplicate", info)])))
+        Some(Ok(object([("torrent_duplicate", info)])))
     }
 }
