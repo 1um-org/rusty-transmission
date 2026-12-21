@@ -1,25 +1,27 @@
 //! Upload read scheduling against cached torrent layouts.
 
 use super::{Completion, SessionActor, WORK_CAPACITY};
-use crate::disk::cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout};
-use crate::disk::open_files::{LayoutCache, OpenFiles};
-use crate::disk::{ConfinedDir, DiskJobKind};
+use crate::disk::{
+    ConfinedDir, DiskJobKind,
+    cache::{BlockStorage, TorrentDiskIo, TorrentFileLayout},
+    open_files::{LayoutCache, OpenFiles},
+};
 use crate::error::EngineError;
-use crate::peer::wire::outbound::PEER_UPLOAD_CAP;
-use crate::peer::{BlockRequest, PeerConnectionId};
+use crate::peer::{BlockRequest, PeerConnectionId, wire::outbound::PEER_UPLOAD_CAP};
 use crate::seams::PrivacyProfile;
-use crate::session::EngineHandleError;
-use crate::session::actor::actor_work::{UploadBatchDone, UploadWorker};
-use crate::session::io_faults::{IoFault, record_io_fault};
-use crate::session::on_io::ReadyLayout;
-use crate::session::timers::accepts_wire;
+use crate::session::{
+    EngineHandleError,
+    actor::actor_work::{UploadBatchDone, UploadWorker},
+    io_faults::{IoFault, record_io_fault},
+    on_io::ReadyLayout,
+    timers::accepts_wire,
+};
 use crate::torrent::TorrentId;
 use batch::reset_upload_worker;
 use bytes::{Bytes, BytesMut};
 use std::{collections::BTreeMap, io, path::PathBuf};
 use tokio::sync::oneshot::{self, Receiver, error::TryRecvError};
-use tr_codec::InfoHash;
-use tr_codec::json::Value;
+use tr_codec::{InfoHash, json::Value};
 
 #[path = "actor_upload_batch.rs"]
 mod batch;
@@ -67,6 +69,7 @@ impl SessionActor {
             let rollback: Vec<_> = batch.iter().map(|i| (i.0, i.1, i.2, i.3)).collect();
             let meta: Vec<_> = batch.iter().map(|i| (i.0, i.2)).collect();
             let (epoch, profile) = (self.work.fd_epoch, self.inbox.config.profile);
+            let read_tx = self.work.upload_read_tx.clone();
             let submitted = self.work.disk(
                 DiskJobKind::Read,
                 move || run_upload_batch(batch, layouts, worker, profile),
@@ -79,6 +82,11 @@ impl SessionActor {
                             (it.collect(), None)
                         }
                     };
+                    let bytes = items
+                        .iter()
+                        .filter(|i| i.2.is_ok())
+                        .fold(0u64, |a, i| a.saturating_add(u64::from(i.1.length)));
+                    drop(read_tx.try_send((1, bytes)));
                     let done = UploadBatchDone {
                         items,
                         worker,
@@ -99,10 +107,8 @@ impl SessionActor {
             self.work.upload_active += 1;
         }
         if credit_capped {
-            self.network
-                .manager
-                .telemetry_mut()
-                .note_upload_credit_capped();
+            let mgr = &mut self.network.manager;
+            mgr.telemetry_mut().note_upload_credit_capped();
         }
         for item in deferred {
             self.work.push_upload_back(item);
@@ -169,13 +175,11 @@ impl SessionActor {
         }
         (batch, layouts)
     }
-
     pub(in crate::session) fn invalidate_layout(&mut self, id: TorrentId) {
         self.network.layouts.remove(&id);
         self.network.layout_gen.remove(&id);
         self.prepare_layout(id);
     }
-
     pub(in crate::session) fn record_move_fault(&mut self, hash: InfoHash, detail: &str) {
         let now = self.inbox.seams.clock.now_unix();
         self.count_fault(IoFault::Write);
@@ -187,7 +191,6 @@ impl SessionActor {
         }
         self.touch_view();
     }
-
     /// Relocates a finished torrent out of the incomplete directory.
     pub(in crate::session) fn start_completion_move(
         &mut self,
@@ -196,9 +199,8 @@ impl SessionActor {
         dest: PathBuf,
     ) -> Result<Option<Receiver<Result<Value, EngineError>>>, bool> {
         let mut map = tr_codec::json::Map::new();
-        let ids = Value::Array(vec![hash.to_hex().into()]);
+        map.insert("ids".into(), Value::Array(vec![hash.to_hex().into()]));
         let loc = Value::String(dest.to_string_lossy().into_owned());
-        map.insert("ids".into(), ids);
         map.insert("location".into(), loc);
         map.insert("move".into(), Value::Bool(true));
         let (reply, mut rx) = oneshot::channel();
@@ -249,14 +251,12 @@ fn read_item(
 ) -> Result<Bytes, EngineError> {
     let layout = worker.layouts.lookup(item.1.0, item.5);
     let layout = layout.ok_or_else(|| io_other("missing upload layout"))?;
-    if !roots.contains_key(&layout.root_path) {
-        let opened = ConfinedDir::open_root(&layout.root_path, profile);
-        roots.insert(layout.root_path.clone(), opened);
-    }
-    let root = match roots.get(&layout.root_path) {
-        Some(Ok(root)) => root,
-        Some(Err(err)) => return Err(clone_root_error(err)),
-        None => return Err(io_other("missing upload root")),
+    let entry = roots
+        .entry(layout.root_path.clone())
+        .or_insert_with(|| ConfinedDir::open_root(&layout.root_path, profile));
+    let root = match &*entry {
+        Ok(root) => root,
+        Err(err) => return Err(clone_root_error(err)),
     };
     let resolve = |_| {
         Some(TorrentFileLayout {
@@ -273,24 +273,26 @@ fn read_item(
     let [o0, o1, o2, o3] = item.2.offset.to_be_bytes();
     let (hdr, body) = buf.split_at_mut(13);
     hdr.copy_from_slice(&[l0, l1, l2, l3, 7, p0, p1, p2, p3, o0, o1, o2, o3]);
-    let files = &mut worker.files;
-    TorrentDiskIo {
-        open_files: files,
+    let mut io = TorrentDiskIo {
+        open_files: &mut worker.files,
         resolve,
-    }
-    .read_torrent_bytes(item.1.0, item.4, body)?;
+    };
+    io.read_torrent_bytes(item.1.0, item.4, body)?;
     Ok(buf.freeze())
 }
-
 fn io_other(msg: &str) -> EngineError {
     EngineError::Io(io::Error::other(msg))
 }
-
 fn clone_root_error(err: &EngineError) -> EngineError {
+    use EngineError::{
+        Codec, ConfigCorrupt, ConfigLockContended, InvalidUrl, Io, PathEscape, PrivacyBlocked,
+        ProxyRejected, TlsCpuFloor,
+    };
     match err {
-        EngineError::PathEscape(p) => EngineError::PathEscape(p.clone()),
-        EngineError::PrivacyBlocked(s) => EngineError::PrivacyBlocked(s.clone()),
-        EngineError::Io(e) => EngineError::Io(io::Error::new(e.kind(), e.to_string())),
-        other => io_other(&other.to_string()),
+        PathEscape(p) => PathEscape(p.clone()),
+        PrivacyBlocked(s) => PrivacyBlocked(s.clone()),
+        Io(e) => Io(io::Error::new(e.kind(), e.to_string())),
+        ConfigLockContended | ConfigCorrupt | TlsCpuFloor | InvalidUrl(_) | ProxyRejected(_)
+        | Codec(_) => io_other(&err.to_string()),
     }
 }

@@ -1,4 +1,4 @@
-# repo-map 471c573d-dirty:a6cbbc1d25f1
+# repo-map 15bec9e3-dirty:0308f8cd71f2
 Cargo.toml
 clippy.toml
 deny.toml
@@ -189,7 +189,7 @@ crates/
      pending.rs: Pending.{send_request,matches}
      ssrf_tests.rs: udp_tracker_blocks_private_target_under_ssrf_policy
    disk/
-    cache.rs: BlockCache.{default,new,max_blocks,cached_blocks,set_max_bytes,set_limit,insert_block,write_block,read_block,flush_file,torrent_block_indices,take_torrent_blocks,restore_torrent_blocks,needs_trim,has_torrent_blocks,take_evictable,flush_torrent,torrent_keys,flush_all,cache_trim,flush_keys},block_offset_bytes
+    cache.rs: BlockCache.{default,new,max_blocks,cached_blocks,set_max_bytes,set_limit,insert_block,write_block,read_block,flush_file,torrent_block_indices,take_torrent_blocks,restore_torrent_blocks,needs_trim,has_torrent_blocks,take_evictable,flush_torrent,torrent_keys,flush_all,cache_trim,flush_keys},block_offset_bytes,async_trim_respects_target_and_wire_ceiling
     cache_stats.rs: BlockCacheDeltas.{note_add,note_sub,note_replace,note_hit,note_miss,note_evictions},BlockCache.{stats,take_telemetry_deltas,biggest_span}
     confined_fs.rs: FileIdentity.from,FileOpenOptions.new,ConfinedDir.{as_fd,open_root,open_root_path,open_subdir,open_subdir_path,create_subdir_all,create_subdir_all_path,open_file,open_file_path,rename_within,rename_to,unlink,stat_entry,dev,try_clone},single_component,path_segments,io_error,dir_flags,no_follow,path_error,check_regular,check_regular_ro,is_errno,optional,read_existing
     confined_sync.rs: ConfinedDir.sync_dir,sync_dir_result,Guard.drop,sync_dir_tolerates_unsupported_errnos_and_propagates_io_errors
@@ -203,7 +203,7 @@ crates/
     lock_recover.rs: locked_dir,valid,is_staged_temp,sweep_stale_temps,sweep_legacy,sweep,private_mode,try_lock,recover_settings_backup,TempDir.{new,drop},write_state_sync_file_uses_unique_temp_and_preserves_existing_tmp,stage_generates_distinct_bounded_temp_names_for_long_files,ebusy_sim_cleans_up_unique_staged_temp_file,boot_recovery_sweeps_unique_staged_temps_in_config_and_resume
     mod.rs: MoveJournal.file_name
     open_files.rs: SharedFd.{as_file,as_fd},OpenFiles.{default,new,with_limit,with_limit_and_idle,prune,get_cached,get_cached_at,lookup,get_or_open,close_file,close_torrent,evict_idle,evict_idle_at,len,is_empty,close_all},options,open_file,discard_created
-    pool.rs: EngineError.from,is_backpressure,BlockPool.{default,new,with_limits,used_bytes,spare_bytes,at_watermark,at_ceiling,reserve_bytes,release_bytes,allocate,copy_owned,reclaim,recycle_buffer},BlockStorage.{read_torrent_bytes,write_torrent_bytes,close_torrent_files},is_pad_path,layout_paths_with_pads,TorrentDiskIo.{open_slice,read_torrent_bytes,write_torrent_bytes,close_torrent_files},einval
+    pool.rs: EngineError.from,is_backpressure,BlockPool.{default,new,with_limits,used_bytes,spare_bytes,at_watermark,at_ceiling,reserve_bytes,release_bytes,pop_spare,allocate,copy_owned,reclaim,recycle_buffer,trim_idle,trim_spare},BlockStorage.{read_torrent_bytes,write_torrent_bytes,close_torrent_files},is_pad_path,layout_paths_with_pads,TorrentDiskIo.{open_slice,read_torrent_bytes,write_torrent_bytes,close_torrent_files},einval,review_idle_pool
     prealloc.rs: Preallocation.apply,extend_with_zeroes,disk_space,blocks_to_bytes,user_quota,quota_source
     relocate.rs: relocate_torrent,relocate_files,relocate_cross_fs,run_cross_fs,place_and_verify,Placement.{stage,commit,undo}
     relocate_fs.rs: TorrentError.from,MoveCtx.{from_req,root_err,err,errno,same_dir,prepare_pair},open_parent,stat_regular,prune_empty_dirs,split_rel_path,reloc_err,reloc_names,bounded_reloc_name,stash_existing,settle_backup
@@ -375,7 +375,7 @@ crates/
     actor_telemetry_counter_tests.rs: json_field,faults,running_entry,wire_disk_and_read_faults_count_exactly_once,open_file_counters_stay_monotonic_across_worker_lifecycle,proc_sampling_coalesces_and_json_does_not_block,throttle_edges_count_without_timer_and_export_does_not_double_count,running_partial_seed_counts_as_seeding,added_hooks_past_64_all_reach_telemetry_and_full_queue_skips
     actor_telemetry_meta_tests.rs: u64_at,boot_unix_s_and_uptime_stay_monotonic_across_stats_clear,meta_cfg_knobs_and_encryption_modes_reflect_settings,block_cache_and_pool_metrics_stay_monotonic_across_resize_and_replace,reactor_busy_ms_accumulates_sub_millisecond_work_and_48h_rings_export,actor_run_loop_records_select_arm_reactor_busy_microseconds,poll_timed_excludes_suspended_await_time_from_reactor_busy
     actor_telemetry_swarm_tests.rs: req,register_uploads,attach_utp_peer,upload_queue_peak_credit_cap_blocks_served_unchoked_and_orphan_cleanup,block_request_pipeline_tracks_sent_cancelled_timed_out_and_snubs
-    actor_telemetry_sync.rs: add,add1,fold_file_deltas,fold_files,fold_dht_snapshot,fold_dht,drain_net,SessionActor.{sample_speed_peaks,drain_subsystems,sync_disk_stats,note_checkout,note_checkin,count_verify_bytes,fold_verify_files,other_open_files,release_paused_verify,torrent_counts}
+    actor_telemetry_sync.rs: add,add1,fold_file_deltas,fold_files,fold_dht_snapshot,fold_dht,drain_net,SessionActor.{sample_speed_peaks,drain_subsystems,sync_disk_stats,note_checkout,drain_upload_reads,record_logical_disk_write,note_checkin,count_verify_bytes,fold_verify_files,other_open_files,release_paused_verify,torrent_counts}
     actor_telemetry_tests.rs: field,agy08_idle_peer_info_timer_prunes_removed_log,live_actor_path_reports_nonzero_counters,telemetry_json_command_drains_all_six_engine_sections,fold_dht_accumulates_across_rebind_and_clears_node_gauge,failed_proc_sample_keeps_last_good_sample
     actor_telemetry_transport_tests.rs: shutdown_actor,transport_gauges_and_utp_inflight_survive_rebind,tcp_and_utp_dial_outcomes_never_conflate_mse_or_double_count,all_eight_disconnect_reasons_count_once_without_cascade_double_counting
     actor_transfer.rs: SessionActor.{stage_pieces,sync_closed_layout_gens,rearm_disk_flush,flush_wire_disk_if_needed,finish_webseed,finish_completion_move}
