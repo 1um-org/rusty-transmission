@@ -12,6 +12,7 @@ const MAX_RTO: u64 = 60_000;
 const MTU_FLOOR: usize = 576;
 const MTU_GAP: usize = 16;
 const MTU_RECHECK_MS: u64 = 30 * 60 * 1000;
+const WG_MTU_CEILING: usize = 1392;
 
 #[derive(Debug, Clone)]
 pub struct Congestion {
@@ -171,10 +172,11 @@ pub struct MtuSearch {
 
 impl MtuSearch {
     pub fn new(maximum: usize, now: u64) -> Self {
+        let cap = maximum.min(WG_MTU_CEILING);
         Self {
-            maximum,
-            floor: MTU_FLOOR.min(maximum),
-            ceiling: maximum,
+            maximum: cap,
+            floor: MTU_FLOOR.min(cap),
+            ceiling: cap,
             recheck: now.saturating_add(MTU_RECHECK_MS),
         }
     }
