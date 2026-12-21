@@ -1,4 +1,4 @@
-# repo-map 04fc8dc6-dirty:3d8160970f4c
+# repo-map a0d33674-dirty:9048b7d7d3ef
 Cargo.toml
 clippy.toml
 deny.toml
@@ -286,7 +286,7 @@ crates/
      mod.rs: UtpTelemetry.merge,command_channel,UtpStream.{channel,id,recv,try_recv,try_write,read_drained,close,send},UtpMux.{tick,drain_events,utp_read_drained,next_tick_delay},should_warn_rng,next_tick_delay,jittered_tick_delay,jittered_tick_delay_limited,rng_fallback_warning_is_rate_limited_to_60s_window
      mux.rs: Mux.{new,take_telemetry,set_enabled,tick_delay,connect,handle_packet,handle_packet_bytes,issue_deferred_acks,handle_command,buffered,rx_buffered,connection_count,valid,half_open_free,routes_free,insert,apply,report,tick_connection}
      pkt.rs: PacketKind.try_from,Packet.{decode,encode,reset_for,acknowledges},udp_mtu,timestamp,invalid
-     reorder.rs: SackMask.{as_slice,eq},ReceiveQueue.{new,ack,bytes,free_bytes,window,ended,pending_len,insert,insert_bytes,mark_ended,discard_closing_data,sack,deliver,read_drained}
+     reorder.rs: SackMask.{as_slice,eq},ReceiveQueue.{new,ack,bytes,window,ended,pending_len,insert,insert_bytes,mark_ended,discard_closing_data,sack,deliver,read_drained}
      send_queue.rs: SendQueue.{new,bytes,in_flight,push,next_payload,remember,acknowledge}
      utp_mux_reserve_tests.rs: stream_reserve_survives_full_global_inflight_limit,utp_tick_rng_error_falls_back_non_fatally,reorder_drops_zero_byte_data_caps_ooo_and_still_delivers_in_order,post_close_and_zero_byte_data_are_dropped_by_connection,simultaneous_close_with_inflight_data_completes_fin_without_timeout
      utp_mux_tests.rs: Node.{new,stream,forward,command},mux_round_trip_window_recovery_and_fin,mux_reset_retries_timer_and_global_backpressure,incoming_syn_cap_and_ipv6_disabled,advertised_zero_window_reopens_only_after_application_drains,server_first_data_and_early_close_progress_on_state_ack,half_open_inbound_defers_connected_and_write_reserve_survives_full_limit

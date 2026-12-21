@@ -11,8 +11,6 @@ const MAX_OOO_PACKETS: usize = 264;
 const SMALL_OOO_PAYLOAD: usize = 512;
 const SACK_BYTES: usize = 8;
 const SACK_BITS: usize = SACK_BYTES * 8 - 2;
-/// Advertised-window headroom kept while out-of-order packets wait for a gap.
-const HOL_WINDOW_RESERVE: usize = 16 * 1024;
 
 /// Fixed-capacity BEP 29 SACK bitmask covering up to `SACK_BITS` out-of-order packets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,20 +74,12 @@ impl ReceiveQueue {
     pub const fn bytes(&self) -> usize {
         self.bytes
     }
-    fn free_bytes(&self) -> usize {
+    pub fn window(&self) -> usize {
         let occupied = self.pending.len() + self.ready.len() + self.delivered.len();
         if occupied >= MAX_SEQUENCE_WINDOW {
             0
         } else {
             RECEIVE_WINDOW - self.bytes
-        }
-    }
-    pub fn window(&self) -> usize {
-        let free = self.free_bytes();
-        if self.pending.is_empty() {
-            free
-        } else {
-            free.saturating_sub(HOL_WINDOW_RESERVE)
         }
     }
     pub const fn ended(&self) -> bool {
@@ -121,16 +111,21 @@ impl ReceiveQueue {
         {
             return Insert::Duplicate;
         }
-        if ahead >= MAX_SEQUENCE_WINDOW || payload.len() > self.free_bytes().min(global_room) {
+        if ahead >= MAX_SEQUENCE_WINDOW || payload.len() > self.window().min(global_room) {
             return Insert::Dropped;
         }
         if seq != self.next {
-            let cap = if payload.len() < SMALL_OOO_PAYLOAD {
-                MAX_OOO_SMALL_PACKETS
-            } else {
-                MAX_OOO_PACKETS
-            };
-            if self.pending.len() >= cap {
+            if self.pending.len() >= MAX_OOO_PACKETS {
+                return Insert::Dropped;
+            }
+            if payload.len() < SMALL_OOO_PAYLOAD
+                && self
+                    .pending
+                    .values()
+                    .filter(|p| p.len() < SMALL_OOO_PAYLOAD)
+                    .count()
+                    >= MAX_OOO_SMALL_PACKETS
+            {
                 return Insert::Dropped;
             }
         }
