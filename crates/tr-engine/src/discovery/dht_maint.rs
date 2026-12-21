@@ -125,7 +125,8 @@ impl Krpc {
 
     pub(super) fn token(&self, addr: SocketAddr, period: i64) -> Vec<u8> {
         let mut d = Sha1Hasher::new();
-        (d.update(&self.secret), d.update(&period.to_be_bytes()));
+        d.update(&self.secret);
+        d.update(&period.to_be_bytes());
         match addr.ip() {
             IpAddr::V4(ip) => d.update(&ip.octets()),
             IpAddr::V6(ip) => d.update(&ip.octets()),
@@ -142,7 +143,8 @@ impl Krpc {
     }
 
     pub fn expire_peers(&mut self, now: i64) {
-        (self.storage.expire(now), self.maint.expire(now));
+        self.storage.expire(now);
+        self.maint.expire(now);
     }
 
     pub fn snapshot(&self, r: &Routing) -> DhtTelemetrySnapshot {

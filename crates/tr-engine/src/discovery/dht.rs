@@ -26,9 +26,7 @@ const DNS_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
 #[derive(Debug)]
 pub struct DhtConfig {
-    /// Relative to `state_dir`. An empty path disables file-based bootstrap.
     pub bootstrap_file: PathBuf,
-    /// An empty host disables DNS bootstrap. The upstream default is `dht.transmissionbt.com`.
     pub bootstrap_host: String,
     pub max_nodes: usize,
     pub state_dir: ConfinedDir,
@@ -88,19 +86,19 @@ pub(super) fn queue_dns_handle(
         if use_cache && let Some(cached) = handle.cached(host, *port) {
             let (tx, rx) = oneshot::channel();
             let _ = tx.send(dns::filter_addresses(cached, v6));
-            (queue.push_back(rx), queued += 1);
+            queue.push_back(rx);
+            queued += 1;
             continue;
         }
         let (h, name, p) = (handle.clone(), host.clone(), *port);
         if let Ok(reply) = submit_dns(handle, move || -> Result<Vec<SocketAddr>, EngineError> {
-            let addrs = dns::filter_addresses(
-                (name.as_str(), p).to_socket_addrs()?.collect::<Vec<_>>(),
-                v6,
-            )?;
+            let raw = (name.as_str(), p).to_socket_addrs()?.collect::<Vec<_>>();
+            let addrs = dns::filter_addresses(raw, v6)?;
             h.store(&name, p, addrs.clone(), Duration::from_secs(60));
             Ok(addrs)
         }) {
-            (queue.push_back(reply), queued += 1);
+            queue.push_back(reply);
+            queued += 1;
         }
     }
     queued
@@ -147,13 +145,8 @@ impl Actor {
             });
         if due {
             seeds.clear();
-            let q = queue_dns_handle(
-                &self.dns,
-                &self.bootstrap_hosts,
-                self.enabled.v6,
-                cached,
-                pending,
-            );
+            let hosts = &self.bootstrap_hosts;
+            let q = queue_dns_handle(&self.dns, hosts, self.enabled.v6, cached, pending);
             if q > 0 {
                 self.last_dns_refresh = Some(Instant::now());
                 #[cfg(test)]
@@ -197,7 +190,8 @@ impl Actor {
                     if want != self.active {
                         self.active = want;
                         if self.active {
-                            (requests.reset(), maintenance.reset());
+                            requests.reset();
+                            maintenance.reset();
                             let now = self.clock.now_unix();
                             if !self.ready(now) {
                                 self.refresh_dns(true, &mut pending_dns, &mut refresh_seeds);
@@ -207,9 +201,12 @@ impl Actor {
                             }
                         } else {
                             self.krpc.suspend();
-                            (bootstrap.clear(), pending_dns.clear(), refresh_seeds.clear());
+                            bootstrap.clear();
+                            pending_dns.clear();
+                            refresh_seeds.clear();
                         }
-                        (self.publish(), dirty = false);
+                        self.publish();
+                        dirty = false;
                     } else {
                         dirty = true;
                     }
@@ -275,7 +272,10 @@ impl Actor {
                 }
                 _ = requests.tick(), if self.active => {
                     self.krpc.tick(self.clock.now_unix(), &mut self.routing);
-                    if dirty { (self.publish(), dirty = false); }
+                    if dirty {
+                        self.publish();
+                        dirty = false;
+                    }
                 }
                 _ = maintenance.tick(), if self.active => {
                     let now = self.clock.now_unix();

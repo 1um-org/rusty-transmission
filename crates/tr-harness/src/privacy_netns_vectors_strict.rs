@@ -264,7 +264,8 @@ mod tests {
             obs(&mut post, &p.payload, &late_h);
         }
         assert_eq!(post.private_dht, 0);
-        (drop(dht), tasks.shutdown().await);
+        drop(dht);
+        tasks.shutdown().await;
         let _ = std::fs::remove_dir(&dir);
         Ok(())
     }

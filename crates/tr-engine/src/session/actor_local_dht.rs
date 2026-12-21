@@ -234,7 +234,8 @@ mod tests {
             .add(PeerBook::add_params(hash, None, &dl, 1000))?;
         let entry = a.inbox.state.torrents.torrents.get(&id).ok_or("tor")?;
         let generation = entry.torrent.verify_generation;
-        (a.announce_dht(), a.announce_dht_page());
+        a.announce_dht();
+        a.announce_dht_page();
         assert!(a.telemetry.discovery.dht_effective_running);
         let pkt = tokio::time::timeout(wait, queue.recv()).await?.ok_or("q")?;
         let q = KrpcMessage::decode(&pkt.payload)?;
@@ -269,7 +270,8 @@ mod tests {
                 .await
                 .is_err()
         );
-        (a.network.discovery.dht = None, drop(dht));
+        a.network.discovery.dht = None;
+        drop(dht);
         tokio::join!(
             a.network.tasks.shutdown(),
             a.network.sockets.shutdown(),

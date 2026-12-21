@@ -230,7 +230,8 @@ mod tests {
             if step > 0 {
                 clock.advance(Duration::from_secs(step));
             }
-            (a.announce_dht(), a.announce_dht_page());
+            a.announce_dht();
+            a.announce_dht_page();
             assert!(a.telemetry.discovery.dht_effective_running && dht.is_active());
             let want_due = want + PeerBook::DHT_TORRENT_INTERVAL_SECS;
             assert_eq!(a.network.local.dht_due.get(&pub_h), Some(&want_due));

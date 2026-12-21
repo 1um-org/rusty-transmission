@@ -283,10 +283,8 @@ impl Queries {
     }
 
     pub fn suspend(&mut self) {
-        (
-            self.searches.clear(),
-            self.pending.clear(),
-            self.by_addr.clear(),
-        );
+        self.searches.clear();
+        self.pending.clear();
+        self.by_addr.clear();
     }
 }
