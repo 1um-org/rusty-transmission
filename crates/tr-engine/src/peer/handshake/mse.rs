@@ -3,10 +3,9 @@
 #[path = "mse_io.rs"]
 mod mse_io;
 
-use std::io;
+use std::{fmt, io};
 
 use tokio::io::{AsyncRead, AsyncWrite};
-use tr_codec::CodecError;
 use tr_codec::crypto::dh768::Dh768;
 use tr_codec::wire::CRYPTO_PROVIDE_PLAINTEXT;
 use tr_codec::wire::handshake_frame::{
@@ -14,6 +13,7 @@ use tr_codec::wire::handshake_frame::{
     encode_mse_step4_payload, recover_req2_hash, req1_hash, req3_xor_hash, validate_crypto_select,
     validate_ia_len, validate_pad_len,
 };
+use tr_codec::{CodecError, InfoHash};
 
 mod index;
 pub use index::Req2Index;
@@ -21,7 +21,7 @@ pub use mse_io::{MseCounts, MseIo};
 
 use super::bt::{BtHandshakeMachine, build_bt_frame};
 use super::{HandshakeAttempt, HandshakeError, HandshakeMediator, HandshakeOutcome};
-use crate::peer::{PeerDirection, TransportKind};
+use crate::peer::{PeerAddr, PeerDirection, TransportKind};
 use crate::seams::RngMode;
 
 pub const DH_KEY_LEN: usize = 96;
@@ -50,7 +50,27 @@ impl DhKeyPair {
 #[derive(Default)]
 pub struct DhPool(Vec<DhKeyPair>);
 
+impl fmt::Debug for DhPool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DhPool")
+            .field("len", &self.0.len())
+            .finish()
+    }
+}
+
+/// Side-channel result returning uTP failure state and unconsumed DH keys to the session actor.
+pub struct HandshakeFeedback {
+    pub utp_failed: bool,
+    pub target: Option<(InfoHash, PeerAddr)>,
+    pub outbound_ok: Option<TransportKind>,
+    pub unconsumed_dh: Option<DhKeyPair>,
+}
+
 impl DhPool {
+    pub fn pop_cached(&mut self) -> Option<DhKeyPair> {
+        self.0.pop()
+    }
+
     pub fn take(&mut self, rng: &mut RngMode) -> io::Result<DhKeyPair> {
         self.0.pop().map_or_else(|| DhKeyPair::generate(rng), Ok)
     }
@@ -211,18 +231,16 @@ pub async fn drive_mse_with_plain<S: AsyncRead + AsyncWrite + Unpin>(
     let mut guard = DhGuard(dh_pool, pair, false);
     let dh = guard.1.clone();
     let io = MseIo::new(stream, Vec::new(), &mut guard.2);
-    let res = match (plain, attempt.direction, dh) {
-        (true, _, _) => {
-            io.finish_bt(mediator, BtHandshakeMachine::new(attempt, Vec::new()))
-                .await
+    let res = if plain {
+        io.finish_bt(mediator, BtHandshakeMachine::new(attempt, Vec::new()))
+            .await
+    } else if let Some(dh) = dh {
+        match attempt.direction {
+            PeerDirection::Outbound => run_initiator(io, attempt, mode, mediator, &dh, rng).await,
+            PeerDirection::Inbound => run_responder(io, attempt, mode, mediator, &dh, rng).await,
         }
-        (false, PeerDirection::Outbound, Some(dh)) => {
-            run_initiator(io, attempt, mode, mediator, &dh, rng).await
-        }
-        (false, PeerDirection::Inbound, Some(dh)) => {
-            run_responder(io, attempt, mode, mediator, &dh, rng).await
-        }
-        _ => Err(CodecError::Invalid("missing dh".into()).into()),
+    } else {
+        Err(CodecError::Invalid("missing dh".into()).into())
     };
     if res.is_ok() {
         guard.1 = None;

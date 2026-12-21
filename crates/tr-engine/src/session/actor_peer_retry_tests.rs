@@ -1,21 +1,27 @@
-//! Unit tests for MSE handshake retries, seed-to-seed cooldown, and session DH/uTP state.
+//! Unit tests for MSE handshake retries, DH pool recycling, uTP TTL, and ban IP redaction.
 
 use super::*;
 use crate::discovery::DiscoveryToggles;
+use crate::log::LogRing;
 use crate::net::{FamilyPolicy, bind::BindAddresses};
-use crate::peer::{TransportKind, handshake::HandshakeCrypto};
-use crate::seams::PrivacyProfile;
+use crate::peer::handshake::{HandshakeCrypto, mse::RetryPlan};
+use crate::peer::utp::{UtpConnectionId, UtpEvent, UtpStream, command_channel};
+use crate::peer::{PeerSource, TransportKind};
+use crate::seams::{ManualClock, PrivacyProfile};
+use crate::session::actor::actor_dial::actor_seed_cooldown::TCP_PREF_TTL_SEC;
 use crate::session::actor::actor_peer::pre_handshake;
+use crate::session::actor::actor_verify::post::memleak_tests::{attach_fext_seed_peer, make_actor};
+use log::LevelFilter;
 use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
-use tr_codec::PeerId;
+use tr_codec::{PeerId, json::Value, wire::BT_PROTOCOL_HEADER};
 
 type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext, InfoHash)> {
     let (hash, prof) = (InfoHash([0x42; 20]), PrivacyProfile::UpstreamCompat);
-    let mut index = Req2Index::default();
-    index.insert_for(1, hash);
+    let mut idx = Req2Index::default();
+    idx.insert_for(1, hash);
     let binds = BindAddresses::parse("127.0.0.1", "", prof)?;
     let policy = DiscoveryPolicy::new(prof, binds, DiscoveryToggles::defaults_for(prof));
     let torrents = vec![HandshakeTorrent {
@@ -27,10 +33,19 @@ fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext,
     let catalog = TorrentCatalog {
         policy,
         torrents,
-        index,
+        index: Some(idx),
+        utp_failed: None,
     };
-    let rng = RngMode::Seeded(seed);
-    Ok((HandshakeContext { catalog, mode, rng }, hash))
+    let c = HandshakeContext {
+        catalog,
+        mode,
+        rng: RngMode::Seeded(seed),
+        dh: DhPool::default(),
+        feedback: None,
+        target: None,
+        outbound_ok: None,
+    };
+    Ok((c, hash))
 }
 
 async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
@@ -38,8 +53,11 @@ async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
     let addr = ln.local_addr()?;
     let (client, (server, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
     let peer = PeerAddr::new(addr)?;
-    let tp = PeerTransport::tcp(client, peer, FamilyPolicy::V4Only)?;
-    Ok((tp, server, peer))
+    Ok((
+        PeerTransport::tcp(client, peer, FamilyPolicy::V4Only)?,
+        server,
+        peer,
+    ))
 }
 
 fn att(peer: PeerAddr, expected_hash: Option<InfoHash>) -> HandshakeAttempt {
@@ -55,7 +73,7 @@ fn att(peer: PeerAddr, expected_hash: Option<InfoHash>) -> HandshakeAttempt {
 async fn run_drop(mode: EncryptionMode, plain_ov: Option<bool>) -> Res<Option<RetryPlan>> {
     let (tp, mut srv, peer) = tcp_pair().await?;
     let (c, hash) = ctx(mode, 1, 1)?;
-    let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let due = Instant::now() + Duration::from_secs(10);
     let req = c.run_planned(tp, att(peer, Some(hash)), None, plain_ov, due);
     let (res, _) = tokio::join!(req, async {
         let _ = srv.read_exact(&mut [0u8; 20]).await;
@@ -72,7 +90,7 @@ async fn pair_run((out_m, ov, in_m): Pair) -> Res<(Planned, Planned)> {
     let srv_peer = PeerAddr::new(srv.peer_addr()?)?;
     let srv_tp = PeerTransport::tcp(srv, srv_peer, FamilyPolicy::V4Only)?;
     let ((c_out, hash), (c_in, _)) = (ctx(out_m, 4, 1)?, ctx(in_m, 5, 2)?);
-    let due = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let due = Instant::now() + Duration::from_secs(10);
     Ok(tokio::join!(
         c_out.run_planned(tp, att(peer, Some(hash)), None, ov, due),
         c_in.run_planned(srv_tp, att(srv_peer, None), None, None, due),
@@ -106,10 +124,9 @@ async fn plan_reconnect_retries_only_preferred_mse_to_plain() -> Res {
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn dial_errors_are_not_mse_failures_but_handshake_errors_are() -> Res {
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    let clock = crate::seams::ManualClock::new(200_000);
+    let clock = ManualClock::new(200_000);
     let (mut actor, _tmp) = make_actor(&clock, "mse-pre")?;
-    let io_err = || EngineError::from(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+    let io_err = || EngineError::from(io::Error::from(io::ErrorKind::ConnectionRefused));
     actor.on_handshake(Ok(Err(pre_handshake(io_err()))))?;
     let mut t = crate::stats::telemetry::Telemetry::default();
     actor.tel_aux.mse_counts.drain_telemetry(&mut t);
@@ -122,26 +139,161 @@ async fn dial_errors_are_not_mse_failures_but_handshake_errors_are() -> Res {
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn rejected_retries_are_not_counted_as_fallbacks() -> Res {
-    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
-    use crate::session::listeners::HandshakeRetry;
-    let clock = crate::seams::ManualClock::new(200_000);
+    let clock = ManualClock::new(200_000);
     let (mut actor, _tmp) = make_actor(&clock, "retry-reject")?;
     let peer = PeerAddr::new("127.0.0.1:6881".parse()?)?;
     let plan = RetryPlan::RetryPlain {
         transport: TransportKind::Tcp,
     };
-    // The torrent is unknown, so the redial is refused before it starts.
-    let retry = HandshakeRetry {
+    actor.network.handshakes.push_retry(HandshakeRetry {
         hash: InfoHash::from_bytes([0x77; 20]),
         peer,
         plan,
         utp: None,
-    };
-    actor.network.handshakes.push_retry(retry);
+    });
     actor.drain_handshake_retries();
     let mut t = crate::stats::telemetry::Telemetry::default();
     actor.tel_aux.mse_counts.drain_telemetry(&mut t);
-    let x = &t.transport;
-    assert_eq!((x.utp_to_tcp_fallbacks, x.mse_to_plain_fallbacks), (0, 0));
+    assert_eq!(
+        (
+            t.transport.utp_to_tcp_fallbacks,
+            t.transport.mse_to_plain_fallbacks
+        ),
+        (0, 0)
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn queued_retry_plain_is_dropped_under_encryption_required() -> Res {
+    let clock = ManualClock::new(200_000);
+    let (mut actor, tmp) = make_actor(&clock, "retry-enc")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let (_tid, pid, _srv) = attach_fext_seed_peer(&mut actor, dl).await?;
+    let ln = TcpListener::bind("127.0.0.1:0").await?;
+    let (target, hash) = (ln.local_addr()?, InfoHash::from_bytes([0x55; 20]));
+    let peer = PeerAddr::new(target)?;
+    assert!(actor.dial_tcp(peer, hash)?);
+    let accept = async {
+        let (mut s, mut head) = (ln.accept().await?.0, [0u8; 20]);
+        s.read_exact(&mut head).await?;
+        Ok::<[u8; 20], io::Error>(head)
+    };
+    let (hdr, done) = tokio::join!(accept, actor.network.handshakes.join_next());
+    assert!(hdr? != BT_PROTOCOL_HEADER && done.is_some());
+    actor
+        .inbox
+        .config
+        .raw_settings
+        .as_object_mut()
+        .ok_or("obj")?
+        .insert("encryption".into(), Value::from("required"));
+    actor.drain_handshake_retries();
+    assert!(!actor.network.handshakes.has_outbound(&(hash, target)));
+    assert!(!actor.dial_tcp_with_plain(peer, hash, Some(true))?);
+    actor.disconnect(pid);
+    tokio::join!(
+        actor.work.tasks.shutdown(),
+        actor.network.sockets.shutdown(),
+        actor.network.tasks.shutdown()
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> Res {
+    let clock = ManualClock::new(1_000_000);
+    let (mut actor, tmp) = make_actor(&clock, "utp-dh-redact")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let (tid, pid0, _srv0) = attach_fext_seed_peer(&mut actor, dl).await?;
+    actor.disconnect(pid0);
+    let hash = InfoHash::from_bytes([0x55; 20]);
+    actor.network.mse_index.insert_for(tid.0, hash);
+    let out_ctx = actor.handshake_context_for(PeerDirection::Outbound)?;
+    let in_ctx = actor.handshake_context_for(PeerDirection::Inbound)?;
+    assert!(!out_ctx.has_obfuscated_index() && in_ctx.has_obfuscated_index());
+
+    // Two uTP handshake timeouts recycle the unconsumed 768-bit DH keypair and track utp_failed.
+    let remote: std::net::SocketAddr = "10.8.0.9:6881".parse()?;
+    let (rpeer, (cmd_tx, _cmd_rx)) = (PeerAddr::new(remote)?, command_channel());
+    for n in 1..=2u64 {
+        let cid = UtpConnectionId(n);
+        actor.network.dial.waiting.insert(cid, (hash, rpeer, false));
+        let (stream, _feed) = UtpStream::channel(cid, cmd_tx.clone());
+        let ev = UtpEvent::Connected {
+            stream,
+            remote,
+            incoming: false,
+        };
+        actor.on_utp_events(vec![ev])?;
+        tokio::time::advance(Duration::from_secs(31)).await;
+        let res = actor.network.handshakes.join_next().await.ok_or("join")?;
+        let _ = actor.on_handshake(res);
+    }
+    actor.drain_handshake_feedback();
+    assert_eq!(actor.network.manager.hs_aux.0.len(), 1);
+    assert!(!actor.prefers_tcp(remote, 1_000));
+    actor.note_outbound_transport_ok(remote, TransportKind::Tcp, 1_000);
+    assert!(
+        actor.prefers_tcp(remote, 1_000) && !actor.prefers_tcp(remote, 1_000 + TCP_PREF_TTL_SEC)
+    );
+
+    // File-selection DND epoch bump clears seed cooldown on `tid`.
+    let bl = &actor.inbox.state.blocklist;
+    actor.network.manager.set_torrent_state(tid, true, true);
+    actor
+        .network
+        .manager
+        .add_candidate(tid, remote, PeerSource::Tracker, bl)?;
+    actor
+        .network
+        .manager
+        .note_redundant_seed(tid, remote, PeerDirection::Outbound, 1_000);
+    assert!(
+        actor
+            .network
+            .manager
+            .next_dial_candidates(1_010, 8, 5, bl)
+            .is_empty()
+    );
+    let entry = actor
+        .inbox
+        .state
+        .torrents
+        .torrents
+        .get_mut(&tid)
+        .ok_or("t")?;
+    entry.flags.bump_dnd();
+    actor.sync_peer_dnd(tid);
+    let bl = &actor.inbox.state.blocklist;
+    assert_eq!(
+        actor
+            .network
+            .manager
+            .next_dial_candidates(1_010, 8, 5, bl)
+            .len(),
+        1
+    );
+
+    // Sentinel banned peer IPs are redacted at Info/Warn/Error operational log levels.
+    let ring = LogRing::default();
+    ring.set_queue_enabled(true);
+    ring.set_level(LevelFilter::Info);
+    let (v4, v6) = ("198.51.100.217".parse()?, "2001:db8::bad:beef".parse()?);
+    SessionActor::log_peer_banned(&ring, v4);
+    SessionActor::log_peer_banned(&ring, v6);
+    (0..5).for_each(|_| actor.strike_ip(v4));
+    let msgs: Vec<_> = ring.drain().into_iter().map(|e| e.message).collect();
+    assert_eq!(msgs, ["Peer address [redacted] is temporarily banned"; 2]);
+    assert!(
+        msgs.iter()
+            .all(|m| !m.contains("198.51.100.217") && !m.contains("2001:db8"))
+    );
+    tokio::join!(
+        actor.work.tasks.shutdown(),
+        actor.network.handshakes.shutdown(),
+        actor.network.sockets.shutdown(),
+        actor.network.tasks.shutdown()
+    );
     Ok(())
 }

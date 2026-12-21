@@ -1,3 +1,5 @@
+//! Unit tests for `PeerManager` dial selection, BEP 40 limits, stepped backoff, and seed cooldown.
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use super::*;
@@ -244,17 +246,17 @@ fn blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_windo
             m.next_dial_candidates_excluding(t, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
         assert!(again.iter().all(|(_, p, _)| p.socket_addr() != blackhole));
     }
-    // After the 30s timeout completes, failure cooldown holds for 30s before the next retry.
+    // After timeout #1, stepped backoff starts at 10s, then escalates 60s -> 5m -> 15m -> 60m.
     in_flight.remove(&(tor, blackhole));
-    m.record_dial_timeout(tor, blackhole, 1030);
-    for t in [1035, 1045, 1059] {
-        let cooled =
-            m.next_dial_candidates_excluding(t, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
-        assert!(cooled.iter().all(|(_, p, _)| p.socket_addr() != blackhole));
+    let mut t = 1030;
+    for step in [10, 60, 300, 900, 3600, 3600] {
+        m.record_dial_timeout(tor, blackhole, t);
+        let early = m.next_dial_candidates_excluding(t + step - 1, 8, 5, &bl, |_, _| false);
+        assert!(early.iter().all(|(_, p, _)| p.socket_addr() != blackhole));
+        let due = m.next_dial_candidates_excluding(t + step, 8, 5, &bl, |_, _| false);
+        assert!(due.iter().any(|(_, p, _)| p.socket_addr() == blackhole));
+        t += step + 30;
     }
-    let retried =
-        m.next_dial_candidates_excluding(1060, 8, 5, &bl, |id, a| in_flight.contains(&(id, a)));
-    assert!(retried.iter().any(|(_, p, _)| p.socket_addr() == blackhole));
     Ok(())
 }
 
@@ -268,8 +270,15 @@ fn non_timeout_dial_failures_keep_fast_retry_until_repeated_then_back_off() -> R
     assert_eq!(m.next_dial_candidates(1005, 8, 5, &bl).len(), 1);
     m.record_dial_failure(tor, flaky);
     assert_eq!(m.next_dial_candidates(1010, 8, 5, &bl).len(), 1);
-    m.record_dial_failure(tor, flaky);
-    assert!(m.next_dial_candidates(1039, 8, 5, &bl).is_empty());
-    assert_eq!(m.next_dial_candidates(1040, 8, 5, &bl).len(), 1);
+    let mut last = 1010;
+    for step in [10, 60, 300, 900, 3600, 3600] {
+        m.record_dial_failure(tor, flaky);
+        assert!(
+            m.next_dial_candidates(last + step - 1, 8, 5, &bl)
+                .is_empty()
+        );
+        assert_eq!(m.next_dial_candidates(last + step, 8, 5, &bl).len(), 1);
+        last += step;
+    }
     Ok(())
 }
