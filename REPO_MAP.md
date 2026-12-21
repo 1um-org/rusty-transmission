@@ -1,4 +1,4 @@
-# repo-map c5489687-dirty:80ac495ef1db
+# repo-map fcabe005-dirty:9a44c92389d9
 Cargo.toml
 clippy.toml
 deny.toml
@@ -286,7 +286,7 @@ crates/
      mod.rs: UtpTelemetry.merge,command_channel,UtpStream.{channel,id,recv,try_recv,try_write,read_drained,close,send},UtpMux.{tick,drain_events,utp_read_drained,next_tick_delay},should_warn_rng,next_tick_delay,jittered_tick_delay,jittered_tick_delay_limited,rng_fallback_warning_is_rate_limited_to_60s_window
      mux.rs: Mux.{new,take_telemetry,set_enabled,tick_delay,connect,handle_packet,handle_packet_bytes,issue_deferred_acks,handle_command,buffered,rx_buffered,connection_count,valid,half_open_free,routes_free,insert,apply,report,tick_connection}
      pkt.rs: PacketKind.try_from,Packet.{decode,encode,reset_for,acknowledges},udp_mtu,timestamp,invalid
-     reorder.rs: ReceiveQueue.{new,ack,bytes,window,ended,pending_len,insert,insert_bytes,mark_ended,discard_closing_data,sack,deliver,read_drained}
+     reorder.rs: SackMask.{as_slice,eq},ReceiveQueue.{new,ack,bytes,window,ended,pending_len,insert,insert_bytes,mark_ended,discard_closing_data,sack,deliver,read_drained}
      send_queue.rs: SendQueue.{new,bytes,in_flight,push,next_payload,remember,acknowledge}
      utp_mux_reserve_tests.rs: stream_reserve_survives_full_global_inflight_limit,utp_tick_rng_error_falls_back_non_fatally,reorder_drops_zero_byte_data_caps_ooo_and_still_delivers_in_order,post_close_and_zero_byte_data_are_dropped_by_connection,simultaneous_close_with_inflight_data_completes_fin_without_timeout
      utp_mux_tests.rs: Node.{new,stream,forward,command},mux_round_trip_window_recovery_and_fin,mux_reset_retries_timer_and_global_backpressure,incoming_syn_cap_and_ipv6_disabled,advertised_zero_window_reopens_only_after_application_drains,server_first_data_and_early_close_progress_on_state_ack,half_open_inbound_defers_connected_and_write_reserve_survives_full_limit
@@ -539,7 +539,7 @@ crates/
    timing_transfer_a.rs
    timing_transfer_b.rs
    tracker_local.rs: request,policy,client,tracker,serve_tracker,http_announce_sends_compat_ip_parameters_and_scrape_matches_by_hash,socks5h_sends_target_hostname_to_the_proxy,failed_socks5h_handshake_does_not_fall_back_to_direct
-   utp_loopback.rs: peer_io,command,write,consume,payload,connect_peers,kernel_udp_window_reopens_when_peer_io_gets_a_read_grant,relay_udp_recovers_a_missing_segment_using_a_variable_sack,utp_inflight_cap_is_shared_across_established_connections,drain_cmds,take_connected,run_link_bench,wireguard_1392_lossy_and_loopback_benchmark
+   utp_loopback.rs: peer_io,command,write,consume,payload,connect_peers,kernel_udp_window_reopens_when_peer_io_gets_a_read_grant,relay_udp_recovers_a_missing_segment_using_a_variable_sack,utp_inflight_cap_is_shared_across_established_connections,drain_cmds,take_connected,run_link_bench,avg_bench,wireguard_1392_lossy_and_loopback_benchmark
    verify_resume.rs: Fixture.{new,config,drop},add,verify_streams_large_pieces_across_files_and_rejects_superseded_results
    webseed_redirect.rs: policy,client,options,serve_on,serve,range_survives_redirect_but_cookie_authorization_and_referer_do_not,redirect_to_local_rpc_is_refused_before_dialing,private_redirect_policy_and_downgrade_exceptions_are_origin_scoped,fetch_stops_after_ten_redirects,fetch_refuses_a_declared_body_above_sixty_four_mib,fetch_range_keepalive_reuses_single_connection
    cross_seed_verify/

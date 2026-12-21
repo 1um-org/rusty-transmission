@@ -279,20 +279,21 @@ fn run_link_bench(
     loss_permille: u32,
     spaced_loss: bool,
     recheck: bool,
+    seed: u64,
 ) -> TestResult<LinkMetrics> {
     const PHASE: usize = 2 * 1024 * 1024;
     let total = if recheck { PHASE * 2 } else { PHASE };
     let a_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 6001);
     let b_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 6002);
     let ((tx_a, mut out_a), (tx_b, mut out_b)) = (UdpTx::channel(), UdpTx::channel());
-    let (mut a, mut cmds_a) = Mux::new(tx_a, FamilyPolicy::V4Only, RngMode::Seeded(11));
-    let (mut b, mut cmds_b) = Mux::new(tx_b, FamilyPolicy::V4Only, RngMode::Seeded(12));
+    let (mut a, mut cmds_a) = Mux::new(tx_a, FamilyPolicy::V4Only, RngMode::Seeded(11 + seed));
+    let (mut b, mut cmds_b) = Mux::new(tx_b, FamilyPolicy::V4Only, RngMode::Seeded(12 + seed));
     a.connect(b_addr, 0)?;
     let (mut a2b, mut b2a) = (VecDeque::<(u64, Vec<u8>)>::new(), VecDeque::new());
     let (mut held_a, mut held_b, mut out_s, mut in_s) = (None, None, None, None);
     let (mut sent, mut got, mut target, mut jumped) = (0usize, 0usize, PHASE, false);
     let (mut now, mut active, mut prng, mut mtu_drops, mut data_n) =
-        (0u64, 0u64, 0x9e37_79b9_7f4a_7c15u64, 0u64, 0u64);
+        (0u64, 0u64, 0x9e37_79b9_7f4a_7c15u64 ^ seed.wrapping_mul(0x517c_c1b7_2722_0a95), 0u64, 0u64);
     let block = Bytes::from(vec![7u8; 16 * 1024]);
     for _ in 0..180_000u64 {
         now += 1;
@@ -383,19 +384,35 @@ fn run_link_bench(
     Err(io::Error::other(format!("transfer stalled at {got}/{total}")).into())
 }
 
-#[test]
-fn wireguard_1392_lossy_and_loopback_benchmark() -> TestResult {
-    let wg05 = run_link_bench(1392, 25, 5, false, true)?;
-    let wg10 = run_link_bench(1392, 20, 10, false, true)?;
-    let wg30 = run_link_bench(1392, 20, 30, false, true)?;
-    let wgsp = run_link_bench(1392, 25, 0, true, true)?;
-    let lo = run_link_bench(1472, 1, 0, false, false)?;
+fn avg_bench(label: &str, mtu: usize, ow: u64, loss: u32, spaced: bool, recheck: bool) -> TestResult {
+    let mut sum = LinkMetrics { kib_s: 0, rx_drops: 0, mtu_probes: 0, rto: 0, fast_resend: 0, mtu_drops: 0 };
+    let n = if loss > 0 { 8 } else { 1 };
+    for s in 0..n {
+        let m = run_link_bench(mtu, ow, loss, spaced, recheck, s)?;
+        sum.kib_s += m.kib_s;
+        sum.rx_drops += m.rx_drops;
+        sum.mtu_probes += m.mtu_probes;
+        sum.rto += m.rto;
+        sum.fast_resend += m.fast_resend;
+        sum.mtu_drops += m.mtu_drops;
+    }
+    let avg_kib = sum.kib_s / n;
     let _ = io::Write::write_fmt(
         &mut io::stderr(),
-        format_args!(
-            "BASE wg05={wg05:?}\nBASE wg10={wg10:?}\nBASE wg30={wg30:?}\nBASE wgsp={wgsp:?}\nBASE lo={lo:?}\n"
-        ),
+        format_args!("{label}: avg_kib_s={avg_kib} rx_drops={} mtu_probes={} rto={} fast={} mtu_drops={}\n",
+            sum.rx_drops, sum.mtu_probes, sum.rto, sum.fast_resend, sum.mtu_drops),
     );
-    assert!(wg05.kib_s > 0 && wg10.kib_s > 0 && wg30.kib_s > 0 && wgsp.kib_s > 0 && lo.kib_s > 0);
+    Ok(())
+}
+
+#[test]
+fn wireguard_1392_lossy_and_loopback_benchmark() -> TestResult {
+    avg_bench("wg_0.5%_40ms", 1392, 20, 5, false, true)?;
+    avg_bench("wg_1.0%_40ms", 1392, 20, 10, false, true)?;
+    avg_bench("wg_2.0%_40ms", 1392, 20, 20, false, true)?;
+    avg_bench("wg_3.0%_40ms", 1392, 20, 30, false, true)?;
+    avg_bench("wg_0.5%_80ms", 1392, 40, 5, false, true)?;
+    avg_bench("wg_spaced_50ms", 1392, 25, 0, true, true)?;
+    avg_bench("loopback_1472", 1472, 1, 0, false, false)?;
     Ok(())
 }
