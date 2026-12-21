@@ -36,21 +36,18 @@ fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext,
         index: Some(idx),
         utp_failed: None,
     };
-    let (rng, dh, feedback, track) = (
-        RngMode::Seeded(seed),
-        DhPool::default(),
-        None,
-        (None, None, None),
-    );
-    let c = HandshakeContext {
-        catalog,
-        mode,
-        rng,
-        dh,
-        feedback,
-        track,
-    };
-    Ok((c, hash))
+    let (rng, dh, track) = (RngMode::Seeded(seed), DhPool::default(), (None, None, None));
+    Ok((
+        HandshakeContext {
+            catalog,
+            mode,
+            rng,
+            dh,
+            feedback: None,
+            track,
+        },
+        hash,
+    ))
 }
 
 async fn tcp_pair() -> Res<(PeerTransport, TcpStream, PeerAddr)> {
@@ -219,66 +216,54 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
     assert!(!out_ctx.has_obfuscated_index() && in_ctx.has_obfuscated_index());
 
     // Two uTP handshake timeouts recycle the unconsumed 768-bit DH keypair and track utp_failed.
-    let remote: std::net::SocketAddr = "10.8.0.9:6881".parse()?;
-    let (rpeer, (cmd_tx, _cmd_rx)) = (PeerAddr::new(remote)?, command_channel());
+    let (tp_ok, srv_ok, rpeer) = tcp_pair().await?;
+    let remote = rpeer.socket_addr();
+    let (cmd_tx, _cmd_rx) = command_channel();
     for n in 1..=2u64 {
         let cid = UtpConnectionId(n);
         actor.network.dial.waiting.insert(cid, (hash, rpeer, false));
         let (stream, _feed) = UtpStream::channel(cid, cmd_tx.clone());
-        let ev = UtpEvent::Connected {
+        actor.on_utp_events(vec![UtpEvent::Connected {
             stream,
             remote,
             incoming: false,
-        };
-        actor.on_utp_events(vec![ev])?;
+        }])?;
         tokio::time::advance(Duration::from_secs(31)).await;
         let res = actor.network.handshakes.join_next().await.ok_or("join")?;
+        let _ = actor.network.handshakes.take_retries();
         let _ = actor.on_handshake(res);
     }
-    actor.drain_handshake_feedback();
     assert_eq!(actor.network.manager.hs_aux.0.len(), 1);
     assert!(!actor.prefers_tcp(remote, 1_000));
-    actor.note_outbound_transport_ok(remote, TransportKind::Tcp, 1_000);
-    assert!(
-        actor.prefers_tcp(remote, 1_000) && !actor.prefers_tcp(remote, 1_000 + TCP_PREF_TTL_SEC)
-    );
+    let srv_p = PeerAddr::new(srv_ok.peer_addr()?)?;
+    let due = Instant::now() + Duration::from_secs(5);
+    let srv_tp = PeerTransport::tcp(srv_ok, srv_p, FamilyPolicy::V4Only)?;
+    let c_out = actor.handshake_context_for(PeerDirection::Outbound)?;
+    let mut c_in = actor.handshake_context_for(PeerDirection::Inbound)?;
+    c_in.feedback = None;
+    if let Some(t) = c_in.catalog.torrents.first_mut() {
+        t.peer_id = PeerId::from_bytes([9; 20]);
+    }
+    let f_out = c_out.run_planned(tp_ok, att(rpeer, Some(hash)), None, None, due);
+    let f_in = c_in.run_planned(srv_tp, att(srv_p, None), None, None, due);
+    let (r_out, r_in) = tokio::join!(f_out, f_in);
+    assert!(r_out.is_ok() && r_in.is_ok());
+    actor.drain_handshake_feedback();
+    assert_eq!(actor.network.manager.hs_aux.0.len(), 0);
+    assert!(actor.prefers_tcp(remote, 1_000));
+    assert!(!actor.prefers_tcp(remote, 1_000 + TCP_PREF_TTL_SEC));
 
     // File-selection DND epoch bump clears seed cooldown on `tid`.
-    let bl = &actor.inbox.state.blocklist;
-    actor.network.manager.set_torrent_state(tid, true, true);
-    actor
-        .network
-        .manager
-        .add_candidate(tid, remote, PeerSource::Tracker, bl)?;
-    actor
-        .network
-        .manager
-        .note_redundant_seed(tid, remote, PeerDirection::Outbound, 1_000);
-    assert!(
-        actor
-            .network
-            .manager
-            .next_dial_candidates(1_010, 8, 5, bl)
-            .is_empty()
-    );
-    let entry = actor
-        .inbox
-        .state
-        .torrents
-        .torrents
-        .get_mut(&tid)
-        .ok_or("t")?;
-    entry.flags.bump_dnd();
+    let (mgr, bl) = (&mut actor.network.manager, &actor.inbox.state.blocklist);
+    mgr.set_torrent_state(tid, true, true);
+    mgr.add_candidate(tid, remote, PeerSource::Tracker, bl)?;
+    mgr.note_redundant_seed(tid, remote, PeerDirection::Outbound, 1_000);
+    assert!(mgr.next_dial_candidates(1_010, 8, 5, bl).is_empty());
+    let tor = &mut actor.inbox.state.torrents.torrents;
+    tor.get_mut(&tid).ok_or("t")?.flags.bump_dnd();
     actor.sync_peer_dnd(tid);
-    let bl = &actor.inbox.state.blocklist;
-    assert_eq!(
-        actor
-            .network
-            .manager
-            .next_dial_candidates(1_010, 8, 5, bl)
-            .len(),
-        1
-    );
+    let (mgr, bl) = (&mut actor.network.manager, &actor.inbox.state.blocklist);
+    assert_eq!(mgr.next_dial_candidates(1_010, 8, 5, bl).len(), 1);
 
     // Sentinel banned peer IPs are redacted at Info/Warn/Error operational log levels.
     let ring = LogRing::default();
