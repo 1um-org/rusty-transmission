@@ -127,7 +127,9 @@ impl PeerManager {
             return Vec::new();
         };
         let ids: Vec<_> = swarm.connected.into_keys().collect();
-        ids.iter().for_each(|id| drop(self.by_conn.remove(id)));
+        for id in &ids {
+            self.by_conn.remove(id);
+        }
         ids
     }
 

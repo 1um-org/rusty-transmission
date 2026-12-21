@@ -61,7 +61,9 @@ impl SessionActor {
     ) {
         let prefs = &mut self.network.manager.hs_aux.1;
         match tr {
-            TransportKind::Utp => drop(prefs.remove(&addr)),
+            TransportKind::Utp => {
+                prefs.remove(&addr);
+            }
             TransportKind::Tcp => {
                 if let Some(e) = prefs.get_mut(&addr) {
                     if now.saturating_sub(e.2) > TCP_PREF_TTL_SEC {
