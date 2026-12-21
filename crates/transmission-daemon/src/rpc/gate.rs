@@ -93,14 +93,23 @@ impl Gate {
     /// Runs every gate; `Respond` carries the already counted and decorated response.
     pub(super) fn admit<B>(&self, peer: RequestPeer, request: &Request<B>) -> GateDecision {
         let now = self.clock.now_unix();
+        let probe = is_healthcheck_probe(request.headers());
         let mut res = match self.state.lock() {
             Ok(mut state) => match state.check(peer, request, now) {
-                GateDecision::Pass(pass) => return GateDecision::Pass(pass),
+                GateDecision::Pass(pass) => {
+                    if probe && pass == GatePass::Rpc {
+                        state.telemetry.rpc_healthcheck_probes =
+                            state.telemetry.rpc_healthcheck_probes.saturating_add(1);
+                    }
+                    return GateDecision::Pass(pass);
+                }
                 GateDecision::Respond(res) => {
-                    bump(
-                        &mut state.telemetry.http_status,
-                        status_bucket(res.status()),
-                    );
+                    if !probe {
+                        bump(
+                            &mut state.telemetry.http_status,
+                            status_bucket(res.status()),
+                        );
+                    }
                     res
                 }
             },
@@ -149,6 +158,12 @@ fn policy(s: &RpcSettings) -> (Option<Credentials>, Option<Whitelist>, Option<Wh
 
 fn is_telemetry(loc: &str) -> bool {
     matches!(loc, "telemetry" | "telemetry/")
+}
+
+fn is_healthcheck_probe(headers: &http::HeaderMap) -> bool {
+    let mut values = headers.get_all(crate::healthcheck::PROBE_HEADER).iter();
+    values.next().and_then(|v| v.to_str().ok()) == Some(crate::healthcheck::PROBE_HEADER_VALUE)
+        && values.next().is_none()
 }
 
 impl State {

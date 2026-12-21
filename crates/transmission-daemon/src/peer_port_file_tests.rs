@@ -9,7 +9,9 @@ use tr_engine::{
     Engine, EngineConfig, EngineSeams, EnvMode, PrivacyProfile, StorageRoots, acquire_config_lock,
 };
 
-use super::{ENV, POLL_INTERVAL, PeerPortFile, Problem, read};
+use super::{
+    ENV, POLL_INTERVAL, PeerPortFile, Problem, applied_message, keep_message, read, retry_message,
+};
 use crate::cli::Cli;
 use crate::config_load::config_load;
 use crate::temp_root::unique_temp_root;
@@ -94,7 +96,7 @@ fn startup_file_overrides_env_and_persisted_settings() -> TestResult {
         assert!(
             warnings
                 .iter()
-                .all(|w| w.contains(ENV) && w.contains("41000"))
+                .all(|w| w.contains(ENV) && !w.contains("41000"))
         );
     }
     fs::remove_file(&file)?;
@@ -263,5 +265,33 @@ async fn a_problem_seen_at_load_is_not_reported_again_by_the_poller() -> TestRes
     let watcher = PeerPortFile::from_env(&env(&[(ENV, &path)]), 51413)
         .ok_or_else(|| io::Error::other("watcher not built"))?;
     assert_eq!(watcher.reported, Some(Problem::Missing));
+    Ok(())
+}
+
+#[test]
+fn operational_logs_redact_forwarded_port_numbers() -> TestResult {
+    let dir = TempDir::new("redact")?;
+    let port_path = dir.port_file();
+    let path_str = port_path.to_string_lossy().into_owned();
+    let mut settings = serde_json::Map::from_iter([("peer_port".into(), json!(41987))]);
+    let mut warnings = Vec::new();
+    super::apply_startup(&env(&[(ENV, &path_str)]), &mut settings, &mut warnings);
+    assert_eq!(settings.get("peer_port"), Some(&json!(41987)));
+    assert_eq!(warnings.len(), 1);
+    assert!(
+        warnings
+            .iter()
+            .all(|w| w.contains(ENV) && !w.contains("41987"))
+    );
+
+    let clean_path = Path::new("/run/vpn/forwarded_port");
+    for msg in [
+        keep_message(clean_path, &Problem::Missing),
+        applied_message(clean_path),
+        retry_message(&io::Error::other("busy")),
+    ] {
+        assert!(msg.contains(ENV), "{msg}");
+        assert!(!msg.chars().any(|c| c.is_ascii_digit()), "{msg}");
+    }
     Ok(())
 }

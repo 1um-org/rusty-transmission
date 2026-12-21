@@ -63,17 +63,27 @@ pub fn finish_runtime(runtime: Runtime, lock: ConfigLock, deadline: Instant) {
 }
 
 pub fn run_healthcheck(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<(), DaemonError> {
-    let runtime = runtime().map_err(EngineError::from)?;
-    let result = runtime.block_on(crate::healthcheck::check_with_cli(directory, cli, env));
+    run_probe(crate::healthcheck::check_with_cli(directory, cli, env))
+}
+
+pub fn run_telemetry(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<String, DaemonError> {
+    run_probe(crate::healthcheck::telemetry_with_cli(directory, cli, env))
+}
+
+fn run_probe<T>(
+    future: impl std::future::Future<Output = Result<T, DaemonError>>,
+) -> Result<T, DaemonError> {
+    let runtime = probe_runtime().map_err(EngineError::from)?;
+    let result = runtime.block_on(future);
     runtime.shutdown_timeout(Duration::ZERO);
     result
 }
 
-pub fn run_telemetry(directory: &Path, cli: &Cli, env: &EnvMode) -> Result<String, DaemonError> {
-    let runtime = runtime().map_err(EngineError::from)?;
-    let result = runtime.block_on(crate::healthcheck::telemetry_with_cli(directory, cli, env));
-    runtime.shutdown_timeout(Duration::ZERO);
-    result
+fn probe_runtime() -> io::Result<Runtime> {
+    Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
 }
 
 fn runtime() -> io::Result<Runtime> {
