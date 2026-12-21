@@ -63,6 +63,8 @@ fn counters_accumulate_and_drain() {
     d.note_speed(4, 8);
     d.absorb_pieces(PieceCounts {
         dup_block_bytes: 11,
+        dup_completed_block_bytes: 0,
+        late_unrequested_block_bytes: 0,
         block_bytes: 5,
     });
     let mut t = Telemetry::default();

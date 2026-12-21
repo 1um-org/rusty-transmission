@@ -87,7 +87,7 @@ fn env_settings(env: &EnvMode) -> Result<Vec<(String, String)>, DaemonError> {
         .collect()
 }
 
-pub(super) fn validate_telemetry(response: ProbeResponse) -> Result<String, DaemonError> {
+pub fn validate_telemetry(response: ProbeResponse) -> Result<String, DaemonError> {
     if response.status != StatusCode::OK {
         return Err(failure(format!(
             "telemetry returned HTTP {}",

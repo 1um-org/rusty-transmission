@@ -86,7 +86,9 @@ impl SessionActor {
                         .iter()
                         .filter(|i| i.2.is_ok())
                         .fold(0u64, |a, i| a.saturating_add(u64::from(i.1.length)));
-                    drop(read_tx.try_send((1, bytes)));
+                    if read_tx.try_send((1, bytes)).is_err() {
+                        log::trace!("upload read telemetry channel full");
+                    }
                     let done = UploadBatchDone {
                         items,
                         worker,

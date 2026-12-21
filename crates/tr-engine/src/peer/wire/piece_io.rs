@@ -167,7 +167,8 @@ impl PieceIo {
             d.len(),
             self.receive_with(s.cache, s.pool, s.torrent, (p, off), d, Some(s.files)),
         );
-        (r, PieceCounts::of(len, &r))
+        let counts = PieceCounts::of(len, &r);
+        (r, counts)
     }
     #[cfg(test)]
     pub fn receive_cached(
@@ -191,7 +192,8 @@ impl PieceIo {
         d: Bytes,
     ) -> (Result<PieceStatus, EngineError>, PieceCounts) {
         let (len, r) = (d.len(), self.receive_with(c, pool, t, (p, off), d, None));
-        (r, PieceCounts::of(len, &r))
+        let counts = PieceCounts::of(len, &r);
+        (r, counts)
     }
 
     fn receive_with(

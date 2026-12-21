@@ -91,12 +91,17 @@ async fn make_refill_actor(n: u32) -> Res<(SessionActor, TorrentId, Tmp)> {
     Ok((actor, tid, tmp))
 }
 
-async fn attach_seed(a: &mut SessionActor, tid: TorrentId, tag: u8) -> Res<PeerConnectionId> {
-    let ln = TcpListener::bind("127.0.0.1:0").await?;
+async fn attach_seed(
+    a: &mut SessionActor,
+    tid: TorrentId,
+    tag: u8,
+) -> Res<(PeerConnectionId, TcpStream)> {
+    let bind = if tag % 2 == 0 { "127.0.0.1:0" } else { "[::1]:0" };
+    let ln = TcpListener::bind(bind).await?;
     let addr = ln.local_addr()?;
-    let (cli, _) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
+    let (cli, (srv, _)) = tokio::try_join!(TcpStream::connect(addr), ln.accept())?;
     let peer = PeerAddr::new(addr)?;
-    let tp = PeerTransport::tcp(cli, peer, FamilyPolicy::V4Only)?;
+    let tp = PeerTransport::tcp(cli, peer, FamilyPolicy::DualStack)?;
     let (info_hash, peer_id, private) = (InfoHash::from_bytes([9; 20]), PeerId([1; 20]), false);
     let flags = BtHandshakeFlags {
         fext: true,
@@ -133,7 +138,7 @@ async fn attach_seed(a: &mut SessionActor, tid: TorrentId, tag: u8) -> Res<PeerC
     encode(&BtMsg::FextHaveAll, &mut init)?;
     encode(&BtMsg::Unchoke, &mut init)?;
     send_raw(a, pid, init)?;
-    Ok(pid)
+    Ok((pid, srv))
 }
 
 #[test]
@@ -197,7 +202,7 @@ fn completed_unchecked_pieces_are_skipped_by_select_uniform() -> Res {
 #[tokio::test(flavor = "current_thread")]
 async fn tick_peers_and_keepalive_refill_idle_unchoked_peer() -> Res {
     let (mut actor, tid, _tmp) = make_refill_actor(4).await?;
-    let pid = attach_seed(&mut actor, tid, 2).await?;
+    let (pid, _srv) = attach_seed(&mut actor, tid, 2).await?;
     assert!(pend(&actor, pid) > 0);
     let opts = actor.wire_options();
     actor.tick_peers(opts, 100);
@@ -210,7 +215,7 @@ async fn tick_peers_and_keepalive_refill_idle_unchoked_peer() -> Res {
 #[tokio::test(flavor = "current_thread")]
 async fn review_silent_peer() -> Res {
     let (mut actor, tid, _tmp) = make_refill_actor(1024).await?;
-    let p_silent = attach_seed(&mut actor, tid, 2).await?;
+    let (p_silent, _s1) = attach_seed(&mut actor, tid, 2).await?;
     let opts = actor.wire_options();
     actor.tick_peers(opts, 100);
     let initial = pend(&actor, p_silent);
@@ -221,7 +226,7 @@ async fn review_silent_peer() -> Res {
     let mut tel = Telemetry::default();
     actor.network.manager.drain_telemetry(&mut tel);
     assert_eq!(tel.swarm.block_requests_timed_out as usize, initial);
-    let p_fast = attach_seed(&mut actor, tid, 3).await?;
+    let (p_fast, _s2) = attach_seed(&mut actor, tid, 3).await?;
     assert!((4..=8).contains(&pend(&actor, p_fast)));
     for _ in 0..3 {
         let mut frames = Vec::new();
@@ -272,21 +277,13 @@ async fn review_last_request() -> Res {
         selected += endg.len();
     }
     assert_eq!(selected, 2);
-    let (mut actor, tid, _tmp) = make_refill_actor(4).await?;
-    let [p1, p2, p3, p4] = [
+    let (mut actor, tid, _tmp) = make_refill_actor(1).await?;
+    let [(p1, _s1), (p2, _s2)] = [
         attach_seed(&mut actor, tid, 10).await?,
         attach_seed(&mut actor, tid, 11).await?,
-        attach_seed(&mut actor, tid, 12).await?,
-        attach_seed(&mut actor, tid, 13).await?,
     ];
-    let peers = [p1, p2, p3, p4];
-    assert_eq!(
-        (
-            peers.iter().map(|&p| pend(&actor, p)).sum::<usize>(),
-            pend(&actor, p4)
-        ),
-        (16, 0)
-    );
+    let peers = [p1, p2];
+    assert_eq!((pend(&actor, p1), pend(&actor, p2)), (2, 2));
     let mut f = Vec::new();
     piece_bytes(0, 0, 3, &mut f)?;
     send_raw(&mut actor, p1, f.clone())?;

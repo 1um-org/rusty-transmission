@@ -23,8 +23,8 @@ use crate::rpc::{RpcBind, RpcStream, normalize_url};
 #[path = "healthcheck_config.rs"]
 mod config;
 
-pub use config::validate_telemetry;
 use config::{credentials, load_settings, valid_rpc_envelope};
+pub use config::validate_telemetry;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const SESSION_ID: &str = "x-transmission-session-id";
