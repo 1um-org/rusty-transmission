@@ -201,7 +201,8 @@ impl MtuSearch {
 
     pub fn tick(&mut self, now: u64) {
         if now >= self.recheck {
-            self.floor = MTU_FLOOR.min(self.ceiling);
+            self.floor = MTU_FLOOR.min(self.maximum);
+            self.ceiling = self.maximum;
             self.recheck = now.saturating_add(MTU_RECHECK_MS);
         }
     }
