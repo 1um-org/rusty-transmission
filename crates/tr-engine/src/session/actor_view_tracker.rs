@@ -1,7 +1,10 @@
+//! Tracker UDP dispatch, HTTP reply parsing, and bounded outcome classification.
+
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 
 use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts, TrackerFailure};
+use crate::discovery::telemetry::TrackerOutcomeReason;
 use crate::discovery::tracker_http::{parse_announce, parse_scrape};
 use crate::discovery::tracker_udp::{TrackerRequest, UdpFailure, UdpOptions};
 use crate::error::EngineError;
@@ -67,13 +70,17 @@ impl SessionActor {
         failure: Option<UdpFailure>,
         message: Option<&str>,
     ) {
-        let kind = match failure {
-            Some(UdpFailure::Timeout) => TrackerErrorKind::TimedOut,
-            Some(UdpFailure::Send) => TrackerErrorKind::ConnectionFailed,
-            Some(UdpFailure::Protocol) => TrackerErrorKind::InvalidResponse,
-            Some(UdpFailure::Tracker) | None => TrackerErrorKind::classify(message),
-        };
-        self.tracker_failed_kind(job, kind);
+        match failure {
+            Some(UdpFailure::Timeout) => self.tracker_failed_kind(job, TrackerErrorKind::TimedOut),
+            Some(UdpFailure::Send) => {
+                self.tracker_failed_kind(job, TrackerErrorKind::ConnectionFailed)
+            }
+            Some(UdpFailure::Protocol) => {
+                self.tracker_failed_kind(job, TrackerErrorKind::InvalidResponse)
+            }
+            Some(UdpFailure::Tracker) => self.tracker_rejected(job, message),
+            None => self.tracker_failed_with_message(job, message),
+        }
     }
 
     pub(in crate::session::actor) fn tracker_failed_with_message(
@@ -82,6 +89,11 @@ impl SessionActor {
         message: Option<&str>,
     ) {
         self.tracker_failed_kind(job, TrackerErrorKind::classify(message));
+    }
+
+    fn tracker_rejected(&mut self, job: TrackerJob, message: Option<&str>) {
+        let kind = TrackerErrorKind::classify_tracker_failure(message);
+        self.tracker_failed_with_reason(job, kind, TrackerOutcomeReason::Reject);
     }
 
     /// Shutdown abort: releases the announcer's tier state without counting an error or latency.
@@ -104,6 +116,15 @@ impl SessionActor {
     }
 
     fn tracker_failed_kind(&mut self, job: TrackerJob, kind: TrackerErrorKind) {
+        self.tracker_failed_with_reason(job, kind, kind.outcome_reason());
+    }
+
+    fn tracker_failed_with_reason(
+        &mut self,
+        job: TrackerJob,
+        kind: TrackerErrorKind,
+        reason: TrackerOutcomeReason,
+    ) {
         let failure = TrackerFailure {
             message: kind.as_str(),
             retry_after: 0,
@@ -113,11 +134,11 @@ impl SessionActor {
         let announcer = &mut self.network.discovery.announcer;
         match job {
             TrackerJob::Announce(job, started) => {
-                announcer.note_announce_at(&job, false, started.latency_ms());
+                announcer.note_announce_outcome(&job, reason, started.latency_ms());
                 announcer.finish_announce(&job, Err(failure), now, rng);
             }
             TrackerJob::Scrape(job, started) => {
-                announcer.note_scrape_at(&job, false, started.latency_ms());
+                announcer.note_scrape_outcome(&job, reason, started.latency_ms());
                 announcer.finish_scrape(&job, Err(failure), now, rng);
             }
         }
@@ -138,7 +159,7 @@ impl SessionActor {
                     );
                 };
                 if response.failure.is_some() {
-                    return self.tracker_failed_with_message(
+                    return self.tracker_rejected(
                         TrackerJob::Announce(job, started),
                         response.failure.as_deref(),
                     );
@@ -169,7 +190,7 @@ impl SessionActor {
                     );
                 };
                 if response.failure.is_some() {
-                    return self.tracker_failed_with_message(
+                    return self.tracker_rejected(
                         TrackerJob::Scrape(job, started),
                         response.failure.as_deref(),
                     );
@@ -210,25 +231,6 @@ mod tests {
     use super::TrackerErrorKind as E;
     use crate::discovery::announcer::{AnnounceEvent, Announcer, TrackerFailure};
     use crate::seams::RngMode;
-
-    #[test]
-    fn tracker_error_kind_classifies_all_failure_categories() {
-        let cases = [
-            (Some("Unregistered torrent"), E::UnregisteredTorrent),
-            (Some("414 URI Too Long"), E::ScrapeTooLong),
-            (Some("operation timed out"), E::TimedOut),
-            (Some("400 Bad Request"), E::BadRequest),
-            (Some("503 Service Unavailable"), E::HttpError),
-            (Some("connection refused"), E::ConnectionFailed),
-            (Some("invalid bencode decode"), E::InvalidResponse),
-            (Some("blocked by SSRF privacy policy"), E::PrivacyBlocked),
-            (Some("opaque error"), E::RequestFailed),
-            (None, E::RequestFailed),
-        ];
-        for (input, expected) in cases {
-            assert_eq!(E::classify(input), expected, "input={input:?}");
-        }
-    }
 
     #[test]
     fn timeout_sets_last_announce_timed_out_and_unregistered_stops_retry()

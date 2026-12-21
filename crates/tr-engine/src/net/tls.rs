@@ -15,8 +15,10 @@ use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
+use super::dns::DnsSource;
 use crate::error::EngineError;
 use crate::seams::EnvMode;
+use crate::spawner::{DnsProcPool, submit_dns};
 
 const SYSTEM_CA_BUNDLES: [&str; 5] = [
     "/etc/ssl/certs/ca-certificates.crt",
@@ -38,24 +40,16 @@ pub fn require_cpu_floor(env: &EnvMode) -> Result<(), EngineError> {
 #[cfg(target_arch = "aarch64")]
 fn supported_cpu(env: &EnvMode) -> bool {
     use std::arch::is_aarch64_feature_detected as has;
-    env.var_os("TR_MASK_ARM64_CRYPTO").is_none()
-        && has!("aes")
-        && has!("sha2")
-        && has!("pmull")
-        && has!("neon")
+    let feats = [has!("aes"), has!("sha2"), has!("pmull"), has!("neon")];
+    env.var_os("TR_MASK_ARM64_CRYPTO").is_none() && feats.into_iter().all(|ok| ok)
 }
 
 #[cfg(target_arch = "x86_64")]
 fn supported_cpu(_: &EnvMode) -> bool {
     use std::arch::is_x86_feature_detected as has;
-    has!("aes")
-        && has!("ssse3")
-        && has!("avx")
-        && has!("avx2")
-        && has!("adx")
-        && has!("bmi1")
-        && has!("bmi2")
-        && has!("pclmulqdq")
+    let lo = [has!("aes"), has!("ssse3"), has!("avx"), has!("avx2")];
+    let hi = [has!("adx"), has!("bmi1"), has!("bmi2"), has!("pclmulqdq")];
+    lo.into_iter().chain(hi).all(|ok| ok)
 }
 
 #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
@@ -99,10 +93,7 @@ impl SharedTlsConfig {
             .await?)
     }
 
-    pub async fn load_via_pool(
-        pool: &mut crate::spawner::DnsProcPool,
-        env: EnvMode,
-    ) -> Result<Self, EngineError> {
+    pub async fn load_via_pool(pool: &mut DnsProcPool, env: EnvMode) -> Result<Self, EngineError> {
         while pool.active() >= 2 && pool.wait_next().await {}
         let reply = pool
             .try_submit_cancellable(move || Self::from_env(&env))
@@ -112,6 +103,18 @@ impl SharedTlsConfig {
             .map_err(|e| EngineError::from(io::Error::new(ErrorKind::BrokenPipe, e)))?;
         pool.pump();
         out
+    }
+
+    pub async fn load_via_dns(dns: &mut DnsSource<'_>, env: EnvMode) -> Result<Self, EngineError> {
+        match dns {
+            DnsSource::Pool(pool) => Self::load_via_pool(pool, env).await,
+            DnsSource::Handle(handle) => {
+                let reply = submit_dns(handle, move || Self::from_env(&env))?;
+                reply
+                    .await
+                    .map_err(|e| EngineError::from(io::Error::new(ErrorKind::BrokenPipe, e)))?
+            }
+        }
     }
 }
 
@@ -169,14 +172,14 @@ pub struct LazyTls {
 impl LazyTls {
     pub async fn get_or_load(
         &mut self,
-        pool: &mut crate::spawner::DnsProcPool,
+        dns: &mut DnsSource<'_>,
         env: &EnvMode,
     ) -> Result<&SharedTlsConfig, EngineError> {
         if self.config.is_none() {
             if self.cooldown.as_ref().is_some_and(TlsCooldown::is_active) {
                 return Err(tls_cooldown_error());
             }
-            match SharedTlsConfig::load_via_pool(pool, env.clone()).await {
+            match SharedTlsConfig::load_via_dns(dns, env.clone()).await {
                 Ok(cfg) => {
                     if let Some(cd) = &self.cooldown {
                         cd.clear();
@@ -218,23 +221,17 @@ pub(super) fn load_roots(path: &Path) -> Result<RootCertStore, EngineError> {
         match certificate {
             Ok(certificate) => parsed.push(certificate),
             Err(rustls_pki_types::pem::Error::Io(error)) => return Err(error.into()),
-            Err(error) => log::warn!(
-                "Skipping malformed PEM block in {}: {error}",
-                path.display()
-            ),
+            Err(err) => log::warn!("Skipping malformed PEM block in {}: {err}", path.display()),
         }
     }
     let (added, ignored) = store.add_parsable_certificates(parsed);
     if ignored > 0 {
-        log::warn!(
-            "Skipped {ignored} unparsable certificate(s) in {}",
-            path.display()
-        );
+        log::warn!("Skipped {ignored} unparsable cert(s) in {}", path.display());
     }
     if store.is_empty() {
         return Err(invalid_data("CA bundle has no certificates"));
     }
-    log::debug!("Loaded {added} root certificate(s) from {}", path.display());
+    log::debug!("Loaded {added} root cert(s) from {}", path.display());
     Ok(store)
 }
 
@@ -250,14 +247,14 @@ fn invalid_data(error: impl ToString) -> EngineError {
 }
 
 #[cfg(test)]
-pub(crate) mod test_support {
+pub mod test_support {
     use std::error::Error;
     use std::ffi::OsString;
     use std::path::PathBuf;
 
     use crate::seams::EnvMode;
 
-    pub(crate) const CA_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
+    pub const CA_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
 MIIBizCCATKgAwIBAgIUP6ymFMBKPzMSqYsk9R+MgxL5zMgwCgYIKoZIzj0EAwIw\nJDEiMCAGA1UEAwwZdHItZW5naW\
 5lIHRyYWNrZXIgdGVzdCBDQTAeFw0yMDAxMDEw\nMDAwMDBaFw00MDAxMDEwMDAwMDBaMCQxIjAgBgNVBAMMGXRyLWVu\
 Z2luZSB0cmFj\na2VyIHRlc3QgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARMdvrms6Qnksqo\nibD5X2Ny2Mxz\
@@ -265,7 +262,7 @@ QeYoW2pAUyC1ERYxs0EnGYRRNS0hAcpi0u98x4oQmw5m51oajMCI\naV4UfXivo0IwQDAPBgNVHRMBAf
 4GA1UdDwEB/wQEAwICBDAdBgNV\nHQ4EFgQUDaog7aWblQafetqRzVQlz0eq+6kwCgYIKoZIzj0EAwIDRwAwRAIgEuv+\
 \ntRSyqmB/4HWp1YE1MTAHs+lEuLvi0g0eHwwXeYcCIFSZ8T3zUmRLGNlIDXyGcyGs\nqwu+rJGNsxszchH4X2VI\n\
 -----END CERTIFICATE-----\n";
-    pub(crate) const CERT_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
+    pub const CERT_PEM: &str = "-----BEGIN CERTIFICATE-----\n\
 MIIBwjCCAWigAwIBAgIUd7//lqCZdcho8K8TTBneYBlpogAwCgYIKoZIzj0EAwIw\nJDEiMCAGA1UEAwwZdHItZW5naW\
 5lIHRyYWNrZXIgdGVzdCBDQTAeFw0yMDAxMDEw\nMDAwMDBaFw00MDAxMDEwMDAwMDBaMBQxEjAQBgNVBAMMCWxvY2Fs\
 aG9zdDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABDSsmNi9FFr1/qVX268LeLYBKHOIkACXA8jm\nlsU6AP5BsPMX\
@@ -274,25 +271,25 @@ YDVR0lBAwwCgYIKwYBBQUHAwEw\nDwYDVR0RBAgwBocEfwAAATAdBgNVHQ4EFgQUOrFVBDkR4z44xlXh
 \nHwYDVR0jBBgwFoAUDaog7aWblQafetqRzVQlz0eq+6kwCgYIKoZIzj0EAwIDSAAw\nRQIhAOobI0d2XP2RXrq6G05p\
 Zzpx+5TjPVWnZ7/9x+IpFMVNAiBkLIc/qOWZ0r6R\nFup7KJCsqc9NmRnaMgoFLfa0zRAZ4Q==\n\
 -----END CERTIFICATE-----\n";
-    pub(crate) const KEY_PEM: &str = "-----BEGIN PRIVATE KEY-----\n\
+    pub const KEY_PEM: &str = "-----BEGIN PRIVATE KEY-----\n\
 MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgwm1ArVmeEY1Sr/Ic\nlYSicrjen4Ip+XOSDEAao7Oouo\
 yhRANCAAQ0rJjYvRRa9f6lV9uvC3i2AShziJAA\nlwPI5pbFOgD+QbDzF4SaFAAjdEj6i6+q3q1OxpGlUh7XyQXDjacch\
 pDa\n-----END PRIVATE KEY-----\n";
 
-    pub(crate) struct TempCa(pub(crate) PathBuf);
+    pub struct TempCa(pub PathBuf);
     impl Drop for TempCa {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.0);
         }
     }
 
-    pub(crate) fn tmp_ca(tag: &str) -> Result<TempCa, Box<dyn Error>> {
+    pub fn tmp_ca(tag: &str) -> Result<TempCa, Box<dyn Error>> {
         Ok(TempCa(
             crate::seams::temp_root::unique_temp_root(&format!("tr-{tag}")).with_extension("pem"),
         ))
     }
 
-    pub(crate) fn env_cert(val: OsString) -> EnvMode {
+    pub fn env_cert(val: OsString) -> EnvMode {
         EnvMode::Fixed([("SSL_CERT_FILE".into(), val)].into())
     }
 }

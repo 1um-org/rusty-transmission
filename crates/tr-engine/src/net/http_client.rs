@@ -8,7 +8,7 @@ use http::{HeaderMap, Response};
 use tr_codec::BoundedBody;
 
 use super::bind::BindAddresses;
-use super::dns::resolve_counting;
+use super::dns::DnsSource;
 #[cfg(test)]
 pub(super) use super::http_body::append_body;
 pub(super) use super::http_body::is_redirect;
@@ -136,21 +136,46 @@ impl HttpClient<'_> {
         pool: &mut DnsProcPool,
         url: &AllowedUrl,
         headers: HeaderMap,
+        mode: (bool, ResponseKind),
+        net: &mut NetCounters,
+    ) -> Result<Response<BoundedBody>, EngineError> {
+        let mut dns = DnsSource::Pool(pool);
+        self.get_kind_counted_dns(&mut dns, url, headers, mode, net)
+            .await
+    }
+
+    /// Like `get_kind_counted`, accepting either a shared `DnsHandle` or a legacy `DnsProcPool`.
+    pub async fn get_kind_counted_dns(
+        &self,
+        dns: &mut DnsSource<'_>,
+        url: &AllowedUrl,
+        headers: HeaderMap,
         (redirected, kind): (bool, ResponseKind),
         net: &mut NetCounters,
     ) -> Result<Response<BoundedBody>, EngineError> {
         tokio::time::timeout(self.timeout, async {
             let request = build_request(url, headers, redirected)?;
-            let stream = self.connect(pool, url, redirected, net).await?;
+            let stream = self.connect_dns(dns, url, redirected, net).await?;
             exchange(stream, request, kind).await
         })
         .await
-        .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
+        .map_err(|_| io::Error::new(ErrorKind::TimedOut, "HTTP request timed out"))?
     }
 
     pub(super) async fn connect(
         &self,
         pool: &mut DnsProcPool,
+        url: &AllowedUrl,
+        redirected: bool,
+        net: &mut NetCounters,
+    ) -> Result<Transport, EngineError> {
+        self.connect_dns(&mut DnsSource::Pool(pool), url, redirected, net)
+            .await
+    }
+
+    pub(super) async fn connect_dns(
+        &self,
+        dns: &mut DnsSource<'_>,
         url: &AllowedUrl,
         redirected: bool,
         net: &mut NetCounters,
@@ -175,14 +200,16 @@ impl HttpClient<'_> {
             .as_deref()
             .unwrap_or(&target.host_wo_brackets);
         let stream = if let Some(proxy) = self.proxy {
-            self.connect_via_proxy(pool, proxy, (host, target.port), net)
+            self.connect_via_proxy(dns, proxy, (host, target.port), net)
                 .await?
         } else {
-            let addresses = self.direct_addresses(pool, url, redirected, net).await?;
+            let addresses = self.direct_addresses(dns, url, redirected, net).await?;
             Box::new(connect_any(addresses, self.bind).await?) as Transport
         };
         if https {
-            Ok(Box::new(self.tls()?.connect(host, stream).await?))
+            Ok(Box::new(
+                self.tls()?.connect(host, stream).await.map_err(tag_tls)?,
+            ))
         } else {
             Ok(stream)
         }
@@ -190,7 +217,7 @@ impl HttpClient<'_> {
 
     async fn direct_addresses(
         &self,
-        pool: &mut DnsProcPool,
+        dns: &mut DnsSource<'_>,
         url: &AllowedUrl,
         redirected: bool,
         net: &mut NetCounters,
@@ -200,7 +227,7 @@ impl HttpClient<'_> {
             Some(address) => vec![address],
             None => {
                 let (host, port) = (&url.as_url().host_wo_brackets, url.as_url().port);
-                resolve_counting(pool, host, port, v6, net).await?
+                dns.resolve_counted(host, port, v6, net).await?
             }
         };
         let (mut denied, mut permitted) = (None, Vec::new());
@@ -223,14 +250,16 @@ impl HttpClient<'_> {
 
     async fn connect_via_proxy(
         &self,
-        pool: &mut DnsProcPool,
+        dns: &mut DnsSource<'_>,
         proxy: &ProxyConfig,
         (host, port): (&str, u16),
         net: &mut NetCounters,
     ) -> Result<Transport, EngineError> {
         let (family, v6) = (self.family_policy(), self.allows_family(IpFamily::V6));
         // The configured proxy is operator-chosen: no SSRF check on its own address.
-        let addresses = resolve_counting(pool, proxy.host(), proxy.port(), v6, net).await?;
+        let addresses = dns
+            .resolve_counted(proxy.host(), proxy.port(), v6, net)
+            .await?;
         let mut last = None;
         for address in addresses {
             if let Err(error) = self.require_addr_family(address) {
@@ -254,6 +283,13 @@ impl HttpClient<'_> {
             io::Error::new(ErrorKind::InvalidInput, "TLS configuration is required").into()
         })
     }
+}
+
+fn tag_tls(error: EngineError) -> EngineError {
+    let EngineError::Io(err) = error else {
+        return error;
+    };
+    io::Error::new(err.kind(), format!("TLS handshake failed: {err}")).into()
 }
 
 #[cfg(test)]

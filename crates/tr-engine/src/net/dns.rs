@@ -64,9 +64,39 @@ pub fn submit_lookup(
 ) -> Result<DnsReply, EngineError> {
     let host = host.to_owned();
     pool.try_submit_cancellable(move || {
-        filter_addresses((host.as_str(), port).to_socket_addrs()?, ipv6_enabled)
+        let resolved = (host.as_str(), port)
+            .to_socket_addrs()
+            .map_err(tag_dns_error)?;
+        filter_addresses(resolved, ipv6_enabled)
     })
     .map_err(|error| io::Error::new(ErrorKind::WouldBlock, error).into())
+}
+
+fn tag_dns_error(error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("DNS lookup failed: {error}"))
+}
+
+/// DNS resolver source: either the shared TTL-cached `DnsHandle` or a legacy `DnsProcPool`.
+pub enum DnsSource<'a> {
+    Handle(&'a DnsHandle),
+    Pool(&'a mut DnsProcPool),
+}
+
+impl DnsSource<'_> {
+    pub async fn resolve_counted(
+        &mut self,
+        host: &str,
+        port: u16,
+        ipv6_enabled: bool,
+        counters: &mut NetCounters,
+    ) -> Result<Vec<SocketAddr>, EngineError> {
+        match self {
+            Self::Handle(handle) => {
+                resolve_counted(handle, host, port, ipv6_enabled, counters).await
+            }
+            Self::Pool(pool) => resolve_counting(pool, host, port, ipv6_enabled, counters).await,
+        }
+    }
 }
 
 /// Resolves through the clonable handle, serving repeat lookups from the TTL cache.
@@ -118,9 +148,11 @@ async fn lookup_store(
     })?;
     let found = reply
         .await
-        .map_err(|error| io::Error::new(ErrorKind::BrokenPipe, error))??;
-    let addresses = filter_addresses(found, ipv6_enabled)?;
-    handle.store(host, port, addresses.clone(), DEFAULT_TTL);
+        .map_err(|error| io::Error::new(ErrorKind::BrokenPipe, error))?
+        .map_err(tag_dns_error)?;
+    let raw: Vec<SocketAddr> = found.into_iter().map(canonical).collect();
+    let addresses = filter_addresses(raw.iter().copied(), ipv6_enabled)?;
+    handle.store(host, port, raw, DEFAULT_TTL);
     Ok(addresses)
 }
 
@@ -158,5 +190,96 @@ pub async fn resolve(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use http::HeaderMap;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::net::{
+        bind::BindAddresses,
+        http_caps::ResponseKind,
+        http_client::HttpClient,
+        proxy::ProxyConfig,
+        ssrf::{AllowedUrl, SsrfPolicy},
+    };
+    use crate::seams::{EnvMode, PrivacyProfile};
+
+    type TestResult = Result<(), Box<dyn Error>>;
+
+    async fn get_cached(
+        policy: &SsrfPolicy,
+        proxy: Option<&ProxyConfig>,
+        bind: Option<BindAddresses>,
+        ipv6_enabled: bool,
+        handle: &DnsHandle,
+        url: &AllowedUrl,
+        net: &mut NetCounters,
+    ) -> Result<http::Response<tr_codec::BoundedBody>, EngineError> {
+        let http = HttpClient {
+            tls: None,
+            proxy,
+            policy,
+            bind,
+            ipv6_enabled,
+            timeout: Duration::from_secs(3),
+        };
+        let (mut src, mode) = (DnsSource::Handle(handle), (false, ResponseKind::Announce));
+        http.get_kind_counted_dns(&mut src, url, HeaderMap::new(), mode, net)
+            .await
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cached_dns_reapplies_family_ssrf_proxy_bind_and_clear() -> TestResult {
+        let env = EnvMode::Fixed(Default::default());
+        let prof = PrivacyProfile::UpstreamCompat;
+        let strict = SsrfPolicy::new(prof, Some(false), false, 9091, &env)?;
+        let allow = SsrfPolicy::new(prof, Some(true), false, 9091, &env)?;
+        let handle = DnsHandle::new(2, 8);
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        handle.store("cached.test", addr.port(), vec![addr], DEFAULT_TTL);
+        let url = AllowedUrl::parse(&format!("http://cached.test:{}/a", addr.port()))?;
+        let mut net = NetCounters::default();
+
+        // SSRF, family+bind, and proxy checks are all re-applied on every cached hit.
+        let r = get_cached(&strict, None, None, false, &handle, &url, &mut net).await;
+        assert!(matches!(r, Err(EngineError::PrivacyBlocked(_))));
+        assert_eq!((net.dns_hits, net.dns_misses), (1, 0));
+        let v6 = BindAddresses::parse("", "::1", PrivacyProfile::VpnStrict)?;
+        let r = get_cached(&allow, None, Some(v6), true, &handle, &url, &mut net).await;
+        assert!(matches!(r, Err(EngineError::PrivacyBlocked(_))));
+        let proxy =
+            ProxyConfig::from_settings(Some("http://cached.test:8080"), &env)?.ok_or("proxy")?;
+        let loc = AllowedUrl::parse("http://localhost:80/a")?;
+        let r = get_cached(&strict, Some(&proxy), None, false, &handle, &loc, &mut net).await;
+        assert!(matches!(r, Err(EngineError::PrivacyBlocked(_))));
+
+        // Permitted cached hit dials with explicit bind without re-resolving; clear drops cache.
+        let v4 = BindAddresses::parse("127.0.0.1", "", prof)?;
+        let serve = async {
+            let mut r = BufReader::new(listener.accept().await?.0);
+            let mut line = String::new();
+            while r.read_line(&mut line).await? != 0 && line != "\r\n" {
+                line.clear();
+            }
+            let body = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+            r.get_mut().write_all(body).await
+        };
+        let fetch = get_cached(&allow, None, Some(v4), false, &handle, &url, &mut net);
+        let (srv, got) = tokio::join!(serve, fetch);
+        srv?;
+        assert_eq!(got?.body().as_slice(), b"ok");
+        assert_eq!((net.dns_hits, net.dns_misses), (3, 0));
+        handle.clear();
+        assert_eq!(handle.cache_len(), 0);
+        assert!(handle.cached("cached.test", addr.port()).is_none());
+        Ok(())
     }
 }

@@ -1,3 +1,5 @@
+//! Unit tests for announcer scheduling, transfer accounting, and tracker telemetry.
+
 use std::time::Instant;
 
 use super::*;
@@ -176,6 +178,111 @@ fn periodic_and_completed_announces_preserve_the_session_total() -> Result<(), &
             &mut rng
         ));
         a.upload(h, 12);
+    }
+    Ok(())
+}
+
+#[test]
+fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'static str> {
+    use crate::discovery::telemetry::TrackerOutcomeReason as R;
+    use crate::stats::json::to_json;
+    use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, Telemetry};
+
+    let primary = "http://primary-secret.invalid/passkeyA/announce";
+    let backup = "http://backup-secret.invalid/passkeyB/announce";
+    let tier1 = "udp://tier1-secret.invalid:6969/announce";
+    let list = AnnounceList::from_tiers(&[vec![primary.into(), backup.into()], vec![tier1.into()]]);
+    let (mut a, mut rng) = (Announcer::new(true), RngMode::Seeded(7));
+    for h in [hash(10), hash(11), hash(12)] {
+        a.register(h, &list, 100);
+        a.queue_event(h, AnnounceEvent::Started, 100);
+    }
+    let fail = |message| TrackerFailure {
+        message,
+        retry_after: 0,
+    };
+    // Tick 1 dispatches multiscrape batches (3 hashes each); each batch is counted once.
+    let scrapes = a.tick(100);
+    let http_scrape = scrapes
+        .scrapes
+        .iter()
+        .find(|s| s.url.starts_with("http://"))
+        .ok_or("http scrape")?;
+    let udp_scrape = scrapes
+        .scrapes
+        .iter()
+        .find(|s| s.url.starts_with("udp://"))
+        .ok_or("udp scrape")?;
+    assert_eq!((http_scrape.hashes.len(), udp_scrape.hashes.len()), (3, 3));
+    a.note_scrape_outcome(http_scrape, R::Http5xx, Some(4_500));
+    a.finish_scrape(http_scrape, Err(fail("HTTP 5xx")), 100, &mut rng);
+    a.note_scrape_outcome(udp_scrape, R::Ok, Some(10));
+    a.finish_scrape(udp_scrape, Ok(ScrapeUpdate::default()), 100, &mut rng);
+
+    // Tick 2 dispatches announces: tier 0 primary times out -> rotates to backup; tier 1 preflights.
+    let batch = a.tick(100);
+    let t0_first = batch
+        .announces
+        .iter()
+        .find(|r| r.tier.info_hash == hash(10) && r.tier.tier == 0)
+        .ok_or("t0 primary")?;
+    assert_eq!(t0_first.url, primary);
+    a.note_announce_outcome(t0_first, R::Timeout, Some(1_500));
+    assert!(a.finish_announce(t0_first, Err(fail("timed out")), 100, &mut rng));
+    let t1_req = batch
+        .announces
+        .iter()
+        .find(|r| r.tier.info_hash == hash(10) && r.tier.tier == 1)
+        .ok_or("t1 udp")?;
+    assert_eq!(t1_req.url, tier1);
+    a.note_announce_outcome(t1_req, R::Reject, None);
+    assert!(a.finish_announce(t1_req, Err(fail("privacy")), 100, &mut rng));
+    // Shutdown abort: releases tier state without calling note_announce_outcome.
+    let aborted = batch
+        .announces
+        .iter()
+        .find(|r| r.tier.info_hash == hash(11) && r.tier.tier == 0)
+        .ok_or("aborted")?;
+    assert!(a.finish_announce(aborted, Err(fail("abort")), 100, &mut rng));
+
+    // Tick 3 immediately retries rotated backup (failures == 0) and succeeds.
+    let retry = a.tick(100);
+    let t0_backup = retry
+        .announces
+        .iter()
+        .find(|r| r.tier.info_hash == hash(10) && r.tier.tier == 0)
+        .ok_or("t0 backup")?;
+    assert_eq!(t0_backup.url, backup);
+    a.note_announce_outcome(t0_backup, R::Ok, Some(20));
+    let ok = Ok(AnnounceUpdate {
+        interval: 600,
+        ..Default::default()
+    });
+    assert!(a.finish_announce(t0_backup, ok, 100, &mut rng));
+
+    let mut tel = Telemetry::default();
+    a.drain_telemetry(&mut tel);
+    let d = &tel.discovery;
+    assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 2));
+    assert_eq!((d.tracker_udp_ok, d.tracker_udp_err), (1, 1));
+    assert_eq!(d.tracker_outcomes_by_reason, [2, 0, 0, 0, 1, 0, 1, 1, 0]);
+    assert_eq!(d.tracker_latency_ms_buckets, [0, 0, 2, 0, 0, 2]);
+    assert_eq!(d.tracker_latency_gt500_buckets, [0, 1, 1, 0]);
+    let json = to_json(
+        &tel,
+        &MetaSnapshot::default(),
+        &RpcTelemetrySnapshot::default(),
+    );
+    for secret in [
+        "primary-secret",
+        "backup-secret",
+        "tier1-secret",
+        "passkeyA",
+        "passkeyB",
+        "http://",
+        "udp://",
+    ] {
+        assert!(!json.contains(secret), "leaked {secret}");
     }
     Ok(())
 }
