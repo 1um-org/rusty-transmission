@@ -202,7 +202,7 @@ async fn fetch_inner(
                         .await?
                 }
                 DnsSource::Handle(handle) => {
-                    let mut src = DnsSource::Handle(*handle);
+                    let mut src = DnsSource::Handle(handle);
                     hop.get_kind_counted_dns(&mut src, &current, hdrs, mode, net)
                         .await?
                 }

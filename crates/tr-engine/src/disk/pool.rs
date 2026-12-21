@@ -186,7 +186,13 @@ pub fn layout_paths_with_pads(
     files
         .iter()
         .enumerate()
-        .map(|(i, f)| (!f.is_pad).then(|| resolve(i, f)).unwrap_or_default())
+        .map(|(i, f)| {
+            if f.is_pad {
+                PathBuf::new()
+            } else {
+                resolve(i, f)
+            }
+        })
         .collect()
 }
 enum SliceTarget {
