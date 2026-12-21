@@ -244,7 +244,7 @@ mod tests {
             store.insert(
                 InfoHash::from_bytes(h),
                 SocketAddr::from((Ipv4Addr::new(10, b, c, d), port)),
-                i64::from(n),
+                1_000 + i64::from(n / 10),
             );
             assert!(store.len() <= MAX_STORED_PEERS);
         }

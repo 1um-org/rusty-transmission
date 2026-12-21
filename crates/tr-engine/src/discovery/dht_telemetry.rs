@@ -264,7 +264,7 @@ mod tests {
             v4_enabled: true,
             v6_enabled: false,
         };
-        let ((udp, _), (peers, _)) = (UdpTx::channel(), mpsc::channel(2));
+        let ((udp, _u), (peers, _p)) = (UdpTx::channel(), mpsc::channel(2));
         let seams = EngineSeams {
             clock: ClockMode::Manual(ManualClock::new(NOW * 1000)),
             rng: RngMode::Seeded(7),

@@ -233,7 +233,7 @@ mod dht_test_support {
             metainfo: Option<TorrentMetainfo>,
             dl: &str,
             now_unix: i64,
-        ) -> AddTorrentParams {
+        ) -> AddTorrentParams<'_> {
             AddTorrentParams {
                 info_hash,
                 metainfo,
