@@ -381,7 +381,16 @@ fn run_link_bench(
             }
         }
     }
-    Err(io::Error::other(format!("transfer stalled at {got}/{total}")).into())
+    Err(io::Error::other(format!(
+        "transfer stalled at {got}/{total} a_buf={} b_buf={} a_cnt={} b_cnt={} ta={:?} tb={:?}",
+        a.buffered(),
+        b.buffered(),
+        a.connection_count(),
+        b.connection_count(),
+        a.take_telemetry().rto,
+        b.take_telemetry().rx_drops,
+    ))
+    .into())
 }
 
 fn avg_bench(label: &str, mtu: usize, ow: u64, loss: u32, spaced: bool, recheck: bool) -> TestResult {
