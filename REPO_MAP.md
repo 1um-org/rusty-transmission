@@ -1,4 +1,4 @@
-# repo-map d751aab0-dirty:820bb471378c
+# repo-map 471c573d-dirty:a834572d15cf
 Cargo.toml
 clippy.toml
 deny.toml
@@ -276,7 +276,7 @@ crates/
      counts.rs: PeerSourceCounts.{slot,record,count,values},StrikeMap.{strike,is_banned,len,is_empty},has_ip,addr_ok,validate_peer_addr
      dial.rs: PeerManager.{strike_peer,record_dial_failure,record_dial_timeout,undo_dial_attempt,next_dial_candidates,next_dial_candidates_excluding,evict_unproductive_peer,has_connected_ip,prune_blocked}
      telemetry.rs: PeerTelemetryDelta.{fmt,record_accept,record_dial,record_disconnect,note_block,note_downloaded,note_uploaded,note_upload_credit_capped,note_upload_block_served,note_requests_sent,note_requests_cancelled,note_request_timeouts,note_blocklist_hit,note_blocklist_hits,note_piece_hash,note_speed,absorb_pieces,drain_into},add,bump,PeerManager.drain_telemetry,source_index
-     telemetry_tests.rs: reason_count,sock,counters_accumulate_and_drain,manager_accepts_transport_gauges_and_reject_reasons,candidates_report_new_vs_known_and_blocklist_hits
+     telemetry_tests.rs: reason_count,sock,counters_accumulate_and_drain,manager_accepts_transport_gauges_and_reject_reasons,candidates_report_new_vs_known_and_blocklist_hits,review_single_seed
      tests.rs: sock,manager,zero_budget_returns_immediately,dial_cursor_rotates_and_backwards_clock_is_safe,troll_strikes_ban_and_evict_banned_first,source_counts_are_14_bytes,next_dial_candidates_caps_per_ip_and_spreads_across_seeders,undo_dial_attempt_restores_deferred_candidate_without_cooldown,torrent_limit_update_applies_to_existing_swarm,session_limit_change_keeps_overrides,evict_per_torrent_never_drops_other_swarm_peer,full_swarms_never_starve_new_swarms_past_pulse_cap,blackholed_in_flight_dial_is_not_redialed_concurrently_within_handshake_window,non_timeout_dial_failures_keep_fast_retry_until_repeated_then_back_off
     utp/
      congestion.rs: Congestion.{new,window,rto,full,acknowledge,queue_delay,loss,timeout},MtuSearch.{new,floor,candidate,acknowledged,failed,tick}
@@ -354,7 +354,7 @@ crates/
     actor_peer.rs: SessionActor.{admission_blocked,on_tcp,on_utp_events,schedule_handshake,on_handshake}
     actor_peer_catalog.rs: TorrentCatalog.{lookup,lookup_obfuscated,allows_dht,set_utp_failed},torrent_changed,HandshakeContext.run_planned,SessionActor.{encryption_mode,handshake_context,drain_handshake_retries,on_utp_command,find_utp_peer,now_utp,disconnect,disconnect_with}
     actor_peer_pre.rs: PreHandshake.fmt,PostTcpDial.fmt,error_kind,pre_handshake,pre_handshake_tcp_dial,post_tcp_dial,is_pre_handshake,tcp_dial_outcome,drive_scheduled_handshake,dial_errors_are_tagged_and_handshake_errors_are_not
-    actor_peer_retry_tests.rs: ctx,tcp_pair,att,run_drop,pair_run,plan_reconnect_retries_only_preferred_mse_to_plain,dial_errors_are_not_mse_failures_but_handshake_errors_are,rejected_retries_are_not_counted_as_fallbacks
+    actor_peer_retry_tests.rs: ctx,tcp_pair,att,run_drop,pair_run,plan_reconnect_retries_only_preferred_mse_to_plain,dial_errors_are_not_mse_failures_but_handshake_errors_are,rejected_retries_are_not_counted_as_fallbacks,review_single_seed_actor_cooldown
     actor_persist.rs: SessionActor.{save_state,snapshot_state,in_flight,finish_save,clear_written_dirty,settle_jobs,shutdown,retry_completion_moves}
     actor_publish.rs: SessionActor.{touch_view,publish}
     actor_rebind.rs: kernel_udp,busy_dns,discovery_policy,SessionActor.{apply_settings,apply_discovery_toggles},apply_key,apply_settings_recovers_missing_port_prunes_blocklist_and_propagates_v6_only

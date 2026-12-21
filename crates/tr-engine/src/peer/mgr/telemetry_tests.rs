@@ -1,3 +1,5 @@
+//! Unit tests for `PeerManager` transport, swarm, and seed-cooldown telemetry.
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use super::*;
@@ -260,5 +262,33 @@ fn candidates_report_new_vs_known_and_blocklist_hits() -> Res {
     m.drain_telemetry(&mut t);
     assert_eq!(t.discovery.blocklist_hits, 2);
     assert_eq!(reason_count(&t, DisconnectReason::Banned), 1);
+    Ok(())
+}
+
+#[test]
+fn review_single_seed() -> Res {
+    let mut m = PeerManager::new(200, FamilyPolicy::default());
+    let tor = TorrentId(1);
+    m.register_torrent(tor, Some(50));
+    m.set_torrent_state(tor, true, true);
+    let bl = Blocklist::new(false);
+    let remote = sock(1, 1);
+    m.add_candidate(tor, remote, PeerSource::Tracker, &bl)?;
+    let mut attempts = Vec::new();
+    for t in 1..=3600 {
+        if !m.next_dial_candidates(t, 8, 5, &bl).is_empty() {
+            attempts.push(t);
+            let dir = PeerDirection::Outbound;
+            let c = m.accept_connection(tor, remote, TransportKind::Utp, dir, &bl)?;
+            let _ = m.disconnect(c.id);
+            m.telemetry_mut()
+                .record_disconnect(DisconnectReason::ChokeOrLimit);
+        }
+    }
+    assert!(
+        attempts.len() <= 5,
+        "expected seed cooldown (<=5 dials/hr), got {}",
+        attempts.len()
+    );
     Ok(())
 }
