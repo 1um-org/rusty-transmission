@@ -254,8 +254,8 @@ mod tests {
         let [h0, h1, h2, h3, ..] = &mut last;
         (*h0, *h1, *h2, *h3) = (a, b, c, d);
         let h_last = InfoHash::from_bytes(last);
-        assert_eq!(store.get(h_last, IpFamily::V4, 5_000).count(), 1);
-        store.expire(5_000 + PEER_TTL);
+        assert_eq!(store.get(h_last, IpFamily::V4, 1_500).count(), 1);
+        store.expire(1_500 + PEER_TTL);
         assert_eq!(store.len(), 0);
 
         let mut maint = MaintState::new(1_000);
