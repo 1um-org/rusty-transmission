@@ -127,16 +127,12 @@ impl SessionActor {
             self.touch_view();
         }
         if paths_changed {
-            let st = &self.inbox.state;
-            let live =
-                |(&id, e): (&_, &_)| super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0);
-            let ids: Vec<_> = st
-                .torrents
-                .torrents
-                .iter()
-                .filter(live)
-                .map(|(&id, _)| id)
-                .collect();
+            let (st, mut ids) = (&self.inbox.state, Vec::new());
+            for (&id, e) in &st.torrents.torrents {
+                if super::accepts_wire(e) || st.cache.has_torrent_blocks(id.0) {
+                    ids.push(id);
+                }
+            }
             for id in ids {
                 self.invalidate_layout(id);
             }

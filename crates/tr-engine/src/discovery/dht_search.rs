@@ -7,7 +7,6 @@ use tr_codec::crypto::Sha1Hasher;
 use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcQuery, KrpcWant};
 use tr_codec::{InfoHash, Port};
 
-pub(super) use super::dht_peers::RateLimit;
 use super::dht_table::{NodeId, distance};
 use crate::net::udp_mux::UdpTx;
 

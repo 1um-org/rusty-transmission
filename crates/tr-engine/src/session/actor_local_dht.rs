@@ -3,9 +3,7 @@
 use std::ops::Bound::{Excluded, Unbounded};
 
 use super::SessionActor;
-use crate::session::on_peer::on_peer_wire::on_peer_wire_pex::{
-    DHT_TORRENT_INTERVAL_SECS, dht_cooldown_allows,
-};
+use crate::session::on_peer::PeerBook;
 
 #[path = "actor_dht_state.rs"]
 mod actor_dht_state;
@@ -48,7 +46,7 @@ impl SessionActor {
             }
             let hash = entry.torrent.info_hash;
             active.push((hash, id));
-            if dht_cooldown_allows(self.network.local.dht_due.get(&hash).copied(), now) {
+            if PeerBook::dht_cooldown_allows(self.network.local.dht_due.get(&hash).copied(), now) {
                 dht.announce_torrent(hash, port, false);
                 announced.push(hash);
             }
@@ -56,7 +54,7 @@ impl SessionActor {
         for (hash, id) in active {
             self.network.dht_runtime.active_torrents.insert(hash, id);
         }
-        let next_due = now.saturating_add(DHT_TORRENT_INTERVAL_SECS);
+        let next_due = now.saturating_add(PeerBook::DHT_TORRENT_INTERVAL_SECS);
         for hash in announced {
             self.network.local.dht_due.insert(hash, next_due);
         }
@@ -87,9 +85,7 @@ mod tests {
     };
     use crate::session::actor::{actor_dial::DialDone, actor_work::Completion};
     use crate::session::listeners::dht_event_channel;
-    use crate::session::on_peer::on_peer_wire::on_peer_wire_pex::dht_test_support::{
-        add_params, sample_meta, start_test_dht,
-    };
+    use crate::session::on_peer::PeerBook;
     use crate::torrent::magnet_dl::MagnetDownload;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -207,7 +203,7 @@ mod tests {
             &a.inbox.seams,
             &mut a.network.tasks,
         );
-        let (policy, dht) = start_test_dht(
+        let (policy, dht) = PeerBook::start_test_dht(
             prof, "0.0.0.0", 300, dir, seams, udp, peers, tasks, dns, true,
         )?;
         (a.network.discovery.policy, a.network.discovery.dht) = (policy, Some(dht.clone()));
@@ -235,7 +231,7 @@ mod tests {
             .inbox
             .state
             .torrents
-            .add(add_params(hash, None, &dl, 1000))?;
+            .add(PeerBook::add_params(hash, None, &dl, 1000))?;
         let entry = a.inbox.state.torrents.torrents.get(&id).ok_or("tor")?;
         let generation = entry.torrent.verify_generation;
         (a.announce_dht(), a.announce_dht_page());
@@ -251,7 +247,7 @@ mod tests {
         };
         let res = MetadataResult {
             download: MagnetDownload::new(mag, 1024)?,
-            metainfo: Ok(sample_meta(7, true)),
+            metainfo: Ok(PeerBook::sample_meta(7, true)),
         };
         let key = MetadataKey {
             peer: None,

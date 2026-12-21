@@ -1,4 +1,4 @@
-# repo-map 92f8295c-dirty:b6f5f141af87
+# repo-map dac363db-dirty:5d1a24d4cb22
 Cargo.toml
 clippy.toml
 deny.toml
@@ -441,7 +441,7 @@ crates/
     on_peer_tick.rs: PeerBook.{get,torrent_peers,active_torrents,mailbox,take_pex_peers,upload_credit_available,peer_upload_backlog,unchoked_count,stamp_connected,rates,set_choke,reject_upload,seed_to_seed_peers,idle_scores,tick,sync_dnd,sync_interest,swarm_stats},interest_msg,cancel_msg,record_source
     on_peer_tick_tests.rs: ctrl,setup,seed_to_seed_requires_local_done_and_upload_only,choke_dnd_stats_and_active_torrents,drive_mse_with_plain_refuses_plaintext_under_encryption_required
     on_peer_wire.rs: is_private,PeerBook.{apply_wire,apply_wire_with_endgame},wanted_block_counts,is_endgame
-    on_peer_wire_pex.rs: dht_cooldown_allows,tracker_first_enabled,apply_dht_detail,PeerBook.{clear_torrent_pex,broadcast_pex},start_test_dht,sample_meta,add_params,dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back
+    on_peer_wire_pex.rs: PeerBook.{dht_cooldown_allows,tracker_first_enabled,apply_dht_detail,clear_torrent_pex,broadcast_pex,start_test_dht,sample_meta,add_params},dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back
     on_peer_wire_tests.rs: add_peer,make_entry,dnd_endgame_cancels_and_empty_pex_diff_preserves_last_sent,request_downloads_keeps_tracking_when_mailbox_backpressures,completed_block_piece_clears_pending_request
     peer_sockets.rs: PeerBindPlan.{bind,bind_on},retry_ephemeral,addr_in_use
     peer_sockets_tests.rs: plan,in_use,a_set_whose_udp_port_is_taken_fails_with_addr_in_use,port_zero_moves_past_a_taken_udp_port_to_a_matching_set,retry_stops_after_the_cap_and_only_for_ephemeral_addr_in_use

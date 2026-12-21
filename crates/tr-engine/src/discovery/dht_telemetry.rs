@@ -110,7 +110,7 @@ mod tests {
     use tr_codec::wire::krpc::{KrpcBody, KrpcMessage, KrpcReply, KrpcWant};
     use tr_codec::{InfoHash, Port};
 
-    use super::{DhtControl, DhtHandle, DhtTelemetryDetail, DhtTelemetrySnapshot};
+    use super::{DhtControl, DhtHandle, DhtTelemetryDetail};
     use crate::discovery::dht_krpc::Krpc;
     use crate::discovery::dht_search::{MAX_PENDING, QueryKind, Request};
     use crate::discovery::dht_table::Routing;

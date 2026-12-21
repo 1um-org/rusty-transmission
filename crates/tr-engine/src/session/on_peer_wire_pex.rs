@@ -19,53 +19,53 @@ use crate::torrent::state::TorrentEntry;
 
 use super::is_private;
 
-/// Minimum seconds between DHT announces for the same torrent (25 minutes).
-pub(in crate::session) const DHT_TORRENT_INTERVAL_SECS: i64 = 25 * 60;
-
-pub(in crate::session) fn dht_cooldown_allows(due: Option<i64>, now: i64) -> bool {
-    due.is_none_or(|d| now >= d || d > now.saturating_add(DHT_TORRENT_INTERVAL_SECS))
-}
-
-pub(in crate::session) fn tracker_first_enabled(raw: &Value, env: &EnvMode) -> bool {
-    settings::flag(raw, "tracker_first_magnets", false)
-        || settings::flag(raw, "dht_tracker_first_magnets", false)
-        || env
-            .var("TR_TRACKER_FIRST_MAGNETS")
-            .or_else(|| env.var("TR_DHT_TRACKER_FIRST"))
-            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true"))
-}
-
-pub(in crate::session) fn apply_dht_detail(
-    d: &mut DiscoveryTelemetry,
-    seen: &mut DhtTelemetryDetail,
-    snap: Option<DhtTelemetryDetail>,
-    effective_running: bool,
-    closing: bool,
-) {
-    if let Some(s) = snap {
-        for (dst, (cur, prev)) in d
-            .dht_queries_by_kind
-            .iter_mut()
-            .zip(s.queries_by_kind.into_iter().zip(seen.queries_by_kind))
-        {
-            *dst = dst.saturating_add(cur.saturating_sub(prev));
-        }
-        d.dht_krpc_errors = d
-            .dht_krpc_errors
-            .saturating_add(s.krpc_errors.saturating_sub(seen.krpc_errors));
-        d.dht_send_drops = d
-            .dht_send_drops
-            .saturating_add(s.send_drops.saturating_sub(seen.send_drops));
-        d.dht_stored_peers = s.stored_peers;
-        *seen = s;
-    }
-    if closing || snap.is_none() {
-        (d.dht_stored_peers, *seen) = (0, DhtTelemetryDetail::default());
-    }
-    d.dht_effective_running = !closing && effective_running;
-}
-
 impl PeerBook {
+    /// Minimum seconds between DHT announces for the same torrent (25 minutes).
+    pub(in crate::session) const DHT_TORRENT_INTERVAL_SECS: i64 = 25 * 60;
+
+    pub(in crate::session) fn dht_cooldown_allows(due: Option<i64>, now: i64) -> bool {
+        due.is_none_or(|d| now >= d || d > now.saturating_add(Self::DHT_TORRENT_INTERVAL_SECS))
+    }
+
+    pub(in crate::session) fn tracker_first_enabled(raw: &Value, env: &EnvMode) -> bool {
+        settings::flag(raw, "tracker_first_magnets", false)
+            || settings::flag(raw, "dht_tracker_first_magnets", false)
+            || env
+                .var("TR_TRACKER_FIRST_MAGNETS")
+                .or_else(|| env.var("TR_DHT_TRACKER_FIRST"))
+                .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+    }
+
+    pub(in crate::session) fn apply_dht_detail(
+        d: &mut DiscoveryTelemetry,
+        seen: &mut DhtTelemetryDetail,
+        snap: Option<DhtTelemetryDetail>,
+        effective_running: bool,
+        closing: bool,
+    ) {
+        if let Some(s) = snap {
+            for (dst, (cur, prev)) in d
+                .dht_queries_by_kind
+                .iter_mut()
+                .zip(s.queries_by_kind.into_iter().zip(seen.queries_by_kind))
+            {
+                *dst = dst.saturating_add(cur.saturating_sub(prev));
+            }
+            d.dht_krpc_errors = d
+                .dht_krpc_errors
+                .saturating_add(s.krpc_errors.saturating_sub(seen.krpc_errors));
+            d.dht_send_drops = d
+                .dht_send_drops
+                .saturating_add(s.send_drops.saturating_sub(seen.send_drops));
+            d.dht_stored_peers = s.stored_peers;
+            *seen = s;
+        }
+        if closing || snap.is_none() {
+            (d.dht_stored_peers, *seen) = (0, DhtTelemetryDetail::default());
+        }
+        d.dht_effective_running = !closing && effective_running;
+    }
+
     pub fn clear_torrent_pex(&mut self, torrent: TorrentId) {
         let Some(ids) = self.by_torrent.get(&torrent) else {
             return;
@@ -156,12 +156,13 @@ impl PeerBook {
 }
 
 #[cfg(test)]
-pub(in crate::session) mod dht_test_support {
+mod dht_test_support {
     use std::path::PathBuf;
 
     use tr_codec::InfoHash;
     use tr_codec::metainfo::{TorrentFile, TorrentMetainfo};
 
+    use super::PeerBook;
     use crate::discovery::{
         DhtEvent, DiscoveryPolicy, DiscoveryToggles,
         dht::{DhtConfig, DhtHandle},
@@ -173,83 +174,87 @@ pub(in crate::session) mod dht_test_support {
     use crate::spawner::ReactorTasks;
     use crate::torrent::lifecycle::AddTorrentParams;
 
-    pub(in crate::session) fn start_test_dht(
-        prof: PrivacyProfile,
-        v4: &str,
-        max_nodes: usize,
-        dir: &ConfinedDir,
-        seams: &EngineSeams,
-        udp: UdpTx,
-        tx: tokio::sync::mpsc::Sender<DhtEvent>,
-        tasks: &mut ReactorTasks<()>,
-        dns: DnsHandle,
-        active: bool,
-    ) -> Result<(DiscoveryPolicy, DhtHandle), EngineError> {
-        let toggles = DiscoveryToggles {
-            dht: true,
-            lpd: false,
-            portmap: false,
-            cookies: false,
-        };
-        let policy = DiscoveryPolicy::new(prof, BindAddresses::parse(v4, "", prof)?, toggles);
-        let cfg = DhtConfig {
-            bootstrap_file: PathBuf::new(),
-            bootstrap_host: String::new(),
-            max_nodes,
-            state_dir: dir.try_clone()?,
-            v4_enabled: true,
-            v6_enabled: false,
-        };
-        let h = DhtHandle::start_with_dns(cfg, seams, policy, udp, tx, tasks, dns, active)?;
-        Ok((policy, h))
-    }
-
-    pub(in crate::session) fn sample_meta(tag: u8, is_private: bool) -> TorrentMetainfo {
-        let f = TorrentFile {
-            path: "f0".into(),
-            length: 16_384,
-            begin_piece: 0,
-            end_piece: 1,
-            is_pad: false,
-        };
-        TorrentMetainfo {
-            info_hash: Some(InfoHash::from_bytes([tag; 20])),
-            name: format!("dht-{tag}"),
-            piece_size: 16_384,
-            piece_count: 1,
-            pieces: vec![[tag; 20]],
-            total_size: 16_384,
-            files: vec![f],
-            is_private,
-            ..TorrentMetainfo::default()
+    impl PeerBook {
+        #[allow(clippy::too_many_arguments)]
+        pub(in crate::session) fn start_test_dht(
+            prof: PrivacyProfile,
+            v4: &str,
+            max_nodes: usize,
+            dir: &ConfinedDir,
+            seams: &EngineSeams,
+            udp: UdpTx,
+            tx: tokio::sync::mpsc::Sender<DhtEvent>,
+            tasks: &mut ReactorTasks<()>,
+            dns: DnsHandle,
+            active: bool,
+        ) -> Result<(DiscoveryPolicy, DhtHandle), EngineError> {
+            let toggles = DiscoveryToggles {
+                dht: true,
+                lpd: false,
+                portmap: false,
+                cookies: false,
+            };
+            let policy = DiscoveryPolicy::new(prof, BindAddresses::parse(v4, "", prof)?, toggles);
+            let cfg = DhtConfig {
+                bootstrap_file: PathBuf::new(),
+                bootstrap_host: String::new(),
+                max_nodes,
+                state_dir: dir.try_clone()?,
+                v4_enabled: true,
+                v6_enabled: false,
+            };
+            let h = DhtHandle::start_with_dns(cfg, seams, policy, udp, tx, tasks, dns, active)?;
+            Ok((policy, h))
         }
-    }
 
-    pub(in crate::session) fn add_params(
-        info_hash: InfoHash,
-        metainfo: Option<TorrentMetainfo>,
-        dl: &str,
-        now_unix: i64,
-    ) -> AddTorrentParams {
-        AddTorrentParams {
-            info_hash,
-            metainfo,
-            resume_bytes: None,
-            is_new_torrent: false,
-            ctor_paused: Some(false),
-            download_dir: dl.into(),
-            incomplete_dir: None,
-            now_unix,
-            has_local_data_override: Some(false),
+        pub(in crate::session) fn sample_meta(tag: u8, is_private: bool) -> TorrentMetainfo {
+            let f = TorrentFile {
+                path: "f0".into(),
+                length: 16_384,
+                begin_piece: 0,
+                end_piece: 1,
+                is_pad: false,
+            };
+            TorrentMetainfo {
+                info_hash: Some(InfoHash::from_bytes([tag; 20])),
+                name: format!("dht-{tag}"),
+                piece_size: 16_384,
+                piece_count: 1,
+                pieces: vec![[tag; 20]],
+                total_size: 16_384,
+                files: vec![f],
+                is_private,
+                ..TorrentMetainfo::default()
+            }
+        }
+
+        pub(in crate::session) fn add_params(
+            info_hash: InfoHash,
+            metainfo: Option<TorrentMetainfo>,
+            dl: &str,
+            now_unix: i64,
+        ) -> AddTorrentParams {
+            AddTorrentParams {
+                info_hash,
+                metainfo,
+                resume_bytes: None,
+                is_new_torrent: false,
+                ctor_paused: Some(false),
+                download_dir: dl.into(),
+                incomplete_dir: None,
+                now_unix,
+                has_local_data_override: Some(false),
+            }
         }
     }
 
     #[test]
     fn dht_cooldown_enforces_twenty_five_minutes_and_handles_clock_step_back() {
-        use super::{DHT_TORRENT_INTERVAL_SECS, dht_cooldown_allows};
-        assert!(dht_cooldown_allows(None, 1_000));
-        let due = Some(1_000 + DHT_TORRENT_INTERVAL_SECS);
-        assert!(!dht_cooldown_allows(due, 1_000) && !dht_cooldown_allows(due, 2_499));
-        assert!(dht_cooldown_allows(due, 2_500) && dht_cooldown_allows(Some(10_000), 1_000));
+        assert!(PeerBook::dht_cooldown_allows(None, 1_000));
+        let due = Some(1_000 + PeerBook::DHT_TORRENT_INTERVAL_SECS);
+        assert!(!PeerBook::dht_cooldown_allows(due, 1_000));
+        assert!(!PeerBook::dht_cooldown_allows(due, 2_499));
+        assert!(PeerBook::dht_cooldown_allows(due, 2_500));
+        assert!(PeerBook::dht_cooldown_allows(Some(10_000), 1_000));
     }
 }

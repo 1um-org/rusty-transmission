@@ -8,13 +8,14 @@ use tokio::time::Instant;
 use tr_codec::wire::krpc::KrpcWant;
 use tr_codec::{InfoHash, Port};
 
-use super::dht_krpc::Krpc;
-use super::dht_persist::{self, DnsQueue, Identity};
-use super::dht_table::Routing;
 use super::{
-    Actor, DHT_COMMAND_CAPACITY, DhtCmd, DhtConfig, DhtControl, DhtEvent, DhtHandle,
-    DhtTelemetryDetail, DhtTelemetrySnapshot, DiscoveryPolicy, MAX_DATAGRAM, queue_dns_handle,
+    Actor, DHT_COMMAND_CAPACITY, DhtCmd, DhtConfig, DhtControl, DhtHandle, DhtTelemetryDetail,
+    DhtTelemetrySnapshot, MAX_DATAGRAM, queue_dns_handle,
 };
+use crate::discovery::dht_krpc::Krpc;
+use crate::discovery::dht_persist::{self, DnsQueue, Identity};
+use crate::discovery::dht_table::Routing;
+use crate::discovery::{DhtEvent, DiscoveryPolicy};
 use crate::disk::ConfinedDir;
 use crate::error::EngineError;
 use crate::net::{IpFamily, udp_mux::UdpTx};
@@ -68,14 +69,14 @@ impl IntoDhtBytes for &[u8] {
 }
 
 impl DhtControl {
-    pub(super) fn with_active(active: bool) -> Self {
+    pub(in crate::discovery) fn with_active(active: bool) -> Self {
         Self {
             active,
             next_gen: 0,
             eligible: BTreeMap::new(),
         }
     }
-    pub(super) fn announce(&mut self, hash: InfoHash) -> u64 {
+    pub(in crate::discovery) fn announce(&mut self, hash: InfoHash) -> u64 {
         if let Some(&g) = self.eligible.get(&hash) {
             return g;
         }
@@ -84,10 +85,10 @@ impl DhtControl {
         self.eligible.insert(hash, g);
         g
     }
-    pub(super) fn cancel(&mut self, hash: InfoHash) -> Option<u64> {
+    pub(in crate::discovery) fn cancel(&mut self, hash: InfoHash) -> Option<u64> {
         self.eligible.remove(&hash)
     }
-    pub(super) fn is_eligible(&self, hash: InfoHash, generation: u64) -> bool {
+    pub(in crate::discovery) fn is_eligible(&self, hash: InfoHash, generation: u64) -> bool {
         self.active && self.eligible.get(&hash) == Some(&generation)
     }
 }

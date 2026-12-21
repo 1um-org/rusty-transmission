@@ -6,9 +6,7 @@ use tr_codec::InfoHash;
 
 use crate::discovery::dht::DhtTelemetryDetail;
 use crate::session::actor::{SessionActor, close_conn};
-use crate::session::on_peer::on_peer_wire::on_peer_wire_pex::{
-    apply_dht_detail, dht_cooldown_allows, tracker_first_enabled,
-};
+use crate::session::on_peer::PeerBook;
 use crate::session::settings;
 use crate::torrent::{TorrentId, state::TorrentEntry};
 
@@ -20,7 +18,8 @@ impl SessionActor {
         if let Some(meta) = entry.torrent.metainfo.as_ref() {
             return !meta.is_private;
         }
-        if !tracker_first_enabled(&self.inbox.config.raw_settings, &self.inbox.seams.env) {
+        if !PeerBook::tracker_first_enabled(&self.inbox.config.raw_settings, &self.inbox.seams.env)
+        {
             return true;
         }
         let hash = entry.torrent.info_hash;
@@ -89,7 +88,7 @@ impl SessionActor {
     ) {
         let running = self.network.dht_runtime.effective_running;
         let seen = &mut self.network.dht_runtime.detail_seen;
-        apply_dht_detail(&mut self.telemetry.discovery, seen, snap, running, closing);
+        PeerBook::apply_dht_detail(&mut self.telemetry.discovery, seen, snap, running, closing);
     }
 
     pub(in crate::session) fn reconcile_dht(&mut self) {
@@ -132,7 +131,7 @@ impl SessionActor {
                 let h = e.torrent.info_hash;
                 let due = self.network.local.dht_due.get(&h).copied();
                 if !self.network.dht_runtime.active_torrents.contains_key(&h)
-                    && dht_cooldown_allows(due, now)
+                    && PeerBook::dht_cooldown_allows(due, now)
                 {
                     needs_sweep = true;
                 }
@@ -181,10 +180,7 @@ mod tests {
     use crate::seams::{ManualClock, PrivacyProfile};
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
     use crate::session::listeners::dht_event_channel;
-    use crate::session::on_peer::on_peer_wire::on_peer_wire_pex::DHT_TORRENT_INTERVAL_SECS;
-    use crate::session::on_peer::on_peer_wire::on_peer_wire_pex::dht_test_support::{
-        add_params, sample_meta, start_test_dht,
-    };
+    use crate::session::on_peer::PeerBook;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -205,34 +201,37 @@ mod tests {
         );
         let prof = PrivacyProfile::UpstreamCompat;
         let (pol, dht) =
-            start_test_dht(prof, "127.0.0.1", 8, dir, seams, udp, tx, tasks, dns, false)?;
+            PeerBook::start_test_dht(prof, "127.0.0.1", 8, dir, seams, udp, tx, tasks, dns, false)?;
         (a.network.discovery.policy, a.network.discovery.dht) = (pol, Some(dht.clone()));
         (a.network.dht, a.network.port) = (rx, Some(Port::new(51413)?));
         a.announce_dht_page();
         assert!(!a.telemetry.discovery.dht_effective_running && !dht.is_active());
 
-        let (pub_m, priv_m) = (sample_meta(1, false), sample_meta(2, true));
+        let (pub_m, priv_m) = (
+            PeerBook::sample_meta(1, false),
+            PeerBook::sample_meta(2, true),
+        );
         let (pub_h, priv_h) = (pub_m.info_hash.ok_or("h1")?, priv_m.info_hash.ok_or("h2")?);
-        let _ = a
-            .inbox
-            .state
-            .torrents
-            .add(add_params(priv_h, Some(priv_m), &dl, 1_000))?;
+        let _ =
+            a.inbox
+                .state
+                .torrents
+                .add(PeerBook::add_params(priv_h, Some(priv_m), &dl, 1_000))?;
         a.announce_dht_page();
         assert!(!a.telemetry.discovery.dht_effective_running);
 
-        let pub_id = a
-            .inbox
-            .state
-            .torrents
-            .add(add_params(pub_h, Some(pub_m), &dl, 1_000))?;
+        let pub_id =
+            a.inbox
+                .state
+                .torrents
+                .add(PeerBook::add_params(pub_h, Some(pub_m), &dl, 1_000))?;
         for (step, want) in [(0, 1_000), (1_499, 1_000), (1, 2_500)] {
             if step > 0 {
                 clock.advance(Duration::from_secs(step));
             }
             (a.announce_dht(), a.announce_dht_page());
             assert!(a.telemetry.discovery.dht_effective_running && dht.is_active());
-            let want_due = want + DHT_TORRENT_INTERVAL_SECS;
+            let want_due = want + PeerBook::DHT_TORRENT_INTERVAL_SECS;
             assert_eq!(a.network.local.dht_due.get(&pub_h), Some(&want_due));
             assert!(!a.network.local.dht_due.contains_key(&priv_h));
         }
@@ -241,7 +240,7 @@ mod tests {
         assert!(!a.telemetry.discovery.dht_effective_running);
         assert!(!a.network.local.dht_due.contains_key(&pub_h));
         let _ = a.inbox.state.torrents.remove(pub_id, false, 2_500);
-        let readd = add_params(pub_h, Some(sample_meta(1, true)), &dl, 2_500);
+        let readd = PeerBook::add_params(pub_h, Some(PeerBook::sample_meta(1, true)), &dl, 2_500);
         let _ = a.inbox.state.torrents.add(readd)?;
         a.announce_dht_page();
         assert!(!a.telemetry.discovery.dht_effective_running);
@@ -267,7 +266,7 @@ mod tests {
                 .inbox
                 .state
                 .torrents
-                .add(add_params(h, None, &dl, 2_500))?;
+                .add(PeerBook::add_params(h, None, &dl, 2_500))?;
         }
         a.announce_dht_page();
         assert!(a.telemetry.discovery.dht_effective_running);
