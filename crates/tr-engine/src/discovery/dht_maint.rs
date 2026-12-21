@@ -24,6 +24,7 @@ impl Krpc {
             }
     }
 
+    #[cfg(test)]
     pub fn probe(&mut self, addr: SocketAddr, now: i64) {
         self.probe_table(addr, false, false, now);
     }
@@ -47,6 +48,7 @@ impl Krpc {
         }
     }
 
+    #[cfg(test)]
     pub fn refresh(&mut self, addr: SocketAddr, now: i64) {
         self.refresh_table(addr, true, now);
     }
@@ -69,18 +71,13 @@ impl Krpc {
         }
     }
 
-    pub(super) fn request(
-        &mut self,
-        addr: SocketAddr,
-        req: Request,
-        tok: Option<Vec<u8>>,
-        now: i64,
-    ) {
-        if self.allows(addr) {
-            self.queries.request(addr, req, tok, now);
+    pub(super) fn request(&mut self, a: SocketAddr, req: Request, tok: Option<Vec<u8>>, now: i64) {
+        if self.allows(a) {
+            self.queries.request(a, req, tok, now);
         }
     }
 
+    #[cfg(test)]
     pub fn start_lookup(&mut self, hash: InfoHash, port: Port, routing: &Routing, now: i64) {
         self.start_lookup_gen(hash, port, 0, routing, now);
     }
@@ -101,10 +98,8 @@ impl Krpc {
     }
 
     pub fn cancel(&mut self, hash: InfoHash, max_gen: Option<u64>) {
-        (
-            self.queries.cancel(hash, max_gen),
-            self.storage.remove(hash),
-        );
+        self.queries.cancel(hash, max_gen);
+        self.storage.remove(hash);
     }
 
     pub fn suspend(&mut self) {

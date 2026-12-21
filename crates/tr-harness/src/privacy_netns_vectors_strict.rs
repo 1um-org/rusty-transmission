@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tr_codec::bencode::{self, MAX_DEPTH_TORRENT};
+use tr_codec::bencode::{self, MAX_DEPTH_METAINFO};
 use tr_codec::metainfo::{AnnounceList, MakemetaInput, makemeta, parse_torrent};
 
 use crate::privacy_netns::docker::{
@@ -67,7 +67,7 @@ fn write_fixture_torrent(
         .info_hash
         .ok_or_else(|| fail("missing v1 hash"))?
         .to_string();
-    let root = bencode::decode(&bytes, MAX_DEPTH_TORRENT).map_err(std::io::Error::other)?;
+    let root = bencode::decode(&bytes, MAX_DEPTH_METAINFO).map_err(std::io::Error::other)?;
     let info = root
         .get(b"info")
         .map(bencode::encode)
