@@ -68,26 +68,29 @@ pub(in crate::session::actor) struct HandshakeContext {
     pub(super) rng: RngMode,
     pub(super) dh: DhPool,
     pub(super) feedback: Option<mpsc::Sender<HandshakeFeedback>>,
-    pub(super) target: Option<(InfoHash, PeerAddr)>,
-    pub(super) outbound_ok: Option<TransportKind>,
+    pub(super) track: (
+        Option<(InfoHash, PeerAddr)>,
+        Option<TransportKind>,
+        Option<Instant>,
+    ),
 }
 
 impl Drop for HandshakeContext {
     fn drop(&mut self) {
         let unconsumed_dh = self.dh.pop_cached();
-        let utp_failed = self.catalog.utp_failed.is_some();
-        let target = self.catalog.utp_failed.or(self.target);
-        if (utp_failed || self.outbound_ok.is_some() || unconsumed_dh.is_some())
+        let (t0, outbound_ok, due) = self.track;
+        let timed_utp = outbound_ok.is_none() && due.is_some_and(|d| Instant::now() >= d);
+        let utp_failed = self.catalog.utp_failed.is_some() || timed_utp;
+        let target = self.catalog.utp_failed.or(t0);
+        if (utp_failed || outbound_ok.is_some() || unconsumed_dh.is_some())
             && let Some(tx) = self.feedback.take()
         {
-            let outbound_ok = self.outbound_ok;
-            let fb = HandshakeFeedback {
+            let _ = tx.try_send(HandshakeFeedback {
                 utp_failed,
                 target,
                 outbound_ok,
                 unconsumed_dh,
-            };
-            let _ = tx.try_send(fb);
+            });
         }
     }
 }
@@ -107,7 +110,8 @@ impl HandshakeContext {
         deadline: Instant,
     ) -> Result<HandshakeReady, (EngineError, Option<HandshakeRetry>)> {
         if attempt.direction == PeerDirection::Outbound {
-            self.target = attempt.expected_hash.map(|h| (h, attempt.peer));
+            self.track.0 = attempt.expected_hash.map(|h| (h, attempt.peer));
+            self.track.2 = (attempt.transport == TransportKind::Utp).then_some(deadline);
         }
         let was_plain = self.mode != EncryptionMode::EncryptionRequired
             && plain_override.unwrap_or(
@@ -129,8 +133,8 @@ impl HandshakeContext {
         match res {
             Ok(outcome) => {
                 if attempt.direction == PeerDirection::Outbound {
-                    self.target = Some((outcome.torrent.info_hash, outcome.peer));
-                    self.outbound_ok = Some(attempt.transport);
+                    self.track.0 = Some((outcome.torrent.info_hash, outcome.peer));
+                    self.track.1 = Some(attempt.transport);
                 }
                 Ok(HandshakeReady {
                     outcome,
@@ -209,16 +213,14 @@ impl SessionActor {
         {
             dh.maybe_recycle_dh(pair, false);
         }
-        let (feedback, target, outbound_ok) =
-            (Some(self.network.manager.hs_aux.2.clone()), None, None);
+        let feedback = Some(self.network.manager.hs_aux.2.clone());
         Ok(HandshakeContext {
             catalog,
             mode,
             rng,
             dh,
             feedback,
-            target,
-            outbound_ok,
+            track: (None, None, None),
         })
     }
 

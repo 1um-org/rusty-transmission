@@ -36,14 +36,19 @@ fn ctx(mode: EncryptionMode, seed: u64, peer_byte: u8) -> Res<(HandshakeContext,
         index: Some(idx),
         utp_failed: None,
     };
+    let (rng, dh, feedback, track) = (
+        RngMode::Seeded(seed),
+        DhPool::default(),
+        None,
+        (None, None, None),
+    );
     let c = HandshakeContext {
         catalog,
         mode,
-        rng: RngMode::Seeded(seed),
-        dh: DhPool::default(),
-        feedback: None,
-        target: None,
-        outbound_ok: None,
+        rng,
+        dh,
+        feedback,
+        track,
     };
     Ok((c, hash))
 }
