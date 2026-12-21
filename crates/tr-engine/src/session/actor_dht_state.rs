@@ -108,6 +108,7 @@ impl SessionActor {
         for hash in stale {
             self.cancel_dht_hash(hash);
         }
+        let map = &self.inbox.state.torrents;
         let due_drop: Vec<_> = self
             .network
             .local

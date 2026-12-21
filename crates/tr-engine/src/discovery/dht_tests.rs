@@ -12,8 +12,8 @@ use tr_codec::{InfoHash, Port};
 
 use super::dht::{DhtConfig, DhtHandle};
 use super::dht_krpc::Krpc;
+use super::dht_peers::RateLimit;
 use super::dht_persist::{ID_TTL, Identity, MAX_NODES, compact_addr};
-use super::dht_search::RateLimit;
 use super::dht_table::{Routing, Table};
 use super::{DiscoveryPolicy, DiscoveryToggles};
 use crate::disk::ConfinedDir;
