@@ -3,6 +3,7 @@ use crate::discovery::dht::DhtTelemetrySnapshot;
 use crate::discovery::{DiscoveryPolicy, DiscoveryToggles};
 use crate::seams::{ManualClock, PrivacyProfile, RngMode};
 use crate::session::actor::actor_local::LocalCompletion;
+use crate::session::actor::actor_rebind::discovery_policy;
 use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
 use crate::session::settings::SettingsChange;
 
@@ -202,12 +203,7 @@ fn vpn_netns_dht_follows_the_setting_and_the_proxy_block() -> Result<(), Box<dyn
             format!(r#"{{"proxy_url":"{proxy}","dht_enabled":{dht}}}"#).as_bytes(),
         )
     };
-    let dht = |raw: &Value| {
-        super::super::discovery_policy(p, unbound, raw)
-            .0
-            .enabled()
-            .dht
-    };
+    let dht = |raw: &Value| discovery_policy(p, unbound, raw).0.enabled().dht;
     assert!(dht(&raw("", true)?));
     assert!(!dht(&raw("", false)?));
     assert!(!dht(&raw("socks5://127.0.0.1:1080", true)?));

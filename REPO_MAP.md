@@ -1,4 +1,4 @@
-# repo-map 0fd5f971-dirty:73ac3e2701af
+# repo-map 59c77eee-dirty:a701118019c4
 Cargo.toml
 clippy.toml
 deny.toml
@@ -251,7 +251,8 @@ crates/
     udp_relay.rs: encode_relay_frame,decode_relay_frame
    peer/
     choke.rs: RechokeConfig.default,ChokeData.compare,ChokeScheduler.{new,optimistic_peer,optimistic_passes_remaining,on_peer_disconnected,schedule_soon,is_due,rechoke_uploads},choke_rate,peer,per_torrent_schedulers_are_independent
-    io.rs: QueuedWrite.advance,io_err,PeerIo.{new,framed,start,run,pump,command,commit_write},send_event,poll_progress,release_empty_utp_buf,cipher_bytes,partial_piece_writes_exclude_framing_once
+    io.rs: QueuedWrite.advance,io_err,PeerIo.{new,framed,start,run,pump,command,commit_write},send_event,cipher_bytes,partial_piece_writes_exclude_framing_once
+    io_progress.rs: poll_progress,release_empty_utp_buf
     io_tests.rs: make_framed_io,recv_read,read_allowance_saturates_to_zero_on_allowance_drop_and_short_read_eof,framed_io_recovers_after_tight_rate_limit_uncap_and_chunk_boundary,idle_utp_read_buf_stays_zero_until_bytes_arrive_and_releases_after_drain
     io_transport.rs: framed_ready_len,poll_tcp_burst,PeerTransport.{tcp,utp,kind,tcp_stream_mut,tcp_stream,dial_tcp,close,poll_write_bytes,poll_drained,poll_read,poll_write,poll_flush,poll_shutdown},no_dial_target
     io_utp.rs: Retry.{waiting,poll_result},UtpIo.{new,poll_drained,poll_read,poll_write,poll_write_bytes,poll_burst,poll_write_bytes_inner},PeerTransport.{is_utp,poll_read_burst}
@@ -646,8 +647,9 @@ crates/
    disk_compat_platform.rs: Platforms.{resolve,get},image_platform,pins_linux_platforms_and_direct_entrypoint_without_docker
    disk_compat_pool.rs: worker_limit,run,run_cold,clone_state,settle,run_jobs,worker_limit_defaults_and_clamps_env,run_jobs_steals_dynamically_and_sorts_failures
    docker_smoke.rs: run,smoke_primary,local_selftest,start,health,sbom,http,compose_policy,ensure,remove
+   docker_smoke_loopback.rs: selftest,run_transfer,local_transfer,engine
    docker_smoke_settings.rs: settings,credentials,start_errors,pinned_settings,failed_start
-   docker_smoke_transfer.rs: payload,run,attach,torrent_stat,completed,payload_len,selftest,run_transfer,local_transfer,engine
+   docker_smoke_transfer.rs: payload,run,attach,torrent_stat,completed,payload_len
    docker_smoke_unraid.rs: ipv6_disabled_netns,seed_volumes,rpc,unwritable_volume_hint
    docker_util.rs: fail,raw,docker_text,docker_utf8,output_text,wait_for,validate_linux_elf
    lib.rs

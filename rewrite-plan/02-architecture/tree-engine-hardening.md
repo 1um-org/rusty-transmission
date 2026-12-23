@@ -219,3 +219,11 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_telemetry_meta_tests.rs` | Unit: `boot_unix_s`, `cfg_*`, cache & `reactor_busy_ms` | W5 | 265 |
 | `src/session/actor_telemetry_swarm_tests.rs` | Unit: upload queue/credit/blocks, unchoked & requests | W5 | 298 |
 | `src/session/actor_telemetry_transport_tests.rs` | Unit: TCP/uTP dials, inflight peak & disconnects | W5 | 265 |
+
+## 10. Tracker Error & Line-Cap Splits (`3` `.rs`, `256`L)
+
+| Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
+|---|---|---|---:|
+| `src/discovery/announcer/accounting.rs` | Per-tier announce payload accounting | W3 | 53 |
+| `src/discovery/announcer/stats_tests.rs` | Unit: torrent error only when every tier fails | W3 | 117 |
+| `src/peer/io_progress.rs` | One poll step of the `PeerIo` pump | W4 | 86 |

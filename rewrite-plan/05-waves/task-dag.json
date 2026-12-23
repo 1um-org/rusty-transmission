@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 745,
-    "loc_budget": 121709,
+    "rs_files": 749,
+    "loc_budget": 122035,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -1789,6 +1789,14 @@
         {
           "path": "crates/tr-engine/src/discovery/telemetry.rs",
           "loc": 256
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/announcer/accounting.rs",
+          "loc": 53
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/announcer/stats_tests.rs",
+          "loc": 117
         }
       ],
       "owns_non_rust": [],
@@ -2190,7 +2198,7 @@
       "owns_rs": [
         {
           "path": "crates/tr-engine/src/peer/io.rs",
-          "loc": 215
+          "loc": 247
         },
         {
           "path": "crates/tr-engine/src/peer/io_tests.rs",
@@ -2215,6 +2223,10 @@
         {
           "path": "crates/tr-engine/src/peer/webseed_range.rs",
           "loc": 16
+        },
+        {
+          "path": "crates/tr-engine/src/peer/io_progress.rs",
+          "loc": 86
         }
       ],
       "owns_non_rust": [],
@@ -4245,7 +4257,7 @@
         },
         {
           "path": "crates/tr-harness/src/docker_smoke_transfer.rs",
-          "loc": 290
+          "loc": 161
         },
         {
           "path": "crates/tr-harness/src/privacy_netns_docker.rs",
@@ -4274,6 +4286,10 @@
         {
           "path": "crates/tr-harness/src/docker_smoke_unraid.rs",
           "loc": 185
+        },
+        {
+          "path": "crates/tr-harness/src/docker_smoke_loopback.rs",
+          "loc": 167
         }
       ],
       "owns_non_rust": [],
