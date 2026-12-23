@@ -56,7 +56,20 @@ jobs:
         run: cargo xtask image --tag "$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
 
       - name: Push arch tag
-        run: docker push "$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
+        # GHCR sometimes answers "unknown blob" mid-push; a repeat push skips the layers already there.
+        run: |
+          ref="$IMAGE:sha-${GITHUB_SHA::7}-${{ matrix.arch }}"
+          for attempt in 1 2 3 4 5; do
+            if docker push "$ref"; then
+              exit 0
+            fi
+            echo "::warning::push attempt $attempt of $ref failed"
+            if [ "$attempt" -lt 5 ]; then
+              sleep $((attempt * 10))
+            fi
+          done
+          echo "::error::could not push $ref"
+          exit 1
 
       # Debug symbols for this exact binary (DECISIONS.md DD-4); kept 90 days as a workflow artifact.
       - name: Short commit
@@ -71,7 +84,7 @@ jobs:
 
   manifest:
     needs: image
-    # An arch that failed its gates is left out with a warning; amd64 alone still publishes.
+    # amd64 is required: without it no release tag is created or moved. arm64 is left out with a warning.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
@@ -95,14 +108,13 @@ jobs:
           for arch in amd64 arm64; do
             if docker buildx imagetools inspect "$IMAGE:sha-$short-$arch" > /dev/null 2>&1; then
               sources+=("$IMAGE:sha-$short-$arch")
+            elif [ "$arch" = amd64 ]; then
+              echo "::error::no amd64 image for $short; release tags left unchanged"
+              exit 1
             else
               echo "::warning::no $arch image for $short; publishing without it"
             fi
           done
-          if [ "${#sources[@]}" -eq 0 ]; then
-            echo "::error::no architecture built"
-            exit 1
-          fi
           tags=(--tag "$IMAGE:sha-$short")
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             tags+=(--tag "$IMAGE:latest")
