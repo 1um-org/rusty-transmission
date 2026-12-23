@@ -87,6 +87,8 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     let u = n.utp.take_telemetry();
     let t = &mut tel.transport;
     add1(&mut t.utp_rto, u.rto);
+    add1(&mut t.utp_rto_events, u.rto_events);
+    add1(&mut t.utp_mtu_probe_failures, u.mtu_probe_failures);
     add1(&mut t.utp_fast_resend, u.fast_resend);
     add1(&mut t.utp_mtu_probes, u.mtu_probes);
     add1(&mut t.utp_sack, u.sack);
@@ -98,6 +100,7 @@ pub(in crate::session::actor) fn drain_net(tel: &mut Telemetry, n: &mut Network)
     tel.swarm.unchoked_peers_now = n.book.unchoked_count();
     add1(&mut tel.discovery.pex_peers, n.book.take_pex_peers());
     n.manager.drain_telemetry(tel);
+    n.discovery.udp_tracker.drain_timeouts(tel);
     if let Some(pm) = n.discovery.portmap.as_mut() {
         pm.drain_telemetry(tel);
     }
@@ -175,9 +178,8 @@ impl SessionActor {
         p.open_files_peak = p.open_files_peak.max(open);
         let cache_deltas = self.inbox.state.cache.take_telemetry_deltas();
         let spare_bytes = self.inbox.state.blocks.spare_bytes();
-        let busy_ms = self.tel_aux.reactor_busy_us / 1000;
+        self.tel().reactor_busy_ms = self.tel_aux.reactor_busy_us / 1000;
         let t = self.tel();
-        t.reactor_busy_ms = busy_ms;
         t.disk_queue_depth_now = pool.queue_now;
         t.disk_queue_depth_peak = pool.queue_peak;
         t.disk_pool_full_rejects = pool.full_rejects;

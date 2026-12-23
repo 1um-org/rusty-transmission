@@ -6,7 +6,7 @@ use crate::peer::wire::WireOptions;
 use crate::peer::{PeerConnectionId, TransportKind, grant_bandwidth_amount};
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_dial::wanted_pieces;
-use crate::session::on_peer::PeerControl;
+use crate::session::{on_peer::PeerControl, peer_strikes::StrikeReason};
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
@@ -123,16 +123,15 @@ impl SessionActor {
         }
     }
 
-    pub(in crate::session::actor) fn strike_peer(&mut self, peer: PeerConnectionId) {
-        let ip = self.network.book.get(peer);
-        if let Some(ip) = ip.map(|a| a.connection.addr.socket_addr().ip()) {
-            self.strike_ip(ip);
+    pub(in crate::session::actor) fn strike_peer(&mut self, p: PeerConnectionId, by: StrikeReason) {
+        if let Some(a) = self.network.book.get(p) {
+            self.strike_ip(a.connection.addr.socket_addr().ip(), by);
         }
     }
 
-    pub(in crate::session::actor) fn strike_ip(&mut self, ip: std::net::IpAddr) {
-        let now = (self.now_utp() / 1000) as i64;
-        if !self.network.strikes.record_strike(ip, now) {
+    pub(in crate::session::actor) fn strike_ip(&mut self, ip: std::net::IpAddr, why: StrikeReason) {
+        let now = self.now_utp() / 1000;
+        if !self.network.strikes.record_strike(ip, now as i64, why) {
             return;
         }
         Self::log_peer_banned(log::logger(), ip);

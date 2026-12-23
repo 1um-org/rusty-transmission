@@ -31,8 +31,10 @@ fn rto_resends_counted_live_and_after_close() -> TestResult {
 fn merge_sums_every_counter() {
     let one = UtpTelemetry {
         rto: 1,
+        rto_events: 8,
         fast_resend: 2,
         mtu_probes: 3,
+        mtu_probe_failures: 9,
         sack: 4,
         burst_cap_hits: 5,
         rx_drops: 6,
@@ -47,6 +49,7 @@ fn merge_sums_every_counter() {
         ..one
     });
     assert_eq!(total.malformed_closes, 14);
+    assert_eq!((total.rto_events, total.mtu_probe_failures), (16, 18));
     assert_eq!(total.rto + total.fast_resend + total.mtu_probes, 12);
     assert_eq!(total.sack + total.burst_cap_hits + total.rx_drops, 30);
     assert_eq!(
@@ -160,5 +163,39 @@ fn inflight_bytes_tracks_live_and_transient_peak() -> TestResult {
         (quiet.inflight_bytes_now, quiet.inflight_bytes_peak),
         (0, 0)
     );
+    Ok(())
+}
+
+#[test]
+fn one_expiry_resends_many_packets_but_is_one_event() -> TestResult {
+    use crate::peer::utp::{UtpCommand, UtpStreamCmd};
+    use bytes::Bytes;
+
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(11));
+    let id = mux.connect(B, 0)?;
+    let wire = Packet::decode(&output.try_recv()?.payload)?.header;
+    let mut syn_ack = header(PacketKind::State, wire.connection_id, 10, wire.seq);
+    syn_ack.window = 1 << 20;
+    assert!(mux.handle_packet(B, &frame(syn_ack, &[])?, 1));
+    let _ = mux.drain_events();
+    // Small writes leave as separate packets, all inside the initial window.
+    for _ in 0..4 {
+        let command = UtpStreamCmd::Write(Bytes::from_static(&[7; 100]));
+        assert!(
+            mux.handle_command(
+                UtpCommand {
+                    conn_id: id,
+                    command
+                },
+                2
+            )
+            .is_ok()
+        );
+    }
+    let _ = mux.take_telemetry();
+    mux.tick(20_000);
+    let t = mux.take_telemetry();
+    assert_eq!((t.rto, t.rto_events, t.mtu_probe_failures), (4, 1, 0));
     Ok(())
 }

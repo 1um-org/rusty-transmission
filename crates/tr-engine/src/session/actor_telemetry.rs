@@ -14,7 +14,7 @@ use crate::session::on_io::{submit_hook_outcome, transport_prefs};
 use crate::session::scripts::ScriptEvent;
 use crate::session::settings;
 use crate::stats::telemetry::{MetaSnapshot, RpcTelemetrySnapshot, build_commit, bump_bucket};
-use crate::stats::{json, proc::ProcSample, proc::sample_proc_self};
+use crate::stats::{json, proc::ProcSample, proc::sample_proc_self, telemetry::HandlerKind};
 use crate::torrent::TorrentId;
 
 #[path = "actor_telemetry_sync.rs"]
@@ -217,9 +217,11 @@ impl SessionActor {
         self.telemetry.reactor_disk.reactor_busy_ms = self.tel_aux.reactor_busy_us / 1000;
     }
 
-    pub(super) fn record_reactor_busy(&mut self, started: Instant) {
-        let us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
-        self.record_reactor_busy_us(us);
+    /// Records one finished handler; `busy_us` is its poll time when it may have suspended.
+    pub(super) fn note_handler(&mut self, kind: HandlerKind, from: Instant, busy_us: Option<u64>) {
+        let wall_us = u64::try_from(from.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.record_reactor_busy_us(busy_us.unwrap_or(wall_us));
+        self.tel().note_handler(kind, wall_us / 1000);
     }
 
     /// Cancels a verify completion arriving during shutdown while folding its telemetry.

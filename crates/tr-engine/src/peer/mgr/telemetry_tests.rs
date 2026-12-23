@@ -34,7 +34,7 @@ fn counters_accumulate_and_drain() {
     d.note_limit_refusal();
     d.note_eviction();
     d.note_metadata_reset();
-    d.note_retry_after_redundant_seed();
+    d.note_retry_after_redundant_seed(false);
     for (tr, res) in [
         (TransportKind::Tcp, DialOutcome::Ok),
         (TransportKind::Tcp, DialOutcome::Err),

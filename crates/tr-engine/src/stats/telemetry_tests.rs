@@ -189,7 +189,7 @@ fn additive_defaults_and_disconnect_slots_are_preserved() {
         (t.discovery.dht_krpc_errors, t.discovery.dht_send_drops),
         (0, 0)
     );
-    assert_eq!(t.discovery.tracker_outcomes_by_reason, [0; 9]);
+    assert_eq!(t.discovery.tracker_outcomes_by_reason, [0; 12]);
     assert_eq!(t.discovery.tracker_latency_gt500_buckets, [0; 4]);
     assert_eq!(t.transport.peer_disconnects_by_reason.len(), 8);
     assert_eq!(DisconnectReason::StopOrShutdown.index(), 7);

@@ -273,7 +273,7 @@ async fn utp_failed_dh_pool_recycle_outbound_index_skip_and_ban_redaction() -> R
     let (v4, v6) = ("198.51.100.217".parse()?, "2001:db8::bad:beef".parse()?);
     SessionActor::log_peer_banned(&ring, v4);
     SessionActor::log_peer_banned(&ring, v6);
-    (0..5).for_each(|_| actor.strike_ip(v4));
+    (0..5).for_each(|_| actor.strike_ip(v4, crate::session::peer_strikes::StrikeReason::Wire));
     let msgs: Vec<_> = ring.drain().into_iter().map(|e| e.message).collect();
     assert_eq!(msgs, ["Peer address [redacted] is temporarily banned"; 2]);
     assert!(

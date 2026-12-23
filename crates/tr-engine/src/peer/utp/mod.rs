@@ -18,8 +18,10 @@ pub use mux::Mux;
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct UtpTelemetry {
     pub rto: u64,
+    pub rto_events: u64,
     pub fast_resend: u64,
     pub mtu_probes: u64,
+    pub mtu_probe_failures: u64,
     pub sack: u64,
     pub burst_cap_hits: u64,
     pub rx_drops: u64,
@@ -33,8 +35,10 @@ impl UtpTelemetry {
     pub fn merge(&mut self, o: &Self) {
         let pairs = [
             (&mut self.rto, o.rto),
+            (&mut self.rto_events, o.rto_events),
             (&mut self.fast_resend, o.fast_resend),
             (&mut self.mtu_probes, o.mtu_probes),
+            (&mut self.mtu_probe_failures, o.mtu_probe_failures),
             (&mut self.sack, o.sack),
             (&mut self.burst_cap_hits, o.burst_cap_hits),
             (&mut self.rx_drops, o.rx_drops),

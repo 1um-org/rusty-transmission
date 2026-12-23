@@ -4,7 +4,7 @@
 
 use tokio::time::{Instant, sleep_until};
 
-use crate::stats::{proc::sample_proc_self, telemetry::Telemetry};
+use crate::stats::{proc::sample_proc_self, telemetry::HandlerKind, telemetry::Telemetry};
 use crate::torrent::state::TorrentEntry;
 use crate::{disk::lock::ConfigLock, error::EngineError, log::LogRing};
 
@@ -131,15 +131,16 @@ impl SessionActor {
 
     async fn run(mut self) -> Self {
         macro_rules! timed {
-            (async $body:expr) => {{
+            ($kind:ident, async $body:expr) => {{
+                let started = Instant::now();
                 let (res, us) = poll_timed(async { $body }).await;
-                self.record_reactor_busy_us(us);
+                self.note_handler(HandlerKind::$kind, started, Some(us));
                 res
             }};
-            ($body:expr) => {{
+            ($kind:ident, $body:expr) => {{
                 let started = Instant::now();
                 let res = $body;
-                self.record_reactor_busy(started);
+                self.note_handler(HandlerKind::$kind, started, None);
                 res
             }};
         }
@@ -164,7 +165,7 @@ impl SessionActor {
             let result = tokio::select! {
                 biased;
                 _ = &mut self.inbox.close => break,
-                () = &mut timer => timed!(async {
+                () = &mut timer => timed!(Timer, async {
                     self.note_tick_lag(armed);
                     let res = self.on_timer();
                     if res.is_ok() {
@@ -174,28 +175,28 @@ impl SessionActor {
                 }),
                 command = self.inbox.commands.recv() => {
                     let Some(command) = command else { break; };
-                    timed!(async {
+                    timed!(Command, async {
                         self.on_command(command).await;
                         Ok(())
                     })
                 }
-                Some(event) = self.work.completed.recv() => timed!(async {
+                Some(event) = self.work.completed.recv() => timed!(Completion, async {
                     self.work.pending = self.work.pending.saturating_sub(1);
                     self.on_completion(event).await;
                     self.work.disk.pump();
                     self.pump_uploads();
                     Ok(())
                 }),
-                _ = self.work.disk.wait_next(), if self.work.disk.has_active() => timed!({
+                _ = self.work.disk.wait_next(), if self.work.disk.has_active() => timed!(DiskWait, {
                     self.pump_uploads();
                     Ok(())
                 }),
-                Some(ev) = self.network.peers.recv() => timed!(survive("peer batch", self.on_peer_batch(ev))),
-                Some(pkt) = self.network.udp.packets.recv() => timed!(survive("udp", self.on_udp(pkt))),
-                Some(cmd) = self.network.utp_commands.recv() => timed!(survive("utp command", self.on_utp_command(cmd))),
-                Some(res) = self.network.handshakes.join_next() => timed!(survive("handshake", self.on_handshake(res))),
-                Some(peer) = self.network.tcp.recv() => timed!(survive("tcp", self.on_tcp(peer))),
-                Some(ev) = self.network.dht.recv() => timed!(survive("dht", self.on_dht(ev))),
+                Some(ev) = self.network.peers.recv() => timed!(Peer, survive("peer batch", self.on_peer_batch(ev))),
+                Some(pkt) = self.network.udp.packets.recv() => timed!(Udp, survive("udp", self.on_udp(pkt))),
+                Some(cmd) = self.network.utp_commands.recv() => timed!(UtpCommand, survive("utp command", self.on_utp_command(cmd))),
+                Some(res) = self.network.handshakes.join_next() => timed!(Handshake, survive("handshake", self.on_handshake(res))),
+                Some(peer) = self.network.tcp.recv() => timed!(Tcp, survive("tcp", self.on_tcp(peer))),
+                Some(ev) = self.network.dht.recv() => timed!(Dht, survive("dht", self.on_dht(ev))),
             };
             if let Err(error) = result {
                 self.inbox.failure.send_replace(Some(error.to_string()));

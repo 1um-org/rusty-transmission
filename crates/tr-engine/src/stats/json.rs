@@ -161,9 +161,9 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             verify_completed, verify_cancelled, verify_superseded, verify_bytes_hashed,
             tamper_detected, persist_save_failures, sync_failures_total, preserve_resume_enters,
             preserve_resume_clears, preserve_resume_skips, hook_runs, hook_timeouts, hook_nonzero,
-            upload_read_jobs, upload_read_bytes;
+            upload_read_jobs, upload_read_bytes, handler_wall_max_ms;
         arr: tick_lag_ms_buckets, disk_jobs_by_kind, disk_wait_ms_buckets, disk_run_ms_buckets,
-            io_faults_by_kind;
+            io_faults_by_kind, slow_handlers_by_kind;
     );
     section!(out, "transport", telemetry.transport;
         num: peers_now, peers_peak, peers_tcp_now, peers_utp_now, accepts_tcp, accepts_utp,
@@ -173,7 +173,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             utp_mtu_probes, utp_sack, utp_burst_cap_hits, utp_rx_drops, utp_malformed_closes,
             utp_inflight_bytes_now, utp_inflight_bytes_peak, disconnects_redundant_seed,
             disconnects_limit_refusal, disconnects_eviction, disconnects_metadata_reset,
-            retries_after_redundant_seed;
+            retries_after_redundant_seed, repeat_retries_after_redundant_seed, utp_rto_events,
+            utp_mtu_probe_failures;
         arr: peers_by_source, peer_disconnects_by_reason;
     );
     section!(out, "swarm", telemetry.swarm;
@@ -184,7 +185,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             upload_queue_depth_peak, upload_credit_capped, upload_blocks_served,
             unchoked_peers_now, block_requests_sent, block_requests_cancelled,
             block_requests_timed_out, peer_snubs;
-        arr: ;
+        arr: strikes_by_reason;
     );
     section!(out, "discovery", telemetry.discovery;
         bool: dht_effective_running;
@@ -195,7 +196,8 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
             portmap_upnp_ok, portmap_upnp_err, portmap_natpmp_ok, portmap_natpmp_err,
             blocklist_rules, blocklist_hits, blocklist_reload_ok, blocklist_reload_err;
         arr: dht_queries_by_kind, tracker_latency_ms_buckets, tracker_outcomes_by_reason,
-            tracker_latency_gt500_buckets;
+            tracker_latency_gt500_buckets, tracker_udp_outcomes_by_reason,
+            tracker_udp_timeouts_by_phase;
     );
     section!(out, "network_privacy", telemetry.network_privacy;
         num: dns_hits, dns_misses, dns_err, http_pool_hits, http_pool_misses, http_pool_stale,

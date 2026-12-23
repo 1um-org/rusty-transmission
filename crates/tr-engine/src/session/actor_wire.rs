@@ -6,6 +6,7 @@ use crate::error::EngineError;
 use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{PeerConnectionId, PeerIoEvent};
 use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
+use crate::session::peer_strikes::StrikeReason;
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
@@ -113,7 +114,7 @@ impl SessionActor {
             }
             Err(error) => {
                 log::debug!("Peer wire work rejected: {error}");
-                self.strike_peer(peer);
+                self.strike_peer(peer, StrikeReason::Wire);
                 self.disconnect_with(peer, DisconnectReason::ProtocolError);
                 return Ok(false);
             }
@@ -208,7 +209,7 @@ impl SessionActor {
         let events = net.book.on_event(&mut control, event, o, now);
         if let (Err(error), Some(ip)) = (&events, ip) {
             log::debug!("Peer protocol error: {error}");
-            self.strike_ip(ip);
+            self.strike_ip(ip, StrikeReason::Wire);
         }
         let state = &mut self.inbox.state;
         if piece_bytes > 0 {
@@ -256,7 +257,7 @@ impl SessionActor {
                     }
                     Err(error) => {
                         log::debug!("Peer work failed: {error}");
-                        self.strike_peer(peer);
+                        self.strike_peer(peer, StrikeReason::Wire);
                         self.disconnect_with(peer, DisconnectReason::ProtocolError);
                         break;
                     }

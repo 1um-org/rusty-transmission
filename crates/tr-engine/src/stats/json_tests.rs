@@ -98,7 +98,11 @@ fn valid_json_with_all_sections_keys_and_array_lengths() -> TestResult {
             ("/process/rss_kib_48h_max", 48),
             ("/transport/peer_disconnects_by_reason", 8),
             ("/discovery/dht_queries_by_kind", 4),
-            ("/discovery/tracker_outcomes_by_reason", 9),
+            ("/discovery/tracker_outcomes_by_reason", 12),
+            ("/discovery/tracker_udp_outcomes_by_reason", 12),
+            ("/discovery/tracker_udp_timeouts_by_phase", 3),
+            ("/reactor_disk/slow_handlers_by_kind", 10),
+            ("/swarm/strikes_by_reason", 3),
             ("/discovery/tracker_latency_gt500_buckets", 4),
             ("/rpc/by_method", 24),
             ("/rpc/http_status", 10),
@@ -137,7 +141,11 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.discovery.dht_queries_by_kind = [1, 2, 3, 4];
     t.discovery.dht_krpc_errors = 13;
     t.discovery.dht_send_drops = 14;
-    t.discovery.tracker_outcomes_by_reason = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    t.discovery.tracker_outcomes_by_reason = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    t.transport.repeat_retries_after_redundant_seed = 16;
+    t.transport.utp_rto_events = 17;
+    t.transport.utp_mtu_probe_failures = 18;
+    t.reactor_disk.handler_wall_max_ms = 19;
     t.discovery.tracker_latency_gt500_buckets = [10, 20, 30, 40];
     let rpc = RpcTelemetrySnapshot {
         rpc_healthcheck_probes: 15,
@@ -165,6 +173,10 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/discovery/dht_krpc_errors", 13),
         ("/discovery/dht_send_drops", 14),
         ("/rpc/rpc_healthcheck_probes", 15),
+        ("/transport/repeat_retries_after_redundant_seed", 16),
+        ("/transport/utp_rto_events", 17),
+        ("/transport/utp_mtu_probe_failures", 18),
+        ("/reactor_disk/handler_wall_max_ms", 19),
     ] {
         assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
     }

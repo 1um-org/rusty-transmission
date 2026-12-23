@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, SocketAddr};
 use std::ops::Bound;
 
+use super::counts::SeedCooldown;
 use super::{Candidate, INBOUND_RESERVE_PCT, PeerManager, SwarmState, addr_ok, has_ip};
 use crate::discovery::blocklist::Blocklist;
 use crate::error::EngineError;
@@ -19,10 +20,6 @@ pub const SEED_COOLDOWN_MIN_SEC: i64 = 5 * 60;
 pub const SEED_COOLDOWN_MAX_SEC: i64 = 15 * 60;
 pub const SEED_COOLDOWN_REPEAT_SEC: i64 = 30 * 60;
 const SEED_COOLDOWN_CAP: usize = 512;
-
-/// `(until_sec, hits, retried_at)` for one redundant upload-only candidate on a complete swarm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct SeedCooldown(i64, u8, Option<i64>);
 
 fn dial_retry_sec(min_retry: i64, fail_count: u8, timed_out: bool) -> i64 {
     let min_fails = if timed_out {
@@ -95,10 +92,9 @@ impl PeerManager {
             c.last_attempt_sec = 0;
         }
         if let Some(cd) = s.seed_cooldowns.get_mut(&addr)
-            && cd.2 == Some(stamped_sec)
+            && let Some(repeat) = cd.undo_retry(stamped_sec)
         {
-            cd.2 = None;
-            self.tele.undo_retry_after_redundant_seed();
+            self.tele.undo_retry_after_redundant_seed(repeat);
         }
     }
 
@@ -116,18 +112,17 @@ impl PeerManager {
         if dir == PeerDirection::Inbound && !s.candidates.contains_key(&addr) {
             return;
         }
-        s.seed_cooldowns
-            .retain(|_, cd| now.saturating_sub(cd.0) <= SEED_COOLDOWN_REPEAT_SEC);
+        s.seed_cooldowns.retain(|_, cd| !cd.stale(now));
         if s.seed_cooldowns.len() >= SEED_COOLDOWN_CAP
             && !s.seed_cooldowns.contains_key(&addr)
-            && let Some((&old, _)) = s.seed_cooldowns.iter().min_by_key(|(_, cd)| cd.0)
+            && let Some((&old, _)) = s.seed_cooldowns.iter().min_by_key(|(_, cd)| cd.until)
         {
             s.seed_cooldowns.remove(&old);
         }
         let hits = s
             .seed_cooldowns
             .get(&addr)
-            .map_or(0u8, |cd| cd.1)
+            .map_or(0u8, |cd| cd.hits_at(now))
             .saturating_add(1);
         let ip = match addr.ip() {
             IpAddr::V4(v4) => u64::from(u32::from_be_bytes(v4.octets())),
@@ -142,7 +137,7 @@ impl PeerManager {
             SEED_COOLDOWN_REPEAT_SEC
         };
         s.seed_cooldowns
-            .insert(addr, SeedCooldown(now.saturating_add(wait), hits, None));
+            .insert(addr, SeedCooldown::new(now.saturating_add(wait), hits));
     }
 
     pub fn clear_seed_cooldowns(&mut self, tor: TorrentId) {
@@ -193,7 +188,10 @@ impl PeerManager {
             for (&a, c) in rotated(&s.candidates, s.dial_cursor) {
                 last = Some(a);
                 let retry = dial_retry_sec(min_retry_sec, c.fail_count, c.timed_out);
-                let cooled = s.seed_cooldowns.get(&a).is_some_and(|cd| now_sec < cd.0);
+                let cooled = s
+                    .seed_cooldowns
+                    .get(&a)
+                    .is_some_and(|cd| now_sec < cd.until);
                 let due =
                     c.last_attempt_sec == 0 || now_sec.saturating_sub(c.last_attempt_sec) >= retry;
                 let ok =
@@ -229,12 +227,11 @@ impl PeerManager {
                 }
                 if s.seed_cooldowns
                     .get(&sock)
-                    .is_some_and(|cd| now_sec.saturating_sub(cd.0) > SEED_COOLDOWN_REPEAT_SEC)
+                    .is_some_and(|cd| cd.stale(now_sec))
                 {
                     s.seed_cooldowns.remove(&sock);
                 } else if let Some(cd) = s.seed_cooldowns.get_mut(&sock) {
-                    cd.2 = Some(now_sec);
-                    self.tele.note_retry_after_redundant_seed();
+                    self.tele.note_retry_after_redundant_seed(cd.retry(now_sec));
                 }
                 *count += 1;
                 *per_ip.entry(ip).or_insert(0usize) += 1;

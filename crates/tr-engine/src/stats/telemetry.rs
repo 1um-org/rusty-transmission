@@ -29,6 +29,22 @@ impl DisconnectReason {
     }
 }
 
+/// What the reactor was running; the discriminant is the `slow_handlers_by_kind` index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum HandlerKind {
+    Timer = 0,
+    Command = 1,
+    Completion = 2,
+    DiskWait = 3,
+    Peer = 4,
+    Udp = 5,
+    UtpCommand = 6,
+    Handshake = 7,
+    Tcp = 8,
+    Dht = 9,
+}
+
 #[derive(Default)]
 pub struct ReactorDiskTelemetry {
     pub tick_lag_max_ms: u64,
@@ -66,6 +82,22 @@ pub struct ReactorDiskTelemetry {
     pub disk_wait_ms_buckets: [u64; 6],
     pub disk_run_ms_buckets: [u64; 6],
     pub io_faults_by_kind: [u64; 4],
+    /// Longest wall time of one reactor handler, including time suspended in an await.
+    pub handler_wall_max_ms: u64,
+    /// Handlers over 100 ms of wall time, indexed by `HandlerKind`. Tick lag without a slow
+    /// handler points at another task or the host, not at the reactor.
+    pub slow_handlers_by_kind: [u64; 10],
+}
+
+impl ReactorDiskTelemetry {
+    pub fn note_handler(&mut self, kind: HandlerKind, wall_ms: u64) {
+        self.handler_wall_max_ms = self.handler_wall_max_ms.max(wall_ms);
+        if wall_ms > 100
+            && let Some(slot) = self.slow_handlers_by_kind.get_mut(kind as usize)
+        {
+            *slot = slot.saturating_add(1);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -89,20 +121,28 @@ pub struct TransportTelemetry {
     pub mse_plain: u64,
     pub mse_rc4: u64,
     pub mse_failed: u64,
+    /// Packets resent because their RTO expired; one expiry can resend many.
     pub utp_rto: u64,
+    /// Expiries that reset a congestion window.
+    pub utp_rto_events: u64,
     pub utp_fast_resend: u64,
     pub utp_mtu_probes: u64,
+    pub utp_mtu_probe_failures: u64,
     pub utp_sack: u64,
     pub utp_burst_cap_hits: u64,
     pub utp_rx_drops: u64,
     pub utp_malformed_closes: u64,
+    /// Bytes buffered in all uTP receive and send queues, not only unacknowledged ones.
     pub utp_inflight_bytes_now: u64,
     pub utp_inflight_bytes_peak: u64,
     pub disconnects_redundant_seed: u64,
     pub disconnects_limit_refusal: u64,
     pub disconnects_eviction: u64,
     pub disconnects_metadata_reset: u64,
+    /// Dials picked for a candidate whose redundant-seed cooldown had run out.
     pub retries_after_redundant_seed: u64,
+    /// The subset that followed an earlier retry with no new redundant drop in between.
+    pub repeat_retries_after_redundant_seed: u64,
     pub peers_by_source: [u64; 6],
     /// 0=idle_timeout, 1=remote_eof, 2=io_error, 3=protocol_error,
     /// 4=choke_or_limit, 5=banned, 6=duplicate, 7=stop_or_shutdown.
@@ -134,6 +174,8 @@ pub struct SwarmTelemetry {
     pub block_requests_cancelled: u64,
     pub block_requests_timed_out: u64,
     pub peer_snubs: u64,
+    /// 0=wire, 1=metadata, 2=piece_hash.
+    pub strikes_by_reason: [u64; 3],
 }
 
 #[derive(Default)]
@@ -169,8 +211,14 @@ pub struct DiscoveryTelemetry {
     /// 0=bootstrap, 1=maint, 2=lookup, 3=announce.
     pub dht_queries_by_kind: [u64; 4],
     pub tracker_latency_ms_buckets: [u64; 6],
-    /// 0=ok, 1=dns, 2=tcp, 3=tls, 4=timeout, 5=http_4xx, 6=http_5xx, 7=reject, 8=malformed.
-    pub tracker_outcomes_by_reason: [u64; 9],
+    /// 0=ok, 1=dns, 2=tcp, 3=tls, 4=timeout, 5=http_4xx, 6=http_5xx, 7=reject, 8=malformed,
+    /// 9=privacy (also a host with no address in an enabled family),
+    /// 10=local (bad URL, full queue) or unclassified, 11=udp_send.
+    pub tracker_outcomes_by_reason: [u64; 12],
+    /// The UDP share of `tracker_outcomes_by_reason`; the rest is HTTP.
+    pub tracker_udp_outcomes_by_reason: [u64; 12],
+    /// 0=connect, 1=announce, 2=scrape; every expiry, also when another address is tried next.
+    pub tracker_udp_timeouts_by_phase: [u64; 3],
     /// 0=500ms_1s, 1=1_3s, 2=3_10s, 3=gt10s.
     pub tracker_latency_gt500_buckets: [u64; 4],
 }

@@ -14,6 +14,7 @@ use crate::error::{EngineError, TorrentError};
 use crate::peer::PeerConnectionId;
 use crate::session::on_io::MetadataServeDone;
 use crate::session::on_peer::{PeerControl, effective_peer_limit};
+use crate::session::peer_strikes::StrikeReason;
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::magnet_dl::MagnetDownload;
 use crate::torrent::state::{TorrentEntry, is_complete};
@@ -104,7 +105,7 @@ impl SessionActor {
             }
             Err(error) => {
                 log::debug!("metadata piece rejected: {error}");
-                self.strike_peer(peer);
+                self.strike_peer(peer, StrikeReason::Metadata);
                 self.disconnect_with(peer, DisconnectReason::ProtocolError);
                 return Ok(false);
             }

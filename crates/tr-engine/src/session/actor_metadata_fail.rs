@@ -123,7 +123,7 @@ impl SessionActor {
                     .map(|&(_, ip)| ip)
                     .filter(|ip| contributors.iter().all(|&(_, other)| other == *ip));
                 if let Some(ip) = sole_ip {
-                    self.strike_ip(ip);
+                    self.strike_ip(ip, StrikeReason::Metadata);
                 }
                 for &(pid, _) in contributors {
                     self.disconnect_with(PeerConnectionId(pid), DisconnectReason::ProtocolError);

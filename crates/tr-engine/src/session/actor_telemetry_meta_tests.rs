@@ -152,11 +152,11 @@ async fn reactor_busy_ms_accumulates_sub_millisecond_work_and_48h_rings_export()
     // Two 600us active intervals must sum to 1200us => 1ms without truncation loss.
     let s1 = Instant::now();
     tokio::time::advance(Duration::from_micros(600)).await;
-    actor.record_reactor_busy(s1);
+    actor.note_handler(crate::stats::telemetry::HandlerKind::Timer, s1, None);
     assert_eq!(actor.tel().reactor_busy_ms, 0);
     let s2 = Instant::now();
     tokio::time::advance(Duration::from_micros(600)).await;
-    actor.record_reactor_busy(s2);
+    actor.note_handler(crate::stats::telemetry::HandlerKind::Timer, s2, None);
     assert_eq!(actor.tel().reactor_busy_ms, 1);
 
     // Record two proc samples in the same hour and verify 48h min/max + extended fields in JSON.
@@ -261,5 +261,24 @@ async fn poll_timed_excludes_suspended_await_time_from_reactor_busy() -> R {
         "500ms suspended await charged {}ms",
         actor.tel().reactor_busy_ms
     );
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn slow_handler_is_attributed_even_when_it_only_waits() -> R {
+    use crate::stats::telemetry::HandlerKind;
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_slow_handler")?;
+    for (kind, ms) in [
+        (HandlerKind::Peer, 100),
+        (HandlerKind::Command, 101),
+        (HandlerKind::Dht, 250),
+    ] {
+        let from = Instant::now();
+        tokio::time::advance(Duration::from_millis(ms)).await;
+        actor.note_handler(kind, from, Some(0));
+    }
+    let t = actor.tel();
+    assert_eq!(t.slow_handlers_by_kind, [0, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
+    assert_eq!((t.handler_wall_max_ms, t.reactor_busy_ms), (250, 0));
     Ok(())
 }

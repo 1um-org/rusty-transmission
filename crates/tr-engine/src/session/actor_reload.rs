@@ -211,7 +211,7 @@ impl SessionActor {
             ann.corrupt(entry.torrent.info_hash, piece_bytes);
             let _ = on_piece_failed(entry, checked.piece, now);
             if let Some(peer) = culprit {
-                self.strike_peer(peer);
+                self.strike_peer(peer, crate::session::peer_strikes::StrikeReason::PieceHash);
             }
             return;
         }

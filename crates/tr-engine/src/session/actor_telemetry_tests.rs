@@ -131,7 +131,11 @@ async fn telemetry_json_command_drains_all_six_engine_sections() -> R {
         .note_piece_hash(false, 16_384);
     actor.network.manager.telemetry_mut().note_speed(2048, 1024);
     for _ in 0..3 {
-        actor.network.strikes.record_strike(ip, 100);
+        actor.network.strikes.record_strike(
+            ip,
+            100,
+            crate::session::peer_strikes::StrikeReason::Wire,
+        );
     }
     // Discovery + NetworkPrivacy + Blocklist
     let hash = InfoHash::from_bytes([1; 20]);

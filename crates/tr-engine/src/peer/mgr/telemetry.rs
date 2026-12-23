@@ -29,7 +29,8 @@ pub struct PeerTelemetryDelta {
     disconnects_limit_refusal: u64,
     disconnects_eviction: u64,
     disconnects_metadata_reset: u64,
-    retries_after_redundant_seed: u64,
+    /// Retries after a redundant-seed hold: `[first, repeat]`.
+    seed_retries: [u64; 2],
     by_source: [u64; 6],
     disconnects: [u64; 8],
     peers_peak: u64,
@@ -101,11 +102,13 @@ impl PeerTelemetryDelta {
     pub fn note_metadata_reset(&mut self) {
         add(&mut self.disconnects_metadata_reset, 1);
     }
-    pub fn note_retry_after_redundant_seed(&mut self) {
-        add(&mut self.retries_after_redundant_seed, 1);
+    pub fn note_retry_after_redundant_seed(&mut self, repeat: bool) {
+        bump(&mut self.seed_retries, usize::from(repeat), 1);
     }
-    pub(super) fn undo_retry_after_redundant_seed(&mut self) {
-        self.retries_after_redundant_seed = self.retries_after_redundant_seed.saturating_sub(1);
+    pub(super) fn undo_retry_after_redundant_seed(&mut self, repeat: bool) {
+        if let Some(n) = self.seed_retries.get_mut(usize::from(repeat)) {
+            *n = n.saturating_sub(1);
+        }
     }
 
     pub fn record_dial(&mut self, transport: TransportKind, outcome: DialOutcome) {
@@ -226,7 +229,10 @@ impl PeerTelemetryDelta {
         d!(t.disconnects_limit_refusal, disconnects_limit_refusal);
         d!(t.disconnects_eviction, disconnects_eviction);
         d!(t.disconnects_metadata_reset, disconnects_metadata_reset);
-        d!(t.retries_after_redundant_seed, retries_after_redundant_seed);
+        let [first, repeat] = self.seed_retries;
+        let all = first.saturating_add(repeat);
+        add(&mut t.retries_after_redundant_seed, all);
+        add(&mut t.repeat_retries_after_redundant_seed, repeat);
         for (dst, n) in t.peers_by_source.iter_mut().zip(self.by_source) {
             add(dst, n);
         }

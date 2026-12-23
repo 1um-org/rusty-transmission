@@ -251,7 +251,7 @@ async fn all_eight_disconnect_reasons_count_once_without_cascade_double_counting
     actor.tick_peers(WireOptions::default(), future_ms);
     assert!(actor.network.book.get(p_idle).is_none());
     for _ in 0..5 {
-        actor.strike_peer(p_ban);
+        actor.strike_peer(p_ban, crate::session::peer_strikes::StrikeReason::Wire);
     }
     actor.disconnect_with(p_ban, DisconnectReason::ProtocolError);
     actor.disconnect_with(p_limit, DisconnectReason::ChokeOrLimit);

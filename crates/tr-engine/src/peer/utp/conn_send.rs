@@ -196,6 +196,7 @@ impl Connection {
                 packet.mtu_probe = false;
             }
             if probe {
+                tel.mtu_probe_failures = tel.mtu_probe_failures.saturating_add(1);
                 self.mtu.failed(payload.len() + HEADER_LEN);
             } else if fast {
                 tel.fast_resend = tel.fast_resend.saturating_add(1);
@@ -210,6 +211,7 @@ impl Connection {
                 .last_timeout_at
                 .is_none_or(|at| now.saturating_sub(at) >= rto)
         {
+            tel.rto_events = tel.rto_events.saturating_add(1);
             self.last_timeout_at = Some(now);
             self.congestion
                 .timeout(self.mtu.candidate() - HEADER_LEN, now);

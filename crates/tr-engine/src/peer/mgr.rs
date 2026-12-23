@@ -15,9 +15,9 @@ mod telemetry;
 mod tests;
 
 pub use super::bep40_priority;
+use counts::SeedCooldown;
 pub use counts::{PeerSourceCounts, StrikeMap, validate_peer_addr};
 use counts::{addr_ok, has_ip};
-use dial::SeedCooldown;
 pub use dial::{SEED_COOLDOWN_MAX_SEC, SEED_COOLDOWN_MIN_SEC, SEED_COOLDOWN_REPEAT_SEC};
 pub use telemetry::{DialOutcome, PeerTelemetryDelta};
 
