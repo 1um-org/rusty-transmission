@@ -124,10 +124,16 @@ impl Announcer {
         rows
     }
 
-    /// Latest announce failure message of the first failing tier.
+    /// Latest announce failure message of the first tier when every tier is failing.
+    ///
+    /// Returns `None` if no tiers exist, any tier has no result yet, or any tier succeeded.
     pub fn tracker_error(&self, hash: InfoHash) -> Option<&str> {
-        self.tiers_of(hash)
-            .find_map(|(_, tier)| tier.last_error.as_deref())
+        let mut first = None;
+        for (_, tier) in self.tiers_of(hash) {
+            let error = tier.last_error.as_deref()?;
+            first.get_or_insert(error);
+        }
+        first
     }
 
     /// Unix time a manual announce becomes allowed; 0 when no tier is running.
@@ -181,3 +187,7 @@ impl Announcer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "stats_tests.rs"]
+mod tests;

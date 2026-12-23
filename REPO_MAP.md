@@ -1,4 +1,4 @@
-# repo-map 4271f929-dirty:570612972920
+# repo-map 0fd5f971-dirty:73ac3e2701af
 Cargo.toml
 clippy.toml
 deny.toml
@@ -178,6 +178,7 @@ crates/
      accounting.rs: Announcer.{transfers,upload,download,corrupt},Tier.accept_transfer
      sched.rs: Announcer.{mono,keys_of,reindex,remove,announce_budget,tick},DueScrape.log_name
      stats.rs: Announcer.{tiers_of,is_running,tracker_stats,tracker_error,manual_announce_time,to_unix,note_announce_peers},at,round_scrape,Tier.record_announce
+     stats_tests.rs: hash,finish,tracker_error_only_reports_when_every_tier_fails
      telemetry.rs: is_udp,Announcer.{note_announce,note_scrape,note_announce_at,note_scrape_at,note_announce_outcome,note_scrape_outcome,note_http,note_webseed_bytes,note_webseed_backoff,net_counters,drain_telemetry},scheme_split_and_drain,gt500_buckets_preflight_and_zero_urls_exported
      tests.rs: hash,loaded,tick_with_10k_torrents_is_fast_and_scales_budget,backwards_wall_clock_does_not_freeze_scheduler,remove_clears_due_entries,deferred_announce_retries_in_one_second_without_failure,tracker_stats_populates_sitename,stop_clears_only_acknowledged_bytes_for_its_tier,periodic_and_completed_announces_preserve_the_session_total,multi_tier_failover_multiscrape_and_zero_urls_exported
     announcer_tier/
