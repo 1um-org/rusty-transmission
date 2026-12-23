@@ -115,6 +115,12 @@ impl SessionActor {
     ) {
         match error {
             EngineError::PrivacyBlocked(_) => self.tracker_failed_privacy(job),
+            EngineError::Io(e)
+                if e.get_ref()
+                    .is_some_and(|source| source.is::<crate::net::dns::LookupError>()) =>
+            {
+                self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed)
+            }
             EngineError::Io(e) if e.kind() == ErrorKind::WouldBlock => self.tracker_failed(job),
             _ => self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed),
         }

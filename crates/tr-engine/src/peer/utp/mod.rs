@@ -8,7 +8,7 @@ mod reorder;
 mod send_queue;
 
 #[cfg(test)]
-mod utp_telemetry_tests;
+pub(crate) mod utp_telemetry_tests;
 #[cfg(test)]
 mod utp_tests;
 

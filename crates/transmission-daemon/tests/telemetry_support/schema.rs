@@ -32,7 +32,7 @@ const SCHEMA: [(&str, Keys); 8] = [
         s("open_files_evict_cap"), a("rss_kib_48h_min", 48), a("rss_kib_48h_max", 48)]),
     ("reactor_disk", &[s("tick_lag_max_ms"), s("reactor_busy_ms"), s("disk_queue_depth_now"),
         s("disk_queue_depth_peak"), s("disk_pool_full_rejects"), s("disk_pool_throttled_trips"),
-        s("disk_pool_throttled_ms"), s("disk_dropped_skips"), s("block_cache_bytes_now"),
+        s("disk_pool_throttled_ms"), s("disk_dropped_skips"), s("disk_worker_failures"), s("block_cache_bytes_now"),
         s("block_cache_bytes_peak"), s("block_cache_hits"), s("block_cache_misses"),
         s("block_cache_evictions"), s("block_pool_spare_bytes"), s("verify_enqueued"),
         s("verify_completed"), s("verify_cancelled"), s("verify_superseded"),

@@ -146,6 +146,7 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
     t.transport.utp_rto_events = 17;
     t.transport.utp_mtu_probe_failures = 18;
     t.reactor_disk.handler_wall_max_ms = 19;
+    t.reactor_disk.disk_worker_failures = 20;
     t.discovery.tracker_latency_gt500_buckets = [10, 20, 30, 40];
     let rpc = RpcTelemetrySnapshot {
         rpc_healthcheck_probes: 15,
@@ -177,6 +178,7 @@ fn additive_fields_serialize_nonzero_values() -> TestResult {
         ("/transport/utp_rto_events", 17),
         ("/transport/utp_mtu_probe_failures", 18),
         ("/reactor_disk/handler_wall_max_ms", 19),
+        ("/reactor_disk/disk_worker_failures", 20),
     ] {
         assert_eq!(v.pointer(ptr).and_then(Value::as_u64), Some(want), "{ptr}");
     }

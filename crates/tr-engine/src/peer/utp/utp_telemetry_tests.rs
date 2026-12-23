@@ -199,3 +199,22 @@ fn one_expiry_resends_many_packets_but_is_one_event() -> TestResult {
     assert_eq!((t.rto, t.rto_events, t.mtu_probe_failures), (4, 1, 0));
     Ok(())
 }
+
+pub(crate) fn expired_probe() -> Result<Mux, Box<dyn std::error::Error>> {
+    use crate::peer::utp::{UtpCommand, UtpStreamCmd};
+    use bytes::Bytes;
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(11));
+    let conn_id = mux.connect(B, 0)?;
+    let syn = Packet::decode(&output.try_recv()?.payload)?.header;
+    let mut ack = header(PacketKind::State, syn.connection_id, 10, syn.seq);
+    ack.window = 1 << 20;
+    assert!(mux.handle_packet(B, &frame(ack, &[])?, 1));
+    let command = UtpStreamCmd::Write(Bytes::from_static(&[7; 800]));
+    assert!(
+        mux.handle_command(UtpCommand { conn_id, command }, 2)
+            .is_ok()
+    );
+    mux.tick(20_000);
+    Ok(mux)
+}

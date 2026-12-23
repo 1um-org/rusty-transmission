@@ -195,3 +195,44 @@ async fn set_location_and_rename_do_not_wait_for_a_save() -> TestResult {
     assert!(actor.reload_pin.take_deferred_mutations().is_empty());
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn lost_wire_reply_releases_fence_and_faults_write() -> TestResult {
+    use super::actor_transfer::WireDiskDone;
+    use crate::disk::DiskJobKind;
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000_000), "lost-wire")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    actor.work.torrent_jobs.insert(id);
+    actor.work.wire_disk_active = 1;
+    actor
+        .inbox
+        .state
+        .torrents
+        .torrents
+        .get_mut(&id)
+        .ok_or("torrent")?
+        .torrent
+        .completed_blocks
+        .set(0, true);
+    let rx = actor.work.disk.try_submit(DiskJobKind::DurableWrite, || {
+        std::panic::resume_unwind(Box::new("injected worker failure"))
+    })?;
+    assert!(actor.work.disk.wait_next().await);
+    let pending = vec![(id, vec![(0, bytes::Bytes::from_static(b"x"))])];
+    actor.finish_wire_disk(WireDiskDone::receive(rx, pending, 0).await);
+    actor.sync_disk_stats();
+    assert!(!actor.work.torrent_jobs.contains(&id));
+    assert_eq!(actor.work.wire_disk_active, 0);
+    assert_eq!(actor.tel().disk_worker_failures, 1);
+    assert_eq!(actor.tel().io_faults_by_kind, [0, 1, 0, 0]);
+    let entry = actor
+        .inbox
+        .state
+        .torrents
+        .torrents
+        .get(&id)
+        .ok_or("torrent")?;
+    assert!(entry.flags.local_error.is_some());
+    assert!(!entry.torrent.completed_blocks.test(0));
+    Ok(())
+}

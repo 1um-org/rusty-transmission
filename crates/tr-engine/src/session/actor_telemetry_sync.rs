@@ -6,8 +6,7 @@ use crate::disk::open_files::{OpenFiles, OpenFilesDeltas};
 use crate::session::actor::actor_work::{VerifyCompletion, VerifySlot, VerifyWork};
 use crate::session::actor::{Network, SessionActor};
 use crate::stats::telemetry::{MetaSnapshot, ProcessTelemetry, Telemetry};
-use crate::torrent::TorrentState;
-use crate::torrent::state::is_done;
+use crate::torrent::{TorrentState, state::is_done};
 
 pub(super) fn add(dst: &mut [u64], src: &[u64]) {
     for (d, s) in dst.iter_mut().zip(src) {
@@ -184,6 +183,7 @@ impl SessionActor {
         t.disk_queue_depth_peak = pool.queue_peak;
         t.disk_pool_full_rejects = pool.full_rejects;
         t.disk_dropped_skips = pool.dropped_skips;
+        t.disk_worker_failures = pool.worker_failures;
         t.block_cache_bytes_now = cache_deltas.bytes_now;
         t.block_cache_bytes_peak = t.block_cache_bytes_peak.max(cache_deltas.bytes_peak);
         add1(&mut t.block_cache_hits, cache_deltas.hits);

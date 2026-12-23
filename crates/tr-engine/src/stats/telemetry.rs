@@ -55,6 +55,8 @@ pub struct ReactorDiskTelemetry {
     pub disk_pool_throttled_trips: u64,
     pub disk_pool_throttled_ms: u64,
     pub disk_dropped_skips: u64,
+    /// Blocking disk tasks that panicked or were cancelled before returning.
+    pub disk_worker_failures: u64,
     pub block_cache_bytes_now: u64,
     pub block_cache_bytes_peak: u64,
     pub block_cache_hits: u64,

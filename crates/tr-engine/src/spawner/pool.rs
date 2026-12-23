@@ -16,6 +16,7 @@ pub struct DiskPoolStats {
     pub queue_peak: u64,
     pub full_rejects: u64,
     pub dropped_skips: u64,
+    pub worker_failures: u64,
     pub jobs_by_kind: [u64; 4],
     pub wait_ms_buckets: [u64; 6],
     pub run_ms_buckets: [u64; 6],
@@ -129,7 +130,10 @@ impl BlockingPool {
     #[inline(never)]
     fn record(&mut self, done: Result<JobSample, JoinError>) {
         self.active = self.active.saturating_sub(1);
-        let Ok(sample) = done else { return };
+        let Ok(sample) = done else {
+            self.stats.worker_failures = self.stats.worker_failures.saturating_add(1);
+            return;
+        };
         if !sample.ran {
             self.stats.dropped_skips = self.stats.dropped_skips.saturating_add(1);
             return;

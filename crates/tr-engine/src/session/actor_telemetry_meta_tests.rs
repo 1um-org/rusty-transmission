@@ -208,7 +208,7 @@ async fn reactor_busy_ms_accumulates_sub_millisecond_work_and_48h_rings_export()
     Ok(())
 }
 
-#[tokio::test(flavor = "current_thread")]
+#[tokio::test(start_paused = true)]
 async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
     use crate::session::EngineCommand;
     let clock = ManualClock::new(200_000_000);
@@ -217,6 +217,7 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
     let (close_tx, close_rx) = tokio::sync::oneshot::channel();
     actor.inbox.commands = cmd_rx;
     actor.inbox.close = close_rx;
+    let completions = actor.work.completion.clone();
     let driver = async {
         for _ in 0..8 {
             let (tx, rx) = tokio::sync::oneshot::channel();
@@ -226,10 +227,21 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
                 .map_err(|_| "send")?;
             let _ = rx.await??;
         }
-        let _ = close_tx.send(Instant::now());
+        let handler = async move {
+            tokio::time::advance(Duration::from_millis(250)).await;
+            let _ = close_tx.send(Instant::now());
+        };
+        completions
+            .try_send(super::super::Completion::TestHandler(Box::pin(handler)))
+            .map_err(|_| "completion")?;
         Ok::<(), Box<dyn std::error::Error>>(())
     };
-    let (actor, res) = tokio::join!(actor.run(), driver);
+    let (mut actor, res) = tokio::join!(actor.run(), driver);
+    assert_eq!(actor.tel().handler_wall_max_ms, 250);
+    assert_eq!(
+        actor.tel().slow_handlers_by_kind,
+        [0, 0, 1, 0, 0, 0, 0, 0, 0, 0]
+    );
     res?;
     assert!(
         actor.tel_aux.reactor_busy_us > 0,

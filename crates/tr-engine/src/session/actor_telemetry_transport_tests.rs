@@ -263,3 +263,17 @@ async fn all_eight_disconnect_reasons_count_once_without_cascade_double_counting
     shutdown_actor(&mut actor).await;
     Ok(())
 }
+
+#[tokio::test]
+async fn expired_mtu_probe_counts_one_failure() -> Res {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000), "mtu-loss")?;
+    actor.network.utp = crate::peer::utp::utp_telemetry_tests::expired_probe()?;
+    actor.drain_subsystems();
+    actor.drain_subsystems();
+    let t = &actor.telemetry.transport;
+    assert_eq!(
+        (t.utp_mtu_probes, t.utp_mtu_probe_failures, t.utp_rto_events),
+        (1, 1, 0)
+    );
+    Ok(())
+}

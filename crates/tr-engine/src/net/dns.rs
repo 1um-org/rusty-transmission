@@ -76,7 +76,7 @@ pub fn submit_lookup(
 #[error("DNS lookup failed: {0}")]
 pub(crate) struct LookupError(#[source] io::Error);
 
-fn tag_dns_error(error: io::Error) -> io::Error {
+pub(crate) fn tag_dns_error(error: io::Error) -> io::Error {
     io::Error::new(error.kind(), LookupError(error))
 }
 

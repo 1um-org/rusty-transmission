@@ -284,6 +284,13 @@ mod tests {
             assert_eq!((parsed.status, parsed.class), (code, class));
             assert!(err.to_string().starts_with(code.as_str()) && err.to_string().contains(tag));
             assert_eq!((net.dns_hits, net.dns_misses), (1, 0));
+            use crate::discovery::telemetry::TrackerOutcomeReason as Reason;
+            let reason = match class {
+                C::ClientError => Reason::Http4xx,
+                C::ServerError => Reason::Http5xx,
+                C::Other => Reason::Malformed,
+            };
+            super::super::tests::assert_http_outcome(Err(err), reason)?;
         }
         Ok(())
     }

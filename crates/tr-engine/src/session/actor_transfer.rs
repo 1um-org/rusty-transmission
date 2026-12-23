@@ -31,6 +31,9 @@ pub(in crate::session) struct WireDiskDone {
     pub(super) open_at_checkout: u64,
 }
 
+#[path = "actor_transfer_reply.rs"]
+mod reply;
+
 impl SessionActor {
     pub(super) fn stage_pieces(
         &mut self,
@@ -88,7 +91,10 @@ impl SessionActor {
         {
             return;
         }
-        if self.work.reserve().is_err() || !self.work.disk.has_capacity() {
+        let Ok(handle) = self.work.reserve_handle() else {
+            return self.rearm_disk_flush();
+        };
+        if !self.work.disk.has_capacity() {
             return self.rearm_disk_flush();
         }
         self.sync_closed_layout_gens();
@@ -216,18 +222,18 @@ impl SessionActor {
             return;
         }
         let open_at_checkout = self.note_checkout(worker.files_mut());
+        // Keep shared Bytes handles so even a panic can invalidate and reclaim every block.
+        let pending = items
+            .iter()
+            .map(|item| (item.id, item.writes.clone()))
+            .collect();
         let run = move || WireDiskJob::run_batch(items, worker);
-        let Ok(tx) = self.work.disk.try_submit(DiskJobKind::DurableWrite, run) else {
-            self.note_checkin(open_at_checkout, None);
-            return;
-        };
         self.work.wire_disk_active += 1;
-        let _ = self.work.spawn(async move {
-            let (results, worker) = tx.await.unwrap_or_else(|_| (Vec::new(), DiskWorker::new()));
-            let done = WireDiskDone {
-                results,
-                worker,
-                open_at_checkout,
+        let reply = self.work.disk.try_submit(DiskJobKind::DurableWrite, run);
+        self.work.spawn_reserved(&handle, async move {
+            let done = match reply {
+                Ok(rx) => WireDiskDone::receive(rx, pending, open_at_checkout).await,
+                Err(_) => WireDiskDone::lost(pending, open_at_checkout),
             };
             Completion::WireDisk(Box::new(done))
         });

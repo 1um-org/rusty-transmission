@@ -156,7 +156,7 @@ pub fn to_json(telemetry: &Telemetry, meta: &MetaSnapshot, rpc: &RpcTelemetrySna
     section!(out, "reactor_disk", telemetry.reactor_disk;
         num: tick_lag_max_ms, reactor_busy_ms, disk_queue_depth_now, disk_queue_depth_peak,
             disk_pool_full_rejects, disk_pool_throttled_trips, disk_pool_throttled_ms,
-            disk_dropped_skips, block_cache_bytes_now, block_cache_bytes_peak, block_cache_hits,
+            disk_dropped_skips, disk_worker_failures, block_cache_bytes_now, block_cache_bytes_peak, block_cache_hits,
             block_cache_misses, block_cache_evictions, block_pool_spare_bytes, verify_enqueued,
             verify_completed, verify_cancelled, verify_superseded, verify_bytes_hashed,
             tamper_detected, persist_save_failures, sync_failures_total, preserve_resume_enters,

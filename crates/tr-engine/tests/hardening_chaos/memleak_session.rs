@@ -82,15 +82,18 @@ async fn drain_lpd(observer: &mut Lpd) {
 }
 
 async fn wait_lpd(observer: &mut Lpd, target: InfoHash, clock: &ManualClock) -> bool {
-    let now_unix = clock.now_millis() / 1000;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) {
-        let Ok(Ok((src, bytes))) = timeout(rem, observer.recv()).await else {
-            return false;
-        };
-        let peers = observer.handle_packet(src, &bytes, now_unix, |h| h == target);
-        if peers.iter().any(|p| p.info_hash == target) {
-            return true;
+    // The actor schedules another attempt five clock seconds after each pulse,
+    // including a cold socket's WouldBlock. Keep the entire test below the
+    // 240s per-hash deadline so a stale entry can never expire during a retry.
+    for _ in 0..10 {
+        clock.advance(Duration::from_secs(5));
+        let until = tokio::time::Instant::now() + Duration::from_millis(500);
+        while let Ok(Ok((src, bytes))) = tokio::time::timeout_at(until, observer.recv()).await {
+            let peers =
+                observer.handle_packet(src, &bytes, clock.now_millis() / 1000, |h| h == target);
+            if peers.iter().any(|p| p.info_hash == target) {
+                return true;
+            }
         }
     }
     false
@@ -148,7 +151,6 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
         .and_then(Value::as_u64)
         .ok_or("missing torrent_added id")?;
     wait_running(&handle, 1).await?;
-    clock.advance(Duration::from_secs(10));
     assert!(
         wait_lpd(&mut observer, built.hash, &clock).await,
         "initial LPD announce was not observed"
@@ -159,7 +161,6 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
     remove_ids(&handle, vec![Value::from(id)], false).await?;
     handle.torrent_add(add_args).await?;
     wait_running(&handle, 1).await?;
-    clock.advance(Duration::from_secs(10));
     assert!(
         wait_lpd(&mut observer, built.hash, &clock).await,
         "AGY-01: lpd_due retained removed hash across TorrentRemoved"
@@ -173,7 +174,6 @@ async fn lpd_due_evicts_removed_torrent_and_clears_on_lpd_toggle() -> TestResult
     handle
         .session_set(obj([("lpd_enabled", true.into())]))
         .await?;
-    clock.advance(Duration::from_secs(10));
     assert!(
         wait_lpd(&mut observer, built.hash, &clock).await,
         "AGY-01: reset_lpd() retained stale lpd_due entries across toggle"

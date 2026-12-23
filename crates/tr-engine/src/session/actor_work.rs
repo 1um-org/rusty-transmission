@@ -21,6 +21,8 @@ mod verify;
 pub(super) use verify::{VerifyCompletion, VerifyOut, VerifySlot, VerifyWork};
 type Res<T> = Result<T, EngineError>;
 pub(super) enum Completion {
+    #[cfg(test)]
+    TestHandler(std::pin::Pin<Box<dyn Future<Output = ()> + Send>>),
     Settings(Box<super::actor_settings::SettingsDone>),
     Dial(Box<super::actor_dial::DialDone>),
     Metadata(Box<super::actor_metadata::MetadataDiskDone>),
