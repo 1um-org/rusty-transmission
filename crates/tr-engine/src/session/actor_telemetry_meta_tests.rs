@@ -232,7 +232,9 @@ async fn actor_run_loop_records_select_arm_reactor_busy_microseconds() -> R {
             let _ = close_tx.send(Instant::now());
         };
         completions
-            .try_send(super::super::Completion::TestHandler(Box::pin(handler)))
+            .try_send(crate::session::actor::Completion::TestHandler(Box::pin(
+                handler,
+            )))
             .map_err(|_| "completion")?;
         Ok::<(), Box<dyn std::error::Error>>(())
     };

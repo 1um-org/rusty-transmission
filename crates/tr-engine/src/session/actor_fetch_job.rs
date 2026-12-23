@@ -290,7 +290,7 @@ mod tests {
                 C::ServerError => Reason::Http5xx,
                 C::Other => Reason::Malformed,
             };
-            super::super::tests::assert_http_outcome(Err(err), reason)?;
+            crate::session::actor::actor_fetch::tests::assert_http_outcome(Err(err), reason)?;
         }
         Ok(())
     }

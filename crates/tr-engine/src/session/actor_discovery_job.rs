@@ -55,7 +55,6 @@ mod tests {
 
 #[cfg(test)]
 mod outcome_tests {
-    use super::super::ResolvedTracker;
     use super::*;
     use crate::discovery::announcer::Announcer;
     use crate::discovery::telemetry::TrackerOutcomeReason as Reason;
@@ -63,6 +62,7 @@ mod outcome_tests {
     use crate::error::EngineError;
     use crate::net::telemetry::NetCounters;
     use crate::seams::ManualClock;
+    use crate::session::actor::actor_discovery::ResolvedTracker;
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
     use crate::stats::telemetry::Telemetry;
     use std::io::{Error, ErrorKind};
