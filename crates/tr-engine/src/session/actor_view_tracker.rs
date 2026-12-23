@@ -72,23 +72,52 @@ impl SessionActor {
     ) {
         match failure {
             Some(UdpFailure::Timeout) => self.tracker_failed_kind(job, TrackerErrorKind::TimedOut),
-            Some(UdpFailure::Send) => {
-                self.tracker_failed_kind(job, TrackerErrorKind::ConnectionFailed)
-            }
+            Some(UdpFailure::Send) => self.tracker_failed_kind(job, TrackerErrorKind::UdpSend),
             Some(UdpFailure::Protocol) => {
                 self.tracker_failed_kind(job, TrackerErrorKind::InvalidResponse)
             }
             Some(UdpFailure::Tracker) => self.tracker_rejected(job, message),
-            None => self.tracker_failed_with_message(job, message),
+            None => self.tracker_failed_kind(job, TrackerErrorKind::InvalidResponse),
         }
     }
 
-    pub(in crate::session::actor) fn tracker_failed_with_message(
+    pub(in crate::session::actor) fn tracker_failed_http(
         &mut self,
         job: TrackerJob,
-        message: Option<&str>,
+        error: &EngineError,
+        status: Option<http::StatusCode>,
     ) {
-        self.tracker_failed_kind(job, TrackerErrorKind::classify(message));
+        self.tracker_failed_kind(job, TrackerErrorKind::http(error, status));
+    }
+
+    pub(in crate::session::actor) fn tracker_preflight_error(
+        &mut self,
+        job: TrackerJob,
+        error: EngineError,
+    ) {
+        use crate::discovery::tracker_udp::DatagramSendError;
+        match error {
+            EngineError::PrivacyBlocked(_) => self.tracker_failed_privacy(job),
+            EngineError::Io(e)
+                if e.get_ref()
+                    .is_some_and(|cause| cause.is::<DatagramSendError>()) =>
+            {
+                self.tracker_failed_kind(job, TrackerErrorKind::UdpSend)
+            }
+            _ => self.tracker_failed(job),
+        }
+    }
+
+    pub(in crate::session::actor) fn tracker_resolve_error(
+        &mut self,
+        job: TrackerJob,
+        error: EngineError,
+    ) {
+        match error {
+            EngineError::PrivacyBlocked(_) => self.tracker_failed_privacy(job),
+            EngineError::Io(e) if e.kind() == ErrorKind::WouldBlock => self.tracker_failed(job),
+            _ => self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed),
+        }
     }
 
     fn tracker_rejected(&mut self, job: TrackerJob, message: Option<&str>) {

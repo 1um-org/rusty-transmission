@@ -182,3 +182,47 @@ async fn announce_records_the_peer_count_of_the_response() -> R {
     assert_eq!(last.peers, Some(2));
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn http_tracker_result_distinguishes_policy_transport_and_remote_failure() -> R {
+    use crate::discovery::telemetry::TrackerOutcomeReason as Reason;
+    use std::io::{Error, ErrorKind};
+    for (result, reason) in [
+        (
+            Err(EngineError::PrivacyBlocked(
+                "DNS returned no addresses in an enabled family".into(),
+            )),
+            Reason::Privacy,
+        ),
+        (
+            Err(Error::new(ErrorKind::TimedOut, "port 414").into()),
+            Reason::Timeout,
+        ),
+        (
+            Err(Error::other("unregistered torrent").into()),
+            Reason::Local,
+        ),
+        (
+            Ok(b"d14:failure reason11:DNS timeoute".to_vec()),
+            Reason::Reject,
+        ),
+        (Ok(b"broken response".to_vec()), Reason::Malformed),
+    ] {
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "http-reasons")?;
+        let mut job = TrackerJob::Announce(due_announce(&mut actor)?, Dispatched::pending());
+        job.mark_sent();
+        actor.apply_http_result(Operation::Tracker(job), result);
+        let mut tel = crate::stats::telemetry::Telemetry::default();
+        actor.network.discovery.announcer.drain_telemetry(&mut tel);
+        let d = tel.discovery;
+        assert_eq!((d.tracker_http_err, d.tracker_udp_err), (1, 0));
+        assert_eq!(
+            d.tracker_outcomes_by_reason.get(reason.index()),
+            Some(&1),
+            "{reason:?}"
+        );
+        assert_eq!(d.tracker_udp_outcomes_by_reason, [0; 12]);
+        assert_eq!(d.tracker_latency_ms_buckets.iter().sum::<u64>(), 1);
+    }
+    Ok(())
+}

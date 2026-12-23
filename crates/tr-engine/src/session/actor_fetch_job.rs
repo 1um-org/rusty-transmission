@@ -43,13 +43,16 @@ impl HttpStatusError {
         Self { status, class }
     }
 
-    #[cfg(test)]
     fn from_engine_error(error: &EngineError) -> Option<Self> {
         let EngineError::Io(io) = error else {
             return None;
         };
         io.get_ref()?.downcast_ref::<Self>().copied()
     }
+}
+
+pub(super) fn status_code(error: &EngineError) -> Option<StatusCode> {
+    HttpStatusError::from_engine_error(error).map(|e| e.status)
 }
 
 impl fmt::Display for HttpStatusError {
@@ -276,6 +279,7 @@ mod tests {
             let (srv, res) = tokio::join!(serve, run);
             srv?;
             let err = res.err().ok_or("expected non-200 status error")?;
+            assert_eq!(status_code(&err), Some(code));
             let parsed = HttpStatusError::from_engine_error(&err).ok_or("HttpStatusError")?;
             assert_eq!((parsed.status, parsed.class), (code, class));
             assert!(err.to_string().starts_with(code.as_str()) && err.to_string().contains(tag));

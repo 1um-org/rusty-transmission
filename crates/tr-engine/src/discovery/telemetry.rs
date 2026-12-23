@@ -18,10 +18,13 @@ pub enum TrackerOutcomeReason {
     Http5xx = 6,
     Reject = 7,
     Malformed = 8,
+    Privacy = 9,
+    Local = 10,
+    UdpSend = 11,
 }
 
 impl TrackerOutcomeReason {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 12;
 
     pub const fn index(self) -> usize {
         self as usize
@@ -53,6 +56,7 @@ pub struct DiscoveryCounters {
     tracker_udp_err: u64,
     tracker_latency: [u64; 6],
     tracker_outcomes_by_reason: [u64; TrackerOutcomeReason::COUNT],
+    tracker_udp_outcomes_by_reason: [u64; TrackerOutcomeReason::COUNT],
     tracker_latency_gt500: [u64; 4],
     pex_peers: u64,
     lpd_peers: u64,
@@ -93,7 +97,7 @@ impl DiscoveryCounters {
     /// Like `tracker`; `None` records the outcome only (no network round trip happened).
     pub fn tracker_at(&mut self, udp: bool, ok: bool, latency_ms: Option<u64>) {
         use TrackerOutcomeReason as R;
-        self.tracker_outcome(udp, if ok { R::Ok } else { R::Reject }, latency_ms);
+        self.tracker_outcome(udp, if ok { R::Ok } else { R::Local }, latency_ms);
     }
 
     /// Records one finished announce/scrape with its bounded outcome reason and optional latency.
@@ -110,6 +114,9 @@ impl DiscoveryCounters {
         };
         pick(reason.is_ok(), good, bad);
         if let Some(slot) = self.tracker_outcomes_by_reason.get_mut(reason.index()) {
+            add(slot, 1);
+        }
+        if udp && let Some(slot) = self.tracker_udp_outcomes_by_reason.get_mut(reason.index()) {
             add(slot, 1);
         }
         if let Some(ms) = latency_ms {
@@ -221,6 +228,10 @@ impl DiscoveryCounters {
         add_slice(&mut d.tracker_latency_ms_buckets, &s.tracker_latency);
         let out_reasons = &mut d.tracker_outcomes_by_reason;
         add_slice(out_reasons, &s.tracker_outcomes_by_reason);
+        add_slice(
+            &mut d.tracker_udp_outcomes_by_reason,
+            &s.tracker_udp_outcomes_by_reason,
+        );
         let out_gt = &mut d.tracker_latency_gt500_buckets;
         add_slice(out_gt, &s.tracker_latency_gt500);
     }
@@ -263,7 +274,10 @@ mod tests {
         assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 1));
         assert_eq!((d.tracker_udp_ok, d.tracker_udp_err), (1, 1));
         assert_eq!(d.tracker_latency_ms_buckets, [1, 1, 0, 1, 0, 1]);
-        assert_eq!(d.tracker_outcomes_by_reason, [2, 0, 0, 0, 0, 0, 0, 2, 0]);
+        assert_eq!(
+            d.tracker_outcomes_by_reason,
+            [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0]
+        );
         assert_eq!(d.tracker_latency_gt500_buckets, [1, 0, 0, 0]);
         assert_eq!((d.pex_peers, d.lpd_peers), (2, 1));
         assert_eq!((d.webseed_ok, d.webseed_err), (2, 2));
@@ -276,23 +290,5 @@ mod tests {
         assert_eq!((d.blocklist_reload_ok, d.blocklist_reload_err), (1, 1));
         c.drain_telemetry(&mut t);
         assert_eq!(t.discovery.tracker_http_ok, 1);
-    }
-
-    #[test]
-    fn webseed_outcome_never_guesses_bytes_or_backoffs() {
-        let mut c = DiscoveryCounters::default();
-        // A framed batch (8-byte header + 16-byte block) must not be counted as payload.
-        c.http_outcome(true, &Ok(vec![0; 24]));
-        c.http_outcome(true, &Err(EngineError::PrivacyBlocked("x".into())));
-        c.webseed_payload(16);
-        c.webseed_payload(u64::MAX);
-        let mut t = Telemetry::default();
-        c.drain_telemetry(&mut t);
-        let d = &t.discovery;
-        assert_eq!((d.webseed_ok, d.webseed_err), (1, 1));
-        assert_eq!((d.webseed_bytes, d.webseed_backoffs), (u64::MAX, 0));
-        c.webseed_backoff();
-        c.drain_telemetry(&mut t);
-        assert_eq!(t.discovery.webseed_backoffs, 1);
     }
 }

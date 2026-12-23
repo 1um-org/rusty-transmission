@@ -71,7 +71,7 @@ impl SessionActor {
             };
             match url {
                 Ok(url) => self.http(Operation::Tracker(job), url, http::HeaderMap::new(), None),
-                Err(_) => self.tracker_failed(job),
+                Err(error) => self.tracker_preflight_error(job, error),
             }
         }
     }
@@ -84,7 +84,7 @@ impl SessionActor {
             TrackerJob::Scrape(scrape, _) => TrackerRequest::Scrape(scrape.hashes.clone()),
             TrackerJob::Announce(announce, _) => match self.announce_request(announce) {
                 Ok(a) => TrackerRequest::Announce(super::actor_commands::udp_announce(&a)),
-                Err(_) => return self.tracker_failed(job),
+                Err(error) => return self.tracker_preflight_error(job, error),
             },
         };
         if let Ok(ip) = url.host_wo_brackets.parse() {
@@ -147,9 +147,9 @@ impl SessionActor {
                     job.mark_sent();
                     self.network.tracker_jobs.insert(id, job);
                 }
-                Err(_) => self.tracker_failed(job),
+                Err(error) => self.tracker_preflight_error(job, error),
             },
-            Err(_) => self.tracker_failed(job),
+            Err(error) => self.tracker_resolve_error(job, error),
         }
     }
 
@@ -168,6 +168,8 @@ impl SessionActor {
             && let Some((request, addresses)) = fallback
         {
             let options = self.udp_options();
+            // Keep the last dispatched outcome if no fallback could be sent. Each
+            // expired endpoint already contributed to the separate phase counters.
             if let Ok(id) = self.begin_udp_addresses(request, addresses, options) {
                 self.network.tracker_jobs.insert(id, job);
                 return;

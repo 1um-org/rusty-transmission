@@ -14,54 +14,57 @@ pub(in crate::session) enum TrackerErrorKind {
     DnsFailed,
     TlsFailed,
     ConnectionFailed,
+    UdpSend,
     InvalidResponse,
     PrivacyBlocked,
     TrackerRejected,
     RequestFailed,
 }
 
-fn is_leading_http_code(lower: &str, digit: u8) -> bool {
-    let b = lower.as_bytes();
-    b.len() >= 3
-        && b.first() == Some(&digit)
-        && b.get(1).is_some_and(u8::is_ascii_digit)
-        && b.get(2).is_some_and(u8::is_ascii_digit)
-        && b.get(3).is_none_or(|c| matches!(*c, b' ' | b':' | b')'))
-}
-
-fn has_http_code(lower: &str, digit: u8) -> bool {
-    lower.split_whitespace().any(|tok| {
-        let trimmed = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-        let b = trimmed.as_bytes();
-        b.len() == 3
-            && b.first() == Some(&digit)
-            && b.get(1).is_some_and(u8::is_ascii_digit)
-            && b.get(2).is_some_and(u8::is_ascii_digit)
-    })
-}
-
 impl TrackerErrorKind {
+    pub(super) fn http(
+        error: &crate::error::EngineError,
+        status: Option<http::StatusCode>,
+    ) -> Self {
+        use crate::error::EngineError as Error;
+        use http::StatusCode as Code;
+        use std::io::ErrorKind as Io;
+        if let Some(code) = status {
+            return match code {
+                Code::BAD_REQUEST => Self::BadRequest,
+                Code::URI_TOO_LONG => Self::ScrapeTooLong,
+                _ if code.is_client_error() => Self::Http4xx,
+                _ if code.is_server_error() => Self::Http5xx,
+                _ => Self::InvalidResponse,
+            };
+        }
+        match error {
+            Error::PrivacyBlocked(_) => Self::PrivacyBlocked,
+            Error::TlsCpuFloor => Self::TlsFailed,
+            Error::InvalidUrl(_) => Self::RequestFailed,
+            Error::ProxyRejected(_) => Self::ConnectionFailed,
+            Error::Io(io)
+                if io
+                    .get_ref()
+                    .is_some_and(|e| e.is::<crate::net::dns::LookupError>()) =>
+            {
+                Self::DnsFailed
+            }
+            Error::Io(io) if io.kind() == Io::WouldBlock => Self::RequestFailed,
+            Error::Io(io) if io.kind() == Io::TimedOut => Self::TimedOut,
+            _ => Self::classify(Some(&error.to_string())),
+        }
+    }
+
     pub(in crate::session) fn classify(message: Option<&str>) -> Self {
         let Some(message) = message else {
             return Self::RequestFailed;
         };
         let lower = message.to_ascii_lowercase();
         let any = |xs: &[&str]| xs.iter().any(|s| lower.contains(s));
-        if any(&["unregistered torrent", "torrent not registered"]) {
-            Self::UnregisteredTorrent
-        } else if (lower.contains("scrape") && lower.contains("too long"))
-            || any(&["uri too long", "get string too long", "414"])
-        {
-            Self::ScrapeTooLong
-        } else if lower == "400" || lower.starts_with("400 ") || lower.contains("bad request") {
-            Self::BadRequest
-        } else if lower.contains("http_4xx") || is_leading_http_code(&lower, b'4') {
-            Self::Http4xx
-        } else if lower.contains("http_5xx") || is_leading_http_code(&lower, b'5') {
-            Self::Http5xx
-        } else if lower.contains("http_other") {
-            Self::InvalidResponse
-        } else if any(&["timed out", "timeout", "deadline has elapsed"]) {
+        // Only a decoded tracker response can reject a torrent or change scrape limits.
+        // A transport diagnostic (e.g. a host, port or OS error) carries no HTTP status.
+        if any(&["timed out", "timeout", "deadline has elapsed"]) {
             Self::TimedOut
         } else if any(&["privacy", "ssrf", "blocked"]) {
             Self::PrivacyBlocked
@@ -96,10 +99,6 @@ impl TrackerErrorKind {
             "unsupported http",
         ]) {
             Self::InvalidResponse
-        } else if has_http_code(&lower, b'4') {
-            Self::Http4xx
-        } else if has_http_code(&lower, b'5') {
-            Self::Http5xx
         } else {
             Self::RequestFailed
         }
@@ -134,10 +133,10 @@ impl TrackerErrorKind {
             Self::BadRequest | Self::ScrapeTooLong | Self::Http4xx => TrackerOutcomeReason::Http4xx,
             Self::Http5xx => TrackerOutcomeReason::Http5xx,
             Self::InvalidResponse => TrackerOutcomeReason::Malformed,
-            Self::UnregisteredTorrent
-            | Self::PrivacyBlocked
-            | Self::TrackerRejected
-            | Self::RequestFailed => TrackerOutcomeReason::Reject,
+            Self::UnregisteredTorrent | Self::TrackerRejected => TrackerOutcomeReason::Reject,
+            Self::PrivacyBlocked => TrackerOutcomeReason::Privacy,
+            Self::RequestFailed => TrackerOutcomeReason::Local,
+            Self::UdpSend => TrackerOutcomeReason::UdpSend,
         }
     }
 
@@ -152,6 +151,7 @@ impl TrackerErrorKind {
             Self::DnsFailed => "could not resolve tracker host",
             Self::TlsFailed => "tracker TLS handshake failed",
             Self::ConnectionFailed => "could not connect to tracker",
+            Self::UdpSend => "could not send tracker datagram",
             Self::InvalidResponse => "invalid tracker response",
             Self::PrivacyBlocked => "tracker blocked by privacy policy",
             Self::TrackerRejected => "tracker rejected request",
@@ -167,45 +167,25 @@ mod tests {
 
     #[test]
     fn tracker_error_kind_classifies_all_failure_categories() {
+        use http::StatusCode as Code;
+        let opaque = std::io::Error::other("DNS timeout 414").into();
+        for (status, expected, reason) in [
+            (Code::BAD_REQUEST, E::BadRequest, R::Http4xx),
+            (Code::URI_TOO_LONG, E::ScrapeTooLong, R::Http4xx),
+            (Code::REQUEST_TIMEOUT, E::Http4xx, R::Http4xx),
+            (Code::IM_A_TEAPOT, E::Http4xx, R::Http4xx),
+            (Code::SERVICE_UNAVAILABLE, E::Http5xx, R::Http5xx),
+            (Code::GATEWAY_TIMEOUT, E::Http5xx, R::Http5xx),
+            (Code::NO_CONTENT, E::InvalidResponse, R::Malformed),
+        ] {
+            let got = E::http(&opaque, Some(status));
+            assert_eq!((got, got.outcome_reason()), (expected, reason), "{status}");
+        }
         let cases = [
-            (
-                Some("Unregistered torrent"),
-                E::UnregisteredTorrent,
-                R::Reject,
-            ),
-            (
-                Some("414 URI Too Long (http_4xx)"),
-                E::ScrapeTooLong,
-                R::Http4xx,
-            ),
+            (Some("unregistered torrent"), E::RequestFailed, R::Local),
+            (Some("port 414"), E::RequestFailed, R::Local),
             (Some("operation timed out"), E::TimedOut, R::Timeout),
             (Some("deadline has elapsed"), E::TimedOut, R::Timeout),
-            (
-                Some("400 Bad Request (http_4xx)"),
-                E::BadRequest,
-                R::Http4xx,
-            ),
-            (
-                Some("408 Request Timeout (http_4xx)"),
-                E::Http4xx,
-                R::Http4xx,
-            ),
-            (Some("418 I'm a teapot (http_4xx)"), E::Http4xx, R::Http4xx),
-            (
-                Some("503 Service Unavailable (http_5xx)"),
-                E::Http5xx,
-                R::Http5xx,
-            ),
-            (
-                Some("504 Gateway Timeout (http_5xx)"),
-                E::Http5xx,
-                R::Http5xx,
-            ),
-            (
-                Some("204 No Content (http_other)"),
-                E::InvalidResponse,
-                R::Malformed,
-            ),
             (
                 Some("TLS handshake failed: unknown issuer"),
                 E::TlsFailed,
@@ -216,6 +196,7 @@ mod tests {
                 E::DnsFailed,
                 R::Dns,
             ),
+            (Some("DNS lookup failed: 41401"), E::DnsFailed, R::Dns),
             (Some("connection refused"), E::ConnectionFailed, R::Tcp),
             (
                 Some("invalid bencode decode"),
@@ -225,10 +206,10 @@ mod tests {
             (
                 Some("blocked by SSRF privacy policy"),
                 E::PrivacyBlocked,
-                R::Reject,
+                R::Privacy,
             ),
-            (Some("opaque error"), E::RequestFailed, R::Reject),
-            (None, E::RequestFailed, R::Reject),
+            (Some("opaque error"), E::RequestFailed, R::Local),
+            (None, E::RequestFailed, R::Local),
         ];
         for (input, expected, reason) in cases {
             let got = E::classify(input);

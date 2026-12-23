@@ -170,7 +170,7 @@ fn udp_tracker_connect_announce_single_send_and_family_failure_isolation() -> Te
         proxied: true,
         now,
     };
-    let transaction = tracker.begin(&tx, &mut rng, ipv4, request, opts)?;
+    let transaction = tracker.begin(&tx, &mut rng, ipv4, request.clone(), opts)?;
     let connect = rx.try_recv()?;
     assert_eq!(connect.destination, ipv4);
     assert_eq!(connect.payload.len(), 16);
@@ -219,6 +219,35 @@ fn udp_tracker_connect_announce_single_send_and_family_failure_isolation() -> Te
     ));
     assert!(tracker.failure(IpFamily::V4).is_none());
     assert!(rx.try_recv().is_err());
+    // The cached IPv4 connection starts directly in announce/scrape. Exercise both
+    // the maintenance expiry and a late datagram racing that expiry.
+    let later = now + Duration::from_secs(31);
+    let opts = UdpOptions { now: later, ..opts };
+    tracker.begin(&tx, &mut rng, ipv4, request, opts)?;
+    let scrape = TrackerRequest::Scrape(vec![hash(4)]);
+    tracker.arm_fallback(ipv4, scrape.clone(), vec![ipv6]);
+    let tid = tracker.begin(&tx, &mut rng, ipv4, scrape, opts)?;
+    assert_eq!(word(&rx.try_recv()?.payload, 8), Some(1));
+    assert_eq!(word(&rx.try_recv()?.payload, 8), Some(2));
+    let reply = [2_u32, tid, 1, 2, 3]
+        .into_iter()
+        .flat_map(u32::to_be_bytes)
+        .collect::<Vec<_>>();
+    let deadline = later + Duration::from_secs(30);
+    let late = tracker
+        .receive(&tx, ipv4, &reply, deadline)
+        .ok_or("late scrape")?;
+    assert!(matches!(late.result, Err(UdpFailure::Timeout)));
+    let (_, remaining) = late.fallback.ok_or("late scrape should allow fallback")?;
+    assert_eq!(remaining, [ipv6]);
+    assert!(tracker.receive(&tx, ipv4, &reply, deadline).is_none());
+    let mut tel = crate::stats::telemetry::Telemetry::default();
+    tracker.drain_timeouts(&mut tel);
+    assert_eq!(tel.discovery.tracker_udp_timeouts_by_phase, [1, 0, 1]);
+    assert_eq!(tracker.expire(later + Duration::from_secs(45)).len(), 1);
+    tracker.drain_timeouts(&mut tel);
+    tracker.drain_timeouts(&mut tel);
+    assert_eq!(tel.discovery.tracker_udp_timeouts_by_phase, [1, 1, 1]);
     let denied = tracker.begin(
         &tx,
         &mut rng,

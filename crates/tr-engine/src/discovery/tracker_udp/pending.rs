@@ -40,3 +40,23 @@ impl Pending {
         }
     }
 }
+
+impl super::UdpTracker {
+    // Count each expired endpoint attempt, including those recovered by fallback.
+    pub(super) fn note_timeout(&mut self, pending: &Pending) {
+        let [connect, announce, scrape] = &mut self.timeouts;
+        let count = match (&pending.connect_transaction, &pending.request) {
+            (Some(_), _) => connect,
+            (_, TrackerRequest::Announce(_)) => announce,
+            (_, TrackerRequest::Scrape(_)) => scrape,
+        };
+        *count = count.saturating_add(1);
+    }
+
+    pub(crate) fn drain_timeouts(&mut self, tel: &mut crate::stats::telemetry::Telemetry) {
+        let dst = &mut tel.discovery.tracker_udp_timeouts_by_phase;
+        for (slot, delta) in dst.iter_mut().zip(std::mem::take(&mut self.timeouts)) {
+            *slot = slot.saturating_add(delta);
+        }
+    }
+}

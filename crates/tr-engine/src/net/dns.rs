@@ -72,8 +72,12 @@ pub fn submit_lookup(
     .map_err(|error| io::Error::new(ErrorKind::WouldBlock, error).into())
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("DNS lookup failed: {0}")]
+pub(crate) struct LookupError(#[source] io::Error);
+
 fn tag_dns_error(error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), format!("DNS lookup failed: {error}"))
+    io::Error::new(error.kind(), LookupError(error))
 }
 
 /// DNS resolver source: either the shared TTL-cached `DnsHandle` or a legacy `DnsProcPool`.

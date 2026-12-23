@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(t.discovery.tracker_latency_ms_buckets, [0, 1, 0, 0, 0, 0]);
         assert_eq!(
             t.discovery.tracker_outcomes_by_reason,
-            [1, 0, 0, 0, 0, 0, 0, 0, 0]
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         );
         assert_eq!(t.discovery.tracker_latency_gt500_buckets, [0, 0, 0, 0]);
     }
@@ -130,7 +130,10 @@ mod tests {
         a.drain_telemetry(&mut t);
         let d = &t.discovery;
         assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 8));
-        assert_eq!(d.tracker_outcomes_by_reason, [1, 1, 1, 1, 1, 1, 1, 1, 1]);
+        assert_eq!(
+            d.tracker_outcomes_by_reason,
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
+        );
         assert_eq!(d.tracker_latency_ms_buckets, [0, 0, 0, 0, 1, 7]);
         assert_eq!(d.tracker_latency_gt500_buckets, [2, 2, 2, 1]);
         assert_eq!(
@@ -143,5 +146,23 @@ mod tests {
             &RpcTelemetrySnapshot::default(),
         );
         assert!(!rendered.contains("http://") && !rendered.contains("udp://"));
+    }
+
+    #[test]
+    fn webseed_outcome_never_guesses_bytes_or_backoffs() {
+        let mut c = crate::discovery::telemetry::DiscoveryCounters::default();
+        // A framed batch (8-byte header + 16-byte block) must not be counted as payload.
+        c.http_outcome(true, &Ok(vec![0; 24]));
+        c.http_outcome(true, &Err(EngineError::PrivacyBlocked("x".into())));
+        c.webseed_payload(16);
+        c.webseed_payload(u64::MAX);
+        let mut t = Telemetry::default();
+        c.drain_telemetry(&mut t);
+        let d = &t.discovery;
+        assert_eq!((d.webseed_ok, d.webseed_err), (1, 1));
+        assert_eq!((d.webseed_bytes, d.webseed_backoffs), (u64::MAX, 0));
+        c.webseed_backoff();
+        c.drain_telemetry(&mut t);
+        assert_eq!(t.discovery.webseed_backoffs, 1);
     }
 }

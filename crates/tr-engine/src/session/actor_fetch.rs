@@ -48,8 +48,11 @@ impl Operation {
                     return actor.tracker_aborted(job);
                 }
                 log::warn!("Tracker request failed");
-                let message = error.to_string();
-                return actor.tracker_failed_with_message(job, Some(&message));
+                return actor.tracker_failed_http(
+                    job,
+                    &error,
+                    actor_fetch_job::status_code(&error),
+                );
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
             Self::Webseed(task) => {

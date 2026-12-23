@@ -14,6 +14,10 @@ use crate::net::udp_mux::UdpTx;
 use crate::net::{FamilyPolicy, IpFamily};
 use crate::seams::{PrivacyProfile, RngMode};
 
+#[derive(Debug, thiserror::Error)]
+#[error("could not queue UDP tracker datagram")]
+pub(crate) struct DatagramSendError;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(45);
 const SCRAPE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -61,6 +65,7 @@ pub struct UdpTracker {
     pending: BTreeMap<u32, Pending>,
     connections: BTreeMap<SocketAddr, (u64, Instant)>,
     start_fallback: Option<(SocketAddr, TrackerRequest, Vec<SocketAddr>)>,
+    timeouts: [u64; 3],
     failure_v4: Option<UdpFailure>,
     failure_v6: Option<UdpFailure>,
     ssrf: Option<SsrfPolicy>,
@@ -127,11 +132,7 @@ impl UdpTracker {
         };
         if !sent {
             self.set_failure(family, Some(UdpFailure::Send));
-            return Err(Error::new(
-                ErrorKind::WouldBlock,
-                "could not queue UDP tracker datagram",
-            )
-            .into());
+            return Err(Error::new(ErrorKind::WouldBlock, DatagramSendError).into());
         }
         self.pending.insert(transaction, pending);
         Ok(transaction)
@@ -156,6 +157,7 @@ impl UdpTracker {
         };
         let mut tracker_message = None;
         let result = if now >= pending.deadline {
+            self.note_timeout(&pending);
             Err(UdpFailure::Timeout)
         } else {
             match UdpResponse::decode(packet, family) {
@@ -203,6 +205,7 @@ impl UdpTracker {
         for transaction in transactions {
             if let Some(pending) = self.pending.remove(&transaction) {
                 let destination = pending.destination;
+                self.note_timeout(&pending);
                 let fallback = pending.fallback_timeout();
                 self.set_failure(IpFamily::of(destination.ip()), Some(UdpFailure::Timeout));
                 expired.push(UdpOutcome {

@@ -235,7 +235,7 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
         .find(|r| r.tier.info_hash == hash(10) && r.tier.tier == 1)
         .ok_or("t1 udp")?;
     assert_eq!(t1_req.url, tier1);
-    a.note_announce_outcome(t1_req, R::Reject, None);
+    a.note_announce_outcome(t1_req, R::Privacy, None);
     assert!(a.finish_announce(t1_req, Err(fail("privacy")), 100, &mut rng));
     // Shutdown abort: releases tier state without calling note_announce_outcome.
     let aborted = batch
@@ -265,7 +265,14 @@ fn multi_tier_failover_multiscrape_and_zero_urls_exported() -> Result<(), &'stat
     let d = &tel.discovery;
     assert_eq!((d.tracker_http_ok, d.tracker_http_err), (1, 2));
     assert_eq!((d.tracker_udp_ok, d.tracker_udp_err), (1, 1));
-    assert_eq!(d.tracker_outcomes_by_reason, [2, 0, 0, 0, 1, 0, 1, 1, 0]);
+    assert_eq!(
+        d.tracker_outcomes_by_reason,
+        [2, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0]
+    );
+    assert_eq!(
+        d.tracker_udp_outcomes_by_reason,
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+    );
     assert_eq!(d.tracker_latency_ms_buckets, [0, 0, 2, 0, 0, 2]);
     assert_eq!(d.tracker_latency_gt500_buckets, [0, 1, 1, 0]);
     let json = to_json(
