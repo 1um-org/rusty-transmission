@@ -176,10 +176,14 @@ impl Announcer {
     }
 
     pub fn abort_udp_in_flight(&mut self) {
+        self.abort_in_flight(false);
+    }
+
+    pub fn abort_in_flight(&mut self, closing: bool) {
         let keys: Vec<_> = self.tiers.keys().copied().collect();
         for key in keys {
             if let Some(tier) = self.tiers.get_mut(&key) {
-                tier.abort_udp_in_flight();
+                tier.abort_in_flight(closing);
             }
             self.reindex(key);
         }

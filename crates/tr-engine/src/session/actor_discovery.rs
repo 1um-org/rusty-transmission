@@ -133,17 +133,17 @@ impl SessionActor {
 
     pub(super) fn start_udp_tracker(&mut self, resolved: ResolvedTracker) {
         let options = self.udp_options();
-        let ResolvedTracker {
-            endpoints,
-            request,
-            job,
-            net,
-        } = resolved;
-        self.network.discovery.announcer.net_counters().merge(&net);
-        match endpoints {
-            Ok(addresses) => match self.begin_udp_addresses(request, addresses, options) {
+        let mut job = resolved.job;
+        let ann = &mut self.network.discovery.announcer;
+        ann.net_counters().merge(&resolved.net);
+        if let TrackerJob::Announce(due, _) = &job
+            && !ann.is_announcing(due)
+        {
+            return;
+        }
+        match resolved.endpoints {
+            Ok(addresses) => match self.begin_udp_addresses(resolved.request, addresses, options) {
                 Ok(id) => {
-                    let mut job = job;
                     job.mark_sent();
                     self.network.tracker_jobs.insert(id, job);
                 }

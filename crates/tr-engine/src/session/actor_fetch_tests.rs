@@ -116,7 +116,8 @@ async fn dispatched_failure_records_latency_and_shutdown_abort_records_nothing()
     let (ok, err, buckets) = tracker_counts(&mut actor);
     assert_eq!((ok, err, buckets.iter().sum::<u64>()), (0, 1, 1));
     let due = due_announce(&mut actor)?;
-    actor.tracker_aborted(TrackerJob::Announce(due, Dispatched::pending()));
+    let op = Operation::Tracker(TrackerJob::Announce(due, Dispatched::pending()));
+    actor.apply_http_result(op, Err(crate::session::EngineHandleError::Closed.into()));
     assert_eq!(tracker_counts(&mut actor), (0, 0, [0; 6]));
     Ok(())
 }

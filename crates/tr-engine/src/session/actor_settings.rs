@@ -84,12 +84,10 @@ impl SessionActor {
     }
 
     pub(super) fn prepare_stopped(&mut self) -> StoppedAnnouncements {
-        let pending = std::mem::take(&mut self.network.tracker_jobs);
-        for (_, job) in pending {
-            self.tracker_aborted(job);
-        }
+        self.network.tracker_jobs.clear();
         let now = self.inbox.seams.clock.now_unix();
         let announcer = &mut self.network.discovery.announcer;
+        announcer.abort_in_flight(true);
         let torrents = &self.inbox.state.torrents.torrents;
         for entry in torrents.values().filter(|e| super::accepts_wire(e)) {
             announcer.queue_event(entry.torrent.info_hash, AnnounceEvent::Stopped, now);
@@ -294,3 +292,7 @@ pub(super) fn handshake_attempt(
         expected_hash: hash,
     }
 }
+
+#[cfg(test)]
+#[path = "actor_settings_tests.rs"]
+mod tests;

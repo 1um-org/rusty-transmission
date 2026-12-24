@@ -1,10 +1,8 @@
 //! Swarm peer registry, 200/50 caps, BEP 40 priority, blocklist, and dial pacing.
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::io::{self, ErrorKind};
-use std::net::SocketAddr;
+use std::{cmp::Reverse, fmt, net::SocketAddr};
 
 use tokio::sync::mpsc;
 
@@ -101,6 +99,9 @@ impl PeerManager {
             family_policy,
             ..Self::default()
         }
+    }
+    pub fn continue_connection_ids(&mut self, old: &Self) {
+        self.next_id = old.next_id;
     }
     pub fn total_connected(&self) -> usize {
         self.by_conn.len()

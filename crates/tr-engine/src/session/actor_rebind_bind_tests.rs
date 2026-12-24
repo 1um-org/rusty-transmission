@@ -212,15 +212,20 @@ fn vpn_netns_dht_follows_the_setting_and_the_proxy_block() -> Result<(), Box<dyn
 
 #[test]
 fn rebind_announces_once_for_idle_tier() -> Result<(), Box<dyn std::error::Error>> {
-    check_rebind(true)
+    check_rebind(true, false)
 }
 
 #[test]
 fn rebind_announces_once_for_in_flight_tier() -> Result<(), Box<dyn std::error::Error>> {
-    check_rebind(false)
+    check_rebind(false, false)
 }
 
-fn check_rebind(idle: bool) -> Result<(), Box<dyn std::error::Error>> {
+#[test]
+fn network_epoch_rebind_relocating() -> Result<(), Box<dyn std::error::Error>> {
+    check_rebind(false, true)
+}
+
+fn check_rebind(idle: bool, moving: bool) -> Result<(), Box<dyn std::error::Error>> {
     use crate::torrent::lifecycle::AddTorrentParams;
     use tr_codec::{InfoHash, metainfo::AnnounceList};
 
@@ -229,7 +234,7 @@ fn check_rebind(idle: bool) -> Result<(), Box<dyn std::error::Error>> {
     let list = AnnounceList::from_tiers(&[vec!["udp://t0.test:80/announce".into()]]);
     let running = InfoHash::from_bytes([1; 20]);
     for info_hash in [running, InfoHash::from_bytes([2; 20])] {
-        torrents.add(AddTorrentParams {
+        let id = torrents.add(AddTorrentParams {
             info_hash,
             metainfo: None,
             resume_bytes: None,
@@ -240,6 +245,16 @@ fn check_rebind(idle: bool) -> Result<(), Box<dyn std::error::Error>> {
             now_unix: 100,
             has_local_data_override: None,
         })?;
+        if moving && info_hash == running {
+            torrents.torrents.get_mut(&id).ok_or("entry")?.torrent.state =
+                crate::torrent::TorrentState::Relocating(crate::disk::MoveJournal {
+                    info_hash,
+                    source_root: "old".into(),
+                    destination_root: "new".into(),
+                    files: vec![],
+                    phase: crate::disk::MovePhase::Copying,
+                });
+        }
         ann.register(info_hash, &list, 100);
     }
     let mut rng = RngMode::Seeded(1);

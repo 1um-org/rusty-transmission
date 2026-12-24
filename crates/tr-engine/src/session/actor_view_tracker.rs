@@ -131,25 +131,6 @@ impl SessionActor {
         self.tracker_failed_with_reason(job, kind, TrackerOutcomeReason::Reject);
     }
 
-    /// Shutdown abort: releases the announcer's tier state without counting an error or latency.
-    pub(in crate::session::actor) fn tracker_aborted(&mut self, job: TrackerJob) {
-        let failure = TrackerFailure {
-            message: TrackerErrorKind::RequestFailed.as_str(),
-            retry_after: 0,
-        };
-        let now = self.inbox.seams.clock.now_unix();
-        let rng = &mut self.inbox.seams.rng;
-        let announcer = &mut self.network.discovery.announcer;
-        match job {
-            TrackerJob::Announce(job, _) => {
-                let _ = announcer.finish_announce(&job, Err(failure), now, rng);
-            }
-            TrackerJob::Scrape(job, _) => {
-                let _ = announcer.finish_scrape(&job, Err(failure), now, rng);
-            }
-        }
-    }
-
     fn tracker_failed_kind(&mut self, job: TrackerJob, kind: TrackerErrorKind) {
         self.tracker_failed_with_reason(job, kind, kind.outcome_reason());
     }

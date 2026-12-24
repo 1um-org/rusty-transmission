@@ -6,9 +6,8 @@ use tokio::time::{Instant, timeout_at};
 use tr_codec::{InfoHash, json::Value};
 
 use crate::error::EngineError;
-use crate::net::bind::connect_tcp;
 use crate::net::proxy::{ProxyConfig, ProxyScheme};
-use crate::net::tls::SharedTlsConfig;
+use crate::net::{bind::connect_tcp, tls::SharedTlsConfig};
 use crate::peer::handshake::{EncryptionMode, HandshakeAttempt, mse::RetryPlan};
 use crate::peer::io::PeerTransport;
 use crate::peer::utp::{UtpCommand, UtpConnectionId, UtpMux};
@@ -147,6 +146,7 @@ impl SessionActor {
         let mut aborted = self.network.http_cancel.subscribe();
         let binds = self.network.discovery.policy.binds();
         let family = binds.family_policy();
+        let generation = self.network.local.generation;
         self.network.dial.in_flight_proxy.insert(target);
         if let Err(err) = self.work.spawn(async move {
             let mut proxy_ok = None;
@@ -174,7 +174,7 @@ impl SessionActor {
                     Err((err, retry)) => (Err(err), retry),
                 },
             };
-            Completion::Dial(Box::new(DialDone { target, result, retry, proxy_ok }))
+            Completion::Dial(Box::new(DialDone { generation, target, result, retry, proxy_ok }))
         }) {
             self.network.dial.in_flight_proxy.remove(&target);
             return Err(err);
@@ -184,10 +184,13 @@ impl SessionActor {
 
     pub(super) fn finish_dial(&mut self, done: DialDone) {
         self.drain_handshake_feedback();
-        self.network.dial.in_flight_proxy.remove(&done.target);
         if let Some(ok) = done.proxy_ok {
             self.network.discovery.announcer.net_counters().proxy(ok);
         }
+        if done.generation != self.network.local.generation {
+            return self.pump_http();
+        }
+        self.network.dial.in_flight_proxy.remove(&done.target);
         if !self.work.closing {
             if let Some(retry) = done.retry {
                 self.network.handshakes.push_retry(retry);

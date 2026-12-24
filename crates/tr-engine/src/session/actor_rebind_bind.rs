@@ -20,7 +20,7 @@ use crate::session::actor::{Network, SessionActor};
 use crate::session::listeners::{PendingHandshakes, UdpIngressReceiver, dht_event_channel};
 use crate::session::{EngineConfig, layout_queue::LayoutQueue};
 use crate::spawner::ReactorTasks;
-use crate::torrent::{TorrentState, lifecycle::TorrentLifecycle};
+use crate::torrent::lifecycle::TorrentLifecycle;
 
 pub(super) fn str_setting<'a>(src: &'a Value, key: &str) -> &'a str {
     src.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -178,6 +178,8 @@ impl SessionActor {
 
     #[inline(never)]
     async fn install_network(&mut self, mut next: Network, raw: Value) {
+        // Upload reads can outlive the old network and complete by connection ID.
+        next.manager.continue_connection_ids(&self.network.manager);
         next.local.generation = self.network.local.generation.wrapping_add(1);
         next.local.lpd_gen = self.network.local.lpd_gen.wrapping_add(1);
         next.local.rebind_retry = None;
@@ -282,7 +284,7 @@ impl SessionActor {
 fn rebind_announcer(ann: &mut Announcer, torrents: &TorrentLifecycle, now: i64) {
     ann.abort_udp_in_flight();
     for entry in torrents.torrents.values() {
-        if entry.torrent.state == TorrentState::Running {
+        if ann.is_running(entry.torrent.info_hash) {
             ann.queue_event(entry.torrent.info_hash, AnnounceEvent::Started, now);
         }
     }

@@ -45,7 +45,8 @@ impl Operation {
                 if crate::session::EngineHandleError::from_engine_error(&error)
                     == Some(crate::session::EngineHandleError::Closed)
                 {
-                    return actor.tracker_aborted(job);
+                    // Only close cancels a request; `prepare_stopped` then releases the tier.
+                    return;
                 }
                 log::warn!("Tracker request failed");
                 return actor.tracker_failed_http(

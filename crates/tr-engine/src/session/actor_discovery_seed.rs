@@ -224,6 +224,7 @@ mod review_fix_tests {
             utp: None,
         });
         actor.finish_dial(DialDone {
+            generation: actor.network.local.generation,
             target,
             result: Err(io::Error::other("drop").into()),
             retry,

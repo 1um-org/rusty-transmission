@@ -73,6 +73,13 @@ impl Announcer {
             .min(MAX_BUDGET)
     }
 
+    pub fn is_announcing(&self, request: &DueAnnounce) -> bool {
+        self.tiers
+            .get(&request.tier)
+            .and_then(|tier| tier.announcing)
+            == Some((request.sequence, request.event))
+    }
+
     pub fn tick(&mut self, now: i64) -> Upkeep {
         let now = self.mono(now);
         let mut batch = Upkeep::default();

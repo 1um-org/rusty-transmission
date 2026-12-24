@@ -165,19 +165,23 @@ impl Tier {
         )
     }
 
-    /// Clear orphaned in-flight markers after a rebind drops the sockets.
-    pub(super) fn abort_udp_in_flight(&mut self) {
+    pub(super) fn abort_in_flight(&mut self, closing: bool) {
         if let Some(tracker) = self.trackers.front() {
             // Rebind queues a fresh Started for running torrents.
-            if is_udp(&tracker.announce)
+            if (closing || is_udp(&tracker.announce))
                 && let Some((_, event @ (AnnounceEvent::Completed | AnnounceEvent::Stopped))) =
                     self.announcing.take()
             {
                 self.events.push_front(event);
             }
-            if tracker.scrape.as_deref().is_some_and(is_udp) {
+            if closing || tracker.scrape.as_deref().is_some_and(is_udp) {
                 self.scraping = None;
             }
+        }
+        if closing {
+            // The final tick has one slot per tier and a shared shutdown deadline.
+            self.scrape_at = None;
+            self.events.retain(|event| *event == AnnounceEvent::Stopped);
         }
     }
 
