@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 759,
-    "loc_budget": 123659,
+    "loc_budget": 123681,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -3796,7 +3796,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_settings_tests.rs",
-          "loc": 242
+          "loc": 247
         },
         {
           "path": "crates/tr-engine/src/session/actor_shutdown_held_tests.rs",
@@ -3812,7 +3812,7 @@
         },
         {
           "path": "crates/tr-engine/src/session/actor_dial_undo_tests.rs",
-          "loc": 62
+          "loc": 79
         },
         {
           "path": "crates/tr-engine/src/session/peer_sockets.rs",

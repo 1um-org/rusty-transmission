@@ -3,7 +3,8 @@
 //! With `peer_port: 0` the OS picks the IPv4 TCP port, and the other sockets must
 //! reuse that number. It is only known to be free for IPv4 TCP, so a later bind can
 //! hit `AddrInUse`; then the whole set is dropped and bound again from a fresh
-//! ephemeral port. A fixed port fails on `AddrInUse` as before.
+//! ephemeral port. A fixed port fails on `AddrInUse` as before. Without TCP, the listener
+//! that picked the port is closed at once.
 
 use std::io;
 
@@ -45,14 +46,14 @@ impl PeerBindPlan {
     /// Binds one set; `port` overrides the requested port.
     pub fn bind_on(&self, port: Option<u16>) -> Result<PeerSockets, EngineError> {
         let (tcp, port) = match port {
-            Some(port) if self.tcp => {
+            Some(port) if self.tcp || port == 0 => {
                 let bound = TcpPeerListeners::bind(self.addresses, port, SocketOptions::default())?;
                 let actual = bound
                     .local_addr(IpFamily::V4)?
                     .or(bound.local_addr(IpFamily::V6)?)
                     .ok_or_else(|| io::Error::other("missing TCP listener"))?
                     .port();
-                (Some(bound), Some(Port::new(actual)?))
+                (self.tcp.then_some(bound), Some(Port::new(actual)?))
             }
             Some(port) => (None, Port::new(port).ok()),
             None => (None, None),

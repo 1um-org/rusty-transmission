@@ -102,16 +102,6 @@ const NETWORK_KEYS: [&str; 6] = [
     "upload_slots_per_torrent",
 ];
 
-/// Pins an unchanged `peer_port: 0` to the live port in the settings a TCP flip binds with.
-pub fn keep_live_port(next: &mut Value, old: &Value, live: Option<tr_codec::Port>) {
-    if let Some(port) = live
-        && old.get("peer_port") == next.get("peer_port")
-        && let Some(map) = next.as_object_mut()
-    {
-        map.insert("peer_port".into(), Value::from(u64::from(port.get())));
-    }
-}
-
 pub fn has_network_changes(prev: &Value, next: &Value) -> bool {
     NETWORK_KEYS.iter().any(|k| prev.get(k) != next.get(k))
 }

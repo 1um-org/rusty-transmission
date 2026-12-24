@@ -50,6 +50,18 @@ async fn port_zero_moves_past_a_taken_udp_port_to_a_matching_set() -> TestResult
     Ok(())
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn port_zero_without_tcp_still_binds_udp() -> TestResult {
+    let mut plan = plan(0)?;
+    plan.tcp = false;
+    let sockets = plan.bind()?;
+    assert!(sockets.tcp.is_none());
+    let udp = sockets.udp.ok_or("no UDP")?.local_addr(IpFamily::V4)?;
+    assert_eq!(udp.map(|a| a.port()), sockets.port.map(|p| p.get()));
+    assert!(sockets.port.is_some());
+    Ok(())
+}
+
 #[test]
 fn retry_stops_after_the_cap_and_only_for_ephemeral_addr_in_use() {
     let fail =

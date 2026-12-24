@@ -60,11 +60,7 @@ impl SessionActor {
             } else {
                 self.reconcile_dht();
                 self.network.dns.clear();
-                let mut next = change.raw.clone();
-                if tcp_flipped {
-                    settings::keep_live_port(&mut next, cfg, self.network.port);
-                }
-                self.rebind_network(next).await?;
+                self.rebind_network(change.raw.clone()).await?;
                 self.network.dns.clear();
                 run_toggles = false;
             }

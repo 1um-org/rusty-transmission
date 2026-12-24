@@ -232,8 +232,8 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/disk/relocate_guard.rs` | Refuse moves that would replace their own files; recovery source ownership | W3 | 102 |
 | `src/disk/relocate_guard_tests.rs` | Unit: nested & aliased moves, reused source names | W3 | 232 |
 | `src/session/actor_pending_piece_tests.rs` | Unit: pending checks across moves, removes & layout loss | W5 | 225 |
-| `src/session/actor_settings_tests.rs` | Unit: stale work after a rebind & Stopped at close | W5 | 242 |
+| `src/session/actor_settings_tests.rs` | Unit: stale work after a rebind & Stopped at close | W5 | 247 |
 | `src/session/actor_shutdown_held_tests.rs` | Unit: final save with stuck disk jobs | W5 | 208 |
 | `src/session/actor_webseed_tests.rs` | Unit: bad-piece blame & webseed backoff | W5 | 263 |
 | `src/session/actor_fetch_payload_tests.rs` | Unit: webseed payload vs limiter charge | W5 | 81 |
-| `src/session/actor_dial_undo_tests.rs` | Unit: undialed candidates keep no attempt stamp | W5 | 62 |
+| `src/session/actor_dial_undo_tests.rs` | Unit: undialed candidates keep no attempt stamp | W5 | 79 |
