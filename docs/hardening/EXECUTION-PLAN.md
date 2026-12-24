@@ -1,3 +1,5 @@
+> **Historical document — do not follow.** This hardening execution plan predates the current workspace rules and contains obsolete checkout paths and prohibited delegation/provider CLI instructions (`rusty-agent`, `claude -p`). For current delegation, worktree, and Rust verification rules, follow workspace `AGENTS.md` and `rust/VERIFY.md` (use Farol `spawn` only; never call provider CLIs or `rusty-agent`).
+
 # Hardening Execution Plan (Speed + Token-Minimal)
 
 Refs: `docs/hardening/FINDINGS.md`, `docs/hardening/WAVES.md`.
