@@ -214,8 +214,7 @@ pub struct DiscoveryTelemetry {
     pub dht_queries_by_kind: [u64; 4],
     pub tracker_latency_ms_buckets: [u64; 6],
     /// 0=ok, 1=dns, 2=tcp, 3=tls, 4=timeout, 5=http_4xx, 6=http_5xx, 7=reject, 8=malformed,
-    /// 9=privacy (also a host with no address in an enabled family),
-    /// 10=local (bad URL, full queue) or unclassified, 11=udp_send.
+    /// 9=privacy, 10=local (bad URL, full queue) or unclassified, 11=udp_send.
     pub tracker_outcomes_by_reason: [u64; 12],
     /// The UDP share of `tracker_outcomes_by_reason`; the rest is HTTP.
     pub tracker_udp_outcomes_by_reason: [u64; 12],

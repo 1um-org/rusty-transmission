@@ -95,8 +95,10 @@ mod outcome_tests {
         ann.register(hash, &list, now);
         let due = ann.tick(now).scrapes.into_iter().next().ok_or("due")?;
         let mut net = NetCounters::default();
-        if endpoints.is_err() {
-            net.dns(false, false);
+        if let Err(error) = &endpoints {
+            let filtered =
+                matches!(error, EngineError::Io(e) if e.kind() == ErrorKind::AddrNotAvailable);
+            net.dns(false, filtered);
         }
         actor.start_udp_tracker(ResolvedTracker {
             job: TrackerJob::Scrape(due, Dispatched::pending()),
@@ -165,6 +167,7 @@ mod outcome_tests {
                 Reason::Dns,
             ),
             (blocked().into(), Reason::Local),
+            (Error::from(ErrorKind::AddrNotAvailable).into(), Reason::Tcp),
             (
                 EngineError::PrivacyBlocked("disabled family".into()),
                 Reason::Privacy,
@@ -172,10 +175,8 @@ mod outcome_tests {
         ] {
             let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "udp-resolve")?;
             let _rx = start(&mut actor, Err(error))?;
-            assert_eq!(
-                outcome(&mut actor, reason, false).network_privacy.dns_err,
-                1
-            );
+            let dns = outcome(&mut actor, reason, false).network_privacy;
+            assert_eq!(dns.dns_err, u64::from(reason != Reason::Tcp));
         }
         Ok(())
     }

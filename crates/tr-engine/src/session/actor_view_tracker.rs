@@ -122,6 +122,9 @@ impl SessionActor {
                 self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed)
             }
             EngineError::Io(e) if e.kind() == ErrorKind::WouldBlock => self.tracker_failed(job),
+            EngineError::Io(e) if e.kind() == ErrorKind::AddrNotAvailable => {
+                self.tracker_failed_kind(job, TrackerErrorKind::ConnectionFailed)
+            }
             _ => self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed),
         }
     }

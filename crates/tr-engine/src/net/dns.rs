@@ -47,7 +47,8 @@ pub fn filter_addresses(
     }
     if permitted.is_empty() {
         return Err(if rejected {
-            EngineError::PrivacyBlocked("DNS returned no addresses in an enabled family".into())
+            let message = "DNS returned no addresses in an enabled family";
+            io::Error::new(ErrorKind::AddrNotAvailable, message).into()
         } else {
             io::Error::new(ErrorKind::NotFound, "DNS returned no addresses").into()
         });
@@ -130,19 +131,18 @@ pub async fn resolve_counted(
 ) -> Result<Vec<SocketAddr>, EngineError> {
     let cached = handle.cached(host, port);
     let hit = cached.is_some();
-    let result = match cached {
-        Some(found) => filter_addresses(found, ipv6_enabled),
-        None => lookup_store(handle, host, port, ipv6_enabled).await,
+    let found = match cached {
+        Some(found) => Ok(found),
+        None => lookup_store(handle, host, port).await,
     };
-    counters.dns(hit, result.is_ok());
-    result
+    counters.dns(hit, found.is_ok());
+    filter_addresses(found?, ipv6_enabled)
 }
 
 async fn lookup_store(
     handle: &DnsHandle,
     host: &str,
     port: u16,
-    ipv6_enabled: bool,
 ) -> Result<Vec<SocketAddr>, EngineError> {
     let name = host.to_owned();
     let reply = crate::spawner::submit_dns(handle, move || {
@@ -154,10 +154,10 @@ async fn lookup_store(
         .await
         .map_err(|error| io::Error::new(ErrorKind::BrokenPipe, error))?
         .map_err(tag_dns_error)?;
-    let raw: Vec<SocketAddr> = found.into_iter().map(canonical).collect();
-    let addresses = filter_addresses(raw.iter().copied(), ipv6_enabled)?;
-    handle.store(host, port, raw, DEFAULT_TTL);
-    Ok(addresses)
+    if !found.is_empty() {
+        handle.store(host, port, found.clone(), DEFAULT_TTL);
+    }
+    Ok(found)
 }
 
 /// Pool lookup that counts one resolver miss or error (the pool has no TTL cache).
@@ -169,8 +169,17 @@ pub async fn resolve_counting(
     counters: &mut NetCounters,
 ) -> Result<Vec<SocketAddr>, EngineError> {
     let result = resolve(pool, host, port, ipv6_enabled).await;
-    counters.dns(false, result.is_ok());
+    counters.dns(false, answered(&result));
     result
+}
+
+/// Whether the resolver answered: only the family filter's errors count as an answer.
+pub(super) fn answered<T>(result: &Result<T, EngineError>) -> bool {
+    result.as_ref().err().is_none_or(|error| {
+        matches!(error, EngineError::Io(io)
+            if matches!(io.kind(), ErrorKind::NotFound | ErrorKind::AddrNotAvailable)
+                && !io.get_ref().is_some_and(|cause| cause.is::<LookupError>()))
+    })
 }
 
 /// Resolves a direct dial target. Proxied targets resolve at the proxy.

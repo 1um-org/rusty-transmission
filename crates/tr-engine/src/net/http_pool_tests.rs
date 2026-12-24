@@ -130,7 +130,7 @@ fn dns_ttl_cache_serves_repeat_lookups_without_resolving() -> TestResult {
         handle.store("v6.invalid", 6969, vec![v6], Duration::from_secs(600));
         assert!(matches!(
             resolve_cached(&handle, "v6.invalid", 6969, false).await,
-            Err(EngineError::PrivacyBlocked(_))
+            Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::AddrNotAvailable
         ));
         Ok(())
     })

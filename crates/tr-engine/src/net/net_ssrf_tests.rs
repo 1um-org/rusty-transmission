@@ -8,7 +8,7 @@ use std::time::Duration;
 use http::HeaderMap;
 use http::header::{AUTHORIZATION, COOKIE, REFERER};
 
-use super::dns::{check_socket_addr, filter_addresses, resolve};
+use super::dns::{answered, check_socket_addr, filter_addresses, resolve, tag_dns_error};
 use super::proxy::ProxyConfig;
 use super::ssrf::{AllowedUrl, MAX_REDIRECTS, SsrfPolicy, sanitize_fetch_headers};
 use crate::error::EngineError;
@@ -54,7 +54,7 @@ fn direct_dial_filter_and_pool_resolution_keep_enabled_families() -> TestResult 
         assert_eq!(resolve(&mut pool, "2001:db8::5", 6881, true).await?, [v6]);
         assert!(matches!(
             resolve(&mut pool, "2001:db8::5", 6881, false).await,
-            Err(EngineError::PrivacyBlocked(_))
+            Err(EngineError::Io(e)) if e.kind() == ErrorKind::AddrNotAvailable
         ));
         Ok(())
     })
@@ -278,4 +278,15 @@ fn rejected_proxy_handshake_returns_the_failure() -> TestResult {
         assert!(matches!(dial, Err(EngineError::ProxyRejected(_))));
         Ok(())
     })
+}
+
+#[test]
+fn only_a_failed_lookup_is_an_unanswered_one() {
+    let failed = |error: io::Error| !answered::<()>(&Err(error.into()));
+    for kind in [ErrorKind::NotFound, ErrorKind::AddrNotAvailable] {
+        assert!(!failed(kind.into()), "filtered {kind}");
+        assert!(failed(tag_dns_error(kind.into())), "lookup {kind}");
+    }
+    assert!(failed(ErrorKind::WouldBlock.into()));
+    assert!(failed(ErrorKind::BrokenPipe.into()));
 }

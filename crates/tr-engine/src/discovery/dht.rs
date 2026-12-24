@@ -93,9 +93,10 @@ pub(super) fn queue_dns_handle(
         let (h, name, p) = (handle.clone(), host.clone(), *port);
         if let Ok(reply) = submit_dns(handle, move || -> Result<Vec<SocketAddr>, EngineError> {
             let raw = (name.as_str(), p).to_socket_addrs()?.collect::<Vec<_>>();
-            let addrs = dns::filter_addresses(raw, v6)?;
-            h.store(&name, p, addrs.clone(), Duration::from_secs(60));
-            Ok(addrs)
+            if !raw.is_empty() {
+                h.store(&name, p, raw.clone(), Duration::from_secs(60));
+            }
+            dns::filter_addresses(raw, v6)
         }) {
             queue.push_back(reply);
             queued += 1;

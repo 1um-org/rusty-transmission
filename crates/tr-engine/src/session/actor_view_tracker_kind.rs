@@ -52,6 +52,7 @@ impl TrackerErrorKind {
             }
             Error::Io(io) if io.kind() == Io::WouldBlock => Self::RequestFailed,
             Error::Io(io) if io.kind() == Io::TimedOut => Self::TimedOut,
+            Error::Io(io) if io.kind() == Io::AddrNotAvailable => Self::ConnectionFailed,
             _ => Self::classify(Some(&error.to_string())),
         }
     }
@@ -223,5 +224,23 @@ mod tests {
             E::classify_tracker_failure(Some("Unregistered torrent")),
             E::UnregisteredTorrent
         );
+    }
+
+    #[tokio::test]
+    async fn disabled_family_answer_is_cached_and_is_a_connection_failure() {
+        use crate::net::{dns, telemetry::NetCounters};
+        let handle = crate::seams::DnsHandle::new(1, 2);
+        let (host, mut net) = ("2001:db8::1", NetCounters::default());
+        for expected in [(0, 1, 0), (1, 1, 0)] {
+            let got = dns::resolve_counted(&handle, host, 6969, false, &mut net).await;
+            assert_eq!((net.dns_hits, net.dns_misses, net.dns_err), expected);
+            let kind = got.err().map(|error| E::http(&error, None));
+            assert_eq!(kind, Some(E::ConnectionFailed));
+        }
+        assert!(handle.cached(host, 6969).is_some());
+        let mut pool = crate::spawner::DnsProcPool::new(1);
+        let got = dns::resolve_counting(&mut pool, host, 6969, false, &mut net).await;
+        assert!(got.is_err());
+        assert_eq!((net.dns_misses, net.dns_err), (2, 0));
     }
 }
