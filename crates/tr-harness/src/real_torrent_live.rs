@@ -144,7 +144,7 @@ async fn fetch_local(url: &str, meta: &TorrentMetainfo) -> Result<Vec<u8>, Harne
     let mut adapter = HttpWebseedFetch {
         seed: &seed,
         client: &client,
-        dns: &mut dns,
+        dns: tr_engine::net::dns::DnsSource::Pool(&mut dns),
         profile,
         cookies: &[],
         now_unix: 1,
