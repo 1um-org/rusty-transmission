@@ -140,5 +140,10 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 
 - `wave-02/t01`: Kept `SACK_BYTES 4 -> 8` (`62` OOO bits, BEP 29 `SackMask`) + small-packet OOO cap fix after 8-seed `1392B` lossy benchmarks showed `0.5%/40ms` `729 -> 804 KiB/s` (`+10.3%`, `rx_drops 33 -> 0`, `rto 68 -> 0`) and `0%` regression on `1472B` loopback (`13,212 KiB/s`). Dropped the `1392B` MTU ceiling/recheck cap because baseline `IPV4_MTU=1402` already converges to `1389 <= 1392` with 0 MTU drops while the `1392` cap regressed throughput `-3..15%`.
 
+## Confirmed bug fixes (2026-12-23)
 
-
+- Release keeps `panic = "abort"`: unwinding would leave a half-dead daemon after a panic in any task, so a disk-job panic is reported by the hook (DD-5), aborts the process and relies on the container restart. The lost-reply path in `actor_transfer_reply.rs` covers a dropped reply and unwinding test builds only.
+- A failed wire flush clears `completed_blocks` for every piece whose check did not finish and never for a verified piece. `run_batch` publishes each finished item, so a completed move keeps its result if a later item is lost. A rejected submit reports the full queue.
+- Only uTP `ST_STATE` packets count as duplicate ACKs; `DATA` and `FIN` with an unchanged `ack_nr` neither count nor trigger a fast resend.
+- `connect_any` limits every address but the last to `budget / (n + 1)`, clamped to 1-5 s; the last has only the outer timeout. The proxy path has the same gap and is unchanged.
+- Not changed: BEP-15 UDP connect retransmit (the live timeout counts by phase were not readable) and the uTP MTU probe resend (no live evidence).

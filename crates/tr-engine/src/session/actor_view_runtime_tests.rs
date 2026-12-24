@@ -269,7 +269,6 @@ async fn partial_seed_dnd_ratio_limit_and_wire_worker_root_autocreate() -> TestR
     actor.enforce_seed_limits(100);
     let e = actor.inbox.state.torrents.torrents.get(&id).ok_or("e")?;
     assert!(e.torrent.state == TorrentState::Stopped && e.flags.finished_by_limit);
-
     // WireDiskJob auto-creates missing root directory on NotFound.
     let nested = dir.0.join("downloads/auto/created");
     let blocks = BlockInfo::new(16_384, 16_384)?;
@@ -293,8 +292,9 @@ async fn partial_seed_dnd_ratio_limit_and_wire_worker_root_autocreate() -> TestR
         profile: PrivacyProfile::UpstreamCompat,
         complete_move: None,
     };
-    let (items, _worker) = WireDiskJob::run_batch(vec![job], DiskWorker::new());
-    assert!(items.first().ok_or("item")?.pieces.is_ok());
+    let (tx, rx) = std::sync::mpsc::channel();
+    WireDiskJob::run_batch(vec![job], DiskWorker::new(), tx);
+    assert!(rx.try_recv()?.pieces.is_ok());
     assert_eq!(fs::read(nested.join("f0"))?, payload);
     Ok(())
 }

@@ -26,7 +26,7 @@ const MAX_WIRE_DISK_JOBS: usize = 1;
 const WIRE_BATCH_PIECES: usize = 16;
 
 pub(in crate::session) struct WireDiskDone {
-    results: Vec<WireDiskItem>,
+    results: Vec<(WireDiskItem, Vec<u32>)>,
     worker: DiskWorker,
     pub(super) open_at_checkout: u64,
 }
@@ -104,6 +104,7 @@ impl SessionActor {
         let rename = settings::flag(raw, "rename_partial_files", true);
         let profile = self.inbox.config.profile;
         let mut items = Vec::new();
+        let mut pending = Vec::new();
         let work = &self.work;
         let keys = work.pending_pieces.keys().copied();
         let mut ready: Vec<_> = keys.filter(|id| !work.slot_taken(id)).collect();
@@ -138,19 +139,20 @@ impl SessionActor {
                 Ok(None)
             };
             let check = (!pieces.is_empty())
-                .then(|| PieceCheck::new(entry, pieces, rename))
+                .then(|| PieceCheck::new(entry, pieces.clone(), rename))
                 .transpose();
             let (spec, check, complete_move) = match (spec, check, complete_move) {
                 (Ok(s), Ok(c), Ok(m)) => (s, c, m),
                 (Err(err), _, _) | (_, Err(err), _) | (_, _, Err(err)) => {
                     worker.close_torrent(id.0);
-                    self.fail_wire_disk(id, Vec::new(), IoFault::Layout, &err);
+                    self.fail_wire_disk(id, Vec::new(), pieces, IoFault::Layout, &err);
                     continue;
                 }
             };
             let writes = self.inbox.state.cache.take_torrent_blocks(id.0);
             if !writes.is_empty() || check.is_some() {
                 self.work.torrent_jobs.insert(id);
+                pending.push((id, writes.clone(), pieces));
                 items.push(WireDiskJob {
                     id,
                     layout,
@@ -193,6 +195,7 @@ impl SessionActor {
             match spec {
                 Ok(spec) => {
                     self.work.torrent_jobs.insert(id);
+                    pending.push((id, writes.clone(), Vec::new()));
                     items.push(WireDiskJob {
                         id,
                         layout,
@@ -207,7 +210,7 @@ impl SessionActor {
                 }
                 Err(error) => {
                     worker.close_torrent(id.0);
-                    self.fail_wire_disk(id, writes, IoFault::Layout, &error);
+                    self.fail_wire_disk(id, writes, Vec::new(), IoFault::Layout, &error);
                 }
             }
         }
@@ -222,19 +225,13 @@ impl SessionActor {
             return;
         }
         let open_at_checkout = self.note_checkout(worker.files_mut());
-        // Keep shared Bytes handles so even a panic can invalidate and reclaim every block.
-        let pending = items
-            .iter()
-            .map(|item| (item.id, item.writes.clone()))
-            .collect();
-        let run = move || WireDiskJob::run_batch(items, worker);
+        // Keep shared block handles until the reply arrives. Release panics abort the process.
+        let (tx, finished) = std::sync::mpsc::channel();
+        let run = move || WireDiskJob::run_batch(items, worker, tx);
         self.work.wire_disk_active += 1;
         let reply = self.work.disk.try_submit(DiskJobKind::DurableWrite, run);
         self.work.spawn_reserved(&handle, async move {
-            let done = match reply {
-                Ok(rx) => WireDiskDone::receive(rx, pending, open_at_checkout).await,
-                Err(_) => WireDiskDone::lost(pending, open_at_checkout),
-            };
+            let done = WireDiskDone::receive(reply, finished, pending, open_at_checkout).await;
             Completion::WireDisk(Box::new(done))
         });
     }

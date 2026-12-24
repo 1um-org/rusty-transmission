@@ -155,11 +155,15 @@ impl WireDiskJob {
     pub(in crate::session) fn run_batch(
         items: Vec<Self>,
         mut worker: DiskWorker,
-    ) -> (Vec<WireDiskItem>, DiskWorker) {
+        finished: std::sync::mpsc::Sender<WireDiskItem>,
+    ) -> DiskWorker {
         worker.prune_idle();
-        let out = items.into_iter().map(|j| j.run(&mut worker)).collect();
+        for job in items {
+            // Durable writes still run if the actor has shut down.
+            let _ = finished.send(job.run(&mut worker));
+        }
         worker.prune_idle();
-        (out, worker)
+        worker
     }
 
     fn run(self, worker: &mut DiskWorker) -> WireDiskItem {

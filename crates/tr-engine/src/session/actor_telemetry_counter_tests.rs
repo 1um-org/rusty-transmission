@@ -63,7 +63,7 @@ async fn wire_disk_and_read_faults_count_exactly_once() -> R {
     let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "tel_fault")?;
     let before = faults(&mut actor, IoFault::Write);
     let err = EngineError::Io(std::io::Error::other("disk full"));
-    actor.fail_wire_disk(TorrentId(1), Vec::new(), IoFault::Write, &err);
+    actor.fail_wire_disk(TorrentId(1), Vec::new(), Vec::new(), IoFault::Write, &err);
     assert_eq!(faults(&mut actor, IoFault::Write) - before, 1);
     let id = TorrentId(5);
     actor

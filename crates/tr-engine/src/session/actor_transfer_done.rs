@@ -37,13 +37,13 @@ impl SessionActor {
         if self.work.disk_workers.is_empty() {
             self.work.disk_workers.push(worker);
         }
-        for item in done.results {
+        for (item, checks) in done.results {
             let (id, writes) = (item.id, item.writes);
             self.work.torrent_jobs.remove(&id);
             let pieces = match item.pieces {
                 Ok(pieces) => pieces,
                 Err(error) => {
-                    self.fail_wire_disk(id, writes, IoFault::Write, &error);
+                    self.fail_wire_disk(id, writes, checks, IoFault::Write, &error);
                     continue;
                 }
             };
@@ -244,29 +244,35 @@ impl SessionActor {
         &mut self,
         id: TorrentId,
         writes: Vec<(u32, bytes::Bytes)>,
+        checks: Vec<u32>,
         fault: IoFault,
         error: &EngineError,
     ) {
         let now = self.inbox.seams.clock.now_unix();
-        self.work.pending_pieces.remove(&id);
+        let pending = self.work.pending_pieces.remove(&id).unwrap_or_default();
         let state = &mut self.inbox.state;
-        let had_writes = !writes.is_empty();
-        let mut lost: Vec<u32> = writes.iter().map(|(block, _)| *block).collect();
-        writes
-            .into_iter()
-            .for_each(|(_, d)| state.blocks.reclaim(d));
         let cached = state.cache.take_torrent_blocks(id.0);
-        let reclaimed_any = had_writes || !cached.is_empty();
-        for (block, data) in cached {
-            lost.push(block);
-            state.blocks.reclaim(data);
-        }
-        if reclaimed_any {
+        if !writes.is_empty() || !cached.is_empty() {
             self.work.last_download_write = Some(Instant::now());
         }
-        if let Some(entry) = state.torrents.torrents.get_mut(&id) {
-            lost.into_iter()
-                .for_each(|b| entry.torrent.completed_blocks.set(b as usize, false));
+        let mut entry = state.torrents.torrents.get_mut(&id);
+        for (b, data) in writes.into_iter().chain(cached) {
+            state.blocks.reclaim(data);
+            if let Some(entry) = entry.as_mut() {
+                let t = &mut entry.torrent;
+                let mut pieces = t.blocks.block_loc(b).piece..=t.blocks.block_last_loc(b).piece;
+                if !pieces.any(|p| t.checked_pieces.test(p as usize)) {
+                    t.completed_blocks.unset(b as usize);
+                }
+            }
+        }
+        if let Some(entry) = entry {
+            let t = &mut entry.torrent;
+            for piece in checks.into_iter().chain(pending) {
+                if piece < t.blocks.piece_count() && !t.checked_pieces.test(piece as usize) {
+                    crate::torrent::verify::apply_piece_result(t, piece, false);
+                }
+            }
         }
         self.fail_torrent_io(id, fault, &error.to_string(), now);
     }

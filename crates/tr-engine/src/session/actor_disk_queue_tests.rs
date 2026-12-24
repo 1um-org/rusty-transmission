@@ -214,12 +214,15 @@ async fn lost_wire_reply_releases_fence_and_faults_write() -> TestResult {
         .torrent
         .completed_blocks
         .set(0, true);
+    // Unwinding simulates a dropped reply in tests. A release panic aborts the process.
     let rx = actor.work.disk.try_submit(DiskJobKind::DurableWrite, || {
         std::panic::resume_unwind(Box::new("injected worker failure"))
     })?;
     assert!(actor.work.disk.wait_next().await);
-    let pending = vec![(id, vec![(0, bytes::Bytes::from_static(b"x"))])];
-    actor.finish_wire_disk(WireDiskDone::receive(rx, pending, 0).await);
+    let pending = vec![(id, vec![(0, bytes::Bytes::from_static(b"x"))], Vec::new())];
+    actor.finish_wire_disk(
+        WireDiskDone::receive(Ok(rx), std::sync::mpsc::channel().1, pending, 0).await,
+    );
     actor.sync_disk_stats();
     assert!(!actor.work.torrent_jobs.contains(&id));
     assert_eq!(actor.work.wire_disk_active, 0);
@@ -234,5 +237,57 @@ async fn lost_wire_reply_releases_fence_and_faults_write() -> TestResult {
         .ok_or("torrent")?;
     assert!(entry.flags.local_error.is_some());
     assert!(!entry.torrent.completed_blocks.test(0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn wire_preparation_failure_invalidates_unchecked_piece() -> TestResult {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(100), "wire-prep")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    let entries = &mut actor.inbox.state.torrents.torrents;
+    let t = &mut entries.get_mut(&id).ok_or("torrent")?.torrent;
+    t.completed_blocks.set(0, true);
+    t.file_pieces = None;
+    actor.stage_pieces(id, vec![0])?;
+    actor.flush_wire_disk_if_needed(true);
+    let entry = actor
+        .inbox
+        .state
+        .torrents
+        .torrents
+        .get(&id)
+        .ok_or("torrent")?;
+    assert!(entry.flags.local_error.is_some());
+    assert!(!entry.torrent.completed_blocks.test(0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn wire_failure_clears_pending_checks_except_verified() -> TestResult {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(100), "wire-pending")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").to_string_lossy().into())?;
+    for verified in [true, false] {
+        let entries = &mut actor.inbox.state.torrents.torrents;
+        let t = &mut entries.get_mut(&id).ok_or("torrent")?.torrent;
+        t.completed_blocks.set(0, true);
+        t.checked_pieces.set(0, verified);
+        actor.work.pending_pieces.insert(id, vec![0]);
+        let err = std::io::Error::other("write failed").into();
+        actor.fail_wire_disk(
+            id,
+            vec![(0, bytes::Bytes::from_static(b"x"))],
+            Vec::new(),
+            crate::session::io_faults::IoFault::Write,
+            &err,
+        );
+        let entry = actor
+            .inbox
+            .state
+            .torrents
+            .torrents
+            .get(&id)
+            .ok_or("torrent")?;
+        assert_eq!(entry.torrent.completed_blocks.test(0), verified);
+    }
     Ok(())
 }
