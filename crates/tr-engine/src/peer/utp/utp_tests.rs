@@ -105,8 +105,7 @@ fn reorder_sack_and_receive_window_follow_delivered_chunks() {
     assert!(!rx.read_drained(0));
 }
 
-#[test]
-fn selective_ack_marks_loss_after_three_later_segments() -> TestResult {
+fn outstanding_packets() -> SendQueue {
     let mut tx = SendQueue::new(10);
     for seq in 10..=14 {
         let payload = Bytes::from_static(b"x");
@@ -121,6 +120,42 @@ fn selective_ack_marks_loss_after_three_later_segments() -> TestResult {
             fast_resend: false,
         });
     }
+    tx
+}
+
+#[test]
+fn only_third_duplicate_state_triggers_fast_resend() -> TestResult {
+    let mut tx = outstanding_packets();
+    let packet = |kind, seq| Packet {
+        header: header(kind, 0, seq, 9),
+        sack: &[],
+        payload: &[],
+    };
+    for seq in 1..=3 {
+        tx.acknowledge(packet(PacketKind::Data, seq), 10)
+            .ok_or("data")?;
+        assert!(!tx.sent.iter().any(|pkt| pkt.fast_resend));
+    }
+    for count in 1..=3 {
+        tx.acknowledge(packet(PacketKind::State, 4), 10)
+            .ok_or("state")?;
+        assert_eq!(
+            tx.sent.front().ok_or("first packet")?.fast_resend,
+            count == 3
+        );
+    }
+    let first = tx.sent.front_mut().ok_or("first packet")?;
+    first.tries = 1;
+    first.fast_resend = false;
+    tx.acknowledge(packet(PacketKind::Data, 4), 10)
+        .ok_or("data")?;
+    assert!(!tx.sent.iter().any(|pkt| pkt.fast_resend));
+    Ok(())
+}
+
+#[test]
+fn selective_ack_marks_loss_after_three_later_segments() -> TestResult {
+    let mut tx = outstanding_packets();
     let ack = Packet {
         header: header(PacketKind::State, 0, 0, 9),
         sack: &[0b0000_0111, 0, 0, 0, 1],

@@ -95,11 +95,13 @@ impl SendQueue {
         if advance >= outstanding {
             return None;
         }
-        self.duplicates = if advance == 0 {
-            self.duplicates.saturating_add(1)
-        } else {
-            0
-        };
+        let duplicate_state = advance == 0 && packet.header.kind == PacketKind::State;
+        if advance != 0 {
+            self.duplicates = 0;
+        } else if duplicate_state {
+            self.duplicates = self.duplicates.saturating_add(1);
+        }
+        let third_duplicate = duplicate_state && self.duplicates == 3;
         self.last_ack = ack;
         let mut result = Acknowledgment::default();
         let mut selective = Vec::new();
@@ -127,7 +129,7 @@ impl SendQueue {
         for sent in self.sent.iter_mut().filter(|sent| sent.tries == 0) {
             let distance = sent.seq.wrapping_sub(ack);
             let lost = selective.iter().filter(|&&a| a > distance).take(3).count() == 3;
-            if lost || (marked == 0 && self.duplicates == 3) {
+            if lost || (marked == 0 && third_duplicate) {
                 sent.fast_resend = true;
                 marked += 1;
                 if marked == MAX_FAST_RESENDS {
