@@ -28,6 +28,10 @@ impl<L> LayoutCache<L> {
         self.entries.get(&(torrent_id, layout_gen))
     }
 
+    pub fn take(&mut self, torrent_id: u64, layout_gen: u64) -> Option<L> {
+        self.entries.remove(&(torrent_id, layout_gen))
+    }
+
     /// Stores a layout, dropping any older generation for the same torrent and capping total size.
     pub fn insert(&mut self, torrent_id: u64, layout_gen: u64, layout: L) {
         self.entries

@@ -11,6 +11,7 @@ use super::relocate_fs::{
     MoveCtx, RelocateError, RelocateOutcome, RelocateRequest, is_errno, open_parent,
     prune_empty_dirs, settle_backup, split_rel_path, stash_existing,
 };
+use super::relocate_guard::SourceGuard;
 use super::relocate_journal::{Renamed, rollback_renames, sync_dst_parents};
 use crate::error::EngineError;
 
@@ -20,7 +21,11 @@ pub(super) fn relocate_same_fs(
 ) -> Result<RelocateOutcome, RelocateError> {
     let mut moved = 0usize;
     let mut renamed: Vec<Renamed<'_>> = Vec::new();
+    let guard = SourceGuard::new(ctx, req.files)?;
     for (idx, rel) in req.files.iter().enumerate() {
+        if guard.was_missing(idx) {
+            continue;
+        }
         let (src_parent, dst_parent, leaf) = match ctx.prepare_pair(rel) {
             Ok(Some((src_parent, dst_parent, leaf, _))) => (src_parent, dst_parent, leaf),
             Ok(None) => continue,
@@ -29,6 +34,10 @@ pub(super) fn relocate_same_fs(
                 return Err(err);
             }
         };
+        if let Err(err) = guard.check(ctx, rel, (&dst_parent, leaf)) {
+            rollback_renames(ctx, renamed);
+            return Err(err);
+        }
         let backup = match stash_existing(&dst_parent, leaf) {
             Ok(backup) => backup,
             Err(err) => {

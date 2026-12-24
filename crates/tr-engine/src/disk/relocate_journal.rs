@@ -17,6 +17,7 @@ use super::relocate_fs::{
     MoveCtx, RelocateError, is_errno, open_parent, prune_empty_dirs, settle_backup, split_rel_path,
     stat_regular,
 };
+use super::relocate_guard::is_leftover;
 use super::{MoveFileEntry, MoveJournal, MovePhase};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -47,7 +48,10 @@ pub fn recover_journal(
     if journal.phase == MovePhase::UnlinkingSource
         && verify_destinations(&ctx, &journal.files).is_ok()
     {
-        roll_forward(&ctx, journal)?;
+        let written = config_dir.stat_entry(journal.file_name(), false).ok();
+        roll_forward(&ctx, journal, |dir, leaf, entry| {
+            is_leftover(&ctx, written.as_ref(), dir, leaf, entry)
+        })?;
         Ok(JournalRecovery::RolledForward {
             files: journal.files.len(),
         })
@@ -173,13 +177,19 @@ pub(super) fn verify_destinations(
     Ok(())
 }
 
-/// Finishes a verified move: unlinks the sources, then the journal.
-pub(super) fn roll_forward(ctx: &MoveCtx<'_>, journal: &MoveJournal) -> Result<(), RelocateError> {
+/// Finishes a verified move: unlinks the sources `may_remove` accepts, then the journal.
+pub(super) fn roll_forward(
+    ctx: &MoveCtx<'_>,
+    journal: &MoveJournal,
+    may_remove: impl Fn(&ConfinedDir, &OsStr, &MoveFileEntry) -> bool,
+) -> Result<(), RelocateError> {
     let sources: Vec<PathBuf> = journal.files.iter().map(|f| f.source.clone()).collect();
-    for rel in &sources {
+    for entry in &journal.files {
+        let rel = &entry.source;
         let (parents, leaf) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
         if let Some(parent) =
             open_parent(ctx.src_dir, &parents, ctx.profile, false).map_err(|e| ctx.err(rel, e))?
+            && may_remove(&parent, leaf, entry)
         {
             optional(parent.unlink(leaf)).map_err(|e| ctx.err(rel, e))?;
         }

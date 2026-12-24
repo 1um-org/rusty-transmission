@@ -1,6 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 //! Confined same-filesystem rename and journaled cross-filesystem relocation.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
@@ -9,11 +10,12 @@ use nix::errno::Errno;
 use nix::fcntl::OFlag;
 
 use super::cache::{BlockCache, BlockPool, BlockStorage};
-use super::confined_fs::FileOpenOptions;
+use super::confined_fs::{FileIdentity, FileOpenOptions, io_error, optional};
 use super::relocate_fs::{
     MoveCtx, is_errno, open_parent, prune_empty_dirs, reloc_err, reloc_names, settle_backup,
     split_rel_path, stash_existing,
 };
+use super::relocate_guard::SourceGuard;
 use super::relocate_journal::{
     roll_forward, settle_journal, sync_dst_parents, verify_destinations, write_journal,
 };
@@ -59,8 +61,10 @@ pub fn relocate_cross_fs(req: &RelocateRequest<'_>) -> Result<RelocateOutcome, R
         return Ok(RelocateOutcome::SameParent);
     }
     let mut entries = Vec::new();
+    let guard = SourceGuard::new(&ctx, req.files)?;
     for rel in req.files {
-        if let Some((_, _, _, expected_len)) = ctx.prepare_pair(rel)? {
+        if let Some((_, dst_parent, leaf, expected_len)) = ctx.prepare_pair(rel)? {
+            guard.check(&ctx, rel, (&dst_parent, leaf))?;
             entries.push(MoveFileEntry {
                 source: rel.clone(),
                 destination: rel.clone(),
@@ -103,7 +107,7 @@ fn run_cross_fs(
         }
         return Err(err);
     }
-    if let Err(err) = roll_forward(ctx, &journal) {
+    if let Err(err) = roll_forward(ctx, &journal, |_, _, _| true) {
         // Data is already complete and verified at the destination; a failed source unlink
         // leaves a leftover copy (and the journal, for boot recovery) but must not fail the move.
         log::warn!("Relocated files verified; source cleanup failed: {err}");
@@ -188,8 +192,15 @@ impl Placement {
     /// Renames every stage into place, stashing whatever each one replaces.
     fn commit(&mut self, ctx: &MoveCtx<'_>) -> Result<(), RelocateError> {
         let mut pending = std::mem::take(&mut self.staged).into_iter();
+        let mut placed = HashSet::new();
         while let Some((rel, stage)) = pending.next() {
             let res = with_dst_parent(ctx, &rel, |dir, leaf| {
+                // Two names can reach one file through a symlinked or case-insensitive folder.
+                let existing = optional(dir.stat_entry(leaf, false))?;
+                if existing.is_some_and(|st| placed.contains(&FileIdentity::from(&st))) {
+                    return Err(io_error(Errno::EEXIST));
+                }
+                placed.insert(FileIdentity::from(&dir.stat_entry(&stage, false)?));
                 let backup = stash_existing(dir, leaf)?;
                 match dir.rename_to(&stage, dir, leaf) {
                     Ok(()) => Ok(backup),

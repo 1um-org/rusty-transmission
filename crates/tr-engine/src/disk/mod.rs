@@ -15,6 +15,7 @@ mod pool;
 pub mod prealloc;
 pub mod relocate;
 mod relocate_fs;
+mod relocate_guard;
 mod relocate_journal;
 mod relocate_same_fs;
 

@@ -23,7 +23,7 @@ mod tests;
 #[derive(Debug)]
 pub struct ConfinedDir(OwnedFd);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileIdentity {
     pub dev: nix::libc::dev_t,
     pub ino: nix::libc::ino_t,
