@@ -53,8 +53,9 @@ pub struct Packet<'a> {
     pub payload: &'a [u8],
 }
 
-impl<'a> Packet<'a> {
-    pub fn decode(bytes: &'a [u8]) -> Result<Self, CodecError> {
+impl Header {
+    /// Decodes the fixed header; also returns the first extension type and the bytes after it.
+    pub fn decode(bytes: &[u8]) -> Result<(Self, u8, &[u8]), CodecError> {
         let [
             version_type,
             ext,
@@ -84,7 +85,7 @@ impl<'a> Packet<'a> {
         if version_type & 15 != 1 {
             return Err(invalid("unsupported uTP version"));
         }
-        let header = Header {
+        let header = Self {
             kind: PacketKind::try_from(version_type >> 4)?,
             connection_id: u16::from_be_bytes([*ci0, *ci1]),
             timestamp: u32::from_be_bytes([*ts0, *ts1, *ts2, *ts3]),
@@ -93,7 +94,13 @@ impl<'a> Packet<'a> {
             seq: u16::from_be_bytes([*s0, *s1]),
             ack: u16::from_be_bytes([*a0, *a1]),
         };
-        let mut extension = *ext;
+        Ok((header, *ext, body))
+    }
+}
+
+impl<'a> Packet<'a> {
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, CodecError> {
+        let (header, mut extension, body) = Header::decode(bytes)?;
         let mut payload = body;
         let mut sack = &[][..];
         while extension != 0 {

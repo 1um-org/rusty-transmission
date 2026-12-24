@@ -4,20 +4,9 @@ use std::net::{IpAddr, SocketAddr};
 
 use super::Mux;
 use crate::peer::utp::conn::{Connection, Outcome};
-use crate::peer::utp::pkt::{Packet, PacketKind};
+use crate::peer::utp::pkt::{Header, Packet, PacketKind};
 use crate::peer::utp::{UtpConnectionId, UtpEvent, UtpMux};
 use bytes::Bytes;
-
-pub(super) fn handle_packet(mux: &mut Mux, source: SocketAddr, bytes: &[u8], now: u64) -> bool {
-    if !mux.valid(source) {
-        return false;
-    }
-    let Ok(packet) = Packet::decode(bytes) else {
-        return false;
-    };
-    let backing = (!packet.payload.is_empty()).then(|| Bytes::copy_from_slice(bytes));
-    handle_decoded(mux, source, packet, backing, now)
-}
 
 pub(super) fn handle_packet_bytes(
     mux: &mut Mux,
@@ -25,49 +14,49 @@ pub(super) fn handle_packet_bytes(
     bytes: Bytes,
     now: u64,
 ) -> bool {
-    let Ok(packet) = Packet::decode(&bytes) else {
-        return false;
-    };
-    handle_decoded(mux, source, packet, Some(bytes.clone()), now)
-}
-
-fn handle_decoded(
-    mux: &mut Mux,
-    source: SocketAddr,
-    packet: Packet<'_>,
-    bytes: Option<Bytes>,
-    now: u64,
-) -> bool {
     if !mux.valid(source) {
         return false;
     }
-    mux.now = mux.now.max(now);
-    let cid = packet.header.connection_id;
+    // A bad extension chain still names a connection, which is then closed.
+    let (header, packet) = match Packet::decode(&bytes) {
+        Ok(packet) => (packet.header, Some(packet)),
+        Err(_) => match Header::decode(&bytes) {
+            Ok((header, ..)) => (header, None),
+            Err(_) => return false,
+        },
+    };
+    let cid = header.connection_id;
     if let Some(&id) = mux.routes.get(&(source, cid)) {
         let accepts = mux
             .connections
             .get(&id)
-            .is_some_and(|slot| match packet.header.kind {
+            .is_some_and(|slot| match header.kind {
                 PacketKind::Reset => true,
                 PacketKind::Syn => slot.incoming && slot.connection.send_cid == cid,
                 _ => slot.connection.recv_cid == cid,
             });
         if accepts {
-            let outcome = mux.apply(id, |conn, udp, tel, now, room| {
-                let outcome = if let Some(bytes) = bytes {
-                    conn.on_packet_bytes(bytes, tel, now, room)
-                } else {
-                    conn.on_packet(packet, tel, now, room)
-                };
-                if outcome == Outcome::Active {
-                    conn.pump(udp, tel, now, room);
-                }
-                outcome
-            });
+            mux.now = mux.now.max(now);
+            let outcome = if let Some(packet) = packet {
+                mux.apply(id, |conn, udp, tel, now, room| {
+                    let outcome = conn.on_packet(packet, &bytes, tel, now, room);
+                    if outcome == Outcome::Active {
+                        conn.pump(udp, tel, now, room);
+                    }
+                    outcome
+                })
+            } else {
+                mux.telemetry.malformed_closes = mux.telemetry.malformed_closes.saturating_add(1);
+                Some(Outcome::Closed)
+            };
             mux.report(id, outcome.unwrap_or(Outcome::Closed));
             return true;
         }
     }
+    let Some(packet) = packet else {
+        return false;
+    };
+    mux.now = mux.now.max(now);
     match packet.header.kind {
         PacketKind::Syn
             if mux.enabled && mux.routes_free(source, cid) && mux.half_open_free(source) =>

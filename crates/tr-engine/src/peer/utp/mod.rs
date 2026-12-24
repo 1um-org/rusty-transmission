@@ -25,7 +25,7 @@ pub struct UtpTelemetry {
     pub sack: u64,
     pub burst_cap_hits: u64,
     pub rx_drops: u64,
-    /// Connections closed by a remote RST.
+    /// Routed connections closed for a bad extension chain.
     pub malformed_closes: u64,
     pub inflight_bytes_now: u64,
     pub inflight_bytes_peak: u64,

@@ -27,7 +27,7 @@ impl Connection {
         }
     }
 
-    /// Send queued data immediately, bounded by cwnd, remote window and a per-call burst.
+    /// Fast-resends first, so loss shrinks cwnd, then sends queued data. RTO is left to `tick`.
     pub(in crate::peer::utp) fn pump(
         &mut self,
         udp: &UdpTx,
@@ -35,6 +35,8 @@ impl Connection {
         now: u64,
         room: usize,
     ) {
+        // No packet reaches this age, so only fast resends run and none can time out.
+        self.retransmit(udp, tel, now, room, u64::MAX);
         self.burst(udp, tel, now, room);
     }
 
@@ -74,7 +76,8 @@ impl Connection {
             _ => {}
         }
         self.mtu.tick(now);
-        if self.retransmit(udp, tel, now, room) == Outcome::TimedOut {
+        let rto = self.congestion.rto();
+        if self.retransmit(udp, tel, now, room, rto) == Outcome::TimedOut {
             return Outcome::TimedOut;
         }
         self.burst(udp, tel, now, room);
@@ -162,8 +165,8 @@ impl Connection {
         tel: &mut UtpTelemetry,
         now: u64,
         room: usize,
+        rto: u64,
     ) -> Outcome {
-        let rto = self.congestion.rto();
         let mut timed_out = false;
         for _ in 0..MAX_SEND_PER_TICK {
             let position = self

@@ -92,6 +92,7 @@ impl ReceiveQueue {
         self.pending.len()
     }
 
+    #[cfg(test)]
     pub fn insert(&mut self, seq: u16, payload: &[u8], fin: bool, global_room: usize) -> Insert {
         self.insert_bytes(seq, Bytes::copy_from_slice(payload), fin, global_room)
     }

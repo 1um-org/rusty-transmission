@@ -8,44 +8,14 @@ use crate::peer::utp::pkt::{HEADER_LEN, Packet, PacketKind, timestamp};
 use crate::peer::utp::reorder::{Insert, ReceiveQueue};
 
 impl Connection {
+    /// Handles one decoded packet; `bytes` is the datagram `packet` borrows from.
     pub fn on_packet(
         &mut self,
         packet: Packet<'_>,
+        bytes: &Bytes,
         tel: &mut UtpTelemetry,
         now: u64,
         room: usize,
-    ) -> Outcome {
-        self.on_packet_inner(packet, tel, now, room, None)
-    }
-
-    pub fn on_packet_bytes(
-        &mut self,
-        bytes: Bytes,
-        tel: &mut UtpTelemetry,
-        now: u64,
-        room: usize,
-    ) -> Outcome {
-        let Ok(packet) = Packet::decode(&bytes) else {
-            tel.malformed_closes = tel.malformed_closes.saturating_add(1);
-            return Outcome::Closed;
-        };
-        let payload = if packet.payload.len() >= 64
-            && bytes.len().saturating_sub(packet.payload.len()) <= 128
-        {
-            bytes.slice_ref(packet.payload)
-        } else {
-            Bytes::copy_from_slice(packet.payload)
-        };
-        self.on_packet_inner(packet, tel, now, room, Some(payload))
-    }
-
-    fn on_packet_inner(
-        &mut self,
-        packet: Packet<'_>,
-        tel: &mut UtpTelemetry,
-        now: u64,
-        room: usize,
-        payload: Option<Bytes>,
     ) -> Outcome {
         let header = packet.header;
         self.reply_delay = timestamp(now).wrapping_sub(header.timestamp);
@@ -123,13 +93,17 @@ impl Connection {
         if matches!(header.kind, PacketKind::Data | PacketKind::Fin) {
             let wanted = !closing && !packet.payload.is_empty();
             let fin = header.kind == PacketKind::Fin;
-            let inserted = if let Some(payload) = payload {
-                let payload = if closing { Bytes::new() } else { payload };
-                self.rx.insert_bytes(header.seq, payload, fin, room)
+            // Share the datagram unless that would pin much more memory than the payload.
+            let payload = if closing {
+                Bytes::new()
+            } else if packet.payload.len() >= 64
+                && bytes.len().saturating_sub(packet.payload.len()) <= 128
+            {
+                bytes.slice_ref(packet.payload)
             } else {
-                let slice: &[u8] = if closing { &[] } else { packet.payload };
-                self.rx.insert(header.seq, slice, fin, room)
+                Bytes::copy_from_slice(packet.payload)
             };
+            let inserted = self.rx.insert_bytes(header.seq, payload, fin, room);
             let dropped = wanted && inserted == Insert::Dropped;
             tel.rx_drops = tel.rx_drops.saturating_add(u64::from(dropped));
             self.ack_pending = true;

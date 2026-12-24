@@ -218,3 +218,54 @@ pub(crate) fn expired_probe() -> Result<Mux, Box<dyn std::error::Error>> {
     mux.tick(20_000);
     Ok(mux)
 }
+
+#[test]
+fn sack_resends_before_new_data_without_a_tick() -> TestResult {
+    use crate::peer::utp::{UtpCommand, UtpStreamCmd};
+    use bytes::Bytes;
+
+    let (tx, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(tx, FamilyPolicy::V4Only, RngMode::Seeded(11));
+    let conn_id = mux.connect(B, 0)?;
+    let syn = Packet::decode(&output.try_recv()?.payload)?.header;
+    let mut ack = header(PacketKind::State, syn.connection_id, 10, syn.seq);
+    ack.window = 1 << 20;
+    assert!(mux.handle_packet(B, &frame(ack, &[])?, 1));
+    // Five small segments leave at once; the big write fills the window and stays queued.
+    for len in [50, 50, 50, 50, 50, 4000] {
+        let command = UtpStreamCmd::Write(Bytes::from(vec![7; len]));
+        assert!(
+            mux.handle_command(UtpCommand { conn_id, command }, 2)
+                .is_ok()
+        );
+    }
+    while output.try_recv().is_ok() {}
+    // The first two segments are lost, the next three arrive.
+    let header = header(PacketKind::State, syn.connection_id, 10, syn.seq);
+    let sack = Packet {
+        header: crate::peer::utp::pkt::Header {
+            window: 1 << 20,
+            ..header
+        },
+        sack: &[0b1110, 0, 0, 0],
+        payload: &[],
+    };
+    let sack = sack.encode(1402)?;
+    assert!(mux.handle_packet(B, &sack, 3));
+    let mut sent = Vec::new();
+    while let Ok(packet) = output.try_recv() {
+        sent.push(Packet::decode(&packet.payload)?.header.seq);
+    }
+    let lost = [syn.seq.wrapping_add(1), syn.seq.wrapping_add(2)];
+    assert_eq!(sent.get(..2), Some(lost.as_slice()));
+    let telemetry = mux.take_telemetry();
+    assert_eq!((telemetry.fast_resend, telemetry.rto), (2, 0));
+    // A halved window has no room left for new data; an un-halved or unsent one would differ.
+    assert_eq!(sent.len(), 2);
+    // Repeats of the same SACK must not resend the next, still unreported, segment.
+    for now in [4, 5] {
+        assert!(mux.handle_packet(B, &sack, now));
+        assert!(output.try_recv().is_err());
+    }
+    Ok(())
+}

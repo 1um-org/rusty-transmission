@@ -130,7 +130,8 @@ impl SendQueue {
         for sent in self.sent.iter_mut().filter(|sent| sent.tries == 0) {
             let distance = sent.seq.wrapping_sub(ack);
             let lost = selective.iter().filter(|&&a| a > distance).take(3).count() == 3;
-            if lost || (marked == 0 && third_duplicate) {
+            // Duplicate ACKs only speak for the first unacked packet, even once it was resent.
+            if lost || (third_duplicate && distance == 1) {
                 sent.fast_resend = true;
                 marked += 1;
                 if marked == MAX_FAST_RESENDS {

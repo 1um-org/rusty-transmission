@@ -246,3 +246,41 @@ fn inbound_datagrams_can_exceed_local_outbound_mtu() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn bad_extension_closes_only_the_routed_connection() -> TestResult {
+    use crate::net::{FamilyPolicy, udp_mux::UdpTx};
+    use crate::peer::utp::{Mux, UtpEvent, UtpMux, UtpTelemetry};
+    use crate::seams::RngMode;
+
+    let (udp, mut output) = UdpTx::channel();
+    let (mut mux, _commands) = Mux::new(udp, FamilyPolicy::V4Only, RngMode::Seeded(9));
+    let id = mux.connect(B, 0)?;
+    let syn = Packet::decode(&output.try_recv()?.payload)?.header;
+    let cid = syn.connection_id;
+    let syn_ack = header(PacketKind::State, cid, 10, syn.seq);
+    assert!(mux.handle_packet(B, &frame(syn_ack, &[])?, 1));
+    let _ = mux.drain_events();
+    // Announces EXT_SACK with no extension header behind it.
+    let bad = |version_type: u8, cid: u16| -> Result<Vec<u8>, tr_codec::CodecError> {
+        let mut bytes = frame(header(PacketKind::State, cid, 0, 0), &[])?;
+        if let Some([first, extension, ..]) = bytes.get_mut(..) {
+            (*first, *extension) = (version_type, 1);
+        }
+        Ok(bytes)
+    };
+    // Unrouted cid, our send cid, another version, unknown type.
+    for (version_type, to) in [(0x21, cid + 9), (0x21, cid + 1), (0x22, cid), (0x71, cid)] {
+        assert!(!mux.handle_packet(B, &bad(version_type, to)?, 2));
+    }
+    assert_eq!(mux.connection_count(), 1);
+    assert!(mux.take_telemetry() == UtpTelemetry::default());
+    assert!(mux.handle_packet(B, &bad(0x21, cid)?, 3));
+    assert!(matches!(mux.drain_events().as_slice(), [UtpEvent::Closed(got)] if *got == id));
+    assert_eq!(mux.take_telemetry().malformed_closes, 1);
+    assert_eq!(mux.connection_count(), 0);
+    // A SYN reusing the cid pair is accepted only once both routes are gone.
+    assert!(mux.handle_packet(B, &frame(header(PacketKind::Syn, cid, 1, 0), &[])?, 4));
+    assert_eq!(mux.connection_count(), 1);
+    Ok(())
+}

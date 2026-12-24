@@ -119,7 +119,7 @@ impl Mux {
     }
 
     pub fn handle_packet(&mut self, source: SocketAddr, bytes: &[u8], now: u64) -> bool {
-        mux_trait::handle_packet(self, source, bytes, now)
+        self.handle_packet_bytes(source, Bytes::copy_from_slice(bytes), now)
     }
 
     pub fn handle_packet_bytes(&mut self, source: SocketAddr, bytes: Bytes, now: u64) -> bool {
