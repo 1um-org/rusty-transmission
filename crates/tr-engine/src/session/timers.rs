@@ -88,8 +88,9 @@ impl SessionTimers {
         self.origin
     }
 
-    pub fn set_origin(&mut self, origin: Instant) {
-        self.origin = origin;
+    /// Keeps the clock origin and the next save of the timers a rebind replaces.
+    pub fn continue_from(&mut self, old: &Self) {
+        (self.origin, self.save) = (old.origin, old.save);
     }
 
     /// Advance all due timers once, even when the reactor has missed several intervals.
@@ -238,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn set_origin_shifts_utp_millis() {
+    fn continue_from_keeps_origin_and_pending_save() {
         use crate::net::{FamilyPolicy::V4Only, udp_mux::UdpTx};
         use std::time::Duration;
         let (mut mux, _cmd) = super::Mux::new(UdpTx::channel().0, V4Only, RngMode::Seeded(1));
@@ -250,10 +251,14 @@ mod tests {
             timers.save_soon(t0);
             timers.save_soon(t0 + Duration::from_secs(9));
             assert_eq!(timers.save, t0 + Duration::from_secs(1));
-            let shifted = t0 + Duration::from_secs(2);
-            timers.set_origin(shifted);
-            assert_eq!(timers.origin(), shifted);
-            assert_eq!(timers.utp_millis(shifted + Duration::from_millis(250)), 250);
+            let later = t0 + Duration::from_secs(2);
+            let next = super::SessionTimers::new(later, &mut mux);
+            assert!(next.is_ok());
+            if let Ok(mut next) = next {
+                next.continue_from(&timers);
+                assert_eq!((next.origin(), next.save), (t0, timers.save));
+                assert_eq!(next.utp_millis(later), 2_000);
+            }
         }
     }
 }

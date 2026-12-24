@@ -68,16 +68,12 @@ fn stat_rel(
 /// reached through a source folder that now links to the destination.
 pub(super) struct Leftovers {
     journal: Option<FileStat>,
-    moved: Option<HashSet<FileIdentity>>,
+    moved: HashSet<FileIdentity>,
 }
 
 impl Leftovers {
-    pub fn new(ctx: &MoveCtx<'_>, journal: Option<FileStat>, files: &[MoveFileEntry]) -> Self {
-        let moved = files.iter().map(|entry| {
-            let stat = stat_rel(ctx, ctx.dst_dir, &entry.destination).ok()??;
-            Some(FileIdentity::from(&stat))
-        });
-        let moved = moved.collect();
+    /// `moved` holds the files `verify_destinations` accepted, behind any links.
+    pub fn new(journal: Option<FileStat>, moved: HashSet<FileIdentity>) -> Self {
         Self { journal, moved }
     }
 
@@ -87,9 +83,8 @@ impl Leftovers {
             Ok(Some(stat)) => Some(stat),
             Err(_) => None,
         };
-        let known = self.journal.as_ref().zip(self.moved.as_ref());
-        let leftover = stat.zip(known).is_some_and(|(st, (journal, moved))| {
-            !moved.contains(&FileIdentity::from(&st))
+        let leftover = stat.zip(self.journal).is_some_and(|(st, journal)| {
+            !self.moved.contains(&FileIdentity::from(&st))
                 && SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFREG
                 && u64::try_from(st.st_size) == Ok(entry.expected_len)
                 && (st.st_ctime, st.st_ctime_nsec) < (journal.st_mtime, journal.st_mtime_nsec)

@@ -211,6 +211,14 @@ fn recovery_keeps_new_files_at_reused_source_names() -> TestResult {
     let temp = Temp::new()?;
     recover_with(&temp, |a| symlink("../dst/a", a))?;
     assert!(temp.0.join("src/a").is_symlink());
+    // The destination now links back to the source, which holds the only copy.
+    let temp = Temp::new()?;
+    fs::write(temp.0.join("src/a"), b"moved")?;
+    recover_with(&temp, |a| {
+        let dst = temp.0.join("dst/a");
+        fs::remove_file(&dst).and_then(|()| symlink(a, dst))
+    })?;
+    assert_eq!(fs::read(temp.0.join("src/a"))?, b"moved");
     for target in ["d", "e"] {
         let temp = Temp::new()?;
         recover_linked(&temp, target)?;

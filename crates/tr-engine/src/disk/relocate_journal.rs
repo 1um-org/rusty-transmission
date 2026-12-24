@@ -1,6 +1,6 @@
 //! Durable `<hash>.move.pending` journal serialization, verification, and recovery.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ use tr_codec::json::Value;
 use tr_codec::json::state_files::{encode_pretty, parse_object};
 use tr_codec::{CodecError, InfoHash};
 
-use super::confined_fs::{ConfinedDir, FileOpenOptions, optional};
+use super::confined_fs::{ConfinedDir, FileIdentity, FileOpenOptions, optional};
 use super::lock::write_state_atomic;
 use super::relocate_fs::{
     MoveCtx, RelocateError, is_errno, open_parent, prune_empty_dirs, settle_backup, split_rel_path,
@@ -46,10 +46,10 @@ pub fn recover_journal(
         profile,
     };
     if journal.phase == MovePhase::UnlinkingSource
-        && verify_destinations(&ctx, &journal.files).is_ok()
+        && let Ok(moved) = verify_destinations(&ctx, &journal.files)
     {
         let written = config_dir.stat_entry(journal.file_name(), false).ok();
-        let leftovers = Leftovers::new(&ctx, written, &journal.files);
+        let leftovers = Leftovers::new(written, moved);
         roll_forward(&ctx, journal, |dir, leaf, entry| {
             leftovers.contains(dir, leaf, entry)
         })?;
@@ -158,24 +158,27 @@ fn check_journal_size(len: u64) -> Result<(), EngineError> {
     })
 }
 
+/// Checks that every moved file is at its destination, and returns their identities.
 pub(super) fn verify_destinations(
     ctx: &MoveCtx<'_>,
     files: &[MoveFileEntry],
-) -> Result<(), RelocateError> {
+) -> Result<HashSet<FileIdentity>, RelocateError> {
+    let mut moved = HashSet::with_capacity(files.len());
     for entry in files {
         let rel = &entry.destination;
         let (parents, leaf) = split_rel_path(rel).map_err(|e| ctx.err(rel, e))?;
         let parent = open_parent(ctx.dst_dir, &parents, ctx.profile, false)
             .map_err(|e| ctx.err(rel, e))?
             .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
-        let (_, len) = stat_regular(&parent, leaf, rel, ctx.profile)
+        let (id, len) = stat_regular(&parent, leaf, rel, ctx.profile)
             .map_err(|e| ctx.err(rel, e))?
             .ok_or_else(|| ctx.errno(rel, Errno::ENOENT))?;
         if len != entry.expected_len {
             return Err(ctx.errno(rel, Errno::EIO));
         }
+        moved.insert(id);
     }
-    Ok(())
+    Ok(moved)
 }
 
 /// Finishes a verified move: unlinks the sources `may_remove` accepts, then the journal.

@@ -192,7 +192,7 @@ impl SessionActor {
         let net = &mut self.network;
         (net.peer_id, net.tracker_key, net.layout_epoch) =
             (old.peer_id, old.tracker_key, old.layout_epoch);
-        net.timers.set_origin(old.timers.origin());
+        net.timers.continue_from(&old.timers);
         if net.discovery.policy.binds() == old.discovery.policy.binds() {
             swap(&mut net.discovery.ip_cache, &mut old.discovery.ip_cache);
         }

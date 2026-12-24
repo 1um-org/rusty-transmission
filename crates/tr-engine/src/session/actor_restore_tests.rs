@@ -190,6 +190,10 @@ async fn move_finished_during_a_save_retries_each_second_until_it_ends() -> Res 
         let started = !saving && pending == 0;
         assert_eq!(actor.work.saving, saving || started);
         assert_eq!(actor.work.pending > pending, started);
+        // Capacity that frees up at once is used at the next retry, not before.
+        (actor.work.saving, actor.work.pending) = (started, 0);
+        actor.on_timer()?;
+        assert_eq!((actor.work.saving, actor.work.pending), (started, 0));
     }
     Ok(())
 }
