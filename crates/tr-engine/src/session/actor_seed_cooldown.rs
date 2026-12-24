@@ -8,7 +8,7 @@ use log::{Level, Log, Metadata, Record};
 use tr_codec::InfoHash;
 
 use crate::peer::{PeerAddr, TransportKind};
-use crate::session::actor::SessionActor;
+use crate::session::actor::{SessionActor, accepts_wire};
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 use crate::torrent::state::is_complete;
@@ -95,7 +95,6 @@ impl SessionActor {
                 self.network.manager.clear_seed_cooldowns(id);
             }
         }
-        let torrents = &self.inbox.state.torrents.torrents;
         let done = |id| torrents.get(&id).is_some_and(|e| is_complete(&e.torrent));
         for peer in self.network.book.seed_to_seed_peers(done) {
             let info = self.network.book.get(peer).map(|a| {
@@ -166,21 +165,26 @@ impl SessionActor {
     }
 
     pub(super) fn next_dial_candidates(&mut self, now: i64) -> Vec<(TorrentId, PeerAddr)> {
+        let mono_secs = (self.now_utp() / 1000) as i64;
         let st = &self.inbox.state;
-        let (torrents, hs, dial) = (
+        let (torrents, hs, dial, strikes) = (
             &st.torrents.torrents,
             &self.network.handshakes,
             &self.network.dial,
+            &self.network.strikes,
         );
+        // Selection stamps an attempt, so anything that cannot be dialed is excluded here.
         let pick = self.network.manager.next_dial_candidates_excluding(
             now,
             8,
             5,
             &st.blocklist,
             |id, addr| {
-                torrents.get(&id).is_some_and(|e| {
+                torrents.get(&id).is_none_or(|e| {
                     let key = (e.torrent.info_hash, addr);
-                    hs.has_outbound(&key)
+                    !accepts_wire(e)
+                        || strikes.is_banned(addr.ip(), mono_secs)
+                        || hs.has_outbound(&key)
                         || dial.in_flight_proxy.contains(&key)
                         || dial
                             .waiting
@@ -189,16 +193,7 @@ impl SessionActor {
                 })
             },
         );
-        let unix = (self.now_utp() / 1000) as i64;
-        pick.into_iter()
-            .filter(|(_, peer, _)| {
-                !self
-                    .network
-                    .strikes
-                    .is_banned(peer.socket_addr().ip(), unix)
-            })
-            .map(|(id, peer, _)| (id, peer))
-            .collect()
+        pick.into_iter().map(|(id, peer, _)| (id, peer)).collect()
     }
 }
 

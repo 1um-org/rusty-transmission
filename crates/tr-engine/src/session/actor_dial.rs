@@ -26,6 +26,9 @@ mod actor_dial_prime;
 mod actor_dial_refill;
 #[path = "actor_dial_select.rs"]
 mod actor_dial_select;
+#[cfg(test)]
+#[path = "actor_dial_undo_tests.rs"]
+mod actor_dial_undo_tests;
 #[path = "actor_seed_cooldown.rs"]
 pub(super) mod actor_seed_cooldown;
 pub(super) use actor_dial_pieces::{WantPlan, clear_partial, note_block, wanted_pieces, with_plan};
@@ -51,41 +54,36 @@ impl SessionActor {
         let (utp_ok, tcp_ok, utp_first) = transport_prefs(&self.inbox.config.raw_settings);
         let try_utp = utp_ok && self.network.dial.proxy.is_none();
         for (id, peer) in pick {
-            let torrents = &self.inbox.state.torrents.torrents;
-            let Some(entry) = torrents.get(&id).filter(|e| accepts_wire(e)) else {
-                continue;
-            };
-            let hash = entry.torrent.info_hash;
-            let prefer_tcp = tcp_ok && self.prefers_tcp(peer.socket_addr(), now);
-            let (now_utp, net) = (self.now_utp(), &mut self.network);
-            let mut dial_utp = || {
-                if net.dial.waiting.len() >= UTP_WAITING_CAP {
-                    return false;
-                }
-                let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
-                    return false;
+            let dialed = 'dial: {
+                let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
+                    break 'dial false;
                 };
-                net.dial.waiting.insert(conn, (hash, peer, false));
-                true
-            };
-            if !prefer_tcp && utp_first && try_utp && dial_utp() {
-                continue;
-            }
-            if !tcp_ok {
-                if utp_first || !try_utp || !dial_utp() {
-                    self.network
-                        .manager
-                        .undo_dial_attempt(id, peer.socket_addr(), now);
+                let hash = entry.torrent.info_hash;
+                let prefer_tcp = tcp_ok && self.prefers_tcp(peer.socket_addr(), now);
+                let (now_utp, net) = (self.now_utp(), &mut self.network);
+                let mut dial_utp = || {
+                    if net.dial.waiting.len() >= UTP_WAITING_CAP {
+                        return false;
+                    }
+                    let Ok(conn) = net.utp.connect(peer.socket_addr(), now_utp) else {
+                        return false;
+                    };
+                    net.dial.waiting.insert(conn, (hash, peer, false));
+                    true
+                };
+                if !prefer_tcp && utp_first && try_utp && dial_utp() {
+                    break 'dial true;
                 }
-                continue;
-            }
-            match self.dial_tcp(peer, hash) {
-                Ok(true) => {}
-                Ok(false) => self
-                    .network
-                    .manager
-                    .undo_dial_attempt(id, peer.socket_addr(), now),
-                Err(error) => log::debug!("Peer dial admission failed: {error}"),
+                if !tcp_ok {
+                    break 'dial !utp_first && try_utp && dial_utp();
+                }
+                self.dial_tcp(peer, hash)
+                    .inspect_err(|e| log::debug!("Peer dial admission failed: {e}"))
+                    .unwrap_or(false)
+            };
+            if !dialed {
+                let manager = &mut self.network.manager;
+                manager.undo_dial_attempt(id, peer.socket_addr(), now);
             }
         }
     }
@@ -129,6 +127,7 @@ impl SessionActor {
         if self.network.dial.in_flight_proxy.contains(&target) {
             return Ok(false);
         }
+        self.work.reserve()?;
         let tls = if proxy.scheme() == ProxyScheme::Https {
             if self.network.tls.is_none() {
                 self.network.tls = Some(SharedTlsConfig::from_env(&self.inbox.seams.env)?);
@@ -141,7 +140,6 @@ impl SessionActor {
         if plain_override == Some(true) && context.mode == EncryptionMode::EncryptionRequired {
             return Ok(false);
         }
-        self.work.reserve()?;
         let mut pool = DnsProcPool::new(4);
         let mut aborted = self.network.http_cancel.subscribe();
         let binds = self.network.discovery.policy.binds();
