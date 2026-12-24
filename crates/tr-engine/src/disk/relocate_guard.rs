@@ -63,38 +63,43 @@ fn stat_rel(
     }
 }
 
-/// Whether recovery may remove the source at `leaf`: only the file the move left behind, not one
-/// put there since the journal was last written (just before the first removal), and never the
-/// moved file itself, reached through a source folder that now links to the destination.
-pub(super) fn is_leftover(
-    ctx: &MoveCtx<'_>,
-    journal: Option<&FileStat>,
-    dir: &ConfinedDir,
-    leaf: &OsStr,
-    entry: &MoveFileEntry,
-) -> bool {
-    let stat = match optional(dir.stat_entry(leaf, false)) {
-        Ok(None) => return false,
-        Ok(Some(stat)) => Some(stat),
-        Err(_) => None,
-    };
-    let moved = stat_rel(ctx, ctx.dst_dir, &entry.destination)
-        .ok()
-        .flatten();
-    let leftover = stat
-        .zip(journal)
-        .zip(moved)
-        .is_some_and(|((st, journal), moved)| {
-            FileIdentity::from(&st) != FileIdentity::from(&moved)
+/// Decides which sources recovery may remove: only files the move left behind, not one put there
+/// since the journal was last written (just before the first removal), and never a moved file,
+/// reached through a source folder that now links to the destination.
+pub(super) struct Leftovers {
+    journal: Option<FileStat>,
+    moved: Option<HashSet<FileIdentity>>,
+}
+
+impl Leftovers {
+    pub fn new(ctx: &MoveCtx<'_>, journal: Option<FileStat>, files: &[MoveFileEntry]) -> Self {
+        let moved = files.iter().map(|entry| {
+            let stat = stat_rel(ctx, ctx.dst_dir, &entry.destination).ok()??;
+            Some(FileIdentity::from(&stat))
+        });
+        let moved = moved.collect();
+        Self { journal, moved }
+    }
+
+    pub fn contains(&self, dir: &ConfinedDir, leaf: &OsStr, entry: &MoveFileEntry) -> bool {
+        let stat = match optional(dir.stat_entry(leaf, false)) {
+            Ok(None) => return false,
+            Ok(Some(stat)) => Some(stat),
+            Err(_) => None,
+        };
+        let known = self.journal.as_ref().zip(self.moved.as_ref());
+        let leftover = stat.zip(known).is_some_and(|(st, (journal, moved))| {
+            !moved.contains(&FileIdentity::from(&st))
                 && SFlag::from_bits_truncate(st.st_mode) == SFlag::S_IFREG
                 && u64::try_from(st.st_size) == Ok(entry.expected_len)
                 && (st.st_ctime, st.st_ctime_nsec) < (journal.st_mtime, journal.st_mtime_nsec)
         });
-    if !leftover {
-        let source = entry.source.display();
-        log::warn!("Move recovery kept '{source}': it may have changed since the move");
+        if !leftover {
+            let source = entry.source.display();
+            log::warn!("Move recovery kept '{source}': it may have changed since the move");
+        }
+        leftover
     }
-    leftover
 }
 
 #[cfg(test)]

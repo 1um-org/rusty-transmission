@@ -14,7 +14,7 @@
   ],
   "totals": {
     "rs_files": 757,
-    "loc_budget": 123468,
+    "loc_budget": 123481,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -3784,11 +3784,11 @@
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_guard.rs",
-          "loc": 102
+          "loc": 107
         },
         {
           "path": "crates/tr-engine/src/disk/relocate_guard_tests.rs",
-          "loc": 216
+          "loc": 224
         },
         {
           "path": "crates/tr-engine/src/session/actor_pending_piece_tests.rs",

@@ -163,21 +163,27 @@ fn recover_with(temp: &Temp, reuse: impl FnOnce(&Path) -> std::io::Result<()>) -
     Ok(())
 }
 
-fn recover_linked(temp: &Temp) -> TestResult {
+/// The old folders now link to the new ones, `d` to `target`, so a "source" is a moved file.
+fn recover_linked(temp: &Temp, target: &str) -> TestResult {
     let root = |name: &str| temp.0.join(name);
-    fs::create_dir(root("dst/d"))?;
-    fs::write(root("dst/d/a"), b"moved")?;
-    symlink(root("dst/d"), root("src/d"))?;
+    let mut files = Vec::new();
+    for name in ["d", "e"] {
+        fs::create_dir(root("dst").join(name))?;
+        let path = Path::new(name).join("a");
+        fs::write(root("dst").join(&path), b"moved")?;
+        files.push(MoveFileEntry {
+            source: path.clone(),
+            destination: path,
+            expected_len: 5,
+        });
+    }
+    symlink(root("dst").join(target), root("src/d"))?;
     std::thread::sleep(Duration::from_millis(30));
     let journal = MoveJournal {
         info_hash: HASH,
         source_root: root("src"),
         destination_root: root("dst"),
-        files: vec![MoveFileEntry {
-            source: "d/a".into(),
-            destination: "d/a".into(),
-            expected_len: 5,
-        }],
+        files,
         phase: MovePhase::UnlinkingSource,
     };
     fs::write(
@@ -205,10 +211,12 @@ fn recovery_keeps_new_files_at_reused_source_names() -> TestResult {
     let temp = Temp::new()?;
     recover_with(&temp, |a| symlink("../dst/a", a))?;
     assert!(temp.0.join("src/a").is_symlink());
-    // The old folder now links to the new one, so the "source" is the moved file itself.
-    let temp = Temp::new()?;
-    recover_linked(&temp)?;
-    assert_eq!(fs::read(temp.0.join("dst/d/a"))?, b"moved");
+    for target in ["d", "e"] {
+        let temp = Temp::new()?;
+        recover_linked(&temp, target)?;
+        assert_eq!(fs::read(temp.0.join("dst/d/a"))?, b"moved");
+        assert_eq!(fs::read(temp.0.join("dst/e/a"))?, b"moved");
+    }
     let temp = Temp::new()?;
     recover_with(&temp, |a| fs::create_dir(a))?;
     assert!(temp.0.join("src/a").is_dir());

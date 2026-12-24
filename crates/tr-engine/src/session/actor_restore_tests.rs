@@ -181,13 +181,15 @@ async fn move_finished_during_a_save_retries_each_second_until_it_ends() -> Res 
     actor.work.saving = true;
     relocate(&mut actor, id, &old.join("new"), true).await?;
     tokio::time::pause();
-    for saving in [true, false] {
-        actor.work.saving = saving;
-        let pending = actor.work.pending;
+    // First a save is still running, then the work queue is full, then neither.
+    let full = crate::session::actor::WORK_CAPACITY;
+    for (saving, pending) in [(true, 0), (false, full), (false, 0)] {
+        (actor.work.saving, actor.work.pending) = (saving, pending);
         tokio::time::advance(std::time::Duration::from_secs(1)).await;
         actor.on_timer()?;
-        assert!(actor.work.saving);
-        assert_eq!(actor.work.pending > pending, !saving);
+        let started = !saving && pending == 0;
+        assert_eq!(actor.work.saving, saving || started);
+        assert_eq!(actor.work.pending > pending, started);
     }
     Ok(())
 }

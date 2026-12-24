@@ -1,4 +1,4 @@
-# repo-map 57657d7d-dirty:99dbe394631f
+# repo-map 3bf50867-dirty:6327fdfcd817
 Cargo.toml
 clippy.toml
 deny.toml
@@ -208,7 +208,7 @@ crates/
     prealloc.rs: Preallocation.apply,extend_with_zeroes,disk_space,blocks_to_bytes,user_quota,quota_source
     relocate.rs: relocate_torrent,relocate_files,relocate_cross_fs,run_cross_fs,place_and_verify,Placement.{stage,commit,undo}
     relocate_fs.rs: TorrentError.from,MoveCtx.{from_req,root_err,err,errno,same_dir,prepare_pair},open_parent,stat_regular,prune_empty_dirs,split_rel_path,reloc_err,reloc_names,bounded_reloc_name,stash_existing,settle_backup
-    relocate_guard.rs: SourceGuard.{new,was_missing,check},stat_rel,is_leftover
+    relocate_guard.rs: SourceGuard.{new,was_missing,check},stat_rel,Leftovers.{new,contains}
     relocate_guard_tests.rs: Temp.{new,put,intact,relocate,drop},nested_move_onto_its_own_sources_is_refused_intact,move_never_replaces_a_file_it_just_moved,unrelated_destinations_are_still_replaced,recover_with,recover_linked,recovery_keeps_new_files_at_reused_source_names
     relocate_journal.rs: recover_journal,encode_journal,parse_journal,read_journal_file,check_journal_size,verify_destinations,roll_forward,sync_dst_parents,settle_journal,rollback_renames,write_journal,json_obj,json_obj_from,path_str,json_str
     relocate_same_fs.rs: relocate_same_fs,finish_exdev,drop_backups,with_dst_parent,with_parent,TempDir.drop,exdev_syncs_prefix_before_tail_and_rolls_back_on_error

@@ -17,7 +17,7 @@ use super::relocate_fs::{
     MoveCtx, RelocateError, is_errno, open_parent, prune_empty_dirs, settle_backup, split_rel_path,
     stat_regular,
 };
-use super::relocate_guard::is_leftover;
+use super::relocate_guard::Leftovers;
 use super::{MoveFileEntry, MoveJournal, MovePhase};
 use crate::error::EngineError;
 use crate::seams::PrivacyProfile;
@@ -49,8 +49,9 @@ pub fn recover_journal(
         && verify_destinations(&ctx, &journal.files).is_ok()
     {
         let written = config_dir.stat_entry(journal.file_name(), false).ok();
+        let leftovers = Leftovers::new(&ctx, written, &journal.files);
         roll_forward(&ctx, journal, |dir, leaf, entry| {
-            is_leftover(&ctx, written.as_ref(), dir, leaf, entry)
+            leftovers.contains(dir, leaf, entry)
         })?;
         Ok(JournalRecovery::RolledForward {
             files: journal.files.len(),

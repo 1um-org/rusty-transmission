@@ -282,12 +282,12 @@ impl SessionActor {
             self.announce_dht();
             self.touch_view();
         }
-        if pulse.save && self.work.saving {
-            self.network.timers.save_soon(Instant::now());
-        } else if pulse.save
-            && let Err(e) = self.save_state(&mut None)
-        {
-            log::warn!("Periodic session save failed: {e}");
+        match pulse.save.then(|| self.save_state(&mut None)) {
+            Some(Err(EngineError::Io(e))) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                self.network.timers.save_soon(Instant::now());
+            }
+            Some(Err(e)) => log::warn!("Periodic session save failed: {e}"),
+            _ => {}
         }
         Ok(())
     }
