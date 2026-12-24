@@ -67,8 +67,12 @@ impl SessionActor {
         let active = self.inbox.state.torrents.verify.active();
         let verify_cached =
             active.is_some_and(|(v, _)| self.inbox.state.cache.has_torrent_blocks(v.0));
-        if (!self.work.pending_pieces.is_empty() || verify_cached) && self.work.disk_flush.is_none()
-        {
+        let work = &self.work;
+        let waiting = work
+            .pending_pieces
+            .keys()
+            .any(|id| !work.pending_move_torrents.contains(id));
+        if (waiting || verify_cached) && self.work.disk_flush.is_none() {
             self.work.disk_flush = Some(Instant::now() + Duration::from_millis(50));
         }
     }
@@ -80,7 +84,9 @@ impl SessionActor {
             return self.rearm_disk_flush();
         }
         let cache_full = self.inbox.state.cache.needs_trim(&self.inbox.state.blocks);
-        let pending_n: usize = self.work.pending_pieces.values().map(Vec::len).sum();
+        let (pending, moving) = (&self.work.pending_pieces, &self.work.pending_move_torrents);
+        let pending = pending.iter().filter(|(id, _)| !moving.contains(id));
+        let pending_n: usize = pending.map(|(_, pieces)| pieces.len()).sum();
         let active = self.inbox.state.torrents.verify.active().map(|(v, _)| v);
         let verify_flush = active
             .filter(|v| !self.work.slot_taken(v) && self.inbox.state.cache.has_torrent_blocks(v.0));
@@ -114,23 +120,23 @@ impl SessionActor {
             ready.push(vid);
         }
         for id in ready {
+            let entry = self.inbox.state.torrents.torrents.get(&id);
+            if entry.is_some_and(|e| matches!(e.torrent.state, TorrentState::Relocating(_))) {
+                continue;
+            }
             let pieces = self.work.pending_pieces.remove(&id).unwrap_or_default();
-            let tor = &self.inbox.state.torrents.torrents;
-            let ok = tor.get(&id).is_some_and(|e| {
-                !e.flags.is_deleting && !matches!(e.torrent.state, TorrentState::Relocating(_))
-            });
-            if !ok {
+            // A failed delete clears the progress, so there is nothing left to check.
+            if entry.is_none_or(|e| e.flags.is_deleting || e.torrent.completed_blocks.has_none()) {
                 continue;
             }
             let layout_gen = self.ensure_layout_gen(id).unwrap_or(0);
             let Some(entry) = self.inbox.state.torrents.torrents.get(&id) else {
                 continue;
             };
-            let hit = worker.has_layout(id, layout_gen);
-            let layout = (!hit)
-                .then(|| self.network.layouts.get(&id).cloned())
-                .flatten();
-            let spec = (!hit && layout.is_none())
+            let layout = worker
+                .take_layout(id, layout_gen)
+                .or_else(|| self.network.layouts.get(&id).cloned());
+            let spec = (layout.is_none())
                 .then(|| layout_spec_with(entry, &self.inbox.config.raw_settings))
                 .transpose();
             let complete_move = if !pieces.is_empty() {
@@ -179,13 +185,12 @@ impl SessionActor {
             };
             let id = TorrentId(tid);
             let layout_gen = self.ensure_layout_gen(id).unwrap_or(0);
-            let hit = worker.has_layout(id, layout_gen);
-            let layout = (!hit)
-                .then(|| self.network.layouts.get(&id).cloned())
-                .flatten();
+            let layout = worker
+                .take_layout(id, layout_gen)
+                .or_else(|| self.network.layouts.get(&id).cloned());
             let entry = self.inbox.state.torrents.torrents.get(&id);
             let blocks = entry.map(|e| e.torrent.blocks);
-            let spec = match (hit || layout.is_some(), entry) {
+            let spec = match (layout.is_some(), entry) {
                 (true, _) => Ok(None),
                 (false, Some(entry)) => {
                     layout_spec_with(entry, &self.inbox.config.raw_settings).map(Some)
@@ -241,7 +246,7 @@ impl SessionActor {
         let has = self.network.layouts.contains_key(&task.torrent);
         let net = (&mut self.network.manager, &mut self.inbox.state, has);
         let (ws, book) = (&mut self.work.webseeds, &mut self.network.book);
-        let out = apply_webseed_blocks(task, res, ws, book, net, t);
+        let out = apply_webseed_blocks(task, res, ws, &mut self.work.piece_blame, book, net, t);
         if let Some((id, p)) = out {
             self.network.dial.want_plans.remove(&id);
             let _ = self.stage_pieces(id, p);

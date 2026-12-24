@@ -3,7 +3,6 @@
 //! Apply reload settings and read local blocklists through the disk pool.
 
 use std::io;
-
 use tr_codec::json::Value;
 
 use crate::bandwidth::GroupUpdate;
@@ -16,6 +15,7 @@ use crate::session::init::load_blocklist;
 use crate::session::on_io::on_piece_failed;
 use crate::session::on_peer::PeerControl;
 use crate::session::scripts::CheckedPiece;
+use crate::session::timers::PieceSource;
 use crate::session::{EngineConfig, EngineEvent, Reply, settings};
 use crate::torrent::TorrentState;
 use crate::torrent::verify::apply_piece_result;
@@ -189,11 +189,8 @@ impl SessionActor {
 
     pub(super) fn commit_piece(&mut self, checked: CheckedPiece) {
         let culprit = self.work.take_piece_blame(checked.id, checked.piece);
-        super::actor_dial::clear_partial(
-            &mut self.network.dial.want_plans,
-            checked.id,
-            checked.piece,
-        );
+        let plans = &mut self.network.dial.want_plans;
+        super::actor_dial::clear_partial(plans, checked.id, checked.piece);
         let now = self.inbox.seams.clock.now_unix();
         let options = self.wire_options();
         let ms = self.now_utp();
@@ -206,11 +203,16 @@ impl SessionActor {
         let piece_bytes = u64::from(entry.torrent.blocks.piece_size_at(checked.piece));
         let telemetry = self.network.manager.telemetry_mut();
         telemetry.note_piece_hash(checked.passed, piece_bytes);
+        let ws = &mut self.work.webseeds;
+        ws.piece_checked(&entry.torrent, culprit, checked.passed);
         if !checked.passed {
+            let _ = on_piece_failed(entry, checked.piece, now);
+            if matches!(culprit, Some(PieceSource::Webseed { .. })) {
+                return;
+            }
             let ann = &mut self.network.discovery.announcer;
             ann.corrupt(entry.torrent.info_hash, piece_bytes);
-            let _ = on_piece_failed(entry, checked.piece, now);
-            if let Some(peer) = culprit {
+            if let Some(PieceSource::Peer(peer)) = culprit {
                 self.strike_peer(peer, crate::session::peer_strikes::StrikeReason::PieceHash);
             }
             return;

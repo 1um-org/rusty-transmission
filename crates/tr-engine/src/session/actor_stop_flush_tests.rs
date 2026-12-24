@@ -9,6 +9,8 @@ use tr_codec::crypto::sha1_digest;
 use tr_codec::json::Value;
 use tr_codec::metainfo::TorrentMetainfo;
 
+#[path = "actor_shutdown_held_tests.rs"]
+mod held_tests;
 #[path = "actor_stop_move_tests.rs"]
 mod move_tests;
 #[path = "actor_view_runtime_tests.rs"]

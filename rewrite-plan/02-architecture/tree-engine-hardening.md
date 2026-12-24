@@ -68,7 +68,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `tests/persona_seed_limits.rs` | Integ: ratio stop survives restart, manual start sticks | W5 | 144 |
 | **Subtotal (`61` files)** | **H3 `tr-engine` hardening integration suites** | **W5** | **7,879** |
 
-## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `983`L)
+## 2. Basic-Workflows Hardening Splits (`11` `.rs`, `988`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -220,7 +220,7 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_telemetry_swarm_tests.rs` | Unit: upload queue/credit/blocks, unchoked & requests | W5 | 298 |
 | `src/session/actor_telemetry_transport_tests.rs` | Unit: TCP/uTP dials, inflight peak & disconnects | W5 | 265 |
 
-## 10. Tracker Error & Line-Cap Splits (`5` `.rs`, `418`L)
+## 10. Tracker Error & Line-Cap Splits (`11` `.rs`, `1684`L)
 
 | Path (`crates/tr-engine/...`) | Responsibility | Wave | LOC |
 |---|---|---|---:|
@@ -228,4 +228,10 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/discovery/announcer/stats_tests.rs` | Unit: torrent error only when every tier fails | W3 | 117 |
 | `src/peer/io_progress.rs` | One poll step of the `PeerIo` pump | W4 | 86 |
 | `src/session/actor_transfer_reply.rs` | Wire disk batch reply & unfinished-job recovery | W5 | 52 |
-| `src/session/actor_transfer_reply_tests.rs` | Unit: rejected, lost & partly finished batches | W5 | 110 |
+| `src/session/actor_transfer_reply_tests.rs` | Unit: rejected, lost & partly finished batches | W5 | 157 |
+| `src/disk/relocate_guard.rs` | Refuse moves that would replace their own files; recovery source ownership | W3 | 102 |
+| `src/disk/relocate_guard_tests.rs` | Unit: nested & aliased moves, reused source names | W3 | 216 |
+| `src/session/actor_pending_piece_tests.rs` | Unit: pending checks across moves, removes & layout loss | W5 | 225 |
+| `src/session/actor_settings_tests.rs` | Unit: stale work after a rebind & Stopped at close | W5 | 210 |
+| `src/session/actor_shutdown_held_tests.rs` | Unit: final save with stuck disk jobs | W5 | 208 |
+| `src/session/actor_webseed_tests.rs` | Unit: bad-piece blame & webseed backoff | W5 | 263 |

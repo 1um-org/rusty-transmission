@@ -49,8 +49,8 @@ pub struct SharedLayout {
 pub struct ShutdownIo {
     /// Distinct root paths; opened inside the disk job so the reactor never blocks.
     pub roots: Vec<PathBuf>,
-    /// Torrents whose move was unsettled (blocks drained) when the barrier started.
-    pub unsettled_moves: BTreeSet<TorrentId>,
+    /// Torrents whose unfinished job or move may hold taken blocks or change files.
+    pub unsettled: BTreeSet<TorrentId>,
     pub disk: DiskPool,
     pub dns: DnsProcPool,
     pub dht: Option<DhtHandle>,
@@ -65,7 +65,7 @@ impl Default for ShutdownIo {
     fn default() -> Self {
         Self {
             roots: Vec::new(),
-            unsettled_moves: BTreeSet::new(),
+            unsettled: BTreeSet::new(),
             disk: DiskPool::new(64),
             dns: DnsProcPool::new(64),
             dht: None,
@@ -81,6 +81,7 @@ impl Default for ShutdownIo {
 #[path = "shutdown_util.rs"]
 mod shutdown_util;
 use shutdown_util::{active_torrents, await_disk, report_save};
+pub(in crate::session) use shutdown_util::{settle_limit, shared_layouts};
 #[path = "shutdown_flush.rs"]
 mod shutdown_flush;
 
@@ -106,7 +107,7 @@ pub async fn close_session<F: Future<Output = ()>>(
         seams,
         lock,
         io,
-        deadline,
+        (settle_limit(deadline), deadline),
         async move |a, _| stopped(a).await,
     )
     .await
@@ -118,7 +119,7 @@ pub(crate) async fn close_session_with_dns(
     seams: &EngineSeams,
     lock: &ConfigLock,
     mut io: ShutdownIo,
-    deadline: Instant,
+    (settle_by, deadline): (Instant, Instant),
     stopped: impl AsyncFnOnce(Vec<InfoHash>, &mut DnsProcPool),
 ) -> CloseReport {
     let start = Instant::now();
@@ -140,9 +141,9 @@ pub(crate) async fn close_session_with_dns(
         let clock = seams.clock.clone();
         let layouts = std::mem::take(&mut io.layouts);
         let roots = std::mem::take(&mut io.roots);
-        let unsettled = std::mem::take(&mut io.unsettled_moves);
-        // An empty pool guarantees the single save job below is accepted.
-        io.disk.drain(deadline.into_std()).await;
+        let unsettled = std::mem::take(&mut io.unsettled);
+        // A job still running at `settle_by` keeps its worker; the save uses another one.
+        io.disk.drain(settle_by.into_std()).await;
         if Instant::now() < deadline {
             match io.disk.try_submit(DiskJobKind::DurableWrite, move || {
                 if let Some((cfg, lock, env)) = pending_settings

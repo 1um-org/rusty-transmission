@@ -2,24 +2,59 @@
 
 use super::WebseedState;
 use crate::error::EngineError;
+use crate::peer::PeerConnectionId;
 use crate::peer::mgr::PeerManager;
 use crate::peer::wire::WireOptions;
 use crate::session::init::StartupState;
 use crate::session::mediators::{WebseedTask, decode_webseed_batch};
 use crate::session::on_io::on_block_received;
 use crate::session::on_peer::{PeerBook, PeerControl};
+use crate::torrent::Torrent;
 use crate::torrent::{TorrentId, TorrentState};
+use std::collections::BTreeMap;
 
-pub(crate) fn apply_webseed_blocks(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::session) enum PieceSource {
+    Peer(PeerConnectionId),
+    Webseed { generation: u64, index: usize },
+}
+
+pub(in crate::session) type PieceBlame = BTreeMap<(TorrentId, u32), Option<PieceSource>>;
+
+// Called after accepting a new block. Earlier untracked blocks have unknown suppliers.
+pub(in crate::session) fn record_block(
+    map: &mut PieceBlame,
+    torrent: &Torrent,
+    block: u32,
+    source: Option<PieceSource>,
+) {
+    let g = torrent.blocks;
+    for piece in g.block_loc(block).piece..=g.block_last_loc(block).piece {
+        let slot = map.entry((torrent.id, piece)).or_insert_with(|| {
+            let span = g.block_span_for_piece(piece);
+            let done = torrent
+                .completed_blocks
+                .count_range(span.begin as usize, span.end as usize);
+            if done == 1 { source } else { None }
+        });
+        if *slot != source {
+            *slot = None;
+        }
+    }
+}
+
+pub(in crate::session) fn apply_webseed_blocks(
     task: WebseedTask,
     result: Result<Vec<u8>, EngineError>,
     webseeds: &mut WebseedState,
+    blame: &mut PieceBlame,
     book: &mut PeerBook,
     net: (&mut PeerManager, &mut StartupState, bool),
     timing: (WireOptions, i64),
 ) -> Option<(TorrentId, Vec<u32>)> {
     let (manager, state, has_layout) = net;
     let (options, now_ms) = timing;
+    let source = webseeds.task_source(task.task_id);
     webseeds.finish_reserved_task(
         &task,
         result.is_ok(),
@@ -47,6 +82,7 @@ pub(crate) fn apply_webseed_blocks(
             break;
         }
         if let Ok(ready) = on_block_received(entry, idx) {
+            record_block(blame, &entry.torrent, idx, source);
             pieces.extend(ready);
             cancel.push(idx);
         }

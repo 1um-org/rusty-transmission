@@ -2,13 +2,11 @@
 
 //! Own the session state on a single reactor task.
 
-use tokio::time::{Instant, sleep_until};
-
+use super::{EngineEvent, EngineInbox, settings};
 use crate::stats::{proc::sample_proc_self, telemetry::HandlerKind, telemetry::Telemetry};
 use crate::torrent::state::TorrentEntry;
 use crate::{disk::lock::ConfigLock, error::EngineError, log::LogRing};
-
-use super::{EngineEvent, EngineInbox, settings};
+use tokio::time::{Instant, sleep_until};
 
 #[path = "actor_boot.rs"]
 mod actor_boot;
@@ -284,7 +282,9 @@ impl SessionActor {
             self.announce_dht();
             self.touch_view();
         }
-        if pulse.save
+        if pulse.save && self.work.saving {
+            self.network.timers.save_soon(Instant::now());
+        } else if pulse.save
             && let Err(e) = self.save_state(&mut None)
         {
             log::warn!("Periodic session save failed: {e}");

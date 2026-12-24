@@ -57,8 +57,10 @@ impl DiskWorker {
         &mut self.files
     }
 
-    pub(in crate::session) fn has_layout(&self, id: TorrentId, layout_gen: u64) -> bool {
-        layout_gen != 0 && self.layouts.lookup(id.0, layout_gen).is_some()
+    /// Moves a cached layout into its job, which caches it again when it runs. Until then another
+    /// torrent's failure or insert could drop it from the cache.
+    pub(in crate::session) fn take_layout(&mut self, id: TorrentId, g: u64) -> Option<ReadyLayout> {
+        self.layouts.take(id.0, g)
     }
 
     pub(in crate::session) const fn fd_epoch(&self) -> u64 {

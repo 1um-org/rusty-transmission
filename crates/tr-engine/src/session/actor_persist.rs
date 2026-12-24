@@ -1,6 +1,6 @@
 //! Send snapshots and verify chunks to the disk worker pool.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use tokio::time::{Instant, timeout_at};
@@ -9,13 +9,13 @@ use crate::disk::DiskJobKind;
 use crate::disk::lock::{ConfigLock, SyncBatchReport};
 use crate::error::EngineError;
 use crate::session::listeners::masked_resume;
-use crate::session::shutdown::{SharedLayout, ShutdownIo, close_session_with_dns};
+use crate::session::shutdown::{ShutdownIo, close_session_with_dns, settle_limit, shared_layouts};
 use crate::session::{CloseReport, Reply, settings};
 use crate::torrent::completion::{Completeness, completeness, paths_equal};
 use crate::torrent::{TorrentId, TorrentState};
 
 pub(super) use super::actor_work::Completion;
-use super::{SessionActor, busy};
+use super::{SessionActor, actor_work::VerifySlot, busy};
 
 pub(super) struct SaveCompletion {
     returned: Option<Reply<()>>,
@@ -135,11 +135,13 @@ impl SessionActor {
         }
     }
 
-    pub(super) async fn settle_jobs(&mut self, deadline: Instant) {
+    pub(super) async fn settle_jobs(&mut self, (limit, deadline): (Instant, Instant)) {
         self.work.http_queue.clear();
         let _ = self.network.http_cancel.send(true);
         self.network.local.cancel_portmap();
-        while Instant::now() < deadline {
+        loop {
+            let late = Instant::now() >= limit;
+            self.work.closing |= late;
             if !self.work.closing {
                 self.flush_wire_disk_if_needed(true);
                 let idle = self.work.wire_disk_active == 0 && self.work.pending == 0;
@@ -160,19 +162,31 @@ impl SessionActor {
                 break;
             }
             self.work.disk.pump();
-            let Ok(Some(event)) = timeout_at(deadline, self.work.completed.recv()).await else {
-                break;
+            // Past the limit take only what has arrived, but never write beside a running save.
+            let overtime = late && self.work.saving;
+            let until = if overtime { deadline } else { limit };
+            let Ok(Some(event)) = timeout_at(until, self.work.completed.recv()).await else {
+                if late || !self.work.saving {
+                    break;
+                }
+                continue;
             };
             self.work.pending = self.work.pending.saturating_sub(1);
             self.on_completion(event).await;
         }
-        while let Ok(Some(_)) = timeout_at(deadline, self.work.portmap_unmaps.join_next()).await {}
+        while let Ok(Some(_)) = timeout_at(limit, self.work.portmap_unmaps.join_next()).await {}
         self.work.closing = true;
     }
     pub(super) async fn shutdown(mut self, lock: &ConfigLock, at: (Instant, bool)) -> CloseReport {
-        self.settle_jobs(at.0).await;
+        let limits = (settle_limit(at.0), at.0);
+        self.settle_jobs(limits).await;
         self.drain_deferred_mutations();
         let stopped = self.prepare_stopped();
+        let mut unsettled = self.work.torrent_jobs.clone();
+        if let VerifySlot::Running(id, ..) = self.work.verifying {
+            unsettled.remove(&id); // A verify only reads.
+        }
+        unsettled.extend(&self.work.pending_move_torrents);
         self.sync_disk_stats();
         let SessionActor {
             inbox,
@@ -182,25 +196,8 @@ impl SessionActor {
         } = self;
         drop(inbox.commands);
         work.disk_workers.clear();
-        let (mut roots, mut index, mut layouts) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
-        for (id, r) in std::mem::take(&mut network.layouts)
-            .into_iter()
-            .filter(|(id, _)| inbox.state.cache.has_torrent_blocks(id.0))
-        {
-            let root = *index.entry(r.root_path.clone()).or_insert_with(|| {
-                roots.push(r.root_path.clone());
-                roots.len() - 1
-            });
-            layouts.insert(
-                id,
-                SharedLayout {
-                    root,
-                    file_pieces: r.file_pieces,
-                    paths: r.paths,
-                    preallocation: r.preallocation,
-                },
-            );
-        }
+        let ready = std::mem::take(&mut network.layouts);
+        let (roots, layouts) = shared_layouts(ready, &inbox.state.cache, &unsettled);
         let peers = super::actor_local::shutdown_peers(&network);
         let _ = timeout_at(at.0, network.handshakes.shutdown()).await;
         drop(network.tcp);
@@ -218,7 +215,7 @@ impl SessionActor {
             tasks: network.tasks,
             peers,
             roots,
-            unsettled_moves: std::mem::take(&mut work.pending_move_torrents),
+            unsettled,
             layouts,
             may_write_config: at.1,
         };
@@ -229,7 +226,7 @@ impl SessionActor {
             &inbox.seams,
             lock,
             io,
-            at.0,
+            limits,
             async move |active, dns| stopped.run(active, dns, network.udp).await,
         )
         .await;

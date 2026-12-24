@@ -62,6 +62,11 @@ impl SessionTimers {
         self.utp.map_or(t, |u| u.min(t))
     }
 
+    /// Pulls the next periodic save to at most one second from `now`; never moves it later.
+    pub fn save_soon(&mut self, now: Instant) {
+        self.save = self.save.min(now + Duration::from_secs(1));
+    }
+
     pub fn has_utp(&self) -> bool {
         self.utp.is_some()
     }
@@ -206,7 +211,7 @@ mod webseed;
 #[path = "timers_webseed_apply.rs"]
 mod webseed_apply;
 pub use webseed::WebseedState;
-pub(crate) use webseed_apply::apply_webseed_blocks;
+pub(super) use webseed_apply::{PieceBlame, PieceSource, apply_webseed_blocks, record_block};
 
 #[cfg(test)]
 mod tests {
@@ -242,6 +247,9 @@ mod tests {
         assert!(timers.is_ok());
         if let Ok(mut timers) = timers {
             assert_eq!(timers.origin(), t0);
+            timers.save_soon(t0);
+            timers.save_soon(t0 + Duration::from_secs(9));
+            assert_eq!(timers.save, t0 + Duration::from_secs(1));
             let shifted = t0 + Duration::from_secs(2);
             timers.set_origin(shifted);
             assert_eq!(timers.origin(), shifted);

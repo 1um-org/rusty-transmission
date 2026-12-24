@@ -18,6 +18,9 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 type MakeCmd = fn(Value, Reply<Value>) -> EngineCommand;
 type Rx = oneshot::Receiver<Result<Value, EngineError>>;
 
+#[path = "actor_pending_piece_tests.rs"]
+mod pending_piece;
+
 fn args(id: TorrentId, pairs: Vec<(&str, Value)>) -> Value {
     let mut args = remove_args(id);
     if let Value::Object(map) = &mut args {

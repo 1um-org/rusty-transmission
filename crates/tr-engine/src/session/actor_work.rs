@@ -1,11 +1,11 @@
 //! Completion events and the bounded work pools they come from.
-
 use super::actor_telemetry::sync::fold_files;
 use super::{WORK_CAPACITY, actor_fetch::HttpWork, actor_persist::SaveCompletion, busy};
 use crate::disk::open_files::{LayoutCache, OpenFiles, OpenFilesDeltas};
 use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::session::cmd_torrent::{AddRequest, DiskWorker, MoveResult, MoveTicket, PreparedAdd};
-use crate::session::{EngineConfig, Reply, on_io::ReadyLayout, timers::WebseedState};
+use crate::session::timers::{PieceBlame, PieceSource, WebseedState};
+use crate::session::{EngineConfig, Reply, on_io::ReadyLayout};
 use crate::spawner::{DiskPool, DnsProcPool, ReactorTasks};
 use crate::stats::telemetry::ProcessTelemetry;
 use crate::torrent::{TorrentId, completion::Completeness, state::FileStamp};
@@ -88,7 +88,7 @@ pub(super) struct Work {
     pub(super) upload_inflight: BTreeMap<PeerConnectionId, usize>,
     pub(super) upload_read_tx: mpsc::Sender<(u64, u64)>,
     pub(super) upload_read_rx: mpsc::Receiver<(u64, u64)>,
-    pub(super) piece_blame: BTreeMap<(TorrentId, u32), Option<PeerConnectionId>>,
+    pub(super) piece_blame: PieceBlame,
     pub(super) pending_pieces: BTreeMap<TorrentId, Vec<u32>>,
     pub(super) dnd_synced: BTreeMap<TorrentId, (u64, usize)>,
     pub(super) closing: bool,
@@ -176,13 +176,13 @@ impl Work {
     pub(super) fn clear_peer_uploads(&mut self, peer: PeerConnectionId) {
         self.upload_inflight.remove(&peer);
         self.clear_peer_upload_queue(peer);
-        self.piece_blame.retain(|_, p| *p != Some(peer));
+        for source in self.piece_blame.values_mut() {
+            if *source == Some(PieceSource::Peer(peer)) {
+                *source = None;
+            }
+        }
     }
-    pub(super) fn record_piece_peer(&mut self, id: TorrentId, piece: u32, peer: PeerConnectionId) {
-        let slot = self.piece_blame.entry((id, piece)).or_insert(Some(peer));
-        (*slot != Some(peer)).then(|| *slot = None);
-    }
-    pub(super) fn take_piece_blame(&mut self, id: TorrentId, p: u32) -> Option<PeerConnectionId> {
+    pub(super) fn take_piece_blame(&mut self, id: TorrentId, p: u32) -> Option<PieceSource> {
         self.piece_blame.remove(&(id, p)).flatten()
     }
     pub(super) fn clear_piece_blame(&mut self, id: TorrentId) {

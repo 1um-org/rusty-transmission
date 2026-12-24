@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use tr_codec::{InfoHash, json::Value};
 
-use crate::disk::DiskJobKind;
+use crate::disk::{DiskJobKind, open_files::OpenFilesDeltas};
 use crate::error::EngineError;
 use crate::session::Reply;
 use crate::session::cmd_torrent::{
@@ -124,14 +124,8 @@ impl SessionActor {
             self.work.pending_move_torrents.insert(t.id);
         }
         let complete = tickets.clone();
-        let cb = move |r: Res<(
-            Res<Vec<MoveResult>>,
-            crate::disk::open_files::OpenFilesDeltas,
-        )>| {
-            let (results, deltas) = match r {
-                Ok(pair) => pair,
-                Err(e) => (Err(e), Default::default()),
-            };
+        let cb = move |r: Res<(Res<Vec<MoveResult>>, OpenFilesDeltas)>| {
+            let (results, deltas) = r.unwrap_or_else(|e| (Err(e), Default::default()));
             Completion::Move(Box::new(super::actor_work::MoveDone {
                 tickets: complete,
                 reply,
@@ -151,17 +145,25 @@ impl SessionActor {
         }
     }
     pub(super) fn finish_relocation(&mut self, done: super::actor_work::MoveDone) {
-        let (tickets, reply, results, deltas) =
-            (done.tickets, done.reply, done.results, done.deltas);
-        super::actor_telemetry::sync::fold_file_deltas(&mut self.telemetry.process, deltas);
+        let (tickets, reply, results) = (done.tickets, done.reply, done.results);
+        super::actor_telemetry::sync::fold_file_deltas(&mut self.telemetry.process, done.deltas);
         self.work.pending_moves = self.work.pending_moves.saturating_sub(1);
         for t in &tickets {
             self.work.pending_move_torrents.remove(&t.id);
         }
-        let mut faults = 0u64;
+        let (mut faults, moved) = (0, results.iter().flatten().any(Result::is_ok));
         self.with_torrents(reply, |ctx| ctx.finish_move(tickets, results, &mut faults));
+        self.rearm_disk_flush();
         for _ in 0..faults {
             self.count_fault(crate::session::io_faults::IoFault::Write);
+        }
+        // The move journal is gone: until this save, a crash boots from the old folder.
+        if moved
+            && !self.work.closing
+            && let Err(error) = self.save_state(&mut None)
+        {
+            log::debug!("relocation resume save deferred: {error}");
+            self.network.timers.save_soon(tokio::time::Instant::now());
         }
     }
     pub(super) fn rename_path(&mut self, args: Value, reply: VReply) {
@@ -217,7 +219,6 @@ impl SessionActor {
                 self.cancel_paused_verify(id);
             }
             if disconnect {
-                self.work.pending_pieces.remove(&id);
                 self.clear_layout_state(id);
                 self.network.layout_queue.remove(id);
                 self.network.local.layout_pending.remove(&id);
@@ -237,13 +238,12 @@ impl SessionActor {
     }
     pub(super) fn finish_torrent_disk(&mut self, done: DiskDone) {
         self.work.torrent_jobs.retain(|id| !done.ids.contains(id));
-        for &id in &done.ids {
-            self.network.dial.want_plans.remove(&id);
-        }
+        let plans = &mut self.network.dial.want_plans;
+        plans.retain(|id, _| !done.ids.contains(id));
         match done.result {
             Ok(commit) => {
-                let ok = self.with_torrents(done.reply, commit);
-                if ok && done.drain_pending {
+                if self.with_torrents(done.reply, commit) && done.drain_pending {
+                    self.network.timers.save_soon(tokio::time::Instant::now());
                     for &id in &done.ids {
                         self.work.pending_pieces.remove(&id);
                         self.work.release_torrent(id);

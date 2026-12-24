@@ -60,6 +60,10 @@ impl SessionActor {
             }
             self.prepare_layout(id);
         }
+        let torrents = &self.inbox.state.torrents.torrents;
+        if torrents.values().any(|e| e.flags.dirty_resume) {
+            self.network.timers.save_soon(tokio::time::Instant::now());
+        }
         if !ids.is_empty() {
             self.touch_view();
         }

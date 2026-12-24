@@ -89,8 +89,18 @@ async fn agy02a_and_note1_cleanup() -> TestResult {
         .local
         .dht_due
         .insert(InfoHash::from_bytes([9; 20]), 999);
-    actor.work.record_piece_peer(id, 0, p1);
-    actor.work.record_piece_peer(id, 0, p2);
+    let meta = sample_meta(2, 32_768, 32_768);
+    let mut torrent = crate::torrent::Torrent::from_metainfo(id, meta)?;
+    for (idx, peer) in [(0, p1), (1, p2)] {
+        torrent.completed_blocks.set(idx as usize, true);
+        let source = crate::session::timers::PieceSource::Peer(peer);
+        crate::session::timers::record_block(
+            &mut actor.work.piece_blame,
+            &torrent,
+            idx,
+            Some(source),
+        );
+    }
     actor.work.clear_peer_uploads(p1);
     actor.work.clear_peer_uploads(p2);
     assert_eq!(actor.work.piece_blame.get(&(id, 0)), Some(&None));
@@ -284,3 +294,6 @@ async fn state_aware_probe_order_and_paused_verify_stays_untouched() -> TestResu
     assert!(stranded.any_found && stranded.root_path == inc);
     Ok(())
 }
+
+#[path = "actor_webseed_tests.rs"]
+mod webseed_tests;

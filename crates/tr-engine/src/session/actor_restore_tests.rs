@@ -1,5 +1,6 @@
 use crate::seams::{EngineSeams, EnvMode, PrivacyProfile, StorageRoots};
-use crate::session::{EngineConfig, init};
+use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+use crate::session::{EngineConfig, actor::SessionActor, init};
 use crate::torrent::{TorrentId, TorrentState};
 use std::path::{Path, PathBuf};
 use std::{fs, os::unix::fs::symlink};
@@ -116,6 +117,101 @@ fn f09_unmounted_volume_and_rolled_forward_move() -> Res {
     assert!(e.torrent.checked_pieces.count() == 2 && e.torrent.completed_blocks.count() == 4);
     let d = e.resume.download_dir.as_deref();
     assert!(e.torrent.state == TorrentState::Running && d == Some(nd.as_ref()));
+    Ok(())
+}
+fn seeding_actor(tag: &str) -> Res<(SessionActor, impl Drop, PathBuf, InfoHash, TorrentId)> {
+    let clock = crate::seams::ManualClock::new(200_000_000);
+    let (mut actor, root) = make_actor(&clock, tag)?;
+    let (bytes, hash) = mk_torrent("pack", 3, None)?;
+    let (cfg, old) = (actor.inbox.config.clone(), root.0.join("downloads"));
+    fs::create_dir_all(old.join("pack"))?;
+    for file in ["pack/a.bin", "pack/b.bin"] {
+        fs::write(old.join(file), [3; 32_768])?;
+    }
+    let torrent = format!("config/torrents/{}.torrent", hash.to_hex());
+    fs::write(root.0.join(torrent), &bytes)?;
+    let resume = root.0.join("config/resume").join(resume_filename(&hash));
+    fs::write(&resume, full_resume(&old, Some(99)))?;
+    let state = &mut actor.inbox.state;
+    assert_eq!(
+        state.load_torrents(&cfg, &EngineSeams::default(), false)?,
+        1
+    );
+    let id = state.torrents.id_by_hash(&hash).ok_or("id")?;
+    Ok((actor, root, old, hash, id))
+}
+async fn relocate(actor: &mut SessionActor, id: TorrentId, new: &Path, moving: bool) -> Res {
+    let args = format!(r#"{{"ids":[{}],"location":{new:?},"move":{moving}}}"#, id.0);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    actor.set_location(tr_codec::json::parse(args.as_bytes())?, tx);
+    while actor.work.pending > 0 {
+        actor.work.disk.pump();
+        let done = actor.work.completed.recv().await.ok_or("completion")?;
+        actor.work.pending -= 1;
+        actor.on_completion(done).await;
+    }
+    rx.await??;
+    Ok(())
+}
+/// Whether the periodic save fires within one second instead of after `SAVE_INTERVAL`.
+fn save_due(actor: &mut SessionActor) -> Res<bool> {
+    let soon = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
+    let net = &mut actor.network;
+    Ok(net.timers.advance(soon, &mut net.utp)?.save)
+}
+/// A crash right after a client move must not boot from the old, now empty folder.
+#[tokio::test(flavor = "current_thread")]
+async fn finished_move_is_saved_before_a_crash() -> Res {
+    let (mut actor, _root, old, hash, id) = seeding_actor("move-crash")?;
+    let (cfg, new) = (actor.inbox.config.clone(), old.join("new"));
+    relocate(&mut actor, id, &new, true).await?;
+    assert!(new.join("pack/a.bin").is_file() && !old.join("pack/a.bin").exists());
+    drop(actor);
+
+    let (st, id) = boot_one(&cfg, false, hash)?;
+    let e = st.torrents.torrents.get(&id).ok_or("e")?;
+    assert_eq!(e.flags.local_error, None);
+    assert_eq!(e.resume.download_dir.as_deref(), new.to_str());
+    assert_eq!(e.torrent.state, TorrentState::Running);
+    Ok(())
+}
+#[tokio::test(flavor = "current_thread")]
+async fn move_finished_during_a_save_retries_each_second_until_it_ends() -> Res {
+    let (mut actor, _root, old, _, id) = seeding_actor("move-saving")?;
+    actor.work.saving = true;
+    relocate(&mut actor, id, &old.join("new"), true).await?;
+    tokio::time::pause();
+    for saving in [true, false] {
+        actor.work.saving = saving;
+        let pending = actor.work.pending;
+        tokio::time::advance(std::time::Duration::from_secs(1)).await;
+        actor.on_timer()?;
+        assert!(actor.work.saving);
+        assert_eq!(actor.work.pending > pending, !saving);
+    }
+    Ok(())
+}
+#[tokio::test(flavor = "current_thread")]
+async fn set_location_without_move_pulls_the_next_save_forward() -> Res {
+    let (mut actor, _root, old, _, id) = seeding_actor("location-save")?;
+    relocate(&mut actor, id, &old.join("new"), false).await?;
+    assert!(save_due(&mut actor)?);
+    Ok(())
+}
+#[tokio::test(flavor = "current_thread")]
+async fn only_a_dirty_restored_torrent_pulls_the_first_save_forward() -> Res {
+    for (tag, dirty) in [("restore-clean", false), ("restore-dirty", true)] {
+        let (mut actor, _root, _, _, id) = seeding_actor(tag)?;
+        let entry = actor.inbox.state.torrents.torrents.get_mut(&id);
+        let entry = entry.ok_or("e")?;
+        entry.flags.clear_dirty(&mut entry.torrent);
+        if dirty {
+            entry.flags.mark_dirty(&mut entry.torrent);
+        }
+        actor.inbox.restored.insert(id);
+        actor.activate_restored(false)?;
+        assert_eq!(save_due(&mut actor)?, dirty);
+    }
     Ok(())
 }
 #[test]

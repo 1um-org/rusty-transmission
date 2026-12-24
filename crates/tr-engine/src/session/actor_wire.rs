@@ -7,6 +7,7 @@ use crate::peer::wire::{WireEvent, WireOptions};
 use crate::peer::{PeerConnectionId, PeerIoEvent};
 use crate::session::on_peer::{PeerAction, PeerControl, WireInput, WireStorage};
 use crate::session::peer_strikes::StrikeReason;
+use crate::session::timers::{PieceSource, record_block};
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
 
@@ -119,17 +120,16 @@ impl SessionActor {
                 return Ok(false);
             }
         };
-        if delta_dl > 0 {
-            if let Some((piece, _)) = blamed {
-                self.work.record_piece_peer(torrent, piece, peer);
-            }
-            if let Some((g, blk)) = block_info {
-                let done = match &applied {
-                    PeerAction::CheckPieces(pieces) => pieces.as_slice(),
-                    _ => &[],
-                };
-                note_block(&mut self.network.dial.want_plans, torrent, g, blk, done);
-            }
+        if delta_dl > 0
+            && let Some((g, blk)) = block_info
+        {
+            let source = Some(PieceSource::Peer(peer));
+            record_block(&mut self.work.piece_blame, &entry.torrent, blk, source);
+            let done = match &applied {
+                PeerAction::CheckPieces(pieces) => pieces.as_slice(),
+                _ => &[],
+            };
+            note_block(&mut self.network.dial.want_plans, torrent, g, blk, done);
         }
         match applied {
             PeerAction::AvailabilityChanged => return Ok(true),

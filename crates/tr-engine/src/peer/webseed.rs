@@ -68,6 +68,8 @@ pub struct Webseed {
     active: BTreeSet<u64>,
     next_ticket: u64,
     failures: usize,
+    /// The failure count includes a bad piece, so only a good piece may reset it.
+    bad_piece: bool,
     paused_until: Option<Instant>,
     next_idle: Option<Instant>,
 }
@@ -80,6 +82,7 @@ impl Webseed {
             active: BTreeSet::new(),
             next_ticket: 0,
             failures: 0,
+            bad_piece: false,
             paused_until: None,
             next_idle: None,
         })
@@ -118,16 +121,31 @@ impl Webseed {
         if !self.cancel(ticket) {
             return false;
         }
-        if success {
+        if !success {
+            self.failed(now);
+        } else if !self.bad_piece && self.paused_until.is_none_or(|end| now >= end) {
             self.failures = 0;
-            self.paused_until = None;
-        } else {
-            self.failures = self.failures.saturating_add(1);
-            let secs = [5, 15, 45, 120].get(self.failures.saturating_sub(1));
-            let secs = secs.copied().unwrap_or(120);
-            self.paused_until = now.checked_add(Duration::from_secs(secs));
         }
         true
+    }
+
+    fn failed(&mut self, now: Instant) {
+        self.failures = self.failures.saturating_add(1);
+        let secs = [5, 15, 45, 120].get(self.failures.saturating_sub(1));
+        let secs = secs.copied().unwrap_or(120);
+        let until = now.checked_add(Duration::from_secs(secs));
+        self.paused_until = self.paused_until.max(until);
+    }
+
+    /// Applies the hash result of a piece this seed supplied alone.
+    pub(crate) fn piece_checked(&mut self, passed: bool, now: Instant) {
+        if !passed {
+            self.bad_piece = true;
+            self.failed(now);
+        } else if self.bad_piece {
+            self.bad_piece = false;
+            self.failures = 0;
+        }
     }
 
     pub fn cancel(&mut self, ticket: WebseedTicket) -> bool {

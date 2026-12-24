@@ -10,7 +10,7 @@ use crate::peer::webseed::{Webseed, WebseedFileSpan};
 use crate::session::mediators::WebseedTask;
 use crate::torrent::completion::{Completeness, completeness};
 use crate::torrent::state::TorrentEntry;
-use crate::torrent::{TorrentId, TorrentState};
+use crate::torrent::{Torrent, TorrentId, TorrentState};
 
 #[path = "timers_webseed_reservation.rs"]
 mod reservation;
@@ -62,6 +62,28 @@ struct PendingTask {
 }
 
 impl WebseedState {
+    pub(super) fn task_source(&self, task_id: u64) -> Option<super::PieceSource> {
+        let p = self.pending.iter().find(|p| p.task_id == task_id)?;
+        let (generation, index) = (p.seed_gen, p.url_idx);
+        Some(super::PieceSource::Webseed { generation, index })
+    }
+
+    pub(in crate::session) fn piece_checked(
+        &mut self,
+        torrent: &Torrent,
+        source: Option<super::PieceSource>,
+        passed: bool,
+    ) {
+        if let Some(super::PieceSource::Webseed { generation, index }) = source
+            && let Some(entry) = self.entries.get_mut(&torrent.id)
+            && entry.generation == generation
+            && (torrent.metainfo.as_ref()).is_some_and(|m| m.webseeds == entry.urls)
+            && let Some((_, seed)) = entry.seeds.get_mut(index)
+        {
+            seed.piece_checked(passed, StdInstant::now());
+        }
+    }
+
     pub fn sending_to(&self, id: TorrentId) -> u16 {
         self.active.get(&id).copied().unwrap_or(0).min(1)
     }
@@ -73,10 +95,12 @@ impl WebseedState {
         candidates: &mut BTreeSet<TorrentId>,
     ) {
         candidates.retain(|id| torrents.contains_key(id));
+        let used = |id: &TorrentId| candidates.contains(id) || self.active.contains_key(id);
+        // The last pieces may still fail their hash, which must find the seed to pause it.
+        let open = |t: &Torrent| t.state == TorrentState::Running && !t.checked_pieces.has_all();
         self.entries
-            .retain(|id, _| candidates.contains(id) || self.active.contains_key(id));
-        self.piece_cursor
-            .retain(|id, _| candidates.contains(id) || self.active.contains_key(id));
+            .retain(|id, _| used(id) || torrents.get(id).is_some_and(|e| open(&e.torrent)));
+        self.piece_cursor.retain(|id, _| used(id));
         let lower = self.scan_cursor.map_or(Unbounded, Excluded);
         let (mut last, mut seen) = (None, 0);
         for (&id, entry) in torrents.range((lower, Unbounded)).take(SCAN_PER_CALL) {
@@ -139,7 +163,8 @@ impl WebseedState {
                 })
                 .collect();
             state.next_url = 0;
-            state.generation = state.generation.wrapping_add(1);
+            // Task IDs keep increasing even when refresh drops and recreates this entry.
+            state.generation = self.next_task_id;
         }
         let seed_gen = state.generation;
         let seed_start = state.next_url.checked_rem(state.seeds.len())?;
