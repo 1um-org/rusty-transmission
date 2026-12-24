@@ -49,17 +49,22 @@ impl SessionActor {
         let mut run_toggles = change.network_flags_changed
             && keys.iter().any(|k| flag(cfg, k) != flag(&change.raw, k));
         let profile = self.inbox.config.profile;
+        let tcp_flipped = transport_prefs(cfg).1 != transport_prefs(&change.raw).1;
         let rebind = change.rebind || self.network.port.is_none();
-        if rebind && !self.same_listener_binding(&change.raw) {
+        if tcp_flipped || (rebind && !self.same_listener_binding(&change.raw)) {
             let same_binds = self.parse_binding(&change.raw).is_some_and(|(s, _)| s);
             let old_udp = kernel_udp(profile, &self.inbox.config.raw_settings);
-            if same_binds && old_udp == kernel_udp(profile, &change.raw) {
+            if !tcp_flipped && same_binds && old_udp == kernel_udp(profile, &change.raw) {
                 let url = change.raw.get("proxy_url").and_then(Value::as_str);
                 self.network.dial.proxy = ProxyConfig::from_settings(url, &self.inbox.seams.env)?;
             } else {
                 self.reconcile_dht();
                 self.network.dns.clear();
-                self.rebind_network(change.raw.clone()).await?;
+                let mut next = change.raw.clone();
+                if tcp_flipped {
+                    settings::keep_live_port(&mut next, cfg, self.network.port);
+                }
+                self.rebind_network(next).await?;
                 self.network.dns.clear();
                 run_toggles = false;
             }

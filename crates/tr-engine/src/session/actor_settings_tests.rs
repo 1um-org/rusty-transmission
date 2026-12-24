@@ -208,3 +208,79 @@ async fn network_epoch_only_current_udp_announce_is_sent() -> R {
     assert!(rx.try_recv().is_ok());
     Ok(())
 }
+
+/// Without a DNS pool `rebind_network` fails before binding, so Busy means "rebind".
+#[tokio::test(flavor = "current_thread")]
+async fn tcp_toggle_rebinds_and_order_only_change_does_not() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(NOW), "tcp-toggle")?;
+    actor.work.dns = None;
+    actor.network.port = Some(tr_codec::Port::new(51413)?);
+    let raw = |list: &str, proxy: &str| {
+        tr_codec::json::parse(format!(r#"{{"bind_address_ipv4":"127.0.0.1","peer_port":51413,"preferred_transports":{list},"proxy_url":"{proxy}"}}"#).as_bytes())
+    };
+    let (off, on, swapped) = (r#"["utp"]"#, r#"["utp","tcp"]"#, r#"["tcp","utp"]"#);
+    for (old, new, proxy, rebinds) in [
+        (off, on, "", true),
+        (on, off, "", true),
+        (off, on, "socks5://127.0.0.1:1080", true),
+        (on, swapped, "", false),
+        (on, r#"["tcp"]"#, "", false),
+    ] {
+        for rebind in [false, true] {
+            actor.inbox.config.raw_settings = raw(old, "")?;
+            let change = crate::session::settings::SettingsChange {
+                raw: raw(new, proxy)?,
+                rebind,
+                network_flags_changed: false,
+            };
+            let result = actor.apply_settings(change).await;
+            let busy = matches!(&result, Err(EngineError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock);
+            assert!(
+                if rebinds { busy } else { result.is_ok() },
+                "{old} -> {new} {proxy} {rebind}"
+            );
+            let committed = if rebinds { old } else { new };
+            assert_eq!(actor.session_view().tcp_enabled, committed != off);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn live_port_is_pinned_only_for_an_unchanged_setting() -> R {
+    let raw = |port: u16| tr_codec::json::parse(format!(r#"{{"peer_port":{port}}}"#).as_bytes());
+    let live = Some(tr_codec::Port::new(50000)?);
+    for (old, new, live, want) in [(0, 0, live, 50000), (0, 6881, live, 6881), (0, 0, None, 0)] {
+        let mut next = raw(new)?;
+        settings::keep_live_port(&mut next, &raw(old)?, live);
+        assert_eq!(next, raw(want)?, "{old} -> {new}");
+    }
+    Ok(())
+}
+
+/// Needs loopback binds: TCP off drops the UDP socket too if port 0 reaches the bind.
+#[tokio::test(flavor = "current_thread")]
+async fn tcp_toggle_keeps_the_ephemeral_port() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(NOW), "tcp-port0")?;
+    let mut live = None;
+    for list in [r#"["utp","tcp"]"#, r#"["utp"]"#, r#"["utp","tcp"]"#] {
+        let text = format!(
+            r#"{{"bind_address_ipv4":"127.0.0.1","dht_enabled":false,"peer_port":0,"preferred_transports":{list}}}"#
+        );
+        let change = settings::SettingsChange {
+            raw: tr_codec::json::parse(text.as_bytes())?,
+            rebind: false,
+            network_flags_changed: false,
+        };
+        actor.apply_settings(change).await?;
+        let port = actor.network.port.ok_or("unbound")?;
+        assert_eq!(*live.get_or_insert(port), port, "{list}");
+        let settings = &actor.inbox.config.raw_settings;
+        assert_eq!(settings.get("peer_port").and_then(Value::as_u64), Some(0));
+    }
+    tokio::join!(
+        actor.network.sockets.shutdown(),
+        actor.network.tasks.shutdown()
+    );
+    Ok(())
+}
