@@ -250,7 +250,7 @@ mod tests {
         let mut fetcher = HttpWebseedFetch {
             seed: &seed,
             client: &client,
-            dns: &mut dns,
+            dns: crate::net::dns::DnsSource::Pool(&mut dns),
             profile,
             cookies: &[],
             now_unix: 1,

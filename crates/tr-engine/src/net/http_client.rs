@@ -162,17 +162,6 @@ impl HttpClient<'_> {
         .map_err(|_| io::Error::new(ErrorKind::TimedOut, "HTTP request timed out"))?
     }
 
-    pub(super) async fn connect(
-        &self,
-        pool: &mut DnsProcPool,
-        url: &AllowedUrl,
-        redirected: bool,
-        net: &mut NetCounters,
-    ) -> Result<Transport, EngineError> {
-        self.connect_dns(&mut DnsSource::Pool(pool), url, redirected, net)
-            .await
-    }
-
     pub(super) async fn connect_dns(
         &self,
         dns: &mut DnsSource<'_>,

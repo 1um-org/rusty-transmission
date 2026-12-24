@@ -107,21 +107,8 @@ pub async fn fetch_kind_keepalive(
     fetch_inner(client, &mut dns, Some(idle), options, kind, None, &mut net).await
 }
 
-/// Like `fetch_kind`, lazily building TLS config from `env` only if an HTTPS hop is reached.
-pub async fn fetch_kind_lazy(
-    client: &HttpClient<'_>,
-    pool: &mut DnsProcPool,
-    options: FetchOptions<'_>,
-    kind: ResponseKind,
-    env: &EnvMode,
-    lazy_tls: &mut LazyTls,
-) -> Result<Response<BoundedBody>, EngineError> {
-    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
-    let lazy = Some((env, lazy_tls));
-    fetch_inner(client, &mut dns, None, options, kind, lazy, &mut net).await
-}
-
-/// Like `fetch_kind_lazy`, recording DNS and proxy-connect outcomes into `net`.
+/// Like `fetch_kind`, lazily building TLS config from `env` only if an HTTPS hop is reached, and
+/// recording DNS and proxy-connect outcomes into `net`.
 pub async fn fetch_kind_lazy_counted(
     client: &HttpClient<'_>,
     pool: &mut DnsProcPool,
@@ -147,23 +134,9 @@ pub async fn fetch_kind_lazy_counted_dns(
     fetch_inner(client, &mut src, None, options, kind, Some(lazy), net).await
 }
 
-/// Like `fetch_kind_keepalive`, lazily building TLS config from `env` only on an HTTPS hop.
-pub async fn fetch_kind_keepalive_lazy(
-    client: &HttpClient<'_>,
-    pool: &mut DnsProcPool,
-    idle: &mut KeepAlive,
-    options: FetchOptions<'_>,
-    kind: ResponseKind,
-    env: &EnvMode,
-    lazy_tls: &mut LazyTls,
-) -> Result<Response<BoundedBody>, EngineError> {
-    let (mut dns, mut net) = (DnsSource::Pool(pool), NetCounters::default());
-    let lazy = Some((env, lazy_tls));
-    fetch_inner(client, &mut dns, Some(idle), options, kind, lazy, &mut net).await
-}
-
+/// Shared fetch loop. With `idle`, connection outcomes are counted there and not in `net`.
 #[inline(never)]
-async fn fetch_inner(
+pub(crate) async fn fetch_inner(
     client: &HttpClient<'_>,
     dns: &mut DnsSource<'_>,
     mut idle: Option<&mut KeepAlive>,
@@ -196,17 +169,10 @@ async fn fetch_inner(
         };
         let (hdrs, mode) = (headers.clone(), (redirects > 0, kind));
         let response = match idle.as_deref_mut() {
-            Some(idle) => match dns {
-                DnsSource::Pool(pool) => {
-                    hop.get_keepalive(pool, idle, &current, hdrs, mode.0, mode.1)
-                        .await?
-                }
-                DnsSource::Handle(handle) => {
-                    let mut src = DnsSource::Handle(handle);
-                    hop.get_kind_counted_dns(&mut src, &current, hdrs, mode, net)
-                        .await?
-                }
-            },
+            Some(idle) => {
+                hop.get_keepalive(dns, idle, &current, hdrs, mode.0, mode.1)
+                    .await?
+            }
             None => {
                 hop.get_kind_counted_dns(dns, &current, hdrs, mode, net)
                     .await?

@@ -163,15 +163,7 @@ impl FetchJob {
         if let Some(task) = webseed {
             let ctx = (self.cookies.as_slice(), self.profile, self.now);
             let lazy = (&self.env, lazy_tls);
-            let mut fallback;
-            let pool = match dns {
-                DnsSource::Pool(pool) => pool,
-                DnsSource::Handle(_) => {
-                    fallback = DnsProcPool::new(2);
-                    &mut fallback
-                }
-            };
-            run_webseed_batch_lazy(&client, pool, task, ctx, lazy, (transferred, net))
+            run_webseed_batch_lazy(&client, dns, task, ctx, lazy, (transferred, net))
                 .await
                 .map(|(b, c)| {
                     *transferred = c;

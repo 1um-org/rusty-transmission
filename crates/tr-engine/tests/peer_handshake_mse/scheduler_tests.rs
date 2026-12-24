@@ -136,7 +136,7 @@ async fn http_webseed_assembles_files_and_rejects_mismatched_content_ranges() ->
     let mut adapter = HttpWebseedFetch {
         seed: &seed,
         client: &client,
-        dns: &mut dns,
+        dns: tr_engine::net::dns::DnsSource::Pool(&mut dns),
         profile,
         cookies: &[],
         now_unix: 1,
@@ -172,7 +172,7 @@ async fn http_webseed_assembles_files_and_rejects_mismatched_content_ranges() ->
     let mut adapter = HttpWebseedFetch {
         seed: &seed,
         client: &client,
-        dns: &mut dns,
+        dns: tr_engine::net::dns::DnsSource::Pool(&mut dns),
         profile,
         cookies: &[],
         now_unix: 1,

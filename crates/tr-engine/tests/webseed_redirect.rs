@@ -251,7 +251,7 @@ async fn fetch_range_keepalive_reuses_single_connection() -> TestResult {
     let mut fetcher = HttpWebseedFetch {
         seed: &seed,
         client: &client,
-        dns: &mut dns,
+        dns: tr_engine::net::dns::DnsSource::Pool(&mut dns),
         profile: COMPAT,
         cookies: &[],
         now_unix: 1,

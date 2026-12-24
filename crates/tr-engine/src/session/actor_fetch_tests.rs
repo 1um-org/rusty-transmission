@@ -233,3 +233,60 @@ pub(super) fn assert_http_outcome(
     assert_eq!(d.tracker_latency_ms_buckets.iter().sum::<u64>(), 1);
     Ok(())
 }
+
+fn webseed_task(
+    actor: &mut SessionActor,
+) -> Result<crate::session::mediators::WebseedTask, Box<dyn std::error::Error>> {
+    use crate::torrent::{Torrent, TorrentId, TorrentState, state::TorrentEntry};
+    let mut meta = crate::session::on_peer::PeerBook::sample_meta(5, false);
+    meta.webseeds = vec!["http://localhost:1/f".into()];
+    let id = TorrentId(5);
+    let mut torrent = Torrent::from_metainfo(id, meta)?;
+    torrent.state = TorrentState::Running;
+    let entry = TorrentEntry::new(torrent, String::new(), None, 0);
+    let (torrents, ids) = ([(id, entry)].into(), [id].into());
+    let now = std::time::Instant::now();
+    let task = actor
+        .work
+        .webseeds
+        .next_task(&torrents, &ids, |_| true, now);
+    Ok(task.ok_or("webseed task")?)
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn rejected_webseed_counts_one_error_one_backoff_and_one_ssrf_block() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "ws-reject")?;
+    let task = webseed_task(&mut actor)?;
+    let error = SsrfBlockReason::LocalRpc.into_error();
+    Operation::Webseed(task).reject(error, &mut actor);
+    let ssrf = ssrf_total(&mut actor);
+    let mut t = crate::stats::telemetry::Telemetry::default();
+    actor.network.discovery.announcer.drain_telemetry(&mut t);
+    let d = t.discovery;
+    assert_eq!((d.webseed_err, d.webseed_backoffs, ssrf), (1, 1, 1));
+    assert_eq!(d.webseed_ok, 0);
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn webseed_batch_uses_the_shared_dns_cache_and_rechecks_ssrf_on_hits() -> R {
+    let (mut actor, _tmp) = make_actor(&ManualClock::new(200_000_000), "ws-dns")?;
+    let task = webseed_task(&mut actor)?;
+    let dns = crate::seams::DnsHandle::new(1, 1);
+    let ttl = std::time::Duration::from_secs(60);
+    dns.store("localhost", 1, vec!["127.0.0.1:1".parse()?], ttl);
+    for allow_private in [true, false] {
+        let mut job = actor.fetch_job(task.url.clone(), HeaderMap::new(), None)?;
+        let (profile, env) = (PrivacyProfile::UpstreamCompat, job.env.clone());
+        job.policy = SsrfPolicy::new(profile, Some(allow_private), false, 9091, &env)?;
+        let (mut tx, mut lazy, mut net) = (0, LazyTls::default(), Default::default());
+        let kind = crate::net::http_caps::ResponseKind::General;
+        let state = (&mut lazy, &mut net);
+        let run = job.run_op_lazy_dns(&dns, None, kind, Some(&task), &mut tx, state);
+        let error = run.await.err().ok_or("port 1 must not serve")?;
+        assert_eq!((net.dns_hits, net.dns_misses), (1, 0));
+        let blocked = SsrfBlockReason::from_error(&error).is_some();
+        assert_eq!(blocked, !allow_private, "{error}");
+    }
+    Ok(())
+}

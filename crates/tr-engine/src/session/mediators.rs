@@ -15,13 +15,13 @@ use crate::discovery::portmap::Portmap;
 use crate::discovery::tracker_udp::{UdpOutcome, UdpTracker};
 use crate::discovery::{DhtEvent, DiscoveryPolicy};
 use crate::error::EngineError;
-use crate::net::IpFamily;
 use crate::net::http_client::HttpClient;
 use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch};
 use crate::net::http_pool::KeepAlive;
 use crate::net::ip_cache::IpCache;
 use crate::net::tls::LazyTls;
 use crate::net::udp_mux::{UdpProtocol, UdpTx};
+use crate::net::{IpFamily, dns::DnsSource};
 use crate::peer::utp::Mux;
 use crate::peer::webseed::{HttpWebseedFetch, Webseed, WebseedKind};
 use crate::seams::{EnvMode, PrivacyProfile};
@@ -199,13 +199,13 @@ pub async fn run_webseed_batch(
     charged_bytes: &mut u64,
 ) -> Result<(Vec<u8>, u64), WebseedBatchError> {
     let ctx = (cookies, profile, now_unix);
-    let mut net = crate::net::telemetry::NetCounters::default();
+    let (dns, mut net) = (DnsSource::Pool(dns), Default::default());
     run_webseed_batch_inner(client, dns, task, ctx, None, (charged_bytes, &mut net)).await
 }
 
 pub async fn run_webseed_batch_lazy(
     client: &HttpClient<'_>,
-    dns: &mut DnsProcPool,
+    dns: DnsSource<'_>,
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
     lazy_tls: (&EnvMode, &mut LazyTls),
@@ -216,7 +216,7 @@ pub async fn run_webseed_batch_lazy(
 
 async fn run_webseed_batch_inner(
     client: &HttpClient<'_>,
-    dns: &mut DnsProcPool,
+    dns: DnsSource<'_>,
     task: &WebseedTask,
     ctx: (&[CookieEntry], PrivacyProfile, i64),
     mut lazy_tls: Option<(&EnvMode, &mut LazyTls)>,

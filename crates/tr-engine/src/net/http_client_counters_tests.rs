@@ -113,7 +113,7 @@ async fn pooled_reuse_does_not_recount_the_proxy_connect() -> TestResult {
     let fetch = async {
         for _ in 0..2 {
             http.get_keepalive(
-                &mut dns,
+                &mut crate::net::dns::DnsSource::Pool(&mut dns),
                 &mut idle,
                 &url,
                 HeaderMap::new(),

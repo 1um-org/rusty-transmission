@@ -11,9 +11,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tr_codec::CodecError;
 
-use super::dns::{resolve_cached, resolve_counted};
+use super::dns::{DnsSource, resolve_cached, resolve_counted};
 use super::http_caps::ResponseKind;
 use super::http_client::HttpClient;
+use super::http_fetch::{FetchOptions, fetch_inner};
 use super::http_pool::{KeepAlive, MAX_IDLE};
 use super::ssrf::{AllowedUrl, SsrfPolicy};
 use super::telemetry::NetCounters;
@@ -166,7 +167,7 @@ fn keepalive_reuses_one_socket_for_sequential_requests() -> TestResult {
             for _ in 0..2 {
                 let response = client
                     .get_keepalive(
-                        &mut dns,
+                        &mut DnsSource::Pool(&mut dns),
                         &mut idle,
                         &url,
                         HeaderMap::new(),
@@ -213,6 +214,7 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
             &EnvMode::Fixed(Default::default()),
         )?;
         let (mut dns, mut idle) = (DnsProcPool::new(2), KeepAlive::default());
+        let mut dns = DnsSource::Pool(&mut dns);
         let http = client(&policy);
         let (served, result) = tokio::time::timeout(Duration::from_secs(5), async {
             tokio::join!(
@@ -235,6 +237,57 @@ fn responses_over_the_kind_cap_are_rejected_and_close_the_connection() -> TestRe
                 if max == ResponseKind::Webseed.cap()
         ));
         assert_eq!(idle.idle_len(), 0);
+        Ok(())
+    })
+}
+
+#[test]
+fn shared_handle_fetches_reuse_one_idle_connection() -> TestResult {
+    runtime()?.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let handle = DnsHandle::new(1, 1);
+        handle.store(
+            "seed.test",
+            addr.port(),
+            vec![addr],
+            Duration::from_secs(60),
+        );
+        let url = format!("http://seed.test:{}/a", addr.port());
+        let serve = async {
+            let mut stream = BufReader::new(listener.accept().await?.0);
+            for body in [b"one", b"two"] {
+                read_request(&mut stream).await?;
+                reply(&mut stream, body).await?;
+            }
+            Ok::<(), io::Error>(())
+        };
+        let env = EnvMode::Fixed(Default::default());
+        let policy = SsrfPolicy::new(COMPAT, Some(true), false, 9091, &env)?;
+        let (http, mut idle) = (client(&policy), KeepAlive::default());
+        let fetch = async {
+            for _ in 0..2 {
+                let options = FetchOptions {
+                    url: &url,
+                    headers: HeaderMap::new(),
+                    range: None,
+                    cookies: &[],
+                    profile: COMPAT,
+                    now_unix: 1,
+                };
+                let (mut dns, mut net) = (DnsSource::Handle(&handle), NetCounters::default());
+                let (idle, kind) = (Some(&mut idle), ResponseKind::General);
+                fetch_inner(&http, &mut dns, idle, options, kind, None, &mut net).await?;
+            }
+            Ok::<(), EngineError>(())
+        };
+        let both = async { tokio::join!(serve, fetch) };
+        let (served, fetched) = tokio::time::timeout(Duration::from_secs(5), both).await?;
+        served?;
+        fetched?;
+        let counts = idle.take_telemetry();
+        assert_eq!((counts.http_pool_hits, counts.http_pool_misses), (1, 1));
+        assert_eq!((counts.dns_hits, counts.dns_misses), (1, 0));
         Ok(())
     })
 }

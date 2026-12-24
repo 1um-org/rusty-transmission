@@ -18,13 +18,13 @@ use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tr_codec::BoundedBody;
 
+use super::dns::DnsSource;
 use super::http_body::{CHUNK_LIMIT, collect_response, invalid_data, is_redirect};
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, build_request};
 use super::ssrf::AllowedUrl;
 use super::telemetry::NetCounters;
 use crate::error::EngineError;
-use crate::spawner::DnsProcPool;
 
 pub(super) trait HttpIo: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> HttpIo for T {}
@@ -172,7 +172,7 @@ impl HttpClient<'_> {
     /// The pool must only be used with clients that share TLS, proxy, bind and policy settings.
     pub async fn get_keepalive(
         &self,
-        dns: &mut DnsProcPool,
+        dns: &mut DnsSource<'_>,
         idle: &mut KeepAlive,
         url: &AllowedUrl,
         headers: HeaderMap,
@@ -189,7 +189,7 @@ impl HttpClient<'_> {
 
     async fn pooled<B, F, Fut>(
         &self,
-        dns: &mut DnsProcPool,
+        dns: &mut DnsSource<'_>,
         idle: &mut KeepAlive,
         url: &AllowedUrl,
         headers: HeaderMap,
@@ -215,7 +215,7 @@ impl HttpClient<'_> {
             Some(live) => live,
             None => {
                 let stream = self
-                    .connect(dns, url, redirected, &mut idle.counters)
+                    .connect_dns(dns, url, redirected, &mut idle.counters)
                     .await?;
                 Live::open(stream).await?
             }

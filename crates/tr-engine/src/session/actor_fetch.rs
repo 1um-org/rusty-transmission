@@ -56,6 +56,8 @@ impl Operation {
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
             Self::Webseed(task) => {
+                let ann = &mut actor.network.discovery.announcer;
+                ann.note_http(true, &Err(error));
                 actor.note_webseed_backoff(&task);
                 return actor.fail_webseed(task);
             }

@@ -13,17 +13,15 @@ use tr_codec::metainfo::TorrentFile;
 use tr_codec::url::percent_encode;
 
 use crate::error::EngineError;
+use crate::net::dns::DnsSource;
 use crate::net::http_caps::ResponseKind;
 use crate::net::http_client::HttpClient;
-use crate::net::http_fetch::{
-    ByteRange, CookieEntry, FetchOptions, fetch_kind, fetch_kind_keepalive,
-    fetch_kind_keepalive_lazy, fetch_kind_lazy,
-};
+use crate::net::http_fetch::{ByteRange, CookieEntry, FetchOptions, fetch_inner};
 use crate::net::http_pool::KeepAlive;
 use crate::net::ssrf::AllowedUrl;
+use crate::net::telemetry::NetCounters;
 use crate::net::tls::LazyTls;
 use crate::seams::{EnvMode, PrivacyProfile};
-use crate::spawner::DnsProcPool;
 
 #[path = "webseed_accounted.rs"]
 mod accounted;
@@ -173,7 +171,7 @@ impl Webseed {
 pub struct HttpWebseedFetch<'a, 'b> {
     pub seed: &'a Webseed,
     pub client: &'a HttpClient<'b>,
-    pub dns: &'a mut DnsProcPool,
+    pub dns: DnsSource<'a>,
     pub profile: PrivacyProfile,
     pub cookies: &'a [CookieEntry],
     pub now_unix: i64,
@@ -241,19 +239,9 @@ impl HttpWebseedFetch<'_, '_> {
             now_unix: self.now_unix,
         };
         let kind = ResponseKind::Webseed;
-        let response = match (idle, lazy_tls) {
-            (Some(idle), Some((env, tls))) => {
-                fetch_kind_keepalive_lazy(self.client, self.dns, idle, options, kind, env, tls)
-                    .await?
-            }
-            (Some(idle), None) => {
-                fetch_kind_keepalive(self.client, self.dns, idle, options, kind).await?
-            }
-            (None, Some((env, tls))) => {
-                fetch_kind_lazy(self.client, self.dns, options, kind, env, tls).await?
-            }
-            (None, None) => fetch_kind(self.client, self.dns, options, kind).await?,
-        };
+        let (dns, mut net) = (&mut self.dns, NetCounters::default());
+        let response =
+            fetch_inner(self.client, dns, idle, options, kind, lazy_tls, &mut net).await?;
         *transferred = before.saturating_add(response.body().len() as u64);
         let content_range = response.headers().get(CONTENT_RANGE);
         let content_range = content_range.and_then(|value| value.to_str().ok());
