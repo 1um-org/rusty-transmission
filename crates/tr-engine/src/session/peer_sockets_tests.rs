@@ -63,6 +63,15 @@ async fn port_zero_without_tcp_still_binds_udp() -> TestResult {
 }
 
 #[test]
+fn port_zero_without_any_transport_opens_no_socket() -> TestResult {
+    let mut plan = plan(0)?;
+    (plan.tcp, plan.udp) = (false, None);
+    let sockets = plan.bind()?;
+    assert!(sockets.tcp.is_none() && sockets.udp.is_none() && sockets.port.is_none());
+    Ok(())
+}
+
+#[test]
 fn retry_stops_after_the_cap_and_only_for_ephemeral_addr_in_use() {
     let fail =
         |kind: io::ErrorKind| -> Result<(), EngineError> { Err(io::Error::from(kind).into()) };

@@ -46,7 +46,7 @@ impl PeerBindPlan {
     /// Binds one set; `port` overrides the requested port.
     pub fn bind_on(&self, port: Option<u16>) -> Result<PeerSockets, EngineError> {
         let (tcp, port) = match port {
-            Some(port) if self.tcp || port == 0 => {
+            Some(port) if self.tcp || (port == 0 && self.udp.is_some()) => {
                 let bound = TcpPeerListeners::bind(self.addresses, port, SocketOptions::default())?;
                 let actual = bound
                     .local_addr(IpFamily::V4)?
