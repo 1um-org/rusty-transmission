@@ -215,7 +215,7 @@ impl Announcer {
         let Some(tier) = self.tiers.get_mut(&request.tier) else {
             return false;
         };
-        if tier.announcing != Some(request.sequence) {
+        if tier.announcing != Some((request.sequence, request.event)) {
             return false;
         }
         tier.announcing = None;
@@ -258,7 +258,7 @@ impl Announcer {
         let Some(tier) = self.tiers.get_mut(&request.tier) else {
             return false;
         };
-        if tier.announcing != Some(request.sequence) {
+        if tier.announcing != Some((request.sequence, request.event)) {
             return false;
         }
         tier.announcing = None;

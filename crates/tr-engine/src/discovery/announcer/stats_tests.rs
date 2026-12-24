@@ -115,3 +115,59 @@ fn tracker_error_only_reports_when_every_tier_fails() -> TestResult {
     assert_eq!(unreg0.result, "unregistered torrent");
     Ok(())
 }
+
+#[test]
+fn rebind_announce_restores_stopped() -> TestResult {
+    check_abort(AnnounceEvent::Stopped, None)
+}
+
+#[test]
+fn rebind_announce_preserves_completed_before_later_events() -> TestResult {
+    use AnnounceEvent::{Completed, Started, Stopped};
+    check_abort(Completed, Some(Started))?;
+    check_abort(Completed, Some(Stopped))
+}
+
+fn check_abort(event: AnnounceEvent, next: Option<AnnounceEvent>) -> TestResult {
+    use AnnounceEvent::{Started, Stopped};
+    let mut rng = RngMode::Seeded(1);
+    let list = AnnounceList::from_tiers(&[vec!["udp://t0.test:80/announce".into()]]);
+
+    let mut ann = Announcer::new(false);
+    ann.register(hash(1), &list, 100);
+    ann.queue_event(hash(1), event, 100);
+    let old = ann.tick(100).announces.pop().ok_or("initial event")?;
+    if next == Some(Stopped) {
+        ann.queue_event(hash(1), Stopped, 101);
+    }
+    ann.abort_udp_in_flight();
+    if next == Some(Started) {
+        ann.queue_event(hash(1), Started, 101);
+    }
+    for expected in std::iter::once(event).chain(next) {
+        let req = ann.tick(101).announces.pop().ok_or("missing event")?;
+        assert_eq!(req.event, expected);
+        assert!(!ann.finish_announce(&old, Ok(Default::default()), 101, &mut rng));
+        assert!(ann.finish_announce(&req, Ok(Default::default()), 101, &mut rng));
+    }
+    assert!(ann.tick(101).announces.is_empty());
+    Ok(())
+}
+
+#[test]
+fn rebind_announce_leaves_http_announce_in_flight() -> TestResult {
+    let mut ann = Announcer::new(false);
+    let list = AnnounceList::from_tiers(&[vec!["http://tracker.example/tr".into()]]);
+    ann.register(hash(1), &list, 100);
+    ann.queue_event(hash(1), AnnounceEvent::Started, 100);
+    let req = ann.tick(100).announces.pop().ok_or("initial announce")?;
+    ann.abort_udp_in_flight();
+    ann.queue_event(hash(1), AnnounceEvent::Started, 101);
+    assert!(ann.tick(101).announces.is_empty());
+    assert!(ann.finish_announce(&req, Ok(Default::default()), 101, &mut RngMode::Seeded(1)));
+    assert_eq!(
+        ann.tick(101).announces.pop().map(|a| a.event),
+        Some(AnnounceEvent::Started)
+    );
+    Ok(())
+}

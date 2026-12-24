@@ -88,7 +88,7 @@ pub(super) struct Tier {
     pub(super) events: VecDeque<AnnounceEvent>,
     pub(super) announce_at: i64,
     pub(super) scrape_at: Option<i64>,
-    pub(super) announcing: Option<u64>,
+    pub(super) announcing: Option<(u64, AnnounceEvent)>,
     pub(super) scraping: Option<u64>,
     announce_interval: Option<u64>,
     manual_interval: Option<u64>,
@@ -168,8 +168,12 @@ impl Tier {
     /// Clear orphaned in-flight markers after a rebind drops the sockets.
     pub(super) fn abort_udp_in_flight(&mut self) {
         if let Some(tracker) = self.trackers.front() {
-            if is_udp(&tracker.announce) {
-                self.announcing = None;
+            // Rebind queues a fresh Started for running torrents.
+            if is_udp(&tracker.announce)
+                && let Some((_, event @ (AnnounceEvent::Completed | AnnounceEvent::Stopped))) =
+                    self.announcing.take()
+            {
+                self.events.push_front(event);
             }
             if tracker.scrape.as_deref().is_some_and(is_udp) {
                 self.scraping = None;

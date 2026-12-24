@@ -134,7 +134,7 @@ impl Announcer {
                 && let Some(event) = tier.events.pop_front()
             {
                 self.sequence = self.sequence.wrapping_add(1);
-                tier.announcing = Some(self.sequence);
+                tier.announcing = Some((self.sequence, event));
                 tier.announce_started_at = Some(started_at);
                 let request = DueAnnounce {
                     tier: key,

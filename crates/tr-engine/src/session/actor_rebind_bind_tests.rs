@@ -209,3 +209,54 @@ fn vpn_netns_dht_follows_the_setting_and_the_proxy_block() -> Result<(), Box<dyn
     assert!(!dht(&raw("socks5://127.0.0.1:1080", true)?));
     Ok(())
 }
+
+#[test]
+fn rebind_announces_once_for_idle_tier() -> Result<(), Box<dyn std::error::Error>> {
+    check_rebind(true)
+}
+
+#[test]
+fn rebind_announces_once_for_in_flight_tier() -> Result<(), Box<dyn std::error::Error>> {
+    check_rebind(false)
+}
+
+fn check_rebind(idle: bool) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::torrent::lifecycle::AddTorrentParams;
+    use tr_codec::{InfoHash, metainfo::AnnounceList};
+
+    let mut torrents = TorrentLifecycle::default();
+    let mut ann = Announcer::new(false);
+    let list = AnnounceList::from_tiers(&[vec!["udp://t0.test:80/announce".into()]]);
+    let running = InfoHash::from_bytes([1; 20]);
+    for info_hash in [running, InfoHash::from_bytes([2; 20])] {
+        torrents.add(AddTorrentParams {
+            info_hash,
+            metainfo: None,
+            resume_bytes: None,
+            is_new_torrent: false,
+            ctor_paused: Some(info_hash != running),
+            download_dir: String::new(),
+            incomplete_dir: None,
+            now_unix: 100,
+            has_local_data_override: None,
+        })?;
+        ann.register(info_hash, &list, 100);
+    }
+    let mut rng = RngMode::Seeded(1);
+    ann.queue_event(running, AnnounceEvent::Started, 100);
+    let old = ann.tick(100).announces.pop().ok_or("initial announce")?;
+    let now = 101;
+    if idle {
+        assert!(ann.finish_announce(&old, Ok(Default::default()), now, &mut rng));
+    }
+    rebind_announcer(&mut ann, &torrents, now);
+    let batch = ann.tick(now);
+    assert_eq!(batch.announces.len(), 1);
+    let req = batch.announces.first().ok_or("new announce")?;
+    assert_eq!(req.tier.info_hash, running);
+    assert_eq!(req.event, AnnounceEvent::Started);
+    assert!(!ann.finish_announce(&old, Ok(Default::default()), now, &mut rng));
+    assert!(ann.finish_announce(req, Ok(Default::default()), now, &mut rng));
+    assert!(ann.tick(now).announces.is_empty());
+    Ok(())
+}

@@ -10,6 +10,7 @@ use tokio::{sync::mpsc, time::Instant};
 use tr_codec::{Port, json::Value};
 
 use super::busy_dns;
+use crate::discovery::announcer::{AnnounceEvent, Announcer};
 use crate::discovery::{dht::DhtHandle, portmap::Portmap};
 use crate::error::EngineError;
 use crate::net::{bind::BindAddresses, proxy::ProxyConfig, udp_mux::UdpTx};
@@ -19,6 +20,7 @@ use crate::session::actor::{Network, SessionActor};
 use crate::session::listeners::{PendingHandshakes, UdpIngressReceiver, dht_event_channel};
 use crate::session::{EngineConfig, layout_queue::LayoutQueue};
 use crate::spawner::ReactorTasks;
+use crate::torrent::{TorrentState, lifecycle::TorrentLifecycle};
 
 pub(super) fn str_setting<'a>(src: &'a Value, key: &str) -> &'a str {
     src.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -184,8 +186,6 @@ impl SessionActor {
         // Fold the outgoing network's counters before it is torn down.
         drain_net(&mut self.telemetry, &mut old);
         self.telemetry.transport.utp_inflight_bytes_now = 0;
-        // Old UDP txids die with the old socket: reset in-flight markers, drop the jobs.
-        old.discovery.announcer.abort_udp_in_flight();
         old.tracker_jobs.clear();
         let net = &mut self.network;
         (net.peer_id, net.tracker_key, net.layout_epoch) =
@@ -215,6 +215,11 @@ impl SessionActor {
         self.inbox.config.raw_settings = prior;
         let net = &mut self.network;
         swap(&mut net.discovery.announcer, &mut old.discovery.announcer);
+        rebind_announcer(
+            &mut net.discovery.announcer,
+            &self.inbox.state.torrents,
+            self.inbox.seams.clock.now_unix(),
+        );
         old.local.cancel_portmap();
         let (pm, dht) = (old.discovery.portmap.take(), old.discovery.dht.take());
         self.teardown_old_net(pm, dht, old.sockets, old.tasks, old.handshakes)
@@ -271,6 +276,15 @@ impl SessionActor {
         let cfg = &self.inbox.config.raw_settings;
         self.parse_binding(raw).is_some_and(|(s, _)| s)
             && str_setting(cfg, "proxy_url") == str_setting(raw, "proxy_url")
+    }
+}
+
+fn rebind_announcer(ann: &mut Announcer, torrents: &TorrentLifecycle, now: i64) {
+    ann.abort_udp_in_flight();
+    for entry in torrents.torrents.values() {
+        if entry.torrent.state == TorrentState::Running {
+            ann.queue_event(entry.torrent.info_hash, AnnounceEvent::Started, now);
+        }
     }
 }
 
