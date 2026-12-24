@@ -278,6 +278,8 @@ impl SessionActor {
             .announcer
             .net_counters()
             .merge(&done.net);
+        let payload = done.net.webseed_payload_bytes;
+        self.network.discovery.announcer.note_webseed_bytes(payload);
         self.record_lazy_tls(done.lazy_tls);
         self.apply_http_result(done.operation, done.result);
         self.pump_http();

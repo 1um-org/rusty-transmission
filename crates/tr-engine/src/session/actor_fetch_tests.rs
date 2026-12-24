@@ -291,3 +291,6 @@ async fn webseed_batch_uses_the_shared_dns_cache_and_rechecks_ssrf_on_hits() -> 
     }
     Ok(())
 }
+
+#[path = "actor_fetch_payload_tests.rs"]
+mod payload;

@@ -221,7 +221,6 @@ impl SessionActor {
         let ann = &mut self.network.discovery.announcer;
         ann.note_http(matches!(op, Operation::Webseed(_)), &res);
         if let Operation::Webseed(mut task) = op {
-            ann.note_webseed_bytes(task.transferred);
             self.note_webseed_backoff_if(&task, res.is_err());
             task.now_unix = Some(self.inbox.seams.clock.now_unix());
             return self.finish_webseed(task, res);

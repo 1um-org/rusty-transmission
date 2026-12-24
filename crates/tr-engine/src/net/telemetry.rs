@@ -72,6 +72,8 @@ pub struct NetCounters {
     pub vpn_strict_rebind_rollbacks: u64,
     pub vpn_strict_setting_locks: u64,
     pub ssrf_blocks_by_reason: [u64; SsrfBlockReason::COUNT],
+    /// Payload of one webseed batch's completed blocks. Read per batch, so `merge` skips it.
+    pub webseed_payload_bytes: u64,
 }
 
 fn bump(slot: &mut u64) {

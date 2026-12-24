@@ -240,11 +240,7 @@ async fn run_webseed_batch_inner(
     let mut idle = KeepAlive::default();
     let mut out = Vec::new();
     for &(idx, req) in &task.blocks {
-        let lazy = lazy_tls.as_mut().map(|(env, slot)| {
-            let env: &EnvMode = env;
-            let slot: &mut LazyTls = slot;
-            (env, slot)
-        });
+        let lazy = lazy_tls.as_mut().map(|(env, slot)| (&**env, &mut **slot));
         let spans = (task.file_spans.as_slice(), task.multi_file);
         let data = match fetcher
             .fetch_block_spans_keepalive(&mut idle, task.geometry, spans, req, lazy, charged_bytes)
@@ -263,6 +259,8 @@ async fn run_webseed_batch_inner(
             error: invalid_ws("webseed block too large"),
             transferred: *charged_bytes,
         })?;
+        // Only a range that passed every check keeps its charge, so here the charge is payload.
+        net.webseed_payload_bytes = *charged_bytes;
         out.extend_from_slice(&idx.to_le_bytes());
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&data);
