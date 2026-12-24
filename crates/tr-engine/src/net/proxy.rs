@@ -1,4 +1,5 @@
 use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
 
 use http::{StatusCode, uri::Authority};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -10,6 +11,7 @@ use crate::error::EngineError;
 use crate::seams::EnvMode;
 
 use super::bind::{BindAddresses, connect_tcp};
+use super::http_client::connect_limited;
 use super::proxy_socks::socks5_connect;
 use super::{FamilyPolicy, IpFamily};
 
@@ -112,16 +114,17 @@ impl ProxyConfig {
         connect_tcp(resolved, bind).await
     }
 
+    /// `limit` covers only the TCP connect: a handshake may be slow because its target is.
     pub(crate) async fn connect_and_handshake(
         &self,
         resolved: SocketAddr,
         policy: FamilyPolicy,
         bind: Option<BindAddresses>,
         tls: Option<&super::tls::SharedTlsConfig>,
-        host: &str,
-        port: u16,
+        (host, port): (&str, u16),
+        limit: Option<Duration>,
     ) -> Result<Box<dyn ProxyIo>, EngineError> {
-        let stream = self.connect_proxy(resolved, policy, bind).await?;
+        let stream = connect_limited(limit, self.connect_proxy(resolved, policy, bind)).await?;
         if self.scheme == ProxyScheme::Https {
             let tls = tls.ok_or_else(|| rejected("HTTPS proxy TLS is unavailable"))?;
             let mut stream = tls.connect(&self.host, stream).await?;

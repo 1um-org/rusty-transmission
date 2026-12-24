@@ -144,6 +144,6 @@ One line per decision. Older decisions live in `rewrite-plan/07-decisions-risks/
 
 - Release keeps `panic = "abort"`: unwinding would leave a half-dead daemon after a panic in any task, so a disk-job panic is reported by the hook (DD-5), aborts the process and relies on the container restart. The lost-reply path in `actor_transfer_reply.rs` covers a dropped reply and unwinding test builds only.
 - A failed wire flush clears `completed_blocks` for every piece whose check did not finish and never for a verified piece. `run_batch` publishes each finished item, so a completed move keeps its result if a later item is lost. A rejected submit reports the full queue.
-- Only uTP `ST_STATE` packets count as duplicate ACKs; `DATA` and `FIN` with an unchanged `ack_nr` neither count nor trigger a fast resend.
-- `connect_any` limits every address but the last to `budget / (n + 1)`, clamped to 1-5 s; the last has only the outer timeout. The proxy path has the same gap and is unchanged.
+- Only uTP `ST_STATE` packets count as duplicate ACKs; `DATA` and `FIN` with an unchanged `ack_nr` neither count nor trigger a fast resend, and nothing counts while no packet is in flight.
+- `connect_any` limits every address but the last to `budget / (n + 1)`, clamped to 1-5 s; the last has only the outer timeout. HTTP proxy addresses follow the same rule for the TCP connect only, because a TLS, CONNECT or SOCKS handshake may be slow when its target is.
 - Not changed: BEP-15 UDP connect retransmit (the live timeout counts by phase were not readable) and the uTP MTU probe resend (no live evidence).

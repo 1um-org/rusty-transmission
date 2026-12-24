@@ -17,6 +17,7 @@ use crate::net::http_body::{collect_response, invalid_data};
 use crate::net::http_caps::ResponseKind;
 use crate::net::http_pool::Live;
 use crate::net::ssrf::{AllowedUrl, sanitize_fetch_headers};
+use crate::net::telemetry::NetCounters;
 
 /// Tries each address in resolver order; the last error is returned only if all fail.
 /// Every address but the last is limited to a 1-5 s share of `budget`, so a silent one yields.
@@ -36,16 +37,60 @@ async fn first_connected<T, F: Future<Output = Result<T, EngineError>>>(
     let Some((&last, earlier)) = addresses.split_last() else {
         return Err(io::Error::new(ErrorKind::NotFound, "no HTTP address").into());
     };
-    let shares = u32::try_from(addresses.len())
-        .unwrap_or(u32::MAX)
-        .saturating_add(1);
-    let limit = (budget / shares).clamp(Duration::from_secs(1), Duration::from_secs(5));
+    let limit = attempt_limit(addresses.len(), budget);
     for &address in earlier {
-        if let Ok(Ok(stream)) = tokio::time::timeout(limit, connect(address)).await {
+        if let Ok(stream) = connect_limited(Some(limit), connect(address)).await {
             return Ok(stream);
         }
     }
     connect(last).await
+}
+
+/// Dials the proxy addresses that pass `check`, in resolver order, counting each dial in `net`.
+/// `dial` gets a limit while more usable addresses remain; the last error is returned.
+pub(super) async fn first_proxied<T, F: Future<Output = Result<T, EngineError>>>(
+    addresses: &[SocketAddr],
+    check: impl Fn(SocketAddr) -> Result<(), EngineError>,
+    budget: Duration,
+    net: &mut NetCounters,
+    dial: impl Fn(SocketAddr, Option<Duration>) -> F,
+) -> Result<T, EngineError> {
+    let mut usable = addresses.iter().filter(|&&a| check(a).is_ok()).count();
+    let limit = attempt_limit(usable, budget);
+    let mut last = None;
+    for &address in addresses {
+        if let Err(error) = check(address) {
+            last = Some(error);
+            continue;
+        }
+        usable = usable.saturating_sub(1);
+        let attempt = dial(address, (usable > 0).then_some(limit)).await;
+        net.proxy(attempt.is_ok());
+        match attempt {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| EngineError::ProxyRejected("no proxy address".into())))
+}
+
+/// The 1-5 s share of `budget` that one of `count` addresses may use to connect.
+fn attempt_limit(count: usize, budget: Duration) -> Duration {
+    let shares = u32::try_from(count).unwrap_or(u32::MAX).saturating_add(1);
+    (budget / shares).clamp(Duration::from_secs(1), Duration::from_secs(5))
+}
+
+/// Awaits `connect`, giving a `TimedOut` I/O error once `limit` passes.
+pub(in crate::net) async fn connect_limited<T>(
+    limit: Option<Duration>,
+    connect: impl Future<Output = Result<T, EngineError>>,
+) -> Result<T, EngineError> {
+    let Some(limit) = limit else {
+        return connect.await;
+    };
+    tokio::time::timeout(limit, connect)
+        .await
+        .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
 }
 
 pub(in crate::net) fn build_request(
@@ -96,6 +141,7 @@ mod tests {
     use tokio::time::{Instant, timeout};
 
     use super::*;
+    use crate::net::{FamilyPolicy, IpFamily};
 
     const BUDGET: Duration = Duration::from_secs(12);
 
@@ -119,6 +165,34 @@ mod tests {
 
         let only = first_connected(&one, BUDGET, connect);
         assert!(timeout(BUDGET, only).await.is_err());
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_proxy_yields_to_the_last_usable_one_which_has_no_limit()
+    -> Result<(), Box<dyn Error>> {
+        let silent = SocketAddr::from(([192, 0, 2, 1], 80));
+        let live = SocketAddr::from(([192, 0, 2, 2], 80));
+        let denied = SocketAddr::from(([0x2001, 0xdb8, 0, 0, 0, 0, 0, 1], 80));
+        let check = |address: SocketAddr| {
+            let family = IpFamily::of(address.ip());
+            FamilyPolicy::V4Only.require(family)
+        };
+        let dial = |address, limit| {
+            connect_limited(limit, async move {
+                if address == silent {
+                    std::future::pending::<()>().await;
+                }
+                Ok((address, limit))
+            })
+        };
+
+        let (addresses, mut net) = ([silent, live, denied], NetCounters::default());
+        let start = Instant::now();
+        let attempt = first_proxied(&addresses, check, BUDGET, &mut net, dial);
+        assert_eq!(timeout(BUDGET, attempt).await??, (live, None));
+        assert_eq!(start.elapsed(), Duration::from_secs(4));
+        assert_eq!((net.proxy_connect_err, net.proxy_connect_ok), (1, 1));
         Ok(())
     }
 }

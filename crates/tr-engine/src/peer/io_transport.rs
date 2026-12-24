@@ -191,7 +191,7 @@ impl PeerTransport {
             let mut last = None;
             for address in addrs {
                 match proxy
-                    .connect_and_handshake(address, family, bind, tls, host, port)
+                    .connect_and_handshake(address, family, bind, tls, (host, port), None)
                     .await
                 {
                     Ok(stream) => return Ok(Self::tcp_stream(stream)),

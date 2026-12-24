@@ -24,8 +24,8 @@ use crate::spawner::DnsProcPool;
 
 #[path = "http_client_wire.rs"]
 mod http_client_wire;
-use http_client_wire::exchange;
-pub(super) use http_client_wire::{build_request, connect_any};
+pub(super) use http_client_wire::{build_request, connect_any, connect_limited};
+use http_client_wire::{exchange, first_proxied};
 
 pub const USER_AGENT_VALUE: &str = "Transmission/4.1.4";
 
@@ -260,22 +260,12 @@ impl HttpClient<'_> {
         let addresses = dns
             .resolve_counted(proxy.host(), proxy.port(), v6, net)
             .await?;
-        let mut last = None;
-        for address in addresses {
-            if let Err(error) = self.require_addr_family(address) {
-                last = Some(error);
-                continue;
-            }
-            let attempt = proxy
-                .connect_and_handshake(address, family, self.bind, self.tls, host, port)
-                .await;
-            net.proxy(attempt.is_ok());
-            match attempt {
-                Ok(stream) => return Ok(Box::new(stream)),
-                Err(error) => last = Some(error),
-            }
-        }
-        Err(last.unwrap_or_else(|| EngineError::ProxyRejected("no proxy address".into())))
+        let check = |address| self.require_addr_family(address);
+        let dial = |address, limit| {
+            proxy.connect_and_handshake(address, family, self.bind, self.tls, (host, port), limit)
+        };
+        let stream = first_proxied(&addresses, check, self.timeout, net, dial).await?;
+        Ok(Box::new(stream))
     }
 
     fn tls(&self) -> Result<&SharedTlsConfig, EngineError> {
