@@ -105,8 +105,7 @@ fn reorder_sack_and_receive_window_follow_delivered_chunks() {
     assert!(!rx.read_drained(0));
 }
 
-fn outstanding_packets() -> SendQueue {
-    let mut tx = SendQueue::new(10);
+fn send_packets(tx: &mut SendQueue) {
     for seq in 10..=14 {
         let payload = Bytes::from_static(b"x");
         tx.push(payload.clone());
@@ -120,17 +119,21 @@ fn outstanding_packets() -> SendQueue {
             fast_resend: false,
         });
     }
-    tx
 }
 
 #[test]
 fn only_third_duplicate_state_triggers_fast_resend() -> TestResult {
-    let mut tx = outstanding_packets();
+    let mut tx = SendQueue::new(10);
     let packet = |kind, seq| Packet {
         header: header(kind, 0, seq, 9),
         sack: &[],
         payload: &[],
     };
+    for _ in 0..4 {
+        tx.acknowledge(packet(PacketKind::State, 1), 10)
+            .ok_or("idle state")?;
+    }
+    send_packets(&mut tx);
     for seq in 1..=3 {
         tx.acknowledge(packet(PacketKind::Data, seq), 10)
             .ok_or("data")?;
@@ -155,7 +158,8 @@ fn only_third_duplicate_state_triggers_fast_resend() -> TestResult {
 
 #[test]
 fn selective_ack_marks_loss_after_three_later_segments() -> TestResult {
-    let mut tx = outstanding_packets();
+    let mut tx = SendQueue::new(10);
+    send_packets(&mut tx);
     let ack = Packet {
         header: header(PacketKind::State, 0, 0, 9),
         sack: &[0b0000_0111, 0, 0, 0, 1],

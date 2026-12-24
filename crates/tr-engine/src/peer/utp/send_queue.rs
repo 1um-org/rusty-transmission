@@ -95,7 +95,8 @@ impl SendQueue {
         if advance >= outstanding {
             return None;
         }
-        let duplicate_state = advance == 0 && packet.header.kind == PacketKind::State;
+        let duplicate_state =
+            !self.sent.is_empty() && advance == 0 && packet.header.kind == PacketKind::State;
         if advance != 0 {
             self.duplicates = 0;
         } else if duplicate_state {

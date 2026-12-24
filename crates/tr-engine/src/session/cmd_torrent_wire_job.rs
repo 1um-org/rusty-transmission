@@ -153,7 +153,7 @@ impl CompleteMove {
 
 impl WireDiskJob {
     pub(in crate::session) fn run_batch(
-        items: Vec<Self>,
+        items: impl IntoIterator<Item = Self>,
         mut worker: DiskWorker,
         finished: std::sync::mpsc::Sender<WireDiskItem>,
     ) -> DiskWorker {

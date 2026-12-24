@@ -108,3 +108,50 @@ async fn wire_check_only_failure_invalidates_unchecked_blocks() -> TestResult {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn wire_batch_publishes_before_next_job() -> TestResult {
+    use crate::disk::prealloc::Preallocation;
+    use crate::session::actor::actor_verify::post::memleak_tests::Tmp;
+    use crate::session::cmd_torrent::WireDiskJob;
+    use crate::session::on_io::ReadyLayout;
+    use tr_codec::geometry::{BlockInfo, FilePieceMap};
+
+    let dir = Tmp(crate::seams::temp_root::unique_temp_root("wire-batch"));
+    let blocks = BlockInfo::new(16_384, 16_384)?;
+    let id = TorrentId(1);
+    let writes = vec![(0, bytes::Bytes::from(vec![1; 16_384]))];
+    let job = WireDiskJob {
+        id,
+        layout: Some(ReadyLayout {
+            root_path: dir.0.clone(),
+            file_pieces: FilePieceMap::from_file_sizes(&blocks, &[16_384])?,
+            paths: vec!["f0".into()],
+            preallocation: Preallocation::None,
+            any_found: false,
+            stamps: vec![None],
+        }),
+        layout_gen: 1,
+        spec: None,
+        check: None,
+        blocks: Some(blocks),
+        writes: writes.clone(),
+        profile: crate::seams::PrivacyProfile::UpstreamCompat,
+        complete_move: None,
+    };
+    let (tx, rx) = oneshot::channel();
+    let (sent, finished) = mpsc::channel();
+    let lost = std::iter::once_with(|| std::panic::resume_unwind(Box::new(())));
+    let items = std::iter::once(job).chain(lost);
+    let run = move || WireDiskJob::run_batch(items, DiskWorker::new(), sent);
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err());
+    drop(tx);
+    let pending = vec![(id, writes, vec![]), (TorrentId(2), vec![], vec![0])];
+    let done = WireDiskDone::receive(Ok(rx), finished, pending, 0).await;
+    let mut results = done.results.into_iter();
+    results.next().ok_or("first")?.0.pieces?;
+    let (second, _) = results.next().ok_or("second")?;
+    assert_eq!(second.id, TorrentId(2));
+    assert!(second.pieces.is_err());
+    Ok(())
+}
