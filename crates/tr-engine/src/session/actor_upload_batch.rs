@@ -44,13 +44,18 @@ impl SessionActor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::disk::open_files::{LayoutCache, OpenFiles};
+    use crate::disk::prealloc::Preallocation;
     use crate::error::EngineError;
     use crate::peer::{BlockRequest, PeerConnectionId};
-    use crate::seams::ManualClock;
+    use crate::seams::{ManualClock, PrivacyProfile, temp_root::unique_temp_root};
+    use crate::session::actor::actor_transfer::upload::run_upload_batch;
     use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
     use crate::session::io_faults::IoFault;
-    use crate::torrent::TorrentState;
+    use crate::session::on_io::ReadyLayout;
     use crate::torrent::lifecycle::AddTorrentParams;
+    use crate::torrent::{TorrentId, TorrentState};
+    use tr_codec::geometry::{BlockInfo, FilePieceMap};
 
     #[tokio::test(flavor = "current_thread")]
     async fn failed_batch_counts_one_read_fault_and_disconnects_every_peer()
@@ -135,6 +140,49 @@ mod tests {
         });
         let writes = actor.tel().io_faults_by_kind.get(IoFault::Write.index());
         assert_eq!(writes, Some(&1));
+        Ok(())
+    }
+
+    /// The first failure drops the worker's layout; the next read must stay a recoverable reject.
+    #[test]
+    fn every_read_of_a_batch_reports_not_found_when_the_root_is_missing()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let blocks = BlockInfo::new(32_768, 16_384)?;
+        let layout = ReadyLayout {
+            root_path: unique_temp_root("up-missing-root"),
+            file_pieces: FilePieceMap::from_file_sizes(&blocks, &[32_768])?,
+            paths: vec!["f0".into()],
+            preallocation: Preallocation::None,
+            any_found: false,
+            stamps: vec![None],
+        };
+        let worker = UploadWorker {
+            files: OpenFiles::new(),
+            layouts: LayoutCache::new(),
+            fd_epoch: 0,
+        };
+        let id = TorrentId(1);
+        let batch = [0, 1].map(|piece| {
+            let (offset, length) = (0, 16_384);
+            let req = BlockRequest {
+                piece,
+                offset,
+                length,
+            };
+            let at = u64::from(piece) * 16_384;
+            (PeerConnectionId(1), id, req, 16_397, at, 7)
+        });
+        let layouts = [(id, (7, layout))].into_iter().collect();
+        let profile = PrivacyProfile::UpstreamCompat;
+        let (items, _) = run_upload_batch(batch.into(), layouts, worker, profile);
+        let kinds: Vec<_> = items
+            .iter()
+            .map(|(_, _, res)| match res {
+                Err(EngineError::Io(error)) => Some(error.kind()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [Some(std::io::ErrorKind::NotFound); 2]);
         Ok(())
     }
 }

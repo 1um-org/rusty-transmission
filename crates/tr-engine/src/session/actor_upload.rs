@@ -252,7 +252,7 @@ fn read_item(
     profile: PrivacyProfile,
 ) -> Result<Bytes, EngineError> {
     let layout = worker.layouts.lookup(item.1.0, item.5);
-    let layout = layout.ok_or_else(|| io_other("missing upload layout"))?;
+    let layout = layout.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
     let entry = roots
         .entry(layout.root_path.clone())
         .or_insert_with(|| ConfinedDir::open_root(&layout.root_path, profile));

@@ -56,7 +56,6 @@ impl RemovalWork {
         let prefix = hex.get(..16).unwrap_or(&hex);
         unlink_if_exists(&dirs.torrents, Path::new(&format!("{hex}.torrent")))?;
         unlink_if_exists(&dirs.torrents, Path::new(&format!("{hex}.magnet")))?;
-        unlink_if_exists(&dirs.resume, Path::new(&resume_filename(&hash)))?;
         let meta = self.snapshot.torrent.metainfo.as_ref();
         let meta_name = meta.map(|m| m.name.as_str());
         let resume_name = self
@@ -65,20 +64,27 @@ impl RemovalWork {
             .name
             .as_deref()
             .filter(|r| Some(*r) != meta_name);
+        let mut resumes = vec![resume_filename(&hash)];
         for legacy in [meta_name, resume_name].into_iter().flatten() {
-            let targets = [
-                (&dirs.torrents, "torrent"),
-                (&dirs.torrents, "magnet"),
-                (&dirs.resume, "resume"),
-            ];
-            for (dir, ext) in targets {
+            for ext in ["torrent", "magnet"] {
                 if let Some(file) = legacy_file(legacy, prefix, ext) {
-                    unlink_if_exists(dir, Path::new(&file))?;
+                    unlink_if_exists(&dirs.torrents, Path::new(&file))?;
                 }
             }
+            resumes.extend(legacy_file(legacy, prefix, "resume"));
         }
-        dirs.torrents.sync_dir()?;
-        dirs.resume.sync_dir()
+        // Boot no longer finds the torrent, so a failure below must not bring it back in memory.
+        let warn = |result: Result<(), EngineError>| {
+            if let Err(error) = result {
+                log::warn!("Torrent removed, but its state cleanup failed: {error}");
+            }
+        };
+        for file in &resumes {
+            warn(unlink_if_exists(&dirs.resume, Path::new(file)));
+        }
+        warn(dirs.torrents.sync_dir());
+        warn(dirs.resume.sync_dir());
+        Ok(())
     }
 }
 

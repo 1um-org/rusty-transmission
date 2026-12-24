@@ -1,5 +1,7 @@
 //! `torrent_remove` while an internal per-torrent disk job is in flight.
 
+use std::path::{Path, PathBuf};
+
 use tokio::sync::oneshot;
 use tr_codec::InfoHash;
 use tr_codec::json::Value;
@@ -12,7 +14,8 @@ use crate::session::EngineCommand;
 use crate::torrent::TorrentId;
 use crate::torrent::lifecycle::AddTorrentParams;
 
-type TestResult = Result<(), Box<dyn std::error::Error>>;
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+type TestResult = Res<()>;
 
 pub fn add_seeding(
     actor: &mut SessionActor,
@@ -174,5 +177,68 @@ async fn closing_answers_queued_removes_with_closed() -> TestResult {
     actor.drain_deferred_mutations();
     assert!(is_closed(rx.await?));
     assert!(actor.reload_pin.take_deferred_mutations().is_empty());
+    Ok(())
+}
+
+const LEGACY: &str = "r.bin.6666666666666666";
+
+/// Writes every state file a remove must delete; returns the torrents and resume folders.
+fn write_state_files(config: &Path, hex: &str) -> std::io::Result<(PathBuf, PathBuf)> {
+    let (torrents, resume) = (config.join("torrents"), config.join("resume"));
+    for name in [hex, LEGACY] {
+        std::fs::write(torrents.join(format!("{name}.torrent")), b"t")?;
+        std::fs::write(torrents.join(format!("{name}.magnet")), b"m")?;
+        std::fs::write(resume.join(format!("{name}.resume")), b"r")?;
+    }
+    Ok((torrents, resume))
+}
+
+fn run_remove(actor: &mut SessionActor, id: TorrentId, delete: bool) -> Res<bool> {
+    let mut args = remove_args(id);
+    if let Value::Object(map) = &mut args {
+        map.insert("delete_local_data".to_owned(), Value::Bool(delete));
+    }
+    let plan = actor.with_context(|c| c.prepare_remove(&args))?;
+    let commit = (plan.job)();
+    Ok(actor.with_context(commit)?.error.is_none())
+}
+
+/// A directory at a state file's name makes its unlink fail, also as root.
+#[tokio::test(flavor = "current_thread")]
+async fn a_remove_fails_only_while_the_torrent_can_still_boot() -> TestResult {
+    let hex = InfoHash::from_bytes([0x66; 20]).to_hex();
+    for (delete, blocked) in [(false, "resume"), (true, "resume"), (false, "torrent")] {
+        let (mut actor, tmp) = make_actor(&ManualClock::new(30_000_000), "remove-fail")?;
+        let id = add_seeding(&mut actor, tmp.0.join("downloads").display().to_string())?;
+        let (torrents, resume) = write_state_files(&tmp.0.join("config"), &hex)?;
+        let gone = blocked == "resume";
+        let dir = if gone { &resume } else { &torrents };
+        let path = dir.join(format!("{hex}.{blocked}"));
+        std::fs::remove_file(&path)?;
+        std::fs::create_dir(&path)?;
+
+        assert_eq!(run_remove(&mut actor, id, delete)?, gone);
+        assert_eq!(
+            std::fs::read_dir(torrents)?.count(),
+            if gone { 0 } else { 4 }
+        );
+        assert_eq!(std::fs::read_dir(resume)?.count(), if gone { 1 } else { 2 });
+        let entry = actor.inbox.state.torrents.torrents.get(&id);
+        assert_eq!(entry.map(|e| e.flags.is_deleting), (!gone).then_some(false));
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_remove_deletes_every_state_file() -> TestResult {
+    let hex = InfoHash::from_bytes([0x66; 20]).to_hex();
+    let (mut actor, tmp) = make_actor(&ManualClock::new(30_000_000), "remove-all")?;
+    let id = add_seeding(&mut actor, tmp.0.join("downloads").display().to_string())?;
+    let (torrents, resume) = write_state_files(&tmp.0.join("config"), &hex)?;
+    assert!(run_remove(&mut actor, id, false)?);
+    for dir in [torrents, resume] {
+        assert_eq!(std::fs::read_dir(dir)?.count(), 0);
+    }
+    assert!(actor.inbox.state.torrents.torrents.is_empty());
     Ok(())
 }
