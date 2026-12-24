@@ -204,7 +204,7 @@ impl HttpClient<'_> {
                 .await?
         } else {
             let addresses = self.direct_addresses(dns, url, redirected, net).await?;
-            Box::new(connect_any(addresses, self.bind).await?) as Transport
+            Box::new(connect_any(addresses, self.bind, self.timeout).await?) as Transport
         };
         if https {
             Ok(Box::new(

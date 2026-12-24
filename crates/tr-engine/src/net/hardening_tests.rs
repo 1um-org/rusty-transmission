@@ -167,6 +167,7 @@ fn connect_any_falls_back_when_first_address_refuses() -> TestResult {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let budget = Duration::from_secs(3);
     runtime.block_on(async {
         let dead = {
             let tmp = std::net::TcpListener::bind("127.0.0.1:0")?;
@@ -174,14 +175,18 @@ fn connect_any_falls_back_when_first_address_refuses() -> TestResult {
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let live = listener.local_addr()?;
-        let stream = super::http_client::connect_any(vec![dead, live], None).await?;
+        let stream = super::http_client::connect_any(vec![dead, live], None, budget).await?;
         assert_eq!(stream.peer_addr()?, live);
         assert!(
-            super::http_client::connect_any(vec![dead], None)
+            super::http_client::connect_any(vec![dead], None, budget)
                 .await
                 .is_err()
         );
-        assert!(super::http_client::connect_any(vec![], None).await.is_err());
+        assert!(
+            super::http_client::connect_any(vec![], None, budget)
+                .await
+                .is_err()
+        );
         Ok(())
     })
 }
