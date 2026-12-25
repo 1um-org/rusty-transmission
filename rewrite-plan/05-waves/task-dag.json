@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 759,
-    "loc_budget": 123681,
+    "rs_files": 760,
+    "loc_budget": 123820,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -1932,6 +1932,10 @@
         {
           "path": "crates/tr-engine/src/peer/mgr/counts.rs",
           "loc": 87
+        },
+        {
+          "path": "crates/tr-engine/src/peer/mgr/counts/seed_tests.rs",
+          "loc": 139
         },
         {
           "path": "crates/tr-engine/src/peer/mgr/dial.rs",
