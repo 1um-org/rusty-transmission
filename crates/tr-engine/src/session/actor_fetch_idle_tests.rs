@@ -15,7 +15,7 @@ use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
 use crate::session::actor::actor_work::Completion;
 
 type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
-const NOW: i64 = 200_000_000;
+const NOW: i64 = 200_000_001;
 
 async fn read_request(stream: &mut BufReader<TcpStream>) -> io::Result<()> {
     let mut line = String::new();
@@ -67,12 +67,37 @@ async fn announce(actor: &mut SessionActor, url: &str, tag: u8) -> R<[u64; 3]> {
     ])
 }
 
+async fn run_with_server<S>(
+    serve: impl std::future::Future<Output = io::Result<S>>,
+    run: impl std::future::Future<Output = R>,
+) -> R<S> {
+    tokio::pin!(serve, run);
+    let (mut served, mut ran) = (None, None);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while served.is_none() || ran.is_none() {
+            tokio::select! {
+                s = &mut serve, if served.is_none() => served = Some(s),
+                r = &mut run, if ran.is_none() => {
+                    let failed = r.is_err();
+                    ran = Some(r);
+                    if failed {
+                        break;
+                    }
+                }
+            }
+        }
+    })
+    .await?;
+    ran.unwrap_or(Ok(()))?;
+    Ok(served.ok_or("server did not finish")??)
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn consecutive_announces_share_a_connection_until_it_expires() -> R {
     let (mut actor, _tmp) = make_actor(&ManualClock::new(NOW), "idle-reuse")?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/announce", listener.local_addr()?);
-    let serve = async {
+    let serve = async move {
         let mut stream = BufReader::new(listener.accept().await?.0);
         answer(&mut stream).await?;
         answer(&mut stream).await?;
@@ -83,9 +108,7 @@ async fn consecutive_announces_share_a_connection_until_it_expires() -> R {
         assert_eq!(announce(&mut actor, &url, 2).await?, [1, 0, 0]);
         R::Ok(())
     };
-    let (stream, ran) = tokio::join!(serve, run);
-    let _open = stream?;
-    ran?;
+    let _open = run_with_server(serve, run).await?;
 
     let mut job = tracker_job(&actor, &url)?;
     let pool = &mut actor.network.http_in_flight.idle;
@@ -105,7 +128,7 @@ async fn a_reused_connection_closed_by_the_tracker_is_replaced_once() -> R {
     let (mut actor, _tmp) = make_actor(&ManualClock::new(NOW), "idle-stale")?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/announce", listener.local_addr()?);
-    let serve = async {
+    let serve = async move {
         let mut first = BufReader::new(listener.accept().await?.0);
         answer(&mut first).await?;
         // The second request arrives just as the tracker gives up on the idle connection.
@@ -119,7 +142,6 @@ async fn a_reused_connection_closed_by_the_tracker_is_replaced_once() -> R {
         assert_eq!(announce(&mut actor, &url, 2).await?, [1, 1, 1]);
         R::Ok(())
     };
-    let (served, ran) = tokio::join!(serve, run);
-    served?;
-    ran
+    run_with_server(serve, run).await?;
+    Ok(())
 }

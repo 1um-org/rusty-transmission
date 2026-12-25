@@ -140,7 +140,7 @@ fn opt_d1_to_d3_w1_disk_layout_and_upload_frame() -> TestResult {
 
     let (fx, mut open) = (
         Fixture::new("disk")?,
-        OpenFiles::with_limit_and_idle(MAX_OPEN_FILES, Duration::from_millis(20)),
+        OpenFiles::with_limit_and_idle(MAX_OPEN_FILES, Duration::from_millis(500)),
     );
     let root = ConfinedDir::open_root(&fx.download, COMPAT)?;
     let paths: Vec<PathBuf> = (0..2 * MAX_OPEN_FILES)
@@ -161,7 +161,8 @@ fn opt_d1_to_d3_w1_disk_layout_and_upload_frame() -> TestResult {
         )?;
         assert!(open.len() <= MAX_OPEN_FILES);
     }
-    std::thread::sleep(Duration::from_millis(40));
+    assert_eq!(open.len(), MAX_OPEN_FILES);
+    std::thread::sleep(Duration::from_millis(550));
     assert_eq!(open.prune(), MAX_OPEN_FILES);
     assert!(open.is_empty());
 
