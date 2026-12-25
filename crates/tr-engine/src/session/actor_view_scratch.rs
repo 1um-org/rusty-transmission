@@ -31,6 +31,13 @@ impl SessionActor {
             .any(|&pid| book.get(pid).is_some_and(|peer| peer.pieces.pending() > 0))
     }
 
+    /// Whether `torrent_get` reports a non-zero `error` for this torrent.
+    pub(in crate::session::actor) fn reports_error(&self, entry: &TorrentEntry) -> bool {
+        let announcer = &self.network.discovery.announcer;
+        entry.flags.local_error.is_some()
+            || announcer.tracker_error(entry.torrent.info_hash).is_some()
+    }
+
     pub(super) fn fill_scratch<'a>(
         &'a self,
         entry: &TorrentEntry,
@@ -236,4 +243,56 @@ fn peer_flags(peer: &crate::session::on_peer::ActivePeer) -> &'static str {
         | (usize::from(peer.connection.direction == PeerDirection::Inbound) << 1)
         | usize::from(peer.connection.transport == TransportKind::Utp);
     PEER_FLAGS.get(idx).copied().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use tr_codec::InfoHash;
+    use tr_codec::metainfo::AnnounceList;
+
+    use crate::discovery::announcer::{AnnounceEvent, AnnounceUpdate, TrackerFailure};
+    use crate::seams::{ManualClock, RngMode};
+    use crate::session::actor::actor_verify::post::memleak_tests::make_actor;
+    use crate::torrent::{Torrent, TorrentId, state::TorrentEntry};
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn errored_count_includes_torrents_whose_every_tier_fails()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let now = 200_000_000;
+        let (mut actor, _tmp) = make_actor(&ManualClock::new(now), "errored")?;
+        let mut rng = RngMode::Seeded(3);
+        let list = AnnounceList::from_tiers(&[
+            vec!["http://a.test/tr".into()],
+            vec!["http://b.test/tr".into()],
+        ]);
+        // Healthy, one tier failing, every tier failing, and a local error on top of that.
+        for (tag, failing) in [(1, 0), (2, 1), (3, 2), (4, 2)] {
+            let hash = InfoHash::from_bytes([tag; 20]);
+            let id = TorrentId(u64::from(tag));
+            let torrent = Torrent::from_magnet(id, hash);
+            let mut entry = TorrentEntry::new(torrent, "/dl".into(), None, 0);
+            entry.flags.local_error = (tag == 4).then(|| "disk".into());
+            actor.inbox.state.torrents.torrents.insert(id, entry);
+            let ann = &mut actor.network.discovery.announcer;
+            ann.register(hash, &list, now);
+            ann.queue_event(hash, AnnounceEvent::Started, now);
+            for due in ann.tick(now).announces {
+                let result = if due.tier.tier < failing {
+                    Err(TrackerFailure {
+                        message: "invalid tracker response",
+                        retry_after: 0,
+                    })
+                } else {
+                    Ok(AnnounceUpdate {
+                        interval: 1800,
+                        ..Default::default()
+                    })
+                };
+                assert!(ann.finish_announce(&due, result, now, &mut rng));
+            }
+        }
+        let counts = actor.torrent_counts();
+        assert_eq!((counts.torrents_total, counts.torrents_errored), (4, 2));
+        Ok(())
+    }
 }

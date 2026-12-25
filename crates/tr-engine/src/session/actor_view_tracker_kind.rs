@@ -42,6 +42,7 @@ impl TrackerErrorKind {
             Error::PrivacyBlocked(_) => Self::PrivacyBlocked,
             Error::TlsCpuFloor => Self::TlsFailed,
             Error::InvalidUrl(_) => Self::RequestFailed,
+            Error::Codec(_) => Self::InvalidResponse,
             Error::ProxyRejected(_) => Self::ConnectionFailed,
             Error::Io(io)
                 if io

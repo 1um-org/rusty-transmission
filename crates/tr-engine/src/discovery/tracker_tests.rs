@@ -225,3 +225,35 @@ fn blocklist_reload_and_v4_only_tracker_peer_filter_are_transactional() -> TestR
     assert!(restored.is_blocked(blocked.ip()));
     Ok(())
 }
+
+#[test]
+fn tracker_replies_tolerate_trailing_bytes_cut_peers_and_legacy_charsets() -> TestResult {
+    use super::tracker_http::{parse_announce, parse_scrape};
+    for tail in [&b""[..], b"\n", b"\r\n", b"\0", b"<!-- cached -->"] {
+        let body = [
+            &b"d8:intervali120e5:peers6:\xc0\x00\x02\x09\x1a\xe1e"[..],
+            tail,
+        ]
+        .concat();
+        let reply = parse_announce(&body, true)?;
+        assert_eq!(reply.interval, Some(120));
+        assert_eq!(reply.peers, [SocketAddr::from(([192, 0, 2, 9], 6881))]);
+        assert!(parse_scrape(&[&b"d5:filesdee"[..], tail].concat()).is_ok());
+    }
+    let cut = b"d5:peers8:\xc0\x00\x02\x09\x1a\xe1\x01\x026:peers63:abce";
+    let cut = parse_announce(cut, true)?;
+    assert_eq!((cut.peers.len(), cut.peers6.len()), (1, 0));
+    // A Latin-1 rejection must stay a rejection instead of turning into a success.
+    let refused = parse_announce(b"d14:failure reason4:non\xe9e", true)?;
+    assert_eq!(refused.failure.as_deref(), Some("non\u{fffd}"));
+    for bad in [
+        &b""[..],
+        b"<html></html>",
+        b"i1e",
+        b"d8:interval",
+        b"\x1f\x8b\x08",
+    ] {
+        assert!(parse_announce(bad, true).is_err());
+    }
+    Ok(())
+}

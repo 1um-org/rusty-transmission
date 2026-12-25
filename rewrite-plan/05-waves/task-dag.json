@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 765,
-    "loc_budget": 124418,
+    "rs_files": 771,
+    "loc_budget": 125318,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -1771,6 +1771,18 @@
           "loc": 29
         },
         {
+          "path": "crates/tr-engine/src/discovery/tracker_udp/retransmit_tests.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-engine/src/discovery/tracker_http/lenient.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-engine/src/net/http_pool_retry_tests.rs",
+          "loc": 150
+        },
+        {
           "path": "crates/tr-engine/src/discovery/tracker_udp/fallback.rs",
           "loc": 86
         },
@@ -2883,6 +2895,18 @@
         {
           "path": "crates/tr-engine/src/session/actor_fetch_job.rs",
           "loc": 111
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_fetch_idle.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_fetch_idle_tests.rs",
+          "loc": 150
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_view_tracker_cause.rs",
+          "loc": 150
         },
         {
           "path": "crates/tr-engine/src/session/actor_fetch_tests.rs",

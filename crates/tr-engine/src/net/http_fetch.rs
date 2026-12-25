@@ -5,6 +5,7 @@ use http::{HeaderMap, HeaderValue, Response};
 use tr_codec::{BoundedBody, gzip};
 
 use super::dns::DnsSource;
+use super::http_body::invalid_data;
 use super::http_caps::ResponseKind;
 use super::http_client::{HttpClient, is_redirect};
 pub(super) use super::http_cookies::cookie_header;
@@ -17,6 +18,8 @@ use super::tls::LazyTls;
 use crate::error::EngineError;
 use crate::seams::{DnsHandle, EnvMode, PrivacyProfile};
 use crate::spawner::DnsProcPool;
+
+pub(crate) const UNSUPPORTED_CODING: &str = "unsupported HTTP content encoding";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ByteRange {
@@ -121,17 +124,19 @@ pub async fn fetch_kind_lazy_counted(
     fetch_inner(client, &mut dns, None, options, kind, Some(lazy), net).await
 }
 
-/// Like `fetch_kind_lazy_counted`, resolving through a shared TTL-cached `DnsHandle`.
+/// Like `fetch_kind_lazy_counted`, resolving through a shared TTL-cached `DnsHandle`. With
+/// `idle`, connections are reused and their outcomes are counted there and not in `net`.
 pub async fn fetch_kind_lazy_counted_dns(
     client: &HttpClient<'_>,
     dns: &DnsHandle,
+    idle: Option<&mut KeepAlive>,
     options: FetchOptions<'_>,
     kind: ResponseKind,
     lazy: (&EnvMode, &mut LazyTls),
     net: &mut NetCounters,
 ) -> Result<Response<BoundedBody>, EngineError> {
     let mut src = DnsSource::Handle(dns);
-    fetch_inner(client, &mut src, None, options, kind, Some(lazy), net).await
+    fetch_inner(client, &mut src, idle, options, kind, Some(lazy), net).await
 }
 
 /// Shared fetch loop. With `idle`, connection outcomes are counted there and not in `net`.
@@ -194,14 +199,15 @@ fn decode_body(
 ) -> Result<Response<BoundedBody>, EngineError> {
     let (mut parts, body) = response.into_parts();
     if let Some(value) = parts.headers.get(CONTENT_ENCODING) {
-        if value.as_bytes().eq_ignore_ascii_case(b"gzip") && !range_request {
+        let coding = value.as_bytes().trim_ascii().to_ascii_lowercase();
+        if matches!(coding.as_slice(), b"gzip" | b"x-gzip") && !range_request {
             let decoded = BoundedBody::new(gzip::decode_capped(body.as_slice(), cap)?, cap)?;
             parts.headers.remove(CONTENT_ENCODING);
             parts.headers.remove(CONTENT_LENGTH);
             return Ok(Response::from_parts(parts, decoded));
         }
-        if !value.as_bytes().eq_ignore_ascii_case(b"identity") {
-            return Err(invalid("unsupported HTTP content encoding"));
+        if !matches!(coding.as_slice(), b"" | b"identity") {
+            return Err(invalid_data(UNSUPPORTED_CODING));
         }
     }
     Ok(Response::from_parts(parts, body))

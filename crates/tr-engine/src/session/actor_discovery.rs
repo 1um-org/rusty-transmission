@@ -45,6 +45,9 @@ impl SessionActor {
         self.pulse_peer_bandwidth();
         self.dial_peers();
         let (due, expired) = self.network.discovery.upkeep(now_unix, now.into_std());
+        let udp = &mut self.network.discovery.udp_tracker;
+        udp.retransmit(&self.network.udp.tx, now.into_std());
+        self.network.http_in_flight.idle.evict(now);
         for outcome in expired {
             self.tracker_udp_result(outcome);
         }

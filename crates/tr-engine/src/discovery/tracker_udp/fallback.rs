@@ -59,6 +59,7 @@ mod tests {
             request: request.clone(),
             fallback_request: request,
             connect_transaction: None,
+            retransmit_at: None,
             deadline: Instant::now(),
             fallback: vec![SocketAddr::from(([198, 51, 100, 2], 80))],
         }

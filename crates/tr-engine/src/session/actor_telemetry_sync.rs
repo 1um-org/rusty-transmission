@@ -277,11 +277,11 @@ impl SessionActor {
     }
 
     #[inline(never)]
-    pub(super) fn torrent_counts(&self) -> MetaSnapshot {
+    pub(in crate::session::actor) fn torrent_counts(&self) -> MetaSnapshot {
         let mut m = MetaSnapshot::default();
         for e in self.inbox.state.torrents.torrents.values() {
             m.torrents_total += 1;
-            m.torrents_errored += u64::from(e.flags.local_error.is_some());
+            m.torrents_errored += u64::from(self.reports_error(e));
             match e.torrent.state {
                 TorrentState::Stopped => m.torrents_paused += 1,
                 TorrentState::Running => {

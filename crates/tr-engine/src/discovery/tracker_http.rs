@@ -17,6 +17,9 @@ use crate::net::http_fetch::{CookieEntry, FetchOptions, fetch_kind};
 use crate::seams::PrivacyProfile;
 use crate::spawner::DnsProcPool;
 
+mod lenient;
+use lenient::{text, whole};
+
 #[derive(Debug, Clone)]
 pub struct AnnounceRequest<'a> {
     pub info_hash: InfoHash,
@@ -208,14 +211,17 @@ pub fn parse_announce(bytes: &[u8], ipv6_enabled: bool) -> Result<AnnounceRespon
         complete: number(&root, b"complete"),
         incomplete: number(&root, b"incomplete"),
         downloaded: number(&root, b"downloaded"),
-        warning: string(&root, b"warning message"),
-        failure: string(&root, b"failure reason"),
-        tracker_id: string(&root, b"tracker id"),
+        warning: text(&root, b"warning message"),
+        failure: text(&root, b"failure reason"),
+        tracker_id: root
+            .get(b"tracker id")
+            .and_then(BencValue::as_str)
+            .map(str::to_owned),
         ..AnnounceResponse::default()
     };
     if let Some(peers) = root.get(b"peers") {
         if let Some(bytes) = peers.as_bytes() {
-            response.peers = CompactAddr::decode_v4(bytes)?
+            response.peers = CompactAddr::decode_v4(whole(bytes, 6))?
                 .into_iter()
                 .map(|v| SocketAddr::from((v.ip, v.port)))
                 .collect();
@@ -231,7 +237,7 @@ pub fn parse_announce(bytes: &[u8], ipv6_enabled: bool) -> Result<AnnounceRespon
     }
     if ipv6_enabled && let Some(bytes) = root.get(b"peers6").and_then(BencValue::as_bytes) {
         response.peers6.extend(
-            CompactAddr::decode_v6(bytes)?
+            CompactAddr::decode_v6(whole(bytes, 18))?
                 .into_iter()
                 .map(|v| SocketAddr::from((v.ip, v.port))),
         );
@@ -242,8 +248,8 @@ pub fn parse_announce(bytes: &[u8], ipv6_enabled: bool) -> Result<AnnounceRespon
 pub fn parse_scrape(bytes: &[u8]) -> Result<ScrapeResponse, CodecError> {
     let root = decode_dictionary(bytes)?;
     let mut response = ScrapeResponse {
-        warning: string(&root, b"warning message"),
-        failure: string(&root, b"failure reason"),
+        warning: text(&root, b"warning message"),
+        failure: text(&root, b"failure reason"),
         min_interval: root
             .get(b"flags")
             .and_then(|flags| number(flags, b"min_request_interval")),
@@ -268,7 +274,8 @@ pub fn parse_scrape(bytes: &[u8]) -> Result<ScrapeResponse, CodecError> {
 }
 
 fn decode_dictionary(bytes: &[u8]) -> Result<BencValue, CodecError> {
-    let value = bencode::decode_budget(bytes, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK)?;
+    // Some trackers append a newline or other bytes after the dictionary.
+    let (value, _) = bencode::decode_prefix_budget(bytes, MAX_DEPTH_TRACKER, MAX_NODES_NETWORK)?;
     if value.as_dict().is_none() {
         return Err(invalid("tracker response must be a dictionary"));
     }
@@ -277,10 +284,6 @@ fn decode_dictionary(bytes: &[u8]) -> Result<BencValue, CodecError> {
 
 fn number(value: &BencValue, key: &[u8]) -> Option<u64> {
     u64::try_from(value.get(key)?.as_int()?).ok()
-}
-
-fn string(value: &BencValue, key: &[u8]) -> Option<String> {
-    value.get(key)?.as_str().map(str::to_owned)
 }
 
 fn dict_peer(value: &BencValue) -> Option<SocketAddr> {

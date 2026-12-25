@@ -39,6 +39,7 @@ pub(super) struct HttpInFlight {
     pub(super) metainfo: usize,
     pub(super) other: usize,
     pub(super) tls_cooldown: crate::net::tls::TlsCooldown,
+    pub(super) idle: super::actor_fetch::IdlePool,
 }
 
 pub(super) struct HandshakeReady {

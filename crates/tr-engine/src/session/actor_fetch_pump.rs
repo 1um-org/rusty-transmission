@@ -114,6 +114,9 @@ impl SessionActor {
             tracker.mark_sent();
         }
         let category = operation.category();
+        let mut lease = (category == Category::Tracker)
+            .then(|| self.network.http_in_flight.idle.checkout(&job))
+            .flatten();
         let mut cancel = self.network.http_cancel.subscribe();
         let cooldown = self.network.http_in_flight.tls_cooldown.clone();
         let dns = self.network.dns.clone();
@@ -152,9 +155,12 @@ impl SessionActor {
                     kind,
                     webseed,
                     &mut transferred,
-                    (&mut lazy_tls, &mut net),
+                    (&mut lazy_tls, &mut net, lease.as_mut().map(|l| &mut l.idle)),
                 ) => result,
             };
+            if let Some(lease) = &mut lease {
+                net.merge(&lease.idle.take_telemetry());
+            }
             if let Operation::Webseed(task) = &mut operation {
                 task.transferred = transferred;
             }
@@ -163,6 +169,7 @@ impl SessionActor {
                 operation,
                 result,
                 lazy_tls,
+                lease,
                 net,
             }))
         });
@@ -273,6 +280,7 @@ impl SessionActor {
 
     pub(in crate::session::actor) fn finish_http(&mut self, done: HttpDone) {
         self.network.http_in_flight.leave(done.category);
+        self.network.http_in_flight.idle.checkin(done.lease);
         self.network
             .discovery
             .announcer

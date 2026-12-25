@@ -282,7 +282,7 @@ async fn webseed_batch_uses_the_shared_dns_cache_and_rechecks_ssrf_on_hits() -> 
         job.policy = SsrfPolicy::new(profile, Some(allow_private), false, 9091, &env)?;
         let (mut tx, mut lazy, mut net) = (0, LazyTls::default(), Default::default());
         let kind = crate::net::http_caps::ResponseKind::General;
-        let state = (&mut lazy, &mut net);
+        let state = (&mut lazy, &mut net, None);
         let run = job.run_op_lazy_dns(&dns, None, kind, Some(&task), &mut tx, state);
         let error = run.await.err().ok_or("port 1 must not serve")?;
         assert_eq!((net.dns_hits, net.dns_misses), (1, 0));

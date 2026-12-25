@@ -10,10 +10,13 @@ use crate::session::{Reply, cmd_torrent::AddRequest};
 
 use super::{SessionActor, actor_commands::invalid, busy};
 
+#[path = "actor_fetch_idle.rs"]
+mod actor_fetch_idle;
 #[path = "actor_fetch_job.rs"]
 mod actor_fetch_job;
 #[path = "actor_fetch_pump.rs"]
 mod actor_fetch_pump;
+pub(super) use actor_fetch_idle::IdlePool;
 pub(super) use actor_fetch_job::FetchJob;
 
 pub(super) struct HttpDone {
@@ -21,6 +24,7 @@ pub(super) struct HttpDone {
     operation: Operation,
     result: Result<Vec<u8>, EngineError>,
     lazy_tls: LazyTls,
+    lease: Option<actor_fetch_idle::IdleLease>,
     net: crate::net::telemetry::NetCounters,
 }
 
@@ -48,12 +52,8 @@ impl Operation {
                     // Only close cancels a request; `prepare_stopped` then releases the tier.
                     return;
                 }
-                log::warn!("Tracker request failed");
-                return actor.tracker_failed_http(
-                    job,
-                    &error,
-                    actor_fetch_job::status_code(&error),
-                );
+                let status = actor_fetch_job::status_code(&error);
+                return actor.tracker_failed_http(job, &error, status);
             }
             Self::GlobalIp(port, query) => return actor.finish_ip(port, query, 0, &[]),
             Self::Webseed(task) => {

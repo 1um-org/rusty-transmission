@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use tr_codec::wire::tracker_dht::{UdpResponse, encode_udp_scrape};
+use tr_codec::wire::tracker_dht::{UdpResponse, encode_udp_connect, encode_udp_scrape};
 
 use super::{ANNOUNCE_TIMEOUT, Pending, SCRAPE_TIMEOUT, TrackerRequest, deadline};
 use crate::net::udp_mux::UdpTx;
@@ -14,6 +14,7 @@ impl Pending {
         now: Instant,
     ) -> bool {
         self.connect_transaction = None;
+        self.retransmit_at = None;
         match &mut self.request {
             TrackerRequest::Announce(request) => {
                 request.conn_id = id;
@@ -42,6 +43,20 @@ impl Pending {
 }
 
 impl super::UdpTracker {
+    /// Repeats each due connect request once, with its transaction ID, so that a reply to either
+    /// datagram counts. The deadline stays the same. A full send queue is tried again next time.
+    pub(crate) fn retransmit(&mut self, tx: &UdpTx, now: Instant) {
+        for pending in self.pending.values_mut() {
+            if let Some(connect) = pending.connect_transaction
+                && pending.retransmit_at.is_some_and(|at| at <= now)
+                && now < pending.deadline
+                && tx.try_send(pending.destination, &encode_udp_connect(connect))
+            {
+                pending.retransmit_at = None;
+            }
+        }
+    }
+
     // Count each expired endpoint attempt, including those recovered by fallback.
     pub(super) fn note_timeout(&mut self, pending: &Pending) {
         let [connect, announce, scrape] = &mut self.timeouts;

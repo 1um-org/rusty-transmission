@@ -9,6 +9,7 @@ use crate::net::dns::DnsSource;
 use crate::net::http_fetch::{
     CookieEntry, FetchOptions, fetch_kind_lazy_counted, fetch_kind_lazy_counted_dns,
 };
+use crate::net::http_pool::KeepAlive;
 use crate::net::tls::{LazyTls, SharedTlsConfig};
 use crate::net::{
     bind::BindAddresses, http_caps::ResponseKind, http_client::HttpClient, proxy::ProxyConfig,
@@ -50,6 +51,13 @@ impl HttpStatusError {
         io.get_ref()?.downcast_ref::<Self>().copied()
     }
 }
+
+/// Lazy TLS, network counters and, to reuse connections, an idle pool.
+type JobState<'a> = (
+    &'a mut LazyTls,
+    &'a mut crate::net::telemetry::NetCounters,
+    Option<&'a mut KeepAlive>,
+);
 
 pub(super) fn status_code(error: &EngineError) -> Option<StatusCode> {
     HttpStatusError::from_engine_error(error).map(|e| e.status)
@@ -121,9 +129,9 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        state: (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
+        (lazy, net): (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
     ) -> Result<Vec<u8>, EngineError> {
-        let dns = DnsSource::Pool(pool);
+        let (dns, state) = (DnsSource::Pool(pool), (lazy, net, None));
         self.run_op_with_dns(dns, shared_tls, kind, webseed, transferred, state)
             .await
     }
@@ -135,7 +143,7 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        state: (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
+        state: JobState<'_>,
     ) -> Result<Vec<u8>, EngineError> {
         let dns = DnsSource::Handle(dns);
         self.run_op_with_dns(dns, shared_tls, kind, webseed, transferred, state)
@@ -149,7 +157,7 @@ impl FetchJob {
         kind: ResponseKind,
         webseed: Option<&WebseedTask>,
         transferred: &mut u64,
-        (lazy_tls, net): (&mut LazyTls, &mut crate::net::telemetry::NetCounters),
+        (lazy_tls, net, idle): JobState<'_>,
     ) -> Result<Vec<u8>, EngineError> {
         let proxy = ProxyConfig::from_settings(self.raw_proxy.as_deref(), &self.env)?;
         let client = HttpClient {
@@ -185,7 +193,7 @@ impl FetchJob {
             let lazy = (&self.env, lazy_tls);
             let response = match dns {
                 DnsSource::Handle(h) => {
-                    fetch_kind_lazy_counted_dns(&client, h, opts, kind, lazy, net).await
+                    fetch_kind_lazy_counted_dns(&client, h, idle, opts, kind, lazy, net).await
                 }
                 DnsSource::Pool(p) => {
                     fetch_kind_lazy_counted(&client, p, opts, kind, lazy, net).await
@@ -267,7 +275,8 @@ mod tests {
             };
             let (mut tx, mut lazy, mut net) = (0, LazyTls::default(), Default::default());
             let k = ResponseKind::Announce;
-            let run = job.run_op_lazy_dns(&dns, None, k, None, &mut tx, (&mut lazy, &mut net));
+            let run =
+                job.run_op_lazy_dns(&dns, None, k, None, &mut tx, (&mut lazy, &mut net, None));
             let (srv, res) = tokio::join!(serve, run);
             srv?;
             let err = res.err().ok_or("expected non-200 status error")?;

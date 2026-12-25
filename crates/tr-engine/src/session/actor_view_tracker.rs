@@ -3,6 +3,8 @@
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 
+use tr_codec::CodecError;
+
 use crate::discovery::announcer::{AnnounceUpdate, ScrapeUpdate, TrackerCounts, TrackerFailure};
 use crate::discovery::telemetry::TrackerOutcomeReason;
 use crate::discovery::tracker_http::{parse_announce, parse_scrape};
@@ -12,6 +14,8 @@ use crate::net::FamilyPolicy;
 use crate::session::actor::SessionActor;
 use crate::session::actor::actor_discovery::TrackerJob;
 
+#[path = "actor_view_tracker_cause.rs"]
+mod actor_view_tracker_cause;
 #[path = "actor_view_tracker_kind.rs"]
 mod actor_view_tracker_kind;
 pub(in crate::session) use actor_view_tracker_kind::TrackerErrorKind;
@@ -87,6 +91,8 @@ impl SessionActor {
         error: &EngineError,
         status: Option<http::StatusCode>,
     ) {
+        let cause = actor_view_tracker_cause::http_cause(error, status);
+        log::warn!("Tracker request failed: {cause}");
         self.tracker_failed_kind(job, TrackerErrorKind::http(error, status));
     }
 
@@ -127,6 +133,13 @@ impl SessionActor {
             }
             _ => self.tracker_failed_kind(job, TrackerErrorKind::DnsFailed),
         }
+    }
+
+    /// Fails a request whose HTTP 200 body could not be parsed.
+    fn tracker_unparsed(&mut self, job: TrackerJob, error: &CodecError, body: &[u8]) {
+        let cause = actor_view_tracker_cause::body_cause(error, body);
+        log::warn!("Tracker request failed: {cause}");
+        self.tracker_failed_kind(job, TrackerErrorKind::InvalidResponse);
     }
 
     fn tracker_rejected(&mut self, job: TrackerJob, message: Option<&str>) {
@@ -171,11 +184,12 @@ impl SessionActor {
         match job {
             TrackerJob::Announce(job, started) => {
                 let v6 = self.network.discovery.policy.family_policy() == FamilyPolicy::DualStack;
-                let Ok(response) = parse_announce(&bytes, v6) else {
-                    return self.tracker_failed_kind(
-                        TrackerJob::Announce(job, started),
-                        TrackerErrorKind::InvalidResponse,
-                    );
+                let response = match parse_announce(&bytes, v6) {
+                    Ok(response) => response,
+                    Err(error) => {
+                        let job = TrackerJob::Announce(job, started);
+                        return self.tracker_unparsed(job, &error, &bytes);
+                    }
                 };
                 if response.failure.is_some() {
                     return self.tracker_rejected(
@@ -202,11 +216,12 @@ impl SessionActor {
                 );
             }
             TrackerJob::Scrape(job, started) => {
-                let Ok(response) = parse_scrape(&bytes) else {
-                    return self.tracker_failed_kind(
-                        TrackerJob::Scrape(job, started),
-                        TrackerErrorKind::InvalidResponse,
-                    );
+                let response = match parse_scrape(&bytes) {
+                    Ok(response) => response,
+                    Err(error) => {
+                        let job = TrackerJob::Scrape(job, started);
+                        return self.tracker_unparsed(job, &error, &bytes);
+                    }
                 };
                 if response.failure.is_some() {
                     return self.tracker_rejected(

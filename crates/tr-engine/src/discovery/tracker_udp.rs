@@ -19,6 +19,8 @@ use crate::seams::{PrivacyProfile, RngMode};
 pub(crate) struct DatagramSendError;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// First BEP 15 retransmission; the second one (45 s) would exceed `CONNECT_TIMEOUT`.
+const CONNECT_RETRANSMIT: Duration = Duration::from_secs(15);
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(45);
 const SCRAPE_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECTION_TTL: Duration = Duration::from_secs(45);
@@ -57,6 +59,8 @@ struct Pending {
     request: TrackerRequest,
     fallback_request: TrackerRequest,
     connect_transaction: Option<u32>,
+    /// When to repeat an unanswered connect request; `None` once that is done.
+    retransmit_at: Option<Instant>,
     deadline: Instant,
     fallback: Vec<SocketAddr>,
 }
@@ -116,6 +120,7 @@ impl UdpTracker {
             request,
             fallback_request,
             connect_transaction: None,
+            retransmit_at: None,
             deadline: deadline(options.now, CONNECT_TIMEOUT),
             fallback,
         };
@@ -128,6 +133,7 @@ impl UdpTracker {
         } else {
             let connect = self.allocate_transaction(rng, Some(transaction))?;
             pending.connect_transaction = Some(connect);
+            pending.retransmit_at = Some(deadline(options.now, CONNECT_RETRANSMIT));
             tx.try_send(destination, &encode_udp_connect(connect))
         };
         if !sent {
@@ -261,6 +267,8 @@ impl UdpTracker {
 #[path = "tracker_udp/fallback.rs"]
 mod fallback;
 mod pending;
+#[cfg(test)]
+mod retransmit_tests;
 #[cfg(test)]
 mod ssrf_tests;
 impl UdpOptions {

@@ -154,6 +154,10 @@ impl KeepAlive {
         self.counters.take_telemetry()
     }
 
+    pub(crate) fn holds(&self, key: &PoolKey) -> bool {
+        self.idle.iter().any(|(held, _)| held == key)
+    }
+
     fn take(&mut self, key: &PoolKey) -> Option<Live> {
         let index = self.idle.iter().position(|(held, _)| held == key)?;
         Some(self.idle.remove(index).1)
@@ -170,6 +174,8 @@ impl KeepAlive {
 impl HttpClient<'_> {
     /// Like `get_kind`, reusing an idle connection to the same origin when one is still usable.
     /// The pool must only be used with clients that share TLS, proxy, bind and policy settings.
+    /// If a reused connection fails before any response, the server had closed it: the request is
+    /// repeated once on a new connection, within the same timeout.
     pub async fn get_keepalive(
         &self,
         dns: &mut DnsSource<'_>,
@@ -179,9 +185,25 @@ impl HttpClient<'_> {
         redirected: bool,
         kind: ResponseKind,
     ) -> Result<Response<BoundedBody>, EngineError> {
-        let work = self.pooled(dns, idle, url, headers, redirected, |response| {
-            collect_response(response, kind)
-        });
+        let work = async {
+            let (hits, mut answered) = (idle.counters.http_pool_hits, false);
+            let first = self
+                .pooled(dns, idle, url, headers.clone(), redirected, |response| {
+                    answered = true;
+                    collect_response(response, kind)
+                })
+                .await;
+            if first.is_ok() || answered || idle.counters.http_pool_hits == hits {
+                return first;
+            }
+            idle.counters.pool_stale();
+            let key = PoolKey::of(url, redirected);
+            idle.idle.retain(|(held, _)| *held != key);
+            self.pooled(dns, idle, url, headers, redirected, |response| {
+                collect_response(response, kind)
+            })
+            .await
+        };
         tokio::time::timeout(self.timeout, work)
             .await
             .map_err(|error| io::Error::new(ErrorKind::TimedOut, error))?
@@ -227,3 +249,7 @@ impl HttpClient<'_> {
         Ok(response)
     }
 }
+
+#[cfg(test)]
+#[path = "http_pool_retry_tests.rs"]
+mod retry_tests;
