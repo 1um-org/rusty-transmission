@@ -13,6 +13,9 @@ use crate::torrent::TorrentId;
 
 #[path = "actor_wire_choke.rs"]
 mod actor_wire_choke;
+#[path = "actor_wire_followup.rs"]
+mod actor_wire_followup;
+use actor_wire_followup::Followups;
 
 use super::actor_dial::{WantPlan, note_block, with_plan};
 use super::{SessionActor, accepts_wire};
@@ -155,30 +158,13 @@ impl SessionActor {
         Ok(false)
     }
 
-    pub(super) fn on_peer_batch(&mut self, first: PeerIoEvent) -> Result<(), EngineError> {
-        let options = self.wire_options();
-        let now = i64::try_from(self.now_utp()).unwrap_or(i64::MAX);
-        let now_unix = self.inbox.seams.clock.now_unix();
-        let mut next = Some(first);
-        for i in 0..32 {
-            let Some(event) = next else { break };
-            if let Err(error) = self.on_peer_event(event, options, now, now_unix) {
-                log::debug!("Peer event dropped: {error}");
-            }
-            next = (i + 1 < 32 && !self.work.closing)
-                .then(|| self.network.peers.try_recv().ok())
-                .flatten();
-        }
-        self.flush_wire_disk_if_needed(false);
-        Ok(())
-    }
-
     fn on_peer_event(
         &mut self,
         event: PeerIoEvent,
         o: WireOptions,
         now: i64,
         now_unix: i64,
+        after: &mut Followups,
     ) -> Result<(), EngineError> {
         let is_read = matches!(&event, PeerIoEvent::Read { .. });
         let (peer, drained, piece_bytes) = match &event {
@@ -210,6 +196,8 @@ impl SessionActor {
         if let (Err(error), Some(ip)) = (&events, ip) {
             log::debug!("Peer protocol error: {error}");
             self.strike_ip(ip, StrikeReason::Wire);
+            // No-op when the strike banned (and already disconnected) the peer.
+            self.disconnect_with(peer, DisconnectReason::ProtocolError);
         }
         let state = &mut self.inbox.state;
         if piece_bytes > 0 {
@@ -264,12 +252,7 @@ impl SessionActor {
                 }
             }
         }
-        if avail_changed && self.network.book.get(peer).is_some() {
-            self.sync_peer_interest(peer, torrent, o, ms);
-        }
-        if is_read && need_refill {
-            self.refill_peer(peer, torrent, o, ms);
-        }
+        after.note(peer, torrent, avail_changed, is_read && need_refill);
         if drained {
             self.pump_uploads();
         }

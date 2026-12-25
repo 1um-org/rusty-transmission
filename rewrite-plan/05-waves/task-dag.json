@@ -13,8 +13,8 @@
     "W9"
   ],
   "totals": {
-    "rs_files": 760,
-    "loc_budget": 123820,
+    "rs_files": 762,
+    "loc_budget": 123941,
     "non_rust_files": 33,
     "cards": 65
   },
@@ -2581,6 +2581,10 @@
           "loc": 295
         },
         {
+          "path": "crates/tr-engine/src/session/actor_wire_followup.rs",
+          "loc": 95
+        },
+        {
           "path": "crates/tr-engine/src/session/cmd_torrent.rs",
           "loc": 299
         },
@@ -3817,6 +3821,10 @@
         {
           "path": "crates/tr-engine/src/session/actor_dial_undo_tests.rs",
           "loc": 79
+        },
+        {
+          "path": "crates/tr-engine/src/session/actor_dial_pick_tests.rs",
+          "loc": 26
         },
         {
           "path": "crates/tr-engine/src/session/peer_sockets.rs",

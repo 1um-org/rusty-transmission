@@ -277,3 +277,23 @@ async fn expired_mtu_probe_counts_one_failure() -> Res {
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn protocol_error_that_bans_counts_as_banned() -> Res {
+    let (mut actor, tmp) = make_actor(&ManualClock::new(200_000), "tel-ban")?;
+    let dl = tmp.0.join("downloads").to_string_lossy().into_owned();
+    let (_, peer, _sock) = attach_fext_seed_peer(&mut actor, dl).await?;
+    let ip = actor.network.book.get(peer).ok_or("peer")?;
+    let ip = ip.connection.addr.socket_addr().ip();
+    for _ in 0..2 {
+        actor.strike_ip(ip, crate::session::peer_strikes::StrikeReason::Wire);
+    }
+    let bytes = Bytes::from_static(&[0x7f, 0xff, 0xff, 0xff]);
+    actor.on_peer_batch(PeerIoEvent::Read { peer, bytes })?;
+    actor.drain_subsystems();
+    let got = actor.telemetry.transport.peer_disconnects_by_reason;
+    let banned = got.get(DisconnectReason::Banned.index());
+    assert_eq!((banned, got.iter().sum::<u64>()), (Some(&1), 1));
+    shutdown_actor(&mut actor).await;
+    Ok(())
+}

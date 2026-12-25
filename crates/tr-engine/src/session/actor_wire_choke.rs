@@ -5,7 +5,7 @@ use crate::peer::utp::UtpConnectionId;
 use crate::peer::wire::WireOptions;
 use crate::peer::{PeerConnectionId, TransportKind, grant_bandwidth_amount};
 use crate::session::actor::SessionActor;
-use crate::session::actor::actor_dial::wanted_pieces;
+use crate::session::actor::actor_dial::{wanted_pieces, with_plan};
 use crate::session::{on_peer::PeerControl, peer_strikes::StrikeReason};
 use crate::stats::telemetry::DisconnectReason;
 use crate::torrent::TorrentId;
@@ -91,10 +91,12 @@ impl SessionActor {
         let Some(entry) = state.torrents.torrents.get(&id) else {
             return;
         };
-        let (wanted, have) = (wanted_pieces(entry), &entry.torrent.checked_pieces);
         let mut control = ctl!(net, state);
-        net.book
-            .sync_interest(&mut control, peer, (&wanted, have), options, now);
+        with_plan(&mut net.dial.want_plans, id, entry, |plan| {
+            let views = (&plan.wanted, &entry.torrent.checked_pieces);
+            net.book
+                .sync_interest(&mut control, peer, views, options, now);
+        });
     }
 
     /// Frees a global slot pre-handshake when the global peer limit is reached.

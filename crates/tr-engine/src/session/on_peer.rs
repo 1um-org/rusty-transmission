@@ -275,10 +275,8 @@ impl PeerBook {
                 }
             }
         })();
-        if let Err(error) = res {
-            self.disconnect_with(control, id, DisconnectReason::ProtocolError);
-            return Err(error);
-        }
+        // On error the caller disconnects, after striking, so a ban is attributed as such.
+        res?;
         if peer.input.is_empty() && peer.input.capacity() != 0 {
             peer.input = BytesMut::new();
         } else if peer.input.capacity() > peer.input.len().saturating_mul(2).max(64 * 1024) {

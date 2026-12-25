@@ -1,5 +1,7 @@
 //! Piece-level request planning for one peer.
 
+use std::collections::BTreeSet;
+
 use tr_codec::bitfield::Bitfield;
 use tr_codec::geometry::BlockInfo;
 use tr_codec::json::Value;
@@ -34,33 +36,30 @@ fn pick_requests(
     other_pending: impl Fn(&BlockRequest) -> (usize, u64),
 ) -> (Option<u32>, Vec<BlockRequest>) {
     let (mut last, mut requests, mut dups) = (None, Vec::with_capacity(take), Vec::new());
+    // A block straddling two pieces shows up in both spans; visit it once.
+    let mut shared = BTreeSet::new();
     for &p in candidates {
         if requests.len() >= take {
             break;
         }
         let span = src.blocks.block_span_for_piece(p);
         for b in span.begin..span.end {
-            if src.completed.test(b as usize) {
+            let straddles = src.blocks.block_loc(b).piece != src.blocks.block_last_loc(b).piece;
+            if src.completed.test(b as usize) || (straddles && !shared.insert(b)) {
                 continue;
             }
             for req in src.own_pieces.requests_for_block(b) {
                 if requests.len() >= take {
                     break;
                 }
-                if src.own_pieces.is_pending(&req)
-                    || !src.avail.test(req.piece as usize)
-                    || requests.contains(&req)
-                {
+                if src.own_pieces.is_pending(&req) || !src.avail.test(req.piece as usize) {
                     continue;
                 }
                 let (copies, age_ms) = other_pending(&req);
                 if copies == 0 {
                     requests.push(req);
                     last = Some(p);
-                } else if endgame
-                    && copies < ENDGAME_MAX_COPIES
-                    && !dups.iter().any(|&(_, _, _, r)| r == req)
-                {
+                } else if endgame && copies < ENDGAME_MAX_COPIES {
                     dups.push((age_ms, dups.len(), p, req));
                 }
             }
@@ -282,3 +281,7 @@ impl SessionActor {
 #[cfg(test)]
 #[path = "actor_dial_refill_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actor_dial_pick_tests.rs"]
+mod pick_tests;
