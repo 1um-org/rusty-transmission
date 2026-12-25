@@ -7,24 +7,26 @@ use crate::disk::{
     open_files::{LayoutCache, OpenFiles},
 };
 use crate::error::EngineError;
-use crate::peer::{BlockRequest, PeerConnectionId, wire::outbound::PEER_UPLOAD_CAP};
+use crate::peer::{BlockRequest, PeerConnectionId};
 use crate::seams::PrivacyProfile;
 use crate::session::{
     EngineHandleError,
     actor::actor_work::{UploadBatchDone, UploadWorker},
     io_faults::{IoFault, record_io_fault},
     on_io::ReadyLayout,
-    timers::accepts_wire,
 };
 use crate::torrent::TorrentId;
 use batch::reset_upload_worker;
 use bytes::{Bytes, BytesMut};
+use drain::MAX_CACHE_HITS_PER_PUMP;
 use std::{collections::BTreeMap, io, path::PathBuf};
 use tokio::sync::oneshot::{self, Receiver, error::TryRecvError};
 use tr_codec::{InfoHash, json::Value};
 
 #[path = "actor_upload_batch.rs"]
 mod batch;
+#[path = "actor_upload_drain.rs"]
+mod drain;
 
 const MAX_UPLOAD_WORKERS: usize = 2;
 const UPLOAD_BATCH_SIZE: usize = 16;
@@ -36,6 +38,7 @@ impl SessionActor {
         self.sync_closed_layout_gens();
         let mut deferred = Vec::new();
         let mut credit_capped = false;
+        let mut hits_left = MAX_CACHE_HITS_PER_PUMP;
         while !self.work.closing
             && self.work.upload_active < MAX_UPLOAD_WORKERS
             && self.work.pending + 8 < WORK_CAPACITY
@@ -58,7 +61,7 @@ impl SessionActor {
                 reset_upload_worker(&mut worker, fd_epoch);
             }
             let (batch, layouts) =
-                self.drain_upload_batch(&worker, &mut deferred, &mut credit_capped);
+                self.drain_upload_batch(&worker, &mut deferred, &mut credit_capped, &mut hits_left);
             if batch.is_empty() {
                 if self.work.upload_workers.len() < MAX_UPLOAD_WORKERS {
                     self.work.upload_workers.push(worker);
@@ -117,66 +120,6 @@ impl SessionActor {
         }
     }
 
-    fn drain_upload_batch(
-        &mut self,
-        worker: &UploadWorker,
-        deferred: &mut Vec<(PeerConnectionId, TorrentId, BlockRequest)>,
-        credit_capped: &mut bool,
-    ) -> (Vec<UploadReadItem>, BTreeMap<TorrentId, (u64, ReadyLayout)>) {
-        let mut batch = Vec::with_capacity(UPLOAD_BATCH_SIZE);
-        let mut layouts = BTreeMap::new();
-        let mut total: usize = self.work.upload_inflight.values().sum();
-        let credit_avail = self.network.book.upload_credit_available();
-        while batch.len() < UPLOAD_BATCH_SIZE {
-            let avail = credit_avail.saturating_sub(total);
-            if avail < 14 {
-                if !self.work.upload_queue.is_empty() {
-                    *credit_capped = true;
-                }
-                break;
-            }
-            let Some((peer, torrent, req)) = self.work.pop_upload() else {
-                break;
-            };
-            let book = &self.network.book;
-            let active = self.network.peers_by_id.get(&peer) == Some(&torrent)
-                && book.get(peer).is_some_and(|a| a.uploads.contains(&req));
-            if !active {
-                continue;
-            }
-            let frame_len = 13 + req.length as usize;
-            let inflight = self.work.upload_inflight.get(&peer).copied().unwrap_or(0);
-            let peer_used = book.peer_upload_backlog(peer).saturating_add(inflight);
-            if peer_used.saturating_add(frame_len) > PEER_UPLOAD_CAP || avail < frame_len {
-                if avail < frame_len {
-                    *credit_capped = true;
-                }
-                deferred.push((peer, torrent, req));
-                continue;
-            }
-            let t = &self.inbox.state.torrents.torrents;
-            let Some(entry) = t.get(&torrent).filter(|e| accepts_wire(e)) else {
-                continue;
-            };
-            let offset =
-                entry.torrent.blocks.byte_span_for_piece(req.piece).begin + u64::from(req.offset);
-            let Some(layout_gen) = self.ensure_layout_gen(torrent) else {
-                deferred.push((peer, torrent, req));
-                continue;
-            };
-            let cached = worker.layouts.lookup(torrent.0, layout_gen).is_some();
-            if !cached
-                && !layouts.contains_key(&torrent)
-                && let Some(layout) = self.network.layouts.get(&torrent).cloned()
-            {
-                layouts.insert(torrent, (layout_gen, layout));
-            }
-            *self.work.upload_inflight.entry(peer).or_default() += frame_len;
-            total = total.saturating_add(frame_len);
-            batch.push((peer, torrent, req, frame_len, offset, layout_gen));
-        }
-        (batch, layouts)
-    }
     pub(in crate::session) fn invalidate_layout(&mut self, id: TorrentId) {
         self.network.layouts.remove(&id);
         self.network.layout_gen.remove(&id);

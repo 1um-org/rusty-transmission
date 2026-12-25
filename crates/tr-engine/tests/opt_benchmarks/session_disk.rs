@@ -143,7 +143,7 @@ fn opt_d1_to_d3_w1_disk_layout_and_upload_frame() -> TestResult {
         OpenFiles::with_limit_and_idle(MAX_OPEN_FILES, Duration::from_millis(20)),
     );
     let root = ConfinedDir::open_root(&fx.download, COMPAT)?;
-    let paths: Vec<PathBuf> = (0..64)
+    let paths: Vec<PathBuf> = (0..2 * MAX_OPEN_FILES)
         .map(|i| PathBuf::from(format!("f{i}.bin")))
         .collect();
     for (idx, path) in paths.iter().enumerate() {
@@ -159,7 +159,7 @@ fn opt_d1_to_d3_w1_disk_layout_and_upload_frame() -> TestResult {
                 profile: COMPAT,
             },
         )?;
-        assert!(open.len() <= MAX_OPEN_FILES && open.len() <= 75);
+        assert!(open.len() <= MAX_OPEN_FILES);
     }
     std::thread::sleep(Duration::from_millis(40));
     assert_eq!(open.prune(), MAX_OPEN_FILES);

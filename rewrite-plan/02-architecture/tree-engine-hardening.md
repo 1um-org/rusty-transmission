@@ -200,6 +200,9 @@ Sibling manifest to [tree-engine.md](tree-engine.md) covering Wave H3 regression
 | `src/session/actor_telemetry_counter_tests.rs` | Unit: faults, open-files, proc, throttle & hooks | W5 | 292 |
 | `src/session/actor_telemetry_sync.rs` | Subsystem drains, open-file/cache/DHT/transport/swarm fold | W5 | 290 |
 | `src/session/actor_upload_batch.rs` | Upload batch worker checkout/return helper split | W5 | 140 |
+| `src/session/actor_upload_drain.rs` | Upload queue drain & block-cache hits served on the reactor | W5 | 127 |
+| `src/session/actor_upload_drain_rig.rs` | Test rig: seeding actor with an in-memory uTP peer | W5 | 239 |
+| `src/session/actor_upload_drain_tests.rs` | Unit: upload cache hit, miss, crossing & telemetry | W5 | 111 |
 | `src/session/actor_verify_start_tests.rs` | Unit: verify generation lifecycle & hashed bytes | W5 | 231 |
 | `src/session/actor_view_tracker_kind.rs` | `TrackerErrorKind` classification split | W5 | 60 |
 | `src/session/actor_work_verify.rs` | `VerifySlot`/`VerifyWork`/`VerifyCompletion` split | W5 | 51 |

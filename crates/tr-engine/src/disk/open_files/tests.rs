@@ -38,6 +38,7 @@ fn request<'a>(root: &'a ConfinedDir, path: &'a Path) -> OpenFileRequest<'a> {
 
 #[test]
 fn fd_count_stays_within_limit() -> TestResult {
+    assert_eq!(MAX_OPEN_FILES, 128);
     let temp = Temp::new()?;
     let root = ConfinedDir::open_root(&temp.0, PrivacyProfile::UpstreamCompat)?;
     let mut files = OpenFiles::new();

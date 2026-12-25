@@ -24,7 +24,7 @@ mod tests;
 pub use layout::LayoutCache;
 pub use stats::{OpenFilesDeltas, OpenFilesStats};
 
-pub const MAX_OPEN_FILES: usize = 32;
+pub const MAX_OPEN_FILES: usize = 128;
 
 /// An open file shared for the duration of a positioned I/O operation.
 #[derive(Debug, Clone)]

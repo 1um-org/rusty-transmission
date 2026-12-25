@@ -24,6 +24,10 @@ impl SessionActor {
             if self.finish_upload_counted(peer, req, res, should_count) {
                 counted = true;
             }
+            // Counted once the request is settled, so a resubmitted read is one miss.
+            if !self.upload_held(peer, &req) {
+                self.inbox.state.cache.note_upload_lookup(false);
+            }
         }
         if let Some(mut worker) = worker
             && !self.work.closing
